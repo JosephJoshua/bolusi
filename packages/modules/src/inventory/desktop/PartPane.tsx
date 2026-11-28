@@ -20,13 +20,13 @@ import { useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
-import { useArchiveItem } from '../item-actions.js';
+import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti } from '../i18n.js';
 import { itemFacts } from '../item-facts.js';
-import { movementTitle, signedQty, stockText } from '../labels.js';
+import { movementChange, movementTitle, stockText } from '../labels.js';
 import { type ItemDetailRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
-import { CountDialog, PartDialog } from './dialogs.js';
+import { CountDialog, PartDialog, RusakDialog } from './dialogs.js';
 import { PartCostSection } from './PartCost.js';
 
 export interface PartPaneProps {
@@ -37,7 +37,7 @@ export interface PartPaneProps {
   readonly onClearNotice: () => void;
 }
 
-type Task = 'none' | 'edit' | 'count' | 'archive';
+type Task = 'none' | 'edit' | 'count' | 'archive' | RusakMove;
 
 export function PartPane({
   itemId,
@@ -48,6 +48,7 @@ export function PartPane({
   const runtime = useInventoryRuntime();
   const canManage = runtime.hasPermission(INVENTORY_PERMISSION.manageItems);
   const canCount = runtime.hasPermission(INVENTORY_PERMISSION.count);
+  const canRestore = runtime.hasPermission(INVENTORY_PERMISSION.restoreRusak);
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [task, setTask] = useState<Task>('none');
@@ -152,6 +153,14 @@ export function PartPane({
             >
               {stockText(row.onHand)}
             </p>
+            {row.rusak !== 0 ? (
+              <p
+                className="tabular text-body text-text-muted"
+                data-testid="inventory.desk.part.rusak"
+              >
+                {ti('inventory.detail.rusak', { count: row.rusak })}
+              </p>
+            ) : null}
             {below || row.archived ? (
               <div className="mt-2 flex flex-wrap gap-2">
                 {below ? (
@@ -170,7 +179,6 @@ export function PartPane({
           {canCount && !row.archived ? (
             <Button
               label={ti('inventory.action.count')}
-              variant="primary"
               onClick={() => {
                 say(null);
                 setTask('count');
@@ -225,6 +233,8 @@ export function PartPane({
           </Section>
         )}
 
+        {renderRusak(row)}
+
         <Section title={ti('inventory.detail.history')} testId="inventory.desk.part.history">
           {row.movements.length === 0 ? (
             <p className="text-body text-text-muted">{ti('inventory.detail.noHistory')}</p>
@@ -232,7 +242,7 @@ export function PartPane({
             <Timeline
               entries={row.movements.map((movement) => ({
                 key: movement.id,
-                title: `${movementTitle(movement)} · ${signedQty(movement.qty)}`,
+                title: `${movementTitle(movement)} · ${movementChange(movement)}`,
                 meta: [formatDateTime(movement.at), movement.userName]
                   .filter((part) => part !== null)
                   .join(' · '),
@@ -268,10 +278,49 @@ export function PartPane({
     );
   }
 
+  /** Damaged parts kept apart: set them aside, or (owners) bring them back. */
+  function renderRusak(row: ItemDetailRow): React.JSX.Element | null {
+    const moves: RusakMove[] = [
+      ...(canCount && !row.archived && row.onHand > 0 ? (['toRusak'] as const) : []),
+      ...(canRestore && row.rusak > 0 ? (['fromRusak'] as const) : []),
+    ];
+    if (moves.length === 0) return null;
+    return (
+      <div className="-ml-3 flex flex-wrap gap-2" data-testid="inventory.desk.part.rusakActions">
+        {moves.map((move) => (
+          <Button
+            key={move}
+            label={ti(`inventory.rusak.${move}.action`)}
+            variant="text"
+            onClick={() => {
+              say(null);
+              setTask(move);
+            }}
+            disabled={runner.busy}
+            data-testid={`inventory.desk.part.${move}`}
+          />
+        ))}
+      </div>
+    );
+  }
+
   function renderTask(row: ItemDetailRow): React.JSX.Element | null {
     switch (task) {
       case 'none':
         return null;
+      case 'toRusak':
+      case 'fromRusak':
+        return (
+          <RusakDialog
+            part={row}
+            move={task}
+            onClose={() => setTask('none')}
+            onDone={() => {
+              setTask('none');
+              setDone(ti(`inventory.rusak.${task}.done`));
+            }}
+          />
+        );
       case 'edit':
         return (
           <PartDialog

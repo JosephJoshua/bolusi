@@ -21,7 +21,9 @@
     "opnameRecountAsked": "Recount asked",
     "opnameApproved": "Stock opname approved",
     "opnameRejected": "Stock opname cancelled",
-    "opnameStockAdjusted": "Stock set by stock opname"
+    "opnameStockAdjusted": "Stock set by stock opname",
+    "stockDamaged": "Parts moved to Rusak",
+    "rusakRestored": "Parts moved back from Rusak"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -150,7 +152,8 @@
     "title": "Item details",
     "category": "Category",
     "barcode": "Barcode",
-    "tags": "Tags"
+    "tags": "Tags",
+    "rusak": "Rusak: {count}"
   },
   "movement": {
     "counted": "Corrected to {count}",
@@ -161,7 +164,11 @@
     "transferIn": "Received from {transfer}",
     "transferBack": "Back from {transfer}",
     "transferArrivedLate": "Arrived after all, {transfer}",
-    "opname": "Stock opname {opname}: {count}"
+    "opname": "Stock opname {opname}: {count}",
+    "toRusak": "Moved to Rusak",
+    "fromRusak": "Moved from Rusak back to stock",
+    "putBackRusak": "Put back damaged from {use}",
+    "rusakChange": "{change} Rusak"
   },
   "stepper": {
     "decrease": "Fewer",
@@ -179,18 +186,22 @@
     "qty": "Quantity",
     "out": "{count} taken",
     "putBack": "Put back",
-    "putBackTitle": "Put back in stock?",
+    "putBackTitle": "Put the part back",
     "putBackMessage": "{name} goes back into the store’s stock.",
     "notReturned": "This part has not gone back to stock.",
     "pickFirst": "Pick the part first.",
     "none": "No parts yet.",
-    "putBackAction": "Put back in stock",
+    "putBackAction": "Put back",
     "searchHint": "Search parts",
     "picked": "Selected",
     "fitsDevice": "Fits {model}",
     "otherParts": "Other parts",
     "overStock": "{extra} more than in stock.",
-    "searchMore": "Search to see more parts."
+    "searchMore": "Search to see more parts.",
+    "putBackRusakMessage": "{name} goes to Rusak and can no longer be used.",
+    "condition": "Condition",
+    "good": "Good",
+    "rusak": "Damaged"
   },
   "done": {
     "added": "Item added.",
@@ -651,6 +662,24 @@
       "typing": "Typing the sheet printed {date}",
       "unknownCode": "No item with code {code} in this stock opname.",
       "goOn": "Go on to the next item"
+    }
+  },
+  "rusak": {
+    "after": "After this: stock {stock}, damaged {rusak}",
+    "qty": "Quantity",
+    "reason": "Reason",
+    "reasonMissing": "Write the reason.",
+    "toRusak": {
+      "title": "Move to Rusak",
+      "save": "Move",
+      "action": "Move to Rusak",
+      "done": "Parts moved to Rusak."
+    },
+    "fromRusak": {
+      "title": "Back to stock",
+      "save": "Move back",
+      "action": "Back from Rusak",
+      "done": "Parts moved back to stock."
     }
   },
   "many": {
