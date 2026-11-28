@@ -1,12 +1,12 @@
-// Client migration 35 — supplier payments ("Bayar supplier", purchasing module).
+// Client migration 36 — supplier payments ("Bayar supplier", purchasing module).
 //
-// Mirrors server migration 0039. Read with "Tagihan supplier", as bills are: a device holds these
+// Mirrors server migration 0040. Read with "Tagihan supplier", as bills are: a device holds these
 // only when everyone it syncs for may read bills; an owner on a shared store device reads them in
 // their own in-memory store instead.
 import type { ClientMigration } from './types.js';
 
 export const supplierPaymentsMigration: ClientMigration = {
-  version: 35,
+  version: 36,
   name: 'supplier_payments',
   statements: [
     `CREATE TABLE purchasing_payments (

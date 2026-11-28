@@ -116,6 +116,7 @@ export const supplierPaymentVoidedRule: Rule = async (op, { db }) => {
     (await settledCountAfter(
       db as unknown as Kysely<MoneyDatabase>,
       op.storeId ?? '',
+      CASH_ACCOUNT,
       Number(payment.createdAt),
     ))
   ) {

@@ -47,7 +47,8 @@ export async function paySupplierHandler(
     input.source === CASH_ACCOUNT &&
     seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission))
   ) {
-    const drawer = (await ctx.query(drawerForMoveQuery, { counts: 0 })).rows[0]!.expected;
+    const drawer = (await ctx.query(drawerForMoveQuery, { counts: 0, drawer: CASH_ACCOUNT }))
+      .rows[0]!.expected;
     if (input.amount > drawer) {
       throw MONEY_REFUSALS.refuseOnDevice('moveAboveDrawer', {
         code: 'VALIDATION_FAILED',

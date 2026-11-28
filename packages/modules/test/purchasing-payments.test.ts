@@ -147,7 +147,7 @@ describe('paying a bill', () => {
     ).rows as MoneyEntryRow[];
     const payout = entries.find((entry) => entry.id === paymentId)!;
     expect(payout).toMatchObject({ kind: 'supplier_paid', documentId: null, reason: null });
-    expect(drawerMoves([payout])).toMatchObject([
+    expect(drawerMoves([payout], 'cash')).toMatchObject([
       { label: 'money.kas.supplierPaid', delta: -300_000 },
     ]);
     // The rest, from a bank account: the bank is credited, the drawer untouched.
@@ -171,11 +171,11 @@ describe('paying a bill', () => {
         .rows as MoneyEntryRow[]
     ).find((entry) => entry.id === bankPayment)!;
     expect(bankEntry).toMatchObject({ kind: 'supplier_paid', account: `account:${accountId}` });
-    expect(drawerMoves([bankEntry])).toEqual([]);
+    expect(drawerMoves([bankEntry], 'cash')).toEqual([]);
     // Kas history reads it as money out, from the bank.
     const accounts = (await h.moneyQuery('paymentAccounts', {}, h.storeOwnerId))
       .rows as PaymentAccountRow[];
-    const line = historyLine(bankEntry, accounts);
+    const line = historyLine(bankEntry, accounts, []);
     expect(line.label).toBe('money.kas.supplierPaid');
     expect(line.amount).toMatch(/^[-−]/);
     expect(line.details).toContain('BCA Toko');
