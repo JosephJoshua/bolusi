@@ -22,12 +22,18 @@ import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-nativ
 
 import { ChipRow, useRevealInRow } from './ChipRow.js';
 import { OptionGrid, type GridOption } from './OptionGrid.js';
-import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
+import { border, color, numeric, radius, size as sizes, space, touch, type } from '../tokens.js';
 
 /** Grows a compact pill's touch height to the §1.4 floor without growing what is drawn. */
 const COMPACT_SLOP = (touch.min - sizes.control) / 2;
 
-export type SegmentedOption<V extends string> = GridOption<V>;
+export type SegmentedOption<V extends string> = GridOption<V> & {
+  /**
+   * A count beside the label ("Siap diambil" 9), as a badge: the one way a view shows how many it
+   * holds, like the PC's tabs. Never written into the label as "(9)". Pill rows only.
+   */
+  readonly count?: number | undefined;
+};
 
 export interface SegmentedControlProps<V extends string> {
   readonly options: readonly SegmentedOption<V>[];
@@ -52,6 +58,8 @@ const styles = StyleSheet.create({
     borderWidth: border.hairline,
     alignItems: 'center',
     justifyContent: 'center',
+    flexDirection: 'row',
+    columnGap: space.sm,
   },
   compactOption: {
     minHeight: sizes.control,
@@ -60,6 +68,14 @@ const styles = StyleSheet.create({
     borderWidth: border.hairline,
     alignItems: 'center',
     justifyContent: 'center',
+    flexDirection: 'row',
+    columnGap: space.xs,
+  },
+  count: {
+    minWidth: sizes.iconChip,
+    paddingHorizontal: space.xs,
+    borderRadius: radius.full,
+    alignItems: 'center',
   },
   // No lineHeight on a pill's one line of text: with it, Android 15+ dropped the last word of
   // "Tidak dicek" while the measured box still held it (RN issue #57110; QA runs 1 to 5). The pill's
@@ -107,7 +123,9 @@ function PillRow<V extends string>({
         selected={selected}
         testID={`${testID}.${option.value}`}
         accessibilityRole="radio"
-        accessibilityLabel={option.label}
+        accessibilityLabel={
+          option.count === undefined ? option.label : `${option.label} ${String(option.count)}`
+        }
         accessibilityState={{ checked: selected, selected }}
         onPress={() => onChange(option.value)}
         hitSlop={compact ? { top: COMPACT_SLOP, bottom: COMPACT_SLOP } : undefined}
@@ -128,6 +146,25 @@ function PillRow<V extends string>({
         >
           {option.label}
         </Text>
+        {option.count === undefined ? null : (
+          <View
+            testID={`${testID}.${option.value}.count`}
+            style={[
+              styles.count,
+              { backgroundColor: selected ? color.onPrimary : color.surfaceAlt },
+            ]}
+          >
+            <Text
+              style={[
+                styles.compactLabel,
+                numeric,
+                { color: selected ? color.primary : color.textMuted },
+              ]}
+            >
+              {String(option.count)}
+            </Text>
+          </View>
+        )}
       </Option>
     );
   });

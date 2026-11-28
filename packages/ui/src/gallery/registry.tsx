@@ -1052,6 +1052,17 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
     { id: 'negative', render: () => <componentInventory.Amount value={-25_000} tone="danger" /> },
   ],
 
+  Progress: [
+    {
+      id: 'partial',
+      render: (l) => <componentInventory.Progress done={4} total={9} label={l.title} />,
+    },
+    {
+      id: 'complete',
+      render: (l) => <componentInventory.Progress done={9} total={9} label={l.title} />,
+    },
+  ],
+
   AmountRow: [
     {
       id: 'default',

@@ -100,6 +100,7 @@ export type { ChoiceChipsProps } from './components/ChoiceChips.js';
 export type { ConfirmSheetProps } from './components/ConfirmSheet.js';
 export type { EmptyStateProps } from './components/EmptyState.js';
 export type { AmountProps, AmountRowProps, AmountTone } from './components/Amount.js';
+export type { ProgressProps } from './components/Progress.js';
 export type { BottomActionsProps } from './components/BottomActions.js';
 export type { ButtonRowProps } from './components/ButtonRow.js';
 export type { FactProps } from './components/Fact.js';

@@ -516,7 +516,7 @@
       "col": {
         "number": "Number",
         "scope": "Counted",
-        "progress": "Progress",
+        "progress": "Counted",
         "stage": "Status"
       },
       "pick": "Pick a stock opname to see it."

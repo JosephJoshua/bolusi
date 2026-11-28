@@ -18,6 +18,7 @@ import {
   touch,
   type,
   ValueText,
+  Progress,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -265,11 +266,10 @@ type ListedRow =
   | { readonly kind: 'order'; readonly row: OrderRow }
   | { readonly kind: 'bill'; readonly row: BillRow };
 
-/** "Dipesan · 2 dari 5 diterima": how far an order has come, in one line. */
-export function orderProgress(row: OrderRow): string {
-  const parts = tp('purchasing.list.parts', { count: row.lineCount });
-  if (row.stage === 'draft' || row.stage === 'ordered') return parts;
-  return `${parts} · ${tp('purchasing.list.progress', { received: row.receivedQty, ordered: row.orderedQty })}`;
+/** "4 dari 9 diterima" once anything has arrived; before that an order has no progress to show. */
+function receivedText(row: OrderRow): string | null {
+  if (row.stage === 'draft' || row.stage === 'ordered') return null;
+  return tp('purchasing.list.progress', { received: row.receivedQty, ordered: row.orderedQty });
 }
 
 interface OrderListRowProps {
@@ -288,6 +288,7 @@ const OrderListRow = memo(function OrderListRow({
 }: OrderListRowProps): React.JSX.Element {
   const stage = STAGE_CHIP[row.stage];
   const meta = `${row.orderNumber} · ${formatDate(row.orderedAt ?? row.createdAt)}`;
+  const received = receivedText(row);
   return (
     <Pressable
       testID={testID}
@@ -295,9 +296,12 @@ const OrderListRow = memo(function OrderListRow({
       accessibilityLabel={[
         row.supplierName,
         tp(`purchasing.stage.${row.stage}`),
-        orderProgress(row),
+        tp('purchasing.list.parts', { count: row.lineCount }),
+        receivedText(row),
         meta,
-      ].join(', ')}
+      ]
+        .filter((part) => part !== null)
+        .join(', ')}
       accessibilityState={{ selected }}
       onPress={() => onOpen(row.id)}
       android_ripple={{ color: color.surfaceAlt }}
@@ -312,7 +316,17 @@ const OrderListRow = memo(function OrderListRow({
         </ValueText>
         <Chip label={tp(`purchasing.stage.${row.stage}`)} icon={stage.icon} tone={stage.tone} />
       </View>
-      <Text style={styles.details}>{orderProgress(row)}</Text>
+      <View style={styles.progressLine}>
+        <Text style={styles.details}>{tp('purchasing.list.parts', { count: row.lineCount })}</Text>
+        {received === null ? null : (
+          <Progress
+            done={row.receivedQty}
+            total={row.orderedQty}
+            label={received}
+            testID={`${testID}.progress`}
+          />
+        )}
+      </View>
       <Text style={styles.meta}>{meta}</Text>
     </Pressable>
   );
@@ -382,6 +396,13 @@ const styles = StyleSheet.create({
   },
   rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   name: { ...type.bodyBold, color: color.text, flex: 1 },
+  progressLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.md,
+    rowGap: space.xs,
+  },
   details: { ...type.bodySm, color: color.text },
   owed: { fontWeight: '600' },
   meta: { ...type.caption, color: color.textMuted },

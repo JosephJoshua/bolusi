@@ -16,6 +16,8 @@ import {
   type Crumb,
   LIST_PANE,
   listPaneGrid,
+  Progress,
+  RecordNumber,
 } from '@bolusi/ui-web';
 import { ArrowLeftRight, Send } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -344,9 +346,7 @@ function transferColumns(stores: readonly StoreChoice[]): Column[] {
       meta: { track: 'minmax(130px, 1fr)', fold: 2 },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="tabular whitespace-nowrap text-body text-text">
-            {row.transferNumber}
-          </span>
+          <RecordNumber value={row.transferNumber} />
           <span className="tabular text-small text-text-muted">{formatDate(row.sentAt)}</span>
         </span>
       ),
@@ -358,9 +358,14 @@ function transferColumns(stores: readonly StoreChoice[]): Column[] {
       // The count alone, on one line: the parts' number is in the pane.
       meta: { track: 'minmax(150px, 2fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
-        <span className="tabular whitespace-nowrap text-body text-text">
-          {ti('inventory.transfer.list.progress', { arrived: row.arrivedQty, sent: row.sentQty })}
-        </span>
+        <Progress
+          done={row.arrivedQty}
+          total={row.sentQty}
+          label={ti('inventory.transfer.list.progress', {
+            arrived: row.arrivedQty,
+            sent: row.sentQty,
+          })}
+        />
       ),
     },
     {

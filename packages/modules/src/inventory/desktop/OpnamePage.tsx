@@ -10,6 +10,8 @@ import {
   StatePanel,
   type ColumnDef,
   type Crumb,
+  Progress,
+  RecordNumber,
 } from '@bolusi/ui-web';
 import { ClipboardCheck, History, Play } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -296,9 +298,7 @@ function historyColumns(categories: readonly CategoryRow[]): Column[] {
       meta: { track: 'minmax(160px, 1fr)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="tabular whitespace-nowrap text-body font-semibold text-text">
-            {row.opnameNumber}
-          </span>
+          <RecordNumber value={row.opnameNumber} />
           <span className="tabular text-small text-text-muted">{formatDate(row.startedAt)}</span>
         </span>
       ),
@@ -319,7 +319,7 @@ function historyColumns(categories: readonly CategoryRow[]): Column[] {
       header: ti('inventory.opname.list.col.progress'),
       meta: { track: 'minmax(180px, 2fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
-        <span className="text-body text-text">{opnameProgressText(row)}</span>
+        <Progress done={row.countedCount} total={row.partCount} label={opnameProgressText(row)} />
       ),
     },
     {

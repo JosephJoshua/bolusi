@@ -17,6 +17,8 @@ import {
   type Crumb,
   LIST_PANE,
   listPaneGrid,
+  Progress,
+  RecordNumber,
 } from '@bolusi/ui-web';
 import { Plus, ShoppingCart, Store } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -482,7 +484,7 @@ function orderColumns(): Column[] {
       meta: { track: 'minmax(150px, 1fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="tabular whitespace-nowrap text-body text-text">{row.orderNumber}</span>
+          <RecordNumber value={row.orderNumber} />
           <span className="tabular text-small text-text-muted">
             {formatDate(row.orderedAt ?? row.createdAt)}
           </span>
@@ -495,17 +497,19 @@ function orderColumns(): Column[] {
       header: tp('purchasing.desk.col.parts'),
       meta: { track: 'minmax(180px, 2fr)', fold: 2 },
       cell: ({ row: { original: row } }) => (
-        <span className="flex min-w-0 flex-col">
-          <span className="tabular whitespace-nowrap text-body text-text">
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-body text-text">
             {tp('purchasing.list.parts', { count: row.lineCount })}
           </span>
           {row.receivedQty > 0 ? (
-            <span className="tabular whitespace-nowrap text-small text-text-muted">
-              {tp('purchasing.list.progress', {
+            <Progress
+              done={row.receivedQty}
+              total={row.orderedQty}
+              label={tp('purchasing.list.progress', {
                 received: row.receivedQty,
                 ordered: row.orderedQty,
               })}
-            </span>
+            />
           ) : null}
         </span>
       ),

@@ -15,6 +15,7 @@ import {
   Text,
   touch,
   type,
+  Progress,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -182,7 +183,12 @@ const OpnameListRow = memo(function OpnameListRow({
         <Text style={styles.name}>{scope}</Text>
         <Chip label={chip.label} icon={chip.icon} tone={chip.tone} />
       </View>
-      <Text style={styles.details}>{opnameProgressText(row)}</Text>
+      <Progress
+        done={row.countedCount}
+        total={row.partCount}
+        label={opnameProgressText(row)}
+        testID={`${testID}.progress`}
+      />
       <Text style={styles.meta}>{meta}</Text>
     </Pressable>
   );

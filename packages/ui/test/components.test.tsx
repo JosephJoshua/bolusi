@@ -15,6 +15,8 @@ import { FreshnessCell } from '../src/components/FreshnessCell.js';
 import { setDataArriving } from '../src/arrival.js';
 import { List } from '../src/components/List.js';
 import { ListRow } from '../src/components/ListRow.js';
+import { Progress } from '../src/components/Progress.js';
+import { SegmentedControl } from '../src/components/SegmentedControl.js';
 import { RowDivider, Rows } from '../src/components/Rows.js';
 import {
   LoadingState,
@@ -777,5 +779,31 @@ describe('TextInput (§3.2)', () => {
       expect(r.query('ui.textInput.error')).not.toBeNull();
       expect(r.styleOf('ui.textInput.field')['borderColor']).toBe(color.danger);
     });
+  });
+});
+
+describe('Progress — a figure and a bar, never a sentence', () => {
+  test('shows done/total and reads the whole sentence out', () => {
+    const r = render(<Progress done={4} total={9} label="4 dari 9 diterima" />);
+    expect(r.get('ui.progress.figure').props['children']).toBe('4/9');
+    expect(r.get('ui.progress').props['accessibilityLabel']).toBe('4 dari 9 diterima');
+  });
+});
+
+describe('SegmentedControl counts', () => {
+  test('a count is a badge beside the label, never written into it', () => {
+    const r = render(
+      <SegmentedControl
+        layout="scroll"
+        options={[
+          { value: 'a', label: 'Aktif' },
+          { value: 'p', label: 'Siap diambil', count: 9 },
+        ]}
+        value="a"
+        onChange={() => undefined}
+      />,
+    );
+    expect(r.query('ui.segmented.a.count')).toBeNull();
+    expect(r.get('ui.segmented.p.count')).not.toBeNull();
   });
 });

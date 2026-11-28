@@ -516,7 +516,7 @@
       "col": {
         "number": "Nomor",
         "scope": "Yang dihitung",
-        "progress": "Penghitungan",
+        "progress": "Dihitung",
         "stage": "Status"
       },
       "pick": "Pilih stock opname untuk melihatnya."

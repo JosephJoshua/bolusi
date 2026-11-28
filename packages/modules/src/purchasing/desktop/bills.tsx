@@ -14,6 +14,7 @@ import {
   OverflowText,
   Segmented,
   type ColumnDef,
+  RecordNumber,
 } from '@bolusi/ui-web';
 import { Ban, Check, Clock, SearchX, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
@@ -92,7 +93,7 @@ export function billColumns(today: number): ColumnDef<BillRow, unknown>[] {
       meta: { track: 'minmax(150px, 1fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="tabular whitespace-nowrap text-body text-text">{row.billNumber}</span>
+          <RecordNumber value={row.billNumber} />
           {row.orderNumber === null ? null : (
             <span className="tabular text-small text-text-muted">{row.orderNumber}</span>
           )}
