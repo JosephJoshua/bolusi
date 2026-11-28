@@ -80,3 +80,12 @@ describe('table view', () => {
     expect(changeView(onPage3, { pageSize: 100 }).page).toBe(1);
   });
 });
+
+describe('the PC board search', () => {
+  test('asks for no more hits than the search query accepts', async () => {
+    const { searchTicketsInput, SEARCH_TICKETS_MAX } = await import('../src/repair/queries.js');
+    expect(searchTicketsInput.safeParse({ text: 'lcd', limit: SEARCH_TICKETS_MAX }).success).toBe(
+      true,
+    );
+  });
+});

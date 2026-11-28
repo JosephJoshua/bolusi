@@ -41,7 +41,7 @@ import {
   type RepairAbilities,
   type TicketStatus,
 } from '../flows.js';
-import type { TicketSummaryRow } from '../queries.js';
+import { SEARCH_TICKETS_MAX, type TicketSummaryRow } from '../queries.js';
 import { tn } from '../i18n.js';
 import { statusLabel } from '../labels.js';
 import { readApprovals, useRepairQuery, useRepairRuntime } from '../runtime.js';
@@ -66,7 +66,7 @@ import { StatusChip, TwoLines } from './parts.js';
 import { TicketPane } from './TicketPane.js';
 
 /** Search is ranked, so its best matches are the ones worth filtering and paging. */
-const SEARCH_LIMIT = 500;
+const SEARCH_LIMIT = SEARCH_TICKETS_MAX;
 
 export interface RepairBoardPageProps {
   /** The repair open beside the table, owned by the app so a new intake can open its ticket. */
