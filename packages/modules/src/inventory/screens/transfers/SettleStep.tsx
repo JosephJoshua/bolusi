@@ -135,13 +135,8 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     gap: space.sm,
   },
-  lineTop: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: space.sm,
-  },
-  name: { ...type.bodyBold, color: color.text, flexShrink: 1 },
+  // The count under the name, always: beside it, a short "Lebih 1" fitted and a longer one wrapped.
+  lineTop: { gap: space.xs },
+  name: { ...type.bodyBold, color: color.text },
   open: { ...type.bodySm, color: color.warning, ...numeric },
 });
