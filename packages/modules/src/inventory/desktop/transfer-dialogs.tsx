@@ -4,32 +4,22 @@ import { ChoiceList, IconButton, TextArea } from '@bolusi/ui-web';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 
-import { useActionRunner } from '../../screen-kit/index.js';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { MAX_MOVEMENT_QTY } from '../constants.js';
 import { ti } from '../i18n.js';
-import { useInventoryRuntime } from '../runtime.js';
 import { overStockHint } from '../take-part.js';
+import { useReceiveTransfer, useSendTransfer, useSettleTransfer } from '../transfers/actions.js';
 import {
   EMPTY_SEND,
   addSendLine,
   canSend,
-  countTotal,
   receivableLines,
-  receiveInput,
-  receiveStart,
   removeSendLine,
   sendChanged,
-  sendInput,
   setSendQty,
-  settleInput,
   settleLines,
-  settleMode,
-  settleProblem,
-  settleStart,
   stillToCome,
   type SendDraft,
-  type SettleCounts,
 } from '../transfers/form.js';
 import { MAX_TRANSFER_NOTE } from '../transfers/operations.js';
 import type { TransferDetailRow } from '../transfers/queries.js';
@@ -53,19 +43,12 @@ export interface SendDialogProps {
 
 /** Kirim sparepart: the store it goes to, the parts and how many, and a note for that store. */
 export function SendDialog({ onClose, onDone }: SendDialogProps): React.JSX.Element {
-  const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
+  const { runner, send: sendDraft } = useSendTransfer(onDone);
   const stores = useStores();
   const [draft, setDraft] = useState<SendDraft>(EMPTY_SEND);
   const testId = 'inventory.desk.send';
   const ready = canSend(draft);
-  const send = (): void => {
-    void runner
-      .run(async () => (await runtime.run('sendTransfer', sendInput(draft))).transferId)
-      .then((transferId) => {
-        if (transferId !== undefined) onDone(transferId);
-      });
-  };
+  const send = (): void => sendDraft(draft);
   return (
     <TaskDialog
       title={ti('inventory.transfer.form.title')}
@@ -167,26 +150,17 @@ export function ReceiveTransferDialog({
   onClose,
   onDone,
 }: TransferTaskProps): React.JSX.Element {
-  const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
-  const start = receiveStart(transfer);
-  const [counts, setCounts] = useState(start);
-  const [note, setNote] = useState('');
-  const total = countTotal(counts);
+  const { runner, counts, setCount, note, setNote, total, dirty, save } = useReceiveTransfer(
+    transfer,
+    onDone,
+  );
   const testId = 'inventory.desk.receiveTransfer';
-  const save = (): void => {
-    void runner
-      .run(() => runtime.run('receiveTransfer', receiveInput(transfer, counts, note)))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
   return (
     <TaskDialog
       title={ti('inventory.transfer.receive.title')}
       description={transfer.transferNumber}
       runner={runner}
-      dirty={JSON.stringify(counts) !== JSON.stringify(start) || note !== ''}
+      dirty={dirty}
       discard={discardCopy()}
       onClose={onClose}
       submitLabel={ti('inventory.transfer.receive.save')}
@@ -205,7 +179,7 @@ export function ReceiveTransferDialog({
             key={line.itemId}
             label={line.name}
             value={count}
-            onChange={(qty) => setCounts({ ...counts, [line.itemId]: qty })}
+            onChange={(qty) => setCount(line.itemId, qty)}
             max={toCome}
             autoFocus={index === 0}
             hint={
@@ -234,30 +208,15 @@ export function ReceiveTransferDialog({
  * with a reason; parts the other store recorded beyond what was sent are settled as arrived.
  */
 export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): React.JSX.Element {
-  const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
-  const start = settleStart(transfer);
-  const [counts, setCounts] = useState<SettleCounts>(start);
-  const [reason, setReason] = useState('');
-  const over = settleMode(transfer) === 'over';
-  const problem = settleProblem(transfer, counts, reason);
-  const writesOff = Object.values(counts.lost).some((qty) => qty > 0);
+  const { runner, counts, set, reason, setReason, over, problem, writesOff, dirty, save } =
+    useSettleTransfer(transfer, onDone);
   const testId = 'inventory.desk.settle';
-  const set = (outcome: keyof SettleCounts, itemId: string, qty: number): void =>
-    setCounts((now) => ({ ...now, [outcome]: { ...now[outcome], [itemId]: qty } }));
-  const save = (): void => {
-    void runner
-      .run(() => runtime.run('settleTransfer', settleInput(transfer, counts, reason)))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
   return (
     <TaskDialog
       title={ti('inventory.transfer.settle.title')}
       description={transfer.transferNumber}
       runner={runner}
-      dirty={JSON.stringify(counts) !== JSON.stringify(start) || reason !== ''}
+      dirty={dirty}
       discard={discardCopy()}
       onClose={onClose}
       submitLabel={ti('inventory.transfer.settle.save')}

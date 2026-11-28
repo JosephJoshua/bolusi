@@ -21,7 +21,7 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useActionRunner, type DiscardGuard } from '../../screen-kit/index.js';
+import { type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import {
   FlowScreen,
@@ -30,6 +30,7 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { groupedRupiah, acceptsRupiahText } from '../../shared/rupiah.js';
+import { useSaveBill } from '../actions.js';
 import {
   MAX_BILL_CHARGES,
   MAX_LINE_QTY,
@@ -40,10 +41,7 @@ import {
 import { tp } from '../i18n.js';
 import {
   BILL_TERMS,
-  billGap,
-  billInput,
   draftTotal,
-  dueOnOf,
   dueText,
   linePrice,
   removeBillLine,
@@ -51,7 +49,7 @@ import {
   type BillDraft,
   type BilledDay,
 } from '../bills/bill-form.js';
-import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
+import { usePurchasingQuery } from '../runtime.js';
 
 export interface BillFormProps {
   readonly chrome: ScreenChrome;
@@ -84,8 +82,6 @@ export function BillForm({
   now = Date.now,
   testID = 'purchasing.billForm',
 }: BillFormProps): React.JSX.Element {
-  const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
   const discard = useDiscardConfirm({
     dirty,
     copy: {
@@ -103,22 +99,7 @@ export function BillForm({
     `billSuppliers:${String(reloadNonce)}`,
   );
   const at = now();
-  const gap = billGap(draft, at);
-  const due = dueOnOf(draft, at);
-
-  const save = (): void => {
-    if (gap !== null) return;
-    const input = billInput(draft, at);
-    void runner
-      .run(async () =>
-        billId === undefined
-          ? (await runtime.run('recordBill', input)).billId
-          : (await runtime.run('editBill', { billId, ...input })).billId,
-      )
-      .then((saved) => {
-        if (saved !== undefined) onDone(saved);
-      });
-  };
+  const { runner, gap, due, save } = useSaveBill(draft, at, billId, onDone);
 
   const amountField = (text: string, max: number): string | null =>
     acceptsRupiahText(text, max) ? groupedRupiah(text) : null;

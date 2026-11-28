@@ -75,6 +75,14 @@ export default tseslint.config(
     rules: { 'bolusi/single-choice-control': 'error' },
   },
   {
+    name: 'bolusi/commands-in-hooks',
+    files: [
+      'packages/modules/src/**/screens/**/*.{ts,tsx}',
+      'packages/modules/src/**/desktop/**/*.{ts,tsx}',
+    ],
+    rules: { 'bolusi/commands-in-hooks': 'error' },
+  },
+  {
     name: 'bolusi/no-row-divider',
     files: ['packages/modules/src/**/*.tsx', 'apps/mobile/src/**/*.tsx', 'apps/mobile/App.tsx'],
     ignores: ['packages/modules/src/**/desktop/**'],

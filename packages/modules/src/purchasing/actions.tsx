@@ -1,0 +1,236 @@
+// Purchasing's commands on the phone and the PC: saving and placing an order, cancelling it,
+// receiving what came, pricing a delivered part, saving or voiding a supplier bill and saving a
+// supplier. Paying a supplier lives in `pay.tsx`. The screens only lay the forms out.
+import { useState } from 'react';
+
+import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+
+import { useInventoryRuntime } from '../inventory/runtime.js';
+import { billGap, billInput, dueOnOf, type BillDraft } from './bills/bill-form.js';
+import type { BillDetailRow } from './bills/queries.js';
+import type { PurchasingKey } from './i18n.js';
+import { draftOf, orderInput, receiveInput, type OrderDraft } from './order-form.js';
+import type { OrderDetailRow, ReceiptCostRow, SupplierRow } from './queries.js';
+import { usePurchasingRuntime } from './runtime.js';
+
+/** Saves a new or changed order, placing it at once when `place`. */
+export function useSaveOrder(
+  orderId: string | undefined,
+  onDone: (orderId: string, placed: boolean) => void,
+): { readonly runner: ActionRunner; readonly save: (draft: OrderDraft, place: boolean) => void } {
+  const runtime = usePurchasingRuntime();
+  const runner = useActionRunner();
+  return {
+    runner,
+    save: (draft, place) => {
+      void runner
+        .run(async () =>
+          orderId === undefined
+            ? (await runtime.run('draftOrder', orderInput(draft, place))).orderId
+            : (await runtime.run('editOrder', { orderId, ...orderInput(draft, place) })).orderId,
+        )
+        .then((saved) => {
+          if (saved !== undefined) onDone(saved, place);
+        });
+    },
+  };
+}
+
+/** An order's own actions: placing a draft as it stands, and cancelling. */
+export function useOrderActions(done: {
+  readonly onPlaced: () => void;
+  readonly onCancelled: () => void;
+}): {
+  readonly runner: ActionRunner;
+  readonly place: (row: OrderDetailRow) => void;
+  readonly cancel: (row: OrderDetailRow) => void;
+} {
+  const runtime = usePurchasingRuntime();
+  const runner = useActionRunner();
+  return {
+    runner,
+    place: (row) => {
+      void runner
+        .run(() => runtime.run('editOrder', { orderId: row.id, ...orderInput(draftOf(row), true) }))
+        .then((result) => {
+          if (result !== undefined) done.onPlaced();
+        });
+    },
+    cancel: (row) => {
+      void runner
+        .run(() => runtime.run('cancelOrder', { orderId: row.id, reason: null }))
+        .then((result) => {
+          if (result !== undefined) done.onCancelled();
+        });
+    },
+  };
+}
+
+/** Records what came of an order; `prices` are typed digits per part, '' for none. */
+export function useReceiveOrder(
+  order: OrderDetailRow,
+  onDone: () => void,
+): {
+  readonly runner: ActionRunner;
+  readonly save: (
+    counts: Readonly<Record<string, number>>,
+    note: string,
+    prices: Readonly<Record<string, string>>,
+  ) => void;
+} {
+  const runtime = usePurchasingRuntime();
+  const runner = useActionRunner();
+  return {
+    runner,
+    save: (counts, note, prices) => {
+      void runner
+        .run(() => runtime.run('receiveOrder', receiveInput(order, counts, note, prices)))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+/** Fills in or fixes what a piece of one delivered part cost. */
+export function usePriceStock(
+  line: ReceiptCostRow,
+  onDone: () => void,
+): { readonly runner: ActionRunner; readonly save: (unitCost: number | null) => void } {
+  const inventory = useInventoryRuntime();
+  const runner = useActionRunner();
+  return {
+    runner,
+    save: (unitCost) => {
+      if (unitCost === null) return;
+      void runner
+        .run(() => inventory.run('priceStock', { movementId: line.movementId, unitCost }))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+/** Records a new supplier bill or saves a corrected one. */
+export function useSaveBill(
+  draft: BillDraft,
+  at: number,
+  billId: string | undefined,
+  onDone: (billId: string) => void,
+): {
+  readonly runner: ActionRunner;
+  /** What still keeps the bill from being saved. */
+  readonly gap: PurchasingKey | null;
+  /** The day it is due by its terms. */
+  readonly due: ReturnType<typeof dueOnOf>;
+  readonly save: () => void;
+} {
+  const runtime = usePurchasingRuntime();
+  const runner = useActionRunner();
+  const gap = billGap(draft, at);
+  return {
+    runner,
+    gap,
+    due: dueOnOf(draft, at),
+    save: () => {
+      if (gap !== null) return;
+      const input = billInput(draft, at);
+      void runner
+        .run(async () =>
+          billId === undefined
+            ? (await runtime.run('recordBill', input)).billId
+            : (await runtime.run('editBill', { billId, ...input })).billId,
+        )
+        .then((saved) => {
+          if (saved !== undefined) onDone(saved);
+        });
+    },
+  };
+}
+
+/** Voids a bill entered by mistake, with why. */
+export function useVoidBill(
+  bill: BillDetailRow,
+  onDone: () => void,
+): {
+  readonly runner: ActionRunner;
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  readonly save: () => void;
+} {
+  const runtime = usePurchasingRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState('');
+  return {
+    runner,
+    reason,
+    setReason,
+    save: () => {
+      void runner
+        .run(() => runtime.run('voidBill', { billId: bill.id, reason }))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+export interface SupplierForm {
+  readonly runner: ActionRunner;
+  readonly name: string;
+  readonly setName: (name: string) => void;
+  readonly phone: string;
+  readonly setPhone: (phone: string) => void;
+  readonly note: string;
+  readonly setNote: (note: string) => void;
+  /** The details as they would be saved: trimmed, empty ones null. */
+  readonly details: {
+    readonly name: string;
+    readonly phone: string | null;
+    readonly note: string | null;
+  };
+  /** The typed details differ from the supplier's (or a new one has any). */
+  readonly changed: boolean;
+  /** Adds the supplier, or saves it with `archived`. */
+  readonly save: (archived: boolean) => void;
+}
+
+export function useSupplierForm(
+  supplier: SupplierRow | undefined,
+  onDone: (supplierId: string) => void,
+): SupplierForm {
+  const runtime = usePurchasingRuntime();
+  const runner = useActionRunner();
+  const [name, setName] = useState(supplier?.name ?? '');
+  const [phone, setPhone] = useState(supplier?.phone ?? '');
+  const [note, setNote] = useState(supplier?.note ?? '');
+  const details = { name: name.trim(), phone: phone.trim() || null, note: note.trim() || null };
+  const changed =
+    details.name !== (supplier?.name ?? '') ||
+    details.phone !== (supplier?.phone ?? null) ||
+    details.note !== (supplier?.note ?? null);
+  return {
+    runner,
+    name,
+    setName,
+    phone,
+    setPhone,
+    note,
+    setNote,
+    details,
+    changed,
+    save: (archived) => {
+      void runner
+        .run(async () =>
+          supplier === undefined
+            ? (await runtime.run('addSupplier', details)).supplierId
+            : (await runtime.run('editSupplier', { supplierId: supplier.id, archived, ...details }))
+                .supplierId,
+        )
+        .then((supplierId) => {
+          if (supplierId !== undefined) onDone(supplierId);
+        });
+    },
+  };
+}
