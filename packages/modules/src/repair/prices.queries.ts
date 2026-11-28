@@ -18,6 +18,7 @@ import {
 
 import { REPAIR_PERMISSION, REPAIR_PRICE_ENTITY, REPAIR_TABLE } from './constants.js';
 import {
+  modelNumbersMatch,
   parseModels,
   priceModelLabel,
   priceRows,
@@ -151,7 +152,10 @@ export async function priceListHandler(
         const rows = await query.where('p.id', 'in', ids.slice(i, i + CHUNK)).execute();
         for (const row of rows) found.set(row.id, toPriceRow(row));
       }
-      ranked = ids.map((id) => found.get(id)).filter((row) => row !== undefined);
+      ranked = ids.flatMap((id) => {
+        const row = found.get(id);
+        return row !== undefined && modelNumbersMatch(row.models, input.text) ? [row] : [];
+      });
       if (ranked.length >= wanted || ids.length < window || window >= MAX_SEARCH_WINDOW) break;
       window = Math.min(window * 4, MAX_SEARCH_WINDOW);
     }

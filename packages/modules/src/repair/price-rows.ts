@@ -1,6 +1,6 @@
 // A price row as every reader takes it: the business's row with what this store charges, and the
 // rows that price a phone, read by the price list's queries and by the servisan rules alike.
-import type { QueryContext } from '@bolusi/core';
+import { compactCode, type QueryContext } from '@bolusi/core';
 
 import { catalogKeys } from './device-models.js';
 import type { RepairDatabase } from './schema.js';
@@ -30,6 +30,28 @@ export interface PriceRow {
 /** "Samsung Galaxy A12", or the model alone when it was typed without a brand. */
 export function priceModelLabel(model: PriceModel): string {
   return `${model.brand} ${model.model}`.trim();
+}
+
+/** The words of a search or a phone that carry a digit: its model numbers ("A57", "10", "5G"). */
+function modelNumbers(text: string): string[] {
+  return text
+    .split(/[^a-z0-9]+/i)
+    .filter((word) => /\d/.test(word))
+    .map(compactCode);
+}
+
+/**
+ * Whether a row prices the phone a search names by its model numbers: each number typed is one of
+ * a phone's on the row, exactly. A typo in a name still finds the row ("samsng a12"), but "A57"
+ * never finds the A5s or A7: a price quoted for the wrong phone is worse than none.
+ */
+export function modelNumbersMatch(models: readonly PriceModel[], text: string): boolean {
+  const wanted = modelNumbers(text);
+  if (wanted.length === 0) return true;
+  return models.some((model) => {
+    const has = new Set(modelNumbers(model.model));
+    return wanted.every((number) => has.has(number));
+  });
 }
 
 export function parseModels(text: string): PriceModel[] {

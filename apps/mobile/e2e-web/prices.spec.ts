@@ -37,6 +37,11 @@ test('the counter finds a price by a phone typed loosely, and narrows to one rep
   // The counter only reads the list: its rows are not buttons.
   await expect(page.getByRole('button', { name: /Redmi Note 10/ })).toHaveCount(0);
 
+  // A phone the list has no price for finds nothing, never a near miss's price.
+  await fill(page, 'repair.prices.search', 'a57');
+  await expect(rowsOf(page)).toHaveCount(0);
+  await shoot(page, 'list-search-none');
+
   await fill(page, 'repair.prices.search', '');
   await tap(page, 'repair.prices.type.battery');
   // Narrowed to one repair, the rows name only their grade, and only battery phones are left.

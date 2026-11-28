@@ -1177,7 +1177,7 @@
       "unknownGrade": "\"{grade}\" is not on the part grade list."
     },
     "grade": "Grade",
-    "noGrade": "All",
+    "noGrade": "Any grade",
     "adjust": {
       "action": "Change prices",
       "title": "Change {count} prices",

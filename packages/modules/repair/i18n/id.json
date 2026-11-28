@@ -1177,7 +1177,7 @@
       "unknownGrade": "\"{grade}\" tidak ada di daftar kualitas sparepart."
     },
     "grade": "Kualitas",
-    "noGrade": "Semua",
+    "noGrade": "Semua kualitas",
     "adjust": {
       "action": "Ubah harga",
       "title": "Ubah {count} harga",
