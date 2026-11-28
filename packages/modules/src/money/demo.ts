@@ -628,11 +628,16 @@ export function demoQris(options: {
 }
 
 /**
- * The platform's conflicts as the demo's Perlu dicek reads them: the given cash records flagged as
- * changed after a count, until an owner marks them checked.
+ * The platform's conflicts as the demo's Perlu dicek reads them: the given records flagged (cash
+ * changed after a count unless a flag names another key), until an owner marks them checked.
  */
 export function demoCountConflicts(options: {
-  readonly flagged: readonly { readonly entryId: string; readonly detectedAt: number }[];
+  readonly flagged: readonly {
+    readonly entryId: string;
+    readonly detectedAt: number;
+    readonly conflictKey?: string;
+    readonly entityType?: string;
+  }[];
   readonly actor: () => string;
   readonly hasPermission: (permission: string) => boolean;
   readonly notify: () => void;
@@ -640,9 +645,9 @@ export function demoCountConflicts(options: {
   const rows: ConflictRow[] = options.flagged.map((flag, n) => ({
     id: `c-demo-${String(n + 1)}`,
     storeId: null,
-    entityType: 'money.entry',
+    entityType: flag.entityType ?? 'money.entry',
     entityId: flag.entryId,
-    conflictKey: MONEY_CONFLICT_KEY.beforeCount,
+    conflictKey: flag.conflictKey ?? MONEY_CONFLICT_KEY.beforeCount,
     severity: 'significant',
     status: 'surfaced',
     opAId: `op-count-${String(n + 1)}`,
