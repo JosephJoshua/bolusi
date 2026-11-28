@@ -9,10 +9,15 @@ import { useDoneNote, type DiscardGuard, type PlaceStep } from '../../screen-kit
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tn } from '../i18n.js';
 import type { PriceStart } from '../price-list.js';
+import type { PriceAdjustFilter } from '../price-adjust.js';
+import { PriceAdjustStep } from './PriceAdjustStep.js';
 import { PriceForm } from './PriceForm.js';
 import { PriceList } from './PriceList.js';
 
-type View = { readonly kind: 'list' } | { readonly kind: 'form'; readonly start: PriceStart };
+type View =
+  | { readonly kind: 'list' }
+  | { readonly kind: 'form'; readonly start: PriceStart }
+  | { readonly kind: 'adjust'; readonly filter: PriceAdjustFilter };
 
 export interface PricesSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -28,6 +33,8 @@ export function PricesSurface({
   onRegisterDiscardGuard,
 }: PricesSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
+  // The list's search and repair type when it opened "Ubah harga", so it comes back to them.
+  const [filter, setFilter] = useState<PriceAdjustFilter | undefined>(undefined);
   // A new form for each start: a copy is a new row, not the one it came from.
   const [formKey, setFormKey] = useState(0);
   // Said in a toast; kept on the list only where no toast host is drawn.
@@ -61,6 +68,16 @@ export function PricesSurface({
     setView({ kind: 'form', start });
   };
 
+  if (view.kind === 'adjust') {
+    return (
+      <PriceAdjustStep
+        chrome={chrome}
+        filter={view.filter}
+        onDone={() => setView({ kind: 'list' })}
+        onCancel={() => setView({ kind: 'list' })}
+      />
+    );
+  }
   if (view.kind === 'form') {
     return (
       <PriceForm
@@ -89,6 +106,11 @@ export function PricesSurface({
       onClearNotice={() => setNotice(null)}
       onOpenPrice={(row) => openForm({ kind: 'edit', row })}
       onAddPrice={() => openForm({ kind: 'new' })}
+      onAdjust={(shown) => {
+        setFilter(shown);
+        setView({ kind: 'adjust', filter: shown });
+      }}
+      initialFilter={filter}
     />
   );
 }

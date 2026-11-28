@@ -15,8 +15,10 @@ import { useDoneNote } from '../screen-kit/index.js';
 import { tn } from './i18n.js';
 import { catalogModelSearch } from './model-search.js';
 import { MAX_PRICES_PER_SAVE } from './prices.commands.js';
+import { adjustPrices, type AdjustOutcome, type PriceAdjust } from './price-bulk.js';
 import {
   PRICE_COLUMNS,
+  amountCell,
   priceCells,
   readPriceRow,
   repeatedRows,
@@ -64,6 +66,11 @@ export interface PriceSheet {
   readonly saves: number;
   readonly save: () => Promise<void>;
   readonly discard: () => void;
+  /**
+   * Changes the price of every row shown, in the sheet only (Simpan saves it), with Batalkan in a
+   * toast; says how many could not change.
+   */
+  readonly adjust: (adjust: PriceAdjust) => AdjustOutcome<string>;
 }
 
 interface Edits {
@@ -404,8 +411,41 @@ export function usePriceSheet({
     );
   };
 
+  /** Puts `amounts` (row id → price cell) into the sheet's rows, keeping anything else typed. */
+  const putAmounts = (amounts: ReadonlyMap<string, string>): void =>
+    setRows(
+      rows.map((row) => {
+        const amount = amounts.get(row.id);
+        return amount === undefined ? row : { ...row, cells: { ...row.cells, amount } };
+      }),
+    );
+
+  const adjust = (change: PriceAdjust): AdjustOutcome<string> => {
+    const outcome = adjustPrices(
+      rows.map((row): [string, number] => [row.id, read.get(row.id)?.amount ?? 0]),
+      change,
+    );
+    if (outcome.changed.size === 0) return outcome;
+    const before = new Map(
+      [...outcome.changed.keys()].map((id) => [
+        id,
+        rows.find((row) => row.id === id)?.cells['amount'] ?? '',
+      ]),
+    );
+    putAmounts(new Map([...outcome.changed].map(([id, amount]) => [id, amountCell(amount)])));
+    say(tn('repair.prices.adjust.done', { count: outcome.changed.size }), () => {
+      putAmountsRef.current(before);
+      return Promise.resolve();
+    });
+    return outcome;
+  };
+  // Batalkan runs after the sheet has moved on: it puts the old prices into the rows shown then.
+  const putAmountsRef = useRef(putAmounts);
+  putAmountsRef.current = putAmounts;
+
   return {
     loaded: saved !== null,
+    adjust,
     rows,
     setRows,
     read,

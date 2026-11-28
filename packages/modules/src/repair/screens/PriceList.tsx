@@ -17,6 +17,7 @@ import {
   SegmentedControl,
   space,
   Text,
+  TextButton,
   touch,
   type,
 } from '@bolusi/ui';
@@ -52,6 +53,11 @@ export interface PriceListProps {
   readonly onClearNotice?: (() => void) | undefined;
   readonly onOpenPrice: (row: PriceRow) => void;
   readonly onAddPrice: () => void;
+  /** Changes every price the list shows now at once (whoever may change the list). */
+  readonly onAdjust?: ((filter: { text: string; repairType: string | null }) => void) | undefined;
+  /** The search and repair type to open on: the ones left behind for a step that came back. */
+  readonly initialFilter?:
+    { readonly text: string; readonly repairType: string | null } | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -67,14 +73,16 @@ export function PriceList({
   onClearNotice,
   onOpenPrice,
   onAddPrice,
+  onAdjust,
+  initialFilter,
   testID = 'repair.prices',
 }: PriceListProps): React.JSX.Element {
   const runtime = useRepairRuntime();
   const can = useMemo(() => priceAbilities(runtime.hasPermission), [runtime]);
   const types = usePriceTypes(can.edit ? 'business' : 'store');
   const grades = usePriceGrades();
-  const [text, setText] = useState('');
-  const [repairType, setRepairType] = useState<string | null>(null);
+  const [text, setText] = useState(initialFilter?.text ?? '');
+  const [repairType, setRepairType] = useState<string | null>(initialFilter?.repairType ?? null);
   const [pages, setPages] = useState(1);
   const [reloadNonce, setReloadNonce] = useState(0);
   const typed = text.trim();
@@ -223,6 +231,17 @@ export function PriceList({
           />
         </View>
       )}
+      {onAdjust === undefined ||
+      !(can.edit || can.store) ||
+      (loaded?.rows.length ?? 0) === 0 ? null : (
+        <View style={styles.adjust}>
+          <TextButton
+            label={tn('repair.prices.adjust.action')}
+            onPress={() => onAdjust({ text: searchText, repairType })}
+            testID={`${testID}.adjust`}
+          />
+        </View>
+      )}
       <List
         key={`${searchText}:${repairType ?? ''}`}
         state={listState}
@@ -323,6 +342,7 @@ const PriceListRow = memo(function PriceListRow({
 const styles = StyleSheet.create({
   search: { marginBottom: space.sm },
   chips: { marginBottom: space.xs },
+  adjust: { alignItems: 'flex-end', marginBottom: space.xs },
   row: {
     minHeight: touch.rowMin,
     gap: space.xs,
