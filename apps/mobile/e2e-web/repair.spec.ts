@@ -86,6 +86,19 @@ async function skipSlip(page: Page): Promise<void> {
 /** Pay the handover's line in cash: no method is picked until the counter picks one. */
 const payCash = (page: Page) => tap(page, 'repair.handover.pay.line0.method.cash');
 
+test("a servisan lists the customer's other servisan, each a tap away", async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.row.t-1');
+  const past = page.getByTestId('repair.ticket.pastRepairs');
+  await past.scrollIntoViewIfNeeded();
+  await expect(past).toContainText('Oppo A57');
+  await expect(past).toContainText('Baterai cepat habis');
+  await shoot(page, 'past-repairs');
+  await tap(page, 'repair.ticket.pastRepairs.row.t-10');
+  await expect(page.getByTestId('repair.ticket.device')).toContainText('A57');
+  await expect(page.getByTestId('repair.ticket.pastRepairs')).toContainText('Galaxy A14');
+});
+
 test('a misspelled name finds the ticket', async ({ page }) => {
   await open(page, 'counter');
   await fill(page, 'repair.board.search', 'yohanes wenda');
@@ -440,7 +453,9 @@ test('an owner changes a cancelled servisan’s fee beside it', async ({ page })
   await fill(page, 'repair.cancelFee.reason', 'Pelanggan lama');
   await shoot(page, 'cancel-fee-step');
   await tap(page, 'repair.cancelFee.primary');
-  await expect(page.getByTestId('repair.ticket.done')).toContainText('Tagihan pembatalan diubah.');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Tagihan pembatalan diubah.',
+  );
   // The DP less the new fee goes back at pickup.
   await expect(page.getByText('Rp 90.000').first()).toBeVisible();
   await shoot(page, 'cancel-fee-done');
@@ -613,22 +628,43 @@ test('the owner sets each repair type’s warranty and which ones need a video',
   await tap(page, 'repair.options.open.repairTypes');
   const list = 'repair.options.list.repairTypes';
   // Each type says its terms without opening it.
-  await expect(page.getByTestId(`${list}.row.screen`)).toContainText('Garansi 30 hari');
+  await expect(page.getByTestId(`${list}.row.screen`)).toContainText(
+    'Original 30 hari · OEM 30 hari · KW 30 hari',
+  );
+  await expect(page.getByTestId(`${list}.row.software`)).toContainText('Garansi 7 hari');
   await expect(page.getByTestId(`${list}.row.unlock`)).toContainText('Perlu video');
   await shoot(page, 'types-list');
-  await tap(page, `${list}.row.battery`);
-  await fill(page, `${list}.row.battery.warranty`, '90');
-  await tap(page, `${list}.row.battery.needsVideo`);
+  await tap(page, `${list}.row.noPower`);
+  await fill(page, `${list}.row.noPower.warranty`, '90');
+  await tap(page, `${list}.row.noPower.needsVideo`);
   await shoot(page, 'types-row-open');
+  await tap(page, `${list}.row.noPower.done`);
+  await expect(page.getByTestId(`${list}.row.noPower`)).toContainText(
+    'Garansi 90 hari · Perlu video',
+  );
+  // A part repair: each grade it is done with gets its own warranty.
+  await tap(page, `${list}.row.battery`);
+  await tap(page, `${list}.row.battery.grade.oem`);
+  await fill(page, `${list}.row.battery.gradeWarranty.kw`, '7');
+  await expect(page.getByTestId(`${list}.row.battery.warranty`)).toHaveCount(0);
+  await shoot(page, 'grades-type-open');
   await tap(page, `${list}.row.battery.done`);
   await expect(page.getByTestId(`${list}.row.battery`)).toContainText(
-    'Garansi 90 hari · Perlu video',
+    'Original 30 hari · KW 7 hari',
   );
   await tap(page, `${list}.primary`);
   await tap(page, 'repair.options.open.repairTypes');
-  await expect(page.getByTestId(`${list}.row.battery`)).toContainText(
+  await expect(page.getByTestId(`${list}.row.noPower`)).toContainText(
     'Garansi 90 hari · Perlu video',
   );
+  await expect(page.getByTestId(`${list}.row.battery`)).toContainText(
+    'Original 30 hari · KW 7 hari',
+  );
+  await tap(page, `${list}.back`);
+  // The grades themselves are one list for every store, renamed and added like any other.
+  await tap(page, 'repair.options.open.grades');
+  await expect(page.getByTestId('repair.options.list.grades.rows')).toContainText('KW');
+  await shoot(page, 'grades-list');
 });
 
 test('intake picks the repair types and the ticket shows each warranty', async ({ page }) => {
@@ -645,6 +681,20 @@ test('intake picks the repair types and the ticket shows each warranty', async (
   await page.getByTestId('repair.intake.condition.repairTypes').scrollIntoViewIfNeeded();
   await shoot(page, 'types-intake');
   await tap(page, 'repair.intake.condition.restOk');
+  // Each part repair asks which grade the customer agreed to before going on.
+  await tap(page, 'repair.intake.primary');
+  await expect(page.getByTestId('repair.intake.condition.grade.error')).toHaveText(
+    'Pilih kualitas sparepart terlebih dahulu.',
+  );
+  await page.getByTestId('repair.intake.condition.grade.screen').scrollIntoViewIfNeeded();
+  await shoot(page, 'grades-intake-missing');
+  await tap(page, 'repair.intake.condition.grade.screen.pick.original');
+  await tap(page, 'repair.intake.condition.grade.battery.pick.kw');
+  await expect(page.getByTestId('repair.intake.condition.grade.screen')).toContainText(
+    'Garansi 30 hari',
+  );
+  await page.getByTestId('repair.intake.condition.grade.battery').scrollIntoViewIfNeeded();
+  await shoot(page, 'grades-intake');
   await tap(page, 'repair.intake.primary');
   for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.primary');
@@ -652,25 +702,26 @@ test('intake picks the repair types and the ticket shows each warranty', async (
   await fill(page, 'repair.intake.price.amount.0', '800000');
   await tap(page, 'repair.intake.primary');
   await expect(page.getByTestId('repair.intake.review.repairTypes')).toContainText(
-    'Ganti layar, Ganti baterai',
+    'Ganti layar (Original), Ganti baterai (KW)',
   );
   await tap(page, 'repair.intake.primary');
   await skipSlip(page);
   await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(
-    'Ganti layar · garansi 30 hari',
+    'Ganti layar (Original) · garansi 30 hari',
   );
   await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(
-    'Ganti baterai · garansi 30 hari',
+    'Ganti baterai (KW) · garansi 30 hari',
   );
   await shoot(page, 'types-ticket');
 
-  // The diagnosis shows the battery is fine: the counter takes it off.
+  // The diagnosis shows the battery is fine, and the customer takes an OEM screen instead.
   await tap(page, 'repair.ticket.action.repairTypes');
   await tap(page, 'repair.repairTypes.type.battery');
+  await tap(page, 'repair.repairTypes.grade.screen.pick.oem');
   await shoot(page, 'types-change');
   await tap(page, 'repair.repairTypes.primary');
   await expect(page.getByTestId('repair.ticket.repairTypes')).not.toContainText('Ganti baterai');
-  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText('Ganti layar');
+  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText('Ganti layar (OEM)');
 });
 
 test('unlocking takes the ownership video after the intake photos', async ({ page }) => {
@@ -767,7 +818,7 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
 
   const link = page.getByTestId('repair.ticket.claimLink');
   await expect(link).toContainText('K7Q-0005');
-  await expect(link).toContainText(/Ganti layar · garansi s\/d \d{2}\/\d{2}\/\d{4}/);
+  await expect(link).toContainText(/Ganti layar \(Original\) · garansi s\/d \d{2}\/\d{2}\/\d{4}/);
   await expect(page.getByTestId('repair.ticket.repairTypes')).toHaveCount(0);
   await shoot(page, 'claim-ticket');
   // Each servisan links to the other.
@@ -1041,7 +1092,7 @@ test('the counter prints the handover slip, and the next print is a reprint', as
   await tap(page, 'repair.print.primary');
   await (await again).close();
   await tap(page, 'repair.print.ask.confirm');
-  await expect(page.getByTestId('repair.ticket.done')).toBeVisible();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toBeVisible();
   await openPrint(page);
   await expect(page.getByTestId('repair.print.reprint')).toBeVisible();
   await shoot(page, 'print-step-reprint');
@@ -1084,7 +1135,9 @@ test('the owner sets what the slips print at the top', async ({ page }) => {
   await page.getByTestId('repair.printSettings.handoverTerms').scrollIntoViewIfNeeded();
   await shoot(page, 'print-settings-terms');
   await tap(page, 'repair.printSettings.primary');
-  await expect(page.getByText('Tampilan nota disimpan.').first()).toBeVisible();
+  await expect(
+    page.getByText('Tampilan nota disimpan.').filter({ visible: true }).first(),
+  ).toBeVisible();
 });
 
 /** Presses the message button and returns the WhatsApp link it opened; nothing reaches wa.me. */
@@ -1151,7 +1204,9 @@ test('the store owner sets when a phone counts as not collected', async ({ page 
   await fill(page, 'repair.uncollected.days', '90');
   await shoot(page, 'uncollected-settings');
   await tap(page, 'repair.uncollected.primary');
-  await expect(page.getByText('Batas hari disimpan.').first()).toBeVisible();
+  await expect(
+    page.getByText('Batas hari disimpan.').filter({ visible: true }).first(),
+  ).toBeVisible();
   await tap(page, 'repair.uncollected.back');
   await tap(page, 'settings-screen.back');
   // 72 days is no longer past the limit.

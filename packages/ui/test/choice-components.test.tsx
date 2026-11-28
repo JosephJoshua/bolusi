@@ -88,6 +88,10 @@ describe('SegmentedControl', () => {
     expect(basis('cash')).toBe(160);
     expect(StyleSheet.flatten(r.get('seg.owner').props['style'])).toMatchObject({ flexGrow: 1 });
     expect(r.get('seg.bank.check')).toBeDefined();
+    // Measured once, then gone: a label is in the page only in its own cell.
+    expect(
+      r.container.queryAll((n) => n.type === 'Text' && n.props['children'] === 'Laci kas'),
+    ).toHaveLength(1);
     expect(r.query('seg.cash.check')).toBeNull();
   });
 });

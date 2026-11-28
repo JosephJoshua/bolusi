@@ -19,6 +19,8 @@ import { Icon } from './Icon.js';
 const GAP = touch.gap;
 const PAD = space.sm;
 /** Between the check (or tick box) and its label: room enough that they read as mark then words. */
+/** Wider than any label on one line at the largest font. */
+const MEASURE_ROOM = 4096;
 const ICON_GAP = space.md;
 /** What a cell adds around its label: side padding, the border and the room the check takes. */
 const CELL_EXTRA = 2 * space.md + 2 * border.hairline + sizes.iconChip + ICON_GAP;
@@ -59,7 +61,10 @@ export function gridColumns(width: number, widestCell: number, count: number): n
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   // Laid out out of sight, so the grid knows each label's one-line width before it picks columns.
-  measure: { position: 'absolute', top: 0, left: 0, opacity: 0 },
+  // A zero-size clip around a row far wider than any screen: the labels lay out on one line at their
+  // natural width whatever the grid's own width, and nothing spills into the page.
+  measure: { position: 'absolute', top: 0, left: 0, width: 0, height: 0, overflow: 'hidden' },
+  measureRow: { width: MEASURE_ROOM, opacity: 0 },
   measureText: { alignSelf: 'flex-start', fontWeight: '600' },
   cell: {
     // Before the labels are measured the cells share each row by their text; afterwards each takes
@@ -112,6 +117,7 @@ export function OptionGrid<V extends string>({
   const [width, setWidth] = useState(0);
   const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
   const widths = options.map((option) => measured[option.label] ?? -1);
+  const unmeasured = options.filter((option) => measured[option.label] === undefined);
   const ready = width > 0 && widths.every((w) => w >= 0);
   const columns = ready ? gridColumns(width, Math.max(...widths) + CELL_EXTRA, options.length) : 0;
   // Whole pixels: a fractional basis can push the last cell of a full row onto the next line.
@@ -124,27 +130,32 @@ export function OptionGrid<V extends string>({
       testID={testID}
       onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
     >
-      <View
-        style={styles.measure}
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        {options.map((option) => (
-          <Text
-            key={option.value}
-            style={[labelStyle, styles.measureText]}
-            onLayout={(event: LayoutChangeEvent) => {
-              const w = Math.ceil(event.nativeEvent.layout.width);
-              setMeasured((prev) =>
-                prev[option.label] === w ? prev : { ...prev, [option.label]: w },
-              );
-            }}
-          >
-            {option.label}
-          </Text>
-        ))}
-      </View>
+      {/* Gone once every label is measured, so a label is never in the page twice. */}
+      {unmeasured.length === 0 ? null : (
+        <View
+          style={styles.measure}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <View style={styles.measureRow}>
+            {unmeasured.map((option) => (
+              <Text
+                key={option.value}
+                style={[labelStyle, styles.measureText]}
+                onLayout={(event: LayoutChangeEvent) => {
+                  const w = Math.ceil(event.nativeEvent.layout.width);
+                  setMeasured((prev) =>
+                    prev[option.label] === w ? prev : { ...prev, [option.label]: w },
+                  );
+                }}
+              >
+                {option.label}
+              </Text>
+            ))}
+          </View>
+        </View>
+      )}
       {options.map((option) => {
         const selected = isSelected(option.value);
         return (
