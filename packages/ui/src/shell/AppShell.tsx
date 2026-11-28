@@ -3,7 +3,7 @@
  *
  * ┌──────────────────────────────┐
  * │ Header (56): [back 48] Title │  title `type.title` (roots) / `type.heading` (details)
- * │           [SyncChip][Avatar] │  ← both always present, both 48 dp targets
+ * │     [help][SyncChip][Avatar] │  ← sync and avatar always present, all 48 dp targets
  * ├──────────────────────────────┤
  * │ Banner slot (§3.6, max one)  │
  * ├──────────────────────────────┤
@@ -29,6 +29,7 @@ import { AnimatedText, Text } from '../text.js';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
 
 import { Icon } from '../components/Icon.js';
+import { Sheet } from '../components/Sheet.js';
 import { useStamp } from '../motion.js';
 import { border, color, size, space, touch, type } from '../tokens.js';
 import { RevealProvider, useKeyboardLift, useRevealingScroll } from './keyboard.js';
@@ -43,7 +44,10 @@ import {
 export interface AppShellProps {
   /** Already-localized screen title. */
   readonly title: string;
-  /** §8.1: list roots use `type.title`; detail screens use `type.heading`. */
+  /**
+   * §8.1: list roots use `type.title`; detail screens use `type.heading`. Defaults from `onBack`:
+   * a screen you can go back from is a detail.
+   */
   readonly titleVariant?: 'root' | 'detail' | undefined;
   /** The title lands like a stamp: the number of a servisan that was just opened. */
   readonly stampTitle?: boolean | undefined;
@@ -54,7 +58,8 @@ export interface AppShellProps {
   /** §8.1: always present. Supply a `<SyncChip />`. */
   readonly syncChip: ReactNode;
   /**
-   * §8.1: always present. Supply an `<AvatarButton />`. Apps may compose additional header-right
+   * §8.1: always present, so the phone can be handed over from any screen. Supply an
+   * `<AvatarButton />`. Apps may compose additional header-right
    * chrome into this slot (the notes root fills it with `[language chip][avatar]`); the shell keeps
    * one opaque slot and forms no opinion about its contents.
    */
@@ -113,6 +118,13 @@ export interface AppShellProps {
    * Rendered LAST so it paints over the header and the action bar, which is what a modal must do.
    */
   readonly overlay?: ReactNode;
+  /**
+   * Help for the whole screen ("Berlaku di semua toko…"), already localized. It sits behind an info
+   * button in the header and opens in a sheet, so a line of help never takes a row of the page
+   * (design guide §4, "no hint rows"). `label` names the button, `closeLabel` the sheet's close.
+   */
+  readonly help?:
+    { readonly text: string; readonly label: string; readonly closeLabel: string } | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -153,6 +165,8 @@ const styles = StyleSheet.create({
     transformOrigin: 'left center',
   },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: touch.gap },
+  help: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' },
+  helpText: { ...type.body, color: color.text, paddingBottom: space.xl },
   content: { flex: 1 },
   /**
    * `flexGrow` — NOT `flex` — is load-bearing (task 206). On a ScrollView's content container,
@@ -220,7 +234,7 @@ function StampedTitle({
 
 export function AppShell({
   title,
-  titleVariant = 'root',
+  titleVariant: titleVariantProp,
   stampTitle = false,
   onBack,
   backLabel,
@@ -234,9 +248,14 @@ export function AppShell({
   scrollKey,
   wide = false,
   overlay,
+  help,
   testID = 'ui.appShell',
 }: AppShellProps): React.JSX.Element {
+  // A screen whose state has no action passes `null`: no empty bar is drawn for it.
+  const hasAction = bottomAction !== undefined && bottomAction !== null && bottomAction !== false;
+  const titleVariant = titleVariantProp ?? (onBack === undefined ? 'root' : 'detail');
   const [locks, setLocks] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
   const scrollLock = useMemo(
     () => ({
       lock: () => {
@@ -299,6 +318,17 @@ export function AppShell({
               )}
 
               <View testID={`${testID}.headerRight`} style={styles.headerRight}>
+                {help === undefined ? null : (
+                  <Pressable
+                    testID={`${testID}.help`}
+                    accessibilityRole="button"
+                    accessibilityLabel={help.label}
+                    onPress={() => setHelpOpen(true)}
+                    style={styles.help}
+                  >
+                    <Icon name="help" size={size.iconInline} color={color.textMuted} />
+                  </Pressable>
+                )}
                 {syncChip}
                 {avatar}
               </View>
@@ -353,14 +383,14 @@ export function AppShell({
               </View>
             )}
 
-            {bottomAction === undefined && tabs === null && toast === null ? null : (
+            {!hasAction && tabs === null && toast === null ? null : (
               <View testID={`${testID}.dock`} style={styles.dock}>
                 {toast === null ? null : (
                   <View testID={`${testID}.toast`} style={styles.toastSlot}>
                     <View style={styles.column}>{toast}</View>
                   </View>
                 )}
-                {bottomAction === undefined ? null : (
+                {!hasAction ? null : (
                   <View
                     testID={`${testID}.actionBar`}
                     style={[styles.actionBar, tabs === null ? null : styles.actionBarAboveTabs]}
@@ -375,6 +405,18 @@ export function AppShell({
             {/* Outside the content slot on purpose — see the `overlay` prop docs. Last, so it paints over
           the header, the action bar and the tabs the way a modal must. */}
             {overlay}
+            {help === undefined || !helpOpen ? null : (
+              <Sheet
+                title={title}
+                closeLabel={help.closeLabel}
+                onClose={() => setHelpOpen(false)}
+                testID={`${testID}.helpSheet`}
+              >
+                <Text style={styles.helpText} testID={`${testID}.helpText`}>
+                  {help.text}
+                </Text>
+              </Sheet>
+            )}
           </View>
         </ShellToastProvider>
       </ShellTabsProvider>

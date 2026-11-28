@@ -75,7 +75,7 @@
     "title": "Enroll this phone",
     "progress": "{step} of {total}",
     "credentialsTitle": "Sign in with the owner account",
-    "instruction": "Only needed once on this phone. Make sure you’re online.",
+    "instruction": "Make sure the phone is online.",
     "identifierField": "Account name",
     "passwordField": "Password",
     "passwordTooShort": "Passwords are at least {min} characters.",

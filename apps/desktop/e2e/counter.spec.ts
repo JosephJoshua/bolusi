@@ -512,7 +512,7 @@ test('a phone back under warranty starts a claim from its servisan, with no type
   );
   await page.getByTestId('repair.desk.ticket.action.warrantyClaim').click();
   await expect(page.getByTestId('repair.desk.intake')).toBeVisible();
-  await expect(page.getByTestId('repair.desk.intake.claim')).toContainText('Dari K7Q-0005');
+  await expect(page.getByTestId('repair.desk.intake.claim')).toContainText('mengikuti K7Q-0005');
   await expect(page.getByTestId('repair.desk.intake')).toContainText('Yakob Tabuni');
   await expect(page.getByTestId('repair.desk.intake.repairTypes')).toHaveCount(0);
 });
@@ -754,7 +754,7 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
     .click();
   await page
     .getByTestId('repair.desk.intake.grade.screen')
-    .getByRole('button', { name: 'Original' })
+    .getByRole('radio', { name: 'Original' })
     .click();
   await page.getByTestId('repair.desk.intake.restOk').click();
   await expect(input('repair.desk.intake.line.0.description')).toHaveValue(
