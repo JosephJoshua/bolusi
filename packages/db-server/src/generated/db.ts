@@ -23,6 +23,34 @@ export type JsonPrimitive = boolean | number | string | null;
 
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
+export interface AiCalls {
+  cachedTokens: Generated<number>;
+  costMrp: Generated<Int8>;
+  createdAt: Int8;
+  error: string | null;
+  feature: string;
+  id: string;
+  inputTokens: Generated<number>;
+  latencyMs: number | null;
+  model: string;
+  outputTokens: Generated<number>;
+  reservedMrp: Int8;
+  settledAt: Int8 | null;
+  status: string;
+  storeId: string | null;
+  tenantId: string;
+  userId: string | null;
+}
+
+export interface AiLimits {
+  monthlyRp: Int8;
+  scope: string;
+  scopeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface ApprovalRequests {
   amount: Int8;
   basis: string;
@@ -948,6 +976,8 @@ export interface UserStores {
 }
 
 export interface DB {
+  aiCalls: AiCalls;
+  aiLimits: AiLimits;
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;

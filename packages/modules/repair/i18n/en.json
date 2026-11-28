@@ -19,6 +19,7 @@
     "storeCancelFeesChanged": "Cancellation fees changed",
     "downPaymentReceived": "Down payment received",
     "downPaymentCorrected": "Down payment changed",
+    "partGradesChecked": "Part grade checked",
     "slipPrinted": "Slip printed",
     "statusLinkMade": "Status link made",
     "storePrintSettingsChanged": "Slip details changed",
@@ -351,7 +352,8 @@
     "repairedPriceWaiting": "Repair done. The customer still needs to confirm the new price.",
     "cancelFeeChanged": "Cancellation bill changed.",
     "waitForParts": "Marked as waiting for parts.",
-    "assigned": "Technician assigned."
+    "assigned": "Technician assigned.",
+    "partGradesChecked": "Marked as checked."
   },
   "passcode": {
     "show": "Show",
@@ -1021,11 +1023,26 @@
     "col": {
       "request": "Request",
       "ticket": "Repair",
-      "asked": "Asked"
+      "asked": "Asked",
+      "taken": "Taken"
+    },
+    "wrongGrades": "Part grade differs ({count})",
+    "countChanges": {
+      "title": "Cash changed after a count ({count})",
+      "hint": "Dated before the drawer was counted, but it came in after.",
+      "check": "Mark as checked",
+      "confirm": "Mark as checked?",
+      "confirmBody": "This record no longer shows in To check."
     }
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",
     "assigned": "{count} repairs given to {name}."
+  },
+  "partGrade": {
+    "title": "Part grade differs",
+    "taken": "Taken: {parts}",
+    "agreed": "Agreed: {types}",
+    "check": "Mark as checked"
   }
 }

@@ -1,0 +1,154 @@
+// The opname screens' shared helpers: what a count box accepts, how the sheet finds and groups
+// parts, and when an approval may go ahead.
+import { describe, expect, test } from 'vitest';
+
+import { MAX_COUNTED_QTY } from '../src/inventory/constants.js';
+import type { OpnameReviewLine, OpnameSheetLine } from '../src/inventory/opname/queries.js';
+import {
+  approveProblem,
+  countBlocked,
+  lineByCode,
+  parseCount,
+  recountable,
+  reviewLinesShown,
+  sheetGroups,
+  sheetLinesShown,
+  signedDifference,
+  startInput,
+} from '../src/inventory/opname/view.js';
+
+function sheetLine(over: Partial<OpnameSheetLine> & { itemId: string; name: string }) {
+  return {
+    code: null,
+    barcode: null,
+    categoryId: null,
+    archived: false,
+    counted: null,
+    countedBy: null,
+    countedByName: null,
+    countedAt: null,
+    recount: false,
+    recountFrom: null,
+    ...over,
+  } satisfies OpnameSheetLine;
+}
+
+function reviewLine(over: Partial<OpnameReviewLine> & { itemId: string }) {
+  return {
+    name: over.itemId,
+    code: null,
+    categoryId: null,
+    counted: null,
+    countedBy: null,
+    countedByName: null,
+    countedAt: null,
+    fromSheet: false,
+    expected: 0,
+    difference: null,
+    movedWhileCounted: 0,
+    recountPending: false,
+    unitCost: null,
+    ...over,
+  } satisfies OpnameReviewLine;
+}
+
+const LINES = [
+  sheetLine({ itemId: 'b1', name: 'Baterai Redmi 9', code: 'BN54', categoryId: 'bat' }),
+  sheetLine({
+    itemId: 'l1',
+    name: 'LCD Samsung A14',
+    barcode: '8991234',
+    categoryId: 'lcd',
+    counted: 3,
+  }),
+  sheetLine({ itemId: 'l2', name: 'LCD Redmi Note 10', categoryId: 'lcd', recount: true }),
+];
+
+describe('count boxes', () => {
+  test('take digits only, cap at the most a count may be, and an empty box is no count', () => {
+    expect(parseCount('12')).toBe(12);
+    expect(parseCount(' 1a2 ')).toBe(12);
+    expect(parseCount('')).toBeNull();
+    expect(parseCount('abc')).toBeNull();
+    expect(parseCount('0')).toBe(0);
+    expect(parseCount('9'.repeat(12))).toBe(MAX_COUNTED_QTY);
+  });
+
+  test('a part sent back is counted again by someone other than who counted it', () => {
+    const line = sheetLine({ itemId: 'x', name: 'x', recount: true, recountFrom: 'u-1' });
+    expect(countBlocked(line, 'u-1')).toBe(true);
+    expect(countBlocked(line, 'u-2')).toBe(false);
+    expect(countBlocked({ ...line, recount: false }, 'u-1')).toBe(false);
+  });
+});
+
+describe('the sheet', () => {
+  test('filters, and typed text finds parts by name with typos, best first', () => {
+    expect(sheetLinesShown(LINES, 'uncounted', '').map((l) => l.itemId)).toEqual(['b1', 'l2']);
+    expect(sheetLinesShown(LINES, 'recount', '').map((l) => l.itemId)).toEqual(['l2']);
+    expect(sheetLinesShown(LINES, 'all', 'redmi').map((l) => l.itemId)).toContain('l2');
+    expect(sheetLinesShown(LINES, 'all', 'samsng')[0]?.itemId).toBe('l1');
+  });
+
+  test("a scanner's code finds its part by barcode or code, exactly", () => {
+    expect(lineByCode(LINES, '8991234')?.itemId).toBe('l1');
+    expect(lineByCode(LINES, 'bn54')?.itemId).toBe('b1');
+    expect(lineByCode(LINES, '899')).toBeNull();
+    expect(lineByCode(LINES, '  ')).toBeNull();
+  });
+
+  test('groups runs of parts under their category, as on paper', () => {
+    const groups = sheetGroups(LINES, [
+      { id: 'bat', name: 'Baterai' },
+      { id: 'lcd', name: 'LCD' },
+    ]);
+    expect(groups.map((g) => [g.title, g.lines.length])).toEqual([
+      ['Baterai', 1],
+      ['LCD', 2],
+    ]);
+  });
+});
+
+describe('the review', () => {
+  const lines = [
+    reviewLine({ itemId: 'same', counted: 2, expected: 2, difference: 0 }),
+    reviewLine({ itemId: 'short', counted: 1, expected: 3, difference: -2 }),
+    reviewLine({ itemId: 'none', expected: 4 }),
+    reviewLine({ itemId: 'moved', counted: 1, expected: 1, difference: 0, movedWhileCounted: 1 }),
+    reviewLine({ itemId: 'again', counted: 5, expected: 5, difference: 0, recountPending: true }),
+  ];
+
+  test('filters what differs, what nobody counted, and what needs a look', () => {
+    expect(reviewLinesShown(lines, 'differs').map((l) => l.itemId)).toEqual(['short']);
+    expect(reviewLinesShown(lines, 'uncounted').map((l) => l.itemId)).toEqual(['none']);
+    expect(reviewLinesShown(lines, 'changed').map((l) => l.itemId)).toEqual(['moved', 'again']);
+    expect(reviewLinesShown(lines, 'all')).toHaveLength(5);
+  });
+
+  test('only counted lines not already waiting can go back for a recount', () => {
+    expect(recountable(lines).map((l) => l.itemId)).toEqual(['same', 'short', 'moved']);
+  });
+
+  test('a difference reads with its sign', () => {
+    expect(signedDifference(-2)).toBe('−2');
+    expect(signedDifference(3)).toBe('+3');
+    expect(signedDifference(0)).toBe('0');
+  });
+
+  test('approval waits for the counting to end and every recount to be done', () => {
+    const ready = { stage: 'submitted' as const, recountCount: 0, countedCount: 3 };
+    expect(approveProblem({ ...ready, stage: 'counting' }, false)).toBe('counting');
+    expect(approveProblem({ ...ready, recountCount: 1 }, false)).toBe('recountPending');
+    expect(approveProblem({ ...ready, countedCount: 0 }, false)).toBe('nothingCounted');
+    expect(approveProblem({ ...ready, countedCount: 0 }, true)).toBeNull();
+    expect(approveProblem(ready, false)).toBeNull();
+  });
+});
+
+test('starting for the whole store sends no categories; picked ones are sent as picked', () => {
+  expect(startInput({ whole: true, categoryIds: ['a'], note: '' }).categoryIds).toBeNull();
+  expect(startInput({ whole: false, categoryIds: ['a', 'b'], note: 'x' })).toEqual({
+    categoryIds: ['a', 'b'],
+    note: 'x',
+  });
+});

@@ -1,13 +1,25 @@
 // Perlu dicek on the counter PC: the requests an owner or Manajer may answer, oldest first, as a
-// table with the servisan open beside it on its answer; and what else waits on them across the
-// store, as buttons that open the page where it is worked off. Only what has something in it shows.
-import { formatRelative, t } from '@bolusi/i18n';
+// table with the servisan open beside it on its answer; the servisans holding a part in another
+// Kualitas than agreed; and what else waits on them across the store, as buttons that open the page
+// where it is worked off; and cash records that changed a count. Only what has something in it
+// shows.
+import { formatDateTime, formatRelative, t } from '@bolusi/i18n';
 import { Button, DataTable, PageHeader, StatePanel, type ColumnDef } from '@bolusi/ui-web';
-import { Ban, Clock, ClipboardCheck, Package, ShoppingCart, type LucideIcon } from 'lucide-react';
+import {
+  Ban,
+  Check,
+  Clock,
+  ClipboardCheck,
+  Package,
+  ShoppingCart,
+  type LucideIcon,
+} from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
-import { QueryPanel } from '../../screen-kit/desktop/index.js';
+import type { CountChange } from '../../money/count-changes.js';
+import { tm } from '../../money/i18n.js';
+import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { useTick } from '../../screen-kit/index.js';
 import { describeRepairApproval } from '../approval-copy.js';
 import {
@@ -16,9 +28,12 @@ import {
   attentionCount,
   attentionEmpty,
   readAttention,
+  useMarkCountChecked,
   type AttentionCount,
   type AttentionRequest,
+  type WrongGradeTicket,
 } from '../attention.js';
+import { wrongGradeLines, wrongPartText } from '../part-grade-notice.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { tn } from '../i18n.js';
 import { useRepairQuery } from '../runtime.js';
@@ -42,10 +57,10 @@ export interface AttentionPageProps {
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
 }
 
-/** The servisan open beside the table, and the request it was opened on. */
+/** The servisan open beside the table, and the request it was opened on (none from a part). */
 interface Open {
   readonly ticketId: string;
-  readonly requestId: string;
+  readonly requestId: string | null;
 }
 
 export function AttentionPage({
@@ -66,6 +81,9 @@ export function AttentionPage({
   const loaded = query.status === 'ready' ? query.data : null;
   const readAt = now();
   const columns = useMemo(() => requestColumns(readAt), [readAt]);
+  const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
+  const gradeColumns = useMemo(() => wrongGradeColumns(), []);
+  const wrongGrades = loaded?.wrongGrades ?? [];
 
   const lists =
     loaded === null
@@ -117,6 +135,17 @@ export function AttentionPage({
                     ))}
                   </nav>
                 )}
+                <div className="px-6 empty:hidden">
+                  <ActionError
+                    errorCode={check.runner.errorCode}
+                    onDismiss={check.runner.clearError}
+                  />
+                </div>
+                <CountChanges
+                  changes={query.data.countChanges ?? []}
+                  busy={check.runner.busy}
+                  onCheck={(change) => void check.mark(change)}
+                />
                 {query.data.requests.length === 0 ? null : (
                   <section className="flex min-h-0 flex-1 flex-col gap-2">
                     <h2 className="px-6 text-heading font-semibold text-text">
@@ -137,6 +166,23 @@ export function AttentionPage({
                     />
                   </section>
                 )}
+                {wrongGrades.length === 0 ? null : (
+                  <section className="flex min-h-0 flex-1 flex-col gap-2">
+                    <h2 className="px-6 text-heading font-semibold text-text">
+                      {tn('repair.attention.wrongGrades', { count: wrongGrades.length })}
+                    </h2>
+                    <DataTable
+                      rows={wrongGrades}
+                      columns={gradeColumns}
+                      getRowId={(row) => row.ticket.id}
+                      selectedId={open?.requestId === null ? open.ticketId : null}
+                      onSelect={(row) => setOpen({ ticketId: row.ticket.id, requestId: null })}
+                      sortable={false}
+                      label={tn('repair.partGrade.title')}
+                      testId="repair.desk.attention.wrongGrades"
+                    />
+                  </section>
+                )}
               </>
             )}
           </div>
@@ -144,9 +190,9 @@ export function AttentionPage({
             <div className="absolute inset-0 z-10 flex animate-pane-in flex-col @[960px]:static">
               <TicketPane
                 // A fresh pane per request: it opens on that request's answer.
-                key={open.requestId}
+                key={open.requestId ?? open.ticketId}
                 ticketId={open.ticketId}
-                answerRequestId={open.requestId}
+                answerRequestId={open.requestId ?? undefined}
                 now={now}
                 onClose={() => {
                   setOpen(null);
@@ -161,6 +207,94 @@ export function AttentionPage({
       </div>
     </div>
   );
+}
+
+/**
+ * Cash records dated before a count of their drawer that came in after it: what each was, when it
+ * says it happened, and a button to mark it checked once the owner has looked.
+ */
+function CountChanges({
+  changes,
+  busy,
+  onCheck,
+}: {
+  readonly changes: readonly CountChange[];
+  readonly busy: boolean;
+  readonly onCheck: (change: CountChange) => void;
+}): React.JSX.Element | null {
+  if (changes.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-1 px-6" data-testid="repair.desk.attention.countChanges">
+      <h2 className="text-heading font-semibold text-text">
+        {tn('repair.attention.countChanges.title', { count: changes.length })}
+      </h2>
+      <p className="text-small text-text-muted">{tn('repair.attention.countChanges.hint')}</p>
+      <ul className="flex flex-col">
+        {changes.map((change) => (
+          <li
+            key={change.conflictId}
+            className="flex items-center gap-4 border-b border-border py-2 last:border-b-0"
+            data-testid={`repair.desk.attention.countChange.${change.entry.id}`}
+          >
+            <div className="min-w-0 flex-1">
+              <p
+                className={
+                  change.line.voided
+                    ? 'text-body text-text-muted'
+                    : 'text-body font-semibold text-text'
+                }
+              >
+                {tm(change.line.label)}
+              </p>
+              <p className="break-words text-small text-text-muted">
+                {[formatDateTime(change.entry.createdAt), ...change.line.details].join(' · ')}
+              </p>
+            </div>
+            <span className="tabular text-body font-semibold text-text">{change.line.amount}</span>
+            <Button
+              label={tn('repair.attention.countChanges.check')}
+              icon={Check}
+              size="sm"
+              disabled={busy}
+              onClick={() => onCheck(change)}
+              data-testid={`repair.desk.attention.countChange.${change.entry.id}.check`}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The servisan, and the parts taken in another Kualitas over what the customer agreed to. */
+function wrongGradeColumns(): ColumnDef<WrongGradeTicket, unknown>[] {
+  return [
+    {
+      id: 'ticket',
+      header: tn('repair.attention.col.ticket'),
+      meta: { track: 'minmax(180px, 1fr)' },
+      cell: ({ row: { original: row } }) => (
+        <TwoLines
+          first={`${row.ticket.ticketNumber} · ${row.ticket.customerName}`}
+          second={[row.ticket.deviceBrand, row.ticket.deviceModel]
+            .filter((s) => s !== '')
+            .join(' ')}
+          strong
+        />
+      ),
+    },
+    {
+      id: 'taken',
+      header: tn('repair.attention.col.taken'),
+      meta: { track: 'minmax(220px, 2fr)' },
+      cell: ({ row: { original: row } }) => (
+        <TwoLines
+          first={row.parts.map(wrongPartText).join(', ')}
+          second={wrongGradeLines(row.parts, row.agreed).agreed}
+        />
+      ),
+    },
+  ];
 }
 
 function requestColumns(readAt: number): ColumnDef<AttentionRequest, unknown>[] {

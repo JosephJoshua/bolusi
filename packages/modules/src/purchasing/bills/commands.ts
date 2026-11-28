@@ -24,6 +24,8 @@ import {
   nextBillNumberQuery,
   type BillDetailRow,
 } from './queries.js';
+import { MAX_UNIT_COST } from '../../inventory/constants.js';
+import { landedCosts, orderBillsQuery, priceDeliveriesOps, type LandedBill } from './landed.js';
 import { zBillDay } from './operations.js';
 
 function invalid(field: string, issue: string): DomainError {
@@ -67,6 +69,11 @@ async function billPayload(ctx: CommandContext, input: BillInput) {
   const { lines } = input;
   if (new Set(lines.map((line) => line.itemId)).size !== lines.length) {
     throw invalid('lines', 'a part twice');
+  }
+  // What a part comes to with its share of the charges must fit a stock price.
+  const landed = landedCosts([{ charges: input.charges, lines }]);
+  if ([...landed.values()].some((cost) => cost > MAX_UNIT_COST)) {
+    throw invalid('charges', 'a part costs more than a stock price can be');
   }
   const items = new Map(
     (await ctx.query(billItemsQuery, { itemIds: lines.map((line) => line.itemId) })).rows.map(
@@ -116,6 +123,21 @@ async function requireNewNota(
   }
 }
 
+/**
+ * The deliveries' prices once this bill stands as `next` (or is withdrawn, for null): every bill
+ * for its order counts, the one being changed as it will be.
+ */
+async function repriceOps(
+  ctx: CommandContext,
+  orderId: string | null,
+  billId: string | null,
+  next: LandedBill | null,
+) {
+  if (orderId === null) return [];
+  const others = (await ctx.query(orderBillsQuery, { orderId, except: billId })).rows;
+  return priceDeliveriesOps(ctx, orderId, next === null ? others : [...others, next]);
+}
+
 async function loadBill(ctx: CommandContext, billId: string): Promise<BillDetailRow> {
   const bill = (await ctx.query(getBillQuery, { billId })).rows[0];
   if (bill === undefined) {
@@ -148,6 +170,7 @@ export async function recordBillHandler(
         entityId: billId,
         payload: { ...payload, billNumber },
       }),
+      ...(await repriceOps(ctx, payload.orderId, null, payload)),
     ],
     result: { billId, billNumber },
   };
@@ -179,6 +202,11 @@ export async function editBillHandler(
     });
   if (unchanged) throw invalid('lines', 'nothing changed');
   await requireNewNota(ctx, input, bill.id);
+  // Moved to another order, the old order's deliveries go back to what its other bills say.
+  const left =
+    bill.orderId !== null && bill.orderId !== payload.orderId
+      ? await repriceOps(ctx, bill.orderId, bill.id, null)
+      : [];
   return {
     ops: [
       ctx.op({
@@ -187,6 +215,8 @@ export async function editBillHandler(
         entityId: bill.id,
         payload,
       }),
+      ...left,
+      ...(await repriceOps(ctx, payload.orderId, bill.id, payload)),
     ],
     result: { billId: bill.id },
   };
@@ -214,6 +244,7 @@ export async function voidBillHandler(
         entityId: bill.id,
         payload: { reason: input.reason },
       }),
+      ...(await repriceOps(ctx, bill.orderId, bill.id, null)),
     ],
     result: { billId: bill.id },
   };
