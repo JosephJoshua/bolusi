@@ -158,6 +158,27 @@ export function sheetGroups<T extends Pick<OpnameSheetLine, 'categoryId'>>(
   return groups;
 }
 
+/** A row of a count sheet: a category's title, or a part to count under it (`group`). */
+export type SheetEntry =
+  | { readonly kind: 'group'; readonly key: string; readonly title: string }
+  | { readonly kind: 'line'; readonly line: OpnameSheetLine; readonly group: string };
+
+/**
+ * The sheet's rows, as the phone and the PC list them: under category titles in paper order, or,
+ * for typed text, the found parts best first in one run with no titles in between.
+ */
+export function sheetEntries(
+  shown: readonly OpnameSheetLine[],
+  categories: readonly Pick<CategoryRow, 'id' | 'name'>[],
+  searching: boolean,
+): readonly SheetEntry[] {
+  if (searching) return shown.map((line) => ({ kind: 'line', line, group: '' }));
+  return sheetGroups(shown, categories).flatMap((group): SheetEntry[] => [
+    { kind: 'group', key: group.key, title: group.title },
+    ...group.lines.map((line): SheetEntry => ({ kind: 'line', line, group: group.title })),
+  ]);
+}
+
 /** When a paper sheet was printed, short: its time today, else its date and time. */
 export function sheetPrintedText(printedAt: number, now: number): string {
   return new Date(printedAt).toDateString() === new Date(now).toDateString()
@@ -168,6 +189,16 @@ export function sheetPrintedText(printedAt: number, now: number): string {
 /** Who may count this line now: a part sent back is counted again by someone else. */
 export function countBlocked(line: OpnameSheetLine, userId: string): boolean {
   return line.recount && line.recountFrom === userId;
+}
+
+/** The next part after `itemId` in `lines` this person may count, or null at the end. */
+export function nextCountable(
+  lines: readonly OpnameSheetLine[],
+  itemId: string,
+  userId: string,
+): OpnameSheetLine | null {
+  const at = lines.findIndex((line) => line.itemId === itemId);
+  return lines.slice(at + 1).find((line) => !countBlocked(line, userId)) ?? null;
 }
 
 // ── review ─────────────────────────────────────────────────────────────────────────────────────
