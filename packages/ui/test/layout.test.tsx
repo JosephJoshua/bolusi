@@ -33,6 +33,15 @@ describe('Columns', () => {
   const columns = (end: React.ReactNode = <Text testID="end">e</Text>) =>
     render(<Columns start={<Text testID="start">s</Text>} end={end} />);
 
+  test('at 1.3x text the halves stack until two columns fit at that size', () => {
+    Object.assign(__windowMetrics, { width: 1280, height: 800, fontScale: 1.3 });
+    const screen = columns();
+    layOut(screen, 'ui.columns.two', twoColumnsMin);
+    expect(screen.query('ui.columns.two')).toBeNull();
+    layOut(screen, 'ui.columns', Math.ceil(twoColumnsMin * 1.3));
+    expect(screen.query('ui.columns.two')).not.toBeNull();
+  });
+
   test('on a phone the halves stack, the record first', () => {
     Object.assign(__windowMetrics, { width: 360, height: 740 });
     const screen = columns();
@@ -133,6 +142,11 @@ describe('TileGrid', () => {
 });
 
 describe('ListDetail', () => {
+  test('at a large font the list keeps a phone width at that font', () => {
+    expect(listPaneWidth(1176, 1.3)).toBe(470);
+    expect(listPaneWidth(900, 1.3)).toBe(468);
+  });
+
   test('gives the list a phone width and the record the rest', () => {
     expect(listPaneWidth(720)).toBe(360);
     expect(listPaneWidth(840)).toBe(360);
@@ -218,6 +232,16 @@ describe('tablets use their width', () => {
     [1280, 800, 'rail split'],
   ] as const)('%d x %d dp: %s', (width, height, expected) => {
     Object.assign(__windowMetrics, { width, height });
+    expect(render(<Place />).get('probe').props['children']).toBe(expected);
+  });
+
+  test.each([
+    // At 1.3x text a phone-wide pane is 1.3 phones wide: an upright tablet shows one at a time.
+    [800, 1280, 'rail one'],
+    [960, 600, 'rail one'],
+    [1280, 800, 'rail split'],
+  ] as const)('%d x %d dp at 1.3x text: %s', (width, height, expected) => {
+    Object.assign(__windowMetrics, { width, height, fontScale: 1.3 });
     expect(render(<Place />).get('probe').props['children']).toBe(expected);
   });
 

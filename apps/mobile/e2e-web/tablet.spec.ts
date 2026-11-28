@@ -44,10 +44,18 @@ async function width(page: Page, testID: string): Promise<number> {
 
 test('upright, an open servisan sits beside the board, the tabs down the left edge', async ({
   page,
+  fontScale,
 }) => {
   await page.setViewportSize(UPRIGHT);
   await open(page, 'owner');
   await tap(page, 'repair.board.row.t-1');
+  if (fontScale > 1) {
+    // Two panes a phone wide at this text size do not fit: one screen at a time, as on a phone.
+    await expect(page.getByTestId('repair.split')).toHaveCount(0);
+    await expect(page.getByTestId('repair.ticket.back')).toBeVisible();
+    await shoot(page, 'ticket-upright');
+    return;
+  }
   await expect(page.getByTestId('repair.split')).toBeVisible();
   const rail = (await page.getByTestId('shell-tabs').boundingBox())!;
   const board = (await page.getByTestId('repair.board').boundingBox())!;
@@ -76,11 +84,12 @@ test('upright, the handover keeps the photo and signature thumbnail-sized', asyn
   await shoot(page, 'handover-upright');
 });
 
-test('upright, Kas puts what is owed beside the drawer', async ({ page }) => {
+test('upright, Kas puts what is owed beside the drawer', async ({ page, fontScale }) => {
   await page.setViewportSize(UPRIGHT);
   await open(page, 'owner');
   await tap(page, 'shell-tabs.kas');
-  await expect(page.getByTestId('money.kas.columns.two')).toBeVisible();
+  // At a large font two phone-wide columns do not fit, so they stack as on a phone.
+  await expect(page.getByTestId('money.kas.columns.two')).toHaveCount(fontScale > 1 ? 0 : 1);
   await shoot(page, 'kas-upright');
 });
 

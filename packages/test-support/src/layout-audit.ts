@@ -314,6 +314,8 @@ export function fontScaleScript(scale: number): string {
   if (scale === 1) return '';
   return `(() => {
     const scale = ${String(scale)};
+    // The system font size, as the app reads it on a device (viewport.tsx); a browser always says 1.
+    globalThis.bolusiFontScale = scale;
     const grow = (text) => String(text).replace(/(font-size|line-height)(\\s*:\\s*)([\\d.]+)px/g,
       (_, prop, sep, px) => prop + sep + (parseFloat(px) * scale).toFixed(2) + 'px');
     const insertRule = CSSStyleSheet.prototype.insertRule;

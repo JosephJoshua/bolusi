@@ -33,10 +33,15 @@ export interface TabBarProps<K extends string> {
 }
 
 /**
- * Material's rail width. No wider, so an upright 800 dp tablet keeps two phone-wide panes (a list
- * beside its record, a record's two columns) beside it. A long label wraps rather than clipping.
+ * Material's rail width at 1x text. No wider, so an upright 800 dp tablet keeps two phone-wide panes
+ * (a list beside its record, a record's two columns) beside it. It grows with the text size, as the
+ * panes do, so a label at a large font still has room around it.
  */
 export const RAIL_WIDTH = 80;
+
+export function railWidth(textScale: number): number {
+  return Math.round(RAIL_WIDTH * textScale);
+}
 
 /** The place tabs stand down the left edge whenever the screen is wider than a phone's. */
 export function useTabsAsRail(): boolean {
@@ -69,7 +74,7 @@ export function RailFrame({
       <ViewportProvider
         style={styles.frame}
         estimate={{
-          width: viewport.width - (shown ? RAIL_WIDTH : 0),
+          width: viewport.width - (shown ? railWidth(viewport.textScale) : 0),
           height: viewport.height,
         }}
       >
@@ -84,11 +89,10 @@ const styles = StyleSheet.create({
   frameRow: { flexDirection: 'row' },
   bar: { backgroundColor: color.surface },
   rail: {
-    width: RAIL_WIDTH,
     backgroundColor: color.surface,
     borderRightWidth: border.hairline,
     borderRightColor: color.border,
-    paddingTop: space.sm,
+    paddingTop: space.md,
   },
   // On a tablet the tabs sit under the content's column, not at the far edges of the screen.
   tabs: { flexDirection: 'row', width: '100%', maxWidth: size.contentMax, alignSelf: 'center' },
@@ -115,8 +119,12 @@ export function TabBar<K extends string>({
   testID = 'ui.tabBar',
 }: TabBarProps<K>): React.JSX.Element {
   const rail = variant === 'rail';
+  const { textScale } = useViewport();
   return (
-    <View style={rail ? styles.rail : styles.bar} testID={testID}>
+    <View
+      style={rail ? [styles.rail, { width: railWidth(textScale) }] : styles.bar}
+      testID={testID}
+    >
       <View style={rail ? styles.railTabs : styles.tabs} accessibilityRole="tablist">
         {tabs.map((tab) => {
           const chosen = tab.key === selected;

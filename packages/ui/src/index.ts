@@ -142,7 +142,7 @@ export type { ToggleChipProps } from './components/ToggleChip.js';
 export type { UnauthorizedStateProps } from './components/UnauthorizedState.js';
 export type { AppShellProps } from './shell/AppShell.js';
 export { useScrollLock, type ScrollLock } from './shell/scroll-lock.js';
-export { RAIL_WIDTH, RailFrame, useTabsAsRail } from './shell/TabBar.js';
+export { RAIL_WIDTH, RailFrame, railWidth, useTabsAsRail } from './shell/TabBar.js';
 export {
   ShellTabsProvider,
   ShellToastProvider,
