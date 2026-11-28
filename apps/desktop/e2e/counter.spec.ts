@@ -552,7 +552,7 @@ test('a check of the phones ticks by click and by number, and flags the rest', a
     'true',
   );
   const flagged = page.getByTestId('repair.desk.board.table').getByRole('row');
-  const range = page.getByTestId('repair.desk.board.pagination');
+  const range = page.getByTestId('repair.desk.board.table.pagination.range');
   await expect(range).toContainText(`dari ${String(total - 3)}`);
   await expect(flagged.nth(1)).toContainText('Tidak ditemukan saat cek');
   await page.screenshot({ path: `${shots}/board-missing.png` });
