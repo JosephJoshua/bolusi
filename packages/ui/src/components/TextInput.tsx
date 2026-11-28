@@ -87,6 +87,11 @@ export interface TextInputProps {
   /** The most characters the field takes: what its command accepts, so typing past it is stopped. */
   readonly maxLength?: number | undefined;
   /**
+   * A unit drawn inside the field before the value ("Rp" on an amount), so the typed figure always
+   * reads as money and the label need not say "(Rp)".
+   */
+  readonly prefix?: string | undefined;
+  /**
    * Where a focused field is scrolled to above the on-screen keyboard (shell/keyboard.tsx):
    * just into sight (default), or to the top when something opens below it as the user types.
    */
@@ -122,6 +127,14 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   revealable: { paddingRight: touch.min },
+  prefix: {
+    position: 'absolute',
+    left: space.md,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
+  prefixText: { ...type.body, color: color.textMuted },
   revealButton: {
     position: 'absolute',
     right: 0,
@@ -238,6 +251,7 @@ export function TextInput({
   multiline = false,
   selectTextOnFocus = false,
   maxLength,
+  prefix,
   revealOnFocus = 'into-view',
   onBlur,
   onSubmitEditing,
@@ -247,6 +261,7 @@ export function TextInput({
   const hasError = errorMessage !== undefined;
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  const [prefixWidth, setPrefixWidth] = useState(0);
   const revealable = secureTextEntry && revealLabels !== undefined;
   // Both states are non-editable; only `disabled` greys the value (§6.1 exemption). A read-only field
   // keeps full-contrast text — the fix for a note title that read as an unfilled placeholder (item 12).
@@ -298,6 +313,7 @@ export function TextInput({
             styles.field,
             effectiveMultiline ? styles.multilineField : null,
             revealable ? styles.revealable : null,
+            prefix === undefined ? null : { paddingLeft: space.md + prefixWidth + space.xs },
             {
               // A non-editable field (disabled OR read-only) gets the calmer `surface` fill; an editable
               // field sits on `surfaceAlt` so it reads as a place to type.
@@ -314,6 +330,18 @@ export function TextInput({
             },
           ]}
         />
+        {prefix === undefined ? null : (
+          <View
+            style={styles.prefix}
+            pointerEvents="none"
+            onLayout={(event) => setPrefixWidth(Math.ceil(event.nativeEvent.layout.width))}
+            testID={`${testID}.prefix`}
+          >
+            <Text style={[styles.prefixText, disabled ? { color: color.textDisabled } : null]}>
+              {prefix}
+            </Text>
+          </View>
+        )}
         {revealable ? (
           <Pressable
             testID={`${testID}.reveal`}

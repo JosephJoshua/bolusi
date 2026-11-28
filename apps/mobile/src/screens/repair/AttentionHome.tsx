@@ -25,7 +25,8 @@ const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   uncollected: { place: 'repair', open: { kind: 'board', view: 'uncollected' } },
   belowZero: { place: 'items', open: { section: 'stock', stock: 'belowZero' } },
   partlyReceived: { place: 'items', open: { section: 'orders', orders: 'open' } },
-  opnameWaiting: { place: 'items', open: { section: 'opname' } },
+  opnameWaiting: { place: 'items', open: { section: 'opname', show: 'waiting' } },
+  opnameUnapplied: { place: 'items', open: { section: 'opname', show: 'unapplied' } },
   refused: { place: 'syncStatus' },
 };
 

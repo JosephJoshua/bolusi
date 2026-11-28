@@ -4,18 +4,26 @@
  * built from the ticket as it reads at that moment, then logged so the next print says "Cetak ulang".
  */
 import { ConfirmSheet, SegmentedControl, color, space, type, Text } from '@bolusi/ui';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { SlipKind } from '../constants.js';
 import { printableSlips } from '../flows.js';
 import { tn, type RepairKey } from '../i18n.js';
 import { PHONE_PAPERS, paperLabel, useDevicePaper } from '../paper.js';
+import { slipDocument } from '../print.js';
 import { logSlipPrinted, outputSlip } from '../slip-output.js';
 import type { TicketDetailRow } from '../queries.js';
 import { useActionRunner } from '../../screen-kit/index.js';
-import { FlowScreen, Section, repairStyles, type RepairChrome } from './parts.js';
-import { PrinterProblem, useRepairRuntime, type RepairPrinting } from '../runtime.js';
+import { PaperPreview } from '../../screen-kit/screens/PaperPreview.js';
+import { FlowScreen, type RepairChrome } from './parts.js';
+import {
+  PrinterProblem,
+  usePrintSettings,
+  usePrintStoreName,
+  useRepairRuntime,
+  type RepairPrinting,
+} from '../runtime.js';
 
 const SLIP_KEY: Readonly<Record<SlipKind, { title: RepairKey; about: RepairKey }>> = {
   intake: { title: 'repair.print.intake', about: 'repair.print.intakeAbout' },
@@ -79,6 +87,23 @@ export function PrintStep({
   };
 
   const printed = ticket.slipPrints[slip];
+  // What the paper will say, drawn small: the counter checks the servisan and the slip before printing.
+  const settings = usePrintSettings();
+  const storeName = usePrintStoreName();
+  const preview = useMemo(
+    () =>
+      settings.status === 'ready'
+        ? slipDocument(ticket, slip, {
+            settings: settings.data,
+            storeName,
+            logo: null,
+            signature: null,
+            statusSite: null,
+          })
+        : null,
+    [settings, storeName, ticket, slip],
+  );
+
   return (
     <FlowScreen
       chrome={chrome}
@@ -113,7 +138,8 @@ export function PrintStep({
       }
       testID={testID}
     >
-      <Section first title={tn('repair.print.slip')} testID={`${testID}.slipChoice`}>
+      {/* The header already says "Cetak nota": the choice needs no title of its own. */}
+      <View testID={`${testID}.slipChoice`}>
         {slips.length > 1 ? (
           <SegmentedControl
             options={slips.map((value) => ({ value, label: tn(SLIP_KEY[value].title) }))}
@@ -122,33 +148,49 @@ export function PrintStep({
             size="compact"
             testID={`${testID}.slip`}
           />
-        ) : (
-          <Text style={repairStyles.body} testID={`${testID}.slipTitle`}>
-            {tn(SLIP_KEY[slip].title)}
-          </Text>
-        )}
-        <View style={styles.about}>
-          <Text style={styles.aboutText} testID={`${testID}.about`}>
-            {tn(SLIP_KEY[slip].about)}
-          </Text>
+        ) : null}
+        <Text
+          style={[styles.aboutText, slips.length > 1 ? styles.about : null]}
+          testID={`${testID}.about`}
+        >
+          {tn(SLIP_KEY[slip].about)}
+        </Text>
+      </View>
+      {preview === null ? null : (
+        <View style={styles.preview}>
+          <PaperPreview document={preview} testID={`${testID}.preview`} />
+        </View>
+      )}
+      {/* One quiet line under the preview: the paper and, for a reprint, how often it was printed. */}
+      {paper === null && printed === 0 ? null : (
+        <Text style={[styles.aboutText, styles.facts]}>
           {paper === null ? null : (
-            <Text style={styles.aboutText} testID={`${testID}.paper`}>
+            <Text testID={`${testID}.paper`}>
               {tn('repair.print.onPaper', { paper: paperLabel(paper) })}
             </Text>
           )}
+          {paper !== null && printed > 0 ? ' · ' : null}
           {printed === 0 ? null : (
-            <Text style={styles.aboutText} testID={`${testID}.reprint`}>
+            <Text testID={`${testID}.reprint`}>
               {tn('repair.print.reprint', { count: printed })}
             </Text>
           )}
-        </View>
-      </Section>
+        </Text>
+      )}
     </FlowScreen>
   );
 }
 
 const styles = StyleSheet.create({
   // What the chosen slip is, a little apart from the choice so it does not read as its label.
-  about: { marginTop: space.sm, gap: space.xs },
+  about: { marginTop: space.sm },
   aboutText: { ...type.bodySm, color: color.textMuted },
+  // The sheet sits on a grey desk so its white edge reads as paper.
+  preview: {
+    marginTop: space.lg,
+    marginHorizontal: -space.lg,
+    padding: space.lg,
+    backgroundColor: color.surfaceAlt,
+  },
+  facts: { marginTop: space.sm },
 });

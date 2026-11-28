@@ -149,6 +149,7 @@ export function PaymentLines({
             ) : null}
             <TextInput
               label={tm('money.pay.amount')}
+              prefix={tm('money.pay.currency')}
               value={digitsText(line.amount)}
               onChangeText={digits(line.key, 'amount')}
               keyboardType="number-pad"
@@ -167,6 +168,7 @@ export function PaymentLines({
               <View style={styles.field}>
                 <TextInput
                   label={tm('money.pay.tendered')}
+                  prefix={tm('money.pay.currency')}
                   value={digitsText(line.tendered)}
                   onChangeText={digits(line.key, 'tendered')}
                   keyboardType="number-pad"
@@ -247,7 +249,7 @@ export function PaymentLines({
                       ? tm('money.pay.removeUnpicked')
                       : tm('money.pay.removeLabel', { method: labelOf(account) })
                   }
-                  tone="danger"
+                  // Taking back a line not yet saved loses nothing: a plain action, not a red one.
                   onPress={() => onChange(lines.filter((other) => other.key !== line.key))}
                   testID={`${id}.remove`}
                 />
