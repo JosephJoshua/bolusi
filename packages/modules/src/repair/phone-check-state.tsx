@@ -73,7 +73,11 @@ export function usePhoneCheck(reloadKey = 0): PhoneCheck {
     () =>
       runner
         .run(() =>
-          runtime.run('checkPhones', { found: [...result.found], missing: [...result.missing] }),
+          runtime.run('checkPhones', {
+            found: [...result.found],
+            missing: [...result.missing],
+            shelf: true,
+          }),
         )
         .then((done) => (done === undefined ? undefined : { missing: result.missing.length })),
     [runner, runtime, result],

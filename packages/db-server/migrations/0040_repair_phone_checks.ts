@@ -17,7 +17,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       checked_by uuid NOT NULL,
       checked_at bigint NOT NULL,
       found      integer NOT NULL,
-      missing    integer NOT NULL
+      missing    integer NOT NULL,
+      shelf      integer NOT NULL
     )
   `.execute(db);
   await sql`CREATE INDEX idx_repair_phone_checks_store ON repair_phone_checks (store_id, checked_at)`.execute(

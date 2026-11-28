@@ -122,8 +122,12 @@ describe('DataTable keyboard', () => {
     fireEvent.click(screen.getByTestId('t.row.b'));
     expect(onSelect).toHaveBeenLastCalledWith(ROWS[1]);
     expect(onActivate).toHaveBeenLastCalledWith(ROWS[1]);
-    fireEvent.doubleClick(screen.getByTestId('t.row.b'));
-    expect(onActivate).toHaveBeenCalledTimes(1);
+    // A real double click: two clicks, the second counted as such, then the double click.
+    fireEvent.click(screen.getByTestId('t.row.c'), { detail: 1 });
+    fireEvent.click(screen.getByTestId('t.row.c'), { detail: 2 });
+    fireEvent.doubleClick(screen.getByTestId('t.row.c'), { detail: 2 });
+    expect(onActivate).toHaveBeenCalledTimes(2);
+    expect(onActivate).toHaveBeenLastCalledWith(ROWS[2]);
     fireEvent.keyDown(screen.getAllByRole('rowgroup')[1]!, { key: ' ' });
     expect(onActivate).toHaveBeenLastCalledWith(ROWS[0]);
   });

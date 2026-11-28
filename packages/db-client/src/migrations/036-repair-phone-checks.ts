@@ -14,7 +14,8 @@ export const repairPhoneChecksMigration: ClientMigration = {
   checked_by TEXT NOT NULL,
   checked_at INTEGER NOT NULL,
   found      INTEGER NOT NULL,
-  missing    INTEGER NOT NULL
+  missing    INTEGER NOT NULL,
+  shelf      INTEGER NOT NULL
 )`,
     `CREATE INDEX idx_repair_phone_checks_store ON repair_phone_checks (store_id, checked_at)`,
     `CREATE TABLE repair_phone_check_items (

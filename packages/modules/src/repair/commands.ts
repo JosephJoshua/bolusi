@@ -745,7 +745,9 @@ export async function setCancelFeesHandler(
 
 const zCheckedIds = z.array(z.string().min(1)).max(MAX_CHECKED_PHONES);
 
-export const checkPhonesInput = z.object({ found: zCheckedIds, missing: zCheckedIds }).strict();
+export const checkPhonesInput = z
+  .object({ found: zCheckedIds, missing: zCheckedIds, shelf: z.boolean() })
+  .strict();
 export type CheckPhonesInput = z.input<typeof checkPhonesInput>;
 
 /**
@@ -763,7 +765,7 @@ export function checkPhonesHandler(
         type: REPAIR_OP.phonesChecked,
         entityType: REPAIR_PHONE_CHECK_ENTITY,
         entityId: checkId,
-        payload: { found: input.found, missing: input.missing },
+        payload: { found: input.found, missing: input.missing, shelf: input.shelf },
       }),
     ],
     result: { checkId },

@@ -86,7 +86,7 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
   const markFound = (): void => {
     setDone(null);
     void runner
-      .run(() => runtime.run('checkPhones', { found: [ticketId], missing: [] }))
+      .run(() => runtime.run('checkPhones', { found: [ticketId], missing: [], shelf: false }))
       .then((result) => {
         if (result !== undefined) setDone(tn('repair.check.foundSaved'));
       });

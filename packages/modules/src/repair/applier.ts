@@ -1569,9 +1569,11 @@ const CHECK_ITEMS_PER_INSERT = 100;
  */
 export const phonesCheckedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const storeId = storeIdOf(op);
-  const { found, missing } = payloadOf<{ found: readonly string[]; missing: readonly string[] }>(
-    op,
-  );
+  const { found, missing, shelf } = payloadOf<{
+    found: readonly string[];
+    missing: readonly string[];
+    shelf: boolean;
+  }>(op);
   const base = { tenantId: op.tenantId, storeId, checkedAt: op.timestamp };
   await db
     .insertInto('repairPhoneChecks')
@@ -1581,6 +1583,7 @@ export const phonesCheckedApplier: ProjectionApplier<RepairDatabase> = async (db
       checkedBy: op.userId,
       found: found.length,
       missing: missing.length,
+      shelf: shelf ? 1 : 0,
     })
     .onConflict((oc) => oc.column('id').doNothing())
     .execute();

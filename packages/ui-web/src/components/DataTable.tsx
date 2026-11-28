@@ -367,9 +367,10 @@ export function DataTable<T>({
                   aria-rowindex={item.index + 2}
                   aria-selected={selected}
                   data-testid={testId === undefined ? undefined : `${testId}.row.${row.id}`}
-                  onClick={() => {
+                  onClick={(event) => {
                     onSelect(row.original);
-                    if (activateOnClick) onActivate?.(row.original);
+                    // A double click sends a second click (detail 2): one activation, not two.
+                    if (activateOnClick && event.detail <= 1) onActivate?.(row.original);
                   }}
                   onDoubleClick={activateOnClick ? undefined : () => onActivate?.(row.original)}
                   className={clsx(

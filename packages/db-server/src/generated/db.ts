@@ -663,6 +663,7 @@ export interface RepairPhoneChecks {
   found: number;
   id: string;
   missing: number;
+  shelf: number;
   storeId: string;
   tenantId: string;
 }

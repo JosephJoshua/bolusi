@@ -1200,7 +1200,7 @@ export interface PhoneCheckRow {
 
 /**
  * The store's latest check of its phones, by the checking phone's clock; none before the first.
- * A lone "found it" after a check is left out: it is not a walk along the shelves.
+ * A lone "found it" after a check is left out: it is not a walk along the shelves, even of one phone.
  */
 export async function lastPhoneCheckHandler(
   _input: z.infer<typeof lastPhoneCheckInput>,
@@ -1211,7 +1211,7 @@ export async function lastPhoneCheckHandler(
     .select(['id', 'checkedAt', 'checkedBy', 'found', 'missing'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId)
-    .where((eb) => eb.or([eb('missing', '>', 0), eb('found', '>', 1)]))
+    .where('shelf', '=', 1)
     .orderBy('checkedAt', 'desc')
     .orderBy('id', 'desc')
     .limit(1)

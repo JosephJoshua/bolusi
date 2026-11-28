@@ -201,6 +201,8 @@ export interface RepairPhoneChecksTable {
   checkedAt: number;
   found: number;
   missing: number;
+  /** 1 for a walk along the shelves, 0 for a lone "found it". */
+  shelf: number;
 }
 
 /**

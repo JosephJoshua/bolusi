@@ -533,6 +533,7 @@ export interface RepairPhoneChecks {
   found: number;
   id: string | null;
   missing: number;
+  shelf: number;
   storeId: string;
   tenantId: string;
 }

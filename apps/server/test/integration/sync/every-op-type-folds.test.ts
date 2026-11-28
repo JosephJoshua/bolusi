@@ -817,7 +817,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'repair.phones_checked',
       entityType: 'repair_phone_check',
       entityId: id(0x2a0),
-      payload: { found: [ticket], missing: [cancelledTicket] },
+      payload: { found: [ticket], missing: [cancelledTicket], shelf: true },
     },
     {
       type: 'repair.technician_assigned',

@@ -496,10 +496,11 @@ const zCheckedPhones = z.array(zUuid).max(MAX_CHECKED_PHONES);
 
 /**
  * A check of the phones in the store: the servisan whose phone was found on the shelf, and those
- * the check looked for and did not find. A single "found it" after a check is one with one phone.
+ * the check looked for and did not find. `shelf` says it was a walk along the shelves; a single
+ * "found it" after a check is not one, and names that phone alone.
  */
 export const phonesCheckedPayload = z
-  .object({ found: zCheckedPhones, missing: zCheckedPhones })
+  .object({ found: zCheckedPhones, missing: zCheckedPhones, shelf: z.boolean() })
   .strict();
 
 /** Longest terms a slip prints, all lines together. */

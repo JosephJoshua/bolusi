@@ -1351,10 +1351,11 @@ export function demoRepairRuntime(
     checkPhones: (input) => {
       const found = (input['found'] as string[] | undefined) ?? [];
       const missing = (input['missing'] as string[] | undefined) ?? [];
+      const shelf = input['shelf'] === true;
       if (found.length + missing.length === 0) throw REPAIR_REFUSALS.refuse('checkEmpty');
       checks += 1;
       const checkId = `check-${String(checks)}`;
-      if (missing.length > 0 || found.length > 1) {
+      if (shelf) {
         lastCheck = {
           id: checkId,
           checkedAt: HARNESS_NOW,

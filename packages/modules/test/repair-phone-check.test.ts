@@ -60,8 +60,9 @@ async function check(
   found: readonly string[],
   missing: readonly string[],
   userId = h.cashierId,
+  shelf = true,
 ): Promise<void> {
-  await h.run('checkPhones', { found: [...found], missing: [...missing] }, userId);
+  await h.run('checkPhones', { found: [...found], missing: [...missing], shelf }, userId);
 }
 
 function attentionRuntime(h: RepairHarness, userId: string): RepairRuntime {
@@ -134,7 +135,7 @@ describe('a check of the phones', () => {
 
     // Found later on its own: the flag goes, and the lone find is not "the last check".
     h.advance(60_000);
-    await check(h, [b], []);
+    await check(h, [b], [], h.cashierId, false);
     expect(await missingSince(h, b)).toBeNull();
     expect(await view(h, 'missing')).toEqual([]);
     expect((await h.query('lastPhoneCheck', {}, h.cashierId)).rows[0]).toMatchObject({
@@ -145,6 +146,19 @@ describe('a check of the phones', () => {
     h.advance(60_000);
     await check(h, [a, c], [b]);
     expect((await view(h, 'missing')).map((row) => row.id)).toEqual([b]);
+  });
+
+  test('a walk of a shelf holding one phone is a check, unlike a lone find', async () => {
+    const h = await harness(6204);
+    const a = await openTicket(h);
+    await check(h, [a], [], h.cashierId, false);
+    expect((await h.query('lastPhoneCheck', {}, h.cashierId)).rows).toEqual([]);
+    h.advance(60_000);
+    await check(h, [a], []);
+    expect((await h.query('lastPhoneCheck', {}, h.cashierId)).rows[0]).toMatchObject({
+      found: 1,
+      missing: 0,
+    });
   });
 
   test('a phone that went home leaves the flagged list', async () => {
@@ -203,7 +217,7 @@ describe('who may check, and what a check may name', () => {
     const forged = {
       ...made,
       entityId: '0191e000-0000-7000-8000-0000000c0de1',
-      payload: { found: [a], missing: [stranger] },
+      payload: { found: [a], missing: [stranger], shelf: true },
     };
     const err = await h.checkRule(forged).catch((e: unknown) => e);
     expect(refusalKeyOf(err)).toBe('repair.refusal.ticketNotFound');
