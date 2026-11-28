@@ -29,5 +29,9 @@ tester.run('commands-in-hooks', rule, {
       errors: [{ messageId: 'command', data: { name: 'priceStock' } }],
     },
     { code: 'runtime.run(`setPrintSettings`, input);', errors: [{ messageId: 'command' }] },
+    {
+      code: 'runtime.run(command, input);',
+      errors: [{ messageId: 'command', data: { name: 'command' } }],
+    },
   ],
 });

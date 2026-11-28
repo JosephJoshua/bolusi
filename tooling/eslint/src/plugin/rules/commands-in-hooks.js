@@ -28,15 +28,19 @@ export default {
         ) {
           return;
         }
+        // A command takes its name and its input; the runner around a hook's submit takes one
+        // callback. A name picked at run time is a command too.
         const [first] = node.arguments;
         if (first === undefined) return;
-        const name =
+        const literal =
           first.type === 'Literal' && typeof first.value === 'string'
             ? first.value
             : first.type === 'TemplateLiteral'
               ? first.quasis.map((quasi) => quasi.value.cooked).join('…')
               : null;
-        if (name !== null) context.report({ node, messageId: 'command', data: { name } });
+        if (literal === null && node.arguments.length < 2) return;
+        const name = literal ?? context.sourceCode.getText(first);
+        context.report({ node, messageId: 'command', data: { name } });
       },
     };
   },
