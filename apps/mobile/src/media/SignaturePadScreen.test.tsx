@@ -115,7 +115,7 @@ describe('design-system §5 — all four states, and all four are real here', ()
 
     // A catalog-COVERED code reads its real message via `translateErrorCode`, not the generic
     // "Terjadi kesalahan" (129 item 10). Revert the title to `t('core.errors.UNEXPECTED')` and the
-    // two title assertions red; the raw code still shows on its own row for support to quote.
+    // two title assertions red. The code waits behind "Lihat detail untuk laporan" for support.
     const failed = renderPad({ kind: 'failed', code: 'LOCAL_CORRUPT' });
     expect(failed.get('signature-failed.title').props['children']).toBe(
       translateErrorCode('LOCAL_CORRUPT'),
@@ -123,7 +123,15 @@ describe('design-system §5 — all four states, and all four are real here', ()
     expect(failed.get('signature-failed.title').props['children']).not.toBe(
       t('core.errors.UNEXPECTED'),
     );
+    expect(failed.query('signature-failed.code')).toBeNull();
+    fire(failed.get('signature-failed.details'), 'onPress');
     expect(failed.get('signature-failed.code').props['children']).toBe('LOCAL_CORRUPT');
+
+    // An uncovered code says the signature was not saved, never a generic "something went wrong".
+    const unknown = renderPad({ kind: 'failed', code: 'SIGN_FAILED' });
+    expect(unknown.get('signature-failed.title').props['children']).toBe(
+      t('core.signature.notSaved'),
+    );
     expect(failed.get('signature-failed.retry').props['onPress']).toBeTypeOf('function');
   });
 });

@@ -34,6 +34,7 @@ const labels: GalleryLabels = {
   primaryText: 'primaryText',
   secondaryText: 'secondaryText',
   errorCode: 'errorCode',
+  details: 'details',
   pendingChip: 'pendingChip',
   rejectedChip: 'rejectedChip',
   pinEntry: 'pinEntry',

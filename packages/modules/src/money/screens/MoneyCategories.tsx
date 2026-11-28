@@ -92,6 +92,7 @@ export function MoneyCategoriesSurface({
       chrome={chrome}
       title={tm('money.categories.title')}
       onBack={onClose}
+      help={tm('money.categories.otherHint')}
       notice={notice}
       onClearNotice={() => setNotice(null)}
       busy={false}

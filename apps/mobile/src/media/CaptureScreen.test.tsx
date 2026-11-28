@@ -18,7 +18,7 @@ import type { StorageBand } from '@bolusi/core';
 import { act, useEffect } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { render } from '../../../../packages/ui/test/render.js';
+import { fire, render } from '../../../../packages/ui/test/render.js';
 
 import { CaptureScreen, storageBanner, type CaptureScreenState } from './CaptureScreen.js';
 
@@ -188,6 +188,7 @@ describe('design-system §5 — the mandatory states this screen has', () => {
   test('ERROR: a failed capture shows the CODE for support, and a retry', () => {
     const onRetry = vi.fn();
     const screen = renderCapture({ kind: 'failed', code: 'CAMERA_UNAVAILABLE' }, { onRetry });
+    fire(screen.get('capture-failed.details'), 'onPress');
     expect(screen.get('capture-failed.code').props['children']).toBe('CAMERA_UNAVAILABLE');
     // §5: "dead-end without retry/back" is a review failure. The retry is wired to the handler.
     expect(screen.get('capture-failed.retry').props['onPress']).toBeTypeOf('function');

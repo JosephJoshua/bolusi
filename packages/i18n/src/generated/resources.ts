@@ -21,12 +21,14 @@ const source = {
         undo: 'Batalkan',
         clearSearch: 'Hapus pencarian',
         change: 'Ganti',
+        help: 'Keterangan',
       },
       status: {
         loading: 'Memuat…',
         empty: 'Belum ada data',
         saved: 'Tersimpan',
         noMatches: 'Tidak ada yang cocok. Coba kata lain.',
+        supportDetails: 'Lihat detail untuk laporan',
       },
       time: {
         justNow: 'baru saja',
@@ -46,7 +48,7 @@ const source = {
         staffPinsSummary: 'Buka kunci atau buat PIN baru',
         staffPinsLocked: '{count} PIN terkunci',
         notificationsSummary: 'Atur di pengaturan HP',
-        notifyConflict: 'Data yang perlu diputuskan pemilik',
+        notifyConflict: 'Perlu keputusan pemilik',
         notifyDevice: 'Masalah perangkat toko',
         deviceName: 'Nama HP',
         store: 'Toko',
@@ -145,10 +147,11 @@ const source = {
         fromFile: 'Pilih berkas foto',
       },
       signature: {
-        hint: 'Minta pelanggan menandatangani di kotak ini.',
+        hint: 'Minta pelanggan tanda tangan di sini.',
         clear: 'Hapus',
         use: 'Simpan tanda tangan',
         saveFailed: 'Tanda tangan belum dapat disimpan. Coba lagi.',
+        notSaved: 'Tanda tangan belum dapat disimpan.',
       },
       handoff: {
         usePhone: 'Gunakan HP',
@@ -1011,12 +1014,14 @@ export const resources = {
           undo: 'Undo',
           clearSearch: 'Clear search',
           change: 'Change',
+          help: 'About this screen',
         },
         status: {
           loading: 'Loading…',
           empty: 'Nothing here yet',
           saved: 'Saved',
           noMatches: 'No matches. Try other words.',
+          supportDetails: 'Show details for support',
         },
         time: {
           justNow: 'just now',
@@ -1036,7 +1041,7 @@ export const resources = {
           staffPinsSummary: 'Unlock or make a new PIN',
           staffPinsLocked: '{count, plural, one {# PIN locked} other {# PINs locked}}',
           notificationsSummary: 'Set in the phone’s settings',
-          notifyConflict: 'Data that needs the owner’s decision',
+          notifyConflict: 'Needs the owner’s decision',
           notifyDevice: 'Problems with store devices',
           deviceName: 'Phone name',
           store: 'Store',
@@ -1137,10 +1142,11 @@ export const resources = {
           fromFile: 'Choose a photo file',
         },
         signature: {
-          hint: 'Ask the customer to sign in this box.',
+          hint: 'Ask the customer to sign here.',
           clear: 'Clear',
           use: 'Save signature',
           saveFailed: 'Couldn’t save the signature. Try again.',
+          notSaved: 'The signature could not be saved.',
         },
         handoff: {
           usePhone: 'Use a phone',

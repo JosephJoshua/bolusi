@@ -66,6 +66,7 @@ export function CountStep({
       chrome={chrome}
       title={ti('inventory.opname.count.title')}
       onBack={onDone}
+      help={ti('inventory.opname.count.zeroHint')}
       primaryLabel={ti('inventory.opname.count.save')}
       onPrimary={() =>
         save(
@@ -99,7 +100,6 @@ export function CountStep({
           max={MAX_COUNTED_QTY}
           decreaseLabel={ti('inventory.stepper.decrease')}
           increaseLabel={ti('inventory.stepper.increase')}
-          caption={ti('inventory.opname.count.zeroHint')}
           testID={`${testID}.qty`}
         />
       </View>

@@ -523,6 +523,11 @@ test('the owner renames, adds and hides condition checks, and the summary follow
   await shoot(page, 'options-overview');
   await tap(page, 'repair.options.open.checks');
   await shoot(page, 'options-checks');
+  // The list's help is behind the header's info button, not a line over the rows.
+  await tap(page, 'repair.options.list.checks.help');
+  await expect(page.getByTestId('repair.options.list.checks.helpText')).toBeVisible();
+  await shoot(page, 'options-help');
+  await tap(page, 'repair.options.list.checks.helpSheet.close');
 
   const list = 'repair.options.list.checks';
   await tap(page, `${list}.row.camera`);
@@ -798,7 +803,7 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText('· garansi s/d');
   await tap(page, 'repair.ticket.action.warrantyClaim');
   // The same customer and phone, and the claim says where its warranty comes from.
-  await expect(page.getByTestId('repair.intake.claim')).toContainText('Dari K7Q-0005');
+  await expect(page.getByTestId('repair.intake.claim')).toContainText('K7Q-0005');
   await expect(page.getByTestId('repair.intake.claim.ended')).toHaveCount(0);
   await shoot(page, 'claim-intake');
   await tap(page, 'repair.intake.primary');
@@ -809,7 +814,10 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
       .getByTestId('repair.intake.device.modelMatch')
       .or(page.getByTestId('repair.intake.device.claimDevice')),
   ).toContainText('Redmi Note 12');
-  await expect(page.getByTestId('repair.intake.device.claimDevice.note')).toBeVisible();
+  // Why the phone is fixed is one tap away, behind the header's info button.
+  await tap(page, 'repair.intake.help');
+  await expect(page.getByTestId('repair.intake.helpText')).toHaveText('Klaim hanya untuk HP ini.');
+  await tap(page, 'repair.intake.helpSheet.close');
   await expect(page.getByTestId('repair.intake.device.imei')).toHaveText('356789104455660');
   await expect(page.getByTestId('repair.intake.device.imei.field')).toHaveCount(0);
   await shoot(page, 'claim-device');
