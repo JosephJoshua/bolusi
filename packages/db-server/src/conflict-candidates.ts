@@ -56,6 +56,8 @@ export interface Rule1Probe {
 export interface Rule1Candidate {
   /** The colliding op `P`'s id. */
   readonly opId: string;
+  /** Who made `P`. */
+  readonly userId: string;
   /**
    * Is `P` canonically BEFORE the accepted op `O` (05 §4's `(timestamp, deviceId, seq)`)?
    *
@@ -100,6 +102,7 @@ export async function findRule1Candidates(
     .innerJoin('devices as d', (join) => join.on('d.id', '=', probe.deviceId))
     .select([
       'o.id as opId',
+      'o.userId',
       // Canonical order (05 §4), decided by Postgres. Row-value comparison, so the three keys are
       // compared left-to-right with exactly the precedence 05 §4 specifies.
       sql<boolean>`(o.timestamp_ms, o.device_id, o.seq) < (${probe.timestamp}::bigint, ${probe.deviceId}::uuid, ${probe.seq}::bigint)`.as(
@@ -121,7 +124,11 @@ export async function findRule1Candidates(
     .where('o.id', '!=', probe.opId)
     .execute();
 
-  return rows.map((row) => ({ opId: row.opId, beforeProbe: row.beforeProbe }));
+  return rows.map((row) => ({
+    opId: row.opId,
+    userId: row.userId,
+    beforeProbe: row.beforeProbe,
+  }));
 }
 
 /** Where an op sits in the canonical total order (05 §4: `timestamp ASC, deviceId ASC, seq ASC`). */
