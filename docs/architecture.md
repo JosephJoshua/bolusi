@@ -206,6 +206,10 @@ fails a build, a boot or a test rather than waiting for review:
 - Counter PC screens live in `src/<module>/desktop/`. The PC's stylesheet picks up their
   classes from that folder, and the PC window is told every module's permissions
   (`apps/desktop/src/core/permissions.ts`), so a new module needs no PC wiring for either.
+- A form's state, rules and command live in one shared hook in the module's `.tsx`
+  (`repair/work-steps.tsx`, `purchasing/actions.tsx`); the phone screen (`screens/`) and
+  the PC screen (`desktop/`) only lay it out, so a later web app gets the same behaviour.
+  Running a command from either is refused (`bolusi/commands-in-hooks`).
 - Typed search goes through a `SearchSource` and `searchIndexFor`, which match fuzzily.
 - A step that stays open (a form, photos, a signature) re-checks its target against
   the same rule that offered it, and says why it can no longer finish. See repair's

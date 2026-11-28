@@ -1,4 +1,5 @@
 import boundaries from './rules/boundaries.js';
+import commandsInHooks from './rules/commands-in-hooks.js';
 import desktopProcesses from './rules/desktop-processes.js';
 import noClockInHandlers from './rules/no-clock-in-handlers.js';
 import noCutText from './rules/no-cut-text.js';
@@ -21,6 +22,7 @@ const plugin = {
   },
   rules: {
     boundaries,
+    'commands-in-hooks': commandsInHooks,
     'no-cut-text': noCutText,
     'desktop-processes': desktopProcesses,
     'no-excuse-comments': noExcuseComments,
