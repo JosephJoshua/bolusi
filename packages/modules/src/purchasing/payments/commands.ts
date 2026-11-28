@@ -1,5 +1,5 @@
 // The supplier payment commands: pay a supplier for a bill (or ahead of one), or cancel a payment
-// recorded by mistake. Paid from the drawer, the same command takes the cash off the drawer's book
+// recorded by mistake. Paid from a drawer, the same command takes the cash off that drawer's book
 // with money's op under the payment's own id (money payouts.ts). Whether each may be recorded is
 // its op's rule, run here before saving and on the server on push.
 import { z } from 'zod';
@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
 import { seesExpected } from '../../money/kas.js';
-import { CASH_ACCOUNT, MONEY_ENTRY_ENTITY, MONEY_OP } from '../../money/constants.js';
+import { MONEY_ENTRY_ENTITY, MONEY_OP } from '../../money/constants.js';
 import { drawerForMoveQuery } from '../../money/queries.js';
 import { MONEY_REFUSALS } from '../../money/rules.js';
 import { zOptionalText } from '../../shared/optional-text.js';
@@ -15,6 +15,7 @@ import {
   MAX_PAYMENT,
   MAX_PAYMENT_REFERENCE,
   MAX_PURCHASING_NOTE,
+  OWNER_FUNDS,
   PURCHASING_OP,
   PURCHASING_PAYMENT_ENTITY,
 } from '../constants.js';
@@ -36,7 +37,7 @@ export const paySupplierInput = z
 export type PaySupplierInput = z.input<typeof paySupplierInput>;
 
 /**
- * Pay a supplier. From the drawer, nobody who sees the drawer pays out more than its book says is
+ * Pay a supplier. From a drawer, nobody who sees the drawer pays out more than its book says is
  * in it (as a cash move, money commands.ts); the server records cash as it really moved.
  */
 export async function paySupplierHandler(
@@ -44,15 +45,17 @@ export async function paySupplierHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ paymentId: string }>> {
   if (
-    input.source === CASH_ACCOUNT &&
+    input.source !== OWNER_FUNDS &&
     seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission))
   ) {
-    const drawer = (await ctx.query(drawerForMoveQuery, { counts: 0, drawer: CASH_ACCOUNT }))
-      .rows[0]!.expected;
-    if (input.amount > drawer) {
+    // A bank account is no drawer, and a drawer the payer does not use reads as none: both have no
+    // book to stop at here, and the rule refuses the second.
+    const drawer = (await ctx.query(drawerForMoveQuery, { counts: 0, drawer: input.source }))
+      .rows[0];
+    if (drawer !== undefined && input.amount > drawer.expected) {
       throw MONEY_REFUSALS.refuseOnDevice('moveAboveDrawer', {
         code: 'VALIDATION_FAILED',
-        details: { field: 'amount', issue: `at most ${Math.max(0, drawer)}` },
+        details: { field: 'amount', issue: `at most ${Math.max(0, drawer.expected)}` },
       });
     }
   }

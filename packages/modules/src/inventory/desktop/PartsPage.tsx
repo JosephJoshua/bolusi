@@ -262,7 +262,10 @@ export function PartsPage({
   const toolbar = (
     <div className="flex h-12 items-center gap-2 px-6" data-testid="inventory.desk.filters">
       {/* One row that scrolls sideways when the pane leaves it little room, never a second row. */}
-      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]">
+      <div
+        data-scroll-x="row"
+        className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]"
+      >
         {shownCategories.length === 0 ? null : (
           <FilterPopover
             label={ti('inventory.desk.filter.category')}

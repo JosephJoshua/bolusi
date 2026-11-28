@@ -197,8 +197,11 @@ for (const [width, height] of [
     await expect(page.getByTestId('purchasing.desk.pay')).toBeVisible();
     await page.getByTestId('purchasing.desk.pay').getByText('BCA Toko').click();
     await check(`pay-${size}`);
-    // Back to the drawer, as it opened, so the dialog closes without asking to discard.
-    await page.getByTestId('purchasing.desk.pay').getByText('Laci kas').click();
+    // The store's other drawer, then back to the main one, as it opened, so the dialog closes
+    // without asking to discard.
+    await page.getByTestId('purchasing.desk.pay').getByText('Laci aksesoris').click();
+    await check(`pay-drawer-${size}`);
+    await page.getByTestId('purchasing.desk.pay').getByText('Laci utama').click();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('purchasing.desk.pay')).toHaveCount(0);
 
