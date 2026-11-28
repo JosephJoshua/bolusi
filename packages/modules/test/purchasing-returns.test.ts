@@ -1,0 +1,413 @@
+// Supplier returns ("Retur ke supplier", transfers-bills-returns.md, agreed 2026-11-25): an owner
+// sends parts back to a supplier from stock or Rusak with a reason, and they leave at once. What
+// comes of them closes the return: the supplier's replacement into stock, parts refused back where
+// they were kept, or a credit note that lowers a bill or is held as the supplier's credit.
+import { afterEach, beforeAll, describe, expect, test } from 'vitest';
+
+import { DomainError, refusalKeyOf } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
+import type { SignedOperation } from '@bolusi/schemas';
+
+import inventoryEn from '../inventory/i18n/en.json' with { type: 'json' };
+import inventoryId from '../inventory/i18n/id.json' with { type: 'json' };
+import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
+import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
+import { foldCost, type CostMovement } from '../src/inventory/cost.js';
+import { registerInventoryCatalog } from '../src/inventory/i18n.js';
+import { movementChange, movementTitle } from '../src/inventory/labels.js';
+import type { ItemDetailRow } from '../src/inventory/queries.js';
+import type { BillDetailRow } from '../src/purchasing/bills/queries.js';
+import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
+import type {
+  ReturnCreditRow,
+  ReturnDetailRow,
+  ReturnRow,
+} from '../src/purchasing/returns/queries.js';
+import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerPurchasingCatalog({ id: idCatalog, en: enCatalog });
+  registerInventoryCatalog({ id: inventoryId, en: inventoryEn });
+});
+
+const open: RepairHarness[] = [];
+afterEach(async () => {
+  for (const h of open.splice(0)) await h.close();
+});
+
+async function harness(seed: number): Promise<RepairHarness> {
+  const h = await openRepairHarness(seed);
+  open.push(h);
+  return h;
+}
+
+async function expectRefused(p: Promise<unknown>, code: string, refusal?: string): Promise<void> {
+  const err = await p.then(
+    () => new Error(`expected ${code}, but the call resolved`),
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(DomainError);
+  expect((err as DomainError).code).toBe(code);
+  if (refusal !== undefined) expect(refusalKeyOf(err)).toBe(refusal);
+}
+
+/** A supplier, and an LCD with 5 on the shelf and 2 of them set aside in Rusak. */
+async function setUp(h: RepairHarness) {
+  const { supplierId } = (await h.purchasing(
+    'addSupplier',
+    { name: 'Sumber Jaya', phone: null, note: null },
+    h.ownerId,
+  )) as { supplierId: string };
+  const { itemId } = (await h.runInventory(
+    'addItem',
+    { name: 'LCD Redmi Note 10', code: null, fits: [] },
+    h.ownerId,
+  )) as { itemId: string };
+  await h.runInventory('countStock', { counts: [{ itemId, counted: 7 }] }, h.storeOwnerId);
+  await h.runInventory('moveToRusak', { itemId, qty: 2, note: 'Layar bergaris' }, h.storeOwnerId);
+  return { supplierId, itemId };
+}
+
+async function part(h: RepairHarness, itemId: string): Promise<ItemDetailRow> {
+  return (await h.queryInventory('getItem', { itemId }, h.ownerId)).rows[0] as ItemDetailRow;
+}
+
+async function returned(h: RepairHarness, returnId: string): Promise<ReturnDetailRow> {
+  return (await h.purchasingQuery('getReturn', { returnId }, h.ownerId)).rows[0] as ReturnDetailRow;
+}
+
+async function send(
+  h: RepairHarness,
+  supplierId: string,
+  lines: { itemId: string; qty: number; place?: 'stock' | 'rusak' }[],
+  userId = h.ownerId,
+) {
+  return (await h.purchasing(
+    'sendReturn',
+    { supplierId, reason: 'Layar bergaris dari pabrik', lines },
+    userId,
+  )) as { returnId: string; returnNumber: string };
+}
+
+describe('sending parts back', () => {
+  test('from Rusak by default: they leave at once, and the history names the return', async () => {
+    const h = await harness(7601);
+    const { supplierId, itemId } = await setUp(h);
+    const { returnId, returnNumber } = await send(h, supplierId, [{ itemId, qty: 2 }]);
+    expect(returnNumber).toMatch(/^RT-[0-9A-Z]{3}-0001$/);
+
+    const row = await part(h, itemId);
+    expect([row.onHand, row.rusak]).toEqual([5, 0]);
+    const out = row.movements[0]!;
+    expect([movementTitle(out), movementChange(out)]).toEqual([
+      `Retur ke supplier, ${returnNumber}`,
+      '−2 Rusak',
+    ]);
+
+    const detail = await returned(h, returnId);
+    expect(detail.lines).toMatchObject([{ itemId, place: 'rusak', sent: 2, open: 2 }]);
+    expect([detail.sent, detail.open, detail.reason]).toEqual([2, 2, 'Layar bergaris dari pabrik']);
+    const list = await h.purchasingQuery('listReturns', {}, h.ownerId);
+    expect((list.rows as ReturnRow[]).map((r) => r.returnNumber)).toEqual([returnNumber]);
+  });
+
+  test('never more than the place holds, never without a reason, and only with the permission', async () => {
+    const h = await harness(7602);
+    const { supplierId, itemId } = await setUp(h);
+    await expectRefused(send(h, supplierId, [{ itemId, qty: 3 }]), 'VALIDATION_FAILED');
+    await expectRefused(
+      send(h, supplierId, [{ itemId, qty: 6, place: 'stock' }]),
+      'VALIDATION_FAILED',
+    );
+    await expectRefused(
+      h.purchasing(
+        'sendReturn',
+        { supplierId, reason: '  ', lines: [{ itemId, qty: 1 }] },
+        h.ownerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+    // A Manajer buys and receives, but returns are the owner's unless a role is given them.
+    expect(h.hasPermission(h.managerId, 'inventory.return_parts')).toBe(false);
+    await expectRefused(
+      send(h, supplierId, [{ itemId, qty: 1 }], h.managerId),
+      'PERMISSION_DENIED',
+    );
+  });
+
+  test('stock leaves only as the return lists it, once', async () => {
+    const h = await harness(7603);
+    const { supplierId, itemId } = await setUp(h);
+    await send(h, supplierId, [{ itemId, qty: 2 }]);
+    const moved = (await h.ownOps()).find((op) => op.type === 'inventory.stock_returned')!;
+    // Again: refused, so the parts leave once.
+    await expectRefused(
+      h.checkRule(moved),
+      'VALIDATION_FAILED',
+      'inventory.refusal.alreadyRecorded',
+    );
+    const fresh = (change: Record<string, unknown>) =>
+      ({
+        ...moved,
+        entityId: '01900000-0000-7000-8000-0000000006aa',
+        payload: { ...(moved.payload as object), ...change },
+      }) as SignedOperation;
+    await h.db.deleteFrom('inventoryMovements').where('id', '=', moved.entityId).execute();
+    // More than listed, from the other place, or by someone else.
+    await expectRefused(
+      h.checkRule(fresh({ qty: 3 })),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.returnMismatch',
+    );
+    await expectRefused(
+      h.checkRule(fresh({ place: 'stock' })),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.returnMismatch',
+    );
+    await expectRefused(
+      h.checkRule({ ...fresh({}), userId: h.managerId } as SignedOperation),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.returnMismatch',
+    );
+    await expect(h.checkRule(fresh({}))).resolves.toBeUndefined();
+  });
+});
+
+describe('settling a return', () => {
+  test('replaced parts come into stock, refused ones go back to Rusak; the return closes', async () => {
+    const h = await harness(7604);
+    const { supplierId, itemId } = await setUp(h);
+    const { returnId, returnNumber } = await send(h, supplierId, [{ itemId, qty: 2 }]);
+
+    await h.purchasing(
+      'settleReturn',
+      { returnId, outcome: 'replaced', lines: [{ itemId, qty: 1 }], note: null },
+      h.ownerId,
+    );
+    let row = await part(h, itemId);
+    expect([row.onHand, row.rusak]).toEqual([6, 0]);
+    expect(movementTitle(row.movements[0]!)).toBe(`Pengganti retur ${returnNumber}`);
+    expect((await returned(h, returnId)).open).toBe(1);
+
+    await h.purchasing(
+      'settleReturn',
+      { returnId, outcome: 'refused', lines: [{ itemId, qty: 1 }], note: 'Garansi habis' },
+      h.ownerId,
+    );
+    row = await part(h, itemId);
+    expect([row.onHand, row.rusak]).toEqual([6, 1]);
+    expect([movementTitle(row.movements[0]!), movementChange(row.movements[0]!)]).toEqual([
+      `Ditolak supplier, ${returnNumber}`,
+      '+1 Rusak',
+    ]);
+
+    const detail = await returned(h, returnId);
+    expect(detail.open).toBe(0);
+    expect(detail.lines).toMatchObject([{ replaced: 1, refused: 1, credited: 0, open: 0 }]);
+    expect(detail.settlements.map((s) => [s.outcome, s.note, s.lines[0]!.qty])).toEqual([
+      ['refused', 'Garansi habis', 1],
+      ['replaced', null, 1],
+    ]);
+    expect((await h.purchasingQuery('listReturns', {}, h.ownerId)).rows).toEqual([]);
+    expect(
+      (await h.purchasingQuery('listReturns', { filter: 'all' }, h.ownerId)).rows,
+    ).toHaveLength(1);
+
+    // Nothing is out any more.
+    await expectRefused(
+      h.purchasing(
+        'settleReturn',
+        { returnId, outcome: 'refused', lines: [{ itemId, qty: 1 }], note: null },
+        h.ownerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+  });
+
+  test('credited parts close with the credit note, which pays down the bill it names', async () => {
+    const h = await harness(7605);
+    const { supplierId, itemId } = await setUp(h);
+    const { billId } = (await h.purchasing(
+      'recordBill',
+      {
+        supplierId,
+        supplierRef: 'INV-1',
+        billedOn: Date.UTC(2026, 10, 20),
+        dueOn: null,
+        lines: [{ itemId, qty: 7, unitPrice: 150_000 }],
+      },
+      h.ownerId,
+    )) as { billId: string };
+    const { returnId } = await send(h, supplierId, [{ itemId, qty: 2 }]);
+
+    // Credit needs its note; and a note only goes with credited parts.
+    await expectRefused(
+      h.purchasing(
+        'settleReturn',
+        { returnId, outcome: 'credited', lines: [{ itemId, qty: 2 }], note: null },
+        h.ownerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+    await h.purchasing(
+      'settleReturn',
+      {
+        returnId,
+        outcome: 'credited',
+        lines: [{ itemId, qty: 2 }],
+        note: null,
+        credit: { amount: 300_000, billId, reference: 'CN-7' },
+      },
+      h.ownerId,
+    );
+    const bill = (await h.purchasingQuery('getBill', { billId }, h.ownerId))
+      .rows[0] as BillDetailRow;
+    expect([bill.total, bill.paid, bill.balance]).toEqual([1_050_000, 300_000, 750_000]);
+    expect((await returned(h, returnId)).open).toBe(0);
+    const credits = (await h.purchasingQuery('returnCredits', { returnId }, h.ownerId))
+      .rows as ReturnCreditRow[];
+    expect(credits).toMatchObject([{ amount: 300_000, billId, reference: 'CN-7' }]);
+    // The parts stay gone: credit moves no stock.
+    expect((await part(h, itemId)).rusak).toBe(0);
+  });
+
+  test('credit with no bill is held as the supplier’s credit', async () => {
+    const h = await harness(7606);
+    const { supplierId, itemId } = await setUp(h);
+    const { returnId } = await send(h, supplierId, [{ itemId, qty: 1 }]);
+    await h.purchasing(
+      'settleReturn',
+      {
+        returnId,
+        outcome: 'credited',
+        lines: [{ itemId, qty: 1 }],
+        note: null,
+        credit: { amount: 150_000, billId: null, reference: null },
+      },
+      h.ownerId,
+    );
+    const { rows } = await h.purchasingQuery('supplierCredit', { supplierId }, h.ownerId);
+    expect(rows[0]).toEqual({ credit: 150_000, owed: 0 });
+  });
+
+  test('parts are credited only by whoever records bills, and a credit note needs its settlement', async () => {
+    const h = await harness(7607);
+    const { supplierId, itemId } = await setUp(h);
+    const { returnId } = await send(h, supplierId, [{ itemId, qty: 2 }]);
+    await h.purchasing(
+      'settleReturn',
+      { returnId, outcome: 'refused', lines: [{ itemId, qty: 1 }], note: null },
+      h.ownerId,
+    );
+    const settled = (await h.ownOps()).find((op) => op.type === 'purchasing.return_settled')!;
+    const forged = {
+      ...settled,
+      entityId: '01900000-0000-7000-8000-0000000006bb',
+      payload: { ...(settled.payload as object), outcome: 'credited' },
+    } as SignedOperation;
+    await expectRefused(
+      h.checkRule(forged, undefined, { holdsPermission: () => Promise.resolve(false) }),
+      'PERMISSION_DENIED',
+      'purchasing.refusal.creditNotAllowed',
+    );
+    await expect(h.checkRule(forged)).resolves.toBeUndefined();
+    // More than is still out: refused, as two owners settling offline would be.
+    await expectRefused(
+      h.checkRule({
+        ...forged,
+        payload: { ...(settled.payload as object), lines: [{ itemId, qty: 2 }] },
+      } as SignedOperation),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.moreThanOut',
+    );
+    // A credit note for a return follows its credited settlement: the later of two owners
+    // crediting offline has its settlement refused, so its credit finds none and is refused too.
+    const credit = (entityId: string) =>
+      ({
+        ...settled,
+        type: 'purchasing.supplier_credited',
+        entityType: 'purchasing_credit',
+        entityId,
+        payload: {
+          supplierId,
+          billId: null,
+          returnId,
+          amount: 50_000,
+          reference: null,
+          note: null,
+        },
+      }) as SignedOperation;
+    for (const entityId of [forged.entityId, settled.entityId]) {
+      await expectRefused(
+        h.checkRule(credit(entityId)),
+        'VALIDATION_FAILED',
+        'purchasing.refusal.creditMissing',
+      );
+    }
+  });
+
+  test('a refused part comes back to Rusak only from a return; a replacement never does', async () => {
+    const h = await harness(7608);
+    const { supplierId, itemId } = await setUp(h);
+    const { returnId } = await send(h, supplierId, [{ itemId, qty: 2 }]);
+    await h.purchasing(
+      'settleReturn',
+      { returnId, outcome: 'replaced', lines: [{ itemId, qty: 1 }], note: null },
+      h.ownerId,
+    );
+    const received = (await h.ownOps()).find((op) => op.type === 'inventory.stock_received')!;
+    const into = (payload: Record<string, unknown>) =>
+      ({
+        ...received,
+        entityId: '01900000-0000-7000-8000-0000000006cc',
+        payload: { ...(received.payload as object), ...payload },
+      }) as SignedOperation;
+    await h.db.deleteFrom('inventoryMovements').where('id', '=', received.entityId).execute();
+    await expectRefused(
+      h.checkRule(into({ place: 'rusak' })),
+      'VALIDATION_FAILED',
+      'inventory.refusal.wrongSource',
+    );
+    await expectRefused(
+      h.checkRule(
+        into({
+          source: { ...(received.payload as { source: object }).source, kind: 'return_refused' },
+        }),
+      ),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.returnMismatch',
+    );
+    await expect(h.checkRule(into({}))).resolves.toBeUndefined();
+  });
+});
+
+describe('what returned parts cost', () => {
+  const base = { qty: 0, place: 'stock', fromPlace: null, counted: null, unitCost: null } as const;
+  const at = (n: number) => ({ id: `m${String(n)}`, at: n });
+
+  test('parts back from a supplier come in at the average, not as a purchase waiting for its price', () => {
+    const movements: CostMovement[] = [
+      {
+        ...base,
+        ...at(1),
+        kind: 'received',
+        qty: 4,
+        unitCost: 100_000,
+        useKind: 'purchase_receipt',
+      },
+      { ...base, ...at(2), kind: 'sent', qty: -2, useKind: 'supplier_return' },
+      { ...base, ...at(3), kind: 'received', qty: 1, useKind: 'return_replacement' },
+      { ...base, ...at(4), kind: 'received', qty: 1, useKind: 'return_refused' },
+      { ...base, ...at(5), kind: 'received', qty: 1, useKind: 'transfer_cancel' },
+    ];
+    const fold = foldCost(movements);
+    expect([fold.average, fold.unpriced]).toEqual([100_000, 0]);
+    // A delivery still waits for its price.
+    const unpriced = foldCost([
+      ...movements,
+      { ...base, ...at(6), kind: 'received', qty: 1, useKind: 'purchase_receipt' },
+    ]);
+    expect(unpriced.unpriced).toBe(1);
+  });
+});

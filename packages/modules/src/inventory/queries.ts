@@ -23,6 +23,7 @@ import {
   type MovementKind,
   type PartUseKind,
   type StockPlace,
+  type OutsideStockSinkKind,
   type StockSinkKind,
   type StockSourceKind,
 } from './constants.js';
@@ -58,7 +59,13 @@ export interface MovementRow {
   readonly fromPlace: StockPlace | null;
   readonly counted: number | null;
   /** What it was for (a part use) or where it came from (a stock source). */
-  readonly useKind: PartUseKind | StockSourceKind | StockSinkKind | typeof OPNAME_USE_KIND | null;
+  readonly useKind:
+    | PartUseKind
+    | StockSourceKind
+    | StockSinkKind
+    | OutsideStockSinkKind
+    | typeof OPNAME_USE_KIND
+    | null;
   readonly useId: string | null;
   readonly useLabel: string | null;
   readonly note: string | null;

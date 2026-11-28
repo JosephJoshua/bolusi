@@ -1,0 +1,187 @@
+// The supplier return rules, run on the device before saving and on the server before accepting a
+// push.
+//
+// - A return names a supplier of this business, parts on its list (each once) and why they go back.
+//   When it names an order, that order is this store's, placed, and from the same supplier. Its
+//   number is the recording device's own (shared/device-number.ts). Its parts leave stock in the
+//   same save (`inventory.stock_returned`, checked against it by stock.ts).
+// - A settlement settles only parts still out on a return of this store, never more than are out:
+//   two owners settling the same parts offline, the later one is refused.
+// - Parts are settled as credited only by whoever records the store's bills: credit is money. The
+//   credit note follows in the same save under the settlement's id.
+// - A credit note names a supplier, and a standing bill of theirs when it lowers one. For a return
+//   it names that return, which is this store's and the same supplier's, and follows the credited
+//   settlement it shares an id with, by the same person. So the credit rides on the settlement's
+//   check of what is still out: two owners crediting the same parts offline, the later settlement
+//   is refused and so is its credit.
+import type { SignedOperation } from '@bolusi/schemas';
+
+import type { OpRule } from '@bolusi/core';
+import {
+  PURCHASING_CREDIT_ENTITY,
+  PURCHASING_ORDER_ENTITY,
+  PURCHASING_PERMISSION,
+  PURCHASING_RETURN_ENTITY,
+} from '../constants.js';
+import { requireBill } from '../payments/rules.js';
+import {
+  PURCHASING_REFUSALS,
+  alreadyRecorded,
+  requireItems,
+  requireOrder,
+  requireSupplier,
+} from '../rules.js';
+import type { PurchasingDatabase } from '../schema.js';
+import { requireDeviceNumber } from '../../shared/device-number.js';
+import type { ReturnSent, ReturnSettled, SupplierCredited } from './applier.js';
+import { loadReturnState, type ReturnState } from './state.js';
+
+type Rule = OpRule<PurchasingDatabase>;
+type Db = Parameters<Rule>[1]['db'];
+
+const { refuse } = PURCHASING_REFUSALS;
+
+function payloadOf<T>(op: SignedOperation): T {
+  return op.payload as unknown as T;
+}
+
+/** The return, in the op's store. */
+export async function requireReturn(
+  db: Db,
+  op: SignedOperation,
+  returnId: string,
+): Promise<ReturnState> {
+  const state = await loadReturnState(db, op.tenantId, returnId);
+  if (state === undefined || state.storeId !== (op.storeId ?? '')) {
+    throw refuse('returnNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: PURCHASING_RETURN_ENTITY, entityId: returnId },
+    });
+  }
+  return state;
+}
+
+export const returnSentRule: Rule = async (op, { db }) => {
+  const taken = await db
+    .selectFrom('purchasingReturns')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  if (taken !== undefined) throw alreadyRecorded('returnId');
+  const payload = payloadOf<ReturnSent>(op);
+  await requireSupplier(db, op, payload.supplierId);
+  await requireItems(
+    db,
+    op,
+    payload.lines.map((line) => line.itemId),
+  );
+  if (payload.orderId !== null) {
+    const order = await requireOrder(db, op, payload.orderId);
+    if (order.status === 'draft') {
+      throw refuse('orderNotPlaced', {
+        details: { entityType: PURCHASING_ORDER_ENTITY, entityId: payload.orderId },
+        message: `order ${order.orderNumber} is still a draft`,
+      });
+    }
+    const { supplierId } = await db
+      .selectFrom('purchasingOrders')
+      .select('supplierId')
+      .where('id', '=', payload.orderId)
+      .where('tenantId', '=', op.tenantId)
+      .executeTakeFirstOrThrow();
+    if (supplierId !== payload.supplierId) {
+      throw refuse('orderOtherSupplier', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'orderId', issue: 'ordered from another supplier' },
+      });
+    }
+  }
+  await requireDeviceNumber(db, op, {
+    number: payload.returnNumber,
+    prefix: 'RT-',
+    table: 'purchasing_returns',
+    column: 'return_number',
+    notThisDevice: () =>
+      refuse('returnNumberNotThisDevice', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'returnNumber', issue: 'not minted by this device' },
+        message: `return number ${payload.returnNumber} does not belong to device ${op.deviceId}`,
+      }),
+    used: () =>
+      refuse('returnNumberUsed', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'returnNumber', issue: 'already used' },
+        message: `return number ${payload.returnNumber} is already used by this device`,
+      }),
+  });
+};
+
+export const returnSettledRule: Rule = async (op, { db, holdsPermission }) => {
+  const taken = await db
+    .selectFrom('purchasingReturnSettlements')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  if (taken !== undefined) throw alreadyRecorded('settlementId');
+  const payload = payloadOf<ReturnSettled>(op);
+  const state = await requireReturn(db, op, payload.returnId);
+  for (const line of payload.lines) {
+    const out = state.lines.find((candidate) => candidate.itemId === line.itemId);
+    if (out === undefined) {
+      throw refuse('notOnReturn', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'lines', issue: 'a part the return does not hold' },
+      });
+    }
+    if (line.qty > out.open) {
+      throw refuse('moreThanOut', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'lines', issue: `only ${String(out.open)} still out` },
+      });
+    }
+  }
+  if (payload.outcome !== 'credited') return;
+  if (!(await holdsPermission(op.userId, PURCHASING_PERMISSION.bills))) {
+    throw refuse('creditNotAllowed', {
+      code: 'PERMISSION_DENIED',
+      details: { permissionId: PURCHASING_PERMISSION.bills, issue: 'credit is money' },
+    });
+  }
+};
+
+export const supplierCreditedRule: Rule = async (op, { db }) => {
+  const taken = await db
+    .selectFrom('purchasingCredits')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  if (taken !== undefined) throw alreadyRecorded('creditId');
+  const payload = payloadOf<SupplierCredited>(op);
+  await requireSupplier(db, op, payload.supplierId);
+  if (payload.billId !== null) await requireBill(db, op, payload.billId, payload.supplierId);
+  if (payload.returnId === null) return;
+  const state = await requireReturn(db, op, payload.returnId);
+  if (state.supplierId !== payload.supplierId) {
+    throw refuse('returnOtherSupplier', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'returnId', issue: "another supplier's return" },
+    });
+  }
+  const settlement = await db
+    .selectFrom('purchasingReturnSettlements')
+    .select(['returnId', 'outcome', 'userId'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (
+    settlement?.returnId !== payload.returnId ||
+    settlement.outcome !== 'credited' ||
+    settlement.userId !== op.userId
+  ) {
+    throw refuse('creditMissing', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: PURCHASING_CREDIT_ENTITY, entityId: op.entityId },
+      message: `return ${state.returnNumber} has no credited settlement for this credit note`,
+    });
+  }
+};
