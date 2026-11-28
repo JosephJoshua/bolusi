@@ -20,6 +20,7 @@ export type { CashCountRow, OpenBalanceRow } from '../queries.js';
 export type { NamedBalance } from '../kas.js';
 export { targetOf, type MoneyTarget } from '../kas.js';
 export { KasHistory, VoidPaymentStep } from './KasHistory.js';
+export { KasPositions } from './KasPositions.js';
 export { PaymentMethodForm, PaymentMethodList, PaymentMethodsSurface } from './PaymentMethods.js';
 export { MoneyCategoriesSurface } from './MoneyCategories.js';
 export type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';
