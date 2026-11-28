@@ -8,7 +8,6 @@ import {
   Button,
   ChoiceList,
   ConfirmDialog,
-  DataTable,
   EditableGrid,
   FilterPopover,
   PageHeader,
@@ -20,11 +19,13 @@ import {
   type Crumb,
   type GridColumn,
 } from '@bolusi/ui-web';
-import { Percent, ReceiptText, SearchX } from 'lucide-react';
+import { Percent, ReceiptText } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
 import { ActionError, QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
+import { TableFrame } from '../../screen-kit/desktop/table.js';
+import { changeView, pageWindow, tableView, useTableView } from '../../screen-kit/table-view.js';
 import { tn } from '../i18n.js';
 import {
   priceAbilities,
@@ -38,7 +39,7 @@ import {
   type PriceType,
 } from '../price-list.js';
 import type { PriceColumn } from '../price-sheet.js';
-import type { PriceRow } from '../prices.queries.js';
+import { MAX_PRICE_PAGE, type PriceRow } from '../prices.queries.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
 import { MoneyField } from './parts.js';
 import { PriceAdjustDialog } from './PriceAdjustDialog.js';
@@ -47,7 +48,7 @@ import { newSheetRow, usePriceSheet } from '../price-sheet-form.js';
 
 const ALL = 'all';
 const NO_GRADES: readonly PriceType[] = [];
-const PAGE = 100;
+const NO_FACETS: Readonly<Record<string, never>> = {};
 
 /** What leaving the page does, asked by the app before it moves to another page. */
 export type PricesLeaveGuard = (proceed: () => void) => void;
@@ -93,20 +94,22 @@ export function PricesPage({ trail, onRegisterLeaveGuard }: PricesPageProps): Re
       </FilterPopover>
     </div>
   );
-  // The type filter sits beside the search, so the sheet keeps every row of height it can.
+  const searchField = (
+    <SearchField
+      value={text}
+      onChange={setText}
+      placeholder={tn('repair.prices.searchHint')}
+      label={t('core.action.search')}
+      clearLabel={tn('repair.board.clearSearch')}
+      shortcut="/"
+      testId={`${testId}.search`}
+    />
+  );
+  // On the sheet the type filter sits beside the search, so the sheet keeps every row of height it
+  // can; the list has a toolbar of its own for it.
   const search = (
     <div className="flex w-full max-w-[680px] items-center gap-3">
-      <div className="min-w-0 flex-1">
-        <SearchField
-          value={text}
-          onChange={setText}
-          placeholder={tn('repair.prices.searchHint')}
-          label={t('core.action.search')}
-          clearLabel={tn('repair.board.clearSearch')}
-          shortcut="/"
-          testId={`${testId}.search`}
-        />
-      </div>
+      <div className="min-w-0 flex-1">{searchField}</div>
       {filters}
     </div>
   );
@@ -134,7 +137,9 @@ export function PricesPage({ trail, onRegisterLeaveGuard }: PricesPageProps): Re
       repairType={repairType}
       storeOwner={can.store}
       trail={trail}
-      search={search}
+      searchField={searchField}
+      filters={filters}
+      onClearType={() => setRepairType(null)}
       testId={testId}
     />
   );
@@ -148,7 +153,9 @@ function StorePricesPage({
   repairType,
   storeOwner,
   trail,
-  search,
+  searchField,
+  filters,
+  onClearType,
   testId,
 }: {
   readonly types: readonly PriceType[] | null;
@@ -157,7 +164,9 @@ function StorePricesPage({
   readonly repairType: string | null;
   readonly storeOwner: boolean;
   readonly trail: readonly Crumb[] | undefined;
-  readonly search: React.ReactNode;
+  readonly searchField: React.ReactNode;
+  readonly filters: React.ReactNode;
+  readonly onClearType: () => void;
   readonly testId: string;
 }): React.JSX.Element {
   const adjuster = usePriceAdjust();
@@ -180,7 +189,7 @@ function StorePricesPage({
           ) : undefined
         }
       >
-        {search}
+        <div className="w-full max-w-[560px]">{searchField}</div>
       </PageHeader>
       {skipped === 0 ? null : (
         <div className="px-6 pb-3" data-testid={`${testId}.adjust.skipped`}>
@@ -197,6 +206,8 @@ function StorePricesPage({
         grades={grades}
         text={text}
         repairType={repairType}
+        filters={filters}
+        onClearType={onClearType}
         storeOwner={storeOwner}
         testId={testId}
       />
@@ -233,6 +244,8 @@ function PriceTable({
   grades,
   text,
   repairType,
+  filters,
+  onClearType,
   storeOwner,
   testId,
 }: {
@@ -240,25 +253,38 @@ function PriceTable({
   readonly grades: readonly PriceType[];
   readonly text: string;
   readonly repairType: string | null;
+  readonly filters: React.ReactNode;
+  readonly onClearType: () => void;
   readonly storeOwner: boolean;
   readonly testId: string;
 }): React.JSX.Element {
-  const [pages, setPages] = useState(1);
+  // Pages, page size and hidden columns; the search and type filter sit in the page header.
+  const [view, setView] = useTableView('repair.prices', () => tableView(NO_FACETS));
   const [reloadNonce, setReloadNonce] = useState(0);
   const [open, setOpen] = useState<PriceRow | null>(null);
   const { say: setNotice } = useDoneNote();
-  useEffect(() => setPages(1), [text, repairType]);
+  // A new search or type starts again from the first page.
+  const narrowedBy = `${text}\u0000${repairType ?? ''}`;
+  const lastNarrowed = useRef(narrowedBy);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  useEffect(() => {
+    if (lastNarrowed.current === narrowedBy) return;
+    lastNarrowed.current = narrowedBy;
+    setView(changeView(viewRef.current, {}));
+  }, [narrowedBy, setView]);
   const query = useRepairQuery(
     async (rt) => {
       const page = await rt.query('priceList', {
         storeOnly: true,
         text,
         repairType,
-        limit: PAGE * pages,
+        // The whole list is read once (as the owner's sheet does) and paged here.
+        limit: MAX_PRICE_PAGE,
       });
-      return { rows: page.rows, hasMore: page.nextCursor !== null };
+      return { rows: page.rows };
     },
-    `deskPrices:${text}:${repairType ?? ''}:${String(pages)}:${String(reloadNonce)}`,
+    `deskPrices:${text}:${repairType ?? ''}:${String(reloadNonce)}`,
   );
   const loaded = query.status === 'ready' ? query.data : null;
   const columns = useMemo(
@@ -266,6 +292,7 @@ function PriceTable({
       {
         id: 'type',
         header: tn('repair.prices.repairType'),
+        enableSorting: false,
         meta: { track: 'minmax(160px, auto)' },
         cell: ({ row }) => (
           <span className="text-text">{priceTypeLabel(types, row.original.repairType)}</span>
@@ -274,6 +301,7 @@ function PriceTable({
       {
         id: 'models',
         header: tn('repair.prices.models'),
+        enableSorting: false,
         // The phones are what the counter looks for: the widest column, and the row's lead.
         meta: { track: 'minmax(260px, 3fr)', fold: 1 },
         cell: ({ row }) => (
@@ -285,6 +313,7 @@ function PriceTable({
       {
         id: 'grade',
         header: tn('repair.prices.grade'),
+        enableSorting: false,
         meta: { track: 'minmax(110px, auto)' },
         cell: ({ row }) => (
           <span className="text-text">
@@ -295,6 +324,7 @@ function PriceTable({
       {
         id: 'amount',
         header: tn('repair.prices.amount'),
+        enableSorting: false,
         meta: { track: 'minmax(140px, auto)', align: 'end' },
         cell: ({ row }) => (
           <span className="tabular whitespace-nowrap text-right">
@@ -310,39 +340,42 @@ function PriceTable({
     ],
     [types, grades, storeOwner],
   );
-  const narrowed = text !== '' || repairType !== null;
-  const empty =
-    query.status === 'unauthorized' || query.status === 'error' ? (
-      <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
-        {() => null}
-      </QueryPanel>
-    ) : narrowed ? (
-      <StatePanel icon={SearchX} title={tn('repair.prices.noMatches')} />
-    ) : (
-      <StatePanel
-        icon={ReceiptText}
-        title={tn('repair.prices.empty')}
-        hint={tn('repair.prices.emptyHint')}
-      />
-    );
+  const all = loaded?.rows ?? [];
+  const { offset, limit } = pageWindow(view);
   return (
     <>
-      <DataTable
-        rows={loaded?.rows ?? []}
+      <TableFrame
+        view={{ ...view, text }}
+        onViewChange={(next) => setView({ ...next, text: '' })}
+        rows={all.slice(offset, offset + limit)}
+        total={loaded === null ? null : all.length}
+        loading={query.status === 'loading'}
         columns={columns}
+        lockedColumns={['type', 'amount']}
         getRowId={(row) => row.id}
+        filters={filters}
+        filtered={repairType !== null}
+        onResetFilters={onClearType}
         selectedId={open?.id ?? null}
         onSelect={(row) => {
           if (storeOwner) setOpen(row);
         }}
-        sortable={false}
         // One line a row: a list of prices is read down, many at a glance.
         rowHeight={44}
-        onEndReached={() => {
-          if (loaded?.hasMore === true) setPages((n) => n + 1);
-        }}
-        loading={query.status === 'loading'}
-        empty={empty}
+        empty={
+          <StatePanel
+            icon={ReceiptText}
+            title={tn('repair.prices.empty')}
+            hint={tn('repair.prices.emptyHint')}
+          />
+        }
+        problem={
+          query.status === 'unauthorized' || query.status === 'error' ? (
+            <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
+              {() => null}
+            </QueryPanel>
+          ) : undefined
+        }
         label={tn('repair.prices.title')}
         testId={`${testId}.table`}
       />
@@ -519,7 +552,6 @@ function PriceSheetPage({
       label: tn('repair.prices.amount'),
       aliases: ['Harga', 'Tarif'],
       width: WIDTH.amount,
-      align: 'end',
       numeric: true,
     },
     ...(storeColumn
@@ -529,7 +561,6 @@ function PriceSheetPage({
             label: tn('repair.prices.storeAmount'),
             aliases: ['Harga toko'],
             width: WIDTH.store,
-            align: 'end' as const,
             numeric: true,
             hint: tn('repair.prices.sheet.storeHint'),
           },
