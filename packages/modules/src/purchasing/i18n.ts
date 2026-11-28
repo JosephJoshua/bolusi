@@ -104,6 +104,8 @@ export const PURCHASING_KEYS = [
   'purchasing.receive.note',
   'purchasing.receive.nothing',
   'purchasing.receive.save',
+  'purchasing.supplier.pick',
+  'purchasing.supplier.searchHint',
   'purchasing.supplier.listTitle',
   'purchasing.supplier.add',
   'purchasing.supplier.editTitle',

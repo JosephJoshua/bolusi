@@ -236,6 +236,17 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('purchasing.desk.pay')).toHaveCount(0);
 
+    // A new bill: seven suppliers, so a search above them finds one, typos and all.
+    await page.getByTestId('purchasing.desk.newBill').click();
+    await expect(page.getByTestId('purchasing.desk.billForm.supplier.search')).toBeVisible();
+    await check(`bill-form-${size}`);
+    await page.getByTestId('purchasing.desk.billForm.supplier.search').fill('toko abdi');
+    await page.getByRole('radio', { name: /Toko Abadi/ }).click();
+    await check(`bill-form-search-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
+
     // The owner's repair types, each part repair with its grades and each grade's warranty.
     await page
       .getByRole('navigation')
