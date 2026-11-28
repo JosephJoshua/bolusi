@@ -19,6 +19,7 @@
     "storeCancelFeesChanged": "Biaya pembatalan diubah",
     "downPaymentReceived": "DP diterima",
     "downPaymentCorrected": "DP diubah",
+    "partGradesChecked": "Kualitas sparepart sudah dicek",
     "slipPrinted": "Nota dicetak",
     "statusLinkMade": "Link status dibuat",
     "storePrintSettingsChanged": "Tampilan nota diubah",
@@ -351,7 +352,8 @@
     "repairedPriceWaiting": "Selesai dikerjakan. Harga baru masih perlu dikonfirmasi pelanggan.",
     "cancelFeeChanged": "Tagihan pembatalan diubah.",
     "waitForParts": "Ditandai tunggu sparepart.",
-    "assigned": "Teknisi ditunjuk."
+    "assigned": "Teknisi ditunjuk.",
+    "partGradesChecked": "Ditandai sudah dicek."
   },
   "passcode": {
     "show": "Tampilkan",
@@ -1021,8 +1023,10 @@
     "col": {
       "request": "Permintaan",
       "ticket": "Servisan",
-      "asked": "Diminta"
+      "asked": "Diminta",
+      "taken": "Diambil"
     },
+    "wrongGrades": "Kualitas sparepart berbeda ({count})",
     "countChanges": {
       "title": "Kas berubah setelah dihitung ({count})",
       "hint": "Waktunya sebelum kas dihitung, tetapi baru masuk setelahnya.",
@@ -1030,5 +1034,11 @@
       "confirm": "Tandai sudah dicek?",
       "confirmBody": "Catatan ini tidak muncul lagi di Perlu dicek."
     }
+  },
+  "partGrade": {
+    "title": "Kualitas sparepart berbeda",
+    "taken": "Diambil: {parts}",
+    "agreed": "Disepakati: {types}",
+    "check": "Tandai sudah dicek"
   }
 }

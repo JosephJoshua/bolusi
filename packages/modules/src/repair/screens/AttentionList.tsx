@@ -1,6 +1,7 @@
 /**
  * AttentionList — Perlu dicek, the first place of an owner or Manajer: the requests they may
- * answer, oldest first, each opening straight on its answer; then what else waits on them across
+ * answer, oldest first, each opening straight on its answer; the servisans holding a part in another
+ * Kualitas than agreed; then what else waits on them across
  * the store, as counts that open the list where it is worked off. Only what has something in it
  * shows; with nothing waiting the screen says so.
  */
@@ -46,7 +47,10 @@ import {
   useMarkCountChecked,
   type AttentionCount,
   type AttentionRequest,
+  type WrongGradeTicket,
 } from '../attention.js';
+import { wrongGradeLines } from '../part-grade-notice.js';
+import type { TicketSummaryRow } from '../queries.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { tn } from '../i18n.js';
 import { useRepairQuery } from '../runtime.js';
@@ -60,6 +64,8 @@ export interface AttentionListProps {
   /** This person's own changes the server refused, still to be looked at (the shell knows them). */
   readonly refused: number;
   readonly onOpenRequest: (row: AttentionRequest) => void;
+  /** A servisan holding parts in another Kualitas than agreed, opened on its notice. */
+  readonly onOpenTicket: (ticketId: string) => void;
   readonly onOpenList: (list: AttentionCount) => void;
   readonly onOpenSyncStatus: () => void;
   readonly testID?: string | undefined;
@@ -77,6 +83,7 @@ export function AttentionList({
   now,
   refused,
   onOpenRequest,
+  onOpenTicket,
   onOpenList,
   onOpenSyncStatus,
   testID = 'attention',
@@ -137,6 +144,7 @@ export function AttentionList({
               />
             );
           }
+          const wrongGrades = attention.wrongGrades ?? [];
           const lists = ATTENTION_COUNTS.map((key) => ({
             key,
             count: attentionCount(key, attention, refused),
@@ -168,9 +176,27 @@ export function AttentionList({
                   </Rows>
                 </Section>
               )}
-              {countChanges.length === 0 ? null : (
+              {wrongGrades.length === 0 ? null : (
                 <Section
                   first={attention.requests.length === 0}
+                  title={tn('repair.attention.wrongGrades', { count: wrongGrades.length })}
+                  testID={`${testID}.wrongGrades`}
+                >
+                  <Rows style={bleedMargins(bleed)}>
+                    {wrongGrades.map((row) => (
+                      <WrongGradeRow
+                        key={row.ticket.id}
+                        row={row}
+                        onOpen={onOpenTicket}
+                        testID={`${testID}.wrongGrade.${row.ticket.id}`}
+                      />
+                    ))}
+                  </Rows>
+                </Section>
+              )}
+              {countChanges.length === 0 ? null : (
+                <Section
+                  first={attention.requests.length === 0 && wrongGrades.length === 0}
                   title={tn('repair.attention.countChanges.title', { count: countChanges.length })}
                   testID={`${testID}.countChanges`}
                 >
@@ -196,7 +222,11 @@ export function AttentionList({
               )}
               {lists.length === 0 ? null : (
                 <Section
-                  first={attention.requests.length === 0 && countChanges.length === 0}
+                  first={
+                    attention.requests.length === 0 &&
+                    wrongGrades.length === 0 &&
+                    countChanges.length === 0
+                  }
                   title={tn('repair.attention.elsewhere')}
                   testID={`${testID}.lists`}
                 >
@@ -225,6 +255,50 @@ export function AttentionList({
   );
 }
 
+/** `A-0012 · Budi · Samsung Galaxy A14`: which servisan a row is on. */
+function ticketLine(ticket: TicketSummaryRow): string {
+  return [
+    ticket.ticketNumber,
+    ticket.customerName,
+    [ticket.deviceBrand, ticket.deviceModel].filter((s) => s !== '').join(' '),
+  ]
+    .filter((s) => s !== '')
+    .join(' · ');
+}
+
+/** One servisan holding a part in another Kualitas: the servisan, what was taken, what was agreed. */
+function WrongGradeRow({
+  row,
+  onOpen,
+  testID,
+}: {
+  readonly row: WrongGradeTicket;
+  readonly onOpen: (ticketId: string) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const bleed = useBleed();
+  const on = ticketLine(row.ticket);
+  const lines = wrongGradeLines(row.parts, row.agreed);
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={[on, lines.taken, lines.agreed].join(', ')}
+      onPress={() => onOpen(row.ticket.id)}
+      android_ripple={{ color: color.surfaceAlt }}
+      style={({ pressed }) => [
+        styles.row,
+        bleedPadding(bleed),
+        { backgroundColor: pressed ? color.surfaceAlt : color.surface },
+      ]}
+    >
+      <Text style={styles.ticket}>{on}</Text>
+      <Text style={styles.on}>{lines.taken}</Text>
+      <Text style={styles.asked}>{lines.agreed}</Text>
+    </Pressable>
+  );
+}
+
 /**
  * One request: what it is and what it is worth on the first line, the servisan it is on under it,
  * then who asked, why, and how long ago. Tapping opens the answer itself.
@@ -244,16 +318,7 @@ function RequestRow({
   const { request, ticket } = row;
   const description = describeRepairApproval(request);
   const kind = ta(approvalKindKey(request.kind));
-  const on =
-    ticket === null
-      ? null
-      : [
-          ticket.ticketNumber,
-          ticket.customerName,
-          [ticket.deviceBrand, ticket.deviceModel].filter((s) => s !== '').join(' '),
-        ]
-          .filter((s) => s !== '')
-          .join(' · ');
+  const on = ticket === null ? null : ticketLine(ticket);
   const asked = ta('approvals.row.askedBy', {
     name: request.requestedByName ?? '–',
     reason: request.reason,
@@ -301,6 +366,7 @@ const styles = StyleSheet.create({
   },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   kind: { ...type.bodyBold, color: color.text, flex: 1 },
+  ticket: { ...type.bodyBold, color: color.text },
   amount: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
   on: { ...type.bodySm, color: color.text },
   asked: { ...type.bodySm, color: color.textMuted, flex: 1 },

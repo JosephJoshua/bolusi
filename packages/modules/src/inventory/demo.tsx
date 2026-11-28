@@ -29,6 +29,7 @@ import {
   type ItemFitRow,
   type ItemRow,
   type MovementRow,
+  type TakenFieldValueRow,
   type UsedPartRow,
 } from './queries.js';
 import type { InventoryRuntime } from './runtime.js';
@@ -512,6 +513,40 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         })
         .sort((a, b) => a.name.localeCompare(b.name));
       return page([{ parts: used, movements: onUse }]);
+    },
+    takenFieldValues: (input) => {
+      const since = Number(input['since']);
+      const wanted = valueKey(String(input['fieldLabel']));
+      const useIds = new Set(
+        movements
+          .filter((m) => m.useKind === input['useKind'] && m.kind === 'taken' && m.at >= since)
+          .filter((m) => input['useId'] === undefined || m.useId === input['useId'])
+          .map((m) => m.useId),
+      );
+      const rows: TakenFieldValueRow[] = [];
+      for (const useId of useIds) {
+        if (useId === null) continue;
+        const taken = movements.filter((m) => m.useId === useId && m.kind === 'taken');
+        for (const itemId of new Set(taken.map((m) => m.itemId))) {
+          const out = outOn(itemId, useId);
+          if (out <= 0) continue;
+          const item = find(itemId);
+          const field = categoryOf(item.categoryId)?.fields.find(
+            (f) => valueKey(f.label) === wanted,
+          );
+          const own = taken.filter((m) => m.itemId === itemId);
+          rows.push({
+            useId,
+            useLabel: own.at(-1)?.useLabel ?? null,
+            itemId,
+            name: item.name,
+            values: field === undefined ? [] : (item.values[field.id] ?? []),
+            out,
+            lastTakenAt: Math.max(...own.map((m) => m.at)),
+          });
+        }
+      }
+      return page(rows);
     },
     listCategories: (input) =>
       page(
