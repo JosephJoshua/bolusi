@@ -65,6 +65,8 @@ import {
   inventoryOpnamesTable,
 } from './opname/applier.js';
 import {
+  applyOpnameHandler,
+  applyOpnameInput,
   approveOpnameHandler,
   approveOpnameInput,
   askOpnameRecountHandler,
@@ -349,6 +351,11 @@ export function inventoryModuleManifest(
         permission: INVENTORY_PERMISSION.approveOpname,
         input: approveOpnameInput,
         handler: approveOpnameHandler,
+      },
+      applyOpname: {
+        permission: INVENTORY_PERMISSION.approveOpname,
+        input: applyOpnameInput,
+        handler: applyOpnameHandler,
       },
       rejectOpname: {
         permission: INVENTORY_PERMISSION.manageOpname,

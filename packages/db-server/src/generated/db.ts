@@ -288,6 +288,7 @@ export interface InventoryOpnameRecounts {
 }
 
 export interface InventoryOpnames {
+  adjusted: number | null;
   categoryIds: string | null;
   closedAt: Int8 | null;
   closedBy: string | null;

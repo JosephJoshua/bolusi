@@ -82,6 +82,8 @@ export interface Attention {
   readonly partlyReceived: number | null;
   /** The store's stock opname, when its counting ended and it waits on this person to approve it. */
   readonly opnameWaiting: number | null;
+  /** Approved opnames whose stock changes did not all arrive, for whoever approves them. */
+  readonly opnameUnapplied: number | null;
   /** What the server flagged for an owner to look at, by kind; only kinds with something in them. */
   readonly flagged: readonly FlaggedGroup[];
 }
@@ -237,9 +239,13 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     partlyReceived = open.filter((order) => order.stage === 'partial').length;
   }
 
+  const approvesOpnames = inventory?.hasPermission(INVENTORY_PERMISSION.approveOpname) === true;
   const opnameWaiting =
-    inventory?.hasPermission(INVENTORY_PERMISSION.approveOpname) === true
-      ? await readOpnameWaiting(inventory)
+    approvesOpnames && inventory !== undefined ? await readOpnameWaiting(inventory) : null;
+  // Approved opnames whose stock changes did not all arrive: shown to whoever approves.
+  const opnameUnapplied =
+    approvesOpnames && inventory !== undefined
+      ? (await inventory.query('listOpnames', {})).rows.filter((row) => row.unapplied > 0).length
       : null;
 
   const wrongGrades = can.warrantyException ? await readWrongGrades(rt, now) : null;
@@ -253,6 +259,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     belowZero,
     partlyReceived,
     opnameWaiting,
+    opnameUnapplied,
     flagged,
   };
 }
@@ -318,6 +325,7 @@ export const ATTENTION_COUNTS = [
   'belowZero',
   'partlyReceived',
   'opnameWaiting',
+  'opnameUnapplied',
   'refused',
 ] as const;
 export type AttentionCount = (typeof ATTENTION_COUNTS)[number];
@@ -328,6 +336,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   belowZero: 'repair.attention.belowZero',
   partlyReceived: 'repair.attention.partlyReceived',
   opnameWaiting: 'repair.attention.opnameWaiting',
+  opnameUnapplied: 'repair.attention.opnameUnapplied',
   refused: 'repair.attention.refused',
 };
 
@@ -344,6 +353,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.partlyReceived ?? 0;
     case 'opnameWaiting':
       return attention.opnameWaiting ?? 0;
+    case 'opnameUnapplied':
+      return attention.opnameUnapplied ?? 0;
     case 'refused':
       return refused;
   }
