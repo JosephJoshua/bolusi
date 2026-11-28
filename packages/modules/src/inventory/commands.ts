@@ -429,7 +429,16 @@ export const usePartInput = z
   .strict();
 export type UsePartInput = z.input<typeof usePartInput>;
 
-function useOp(ctx: CommandContext, type: string, input: z.output<typeof usePartInput>) {
+/** A put-back says whether the part came back damaged: it then goes to Rusak, not stock. */
+export const putBackPartInput = usePartInput.extend({ rusak: z.boolean().default(false) }).strict();
+export type PutBackPartInput = z.input<typeof putBackPartInput>;
+
+function useOp(
+  ctx: CommandContext,
+  type: string,
+  input: z.output<typeof usePartInput>,
+  rusak = false,
+) {
   const movementId = ctx.newId();
   return {
     ops: [
@@ -437,7 +446,12 @@ function useOp(ctx: CommandContext, type: string, input: z.output<typeof usePart
         type,
         entityType: INVENTORY_MOVEMENT_ENTITY,
         entityId: movementId,
-        payload: { itemId: input.itemId, qty: input.qty, use: input.use },
+        payload: {
+          itemId: input.itemId,
+          qty: input.qty,
+          use: input.use,
+          ...(rusak ? { rusak: true } : {}),
+        },
       }),
     ],
     result: { movementId },
@@ -452,12 +466,63 @@ export function takePartHandler(
   return useOp(ctx, INVENTORY_OP.itemTaken, input);
 }
 
-/** Put an unused part back on the shelf. Only what the use took can go back. */
+/**
+ * Put a part back off a use: on the shelf, or into Rusak when it came back damaged. Only what the
+ * use took can go back.
+ */
 export function putBackPartHandler(
-  input: z.output<typeof usePartInput>,
+  input: z.output<typeof putBackPartInput>,
   ctx: CommandContext,
 ): CommandHandlerResult<{ movementId: string }> {
-  return useOp(ctx, INVENTORY_OP.itemPutBack, input);
+  return useOp(ctx, INVENTORY_OP.itemPutBack, input, input.rusak);
+}
+
+// ── Rusak ──────────────────────────────────────────────────────────────────────────────────────
+
+export const moveRusakInput = z
+  .object({
+    itemId: z.string().min(1),
+    qty: z.number().int().min(1).max(MAX_MOVEMENT_QTY),
+    /** Why: what is wrong with the parts, or why they are usable after all. */
+    note: z.string().trim().min(1).max(MAX_NOTE),
+  })
+  .strict();
+export type MoveRusakInput = z.input<typeof moveRusakInput>;
+
+function moveOp(ctx: CommandContext, type: string, input: z.output<typeof moveRusakInput>) {
+  const movementId = ctx.newId();
+  return {
+    ops: [
+      ctx.op({
+        type,
+        entityType: INVENTORY_MOVEMENT_ENTITY,
+        entityId: movementId,
+        payload: { itemId: input.itemId, qty: input.qty, note: input.note },
+      }),
+    ],
+    result: { movementId },
+  };
+}
+
+/** Set damaged parts aside from the store's stock into Rusak. */
+export async function moveToRusakHandler(
+  input: z.output<typeof moveRusakInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ movementId: string }>> {
+  await loadPart(ctx, input.itemId);
+  return moveOp(ctx, INVENTORY_OP.movedToRusak, input);
+}
+
+/** Bring parts out of Rusak back into the store's stock (owners). */
+export async function moveFromRusakHandler(
+  input: z.output<typeof moveRusakInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ movementId: string }>> {
+  const part = await loadPart(ctx, input.itemId);
+  if (input.qty > part.rusak) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'qty', issue: 'more than in Rusak' });
+  }
+  return moveOp(ctx, INVENTORY_OP.movedFromRusak, input);
 }
 
 // ── parts received ─────────────────────────────────────────────────────────────────────────────
@@ -476,13 +541,20 @@ export function stockReceivedOp(
       readonly id: string;
       readonly label: string;
     };
+    /** Rusak, only for parts a supplier refused on a return that left from there. */
+    readonly place?: 'rusak';
   },
 ): OpDraft {
   return ctx.op({
     type: INVENTORY_OP.stockReceived,
     entityType: INVENTORY_MOVEMENT_ENTITY,
     entityId: ctx.newId(),
-    payload: { itemId: received.itemId, qty: received.qty, source: received.source },
+    payload: {
+      itemId: received.itemId,
+      qty: received.qty,
+      source: received.source,
+      ...(received.place === undefined ? {} : { place: received.place }),
+    },
   });
 }
 

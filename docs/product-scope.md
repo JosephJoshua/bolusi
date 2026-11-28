@@ -228,7 +228,10 @@ silent edits, and each one names who did it and what it was before.
   as "Kas berubah setelah dihitung" until they tap "Tandai sudah dicek". An
   owner's void is a PIN-proven decision, so it is not flagged.
 - **A count that lowers stock needs a reason** (2026-11-28), refused on the
-  server without one.
+  server without one. The server also flags every such single count, whoever
+  made it, so the business owner sees each write-off in Perlu dicek as "Stok
+  berkurang saat dihitung" (part, counted against recorded, who, reason) until
+  they tap "Tandai sudah dicek". An approved stock opname is not flagged.
 
 ## Printing repair slips (2026-10-26)
 
@@ -449,6 +452,12 @@ book for repairs and starts the store's money ledger.
   each drawer's difference on its own.
 - **Money out by category** (owner-editable: Listrik, Makan, Transport...), and a
   "Uang masuk lain" with its own categories for owners and Manajer only.
+  As built: the business keeps one list of each, which the main owner edits in
+  "Kategori kas"; a business starts with built-in categories. A category is
+  switched off, never deleted, so past records keep its name, and "Lainnya" is
+  always offered. Uang masuk lain is a role switch, on for the owners and the
+  Manajer preset. Both land in the device's drawer; costs paid from and income
+  received into a bank account come with the overview of every account.
 - **One view of where money sits:** every drawer and every bank, QRIS and EDC
   account, with one history filterable by source and method. Staff see only
   their own drawer, blind.
@@ -615,13 +624,18 @@ Designed so a later warehouse is just another place stock moves between.
   when every part is free), weighted across several bills. Recording, editing or
   voiding a bill reprices the deliveries; a part no open bill names keeps its
   price. A price typed at a delivery stands until a bill for it changes.
-- **Next:** parts carry the sender's average buy price; until then an arrival
-  counts as a delivery with no price yet.
-  Then supplier bills ("Tagihan supplier": prepay, on delivery and tempo, its own
-  record compared with the order and deliveries, payments without a bill kept
-  as supplier credit, ongkir spread into the buy price) and supplier returns (a
-  "Rusak" place per store, one owner step, closed by a replacement, a credit or
-  refund note, or a refusal).
+- **Rusak:** damaged parts are a separate place per store, out of usable
+  stock but in its value. Whoever counts may move parts there with a reason, a
+  technician may put a part back as Rusak, and only owners move them back.
+- **Supplier returns ("Retur ke supplier"):** one owner step names the
+  supplier, the parts (from stock or Rusak) and the reason; the parts leave at
+  once. Each part is later settled as replaced (good stock), refused (back
+  where it was kept) or credited (a credit note that pays down a bill or is
+  held as supplier credit, recorded only by whoever records bills). Parts back
+  from a return or a cancelled transfer come in at the average buy price.
+  Owners by default; a role can be given the switch.
+- **Next:** parts arriving from another store carry the sender's average buy
+  price; until then an arrival counts as a delivery with no price yet.
 
 ## Stock opname (2026-11-28)
 
@@ -639,6 +653,9 @@ fixing one part on the spot (lowering still needs a reason).
 - **Paper:** a printed count sheet (blind, by category) is typed in later. Its
   counts are judged against stock when the sheet was printed, and a part that
   moved between printing and typing is marked "Berubah saat dihitung".
+- **Rusak:** a part's damaged pieces, kept apart, are counted in their own box
+  (phone, PC and paper) against what Rusak held, and set on approval apart from
+  its stock. An empty Rusak box leaves them uncounted. A recount is of the part.
 - **Uncounted parts** stay unchanged unless the approver picks "Anggap 0".
 - **Approval:** nothing moves until approved. The approver sees each difference
   and, for owners, its value at average cost; approves, sends parts back for a
@@ -752,6 +769,26 @@ governance notes in "Decision" where they differ.
   page, so a new domain needs no app change.
 - `apps/web` is the start of the later back-office web app: customer pages need
   no sign-in, staff screens join it with their own routes.
+
+## Repair price list (2026-11-28)
+
+Agreed with Joseph:
+
+- A row is a repair type, the phones it covers, an optional part quality (Ori, KW) and a price.
+  One business-wide list that the main owner edits; a store owner may set this store's own price.
+- Everyone who sees servisan looks prices up in Servisan › Harga (phone) or Daftar harga (PC),
+  found by phone with the fuzzy search. The PC edits the list as a sheet that takes paste from
+  Excel; the phone adds one row at a time with "Simpan & tambah lagi" and copies a row to other
+  phones.
+- At intake the price fills in by itself. The counter may raise it; anything lower is a discount
+  under the usual limits, checked on the server. Phones with no price are typed by hand, and
+  check-first jobs keep the proposal flow. No "mulai dari" ranges.
+- Prices stay fixed. When a part's buy price rises and the margin falls under the owner's minimum,
+  the row goes to Perlu dicek with a suggested price to accept in one tap. Nothing is priced from
+  cost automatically, since staff could work the cost back out. Suggestions from past servisan
+  prices and part costs (costs shown only to owners) and a "Belum ada harga" list help fill it.
+- Built in three steps: the list itself; the price at intake with the server floor; then
+  suggestions, the gap list and the margin flag.
 
 ## Blocking a lost device (2026-11-25)
 

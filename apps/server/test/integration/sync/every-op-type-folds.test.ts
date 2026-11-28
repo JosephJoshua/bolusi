@@ -272,6 +272,8 @@ function journey(world: ChainWorld): OpSpec[] {
       }),
       orderOp('purchasing.order_edited', order, { supplierId: supplier, note: 'Original', lines }),
       orderOp('purchasing.order_placed', order, {}),
+      // The supplier's nota, photographed while receiving.
+      orderOp('purchasing.nota_photographed', order, { photo: photo(30) }),
       {
         type: 'purchasing.order_received',
         entityType: 'purchasing_receipt',
@@ -298,6 +300,19 @@ function journey(world: ChainWorld): OpSpec[] {
         entityType: 'inventory_cost',
         entityId: id(0x604),
         payload: { itemId: part, unitCost: 185_000 },
+      },
+      // One of them set aside as damaged, and an owner bringing it back.
+      {
+        type: 'inventory.stock_damaged',
+        entityType: 'inventory_movement',
+        entityId: id(0x605),
+        payload: { itemId: part, qty: 1, note: 'Layar bergaris' },
+      },
+      {
+        type: 'inventory.rusak_restored',
+        entityType: 'inventory_movement',
+        entityId: id(0x606),
+        payload: { itemId: part, qty: 1, note: 'Masih bagus' },
       },
       orderOp('purchasing.order_drafted', dropped, {
         orderNumber: `PO-${formatTicketNumber(world.deviceId, 2)}`,
@@ -328,6 +343,83 @@ function journey(world: ChainWorld): OpSpec[] {
         amount: payment.amount,
         account: 'owner_capital',
       }),
+      // Two sent back to the supplier: one refused back into stock, one credited on the bill.
+      {
+        type: 'purchasing.return_sent',
+        entityType: 'purchasing_return',
+        entityId: id(0x630),
+        payload: {
+          returnNumber: `RT-${formatTicketNumber(world.deviceId, 1)}`,
+          supplierId: supplier,
+          orderId: order,
+          reason: 'Layar bergaris',
+          lines: [{ itemId: part, name: 'LCD Samsung A14', qty: 2, place: 'stock' }],
+        },
+      },
+      {
+        type: 'inventory.stock_returned',
+        entityType: 'inventory_movement',
+        entityId: id(0x631),
+        payload: {
+          itemId: part,
+          qty: 2,
+          place: 'stock',
+          sink: {
+            kind: 'supplier_return',
+            id: id(0x630),
+            label: `RT-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
+      {
+        type: 'purchasing.return_settled',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x632),
+        payload: {
+          returnId: id(0x630),
+          outcome: 'refused',
+          note: null,
+          lines: [{ itemId: part, qty: 1 }],
+        },
+      },
+      {
+        type: 'inventory.stock_received',
+        entityType: 'inventory_movement',
+        entityId: id(0x633),
+        payload: {
+          itemId: part,
+          qty: 1,
+          source: {
+            kind: 'return_refused',
+            id: id(0x632),
+            label: `RT-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
+      {
+        type: 'purchasing.return_settled',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x634),
+        payload: {
+          returnId: id(0x630),
+          outcome: 'credited',
+          note: null,
+          lines: [{ itemId: part, qty: 1 }],
+        },
+      },
+      {
+        type: 'purchasing.supplier_credited',
+        entityType: 'purchasing_credit',
+        entityId: id(0x634),
+        payload: {
+          supplierId: supplier,
+          billId: id(0x610),
+          returnId: id(0x630),
+          amount: 350_000,
+          reference: 'CN-7',
+          note: null,
+        },
+      },
     ];
   };
   /** A transfer sent and cancelled, one sent and settled back, and one from the other store that
@@ -480,12 +572,19 @@ function journey(world: ChainWorld): OpSpec[] {
     });
     // The colleague's recount, stamped after the ask (the rule wants a recount made after it).
     const recountedAt = 1_726_005_000_000;
-    const counted = (n: number, counted: number, userId?: string): OpSpec => ({
+    const counted = (n: number, counted: number, userId?: string, rusak = false): OpSpec => ({
       type: 'inventory.opname_counted',
       entityType: 'inventory_opname_count',
       entityId: id(0x810 + n),
       ...(userId === undefined ? {} : { userId, timestamp: recountedAt }),
-      payload: { opnameId: first, itemId: part, counted, sheetId: null, countedAt: null },
+      payload: {
+        opnameId: first,
+        itemId: part,
+        counted,
+        sheetId: null,
+        countedAt: null,
+        ...(rusak ? { rusak: true } : {}),
+      },
     });
     return [
       onOpname('inventory.opname_started', { opnameNumber, categoryIds: null, note: null }),
@@ -502,6 +601,8 @@ function journey(world: ChainWorld): OpSpec[] {
         note: 'Cek rak belakang',
       }),
       counted(2, 5, ASKER),
+      // Its Rusak box, counted empty: nothing there to adjust.
+      counted(3, 0, ASKER, true),
       onOpname('inventory.opname_submitted', {}),
       onOpname('inventory.opname_approved', { missingAsZero: false, note: null }),
       {
@@ -889,6 +990,46 @@ function journey(world: ChainWorld): OpSpec[] {
     money('money.cash_move_voided', 0x40b, { reason: 'Kelebihan nol' }),
     money('money.cash_counted', 0x409, { counted: 30_000, note: '' }),
     money('money.cash_adjusted', 0x40a, { amount: -10_000, countId: id(0x409), reason: 'Kurang' }),
+    // The owner's own category, then a cost and other money in filed under the lists (v2).
+    {
+      type: 'money.categories_changed',
+      entityType: 'money_categories',
+      entityId: world.tenantId,
+      storeId: null,
+      payload: {
+        kind: 'expense',
+        items: [
+          { id: 'utilities', name: null, active: true },
+          { id: 'internet', name: null, active: true },
+          { id: 'meals', name: 'Konsumsi', active: false },
+          { id: 'transport', name: null, active: true },
+          { id: 'supplies', name: null, active: true },
+          { id: 'upkeep', name: null, active: true },
+          { id: 'fees', name: null, active: true },
+          { id: id(0x40c), name: 'Sewa tempat', active: true },
+        ],
+      },
+    },
+    {
+      ...money('money.cash_moved', 0x40d, {
+        kind: 'expense',
+        amount: 20_000,
+        reason: 'Token listrik',
+        account: null,
+        category: 'utilities',
+      }),
+      schemaVersion: 2,
+    },
+    {
+      ...money('money.cash_moved', 0x40e, {
+        kind: 'income',
+        amount: 15_000,
+        reason: 'LCD bekas',
+        account: null,
+        category: 'scrap',
+      }),
+      schemaVersion: 2,
+    },
 
     // Paid in full above, so the phone may leave.
     {
@@ -913,6 +1054,52 @@ function journey(world: ChainWorld): OpSpec[] {
         checklist: [{ item: 'charger', label: null, kind: 'accessory', done: true }],
       }),
       schemaVersion: 3,
+    },
+    // the business's price list, with one store's own price; one row is then removed
+    {
+      type: 'repair.price_saved',
+      entityType: 'repair_price',
+      entityId: id(0x800),
+      storeId: null,
+      payload: {
+        repairType: 'screen',
+        models: [
+          { brand: 'Samsung', model: 'Galaxy A12' },
+          { brand: '', model: 'A12s' },
+        ],
+        grade: 'original',
+        amount: 450_000,
+      },
+    },
+    {
+      type: 'repair.price_saved',
+      entityType: 'repair_price',
+      entityId: id(0x801),
+      storeId: null,
+      payload: {
+        repairType: 'battery',
+        models: [{ brand: 'Xiaomi', model: 'Redmi Note 10' }],
+        grade: null,
+        amount: 150_000,
+      },
+    },
+    {
+      type: 'repair.store_prices_set',
+      entityType: 'repair_store_prices',
+      entityId: world.storeId,
+      payload: {
+        prices: [
+          { priceId: id(0x800), amount: 475_000 },
+          { priceId: id(0x801), amount: null },
+        ],
+      },
+    },
+    {
+      type: 'repair.price_removed',
+      entityType: 'repair_price',
+      entityId: id(0x801),
+      storeId: null,
+      payload: {},
     },
     opened(cancelledTicket, formatTicketNumber(world.deviceId, 2), id(0x210)),
     // A check of the shelves: the first phone found, the second not.

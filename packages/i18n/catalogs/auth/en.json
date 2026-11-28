@@ -412,6 +412,8 @@
       "moneyReceiveHint": "Cash, transfer and QRIS",
       "moneyCash": "Move and count cash",
       "moneyCashHint": "Move money and count the drawer",
+      "moneyIncome": "Other money in",
+      "moneyIncomeHint": "Record money in that no customer paid",
       "moneyRefund": "Refunds",
       "moneyRefundHint": "Give money back to customers",
       "moneyVoid": "Cancel payments",
@@ -438,6 +440,8 @@
       "stockBuyHint": "Order from suppliers and receive the parts",
       "stockTransfer": "Send parts between stores",
       "stockTransferHint": "Send to another store and receive transfers",
+      "stockReturn": "Return parts to suppliers",
+      "stockReturnHint": "Send parts back to a supplier and record the outcome",
       "stockCost": "See buy prices",
       "stockCostHint": "Buy prices and the average cost of parts",
       "stockOpname": "Run stock opname",
@@ -447,7 +451,9 @@
       "notes": "Notes",
       "notesHint": "Write and archive store notes",
       "syncProblems": "Sync problems",
-      "syncProblemsHint": "See and settle clashing changes"
+      "syncProblemsHint": "See and settle clashing changes",
+      "aiScan": "Read paper with AI",
+      "aiScanHint": "Supplier notas and count sheets, using the AI budget"
     },
     "risky": "Risky · {hint}"
   },

@@ -1,7 +1,8 @@
 // The count sheet on the counter PC: every part to count, in the paper's order under its category,
-// with a box for what is on the shelf. Blind: it never shows what the store should have. Typing a
-// number and Enter saves it and moves to the next box, so a paper sheet types in top to bottom; a
-// scanner's code in the search jumps to its part's box.
+// with a box for what is on the shelf, and one for its Rusak pieces kept apart (left empty, they
+// stay uncounted). Blind: it never shows what the store should have. Typing a number and Enter
+// saves it and moves to the next part's box, so a paper sheet types in top to bottom; a scanner's
+// code in the search jumps to its part's box.
 import { t } from '@bolusi/i18n';
 import {
   Banner,
@@ -18,7 +19,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { translateFailure } from '@bolusi/i18n';
 import { ti } from '../i18n.js';
-import { useCountSaver, type CountSaveState } from '../opname/count-saver.js';
+import { countBoxKey, useCountSaver, type CountSaveState } from '../opname/count-saver.js';
 import type { OpnameSheetLine } from '../opname/queries.js';
 import {
   SHEET_FILTERS,
@@ -26,8 +27,9 @@ import {
   lineByCode,
   parseCount,
   sheetFilterCount,
-  sheetGroups,
+  sheetEntries,
   sheetLinesShown,
+  type SheetEntry,
   type SheetFilter,
 } from '../opname/view.js';
 import type { CategoryRow } from '../queries.js';
@@ -41,13 +43,12 @@ export interface CountSheetProps {
   readonly editable: boolean;
   /** Drawn first in the toolbar row, such as the switch to the review. */
   readonly lead?: ReactNode;
+  /** Drawn last in the toolbar row, such as the paper sheet's menu. */
+  readonly tools?: ReactNode;
+  /** The paper sheet being typed in, whose counts are judged as of its printing; null: counted now. */
+  readonly sheetId: string | null;
   readonly testId: string;
 }
-
-/** A row of the sheet: a category's title, or a part to count. */
-type Entry =
-  | { readonly kind: 'group'; readonly key: string; readonly title: string }
-  | { readonly kind: 'line'; readonly line: OpnameSheetLine; readonly group: string };
 
 // Guesses before a row is measured: a title band, and a part with its code under its name.
 const GROUP_PX = 41;
@@ -59,23 +60,21 @@ export function CountSheet({
   categories,
   editable,
   lead,
+  tools,
+  sheetId,
   testId,
 }: CountSheetProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
-  const saver = useCountSaver(runtime, opnameId, null);
+  const saver = useCountSaver(runtime, opnameId, sheetId);
   const [filter, setFilter] = useState<SheetFilter>('all');
   const [text, setText] = useState('');
   const frameRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<VirtualListHandle>(null);
   const shown = useMemo(() => sheetLinesShown(lines, filter, text), [lines, filter, text]);
-  const entries = useMemo((): readonly Entry[] => {
-    // Found by search, best first: one run, no category titles in between.
-    if (text.trim() !== '') return shown.map((line) => ({ kind: 'line', line, group: '' }));
-    return sheetGroups(shown, categories).flatMap((group): Entry[] => [
-      { kind: 'group', key: group.key, title: group.title },
-      ...group.lines.map((line): Entry => ({ kind: 'line', line, group: group.title })),
-    ]);
-  }, [shown, categories, text]);
+  const entries = useMemo(
+    () => sheetEntries(shown, categories, text.trim() !== ''),
+    [shown, categories, text],
+  );
 
   // A box off screen is not drawn: scroll to it, then focus it once it is.
   const focusBox = (itemId: string): void => {
@@ -97,7 +96,7 @@ export function CountSheet({
     const next = entries
       .slice(at + 1)
       .find(
-        (e): e is Extract<Entry, { kind: 'line' }> =>
+        (e): e is Extract<SheetEntry, { kind: 'line' }> =>
           e.kind === 'line' && !countBlocked(e.line, runtime.userId),
       );
     if (next !== undefined) focusBox(next.line.itemId);
@@ -133,10 +132,13 @@ export function CountSheet({
           label={ti('inventory.opname.tab.count')}
           testId={`${testId}.filter`}
         />
-        {/* Only where the row has room for it: never a line of its own. */}
-        <p className="ml-auto hidden whitespace-nowrap text-small text-text-muted @[66rem]:block">
-          {editable ? ti('inventory.opname.sheet.hint') : ti('inventory.opname.sheet.closed')}
-        </p>
+        <div className="ml-auto flex items-center gap-4">
+          {/* Only where the row has room for it: never a line of its own. */}
+          <p className="hidden whitespace-nowrap text-small text-text-muted @[80rem]:block">
+            {editable ? ti('inventory.opname.sheet.hint') : ti('inventory.opname.sheet.closed')}
+          </p>
+          {tools}
+        </div>
       </div>
       {saver.errorCode === null ? null : (
         <div className="px-6 pt-3">
@@ -155,7 +157,7 @@ export function CountSheet({
             : ti('inventory.opname.sheet.empty')}
         </p>
       ) : (
-        <VirtualList<Entry>
+        <VirtualList<SheetEntry>
           items={entries}
           getKey={(entry) => (entry.kind === 'group' ? `g:${entry.key}` : entry.line.itemId)}
           estimateSize={(entry) => (entry.kind === 'group' ? GROUP_PX : LINE_PX)}
@@ -178,8 +180,8 @@ export function CountSheet({
               <CountRow
                 line={entry.line}
                 editable={editable && !countBlocked(entry.line, runtime.userId)}
-                state={saver.states.get(entry.line.itemId)}
-                onSave={(counted) => saver.save(entry.line.itemId, counted)}
+                states={saver.states}
+                onSave={(counted, rusak) => saver.save(entry.line.itemId, counted, rusak)}
                 onNext={() => focusAfter(entry.line.itemId)}
                 testId={`${testId}.line.${entry.line.itemId}`}
               />
@@ -213,46 +215,19 @@ function GroupTitle({
 function CountRow({
   line,
   editable,
-  state,
+  states,
   onSave,
   onNext,
   testId,
 }: {
   readonly line: OpnameSheetLine;
   readonly editable: boolean;
-  readonly state: CountSaveState | undefined;
-  readonly onSave: (counted: number) => Promise<boolean>;
+  readonly states: ReadonlyMap<string, CountSaveState>;
+  readonly onSave: (counted: number, rusak: boolean) => Promise<boolean>;
   readonly onNext: () => void;
   readonly testId: string;
 }): React.JSX.Element {
-  const saved = line.counted === null ? '' : String(line.counted);
-  const [typed, setTyped] = useState(saved);
-  const select = useSelectOnFocus<HTMLInputElement>({});
-  // A count saved elsewhere (another device, a recount) shows here unless this box is mid-edit.
-  const editing = useRef(false);
-  // The number last sent: Enter saves and moves on, and the blur that follows must not save again.
-  const sent = useRef<string | null>(null);
-  useEffect(() => {
-    sent.current = null;
-    if (!editing.current) setTyped(saved);
-  }, [saved]);
-
-  const commit = (): void => {
-    editing.current = false;
-    const counted = parseCount(typed);
-    if (counted === null || String(counted) === saved) {
-      setTyped(saved);
-      return;
-    }
-    setTyped(String(counted));
-    if (String(counted) === sent.current) return;
-    sent.current = String(counted);
-    void onSave(counted).then((ok) => {
-      // A refused save may be tried again with the same number.
-      if (!ok) sent.current = null;
-    });
-  };
-
+  const state = states.get(countBoxKey(line.itemId)) ?? states.get(countBoxKey(line.itemId, true));
   const who =
     line.recount && line.recountFrom !== null
       ? null
@@ -286,43 +261,131 @@ function CountRow({
           <CircleAlert size={16} className="text-danger" />
         ) : null}
       </span>
-      {editable ? (
-        <div className="w-24 shrink-0">
-          <input
-            inputMode="numeric"
-            aria-label={ti('inventory.opname.sheet.count', { name: line.name })}
-            value={typed}
-            onChange={(event) => {
-              editing.current = true;
-              setTyped(event.target.value.replace(/\D/g, ''));
-            }}
-            onBlur={commit}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                commit();
-                onNext();
-              } else if (event.key === 'Escape' && editing.current) {
-                event.preventDefault();
-                event.stopPropagation();
-                editing.current = false;
-                setTyped(saved);
-              }
-            }}
-            {...select}
-            data-count-item={line.itemId}
-            className={`${controlClass(state === 'failed')} tabular h-10 text-right`}
-            data-testid={`${testId}.count`}
-          />
-        </div>
-      ) : (
-        <span
-          className="tabular w-24 shrink-0 text-right text-body text-text"
-          data-testid={`${testId}.count`}
-        >
-          {saved === '' ? '–' : saved}
-        </span>
-      )}
+      <CountBox
+        itemId={line.itemId}
+        saved={line.counted}
+        editable={editable}
+        failed={states.get(countBoxKey(line.itemId)) === 'failed'}
+        label={ti('inventory.opname.sheet.count', { name: line.name })}
+        onSave={(counted) => onSave(counted, false)}
+        onNext={onNext}
+        testId={`${testId}.count`}
+      />
+      {/* Rusak pieces are kept apart: an empty box leaves them uncounted. */}
+      <CountBox
+        itemId={line.itemId}
+        saved={line.countedRusak}
+        editable={editable}
+        failed={states.get(countBoxKey(line.itemId, true)) === 'failed'}
+        label={ti('inventory.opname.sheet.countRusak', { name: line.name })}
+        placeholder={ti('inventory.opname.sheet.rusak')}
+        rusak
+        onSave={(counted) => onSave(counted, true)}
+        onNext={onNext}
+        testId={`${testId}.rusak`}
+      />
+    </div>
+  );
+}
+
+/** One count box: typing and Enter (or leaving it) saves; Enter goes on to the next part. */
+function CountBox({
+  itemId,
+  saved: savedCount,
+  editable,
+  failed,
+  label,
+  placeholder,
+  rusak = false,
+  onSave,
+  onNext,
+  testId,
+}: {
+  readonly itemId: string;
+  readonly saved: number | null;
+  readonly editable: boolean;
+  readonly failed: boolean;
+  readonly label: string;
+  readonly placeholder?: string;
+  readonly rusak?: boolean;
+  readonly onSave: (counted: number) => Promise<boolean>;
+  readonly onNext: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  const saved = savedCount === null ? '' : String(savedCount);
+  const [typed, setTyped] = useState(saved);
+  const select = useSelectOnFocus<HTMLInputElement>({});
+  // A count saved elsewhere (another device, a recount) shows here unless this box is mid-edit.
+  const editing = useRef(false);
+  // The number last sent: Enter saves and moves on, and the blur that follows must not save again.
+  const sent = useRef<string | null>(null);
+  useEffect(() => {
+    sent.current = null;
+    if (!editing.current) setTyped(saved);
+  }, [saved]);
+
+  const commit = (): void => {
+    editing.current = false;
+    const counted = parseCount(typed);
+    if (counted === null || String(counted) === saved) {
+      setTyped(saved);
+      return;
+    }
+    setTyped(String(counted));
+    if (String(counted) === sent.current) return;
+    sent.current = String(counted);
+    void onSave(counted).then((ok) => {
+      // A refused save may be tried again with the same number.
+      if (!ok) sent.current = null;
+    });
+  };
+
+  const width = rusak ? 'w-20' : 'w-24';
+  if (!editable) {
+    return (
+      <span
+        className={`tabular ${width} shrink-0 text-right text-body ${rusak ? 'text-text-muted' : 'text-text'}`}
+        data-testid={testId}
+      >
+        {savedCount === null
+          ? rusak
+            ? ''
+            : '–'
+          : rusak
+            ? ti('inventory.opname.sheet.countedRusak', { count: savedCount })
+            : saved}
+      </span>
+    );
+  }
+  return (
+    <div className={`${width} shrink-0`}>
+      <input
+        inputMode="numeric"
+        aria-label={label}
+        placeholder={placeholder}
+        value={typed}
+        onChange={(event) => {
+          editing.current = true;
+          setTyped(event.target.value.replace(/\D/g, ''));
+        }}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commit();
+            onNext();
+          } else if (event.key === 'Escape' && editing.current) {
+            event.preventDefault();
+            event.stopPropagation();
+            editing.current = false;
+            setTyped(saved);
+          }
+        }}
+        {...select}
+        {...(rusak ? {} : { 'data-count-item': itemId })}
+        className={`${controlClass(failed)} tabular h-10 text-right`}
+        data-testid={testId}
+      />
     </div>
   );
 }

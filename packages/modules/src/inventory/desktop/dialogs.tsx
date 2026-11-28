@@ -6,9 +6,10 @@ import { TextArea, TextField, ToggleChip } from '@bolusi/ui-web';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { MAX_FIELD_VALUE, type CategoryField } from '../categories.js';
 import { MAX_COUNTED_QTY, TAG_FACET } from '../constants.js';
-import { useCountStock } from '../item-actions.js';
+import { useCountStock, useMoveRusak, type RusakMove } from '../item-actions.js';
 import { ti } from '../i18n.js';
 import { useItemForm } from '../item-form.js';
+import { useInventoryCatalog } from '../model-options.js';
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME } from '../operations.js';
 import type { ItemDetailRow, ItemFitRow, ItemRow } from '../queries.js';
 import { ModelsPicker, QtyField, ValuePicker } from './fields.js';
@@ -43,6 +44,7 @@ export function PartDialog({
   onDone,
 }: PartDialogProps): React.JSX.Element {
   const form = useItemForm({ part, categoryId });
+  const catalog = useInventoryCatalog();
   const { draft, set, category, categories, fields, autoName, builtName, nameMissing } = form;
   const { note: savedNotice, say: setSavedNotice } = useDoneNote();
   const testId = 'inventory.desk.form';
@@ -120,6 +122,7 @@ export function PartDialog({
         <ModelsPicker
           value={draft.fits}
           onChange={(fits) => set({ fits })}
+          catalog={catalog}
           testId={`${testId}.fits`}
         />
       ) : null}
@@ -235,9 +238,18 @@ function FieldInput({
   readonly onFits: (fits: readonly ItemFitRow[]) => void;
   readonly testId: string;
 }): React.JSX.Element {
+  const catalog = useInventoryCatalog();
   switch (field.kind) {
     case 'phones':
-      return <ModelsPicker label={field.label} value={fits} onChange={onFits} testId={testId} />;
+      return (
+        <ModelsPicker
+          label={field.label}
+          value={fits}
+          onChange={onFits}
+          catalog={catalog}
+          testId={testId}
+        />
+      );
     case 'text':
       return (
         <TextField
@@ -319,6 +331,52 @@ export function CountDialog({ part, onClose, onDone }: CountDialogProps): React.
         maxLength={MAX_NOTE}
         rows={2}
         data-testid="inventory.desk.count.note"
+      />
+    </TaskDialog>
+  );
+}
+
+export interface RusakDialogProps {
+  readonly part: ItemRow;
+  readonly move: RusakMove;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}
+
+/** Damaged parts set aside into Rusak, or (owners) back into stock, each with its reason. */
+export function RusakDialog({ part, move, onClose, onDone }: RusakDialogProps): React.JSX.Element {
+  const form = useMoveRusak(part, move, onDone);
+  const testId = `inventory.desk.${move}`;
+  return (
+    <TaskDialog
+      title={ti(`inventory.rusak.${move}.title`)}
+      description={part.name}
+      runner={form.runner}
+      dirty={form.dirty}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={ti(`inventory.rusak.${move}.save`)}
+      onSubmit={form.save}
+      testId={testId}
+    >
+      <QtyField
+        label={ti('inventory.rusak.qty')}
+        value={form.qty}
+        onChange={form.setQty}
+        min={1}
+        max={form.max}
+        autoFocus
+        hint={form.caption}
+        testId={`${testId}.qty`}
+      />
+      <TextArea
+        label={ti('inventory.rusak.reason')}
+        value={form.note}
+        onChange={(event) => form.setNote(event.target.value)}
+        error={form.noteMissing ? ti('inventory.rusak.reasonMissing') : undefined}
+        maxLength={MAX_NOTE}
+        rows={2}
+        data-testid={`${testId}.note`}
       />
     </TaskDialog>
   );

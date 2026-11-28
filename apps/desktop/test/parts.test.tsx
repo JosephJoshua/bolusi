@@ -150,7 +150,7 @@ describe('parts on the PC', () => {
     // Baterai has no Jenis field, so the Type-C and Micro USB details would go.
     fireEvent.click(within(dialog).getByText('Baterai'));
     const losing = await screen.findByTestId('inventory.desk.many.losing');
-    expect(losing.textContent).toMatch(/Isian \d+ barang tidak ada di kategori Baterai/);
+    expect(losing.textContent).toMatch(/Nilai kolom pada \d+ barang tidak ada di kategori Baterai/);
     fireEvent.click(within(losing).getByRole('button', { name: 'Pindahkan' }));
     const toast = await screen.findByTestId('toast');
     expect(toast.textContent).toMatch(/\d+ barang dipindahkan ke Baterai\./);

@@ -10,6 +10,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import { categoryProblem, type CategoryShape } from './categories.js';
 import {
   countNeedsReason,
+  type OutsideStockSinkKind,
   INVENTORY_CATEGORY_ENTITY,
   INVENTORY_ITEM_ENTITY,
   INVENTORY_MOVEMENT_ENTITY,
@@ -19,7 +20,7 @@ import {
 import type { PartUseTargets } from './part-use.js';
 import { INVENTORY_REFUSALS } from './refusals.js';
 import type { InventoryDatabase } from './schema.js';
-import type { AllStockSourceTargets } from './stock-source.js';
+import type { AllStockSourceTargets, StockSinkTargets } from './stock-source.js';
 import { STOCK_SINKS } from './transfers/sources.js';
 
 type Rule = OpRule<InventoryDatabase>;
@@ -194,6 +195,13 @@ export const stockCountedRule: Rule = async (op, { db }) => {
   }
 };
 
+/** Parts moved between stock and Rusak: a part of this business, in a fresh movement. */
+export const stockMovedRule: Rule = async (op, { db }) => {
+  await requireFreshMovement(db, op);
+  // An archived part can still be set aside or brought back: it is still on the shelf.
+  await requirePart(db, op, payloadOf<{ itemId: string }>(op).itemId);
+};
+
 async function checkUse(
   targets: PartUseTargets,
   op: SignedOperation,
@@ -258,6 +266,7 @@ interface ReceivedPayload {
     readonly id: string;
     readonly label: string;
   };
+  readonly place?: 'rusak';
 }
 
 /**
@@ -269,6 +278,13 @@ export function stockReceivedRule(sources: AllStockSourceTargets): Rule {
     await requireFreshMovement(ctx.db, op);
     const payload = payloadOf<ReceivedPayload>(op);
     await requirePart(ctx.db, op, payload.itemId);
+    // Only parts a supplier refused go back to Rusak; that source checks it is where they left.
+    if (payload.place === 'rusak' && payload.source.kind !== 'return_refused') {
+      throw refuse('wrongSource', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'place', issue: 'only parts refused on a return come back to Rusak' },
+      });
+    }
     const { label } = await sources[payload.source.kind].check({
       op,
       sourceId: payload.source.id,
@@ -382,3 +398,51 @@ export const stockSentRule: Rule = async (op, ctx) => {
     });
   }
 };
+
+/**
+ * Parts go back to a supplier only as their return says: this part, from this place, in this
+ * quantity, by the same person, once. The module that keeps returns (purchasing) checks the record.
+ */
+export function stockReturnedRule(sinks: StockSinkTargets): Rule {
+  return async (op, ctx) => {
+    await requireFreshMovement(ctx.db, op);
+    const payload = payloadOf<{
+      readonly itemId: string;
+      readonly qty: number;
+      readonly sink: {
+        readonly kind: OutsideStockSinkKind;
+        readonly id: string;
+        readonly label: string;
+      };
+    }>(op);
+    await requirePart(ctx.db, op, payload.itemId);
+    const { label } = await sinks[payload.sink.kind].check({
+      op,
+      sourceId: payload.sink.id,
+      itemId: payload.itemId,
+      qty: payload.qty,
+      db: ctx.db,
+      holdsPermission: (userId, permissionId) => ctx.holdsPermission(userId, permissionId),
+    });
+    if (label !== payload.sink.label) {
+      throw refuse('wrongSource', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'sink.label', issue: `expected ${label}` },
+      });
+    }
+    const already = await ctx.db
+      .selectFrom('inventoryMovements')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('useId', '=', payload.sink.id)
+      .where('itemId', '=', payload.itemId)
+      .where('kind', '=', 'sent')
+      .executeTakeFirst();
+    if (already !== undefined) {
+      throw refuse('alreadyRecorded', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'sink.id', issue: 'already sent' },
+      });
+    }
+  };
+}

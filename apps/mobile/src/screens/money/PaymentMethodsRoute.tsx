@@ -1,9 +1,11 @@
 /**
- * The store's payment methods (`paymentMethods` route), opened from Settings. Like `PartsRoute` it
- * binds the runtime provider and publishes the surface's back/leave to the shell, so hardware back
- * closes an open form first and a half-filled one asks before it is dropped.
+ * Kas settings opened from Settings: the store's payment methods (`paymentMethods` route) and the
+ * business's categories (`moneyCategories`). Like `PartsRoute` it binds the runtime provider and
+ * publishes the surface's back/leave to the shell, so hardware back closes an open form first and a
+ * half-filled one asks before it is dropped.
  */
 import {
+  MoneyCategoriesSurface,
   MoneyRuntimeProvider,
   PaymentMethodsSurface,
   type MoneyRuntime,
@@ -14,6 +16,7 @@ import type { SurfaceNav } from '../../navigation/surface.js';
 import { useRouteSurfaceNav } from '../../navigation/useRouteSurfaceNav.js';
 
 export interface PaymentMethodsRouteProps {
+  readonly page: 'paymentMethods' | 'moneyCategories';
   readonly runtime: MoneyRuntime;
   readonly syncChip: ReactNode;
   readonly onClose: () => void;
@@ -21,6 +24,7 @@ export interface PaymentMethodsRouteProps {
 }
 
 export function PaymentMethodsRoute({
+  page,
   runtime,
   syncChip,
   onClose,
@@ -31,9 +35,10 @@ export function PaymentMethodsRoute({
     onRegisterSurfaceNav,
   );
 
+  const Surface = page === 'paymentMethods' ? PaymentMethodsSurface : MoneyCategoriesSurface;
   return (
     <MoneyRuntimeProvider runtime={runtime}>
-      <PaymentMethodsSurface
+      <Surface
         chrome={{ syncChip, avatar: null }}
         onClose={onClose}
         onRegisterStepBack={registerStepBack}

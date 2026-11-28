@@ -4,12 +4,21 @@
 // late lands in the right place, and every reader of the same records gets the same answer.
 //
 // Movements run in the order stock does (queries.ts `stockByPart`): by when they happened on the
-// phone, then by id. A count sets what is on hand and keeps the average. A take, a put-back or a send
-// to another store moves stock at the average. A priced receipt mixes in: (on hand × average + received × price) ÷ (on hand
+// phone, then by id. A count sets what is on hand in its place and keeps the average. A take, a
+// put-back, a send to another store or a supplier, or a move between places moves stock at the
+// average, as do parts coming back (a cancelled transfer, a return the supplier refused or
+// replaced) unless a price was typed for them. A priced receipt mixes in: (on hand × average + received × price) ÷ (on hand
 // + received), rounded half up to whole rupiah; with nothing (or less than nothing) on hand, or no
 // average yet, its price becomes the average. A receipt with no price yet adds stock at the average,
 // and says so: the average is then not complete.
-import type { MovementKind } from './constants.js';
+import {
+  placeQty,
+  RESTOCK_SOURCE_KINDS,
+  STOCK_PLACES,
+  type MovementKind,
+  type StockPlace,
+  type StockSourceKind,
+} from './constants.js';
 
 export interface CostMovement {
   readonly id: string;
@@ -17,10 +26,19 @@ export interface CostMovement {
   readonly kind: MovementKind;
   /** Signed change to stock; for a count, what it changed by. */
   readonly qty: number;
+  /** The place it changed, and for a move the place it left (constants.ts `placeQty`). */
+  readonly place: StockPlace;
+  readonly fromPlace: StockPlace | null;
   /** For a count: how many were counted. */
   readonly counted: number | null;
   /** For a receipt: what a piece cost, or null while nobody has typed it. */
   readonly unitCost: number | null;
+  /** For a receipt: where it came from. The store's own parts coming back come in at the average. */
+  readonly useKind: string | null;
+}
+
+function restocks(movement: CostMovement): boolean {
+  return RESTOCK_SOURCE_KINDS.includes(movement.useKind as StockSourceKind);
 }
 
 export interface CostFold {
@@ -41,22 +59,31 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
   const ordered = [...movements].sort((a, b) =>
     a.at === b.at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.at - b.at,
   );
-  let onHand = 0;
+  // On hand per place: a count sets its own place; the average weighs what the store holds in all.
+  const held = new Map<StockPlace, number>(STOCK_PLACES.map((place) => [place, 0]));
+  const total = () => [...held.values()].reduce((sum, qty) => sum + qty, 0);
+  const move = (movement: CostMovement) => {
+    for (const place of STOCK_PLACES) held.set(place, held.get(place)! + placeQty(movement, place));
+  };
   let average: number | null = null;
   let unpriced = 0;
   const at = new Map<string, number | null>();
   for (const movement of ordered) {
     switch (movement.kind) {
       case 'counted':
-        onHand = movement.counted ?? onHand + movement.qty;
+        held.set(movement.place, movement.counted ?? held.get(movement.place)! + movement.qty);
         break;
       case 'taken':
       case 'put_back':
       case 'sent':
-        onHand += movement.qty;
+      case 'moved':
+        move(movement);
         break;
-      case 'received':
-        if (movement.unitCost === null) {
+      case 'received': {
+        const onHand = total();
+        if (restocks(movement) && movement.unitCost === null) {
+          // Parts back from a transfer or a return, or a supplier's replacement: at the average.
+        } else if (movement.unitCost === null) {
           unpriced += 1;
         } else if (average === null || onHand <= 0) {
           average = movement.unitCost;
@@ -66,8 +93,9 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
             onHand + movement.qty,
           );
         }
-        onHand += movement.qty;
+        move(movement);
         break;
+      }
       default: {
         // A new movement kind must say how it moves the average.
         const unhandled: never = movement.kind;

@@ -2,6 +2,7 @@
 import { defineModule, type ModuleDefinition, type ModuleManifest } from '@bolusi/core';
 
 import {
+  purchasingNotaPhotosTable,
   purchasingOrderLinesTable,
   purchasingOrdersTable,
   purchasingReceiptLinesTable,
@@ -40,6 +41,8 @@ import {
   nextBillNumberQuery,
 } from './bills/queries.js';
 import {
+  addNotaPhotoHandler,
+  addNotaPhotoInput,
   addSupplierHandler,
   addSupplierInput,
   cancelOrderHandler,
@@ -53,7 +56,28 @@ import {
   receiveOrderHandler,
   receiveOrderInput,
 } from './commands.js';
+import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_MODULE_ID, PURCHASING_PERMISSION, PURCHASING_TABLE } from './constants.js';
+import {
+  purchasingCreditsTable,
+  purchasingReturnLinesTable,
+  purchasingReturnSettlementLinesTable,
+  purchasingReturnSettlementsTable,
+  purchasingReturnsTable,
+} from './returns/applier.js';
+import {
+  sendReturnHandler,
+  sendReturnInput,
+  settleReturnHandler,
+  settleReturnInput,
+} from './returns/commands.js';
+import { RETURN_OPERATIONS } from './returns/operations.js';
+import {
+  getReturnQuery,
+  listReturnsQuery,
+  nextReturnNumberQuery,
+  returnCreditsQuery,
+} from './returns/queries.js';
 import { PURCHASING_OPERATIONS } from './operations.js';
 import {
   getOrderQuery,
@@ -94,7 +118,12 @@ const P = PURCHASING_PERMISSION;
 export const purchasingModuleManifest = {
   id: PURCHASING_MODULE_ID,
 
-  operations: { ...PURCHASING_OPERATIONS, ...BILL_OPERATIONS, ...PAYMENT_OPERATIONS },
+  operations: {
+    ...PURCHASING_OPERATIONS,
+    ...BILL_OPERATIONS,
+    ...PAYMENT_OPERATIONS,
+    ...RETURN_OPERATIONS,
+  },
   refusals: PURCHASING_REFUSALS.reasons,
 
   // DDL lives in the client and server migrations, as for inventory.
@@ -108,6 +137,12 @@ export const purchasingModuleManifest = {
       [PURCHASING_TABLE.bills]: purchasingBillsTable,
       [PURCHASING_TABLE.billLines]: purchasingBillLinesTable,
       [PURCHASING_TABLE.payments]: purchasingPaymentsTable,
+      [PURCHASING_TABLE.returns]: purchasingReturnsTable,
+      [PURCHASING_TABLE.returnLines]: purchasingReturnLinesTable,
+      [PURCHASING_TABLE.returnSettlements]: purchasingReturnSettlementsTable,
+      [PURCHASING_TABLE.returnSettlementLines]: purchasingReturnSettlementLinesTable,
+      [PURCHASING_TABLE.credits]: purchasingCreditsTable,
+      [PURCHASING_TABLE.notaPhotos]: purchasingNotaPhotosTable,
     },
   },
 
@@ -120,6 +155,7 @@ export const purchasingModuleManifest = {
     editOrder: { permission: P.buy, input: editOrderInput, handler: editOrderHandler },
     cancelOrder: { permission: P.buy, input: cancelOrderInput, handler: cancelOrderHandler },
     receiveOrder: { permission: P.buy, input: receiveOrderInput, handler: receiveOrderHandler },
+    addNotaPhoto: { permission: P.buy, input: addNotaPhotoInput, handler: addNotaPhotoHandler },
     recordBill: { permission: P.bills, input: recordBillInput, handler: recordBillHandler },
     editBill: { permission: P.bills, input: editBillInput, handler: editBillHandler },
     voidBill: { permission: P.bills, input: voidBillInput, handler: voidBillHandler },
@@ -132,6 +168,16 @@ export const purchasingModuleManifest = {
       permission: P.paySuppliers,
       input: voidSupplierPaymentInput,
       handler: voidSupplierPaymentHandler,
+    },
+    sendReturn: {
+      permission: INVENTORY_PERMISSION.returnParts,
+      input: sendReturnInput,
+      handler: sendReturnHandler,
+    },
+    settleReturn: {
+      permission: INVENTORY_PERMISSION.returnParts,
+      input: settleReturnInput,
+      handler: settleReturnHandler,
     },
   },
 
@@ -151,6 +197,10 @@ export const purchasingModuleManifest = {
     supplierPayment: supplierPaymentQuery,
     supplierCredit: supplierCreditQuery,
     paymentSources: paymentSourcesQuery,
+    listReturns: listReturnsQuery,
+    getReturn: getReturnQuery,
+    returnCredits: returnCreditsQuery,
+    nextReturnNumber: nextReturnNumberQuery,
   },
 } as const satisfies ModuleManifest<PurchasingDatabase>;
 

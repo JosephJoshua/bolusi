@@ -9,7 +9,12 @@ export {
 export * from './constants.js';
 export type * from './schema.js';
 export type { PartUseCheck, PartUseTarget, PartUseTargets } from './part-use.js';
-export type { StockSourceCheck, StockSourceTarget, StockSourceTargets } from './stock-source.js';
+export type {
+  StockSinkTargets,
+  StockSourceCheck,
+  StockSourceTarget,
+  StockSourceTargets,
+} from './stock-source.js';
 export { stockCostedOp, stockReceivedOp } from './commands.js';
 export { foldCost, type CostFold, type CostMovement } from './cost.js';
 export { INVENTORY_REFUSALS } from './rules.js';
@@ -25,6 +30,8 @@ export {
   type GetPartInput,
   type ListPartsInput,
   type MovementRow,
+  type MovementsByIdInput,
+  type NamedMovementRow,
   type ItemDetailRow,
   type PartFilter,
   type ItemRow,

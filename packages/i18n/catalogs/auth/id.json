@@ -1,7 +1,7 @@
 {
   "switcher": {
-    "title": "Pilih pengguna",
-    "addUser": "Tambah pengguna",
+    "title": "Pilih karyawan",
+    "addUser": "Tambah karyawan",
     "reenroll": "Daftarkan ulang",
     "emptyUsers": "Belum ada karyawan yang dapat masuk di HP ini. Minta bantuan pemilik toko.",
     "idleLocked": "Terkunci karena lama tidak digunakan. Pekerjaan Anda tetap aman.",
@@ -125,7 +125,7 @@
   },
   "opType": {
     "deviceEnrolled": "Perangkat didaftarkan",
-    "userSwitched": "Pengguna diganti",
+    "userSwitched": "Karyawan diganti",
     "sessionEnded": "Sesi berakhir",
     "pinChanged": "PIN diganti",
     "pinReset": "PIN diatur ulang",
@@ -412,6 +412,8 @@
       "moneyReceiveHint": "Tunai, transfer, dan QRIS",
       "moneyCash": "Setor dan hitung kas",
       "moneyCashHint": "Memindahkan uang dan menghitung isi laci",
+      "moneyIncome": "Uang masuk lain",
+      "moneyIncomeHint": "Mencatat uang masuk selain dari pelanggan",
       "moneyRefund": "Pengembalian dana",
       "moneyRefundHint": "Mengembalikan uang ke pelanggan",
       "moneyVoid": "Batalkan pembayaran",
@@ -438,6 +440,8 @@
       "stockBuyHint": "Memesan ke supplier dan menerima barang",
       "stockTransfer": "Kirim sparepart antar toko",
       "stockTransferHint": "Kirim ke toko lain dan terima kiriman",
+      "stockReturn": "Retur ke supplier",
+      "stockReturnHint": "Kirim sparepart kembali ke supplier dan catat hasilnya",
       "stockCost": "Lihat harga beli",
       "stockCostHint": "Harga beli dan modal rata-rata sparepart",
       "stockOpname": "Atur stock opname",
@@ -447,7 +451,9 @@
       "notes": "Catatan",
       "notesHint": "Menulis dan mengarsipkan catatan toko",
       "syncProblems": "Masalah sinkronisasi",
-      "syncProblemsHint": "Melihat dan menandai perubahan yang bentrok"
+      "syncProblemsHint": "Melihat dan menandai perubahan yang bentrok",
+      "aiScan": "Baca kertas dengan AI",
+      "aiScanHint": "Nota supplier dan lembar hitung, memakai anggaran AI"
     },
     "risky": "Berisiko · {hint}"
   },
@@ -506,7 +512,7 @@
       },
       "proofHint": {
         "current": "Untuk mengganti PIN persetujuan Anda.",
-        "password": "Kalau belum punya atau lupa PIN persetujuan.",
+        "password": "Jika belum punya atau lupa PIN persetujuan.",
         "owner": "Pemilik mengonfirmasi di sini dengan PIN persetujuannya."
       },
       "currentPrompt": "Masukkan PIN persetujuan lama",

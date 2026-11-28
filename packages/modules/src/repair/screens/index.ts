@@ -2,6 +2,7 @@
 // with its action steps, the intake wizard, the handover and the owner's settings, over a `RepairRuntime` the app binds.
 export { NoTicketOpen, RepairBoard, type BoardBulk, type RepairBoardProps } from './RepairBoard.js';
 export { AssignManyStep } from './TicketSteps.js';
+export { PricesSurface, type PricesSurfaceProps } from './PricesSurface.js';
 export { TicketDetail, type TicketDetailProps } from './TicketDetail.js';
 export { IntakeWizard, type IntakeWizardProps } from './IntakeWizard.js';
 export type { DiscardGuard, StepBack } from '../../screen-kit/index.js';
@@ -14,6 +15,7 @@ export { PaperScreen, type PaperScreenProps } from './PaperScreen.js';
 export { PaperChoice } from './PaperChoice.js';
 export { StoreBasicsList } from './StoreBasicsList.js';
 export { PAPER_KEY, PHONE_PAPERS, paperLabel, useDevicePaper } from '../paper.js';
+export { phoneDocumentPrinter } from '../document-printer.js';
 export { UncollectedDaysScreen, type UncollectedDaysScreenProps } from './UncollectedDaysScreen.js';
 export type { RepairChrome } from './parts.js';
 export { catalogModelSearch } from '../model-picker.js';

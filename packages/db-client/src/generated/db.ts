@@ -58,6 +58,7 @@ export interface Conflicts {
   acknowledgedAt: number | null;
   acknowledgedBy: string | null;
   acknowledgementOpId: string | null;
+  authorsJson: string | null;
   conflictKey: string;
   detectedAt: number;
   entityId: string;
@@ -142,10 +143,12 @@ export interface InventoryItems {
 export interface InventoryMovements {
   at: number;
   counted: number | null;
+  fromPlace: string | null;
   id: string | null;
   itemId: string;
   kind: string;
   note: string | null;
+  place: Generated<string>;
   qty: number;
   storeId: string;
   tenantId: string;
@@ -162,6 +165,7 @@ export interface InventoryOpnameCounts {
   id: string | null;
   itemId: string;
   opnameId: string;
+  place: Generated<string>;
   sheetId: string | null;
   storeId: string;
   tenantId: string;
@@ -315,9 +319,18 @@ export interface MoneyAccounts {
   updatedBy: string;
 }
 
+export interface MoneyCategories {
+  itemsJson: string;
+  kind: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface MoneyEntries {
   account: string | null;
   amount: number;
+  category: string | null;
   createdAt: number;
   createdBy: string;
   documentId: string | null;
@@ -477,6 +490,32 @@ export interface PurchasingBills {
   voidReason: string | null;
 }
 
+export interface PurchasingCredits {
+  amount: number;
+  billId: string | null;
+  createdAt: number;
+  createdBy: string;
+  id: string | null;
+  note: string | null;
+  reference: string | null;
+  returnId: string | null;
+  storeId: string;
+  supplierId: string;
+  tenantId: string;
+}
+
+export interface PurchasingNotaPhotos {
+  addedAt: number;
+  addedBy: string;
+  capturedAt: number;
+  mediaId: string | null;
+  mediaMime: string;
+  mediaSha256: string;
+  orderId: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface PurchasingOrderLines {
   itemId: string;
   itemName: string;
@@ -535,6 +574,45 @@ export interface PurchasingReceipts {
   id: string | null;
   note: string | null;
   orderId: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
+export interface PurchasingReturnLines {
+  itemId: string;
+  itemName: string;
+  place: string;
+  qty: number;
+  returnId: string;
+  tenantId: string;
+}
+
+export interface PurchasingReturns {
+  id: string | null;
+  orderId: string | null;
+  reason: string;
+  returnNumber: string;
+  sentAt: number;
+  sentBy: string;
+  storeId: string;
+  supplierId: string;
+  tenantId: string;
+}
+
+export interface PurchasingReturnSettlementLines {
+  itemId: string;
+  qty: number;
+  settlementId: string;
+  tenantId: string;
+}
+
+export interface PurchasingReturnSettlements {
+  at: number;
+  id: string | null;
+  note: string | null;
+  outcome: string;
+  returnId: string;
   storeId: string;
   tenantId: string;
   userId: string;
@@ -604,6 +682,25 @@ export interface RepairPhoneChecks {
   tenantId: string;
 }
 
+export interface RepairPriceModels {
+  modelKey: string;
+  priceId: string;
+  tenantId: string;
+}
+
+export interface RepairPrices {
+  amount: number;
+  createdAt: number;
+  grade: string | null;
+  id: string | null;
+  modelsJson: string;
+  removed: number;
+  repairType: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface RepairQuoteLines {
   amount: number;
   createdAt: number;
@@ -634,6 +731,15 @@ export interface RepairStoreCancelFees {
 export interface RepairStoreIntakeOptions {
   hiddenJson: string;
   list: string;
+  storeId: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export interface RepairStorePrices {
+  amount: number;
+  priceId: string;
   storeId: string;
   tenantId: string;
   updatedAt: number;
@@ -820,6 +926,7 @@ export interface DB {
   metaKv: MetaKv;
   migrations: Migrations;
   moneyAccounts: MoneyAccounts;
+  moneyCategories: MoneyCategories;
   moneyEntries: MoneyEntries;
   moneyLines: MoneyLines;
   notes: Notes;
@@ -831,20 +938,29 @@ export interface DB {
   projectionWatermarks: ProjectionWatermarks;
   purchasingBillLines: PurchasingBillLines;
   purchasingBills: PurchasingBills;
+  purchasingCredits: PurchasingCredits;
+  purchasingNotaPhotos: PurchasingNotaPhotos;
   purchasingOrderLines: PurchasingOrderLines;
   purchasingOrders: PurchasingOrders;
   purchasingPayments: PurchasingPayments;
   purchasingReceiptLines: PurchasingReceiptLines;
   purchasingReceipts: PurchasingReceipts;
+  purchasingReturnLines: PurchasingReturnLines;
+  purchasingReturns: PurchasingReturns;
+  purchasingReturnSettlementLines: PurchasingReturnSettlementLines;
+  purchasingReturnSettlements: PurchasingReturnSettlements;
   purchasingSuppliers: PurchasingSuppliers;
   quarantinedOps: QuarantinedOps;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
   repairPhoneCheckItems: RepairPhoneCheckItems;
   repairPhoneChecks: RepairPhoneChecks;
+  repairPriceModels: RepairPriceModels;
+  repairPrices: RepairPrices;
   repairQuoteLines: RepairQuoteLines;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;
+  repairStorePrices: RepairStorePrices;
   repairStorePrintSettings: RepairStorePrintSettings;
   repairStoreUncollected: RepairStoreUncollected;
   repairTicketEvents: RepairTicketEvents;

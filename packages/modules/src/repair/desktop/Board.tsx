@@ -423,7 +423,10 @@ export function RepairBoardPage({
     >
       {/* One row that scrolls sideways when the pane leaves it little room, never a second row.
           The right edge fades, so a filter running under it reads as more to scroll to. */}
-      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]">
+      <div
+        data-scroll-x="row"
+        className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]"
+      >
         {statusOptions.length > 0 ? (
           <OptionsFilter
             label={tn('repair.desk.filter.status')}

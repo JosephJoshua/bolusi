@@ -15,7 +15,10 @@ import {
   stockCostedApplier,
   stockCountedApplier,
   stockReceivedApplier,
+  stockReturnedApplier,
   stockSentApplier,
+  movedFromRusakApplier,
+  movedToRusakApplier,
 } from './applier.js';
 import { MAX_FIELD_VALUE, zCategoryShape, zFieldValues } from './categories.js';
 import {
@@ -30,7 +33,9 @@ import {
   MAX_ITEM_TAGS,
   MAX_MOVEMENT_QTY,
   MAX_UNIT_COST,
+  OUTSIDE_STOCK_SINK_KINDS,
   PART_USE_KINDS,
+  STOCK_PLACES,
   STOCK_SOURCE_KINDS,
 } from './constants.js';
 import type { PartUseTargets } from './part-use.js';
@@ -44,10 +49,12 @@ import {
   stockCostedRule,
   stockCountedRule,
   stockReceivedRule,
+  stockReturnedRule,
   stockSentRule,
+  stockMovedRule,
 } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
-import type { StockSourceTargets } from './stock-source.js';
+import type { StockSinkTargets, StockSourceTargets } from './stock-source.js';
 import { OPNAME_OPERATIONS } from './opname/operations.js';
 import { TRANSFER_OPERATIONS } from './transfers/operations.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
@@ -109,15 +116,31 @@ export const zPartUse = z
 
 export const itemTakenPayload = z.object({ itemId: zUuidV7, qty: zQty, use: zPartUse }).strict();
 
-export const itemPutBackPayload = itemTakenPayload;
+/** A part back off a use; `rusak` when it came back damaged and goes to Rusak, not stock. */
+export const itemPutBackPayload = itemTakenPayload
+  .extend({ rusak: z.literal(true).optional() })
+  .strict();
+
+/** Parts moved between the store's stock and Rusak, and why. */
+export const stockMovedPayload = z
+  .object({ itemId: zUuidV7, qty: zQty, note: z.string().trim().min(1).max(MAX_NOTE) })
+  .strict();
 
 export const zStockSource = z
   .object({ kind: z.enum(STOCK_SOURCE_KINDS), id: zUuidV7, label: z.string().min(1).max(60) })
   .strict();
 
-/** Parts that arrived, and the receipt or transfer that brought them. */
+/**
+ * Parts that arrived, and the receipt or transfer that brought them. Parts a supplier refused on a
+ * return go back to Rusak when they left from there (`place`); everything else comes into stock.
+ */
 export const stockReceivedPayload = z
-  .object({ itemId: zUuidV7, qty: zQty, source: zStockSource })
+  .object({
+    itemId: zUuidV7,
+    qty: zQty,
+    source: zStockSource,
+    place: z.literal('rusak').optional(),
+  })
   .strict();
 
 const zSinkLabel = z.string().min(1).max(60);
@@ -135,6 +158,18 @@ export const zStockSink = z.discriminatedUnion('kind', [
 
 /** Parts that left the store, and the transfer (or settlement) that took them. */
 export const stockSentPayload = z.object({ itemId: zUuidV7, qty: zQty, sink: zStockSink }).strict();
+/** Parts sent back to a supplier, from stock or Rusak, and the return that took them. */
+export const stockReturnedPayload = z
+  .object({
+    itemId: zUuidV7,
+    qty: zQty,
+    place: z.enum(STOCK_PLACES),
+    sink: z
+      .object({ kind: z.enum(OUTSIDE_STOCK_SINK_KINDS), id: zUuidV7, label: zSinkLabel })
+      .strict(),
+  })
+  .strict();
+
 /** What a piece of a received movement cost to buy; the movement is the op's entity id. */
 export const stockCostedPayload = z
   .object({ itemId: zUuidV7, unitCost: z.number().int().min(0).max(MAX_UNIT_COST) })
@@ -147,6 +182,7 @@ export const stockCostedPayload = z
 export function inventoryOperations(
   targets: PartUseTargets,
   sources: StockSourceTargets,
+  sinks: StockSinkTargets,
 ): Readonly<Record<string, OperationDeclaration<InventoryDatabase>>> {
   return {
     [INVENTORY_OP.categoryAdded]: {
@@ -248,6 +284,37 @@ export function inventoryOperations(
       apply: stockSentApplier,
       rule: stockSentRule,
       permission: INVENTORY_PERMISSION.transfer,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+    },
+    [INVENTORY_OP.movedToRusak]: {
+      schemaVersion: 1,
+      payload: stockMovedPayload,
+      reversal: 'Reversed by inventory.rusak_restored, by an owner.',
+      apply: movedToRusakApplier,
+      rule: stockMovedRule,
+      // Whoever counts the stock may set damaged parts aside; they stay in the store's count.
+      permission: INVENTORY_PERMISSION.count,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+    },
+    [INVENTORY_OP.movedFromRusak]: {
+      schemaVersion: 1,
+      payload: stockMovedPayload,
+      reversal: 'Reversed by inventory.stock_damaged.',
+      apply: movedFromRusakApplier,
+      rule: stockMovedRule,
+      permission: INVENTORY_PERMISSION.restoreRusak,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+    },
+    [INVENTORY_OP.stockReturned]: {
+      schemaVersion: 1,
+      payload: stockReturnedPayload,
+      reversal: 'Brought back by inventory.stock_received from the return (refused or replaced).',
+      apply: stockReturnedApplier,
+      rule: stockReturnedRule(sinks),
+      permission: INVENTORY_PERMISSION.returnParts,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
     },

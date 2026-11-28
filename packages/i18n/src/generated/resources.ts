@@ -112,7 +112,7 @@ const source = {
         SCOPE_VIOLATION: 'Perubahan ini bukan untuk toko ini. Beri tahu pemilik toko.',
         UNKNOWN_TYPE: 'Perbarui aplikasi agar perubahan ini dapat dikirim.',
       },
-      account: { menu: 'Menu akun', switchUser: 'Ganti pengguna' },
+      account: { menu: 'Menu akun', switchUser: 'Ganti karyawan' },
       nav: {
         main: 'Menu utama',
         collapse: 'Ciutkan menu',
@@ -204,8 +204,8 @@ const source = {
     },
     auth: {
       switcher: {
-        title: 'Pilih pengguna',
-        addUser: 'Tambah pengguna',
+        title: 'Pilih karyawan',
+        addUser: 'Tambah karyawan',
         reenroll: 'Daftarkan ulang',
         emptyUsers: 'Belum ada karyawan yang dapat masuk di HP ini. Minta bantuan pemilik toko.',
         idleLocked: 'Terkunci karena lama tidak digunakan. Pekerjaan Anda tetap aman.',
@@ -330,7 +330,7 @@ const source = {
       },
       opType: {
         deviceEnrolled: 'Perangkat didaftarkan',
-        userSwitched: 'Pengguna diganti',
+        userSwitched: 'Karyawan diganti',
         sessionEnded: 'Sesi berakhir',
         pinChanged: 'PIN diganti',
         pinReset: 'PIN diatur ulang',
@@ -618,6 +618,8 @@ const source = {
           moneyReceiveHint: 'Tunai, transfer, dan QRIS',
           moneyCash: 'Setor dan hitung kas',
           moneyCashHint: 'Memindahkan uang dan menghitung isi laci',
+          moneyIncome: 'Uang masuk lain',
+          moneyIncomeHint: 'Mencatat uang masuk selain dari pelanggan',
           moneyRefund: 'Pengembalian dana',
           moneyRefundHint: 'Mengembalikan uang ke pelanggan',
           moneyVoid: 'Batalkan pembayaran',
@@ -644,6 +646,8 @@ const source = {
           stockBuyHint: 'Memesan ke supplier dan menerima barang',
           stockTransfer: 'Kirim sparepart antar toko',
           stockTransferHint: 'Kirim ke toko lain dan terima kiriman',
+          stockReturn: 'Retur ke supplier',
+          stockReturnHint: 'Kirim sparepart kembali ke supplier dan catat hasilnya',
           stockCost: 'Lihat harga beli',
           stockCostHint: 'Harga beli dan modal rata-rata sparepart',
           stockOpname: 'Atur stock opname',
@@ -654,6 +658,8 @@ const source = {
           notesHint: 'Menulis dan mengarsipkan catatan toko',
           syncProblems: 'Masalah sinkronisasi',
           syncProblemsHint: 'Melihat dan menandai perubahan yang bentrok',
+          aiScan: 'Baca kertas dengan AI',
+          aiScanHint: 'Nota supplier dan lembar hitung, memakai anggaran AI',
         },
         risky: 'Berisiko · {hint}',
       },
@@ -715,7 +721,7 @@ const source = {
           },
           proofHint: {
             current: 'Untuk mengganti PIN persetujuan Anda.',
-            password: 'Kalau belum punya atau lupa PIN persetujuan.',
+            password: 'Jika belum punya atau lupa PIN persetujuan.',
             owner: 'Pemilik mengonfirmasi di sini dengan PIN persetujuannya.',
           },
           currentPrompt: 'Masukkan PIN persetujuan lama',
@@ -895,10 +901,11 @@ const source = {
       },
       refusal: {
         conflictNotFound: 'Data bentrok ini tidak ditemukan.',
+        ownConflict: 'Perubahan Anda sendiri harus dicek oleh pemilik lain.',
         notYourPreference: 'Bahasa hanya dapat diubah oleh pemilik akun.',
         idTaken: 'Data ini belum dapat disimpan. Silakan buat ulang.',
         decisionNeedsPin:
-          'Perlu PIN persetujuan Anda, yang diperiksa secara online, atau persetujuan melalui HP Anda sendiri.',
+          'Perlu PIN persetujuan Anda, yang diperiksa saat terhubung internet, atau persetujuan melalui HP Anda sendiri.',
       },
     },
     push: {
@@ -1551,6 +1558,8 @@ export const resources = {
             moneyReceiveHint: 'Cash, transfer and QRIS',
             moneyCash: 'Move and count cash',
             moneyCashHint: 'Move money and count the drawer',
+            moneyIncome: 'Other money in',
+            moneyIncomeHint: 'Record money in that no customer paid',
             moneyRefund: 'Refunds',
             moneyRefundHint: 'Give money back to customers',
             moneyVoid: 'Cancel payments',
@@ -1577,6 +1586,8 @@ export const resources = {
             stockBuyHint: 'Order from suppliers and receive the parts',
             stockTransfer: 'Send parts between stores',
             stockTransferHint: 'Send to another store and receive transfers',
+            stockReturn: 'Return parts to suppliers',
+            stockReturnHint: 'Send parts back to a supplier and record the outcome',
             stockCost: 'See buy prices',
             stockCostHint: 'Buy prices and the average cost of parts',
             stockOpname: 'Run stock opname',
@@ -1587,6 +1598,8 @@ export const resources = {
             notesHint: 'Write and archive store notes',
             syncProblems: 'Sync problems',
             syncProblemsHint: 'See and settle clashing changes',
+            aiScan: 'Read paper with AI',
+            aiScanHint: 'Supplier notas and count sheets, using the AI budget',
           },
           risky: 'Risky · {hint}',
         },
@@ -1846,6 +1859,7 @@ export const resources = {
         },
         refusal: {
           conflictNotFound: 'This conflict wasn’t found.',
+          ownConflict: 'Another owner must check your own change.',
           notYourPreference: 'Only the account’s owner can change its language.',
           idTaken: 'This couldn’t be saved. Create it again.',
           decisionNeedsPin:
