@@ -17,7 +17,7 @@ export { Button } from './Button.js';
 export { Card } from './Card.js';
 export { Chip } from './Chip.js';
 export { ActionChip } from './ActionChip.js';
-export { ChipRow } from './ChipRow.js';
+export { ChipRow, ChipWrap } from './ChipRow.js';
 export { ChoiceChips } from './ChoiceChips.js';
 export { ConfirmSheet } from './ConfirmSheet.js';
 export { EmptyState } from './EmptyState.js';

@@ -977,7 +977,6 @@ const styles = StyleSheet.create({
   sectionTitle: { ...type.bodyBold, color: color.text },
   videoSection: { marginTop: space.lg, gap: space.sm },
   checkLabelBeside: { flex: 1 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   suggestions: { marginTop: space.sm },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   patternProblem: { ...type.bodySm, color: color.danger },
