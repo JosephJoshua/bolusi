@@ -2,6 +2,7 @@
 // stage's chip, the count sheet's search and filters, a typed count, and the review's filters and
 // totals. The commands and rules judge everything again; these only keep the screens honest.
 import { FuzzyIndex } from '@bolusi/core';
+import { formatDateTime, formatTime } from '@bolusi/i18n';
 
 import { MAX_COUNTED_QTY, type OpnameStage } from '../constants.js';
 import { ti } from '../i18n.js';
@@ -155,6 +156,13 @@ export function sheetGroups<T extends Pick<OpnameSheetLine, 'categoryId'>>(
       });
   }
   return groups;
+}
+
+/** When a paper sheet was printed, short: its time today, else its date and time. */
+export function sheetPrintedText(printedAt: number, now: number): string {
+  return new Date(printedAt).toDateString() === new Date(now).toDateString()
+    ? formatTime(printedAt)
+    : formatDateTime(printedAt);
 }
 
 /** Who may count this line now: a part sent back is counted again by someone else. */

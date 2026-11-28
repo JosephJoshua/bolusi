@@ -15,7 +15,7 @@ import {
 import { ClipboardCheck, History, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { useDoneNote } from '../../screen-kit/index.js';
+import { useDoneNote, type DocumentPrinter } from '../../screen-kit/index.js';
 import { QueryPanel, overlayOpen } from '../../screen-kit/desktop/index.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
@@ -30,11 +30,13 @@ import { STAGE_ICON } from './stage.js';
 export interface OpnamePageProps {
   /** Where the page sits in its place (Barang › Stock opname). */
   readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
+  /** Prints a paper count sheet on this PC; null where it cannot print. */
+  readonly printer: DocumentPrinter | null;
 }
 
 type View = 'current' | 'history';
 
-export function OpnamePage({ place }: OpnamePageProps): React.JSX.Element {
+export function OpnamePage({ place, printer }: OpnamePageProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [view, setView] = useState<View>('current');
@@ -144,6 +146,7 @@ export function OpnamePage({ place }: OpnamePageProps): React.JSX.Element {
           opname={opened}
           categories={loaded.categories}
           onNotice={setNotice}
+          printer={printer}
           testId={`${testId}.work`}
         />
       ) : showsCurrent ? (
@@ -152,6 +155,7 @@ export function OpnamePage({ place }: OpnamePageProps): React.JSX.Element {
           opname={current}
           categories={loaded.categories}
           onNotice={setNotice}
+          printer={printer}
           testId={`${testId}.work`}
         />
       ) : (

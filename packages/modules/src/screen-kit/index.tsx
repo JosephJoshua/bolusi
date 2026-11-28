@@ -34,6 +34,7 @@ export type {
 export { useLiveQuery, type LiveSource, type QueryState } from './live.js';
 export { FRESH_ACTION_MS, TYPING_PAUSE_MS, useJustReplaced, useSettledValue } from './settled.js';
 export { useTick } from './tick.js';
+export type { DocumentPrinter, PrintResult } from './print.js';
 export {
   refusedMessage,
   useBulkRunner,
