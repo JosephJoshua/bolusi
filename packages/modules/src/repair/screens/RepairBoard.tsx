@@ -4,7 +4,14 @@
  * text the board shows one view of the queue. Technicians open on their own queue, everyone else on
  * all active repairs. A denied read is the Unauthorized state, never an empty board (FR-1036).
  */
-import { formatDateTime, formatMoney, joinFactsWhole, t, translateErrorCode } from '@bolusi/i18n';
+import {
+  formatDateTime,
+  formatMoney,
+  joinFactsWhole,
+  keepNumbersWhole,
+  t,
+  translateErrorCode,
+} from '@bolusi/i18n';
 import {
   Amount,
   AppShell,
@@ -627,7 +634,11 @@ const TicketRow = memo(function TicketRow({
           {/* The phone, then the person marked by an icon rather than a dot: the pair wraps between
               them, never inside a name ("Yosua / Wonda") or after a dangling "·". */}
           <View style={styles.facts}>
-            {device === '' ? null : <Text style={styles.details}>{joinFactsWhole([device])}</Text>}
+            {/* The model may wrap between words ("Xiaomi Redmi / Note 12") but never inside a
+                model number: kept whole, a long model ran under the number at 360 dp. */}
+            {device === '' ? null : (
+              <Text style={[styles.details, styles.device]}>{keepNumbersWhole(device)}</Text>
+            )}
             {who === null ? null : (
               <View style={styles.who}>
                 <Icon name="staff" size={size.iconChip} color={color.textMuted} />
@@ -771,5 +782,6 @@ const styles = StyleSheet.create({
     columnGap: space.md,
   },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  device: { flexShrink: 1 },
   number: { ...type.caption, color: color.textMuted, marginLeft: 'auto', flexShrink: 0 },
 });
