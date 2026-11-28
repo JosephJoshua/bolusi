@@ -19,7 +19,7 @@ import {
 import { Package, Plus, Table2, Tags } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { useSettledValue } from '../../screen-kit/index.js';
+import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { changeView, pageWindow, tableView, type TableView } from '../../screen-kit/table-view.js';
@@ -95,7 +95,7 @@ export function PartsPage({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { note: notice, say: setNotice } = useDoneNote();
   const searchRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);

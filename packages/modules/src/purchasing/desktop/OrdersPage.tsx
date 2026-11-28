@@ -2,6 +2,7 @@
 // the selected order open beside them, and for whoever reads them the suppliers' bills. A new order
 // (or bill, on Tagihan) is F2; the suppliers are a dialog away. Both tables search by supplier
 // and number, filter by supplier and date, sort from their headers and page in the shared frame.
+import { useDoneNote } from '../../screen-kit/index.js';
 import { formatDate, t } from '@bolusi/i18n';
 import {
   Button,
@@ -112,7 +113,7 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
   const runtime = usePurchasingRuntime();
   const readsBills = opensBills(runtime);
   const bills = readsBills && filter === 'bills';
-  const [notice, setNotice] = useState<PurchasingKey | null>(null);
+  const { note: notice, say: setNotice } = useDoneNote<PurchasingKey>((key) => tp(key));
   const tableRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const testId = 'purchasing.desk';

@@ -13,7 +13,15 @@
     "transferReceived": "Transfer received",
     "transferCancelled": "Transfer cancelled",
     "transferSettled": "Transfer settled",
-    "stockCosted": "Buy price recorded"
+    "stockCosted": "Buy price recorded",
+    "opnameStarted": "Stock opname started",
+    "opnameSheetPrinted": "Count sheet printed",
+    "opnameCounted": "Stock counted",
+    "opnameSubmitted": "Counting finished",
+    "opnameRecountAsked": "Recount asked",
+    "opnameApproved": "Stock opname approved",
+    "opnameRejected": "Stock opname cancelled",
+    "opnameStockAdjusted": "Stock set by stock opname"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -33,10 +41,24 @@
     "nothingToCancel": "This transfer can no longer be cancelled because some of it has arrived.",
     "nothingToSettle": "That is more than is still missing.",
     "reasonRequired": "Write the reason first.",
-    "numberNotThisDevice": "This transfer number is not from this device.",
-    "numberUsed": "This transfer number is already used.",
+    "numberNotThisDevice": "This number is not from this device.",
+    "numberUsed": "This number is already used.",
     "notReceived": "A buy price only goes on stock that arrived.",
-    "costNotYours": "You can’t change this buy price."
+    "costNotYours": "You can’t change this buy price.",
+    "opnameNotFound": "This stock opname is not in this store.",
+    "opnameAlreadyOpen": "This store still has a stock opname open.",
+    "opnameClosed": "This stock opname is already closed.",
+    "opnameNotCounting": "Counting for this stock opname has ended.",
+    "opnameNotSubmitted": "This stock opname is not ready for approval.",
+    "notInOpname": "This item is not part of this stock opname.",
+    "sheetNotFound": "This count sheet was not found.",
+    "countedAtWrong": "The count time does not match its count sheet.",
+    "recountByOther": "Someone else must do the recount.",
+    "recountPending": "Some items are still waiting for a recount.",
+    "recountMismatch": "The counts changed. Reload and try again.",
+    "countedInOpname": "You counted in it, so an owner approves it.",
+    "overStockLossLimit": "The difference is above your limit. Ask an owner to approve.",
+    "adjustmentMismatch": "The adjustment does not match the count."
   },
   "list": {
     "title": "Items",
@@ -138,7 +160,8 @@
     "transferOut": "Sent on {transfer}",
     "transferIn": "Received from {transfer}",
     "transferBack": "Back from {transfer}",
-    "transferArrivedLate": "Arrived after all, {transfer}"
+    "transferArrivedLate": "Arrived after all, {transfer}",
+    "opname": "Stock opname {opname}: {count}"
   },
   "stepper": {
     "decrease": "Fewer",

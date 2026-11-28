@@ -13,7 +13,15 @@
     "transferReceived": "Transfer diterima",
     "transferCancelled": "Transfer dibatalkan",
     "transferSettled": "Transfer diselesaikan",
-    "stockCosted": "Harga beli dicatat"
+    "stockCosted": "Harga beli dicatat",
+    "opnameStarted": "Stock opname dimulai",
+    "opnameSheetPrinted": "Lembar hitung dicetak",
+    "opnameCounted": "Stok dihitung",
+    "opnameSubmitted": "Penghitungan selesai",
+    "opnameRecountAsked": "Hitung ulang diminta",
+    "opnameApproved": "Stock opname disetujui",
+    "opnameRejected": "Stock opname dibatalkan",
+    "opnameStockAdjusted": "Stok disesuaikan dari stock opname"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -33,10 +41,24 @@
     "nothingToCancel": "Transfer ini tidak dapat dibatalkan karena sebagian sudah diterima.",
     "nothingToSettle": "Jumlah melebihi yang belum sampai.",
     "reasonRequired": "Tulis alasan terlebih dahulu.",
-    "numberNotThisDevice": "Nomor transfer ini bukan dari perangkat ini.",
-    "numberUsed": "Nomor transfer ini sudah dipakai.",
+    "numberNotThisDevice": "Nomor ini bukan dari perangkat ini.",
+    "numberUsed": "Nomor ini sudah dipakai.",
     "notReceived": "Harga beli hanya untuk barang yang sudah diterima.",
-    "costNotYours": "Anda tidak dapat mengubah harga beli ini."
+    "costNotYours": "Anda tidak dapat mengubah harga beli ini.",
+    "opnameNotFound": "Stock opname ini tidak ditemukan di toko ini.",
+    "opnameAlreadyOpen": "Toko ini masih punya stock opname yang belum selesai.",
+    "opnameClosed": "Stock opname ini sudah selesai.",
+    "opnameNotCounting": "Penghitungan stock opname ini sudah selesai.",
+    "opnameNotSubmitted": "Stock opname ini belum siap disetujui.",
+    "notInOpname": "Barang ini tidak termasuk stock opname ini.",
+    "sheetNotFound": "Lembar hitung ini tidak ditemukan.",
+    "countedAtWrong": "Waktu hitung tidak sesuai dengan lembar hitungnya.",
+    "recountByOther": "Hitung ulang harus dilakukan orang lain.",
+    "recountPending": "Masih ada barang yang menunggu hitung ulang.",
+    "recountMismatch": "Data hitungan berubah. Muat ulang lalu coba lagi.",
+    "countedInOpname": "Anda ikut menghitung, jadi pemilik yang menyetujui.",
+    "overStockLossLimit": "Selisih melebihi batas Anda. Minta persetujuan pemilik.",
+    "adjustmentMismatch": "Penyesuaian tidak cocok dengan hitungan."
   },
   "list": {
     "title": "Barang",
@@ -138,7 +160,8 @@
     "transferOut": "Dikirim melalui {transfer}",
     "transferIn": "Diterima dari {transfer}",
     "transferBack": "Kembali dari {transfer}",
-    "transferArrivedLate": "Akhirnya sampai, {transfer}"
+    "transferArrivedLate": "Akhirnya sampai, {transfer}",
+    "opname": "Stock opname {opname}: {count}"
   },
   "stepper": {
     "decrease": "Kurangi",
