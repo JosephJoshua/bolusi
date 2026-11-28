@@ -337,6 +337,7 @@ function NotaBlock({ nota, testId }: { readonly nota: NotaScan; readonly testId:
           icon={status.action === 'again' ? undefined : Camera}
           variant="text"
           size="sm"
+          edge="start"
           onClick={status.action === 'again' ? nota.again : nota.take}
           data-testid={`${testId}.${status.action}`}
         />

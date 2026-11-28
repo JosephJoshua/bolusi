@@ -65,6 +65,7 @@ export const PURCHASING_KEYS = [
   'purchasing.list.parts',
   'purchasing.list.progress',
   'purchasing.list.pickOrder',
+  'purchasing.order.title',
   'purchasing.order.lines',
   'purchasing.order.receipts',
   'purchasing.order.created',
@@ -72,6 +73,7 @@ export const PURCHASING_KEYS = [
   'purchasing.order.overHint',
   'purchasing.order.qty',
   'purchasing.order.receivedOf',
+  'purchasing.order.receiptTitle',
   'purchasing.order.receiptLine',
   'purchasing.cancel.title',
   'purchasing.cancel.draftTitle',
@@ -195,6 +197,7 @@ export const PURCHASING_KEYS = [
   'purchasing.bill.total',
   'purchasing.bill.note',
   'purchasing.bill.noteLine',
+  'purchasing.bill.totalLine',
   'purchasing.bill.notOrdered',
   'purchasing.bill.notArrived',
   'purchasing.bill.checkArrived',
@@ -284,6 +287,7 @@ export const PURCHASING_KEYS = [
   'purchasing.pay.voidLabel',
   'purchasing.pay.voidTitle',
   'purchasing.pay.voidHint',
+  'purchasing.pay.voidHintOwner',
   'purchasing.pay.voidConfirm',
 ] as const;
 

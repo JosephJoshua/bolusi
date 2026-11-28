@@ -266,7 +266,7 @@ export function PartPane({
               <Button
                 label={ti('inventory.action.archive')}
                 variant="dangerText"
-                className="-ml-3"
+                edge="start"
                 onClick={() => setTask('archive')}
                 disabled={runner.busy}
                 data-testid="inventory.desk.part.archive"
@@ -286,7 +286,7 @@ export function PartPane({
     ];
     if (moves.length === 0) return null;
     return (
-      <div className="-ml-3 flex flex-wrap gap-2" data-testid="inventory.desk.part.rusakActions">
+      <div className="-ml-2 flex flex-wrap gap-2" data-testid="inventory.desk.part.rusakActions">
         {moves.map((move) => (
           <Button
             key={move}

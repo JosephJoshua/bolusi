@@ -91,6 +91,7 @@
     "pickOrder": "Pick an order to see its details."
   },
   "order": {
+    "title": "Order",
     "lines": "Parts",
     "receipts": "Received",
     "created": "Created {date}",
@@ -98,7 +99,8 @@
     "overHint": "Some parts arrived beyond the order. Check them and correct the stock.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} of {qty}",
-    "receiptLine": "{name} ({qty})",
+    "receiptTitle": "Received: {count} items",
+    "receiptLine": "{name}\u00a0({qty})",
     "costs": "Buy prices",
     "costLine": "{qty} × {price}",
     "costMissing": "Not filled in",
@@ -246,6 +248,7 @@
     "subtotal": "Parts",
     "total": "Total",
     "note": "Note",
+    "totalLine": "Total {amount}",
     "noteLine": "Note: {note}",
     "notOrdered": "Not on the order",
     "notArrived": "{count} not arrived",
@@ -322,7 +325,8 @@
     "void": "Cancel",
     "voidLabel": "Cancel payment of {amount}, {date}",
     "voidTitle": "Cancel payment",
-    "voidHint": "The bill owes this amount again. Cash from the drawer counts in the drawer again.",
+    "voidHint": "The bill is owed this amount again, and the money goes back to {source}.",
+    "voidHintOwner": "The bill is owed this amount again, and the money goes back to the owner.",
     "voidConfirm": "Cancel payment"
   }
 }

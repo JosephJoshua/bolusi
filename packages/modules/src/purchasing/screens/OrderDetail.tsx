@@ -3,7 +3,7 @@
  * delivery. A draft is finished and placed from here; a placed order is received and sent to the
  * supplier on WhatsApp; either can be cancelled. What arrived stays in stock whatever happens next.
  */
-import { formatDate, formatDateTime, t } from '@bolusi/i18n';
+import { formatDate, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -35,7 +35,8 @@ import { useOrderActions } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl } from '../order-message.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
-import { STAGE_CHIP, orderActions, showsReceived } from '../order-form.js';
+import { STAGE_CHIP, orderActions, receiptEntry, showsReceived } from '../order-form.js';
+import { wholeParts } from '../payments/pay-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import type { OrderDetailRow, ReceiptCostRow } from '../queries.js';
 import { OrderCosts } from './OrderCosts.js';
@@ -145,7 +146,7 @@ export function OrderDetail({
         (order?.receipts.length ?? 0) > 0 ||
         (opensBills(runtime) && order !== undefined && order.stage !== 'draft')
       }
-      title={order?.supplierName ?? tp('purchasing.list.title')}
+      title={tp('purchasing.order.title')}
       titleVariant="detail"
       onBack={hideBack ? undefined : onBack}
       backLabel={t('core.action.back')}
@@ -244,7 +245,7 @@ export function OrderDetail({
             <>
               <Card testID={`${testID}.summary`}>
                 <View style={styles.summaryTop}>
-                  <Text style={styles.number}>{row.orderNumber}</Text>
+                  <Text style={styles.number}>{row.supplierName}</Text>
                   <Chip
                     label={tp(`purchasing.stage.${row.stage}`)}
                     icon={stage.icon}
@@ -253,9 +254,12 @@ export function OrderDetail({
                   />
                 </View>
                 <Text style={styles.meta}>
-                  {row.orderedAt === null
-                    ? tp('purchasing.order.created', { date: formatDate(row.createdAt) })
-                    : tp('purchasing.order.ordered', { date: formatDate(row.orderedAt) })}
+                  {wholeParts([
+                    row.orderNumber,
+                    row.orderedAt === null
+                      ? tp('purchasing.order.created', { date: formatDate(row.createdAt) })
+                      : tp('purchasing.order.ordered', { date: formatDate(row.orderedAt) }),
+                  ])}
                 </Text>
                 {row.note === null ? null : <Text style={styles.note}>{row.note}</Text>}
                 {row.stage === 'cancelled' && row.cancelReason !== null ? (
@@ -337,18 +341,7 @@ export function OrderDetail({
                   ) : null}
                   <Section title={tp('purchasing.order.receipts')} testID={`${testID}.receipts`}>
                     <Timeline
-                      entries={row.receipts.map((receipt) => ({
-                        key: receipt.id,
-                        title: receipt.lines
-                          .map((line) =>
-                            tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }),
-                          )
-                          .join(', '),
-                        meta: [formatDateTime(receipt.at), receipt.userName]
-                          .filter((part) => part !== null)
-                          .join(' · '),
-                        ...(receipt.note === null ? {} : { detail: receipt.note }),
-                      }))}
+                      entries={row.receipts.map(receiptEntry)}
                       testID={`${testID}.timeline`}
                     />
                   </Section>
@@ -375,7 +368,7 @@ export function OrderDetail({
 }
 
 const styles = StyleSheet.create({
-  // The number never breaks: a stage chip that does not fit beside it moves under it.
+  // The supplier wraps rather than squeezing; a stage chip that does not fit beside it moves under it.
   summaryTop: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -383,7 +376,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: space.sm,
   },
-  number: { ...type.heading, color: color.text, ...numeric, flexShrink: 0 },
+  number: { ...type.heading, color: color.text, flexShrink: 1 },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   note: { ...type.body, color: color.text, marginTop: space.sm },
   send: { marginTop: space.sm, alignItems: 'flex-start' },

@@ -426,8 +426,11 @@ describe('settling what did not arrive', () => {
     expect(settled.map((entry) => [entry.title, entry.detail])).toEqual(
       settled.map((entry) =>
         entry.key.endsWith(':lost')
-          ? ['Dicatat hilang: 1 sparepart', 'LCD Redmi Note 10 + frame × 1\nSatu pecah di jalan']
-          : ['Kembali ke stok: 1 sparepart', 'LCD Redmi Note 10 + frame × 1'],
+          ? [
+              'Dicatat hilang: 1 sparepart',
+              'LCD Redmi Note 10 + frame\u00a0×\u00a01\nSatu pecah di jalan',
+            ]
+          : ['Kembali ke stok: 1 sparepart', 'LCD Redmi Note 10 + frame\u00a0×\u00a01'],
       ),
     );
     expect(settled).toHaveLength(2);
@@ -662,7 +665,7 @@ describe('how a part on a transfer reads', () => {
   test('parts on their way are not short: nothing warns until something arrives', () => {
     expect(lineStatus(line({}), 'sent')).toBeNull();
     expect(lineStatus(line({ arrived: 2, missing: 1 }), 'partial')).toEqual({
-      text: 'Belum sampai 1',
+      text: '1 belum sampai',
       tone: 'warning',
     });
     expect(lineStatus(line({ arrived: 5, missing: -2 }), 'over')?.tone).toBe('warning');
@@ -676,7 +679,7 @@ describe('how a part on a transfer reads', () => {
 
   test('receiving counts against what was sent, then what is still to come', () => {
     expect(receiveCaption(line({}), 3)).toBe('Dikirim 3');
-    expect(receiveCaption(line({}), 2)).toBe('Dikirim 3 · Belum sampai 1');
+    expect(receiveCaption(line({}), 2)).toBe('Dikirim 3 · 1 belum sampai');
     expect(receiveCaption(line({ arrived: 1, missing: 2 }), 2)).toBe('Masih ditunggu 2');
   });
 });

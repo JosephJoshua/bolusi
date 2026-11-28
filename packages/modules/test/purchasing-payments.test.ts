@@ -608,9 +608,14 @@ describe('allocate', () => {
 describe('how a bill reads in the list', () => {
   const DAY = 86_400_000;
   const today = Date.UTC(2026, 7, 10) - 9 * 3_600_000;
-  const bill = { billNumber: 'TG-W4M-0002', status: 'open' as const, balance: 1_390_000 };
+  const bill = {
+    billNumber: 'TG-W4M-0002',
+    status: 'open' as const,
+    balance: 1_390_000,
+    total: 1_500_000,
+  };
 
-  test('an owed bill says what is left, then when it falls due, its number and the nota', () => {
+  test('a partly paid bill says what is left, then when it falls due, its number and the nota', () => {
     const lines = billRowLines({ ...bill, dueOn: today - 8 * DAY }, 'Nota SJ-0912', today);
     expect(lines.owed).toBe('Sisa Rp 1.390.000');
     // Each part is kept whole: no space or hyphen inside one can break the line.
@@ -622,6 +627,12 @@ describe('how a bill reads in the list', () => {
     expect(billChip({ ...bill, dueOn: today - 8 * DAY }, today).key).toBe(
       'purchasing.bill.statusLate',
     );
+  });
+
+  test('an unpaid bill shows its total once, on the row, not again as what is left', () => {
+    const lines = billRowLines({ ...bill, total: 1_390_000, dueOn: today }, 'Nota SJ-0912', today);
+    expect(lines.owed).toBeNull();
+    expect(lines.meta).toMatch(/^Jatuh\u00a0tempo/);
   });
 
   test('a settled bill leaves the amount and due date to its chip', () => {

@@ -5,7 +5,7 @@
  *
  * VoidBillStep — void a bill entered by mistake, with the reason. It stays in the history.
  */
-import { formatDate, formatDateTime, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -38,7 +38,7 @@ import { tp, type PurchasingKey } from '../i18n.js';
 import { billCheckKey, billLineHint, dueText, notaText } from '../bills/bill-form.js';
 import type { BillDetailRow } from '../bills/queries.js';
 import { dayStart } from '../../money/kas.js';
-import { billChip, paymentLine } from '../payments/pay-form.js';
+import { billChip, paymentLine, wholeParts } from '../payments/pay-form.js';
 import type { PaymentRow } from '../payments/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 
@@ -81,7 +81,7 @@ export function BillDetail({
   return (
     <AppShell
       scrollable
-      title={bill === undefined ? tp('purchasing.bill.tab') : keepCodeWhole(bill.billNumber)}
+      title={tp('purchasing.bill.tab')}
       titleVariant="detail"
       onBack={hideBack ? undefined : onBack}
       backLabel={t('core.action.back')}
@@ -155,12 +155,15 @@ export function BillDetail({
             />
           </View>
           {/* What is still owed leads: the number the person opened the bill for. */}
-          {open && row.balance > 0 ? (
+          {/* A paid bill shows what it came to in the same place. */}
+          {open ? (
             <Text style={styles.balance} testID={`${testID}.headBalance`}>
-              {tp('purchasing.bill.balanceDue', { amount: formatMoney(row.balance) })}
+              {row.balance > 0
+                ? tp('purchasing.bill.balanceDue', { amount: formatMoney(row.balance) })
+                : tp('purchasing.bill.totalLine', { amount: formatMoney(row.total) })}
             </Text>
           ) : null}
-          <Text style={styles.meta}>{notaText(row)}</Text>
+          <Text style={styles.meta}>{wholeParts([row.billNumber, notaText(row)])}</Text>
           {/* The chip says when it is late; this says the day. */}
           {open ? (
             <Text style={styles.meta} testID={`${testID}.due`}>
@@ -208,21 +211,22 @@ export function BillDetail({
           <Rows>
             {row.lines.map((line, i) => (
               <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-                <View style={styles.lineText}>
-                  <Text style={styles.lineName}>{line.name}</Text>
+                {/* The name takes the full width; the price and the line's amount share the line under it. */}
+                <Text style={styles.lineName}>{line.name}</Text>
+                <View style={styles.lineMoney}>
                   <Text style={styles.linePrice}>
                     {tp('purchasing.bill.linePrice', {
                       qty: line.qty,
                       price: formatMoney(line.unitPrice),
                     })}
                   </Text>
-                  {hints[i] === null ? null : (
-                    <Text style={styles.lineHint} testID={`${testID}.line.${line.itemId}.hint`}>
-                      {hints[i]}
-                    </Text>
-                  )}
+                  <Text style={styles.lineAmount}>{formatMoney(line.amount)}</Text>
                 </View>
-                <Text style={styles.lineAmount}>{formatMoney(line.amount)}</Text>
+                {hints[i] === null ? null : (
+                  <Text style={styles.lineHint} testID={`${testID}.line.${line.itemId}.hint`}>
+                    {hints[i]}
+                  </Text>
+                )}
               </View>
             ))}
             <Rows style={styles.totals}>
@@ -280,7 +284,7 @@ export function BillDetail({
                 return (
                   <View
                     key={payment.id}
-                    style={styles.line}
+                    style={styles.paymentRow}
                     testID={`${testID}.payment.${payment.id}`}
                   >
                     <View style={styles.lineText}>
@@ -311,7 +315,7 @@ export function BillDetail({
                 );
               })}
               {row.fromCredit === 0 ? null : (
-                <View style={styles.line} testID={`${testID}.fromCredit`}>
+                <View style={styles.paymentRow} testID={`${testID}.fromCredit`}>
                   <Text style={[styles.lineName, styles.lineText]}>
                     {tp('purchasing.bill.fromCredit')}
                   </Text>
@@ -424,7 +428,8 @@ const styles = StyleSheet.create({
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   value: { ...type.bodyBold, color: color.text },
   note: { ...type.body, color: color.text, marginTop: space.sm },
-  line: {
+  line: { gap: space.xs, paddingVertical: space.sm },
+  paymentRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: space.md,
@@ -432,6 +437,13 @@ const styles = StyleSheet.create({
   },
   lineText: { flex: 1, gap: space.xs },
   lineName: { ...type.body, color: color.text },
+  lineMoney: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    columnGap: space.md,
+  },
   linePrice: { ...type.bodySm, color: color.textMuted, ...numeric },
   lineHint: { ...type.bodySm, color: color.warning },
   lineAmount: { ...type.body, color: color.text, ...numeric },

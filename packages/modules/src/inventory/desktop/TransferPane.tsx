@@ -255,7 +255,7 @@ export function TransferPane({
             <Button
               label={ti('inventory.transfer.action.cancel')}
               variant="dangerText"
-              className="-ml-3"
+              edge="start"
               onClick={() => start('cancel')}
               disabled={runner.busy}
               data-testid={`${testId}.cancel`}

@@ -305,7 +305,7 @@ export function BillPane({
                         <Button
                           label={tp('purchasing.bill.editTitle')}
                           variant="text"
-                          className="-ml-3"
+                          edge="start"
                           onClick={() => {
                             say(null);
                             setTask({ kind: 'edit' });
@@ -316,7 +316,7 @@ export function BillPane({
                       <Button
                         label={tp('purchasing.bill.voidTitle')}
                         variant="dangerText"
-                        className="-ml-3"
+                        edge="start"
                         onClick={() => setTask({ kind: 'void' })}
                         data-testid={`${testId}.void`}
                       />
@@ -556,6 +556,7 @@ export function OrderBillsSection({
           label={tp('purchasing.bill.new')}
           variant="text"
           size="sm"
+          edge="end"
           className="-my-1"
           onClick={onNewBill}
           data-testid={`${testId}.new`}

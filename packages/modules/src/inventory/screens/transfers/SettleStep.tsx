@@ -83,7 +83,8 @@ export function SettleStep({
                   testID={`${testID}.line.${line.itemId}.arrived`}
                 />
               ) : (
-                <>
+                // Two steppers are two questions: more room between them than inside one.
+                <View style={styles.steppers}>
                   <QuantityStepper
                     label={ti('inventory.transfer.settle.back')}
                     value={back}
@@ -104,7 +105,7 @@ export function SettleStep({
                     increaseLabel={ti('inventory.stepper.increase')}
                     testID={`${testID}.line.${line.itemId}.lost`}
                   />
-                </>
+                </View>
               )}
             </View>
           );
@@ -129,6 +130,7 @@ export function SettleStep({
 
 const styles = StyleSheet.create({
   noteField: { marginTop: space.xl },
+  steppers: { gap: space.md },
   line: {
     paddingVertical: space.md,
     gap: space.sm,

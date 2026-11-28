@@ -16,7 +16,7 @@ import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../cons
 import { tp } from '../i18n.js';
 import type { BillDetailRow } from '../bills/queries.js';
 import { usePayForm, useVoidPayment } from '../pay.js';
-import { severalDrawers, sourceLabel } from '../payments/pay-form.js';
+import { severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
 import type { PaymentRow } from '../payments/queries.js';
 
 export interface PayStepProps {
@@ -191,7 +191,7 @@ export function VoidPaymentStep({
           keepCodeWhole(bill.billNumber),
         ].join(' · ')}
       </Text>
-      <Text style={[styles.meta, styles.hint]}>{tp('purchasing.pay.voidHint')}</Text>
+      <Text style={[styles.meta, styles.hint]}>{voidPaymentHint(payment)}</Text>
       <View style={styles.field}>
         <TextInput
           label={tp('purchasing.bill.voidReason')}

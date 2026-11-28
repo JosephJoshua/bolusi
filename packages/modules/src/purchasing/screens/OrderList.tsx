@@ -357,7 +357,7 @@ const BillListRow = memo(function BillListRow({
       <View style={styles.chipLine}>
         <Chip label={tp(chip.key)} icon={chip.icon} tone={chip.tone} />
       </View>
-      {owed === null ? null : <Text style={styles.details}>{owed}</Text>}
+      {owed === null ? null : <Text style={[styles.details, styles.owed]}>{owed}</Text>}
       <Text style={styles.meta}>{meta}</Text>
     </Pressable>
   );
@@ -378,5 +378,6 @@ const styles = StyleSheet.create({
   rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   name: { ...type.bodyBold, color: color.text, flex: 1 },
   details: { ...type.bodySm, color: color.text },
+  owed: { fontWeight: '600' },
   meta: { ...type.caption, color: color.textMuted },
 });

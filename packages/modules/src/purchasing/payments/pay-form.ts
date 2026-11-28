@@ -85,18 +85,22 @@ export function wholeParts(parts: readonly (string | null)[]): string {
 }
 
 /**
- * A bill's row under its chip: what is still owed ("Sisa Rp 540.000", null once settled or void,
- * which the chip says), then the line that finds it: when it falls due while owed, its number and
- * the nota. Each part is kept whole, so the line breaks only between them.
+ * A bill's row under its chip: what is still owed ("Sisa Rp 540.000") when part of it is paid
+ * (unpaid, it is the total on the row already; settled or void, the chip says so), then the line
+ * that finds it: when it falls due while owed, its number and the nota. Each part is kept whole,
+ * so the line breaks only between them.
  */
 export function billRowLines(
-  bill: Pick<BillRow, 'balance' | 'dueOn' | 'status' | 'billNumber'>,
+  bill: Pick<BillRow, 'balance' | 'dueOn' | 'status' | 'billNumber' | 'total'>,
   nota: string,
   today: number,
 ): { readonly owed: string | null; readonly meta: string } {
   const { owed } = billStanding(bill, today);
   const due = owed === null || bill.dueOn === null ? null : dueTextOf(bill.dueOn);
-  return { owed, meta: wholeParts([due, bill.billNumber, nota]) };
+  return {
+    owed: bill.balance === bill.total ? null : owed,
+    meta: wholeParts([due, bill.billNumber, nota]),
+  };
 }
 
 function dueTextOf(dueOn: number): string {
@@ -124,6 +128,16 @@ export function severalDrawers(sources: readonly Pick<PaymentSourceRow, 'kind'>[
 }
 
 /** "28/11/2026 · BCA Toko · TRF 0912": when a payment was made and from where, for the screen. */
+/** What cancelling a payment does, naming where its money goes back to. */
+export function voidPaymentHint(payment: PaymentRow): string {
+  if (payment.sourceKind === 'owner') return tp('purchasing.pay.voidHintOwner');
+  const source = sourceLabel(
+    { kind: payment.sourceKind, name: payment.accountName },
+    payment.severalDrawers,
+  );
+  return tp('purchasing.pay.voidHint', { source });
+}
+
 export function paymentLine(payment: PaymentRow): string {
   const source = sourceLabel(
     { kind: payment.sourceKind, name: payment.accountName },

@@ -91,6 +91,7 @@
     "pickOrder": "Pilih pesanan untuk melihat detailnya."
   },
   "order": {
+    "title": "Pesanan",
     "lines": "Barang",
     "receipts": "Riwayat terima",
     "created": "Dibuat {date}",
@@ -98,7 +99,8 @@
     "overHint": "Ada barang yang diterima melebihi pesanan. Periksa, lalu koreksi stoknya.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} dari {qty}",
-    "receiptLine": "{name} ({qty})",
+    "receiptTitle": "Diterima: {count} barang",
+    "receiptLine": "{name}\u00a0({qty})",
     "costs": "Harga beli",
     "costLine": "{qty} × {price}",
     "costMissing": "Belum diisi",
@@ -246,6 +248,7 @@
     "subtotal": "Harga barang",
     "total": "Total",
     "note": "Catatan",
+    "totalLine": "Total {amount}",
     "noteLine": "Catatan: {note}",
     "notOrdered": "Tidak ada di pesanan",
     "notArrived": "{count} belum datang",
@@ -322,7 +325,8 @@
     "void": "Batalkan",
     "voidLabel": "Batalkan pembayaran {amount}, {date}",
     "voidTitle": "Batalkan pembayaran",
-    "voidHint": "Tagihan kembali belum lunas sebesar jumlah ini. Uang dari laci kas dihitung kembali di laci.",
+    "voidHint": "Tagihan kembali belum lunas sebesar jumlah ini, dan uangnya kembali ke {source}.",
+    "voidHintOwner": "Tagihan kembali belum lunas sebesar jumlah ini, dan uangnya kembali ke pemilik.",
     "voidConfirm": "Batalkan pembayaran"
   }
 }
