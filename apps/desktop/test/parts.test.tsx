@@ -68,7 +68,18 @@ async function showView(view: string): Promise<void> {
 
 async function search(text: string): Promise<void> {
   fireEvent.change(byTestId('inventory.desk.search'), { target: { value: text } });
-  await waitFor(() => expect(byTestId('inventory.desk.results').textContent).not.toBe(''));
+}
+
+/** Searches, then waits out the search's short pause until only rows matching `shown` are listed. */
+async function searchFor(text: string, shown: RegExp): Promise<void> {
+  await search(text);
+  await waitFor(() => {
+    const labels = within(byTestId('inventory.desk.table'))
+      .queryAllByTestId(/^inventory\.desk\.table\.check\./)
+      .map((box) => box.getAttribute('aria-label') ?? '');
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels.every((label) => shown.test(label))).toBe(true);
+  });
 }
 
 describe('parts on the PC', () => {
@@ -108,41 +119,39 @@ describe('parts on the PC', () => {
   it('archives several ticked items after a yes, and Batalkan brings them back', async () => {
     await renderApp(OWNER);
     await openParts();
-    await search('Konektor cas');
+    await searchFor('Konektor cas', /Konektor cas/i);
     const table = byTestId('inventory.desk.table');
-    const names = within(table)
-      .getAllByRole('checkbox')
-      .filter((box) => box.dataset.testid?.includes('.check.') === true);
-    expect(names.length).toBeGreaterThan(1);
-    fireEvent.click(byTestId('inventory.desk.table.checkAll'));
-    const count = names.length;
-    expect(byTestId('inventory.desk.many').textContent).toContain(`${String(count)} dipilih`);
+    const boxes = (): HTMLElement[] =>
+      within(table).queryAllByTestId(/^inventory\.desk\.table\.check\./);
+    expect(boxes().length).toBeGreaterThan(2);
+    const picked = boxes()
+      .slice(0, 2)
+      .map((box) => box.dataset.testid!);
+    expect(picked).toHaveLength(2);
+    // The table draws only the rows in view, so the count below the table says what the list holds.
+    const range = (): string => byTestId('inventory.desk.table.pagination.range').textContent ?? '';
+    const before = range();
+    for (const id of picked) fireEvent.click(byTestId(id));
+    expect(byTestId('inventory.desk.many').textContent).toContain('2 dipilih');
 
     fireEvent.click(byTestId('inventory.desk.many.archiveOpen'));
     const confirm = await screen.findByTestId('inventory.desk.many.archive');
-    expect(confirm.textContent).toContain(`Arsipkan ${String(count)} barang?`);
+    expect(confirm.textContent).toContain('Arsipkan 2 barang?');
     fireEvent.click(within(confirm).getByRole('button', { name: 'Arsipkan' }));
     const toast = await screen.findByTestId('toast');
-    expect(toast.textContent).toContain(`${String(count)} barang diarsipkan.`);
+    expect(toast.textContent).toContain('2 barang diarsipkan.');
     // Archived items leave the active list.
-    await waitFor(() =>
-      expect(within(table).queryAllByTestId(/^inventory\.desk\.table\.check\./)).toHaveLength(0),
-    );
+    await waitFor(() => expect(range()).not.toBe(before));
+    for (const id of picked) expect(screen.queryByTestId(id)).toBeNull();
 
     fireEvent.click(within(toast).getByTestId('toast.action'));
-    await waitFor(() =>
-      expect(
-        within(table)
-          .queryAllByRole('checkbox')
-          .filter((box) => box.dataset.testid?.includes('.check.') === true),
-      ).toHaveLength(count),
-    );
+    await waitFor(() => expect(range()).toBe(before));
   });
 
   it('moves ticked items to another category, asking first when details would be dropped', async () => {
     await renderApp(OWNER);
     await openParts();
-    await search('Konektor cas');
+    await searchFor('Konektor cas', /Konektor cas/i);
     const table = byTestId('inventory.desk.table');
     fireEvent.click(byTestId('inventory.desk.table.checkAll'));
     fireEvent.click(byTestId('inventory.desk.many.moveOpen'));
@@ -219,7 +228,9 @@ describe('parts on the PC', () => {
     expect(byTestId('inventory.desk.part.stock').textContent).toBe('3');
     expect(screen.getByText('Barang ditambahkan.')).toBeTruthy();
     await search('lem t7000');
-    expect(within(byTestId('inventory.desk.table')).getByText('Lem T7000 50 ml')).toBeTruthy();
+    expect(
+      await within(byTestId('inventory.desk.table')).findByText('Lem T7000 50 ml'),
+    ).toBeTruthy();
   });
 
   it('builds a name from a category and keeps it for "Tambah lagi"', async () => {

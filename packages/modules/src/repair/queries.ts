@@ -616,10 +616,13 @@ export const ticketBrandsQuery = {
 
 // ── searchTickets ──────────────────────────────────────────────────────────────────────────────
 
+/** The most hits one search returns: the PC board reads this many, then filters and pages them. */
+export const SEARCH_TICKETS_MAX = 500;
+
 export const searchTicketsInput = z
   .object({
     text: z.string().max(200),
-    limit: z.number().int().min(1).max(100).default(20),
+    limit: z.number().int().min(1).max(SEARCH_TICKETS_MAX).default(20),
   })
   .strict();
 
