@@ -49,6 +49,7 @@
   "step": {
     "title": "Approval request",
     "askedBy": "Asked by {name} · {time}",
+    "reason": "Reason",
     "question": "Approve this request?",
     "note": "Note (optional)",
     "beyondLimit": "Above your limit of {amount}. Only the store owner can approve it."

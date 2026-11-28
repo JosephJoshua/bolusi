@@ -106,6 +106,7 @@ import {
   readDeviceSetupFor,
   readSyncState,
   type CommandIdentity,
+  type DecisionPrompt,
   type PinVerifierUploadPort,
   type StaffAdminPort,
   type TimerPort,
@@ -458,7 +459,7 @@ export function Root({
   /** The media client (task 82), held for the same reason as `syncRef`: constructed at most once. */
   const mediaRef = useRef<MediaClient | null>(null);
   /** The approval PIN prompt's ask, read at each decision (bound into the runtime below). */
-  const approvalAskRef = useRef<(userId: string) => Promise<boolean>>(() => Promise.resolve(false));
+  const approvalAskRef = useRef<DecisionPrompt>(() => Promise.resolve(false));
   /**
    * The `AppRuntime` whose step-7 hook currently points at the live loop (task 136), held in a ref so
    * the effect's teardown can detach it — the cleanup closure cannot see the `enroll` local, which is
@@ -703,7 +704,7 @@ export function Root({
       // Through the ref, so an append after teardown (ref cleared) notifies nothing.
       enroll?.runtime.bindMediaAttached(() => mediaRef.current?.notifyAttached());
       // A decision refused for want of the approval PIN asks for it, then runs once more.
-      enroll?.runtime.bindDecisionPrompt((userId) => approvalAskRef.current(userId));
+      enroll?.runtime.bindDecisionPrompt((userId, about) => approvalAskRef.current(userId, about));
     };
 
     void (async () => {
@@ -940,7 +941,12 @@ export function Root({
   const signature = useSignatureHost({ media, identity: notes?.identity ?? null });
 
   /** The approval PIN prompt over the screen whose decision needs it, and its Settings entry. */
-  const approval = useApprovalPinHost({ session, staffAdmin });
+  const approval = useApprovalPinHost({
+    session,
+    staffAdmin,
+    // Read on each render, which `syncTick` brings on every connectivity change.
+    offline: syncRef.current?.isOffline() ?? false,
+  });
   approvalAskRef.current = approval.ask;
 
   /** The code scanner for the items list and form. It reads a code and stores nothing. */
