@@ -397,7 +397,11 @@ function BillBody({
             {tp('purchasing.bill.order', { number: bill.orderNumber })}
           </p>
         )}
-        {bill.note === null ? null : <p className="text-body text-text">{bill.note}</p>}
+        {bill.note === null ? null : (
+          <p className="text-body text-text">
+            {tp('purchasing.bill.noteLine', { note: bill.note })}
+          </p>
+        )}
         {open ? null : (
           <div data-testid={`${testId}.voided`}>
             {bill.voidReason === null ? null : (

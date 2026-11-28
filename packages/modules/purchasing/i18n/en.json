@@ -246,6 +246,7 @@
     "subtotal": "Parts",
     "total": "Total",
     "note": "Note",
+    "noteLine": "Note: {note}",
     "notOrdered": "Not on the order",
     "notArrived": "{count} not arrived",
     "checkArrived": "Some parts have not arrived. Check with the supplier.",

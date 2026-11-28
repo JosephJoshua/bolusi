@@ -172,7 +172,9 @@ export function BillDetail({
               {tp('purchasing.bill.order', { number: row.orderNumber })}
             </Text>
           )}
-          {row.note === null ? null : <Text style={styles.note}>{row.note}</Text>}
+          {row.note === null ? null : (
+            <Text style={styles.note}>{tp('purchasing.bill.noteLine', { note: row.note })}</Text>
+          )}
           {!open ? (
             <View style={styles.voided} testID={`${testID}.voided`}>
               {row.voidReason === null ? null : <Text style={styles.note}>{row.voidReason}</Text>}

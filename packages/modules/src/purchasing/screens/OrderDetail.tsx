@@ -151,6 +151,15 @@ export function OrderDetail({
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
+      pageBanner={
+        order?.stage === 'over' ? (
+          <Banner
+            variant="warning"
+            message={tp('purchasing.order.overHint')}
+            testID={`${testID}.overHint`}
+          />
+        ) : undefined
+      }
       banner={
         runner.errorCode !== null ? (
           <ActionErrorBanner
@@ -249,18 +258,17 @@ export function OrderDetail({
                     : tp('purchasing.order.ordered', { date: formatDate(row.orderedAt) })}
                 </Text>
                 {row.note === null ? null : <Text style={styles.note}>{row.note}</Text>}
-                {row.stage === 'over' ? (
-                  <Text style={styles.warning}>{tp('purchasing.order.overHint')}</Text>
-                ) : null}
                 {row.stage === 'cancelled' && row.cancelReason !== null ? (
                   <Text style={styles.meta}>{row.cancelReason}</Text>
                 ) : null}
                 {actions.includes('send') ? (
                   <View style={styles.send}>
-                    <Button
+                    <TextButton
                       label={tp('purchasing.action.send')}
-                      variant="secondary"
+                      icon="share"
+                      edge="start"
                       onPress={() => send(row)}
+                      disabled={runner.busy}
                       testID={`${testID}.send`}
                     />
                   </View>
@@ -378,8 +386,7 @@ const styles = StyleSheet.create({
   number: { ...type.heading, color: color.text, ...numeric, flexShrink: 0 },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   note: { ...type.body, color: color.text, marginTop: space.sm },
-  warning: { ...type.bodySm, color: color.warning, marginTop: space.sm },
-  send: { marginTop: space.md },
+  send: { marginTop: space.sm, alignItems: 'flex-start' },
   line: {
     flexDirection: 'row',
     alignItems: 'center',

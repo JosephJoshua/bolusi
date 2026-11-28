@@ -246,6 +246,7 @@
     "subtotal": "Harga barang",
     "total": "Total",
     "note": "Catatan",
+    "noteLine": "Catatan: {note}",
     "notOrdered": "Tidak ada di pesanan",
     "notArrived": "{count} belum datang",
     "checkArrived": "Ada barang yang belum datang. Cocokkan dengan supplier.",

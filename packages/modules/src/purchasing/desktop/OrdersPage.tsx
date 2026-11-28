@@ -372,18 +372,18 @@ function orderColumns(): Column[] {
       header: tp('purchasing.desk.col.parts'),
       meta: { track: 'minmax(180px, 2fr)', fold: 2 },
       cell: ({ row: { original: row } }) => (
-        <span className="text-body text-text">
-          {[
-            tp('purchasing.list.parts', { count: row.lineCount }),
-            row.receivedQty > 0
-              ? tp('purchasing.list.progress', {
-                  received: row.receivedQty,
-                  ordered: row.orderedQty,
-                })
-              : null,
-          ]
-            .filter((part) => part !== null)
-            .join(' · ')}
+        <span className="flex min-w-0 flex-col">
+          <span className="tabular whitespace-nowrap text-body text-text">
+            {tp('purchasing.list.parts', { count: row.lineCount })}
+          </span>
+          {row.receivedQty > 0 ? (
+            <span className="tabular whitespace-nowrap text-small text-text-muted">
+              {tp('purchasing.list.progress', {
+                received: row.receivedQty,
+                ordered: row.orderedQty,
+              })}
+            </span>
+          ) : null}
         </span>
       ),
     },

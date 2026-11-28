@@ -29,7 +29,7 @@ import {
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import { groupedRupiah, acceptsRupiahText } from '../../shared/rupiah.js';
+import { groupedRupiah, acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { useSaveBill } from '../actions.js';
 import {
   MAX_BILL_CHARGES,
@@ -286,7 +286,7 @@ export function BillForm({
                   />
                   <TextInput
                     label={tp('purchasing.bill.price')}
-                    value={line.price}
+                    value={rupiahFieldText(line.price, MAX_UNIT_PRICE)}
                     onChangeText={(text) => {
                       const kept = amountField(text, MAX_UNIT_PRICE);
                       if (kept !== null) onChange(setBillLine(draft, line.itemId, { price: kept }));
@@ -295,7 +295,7 @@ export function BillForm({
                     selectTextOnFocus
                     testID={`${testID}.line.${line.itemId}.price`}
                   />
-                  {price === null ? null : (
+                  {price === null || line.qty < 2 ? null : (
                     <Text style={styles.caption} testID={`${testID}.line.${line.itemId}.amount`}>
                       {tp('purchasing.bill.lineAmount', {
                         qty: line.qty,
@@ -314,7 +314,7 @@ export function BillForm({
       <View style={styles.field}>
         <TextInput
           label={tp('purchasing.bill.charges')}
-          value={draft.charges}
+          value={rupiahFieldText(draft.charges, MAX_BILL_CHARGES)}
           onChangeText={(text) => {
             const kept = amountField(text, MAX_BILL_CHARGES);
             if (kept !== null) onChange({ ...draft, charges: kept });

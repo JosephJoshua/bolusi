@@ -194,6 +194,7 @@ export const PURCHASING_KEYS = [
   'purchasing.bill.subtotal',
   'purchasing.bill.total',
   'purchasing.bill.note',
+  'purchasing.bill.noteLine',
   'purchasing.bill.notOrdered',
   'purchasing.bill.notArrived',
   'purchasing.bill.checkArrived',

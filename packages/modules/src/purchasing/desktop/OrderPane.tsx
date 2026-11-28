@@ -235,7 +235,9 @@ export function OrderPane({
               </p>
             )}
             {row.stage === 'over' ? (
-              <p className="text-body text-warning">{tp('purchasing.order.overHint')}</p>
+              <div data-testid={`${testId}.overHint`}>
+                <Banner tone="warning" message={tp('purchasing.order.overHint')} />
+              </div>
             ) : null}
           </div>
         )}

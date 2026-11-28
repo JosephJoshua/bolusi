@@ -11,7 +11,7 @@ import { StyleSheet, View } from 'react-native';
 import type { DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
-import { acceptsRupiahText, groupedRupiah } from '../../shared/rupiah.js';
+import { acceptsRupiahText, groupedRupiah, rupiahFieldText } from '../../shared/rupiah.js';
 import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
 import type { BillDetailRow } from '../bills/queries.js';
@@ -87,7 +87,7 @@ export function PayStep({
       <View style={styles.field}>
         <TextInput
           label={tp('purchasing.pay.amount')}
-          value={draft.amount}
+          value={rupiahFieldText(draft.amount, MAX_PAYMENT)}
           onChangeText={(text) => {
             if (acceptsRupiahText(text, MAX_PAYMENT)) {
               setDraft({ ...draft, amount: groupedRupiah(text) });
