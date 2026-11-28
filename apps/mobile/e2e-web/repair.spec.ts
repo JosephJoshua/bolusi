@@ -475,6 +475,39 @@ test('an owner changes a cancelled servisan’s fee beside it', async ({ page })
   await shoot(page, 'cancel-fee-done');
 });
 
+test('the counter asks to cancel: the fee in Rupiah with its reason, then the wait on the record', async ({
+  page,
+}) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.row.t-1');
+  await tap(page, 'repair.ticket.more.open');
+  await tap(page, 'repair.ticket.more.cancel');
+  await expect(page.getByTestId('repair.cancel.feeAmount')).toHaveText('Rp\u00A00');
+  await expect(page.getByTestId('repair.cancel.feeBasis')).toHaveText(
+    'Biaya toko sebelum servisan mulai dikerjakan.',
+  );
+  await expect(page.getByTestId('repair.cancel.asks')).toHaveCount(0);
+  await fill(page, 'repair.cancel.reason', 'Pelanggan tidak jadi');
+  await shoot(page, 'cancel-ask');
+  await tap(page, 'repair.cancel.primary');
+  await expect(page.getByTestId('repair.ticket.cancelWaiting')).toContainText(
+    'Menunggu pembatalan',
+  );
+  await shoot(page, 'cancel-waiting');
+});
+
+test('a discount shows its amount at the size of a price', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.row.t-1');
+  await tap(page, 'repair.ticket.action.changePrice');
+  await tap(page, 'repair.price.change.kind.discount');
+  await fill(page, 'repair.price.change.amount', '30000');
+  await expect(page.getByTestId('repair.price.change.amountPreview')).toHaveText(
+    '\u2212Rp\u00A030.000',
+  );
+  await shoot(page, 'price-discount');
+});
+
 test('a cancelled servisan shows why, by whom and when, and keeps its edits under Lainnya', async ({
   page,
 }) => {

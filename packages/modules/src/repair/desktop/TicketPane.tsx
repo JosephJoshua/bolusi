@@ -403,6 +403,20 @@ export function TicketPane({
             >
               {row.ticketNumber}
             </span>
+            {/* Not synced yet: the board's quiet cloud beside the number, not a chip that pushes
+                the header onto a second line. */}
+            {pending ? (
+              <Tooltip label={t('sync.chip.pending')}>
+                <span
+                  role="img"
+                  aria-label={t('sync.chip.pending')}
+                  className="-ml-1 text-text-muted"
+                  data-testid="repair.desk.ticket.pending"
+                >
+                  <CloudOff size={14} aria-hidden />
+                </span>
+              </Tooltip>
+            ) : null}
             <StatusChip status={ticketStatus(row)} />
             {cancelAsked === undefined ? null : (
               <span className="contents" data-testid="repair.desk.ticket.cancelWaiting">
@@ -419,7 +433,6 @@ export function TicketPane({
                 tone="warning"
               />
             )}
-            {pending ? <Chip label={t('sync.chip.pending')} icon={CloudOff} /> : null}
           </div>
           {/* Printing and the rarer moves ("Lainnya") wait quietly beside close, so the action row
               below holds only buttons and never loses a line to an icon. */}
@@ -560,9 +573,8 @@ export function TicketPane({
   }
 
   function renderBody(row: TicketDetailRow): React.JSX.Element {
-    const device = [row.deviceBrand, row.deviceModel, row.deviceColor]
-      .filter((s) => s !== '')
-      .join(' · ');
+    // The phone's name reads as one; its colour is a line of its own, as on the phone.
+    const device = [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
     return (
       <>
         <div className="flex items-start gap-4 rounded-sm bg-surface-alt px-4 py-3">
@@ -574,6 +586,9 @@ export function TicketPane({
             >
               {device}
             </p>
+            {row.deviceColor === '' ? null : (
+              <p className="text-small text-text-muted">{row.deviceColor}</p>
+            )}
             <p className="mt-2 text-small text-text-muted">{tn('repair.condition.complaint')}</p>
             <p className="text-body text-text" data-testid="repair.desk.ticket.complaint">
               {row.complaint}

@@ -989,7 +989,8 @@
     "refundThrough": "Dikembalikan melalui {method}.",
     "reduceCharge": "Potongan tagihan",
     "cancelWaiting": "Menunggu pembatalan",
-    "answer": "Jawab permintaan"
+    "answer": "Jawab permintaan",
+    "overDiscountLimit": "Melebihi batas diskon Anda ({amount}), perlu persetujuan pemilik toko."
   },
   "basics": {
     "title": "Lengkapi data toko",

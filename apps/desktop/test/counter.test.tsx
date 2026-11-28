@@ -598,10 +598,12 @@ describe('counter app over demo data', () => {
     fireEvent.change(byTestId('repair.desk.price.change.reason'), {
       target: { value: 'Pelanggan tetap' },
     });
-    // Beyond the limit the customer's answer waits: an owner decides first.
+    // Beyond the limit the customer's answer waits: an owner decides first. One line says so,
+    // naming the limit, in place of the limit line.
     expect(byTestId('repair.desk.price.change.asks').textContent).toBe(
-      'Melebihi batas Anda, jadi perlu persetujuan.',
+      'Melebihi batas diskon Anda (Rp\u00A050.000), perlu persetujuan pemilik toko.',
     );
+    expect(screen.queryByTestId('repair.desk.price.change.discountLimit')).toBeNull();
     expect(screen.queryByTestId('repair.desk.price.change.agreed')).toBeNull();
     fireEvent.click(byTestId('repair.desk.price.change.submit'));
     await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');

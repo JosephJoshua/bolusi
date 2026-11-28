@@ -869,9 +869,9 @@ export function TicketDetail({
     approvals: readonly ApprovalRow[],
   ): React.JSX.Element {
     const lock = row.devicePasscode === null ? null : decodeScreenLock(row.devicePasscode);
-    const device = [row.deviceBrand, row.deviceModel, row.deviceColor]
-      .filter((s) => s !== '')
-      .join(' · ');
+    // The phone's name reads as one ("Samsung Galaxy A14"); its colour is a line of its own, so a
+    // wrap never leaves a "·" at a line's end or start.
+    const device = [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
     // An action that changes one fact sits beside that fact; the bottom action is never repeated.
     // Beside the technician's name the verb alone says it: "Pilih" or "Ganti".
     const shortAssignKey: RepairKey =
@@ -982,6 +982,11 @@ export function TicketDetail({
                     <Text style={styles.device} testID={`${testID}.device`}>
                       {device}
                     </Text>
+                    {row.deviceColor === '' ? null : (
+                      <Text style={styles.deviceColor} testID={`${testID}.deviceColor`}>
+                        {row.deviceColor}
+                      </Text>
+                    )}
                     <Text style={styles.complaintLabel}>{tn('repair.condition.complaint')}</Text>
                     <Text style={styles.complaint} testID={`${testID}.complaint`}>
                       {row.complaint}
@@ -1017,7 +1022,7 @@ export function TicketDetail({
                   {cancelled || row.estimatedReadyAt === null ? null : (
                     <Fact
                       label={tn('repair.ticket.readyBy')}
-                      value={formatDateTime(row.estimatedReadyAt)}
+                      value={keepNumbersWhole(formatDateTime(row.estimatedReadyAt))}
                       wide
                     />
                   )}
@@ -1478,6 +1483,7 @@ const styles = StyleSheet.create({
   },
   deviceText: { flex: 1 },
   device: { ...type.bodyBold, color: color.text },
+  deviceColor: { ...type.bodySm, color: color.textMuted },
   complaintLabel: { ...type.caption, color: color.textMuted, marginTop: space.sm },
   complaint: { ...type.bodySm, color: color.text },
   facts: { marginTop: space.lg },

@@ -953,7 +953,8 @@ export function PriceChangeStep({
           testID={`${testID}.amount`}
         />
         {amount === null ? null : (
-          <Text style={repairStyles.caption} testID={`${testID}.amountPreview`}>
+          // The change as it lands on the bill, at the size of an amount, not a muted echo.
+          <Text style={styles.amountEcho} testID={`${testID}.amountPreview`}>
             {formatMoney(signedAmount(kind, amount))}
           </Text>
         )}
@@ -1078,6 +1079,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surfaceAlt,
   },
   proposalDescription: { ...type.bodyBold, color: color.text, marginTop: space.xs },
+  amountEcho: { ...type.title, ...numeric, color: color.text, marginTop: space.xs },
   proposalAmount: {
     ...type.title,
     color: color.text,

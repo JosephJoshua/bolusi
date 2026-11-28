@@ -989,7 +989,8 @@
     "refundThrough": "Given back through {method}.",
     "reduceCharge": "Taken off the bill",
     "cancelWaiting": "Cancel waiting",
-    "answer": "Answer request"
+    "answer": "Answer request",
+    "overDiscountLimit": "Over your discount limit ({amount}), so it needs the store owner’s approval."
   },
   "basics": {
     "title": "Finish the store details",
