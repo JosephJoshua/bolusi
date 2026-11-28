@@ -57,7 +57,8 @@ export const MONEY_CONFLICT_KEY = { beforeCount: 'money.before_count' } as const
 
 /**
  * The counter's changes that put cash into or take it out of a drawer, so can move a count's
- * expected. An owner's void is a decision proven by their approval PIN, so it is not flagged.
+ * expected. An owner's void or supplier payment is a decision proven by their approval PIN, so it
+ * is not flagged.
  */
 export const DRAWER_CHANGING_OPS = [
   MONEY_OP.paymentReceived,
