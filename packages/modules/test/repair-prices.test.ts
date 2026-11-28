@@ -155,8 +155,11 @@ describe('finding a price', () => {
     ]);
     await saveRows(h, [LCD_A12, { ...LCD_A12, models: [{ brand: 'Realme', model: 'C15' }] }]);
     expect((await list(h, { text: 'a15' })).map((r: { id: string }) => r.id)).toStrictEqual([a15]);
-    // A typo is still found loosely.
-    expect((await list(h, { text: 'galaxy a1' })).length).toBeGreaterThan(1);
+    // A typo in the name is still found loosely; the model number never is.
+    expect((await list(h, { text: 'samsng galaxi a12' })).length).toBeGreaterThan(0);
+    // A phone the list has no price for finds nothing, not the A12 or C15 a digit away.
+    expect(await list(h, { text: 'a16' })).toStrictEqual([]);
+    expect(await list(h, { text: 'galaxy a1' })).toStrictEqual([]);
   });
 
   test('a phone written another way still finds its exact rows', async () => {
@@ -351,5 +354,5 @@ test('a row names each brand, and a series it shares, once for its run of phones
       { brand: 'Oppo', model: 'A16s' },
       { brand: '', model: 'A12 x' },
     ]),
-  ).toBe('Samsung Galaxy A12, M12, Oppo A16, A16s, A12 x');
+  ).toBe('Oppo A16, A16s, Samsung Galaxy A12, M12, A12 x');
 });

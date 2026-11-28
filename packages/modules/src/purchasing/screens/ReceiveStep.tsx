@@ -14,6 +14,7 @@ import {
   type,
   Text,
   Rows,
+  InlineAction,
 } from '@bolusi/ui';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
@@ -139,27 +140,33 @@ function NotaBlock({ nota, testID }: { readonly nota: NotaScan; readonly testID:
           />
         </View>
       ) : (
-        <View style={styles.notaStatus}>
-          {nota.state.stage === 'reading' ? <ActivityIndicator color={color.primary} /> : null}
-          <Text
-            style={[styles.notaText, status.problem ? styles.notaProblem : null]}
-            testID={`${testID}.status`}
+        // Where the reading stands, with its one next step at the end of the same line.
+        <View style={styles.notaLine}>
+          <InlineAction
+            action={
+              status.action === null ? null : (
+                <TextButton
+                  label={notaActionLabel(status.action)}
+                  icon={status.action === 'again' ? undefined : 'camera'}
+                  onPress={act}
+                  testID={`${testID}.${status.action}`}
+                />
+              )
+            }
           >
-            {status.text}
-          </Text>
+            <View style={styles.notaStatus}>
+              {nota.state.stage === 'reading' ? <ActivityIndicator color={color.primary} /> : null}
+              <Text
+                style={[styles.notaText, status.problem ? styles.notaProblem : null]}
+                testID={`${testID}.status`}
+              >
+                {status.text}
+              </Text>
+            </View>
+          </InlineAction>
         </View>
       )}
       {status.hint === null ? null : <Text style={styles.hint}>{status.hint}</Text>}
-      {status.text !== null && status.action !== null ? (
-        <View style={styles.notaAction}>
-          <TextButton
-            label={notaActionLabel(status.action)}
-            icon={status.action === 'again' ? undefined : 'camera'}
-            onPress={act}
-            testID={`${testID}.${status.action}`}
-          />
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -203,10 +210,10 @@ function NotaExtra({ nota, testID }: { readonly nota: NotaScan | null; readonly 
 
 const styles = StyleSheet.create({
   nota: { marginBottom: space.md, gap: space.xs, alignItems: 'flex-start' },
+  notaLine: { alignSelf: 'stretch' },
   notaStatus: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'stretch' },
   notaText: { ...type.body, color: color.text, flexShrink: 1 },
   notaProblem: { color: color.warning },
-  notaAction: { marginLeft: -space.sm },
   lineNote: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   lineNoteText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   extra: { marginTop: space.lg, gap: space.xs },

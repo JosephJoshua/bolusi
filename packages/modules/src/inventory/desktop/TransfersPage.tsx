@@ -14,6 +14,8 @@ import {
   Tabs,
   type ColumnDef,
   type Crumb,
+  LIST_PANE,
+  listPaneGrid,
 } from '@bolusi/ui-web';
 import { ArrowLeftRight, Send } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -241,13 +243,7 @@ export function TransfersPage({
       </PageHeader>
 
       <div className="flex min-h-0 flex-1 flex-col @container">
-        <div
-          className={
-            selectedId === null
-              ? 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
-              : 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @[960px]:grid-cols-[minmax(0,1fr)_clamp(400px,38%,560px)]'
-          }
-        >
+        <div className={listPaneGrid(selectedId !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
             <div className="px-6">
               <Tabs<TransferFilter>
@@ -296,10 +292,7 @@ export function TransfersPage({
             />
           </div>
           {selectedId === null ? null : (
-            <div
-              ref={paneRef}
-              className="absolute inset-y-0 right-0 z-10 flex w-[min(440px,100%)] animate-pane-in flex-col shadow-2xl @[960px]:static @[960px]:w-auto @[960px]:shadow-none"
-            >
+            <div ref={paneRef} className={LIST_PANE}>
               <TransferPane
                 // A fresh pane per transfer: nothing said about the last one carries over.
                 key={selectedId}

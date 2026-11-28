@@ -1,6 +1,6 @@
 // The PC's part grade picker, on intake and when the repair types change: one row of grades per
 // picked repair type that asks for one, and the warranty the picked grade gives beside it.
-import { ToggleChip } from '@bolusi/ui-web';
+import { Segmented } from '@bolusi/ui-web';
 
 import type { GradeQuestion } from '../flows.js';
 import { tn } from '../i18n.js';
@@ -34,17 +34,18 @@ export function GradePicker({
             <p id={`${testId}.${type.id}.label`} className="mb-2 text-small text-text-muted">
               {tn('repair.condition.grade', { name: optionLabel('repairTypes', type) })}
             </p>
-            <div className="flex flex-wrap items-center gap-2" data-testid={`${testId}.${type.id}`}>
-              {choices.map((choice) => (
-                <ToggleChip
-                  key={choice.id}
-                  label={optionLabel('grades', choice)}
-                  selected={picked?.id === choice.id}
-                  onToggle={() => onPick(type.id, choice.id)}
-                />
-              ))}
+            <div className="flex items-center gap-3" data-testid={`${testId}.${type.id}`}>
+              <Segmented
+                label={tn('repair.condition.grade', { name: optionLabel('repairTypes', type) })}
+                options={choices.map((choice) => ({
+                  value: choice.id,
+                  label: optionLabel('grades', choice),
+                }))}
+                value={picked?.id ?? null}
+                onChange={(gradeId) => onPick(type.id, gradeId)}
+              />
               {picked !== undefined ? (
-                <span className="ml-2 text-small text-text-muted">
+                <span className="shrink-0 text-small text-text-muted">
                   {picked.warrantyDays === 0
                     ? tn('repair.options.noWarranty')
                     : tn('repair.options.warranty', { count: picked.warrantyDays })}

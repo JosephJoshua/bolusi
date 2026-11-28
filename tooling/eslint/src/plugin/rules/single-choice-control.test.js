@@ -20,10 +20,16 @@ tester.run('single-choice-control', rule, {
     { code: '<ToggleChip selected={line.done} onToggle={() => toggle(line)} />' },
     { code: "<ToggleChip selected={c === v} onToggle={() => set(c === v ? '' : v)} />" },
     { code: '<Chip selected={a === b} onToggle={() => set(b)} />' },
+    { code: "<ChipGrid isSelected={(c) => c === v} onToggle={(c) => set(c === v ? '' : c)} />" },
+    { code: '<ChipGrid isSelected={(id) => ids.includes(id)} onToggle={toggle} />' },
   ],
   invalid: [
     {
       code: '<ToggleChip selected={method === row.id} onToggle={() => setMethod(row.id)} />',
+      errors: [{ messageId: 'radio' }],
+    },
+    {
+      code: '<ChipGrid isSelected={(id) => id === method} onToggle={setMethod} />',
       errors: [{ messageId: 'radio' }],
     },
   ],
