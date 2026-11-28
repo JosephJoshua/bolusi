@@ -111,6 +111,7 @@ export function createRoleLimitsRouter(deps: ServerDeps) {
             refund: body.refund,
             credit: body.credit,
             stockLoss: body.stockLoss,
+            advance: body.advance,
           },
           at: t,
         });

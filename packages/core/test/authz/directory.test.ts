@@ -201,6 +201,7 @@ describe('a limited role’s amounts (the mirror’s `limits`)', () => {
       refund: 20_000,
       credit: 0,
       stockLoss: 0,
+      advance: 0,
     });
     expect(snapshot.roles.get(ROLE_STAFF)?.limits?.get(STORE_B)).toBeUndefined();
   });
@@ -217,6 +218,7 @@ describe('a limited role’s amounts (the mirror’s `limits`)', () => {
         refund: 0,
         credit: 0,
         stockLoss: 0,
+        advance: 0,
       });
     }
   });

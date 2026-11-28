@@ -23,6 +23,7 @@ export function limitsText(limits: LimitAmounts): LimitsText {
     refund: String(limits.refund),
     credit: String(limits.credit),
     stockLoss: String(limits.stockLoss),
+    advance: String(limits.advance),
   };
 }
 
@@ -45,8 +46,16 @@ export function parseLimits(text: LimitsText): LimitAmounts | null {
   const refund = parseLimit(text.refund);
   const credit = parseLimit(text.credit);
   const stockLoss = parseLimit(text.stockLoss);
-  if (priceDrop === null || refund === null || credit === null || stockLoss === null) return null;
-  return { priceDrop, refund, credit, stockLoss };
+  const advance = parseLimit(text.advance);
+  if (
+    priceDrop === null ||
+    refund === null ||
+    credit === null ||
+    stockLoss === null ||
+    advance === null
+  )
+    return null;
+  return { priceDrop, refund, credit, stockLoss, advance };
 }
 
 export function sameLimits(a: LimitAmounts, b: LimitAmounts): boolean {
@@ -83,6 +92,7 @@ export const LIMIT_FIELDS = [
   { kind: 'refund', label: 'auth.limits.refund', hint: 'auth.limits.refundHint' },
   { kind: 'credit', label: 'auth.limits.credit', hint: 'auth.limits.creditHint' },
   { kind: 'stockLoss', label: 'auth.limits.stockLoss', hint: 'auth.limits.stockLossHint' },
+  { kind: 'advance', label: 'auth.limits.advance', hint: 'auth.limits.advanceHint' },
 ] as const satisfies readonly {
   readonly kind: LimitKind;
   readonly label: string;
