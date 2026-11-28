@@ -2,6 +2,8 @@
 // bills and payments. Nothing is stored: a payment recorded offline, a bill corrected or voided
 // later, changes the figures on the next read, and the same records always give the same figures.
 //
+// A supplier's credit note (for returned parts) counts as a payment does.
+//
 // A payment goes first to the bill it names, as far as that bill still owes. Whatever is left, a
 // payment made ahead (no bill), more than its bill came to, or one whose bill was voided, is the
 // supplier's credit, and pays their bills in the order they fall due (the earliest due date, then
@@ -123,7 +125,18 @@ export async function storeBalances(
     billQuery = billQuery.where('b.supplierId', 'in', supplierIds);
     paymentQuery = paymentQuery.where('supplierId', 'in', supplierIds);
   }
-  const [billRows, paymentRows] = await Promise.all([billQuery.execute(), paymentQuery.execute()]);
+  let creditQuery = qctx.db
+    .selectFrom('purchasingCredits')
+    .select((eb) => ['supplierId', 'billId', eb.fn.sum<number | string>('amount').as('amount')])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .groupBy(['supplierId', 'billId']);
+  if (supplierIds !== null) creditQuery = creditQuery.where('supplierId', 'in', supplierIds);
+  const [billRows, paymentRows, creditRows] = await Promise.all([
+    billQuery.execute(),
+    paymentQuery.execute(),
+    creditQuery.execute(),
+  ]);
   const bills = billRows.map((row) => ({
     id: row.id,
     supplierId: row.supplierId,
@@ -132,7 +145,8 @@ export async function storeBalances(
     dueOn: row.dueOn === null ? null : Number(row.dueOn),
     total: Number(row.charges) + Number(row.parts),
   }));
-  const payments = paymentRows.map((row) => ({
+  // A credit note pays like a payment: its bill first, the rest is the supplier's credit.
+  const payments = [...paymentRows, ...creditRows].map((row) => ({
     supplierId: row.supplierId,
     billId: row.billId,
     amount: Number(row.amount),

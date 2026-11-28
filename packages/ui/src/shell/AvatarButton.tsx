@@ -18,7 +18,7 @@ export interface AvatarButtonProps {
   readonly userId: string;
   /** Caller-computed initials, 1–2 characters. */
   readonly initials: string;
-  /** Already-localized, e.g. "Ganti pengguna (Siti)". */
+  /** Already-localized, e.g. "Ganti karyawan (Siti)". */
   readonly accessibilityLabel: string;
   /** §8.1: tap → User Switcher. */
   readonly onPress: () => void;

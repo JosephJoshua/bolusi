@@ -43,6 +43,11 @@ import { createMoneyModule } from './money/manifest.js';
 import { notesModule } from './notes/manifest.js';
 import { purchasingModule } from './purchasing/manifest.js';
 import { supplierPaymentPayout } from './purchasing/payments/payout.js';
+import {
+  returnRefusedSource,
+  returnReplacementSource,
+  supplierReturnSink,
+} from './purchasing/returns/stock.js';
 import { purchaseReceiptSource } from './purchasing/stock-source.js';
 import { repairApprovalKinds } from './repair/approval-kinds.js';
 import { repairModule } from './repair/manifest.js';
@@ -51,12 +56,17 @@ import { repairPartUse } from './repair/part-use.js';
 
 /**
  * The one `inventory` instance: stock rules ask the module that owns each use whether parts may be
- * drawn for it, and each source whether parts came in from it, so both are wired here, where every
- * module is in reach.
+ * drawn for it, each source whether parts came in from it, and each outside sink whether parts left
+ * for it, so all are wired here, where every module is in reach.
  */
 export const inventoryModule: InventoryModule = defineInventoryModule(
   { repair_ticket: repairPartUse },
-  { purchase_receipt: purchaseReceiptSource },
+  {
+    purchase_receipt: purchaseReceiptSource,
+    return_replacement: returnReplacementSource,
+    return_refused: returnRefusedSource,
+  },
+  { supplier_return: supplierReturnSink },
 );
 
 export { purchasingModule };

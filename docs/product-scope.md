@@ -634,13 +634,18 @@ Designed so a later warehouse is just another place stock moves between.
   when every part is free), weighted across several bills. Recording, editing or
   voiding a bill reprices the deliveries; a part no open bill names keeps its
   price. A price typed at a delivery stands until a bill for it changes.
-- **Next:** parts carry the sender's average buy price; until then an arrival
-  counts as a delivery with no price yet.
-  Then supplier bills ("Tagihan supplier": prepay, on delivery and tempo, its own
-  record compared with the order and deliveries, payments without a bill kept
-  as supplier credit, ongkir spread into the buy price) and supplier returns (a
-  "Rusak" place per store, one owner step, closed by a replacement, a credit or
-  refund note, or a refusal).
+- **Rusak:** damaged parts are a separate place per store, out of usable
+  stock but in its value. Whoever counts may move parts there with a reason, a
+  technician may put a part back as Rusak, and only owners move them back.
+- **Supplier returns ("Retur ke supplier"):** one owner step names the
+  supplier, the parts (from stock or Rusak) and the reason; the parts leave at
+  once. Each part is later settled as replaced (good stock), refused (back
+  where it was kept) or credited (a credit note that pays down a bill or is
+  held as supplier credit, recorded only by whoever records bills). Parts back
+  from a return or a cancelled transfer come in at the average buy price.
+  Owners by default; a role can be given the switch.
+- **Next:** parts arriving from another store carry the sender's average buy
+  price; until then an arrival counts as a delivery with no price yet.
 
 ## Stock opname (2026-11-28)
 
