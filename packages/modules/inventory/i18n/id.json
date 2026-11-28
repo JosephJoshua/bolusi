@@ -588,7 +588,6 @@
       "recount": "Minta hitung ulang",
       "expectedShort": "Stok {count}",
       "countedShort": "Dihitung {count}",
-      "pickHint": "Ketuk barang untuk minta hitung ulang.",
       "rusak": "Rusak"
     },
     "recount": {
@@ -599,7 +598,7 @@
     },
     "approve": {
       "action": "Setujui",
-      "title": "Setujui stock opname",
+      "title": "Setujui opname",
       "missingAsZero": "Anggap 0",
       "missingAsZeroCaption": "{count} barang yang belum dihitung masih punya stok. Tanpa ini, stoknya tidak berubah.",
       "adjust": "{count} barang disesuaikan ke jumlah yang dihitung.",

@@ -540,7 +540,6 @@ export const INVENTORY_KEYS = [
   'inventory.opname.count.unknownCode',
   'inventory.opname.review.expectedShort',
   'inventory.opname.review.countedShort',
-  'inventory.opname.review.pickHint',
   'inventory.opname.review.rusak',
   'inventory.opname.paper.print',
   'inventory.opname.paper.menu',

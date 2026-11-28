@@ -101,8 +101,7 @@ export function CountSheet({
 
   return (
     <div ref={frameRef} className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
-      {/* As wide as the list below, so its tools end where the count boxes end. */}
-      <div className="flex max-w-[calc(64rem+3rem)] flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3 @container">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3 @container">
         <SearchField
           value={text}
           onChange={setText}
@@ -204,7 +203,7 @@ function GroupTitle({
   return (
     <div
       aria-hidden={pinned || undefined}
-      className={`flex max-w-5xl items-end gap-4 border-b border-border bg-surface pb-2 text-small font-semibold text-text-muted ${pinned ? 'pt-2' : 'pt-4'}`}
+      className={`flex items-end gap-4 border-b border-border bg-surface pb-2 text-small font-semibold text-text-muted ${pinned ? 'pt-2' : 'pt-4'}`}
     >
       <h3 className="min-w-0 flex-1 break-words">{title}</h3>
       {/* The count boxes' titles, over them: the state mark's room, then each box. */}
@@ -238,10 +237,7 @@ function CountRow({
         ? null
         : ti('inventory.opname.sheet.countedBy', { name: line.countedByName });
   return (
-    <div
-      className="flex max-w-5xl items-center gap-4 border-b border-border py-2.5"
-      data-testid={testId}
-    >
+    <div className="flex items-center gap-4 border-b border-border py-2.5" data-testid={testId}>
       <div className="min-w-0 flex-1">
         <p className="break-words text-body font-semibold text-text">{line.name}</p>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-text-muted">

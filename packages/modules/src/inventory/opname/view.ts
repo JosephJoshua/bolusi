@@ -2,7 +2,7 @@
 // stage's chip, the count sheet's search and filters, a typed count, and the review's filters and
 // totals. The commands and rules judge everything again; these only keep the screens honest.
 import { FuzzyIndex } from '@bolusi/core';
-import { formatDateTime, formatTime } from '@bolusi/i18n';
+import { formatDateTime, formatNumber, formatTime } from '@bolusi/i18n';
 
 import { MAX_COUNTED_QTY, type OpnameStage } from '../constants.js';
 import { ti } from '../i18n.js';
@@ -228,6 +228,11 @@ export function reviewFilterCount(
 }
 
 /** "−2", "+1", "0": a difference with its sign, as the review shows it. */
+/** A stock figure, which can be below zero: written with a true minus, as a difference is. */
+export function stockFigure(qty: number): string {
+  return qty < 0 ? `−${formatNumber(-qty)}` : formatNumber(qty);
+}
+
 export function signedDifference(difference: number): string {
   if (difference > 0) return `+${String(difference)}`;
   if (difference < 0) return `−${String(-difference)}`;

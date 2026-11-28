@@ -588,7 +588,6 @@
       "recount": "Ask for recount",
       "expectedShort": "Stock {count}",
       "countedShort": "Counted {count}",
-      "pickHint": "Tap items to ask for a recount.",
       "rusak": "Damaged"
     },
     "recount": {

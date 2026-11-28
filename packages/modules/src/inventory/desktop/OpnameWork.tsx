@@ -2,7 +2,7 @@
 // whoever runs it the review. Its next step sits on the right: end the counting, approve, or cancel.
 import { formatDateTime, formatMoney } from '@bolusi/i18n';
 import { Banner, Button, Chip, Menu, Segmented } from '@bolusi/ui-web';
-import { Ban, CheckCheck, ClipboardCheck, FileText, Keyboard, Printer } from 'lucide-react';
+import { CheckCheck, ClipboardCheck, FileText, Keyboard, Printer } from 'lucide-react';
 import { useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -216,15 +216,19 @@ export function OpnameWork({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {viewSwitch}
           {open && runs ? (
-            <Button
-              label={ti('inventory.opname.reject.action')}
-              icon={Ban}
-              onClick={() => setTask('reject')}
-              data-testid={`${testId}.reject`}
-            />
+            <>
+              {/* Set apart from the next step, so it never reads as one. */}
+              <Button
+                label={ti('inventory.opname.reject.action')}
+                variant="dangerText"
+                onClick={() => setTask('reject')}
+                data-testid={`${testId}.reject`}
+              />
+              <span className="mx-1 h-6 w-px bg-border" aria-hidden />
+            </>
           ) : null}
+          {viewSwitch}
           {opname.stage === 'counting' && counts ? (
             <Button
               label={ti('inventory.opname.submit.action')}

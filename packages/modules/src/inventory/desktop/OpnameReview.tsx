@@ -16,6 +16,7 @@ import {
   reviewFilterCount,
   reviewLinesShown,
   signedDifference,
+  stockFigure,
   type ReviewFilter,
 } from '../opname/view.js';
 
@@ -215,7 +216,7 @@ function reviewColumns({
       header: ti('inventory.opname.review.col.expected'),
       meta: { track: '112px', align: 'end', fold: 3 },
       cell: ({ row: { original: line } }) => (
-        <span className="tabular text-body text-text">{formatNumber(line.expected)}</span>
+        <span className="tabular text-body text-text">{stockFigure(line.expected)}</span>
       ),
     },
     {

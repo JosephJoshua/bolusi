@@ -36,6 +36,7 @@ import {
   reviewFilterCount,
   reviewLinesShown,
   signedDifference,
+  stockFigure,
   type ReviewFilter,
 } from '../../opname/view.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
@@ -108,19 +109,19 @@ export function ReviewList({
     [],
   );
   const anyPicked = chosen.length > 0;
-  // A part is sent back whole; its tick sits on the lines that were counted.
+  // A part is sent back whole; its box sits on the lines that were counted, always in sight, so
+  // the list needs no hint. Other lines keep the boxes' indent.
+  const ticking = pickable.size > 0;
   const tickOf = useCallback(
     (line: OpnameReviewLine): RowTick =>
       !pickable.has(line.itemId) || line.counted === null
-        ? anyPicked
+        ? ticking
           ? 'none'
           : null
         : picked.has(line.itemId)
           ? 'on'
-          : anyPicked
-            ? 'off'
-            : 'offered',
-    [pickable, picked, anyPicked],
+          : 'off',
+    [pickable, picked, ticking],
   );
   const renderRow = useCallback(
     (line: OpnameReviewLine) => (
@@ -178,9 +179,6 @@ export function ReviewList({
           testID={`${testID}.filter`}
         />
       </View>
-      {canRecount && !anyPicked && pickable.size > 0 ? (
-        <Text style={styles.hint}>{ti('inventory.opname.review.pickHint')}</Text>
-      ) : null}
       <List
         key={filter}
         state={listState}
@@ -215,8 +213,8 @@ const ReviewRow = memo(function ReviewRow({
   const figures = [
     // A Rusak line says so where a stock line gives its stock.
     line.place === 'rusak'
-      ? ti('inventory.opname.sheet.countedRusak', { count: formatNumber(line.expected) })
-      : ti('inventory.opname.review.expectedShort', { count: formatNumber(line.expected) }),
+      ? ti('inventory.opname.sheet.countedRusak', { count: stockFigure(line.expected) })
+      : ti('inventory.opname.review.expectedShort', { count: stockFigure(line.expected) }),
     line.counted === null
       ? ti('inventory.opname.review.uncounted')
       : ti('inventory.opname.review.countedShort', { count: formatNumber(line.counted) }),
@@ -314,7 +312,6 @@ const ReviewRow = memo(function ReviewRow({
 
 const styles = StyleSheet.create({
   filters: { marginBottom: space.xs },
-  hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.xs },
   row: {
     minHeight: touch.rowMin,
     flexDirection: 'row',
