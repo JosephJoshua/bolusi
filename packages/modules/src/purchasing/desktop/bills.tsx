@@ -1,12 +1,11 @@
 // Supplier bills on the counter PC, for whoever reads them: the bill open beside the Tagihan list,
 // an order's bills in its pane, and the dialogs that record, correct or void one. The form's state
 // and checks are the phone's (`bills/bill-form`).
-import { formatDate, formatDateTime, formatMoney, formatPhone, t } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
   Chip,
-  ChoiceList,
   IconButton,
   Section,
   StatePanel,
@@ -21,6 +20,7 @@ import { useState } from 'react';
 
 import { useDoneNote } from '../../screen-kit/index.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
+import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { groupedRupiah, acceptsRupiahText } from '../../shared/rupiah.js';
 import { useSaveBill, useVoidBill } from '../actions.js';
@@ -33,6 +33,7 @@ import {
   PURCHASING_PERMISSION,
 } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
+import { supplierOptions } from '../order-form.js';
 import {
   BILL_TERMS,
   addBillLine,
@@ -686,14 +687,12 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
             ) : rows.length === 0 ? (
               <p className="text-body text-text-muted">{tp('purchasing.form.noSuppliers')}</p>
             ) : (
-              <ChoiceList
-                options={rows.map((row) => ({
-                  value: row.id,
-                  label: row.phone === null ? row.name : `${row.name} · ${formatPhone(row.phone)}`,
-                }))}
+              <PickList
+                options={supplierOptions(rows)}
                 value={draft.supplierId}
                 onChange={(supplierId) => setDraft({ ...draft, supplierId })}
                 label={tp('purchasing.bill.supplier')}
+                searchHint={tp('purchasing.supplier.searchHint')}
                 testId={`${testId}.supplier`}
               />
             )

@@ -26,7 +26,8 @@
  * - `stacked-tabs`: two tab bars one above the other. A screen has one level of tabs; a second
  *   choice is a filter or a segmented control beside it.
  * - `nested-scroll`: a region that scrolls the same way inside another that does, both showing
- *   scrollbars. One list scrolls; what is around it stays put or scrolls with the page.
+ *   scrollbars. One list scrolls; what is around it stays put or scrolls with the page. A boxed
+ *   picker (radio group or listbox) is a control and may scroll its own rows.
  * - `cramped-edge`: a button touching the edge of the panel, card or bar it sits in, or the
  *   control right under it: everything gets at least `space.sm` of room.
  * - `uneven-choice`: one choice among options (radio buttons side by side) that wrapped onto more
@@ -493,6 +494,9 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       : (el as HTMLElement).offsetHeight - el.clientHeight > 0;
   for (const el of document.body.querySelectorAll('*')) {
     if (!(el instanceof HTMLElement) || !shown(el)) continue;
+    // A boxed picker (a long list of suppliers to choose one from) is a control, not a region of
+    // the page: it scrolls its own rows under its search field.
+    if (el.matches('[role=radiogroup], [role=listbox]')) continue;
     for (const axis of ['y'] as const) {
       if (!scrolls(el, axis) || !barShown(el, axis)) continue;
       for (let up = el.parentElement; up !== null && up !== document.body; up = up.parentElement) {

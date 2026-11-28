@@ -167,6 +167,8 @@
     "complete": "Already in full: {names}"
   },
   "supplier": {
+    "pick": "Pick a supplier",
+    "searchHint": "Search name or phone number",
     "listTitle": "Suppliers",
     "add": "Add supplier",
     "editTitle": "Edit supplier",
@@ -207,7 +209,14 @@
     "copyFailed": "The message couldn’t be copied.",
     "emptyHint": "Orders to suppliers show up here.",
     "suppliersHint": "Suppliers are shared by every store.",
-    "currency": "Rp"
+    "currency": "Rp",
+    "searchHint": "Search supplier or number",
+    "filter": {
+      "supplier": "Supplier",
+      "stage": "Status",
+      "ordered": "Order date",
+      "billed": "Bill date"
+    }
   },
   "price": {
     "title": "Buy price",

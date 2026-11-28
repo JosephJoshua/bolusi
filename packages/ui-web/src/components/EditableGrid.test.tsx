@@ -14,7 +14,7 @@ const COLUMNS: GridColumn[] = [
     multiple: true,
     suggestions: ['+ frame', '+ backdoor'],
   },
-  { id: 'stock', label: 'Stok', width: 80, align: 'end', numeric: true },
+  { id: 'stock', label: 'Stok', width: 80, numeric: true },
 ];
 
 let n = 0;

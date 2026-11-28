@@ -1321,7 +1321,7 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   await shoot(page, 'check-typed');
   await rows.first().click();
   await expect(page.getByTestId('repair.check.search').locator('input')).toHaveValue('');
-  await expect(page.getByText(/^3 dari \d+ HP ditemukan$/)).toBeVisible();
+  await expect(page.getByText(/^3 dari \d+ HP ada di rak$/)).toBeVisible();
   await shoot(page, 'check-ticked');
 
   await page.getByText('Simpan hasil cek').first().click();
