@@ -30,7 +30,12 @@ function payloadOf<T>(op: SignedOperation): T {
   return op.payload as unknown as T;
 }
 
-async function requireBill(db: Db, op: SignedOperation, billId: string, supplierId: string) {
+export async function requireBill(
+  db: Db,
+  op: SignedOperation,
+  billId: string,
+  supplierId: string,
+): Promise<void> {
   const bill = await db
     .selectFrom('purchasingBills')
     .select(['status', 'billNumber', 'supplierId'])

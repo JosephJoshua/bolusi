@@ -479,6 +479,20 @@ export interface PurchasingBills {
   voidReason: string | null;
 }
 
+export interface PurchasingCredits {
+  amount: number;
+  billId: string | null;
+  createdAt: number;
+  createdBy: string;
+  id: string | null;
+  note: string | null;
+  reference: string | null;
+  returnId: string | null;
+  storeId: string;
+  supplierId: string;
+  tenantId: string;
+}
+
 export interface PurchasingOrderLines {
   itemId: string;
   itemName: string;
@@ -537,6 +551,45 @@ export interface PurchasingReceipts {
   id: string | null;
   note: string | null;
   orderId: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
+export interface PurchasingReturnLines {
+  itemId: string;
+  itemName: string;
+  place: string;
+  qty: number;
+  returnId: string;
+  tenantId: string;
+}
+
+export interface PurchasingReturns {
+  id: string | null;
+  orderId: string | null;
+  reason: string;
+  returnNumber: string;
+  sentAt: number;
+  sentBy: string;
+  storeId: string;
+  supplierId: string;
+  tenantId: string;
+}
+
+export interface PurchasingReturnSettlementLines {
+  itemId: string;
+  qty: number;
+  settlementId: string;
+  tenantId: string;
+}
+
+export interface PurchasingReturnSettlements {
+  at: number;
+  id: string | null;
+  note: string | null;
+  outcome: string;
+  returnId: string;
   storeId: string;
   tenantId: string;
   userId: string;
@@ -833,11 +886,16 @@ export interface DB {
   projectionWatermarks: ProjectionWatermarks;
   purchasingBillLines: PurchasingBillLines;
   purchasingBills: PurchasingBills;
+  purchasingCredits: PurchasingCredits;
   purchasingOrderLines: PurchasingOrderLines;
   purchasingOrders: PurchasingOrders;
   purchasingPayments: PurchasingPayments;
   purchasingReceiptLines: PurchasingReceiptLines;
   purchasingReceipts: PurchasingReceipts;
+  purchasingReturnLines: PurchasingReturnLines;
+  purchasingReturns: PurchasingReturns;
+  purchasingReturnSettlementLines: PurchasingReturnSettlementLines;
+  purchasingReturnSettlements: PurchasingReturnSettlements;
   purchasingSuppliers: PurchasingSuppliers;
   quarantinedOps: QuarantinedOps;
   repairCustomers: RepairCustomers;

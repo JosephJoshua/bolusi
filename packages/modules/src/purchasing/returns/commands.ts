@@ -1,0 +1,242 @@
+// The supplier return commands: send parts back to a supplier, and record what came of them. Each
+// writes the return's own record and, in the same save, the stock it moves (inventory's movement
+// ops), so stock never moves without its return saying so. Whether each may be recorded is its
+// ops' rules, run here before saving and on the server on push.
+import { z } from 'zod';
+
+import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
+
+import { stockReceivedOp, type OpDraft } from '../../inventory/commands.js';
+import {
+  INVENTORY_MOVEMENT_ENTITY,
+  INVENTORY_OP,
+  STOCK_PLACES,
+} from '../../inventory/constants.js';
+import { getItemQuery } from '../../inventory/queries.js';
+import { zOptionalText } from '../../shared/optional-text.js';
+import {
+  MAX_LINE_QTY,
+  MAX_ORDER_LINES,
+  MAX_PAYMENT,
+  MAX_PAYMENT_REFERENCE,
+  MAX_PURCHASING_NOTE,
+  MAX_RETURN_REASON,
+  PURCHASING_CREDIT_ENTITY,
+  PURCHASING_OP,
+  PURCHASING_PERMISSION,
+  PURCHASING_RETURN_ENTITY,
+  PURCHASING_RETURN_SETTLEMENT_ENTITY,
+  RETURN_OUTCOMES,
+} from '../constants.js';
+import { getReturnQuery, nextReturnNumberQuery, type ReturnDetailRow } from './queries.js';
+
+function invalid(field: string, issue: string): DomainError {
+  return new DomainError('VALIDATION_FAILED', { field, issue });
+}
+
+/** Lines with a quantity, each part once. */
+function counted<T extends { readonly itemId: string; readonly qty: number }>(lines: readonly T[]) {
+  const kept = lines.filter((line) => line.qty > 0);
+  if (kept.length === 0) throw invalid('lines', 'nothing to record');
+  if (new Set(kept.map((line) => line.itemId)).size !== kept.length) {
+    throw invalid('lines', 'a part twice');
+  }
+  return kept;
+}
+
+// ── send ───────────────────────────────────────────────────────────────────────────────────────
+
+export const sendReturnInput = z
+  .object({
+    supplierId: z.string().min(1),
+    /** The order the parts came on, when known. */
+    orderId: z.string().min(1).nullable().default(null),
+    reason: z.string().trim().min(1).max(MAX_RETURN_REASON),
+    lines: z
+      .array(
+        z
+          .object({
+            itemId: z.string().min(1),
+            qty: z.number().int().min(0).max(MAX_LINE_QTY),
+            /** Where the parts are kept now: good stock, or Rusak. */
+            place: z.enum(STOCK_PLACES).default('rusak'),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_ORDER_LINES),
+  })
+  .strict();
+export type SendReturnInput = z.input<typeof sendReturnInput>;
+
+/**
+ * Send parts back to a supplier: they leave the store's stock (or Rusak) at once and wait with the
+ * supplier until the return is settled. Never more than the place holds here.
+ */
+export async function sendReturnHandler(
+  input: z.output<typeof sendReturnInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ returnId: string; returnNumber: string }>> {
+  const lines = [];
+  for (const line of counted(input.lines)) {
+    const item = (await ctx.query(getItemQuery, { itemId: line.itemId })).rows[0];
+    if (item === undefined) {
+      throw new DomainError('ENTITY_NOT_FOUND', {
+        entityType: 'inventory_item',
+        entityId: line.itemId,
+      });
+    }
+    const held = line.place === 'rusak' ? item.rusak : item.onHand;
+    if (line.qty > held) throw invalid('lines', `at most ${String(Math.max(0, held))} here`);
+    lines.push({
+      itemId: line.itemId,
+      name: item.name.slice(0, 200),
+      qty: line.qty,
+      place: line.place,
+    });
+  }
+  const { returnNumber } = (await ctx.query(nextReturnNumberQuery, { deviceId: ctx.deviceId }))
+    .rows[0]!;
+  const returnId = ctx.newId();
+  const sink = { kind: 'supplier_return' as const, id: returnId, label: returnNumber };
+  return {
+    ops: [
+      ctx.op({
+        type: PURCHASING_OP.returnSent,
+        entityType: PURCHASING_RETURN_ENTITY,
+        entityId: returnId,
+        payload: {
+          returnNumber,
+          supplierId: input.supplierId,
+          orderId: input.orderId,
+          reason: input.reason,
+          lines,
+        },
+      }),
+      ...lines.map((line): OpDraft =>
+        ctx.op({
+          type: INVENTORY_OP.stockReturned,
+          entityType: INVENTORY_MOVEMENT_ENTITY,
+          entityId: ctx.newId(),
+          payload: { itemId: line.itemId, qty: line.qty, place: line.place, sink },
+        }),
+      ),
+    ],
+    result: { returnId, returnNumber },
+  };
+}
+
+// ── settle ─────────────────────────────────────────────────────────────────────────────────────
+
+export const settleReturnInput = z
+  .object({
+    returnId: z.string().min(1),
+    outcome: z.enum(RETURN_OUTCOMES),
+    lines: z
+      .array(
+        z
+          .object({ itemId: z.string().min(1), qty: z.number().int().min(0).max(MAX_LINE_QTY) })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_ORDER_LINES),
+    note: zOptionalText(MAX_PURCHASING_NOTE),
+    /** For `credited`: the supplier's credit note. */
+    credit: z
+      .object({
+        amount: z.number().int().min(1).max(MAX_PAYMENT),
+        /** The bill it lowers, or null to hold as the supplier's credit. */
+        billId: z.string().min(1).nullable().default(null),
+        reference: zOptionalText(MAX_PAYMENT_REFERENCE),
+      })
+      .strict()
+      .nullable()
+      .default(null),
+  })
+  .strict();
+export type SettleReturnInput = z.input<typeof settleReturnInput>;
+
+async function loadReturn(ctx: CommandContext, returnId: string): Promise<ReturnDetailRow> {
+  const found = (await ctx.query(getReturnQuery, { returnId })).rows[0];
+  if (found === undefined) {
+    throw new DomainError('ENTITY_NOT_FOUND', {
+      entityType: PURCHASING_RETURN_ENTITY,
+      entityId: returnId,
+    });
+  }
+  return found;
+}
+
+/**
+ * Record what came of some of a return's parts. A replacement comes into stock; refused parts go
+ * back where they were kept; credited parts close with the supplier's credit note, which lowers a
+ * bill or is held as the supplier's credit (only for whoever records the store's bills).
+ */
+export async function settleReturnHandler(
+  input: z.output<typeof settleReturnInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ settlementId: string }>> {
+  const found = await loadReturn(ctx, input.returnId);
+  const lines = counted(input.lines);
+  for (const line of lines) {
+    const out = found.lines.find((candidate) => candidate.itemId === line.itemId);
+    if (out === undefined) throw invalid('lines', 'not on this return');
+    if (line.qty > out.open) throw invalid('lines', `at most ${String(out.open)} still out`);
+  }
+  const credited = input.outcome === 'credited';
+  if (credited !== (input.credit !== null)) {
+    throw invalid('credit', credited ? 'the credit note is missing' : 'only for credited parts');
+  }
+  if (credited && !ctx.colleagueHasPermission(ctx.userId, PURCHASING_PERMISSION.bills)) {
+    throw new DomainError('PERMISSION_DENIED', { permissionId: PURCHASING_PERMISSION.bills });
+  }
+  const settlementId = ctx.newId();
+  const ops: OpDraft[] = [];
+  if (input.credit !== null) {
+    // First, so the settlement's rule finds the credit it closes the parts with.
+    ops.push(
+      ctx.op({
+        type: PURCHASING_OP.supplierCredited,
+        entityType: PURCHASING_CREDIT_ENTITY,
+        entityId: settlementId,
+        payload: {
+          supplierId: found.supplierId,
+          billId: input.credit.billId,
+          returnId: found.id,
+          amount: input.credit.amount,
+          reference: input.credit.reference,
+          note: input.note,
+        },
+      }),
+    );
+  }
+  ops.push(
+    ctx.op({
+      type: PURCHASING_OP.returnSettled,
+      entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY,
+      entityId: settlementId,
+      payload: {
+        returnId: found.id,
+        outcome: input.outcome,
+        note: input.note,
+        lines: lines.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+      },
+    }),
+  );
+  if (!credited) {
+    const kind = input.outcome === 'replaced' ? 'return_replacement' : 'return_refused';
+    for (const line of lines) {
+      const place = found.lines.find((candidate) => candidate.itemId === line.itemId)!.place;
+      ops.push(
+        stockReceivedOp(ctx, {
+          itemId: line.itemId,
+          qty: line.qty,
+          source: { kind, id: settlementId, label: found.returnNumber },
+          // Refused parts kept in Rusak go back there; a replacement is good stock.
+          ...(kind === 'return_refused' && place === 'rusak' ? { place: 'rusak' as const } : {}),
+        }),
+      );
+    }
+  }
+  return { ops, result: { settlementId } };
+}

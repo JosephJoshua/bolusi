@@ -57,6 +57,16 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'paymentNotFound',
     'paymentVoided',
     'drawerSettled',
+    // Returns to suppliers (returns/rules.ts, returns/stock.ts).
+    'returnNotFound',
+    'returnMismatch',
+    'returnNumberNotThisDevice',
+    'returnNumberUsed',
+    'returnOtherSupplier',
+    'notOnReturn',
+    'moreThanOut',
+    'nothingOut',
+    'creditMissing',
   ] as const,
   // A draft names a part archived since it was written. The order itself stays valid.
   ['partArchived'] as const,

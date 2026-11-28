@@ -341,6 +341,83 @@ function journey(world: ChainWorld): OpSpec[] {
         amount: payment.amount,
         account: 'owner_capital',
       }),
+      // Two sent back to the supplier: one refused back into stock, one credited on the bill.
+      {
+        type: 'purchasing.return_sent',
+        entityType: 'purchasing_return',
+        entityId: id(0x630),
+        payload: {
+          returnNumber: `RT-${formatTicketNumber(world.deviceId, 1)}`,
+          supplierId: supplier,
+          orderId: order,
+          reason: 'Layar bergaris',
+          lines: [{ itemId: part, name: 'LCD Samsung A14', qty: 2, place: 'stock' }],
+        },
+      },
+      {
+        type: 'inventory.stock_returned',
+        entityType: 'inventory_movement',
+        entityId: id(0x631),
+        payload: {
+          itemId: part,
+          qty: 2,
+          place: 'stock',
+          sink: {
+            kind: 'supplier_return',
+            id: id(0x630),
+            label: `RT-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
+      {
+        type: 'purchasing.return_settled',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x632),
+        payload: {
+          returnId: id(0x630),
+          outcome: 'refused',
+          note: null,
+          lines: [{ itemId: part, qty: 1 }],
+        },
+      },
+      {
+        type: 'inventory.stock_received',
+        entityType: 'inventory_movement',
+        entityId: id(0x633),
+        payload: {
+          itemId: part,
+          qty: 1,
+          source: {
+            kind: 'return_refused',
+            id: id(0x632),
+            label: `RT-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
+      {
+        type: 'purchasing.supplier_credited',
+        entityType: 'purchasing_credit',
+        entityId: id(0x634),
+        payload: {
+          supplierId: supplier,
+          billId: id(0x610),
+          returnId: id(0x630),
+          amount: 350_000,
+          reference: 'CN-7',
+          note: null,
+        },
+      },
+      {
+        type: 'purchasing.return_settled',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x634),
+        payload: {
+          returnId: id(0x630),
+          outcome: 'credited',
+          note: null,
+          lines: [{ itemId: part, qty: 1 }],
+        },
+      },
     ];
   };
   /** A transfer sent and cancelled, one sent and settled back, and one from the other store that

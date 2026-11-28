@@ -11,7 +11,10 @@
     "billEdited": "Tagihan supplier diubah",
     "billVoided": "Tagihan supplier dibatalkan",
     "supplierPaid": "Supplier dibayar",
-    "supplierPaymentVoided": "Pembayaran supplier dibatalkan"
+    "supplierPaymentVoided": "Pembayaran supplier dibatalkan",
+    "returnSent": "Retur ke supplier dicatat",
+    "returnSettled": "Hasil retur dicatat",
+    "supplierCredited": "Kredit supplier dicatat"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -38,7 +41,16 @@
     "sourceNotUsable": "Rekening ini tidak dapat dipakai untuk membayar supplier.",
     "paymentNotFound": "Pembayaran ini tidak ada di toko ini.",
     "paymentVoided": "Pembayaran ini sudah dibatalkan.",
-    "drawerSettled": "Selisih hitungan kas setelah pembayaran ini sudah diselesaikan, jadi pembayaran ini tidak dapat dibatalkan."
+    "drawerSettled": "Selisih hitungan kas setelah pembayaran ini sudah diselesaikan, jadi pembayaran ini tidak dapat dibatalkan.",
+    "returnNotFound": "Retur ini tidak ditemukan di toko ini.",
+    "returnMismatch": "Sparepart tidak sesuai dengan retur ini.",
+    "returnNumberNotThisDevice": "Nomor retur ini bukan milik perangkat ini.",
+    "returnNumberUsed": "Nomor retur ini sudah dipakai.",
+    "returnOtherSupplier": "Retur ini milik supplier lain.",
+    "notOnReturn": "Sparepart ini tidak ada di retur ini.",
+    "moreThanOut": "Jumlahnya melebihi sparepart yang masih di supplier.",
+    "nothingOut": "Semua sparepart di retur ini sudah selesai.",
+    "creditMissing": "Sparepart yang dikreditkan perlu nota kredit dari supplier."
   },
   "stage": {
     "draft": "Draf",

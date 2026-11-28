@@ -438,6 +438,8 @@
       "stockBuyHint": "Order from suppliers and receive the parts",
       "stockTransfer": "Send parts between stores",
       "stockTransferHint": "Send to another store and receive transfers",
+      "stockReturn": "Return parts to suppliers",
+      "stockReturnHint": "Send parts back to a supplier and record the outcome",
       "stockCost": "See buy prices",
       "stockCostHint": "Buy prices and the average cost of parts",
       "stockOpname": "Run stock opname",
