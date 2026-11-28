@@ -722,6 +722,77 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
   await expect(page.getByTestId('inventory.desk.opname.history')).toContainText('Disetujui');
 });
 
+test('the price list fills the intake price, and a Rp 0 servisan picks its first price from it', async () => {
+  const input = (id: string) =>
+    page
+      .locator(
+        `input[data-testid="${id}"], [data-testid="${id}"] input, textarea[data-testid="${id}"], [data-testid="${id}"] textarea`,
+      )
+      .first();
+  await page.setViewportSize({ width: 1366, height: 768 });
+  // The owner, who may give a discount.
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page
+    .getByRole('navigation')
+    .getByRole('button', { name: 'Servisan', exact: true })
+    .first()
+    .click();
+  await page.getByTestId('repair.desk.board').waitFor();
+  await page.keyboard.press('F2');
+  await page.getByTestId('repair.desk.intake').waitFor();
+  await input('repair.desk.intake.name').fill('Ester Mandowen');
+  await input('repair.desk.intake.brand').fill('Samsung');
+  await input('repair.desk.intake.model').fill('Galaxy A12');
+  await input('repair.desk.intake.complaint').fill('Layar pecah');
+  await page
+    .getByTestId('repair.desk.intake.repairTypes')
+    .getByRole('button', { name: 'Ganti layar' })
+    .click();
+  await page
+    .getByTestId('repair.desk.intake.grade.screen')
+    .getByRole('button', { name: 'Original' })
+    .click();
+  await page.getByTestId('repair.desk.intake.restOk').click();
+  await expect(input('repair.desk.intake.line.0.description')).toHaveValue(
+    'Ganti layar (Original)',
+  );
+  await input('repair.desk.intake.line.0.amount').fill('400000');
+  const listed = page.getByTestId('repair.desk.intake.line.0.listed');
+  await expect(listed).toContainText('Di bawah harga daftar (Rp 450.000)');
+  await page.getByTestId('repair.desk.intake.lines').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'e2e/artifacts/intake-below-owner.png' });
+  await listed.getByTestId('repair.desk.intake.line.0.listed.toDiscount').click();
+  await expect(input('repair.desk.intake.line.0.amount')).toHaveValue('450.000');
+  await expect(input('repair.desk.intake.line.1.amount')).toHaveValue('50.000');
+  await expect(page.getByTestId('repair.desk.intake.total')).toHaveText('Rp 400.000');
+  await page.screenshot({ path: 'e2e/artifacts/intake-discount-owner.png' });
+
+  // The customer wants it checked first: the lines out, Rp 0 to start.
+  const lines = page.getByTestId('repair.desk.intake.lines');
+  await lines.getByRole('button', { name: 'Hapus: Diskon', exact: true }).click();
+  await lines.getByRole('button', { name: 'Hapus: Ganti layar (Original)', exact: true }).click();
+  await expect(input('repair.desk.intake.line.0.description')).toHaveValue('');
+  await input('repair.desk.intake.line.0.description').fill('Cek dulu');
+  await page.getByTestId('repair.desk.intake.photo.all').click();
+  const camera = page.getByTestId('desktop.camera');
+  for (let shot = 0; shot < 6; shot += 1) {
+    await expect(camera.getByTestId('desktop.camera.shoot')).toBeEnabled();
+    await camera.getByTestId('desktop.camera.shoot').click();
+    await camera.getByTestId('desktop.camera.use').click();
+  }
+  await expect(camera).toBeHidden();
+  await page.getByTestId('repair.desk.intake.save').click();
+  // No printer on the test machine: the slip waits, the servisan is open behind it.
+  await page.getByRole('dialog').getByRole('button', { name: 'Kembali' }).click();
+  await page.getByRole('button', { name: 'Ubah harga' }).first().click();
+  const dialog = page.getByTestId('repair.desk.price.change');
+  await expect(dialog).toContainText('Dari daftar harga');
+  await dialog.getByTestId('repair.desk.price.change.listed.screen|original').click();
+  await expect(input('repair.desk.price.change.description')).toHaveValue('Ganti layar (Original)');
+  await page.screenshot({ path: 'e2e/artifacts/price-change-listed.png' });
+});
+
 test('the owner raises the prices shown on the sheet, checks them, and saves', async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();

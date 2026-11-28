@@ -321,7 +321,13 @@
     "billed": "Tagihan",
     "givenBack": "Sudah dikembalikan",
     "owedBack": "Lebih bayar",
-    "editTitle": "Harga baru"
+    "editTitle": "Harga baru",
+    "listed": "Harga daftar {amount}",
+    "toDiscount": "Jadikan diskon {amount}",
+    "fromList": "Dari daftar harga",
+    "belowListed": "Di bawah harga daftar ({amount})",
+    "discountByOwner": "Harga lebih rendah perlu diskon dari pemilik atau Manajer.",
+    "editLine": "Ubah"
   },
   "problem": {
     "complaint": "Keluhan belum diisi.",
@@ -339,7 +345,8 @@
     "ownershipVideo": "Video kepemilikan belum direkam.",
     "customerPhone": "Nomor HP belum benar. Periksa kembali.",
     "deviceImei": "IMEI belum benar. Cocokkan dengan 15 angka di *#06#.",
-    "grade": "Pilih kualitas sparepart terlebih dahulu."
+    "grade": "Pilih kualitas sparepart terlebih dahulu.",
+    "belowList": "Harga di bawah harga daftar."
   },
   "ready": {
     "today": "Hari ini",
@@ -782,7 +789,8 @@
     "checkTwice": "Ada HP yang tercatat dua kali. Ulangi cek.",
     "priceNotFound": "Harga ini tidak ada di daftar harga.",
     "priceRepairType": "Jenis servisan ini tidak ada di pengaturan servisan.",
-    "priceGrade": "Kualitas sparepart ini tidak ada di pengaturan servisan."
+    "priceGrade": "Kualitas sparepart ini tidak ada di pengaturan servisan.",
+    "belowList": "Harga di bawah harga daftar. Harga hanya bisa diturunkan dengan diskon."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1149,7 +1157,7 @@
       "unknownGrade": "\"{grade}\" tidak ada di daftar kualitas sparepart."
     },
     "grade": "Kualitas",
-    "noGrade": "Semua",
+    "noGrade": "Semua kualitas",
     "adjust": {
       "action": "Ubah harga",
       "title": "Ubah {count} harga",

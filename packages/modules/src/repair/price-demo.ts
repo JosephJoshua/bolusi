@@ -5,6 +5,7 @@
 import { FuzzyIndex } from '@bolusi/core';
 
 import { catalogKeys } from './device-models.js';
+import { modelNumbersMatch } from './price-rows.js';
 import { priceDocument, type PriceModel, type PriceRow } from './prices.queries.js';
 import { REPAIR_REFUSALS } from './rules.js';
 
@@ -146,8 +147,10 @@ export function demoPrices({
             ? sorted(prices)
             : search()
                 .search(text, prices.length)
-                .map((hit) => byId.get(hit.id))
-                .filter((p) => p !== undefined);
+                .flatMap((hit) => {
+                  const p = byId.get(hit.id);
+                  return p !== undefined && modelNumbersMatch(p.models, text) ? [p] : [];
+                });
         const rows = ordered.filter((p) => type === null || p.repairType === type);
         return Promise.resolve({
           rows: rows.slice(offset, offset + limit).map(row),

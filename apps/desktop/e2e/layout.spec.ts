@@ -106,6 +106,18 @@ for (const [width, height] of [
       .click();
     await page.getByTestId('repair.desk.intake.grade').scrollIntoViewIfNeeded();
     await check(`intake-grade-${size}`);
+    // A phone the list prices: its line fills in; typed lower, the list's price shows under it.
+    const input = (id: string) =>
+      page.locator(`input[data-testid="${id}"], [data-testid="${id}"] input`).first();
+    await input('repair.desk.intake.brand').fill('Samsung');
+    await input('repair.desk.intake.model').fill('Galaxy A12');
+    await expect(input('repair.desk.intake.line.0.description')).toHaveValue(
+      'Ganti layar (Original)',
+    );
+    await input('repair.desk.intake.line.0.amount').fill('400000');
+    await expect(page.getByTestId('repair.desk.intake.line.0.listed')).toContainText('Rp 450.000');
+    await page.getByTestId('repair.desk.intake.lines').scrollIntoViewIfNeeded();
+    await check(`intake-listed-${size}`);
     await page.keyboard.press('Escape');
     // Leaving an intake with something typed asks first.
     const discard = page.getByRole('alertdialog');
@@ -146,6 +158,15 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.kas.tabs.positions').click();
     await page.getByTestId('money.desk.positions.drawers').waitFor();
     await check(`positions-${size}`);
+    // An owner's cost may be paid from a bank account instead of the drawer.
+    await page.getByTestId('money.desk.kas.tabs.today').click();
+    await page.getByTestId('money.desk.kas.move').click();
+    await page.getByTestId('money.desk.move.kind.expense').click();
+    await expect(page.getByTestId('money.desk.move.through')).toBeVisible();
+    await page.getByTestId('money.desk.move.through').getByText('Transfer BRI').click();
+    await check(`move-bank-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('money.desk.move')).toHaveCount(0);
     // The owner's price list is a sheet to type or paste into.
     await page
       .getByRole('navigation')
