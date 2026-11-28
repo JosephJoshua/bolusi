@@ -14,12 +14,14 @@
     "yes": "Yes",
     "no": "No",
     "undo": "Undo",
-    "clearSearch": "Clear search"
+    "clearSearch": "Clear search",
+    "help": "About this screen"
   },
   "status": {
     "loading": "Loading…",
     "empty": "Nothing here yet",
-    "saved": "Saved"
+    "saved": "Saved",
+    "supportDetails": "Show details for support"
   },
   "time": {
     "justNow": "just now",
@@ -39,7 +41,7 @@
     "staffPinsSummary": "Unlock or make a new PIN",
     "staffPinsLocked": "{count, plural, one {# PIN locked} other {# PINs locked}}",
     "notificationsSummary": "Set in the phone’s settings",
-    "notifyConflict": "Data that needs the owner’s decision",
+    "notifyConflict": "Needs the owner’s decision",
     "notifyDevice": "Problems with store devices",
     "deviceName": "Phone name",
     "store": "Store",
@@ -138,10 +140,11 @@
     "fromFile": "Choose a photo file"
   },
   "signature": {
-    "hint": "Ask the customer to sign in this box.",
+    "hint": "Ask the customer to sign here.",
     "clear": "Clear",
     "use": "Save signature",
-    "saveFailed": "Couldn’t save the signature. Try again."
+    "saveFailed": "Couldn’t save the signature. Try again.",
+    "notSaved": "The signature could not be saved."
   },
   "handoff": {
     "usePhone": "Use a phone",

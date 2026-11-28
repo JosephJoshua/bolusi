@@ -29,6 +29,7 @@ import { AnimatedText, Text } from '../text.js';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
 
 import { Icon } from '../components/Icon.js';
+import { Sheet } from '../components/Sheet.js';
 import { useStamp } from '../motion.js';
 import { border, color, size, space, touch, type } from '../tokens.js';
 import { RevealProvider, useKeyboardLift, useRevealingScroll } from './keyboard.js';
@@ -113,6 +114,13 @@ export interface AppShellProps {
    * Rendered LAST so it paints over the header and the action bar, which is what a modal must do.
    */
   readonly overlay?: ReactNode;
+  /**
+   * Help for the whole screen ("Berlaku di semua toko…"), already localized. It sits behind an info
+   * button in the header and opens in a sheet, so a line of help never takes a row of the page
+   * (design guide §4, "no hint rows"). `label` names the button, `closeLabel` the sheet's close.
+   */
+  readonly help?:
+    { readonly text: string; readonly label: string; readonly closeLabel: string } | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -153,6 +161,8 @@ const styles = StyleSheet.create({
     transformOrigin: 'left center',
   },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: touch.gap },
+  help: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' },
+  helpText: { ...type.body, color: color.text },
   content: { flex: 1 },
   /**
    * `flexGrow` — NOT `flex` — is load-bearing (task 206). On a ScrollView's content container,
@@ -233,9 +243,11 @@ export function AppShell({
   scrollKey,
   wide = false,
   overlay,
+  help,
   testID = 'ui.appShell',
 }: AppShellProps): React.JSX.Element {
   const [locks, setLocks] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
   const scrollLock = useMemo(
     () => ({
       lock: () => {
@@ -298,6 +310,17 @@ export function AppShell({
               )}
 
               <View testID={`${testID}.headerRight`} style={styles.headerRight}>
+                {help === undefined ? null : (
+                  <Pressable
+                    testID={`${testID}.help`}
+                    accessibilityRole="button"
+                    accessibilityLabel={help.label}
+                    onPress={() => setHelpOpen(true)}
+                    style={styles.help}
+                  >
+                    <Icon name="info" size={size.iconInline} color={color.textMuted} />
+                  </Pressable>
+                )}
                 {syncChip}
                 {avatar}
               </View>
@@ -374,6 +397,18 @@ export function AppShell({
             {/* Outside the content slot on purpose — see the `overlay` prop docs. Last, so it paints over
           the header, the action bar and the tabs the way a modal must. */}
             {overlay}
+            {help === undefined || !helpOpen ? null : (
+              <Sheet
+                title={title}
+                closeLabel={help.closeLabel}
+                onClose={() => setHelpOpen(false)}
+                testID={`${testID}.helpSheet`}
+              >
+                <Text style={styles.helpText} testID={`${testID}.helpText`}>
+                  {help.text}
+                </Text>
+              </Sheet>
+            )}
           </View>
         </ShellToastProvider>
       </ShellTabsProvider>

@@ -38,6 +38,7 @@ export function ReceiveTransferStep({
       chrome={chrome}
       title={ti('inventory.transfer.receive.title')}
       onBack={onCancel}
+      help={ti('inventory.transfer.receive.hint')}
       primaryLabel={ti('inventory.transfer.receive.save')}
       onPrimary={save}
       primaryDisabled={total === 0}
@@ -47,7 +48,6 @@ export function ReceiveTransferStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={styles.hint}>{ti('inventory.transfer.receive.hint')}</Text>
       <Rows>
         {receivableLines(transfer).map((line) => {
           const toCome = stillToCome(line);
@@ -90,7 +90,6 @@ export function ReceiveTransferStep({
 
 const styles = StyleSheet.create({
   noteField: { marginTop: space.xl },
-  hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   line: {
     paddingVertical: space.md,
     gap: space.sm,

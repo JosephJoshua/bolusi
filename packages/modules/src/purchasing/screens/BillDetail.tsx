@@ -153,6 +153,12 @@ export function BillDetail({
           </View>
           <Text style={styles.meta}>{notaText(row)}</Text>
           <DueLine bill={row} testID={`${testID}.due`} />
+          {/* What the bill needs checked belongs to the bill: in its card, not a row of its own. */}
+          {check === null ? null : (
+            <Text style={styles.warning} testID={`${testID}.check`}>
+              {tp(check)}
+            </Text>
+          )}
           {row.orderNumber === null ? null : (
             <Text style={styles.meta}>
               {tp('purchasing.bill.order', { number: row.orderNumber })}
@@ -177,12 +183,6 @@ export function BillDetail({
             </Text>
           ) : null}
         </Card>
-
-        {check === null ? null : (
-          <Text style={styles.warning} testID={`${testID}.check`}>
-            {tp(check)}
-          </Text>
-        )}
 
         <Section
           title={tp('purchasing.bill.lines')}
@@ -419,7 +419,7 @@ const styles = StyleSheet.create({
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   value: { ...type.bodyBold, color: color.text },
   note: { ...type.body, color: color.text, marginTop: space.sm },
-  warning: { ...type.bodySm, color: color.warning, marginTop: space.md },
+  warning: { ...type.bodySm, color: color.warning, marginTop: space.xs },
   late: { color: color.warning, fontWeight: '600' },
   line: {
     flexDirection: 'row',

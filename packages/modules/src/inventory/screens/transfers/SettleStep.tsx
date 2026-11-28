@@ -36,6 +36,9 @@ export function SettleStep({
       chrome={chrome}
       title={ti('inventory.transfer.settle.title')}
       onBack={onCancel}
+      help={ti(
+        over ? 'inventory.transfer.settle.hintOver' : 'inventory.transfer.settle.hintMissing',
+      )}
       primaryLabel={ti('inventory.transfer.settle.save')}
       onPrimary={save}
       primaryDisabled={problem !== null}
@@ -55,9 +58,6 @@ export function SettleStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={styles.hint}>
-        {ti(over ? 'inventory.transfer.settle.hintOver' : 'inventory.transfer.settle.hintMissing')}
-      </Text>
       <Rows>
         {settleLines(transfer).map((line) => {
           const open = over ? -line.missing : line.missing;
@@ -131,7 +131,6 @@ export function SettleStep({
 
 const styles = StyleSheet.create({
   noteField: { marginTop: space.xl },
-  hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   line: {
     paddingVertical: space.md,
     gap: space.sm,

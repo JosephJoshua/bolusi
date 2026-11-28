@@ -135,6 +135,7 @@ export function SwitcherScreen({
               error: {
                 title: t('core.errors.UNEXPECTED'),
                 errorCode: state.code,
+                detailsLabel: t('core.status.supportDetails'),
                 retryLabel: t('core.action.retry'),
                 onRetry,
                 testID: 'switcher-error',

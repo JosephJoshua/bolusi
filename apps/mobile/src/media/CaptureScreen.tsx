@@ -286,6 +286,7 @@ function content(
           title={translateErrorCode(state.code)}
           // §5: the code, in `type.caption`, for support. Never the raw exception text.
           errorCode={state.code}
+          detailsLabel={t('core.status.supportDetails')}
           retryLabel={t('core.action.retry')}
           onRetry={handlers.onRetry}
           testID="capture-failed"

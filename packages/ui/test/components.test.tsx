@@ -262,15 +262,23 @@ describe('empty / error / unauthorized are three distinct components (§3.8, §5
       <ErrorState
         title="Perlu internet"
         errorCode="NOT_ON_DEVICE"
+        detailsLabel="Lihat detail untuk laporan"
         retryLabel="Coba lagi"
         onRetry={vi.fn()}
       />,
     );
     expect(notHere.query('ui.errorState.code')).toBeNull();
+    expect(notHere.query('ui.errorState.details')).toBeNull();
     const failed = render(
-      <ErrorState title="Gagal" errorCode="NETWORK" retryLabel="Coba lagi" onRetry={vi.fn()} />,
+      <ErrorState
+        title="Gagal"
+        errorCode="NETWORK"
+        detailsLabel="Lihat detail untuk laporan"
+        retryLabel="Coba lagi"
+        onRetry={vi.fn()}
+      />,
     );
-    expect(failed.query('ui.errorState.code')).not.toBeNull();
+    expect(failed.query('ui.errorState.details')).not.toBeNull();
   });
 
   test('EmptyState renders its CTA only when onCreate is supplied — the screen owns that decision', () => {
@@ -296,12 +304,21 @@ describe('empty / error / unauthorized are three distinct components (§3.8, §5
     expect(r.get('ui.emptyState.title').props['numberOfLines']).toBeUndefined();
   });
 
-  test('ErrorState exposes retry and an error-code caption (§5: never a dead end)', () => {
+  test('ErrorState exposes retry, and the error code behind a link for support (§5, guide §2)', () => {
     const onRetry = vi.fn();
     const r = render(
-      <ErrorState title="Gagal" errorCode="NETWORK" retryLabel="Coba lagi" onRetry={onRetry} />,
+      <ErrorState
+        title="Gagal"
+        errorCode="NETWORK"
+        detailsLabel="Lihat detail untuk laporan"
+        retryLabel="Coba lagi"
+        onRetry={onRetry}
+      />,
     );
-    expect(r.query('ui.errorState.code')).not.toBeNull();
+    // Nobody meets a raw code: it shows only once someone asks for it.
+    expect(r.query('ui.errorState.code')).toBeNull();
+    fire(r.get('ui.errorState.details'), 'onPress');
+    expect(r.get('ui.errorState.code').props['children']).toBe('NETWORK');
     fire(r.get('ui.errorState.retry'), 'onPress');
     expect(onRetry).toHaveBeenCalledOnce();
   });

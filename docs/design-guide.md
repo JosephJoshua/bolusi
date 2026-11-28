@@ -41,7 +41,8 @@ competing hierarchy, not missing decoration.
   after pickup) also wait under "Lainnya".
 - Status data leads with "Tandai sudah dicek" when changes were refused and with
   "Kirim sekarang" only when work waits; otherwise sending is a quiet link (`syncLead`).
-  Refusal codes are for support, behind "Lihat detail untuk laporan".
+  Refusal and error codes are for support, behind "Lihat detail untuk laporan"
+  (`ErrorState` requires that link's label with any `errorCode`).
 - **Destructive actions** are danger `TextButton`s placed apart at the end
   ("Batalkan servisan"), then confirmed in `ConfirmSheet`. They are never a
   solid red block that looks like the next step.
@@ -106,8 +107,9 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
     `layout="scroll"` `size="compact"`, with a filter or link chip at its end),
     never a second full row of choices or a second tab bar.
   - No hint rows. A line of help sits beside the control it explains (beside
-    the tabs, in the field's label or placeholder) or is left out; never a row
-    of its own above a list or a button.
+    the tabs, in the field's label or placeholder), behind the header's info
+    button (`AppShell`/`FlowScreen` `help`, which opens it in a sheet), or is
+    left out; never a row of its own above a list or a button.
   - Text and its one action share a row: the text wraps, the button stays at
     the end (`InlineAction`). A fact's action sits at the end of its label
     (`Fact`), a section's at the end of its title (`Section` `action`). A short

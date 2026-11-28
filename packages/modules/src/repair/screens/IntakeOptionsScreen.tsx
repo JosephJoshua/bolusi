@@ -129,6 +129,7 @@ export function IntakeOptionsScreen({
       chrome={chrome}
       title={tn('repair.options.title')}
       onBack={onClose}
+      help={tn(can.manageIntakeOptions ? 'repair.options.intro' : 'repair.options.introStore')}
       busy={false}
       errorCode={null}
       onClearError={() => undefined}
@@ -137,16 +138,12 @@ export function IntakeOptionsScreen({
       <QueryView query={settings} onBack={onClose} onRetry={() => undefined} testID={testID}>
         {(data) => (
           <View>
-            <Text style={repairStyles.muted}>
-              {tn(can.manageIntakeOptions ? 'repair.options.intro' : 'repair.options.introStore')}
-            </Text>
             <Rows style={styles.overview}>
               {INTAKE_OPTION_LISTS.map((list) => (
                 <ListRow
                   key={list}
                   primaryText={tn(INTAKE_LIST_KEY[list])}
                   secondaryText={listSummary(data, list)}
-                  showChevron
                   onPress={() => setOpen(list)}
                   testID={`${testID}.open.${list}`}
                 />
@@ -218,6 +215,7 @@ function ListEditor({
       chrome={chrome}
       title={tn(INTAKE_LIST_KEY[list])}
       onBack={leave}
+      help={tn(INTAKE_HINT_KEY[list])}
       primaryLabel={tn('repair.options.save')}
       onPrimary={save}
       busy={runner.busy}
@@ -242,7 +240,6 @@ function ListEditor({
       }
       testID={testID}
     >
-      <Text style={repairStyles.muted}>{tn(INTAKE_HINT_KEY[list])}</Text>
       <View style={styles.rows} testID={`${testID}.rows`}>
         <ReorderableList
           items={state.rows}
@@ -580,9 +577,8 @@ function termsSummary(row: EditorRow, grades: readonly IntakeOption[]): string {
 }
 
 const styles = StyleSheet.create({
-  overview: { marginTop: space.lg, marginHorizontal: -space.lg },
+  overview: { marginHorizontal: -space.lg },
   rows: {
-    marginTop: space.lg,
     // Rows run edge to edge so their dividers and pressed state span the screen, like the board.
     marginHorizontal: -space.lg,
   },

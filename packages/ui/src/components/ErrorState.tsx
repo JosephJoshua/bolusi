@@ -3,37 +3,47 @@
  *
  * §5 forbids a dead end: an error screen ALWAYS offers retry. It also forbids raw exception text —
  * the message is a label-catalog string keyed by `DomainError.code` (07-i18n §4.2), resolved by the
- * screen. The `errorCode` caption is the support handle: a cashier reads six characters down the
- * phone instead of describing a screenshot.
+ * screen. The `errorCode` is the support handle: it waits behind `detailsLabel` ("Lihat detail untuk
+ * laporan", design guide §2), so nobody meets a raw code, and a cashier who is asked for it reads
+ * it down the phone instead of describing a screenshot.
  *
  * The code is rendered verbatim and is NOT localized — it is an identifier (07-i18n §4.2: `code` is
  * the contract, `message` is developer-facing and never rendered).
  */
+import { useState } from 'react';
 import { Text } from '../text.js';
 import { StyleSheet, View } from 'react-native';
 
 import { color, size, space, type } from '../tokens.js';
 import { Button } from './Button.js';
 import { Icon } from './Icon.js';
+import { TextButton } from './TextButton.js';
 
-export interface ErrorStateProps {
+export type ErrorStateProps = {
   /** Already-localized: `t('core.errors.' + code)` (07-i18n §4.2). */
   readonly title: string;
   /** Already-localized elaboration. */
   readonly hint?: string | undefined;
-  /** `DomainError.code` verbatim — an identifier for support, never translated. */
-  readonly errorCode?: string | undefined;
   /** Already-localized. §5: retry is mandatory, never a dead end. */
   readonly retryLabel: string;
   readonly onRetry: () => void;
   readonly testID?: string | undefined;
-}
+} & (
+  | { readonly errorCode?: undefined; readonly detailsLabel?: undefined }
+  | {
+      /** `DomainError.code` verbatim — an identifier for support, never translated. */
+      readonly errorCode: string;
+      /** Already-localized link that shows the code ("Lihat detail untuk laporan"). */
+      readonly detailsLabel: string;
+    }
+);
 
 const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
   title: { ...type.heading, color: color.text, textAlign: 'center', marginTop: space.lg },
   hint: { ...type.bodySm, color: color.textMuted, textAlign: 'center', marginTop: space.sm },
   code: { ...type.caption, color: color.textMuted, marginTop: space.sm },
+  details: { marginTop: space.xs },
   cta: { marginTop: space.xl, alignSelf: 'stretch' },
 });
 
@@ -43,6 +53,7 @@ export function ErrorState({
   title,
   hint,
   errorCode,
+  detailsLabel,
   retryLabel,
   onRetry,
   testID = 'ui.errorState',
@@ -50,6 +61,8 @@ export function ErrorState({
   // Data this device does not hold and has not pulled for this person yet (core `NOT_ON_DEVICE`)
   // is not a failure: it shows as offline, and there is no code worth reading out to support.
   const notHere = errorCode === NOT_ON_DEVICE;
+  // The code is for support (design guide §2): it waits behind a quiet link, never read out raw.
+  const [codeShown, setCodeShown] = useState(false);
   return (
     <View testID={testID} style={styles.root}>
       <Icon
@@ -65,10 +78,18 @@ export function ErrorState({
           {hint}
         </Text>
       )}
-      {errorCode === undefined || notHere ? null : (
-        <Text testID={`${testID}.code`} style={styles.code}>
+      {errorCode === undefined || notHere ? null : codeShown ? (
+        <Text testID={`${testID}.code`} style={styles.code} selectable>
           {errorCode}
         </Text>
+      ) : (
+        <View style={styles.details}>
+          <TextButton
+            label={detailsLabel ?? ''}
+            onPress={() => setCodeShown(true)}
+            testID={`${testID}.details`}
+          />
+        </View>
       )}
       <View style={styles.cta}>
         <Button

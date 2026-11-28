@@ -72,6 +72,8 @@ export interface GalleryLabels {
   readonly primaryText: string;
   readonly secondaryText: string;
   readonly errorCode: string;
+  /** `core.status.supportDetails`: the link that shows an error's code. */
+  readonly details: string;
   /** `sync.chip.pending` (07-i18n §3.1 key grammar; the KEY is the contract, this is its value). */
   readonly pendingChip: string;
   /** `sync.chip.rejected`. */
@@ -240,7 +242,13 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
         <componentInventory.List
           state={{
             kind: 'error',
-            error: { title: l.title, errorCode: l.errorCode, retryLabel: l.retry, onRetry: noop },
+            error: {
+              title: l.title,
+              errorCode: l.errorCode,
+              detailsLabel: l.details,
+              retryLabel: l.retry,
+              onRetry: noop,
+            },
           }}
           renderRow={() => <componentInventory.ListRow primaryText="" />}
           keyExtractor={() => ''}
@@ -1203,6 +1211,7 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
           title={l.title}
           hint={l.hint}
           errorCode={l.errorCode}
+          detailsLabel={l.details}
           retryLabel={l.retry}
           onRetry={noop}
         />

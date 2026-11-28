@@ -14,7 +14,7 @@
  */
 /* eslint-disable bolusi/no-hardcoded-strings --
  * This is a DEV-ONLY visual harness (task 116), never shipped and never in the native bundle. Its
- * strings — demo screen titles, seeded names, and harness chrome ("harness: back", the camera
+ * strings — demo screen titles, seeded names, and harness chrome (the camera
  * placeholder) — must NOT go through @bolusi/i18n: the catalog is for shipping UI and is guarded by
  * the id/en parity gate (07-i18n §7.3), which pollution with dev copy would corrupt. The REAL screens
  * this harness renders resolve every user-visible label through the catalog, unchanged. */
@@ -320,6 +320,15 @@ function EnrollmentInteractive({
     return base;
   }
   const [discardPrompt, setDiscardPrompt] = useState(false);
+  // Web has no Android hardware back, so Escape stands in for it and goes through the shell's real
+  // back gate. A key rather than a drawn link, so nothing that is not the screen shows in a shot.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && needsDiscardConfirm(state)) setDiscardPrompt(true);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [state]);
   return (
     <View style={styles.body}>
       <EnrollmentScreen
@@ -345,18 +354,6 @@ function EnrollmentInteractive({
         }}
         onCancelDiscard={() => setDiscardPrompt(false)}
       />
-      {/* Harness-only affordance: web has no Android hardware-back, so this triggers the shell's real
-          back gate. It is NOT part of the screen — it stands in for the platform back button. */}
-      <Text
-        testID="harness-enroll-back"
-        accessibilityRole="button"
-        onPress={() => {
-          if (needsDiscardConfirm(state)) setDiscardPrompt(true);
-        }}
-        style={styles.harnessButton}
-      >
-        harness: back
-      </Text>
     </View>
   );
 }
@@ -625,13 +622,13 @@ const PIN_ADMIN_ACTOR = 'u-ocep';
 
 /** A store's directory for the owner PIN screens: the acting owner, a locked colleague, an open one. */
 const PIN_TARGETS: readonly PinTargetUser[] = [
-  { id: PIN_ADMIN_ACTOR, name: 'Ocep Wanggai', lockedOut: false },
-  { id: 'u-ani', name: 'Ani Koibur', roleKeys: ['staff'], lockedOut: true },
-  { id: 'u-budi', name: 'Budi Rumbewas', roleKeys: ['staff'], lockedOut: false },
+  { id: PIN_ADMIN_ACTOR, name: 'Ocep Wanggai', roleKeys: ['store_owner'], lockedOut: false },
+  { id: 'u-ani', name: 'Ani Koibur', roleKeys: ['cashier'], lockedOut: true },
+  { id: 'u-budi', name: 'Budi Rumbewas', roleKeys: ['technician'], lockedOut: false },
   {
     id: 'u-maria',
     name: 'Maria Wenda',
-    roleKeys: ['staff'],
+    roleKeys: ['cashier'],
     lockedOut: false,
     needsFirstPin: true,
   },
@@ -795,6 +792,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
           ...MANY_STAFF.map((user, index) => ({
             id: user.id,
             name: user.name,
+            roleKeys: user.roleKeys,
             lockedOut: index === 6,
           })),
         ],
@@ -1238,13 +1236,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   labelText: { ...type.caption, color: color.onDanger, fontWeight: '700' },
-  harnessButton: {
-    ...type.bodySm,
-    color: color.primary,
-    textAlign: 'center',
-    paddingVertical: space.sm,
-    textDecorationLine: 'underline',
-  },
   cameraPlaceholder: {
     flex: 1,
     alignItems: 'center',

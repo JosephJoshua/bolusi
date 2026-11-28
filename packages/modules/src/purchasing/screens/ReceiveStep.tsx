@@ -56,6 +56,7 @@ export function ReceiveStep({
       chrome={chrome}
       title={tp('purchasing.receive.title')}
       onBack={onCancel}
+      help={tp('purchasing.receive.hint')}
       primaryLabel={tp('purchasing.receive.save')}
       onPrimary={form.save}
       primaryDisabled={form.total === 0}
@@ -65,7 +66,6 @@ export function ReceiveStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={styles.hint}>{tp('purchasing.receive.hint')}</Text>
       {form.nota === null ? null : <NotaBlock nota={form.nota} testID={`${testID}.nota`} />}
       <Rows>
         {order.lines.map((line) => (

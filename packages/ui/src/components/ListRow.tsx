@@ -43,6 +43,11 @@ export interface ListRowProps {
   readonly emphasis?: boolean | undefined;
   /** A status under the text (a chip), so it never squeezes a long name the way a trailing chip does. */
   readonly below?: ReactNode;
+  /**
+   * A short status (a chip) on the secondary line, after its text ("Staf  [PIN terkunci]"), so rows
+   * with and without one keep the same height. It moves under the text only when the line is full.
+   */
+  readonly secondaryAside?: ReactNode;
   /** The record the row shows: it glows once when another device changes it (`FreshGlow`). */
   readonly freshId?: string | undefined;
   /**
@@ -62,14 +67,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: space.lg,
   },
+  // With a leading avatar or icon the padding centres it on a one-line row; on a taller row (a long
+  // name, a status) it stays level with the first line instead of floating to the middle.
+  withLeading: { paddingVertical: (touch.row - size.avatarRow) / 2 },
   leading: {
     width: size.avatarRow,
     height: size.avatarRow,
     marginRight: space.md,
     alignItems: 'center',
     justifyContent: 'center',
+    alignSelf: 'flex-start',
   },
   texts: { flex: 1, justifyContent: 'center' },
+  textsBesideLeading: { minHeight: size.avatarRow },
+  secondaryLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.sm,
+    rowGap: space.xs,
+  },
   primary: { ...type.body, color: color.text },
   primarySelected: { fontWeight: '600' },
   secondary: { ...type.bodySm, color: color.textMuted },
@@ -98,6 +115,7 @@ export function ListRow({
   checked,
   emphasis = false,
   below,
+  secondaryAside,
   freshId,
   bleed,
   testID = 'ui.listRow',
@@ -111,17 +129,28 @@ export function ListRow({
         </View>
       )}
 
-      <View style={styles.texts}>
+      <View style={[styles.texts, leading === undefined ? null : styles.textsBesideLeading]}>
         <Text
           testID={`${testID}.primary`}
           style={[styles.primary, selected === true || emphasis ? styles.primarySelected : null]}
         >
           {primaryText}
         </Text>
-        {secondaryText === undefined ? null : (
-          <Text testID={`${testID}.secondary`} style={styles.secondary}>
-            {secondaryText}
-          </Text>
+        {secondaryAside === undefined ? (
+          secondaryText === undefined ? null : (
+            <Text testID={`${testID}.secondary`} style={styles.secondary}>
+              {secondaryText}
+            </Text>
+          )
+        ) : (
+          <View testID={`${testID}.secondaryLine`} style={styles.secondaryLine}>
+            {secondaryText === undefined ? null : (
+              <Text testID={`${testID}.secondary`} style={styles.secondary}>
+                {secondaryText}
+              </Text>
+            )}
+            {secondaryAside}
+          </View>
         )}
         {below === undefined ? null : (
           <View testID={`${testID}.below`} style={styles.below}>
@@ -156,7 +185,14 @@ export function ListRow({
 
   if (onPress === undefined) {
     return (
-      <View testID={testID} style={[styles.base, bleed === undefined ? null : bleedPadding(bleed)]}>
+      <View
+        testID={testID}
+        style={[
+          styles.base,
+          leading === undefined ? null : styles.withLeading,
+          bleed === undefined ? null : bleedPadding(bleed),
+        ]}
+      >
         {content}
       </View>
     );
@@ -178,6 +214,7 @@ export function ListRow({
       android_ripple={{ color: color.surfaceAlt }}
       style={({ pressed }) => [
         styles.base,
+        leading === undefined ? null : styles.withLeading,
         bleed === undefined ? null : bleedPadding(bleed),
         { backgroundColor: pressed ? color.surfaceAlt : color.surface },
       ]}

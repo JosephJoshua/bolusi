@@ -511,7 +511,7 @@
     "pattern": "Pattern",
     "pinField": "PIN",
     "passwordField": "Password",
-    "patternHint": "Draw the pattern the way the customer does.",
+    "patternHint": "Draw the customer’s pattern",
     "patternShort": "Connect at least 4 dots, then draw it again.",
     "patternRedo": "Draw again",
     "patternLabel": "Screen lock pattern"
@@ -811,7 +811,7 @@
     "title": "Phones not collected",
     "summary": "Flag phones left too long",
     "intro": "A repaired or cancelled phone still in the store is flagged after this many days.",
-    "days": "Days",
+    "days": "Flag after (days)",
     "save": "Save",
     "saved": "Limit saved.",
     "hint": "Enter 1 to 365 days."
@@ -892,7 +892,7 @@
     "of": "Warranty claim on",
     "claims": "Warranty claim",
     "open": "Open",
-    "intakeNote": "From {number}. Its repair types and warranty carry over.",
+    "intakeNote": "Repair types and warranty carry over from {number}.",
     "ended": "The warranty has ended. Only an owner can open this claim.",
     "replaceTitle": "Start a warranty claim?",
     "replaceMessage": "What you have not saved yet will be discarded.",

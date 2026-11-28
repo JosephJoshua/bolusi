@@ -480,6 +480,7 @@ export function DrawerForm({
       chrome={chrome}
       title={tm(drawer === undefined ? 'money.drawers.addTitle' : 'money.drawers.editTitle')}
       onBack={() => discard.requestLeave(onCancel)}
+      help={tm('money.drawers.ownersHint')}
       overlay={discard.overlay}
       primaryLabel={tm('money.methods.save')}
       onPrimary={() => form.save(onDone, onCancel)}
@@ -532,7 +533,6 @@ export function DrawerForm({
               ) : null}
             </View>
           )}
-          <Text style={styles.hint}>{tm('money.drawers.ownersHint')}</Text>
         </View>
         {drawer === undefined || !form.switchable ? null : (
           <SwitchRow
@@ -553,7 +553,6 @@ const styles = StyleSheet.create({
   groups: { gap: space.lg },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   value: { ...type.body, color: color.text },
-  hint: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   storeRows: { marginTop: space.sm, marginHorizontal: -space.lg },
   // As a field's own error reads (TextInput).
   errorRow: {

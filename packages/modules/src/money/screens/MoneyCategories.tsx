@@ -102,6 +102,7 @@ export function MoneyCategoriesSurface({
       chrome={chrome}
       title={tm('money.categories.title')}
       onBack={onClose}
+      help={tm('money.categories.otherHint')}
       notice={notice}
       onClearNotice={() => setNotice(null)}
       busy={false}
@@ -130,7 +131,6 @@ export function MoneyCategoriesSurface({
                   key={item.id}
                   primaryText={name}
                   secondaryText={item.active ? undefined : tm('money.methods.inactive')}
-                  showChevron
                   onPress={() => open(kind, item)}
                   testID={`${testID}.${kind}.row.${item.id}`}
                 />
@@ -139,7 +139,6 @@ export function MoneyCategoriesSurface({
           </View>
         </Section>
       ))}
-      <Text style={styles.hint}>{tm('money.categories.otherHint')}</Text>
     </FlowScreen>
   );
 }
@@ -219,5 +218,4 @@ const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg },
   groups: { gap: space.lg },
   kind: { ...type.caption, color: color.textMuted },
-  hint: { ...type.bodySm, color: color.textMuted, marginTop: space.lg },
 });
