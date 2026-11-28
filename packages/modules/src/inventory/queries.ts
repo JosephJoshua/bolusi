@@ -14,6 +14,7 @@ import {
   type FieldValues,
 } from './categories.js';
 import { userNames } from '../shared/user-names.js';
+import type { OPNAME_USE_KIND } from './constants.js';
 import {
   INVENTORY_PERMISSION,
   PART_USE_KINDS,
@@ -50,7 +51,7 @@ export interface MovementRow {
   readonly qty: number;
   readonly counted: number | null;
   /** What it was for (a part use) or where it came from (a stock source). */
-  readonly useKind: PartUseKind | StockSourceKind | StockSinkKind | null;
+  readonly useKind: PartUseKind | StockSourceKind | StockSinkKind | typeof OPNAME_USE_KIND | null;
   readonly useId: string | null;
   readonly useLabel: string | null;
   readonly note: string | null;
@@ -208,7 +209,7 @@ async function toMovements(
     kind: row.kind as MovementKind,
     qty: Number(row.qty),
     counted: row.counted === null ? null : Number(row.counted),
-    useKind: row.useKind as PartUseKind | StockSourceKind | StockSinkKind | null,
+    useKind: row.useKind as MovementRow['useKind'],
     useId: row.useId,
     useLabel: row.useLabel,
     note: row.note,
