@@ -53,6 +53,7 @@ import {
   partsForUseQuery,
   takenFieldValuesQuery,
   receivedStockQuery,
+  movementsByIdQuery,
 } from './queries.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
@@ -366,6 +367,7 @@ export function inventoryModuleManifest(targets: PartUseTargets, sources: StockS
       getTransfer: getTransferQuery,
       nextTransferNumber: nextTransferNumberQuery,
       receivedStock: receivedStockQuery,
+      movementsById: movementsByIdQuery,
       itemCost: itemCostQuery,
       useCost: useCostQuery,
       currentOpname: currentOpnameQuery,

@@ -179,7 +179,7 @@ const SEED: readonly Seed[] = [
     phones: 'Xiaomi Redmi Note 10; Xiaomi Redmi Note 10S',
     values: { q: ['OEM'], x: ['+ frame'] },
     code: 'LCD-RN10',
-    stock: 2,
+    stock: 3,
   },
   { category: 'cat-lcd', phones: 'Apple iPhone 11', values: { q: ['OEM'] }, stock: 1 },
   { category: 'cat-lcd', phones: 'Oppo A16; Oppo A16s', values: { q: ['KW'] }, stock: 0 },
@@ -271,6 +271,8 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   ) => string;
   /** What a received movement cost a piece, or null while unpriced. */
   readonly demoCostOf: (movementId: string) => number | null;
+  /** The counts that lowered stock, which the server would flag for the owner. */
+  readonly demoLoweredCounts: readonly string[];
 };
 
 export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInventoryRuntime {
@@ -340,6 +342,14 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       record(id, 'counted', seed.stock, { counted: seed.stock, at: now - 86_400_000 });
     }
   }
+  // The day's first count found one Redmi Note 10 screen fewer than recorded: the server flags it.
+  const lowered = record(items[2]!.id, 'counted', -1, {
+    counted: 2,
+    note: 'Pecah 1 saat dipasang',
+    userId: 'u-siti',
+    userName: 'Siti Rahayu',
+    at: now - 86_400_000 + 1,
+  });
   // One part with a damaged piece set aside, so Rusak shows on the first LCD.
   record(items[1]!.id, 'moved', 1, {
     place: 'rusak',
@@ -490,6 +500,15 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     },
     countBelowZero: () =>
       page([{ count: items.filter((p) => !p.archived && onHand(p.id) < 0).length }]),
+    movementsById: (input) => {
+      const ids = new Set(input['ids'] as string[]);
+      return page(
+        newestFirst(movements.filter((m) => ids.has(m.id))).map((m) => ({
+          ...m,
+          itemName: items.find((p) => p.id === m.itemId)?.name ?? '',
+        })),
+      );
+    },
     getItem: (input) => {
       const item = items.find((p) => p.id === input['itemId']);
       if (item === undefined) return page([]);
@@ -862,6 +881,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       return id;
     },
     demoCostOf: (movementId: string) => costs.get(movementId) ?? null,
+    demoLoweredCounts: [lowered],
   };
   return runtime as unknown as DemoInventoryRuntime;
 }
