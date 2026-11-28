@@ -150,10 +150,10 @@
     "allFound": "Semua HP ditemukan.",
     "savedMissing": "{count} HP tidak ditemukan dan masuk ke Perlu dicek.",
     "close": "Selesai",
-    "last": "Cek terakhir {time} oleh {name}",
-    "lastNoName": "Cek terakhir {time}",
+    "last": "Dicek {time} oleh {name}",
+    "lastNoName": "Dicek {time}",
     "never": "Belum pernah dicek",
-    "missingSince": "Tidak ditemukan saat cek {time}.",
+    "missingSince": "Tidak ditemukan saat cek {time}",
     "foundIt": "Sudah ketemu",
     "foundSaved": "HP ditandai sudah ketemu.",
     "found": "Ada"

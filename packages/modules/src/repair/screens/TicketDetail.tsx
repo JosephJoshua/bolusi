@@ -758,6 +758,9 @@ export function TicketDetail({
       flagsUncollected(can) && uncollectedLimit.status === 'ready'
         ? uncollectedDays(row, uncollectedLimit.data.days, now())
         : null;
+    // The last check of the phones did not find it; whoever hands phones back may clear that.
+    const missing = flagsMissing(can) && flaggedMissing(row);
+    const foundIt = missing && checksPhones(can);
     return (
       <View testID={`${testID}.content`}>
         {/* On a tablet the photos and history sit beside the record instead of under it. */}
@@ -783,22 +786,15 @@ export function TicketDetail({
                       testID={`${testID}.uncollected`}
                     />
                   )}
+                  {missing ? (
+                    <Chip
+                      label={tn('repair.board.missing')}
+                      icon="warning"
+                      tone="danger"
+                      testID={`${testID}.missing`}
+                    />
+                  ) : null}
                 </View>
-                {flagsMissing(can) && flaggedMissing(row) && row.missingSince !== null ? (
-                  <View style={styles.missing} testID={`${testID}.missing`}>
-                    <Text style={styles.missingText}>
-                      {tn('repair.check.missingSince', { time: formatDateTime(row.missingSince) })}
-                    </Text>
-                    {checksPhones(can) ? (
-                      <TextButton
-                        label={tn('repair.check.foundIt')}
-                        onPress={markFound}
-                        disabled={runner.busy}
-                        testID={`${testID}.foundIt`}
-                      />
-                    ) : null}
-                  </View>
-                ) : null}
                 <View style={styles.customerRow}>
                   <Text style={styles.customer} testID={`${testID}.customer`}>
                     {row.customerName}
@@ -917,11 +913,23 @@ export function TicketDetail({
               </View>
 
               {layout.alternative === null &&
+              !foundIt &&
               more.length === 0 &&
               finals.length === 0 &&
               messageKind === null &&
               claimAction === null ? null : (
                 <View style={styles.actions}>
+                  {foundIt ? (
+                    // The phone the last check missed is in hand: one tap clears the flag.
+                    <Button
+                      label={tn('repair.check.foundIt')}
+                      variant="secondary"
+                      size="compact"
+                      onPress={markFound}
+                      disabled={runner.busy}
+                      testID={`${testID}.foundIt`}
+                    />
+                  ) : null}
                   {claimAction === null ? null : (
                     <Button
                       label={tn('repair.warrantyClaim.action')}
@@ -1363,17 +1371,6 @@ const styles = StyleSheet.create({
   note: { marginTop: space.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, marginTop: space.lg },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
-  missing: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: space.sm,
-    marginTop: space.sm,
-    padding: space.sm,
-    borderRadius: radius.sm,
-    backgroundColor: color.dangerBg,
-  },
-  missingText: { ...type.bodySm, color: color.danger, flexShrink: 1 },
   cancel: { marginTop: space['2xl'], alignItems: 'center' },
   line: { paddingVertical: space.sm },
   lineRow: { alignItems: 'flex-start' },

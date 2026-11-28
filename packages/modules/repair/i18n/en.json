@@ -150,10 +150,10 @@
     "allFound": "Every phone was found.",
     "savedMissing": "{count} phones were not found and went to Perlu dicek.",
     "close": "Done",
-    "last": "Last checked {time} by {name}",
-    "lastNoName": "Last checked {time}",
+    "last": "Checked {time} by {name}",
+    "lastNoName": "Checked {time}",
     "never": "Never checked",
-    "missingSince": "Not found at the check on {time}.",
+    "missingSince": "Not found at the check on {time}",
     "foundIt": "Found it",
     "foundSaved": "Phone marked as found.",
     "found": "Found"

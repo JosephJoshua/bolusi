@@ -612,14 +612,15 @@ function CheckStrip({
 
 const styles = StyleSheet.create({
   search: { marginBottom: space.sm },
+  // One line: when the check was on the left, "Cek HP" on the right. A long name wraps the text
+  // beside the button, never the button under it.
   check: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
     gap: space.sm,
-    marginBottom: space.sm,
+    marginBottom: space.xs,
   },
-  checkText: { ...type.bodySm, color: color.textMuted, flexGrow: 1, flexShrink: 1 },
+  checkText: { ...type.bodySm, color: color.textMuted, flex: 1 },
   views: { marginBottom: space.xs },
   row: {
     minHeight: touch.rowMin,
