@@ -1227,7 +1227,9 @@ describe('cancelling (owners; the counter asks)', () => {
     await press(screen, 'repair.board.views.cancelled');
     expect(text(screen, `repair.board.row.${kept}.amount`)).toContain('10.000');
     expect(text(screen, `repair.board.row.${kept}.reason`)).toBe('Tidak jadi');
-    expect(text(screen, `repair.board.row.${kept}`)).toContain(USER_NAMES.storeOwner);
+    expect(text(screen, `repair.board.row.${kept}`).replace(/\u00A0/g, ' ')).toContain(
+      USER_NAMES.storeOwner,
+    );
     expect(screen.query(`repair.board.row.${kept}.feeChanged`)).toBeNull();
     expect(screen.query(`repair.board.row.${changed}.feeChanged`)).not.toBeNull();
 

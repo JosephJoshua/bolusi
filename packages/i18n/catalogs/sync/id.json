@@ -4,8 +4,8 @@
     "rejected": "Ditolak"
   },
   "status": {
-    "upToDate": "Semua data aman di server.",
-    "syncing": "Data sedang disimpan ke server.",
+    "upToDate": "Perangkat lain di toko sudah dapat melihat perubahan Anda.",
+    "syncing": "Anda tetap dapat bekerja seperti biasa.",
     "pending": "{count} perubahan belum disinkronkan",
     "pendingMedia": "{count} foto & video belum disinkronkan",
     "photosPending": "Perubahan sudah disinkronkan. Foto & video menyusul.",
@@ -30,14 +30,14 @@
     "stale": "Sudah lama tidak terhubung. Data di layar ini mungkin jauh tertinggal."
   },
   "rejected": {
-    "banner": "{count} perubahan ditolak server. Ketuk untuk melihat.",
-    "title": "Ditolak server ({count})",
+    "banner": "{count} perubahan ditolak. Ketuk untuk melihat.",
+    "title": "Ditolak ({count})",
     "explain": "Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.",
     "opMeta": "{opType} · {time}",
     "opMetaSubject": "{opType} · {subject} · {time}",
     "technicalDetails": "Lihat detail untuk laporan",
     "technicalHide": "Tutup detail",
-    "noReason": "Server tidak memberikan alasan.",
+    "noReason": "Tidak ada alasan yang diberikan.",
     "more": "Tampilkan {count} lainnya",
     "handled": "Tandai sudah diperiksa"
   },
@@ -66,7 +66,7 @@
     "offline": "Perubahan disimpan di komputer ini dan disinkronkan saat ada internet.",
     "mediaFailed": "{count} foto belum dapat dikirim. Foto tetap aman di komputer ini.",
     "rejectedExplain": "Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.",
-    "rejectedBanner": "{count} perubahan ditolak server."
+    "rejectedBanner": "{count} perubahan ditolak."
   },
   "updateNeeded": {
     "title": "Perbarui aplikasi",

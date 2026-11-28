@@ -9,8 +9,11 @@ import { StyleSheet, View } from 'react-native';
 
 import type { BulkRefusal, BulkRow } from '../bulk.js';
 
-/** `on` ticked; `off` not, while others are; `offered` none ticked yet; null when not offered. */
-export type RowTick = 'on' | 'off' | 'offered' | null;
+/**
+ * `on` ticked; `off` not, while others are; `offered` none ticked yet; null when not offered.
+ * `none`: a row that cannot be ticked, in a list where others are: its text keeps their indent.
+ */
+export type RowTick = 'on' | 'off' | 'offered' | 'none' | null;
 
 /** What a list needs from the screen above it to tick rows. */
 export interface ListTicks {
@@ -100,7 +103,7 @@ export function tickPressProps(
       if (event.nativeEvent.actionName === 'longpress') onTick();
     },
     onPress: choosing ? onTick : onOpen,
-    onLongPress: tick === null ? undefined : onTick,
+    onLongPress: tick === null || tick === 'none' ? undefined : onTick,
   };
 }
 
@@ -112,6 +115,7 @@ export function TickMark({
   readonly tick: RowTick;
   readonly testID: string;
 }): React.JSX.Element | null {
+  if (tick === 'none') return <View style={[styles.tick, styles.blank]} />;
   if (tick !== 'on' && tick !== 'off') return null;
   return (
     <View style={styles.tick} testID={testID}>
@@ -126,4 +130,5 @@ export function TickMark({
 
 const styles = StyleSheet.create({
   tick: { justifyContent: 'center', paddingRight: space.md },
+  blank: { width: size.iconInline + space.md },
 });

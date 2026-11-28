@@ -126,3 +126,16 @@ test('a phone keeps one column', async ({ page }) => {
   await expect(page.getByTestId('repair.ticket.columns')).toBeVisible();
   await expect(page.getByTestId('repair.ticket.columns.two')).toHaveCount(0);
 });
+
+test('sideways, an empty board leaves the pane beside it blank: one empty state, not two', async ({
+  page,
+}) => {
+  await page.setViewportSize(SIDEWAYS);
+  await open(page, 'counter');
+  await page.getByTestId('repair.board.search.field').fill('zzzz tidak ada');
+  await expect(page.getByTestId('repair.board.items.empty')).toBeVisible();
+  // The blank pane is there, with no second "Pilih servisan…" beside the board's own empty state.
+  await expect(page.getByTestId('repair.board.noTicketOpen')).toBeAttached();
+  await expect(page.getByTestId('repair.board.noTicketOpen')).toHaveText('');
+  await shoot(page, 'board-empty-sideways');
+});

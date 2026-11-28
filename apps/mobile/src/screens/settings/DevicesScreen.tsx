@@ -138,7 +138,13 @@ export function DevicesScreen({
         ? {
             kind: 'error',
             error: {
-              title: devicesFailureMessage(loaded.reason),
+              ...(loaded.reason === 'offline'
+                ? {
+                    title: t('auth.devices.offlineTitle'),
+                    hint: t('auth.devices.offlineHint'),
+                    offline: true,
+                  }
+                : { title: devicesFailureMessage(loaded.reason) }),
               retryLabel: t('core.action.retry'),
               onRetry: () => {
                 setLoaded({ kind: 'loading' });
@@ -209,7 +215,15 @@ export function DevicesScreen({
                   />
                 }
                 primaryText={item.row.name}
-                secondaryText={item.row.detail}
+                emphasis
+                // Whose it is and when it last synced on lines of their own: joined, the pair broke
+                // mid-phrase ("Perangkat toko · / disinkronkan…").
+                secondaryText={item.row.whose}
+                below={
+                  item.row.when === null ? undefined : (
+                    <Text style={styles.when}>{item.row.when}</Text>
+                  )
+                }
                 trailing={
                   item.row.isThis || item.row.blocked ? undefined : (
                     <TextButton
@@ -248,4 +262,5 @@ const styles = StyleSheet.create({
   alone: { paddingHorizontal: space.lg, paddingVertical: space.lg, gap: space.xs },
   aloneTitle: { ...type.bodyBold, color: color.text },
   aloneHint: { ...type.bodySm, color: color.textMuted },
+  when: { ...type.bodySm, color: color.textMuted },
 });

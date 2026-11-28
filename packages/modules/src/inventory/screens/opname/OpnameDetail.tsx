@@ -27,7 +27,7 @@ import { ActionErrorBanner, QueryView, Section } from '../../../screen-kit/scree
 import type { ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION } from '../../constants.js';
 import { ti, type InventoryKey } from '../../i18n.js';
-import { useSubmitOpname } from '../../opname/actions.js';
+import { useApplyOpname, useSubmitOpname } from '../../opname/actions.js';
 import type { OpnameReview, OpnameRow, OpnameSheetLine } from '../../opname/queries.js';
 import { opnameProgressText, opnameScopeText } from '../../opname/view.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
@@ -109,11 +109,19 @@ export function OpnameDetail({
         : opname.stage === 'submitted' && approves
           ? 'approve'
           : null;
-  const shownNotice: InventoryKey | null = submitted ? 'inventory.opname.done.submitted' : notice;
+  const [applied, setApplied] = useState(false);
+  const apply = useApplyOpname(opname, () => setApplied(true));
+  const shownNotice: InventoryKey | null = submitted
+    ? 'inventory.opname.done.submitted'
+    : applied
+      ? 'inventory.opname.done.applied'
+      : notice;
   const say = (): void => {
     setSubmitted(false);
+    setApplied(false);
     onClearNotice();
   };
+  const errorCode = submit.runner.errorCode ?? apply.runner.errorCode;
 
   return (
     <AppShell
@@ -125,11 +133,22 @@ export function OpnameDetail({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       banner={
-        submit.runner.errorCode !== null ? (
+        errorCode !== null ? (
           <ActionErrorBanner
-            errorCode={submit.runner.errorCode}
-            onDismiss={submit.runner.clearError}
+            errorCode={errorCode}
+            onDismiss={() => {
+              submit.runner.clearError();
+              apply.runner.clearError();
+            }}
             testID={`${testID}.error`}
+          />
+        ) : apply.message !== null ? (
+          <Banner
+            variant="warning"
+            message={apply.message}
+            actionLabel={apply.apply === null ? undefined : ti('inventory.opname.unapplied.apply')}
+            onAction={apply.apply ?? undefined}
+            testID={`${testID}.unapplied`}
           />
         ) : shownNotice !== null ? (
           <Banner

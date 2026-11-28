@@ -4,7 +4,7 @@
  * sheet that moved while it was out are flagged, and a part's Rusak pieces have a line of their own. While the opname is open, a tap picks counted parts
  * to send back for a recount by someone else.
  */
-import { formatNumber, formatSignedMoney, t } from '@bolusi/i18n';
+import { formatNumber, formatSignedMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   AppShell,
   BulkBar,
@@ -30,11 +30,13 @@ import { ti } from '../../i18n.js';
 import type { OpnameReviewLine, OpnameRow } from '../../opname/queries.js';
 import {
   REVIEW_FILTERS,
+  openingReviewFilter,
   recountable,
   reviewLineKey,
   reviewFilterCount,
   reviewLinesShown,
   signedDifference,
+  stockFigure,
   type ReviewFilter,
 } from '../../opname/view.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
@@ -56,7 +58,8 @@ export function ReviewList({
 }: ReviewListProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [filter, setFilter] = useState<ReviewFilter>('differs');
+  // Null until someone picks: then the review opens on what differs, or on every part.
+  const [picking, setFilter] = useState<ReviewFilter | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const query = useInventoryQuery(
     async (rt) => (await rt.query('opnameReview', { opnameId: initial.id })).rows[0] ?? null,
@@ -72,6 +75,7 @@ export function ReviewList({
     () => new Set(canRecount ? recountable(lines).map((line) => line.itemId) : []),
     [lines, canRecount],
   );
+  const filter = picking ?? openingReviewFilter(lines);
   const shown = useMemo(() => reviewLinesShown(lines, filter), [lines, filter]);
   const chosen = [...picked].filter((itemId) => pickable.has(itemId));
   const costs = review?.lossValue !== null && review?.lossValue !== undefined;
@@ -105,17 +109,19 @@ export function ReviewList({
     [],
   );
   const anyPicked = chosen.length > 0;
-  // A part is sent back whole; its tick sits on the lines that were counted.
+  // A part is sent back whole; its box sits on the lines that were counted, always in sight, so
+  // the list needs no hint. Other lines keep the boxes' indent.
+  const ticking = pickable.size > 0;
   const tickOf = useCallback(
     (line: OpnameReviewLine): RowTick =>
       !pickable.has(line.itemId) || line.counted === null
-        ? null
+        ? ticking
+          ? 'none'
+          : null
         : picked.has(line.itemId)
           ? 'on'
-          : anyPicked
-            ? 'off'
-            : 'offered',
-    [pickable, picked, anyPicked],
+          : 'off',
+    [pickable, picked, ticking],
   );
   const renderRow = useCallback(
     (line: OpnameReviewLine) => (
@@ -173,9 +179,6 @@ export function ReviewList({
           testID={`${testID}.filter`}
         />
       </View>
-      {canRecount && !anyPicked && pickable.size > 0 ? (
-        <Text style={styles.hint}>{ti('inventory.opname.review.pickHint')}</Text>
-      ) : null}
       <List
         key={filter}
         state={listState}
@@ -210,20 +213,35 @@ const ReviewRow = memo(function ReviewRow({
   const figures = [
     // A Rusak line says so where a stock line gives its stock.
     line.place === 'rusak'
-      ? ti('inventory.opname.sheet.countedRusak', { count: formatNumber(line.expected) })
-      : ti('inventory.opname.review.expectedShort', { count: formatNumber(line.expected) }),
+      ? ti('inventory.opname.sheet.countedRusak', { count: stockFigure(line.expected) })
+      : ti('inventory.opname.review.expectedShort', { count: stockFigure(line.expected) }),
     line.counted === null
       ? ti('inventory.opname.review.uncounted')
       : ti('inventory.opname.review.countedShort', { count: formatNumber(line.counted) }),
   ].join(' · ');
-  const details = [line.code, line.countedByName].filter((part): part is string => part !== null);
+  // Each part wraps whole: a code never splits at its hyphen, nor a name between its words.
+  const details = [
+    line.code === null ? null : keepCodeWhole(line.code),
+    line.countedByName === null ? null : line.countedByName.replace(/ /g, ' '),
+  ].filter((part): part is string => part !== null);
   const body = (
     <>
       <TickMark tick={tick} testID={`${testID}.tick`} />
       <View style={styles.rowText}>
-        <Text style={styles.name}>{line.name}</Text>
-        {details.length === 0 ? null : <Text style={styles.meta}>{details.join(' · ')}</Text>}
-        <Text style={styles.figures}>{figures}</Text>
+        <Text style={styles.name}>
+          {line.name}
+          {/* Its Rusak pieces: a line of their own, named so it never reads as the part twice. */}
+          {line.place === 'rusak' ? (
+            <Text style={styles.place}>{` · ${ti('inventory.opname.sheet.rusak')}`}</Text>
+          ) : null}
+        </Text>
+        {/* The figures, then the code and who counted: one line where it fits. */}
+        <Text style={styles.figures}>
+          {figures}
+          {details.length === 0 ? null : (
+            <Text style={styles.meta}>{` · ${details.join(' · ')}`}</Text>
+          )}
+        </Text>
         {line.recountPending || line.movedWhileCounted !== 0 ? (
           <View style={styles.chips}>
             {line.recountPending ? (
@@ -253,21 +271,24 @@ const ReviewRow = memo(function ReviewRow({
       </View>
       <View style={styles.end}>
         {line.difference === null ? null : (
-          <Text
-            style={[
-              styles.difference,
-              line.difference < 0 ? styles.loss : line.difference === 0 ? styles.even : null,
-            ]}
-            testID={`${testID}.difference`}
-          >
-            {signedDifference(line.difference)}
-          </Text>
+          <>
+            <Text
+              style={[
+                styles.difference,
+                line.difference < 0 ? styles.loss : line.difference === 0 ? styles.even : null,
+              ]}
+              testID={`${testID}.difference`}
+            >
+              {signedDifference(line.difference)}
+            </Text>
+            <Text style={styles.caption}>{ti('inventory.opname.review.col.difference')}</Text>
+          </>
         )}
         {value === null ? null : <Text style={styles.value}>{value}</Text>}
       </View>
     </>
   );
-  if (tick === null) {
+  if (tick === null || tick === 'none') {
     return (
       <View style={styles.row} testID={testID}>
         {body}
@@ -300,7 +321,6 @@ const ReviewRow = memo(function ReviewRow({
 
 const styles = StyleSheet.create({
   filters: { marginBottom: space.xs },
-  hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.xs },
   row: {
     minHeight: touch.rowMin,
     flexDirection: 'row',
@@ -320,4 +340,6 @@ const styles = StyleSheet.create({
   loss: { color: color.danger },
   even: { color: color.textMuted },
   value: { ...type.bodySm, color: color.textMuted, ...numeric },
+  caption: { ...type.caption, color: color.textMuted },
+  place: { color: color.warning },
 });
