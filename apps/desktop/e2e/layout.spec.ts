@@ -76,12 +76,42 @@ for (const [width, height] of [
     await page.getByText('Maria Kogoya').click();
     await expect(page.getByTestId('repair.desk.ticket.customer')).toBeVisible();
     await check(`ticket-${size}`);
+    // A regular: his servisan lists the one he brought in months ago.
+    await page.getByText('Yohanis Wenda').first().click();
+    await page.getByTestId('repair.desk.ticket.pastRepairs').scrollIntoViewIfNeeded();
+    await check(`ticket-past-repairs-${size}`);
     await page.keyboard.press('Escape');
+
+    // Di toko and the check of the phones on the shelves.
+    await page.getByTestId('repair.desk.board.views.inStore').click();
+    await expect(page.getByTestId('repair.desk.board.check.start')).toBeVisible();
+    await check(`in-store-${size}`);
+    await page.getByTestId('repair.desk.board.check.start').click();
+    await expect(page.getByTestId('repair.desk.check.progress')).toBeVisible();
+    await check(`phone-check-${size}`);
+    await page.getByTestId('repair.desk.check').getByRole('button', { name: 'Kembali' }).click();
+    await page.getByTestId('repair.desk.board.views.active').click();
 
     await page.keyboard.press('F2');
     await expect(page.getByTestId('repair.desk.intake')).toBeVisible();
     await check(`intake-${size}`);
+    // A part repair picked: its grades, one picked, with the warranty beside it.
+    await page
+      .getByTestId('repair.desk.intake.repairTypes')
+      .getByRole('button', { name: 'Ganti layar' })
+      .click();
+    await page
+      .getByTestId('repair.desk.intake.grade.screen')
+      .getByRole('button', { name: 'Original' })
+      .click();
+    await page.getByTestId('repair.desk.intake.grade').scrollIntoViewIfNeeded();
+    await check(`intake-grade-${size}`);
     await page.keyboard.press('Escape');
+    // Leaving an intake with something typed asks first.
+    const discard = page.getByRole('alertdialog');
+    if (await discard.isVisible().catch(() => false)) {
+      await discard.getByRole('button').last().click();
+    }
 
     for (const place of ['Kas', 'Barang', 'Pengaturan']) {
       await page
@@ -95,7 +125,11 @@ for (const [width, height] of [
     // The owner's pages under Barang: Belanja and Kiriman, each with its first row open.
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
-    await page.getByTestId('repair.desk.board').waitFor();
+    // An owner opens on Perlu dicek, and it keeps the rules too.
+    await page.getByTestId('repair.desk.attention').waitFor();
+    // With the demo's cash record that came in after the count it predates.
+    await page.getByTestId('repair.desk.attention.countChanges').waitFor();
+    await check(`perlu-dicek-${size}`);
     for (const [place, row] of [
       ['Belanja', 'purchasing.desk.table'],
       ['Kiriman', 'inventory.desk.transfers.table'],
@@ -125,5 +159,51 @@ for (const [width, height] of [
       .click();
     await expect(page.getByTestId('purchasing.desk.bill.check')).toBeVisible();
     await check(`bill-${size}`);
+    // An overdue bill, partly paid, and the dialog that pays the rest.
+    await page.getByTestId('purchasing.desk.billFilter.overdue').click();
+    await page
+      .getByTestId('purchasing.desk.bills')
+      .getByText(/INV\/MP\/2611(?!-)/)
+      .first()
+      .click();
+    await expect(page.getByTestId('purchasing.desk.bill.payments')).toBeVisible();
+    await check(`bill-paid-part-${size}`);
+    await page.getByTestId('purchasing.desk.bill.pay').click();
+    await expect(page.getByTestId('purchasing.desk.pay')).toBeVisible();
+    await page.getByTestId('purchasing.desk.pay').getByText('BCA Toko').click();
+    await check(`pay-${size}`);
+    // Back to the drawer, as it opened, so the dialog closes without asking to discard.
+    await page.getByTestId('purchasing.desk.pay').getByText('Laci kas').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('purchasing.desk.pay')).toHaveCount(0);
+
+    // The owner's repair types, each part repair with its grades and each grade's warranty.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Pengaturan', exact: true })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Jenis servisan', exact: true }).first().click();
+    await expect(page.getByTestId('repair.desk.options.repairTypes.rows')).toBeVisible();
+    await check(`repair-types-${size}`);
+    await page.getByRole('button', { name: 'Kualitas sparepart', exact: true }).first().click();
+    await expect(page.getByTestId('repair.desk.options.grades.rows')).toBeVisible();
+    await check(`grades-${size}`);
+
+    // The owner's stock opname: the open one's count sheet, then its review.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Stock opname', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('inventory.desk.opname.work.sheet')).toBeVisible();
+    await check(`opname-sheet-${size}`);
+    await page.getByTestId('inventory.desk.opname.work.tabs.review').click();
+    await page.getByTestId('inventory.desk.opname.work.review.filter.all').click();
+    await expect(page.getByTestId('inventory.desk.opname.work.review.table')).toBeVisible();
+    await check(`opname-review-${size}`);
+    await page.getByTestId('inventory.desk.opname.history.open').click();
+    await expect(page.getByTestId('inventory.desk.opname.history')).toBeVisible();
+    await check(`opname-history-${size}`);
   });
 }

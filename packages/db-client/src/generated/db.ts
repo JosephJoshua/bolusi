@@ -155,6 +155,55 @@ export interface InventoryMovements {
   userId: string;
 }
 
+export interface InventoryOpnameCounts {
+  at: number;
+  counted: number;
+  countedAt: number;
+  id: string | null;
+  itemId: string;
+  opnameId: string;
+  sheetId: string | null;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
+export interface InventoryOpnameRecounts {
+  askedAt: number;
+  askedBy: string;
+  fromUser: string | null;
+  itemId: string;
+  opnameId: string;
+  tenantId: string;
+}
+
+export interface InventoryOpnames {
+  categoryIds: string | null;
+  closedAt: number | null;
+  closedBy: string | null;
+  closeNote: string | null;
+  id: string | null;
+  missingAsZero: number;
+  note: string | null;
+  opnameNumber: string;
+  stage: string;
+  startedAt: number;
+  startedBy: string;
+  storeId: string;
+  submittedAt: number | null;
+  submittedBy: string | null;
+  tenantId: string;
+}
+
+export interface InventoryOpnameSheets {
+  id: string | null;
+  opnameId: string;
+  printedAt: number;
+  printedBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface InventoryTransferArrivalLines {
   arrivalId: string;
   itemId: string;
@@ -258,6 +307,7 @@ export interface MoneyAccounts {
   id: string | null;
   kind: string;
   name: string;
+  roleIdsJson: string | null;
   storeId: string | null;
   storeIdsJson: string | null;
   tenantId: string;
@@ -276,6 +326,7 @@ export interface MoneyEntries {
   documentId: string | null;
   documentKind: string | null;
   documentLabel: string | null;
+  drawer: string | null;
   id: string | null;
   kind: string;
   provider: string | null;
@@ -457,6 +508,23 @@ export interface PurchasingOrders {
   updatedAt: number;
 }
 
+export interface PurchasingPayments {
+  amount: number;
+  billId: string | null;
+  createdAt: number;
+  createdBy: string;
+  id: string | null;
+  note: string | null;
+  reference: string | null;
+  source: string;
+  storeId: string;
+  supplierId: string;
+  tenantId: string;
+  voidedAt: number | null;
+  voidedBy: string | null;
+  voidReason: string | null;
+}
+
 export interface PurchasingReceiptLines {
   itemId: string;
   orderId: string;
@@ -518,6 +586,26 @@ export interface RepairIntakeOptions {
   tenantId: string;
   updatedAt: number;
   updatedBy: string;
+}
+
+export interface RepairPhoneCheckItems {
+  checkedAt: number;
+  checkId: string;
+  found: number;
+  storeId: string;
+  tenantId: string;
+  ticketId: string;
+}
+
+export interface RepairPhoneChecks {
+  checkedAt: number;
+  checkedBy: string;
+  found: number;
+  id: string | null;
+  missing: number;
+  shelf: number;
+  storeId: string;
+  tenantId: string;
 }
 
 export interface RepairQuoteLines {
@@ -722,6 +810,10 @@ export interface DB {
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
   inventoryMovements: InventoryMovements;
+  inventoryOpnameCounts: InventoryOpnameCounts;
+  inventoryOpnameRecounts: InventoryOpnameRecounts;
+  inventoryOpnames: InventoryOpnames;
+  inventoryOpnameSheets: InventoryOpnameSheets;
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;
   inventoryTransferLines: InventoryTransferLines;
@@ -745,12 +837,15 @@ export interface DB {
   purchasingBills: PurchasingBills;
   purchasingOrderLines: PurchasingOrderLines;
   purchasingOrders: PurchasingOrders;
+  purchasingPayments: PurchasingPayments;
   purchasingReceiptLines: PurchasingReceiptLines;
   purchasingReceipts: PurchasingReceipts;
   purchasingSuppliers: PurchasingSuppliers;
   quarantinedOps: QuarantinedOps;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
+  repairPhoneCheckItems: RepairPhoneCheckItems;
+  repairPhoneChecks: RepairPhoneChecks;
   repairQuoteLines: RepairQuoteLines;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;

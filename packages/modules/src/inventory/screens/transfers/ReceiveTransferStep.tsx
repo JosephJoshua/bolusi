@@ -3,21 +3,13 @@
  * and the person sets what actually came. Saving adds it to this store's stock in one go; what did
  * not come stays "Belum sampai" on the transfer.
  */
-import { QuantityStepper, TextInput, border, color, space, type, Text } from '@bolusi/ui';
-import { useState } from 'react';
+import { QuantityStepper, TextInput, color, space, type, Text, Rows } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
-import { useActionRunner } from '../../../screen-kit/index.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti } from '../../i18n.js';
-import { useInventoryRuntime } from '../../runtime.js';
-import {
-  countTotal,
-  receivableLines,
-  receiveInput,
-  receiveStart,
-  stillToCome,
-} from '../../transfers/form.js';
+import { useReceiveTransfer } from '../../transfers/actions.js';
+import { receivableLines, stillToCome } from '../../transfers/form.js';
 import { MAX_TRANSFER_NOTE } from '../../transfers/operations.js';
 import type { TransferDetailRow } from '../../transfers/queries.js';
 
@@ -36,18 +28,10 @@ export function ReceiveTransferStep({
   onCancel,
   testID = 'inventory.receiveTransfer',
 }: ReceiveTransferStepProps): React.JSX.Element {
-  const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
-  const [counts, setCounts] = useState(() => receiveStart(transfer));
-  const [note, setNote] = useState('');
-
-  const save = (): void => {
-    void runner
-      .run(() => runtime.run('receiveTransfer', receiveInput(transfer, counts, note)))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
+  const { runner, counts, setCount, note, setNote, total, save } = useReceiveTransfer(
+    transfer,
+    onDone,
+  );
 
   return (
     <FlowScreen
@@ -56,7 +40,7 @@ export function ReceiveTransferStep({
       onBack={onCancel}
       primaryLabel={ti('inventory.transfer.receive.save')}
       onPrimary={save}
-      primaryDisabled={countTotal(counts) === 0}
+      primaryDisabled={total === 0}
       primaryHint={ti('inventory.transfer.receive.nothing')}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -64,30 +48,32 @@ export function ReceiveTransferStep({
       testID={testID}
     >
       <Text style={styles.hint}>{ti('inventory.transfer.receive.hint')}</Text>
-      {receivableLines(transfer).map((line) => {
-        const toCome = stillToCome(line);
-        const count = counts[line.itemId] ?? 0;
-        return (
-          <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-            <Text style={styles.name}>{line.name}</Text>
-            <QuantityStepper
-              label={ti('inventory.transfer.receive.arrived')}
-              value={count}
-              onChange={(qty) => setCounts((now) => ({ ...now, [line.itemId]: qty }))}
-              min={0}
-              max={toCome}
-              decreaseLabel={ti('inventory.stepper.decrease')}
-              increaseLabel={ti('inventory.stepper.increase')}
-              caption={
-                count < toCome
-                  ? ti('inventory.transfer.detail.missing', { count: toCome - count })
-                  : undefined
-              }
-              testID={`${testID}.line.${line.itemId}.qty`}
-            />
-          </View>
-        );
-      })}
+      <Rows>
+        {receivableLines(transfer).map((line) => {
+          const toCome = stillToCome(line);
+          const count = counts[line.itemId] ?? 0;
+          return (
+            <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
+              <Text style={styles.name}>{line.name}</Text>
+              <QuantityStepper
+                label={ti('inventory.transfer.receive.arrived')}
+                value={count}
+                onChange={(qty) => setCount(line.itemId, qty)}
+                min={0}
+                max={toCome}
+                decreaseLabel={ti('inventory.stepper.decrease')}
+                increaseLabel={ti('inventory.stepper.increase')}
+                caption={
+                  count < toCome
+                    ? ti('inventory.transfer.detail.missing', { count: toCome - count })
+                    : undefined
+                }
+                testID={`${testID}.line.${line.itemId}.qty`}
+              />
+            </View>
+          );
+        })}
+      </Rows>
       <View style={styles.noteField}>
         <TextInput
           label={ti('inventory.transfer.receive.note')}
@@ -108,8 +94,6 @@ const styles = StyleSheet.create({
   line: {
     paddingVertical: space.md,
     gap: space.sm,
-    borderBottomWidth: border.hairline,
-    borderBottomColor: color.border,
   },
   name: { ...type.bodyBold, color: color.text },
 });

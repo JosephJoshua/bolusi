@@ -29,12 +29,14 @@ import {
   type ItemFitRow,
   type ItemRow,
   type MovementRow,
+  type TakenFieldValueRow,
   type UsedPartRow,
 } from './queries.js';
 import type { InventoryRuntime } from './runtime.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import { itemDocument } from './search.js';
-import { demoTransfers } from './transfers/demo.js';
+import { demoOpnames } from './opname/demo.js';
+import { DEMO_STORE_ID, demoTransfers } from './transfers/demo.js';
 
 const I = INVENTORY_PERMISSION;
 
@@ -513,6 +515,40 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         .sort((a, b) => a.name.localeCompare(b.name));
       return page([{ parts: used, movements: onUse }]);
     },
+    takenFieldValues: (input) => {
+      const since = Number(input['since']);
+      const wanted = valueKey(String(input['fieldLabel']));
+      const useIds = new Set(
+        movements
+          .filter((m) => m.useKind === input['useKind'] && m.kind === 'taken' && m.at >= since)
+          .filter((m) => input['useId'] === undefined || m.useId === input['useId'])
+          .map((m) => m.useId),
+      );
+      const rows: TakenFieldValueRow[] = [];
+      for (const useId of useIds) {
+        if (useId === null) continue;
+        const taken = movements.filter((m) => m.useId === useId && m.kind === 'taken');
+        for (const itemId of new Set(taken.map((m) => m.itemId))) {
+          const out = outOn(itemId, useId);
+          if (out <= 0) continue;
+          const item = find(itemId);
+          const field = categoryOf(item.categoryId)?.fields.find(
+            (f) => valueKey(f.label) === wanted,
+          );
+          const own = taken.filter((m) => m.itemId === itemId);
+          rows.push({
+            useId,
+            useLabel: own.at(-1)?.useLabel ?? null,
+            itemId,
+            name: item.name,
+            values: field === undefined ? [] : (item.values[field.id] ?? []),
+            out,
+            lastTakenAt: Math.max(...own.map((m) => m.at)),
+          });
+        }
+      }
+      return page(rows);
+    },
     listCategories: (input) =>
       page(
         categories
@@ -707,6 +743,32 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   });
   Object.assign(queries, transfers.queries);
   Object.assign(commands, transfers.commands);
+
+  // The store's stock opnames: one open, partly counted, and last month's approved one.
+  let ticks = 0;
+  const opnames = demoOpnames({
+    now,
+    storeId: DEMO_STORE_ID,
+    actor,
+    require,
+    permissions: {
+      count: I.count,
+      manage: I.manageOpname,
+      approve: I.approveOpname,
+      readCost: I.readCost,
+    },
+    items: () => items,
+    movements: () => movements,
+    costOf: (movementId) => costs.get(movementId) ?? null,
+    record: (itemId, kind, qty, extra) => record(itemId, kind, qty, extra),
+    owner: { userId: 'u-andi', name: 'Andi Pratama' },
+    colleague: { userId: 'u-maria', name: 'Maria Kogoya' },
+    newId,
+    // After every movement so far and before the next, and later than the clock's last reading.
+    clock: () => now + movements.length + (ticks += 1) / 10_000,
+  });
+  Object.assign(queries, opnames.queries);
+  Object.assign(commands, opnames.commands);
 
   const runtime = {
     get userId() {

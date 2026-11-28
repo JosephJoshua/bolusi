@@ -17,6 +17,9 @@ function port(): StaffAdminPort {
     createRole: vi.fn(() => Promise.resolve({ roleId: 'r-new' })),
     updateRole: vi.fn(() => Promise.resolve()),
     deleteRole: vi.fn(() => Promise.resolve()),
+    setApprovalPin: vi.fn(() => Promise.resolve()),
+    approvalPinSet: vi.fn(() => Promise.resolve(false)),
+    clearApprovalPin: vi.fn(() => Promise.resolve()),
   };
 }
 
@@ -66,7 +69,7 @@ describe('createStaffControls', () => {
       active: false,
     });
 
-    const limits = { priceDrop: 50_000, refund: 0, credit: 100_000 };
+    const limits = { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0 };
     await controls.onSetLimits('r-manager', limits);
     expect(admin.setLimits).toHaveBeenCalledWith({
       actingUserId: 'u-owner',

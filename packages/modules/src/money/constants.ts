@@ -40,8 +40,33 @@ export const MONEY_OP = {
   cashCounted: 'money.cash_counted',
   /** An owner settles a counted difference, so the drawer's book matches the cash again. */
   cashAdjusted: 'money.cash_adjusted',
+  /**
+   * Money paid to a supplier from the drawer, a bank account or the owner's own money. Recorded
+   * only with the owner's supplier payment it pays out (purchasing), under the same id: the payment
+   * says what it was for, this takes it off the account it was paid from.
+   */
+  supplierPaid: 'money.supplier_paid',
+  /** That payment cancelled with its supplier payment. */
+  supplierPaymentVoided: 'money.supplier_payment_voided',
 } as const;
 export type MoneyOpType = (typeof MONEY_OP)[keyof typeof MONEY_OP];
+
+/**
+ * The conflict the server records when a change to a drawer reaches it after a count of that drawer
+ * that it predates: the count's expected cash moves after it was made ("berubah setelah dihitung").
+ */
+export const MONEY_CONFLICT_KEY = { beforeCount: 'money.before_count' } as const;
+
+/**
+ * The counter's changes that put cash into or take it out of a drawer, so can move a count's
+ * expected. An owner's void or supplier payment is a decision proven by their approval PIN, so it
+ * is not flagged.
+ */
+export const DRAWER_CHANGING_OPS = [
+  MONEY_OP.paymentReceived,
+  MONEY_OP.refundPaid,
+  MONEY_OP.cashMoved,
+] as const;
 
 /**
  * The split follows the cash-fraud rules (product-scope.md): the counter takes payments, moves and
@@ -72,9 +97,24 @@ export const MONEY_PERMISSION = {
   manageCentralAccounts: 'money.manage_central_accounts',
 } as const;
 
-/** The drawer of the store that recorded the line. Every store has exactly one. */
+/**
+ * The store's main cash drawer: every store has one, and records name it `cash`. A store may add
+ * more drawers ("Laci aksesoris"), each a configured account of kind `drawer` named
+ * `account:<id>`. The main drawer's own settings (its name, the roles that use it) are a `drawer`
+ * account whose id is the store's id (`drawerAccountId`).
+ */
 export const CASH_ACCOUNT = 'cash' as const;
 const PAYMENT_ACCOUNT_PREFIX = 'account:';
+
+/** The configured account that holds a drawer's settings: the store's id for the main drawer. */
+export function drawerAccountId(drawer: string, storeId: string): string | null {
+  return drawer === CASH_ACCOUNT ? storeId : paymentAccountIdOf(drawer);
+}
+
+/** How records name the drawer whose settings are account `accountId`. */
+export function drawerRef(accountId: string, storeId: string): string {
+  return accountId === storeId ? CASH_ACCOUNT : paymentAccountRef(accountId);
+}
 
 /** The ledger account of a configured payment account. */
 export function paymentAccountRef(accountId: string): string {
@@ -91,6 +131,9 @@ export function paymentAccountIdOf(ref: string): string | null {
  * is a sum: positive while the customer owes, negative while they have paid ahead (a DP).
  * The stock and purchasing accounts are reserved for that module, which posts through here too.
  */
+/** Entry kinds that pay money out for another module's record (payouts.ts). */
+export const PAYOUT_KINDS = ['supplier_paid'] as const;
+
 export const SYSTEM_ACCOUNT = {
   receivable: 'receivable',
   serviceRevenue: 'service_revenue',
@@ -116,9 +159,17 @@ export const REVENUE_ACCOUNTS = [
 ] as const;
 export type RevenueAccount = (typeof REVENUE_ACCOUNTS)[number];
 
-/** Configured accounts. Cash is never configured: it is each store's drawer. */
+/** The places other than cash a customer pays through. */
 export const PAYMENT_ACCOUNT_KINDS = ['qris', 'edc', 'transfer'] as const;
 export type PaymentAccountKind = (typeof PAYMENT_ACCOUNT_KINDS)[number];
+
+/** A store's extra cash drawer (or the main drawer's settings): always the store's own. */
+export const DRAWER_KIND = 'drawer' as const;
+/** What a configured account is: a payment method, or a cash drawer. */
+export const MONEY_ACCOUNT_KINDS = [...PAYMENT_ACCOUNT_KINDS, DRAWER_KIND] as const;
+export type MoneyAccountKind = (typeof MONEY_ACCOUNT_KINDS)[number];
+/** The most roles one drawer may name. */
+export const MAX_DRAWER_ROLES = 50;
 
 /**
  * What an owner found for a payment on the statement. `missing` stays flagged, with who took the
@@ -137,11 +188,12 @@ export function referenceRequired(kind: PaymentAccountKind | 'cash'): boolean {
 }
 
 /**
- * Why cash leaves or enters the drawer other than a sale or refund:
+ * Why cash leaves or enters a drawer other than a sale or refund:
  * `withdrawal` an owner takes the takings ("Setor ke pemilik"), `expense` a small store cost,
- * `deposit` cash paid into one of the store's bank accounts, `float` change money put in.
+ * `deposit` cash paid into one of the store's bank accounts, `float` change money put in,
+ * `transfer` cash moved to another of the store's drawers ("Pindah kas").
  */
-export const CASH_MOVE_KINDS = ['withdrawal', 'expense', 'deposit', 'float'] as const;
+export const CASH_MOVE_KINDS = ['withdrawal', 'expense', 'deposit', 'float', 'transfer'] as const;
 export type CashMoveKind = (typeof CASH_MOVE_KINDS)[number];
 
 /** Whether a move takes cash out of the drawer (everything but change money put in). */
@@ -171,6 +223,7 @@ export const ENTRY_KINDS = [
   'cash_moved',
   'cash_counted',
   'cash_adjusted',
+  'supplier_paid',
 ] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 

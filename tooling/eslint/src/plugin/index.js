@@ -1,4 +1,5 @@
 import boundaries from './rules/boundaries.js';
+import commandsInHooks from './rules/commands-in-hooks.js';
 import desktopProcesses from './rules/desktop-processes.js';
 import noClockInHandlers from './rules/no-clock-in-handlers.js';
 import noCutText from './rules/no-cut-text.js';
@@ -8,7 +9,9 @@ import noHardcodedStrings from './rules/no-hardcoded-strings.js';
 import noLegacyUploadApi from './rules/no-legacy-upload-api.js';
 import noMediaColumnUpdate from './rules/no-media-column-update.js';
 import noOpTableUpdate from './rules/no-op-table-update.js';
+import noRowDivider from './rules/no-row-divider.js';
 import numericToken from './rules/numeric-token.js';
+import singleChoiceControl from './rules/single-choice-control.js';
 import permissionModulePrefix from './rules/permission-module-prefix.js';
 import reactOnlyInTsx from './rules/react-only-in-tsx.js';
 import refusalsInRules from './rules/refusals-in-rules.js';
@@ -20,6 +23,7 @@ const plugin = {
   },
   rules: {
     boundaries,
+    'commands-in-hooks': commandsInHooks,
     'no-cut-text': noCutText,
     'desktop-processes': desktopProcesses,
     'no-excuse-comments': noExcuseComments,
@@ -28,7 +32,9 @@ const plugin = {
     'no-legacy-upload-api': noLegacyUploadApi,
     'no-media-column-update': noMediaColumnUpdate,
     'no-op-table-update': noOpTableUpdate,
+    'no-row-divider': noRowDivider,
     'numeric-token': numericToken,
+    'single-choice-control': singleChoiceControl,
     'permission-module-prefix': permissionModulePrefix,
     'react-only-in-tsx': reactOnlyInTsx,
     'refusals-in-rules': refusalsInRules,

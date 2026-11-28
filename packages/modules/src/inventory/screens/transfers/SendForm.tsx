@@ -3,33 +3,27 @@
  * "Kirim" takes them out of this store's stock at once. The draft is held by the surface, so picking
  * a part and coming back keeps it.
  */
+import { useSendTransfer } from '../../transfers/actions.js';
 import {
   ListRow,
   QuantityStepper,
   TextButton,
   TextInput,
-  border,
   color,
   space,
   type,
   Text,
+  Rows,
 } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
-import { useActionRunner, type DiscardGuard } from '../../../screen-kit/index.js';
+import { type DiscardGuard } from '../../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../../screen-kit/screens/discard.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { MAX_MOVEMENT_QTY } from '../../constants.js';
 import { ti } from '../../i18n.js';
-import { useInventoryRuntime } from '../../runtime.js';
 import { overStockHint } from '../../take-part.js';
-import {
-  canSend,
-  removeSendLine,
-  sendInput,
-  setSendQty,
-  type SendDraft,
-} from '../../transfers/form.js';
+import { canSend, removeSendLine, setSendQty, type SendDraft } from '../../transfers/form.js';
 import { MAX_TRANSFER_NOTE } from '../../transfers/operations.js';
 import { useStores } from '../../transfers/stores.js';
 
@@ -57,8 +51,7 @@ export function SendForm({
   onRegisterDiscardGuard,
   testID = 'inventory.send',
 }: SendFormProps): React.JSX.Element {
-  const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
+  const { runner, send: sendDraft } = useSendTransfer(onDone);
   const stores = useStores();
   const discard = useDiscardConfirm({
     dirty,
@@ -72,13 +65,7 @@ export function SendForm({
     testID,
   });
 
-  const send = (): void => {
-    void runner
-      .run(async () => (await runtime.run('sendTransfer', sendInput(draft))).transferId)
-      .then((transferId) => {
-        if (transferId !== undefined) onDone(transferId);
-      });
-  };
+  const send = (): void => sendDraft(draft);
 
   return (
     <FlowScreen
@@ -99,7 +86,7 @@ export function SendForm({
         {stores.length === 0 ? (
           <Text style={styles.muted}>{ti('inventory.transfer.form.noStores')}</Text>
         ) : (
-          <View style={styles.bleed}>
+          <Rows style={styles.bleed}>
             {stores.map((store) => (
               <ListRow
                 key={store.id}
@@ -109,7 +96,7 @@ export function SendForm({
                 testID={`${testID}.store.${store.id}`}
               />
             ))}
-          </View>
+          </Rows>
         )}
       </Section>
 
@@ -127,31 +114,33 @@ export function SendForm({
         {draft.lines.length === 0 ? (
           <Text style={styles.muted}>{ti('inventory.transfer.form.noParts')}</Text>
         ) : (
-          draft.lines.map((line) => (
-            <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-              <View style={styles.lineTop}>
-                <Text style={styles.lineName}>{line.name}</Text>
-                <TextButton
-                  label={ti('inventory.transfer.form.remove')}
-                  accessibilityLabel={`${ti('inventory.transfer.form.remove')} ${line.name}`}
-                  tone="danger"
-                  onPress={() => onChange(removeSendLine(draft, line.itemId))}
-                  testID={`${testID}.line.${line.itemId}.remove`}
+          <Rows>
+            {draft.lines.map((line) => (
+              <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
+                <View style={styles.lineTop}>
+                  <Text style={styles.lineName}>{line.name}</Text>
+                  <TextButton
+                    label={ti('inventory.transfer.form.remove')}
+                    accessibilityLabel={`${ti('inventory.transfer.form.remove')} ${line.name}`}
+                    tone="danger"
+                    onPress={() => onChange(removeSendLine(draft, line.itemId))}
+                    testID={`${testID}.line.${line.itemId}.remove`}
+                  />
+                </View>
+                <QuantityStepper
+                  label={ti('inventory.transfer.form.qty')}
+                  value={line.qty}
+                  onChange={(qty) => onChange(setSendQty(draft, line.itemId, qty))}
+                  min={1}
+                  max={MAX_MOVEMENT_QTY}
+                  decreaseLabel={ti('inventory.stepper.decrease')}
+                  increaseLabel={ti('inventory.stepper.increase')}
+                  caption={overStockHint(line, line.qty) ?? undefined}
+                  testID={`${testID}.line.${line.itemId}.qty`}
                 />
               </View>
-              <QuantityStepper
-                label={ti('inventory.transfer.form.qty')}
-                value={line.qty}
-                onChange={(qty) => onChange(setSendQty(draft, line.itemId, qty))}
-                min={1}
-                max={MAX_MOVEMENT_QTY}
-                decreaseLabel={ti('inventory.stepper.decrease')}
-                increaseLabel={ti('inventory.stepper.increase')}
-                caption={overStockHint(line, line.qty) ?? undefined}
-                testID={`${testID}.line.${line.itemId}.qty`}
-              />
-            </View>
-          ))
+            ))}
+          </Rows>
         )}
         {draft.lines.length === 0 ? null : (
           <Text style={[styles.muted, styles.leaves]}>
@@ -182,8 +171,6 @@ const styles = StyleSheet.create({
   line: {
     paddingVertical: space.md,
     gap: space.sm,
-    borderBottomWidth: border.hairline,
-    borderBottomColor: color.border,
   },
   lineTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   lineName: { ...type.bodyBold, color: color.text, flex: 1 },

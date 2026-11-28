@@ -3,13 +3,14 @@
 // confirmed is not here, nor a cancelled one. One flagged missing stays, with who took it and who
 // flagged it, until it is found (matched) or cancelled.
 import { formatDateTime } from '@bolusi/i18n';
+import { useState } from 'react';
 
 import { MONEY_PERMISSION, type PaymentCheckOutcome } from './constants.js';
 import { tm } from './i18n.js';
 import { accountLabel } from './kas.js';
 import type { MoneyEntryRow, PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime } from './runtime.js';
-import type { QueryState } from '../screen-kit/index.js';
+import { useActionRunner, type QueryState } from '../screen-kit/index.js';
 
 /** The most `paymentChecks` returns at once; more pages load on demand. */
 const PAGE = 200;
@@ -99,7 +100,7 @@ export function checkLine(
 ): CheckLine {
   const missing = entry.checkedOutcome === 'missing';
   return {
-    method: accountLabel(entry.account ?? '', accounts),
+    method: accountLabel(entry.account ?? '', accounts, []),
     details: [
       formatDateTime(entry.createdAt),
       customer,
@@ -123,3 +124,30 @@ export const CHECK_ANSWER_KEY = {
   matched: 'money.checks.matched',
   missing: 'money.checks.notFound',
 } as const satisfies Record<PaymentCheckOutcome, string>;
+
+/** Answering payments, shared by the phone and the PC: one at a time, the others wait. */
+export interface CheckAnswers {
+  /** The payment being answered, or null. */
+  readonly answering: string | null;
+  readonly answer: (entry: MoneyEntryRow, outcome: PaymentCheckOutcome) => void;
+  readonly errorCode: string | null;
+  readonly clearError: () => void;
+}
+
+export function useCheckAnswers(): CheckAnswers {
+  const runtime = useMoneyRuntime();
+  const runner = useActionRunner();
+  const [answering, setAnswering] = useState<string | null>(null);
+  return {
+    answering,
+    answer: (entry, outcome) => {
+      if (answering !== null) return;
+      setAnswering(entry.id);
+      void runner
+        .run(() => runtime.run('checkPayment', { entryId: entry.id, outcome }))
+        .finally(() => setAnswering(null));
+    },
+    errorCode: runner.errorCode,
+    clearError: runner.clearError,
+  };
+}

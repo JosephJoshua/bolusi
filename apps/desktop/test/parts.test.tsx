@@ -19,6 +19,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { App } from '../src/renderer/App.js';
+import { onBoard } from './desk.js';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -43,14 +44,14 @@ async function renderApp(as?: string): Promise<void> {
       <App />
     </TooltipProvider>,
   );
-  await screen.findByTestId('repair.desk.board');
+  await onBoard();
   if (as !== undefined) await switchTo(as);
 }
 
 async function switchTo(name: string): Promise<void> {
   fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
   fireEvent.click(await screen.findByRole('menuitem', { name }));
-  await screen.findByTestId('repair.desk.board');
+  await onBoard();
 }
 
 async function openParts(): Promise<void> {
@@ -104,6 +105,59 @@ describe('parts on the PC', () => {
     expect(stocks.every((value) => value!.startsWith('−'))).toBe(true);
   });
 
+  it('archives several ticked items after a yes, and Batalkan brings them back', async () => {
+    await renderApp(OWNER);
+    await openParts();
+    await search('Konektor cas');
+    const table = byTestId('inventory.desk.table');
+    const names = within(table)
+      .getAllByRole('checkbox')
+      .filter((box) => box.dataset.testid?.includes('.check.') === true);
+    expect(names.length).toBeGreaterThan(1);
+    fireEvent.click(byTestId('inventory.desk.table.checkAll'));
+    const count = names.length;
+    expect(byTestId('inventory.desk.many').textContent).toContain(`${String(count)} dipilih`);
+
+    fireEvent.click(byTestId('inventory.desk.many.archiveOpen'));
+    const confirm = await screen.findByTestId('inventory.desk.many.archive');
+    expect(confirm.textContent).toContain(`Arsipkan ${String(count)} barang?`);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Arsipkan' }));
+    const toast = await screen.findByTestId('toast');
+    expect(toast.textContent).toContain(`${String(count)} barang diarsipkan.`);
+    // Archived items leave the active list.
+    await waitFor(() =>
+      expect(within(table).queryAllByTestId(/^inventory\.desk\.table\.check\./)).toHaveLength(0),
+    );
+
+    fireEvent.click(within(toast).getByTestId('toast.action'));
+    await waitFor(() =>
+      expect(
+        within(table)
+          .queryAllByRole('checkbox')
+          .filter((box) => box.dataset.testid?.includes('.check.') === true),
+      ).toHaveLength(count),
+    );
+  });
+
+  it('moves ticked items to another category, asking first when details would be dropped', async () => {
+    await renderApp(OWNER);
+    await openParts();
+    await search('Konektor cas');
+    const table = byTestId('inventory.desk.table');
+    fireEvent.click(byTestId('inventory.desk.table.checkAll'));
+    fireEvent.click(byTestId('inventory.desk.many.moveOpen'));
+    const dialog = await screen.findByTestId('inventory.desk.many.move');
+    // Baterai has no Jenis field, so the Type-C and Micro USB details would go.
+    fireEvent.click(within(dialog).getByText('Baterai'));
+    const losing = await screen.findByTestId('inventory.desk.many.losing');
+    expect(losing.textContent).toMatch(/Isian \d+ barang tidak ada di kategori Baterai/);
+    fireEvent.click(within(losing).getByRole('button', { name: 'Pindahkan' }));
+    const toast = await screen.findByTestId('toast');
+    expect(toast.textContent).toMatch(/\d+ barang dipindahkan ke Baterai\./);
+    await waitFor(() => expect(within(table).queryAllByText('Konektor cas')).toHaveLength(0));
+    expect(within(table).getAllByText('Baterai').length).toBeGreaterThan(0);
+  });
+
   it('opens the item a scanner types and corrects its stock', async () => {
     await renderApp(OWNER);
     await openParts();
@@ -125,6 +179,24 @@ describe('parts on the PC', () => {
     await waitFor(() => expect(byTestId('inventory.desk.part.stock').textContent).toBe('7'));
     expect(screen.getByText('Stok dikoreksi.')).toBeTruthy();
     expect(byTestId('inventory.desk.part.history').textContent).toContain('Dikoreksi menjadi 7');
+  });
+
+  it('asks why when a correction lowers the stock', async () => {
+    await renderApp(OWNER);
+    await openParts();
+    fireEvent.change(byTestId('inventory.desk.search'), { target: { value: '6941059648208' } });
+    fireEvent.submit(byTestId('inventory.desk.search').closest('form')!);
+    await screen.findByTestId('inventory.desk.part');
+    fireEvent.click(await screen.findByTestId('inventory.desk.part.count'));
+    await screen.findByTestId('inventory.desk.count');
+    fireEvent.change(byTestId('inventory.desk.count.counted'), { target: { value: '0' } });
+    fireEvent.click(byTestId('inventory.desk.count.submit'));
+    expect(await screen.findByText('Tulis alasan stok berkurang.')).toBeTruthy();
+    expect(screen.queryByTestId('inventory.desk.count')).not.toBeNull();
+    fireEvent.change(byTestId('inventory.desk.count.note'), { target: { value: 'Pecah semua' } });
+    fireEvent.click(byTestId('inventory.desk.count.submit'));
+    await waitFor(() => expect(screen.queryByTestId('inventory.desk.count')).toBeNull());
+    await waitFor(() => expect(byTestId('inventory.desk.part.stock').textContent).toBe('0'));
   });
 
   it('adds an item with its stock and opens it beside the list', async () => {

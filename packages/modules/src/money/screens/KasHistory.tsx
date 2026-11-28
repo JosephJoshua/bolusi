@@ -16,6 +16,7 @@ import {
   TextButton,
   TextInput,
   type,
+  Rows,
 } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -26,6 +27,7 @@ import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/scree
 
 import { MAX_REASON } from '../constants.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
+import { useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
 import { historyEmptyKey, shiftDay, useDayRecords } from '../day-records.js';
 import { accountLabel, dayStart, historyLine, voidAbilities, voidable } from '../kas.js';
@@ -119,38 +121,41 @@ export function KasHistory({
         onRetry={() => setNonce((n) => n + 1)}
         testID={testID}
       >
-        {({ rows, more, customers, accounts }) =>
+        {({ rows, more, customers, accounts, drawers }) =>
           rows.length === 0 ? (
             <EmptyState title={tm(historyEmptyKey(day, today))} testID={`${testID}.empty`} />
           ) : (
             <View>
-              {rows.map((entry) => {
-                const line = historyLine(
-                  entry,
-                  accounts,
-                  entry.documentId === null ? null : (customers.get(entry.documentId) ?? null),
-                );
-                const standing = entry.voidedAt === null;
-                const asked = standing && asks.waiting.has(entry.id);
-                const turnedDown = standing ? asks.rejected.get(entry.id) : undefined;
-                return (
-                  <AmountRow
-                    key={entry.id}
-                    label={tm(line.label)}
-                    detail={[
-                      formatTime(entry.createdAt),
-                      ...line.details,
-                      ...(asked ? [tm('money.void.waiting')] : []),
-                      ...(!asked && turnedDown !== undefined ? [approvalByLine(turnedDown)] : []),
-                    ].join(' · ')}
-                    value={line.amount}
-                    tone={line.voided ? 'struck' : 'text'}
-                    onPress={!asked && voidable(entry, can) ? () => onVoid(entry) : undefined}
-                    freshId={entry.id}
-                    testID={`${testID}.entry.${entry.id}`}
-                  />
-                );
-              })}
+              <Rows>
+                {rows.map((entry) => {
+                  const line = historyLine(
+                    entry,
+                    accounts,
+                    drawers,
+                    entry.documentId === null ? null : (customers.get(entry.documentId) ?? null),
+                  );
+                  const standing = entry.voidedAt === null;
+                  const asked = standing && asks.waiting.has(entry.id);
+                  const turnedDown = standing ? asks.rejected.get(entry.id) : undefined;
+                  return (
+                    <AmountRow
+                      key={entry.id}
+                      label={tm(line.label)}
+                      detail={[
+                        formatTime(entry.createdAt),
+                        ...line.details,
+                        ...(asked ? [tm('money.void.waiting')] : []),
+                        ...(!asked && turnedDown !== undefined ? [approvalByLine(turnedDown)] : []),
+                      ].join(' · ')}
+                      value={line.amount}
+                      tone={line.voided ? 'struck' : 'text'}
+                      onPress={!asked && voidable(entry, can) ? () => onVoid(entry) : undefined}
+                      freshId={entry.id}
+                      testID={`${testID}.entry.${entry.id}`}
+                    />
+                  );
+                })}
+              </Rows>
               {more ? (
                 <View style={styles.more}>
                   <Button
@@ -214,9 +219,11 @@ export function VoidPaymentStep({
     onRegisterDiscardGuard,
     testID,
   });
+  const drawers = useStoreDrawers();
   const method = accountLabel(
     entry.account ?? '',
     accounts.status === 'ready' ? accounts.data : [],
+    drawers,
   );
 
   return (

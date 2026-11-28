@@ -2,8 +2,10 @@
 // to the core as the person signed in (their own PIN, a colleague's PIN, "Karyawan") or through the
 // repair commands (intake lists, cancellation fees, slips), asking before unsaved changes are lost.
 import {
+  ApprovalPinError,
   DomainError,
   PIN_HARD_LOCK_THRESHOLD,
+  RuleRefusal,
   StaffAdminError,
   type StaffDirectory,
 } from '@bolusi/core';
@@ -22,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CoreView } from '../src/renderer/use-core.js';
 
 import { ALL, FakeCore, OWNER, ready, session, signedIn, TECH } from './fake-core.js';
+import { onBoard } from './desk.js';
 
 let core: FakeCore;
 
@@ -380,7 +383,7 @@ describe('Settings on the PC', () => {
           custom: false,
           permissionIds: [],
           ownerRole: false,
-          limits: { priceDrop: 50_000, refund: 0, credit: 100_000 },
+          limits: { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0 },
         },
       ],
     };
@@ -405,7 +408,7 @@ describe('Settings on the PC', () => {
     const credit = byTestId('desktop.settings.limits.manager.credit');
     fireEvent.change(credit, { target: { value: '' } });
     fireEvent.click(byTestId('desktop.settings.limits.save'));
-    expect(byTestId('desktop.settings.limits').textContent).toContain('Isi ketiga batas');
+    expect(byTestId('desktop.settings.limits').textContent).toContain('Isi semua batas');
     expect(callsTo('staff.setLimits')).toEqual([]);
 
     fireEvent.change(credit, { target: { value: '100.000' } });
@@ -414,11 +417,11 @@ describe('Settings on the PC', () => {
 
     online = true;
     fireEvent.click(byTestId('desktop.settings.limits.save'));
-    await screen.findByTestId('desktop.settings.limits.saved');
+    await screen.findByTestId('toast');
     expect(callsTo('staff.setLimits').at(-1)).toEqual([
       OWNER.id,
       'r-manager',
-      { priceDrop: 50_000, refund: 25_000, credit: 100_000 },
+      { priceDrop: 50_000, refund: 25_000, credit: 100_000, stockLoss: 0 },
     ]);
   });
 
@@ -584,6 +587,158 @@ describe('Settings on the PC', () => {
   });
 });
 
+describe('the approval PIN on the PC', () => {
+  it('asks for it when a decision needs it, and saves once the server opened a session', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    let tries = 0;
+    core.answers['repair.run'] = (_userId, name, input) => {
+      if (name !== 'setCancelFees') return core.demo.run(name as never, input as never);
+      tries += 1;
+      return tries === 1
+        ? Promise.reject(
+            new RuleRefusal('PERMISSION_DENIED', 'platform.refusal.decisionNeedsPin', undefined),
+          )
+        : Promise.resolve({ ok: true });
+    };
+    const opened: string[] = [];
+    core.answers['session.openDecision'] = (_userId, pin) => {
+      opened.push(pin as string);
+      return opened.length === 1 ? 'wrong' : 'opened';
+    };
+    renderApp();
+    await openSettings('fees');
+    const before = (await screen.findByTestId('repair.desk.fees.beforeWork')) as HTMLInputElement;
+    fireEvent.change(before, { target: { value: '35.000' } });
+    fireEvent.click(byTestId('repair.desk.fees.save'));
+    await screen.findByTestId('desktop.approvalAsk');
+    typePin('730264');
+    await waitFor(() =>
+      expect(byTestId('desktop.approvalAsk.message').textContent).toBe('PIN persetujuan salah.'),
+    );
+    typePin('730265');
+    await screen.findByTestId('toast');
+    expect(opened).toEqual(['730264', '730265']);
+    expect(tries).toBe(2);
+    expect(screen.queryByTestId('desktop.approvalAsk')).toBeNull();
+  });
+
+  it('closed without the PIN, the change stays unsaved and says why', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['repair.run'] = () =>
+      Promise.reject(
+        new RuleRefusal('PERMISSION_DENIED', 'platform.refusal.decisionNeedsPin', undefined),
+      );
+    renderApp();
+    await openSettings('fees');
+    const before = (await screen.findByTestId('repair.desk.fees.beforeWork')) as HTMLInputElement;
+    fireEvent.change(before, { target: { value: '35.000' } });
+    fireEvent.click(byTestId('repair.desk.fees.save'));
+    await screen.findByTestId('desktop.approvalAsk');
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('desktop.approvalAsk')).toBeNull());
+    expect(callsTo('session.openDecision')).toEqual([]);
+    expect(screen.queryByTestId('toast')).toBeNull();
+  });
+
+  it('with none set yet, makes one in the same place and goes on', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    let tries = 0;
+    core.answers['repair.run'] = (_userId, name, input) => {
+      if (name !== 'setCancelFees') return core.demo.run(name as never, input as never);
+      tries += 1;
+      return tries === 1
+        ? Promise.reject(
+            new RuleRefusal('PERMISSION_DENIED', 'platform.refusal.decisionNeedsPin', undefined),
+          )
+        : Promise.resolve({ ok: true });
+    };
+    let set = false;
+    core.answers['session.openDecision'] = () => (set ? 'opened' : 'notSet');
+    core.answers['approvalPin.set'] = () => {
+      set = true;
+      return Promise.resolve();
+    };
+    renderApp();
+    await openSettings('fees');
+    const before = (await screen.findByTestId('repair.desk.fees.beforeWork')) as HTMLInputElement;
+    fireEvent.change(before, { target: { value: '35.000' } });
+    fireEvent.click(byTestId('repair.desk.fees.save'));
+    await screen.findByTestId('desktop.approvalAsk');
+    typePin('730264');
+    fireEvent.click(await screen.findByTestId('desktop.approvalAsk.create'));
+    // The main owner proves it with their account password, then types the new PIN twice.
+    fireEvent.change(await screen.findByTestId('desktop.approvalSetup.password'), {
+      target: { value: 'rahasia' },
+    });
+    fireEvent.click(byTestId('desktop.approvalSetup.passwordNext'));
+    await screen.findByTestId('desktop.approvalSetup.pad');
+    typePin('418273');
+    typePin('418273');
+    fireEvent.click(await screen.findByTestId('desktop.approvalSetup.finish'));
+    await screen.findByTestId('toast');
+    expect(callsTo('approvalPin.set')).toEqual([
+      [OWNER.id, '418273', { kind: 'password', password: 'rahasia' }],
+    ]);
+    expect(callsTo('session.openDecision').at(-1)).toEqual([OWNER.id, '418273']);
+    expect(tries).toBe(2);
+  });
+
+  it('offers the current one as a proof only to someone who has one', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['approvalPin.isSet'] = () => Promise.resolve(false);
+    renderApp();
+    await openSettings();
+    fireEvent.click(await screen.findByTestId('desktop.settings.approvalPin'));
+    // The main owner has none yet: their account password is the one way, asked at once.
+    await screen.findByTestId('desktop.approvalSetup.password');
+    expect(screen.queryByTestId('desktop.approvalSetup.proofs')).toBeNull();
+    expect(screen.queryByText('PIN persetujuan lama')).toBeNull();
+  });
+
+  it('sets or changes it from Akun; a wrong password goes back to it', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['approvalPin.isSet'] = () => Promise.resolve(true);
+    let calls = 0;
+    core.answers['approvalPin.set'] = () => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(new ApprovalPinError('wrongProof'))
+        : Promise.resolve(undefined);
+    };
+    renderApp();
+    await openSettings();
+    fireEvent.click(await screen.findByTestId('desktop.settings.approvalPin'));
+    const proofs = await screen.findByTestId('desktop.approvalSetup.proofs');
+    fireEvent.click(within(proofs).getByText('Kata sandi akun'));
+    fireEvent.change(await screen.findByTestId('desktop.approvalSetup.password'), {
+      target: { value: 'salah' },
+    });
+    fireEvent.click(byTestId('desktop.approvalSetup.passwordNext'));
+    typePin('418273');
+    typePin('418273');
+    await screen.findByText('Kata sandi salah.');
+    fireEvent.change(byTestId('desktop.approvalSetup.password'), { target: { value: 'benar' } });
+    fireEvent.click(byTestId('desktop.approvalSetup.passwordNext'));
+    typePin('418273');
+    typePin('418273');
+    await screen.findByTestId('desktop.approvalSetup.done');
+    expect(callsTo('approvalPin.set').map((args) => args[2])).toEqual([
+      { kind: 'password', password: 'salah' },
+      { kind: 'password', password: 'benar' },
+    ]);
+  });
+
+  it('is not offered to someone who makes no decisions', async () => {
+    core = new FakeCore(
+      ready({ session: session({ ...signedIn(TECH, CASHIER_GRANTS), makesDecisions: false }) }),
+    );
+    renderApp();
+    await openSettings();
+    await screen.findByTestId('desktop.settings.account');
+    expect(screen.queryByTestId('desktop.settings.approvalPin')).toBeNull();
+  });
+});
+
 describe('repair settings on the PC', () => {
   it('saves the cancellation fees through the command', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
@@ -593,7 +748,7 @@ describe('repair settings on the PC', () => {
     expect((byTestId('repair.desk.fees.save') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(before, { target: { value: '35.000' } });
     fireEvent.click(byTestId('repair.desk.fees.save'));
-    await screen.findByTestId('repair.desk.fees.saved');
+    await screen.findByTestId('toast');
     const run = callsTo('repair.run').find((args) => args[1] === 'setCancelFees');
     expect(run?.[0]).toBe(OWNER.id);
     expect((run?.[2] as { beforeWork: number }).beforeWork).toBe(35_000);
@@ -612,7 +767,7 @@ describe('repair settings on the PC', () => {
 
     fireEvent.change(days, { target: { value: '30' } });
     fireEvent.click(byTestId('repair.desk.uncollected.save'));
-    await screen.findByTestId('repair.desk.uncollected.saved');
+    await screen.findByTestId('toast');
     const run = callsTo('repair.run').find((args) => args[1] === 'setUncollectedDays');
     expect(run?.[2]).toEqual({ days: 30 });
   });
@@ -636,7 +791,7 @@ describe('repair settings on the PC', () => {
 
     fireEvent.change(added, { target: { value: 'Tali gantungan' } });
     fireEvent.keyDown(window, { key: 's', ctrlKey: true });
-    await screen.findByTestId('repair.desk.options.accessories.saved');
+    await screen.findByTestId('toast');
     const commands = callsTo('repair.run').map((args) => args[1]);
     expect(commands).toEqual(['changeIntakeOptions', 'hideIntakeOptions']);
     const change = callsTo('repair.run')[0]![2] as { items: { label: string | null }[] };
@@ -657,7 +812,7 @@ describe('repair settings on the PC', () => {
     const [video] = within(rows).getAllByTestId(/\.needsVideo$/);
     fireEvent.click(video!);
     fireEvent.click(byTestId('repair.desk.options.repairTypes.save'));
-    await screen.findByTestId('repair.desk.options.repairTypes.saved');
+    await screen.findByTestId('toast');
     const change = callsTo('repair.run').find((args) => args[1] === 'changeIntakeOptions')![2] as {
       items: { warrantyDays: number; needsVideo: boolean }[];
     };
@@ -689,7 +844,7 @@ describe('repair settings on the PC', () => {
     expect((byTestId('repair.desk.slip.phone') as HTMLInputElement).value).toBe('0811 4800 123');
 
     fireEvent.click(byTestId('repair.desk.slip.save'));
-    await screen.findByTestId('repair.desk.slip.saved');
+    await screen.findByTestId('toast');
     const saved = callsTo('repair.run').find((args) => args[1] === 'setPrintSettings');
     expect(saved?.[2]).toMatchObject({
       address: 'Jl. Ahmad Yani 12, Sorong',
@@ -743,6 +898,6 @@ describe('repair settings on the PC', () => {
     // Leaving Settings for the board asks too.
     fireEvent.click(byTestId('nav.repair'));
     fireEvent.click(await screen.findByTestId('desktop.settings.discard.confirm'));
-    await screen.findByTestId('repair.desk.board');
+    await onBoard();
   });
 });

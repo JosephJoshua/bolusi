@@ -1055,6 +1055,28 @@ describe('the drawer', () => {
     expect(seen.map((row) => row.amount).sort()).toEqual([1_000, 2_000, 3_000]);
     expect(new Set(seen.map((row) => JSON.stringify(row))).size).toBe(3);
   });
+
+  test('records read by id are just those, for Perlu dicek to name what it flagged', async () => {
+    h = await openRepairHarness(512);
+    const ids: string[] = [];
+    for (const amount of [1_000, 2_000, 3_000]) {
+      const { entryId } = (await h.money(
+        'moveCash',
+        { kind: 'float', amount, reason: 'Modal' },
+        h.cashierId,
+      )) as { entryId: string };
+      ids.push(entryId);
+    }
+    const read = (wanted: string[]) =>
+      h!.moneyQuery(
+        'moneyEntries',
+        { from: 0, to: Date.now() + 60_000, ids: wanted },
+        h!.cashierId,
+      );
+    const { rows } = await read([ids[0]!, ids[2]!]);
+    expect((rows as MoneyEntryRow[]).map((row) => row.amount).sort()).toEqual([1_000, 3_000]);
+    expect((await read([])).rows).toEqual([]);
+  });
 });
 
 describe('owners tick non-cash payments off against the statement', () => {
@@ -1153,6 +1175,25 @@ describe('owners tick non-cash payments off against the statement', () => {
       ctx,
     );
     await expectRefused(forged, 'VALIDATION_FAILED', 'providerConfirmed');
+  });
+
+  test('cash into an extra drawer is counted, never checked against a statement', async () => {
+    h = await openRepairHarness(524);
+    const { drawer } = (await h.money('saveDrawer', { name: 'Laci aksesoris' }, h.ownerId)) as {
+      drawer: string;
+    };
+    const document = await openTicket(h);
+    const { entryIds } = (await h.money(
+      'receivePayments',
+      { document, payments: [{ account: drawer, amount: 20_000 }] },
+      h.storeOwnerId,
+    )) as { entryIds: string[] };
+    expect(await open(h)).toEqual([]);
+    await expectRefused(
+      h.money('checkPayment', { entryId: entryIds[0]!, outcome: 'matched' }, h.storeOwnerId),
+      'INVALID_TRANSITION',
+      'notCheckable',
+    );
   });
 
   test('on a shared device an owner ticks payments off only with a PIN the server checked', async () => {

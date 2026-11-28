@@ -4,6 +4,7 @@
 // commands and pure form logic as the phone screens; only the layout is the desktop's (inline rows
 // to type in, drag to reorder, one save bar). Each page tells Settings whether it holds unsaved
 // changes, so leaving it asks first.
+import { useDoneNote } from '../../screen-kit/index.js';
 import { t } from '@bolusi/i18n';
 import type { MediaRefMime } from '@bolusi/schemas';
 import {
@@ -19,45 +20,41 @@ import {
   Switch,
   TextArea,
   TextField,
+  ToggleChip,
   Tooltip,
 } from '@bolusi/ui-web';
 import { CircleCheck, ImagePlus, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { useActionRunner } from '../../screen-kit/index.js';
-import { parseUncollectedDays } from '../constants.js';
 import { repairAbilities, type RepairAbilities } from '../flows.js';
-import { rebaseForm } from '../form-rebase.js';
 import { tn, type RepairKey } from '../i18n.js';
 import {
   READY_UNKNOWN,
+  type IntakeOption,
   type IntakeOptionList,
   type IntakeOptionSettings,
 } from '../intake-options.js';
-import { INTAKE_HINT_KEY, INTAKE_LIST_KEY, builtInLabel, optionLabel } from '../labels.js';
+import { INTAKE_HINT_KEY, INTAKE_LIST_KEY, optionLabel } from '../labels.js';
 import {
   addRow,
-  changedHidden,
-  changedItems,
-  editorFor,
-  editorProblems,
-  hasProblems,
   moveRow,
+  gradeWarrantyOk,
   removeRow,
+  setGradeWarranty,
+  toggleGrade,
   updateRow,
-  type BuiltInName,
   type EditorRow,
   type EditorState,
   type ListProblem,
   type RowProblem,
 } from '../options-editor.js';
+import { useOptionsEditor } from '../options-editor-form.js';
 import {
-  printSettingsForm,
-  printSettingsInput,
-  samePrintSettingsField,
-  samePrintSettingsForm,
-  type PrintSettingsForm,
-} from '../print-settings-form.js';
+  useCancelFeesForm,
+  usePrintSettingsForm,
+  useUncollectedDaysForm,
+} from '../settings-forms.js';
+import { type PrintSettingsForm } from '../print-settings-form.js';
 import type { CancelFees, PrintSettings } from '../queries.js';
 import {
   useCancelFees,
@@ -96,21 +93,6 @@ function useReportDirty(dirty: boolean, onDirtyChange: RepairSettingsProps['onDi
     report.current?.(dirty);
   }, [dirty]);
   useEffect(() => () => report.current?.(false), []);
-}
-
-/**
- * Runs `onChange` when the live read brings new saved settings (another device's save, or this
- * page's own coming back), so an open form follows them: see `rebaseForm`.
- */
-function useFollowSaved<T>(saved: T, onChange: (next: T) => void): void {
-  const seen = useRef(saved);
-  const latest = useRef(onChange);
-  latest.current = onChange;
-  useEffect(() => {
-    if (seen.current === saved) return;
-    seen.current = saved;
-    latest.current(saved);
-  }, [saved]);
 }
 
 /**
@@ -232,40 +214,11 @@ function ListEditor({
   readonly onDirtyChange: RepairSettingsProps['onDirtyChange'];
   readonly testId: string;
 }): React.JSX.Element {
-  const runtime = useRepairRuntime();
-  const runner = useActionRunner();
-  const builtInName: BuiltInName = (option) => builtInLabel(list, option.id);
-  const [state, setState] = useState<EditorState>(() => editorFor(list, settings, builtInName));
-  const [showProblems, setShowProblems] = useState(false);
-  const [saved, setSaved] = useState<string | null>(null);
+  const editor = useOptionsEditor(list, settings, can);
+  const { runner, state, setState, showProblems, problems, dirty, manage, hide } = editor;
+  const { note: saved, say: setSaved } = useDoneNote();
   const [focusKey, setFocusKey] = useState<string | null>(null);
-
-  const manage = can.manageIntakeOptions;
-  const hide = can.hideIntakeOptions;
-  const changes = (against: IntakeOptionSettings, rows: EditorState) => ({
-    items: manage ? changedItems(rows, against.lists[list], builtInName) : null,
-    hidden: hide ? changedHidden(rows, against.hidden[list]) : null,
-  });
-  // What the rows are compared with: the latest of the live read and this page's own last save, so
-  // a save shows as saved before its change has come back through the live query.
-  const [base, setBase] = useState(settings);
-  const { items, hidden } = changes(base, state);
-  const dirty = items !== null || hidden !== null;
-  const problems = editorProblems(state, builtInName, (option) => optionLabel(list, option));
   useReportDirty(dirty, onDirtyChange);
-
-  // Untouched rows follow a change that syncs in; typed ones stay and are compared on save.
-  const live = useRef(settings);
-  useEffect(() => {
-    if (live.current === settings) return;
-    live.current = settings;
-    const edited = changes(base, state);
-    setBase(settings);
-    if (edited.items === null && edited.hidden === null) {
-      setState(editorFor(list, settings, builtInName));
-    }
-    // Only a new read decides; the rows are the ones on screen at that moment.
-  }, [settings]);
 
   const edit = (next: (current: EditorState) => EditorState): void => {
     setSaved(null);
@@ -273,38 +226,8 @@ function ListEditor({
   };
 
   const save = (): void => {
-    if (!dirty || runner.busy) return;
-    if (hasProblems(problems)) {
-      setShowProblems(true);
-      return;
-    }
-    void runner
-      .run(async () => {
-        const read = async () => (await runtime.query('intakeOptionSettings', {})).rows[0]!;
-        // The list first: hiding then applies to the list as saved.
-        if (items !== null) await runtime.run('changeIntakeOptions', { list, items });
-        try {
-          if (hidden !== null) await runtime.run('hideIntakeOptions', { list, hidden });
-        } catch (error) {
-          // The list did save, and its new rows now have ids: show it as saved, so saving again
-          // never adds them twice. What was to be hidden is chosen again.
-          if (items !== null) {
-            const fresh = await read();
-            setBase(fresh);
-            setState(editorFor(list, fresh, builtInName));
-          }
-          throw error;
-        }
-        return read();
-      })
-      .then((fresh) => {
-        if (fresh === undefined) return;
-        // New rows now have ids: start again from what was saved.
-        setBase(fresh);
-        setState(editorFor(list, fresh, builtInName));
-        setShowProblems(false);
-        setSaved(tn('repair.options.saved'));
-      });
+    if (!dirty) return;
+    editor.save({ onSaved: () => setSaved(tn('repair.options.saved')) });
   };
 
   const add = (text = ''): void => {
@@ -354,7 +277,12 @@ function ListEditor({
               handle={handle}
               focus={focusKey === row.key}
               problem={showProblems ? problems.rows.get(row.key) : undefined}
+              grades={settings.lists.grades}
               onChange={(patch) => edit((s) => updateRow(s, row.key, patch))}
+              onToggleGrade={(gradeId) => edit((s) => toggleGrade(s, row.key, gradeId))}
+              onGradeWarranty={(gradeId, warranty) =>
+                edit((s) => setGradeWarranty(s, row.key, gradeId, warranty))
+              }
               onRemove={() => edit((s) => removeRow(s, row.key))}
               testId={`${testId}.row.${row.key}`}
             />
@@ -391,14 +319,94 @@ function ListEditor({
           busy={runner.busy}
           saved={saved}
           onSave={save}
-          onDiscard={() => {
-            setShowProblems(false);
-            setState(editorFor(list, base, builtInName));
-          }}
+          onDiscard={editor.discard}
           saveLabel={tn('repair.options.save')}
           testId={testId}
         />
       </FormFooter>
+    </div>
+  );
+}
+
+/**
+ * The part grades a repair type is done with, under its name: each grade on the franchise list as a
+ * chip, and the warranty days of each one picked beside it.
+ */
+function GradeTermsField({
+  row,
+  name,
+  grades,
+  manage,
+  showProblems,
+  onToggleGrade,
+  onGradeWarranty,
+  testId,
+}: {
+  readonly row: EditorRow;
+  readonly name: string;
+  readonly grades: readonly IntakeOption[];
+  readonly manage: boolean;
+  /** Saving was tried with a warranty the rules refuse: point at the field. */
+  readonly showProblems: boolean;
+  readonly onToggleGrade: (gradeId: string) => void;
+  readonly onGradeWarranty: (gradeId: string, warranty: string) => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <div
+      className="mb-1 flex flex-wrap items-center gap-x-6 gap-y-2"
+      role="group"
+      aria-label={`${tn('repair.options.grades')}: ${name}`}
+      data-testid={testId}
+    >
+      <span className="text-small text-text-muted">{tn('repair.options.grades')}</span>
+      {grades.map((grade) => {
+        const gradeName = optionLabel('grades', grade);
+        const terms = row.grades.find((offered) => offered.id === grade.id);
+        if (!manage) {
+          return terms === undefined ? null : (
+            <span key={grade.id} className="text-small text-text">
+              {terms.warranty === '' || terms.warranty === '0'
+                ? tn('repair.options.gradeNoWarranty', { grade: gradeName })
+                : tn('repair.options.gradeTerms', {
+                    grade: gradeName,
+                    count: Number(terms.warranty),
+                  })}
+            </span>
+          );
+        }
+        return (
+          <span key={grade.id} className="flex items-center gap-2">
+            <ToggleChip
+              label={gradeName}
+              selected={terms !== undefined}
+              onToggle={() => onToggleGrade(grade.id)}
+              testId={`${testId}.${grade.id}`}
+            />
+            {terms === undefined ? null : (
+              <span className="flex items-center gap-1">
+                <TextField
+                  label={`${tn('repair.options.gradeWarranty', { grade: gradeName })}: ${name}`}
+                  className="w-16 [&>div:first-child]:sr-only"
+                  value={terms.warranty}
+                  onChange={(event) =>
+                    onGradeWarranty(grade.id, event.target.value.replace(/\D/g, ''))
+                  }
+                  inputMode="numeric"
+                  maxLength={3}
+                  error={
+                    showProblems && !gradeWarrantyOk(terms)
+                      ? tn('repair.options.problem.badWarranty')
+                      : undefined
+                  }
+                  data-testid={`${testId}.${grade.id}.warranty`}
+                />
+                <span className="text-small text-text-muted">{tn('repair.options.daysUnit')}</span>
+              </span>
+            )}
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -415,12 +423,19 @@ function OptionRow({
   handle,
   focus,
   problem,
+  grades,
   onChange,
+  onToggleGrade,
+  onGradeWarranty,
   onRemove,
   testId,
 }: {
   readonly list: IntakeOptionList;
   readonly row: EditorRow;
+  /** The franchise's part grades, which a repair type may be done with. */
+  readonly grades: readonly IntakeOption[];
+  readonly onToggleGrade: (gradeId: string) => void;
+  readonly onGradeWarranty: (gradeId: string, warranty: string) => void;
   readonly manage: boolean;
   readonly hide: boolean;
   readonly handle: ReactNode;
@@ -440,7 +455,7 @@ function OptionRow({
   const problemText = problem === undefined ? undefined : tn(PROBLEM_KEY[problem]);
   return (
     <div
-      className="flex items-start gap-3 border-b border-border px-3 py-2 last:border-b-0"
+      className="flex flex-wrap items-start gap-x-3 border-b border-border px-3 py-2 last:border-b-0"
       data-testid={testId}
     >
       {handle === null ? null : <div className="pt-1">{handle}</div>}
@@ -475,7 +490,11 @@ function OptionRow({
         // Each type's terms: the warranty from pickup, and whether intake needs the ownership video.
         <>
           <div className="w-28 shrink-0">
-            {manage ? (
+            {row.grades.length > 0 ? (
+              <p className="flex min-h-10 items-center text-body text-text-muted">
+                {tn('repair.options.perGrade')}
+              </p>
+            ) : manage ? (
               <TextField
                 label={`${tn('repair.options.warrantyDays')}: ${name}`}
                 className="[&>div:first-child]:sr-only"
@@ -530,6 +549,22 @@ function OptionRow({
             onClick={onRemove}
             size="sm"
             data-testid={`${testId}.remove`}
+          />
+        </div>
+      ) : null}
+      {list === 'repairTypes' && grades.length > 0 ? (
+        // On a line of its own under the row, lined up with the name, so every grade fits beside
+        // the others.
+        <div className={handle === null ? 'basis-full' : 'basis-full pl-11'}>
+          <GradeTermsField
+            row={row}
+            name={name}
+            grades={grades}
+            manage={manage}
+            showProblems={problem === 'badWarranty'}
+            onToggleGrade={onToggleGrade}
+            onGradeWarranty={onGradeWarranty}
+            testId={`${testId}.grades`}
           />
         </div>
       ) : null}
@@ -597,47 +632,17 @@ function FeesForm({
   readonly saved: CancelFees;
   readonly onDirtyChange: RepairSettingsProps['onDirtyChange'];
 }): React.JSX.Element {
-  const runtime = useRepairRuntime();
-  const runner = useActionRunner();
-  const [baseline, setBaseline] = useState(saved);
-  const [fees, setFees] = useState<{ beforeWork: number | null; afterWork: number | null }>(saved);
-  const [attempted, setAttempted] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const dirty = fees.beforeWork !== baseline.beforeWork || fees.afterWork !== baseline.afterWork;
+  const form = useCancelFeesForm(saved);
+  const { runner, fees, dirty } = form;
   useReportDirty(dirty, onDirtyChange);
-  useFollowSaved(saved, (next) => {
-    setFees((current) => rebaseForm(current, baseline, next));
-    setBaseline(next);
-  });
   const testId = 'repair.desk.fees';
-
-  const save = (): void => {
-    if (!dirty || runner.busy) return;
-    const { beforeWork, afterWork } = fees;
-    if (beforeWork === null || afterWork === null) {
-      setAttempted(true);
-      return;
-    }
-    void runner
-      .run(() => runtime.run('setCancelFees', { beforeWork, afterWork }))
-      .then((result) => {
-        if (result === undefined) return;
-        setBaseline(result);
-        setFees(result);
-        setAttempted(false);
-        setNotice(tn('repair.fees.saved'));
-      });
-  };
 
   const field = (key: 'beforeWork' | 'afterWork', label: RepairKey): React.JSX.Element => (
     <MoneyField
       label={tn(label)}
       value={fees[key]}
-      onChange={(value) => {
-        setNotice(null);
-        setFees((current) => ({ ...current, [key]: value }));
-      }}
-      error={attempted && fees[key] === null ? tn('repair.fees.hint') : undefined}
+      onChange={(value) => form.setFee(key, value)}
+      error={form.attempted && fees[key] === null ? tn('repair.fees.hint') : undefined}
       data-testid={`${testId}.${key}`}
     />
   );
@@ -655,12 +660,9 @@ function FeesForm({
         <SaveBar
           dirty={dirty}
           busy={runner.busy}
-          saved={notice}
-          onSave={save}
-          onDiscard={() => {
-            setAttempted(false);
-            setFees(baseline);
-          }}
+          saved={form.notice}
+          onSave={() => form.save()}
+          onDiscard={form.discard}
           saveLabel={tn('repair.fees.save')}
           testId={testId}
         />
@@ -694,37 +696,10 @@ function UncollectedForm({
   readonly saved: number;
   readonly onDirtyChange: RepairSettingsProps['onDirtyChange'];
 }): React.JSX.Element {
-  const runtime = useRepairRuntime();
-  const runner = useActionRunner();
-  const [baseline, setBaseline] = useState(saved);
-  const [text, setText] = useState(String(saved));
-  const [attempted, setAttempted] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const days = parseUncollectedDays(text);
-  const dirty = text !== String(baseline);
+  const form = useUncollectedDaysForm(saved);
+  const { runner, dirty } = form;
   useReportDirty(dirty, onDirtyChange);
-  useFollowSaved(saved, (next) => {
-    if (!dirty) setText(String(next));
-    setBaseline(next);
-  });
   const testId = 'repair.desk.uncollected';
-
-  const save = (): void => {
-    if (!dirty || runner.busy) return;
-    if (days === null) {
-      setAttempted(true);
-      return;
-    }
-    void runner
-      .run(() => runtime.run('setUncollectedDays', { days }))
-      .then((result) => {
-        if (result === undefined) return;
-        setBaseline(result.days);
-        setText(String(result.days));
-        setAttempted(false);
-        setNotice(tn('repair.uncollected.saved'));
-      });
-  };
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -733,13 +708,10 @@ function UncollectedForm({
           <TextField
             label={tn('repair.uncollected.days')}
             hint={tn('repair.uncollected.hint')}
-            value={text}
-            onChange={(event) => {
-              setNotice(null);
-              setText(event.target.value.replace(/\D/g, '').slice(0, 3));
-            }}
+            value={form.text}
+            onChange={(event) => form.setText(event.target.value)}
             inputMode="numeric"
-            error={attempted && days === null ? tn('repair.uncollected.hint') : undefined}
+            error={form.attempted && form.days === null ? tn('repair.uncollected.hint') : undefined}
             data-testid={`${testId}.days`}
           />
         </div>
@@ -749,12 +721,9 @@ function UncollectedForm({
         <SaveBar
           dirty={dirty}
           busy={runner.busy}
-          saved={notice}
-          onSave={save}
-          onDiscard={() => {
-            setAttempted(false);
-            setText(String(baseline));
-          }}
+          saved={form.notice}
+          onSave={() => form.save()}
+          onDiscard={form.discard}
           saveLabel={tn('repair.uncollected.save')}
           testId={testId}
         />
@@ -788,58 +757,23 @@ function SlipForm({
   readonly saved: PrintSettings;
   readonly onDirtyChange: RepairSettingsProps['onDirtyChange'];
 }): React.JSX.Element {
-  const runtime = useRepairRuntime();
-  const runner = useActionRunner();
-  const [baseline, setBaseline] = useState<PrintSettingsForm>(() => printSettingsForm(saved));
-  const [form, setForm] = useState<PrintSettingsForm>(baseline);
-  const [notice, setNotice] = useState<string | null>(null);
-  const dirty = !samePrintSettingsForm(form, baseline);
+  const settings = usePrintSettingsForm(saved);
+  const { runner, form, edit, dirty } = settings;
   useReportDirty(dirty, onDirtyChange);
-  useFollowSaved(saved, (next) => {
-    const nextForm = printSettingsForm(next);
-    setForm((current) => rebaseForm(current, baseline, nextForm, samePrintSettingsField));
-    setBaseline(nextForm);
-  });
   const storeName = usePrintStoreName();
   const testId = 'repair.desk.slip';
-
-  const edit = (patch: Partial<PrintSettingsForm>): void => {
-    setNotice(null);
-    setForm((current) => ({ ...current, ...patch }));
-  };
-
-  const pickLogo = (): void => {
-    const pick = runtime.pickPhoto;
-    if (pick === undefined) return;
-    void runner
-      .run(() => pick({ title: tn('repair.printSettings.logoTitle') }))
-      .then((picked) => {
-        if (picked !== undefined && picked !== null) edit({ logo: picked.mediaRef });
-      });
-  };
-
-  const save = (): void => {
-    if (!dirty || runner.busy) return;
-    void runner
-      .run(() => runtime.run('setPrintSettings', printSettingsInput(form)))
-      .then((result) => {
-        if (result === undefined) return;
-        setBaseline(form);
-        setNotice(tn('repair.printSettings.saved'));
-      });
-  };
 
   return (
     <div className="flex flex-1 flex-col gap-6">
       <Card>
         <Section title={tn('repair.printSettings.header')} testId={`${testId}.header`}>
-          {runtime.pickPhoto === undefined && form.logo === null ? null : (
+          {!settings.canPickLogo && form.logo === null ? null : (
             <div className="flex flex-col gap-3">
               <LogoRow
                 logo={form.logo}
-                canPick={runtime.pickPhoto !== undefined}
+                canPick={settings.canPickLogo}
                 disabled={runner.busy}
-                onPick={pickLogo}
+                onPick={settings.pickLogo}
                 onRemove={() => edit({ logo: null, logoOnDotMatrix: false })}
                 testId={`${testId}.logo`}
               />
@@ -916,9 +850,9 @@ function SlipForm({
         <SaveBar
           dirty={dirty}
           busy={runner.busy}
-          saved={notice}
-          onSave={save}
-          onDiscard={() => setForm(baseline)}
+          saved={settings.notice}
+          onSave={() => settings.save()}
+          onDiscard={settings.discard}
           saveLabel={tn('repair.printSettings.save')}
           testId={testId}
         />

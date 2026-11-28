@@ -73,6 +73,63 @@ test('Escape closes the dialog and keeps the servisan open; a second Escape clos
   await expect(page.getByTestId('repair.desk.ticket.customer')).toBeHidden();
 });
 
+test('a wrong Tunggu sparepart is taken back from the Batalkan toast, over the open servisan', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Budi Santoso' }).click();
+  await page.getByText('Maria Kogoya').click();
+  await page.getByTestId('repair.desk.ticket.action.waitForParts').click();
+  await page.getByTestId('repair.desk.waitForParts.note').fill('Baterai');
+  await page.getByTestId('repair.desk.waitForParts.submit').click();
+  const toast = page.getByTestId('toast');
+  await expect(toast).toContainText('Ditandai tunggu sparepart.');
+  // It sits over the page without covering the servisan's next step.
+  await expect(page.getByTestId('repair.desk.ticket.action.resume')).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'undo', 'offered.png') });
+  await page.getByTestId('toast.action').click();
+  await expect(toast).toBeHidden();
+  await expect(page.getByTestId('repair.desk.ticket.action.waitForParts')).toBeVisible();
+
+  // Quick steps in a row stack, newest at the bottom, each with its own Batalkan.
+  await page.getByTestId('repair.desk.ticket.action.waitForParts').click();
+  await page.getByTestId('repair.desk.waitForParts.note').fill('Baterai');
+  await page.getByTestId('repair.desk.waitForParts.submit').click();
+  await page.getByTestId('repair.desk.ticket.action.resume').click();
+  await expect(toast).toHaveCount(2);
+  await expect(toast.last()).toContainText('Servisan mulai dikerjakan.');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'undo', 'stacked.png') });
+  await toast.last().getByTestId('toast.action').click();
+  await expect(toast).toHaveCount(1);
+  await expect(page.getByTestId('repair.desk.ticket.action.resume')).toBeVisible();
+});
+
+test('several ticked servisan go to one technician from the bulk bar', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  // A manager hands out the morning's work.
+  await page.getByRole('menuitem', { name: 'Maria Kogoya' }).click();
+  await page.getByTestId('nav.repair').click();
+  await page.getByTestId('repair.desk.board.views.unassigned').click();
+  const boxes = page.locator('[data-testid^="repair.desk.board.table.check."]');
+  await boxes.nth(0).click();
+  await boxes.nth(2).click({ modifiers: ['Shift'] });
+  const bar = page.getByTestId('repair.desk.board.bulk');
+  await expect(bar).toContainText('3 dipilih');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'bulk', 'ticked.png') });
+  await page.getByTestId('repair.desk.board.bulk.assign').click();
+  const dialog = page.getByTestId('repair.desk.assignMany');
+  await expect(dialog).toContainText('Pilih teknisi untuk 3 servisan');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'bulk', 'assign.png') });
+  await dialog.getByRole('button', { name: /Budi Santoso/ }).click();
+  await expect(page.getByTestId('toast')).toContainText('3 servisan diberikan ke Budi Santoso.');
+  await expect(bar).toBeHidden();
+  await expect(boxes).toHaveCount(2);
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'bulk', 'done.png') });
+  // Batalkan takes all three back to no technician.
+  await page.getByTestId('toast').getByTestId('toast.action').click();
+  await expect(boxes).toHaveCount(5);
+});
+
 test('F2 does not start an intake while a dialog is open', async () => {
   await page.getByText('Maria Kogoya').click();
   await page.getByTestId('repair.desk.ticket.action.decidePrice').click();
@@ -110,9 +167,14 @@ for (const [width, height] of [
           .map((name) => name!.textContent);
       });
       expect(cutNames).toEqual([]);
-      // Every queue is in sight: the tabs wrap rather than scroll sideways.
+      // The queues stay on one line: past the edge they scroll, and that edge fades.
       const views = page.getByTestId('repair.desk.board.views');
-      expect(await views.evaluate((tabs) => tabs.scrollWidth <= tabs.clientWidth + 1)).toBe(true);
+      const tabsBox = (await views.boundingBox())!;
+      expect(tabsBox.height).toBeLessThan(48);
+      const scrolls = await views.evaluate((tabs) => tabs.scrollWidth > tabs.clientWidth + 1);
+      await expect(page.getByTestId('repair.desk.board.views.fade.end')).toHaveCount(
+        scrolls ? 1 : 0,
+      );
       await expect(page.getByTestId('repair.desk.board.views.active')).toBeInViewport({ ratio: 1 });
       // Every filter shows whole: none runs under the toolbar's faded edge.
       const filters = page.getByTestId('repair.desk.board.filters').locator('> div').first();
@@ -175,26 +237,72 @@ for (const [width, height, sidebar] of [
   });
 }
 
-test('an owner sees every queue beside an open servisan on a 1366×768 screen', async () => {
+test('an owner reaches every queue beside an open servisan on a 1366×768 screen', async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
+  // An owner opens on Perlu dicek; the board is a sidebar item away.
+  await expect(page.getByTestId('repair.desk.attention')).toBeVisible();
+  await page.getByTestId('nav.repair').click();
   await page.getByTestId('repair.desk.board.views.cancelled').click();
   await page.getByText('Lince Wakerkwa').click();
   await expect(page.getByTestId('repair.desk.ticket.customer')).toBeVisible();
   const views = page.getByTestId('repair.desk.board.views');
-  // Measured once the pane and the approvals count have settled, not mid-layout.
-  await expect
-    .poll(() => views.evaluate((tabs) => tabs.scrollWidth <= tabs.clientWidth + 1))
-    .toBe(true);
-  for (const view of ['active', 'cancelled']) {
-    await expect(page.getByTestId(`repair.desk.board.views.${view}`)).toBeInViewport({ ratio: 1 });
-  }
+  // One line of queues; the picked one is scrolled into sight, the others a scroll away.
+  expect((await views.boundingBox())!.height).toBeLessThan(48);
+  await expect(page.getByTestId('repair.desk.board.views.cancelled')).toBeInViewport({ ratio: 1 });
+  await page.getByTestId('repair.desk.board.views.active').click();
+  await expect(page.getByTestId('repair.desk.board.views.active')).toBeInViewport({ ratio: 1 });
+  await page.getByTestId('repair.desk.board.views.cancelled').click();
   // Nor is a filter cut off at the toolbar's edge.
   await expect(page.getByTestId('repair.desk.filter.priceWaiting')).toBeInViewport({ ratio: 1 });
   const toolbar = (await page.getByTestId('repair.desk.board.filters').boundingBox())!;
   const price = (await page.getByTestId('repair.desk.filter.priceWaiting').boundingBox())!;
   expect(price.x + price.width).toBeLessThanOrEqual(toolbar.x + toolbar.width);
+});
+
+test('a part in another Kualitas shows on its servisan and in Perlu dicek until it is checked', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
+  await expect(page.getByTestId('repair.desk.attention')).toBeVisible();
+  await page.getByTestId('nav.repair').click();
+  // Maria's charging port was agreed at Original; a KW screen is taken for it.
+  await page.getByText('Maria Kogoya').click();
+  await page.getByTestId('repair.desk.ticket.parts.take').click();
+  await page.getByTestId('inventory.desk.take.search').fill('LCD KW');
+  await page
+    .locator('[data-testid^="inventory.desk.take.choice."]', { hasText: 'KW' })
+    .first()
+    .click();
+  await page.getByTestId('inventory.desk.take.submit').click();
+  const notice = page.getByTestId('repair.desk.ticket.wrongGrade');
+  await expect(notice).toContainText('Disepakati: Ganti konektor cas (Original)');
+  await notice.scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: join(import.meta.dirname, 'artifacts', 'grades-wrong-ticket.png'),
+  });
+
+  await page.getByTestId('nav.attention').click();
+  const table = page.getByTestId('repair.desk.attention.wrongGrades');
+  await expect(table).toContainText('K7Q-0011');
+  await table.getByText('K7Q-0011').click();
+  await expect(page.getByTestId('repair.desk.ticket.wrongGrade.check')).toBeVisible();
+  // The pane slides in: shoot it once it has settled.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== 'running'),
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: join(import.meta.dirname, 'artifacts', 'grades-wrong-attention.png'),
+  });
+  await page.getByTestId('repair.desk.ticket.wrongGrade.check').click();
+  await expect(page.getByTestId('repair.desk.ticket.wrongGrade')).toHaveCount(0);
+  await expect(page.getByTestId('repair.desk.attention.wrongGrades')).toHaveCount(0);
 });
 
 test('a phone nobody collected shows in its own list, and the message opens WhatsApp outside the app', async () => {
@@ -345,16 +453,26 @@ test('takes the customer signature at handover, over the handover dialog', async
 test('the pane lists each repair type with its warranty, and the counter changes them', async () => {
   await page.getByText('Maria Kogoya').click();
   const types = page.getByTestId('repair.desk.ticket.repairTypes');
-  await expect(types).toContainText('Ganti konektor cas · garansi 30 hari');
-  await expect(types).toContainText('Ganti baterai · garansi 30 hari');
+  await expect(types).toContainText('Ganti konektor cas (Original) · garansi 30 hari');
+  await expect(types).toContainText('Ganti baterai (Original) · garansi 30 hari');
   await page.getByTestId('repair.desk.ticket.action.repairTypes').click();
   const chips = page.getByTestId('repair.desk.repairTypes.chips');
   await chips.getByText('Ganti baterai').click();
   await chips.getByText('Ganti layar').click();
+  // A part repair added later asks its grade too.
+  await page.getByTestId('repair.desk.repairTypes.submit').click();
+  await expect(page.getByTestId('repair.desk.repairTypes')).toContainText(
+    'Pilih kualitas sparepart terlebih dahulu.',
+  );
+  await page
+    .getByTestId('repair.desk.repairTypes.grade.screen')
+    .getByRole('button', { name: 'KW' })
+    .click();
+  await page.screenshot({ path: 'e2e/artifacts/grades-change.png' });
   await page.getByTestId('repair.desk.repairTypes.submit').click();
   await expect(page.getByTestId('repair.desk.repairTypes')).toBeHidden();
   await expect(types).not.toContainText('Ganti baterai');
-  await expect(types).toContainText('Ganti layar · garansi 30 hari');
+  await expect(types).toContainText('Ganti layar (KW) · garansi 30 hari');
 });
 
 test('the intake offers the store’s repair types next to the complaint', async () => {
@@ -364,19 +482,86 @@ test('the intake offers the store’s repair types next to the complaint', async
   const screen = chips.getByRole('button', { name: 'Ganti layar' });
   await screen.click();
   await expect(screen).toHaveAttribute('aria-pressed', 'true');
+  // The grade the customer agreed to, with its warranty beside it.
+  const grade = page.getByTestId('repair.desk.intake.grade.screen');
+  await grade.getByRole('button', { name: 'Original' }).click();
+  await expect(grade).toContainText('Garansi 30 hari');
+  await page.screenshot({ path: 'e2e/artifacts/grades-intake.png' });
 });
 
 test('a phone back under warranty starts a claim from its servisan, with no types of its own', async () => {
   await page.getByTestId('repair.desk.board.search').fill('K7Q-0005');
   await page.getByText('Yakob Tabuni').click();
   await expect(page.getByTestId('repair.desk.ticket.repairTypes')).toContainText(
-    /Ganti layar · garansi s\/d \d{2}\/\d{2}\/\d{4}/,
+    /Ganti layar \(Original\) · garansi s\/d \d{2}\/\d{2}\/\d{4}/,
   );
   await page.getByTestId('repair.desk.ticket.action.warrantyClaim').click();
   await expect(page.getByTestId('repair.desk.intake')).toBeVisible();
   await expect(page.getByTestId('repair.desk.intake.claim')).toContainText('Dari K7Q-0005');
   await expect(page.getByTestId('repair.desk.intake')).toContainText('Yakob Tabuni');
   await expect(page.getByTestId('repair.desk.intake.repairTypes')).toHaveCount(0);
+});
+
+test('a check of the phones ticks by click and by number, and flags the rest', async () => {
+  const shots = `${import.meta.dirname}/artifacts/check`;
+  await page.getByTestId('repair.desk.board.views.inStore').click();
+  await page.getByTestId('repair.desk.board.check.start').click();
+  const rows = page.getByTestId('repair.desk.check.table').getByRole('row');
+  await expect(rows.nth(1)).toBeVisible();
+  // The table draws only the rows in view; the footer counts them all.
+  const progress = page.getByTestId('repair.desk.check.progress');
+  const total = Number((/dari (\d+)/.exec((await progress.textContent()) ?? '') ?? [])[1]);
+  expect(total).toBeGreaterThan(3);
+  const drawn = await rows.count();
+
+  // A click ticks the phone in hand; the next is typed by number, and Enter ticks the one left.
+  await rows.nth(1).click();
+  await rows.nth(2).click();
+  const number = (await rows.nth(3).getByRole('gridcell').nth(1).textContent()) ?? '';
+  await page.keyboard.press('/');
+  await page.keyboard.type(number.replace(/\D/g, ''));
+  await expect(rows).toHaveCount(2);
+  await page.screenshot({ path: `${shots}/typed-number.png` });
+  await page.keyboard.press('Enter');
+  await expect(rows).toHaveCount(drawn);
+  await expect(progress).toHaveText(`3 dari ${String(total)} HP ditemukan`);
+  await page.screenshot({ path: `${shots}/ticked.png` });
+
+  // Leaving with ticks asks first; staying keeps them.
+  await page.getByTestId('repair.desk.check').getByRole('button', { name: 'Kembali' }).click();
+  await expect(page.getByTestId('repair.desk.check.discard')).toBeVisible();
+  await page.screenshot({ path: `${shots}/leave-asks.png` });
+  await page.getByRole('button', { name: 'Lanjut cek' }).click();
+
+  await page.getByTestId('repair.desk.check.save').click();
+  await expect(page.getByTestId('repair.desk.check.confirm')).toBeVisible();
+  await page.screenshot({ path: `${shots}/confirm.png` });
+  await page
+    .getByTestId('repair.desk.check.confirm')
+    .getByRole('button', { name: 'Simpan hasil cek' })
+    .click();
+  await expect(page.getByTestId('repair.desk.check.done')).toBeVisible();
+  await page.screenshot({ path: `${shots}/saved.png` });
+  await page.getByTestId('repair.desk.check.close').click();
+
+  // The board opens on the phones not found, each flagged, and the ticket says what to do.
+  await expect(page.getByTestId('repair.desk.board.views.missing')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const flagged = page.getByTestId('repair.desk.board.table').getByRole('row');
+  const range = page.getByTestId('repair.desk.board.pagination');
+  await expect(range).toContainText(`dari ${String(total - 3)}`);
+  await expect(flagged.nth(1)).toContainText('Tidak ditemukan saat cek');
+  await page.screenshot({ path: `${shots}/board-missing.png` });
+  await flagged.nth(1).click();
+  await expect(page.getByTestId('repair.desk.ticket.missing')).toBeVisible();
+  // The pane slides in and the tabs' underline glides after it.
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${shots}/ticket-missing.png` });
+  await page.getByTestId('repair.desk.ticket.foundIt').click();
+  await expect(page.getByTestId('repair.desk.ticket.missing')).toBeHidden();
+  await expect(range).toContainText(`dari ${String(total - 4)}`);
 });
 
 test('the title bar is ours, but minimise, maximise, close and snapping stay Windows’ own', async () => {
@@ -441,4 +626,78 @@ test('closing the window with nothing open closes it at once', async () => {
   const closed = page.waitForEvent('close');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
   await closed;
+});
+
+test('a stock opname counts from the keyboard, ends its counting, and is approved', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page
+    .getByRole('navigation')
+    .getByRole('button', { name: 'Stock opname', exact: true })
+    .first()
+    .click();
+  const sheet = page.getByTestId('inventory.desk.opname.work.sheet');
+  await expect(sheet).toBeVisible();
+
+  // Typed in paper order: a count and Enter saves it and moves to the next part's box.
+  await sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted').click();
+  const boxes = sheet.locator('input[data-count-item]');
+  const left = await boxes.count();
+  await boxes.first().click();
+  await page.keyboard.type('2');
+  await page.keyboard.press('Enter');
+  // A counted part leaves "Belum dihitung"; the box after it keeps the keyboard.
+  await expect(boxes).toHaveCount(left - 1);
+  await page.keyboard.type('0');
+  await page.keyboard.press('Enter');
+  await expect(
+    sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
+  ).toContainText(String(left - 2));
+
+  // A paper sheet: printing records it (this PC has no printer, so it says so), and a printed sheet
+  // is typed in from the same menu, its counts judged as of its printing.
+  const paper = page.getByTestId('inventory.desk.opname.work.paper');
+  await paper.click();
+  await page.getByRole('menuitem', { name: 'Cetak lembar' }).click();
+  const print = page.getByTestId('inventory.desk.opname.print');
+  await print.getByTestId('inventory.desk.opname.print.submit').click();
+  await expect(print.getByRole('alert')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(print).toBeHidden();
+  await paper.click();
+  // The seeded sheet and the one just recorded.
+  await expect(page.getByRole('menuitem', { name: /^Lembar / })).toHaveCount(2);
+  await page
+    .getByRole('menuitem', { name: /^Lembar / })
+    .first()
+    .click();
+  await expect(paper).not.toContainText('kertas');
+  await expect(paper).toContainText('Lembar');
+  await boxes.first().click();
+  await page.keyboard.type('1');
+  await page.keyboard.press('Enter');
+  await expect(
+    sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
+  ).toContainText(String(left - 3));
+  await paper.click();
+  await page.getByRole('menuitem', { name: 'Hitung langsung' }).click();
+  await expect(paper).toContainText('Lembar kertas');
+
+  await page.getByTestId('inventory.desk.opname.work.submit').click();
+  await page.getByTestId('inventory.desk.opname.submit.submit').click();
+  await expect(page.getByTestId('inventory.desk.opname.work.stage')).toHaveText(
+    'Menunggu persetujuan',
+  );
+
+  await page.getByTestId('inventory.desk.opname.work.approve').click();
+  const approve = page.getByTestId('inventory.desk.opname.approve');
+  await expect(approve.getByTestId('inventory.desk.opname.approve.adjust')).toContainText(
+    'disesuaikan',
+  );
+  await approve.getByTestId('inventory.desk.opname.approve.submit').click();
+  await expect(approve).toBeHidden();
+  // Approved, it leaves the page for the history, and another can be started.
+  await expect(page.getByTestId('inventory.desk.opname.start')).toBeVisible();
+  await expect(page.getByTestId('inventory.desk.opname.history')).toContainText('Disetujui');
 });

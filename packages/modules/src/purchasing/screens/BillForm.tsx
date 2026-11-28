@@ -7,22 +7,21 @@
 import { formatMoney, formatPhone, keepNumbersWhole } from '@bolusi/i18n';
 import {
   AmountRow,
-  border,
-  ChipRow,
   color,
   ListRow,
   QuantityStepper,
+  Rows,
+  SegmentedControl,
   space,
   Text,
   TextButton,
   TextInput,
-  ToggleChip,
   type,
 } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useActionRunner, type DiscardGuard } from '../../screen-kit/index.js';
+import { type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import {
   FlowScreen,
@@ -31,6 +30,7 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { groupedRupiah, acceptsRupiahText } from '../../shared/rupiah.js';
+import { useSaveBill } from '../actions.js';
 import {
   MAX_BILL_CHARGES,
   MAX_LINE_QTY,
@@ -41,10 +41,7 @@ import {
 import { tp } from '../i18n.js';
 import {
   BILL_TERMS,
-  billGap,
-  billInput,
   draftTotal,
-  dueOnOf,
   dueText,
   linePrice,
   removeBillLine,
@@ -52,7 +49,7 @@ import {
   type BillDraft,
   type BilledDay,
 } from '../bills/bill-form.js';
-import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
+import { usePurchasingQuery } from '../runtime.js';
 
 export interface BillFormProps {
   readonly chrome: ScreenChrome;
@@ -85,8 +82,6 @@ export function BillForm({
   now = Date.now,
   testID = 'purchasing.billForm',
 }: BillFormProps): React.JSX.Element {
-  const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
   const discard = useDiscardConfirm({
     dirty,
     copy: {
@@ -104,22 +99,7 @@ export function BillForm({
     `billSuppliers:${String(reloadNonce)}`,
   );
   const at = now();
-  const gap = billGap(draft, at);
-  const due = dueOnOf(draft, at);
-
-  const save = (): void => {
-    if (gap !== null) return;
-    const input = billInput(draft, at);
-    void runner
-      .run(async () =>
-        billId === undefined
-          ? (await runtime.run('recordBill', input)).billId
-          : (await runtime.run('editBill', { billId, ...input })).billId,
-      )
-      .then((saved) => {
-        if (saved !== undefined) onDone(saved);
-      });
-  };
+  const { runner, gap, due, save } = useSaveBill(draft, at, billId, onDone);
 
   const amountField = (text: string, max: number): string | null =>
     acceptsRupiahText(text, max) ? groupedRupiah(text) : null;
@@ -160,7 +140,7 @@ export function BillForm({
             ) : rows.length === 0 ? (
               <Text style={styles.muted}>{tp('purchasing.form.noSuppliers')}</Text>
             ) : (
-              <View style={styles.bleed}>
+              <Rows style={styles.bleed}>
                 {rows.map((row) => (
                   <ListRow
                     key={row.id}
@@ -173,7 +153,7 @@ export function BillForm({
                     testID={`${testID}.supplier.${row.id}`}
                   />
                 ))}
-              </View>
+              </Rows>
             )
           }
         </QueryView>
@@ -191,23 +171,21 @@ export function BillForm({
       </View>
 
       <Section title={tp('purchasing.bill.billedOn')} testID={`${testID}.billedOn`}>
-        <ChipRow testID={`${testID}.days`}>
-          {DAYS.map((day) => (
-            <ToggleChip
-              key={day}
-              label={tp(
-                day === 'today'
-                  ? 'purchasing.bill.today'
-                  : day === 'yesterday'
-                    ? 'purchasing.bill.yesterday'
-                    : 'purchasing.bill.otherDay',
-              )}
-              selected={draft.billedDay === day}
-              onToggle={() => onChange({ ...draft, billedDay: day })}
-              testID={`${testID}.day.${day}`}
-            />
-          ))}
-        </ChipRow>
+        <SegmentedControl
+          options={DAYS.map((day) => ({
+            value: day,
+            label: tp(
+              day === 'today'
+                ? 'purchasing.bill.today'
+                : day === 'yesterday'
+                  ? 'purchasing.bill.yesterday'
+                  : 'purchasing.bill.otherDay',
+            ),
+          }))}
+          value={draft.billedDay}
+          onChange={(billedDay) => onChange({ ...draft, billedDay })}
+          testID={`${testID}.day`}
+        />
         {draft.billedDay === 'other' ? (
           <View style={styles.field}>
             <TextInput
@@ -223,23 +201,25 @@ export function BillForm({
       </Section>
 
       <Section title={tp('purchasing.bill.terms')} testID={`${testID}.terms`}>
-        <ChipRow testID={`${testID}.termChips`}>
-          {[...BILL_TERMS, 'other' as const].map((term) => (
-            <ToggleChip
-              key={String(term)}
-              label={
-                term === 0
-                  ? tp('purchasing.bill.termNone')
-                  : term === 'other'
-                    ? tp('purchasing.bill.termOther')
-                    : tp('purchasing.bill.termDays', { count: term })
-              }
-              selected={draft.term === term}
-              onToggle={() => onChange({ ...draft, term })}
-              testID={`${testID}.term.${String(term)}`}
-            />
-          ))}
-        </ChipRow>
+        <SegmentedControl
+          options={[...BILL_TERMS, 'other' as const].map((term) => ({
+            value: String(term),
+            label:
+              term === 0
+                ? tp('purchasing.bill.termNone')
+                : term === 'other'
+                  ? tp('purchasing.bill.termOther')
+                  : tp('purchasing.bill.termDays', { count: term }),
+          }))}
+          value={String(draft.term)}
+          onChange={(picked) =>
+            onChange({
+              ...draft,
+              term: BILL_TERMS.find((term) => String(term) === picked) ?? 'other',
+            })
+          }
+          testID={`${testID}.term`}
+        />
         {draft.term === 'other' ? (
           <View style={styles.field}>
             <TextInput
@@ -274,53 +254,59 @@ export function BillForm({
         {draft.lines.length === 0 ? (
           <Text style={styles.muted}>{tp('purchasing.form.noParts')}</Text>
         ) : (
-          draft.lines.map((line) => {
-            const price = linePrice(line);
-            return (
-              <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-                <View style={styles.lineTop}>
-                  <Text style={styles.lineName}>{line.name}</Text>
-                  <TextButton
-                    label={tp('purchasing.form.remove')}
-                    accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
-                    tone="danger"
-                    onPress={() => onChange(removeBillLine(draft, line.itemId))}
-                    testID={`${testID}.line.${line.itemId}.remove`}
+          <Rows>
+            {draft.lines.map((line) => {
+              const price = linePrice(line);
+              return (
+                <View
+                  key={line.itemId}
+                  style={styles.line}
+                  testID={`${testID}.line.${line.itemId}`}
+                >
+                  <View style={styles.lineTop}>
+                    <Text style={styles.lineName}>{line.name}</Text>
+                    <TextButton
+                      label={tp('purchasing.form.remove')}
+                      accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
+                      tone="danger"
+                      onPress={() => onChange(removeBillLine(draft, line.itemId))}
+                      testID={`${testID}.line.${line.itemId}.remove`}
+                    />
+                  </View>
+                  <QuantityStepper
+                    label={tp('purchasing.form.qty')}
+                    value={line.qty}
+                    onChange={(qty) => onChange(setBillLine(draft, line.itemId, { qty }))}
+                    min={1}
+                    max={MAX_LINE_QTY}
+                    decreaseLabel={tp('purchasing.form.decrease')}
+                    increaseLabel={tp('purchasing.form.increase')}
+                    testID={`${testID}.line.${line.itemId}.qty`}
                   />
+                  <TextInput
+                    label={tp('purchasing.bill.price')}
+                    value={line.price}
+                    onChangeText={(text) => {
+                      const kept = amountField(text, MAX_UNIT_PRICE);
+                      if (kept !== null) onChange(setBillLine(draft, line.itemId, { price: kept }));
+                    }}
+                    keyboardType="number-pad"
+                    selectTextOnFocus
+                    testID={`${testID}.line.${line.itemId}.price`}
+                  />
+                  {price === null ? null : (
+                    <Text style={styles.caption} testID={`${testID}.line.${line.itemId}.amount`}>
+                      {tp('purchasing.bill.lineAmount', {
+                        qty: line.qty,
+                        price: formatMoney(price),
+                        amount: formatMoney(line.qty * price),
+                      })}
+                    </Text>
+                  )}
                 </View>
-                <QuantityStepper
-                  label={tp('purchasing.form.qty')}
-                  value={line.qty}
-                  onChange={(qty) => onChange(setBillLine(draft, line.itemId, { qty }))}
-                  min={1}
-                  max={MAX_LINE_QTY}
-                  decreaseLabel={tp('purchasing.form.decrease')}
-                  increaseLabel={tp('purchasing.form.increase')}
-                  testID={`${testID}.line.${line.itemId}.qty`}
-                />
-                <TextInput
-                  label={tp('purchasing.bill.price')}
-                  value={line.price}
-                  onChangeText={(text) => {
-                    const kept = amountField(text, MAX_UNIT_PRICE);
-                    if (kept !== null) onChange(setBillLine(draft, line.itemId, { price: kept }));
-                  }}
-                  keyboardType="number-pad"
-                  selectTextOnFocus
-                  testID={`${testID}.line.${line.itemId}.price`}
-                />
-                {price === null ? null : (
-                  <Text style={styles.caption} testID={`${testID}.line.${line.itemId}.amount`}>
-                    {tp('purchasing.bill.lineAmount', {
-                      qty: line.qty,
-                      price: formatMoney(price),
-                      amount: formatMoney(line.qty * price),
-                    })}
-                  </Text>
-                )}
-              </View>
-            );
-          })
+              );
+            })}
+          </Rows>
         )}
       </Section>
 
@@ -368,8 +354,6 @@ const styles = StyleSheet.create({
   line: {
     paddingVertical: space.md,
     gap: space.sm,
-    borderBottomWidth: border.hairline,
-    borderBottomColor: color.border,
   },
   lineTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   lineName: { ...type.bodyBold, color: color.text, flex: 1 },

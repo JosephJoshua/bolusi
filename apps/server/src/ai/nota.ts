@@ -1,0 +1,101 @@
+// Reading a supplier's nota from a photo (docs/ai.md). The model only reads: it copies each line as
+// printed and the numbers beside it, and says which lines it could not read clearly. Matching a line
+// to the store's own items happens on the device, against its search and the supplier's words it has
+// learned; nothing here touches stock or money. The server then does the arithmetic itself, so a
+// line whose quantity and price do not make its amount, or lines that do not make the total, are
+// marked for the person to check before anything is saved.
+import { NotaReading, type ReadNotaRes } from '@bolusi/schemas';
+
+import type { AiRequest } from './gateway.js';
+import type { AiPart } from './providers.js';
+
+/** A nota rarely has more lines than this; the reply budget covers them. */
+const MAX_OUTPUT_TOKENS = 4_000;
+
+const SYSTEM = `You read photos of supplier invoices ("nota") from phone-part suppliers in Indonesia.
+Copy what is printed or handwritten. Never guess, correct, translate or expand anything.
+
+Rules:
+- One entry in "lines" per item line, top to bottom. "text" is the item exactly as written,
+  abbreviations and typos kept (for example "lcd ip 11 inc hitam").
+- Amounts are whole rupiah. In Indonesian notation "." groups thousands: "1.250.000" is 1250000.
+  "rb" or "k" means thousand: "125rb" is 125000. Never include "Rp".
+- "qty" is the count of pieces, "unitRp" the price of one piece, "lineRp" the line's amount.
+  Use null for any number that is not on the paper or that you cannot read.
+- "sure" is false when any part of the line is blurred, cut off, crossed out or ambiguous.
+- "totalRp" is the grand total printed on the nota (after any discount), or null.
+- "supplier" is the shop name printed at the top, "number" the nota number, "date" as YYYY-MM-DD.
+- Skip lines that are not items: subtotal, discount, payment, change, signatures, notes.
+- If the photo is not a nota, return an empty "lines" and nulls.`;
+
+/** The shape the model must answer in, the same as `NotaReading`. */
+const SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['supplier', 'number', 'date', 'lines', 'totalRp'],
+  properties: {
+    supplier: { type: ['string', 'null'] },
+    number: { type: ['string', 'null'] },
+    date: { type: ['string', 'null'], description: 'YYYY-MM-DD' },
+    totalRp: { type: ['integer', 'null'] },
+    lines: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['text', 'qty', 'unitRp', 'lineRp', 'sure'],
+        properties: {
+          text: { type: 'string' },
+          qty: { type: ['integer', 'null'] },
+          unitRp: { type: ['integer', 'null'] },
+          lineRp: { type: ['integer', 'null'] },
+          sure: { type: 'boolean' },
+        },
+      },
+    },
+  },
+};
+
+/** The gateway request for one photo. A reply that does not fit `NotaReading` is sent back once. */
+export function notaRequest(photo: AiPart & { kind: 'image' }): AiRequest<NotaReading> {
+  return {
+    system: SYSTEM,
+    messages: [{ role: 'user', parts: [photo, { kind: 'text', text: 'Read this nota.' }] }],
+    jsonSchema: SCHEMA,
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
+    parse: parseNota,
+  };
+}
+
+export function parseNota(text: string): NotaReading {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error('the reply is not JSON');
+  }
+  const parsed = NotaReading.safeParse(json);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new Error(`${issue?.path.join('.') ?? 'reply'}: ${issue?.message ?? 'does not fit'}`);
+  }
+  return parsed.data;
+}
+
+/** The server's own arithmetic over a reading. */
+export function checkNota(reading: NotaReading): ReadNotaRes {
+  const lineChecks = reading.lines.map((line) =>
+    line.qty === null || line.unitRp === null || line.lineRp === null
+      ? null
+      : line.qty * line.unitRp === line.lineRp,
+  );
+  const amounts = reading.lines.map(
+    (line) =>
+      line.lineRp ?? (line.qty !== null && line.unitRp !== null ? line.qty * line.unitRp : null),
+  );
+  const totalCheck =
+    reading.totalRp === null || reading.lines.length === 0 || amounts.includes(null)
+      ? null
+      : amounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0) === reading.totalRp;
+  return { reading, lineChecks, totalCheck };
+}

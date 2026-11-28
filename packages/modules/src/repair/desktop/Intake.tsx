@@ -3,7 +3,7 @@
 // holds the one action that opens the ticket (Ctrl+Enter). The draft is the phone's (flows.ts): the
 // same checks, the same `openTicket` input, kept across an idle lock and released only on save or
 // discard.
-import { useIntakeDraft } from '../intake-draft.js';
+import { useIntakeDraft, useOpenTicket } from '../intake-draft.js';
 import { formatMoney, formatPhone, t } from '@bolusi/i18n';
 import {
   Button,
@@ -34,6 +34,7 @@ import { PATTERN_MIN_DOTS, SCREEN_LOCK_KINDS } from '../screen-lock.js';
 import type { DeviceModelRow } from '../device-models.js';
 import { modelCaption, useModelPicker, type ModelPicker } from '../model-picker.js';
 import { CHECKLIST_STATES, type ChecklistState } from '../constants.js';
+import { imeiInput } from '../contact.js';
 import {
   capturedThumbnailRef,
   chosenReady,
@@ -45,8 +46,8 @@ import {
   restOfChecksOk,
   toggled,
   stepProblems,
-  toOpenTicketInput,
   claimWarrantyEnded,
+  gradeQuestions,
   acceptsRupiahText,
   balanceAfterDownPayment,
   intakeDownPayment,
@@ -85,6 +86,7 @@ import { PaymentMethodField } from '../../money/desktop/PaymentMethodField.js';
 import type { MediaRef } from '@bolusi/schemas';
 import { useOwnershipVideo } from '../ownership-video.js';
 import { OwnershipVideoField } from './video.js';
+import { GradePicker } from './GradePicker.js';
 
 import { ActionError } from '../../screen-kit/desktop/index.js';
 import { ModelPhoto, MoneyField, photoLabels, rupiahText, usePhotoState } from './parts.js';
@@ -107,6 +109,7 @@ const PROBLEM_FIELD: Readonly<Record<IntakeProblem, string>> = {
   deviceModel: 'repair.desk.intake.model',
   deviceImei: 'repair.desk.intake.imei',
   complaint: 'repair.desk.intake.complaint',
+  grade: 'repair.desk.intake.grade',
   photos: 'repair.desk.intake.photos',
   ownershipVideo: 'repair.desk.intake.video',
   quoteLines: 'repair.desk.intake.line.0.description',
@@ -219,6 +222,10 @@ export function IntakePage({
     control?.focus({ preventScroll: true });
   };
 
+  const openTicket = useOpenTicket(runner, now, (ticketId) => {
+    onDraftChange?.(null);
+    onOpened(ticketId);
+  });
   const save = (): void => {
     if (settings.status === 'loading' || loadedAccounts === null) return;
     if (problems.length > 0) {
@@ -226,13 +233,7 @@ export function IntakePage({
       focusProblem(problems[0]!);
       return;
     }
-    void runner
-      .run(() => runtime.run('openTicket', toOpenTicketInput(draft, options, now(), accounts)))
-      .then((opened) => {
-        if (opened === undefined) return;
-        onDraftChange?.(null);
-        onOpened(opened.ticketId);
-      });
+    openTicket(draft, options, accounts);
   };
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -377,6 +378,7 @@ export function IntakePage({
                   update={update}
                   options={options}
                   complaintError={problemText('complaint')}
+                  gradeError={problemText('grade')}
                 />
               </IntakeSection>
               <IntakeSection n={4} section="photos" complete={problemsBy.photos.length === 0}>
@@ -774,7 +776,7 @@ export function DeviceFields({
           <TextField
             label={tn('repair.device.imeiField')}
             value={device.imei}
-            onChange={(event) => set({ imei: event.target.value.replace(/[^\d\s-]/g, '') })}
+            onChange={(event) => set({ imei: imeiInput(event.target.value) })}
             inputMode="numeric"
             error={imeiError}
             autoComplete="off"
@@ -1030,11 +1032,13 @@ function ConditionFields({
   update,
   options,
   complaintError,
+  gradeError,
 }: {
   readonly draft: IntakeDraft;
   readonly update: (patch: Partial<IntakeDraft>) => void;
   readonly options: IntakeOptionLists;
   readonly complaintError: string | undefined;
+  readonly gradeError: string | undefined;
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-6">
@@ -1063,6 +1067,13 @@ function ConditionFields({
               />
             ))}
           </div>
+          <GradePicker
+            questions={gradeQuestions(draft.repairTypes, options.repairTypes, options.grades)}
+            picks={draft.grades}
+            onPick={(typeId, gradeId) => update({ grades: { ...draft.grades, [typeId]: gradeId } })}
+            error={gradeError}
+            testId="repair.desk.intake.grade"
+          />
         </div>
       )}
       {options.checks.length === 0 ? null : (

@@ -8,16 +8,14 @@ import {
   AppShell,
   Button,
   Chip,
-  ChipRow,
-  List,
-  ToggleChip,
-  border,
   color,
+  List,
+  type ListState,
+  SegmentedControl,
   space,
+  Text,
   touch,
   type,
-  type ListState,
-  Text,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -142,26 +140,23 @@ export function TransferList({
     >
       {place.sections}
       <View style={styles.chips}>
-        <ChipRow testID={`${testID}.chips`}>
-          <ToggleChip
-            label={ti('inventory.transfer.list.open')}
-            selected={filter === 'open'}
-            onToggle={() => onFilter('open')}
-            testID={`${testID}.filter.open`}
-          />
-          <ToggleChip
-            label={ti('inventory.transfer.list.all')}
-            selected={filter === 'all'}
-            onToggle={() => onFilter('all')}
-            testID={`${testID}.filter.all`}
-          />
-        </ChipRow>
+        <SegmentedControl<TransferFilter>
+          options={[
+            { value: 'open', label: ti('inventory.transfer.list.open') },
+            { value: 'all', label: ti('inventory.transfer.list.all') },
+          ]}
+          value={filter}
+          onChange={onFilter}
+          size="compact"
+          testID={`${testID}.filter`}
+        />
       </View>
       <List
         key={filter}
         state={listState}
         keyExtractor={(row) => row.id}
         renderRow={renderRow}
+        edgeToEdge
         testID={`${testID}.list`}
       />
     </AppShell>
@@ -217,8 +212,6 @@ const styles = StyleSheet.create({
     marginHorizontal: -space.lg,
     paddingVertical: space.md,
     paddingHorizontal: space.lg,
-    borderBottomWidth: border.hairline,
-    borderBottomColor: color.border,
     gap: space.xs,
   },
   // A stage chip that does not fit beside the store moves under it, never squeezing either.

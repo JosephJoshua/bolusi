@@ -39,6 +39,7 @@ import { INVENTORY_PERMISSION } from '../../src/inventory/index.js';
 import { MONEY_PERMISSION } from '../../src/money/index.js';
 import { PURCHASING_PERMISSION } from '../../src/purchasing/index.js';
 import { repairModule, REPAIR_PERMISSION } from '../../src/repair/index.js';
+import { DEFAULT_INTAKE_OPTIONS } from '../../src/repair/intake-options.js';
 import { SqliteOpStore } from './harness.js';
 
 const CASHIER_ROLE = 'role-cashier';
@@ -47,7 +48,12 @@ const OWNER_ROLE = 'role-owner';
 const STORE_OWNER_ROLE = 'role-store-owner';
 const MANAGER_ROLE = 'role-manager';
 /** The manager's limits at the harness store (core authz/limits.ts). */
-export const MANAGER_LIMITS = { priceDrop: 50_000, refund: 30_000, credit: 100_000 } as const;
+export const MANAGER_LIMITS = {
+  priceDrop: 50_000,
+  refund: 30_000,
+  credit: 100_000,
+  stockLoss: 200_000,
+} as const;
 // A fixed id, not one from the seeded generator: drawing another would shift every id after it.
 const MANAGER_ID = '0191e000-0000-7000-8000-00000000a11a';
 const P = REPAIR_PERMISSION;
@@ -178,6 +184,8 @@ export async function openRepairHarness(
     readonly readHere?: (permissionId: string) => boolean;
     /** Whether the device can prove a person's decision (a shared device with no PIN checked). */
     readonly decisionProven?: (userId: string) => boolean;
+    /** The app's approval PIN prompt (core port.ts `retryAfterDecision`). */
+    readonly askDecision?: (userId: string) => Promise<boolean>;
   } = {},
 ): Promise<RepairHarness> {
   const driver = openMemoryDriver();
@@ -309,6 +317,9 @@ export async function openRepairHarness(
                   M.extendCredit,
                   I.read,
                   I.useParts,
+                  I.count,
+                  I.manageOpname,
+                  I.approveOpname,
                 ]),
                 limits: new Map([[storeId, MANAGER_LIMITS]]),
               },
@@ -342,6 +353,7 @@ export async function openRepairHarness(
     // The device's live search cache, fed by this engine's applies (local and pulled).
     search: new SearchIndexCache(engine.invalidation),
     ...(options.decisionProven === undefined ? {} : { decisionProven: options.decisionProven }),
+    ...(options.askDecision === undefined ? {} : { askDecision: () => options.askDecision! }),
     ...(options.readHere === undefined
       ? {}
       : {
@@ -389,6 +401,7 @@ export async function openRepairHarness(
         holdsPermission: () => Promise.resolve(true),
         withinLimit,
         sha256: (data) => noblePort.sha256(data),
+        rolesOf: () => Promise.resolve([]),
         ...extra,
       }),
     tenantId,
@@ -561,9 +574,18 @@ export function intake(h: RepairHarness, overrides: Record<string, unknown> = {}
       label: null,
       ref: h.photo(i + 1),
     })),
+    // Whichever default type a test picks, the customer agreed to the original part.
+    grades: ORIGINAL_PARTS,
     ...overrides,
   };
 }
+
+/** The original grade for every default repair type that asks for one, by type id. */
+export const ORIGINAL_PARTS: Readonly<Record<string, string>> = Object.fromEntries(
+  DEFAULT_INTAKE_OPTIONS.repairTypes
+    .filter((type) => (type.grades ?? []).length > 0)
+    .map((type) => [type.id, 'original']),
+);
 
 /**
  * A handover the way the counter takes it: photo, signature and the rest of the bill in cash.

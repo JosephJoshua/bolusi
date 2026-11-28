@@ -9,16 +9,16 @@ import {
   QuantityStepper,
   TextButton,
   TextInput,
-  border,
   color,
   space,
   type,
   Text,
+  Rows,
 } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useActionRunner, type DiscardGuard } from '../../screen-kit/index.js';
+import { type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import {
   FlowScreen,
@@ -26,10 +26,11 @@ import {
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
+import { useSaveOrder } from '../actions.js';
 import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
-import { canSave, orderInput, removeLine, setQty, type OrderDraft } from '../order-form.js';
-import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
+import { canSave, removeLine, setQty, type OrderDraft } from '../order-form.js';
+import { usePurchasingQuery } from '../runtime.js';
 
 export interface OrderFormProps {
   readonly chrome: ScreenChrome;
@@ -60,8 +61,7 @@ export function OrderForm({
   onRegisterDiscardGuard,
   testID = 'purchasing.form',
 }: OrderFormProps): React.JSX.Element {
-  const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
+  const { runner, save: saveOrder } = useSaveOrder(orderId, onDone);
   const discard = useDiscardConfirm({
     dirty,
     copy: {
@@ -79,17 +79,7 @@ export function OrderForm({
     `suppliers:${String(reloadNonce)}`,
   );
 
-  const save = (place: boolean): void => {
-    void runner
-      .run(async () =>
-        orderId === undefined
-          ? (await runtime.run('draftOrder', orderInput(draft, place))).orderId
-          : (await runtime.run('editOrder', { orderId, ...orderInput(draft, place) })).orderId,
-      )
-      .then((saved) => {
-        if (saved !== undefined) onDone(saved, place);
-      });
-  };
+  const save = (place: boolean): void => saveOrder(draft, place);
 
   return (
     <FlowScreen
@@ -134,7 +124,7 @@ export function OrderForm({
             rows.length === 0 ? (
               <Text style={styles.muted}>{tp('purchasing.form.noSuppliers')}</Text>
             ) : (
-              <View style={styles.bleed}>
+              <Rows style={styles.bleed}>
                 {rows.map((row) => (
                   <ListRow
                     key={row.id}
@@ -147,7 +137,7 @@ export function OrderForm({
                     testID={`${testID}.supplier.${row.id}`}
                   />
                 ))}
-              </View>
+              </Rows>
             )
           }
         </QueryView>
@@ -167,30 +157,32 @@ export function OrderForm({
         {draft.lines.length === 0 ? (
           <Text style={styles.muted}>{tp('purchasing.form.noParts')}</Text>
         ) : (
-          draft.lines.map((line) => (
-            <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-              <View style={styles.lineTop}>
-                <Text style={styles.lineName}>{line.name}</Text>
-                <TextButton
-                  label={tp('purchasing.form.remove')}
-                  accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
-                  tone="danger"
-                  onPress={() => onChange(removeLine(draft, line.itemId))}
-                  testID={`${testID}.line.${line.itemId}.remove`}
+          <Rows>
+            {draft.lines.map((line) => (
+              <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
+                <View style={styles.lineTop}>
+                  <Text style={styles.lineName}>{line.name}</Text>
+                  <TextButton
+                    label={tp('purchasing.form.remove')}
+                    accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
+                    tone="danger"
+                    onPress={() => onChange(removeLine(draft, line.itemId))}
+                    testID={`${testID}.line.${line.itemId}.remove`}
+                  />
+                </View>
+                <QuantityStepper
+                  label={tp('purchasing.form.qty')}
+                  value={line.qty}
+                  onChange={(qty) => onChange(setQty(draft, line.itemId, qty))}
+                  min={1}
+                  max={MAX_LINE_QTY}
+                  decreaseLabel={tp('purchasing.form.decrease')}
+                  increaseLabel={tp('purchasing.form.increase')}
+                  testID={`${testID}.line.${line.itemId}.qty`}
                 />
               </View>
-              <QuantityStepper
-                label={tp('purchasing.form.qty')}
-                value={line.qty}
-                onChange={(qty) => onChange(setQty(draft, line.itemId, qty))}
-                min={1}
-                max={MAX_LINE_QTY}
-                decreaseLabel={tp('purchasing.form.decrease')}
-                increaseLabel={tp('purchasing.form.increase')}
-                testID={`${testID}.line.${line.itemId}.qty`}
-              />
-            </View>
-          ))
+            ))}
+          </Rows>
         )}
       </Section>
 
@@ -215,8 +207,6 @@ const styles = StyleSheet.create({
   line: {
     paddingVertical: space.md,
     gap: space.sm,
-    borderBottomWidth: border.hairline,
-    borderBottomColor: color.border,
   },
   lineTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   lineName: { ...type.bodyBold, color: color.text, flex: 1 },

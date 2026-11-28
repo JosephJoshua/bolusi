@@ -19,6 +19,8 @@ import {
   REPAIR_STORE_INTAKE_OPTIONS_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
+  REPAIR_PHONE_CHECK_ENTITY,
+  MAX_CHECKED_PHONES,
   REPAIR_TICKET_ENTITY,
   SLIP_KINDS,
   WORK_PHOTOS_MAX,
@@ -228,6 +230,9 @@ const zRepairTypeIds = z
   .max(MAX_TICKET_REPAIR_TYPES)
   .refine((ids) => new Set(ids).size === ids.length, { message: 'a repair type is picked twice' });
 
+/** The part grade picked for each repair type that asks for one: repair type id to grade id. */
+const zGradePicks = z.record(zOptionId, zOptionId);
+
 // ── openTicket (the one-sitting intake) ────────────────────────────────────────────────────────
 
 export const openTicketInput = z
@@ -260,6 +265,8 @@ export const openTicketInput = z
     peripherals: z.array(zRecordedOption).max(50).default([]),
     /** What is being repaired, by the ids on this store's list; the terms are recorded here. */
     repairTypes: zRepairTypeIds.default([]),
+    /** The grade the customer agreed to for each picked repair type that asks for one. */
+    grades: zGradePicks.default({}),
     /**
      * The servisan this intake is a warranty claim on: one that went home repaired. A claim repairs
      * what that one did, so it picks no repair types of its own.
@@ -300,7 +307,7 @@ export async function openTicketHandler(
   const offered = storeIntakeOptions(await loadIntakeOptions(ctx));
   const angles = offered.photoAngles;
   const repairTypes = repairTypesOrRefuse(
-    recordRepairTypes(input.repairTypes, offered.repairTypes),
+    recordRepairTypes(input.repairTypes, offered.repairTypes, [], input.grades, offered.grades),
   );
   const taken = new Set(input.photos.map((photo) => photo.slot));
   const missing = angles.filter((angle) => !taken.has(angle.id));
@@ -399,6 +406,13 @@ async function openedTicket(
 
 function repairTypesOrRefuse(recorded: ReturnType<typeof recordRepairTypes>): RecordedRepairType[] {
   if ('types' in recorded) return recorded.types;
+  if ('gradeNeeded' in recorded) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      { field: 'grades', issue: 'grade needed' },
+      `repair type ${recorded.gradeNeeded} needs one of its grades`,
+    );
+  }
   throw new DomainError(
     'VALIDATION_FAILED',
     { field: 'repairTypes', issue: 'not on the list' },
@@ -407,7 +421,11 @@ function repairTypesOrRefuse(recorded: ReturnType<typeof recordRepairTypes>): Re
 }
 
 export const setRepairTypesInput = z
-  .object({ ticketId: z.string().min(1), repairTypes: zRepairTypeIds })
+  .object({
+    ticketId: z.string().min(1),
+    repairTypes: zRepairTypeIds,
+    grades: zGradePicks.default({}),
+  })
   .strict();
 export type SetRepairTypesInput = z.input<typeof setRepairTypesInput>;
 
@@ -420,9 +438,15 @@ export async function setRepairTypesHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ ticketId: string }>> {
   const ticket = (await ctx.query(getTicketQuery, { ticketId: input.ticketId })).rows[0]!;
-  const offered = storeIntakeOptions(await loadIntakeOptions(ctx)).repairTypes;
+  const offered = storeIntakeOptions(await loadIntakeOptions(ctx));
   const repairTypes = repairTypesOrRefuse(
-    recordRepairTypes(input.repairTypes, offered, ticket.repairTypes),
+    recordRepairTypes(
+      input.repairTypes,
+      offered.repairTypes,
+      ticket.repairTypes,
+      input.grades,
+      offered.grades,
+    ),
   );
   if (sameRepairTypes(repairTypes, ticket.repairTypes)) throw nothingChanged('repairTypes');
   return {
@@ -555,6 +579,46 @@ export async function markRepairedHandler(
   };
 }
 
+/** The status and technician changes a person may take back from the toast right after. */
+const UNDOABLE_COMMAND_ENDS = [
+  REPAIR_OP.ticketClaimed,
+  REPAIR_OP.technicianAssigned,
+  REPAIR_OP.workStarted,
+  REPAIR_OP.workPaused,
+  REPAIR_OP.markedRepaired,
+] as const;
+
+export const undoChangeInput = z
+  .object({ ticketId: z.string().min(1), change: z.enum(UNDOABLE_COMMAND_ENDS) })
+  .strict();
+export type UndoChangeInput = z.input<typeof undoChangeInput>;
+
+/**
+ * Take back the person's latest change to the servisan, `change` being the op it ended with: every
+ * op of that one command (they share its stamp). Whether it may be taken back is the op's rule.
+ */
+export async function undoChangeHandler(
+  input: z.output<typeof undoChangeInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  const latest = ticket.events.at(-1);
+  if (latest === undefined || latest.kind !== input.change) {
+    throw REPAIR_REFUSALS.refuseOnDevice('undoChangedSince');
+  }
+  const command = ticket.events.filter(
+    (event) => event.at === latest.at && event.actorId === latest.actorId,
+  );
+  return {
+    ops: [
+      ticketOp(ctx, ticket.id, REPAIR_OP.changeReverted, {
+        undoes: command.map((event) => event.id),
+      }),
+    ],
+    result: { ticketId: ticket.id },
+  };
+}
+
 // ── owner ────────────────────────────────────────────────────────────────────────────────────
 
 const zFeeInput = z.number().int().min(0).max(MAX_LINE_AMOUNT);
@@ -677,6 +741,35 @@ export async function setCancelFeesHandler(
     ],
     result: fees,
   };
+}
+
+const zCheckedIds = z.array(z.string().min(1)).max(MAX_CHECKED_PHONES);
+
+export const checkPhonesInput = z
+  .object({ found: zCheckedIds, missing: zCheckedIds, shelf: z.boolean() })
+  .strict();
+export type CheckPhonesInput = z.input<typeof checkPhonesInput>;
+
+/**
+ * Record a check of the phones in the store: which servisan's phone was found on the shelf and
+ * which was not. One phone found after a check is a check of its own, with that phone alone.
+ */
+export function checkPhonesHandler(
+  input: z.output<typeof checkPhonesInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ checkId: string }>> {
+  const checkId = ctx.newId();
+  return Promise.resolve({
+    ops: [
+      ctx.op({
+        type: REPAIR_OP.phonesChecked,
+        entityType: REPAIR_PHONE_CHECK_ENTITY,
+        entityId: checkId,
+        payload: { found: input.found, missing: input.missing, shelf: input.shelf },
+      }),
+    ],
+    result: { checkId },
+  });
 }
 
 export const setUncollectedDaysInput = z
@@ -1243,6 +1336,21 @@ export async function recordSlipPrintedHandler(
   };
 }
 
+export const markPartGradesCheckedInput = z.object({ ticketId: z.string().min(1) }).strict();
+export type MarkPartGradesCheckedInput = z.input<typeof markPartGradesCheckedInput>;
+
+/** Parts taken in another Kualitas than agreed were looked at: the servisan leaves Perlu dicek. */
+export async function markPartGradesCheckedHandler(
+  input: z.output<typeof markPartGradesCheckedInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.partGradesChecked, {})],
+    result: { ticketId: ticket.id },
+  };
+}
+
 const zOptionalTerms = z
   .string()
   .max(MAX_TERMS)
@@ -1335,9 +1443,13 @@ export const changeIntakeOptionsInput = z
             id: zOptionId.nullable(),
             /** What the owner typed; null keeps a built-in item's app name. */
             label: z.string().trim().max(200).nullable(),
-            /** A repair type's warranty and whether it needs an ownership video. */
+            /** A repair type's warranty, whether it needs an ownership video, and its grades. */
             warrantyDays: z.number().int().optional(),
             needsVideo: z.boolean().optional(),
+            grades: z
+              .array(z.object({ id: zOptionId, warrantyDays: z.number().int() }).strict())
+              .max(MAX_OPTIONS)
+              .optional(),
           })
           .strict(),
       )
@@ -1351,12 +1463,15 @@ export async function changeIntakeOptionsHandler(
   input: z.output<typeof changeIntakeOptionsInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ list: IntakeOptionList }>> {
-  const items: IntakeOption[] = input.items.map(({ id, label, warrantyDays, needsVideo }) => ({
-    id: id ?? ctx.newId(),
-    label,
-    ...(warrantyDays === undefined ? {} : { warrantyDays }),
-    ...(needsVideo === undefined ? {} : { needsVideo }),
-  }));
+  const items: IntakeOption[] = input.items.map(
+    ({ id, label, warrantyDays, needsVideo, grades }) => ({
+      id: id ?? ctx.newId(),
+      label,
+      ...(warrantyDays === undefined ? {} : { warrantyDays }),
+      ...(needsVideo === undefined ? {} : { needsVideo }),
+      ...(grades === undefined ? {} : { grades }),
+    }),
+  );
   const problems = intakeListProblems(input.list, items);
   if (problems.length > 0) {
     throw new DomainError(

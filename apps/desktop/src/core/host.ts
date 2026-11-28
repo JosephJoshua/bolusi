@@ -11,9 +11,11 @@ import {
   createUuidV7Generator,
   DomainError,
   finishDeviceSetup,
+  platformModule,
   readDeviceId,
   readDeviceSetupFor,
   readSyncState,
+  type ApprovalPinProof,
   type ClockPort,
   type CommandIdentity,
   type LimitAmounts,
@@ -23,6 +25,7 @@ import {
 import { DEFAULT_DATABASE_NAME } from '@bolusi/db-client';
 import { bootstrap, type Bootstrapped } from '@bolusi/device/bootstrap/bootstrap';
 import { readDeviceInfo, renameDevice } from '@bolusi/device/bootstrap/device-info';
+import { drawerChoiceStorage } from '@bolusi/device/bootstrap/drawer-choice';
 import {
   createEnrollTransport,
   createLoginTransport,
@@ -42,6 +45,10 @@ import {
   REPAIR_REJECTED_SUBJECTS,
   repairMediaSeamsFor,
 } from '@bolusi/device/bootstrap/repair';
+import {
+  createApprovalPinControls,
+  type ApprovalPinControls,
+} from '@bolusi/device/bootstrap/approval-pin';
 import { createDeviceControls, type DeviceControls } from '@bolusi/device/bootstrap/devices';
 import { createAppSession, type AppSessionController } from '@bolusi/device/bootstrap/session';
 import {
@@ -362,6 +369,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       canRenameDevice: snapshot.canRenameDevice,
       canBlockDevices: snapshot.canBlockDevices,
       tenantAdmin: snapshot.tenantAdmin,
+      makesDecisions: snapshot.makesDecisions,
       permissions,
       colleaguePermissions,
       limits,
@@ -483,6 +491,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     return inventory;
   }
 
+  function conflictsFor(userId: string): NonNullable<RepairRuntime['conflicts']> {
+    const conflicts = repairFor(userId).conflicts;
+    if (conflicts === undefined) throw new Error('conflicts are not read on this PC');
+    return conflicts;
+  }
+
   function purchasingFor(userId: string): PurchasingRuntime {
     const purchasing = repairFor(userId).purchasing;
     if (purchasing === undefined) throw new Error('buying is not running on this PC');
@@ -533,6 +547,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       thisDeviceId: deviceId,
       now: () => clock.now(),
     });
+  }
+
+  /** The approval PIN of the person signed in now. */
+  function approvalPinFor(userId: string): ApprovalPinControls {
+    return createApprovalPinControls({ port: staffAdmin, session: actingSession(session, userId) });
   }
 
   /** The PIN session, for a window call made for the person signed in now. */
@@ -930,6 +949,15 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       sessionFor(userId).clearLockout(targetUserId),
     'session.resetPin': (userId: string, targetUserId: string, newPin: string) =>
       sessionFor(userId).resetPin(targetUserId, newPin),
+    // The approval PIN, checked only by the server: a decision session for the next ten minutes,
+    // and setting or clearing one (device approval-pin.ts). Online only.
+    'session.openDecision': (userId: string, approvalPin: string) =>
+      sessionFor(userId).openDecision(approvalPin),
+    'approvalPin.set': (userId: string, pin: string, proof?: ApprovalPinProof) =>
+      approvalPinFor(userId).set(pin, proof),
+    'approvalPin.isSet': (userId: string) => approvalPinFor(userId).isSet(),
+    'approvalPin.clear': (userId: string, targetUserId: string, ownPin: string) =>
+      approvalPinFor(userId).clear(targetUserId, ownPin),
     // The screen locks even when `session_ended` cannot be written; the lost record is logged.
     'session.lock': () =>
       requireSession()
@@ -1027,6 +1055,16 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'money.run': (userId: string, name: string, input: unknown) =>
       untyped(repairFor(userId).money.run)(knownName(moneyModule.commands, name), input),
     'money.stores': (userId: string) => repairFor(userId).money.stores(),
+    'money.roles': (userId: string) => repairFor(userId).money.roles(),
+    // The drawer this PC takes cash into: the PC's own setting, whoever is signed in.
+    'money.drawer.read': async (userId: string) => {
+      repairFor(userId);
+      return app === null ? null : drawerChoiceStorage(app.db.db).read();
+    },
+    'money.drawer.write': async (userId: string, drawer: string) => {
+      repairFor(userId);
+      if (app !== null) await drawerChoiceStorage(app.db.db).write(drawer);
+    },
     // QRIS through Xendit: server calls as the same person, made from here like the staff calls.
     'money.qris.connections': (userId: string) => qrisOf(userId).connections(),
     'money.qris.connect': (userId: string, accountId: string, secretKey: string) =>
@@ -1045,6 +1083,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       untyped(repairFor(userId).approvals.query)(knownName(approvalsModule.queries, name), input),
     'approvals.run': (userId: string, name: string, input: unknown) =>
       untyped(repairFor(userId).approvals.run)(knownName(approvalsModule.commands, name), input),
+    // Conflicts the server flagged (a cash record dated before a count), for an owner to check.
+    'conflicts.query': (userId: string, name: string, input: unknown) =>
+      untyped(conflictsFor(userId).query)(knownName(platformModule.queries, name), input),
+    'conflicts.run': (userId: string, name: string, input: unknown) =>
+      untyped(conflictsFor(userId).run)(knownName(platformModule.commands, name), input),
     // The parts list and each servisan's parts, for the same person.
     'inventory.query': (userId: string, name: string, input: unknown) =>
       untyped(inventoryFor(userId).query)(knownName(inventoryModule.queries, name), input),

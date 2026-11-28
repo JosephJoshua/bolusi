@@ -30,6 +30,8 @@ export const PLATFORM_PERMISSION = {
   conflictView: 'platform.conflict_view',
   conflictAcknowledge: 'platform.conflict_acknowledge',
   setLocale: 'platform.set_locale',
+  /** Read paper (a supplier's nota, a count sheet, a receipt) with an AI model (docs/ai.md). */
+  aiScan: 'platform.ai_scan',
 } as const;
 
 /** Physical projection table names (10-db §8 / §9.6 — identical on both engines). */

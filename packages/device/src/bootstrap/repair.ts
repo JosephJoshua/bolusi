@@ -87,8 +87,8 @@ export function createSessionRepairRuntime(deps: {
   readonly media: RepairMediaSeams;
   /** Absent ⇒ this build cannot print and the screens show no print action. */
   readonly print?: PrintPlatform | undefined;
-  /** The camera's code scanner for the items screens; absent ⇒ they offer no scan. */
-  readonly scanCode?: (() => Promise<string | null>) | undefined;
+  /** The camera's code scanner for the items screens and the IMEI field; absent ⇒ no scan. */
+  readonly scanCode?: RepairRuntime['scanCode'];
   /** QRIS through Xendit for a user (`qris-transport.ts`); absent ⇒ QRIS is only taken by hand. */
   readonly qris?: ((userId: string) => QrisPort) | undefined;
   /** The server this device syncs with, which serves customers' status pages. */
@@ -143,6 +143,7 @@ export function createSessionRepairRuntime(deps: {
     purchasing,
     qris: deps.qris?.(identity.userId),
     statusSite: deps.statusSite ?? null,
+    scanCode: deps.scanCode,
   });
   return repair;
 }

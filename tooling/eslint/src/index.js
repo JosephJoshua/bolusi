@@ -69,6 +69,26 @@ export default tseslint.config(
     rules: { 'bolusi/no-cut-text': 'error' },
   },
   {
+    name: 'bolusi/single-choice-control',
+    files: ['packages/modules/src/**/*.tsx', 'apps/mobile/src/**/*.tsx', 'apps/mobile/App.tsx'],
+    ignores: ['packages/modules/src/**/desktop/**'],
+    rules: { 'bolusi/single-choice-control': 'error' },
+  },
+  {
+    name: 'bolusi/commands-in-hooks',
+    files: [
+      'packages/modules/src/**/screens/**/*.{ts,tsx}',
+      'packages/modules/src/**/desktop/**/*.{ts,tsx}',
+    ],
+    rules: { 'bolusi/commands-in-hooks': 'error' },
+  },
+  {
+    name: 'bolusi/no-row-divider',
+    files: ['packages/modules/src/**/*.tsx', 'apps/mobile/src/**/*.tsx', 'apps/mobile/App.tsx'],
+    ignores: ['packages/modules/src/**/desktop/**'],
+    rules: { 'bolusi/no-row-divider': 'error' },
+  },
+  {
     name: 'bolusi/numeric-token',
     files: [
       'packages/modules/src/**/*.tsx',

@@ -6,6 +6,7 @@
  * ONLINE ONLY, like "Karyawan": each change is a server call, and the screen re-reads this phone's
  * directory afterwards, so it never shows a role the server refused.
  */
+import { useDoneNote } from '@bolusi/modules/screen-kit';
 import {
   staffAdminFailure,
   type StaffAdminFailure,
@@ -43,12 +44,12 @@ import {
   SwitchRow,
   TextButton,
   TextInput,
-  border,
   color,
   space,
   type,
   type ListState,
   Text,
+  Rows,
 } from '@bolusi/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -106,7 +107,7 @@ export function RolesScreen({
 }: RolesScreenProps): React.JSX.Element {
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [step, setStep] = useState<Step>({ kind: 'list' });
-  const [notice, setNotice] = useState<string | null>(null);
+  const { note: notice, say: setNotice } = useDoneNote();
 
   const latestLoad = useLatestCallback(load);
   const reload = useCallback(async (): Promise<void> => {
@@ -351,7 +352,7 @@ function AddRole({
         <View>
           <Text style={styles.label}>{t('auth.roles.copyFrom')}</Text>
           <Text style={styles.hint}>{t('auth.roles.copyFromHint')}</Text>
-          <View style={styles.rows}>
+          <Rows style={styles.rows}>
             {sources.map((role) => (
               <ListRow
                 key={role.id}
@@ -364,7 +365,7 @@ function AddRole({
                 testID={`roles-add-from-${role.id}`}
               />
             ))}
-          </View>
+          </Rows>
         </View>
       </View>
     </StaffShell>
@@ -560,8 +561,6 @@ const styles = StyleSheet.create({
   rows: {
     marginHorizontal: -space.lg,
     marginTop: space.sm,
-    borderTopWidth: border.hairline,
-    borderTopColor: color.border,
   },
   switches: { marginTop: space.xs },
   delete: { gap: space.xs },

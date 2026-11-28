@@ -7,7 +7,6 @@ import { formatDate, formatDateTime, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
-  border,
   Button,
   Card,
   Chip,
@@ -20,21 +19,23 @@ import {
   TextButton,
   Timeline,
   type,
+  Rows,
 } from '@bolusi/ui';
 import { useState } from 'react';
 import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
 
-import { useActionRunner, useJustReplaced } from '../../screen-kit/index.js';
+import { useDoneNote, useJustReplaced } from '../../screen-kit/index.js';
 import {
   ActionErrorBanner,
   QueryView,
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
+import { useOrderActions } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl } from '../order-message.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
-import { STAGE_CHIP, draftOf, orderActions, orderInput, showsReceived } from '../order-form.js';
+import { STAGE_CHIP, orderActions, showsReceived } from '../order-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import type { OrderDetailRow, ReceiptCostRow } from '../queries.js';
 import { OrderCosts } from './OrderCosts.js';
@@ -76,12 +77,16 @@ export function OrderDetail({
   testID = 'purchasing.order',
 }: OrderDetailProps): React.JSX.Element {
   const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
+  const actionsFor = useOrderActions({
+    onPlaced: () => say('purchasing.done.placed'),
+    onCancelled: () => say('purchasing.done.cancelled'),
+  });
+  const { runner } = actionsFor;
   const storeName = useOrderStoreName();
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [done, setDone] = useState<PurchasingKey | null>(null);
+  const { note: done, say: setDone } = useDoneNote<PurchasingKey>((key) => tp(key));
   const query = usePurchasingQuery(
     async (rt) => (await rt.query('getOrder', { orderId })).rows[0],
     `order:${orderId}:${String(reloadNonce)}`,
@@ -96,21 +101,13 @@ export function OrderDetail({
 
   const place = (row: OrderDetailRow): void => {
     say(null);
-    void runner
-      .run(() => runtime.run('editOrder', { orderId: row.id, ...orderInput(draftOf(row), true) }))
-      .then((result) => {
-        if (result !== undefined) say('purchasing.done.placed');
-      });
+    actionsFor.place(row);
   };
 
   const cancel = (row: OrderDetailRow): void => {
     setConfirmCancel(false);
     say(null);
-    void runner
-      .run(() => runtime.run('cancelOrder', { orderId: row.id, reason: null }))
-      .then((result) => {
-        if (result !== undefined) say('purchasing.done.cancelled');
-      });
+    actionsFor.cancel(row);
   };
 
   // Writes the order and opens WhatsApp on the supplier's number, or the share sheet without one;
@@ -284,26 +281,28 @@ export function OrderDetail({
                 }
                 testID={`${testID}.lines`}
               >
-                {row.lines.map((line) => (
-                  <View
-                    key={line.itemId}
-                    style={styles.line}
-                    testID={`${testID}.line.${line.itemId}`}
-                  >
-                    <Text style={styles.lineName}>{line.name}</Text>
-                    <Text
-                      style={[styles.lineQty, line.received > line.qty ? styles.over : null]}
-                      testID={`${testID}.line.${line.itemId}.qty`}
+                <Rows>
+                  {row.lines.map((line) => (
+                    <View
+                      key={line.itemId}
+                      style={styles.line}
+                      testID={`${testID}.line.${line.itemId}`}
                     >
-                      {showsReceived(row.stage)
-                        ? tp('purchasing.order.receivedOf', {
-                            received: line.received,
-                            qty: line.qty,
-                          })
-                        : tp('purchasing.order.qty', { qty: line.qty })}
-                    </Text>
-                  </View>
-                ))}
+                      <Text style={styles.lineName}>{line.name}</Text>
+                      <Text
+                        style={[styles.lineQty, line.received > line.qty ? styles.over : null]}
+                        testID={`${testID}.line.${line.itemId}.qty`}
+                      >
+                        {showsReceived(row.stage)
+                          ? tp('purchasing.order.receivedOf', {
+                              received: line.received,
+                              qty: line.qty,
+                            })
+                          : tp('purchasing.order.qty', { qty: line.qty })}
+                      </Text>
+                    </View>
+                  ))}
+                </Rows>
               </Section>
             </>
           }
@@ -386,8 +385,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.md,
     paddingVertical: space.sm,
-    borderBottomWidth: border.hairline,
-    borderBottomColor: color.border,
   },
   lineName: { ...type.body, color: color.text, flex: 1 },
   lineQty: { ...type.bodySm, color: color.textMuted, ...numeric },

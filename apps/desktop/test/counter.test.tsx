@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/renderer/App.js';
 import type * as CaptureDialogs from '../src/renderer/capture-dialogs.js';
 import type * as Capture from '../src/renderer/capture.js';
+import { onBoard } from './desk.js';
 
 // jsdom has no webcam: a photo or signature asked for is taken at once. The dialogs have their own tests.
 vi.mock('../src/renderer/capture-dialogs.js', async (importOriginal) => {
@@ -94,6 +95,7 @@ function pick(line: string, method = 'Tunai'): void {
 const text = (id: string): string => byTestId(id).textContent!.replace(/\s/g, '');
 
 async function openTicket(name: string): Promise<void> {
+  await onBoard();
   fireEvent.click(await screen.findByText(name));
   await screen.findByTestId('repair.desk.ticket.customer');
 }
@@ -108,6 +110,7 @@ async function openMore(item: string): Promise<void> {
 }
 
 async function showView(view: string): Promise<void> {
+  await onBoard();
   const tab = await screen.findByTestId(`repair.desk.board.views.${view}`);
   fireEvent.mouseDown(tab, { button: 0 });
   fireEvent.click(tab);
@@ -146,7 +149,8 @@ describe('counter app over demo data', () => {
     await waitFor(() =>
       expect(byTestId('repair.desk.board.results').textContent).toMatch(/ditemukan/),
     );
-    expect(screen.getByText('Yohanis Wenda')).toBeTruthy();
+    // Both of his servisan: the phone in the shop and the one he took home months ago.
+    expect(screen.getAllByText('Yohanis Wenda')).toHaveLength(2);
     expect(screen.queryByText('Benny Kambu')).toBeNull();
   });
 
@@ -185,7 +189,7 @@ describe('counter app over demo data', () => {
     fireEvent.keyDown(window, { key: 'F2' });
     await screen.findByTestId('repair.desk.intake');
     fireEvent.click(byTestId('page.back'));
-    await screen.findByTestId('repair.desk.board');
+    await onBoard();
     expect(byTestId('repair.desk.board.views.pickup').getAttribute('aria-selected')).toBe('true');
   });
 
@@ -266,6 +270,7 @@ describe('counter app over demo data', () => {
 
   it('takes every missing intake photo in a row', async () => {
     renderApp();
+    await onBoard();
     fireEvent.click(await screen.findByTestId('repair.desk.board.newIntake'));
     const tiles = await screen.findAllByTestId(/^repair\.desk\.intake\.photo\.(?!all)/);
     await act(async () => {
@@ -322,7 +327,7 @@ describe('counter app over demo data', () => {
     // Someone else and back: the page is gone, as after a lock, and the claim comes back.
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Andi Pratama' }));
-    await screen.findByTestId('repair.desk.board');
+    await onBoard();
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Siti Rahayu' }));
     await reopened();
@@ -453,32 +458,27 @@ describe('counter app over demo data', () => {
     expect(byTestId('repair.desk.ticket.approvals').textContent).toContain('Menunggu');
   });
 
-  it('leads an owner’s board with what waits on them, and approves it from the servisan', async () => {
+  it('opens an owner on Perlu dicek, which opens the request on its answer', async () => {
     renderApp();
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Andi Pratama' }));
-    // The demo's counter asked for a discount on Yohanis Wenda's servisan.
-    expect((await screen.findByTestId('repair.desk.board.views.approvals')).textContent).toBe(
-      'Persetujuan (1)',
-    );
-    await showView('approvals');
-    // Only the servisan waiting on them is listed.
-    await waitFor(() => expect(screen.queryByText('Benny Kambu')).toBeNull());
-    await openTicket('Yohanis Wenda');
-    const section = byTestId('repair.desk.ticket.approvals');
-    expect(section.textContent).toContain('Diskon');
-    fireEvent.click(within(section).getByRole('button', { name: 'Putuskan' }));
+    // The demo's counter asked for a discount on Yohanis Wenda's servisan: it waits on the owner.
+    const requests = await screen.findByTestId('repair.desk.attention.requests');
+    expect(within(requests).getByText(/Yohanis Wenda/)).toBeTruthy();
+    expect(screen.queryByText(/Benny Kambu/)).toBeNull();
+    // The board has no queue of its own for it any more.
+    expect(screen.queryByTestId('repair.desk.board')).toBeNull();
+    fireEvent.click(within(requests).getByText(/Yohanis Wenda/));
+    // The servisan opens beside it, straight on the answer.
     const dialog = await screen.findByTestId('repair.desk.approval');
     expect(within(dialog).getByTestId('repair.desk.approval.amount').textContent).toBe(
       '−Rp\u00A025.000',
     );
     fireEvent.click(within(dialog).getByTestId('repair.desk.approval.approve'));
     await screen.findByText('Disetujui dan dicatat.');
-    // Approved, it waits on the customer like any price change; nothing waits on the owner now.
     expect(byTestId('repair.desk.ticket.price').textContent).toContain('Diskon pelanggan tetap');
-    await waitFor(() =>
-      expect(screen.queryByTestId('repair.desk.board.views.approvals')).toBeNull(),
-    );
+    // Nothing waits on the owner now.
+    await waitFor(() => expect(screen.queryByTestId('repair.desk.attention.requests')).toBeNull());
   });
 
   it('corrects a mistyped number after saving, and the history says what it was', async () => {
@@ -524,6 +524,56 @@ describe('counter app over demo data', () => {
     await screen.findByText('Penyerahan dibatalkan. HP tercatat ada di toko.');
     expect(byTestId('repair.desk.ticket.action.handover')).toBeTruthy();
     expect(byTestId('repair.desk.ticket.history').textContent).toContain('Penyerahan dibatalkan');
+  });
+
+  it('takes back a wrong Tunggu sparepart from the Batalkan toast', async () => {
+    renderApp();
+    await onBoard();
+    fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Budi Santoso' }));
+    await openTicket('Maria Kogoya');
+    fireEvent.click(byTestId('repair.desk.ticket.action.waitForParts'));
+    fireEvent.change(await screen.findByTestId('repair.desk.waitForParts.note'), {
+      target: { value: 'Baterai' },
+    });
+    fireEvent.click(byTestId('repair.desk.waitForParts.submit'));
+    const toast = await screen.findByTestId('toast');
+    expect(toast.textContent).toContain('Ditandai tunggu sparepart.');
+    await screen.findByTestId('repair.desk.ticket.action.resume');
+
+    fireEvent.click(byTestId('toast.action'));
+    await waitFor(() => expect(screen.queryByTestId('toast')).toBeNull());
+    await screen.findByTestId('repair.desk.ticket.action.waitForParts');
+    expect(byTestId('repair.desk.ticket.history').textContent).toContain('Perubahan dibatalkan');
+  });
+
+  it('gives several ticked servisan to one technician, each its own change', async () => {
+    renderApp();
+    await showView('unassigned');
+    const table = await screen.findByTestId('repair.desk.board.table');
+    await waitFor(() => expect(within(table).getAllByRole('checkbox').length).toBeGreaterThan(2));
+    const [first, second] = within(table)
+      .getAllByRole('checkbox')
+      .filter((box) => box.dataset.testid?.includes('.check.') === true);
+    fireEvent.click(first!);
+    fireEvent.click(second!);
+    expect(byTestId('repair.desk.board.bulk').textContent).toContain('2 dipilih');
+
+    fireEvent.click(byTestId('repair.desk.board.bulk.assign'));
+    const dialog = await screen.findByTestId('repair.desk.assignMany');
+    expect(dialog.textContent).toContain('Pilih teknisi untuk 2 servisan');
+    const [technician] = await within(dialog).findAllByRole('button', { name: /servisan aktif/ });
+    expect(technician!.textContent).toContain('Budi Santoso');
+    fireEvent.click(technician!);
+
+    const toast = await screen.findByTestId('toast');
+    expect(toast.textContent).toContain('2 servisan diberikan ke Budi Santoso.');
+    await waitFor(() => expect(screen.queryByTestId('repair.desk.board.bulk')).toBeNull());
+    const listed = within(table).getAllByRole('checkbox').length;
+
+    // Batalkan puts both back without a technician.
+    fireEvent.click(within(toast).getByTestId('toast.action'));
+    await waitFor(() => expect(within(table).getAllByRole('checkbox')).toHaveLength(listed + 2));
   });
 
   it('shows a manager their discount limit, and asks an owner for more', async () => {
@@ -587,6 +637,23 @@ describe('counter app over demo data', () => {
     expect(imei.tagName).not.toBe('INPUT');
     expect(imei.querySelector('input')).toBeNull();
     expect(imei.textContent).toContain('356789104455660');
+  });
+
+  it('lists the customer’s other servisan, and opens one from there', async () => {
+    renderApp();
+    await openTicket('Yohanis Wenda');
+    const past = await screen.findByTestId('repair.desk.ticket.pastRepairs');
+    expect(past.textContent).toContain('Oppo A57');
+    expect(past.textContent).toContain('K7Q\u20110001');
+    expect(past.textContent).toContain('Baterai cepat habis');
+    // Only his: the board's other customers never show here.
+    expect(within(past).getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(byTestId('repair.desk.ticket.pastRepairs.open.t-10'));
+    await waitFor(() => expect(byTestId('repair.desk.ticket.device').textContent).toContain('A57'));
+    // From the old one, the newer servisan is the other one.
+    expect((await screen.findByTestId('repair.desk.ticket.pastRepairs')).textContent).toContain(
+      'Galaxy A14',
+    );
   });
 
   it('suggests catalog models as the model is typed and fills in the brand', async () => {
@@ -1066,7 +1133,7 @@ describe('counter app over demo data', () => {
     fireEvent.keyDown(window, { key: 'F2' });
     await screen.findByTestId('repair.desk.intake');
     fireEvent.click(byTestId('page.back'));
-    await screen.findByTestId('repair.desk.board');
+    await onBoard();
     expect(byTestId('repair.desk.filter.status').textContent).toContain('Tunggu sparepart');
   });
 });
@@ -1075,12 +1142,12 @@ describe('money after pickup on the servisan', () => {
   async function switchTo(name: string): Promise<void> {
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
     fireEvent.click(await screen.findByRole('menuitem', { name }));
-    await screen.findByTestId('repair.desk.board');
+    await onBoard();
   }
 
   it('lets an owner give part of a paid bill back, and the bill shows it came off', async () => {
     renderApp();
-    await screen.findByTestId('repair.desk.board');
+    await onBoard();
     await showView('returned');
     await openTicket('Yakob Tabuni');
     // The counter gives back only an overpayment; this bill was paid exactly.
@@ -1107,7 +1174,7 @@ describe('money after pickup on the servisan', () => {
   // Android QA round B: beyond the limit the manager was only told "Melebihi batasmu".
   it('lets a manager ask an owner to give back beyond their limit', async () => {
     renderApp();
-    await screen.findByTestId('repair.desk.board');
+    await onBoard();
     await switchTo('Maria Kogoya');
     await showView('returned');
     await openTicket('Yakob Tabuni');

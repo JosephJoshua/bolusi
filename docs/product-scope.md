@@ -137,7 +137,7 @@ repair cancelled, so cancelling is an owner decision, as in the old system.
 
 - **Owners only:** the store owner or main owner cancels, always with a reason.
   Cashiers no longer can; a cashier who needs a cancel asks the owner, who does
-  it on their phone or with their PIN on the counter device.
+  it on their phone or with their approval PIN on the counter device.
 - **Any time before handover:** a repaired phone can still be cancelled (the
   customer won't pay or collect), since only owners can do it.
 - **Cancellation fee:** each store has two fees set by its owner in Settings →
@@ -221,6 +221,14 @@ silent edits, and each one names who did it and what it was before.
   out more than the drawer holds is not refused for them, since the refusal
   would reveal the figure a try at a time; the next count shows the gap.
   Riwayat still lists each amount.
+- **Cash dated before a count is flagged** (2026-11-28): a payment, refund or
+  cash move that reaches the server after a count of its drawer, yet carries a
+  time before that count, changed what the count should have shown. The server
+  accepts it (offline work is real) and flags it; owners see it in Perlu dicek
+  as "Kas berubah setelah dihitung" until they tap "Tandai sudah dicek". An
+  owner's void is a PIN-proven decision, so it is not flagged.
+- **A count that lowers stock needs a reason** (2026-11-28), refused on the
+  server without one.
 
 ## Printing repair slips (2026-10-26)
 
@@ -313,11 +321,59 @@ Agreed with the owner after reviewing what the repair release still lacks.
   another, 1 to 365). The counter and owners see it on the board ("Belum diambil",
   longest waiting first) and on the servisan. A flag only: nothing happens to the
   phone. The days count from when it was last marked repaired, or cancelled.
+- **Part grade (Joseph, 2026-11-28):** a repair type that fits a part asks which
+  grade the customer agrees to (the owner's "Kualitas sparepart" list, default
+  Original, OEM and KW, matching the Kualitas values of parts), at intake and when
+  the types change. Each type sets its warranty per grade, and the nota prints
+  "Ganti layar (KW)". A part taken in another Kualitas is allowed but puts the
+  servisan in Perlu dicek (takes of the last 30 days, parts whose category has a
+  Kualitas field) until the part goes back, the grade is changed to match, or an
+  owner or Manajer marks it "Tandai sudah dicek"; a later take flags it again.
+  Customers bringing their own part are not handled.
 - **WhatsApp messages:** "Kabari pelanggan" on a phone ready to collect and "Tanya
   pelanggan" on a price change waiting for the customer open WhatsApp on the
   customer's number with the message written (number, what is owed, the DP). The
   person checks it and presses send; there is no WhatsApp API. The counter PC opens
   `wa.me` links outside the app and no other link.
+
+## Reminders and a customer's past repairs (2026-11-28)
+
+Agreed with the owner. Nothing is ever sent automatically: the app writes the
+WhatsApp message and a person presses send. All of it works offline.
+
+- **Pickup reminders:** a finished or cancelled phone still in the store is due
+  a reminder at 3, 14 and 30 days after it was ready (the owner can change the
+  days), then falls to the "Belum diambil" flag. The board lists the phones due
+  ("Perlu dikabari").
+- **A tap records the reminder:** pressing the WhatsApp button records who
+  reminded and when, with no extra step. It cannot know whether send was
+  pressed, which the owner accepted. The servisan says how often and when the
+  customer was told, and the phone leaves the list until its next reminder.
+- **After pickup, only a review ask:** a store can ask customers for a review a
+  few days after pickup, with a check that the phone works. Off until the owner
+  sets the review link. No "warranty ends soon" message.
+- **Past repairs:** each servisan lists the customer's other servisan in the
+  store (when, phone, number, status, complaint and amount), each a tap away.
+  Full customer records wait for the customer module.
+
+## Approval PIN (2026-11-25)
+
+Agreed with the owner. A sign-in PIN's verifier sits on every shared device so
+people sign in offline, and a copied counter PC lets someone guess a 6-digit PIN
+in hours. So owners' and managers' decisions (cancel, refund, discounts and the
+other permissions marked `decision`) on a shared phone or PC need a separate
+approval PIN that only the server checks and no device stores.
+
+- **Asked at the decision.** One approval PIN proves the person's decisions on
+  that device for 10 minutes, or until they lock or switch. Offline, the
+  decision waits or is made on the person's own phone, which never asks.
+- **Set up:** on one's own phone with nothing more; elsewhere with the current
+  approval PIN, the main owner's account password, or an owner confirming with
+  their own approval PIN. Easy PINs and the sign-in PIN are refused.
+- **Forgotten:** set a new one the same way (password or an owner confirming).
+  Five wrong tries lock it for 15 minutes on every device.
+- PIN resets and unlocks stay ordinary owner actions: a reset sign-in PIN
+  approves nothing.
 
 ## Who makes a first PIN (2026-10-26)
 
@@ -379,6 +435,28 @@ book for repairs and starts the store's money ledger.
   in one ledger the stock and purchasing work also posts to. Owners see plain
   views for now (money in by method, the drawer, the unpaid list); accountant
   screens come later. POS and accounting record and read money the same way.
+
+## Kas as the shared money ledger (2026-11-28)
+
+- **All money is money.** Kas records every movement whatever its source: repair
+  payments, POS sales, pulsa, supplier payments, commission payouts, expenses.
+  Each module posts into the money ledger and declares its own income and cost
+  accounts; nothing in Kas is repair-specific. There is no stopgap "Penjualan
+  lain": every module ships before release, so selling goods is POS.
+- **Several drawers per store** ("Laci servis", "Laci aksesoris"). Each drawer
+  lists the roles that use it, checked by the server on every payment, refund,
+  count and cash move; owners use every drawer. A store with one drawer works as
+  before. Each device remembers its drawer and the person can switch it.
+- **Pindah kas** moves cash between two drawers of the store and needs access to
+  both, so a POS cashier cannot push money into the repair drawer. Cash between
+  stores stays an owner's.
+- **Tutup kas per drawer**, daily, with the same blind count; an owner settles
+  each drawer's difference on its own.
+- **Money out by category** (owner-editable: Listrik, Makan, Transport...), and a
+  "Uang masuk lain" with its own categories for owners and Manajer only.
+- **One view of where money sits:** every drawer and every bank, QRIS and EDC
+  account, with one history filterable by source and method. Staff see only
+  their own drawer, blind.
 
 ## Decision
 
@@ -537,6 +615,11 @@ Designed so a later warehouse is just another place stock moves between.
   only what really left can arrive. Other stock records stay with their store.
   The server checks every step, including that the other store is one of the
   business's.
+- **Buy price from the bill:** an order's open bills price its deliveries: the
+  nota's price plus the part's share of the ongkir, spread by value (by pieces
+  when every part is free), weighted across several bills. Recording, editing or
+  voiding a bill reprices the deliveries; a part no open bill names keeps its
+  price. A price typed at a delivery stands until a bill for it changes.
 - **Next:** parts carry the sender's average buy price; until then an arrival
   counts as a delivery with no price yet.
   Then supplier bills ("Tagihan supplier": prepay, on delivery and tempo, its own
@@ -544,6 +627,35 @@ Designed so a later warehouse is just another place stock moves between.
   as supplier credit, ongkir spread into the buy price) and supplier returns (a
   "Rusak" place per store, one owner step, closed by a replacement, a credit or
   refund note, or a refusal).
+
+## Stock opname (2026-11-28)
+
+Agreed with the owner on 2026-11-28. The single-part "Koreksi stok" stays for
+fixing one part on the spot (lowering still needs a reason).
+
+- **What:** an owner or Manajer starts an opname for the whole store or picked
+  categories. One open opname per store.
+- **Counting is blind and shared:** counters never see what the store should
+  have. Several people count at once, on the PC sheet or phones, offline too. A
+  part has one count; counting it again replaces it and shows who.
+- **No freeze:** the store keeps selling and repairing. Each count is judged
+  against the stock at the moment it was saved, so a part taken before or after
+  it is handled right.
+- **Paper:** a printed count sheet (blind, by category) is typed in later. Its
+  counts are judged against stock when the sheet was printed, and a part that
+  moved between printing and typing is marked "Berubah saat dihitung".
+- **Uncounted parts** stay unchanged unless the approver picks "Anggap 0".
+- **Approval:** nothing moves until approved. The approver sees each difference
+  and, for owners, its value at average cost; approves, sends parts back for a
+  recount by someone else, or cancels. A Manajer approves up to the role's
+  stock loss limit ("Selisih stok" in Batas wewenang, Rp 0 until set) and never
+  an opname they counted in; above that an owner approves. A gain never offsets
+  a loss in that limit. Approved differences do not also go to Perlu dicek.
+- **Money:** no cash moves, so nothing posts to Kas. The opname keeps its loss
+  and gain value for bookkeeping to post later.
+- **Server checks:** every step, including that a count's moment is its own or
+  its sheet's, that a recount is by someone else, and that each adjustment
+  matches its count.
 
 ## Managers, limits, approvals and roles (2026-10-28)
 
@@ -660,6 +772,27 @@ governance notes in "Decision" where they differ.
   stay as they are.
 - Uploads left unfinished for 48 hours are deleted on the server; the device
   starts that upload again.
+
+## Where each phone is (2026-11-28)
+
+Agreed with the owner, who compared a sticker printer (about Rp 750.000 per store)
+with the stores' habit of wrapping the phone in its slip and kept the slip.
+
+- **No phone labels.** Phones stay wrapped in their slip; no label printer and no
+  tear-off strip. Shelves and drawers follow the servisan number, so the app records
+  no shelf.
+- **Di toko:** a board view of every phone still in the store, finished and
+  cancelled ones too, in servisan number order (the shelf order), with its status
+  and technician. Everyone who reads servisan sees it.
+- **Cek HP:** whoever hands phones back (`repair.handover`, so no new permission)
+  walks the shelves and ticks each phone found; saving names the rest as not found.
+  A phone the latest check of it did not find, still in the store, is flagged ("Tidak
+  ditemukan" view, Perlu dicek, the servisan) for the counter and owners, never the
+  technician. A later check that finds it, a single "Sudah ketemu" on the servisan, or
+  its handover ends the flag. Other work on the phone does not.
+- **Offline:** a check is the shelf at the moment it was made by the checking phone's
+  clock. The server checks only that it names this store's servisan, each once; a
+  phone handed over on another device meanwhile simply leaves the list.
 
 ## Open product choices
 

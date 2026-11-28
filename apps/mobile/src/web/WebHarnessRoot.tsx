@@ -29,12 +29,16 @@ import {
   space,
   type,
   Text,
+  Rows,
 } from '@bolusi/ui';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { ToastHost } from '../shell/ToastHost.js';
+
 import { ENTRIES, findEntry } from './gallery.js';
 import { DEMO_REPAIR_ROLES, type DemoRepairRole } from '@bolusi/modules/repair/demo';
+import { ToastProvider } from '@bolusi/modules/screen-kit';
 
 /** Parse `?screen=&state=` from the browser URL. Empty when neither is present. */
 export function readTarget(search: string): {
@@ -127,7 +131,10 @@ function PhoneColumn({
     <View style={styles.backdrop}>
       {/* The screens size themselves to this column, not to the browser window around it. */}
       <ViewportProvider deferUntilMeasured style={[styles.column, tablet ? styles.tablet : null]}>
-        {children}
+        {/* Batalkan offers, drawn in each screen's dock, as in the app. */}
+        <ToastProvider>
+          <ToastHost>{children}</ToastHost>
+        </ToastProvider>
       </ViewportProvider>
     </View>
   );
@@ -160,7 +167,7 @@ function PreviewHome(): React.JSX.Element {
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{copy.signInAs}</Text>
-        <View style={styles.card}>
+        <Rows style={styles.card}>
           {ROLE_ORDER.map((role) => {
             const person = DEMO_REPAIR_ROLES[role];
             return (
@@ -175,7 +182,7 @@ function PreviewHome(): React.JSX.Element {
               />
             );
           })}
-        </View>
+        </Rows>
         <Text style={styles.caption}>{copy.note}</Text>
       </View>
 

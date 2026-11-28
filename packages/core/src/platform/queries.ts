@@ -24,6 +24,8 @@ export type ConflictSort = 'detectedAt.desc' | 'detectedAt.asc';
 export const listConflictsInput = z
   .object({
     conflictId: z.string().min(1).optional(),
+    /** One kind of conflict (`money.before_count`), for the screen that shows that kind. */
+    conflictKey: z.string().min(1).optional(),
     status: z.enum(['detected', 'auto_resolved', 'surfaced', 'acknowledged']).optional(),
     sort: z.enum(['detectedAt.desc', 'detectedAt.asc']).default('detectedAt.desc'),
     cursor: z.string().optional(),
@@ -98,6 +100,9 @@ export async function listConflictsHandler(
   }
   if (input.status !== undefined) {
     query = query.where('status', '=', input.status);
+  }
+  if (input.conflictKey !== undefined) {
+    query = query.where('conflictKey', '=', input.conflictKey);
   }
 
   if (input.cursor !== undefined) {

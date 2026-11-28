@@ -23,6 +23,45 @@ export type JsonPrimitive = boolean | number | string | null;
 
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
+export interface AiCalls {
+  cachedTokens: Generated<number>;
+  costMrp: Generated<Int8>;
+  createdAt: Int8;
+  error: string | null;
+  feature: string;
+  id: string;
+  inputTokens: Generated<number>;
+  latencyMs: number | null;
+  model: string;
+  outputTokens: Generated<number>;
+  reservedMrp: Int8;
+  settledAt: Int8 | null;
+  status: string;
+  storeId: string | null;
+  tenantId: string;
+  userId: string | null;
+}
+
+export interface AiLimits {
+  monthlyRp: Int8;
+  scope: string;
+  scopeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
+export interface AiReads {
+  costMrp: Int8;
+  createdAt: Int8;
+  kind: string;
+  mediaId: string;
+  model: string;
+  readBy: string;
+  result: Json;
+  tenantId: string;
+}
+
 export interface ApprovalRequests {
   amount: Int8;
   basis: string;
@@ -222,6 +261,55 @@ export interface InventoryMovements {
   userId: string;
 }
 
+export interface InventoryOpnameCounts {
+  at: Int8;
+  counted: number;
+  countedAt: Int8;
+  id: string;
+  itemId: string;
+  opnameId: string;
+  sheetId: string | null;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
+export interface InventoryOpnameRecounts {
+  askedAt: Int8;
+  askedBy: string;
+  fromUser: string | null;
+  itemId: string;
+  opnameId: string;
+  tenantId: string;
+}
+
+export interface InventoryOpnames {
+  categoryIds: string | null;
+  closedAt: Int8 | null;
+  closedBy: string | null;
+  closeNote: string | null;
+  id: string;
+  missingAsZero: number;
+  note: string | null;
+  opnameNumber: string;
+  stage: string;
+  startedAt: Int8;
+  startedBy: string;
+  storeId: string;
+  submittedAt: Int8 | null;
+  submittedBy: string | null;
+  tenantId: string;
+}
+
+export interface InventoryOpnameSheets {
+  id: string;
+  opnameId: string;
+  printedAt: Int8;
+  printedBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface InventoryTransferArrivalLines {
   arrivalId: string;
   itemId: string;
@@ -320,6 +408,7 @@ export interface MoneyAccounts {
   id: string;
   kind: string;
   name: string;
+  roleIdsJson: string | null;
   storeId: string | null;
   storeIdsJson: string | null;
   tenantId: string;
@@ -338,6 +427,7 @@ export interface MoneyEntries {
   documentId: string | null;
   documentKind: string | null;
   documentLabel: string | null;
+  drawer: string | null;
   id: string;
   kind: string;
   provider: string | null;
@@ -424,6 +514,7 @@ export interface PersonSessions {
   deviceId: string;
   expiresAt: Int8;
   id: string;
+  provesDecisions: Generated<boolean>;
   revokedAt: Int8 | null;
   tenantId: string;
   tokenHash: string;
@@ -538,6 +629,23 @@ export interface PurchasingOrders {
   updatedAt: Int8;
 }
 
+export interface PurchasingPayments {
+  amount: Int8;
+  billId: string | null;
+  createdAt: Int8;
+  createdBy: string;
+  id: string;
+  note: string | null;
+  reference: string | null;
+  source: string;
+  storeId: string;
+  supplierId: string;
+  tenantId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+  voidReason: string | null;
+}
+
 export interface PurchasingReceiptLines {
   itemId: string;
   orderId: string;
@@ -647,6 +755,26 @@ export interface RepairIntakeOptions {
   tenantId: string;
   updatedAt: Int8;
   updatedBy: string;
+}
+
+export interface RepairPhoneCheckItems {
+  checkedAt: Int8;
+  checkId: string;
+  found: number;
+  storeId: string;
+  tenantId: string;
+  ticketId: string;
+}
+
+export interface RepairPhoneChecks {
+  checkedAt: Int8;
+  checkedBy: string;
+  found: number;
+  id: string;
+  missing: number;
+  shelf: number;
+  storeId: string;
+  tenantId: string;
 }
 
 export interface RepairQuoteLines {
@@ -826,6 +954,16 @@ export interface Tenants {
   name: string;
 }
 
+export interface UserApprovalPins {
+  hash: string;
+  params: Json;
+  salt: string;
+  setAt: Int8;
+  setBy: string;
+  tenantId: string;
+  userId: string;
+}
+
 export interface UserPinVerifiers {
   algo: Generated<string>;
   asOfDeviceId: string;
@@ -873,6 +1011,9 @@ export interface UserStores {
 }
 
 export interface DB {
+  aiCalls: AiCalls;
+  aiLimits: AiLimits;
+  aiReads: AiReads;
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;
@@ -888,6 +1029,10 @@ export interface DB {
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
   inventoryMovements: InventoryMovements;
+  inventoryOpnameCounts: InventoryOpnameCounts;
+  inventoryOpnameRecounts: InventoryOpnameRecounts;
+  inventoryOpnames: InventoryOpnames;
+  inventoryOpnameSheets: InventoryOpnameSheets;
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;
   inventoryTransferLines: InventoryTransferLines;
@@ -912,6 +1057,7 @@ export interface DB {
   purchasingBills: PurchasingBills;
   purchasingOrderLines: PurchasingOrderLines;
   purchasingOrders: PurchasingOrders;
+  purchasingPayments: PurchasingPayments;
   purchasingReceiptLines: PurchasingReceiptLines;
   purchasingReceipts: PurchasingReceipts;
   purchasingSuppliers: PurchasingSuppliers;
@@ -921,6 +1067,8 @@ export interface DB {
   refusedOperations: RefusedOperations;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
+  repairPhoneCheckItems: RepairPhoneCheckItems;
+  repairPhoneChecks: RepairPhoneChecks;
   repairQuoteLines: RepairQuoteLines;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;
@@ -936,6 +1084,7 @@ export interface DB {
   systemDeviceChainState: SystemDeviceChainState;
   tenantOpCounters: TenantOpCounters;
   tenants: Tenants;
+  userApprovalPins: UserApprovalPins;
   userPinVerifiers: UserPinVerifiers;
   userPrefs: UserPrefs;
   userRoles: UserRoles;

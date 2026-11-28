@@ -45,6 +45,13 @@ export const HTTP_ERROR_CODES = [
   'QRIS_CHARGE_OPEN',
   'CHANGE_REFUSED',
   'PERSON_SESSION_INVALID',
+  // Approval PINs (server auth/approval-pins.ts): the person has none yet, so set one first.
+  'APPROVAL_PIN_NOT_SET',
+  // An approval PIN easy to guess, or the same as the person's sign-in PIN.
+  'APPROVAL_PIN_WEAK',
+  // AI (server ai/): no model could answer now, or a monthly AI limit is used up (`details.scope`).
+  'AI_UNAVAILABLE',
+  'AI_BUDGET_USED',
 ] as const;
 
 export const zHttpErrorCode = z.enum(HTTP_ERROR_CODES);

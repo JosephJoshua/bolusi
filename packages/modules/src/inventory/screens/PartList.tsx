@@ -9,10 +9,12 @@ import { t, translateErrorCode } from '@bolusi/i18n';
 import {
   ActionChip,
   AppShell,
-  border,
+  Banner,
+  BulkBar,
   Button,
   ChipRow,
   color,
+  ConfirmSheet,
   List,
   type ListState,
   numeric,
@@ -27,7 +29,14 @@ import {
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { useSettledValue } from '../../screen-kit/index.js';
+import { refusedMessage, useSettledValue, type BulkRow } from '../../screen-kit/index.js';
+import {
+  TickMark,
+  tickPressProps,
+  useListTicking,
+  type ListTicks,
+  type RowTick,
+} from '../../screen-kit/screens/ticking.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { stockText } from '../labels.js';
@@ -43,7 +52,6 @@ export interface PartListProps {
   readonly filter: ListFilter;
   readonly onFilter: (filter: ListFilter) => void;
   readonly onOpenFilters: () => void;
-  readonly onManageCategories: () => void;
   /** The Barang place's title and the switch to its other sections. */
   readonly place: PlaceHeader;
   readonly onOpenPart: (itemId: string) => void;
@@ -53,7 +61,19 @@ export interface PartListProps {
    * an outlined button so the open part's next step is the one filled action on screen.
    */
   readonly selectedId?: string | null | undefined;
+  /**
+   * Ticking items (a long press) to move or archive many at once, for whoever manages the list.
+   * Held by the screen above, so the ticks outlive the step that acts on them.
+   */
+  readonly ticks?: ItemTicks | undefined;
   readonly testID?: string | undefined;
+}
+
+export interface ItemTicks extends ListTicks {
+  readonly onMove: (items: readonly BulkRow[]) => void;
+  readonly onArchive: (items: readonly BulkRow[], archived: boolean) => void;
+  /** True while a bulk step runs. */
+  readonly busy: boolean;
 }
 
 interface LoadedParts {
@@ -67,16 +87,15 @@ export function PartList({
   filter,
   onFilter,
   onOpenFilters,
-  onManageCategories,
   place,
   onOpenPart,
   onAddPart,
   selectedId = null,
+  ticks,
   testID = 'inventory.list',
 }: PartListProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const canManage = runtime.hasPermission(INVENTORY_PERMISSION.manageItems);
-  const canSetUp = runtime.hasPermission(INVENTORY_PERMISSION.manageCategories);
   const [text, setText] = useState('');
   const [pages, setPages] = useState(1);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -158,6 +177,16 @@ export function PartList({
 
   const loaded = query.status === 'ready' ? query.data : null;
   const belowZero = loaded?.belowZero ?? 0;
+  const ticking = useListTicking(ticks, {
+    enabled: canManage,
+    rows: loaded?.rows ?? null,
+    scope: `${searchText}:${filterKey}`,
+    idOf: (row) => row.id,
+    nameOf: (row) => row.name,
+  });
+  const { tickedRows, selecting, tickOf, toggle: toggleTick } = ticking;
+  const archivedView = filter.stock === 'archived';
+  const [askingArchive, setAskingArchive] = useState(false);
   const shownCategories = categories.status === 'ready' ? categories.data : [];
   const count = filterCount(filter);
   const update = (patch: Partial<ListFilter>): void => {
@@ -211,11 +240,13 @@ export function PartList({
       <PartListRow
         row={row}
         selected={row.id === selectedId}
+        tick={tickOf(row.id)}
+        onTick={toggleTick}
         onOpen={open}
         testID={`${testID}.row.${row.id}`}
       />
     ),
-    [open, selectedId, testID],
+    [open, selectedId, tickOf, toggleTick, testID],
   );
 
   return (
@@ -224,12 +255,58 @@ export function PartList({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       bottomAction={
-        canManage ? (
+        selecting && ticks !== undefined ? (
+          <BulkBar
+            countLabel={t('core.bulk.selected', { count: tickedRows.length })}
+            clearLabel={t('core.bulk.clear')}
+            onClear={ticking.clear}
+            testID={`${testID}.many`}
+          >
+            <View style={styles.manyActions}>
+              <View style={styles.manyAction}>
+                <Button
+                  label={ti(archivedView ? 'inventory.action.restore' : 'inventory.action.archive')}
+                  variant="secondary"
+                  busy={ticks.busy}
+                  onPress={() =>
+                    archivedView ? ticks.onArchive(tickedRows, false) : setAskingArchive(true)
+                  }
+                  testID={`${testID}.many.${archivedView ? 'restore' : 'archive'}`}
+                />
+              </View>
+              <View style={styles.manyAction}>
+                <Button
+                  label={ti('inventory.many.move')}
+                  disabled={ticks.busy}
+                  onPress={() => ticks.onMove(tickedRows)}
+                  testID={`${testID}.many.move`}
+                />
+              </View>
+            </View>
+          </BulkBar>
+        ) : canManage ? (
           <Button
             label={ti('inventory.action.add')}
             variant={selectedId === null ? 'primary' : 'secondary'}
             onPress={onAddPart}
             testID={`${testID}.add`}
+          />
+        ) : undefined
+      }
+      overlay={
+        askingArchive && ticks !== undefined ? (
+          <ConfirmSheet
+            title={ti('inventory.many.archiveTitle', { count: tickedRows.length })}
+            message={ti('inventory.archive.message')}
+            confirmLabel={ti('inventory.action.archive')}
+            tone="destructive"
+            onConfirm={() => {
+              setAskingArchive(false);
+              ticks.onArchive(tickedRows, true);
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setAskingArchive(false)}
+            testID={`${testID}.many.archiveConfirm`}
           />
         ) : undefined
       }
@@ -281,22 +358,26 @@ export function PartList({
             />
           ) : null}
           {categoryChips.filter((chip) => chip !== pickedChip).map(categoryChip)}
-          {canSetUp ? (
-            <ActionChip
-              label={ti('inventory.list.manageCategories')}
-              icon="settings"
-              onPress={onManageCategories}
-              testID={`${testID}.categories`}
-            />
-          ) : null}
         </ChipRow>
       </View>
+      {ticks === undefined || ticks.refused.length === 0 ? null : (
+        <View style={styles.refused}>
+          <Banner
+            variant="danger"
+            message={refusedMessage(ticks.refused)}
+            actionLabel={t('core.action.close')}
+            onAction={ticks.onClearRefused}
+            testID={`${testID}.many.refused`}
+          />
+        </View>
+      )}
       <List
         key={`${searchText}:${filterKey}`}
         state={listState}
         keyExtractor={(row) => row.id}
         onEndReached={loaded?.hasMore === true ? () => setPages((n) => n + 1) : undefined}
         renderRow={renderRow}
+        edgeToEdge
         testID={`${testID}.items`}
       />
     </AppShell>
@@ -307,13 +388,22 @@ interface PartListRowProps {
   readonly row: ItemRow;
   /** Open beside the list on a wide screen. */
   readonly selected: boolean;
+  readonly tick: RowTick;
+  readonly onTick: (itemId: string) => void;
   readonly onOpen: (itemId: string) => void;
   readonly testID: string;
 }
 
 /** One item: its name, what it fits, and the store's stock on the right, flagged below zero. */
 const PartListRow = memo(
-  function PartListRow({ row, selected, onOpen, testID }: PartListRowProps): React.JSX.Element {
+  function PartListRow({
+    row,
+    selected,
+    tick,
+    onTick,
+    onOpen,
+    testID,
+  }: PartListRowProps): React.JSX.Element {
     const details = [row.code, row.fits].filter((s) => s !== null && s !== '').join(' · ');
     const below = row.onHand < 0;
     const label = [
@@ -328,18 +418,27 @@ const PartListRow = memo(
     return (
       <Pressable
         testID={testID}
-        accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityState={{ selected }}
-        onPress={() => onOpen(row.id)}
+        {...tickPressProps(
+          tick,
+          row.name,
+          () => onTick(row.id),
+          () => onOpen(row.id),
+          selected,
+        )}
         android_ripple={{ color: color.surfaceAlt }}
         style={({ pressed }) => [
           styles.row,
           {
-            backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface,
+            backgroundColor: pressed
+              ? color.surfaceAlt
+              : selected || tick === 'on'
+                ? color.infoBg
+                : color.surface,
           },
         ]}
       >
+        <TickMark tick={tick} testID={`${testID}.tick`} />
         <View style={styles.rowText}>
           <ValueText lines={2} style={styles.name}>
             {row.name}
@@ -361,6 +460,8 @@ const PartListRow = memo(
   },
   (prev, next) =>
     prev.selected === next.selected &&
+    prev.tick === next.tick &&
+    prev.onTick === next.onTick &&
     prev.onOpen === next.onOpen &&
     prev.testID === next.testID &&
     (Object.keys(next.row) as (keyof ItemRow)[]).every((key) =>
@@ -380,10 +481,11 @@ const styles = StyleSheet.create({
     marginHorizontal: -space.lg,
     paddingVertical: space.md,
     paddingHorizontal: space.lg,
-    borderBottomWidth: border.hairline,
-    borderBottomColor: color.border,
   },
   rowText: { flex: 1 },
+  refused: { marginBottom: space.sm },
+  manyActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  manyAction: { flexGrow: 1, flexBasis: 140 },
   name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   stock: { alignItems: 'flex-end', flexShrink: 0 },

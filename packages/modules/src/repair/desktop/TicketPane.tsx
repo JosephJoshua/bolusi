@@ -41,6 +41,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { rejectedCount } from '../../screen-kit/index.js';
 import { TicketVideoSection } from './video.js';
+import { WrongGradeSection } from './WrongGradeSection.js';
+import { PastRepairs } from './PastRepairs.js';
 import {
   MESSAGE_ACTION_KEY,
   customerMessageUrl,
@@ -65,6 +67,8 @@ import {
   ticketMoneyActions,
   ticketMoneyTarget,
   ticketStatus,
+  checksPhones,
+  flagsMissing,
   flagsUncollected,
   uncollectedDays,
   type IntakeDraft,
@@ -72,6 +76,7 @@ import {
   type TicketStep,
   repairedDoneKey,
 } from '../flows.js';
+import { flaggedMissing } from '../phone-check.js';
 import { useTicketPage } from '../ticket-page.js';
 import {
   TICKET_DONE_KEY,
@@ -154,6 +159,8 @@ export interface TicketPaneProps {
   readonly printFirst?: boolean | undefined;
   /** The slip was offered, so coming back to this servisan later does not offer it again. */
   readonly onPrintOffered?: (() => void) | undefined;
+  /** Opened from Perlu dicek on one of its requests: the answer opens with it. Read once. */
+  readonly answerRequestId?: string | undefined;
 }
 
 export function TicketPane({
@@ -166,11 +173,28 @@ export function TicketPane({
   onOpenSyncStatus,
   onStartClaim,
   onOpenTicket,
+  answerRequestId,
 }: TicketPaneProps): React.JSX.Element {
-  const { runtime, can, money, runner, query, ticket, reload, done, setDone, runInPlace } =
-    useTicketPage(ticketId, 'desk.ticket');
+  const {
+    runtime,
+    can,
+    money,
+    runner,
+    query,
+    ticket,
+    reload,
+    done,
+    setDone,
+    changed,
+    runInPlace,
+    markFound,
+  } = useTicketPage(ticketId, 'desk.ticket');
   const printing = runtime.printing;
-  const [step, setStep] = useState<Step>({ kind: 'none' });
+  const [step, setStep] = useState<Step>(() =>
+    answerRequestId === undefined
+      ? { kind: 'none' }
+      : { kind: 'approval', requestId: answerRequestId },
+  );
   const say = (key: RepairKey | undefined): void => setDone(key === undefined ? null : tn(key));
   // An open step outlives a failed re-read: it keeps the last good ticket, so photos taken and
   // text typed in a dialog are not thrown away by a hiccup in the background.
@@ -278,7 +302,7 @@ export function TicketPane({
       />
     ) : done !== null ? (
       <Banner
-        tone="success"
+        tone="info"
         message={done}
         onDismiss={() => setDone(null)}
         dismissLabel={t('core.action.close')}
@@ -415,6 +439,27 @@ export function TicketPane({
             </span>
           </div>
         </div>
+        {flagsMissing(can) && flaggedMissing(row) && row.missingSince !== null ? (
+          // The last check of the phones did not find it: whoever has it in hand says so here.
+          <div
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-danger-bg px-3 py-2"
+            data-testid="repair.desk.ticket.missing"
+          >
+            <span className="flex min-w-0 flex-1 items-center gap-2 text-body font-semibold text-on-danger-bg">
+              <TriangleAlert size={16} className="shrink-0" aria-hidden />
+              {tn('repair.check.missingSince', { time: formatDateTime(row.missingSince) })}
+            </span>
+            {checksPhones(can) ? (
+              <Button
+                label={tn('repair.check.foundIt')}
+                size="sm"
+                onClick={markFound}
+                disabled={runner.busy}
+                data-testid="repair.desk.ticket.foundIt"
+              />
+            ) : null}
+          </div>
+        ) : null}
         {layout.next === null &&
         layout.alternative === null &&
         more.length === 0 &&
@@ -566,11 +611,25 @@ export function TicketPane({
         )}
 
         {renderPrice(row)}
+        <WrongGradeSection
+          ticket={row}
+          now={now}
+          runner={runner}
+          onChecked={setDone}
+          testId="repair.desk.ticket.wrongGrade"
+        />
         {renderParts(row)}
         <TicketPhotos ticket={row} />
         <TicketVideoSection ticket={row} runner={runner} testId="repair.desk.ticket.video" />
         {renderCondition(row)}
         <DeviceSpecs brand={row.deviceBrand} model={row.deviceModel} repairs={can.work} />
+
+        <PastRepairs
+          customerId={row.customerId}
+          ticketId={row.id}
+          onOpenTicket={onOpenTicket}
+          testId="repair.desk.ticket.pastRepairs"
+        />
 
         <Section title={tn('repair.ticket.history')} testId="repair.desk.ticket.history">
           <Timeline entries={[...row.events].reverse().map(historyEntry)} />
@@ -936,13 +995,24 @@ export function TicketPane({
           <WorkPhotosDialog
             {...common}
             stage={step.kind}
-            onDone={() =>
-              finishStep(step.kind === 'after' ? repairedDoneKey(row) : TICKET_DONE_KEY[step.kind])
-            }
+            onDone={() => {
+              closeStep();
+              if (step.kind === 'after')
+                changed(tn(repairedDoneKey(row)), 'repair.marked_repaired');
+              else changed(tn('repair.done.start'), 'repair.work_started');
+            }}
           />
         );
       case 'waitForParts':
-        return <WaitForPartsDialog {...common} onDone={() => finishStep(undefined)} />;
+        return (
+          <WaitForPartsDialog
+            {...common}
+            onDone={() => {
+              closeStep();
+              changed(tn('repair.done.waitForParts'), 'repair.work_paused');
+            }}
+          />
+        );
       case 'cancel':
         return (
           <CancelDialog
@@ -985,7 +1055,10 @@ export function TicketPane({
           <AssignDialog
             {...common}
             currentTechnicianId={row.technicianId}
-            onDone={() => finishStep(undefined)}
+            onDone={() => {
+              closeStep();
+              changed(tn('repair.done.assigned'), 'repair.technician_assigned');
+            }}
           />
         );
       case 'changePrice':
