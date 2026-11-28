@@ -1,4 +1,4 @@
-// An opname count is of a part's usable stock or of its Rusak pieces. Mirrors client migration 40.
+// An opname count is of a part's usable stock or of its Rusak pieces. Mirrors client migration 41.
 // Every count until now was of the usable stock.
 import { sql, type Kysely } from 'kysely';
 
