@@ -756,6 +756,9 @@ function storeTickets(): TicketDetailRow[] {
  * `?tickets=N` on a repair entry fills the store to N tickets, so the board can be timed at a busy
  * store's volume: the seeded six, then older history, nearly all of it already handed back.
  */
+/** What the demo's scanner reads: a box QR code listing both IMEIs (the first is taken). */
+export const DEMO_IMEI_CODE = 'IMEI1:356789104455660;IMEI2:351234567890124';
+
 export function demoTicketCount(search: string): number {
   const count = Number(new URLSearchParams(search).get('tickets'));
   return Number.isInteger(count) && count > 0 ? count : 0;
@@ -2055,6 +2058,8 @@ export function demoRepairRuntime(
     captureSignature: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     pickPhoto: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     recordVideo: () => Promise.resolve({ videoRef: demoVideo() }),
+    // The demo's camera reads a dual-SIM box's QR code.
+    scanCode: () => Promise.resolve(DEMO_IMEI_CODE),
     // The demo has no clip to show; the player closes at once.
     playVideo: () => Promise.resolve(),
     printing,

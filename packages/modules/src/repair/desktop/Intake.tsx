@@ -34,6 +34,7 @@ import { PATTERN_MIN_DOTS, SCREEN_LOCK_KINDS } from '../screen-lock.js';
 import type { DeviceModelRow } from '../device-models.js';
 import { modelCaption, useModelPicker, type ModelPicker } from '../model-picker.js';
 import { CHECKLIST_STATES, type ChecklistState } from '../constants.js';
+import { imeiInput } from '../contact.js';
 import {
   capturedThumbnailRef,
   chosenReady,
@@ -775,7 +776,7 @@ export function DeviceFields({
           <TextField
             label={tn('repair.device.imeiField')}
             value={device.imei}
-            onChange={(event) => set({ imei: event.target.value.replace(/[^\d\s-]/g, '') })}
+            onChange={(event) => set({ imei: imeiInput(event.target.value) })}
             inputMode="numeric"
             error={imeiError}
             autoComplete="off"

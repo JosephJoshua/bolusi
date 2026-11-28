@@ -169,6 +169,20 @@ test('the counter takes a repair in and lands on the new ticket', async ({ page 
 /** About what a phone shows above its on-screen keyboard; the browser has no keyboard to open. */
 const KEYBOARD_UP = { width: 390, height: 520 };
 
+test('the IMEI is scanned from the box instead of typed', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.newIntake');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandowen');
+  await tap(page, 'repair.intake.primary');
+  // The demo camera reads a dual-SIM box's QR code: the field takes IMEI 1 from it.
+  await tap(page, 'repair.intake.device.scanImei');
+  await expect(page.getByTestId('repair.intake.device.imei.field')).toHaveValue('356789104455660');
+  await shoot(page, 'imei-scanned');
+  // Pasting the IMEI with its label keeps the IMEI alone.
+  await fill(page, 'repair.intake.device.imei', 'IMEI: 351234567890124');
+  await expect(page.getByTestId('repair.intake.device.imei.field')).toHaveValue('351234567890124');
+});
+
 test('typing a model suggests catalog phones with their picture', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.newIntake');
