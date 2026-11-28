@@ -3,7 +3,7 @@
  *
  * ┌──────────────────────────────┐
  * │ Header (56): [back 48] Title │  title `type.title` (roots) / `type.heading` (details)
- * │     [help][SyncChip][Avatar] │  ← 48 dp targets; the avatar only without a back arrow
+ * │     [help][SyncChip][Avatar] │  ← sync and avatar always present, all 48 dp targets
  * ├──────────────────────────────┤
  * │ Banner slot (§3.6, max one)  │
  * ├──────────────────────────────┤
@@ -44,7 +44,10 @@ import {
 export interface AppShellProps {
   /** Already-localized screen title. */
   readonly title: string;
-  /** §8.1: list roots use `type.title`; detail screens use `type.heading`. */
+  /**
+   * §8.1: list roots use `type.title`; detail screens use `type.heading`. Defaults from `onBack`:
+   * a screen you can go back from is a detail.
+   */
   readonly titleVariant?: 'root' | 'detail' | undefined;
   /** The title lands like a stamp: the number of a servisan that was just opened. */
   readonly stampTitle?: boolean | undefined;
@@ -55,7 +58,8 @@ export interface AppShellProps {
   /** §8.1: always present. Supply a `<SyncChip />`. */
   readonly syncChip: ReactNode;
   /**
-   * Supply an `<AvatarButton />`. Drawn only on a screen without `onBack` (a place's top level). Apps may compose additional header-right
+   * §8.1: always present, so the phone can be handed over from any screen. Supply an
+   * `<AvatarButton />`. Apps may compose additional header-right
    * chrome into this slot (the notes root fills it with `[language chip][avatar]`); the shell keeps
    * one opaque slot and forms no opinion about its contents.
    */
@@ -229,7 +233,7 @@ function StampedTitle({
 
 export function AppShell({
   title,
-  titleVariant = 'root',
+  titleVariant: titleVariantProp,
   stampTitle = false,
   onBack,
   backLabel,
@@ -246,6 +250,9 @@ export function AppShell({
   help,
   testID = 'ui.appShell',
 }: AppShellProps): React.JSX.Element {
+  // A screen whose state has no action passes `null`: no empty bar is drawn for it.
+  const hasAction = bottomAction !== undefined && bottomAction !== null && bottomAction !== false;
+  const titleVariant = titleVariantProp ?? (onBack === undefined ? 'root' : 'detail');
   const [locks, setLocks] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
   const scrollLock = useMemo(
@@ -322,9 +329,7 @@ export function AppShell({
                   </Pressable>
                 )}
                 {syncChip}
-                {/* The account avatar is a place's top-level control. A screen with a back arrow
-                    leaves its room to the title (and help), so the person switches from the top. */}
-                {onBack === undefined ? avatar : null}
+                {avatar}
               </View>
             </View>
 
@@ -377,14 +382,14 @@ export function AppShell({
               </View>
             )}
 
-            {bottomAction === undefined && tabs === null && toast === null ? null : (
+            {!hasAction && tabs === null && toast === null ? null : (
               <View testID={`${testID}.dock`} style={styles.dock}>
                 {toast === null ? null : (
                   <View testID={`${testID}.toast`} style={styles.toastSlot}>
                     <View style={styles.column}>{toast}</View>
                   </View>
                 )}
-                {bottomAction === undefined ? null : (
+                {!hasAction ? null : (
                   <View
                     testID={`${testID}.actionBar`}
                     style={[styles.actionBar, tabs === null ? null : styles.actionBarAboveTabs]}

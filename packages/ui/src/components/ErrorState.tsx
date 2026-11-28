@@ -42,8 +42,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
   title: { ...type.heading, color: color.text, textAlign: 'center', marginTop: space.lg },
   hint: { ...type.bodySm, color: color.textMuted, textAlign: 'center', marginTop: space.sm },
-  code: { ...type.caption, color: color.textMuted, marginTop: space.sm },
-  details: { marginTop: space.xs },
+  code: { ...type.caption, color: color.textMuted, marginTop: space.lg },
+  details: { marginTop: space.md },
   cta: { marginTop: space.xl, alignSelf: 'stretch' },
 });
 
@@ -78,6 +78,15 @@ export function ErrorState({
           {hint}
         </Text>
       )}
+      <View style={styles.cta}>
+        <Button
+          testID={`${testID}.retry`}
+          label={retryLabel}
+          onPress={onRetry}
+          variant="secondary"
+        />
+      </View>
+      {/* Support comes after the way out, quieter than it. */}
       {errorCode === undefined || notHere ? null : codeShown ? (
         <Text testID={`${testID}.code`} style={styles.code} selectable>
           {errorCode}
@@ -91,14 +100,6 @@ export function ErrorState({
           />
         </View>
       )}
-      <View style={styles.cta}>
-        <Button
-          testID={`${testID}.retry`}
-          label={retryLabel}
-          onPress={onRetry}
-          variant="secondary"
-        />
-      </View>
     </View>
   );
 }

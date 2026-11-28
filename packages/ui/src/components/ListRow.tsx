@@ -29,7 +29,8 @@ export interface ListRowProps {
   readonly showChevron?: boolean | undefined;
   /**
    * Set on a row that is one choice of several (the store a device joins): the row becomes a radio,
-   * and the chosen one shows a check and bold text, so the choice never rides on colour alone.
+   * every row shows a ring, the chosen one filled with bold text, so the choice never rides on colour
+   * alone.
    * Only meaningful with `onPress`.
    */
   readonly selected?: boolean | undefined;
@@ -164,7 +165,7 @@ export function ListRow({
 
       {trailing === undefined &&
       !showChevron &&
-      selected !== true &&
+      selected === undefined &&
       checked === undefined ? null : (
         <View testID={`${testID}.trailing`} style={styles.trailing}>
           {trailing}
@@ -173,11 +174,15 @@ export function ListRow({
               {checked ? <Icon name="check" size={size.iconChip} color={color.onPrimary} /> : null}
             </View>
           )}
-          {selected === true ? (
+          {/* A radio row shows its empty ring too, so a list nobody has picked from yet still
+              reads as a choice. */}
+          {selected === undefined ? null : selected ? (
             <View testID={`${testID}.check`}>
-              <Icon name="check" size={size.iconInline} color={color.primary} />
+              <Icon name="radioOn" size={size.iconInline} color={color.primary} />
             </View>
-          ) : null}
+          ) : (
+            <Icon name="radioOff" size={size.iconInline} color={color.textMuted} />
+          )}
           {showChevron ? (
             <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
           ) : null}

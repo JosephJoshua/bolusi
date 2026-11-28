@@ -71,3 +71,22 @@ test('the tabs step aside while the keyboard is up', () => {
   r.unmount();
   windowLayout.delete('ui.appShell');
 });
+
+test('a state with no action (null) draws no empty bar', () => {
+  const r = render(
+    <AppShell title="t" syncChip={null} avatar={null} bottomAction={null}>
+      <Text>b</Text>
+    </AppShell>,
+  );
+  expect(r.query('ui.appShell.dock')).toBeNull();
+});
+
+test('a screen you can go back from gets the detail title unless it says otherwise (§8.1)', () => {
+  const titleSize = (onBack: (() => void) | undefined) =>
+    render(
+      <AppShell title="t" syncChip={null} avatar={null} onBack={onBack} backLabel="Kembali">
+        <Text>b</Text>
+      </AppShell>,
+    ).styleOf('ui.appShell.title')['fontSize'] as number;
+  expect(titleSize(() => undefined)).toBeLessThan(titleSize(undefined));
+});

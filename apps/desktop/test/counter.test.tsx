@@ -311,7 +311,7 @@ describe('counter app over demo data', () => {
     });
     const reopened = async (): Promise<void> => {
       expect((await screen.findByTestId('repair.desk.intake.claim')).textContent).toContain(
-        'Dari K7Q-0005',
+        'mengikuti K7Q-0005',
       );
       expect((byTestId('repair.desk.intake.complaint') as HTMLTextAreaElement).value).toBe(
         'Layar bergaris lagi',

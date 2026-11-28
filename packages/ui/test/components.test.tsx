@@ -321,6 +321,16 @@ describe('empty / error / unauthorized are three distinct components (§3.8, §5
     expect(r.get('ui.errorState.code').props['children']).toBe('NETWORK');
     fire(r.get('ui.errorState.retry'), 'onPress');
     expect(onRetry).toHaveBeenCalledOnce();
+    // The way out comes before the support link.
+    const order: unknown[] = [];
+    const walk = (node: unknown): void => {
+      if (typeof node !== 'object' || node === null) return;
+      const { props, children } = node as { props?: Record<string, unknown>; children?: unknown[] };
+      if (props?.['testID'] !== undefined) order.push(props['testID']);
+      for (const child of children ?? []) walk(child);
+    };
+    walk(r.get('ui.errorState'));
+    expect(order.indexOf('ui.errorState.retry')).toBeLessThan(order.indexOf('ui.errorState.code'));
   });
 
   test('UnauthorizedState exposes a back action', () => {
@@ -425,6 +435,22 @@ describe('Avatar (§3.12) — identity recognised, not read', () => {
   test('initials never scale down — the recognise-not-read contract depends on the letterform', () => {
     const r = render(<Avatar testID="a" userId="u" initials="SW" />);
     expect(r.get('a.initials').props['allowFontScaling']).toBe(false);
+  });
+});
+
+describe('ListRow as a radio', () => {
+  test('every choice shows a ring, so a list nobody has picked from yet still reads as a choice', () => {
+    const r = render(
+      <Rows>
+        <ListRow testID="row.a" primaryText="a" selected={false} onPress={() => undefined} />
+        <ListRow testID="row.b" primaryText="b" selected onPress={() => undefined} />
+        <ListRow testID="row.c" primaryText="c" onPress={() => undefined} />
+      </Rows>,
+    );
+    expect(r.query('row.a.trailing')).not.toBeNull();
+    expect(r.query('row.a.check')).toBeNull();
+    expect(r.query('row.b.check')).not.toBeNull();
+    expect(r.query('row.c.trailing')).toBeNull();
   });
 });
 
