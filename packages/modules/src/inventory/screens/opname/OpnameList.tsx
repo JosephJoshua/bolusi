@@ -186,6 +186,7 @@ const OpnameListRow = memo(function OpnameListRow({
       <Progress
         done={row.countedCount}
         total={row.partCount}
+        unit={ti('inventory.opname.progressUnit')}
         label={opnameProgressText(row)}
         testID={`${testID}.progress`}
       />

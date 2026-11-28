@@ -21,7 +21,7 @@ async function openBills(page: Page): Promise<void> {
   await tap(page, 'shell-tabs.items');
   await tap(page, 'items.sections.orders');
   await tap(page, 'purchasing.orders.filter.unpaid');
-  await expect(billWith(page, /SJ.0912/)).toBeVisible();
+  await expect(billWith(page, /SJ-\u2060?0912/)).toBeVisible();
 }
 
 /** One of the bill views: unpaid (the default), overdue, all. */
@@ -34,15 +34,15 @@ const billWith = (page: Page, text: string | RegExp) =>
 test('the Tagihan list, and a bill billed ahead of its parts', async ({ page }) => {
   await openBills(page);
   // Belum lunas leaves out what is paid off or void.
-  await expect(billWith(page, /INV\/MP\/2611.B/)).toHaveCount(0);
+  await expect(billWith(page, /INV\/MP\/2611-\u2060?B/)).toHaveCount(0);
   await shoot(page, '01-list');
   await showBills(page, 'all');
-  await expect(billWith(page, /INV\/MP\/2611.B/)).toContainText('Dibatalkan');
+  await expect(billWith(page, /INV\/MP\/2611-\u2060?B/)).toContainText('Dibatalkan');
   await expect(billWith(page, 'Toko Abadi')).toContainText('Lunas');
   await shoot(page, '01b-list-all');
   await showBills(page, 'unpaid');
 
-  await billWith(page, /SJ.0912/).click();
+  await billWith(page, /SJ-\u2060?0912/).click();
   await expect(page.getByTestId('purchasing.bill.check')).toBeVisible();
   await expect(page.getByText(/belum datang/).first()).toBeVisible();
   await shoot(page, '02-bill');

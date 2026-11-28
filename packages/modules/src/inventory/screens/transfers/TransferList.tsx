@@ -209,6 +209,7 @@ const TransferListRow = memo(function TransferListRow({
         <Progress
           done={row.arrivedQty}
           total={row.sentQty}
+          unit={ti('inventory.transfer.list.progressUnit')}
           label={ti('inventory.transfer.list.progress', {
             arrived: row.arrivedQty,
             sent: row.sentQty,

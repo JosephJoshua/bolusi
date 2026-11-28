@@ -322,6 +322,7 @@ const OrderListRow = memo(function OrderListRow({
           <Progress
             done={row.receivedQty}
             total={row.orderedQty}
+            unit={tp('purchasing.list.progressUnit')}
             label={received}
             testID={`${testID}.progress`}
           />

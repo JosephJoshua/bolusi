@@ -481,7 +481,7 @@ function orderColumns(): Column[] {
       id: 'order',
       accessorFn: (row) => row.orderNumber,
       header: tp('purchasing.desk.col.order'),
-      meta: { track: 'minmax(150px, 1fr)', fold: 1 },
+      meta: { track: 'minmax(150px, 1fr)', fold: 2 },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           <RecordNumber value={row.orderNumber} />
@@ -495,7 +495,7 @@ function orderColumns(): Column[] {
       id: 'parts',
       accessorFn: (row) => row.lineCount,
       header: tp('purchasing.desk.col.parts'),
-      meta: { track: 'minmax(180px, 2fr)', fold: 2 },
+      meta: { track: 'minmax(180px, 2fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="text-body text-text">
@@ -505,6 +505,7 @@ function orderColumns(): Column[] {
             <Progress
               done={row.receivedQty}
               total={row.orderedQty}
+              unit={tp('purchasing.list.progressUnit')}
               label={tp('purchasing.list.progress', {
                 received: row.receivedQty,
                 ordered: row.orderedQty,

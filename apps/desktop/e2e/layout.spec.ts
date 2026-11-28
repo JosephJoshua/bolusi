@@ -222,7 +222,7 @@ for (const [width, height] of [
     await check(`bills-${size}`);
     await page
       .getByTestId('purchasing.desk.bills')
-      .getByText(/SJ.0912/)
+      .getByText(/SJ-\u2060?0912/)
       .first()
       .click();
     await expect(page.getByTestId('purchasing.desk.bill.check')).toBeVisible();

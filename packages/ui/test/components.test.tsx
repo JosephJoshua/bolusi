@@ -784,8 +784,8 @@ describe('TextInput (§3.2)', () => {
 
 describe('Progress — a figure and a bar, never a sentence', () => {
   test('shows done/total and reads the whole sentence out', () => {
-    const r = render(<Progress done={4} total={9} label="4 dari 9 diterima" />);
-    expect(r.get('ui.progress.figure').props['children']).toBe('4/9');
+    const r = render(<Progress done={4} total={9} unit="diterima" label="4 dari 9 diterima" />);
+    expect((r.get('ui.progress.figure').props['children'] as unknown[])[0]).toBe('4/9');
     expect(r.get('ui.progress').props['accessibilityLabel']).toBe('4 dari 9 diterima');
   });
 });

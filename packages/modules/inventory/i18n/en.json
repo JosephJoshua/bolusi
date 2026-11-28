@@ -367,6 +367,7 @@
       "from": "From {store}",
       "parts": "{count} parts",
       "progress": "{arrived} of {sent} arrived",
+      "progressUnit": "arrived",
       "pick": "Pick a transfer to see it.",
       "otherStore": "Another store"
     },
@@ -503,6 +504,7 @@
       "unknown": "Other category"
     },
     "progress": "{counted} of {total} counted",
+    "progressUnit": "counted",
     "stage": {
       "counting": "Counting",
       "submitted": "Waiting for approval",

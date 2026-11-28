@@ -319,7 +319,12 @@ function historyColumns(categories: readonly CategoryRow[]): Column[] {
       header: ti('inventory.opname.list.col.progress'),
       meta: { track: 'minmax(180px, 2fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
-        <Progress done={row.countedCount} total={row.partCount} label={opnameProgressText(row)} />
+        <Progress
+          done={row.countedCount}
+          total={row.partCount}
+          unit={ti('inventory.opname.progressUnit')}
+          label={opnameProgressText(row)}
+        />
       ),
     },
     {

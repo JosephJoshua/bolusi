@@ -30,17 +30,20 @@ export function RecordNumber({
 
 /**
  * How many of a record's things are done ("4/9" with a short bar): parts arrived, items received,
- * parts counted. The column heading or label names what is counted, so the figure needs no
- * sentence; `label` reads the whole of it out ("4 dari 9 diterima").
+ * parts counted. `unit` names what is counted ("4/9 diterima"); `label` reads the whole of it
+ * out ("4 dari 9 diterima").
  */
 export function Progress({
   done,
   total,
+  unit,
   label,
   testId,
 }: {
   readonly done: number;
   readonly total: number;
+  /** Already-localized, what is counted ("diterima"), written after the figure. */
+  readonly unit: string;
   /** Already-localized, the whole progress as one sentence, for screen readers and the tooltip. */
   readonly label: string;
   readonly testId?: string | undefined;
@@ -59,9 +62,9 @@ export function Progress({
       className="inline-flex items-center gap-2"
     >
       <span className="tabular whitespace-nowrap text-body text-text">
-        {done}/{total}
+        {done}/{total} <span className="text-text-muted">{unit}</span>
       </span>
-      <span className="h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-surface-alt">
+      <span className="h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-border">
         <span
           className={clsx('block h-full rounded-full', complete ? 'bg-success' : 'bg-primary')}
           style={{ width: `${String(Math.round(share * 100))}%` }}

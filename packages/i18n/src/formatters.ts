@@ -95,26 +95,33 @@ export function formatPhone(phone: string): string {
 }
 
 /**
+ * A plain hyphen held to the next character by a word joiner (U+2060), so no line breaks after it.
+ * Not the non-breaking hyphen U+2011: the app font has no glyph for it, so it drew from a fallback
+ * font with wide gaps ("PO - W4M - 0002") and the same code looked different from screen to screen.
+ */
+const JOINED_HYPHEN = '-\u2060';
+
+/**
  * A number or code written on screen (a phone, an IMEI, a servisan code like `K7Q-0039`) that may
- * only wrap where its words do: the spaces and hyphens before its digits become non-breaking ones,
+ * only wrap where its words do: the spaces and hyphens before its digits become non-breaking,
  * so a large font moves the whole value to the next line instead of splitting it ("0812-3456-" /
  * "7890"), and a date stays whole after its slashes ("20/07/20" / "26"). Spaces only join digit
- * to digit, so "Servisan K7Q-0039" can still wrap before the code. Screen text only: the dot-matrix codepage has no non-breaking hyphen, so slips print
+ * to digit, so "Servisan K7Q-0039" can still wrap before the code. Screen text only: the dot-matrix codepage has no word joiner, so slips print
  * `formatPhone` as it is.
  */
 export function keepNumbersWhole(text: string): string {
   return text
     .replace(/(\d) (?=\d)/g, '$1\u00A0')
-    .replace(/([A-Z0-9])-(?=\d)/g, '$1\u2011')
+    .replace(/([A-Z0-9])-(?=\d)/g, `$1${JOINED_HYPHEN}`)
     .replace(/(\d)\/(?=\d)/g, '$1/\u2060');
 }
 
 /**
  * A code written on screen (an order number such as `PO-W4M-0002`) that never wraps inside
- * itself: its hyphens become non-breaking ones. Screen text only, as for `keepNumbersWhole`.
+ * itself: its hyphens become non-breaking. Screen text only, as for `keepNumbersWhole`.
  */
 export function keepCodeWhole(code: string): string {
-  return code.replace(/-/g, '\u2011');
+  return code.replace(/-/g, JOINED_HYPHEN);
 }
 
 /**
