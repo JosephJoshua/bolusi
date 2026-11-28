@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import type { LucideIcon } from 'lucide-react';
+import { Check, type LucideIcon } from 'lucide-react';
 
 export type ChipTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
@@ -36,6 +36,9 @@ export function Chip({
     </span>
   );
 }
+
+/** The picked chip's check, which `ChipGrid` leaves room for in every cell. */
+export const CHECK_SIZE = 14;
 
 /** A chip's box and text; `ChipGrid` measures its labels with it. */
 export const CHIP =
@@ -75,6 +78,8 @@ export function ToggleChip({
           : 'border-border bg-surface text-text hover:bg-surface-alt',
       )}
     >
+      {/* Picked reads without colour too (design guide §9), as the phone's chip. */}
+      {selected ? <Check size={CHECK_SIZE} aria-hidden className="shrink-0" /> : null}
       {label}
     </button>
   );

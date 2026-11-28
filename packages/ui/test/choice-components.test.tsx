@@ -103,6 +103,8 @@ describe('gridColumns', () => {
     expect(gridColumns(328, 150, 3, touch.gap)).toBe(2);
     // Four fit a row of five: 3 + 2 rather than 4 + 1.
     expect(gridColumns(328, 70, 5, touch.gap)).toBe(3);
+    // Ten where three fit a row: two columns of five, not 3 + 3 + 3 + 1.
+    expect(gridColumns(328, 100, 10, touch.gap)).toBe(2);
   });
 });
 

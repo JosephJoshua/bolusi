@@ -6,7 +6,7 @@ import { gridColumns } from '@bolusi/ui/grid';
 import { clsx } from 'clsx';
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import { CHIP, ToggleChip } from './Chip.js';
+import { CHECK_SIZE, CHIP, ToggleChip } from './Chip.js';
 
 export interface ChipGridOption<V extends string> {
   readonly value: V;
@@ -67,7 +67,9 @@ export function ChipGrid<V extends string>({
             <span
               key={option.value}
               data-label={option.label}
-              className={clsx(CHIP, 'font-medium before:content-[attr(data-label)]')}
+              className={clsx(CHIP, 'gap-1 font-medium before:content-[attr(data-label)]')}
+              // Room for the check a picked cell shows, so picking one never overflows its cell.
+              style={{ paddingLeft: `calc(0.75rem + ${String(CHECK_SIZE + 4)}px)` }}
             />
           ))}
         </div>

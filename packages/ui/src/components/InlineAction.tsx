@@ -23,9 +23,9 @@ export interface InlineActionProps {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   text: { flex: 1, minWidth: 0 },
-  // Never squeezed: its label stays whole and the text beside it wraps instead. Capped so that at
-  // a large font the text still keeps a readable share of the row.
-  action: { flexShrink: 0, maxWidth: '60%' },
+  // Never squeezed: its label stays on one line and the text beside it wraps instead. One that would
+  // take more than its share goes under the text (`BESIDE_MAX`), never wrapping inside its button.
+  action: { flexShrink: 0 },
   stacked: { gap: space.xs },
   under: { alignSelf: 'flex-end', maxWidth: '100%' },
 });
