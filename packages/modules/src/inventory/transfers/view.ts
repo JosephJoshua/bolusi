@@ -9,7 +9,7 @@ import type { TransferDetailRow } from './queries.js';
 import type { TransferLineState } from './state.js';
 
 /**
- * "Belum sampai 1", "Lebih 1" or "Tidak terkirim" beside a part, or null when it is settled or the
+ * "1 belum sampai", "Lebih 1" or "Tidak terkirim" beside a part, or null when it is settled or the
  * parts are simply still on their way (nothing has arrived yet, so nothing is short).
  */
 export function lineStatus(
