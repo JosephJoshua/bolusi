@@ -183,22 +183,13 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
       {move.throughChoices.length === 0 ? null : (
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold text-text">{move.throughLabel}</span>
-          <div
-            className="flex flex-wrap gap-2"
-            role="group"
-            aria-label={move.throughLabel}
-            data-testid={`${testId}.through`}
-          >
-            {move.throughChoices.map((choice) => (
-              <ToggleChip
-                key={choice.value}
-                label={choice.label}
-                selected={move.through === choice.value}
-                onToggle={() => move.setThrough(choice.value)}
-                testId={`${testId}.through.${choice.value}`}
-              />
-            ))}
-          </div>
+          <Segmented
+            label={move.throughLabel}
+            options={move.throughChoices}
+            value={move.through}
+            onChange={move.setThrough}
+            testId={`${testId}.through`}
+          />
           {move.throughNote === null ? null : (
             <span className="text-small text-text-muted" data-testid={`${testId}.throughNote`}>
               {move.throughNote}
