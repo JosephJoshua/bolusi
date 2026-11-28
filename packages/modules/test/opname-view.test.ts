@@ -7,6 +7,7 @@ import { MAX_COUNTED_QTY } from '../src/inventory/constants.js';
 import type { OpnameReviewLine, OpnameSheetLine } from '../src/inventory/opname/queries.js';
 import {
   approveProblem,
+  waitsOnApprover,
   countBlocked,
   lineByCode,
   nextCountable,
@@ -184,4 +185,31 @@ test('a paper sheet printed today reads by its time; an older one by its date to
   const now = new Date(2026, 10, 28, 16, 0).getTime();
   expect(sheetPrintedText(new Date(2026, 10, 28, 14, 5).getTime(), now)).not.toMatch(/2026/);
   expect(sheetPrintedText(new Date(2026, 10, 27, 14, 5).getTime(), now)).toMatch(/2026/);
+});
+
+describe('an opname waiting on its approver', () => {
+  const opname = {
+    stage: 'submitted' as const,
+    recountCount: 0,
+    counters: [{ userId: 'u-counter', name: 'Maria' }],
+  };
+  const owner = { userId: 'u-owner', limit: null };
+  const manager = { userId: 'u-manager', limit: 500_000 };
+
+  test('waits once its counting ended and nothing waits for a recount', () => {
+    expect(waitsOnApprover(opname, owner, 900_000)).toBe(true);
+    expect(waitsOnApprover({ ...opname, stage: 'counting' }, owner, 0)).toBe(false);
+    expect(waitsOnApprover({ ...opname, recountCount: 1 }, owner, 0)).toBe(false);
+    expect(waitsOnApprover({ ...opname, stage: 'approved' }, owner, 0)).toBe(false);
+  });
+
+  test('a Manajer is told only within their limit and never about an opname they counted in', () => {
+    expect(waitsOnApprover(opname, manager, 500_000)).toBe(true);
+    expect(waitsOnApprover(opname, manager, 500_001)).toBe(false);
+    // A loss they cannot read is theirs to try; the rules judge it.
+    expect(waitsOnApprover(opname, manager, null)).toBe(true);
+    expect(waitsOnApprover(opname, { ...manager, userId: 'u-counter' }, 0)).toBe(false);
+    // An owner approves even an opname they counted in.
+    expect(waitsOnApprover(opname, { ...owner, userId: 'u-counter' }, 0)).toBe(true);
+  });
 });

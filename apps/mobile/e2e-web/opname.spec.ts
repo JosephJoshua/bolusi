@@ -153,6 +153,20 @@ test('the owner approves, and the next opname starts', async ({ page }) => {
   await openCurrent(page);
   await tap(page, 'inventory.opname.detail.submit');
   await page.getByText('Selesai hitung', { exact: true }).last().click();
+  await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText(
+    'Menunggu persetujuan',
+  );
+  // Perlu dicek lists it for the owner, and opens it.
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await page.getByRole('tab', { name: 'Perlu dicek' }).click();
+  const waiting = page.getByTestId('attention.list.opnameWaiting');
+  await expect(waiting).toContainText('Stock opname menunggu persetujuan');
+  await waiting.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-14a-attention');
+  await waiting.click();
+  await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText(
+    'Menunggu persetujuan',
+  );
   await tap(page, 'inventory.opname.detail.approve');
   await expect(page.getByTestId('inventory.opname.approve.adjust')).toContainText('disesuaikan');
   await shoot(page, 'phone-14-approve');

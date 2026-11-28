@@ -1,12 +1,14 @@
 // Perlu dicek: what waits on an owner or Manajer across the store's places, read in one go. The
 // requests they may answer come first, one row each, then the servisans holding a part in another
 // Kualitas than agreed; the rest are counts that open the list where
-// they are worked off (phones a check did not find, phones not collected, stock below zero, orders partly in). Every part is read
+// they are worked off (phones a check did not find, phones not collected, stock below zero, orders
+// partly in, a stock opname waiting on this approver). Every part is read
 // only for whoever may act on it, so nobody is shown a number they cannot do anything about.
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
+import { waitsOnApprover } from '../inventory/opname/view.js';
 import type { TakenFieldValueRow } from '../inventory/queries.js';
 import { opensPurchasing } from '../purchasing/constants.js';
 import type { OrderRow } from '../purchasing/queries.js';
@@ -75,6 +77,8 @@ export interface Attention {
   readonly missing: number | null;
   readonly belowZero: number | null;
   readonly partlyReceived: number | null;
+  /** The store's stock opname, when its counting ended and it waits on this person to approve it. */
+  readonly opnameWaiting: number | null;
   /** Cash records the server got after a count they predate; null for whoever cannot check them. */
   readonly countChanges: readonly CountChange[] | null;
 }
@@ -146,10 +150,40 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     partlyReceived = open.filter((order) => order.stage === 'partial').length;
   }
 
+  const opnameWaiting =
+    inventory?.hasPermission(INVENTORY_PERMISSION.approveOpname) === true
+      ? await readOpnameWaiting(inventory)
+      : null;
+
   const wrongGrades = can.warrantyException ? await readWrongGrades(rt, now) : null;
   const countChanges = await readCountChanges(rt.money, rt.conflicts);
 
-  return { requests, wrongGrades, uncollected, missing, belowZero, partlyReceived, countChanges };
+  return {
+    requests,
+    wrongGrades,
+    uncollected,
+    missing,
+    belowZero,
+    partlyReceived,
+    opnameWaiting,
+    countChanges,
+  };
+}
+
+/** 1 when the store's open opname waits on this approver, else 0. */
+async function readOpnameWaiting(
+  inventory: NonNullable<RepairRuntime['inventory']>,
+): Promise<number> {
+  const opname = (await inventory.query('currentOpname', {})).rows[0];
+  if (opname === undefined || opname.stage !== 'submitted') return 0;
+  const limit = inventory.limitOf(INVENTORY_PERMISSION.approveOpname);
+  // A limit counts the loss; whoever may not read it is still told, and the rules judge it.
+  const loss =
+    limit !== null && inventory.hasPermission(INVENTORY_PERMISSION.manageOpname)
+      ? ((await inventory.query('opnameReview', { opnameId: opname.id })).rows[0]?.lossValue ??
+        null)
+      : null;
+  return waitsOnApprover(opname, { userId: inventory.userId, limit }, loss) ? 1 : 0;
 }
 
 /**
@@ -196,6 +230,7 @@ export const ATTENTION_COUNTS = [
   'uncollected',
   'belowZero',
   'partlyReceived',
+  'opnameWaiting',
   'refused',
 ] as const;
 export type AttentionCount = (typeof ATTENTION_COUNTS)[number];
@@ -205,6 +240,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   uncollected: 'repair.attention.uncollected',
   belowZero: 'repair.attention.belowZero',
   partlyReceived: 'repair.attention.partlyReceived',
+  opnameWaiting: 'repair.attention.opnameWaiting',
   refused: 'repair.attention.refused',
 };
 
@@ -219,6 +255,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.belowZero ?? 0;
     case 'partlyReceived':
       return attention.partlyReceived ?? 0;
+    case 'opnameWaiting':
+      return attention.opnameWaiting ?? 0;
     case 'refused':
       return refused;
   }
