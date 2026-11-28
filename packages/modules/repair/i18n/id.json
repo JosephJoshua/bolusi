@@ -1169,6 +1169,28 @@
       "unknownGrade": "\"{grade}\" tidak ada di daftar kualitas sparepart."
     },
     "grade": "Kualitas",
-    "noGrade": "Semua"
+    "noGrade": "Semua",
+    "adjust": {
+      "action": "Ubah harga",
+      "title": "Ubah {count} harga",
+      "hint": "Berlaku untuk harga yang tampil sekarang. Periksa hasilnya, lalu simpan.",
+      "how": "Cara mengubah",
+      "raise": "Naikkan",
+      "lower": "Turunkan",
+      "set": "Jadikan",
+      "unit": "Dalam",
+      "byPercent": "Persen",
+      "byRupiah": "Rupiah",
+      "percent": "Persen (%)",
+      "rounded": "Dibulatkan ke ribuan terdekat.",
+      "byAmount": "Sebesar",
+      "newPrice": "Harga baru",
+      "apply": "Terapkan",
+      "done": "{count} harga diubah. Periksa, lalu simpan.",
+      "skipped": "{count} harga tidak diubah karena akan jadi Rp 0 atau kurang.",
+      "hintList": "Berlaku untuk harga yang tampil di daftar sekarang, dan langsung disimpan.",
+      "saved": "{count} harga diubah.",
+      "hintStore": "Berlaku untuk harga toko ini yang tampil sekarang, dan langsung disimpan."
+    }
   }
 }

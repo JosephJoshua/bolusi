@@ -29,7 +29,8 @@
     "moneyVoidPayment": "Cancel a payment",
     "moneyRefund": "Give money back",
     "moneyReduceCharge": "Lower the bill",
-    "moneyCashOut": "Take cash from the drawer"
+    "moneyCashOut": "Take cash from the drawer",
+    "payAdvance": "Kasbon"
   },
   "status": {
     "waiting": "Waiting",

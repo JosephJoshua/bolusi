@@ -105,3 +105,22 @@ it('keeps the note of a step that closes as it is done on the screen it lands on
   act(() => move('board:t-2'));
   expect(messages()).toEqual([]);
 });
+
+it('takes Batalkan off an earlier note once a newer step changes the same record', () => {
+  act(() => show?.({ message: 'Ditandai tunggu sparepart.', undo: vi.fn(), subjects: ['t-1'] }));
+  act(() => show?.({ message: 'Teknisi ditunjuk.', undo: vi.fn(), subjects: ['t-2'] }));
+  expect(screen.getAllByTestId('toast.action')).toHaveLength(2);
+  act(() => show?.({ message: 'Servisan mulai dikerjakan.', undo: vi.fn(), subjects: ['t-1'] }));
+  // Two show; the one about t-2 keeps its Batalkan, the newest about t-1 has its own.
+  expect(messages()).toEqual([
+    expect.stringContaining('Teknisi ditunjuk.'),
+    expect.stringContaining('Servisan mulai dikerjakan.'),
+  ]);
+  expect(screen.getAllByTestId('toast.action')).toHaveLength(2);
+});
+
+it('a note about the same record with no Batalkan of its own still retires the earlier one', () => {
+  act(() => show?.({ message: 'Ditandai tunggu sparepart.', undo: vi.fn(), subjects: ['t-1'] }));
+  act(() => show?.({ message: 'Catatan disimpan.', subjects: ['t-1'] }));
+  expect(screen.queryAllByTestId('toast.action')).toHaveLength(0);
+});

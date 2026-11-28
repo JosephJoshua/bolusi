@@ -39,7 +39,8 @@ import { conflictAuthorsMigration } from './043-conflict-authors.js';
 import { supplierReturnsMigration } from './044-supplier-returns.js';
 import { repairPricesMigration } from './045-repair-prices.js';
 import { opnameAdjustedMigration } from './046-opname-adjusted.js';
-import { cashOutControlsMigration } from './047-cash-out-controls.js';
+import { staffPayMigration } from './047-staff-pay.js';
+import { cashOutControlsMigration } from './048-cash-out-controls.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -83,6 +84,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   supplierReturnsMigration,
   repairPricesMigration,
   opnameAdjustedMigration,
+  staffPayMigration,
   cashOutControlsMigration,
 ];
 

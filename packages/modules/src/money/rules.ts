@@ -672,7 +672,7 @@ export async function voidCounted(
 /**
  * Whether an owner settled a count of this drawer made after `at`. A drawer record from before it
  * is then part of a book that owner put right: cancelling it would open the difference again.
- * Exported for the modules whose records take drawer cash (a supplier payment).
+ * Exported for the modules whose records take drawer cash (a supplier payment, pay).
  */
 export async function settledCountAfter(
   db: Db,
@@ -883,25 +883,12 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     if (entry.voidedBy !== null) {
       throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
     }
-    const settled = await db
-      .selectFrom('moneyEntries as a')
-      .innerJoin('moneyEntries as c', 'c.id', 'a.relatedEntryId')
-      .select('a.id')
-      .where('a.storeId', '=', storeOf(op))
-      .where('a.kind', '=', 'cash_adjusted')
-      .where('c.kind', '=', 'cash_counted')
-      .where('c.createdAt', '>', entry.createdAt)
-      // A transfer moved cash in two drawers: a settled count of either stops its void.
-      .where('c.drawer', 'in', [
-        entry.drawer ?? CASH_ACCOUNT,
-        ...(entry.subKind === 'transfer' && entry.account !== null ? [entry.account] : []),
-      ])
-      .executeTakeFirst();
-    if (settled !== undefined) {
-      throw refuse('laterCountSettled', {
-        code: 'INVALID_TRANSITION',
-        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
-      });
+    // A transfer moved cash in two drawers: a settled count of either stops its void.
+    for (const drawer of [
+      entry.drawer ?? CASH_ACCOUNT,
+      ...(entry.subKind === 'transfer' && entry.account !== null ? [entry.account] : []),
+    ]) {
+      await requireNoLaterSettledCount(db, op, drawer, Number(entry.createdAt));
     }
     // Only someone who uses the drawer, and for a transfer both drawers, takes a move back.
     await requireDrawerUse(ctx, op, entry.drawer ?? CASH_ACCOUNT);
