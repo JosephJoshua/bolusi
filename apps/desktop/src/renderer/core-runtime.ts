@@ -168,6 +168,17 @@ export function createCoreRepairRuntime(deps: {
       limitOf,
       newId,
     },
+    conflicts: {
+      userId,
+      query: ((name: string, input: unknown) =>
+        call('conflicts.query', name, input)) as NonNullable<RepairRuntime['conflicts']>['query'],
+      run: runVia('conflicts.run') as NonNullable<RepairRuntime['conflicts']>['run'],
+      hasPermission: (permission) => granted.has(permission),
+      colleagueHasPermission: (colleague, permission) =>
+        deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
+      limitOf,
+      newId,
+    },
     subscribe: (listener) => client.on(CORE_EVENTS.repairChanged, listener),
     inventory,
     purchasing,

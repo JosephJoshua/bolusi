@@ -29,6 +29,7 @@ import {
   type SupplierRow,
 } from './queries.js';
 import { zOptionalText } from '../shared/optional-text.js';
+import { billedCosts } from './bills/landed.js';
 import { orderActions } from './order-form.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 
@@ -345,6 +346,8 @@ export async function receiveOrderHandler(
   if (arrived.some((line) => !onOrder.has(line.itemId))) throw invalid('lines', 'not on the order');
   const receiptId = ctx.newId();
   const source = { kind: 'purchase_receipt' as const, id: receiptId, label: order.orderNumber };
+  // A part its bills already priced comes in at that price, unless one was typed here.
+  const billed = await billedCosts(ctx, order.id);
   // Quantities and prices travel apart: the receipt and stock moves reach every store device, the
   // prices only devices whose people may see costs.
   const ops: OpDraft[] = [
@@ -362,14 +365,9 @@ export async function receiveOrderHandler(
   for (const line of arrived) {
     const stock = stockReceivedOp(ctx, { itemId: line.itemId, qty: line.qty, source });
     ops.push(stock);
-    if (line.unitCost !== null) {
-      ops.push(
-        stockCostedOp(ctx, {
-          movementId: stock.entityId,
-          itemId: line.itemId,
-          unitCost: line.unitCost,
-        }),
-      );
+    const unitCost = line.unitCost ?? billed.get(line.itemId) ?? null;
+    if (unitCost !== null) {
+      ops.push(stockCostedOp(ctx, { movementId: stock.entityId, itemId: line.itemId, unitCost }));
     }
   }
   return { ops, result: { receiptId } };

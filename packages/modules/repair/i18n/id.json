@@ -1026,7 +1026,14 @@
       "asked": "Diminta",
       "taken": "Diambil"
     },
-    "wrongGrades": "Kualitas sparepart berbeda ({count})"
+    "wrongGrades": "Kualitas sparepart berbeda ({count})",
+    "countChanges": {
+      "title": "Kas berubah setelah dihitung ({count})",
+      "hint": "Waktunya sebelum kas dihitung, tetapi baru masuk setelahnya.",
+      "check": "Tandai sudah dicek",
+      "confirm": "Tandai sudah dicek?",
+      "confirmBody": "Catatan ini tidak muncul lagi di Perlu dicek."
+    }
   },
   "partGrade": {
     "title": "Kualitas sparepart berbeda",
