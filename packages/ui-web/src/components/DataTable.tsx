@@ -33,6 +33,10 @@ declare module '@tanstack/react-table' {
   interface ColumnMeta<TData, TValue> {
     /** The CSS grid track, such as `minmax(160px, 2fr)` or `120px`. */
     readonly track: string;
+    /**
+     * `end` for numbers, amounts and counts: set right with the heading over them, so digits line
+     * up by place value (docs/design-guide.md). Never centred.
+     */
     readonly align?: 'start' | 'end';
     /**
      * When the table is too narrow for every column's minimum width, columns with a `fold` give
@@ -118,6 +122,8 @@ export interface DataTableProps<T> {
   readonly testId?: string | undefined;
   /** The focusable body, so a page can hand focus back to the table (after closing a pane). */
   readonly bodyRef?: RefObject<HTMLDivElement | null> | undefined;
+  /** Told which columns the width leaves out, so a column menu can say they do not fit. */
+  readonly onFoldedChange?: ((ids: readonly string[]) => void) | undefined;
   /**
    * Rows ticked for a bulk action: a box leads each row and the header ticks every loaded row.
    * Shift-click ticks a range; Space ticks the selected row. Left out, the table has no boxes.
@@ -209,6 +215,7 @@ export function DataTable<T>({
   label,
   testId,
   bodyRef,
+  onFoldedChange,
   checks,
 }: DataTableProps<T>): React.JSX.Element {
   const [ownSorting, setOwnSorting] = useState<SortingState>([]);
@@ -243,6 +250,13 @@ export function DataTable<T>({
       ),
     [allColumns, hiddenColumns, width],
   );
+  // Only a change in which columns fold is news; the callback may be a fresh closure each render.
+  const onFoldedRef = useRef(onFoldedChange);
+  onFoldedRef.current = onFoldedChange;
+  const foldedKey = folded.join(' ');
+  useEffect(() => {
+    onFoldedRef.current?.(foldedKey === '' ? [] : foldedKey.split(' '));
+  }, [foldedKey]);
   const sorting = sortingProp ?? ownSorting;
   const table = useReactTable<T>({
     data: rows as T[],
@@ -371,13 +385,14 @@ export function DataTable<T>({
       {/* Both row groups reserve the scrollbar's width so the header lines up with the rows. */}
       <div
         role="rowgroup"
-        className="overflow-hidden border-y border-border bg-surface-alt [scrollbar-gutter:stable]"
+        className="overflow-hidden border-y border-border [scrollbar-gutter:stable]"
       >
+        {/* The band stops where the rows' dividers stop, before the scrollbar's space. */}
         {table.getHeaderGroups().map((group) => (
           <div
             key={group.id}
             role="row"
-            className="grid items-center gap-x-3 px-6"
+            className="grid items-center gap-x-3 bg-surface-alt px-6"
             style={{ gridTemplateColumns: template }}
           >
             {group.headers.map((header) => {
@@ -385,6 +400,18 @@ export function DataTable<T>({
               const direction = header.column.getIsSorted();
               const end = header.column.columnDef.meta?.align === 'end';
               const title = flexRender(header.column.columnDef.header, header.getContext());
+              const arrow =
+                direction === 'asc' ? (
+                  <ArrowUp size={14} aria-hidden />
+                ) : direction === 'desc' ? (
+                  <ArrowDown size={14} aria-hidden />
+                ) : (
+                  <ChevronsUpDown
+                    size={14}
+                    aria-hidden
+                    className="opacity-0 group-hover:opacity-60"
+                  />
+                );
               if (header.column.id === CHECK_COLUMN && checks !== undefined) {
                 return (
                   <div key={header.id} role="columnheader" className="flex h-10 items-center">
@@ -422,18 +449,10 @@ export function DataTable<T>({
                         direction === false ? 'text-text-muted' : 'text-text',
                       )}
                     >
+                      {/* A number's heading ends where its figures end, so its arrow leads. */}
+                      {end ? arrow : null}
                       {title}
-                      {direction === 'asc' ? (
-                        <ArrowUp size={14} aria-hidden />
-                      ) : direction === 'desc' ? (
-                        <ArrowDown size={14} aria-hidden />
-                      ) : (
-                        <ChevronsUpDown
-                          size={14}
-                          aria-hidden
-                          className="opacity-0 group-hover:opacity-60"
-                        />
-                      )}
+                      {end ? null : arrow}
                     </button>
                   ) : (
                     <span className="text-small font-semibold text-text-muted">{title}</span>
@@ -524,7 +543,7 @@ export function DataTable<T>({
                         className={clsx(
                           'min-w-0',
                           cell.column.columnDef.meta?.align === 'end' &&
-                            'justify-self-end text-right',
+                            'justify-self-end text-right tabular',
                         )}
                       >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}

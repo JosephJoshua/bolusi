@@ -143,7 +143,7 @@
     "intro": "Tick every phone you find on the shelves.",
     "searchHint": "Search servisan number or name",
     "noMatches": "No phone has that number or name.",
-    "progress": "{found} of {total} phones found",
+    "progress": "{found} of {total} phones on the shelf",
     "save": "Save check",
     "confirmTitle": "{count} phones not found",
     "confirmMessage": "Phones not ticked go to Perlu dicek until they are found.",
@@ -707,31 +707,7 @@
       "status": "Status",
       "technician": "Technician",
       "received": "Received",
-      "brand": "Brand",
-      "clear": "Clear filter",
-      "reset": "Clear all filters",
-      "search": "Search",
-      "noMatches": "Nothing matches",
-      "chosen": "{count} selected",
-      "from": "From",
-      "to": "To",
-      "range": "{from} – {to}",
-      "since": "Since {from}",
-      "until": "Until {to}",
-      "today": "Today",
-      "last7": "Last 7 days",
-      "last30": "Last 30 days",
-      "thisMonth": "This month",
-      "empty": "No repairs match the filters"
-    },
-    "table": {
-      "columns": "Columns",
-      "range": "{from}–{to} of {total}",
-      "perPage": "{size} per page",
-      "previous": "Previous page",
-      "next": "Next page",
-      "page": "Page {page}",
-      "pages": "Pages"
+      "brand": "Brand"
     },
     "settings": {
       "discard": "Discard changes",
@@ -1077,6 +1053,10 @@
       "ticket": "Repair",
       "asked": "Asked",
       "taken": "Taken"
+    },
+    "searchHint": "Search ticket, customer or requester",
+    "filter": {
+      "kind": "Type"
     },
     "wrongGrades": "Part grade differs ({count})",
     "countChanges": {

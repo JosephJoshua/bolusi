@@ -62,7 +62,7 @@ it('ticks by click and by typed number, then flags the rest as not found', async
   renderCheck(runtime, onDone);
 
   const progress = (): string => byTestId('repair.desk.check.progress').textContent ?? '';
-  await waitFor(() => expect(progress()).toBe(`0 dari ${String(phones.length)} HP ditemukan`));
+  await waitFor(() => expect(progress()).toBe(`0 dari ${String(phones.length)} HP ada di rak`));
 
   // A click ticks the first phone; a second click would take the tick off again.
   fireEvent.click(byTestId(`repair.desk.check.table.row.${phones[0]!.id}`));
@@ -76,7 +76,7 @@ it('ticks by click and by typed number, then flags the rest as not found', async
   await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(2));
   fireEvent.keyDown(search, { key: 'Enter' });
   await waitFor(() => expect(search.value).toBe(''));
-  expect(progress()).toBe(`2 dari ${String(phones.length)} HP ditemukan`);
+  expect(progress()).toBe(`2 dari ${String(phones.length)} HP ada di rak`);
 
   // Saving with phones left unticked asks first.
   fireEvent.click(byTestId('repair.desk.check.save'));
