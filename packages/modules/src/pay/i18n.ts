@@ -104,7 +104,7 @@ export const PAY_KEYS = [
   'pay.person.noKasbon',
   'pay.person.showAll',
   'pay.person.asked',
-  'pay.person.askedByYou',
+  'pay.person.askedYou',
   'pay.person.cancelAdvance',
   'pay.person.cancelRepayment',
   'pay.person.cancelPayout',

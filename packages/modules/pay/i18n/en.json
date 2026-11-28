@@ -8,7 +8,7 @@
     "advanceVoided": "Kasbon cancelled",
     "salaryPaid": "Pay given",
     "payoutVoided": "Pay cancelled",
-    "commissionAdjusted": "Commission changed by hand"
+    "commissionAdjusted": "Commission corrected"
   },
   "refusal": {
     "notStaff": "This person does not work at this store.",
@@ -84,7 +84,7 @@
     "paid": "{month} is paid.",
     "repay": "Take installment",
     "writeOff": "Write off remaining kasbon",
-    "adjust": "Change commission by hand",
+    "adjust": "Correct commission",
     "more": "More",
     "servisan": "Commission not yet paid",
     "servisanEmpty": "No servisan with commission since the last pay.",
@@ -95,7 +95,7 @@
     "repaidBy": "Paid by {method}",
     "writtenOff": "Kasbon written off",
     "payouts": "Payouts",
-    "adjustments": "Commission changed by hand",
+    "adjustments": "Commission corrected",
     "voided": "Cancelled: {reason}",
     "cancel": "Cancel",
     "month": "{month} pay",
@@ -106,8 +106,8 @@
     "kasbonTitle": "Kasbon",
     "noKasbon": "No kasbon.",
     "showAll": "Show all ({count})",
-    "asked": "Waiting for the owner: kasbon {amount}, asked by {name}.",
-    "askedByYou": "you",
+    "asked": "Kasbon {amount} is waiting for the owner. Asked by {name}.",
+    "askedYou": "Your kasbon request of {amount} is waiting for the owner.",
     "cancelAdvance": "Cancel kasbon {amount} ({date})",
     "cancelRepayment": "Cancel kasbon payment {amount} ({date})",
     "cancelPayout": "Cancel the {month} payout"
@@ -196,7 +196,7 @@
     "done": "Technician commission saved."
   },
   "adjust": {
-    "title": "Change commission by hand",
+    "title": "Correct commission",
     "add": "Add",
     "deduct": "Take off",
     "amount": "Amount",

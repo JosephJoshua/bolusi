@@ -126,6 +126,11 @@ export function deviceText(device: string): string {
   return device.replace(/ (?=\S*\d\S*$)/, '\u00A0');
 }
 
+/** A phone named as a row's title: kept on one line unless it is too long to fit one. */
+export function deviceWhole(device: string): string {
+  return device.length <= 28 ? nameWhole(device) : deviceText(device);
+}
+
 /** A drawer or account named mid-sentence, never broken across lines ("Laci\u00A0kas"). */
 export function nameWhole(name: string): string {
   return name.replace(/ /g, '\u00A0');
@@ -146,11 +151,16 @@ export function useStaffName(): (userId: string) => string {
   return (userId) => runtime.nameOf(userId) ?? '–';
 }
 
-/** Who asked for a waiting kasbon: "Anda" for the reader, else their name. */
-export function useAskerName(): (userId: string) => string {
+/** The waiting-kasbon note: the amount, and who asked ("yang Anda minta" for the reader). */
+export function useAskedText(): (requestedBy: string, amount: number) => string {
   const runtime = usePayRuntime();
-  return (userId) =>
-    userId === runtime.userId ? tpay('pay.person.askedByYou') : (runtime.nameOf(userId) ?? '–');
+  return (requestedBy, amount) =>
+    requestedBy === runtime.userId
+      ? tpay('pay.person.askedYou', { amount: formatMoney(amount) })
+      : tpay('pay.person.asked', {
+          amount: formatMoney(amount),
+          name: nameWhole(runtime.nameOf(requestedBy) ?? '–'),
+        });
 }
 
 /** Where money came from or went: the drawer, or a transfer account by its name. */

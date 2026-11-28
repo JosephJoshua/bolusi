@@ -36,7 +36,7 @@ declare module '@tanstack/react-table' {
     readonly align?: 'start' | 'end';
     /**
      * When the table is too narrow for every column's minimum width, columns with a `fold` give
-     * way, lowest first; columns without one always stay.
+     * way, lowest first; columns sharing a level go together; columns without one always stay.
      */
     readonly fold?: number;
   }
@@ -52,7 +52,7 @@ function trackMinimum(track: string): number {
   return match === null ? 0 : Number(match[1]);
 }
 
-/** The foldable columns to hide so the rest fit in `width`, lowest `fold` first. */
+/** The foldable columns to hide so the rest fit in `width`, lowest `fold` first, equal levels together. */
 export function foldColumns(
   columns: readonly {
     readonly id: string;
@@ -72,10 +72,13 @@ export function foldColumns(
   const order = columns
     .filter((column) => column.fold !== undefined)
     .sort((a, b) => (a.fold ?? 0) - (b.fold ?? 0));
-  for (const column of order) {
+  // Columns sharing a `fold` level go together, so parts of one sum never show without the rest.
+  const levels = [...new Set(order.map((column) => column.fold))];
+  for (const level of levels) {
     if (needed(shown) <= width) break;
-    shown = shown.filter((candidate) => candidate.id !== column.id);
-    folded.push(column.id);
+    const group = order.filter((column) => column.fold === level).map((column) => column.id);
+    shown = shown.filter((candidate) => !group.includes(candidate.id));
+    folded.push(...group);
   }
   return folded;
 }

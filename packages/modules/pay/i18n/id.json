@@ -8,7 +8,7 @@
     "advanceVoided": "Kasbon dibatalkan",
     "salaryPaid": "Gaji dibayar",
     "payoutVoided": "Pembayaran gaji dibatalkan",
-    "commissionAdjusted": "Komisi diubah manual"
+    "commissionAdjusted": "Komisi dikoreksi"
   },
   "refusal": {
     "notStaff": "Orang ini tidak bekerja di toko ini.",
@@ -84,7 +84,7 @@
     "paid": "Gaji {month} sudah dibayar.",
     "repay": "Terima cicilan",
     "writeOff": "Hapus sisa kasbon",
-    "adjust": "Ubah komisi manual",
+    "adjust": "Koreksi komisi",
     "more": "Lainnya",
     "servisan": "Komisi belum dibayar",
     "servisanEmpty": "Belum ada servisan berkomisi sejak gaji terakhir.",
@@ -95,7 +95,7 @@
     "repaidBy": "Dibayar lewat {method}",
     "writtenOff": "Sisa kasbon dihapus",
     "payouts": "Pembayaran gaji",
-    "adjustments": "Komisi diubah manual",
+    "adjustments": "Komisi dikoreksi",
     "voided": "Dibatalkan: {reason}",
     "cancel": "Batalkan",
     "month": "Gaji {month}",
@@ -106,8 +106,8 @@
     "kasbonTitle": "Kasbon",
     "noKasbon": "Tidak ada kasbon.",
     "showAll": "Lihat semua ({count})",
-    "asked": "Menunggu persetujuan pemilik: kasbon {amount}, diminta {name}.",
-    "askedByYou": "Anda",
+    "asked": "Kasbon {amount} menunggu persetujuan pemilik. Diminta oleh {name}.",
+    "askedYou": "Kasbon {amount} yang Anda minta menunggu persetujuan pemilik.",
     "cancelAdvance": "Batalkan kasbon {amount} ({date})",
     "cancelRepayment": "Batalkan pembayaran kasbon {amount} ({date})",
     "cancelPayout": "Batalkan pembayaran gaji {month}"
@@ -196,7 +196,7 @@
     "done": "Komisi teknisi disimpan."
   },
   "adjust": {
-    "title": "Ubah komisi manual",
+    "title": "Koreksi komisi",
     "add": "Tambah",
     "deduct": "Kurangi",
     "amount": "Jumlah",

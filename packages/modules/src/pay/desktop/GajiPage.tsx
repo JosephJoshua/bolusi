@@ -53,11 +53,12 @@ import { usePayRuntime } from '../runtime.js';
 import {
   correctionsOf,
   dayText,
-  deviceText,
+  deviceWhole,
   kasbonLines,
   monthFigures,
   monthPayout,
   monthText,
+  nameWhole,
   payoutParts,
   rateText,
   repaymentLabel,
@@ -65,7 +66,7 @@ import {
   rowFigures,
   takeHome,
   usePayAccountNames,
-  useAskerName,
+  useAskedText,
   useStaffName,
   whenText,
 } from '../statement-view.js';
@@ -297,7 +298,7 @@ function payColumns(can: PayAbilities): Column[] {
             id: 'salary',
             accessorFn: (row) => rowFigures(row)?.salary ?? -1,
             header: tpay('pay.desk.col.salary'),
-            meta: { track: 'minmax(140px, 1fr)', align: 'end', fold: 4 },
+            meta: { track: 'minmax(140px, 1fr)', align: 'end', fold: 2 },
             cell: ({ row: { original: row } }) => {
               const figures = rowFigures(row);
               return figures === null ? (
@@ -315,14 +316,14 @@ function payColumns(can: PayAbilities): Column[] {
             meta: { track: 'minmax(120px, 1fr)', align: 'end', fold: 2 },
             cell: ({ row: { original: row } }) => {
               const commission = rowFigures(row)?.commission ?? 0;
-              return money(commission === 0 && row.percent === null ? null : commission);
+              return money(commission === 0 ? null : commission);
             },
           },
           {
             id: 'deduction',
             accessorFn: (row) => rowFigures(row)?.deduction ?? -1,
             header: tpay('pay.desk.col.deduction'),
-            meta: { track: 'minmax(120px, 1fr)', align: 'end', fold: 3 },
+            meta: { track: 'minmax(120px, 1fr)', align: 'end', fold: 2 },
             cell: ({ row: { original: row } }) => {
               const deduction = rowFigures(row)?.deduction ?? 0;
               return money(deduction === 0 ? null : -deduction);
@@ -387,7 +388,7 @@ function PersonPane({
   readonly onNotice: (notice: string | null) => void;
 }): React.JSX.Element {
   const { pay, can, name, waiting } = usePersonPay(userId, now);
-  const askerName = useAskerName();
+  const askedText = useAskedText();
   const [, setReload] = useState(0);
   const [task, setTask] = useState<PersonTask>({ kind: 'none' });
   const testId = 'pay.desk.person';
@@ -479,15 +480,16 @@ function PersonPane({
           <div data-testid={`${testId}.asked`}>
             <Banner
               tone="warning"
-              message={tpay('pay.person.asked', {
-                amount: formatMoney(waiting.reduce((sum, row) => sum + row.amount, 0)),
-                name: askerName(asked.requestedBy),
-              })}
+              icon={Clock}
+              message={askedText(
+                asked.requestedBy,
+                waiting.reduce((sum, row) => sum + row.amount, 0),
+              )}
             />
           </div>
         )}
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
           {notice === null ? null : (
             <Banner
@@ -542,7 +544,7 @@ function PersonPane({
           balance={task.balance}
           onClose={close}
           onDone={(amount) =>
-            done(tpay('pay.repay.doneFor', { amount: formatMoney(amount), name: title }))
+            done(tpay('pay.repay.doneFor', { amount: formatMoney(amount), name: nameWhole(title) }))
           }
         />
       ) : task.kind === 'payout' ? (
@@ -555,7 +557,7 @@ function PersonPane({
             done(
               tpay('pay.payout.doneFor', {
                 month: monthText(task.statement.month),
-                name: title,
+                name: nameWhole(title),
               }),
             )
           }
@@ -870,7 +872,7 @@ function Servisan({
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex items-baseline justify-between gap-4">
                   <span className="min-w-0 text-body font-semibold text-text">
-                    {`${keepCodeWhole(row.ticketNumber)} · ${deviceText(row.device)}`}
+                    {deviceWhole(row.device)}
                   </span>
                   {row.commission === null ? null : (
                     <span className="tabular shrink-0 whitespace-nowrap text-body text-text">
@@ -884,8 +886,10 @@ function Servisan({
                   </span>
                 ) : null}
                 <span className="flex items-baseline justify-between gap-4 text-small text-text-muted">
-                  <span className="min-w-0">
+                  {/* Whole pieces that wrap between each other, so no line ends on a separator. */}
+                  <span className="flex min-w-0 flex-wrap gap-x-3">
                     {[
+                      keepCodeWhole(row.ticketNumber),
                       row.customer,
                       row.partCost === null
                         ? null
@@ -894,7 +898,11 @@ function Servisan({
                           }),
                     ]
                       .filter((part) => part !== null)
-                      .join(' · ')}
+                      .map((part) => (
+                        <span key={part} className="whitespace-nowrap">
+                          {part}
+                        </span>
+                      ))}
                   </span>
                   <span className="tabular shrink-0 whitespace-nowrap">
                     {dayText(row.earnedAt)}
@@ -910,7 +918,7 @@ function Servisan({
           <Button
             label={tpay('pay.person.showAll', { count: newest.length })}
             variant="text"
-            className="-ml-3"
+            className="-ml-2"
             onClick={() => setAll(true)}
             data-testid={`${testId}.all`}
           />

@@ -23,7 +23,7 @@ import {
 import { tpay } from '../i18n.js';
 import type { PayStatement } from '../queries.js';
 import { usePayRuntime } from '../runtime.js';
-import { monthText, undoCopy } from '../statement-view.js';
+import { monthText, nameWhole, undoCopy } from '../statement-view.js';
 
 interface TaskProps {
   readonly onClose: () => void;
@@ -598,6 +598,6 @@ export function UndoDialog({
 export function kasbonDone(outcome: 'given' | 'asked', amount: number, name: string): string {
   return tpay(outcome === 'asked' ? 'pay.kasbon.askedFor' : 'pay.kasbon.doneFor', {
     amount: formatMoney(amount),
-    name,
+    name: nameWhole(name),
   });
 }

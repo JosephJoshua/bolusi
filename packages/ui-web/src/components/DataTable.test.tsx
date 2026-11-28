@@ -30,6 +30,19 @@ describe('foldColumns', () => {
     expect(foldColumns(columns, 100)).toEqual(['received', 'technician', 'device']);
   });
 
+  it('folds columns that share a level together', () => {
+    const parts = [
+      { id: 'name', track: 'minmax(200px, 2fr)' },
+      { id: 'salary', track: '120px', fold: 2 },
+      { id: 'commission', track: '120px', fold: 2 },
+      { id: 'kasbon', track: '120px', fold: 1 },
+      { id: 'total', track: '120px' },
+    ];
+    expect(foldColumns(parts, 2000)).toEqual([]);
+    expect(foldColumns(parts, 700)).toEqual(['kasbon']);
+    expect(foldColumns(parts, 500)).toEqual(['kasbon', 'salary', 'commission']);
+  });
+
   it('folds nothing before the width is known', () => {
     expect(foldColumns(columns, 0)).toEqual([]);
   });

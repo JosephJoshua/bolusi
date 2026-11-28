@@ -36,7 +36,7 @@ import type { KasbonStatement, PayStatement } from '../queries.js';
 import {
   correctionsOf,
   dayText,
-  deviceText,
+  deviceWhole,
   kasbonLines,
   monthFigures,
   monthPayout,
@@ -46,7 +46,7 @@ import {
   rateText,
   repaymentLabel,
   usePayAccountNames,
-  useAskerName,
+  useAskedText,
   useStaffName,
   whenText,
 } from '../statement-view.js';
@@ -87,7 +87,7 @@ export function PersonPay({
   testID = 'pay.person',
 }: PersonPayProps): React.JSX.Element {
   const { pay, can, name, waiting } = usePersonPay(userId, now);
-  const askerName = useAskerName();
+  const askedText = useAskedText();
   const [, setReload] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
   const statement =
@@ -132,10 +132,11 @@ export function PersonPay({
     ) : asked === undefined ? undefined : (
       <Banner
         variant="warning"
-        message={tpay('pay.person.asked', {
-          amount: formatMoney(waiting.reduce((sum, row) => sum + row.amount, 0)),
-          name: askerName(asked.requestedBy),
-        })}
+        icon="clock"
+        message={askedText(
+          asked.requestedBy,
+          waiting.reduce((sum, row) => sum + row.amount, 0),
+        )}
         testID={`${testID}.asked`}
       />
     );
@@ -157,7 +158,7 @@ export function PersonPay({
             onClose={() => setMoreOpen(false)}
             testID={`${testID}.more`}
           >
-            <Rows>
+            <Rows style={styles.sheetRows}>
               {more.map((item) => (
                 <ListRow
                   key={item.key}
@@ -485,9 +486,7 @@ function ServisanSection({
           {shown.map((row) => (
             <View key={row.ticketId} style={styles.historyRow} testID={`${testID}.${row.ticketId}`}>
               <View style={styles.historyTop}>
-                <Text style={styles.historyLabel}>
-                  {`${keepCodeWhole(row.ticketNumber)} · ${deviceText(row.device)}`}
-                </Text>
+                <Text style={styles.historyLabel}>{deviceWhole(row.device)}</Text>
                 {row.commission === null ? null : <Amount value={row.commission} />}
               </View>
               {row.commission === null ? (
@@ -498,6 +497,7 @@ function ServisanSection({
               <View style={styles.historyTop}>
                 <Pieces
                   parts={[
+                    keepCodeWhole(row.ticketNumber),
                     row.customer,
                     row.partCost === null
                       ? null
@@ -666,6 +666,8 @@ export function NoPersonOpen({ testID = 'pay.noPerson' }: { readonly testID?: st
 const styles = StyleSheet.create({
   meta: { ...type.caption, color: color.textMuted },
   chipRow: { flexDirection: 'row' },
+  // The sheet's rows reach its edges, so their text lines up with the sheet title.
+  sheetRows: { marginHorizontal: -space.lg },
   pieces: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
   body: { ...type.bodySm, color: color.textMuted },
   status: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },

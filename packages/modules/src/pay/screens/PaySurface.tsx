@@ -15,7 +15,7 @@ import { type PayUndo } from '../forms.js';
 import { tpay } from '../i18n.js';
 import type { PayStatement } from '../queries.js';
 import { usePayRuntime } from '../runtime.js';
-import { monthText } from '../statement-view.js';
+import { monthText, nameWhole } from '../statement-view.js';
 
 import { PayList } from './PayList.js';
 import { NoPersonOpen, PersonPay } from './PayScreens.js';
@@ -177,7 +177,7 @@ export function PaySurface({
                 home(view.userId),
                 tpay(outcome === 'asked' ? 'pay.kasbon.askedFor' : 'pay.kasbon.doneFor', {
                   amount: formatMoney(given.amount),
-                  name: name(given.userId),
+                  name: nameWhole(name(given.userId)),
                 }),
               )
             }
@@ -196,7 +196,7 @@ export function PaySurface({
                 home(view.userId),
                 tpay('pay.repay.doneFor', {
                   amount: formatMoney(amount),
-                  name: name(view.userId),
+                  name: nameWhole(name(view.userId)),
                 }),
               )
             }
@@ -216,7 +216,7 @@ export function PaySurface({
                 home(view.userId),
                 tpay('pay.payout.doneFor', {
                   month: monthText(view.statement.month),
-                  name: name(view.userId),
+                  name: nameWhole(name(view.userId)),
                 }),
               )
             }
