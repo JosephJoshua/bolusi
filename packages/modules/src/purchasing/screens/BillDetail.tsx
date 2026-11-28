@@ -21,6 +21,7 @@ import {
   TextButton,
   TextInput,
   type,
+  RowDivider,
   Rows,
 } from '@bolusi/ui';
 import { useState } from 'react';
@@ -229,51 +230,52 @@ export function BillDetail({
                 )}
               </View>
             ))}
-            <Rows style={styles.totals}>
-              {/* Parts' sum only when there is more than one part to add up. */}
-              {row.charges === 0 || row.lines.length < 2 ? null : (
-                <AmountRow
-                  label={tp('purchasing.bill.subtotal')}
-                  value={parts}
-                  tone="muted"
-                  testID={`${testID}.parts`}
-                />
-              )}
-              {row.charges === 0 ? null : (
-                <AmountRow
-                  label={tp('purchasing.bill.charges')}
-                  value={row.charges}
-                  tone="muted"
-                  testID={`${testID}.charges`}
-                />
-              )}
-              <AmountRow
-                label={tp('purchasing.bill.total')}
-                value={row.total}
-                strong
-                tone={open ? 'text' : 'struck'}
-                testID={`${testID}.total`}
-              />
-              {open && row.paid > 0
-                ? [
-                    <AmountRow
-                      key="paid"
-                      label={tp('purchasing.bill.paid')}
-                      value={row.paid}
-                      tone="muted"
-                      testID={`${testID}.paid`}
-                    />,
-                    <AmountRow
-                      key="balance"
-                      label={tp('purchasing.bill.balance')}
-                      value={row.balance}
-                      strong
-                      testID={`${testID}.balance`}
-                    />,
-                  ]
-                : null}
-            </Rows>
           </Rows>
+          <View style={styles.totals}>
+            {/* Parts' sum only when there is more than one part to add up. */}
+            {row.charges === 0 || row.lines.length < 2 ? null : (
+              <AmountRow
+                label={tp('purchasing.bill.subtotal')}
+                value={parts}
+                tone="muted"
+                testID={`${testID}.parts`}
+              />
+            )}
+            {row.charges === 0 ? null : (
+              <AmountRow
+                label={tp('purchasing.bill.charges')}
+                value={row.charges}
+                tone="muted"
+                testID={`${testID}.charges`}
+              />
+            )}
+            {row.charges === 0 ? null : <RowDivider />}
+            <AmountRow
+              label={tp('purchasing.bill.total')}
+              value={row.total}
+              strong
+              tone={open ? 'text' : 'struck'}
+              testID={`${testID}.total`}
+            />
+            {open && row.paid > 0
+              ? [
+                  <AmountRow
+                    key="paid"
+                    label={tp('purchasing.bill.paid')}
+                    value={row.paid}
+                    tone="muted"
+                    testID={`${testID}.paid`}
+                  />,
+                  <AmountRow
+                    key="balance"
+                    label={tp('purchasing.bill.balance')}
+                    value={row.balance}
+                    strong
+                    testID={`${testID}.balance`}
+                  />,
+                ]
+              : null}
+          </View>
         </Section>
 
         {row.payments.length === 0 && row.fromCredit === 0 ? null : (
@@ -449,7 +451,8 @@ const styles = StyleSheet.create({
   lineAmount: { ...type.body, color: color.text, ...numeric },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
   paymentAction: { alignItems: 'flex-start', marginLeft: -space.sm },
-  totals: { marginTop: space.sm },
+  // Space, not a line, sets the sum apart from the items; one line sits above Total.
+  totals: { marginTop: space.xl },
   recorded: { ...type.caption, color: color.textMuted, marginTop: space.lg },
   voidAction: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
   secondAction: { marginTop: space.sm, alignItems: 'flex-start', marginLeft: -space.sm },

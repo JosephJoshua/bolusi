@@ -35,6 +35,11 @@ export interface ToastOffer {
   readonly message: string;
   /** Records the reverse change. A refusal comes back as the error it throws. */
   readonly undo?: (() => Promise<void>) | undefined;
+  /**
+   * The records the step changed (a servisan's id). A later toast about any of them takes Batalkan
+   * off this one: once something newer happened to the record, this step is no longer the last.
+   */
+  readonly subjects?: readonly string[] | undefined;
 }
 
 /** The toast on screen, with what a press of Batalkan, its close and its timing out do. */
@@ -104,7 +109,19 @@ export function ToastProvider({
       undoing: false,
       failed: undefined,
     };
-    setHeld((current) => [...current, next].slice(-TOAST_STACK));
+    const touched = new Set(offer.subjects ?? []);
+    setHeld((current) =>
+      [
+        ...current.map((toast) =>
+          toast.offer.undo !== undefined &&
+          !toast.undoing &&
+          (toast.offer.subjects ?? []).some((id) => touched.has(id))
+            ? { ...toast, offer: { ...toast.offer, undo: undefined } }
+            : toast,
+        ),
+        next,
+      ].slice(-TOAST_STACK),
+    );
   }, []);
 
   // A new toast takes the place on screen once its step has landed, so a step that closes as it
@@ -188,14 +205,14 @@ export function useDoneNote<T>(words?: (note: T) => string): DoneNote<T> {
   const wordsRef = useRef(words);
   wordsRef.current = words;
   const say = useCallback(
-    (message: T | null, undo?: () => Promise<void>) => {
+    (message: T | null, undo?: () => Promise<void>, subjects?: readonly string[]) => {
       if (show === null || message === null) {
         setNote(message);
         return;
       }
       setNote(null);
       const put = wordsRef.current;
-      show({ message: put === undefined ? String(message) : put(message), undo });
+      show({ message: put === undefined ? String(message) : put(message), undo, subjects });
     },
     [show],
   );
@@ -204,5 +221,10 @@ export function useDoneNote<T>(words?: (note: T) => string): DoneNote<T> {
 
 export interface DoneNote<T> {
   readonly note: T | null;
-  readonly say: (message: T | null, undo?: () => Promise<void>) => void;
+  /** `subjects`: the records the step changed (see `ToastOffer.subjects`). */
+  readonly say: (
+    message: T | null,
+    undo?: () => Promise<void>,
+    subjects?: readonly string[],
+  ) => void;
 }
