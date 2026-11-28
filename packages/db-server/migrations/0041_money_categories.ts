@@ -1,4 +1,4 @@
-// Expense and other-income categories (Kas as the shared money ledger). Mirrors client migration 36.
+// Expense and other-income categories (Kas as the shared money ledger). Mirrors client migration 37.
 //
 // The business keeps one list of each kind, which the main owner edits; a cash move names its
 // category. Money that comes in other than from a customer ("Uang masuk lain") is a new cash move

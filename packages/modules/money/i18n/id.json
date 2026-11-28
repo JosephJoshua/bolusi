@@ -11,7 +11,9 @@
     "cashCounted": "Tutup kas",
     "cashAdjusted": "Selisih kas diselesaikan",
     "cashMoveVoided": "Catatan kas dibatalkan",
-    "categoriesChanged": "Kategori kas diubah"
+    "categoriesChanged": "Kategori kas diubah",
+    "supplierPaid": "Bayar supplier",
+    "supplierPaymentVoided": "Pembayaran supplier dibatalkan"
   },
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
@@ -46,11 +48,13 @@
     "mainDrawerStays": "Laci utama toko tidak dapat dinonaktifkan.",
     "categoryNotUsable": "Kategori ini tidak tersedia untuk catatan ini.",
     "categoryListInvalid": "Daftar kategori tidak dapat disimpan. Periksa nama yang kosong atau sama.",
-    "incomeNotAllowed": "Anda tidak memiliki izin mencatat uang masuk lain."
+    "incomeNotAllowed": "Anda tidak memiliki izin mencatat uang masuk lain.",
+    "payoutNotFound": "Kas hanya dapat dikeluarkan sesuai pembayaran supplier yang dicatat pemilik."
   },
   "method": {
     "cash": "Tunai",
-    "cashIn": "Tunai · {drawer}"
+    "cashIn": "Tunai · {drawer}",
+    "ownerFunds": "Uang pribadi pemilik"
   },
   "pay": {
     "amount": "Jumlah",
@@ -106,7 +110,8 @@
     "adjusted": "Selisih kas diselesaikan",
     "receive": "Terima",
     "settle": "Selesaikan",
-    "nothingOwed": "Semua pelanggan sudah lunas."
+    "nothingOwed": "Semua pelanggan sudah lunas.",
+    "supplierPaid": "Bayar supplier"
   },
   "moveKind": {
     "withdrawal": "Setor ke pemilik",

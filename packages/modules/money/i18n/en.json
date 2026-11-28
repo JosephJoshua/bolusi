@@ -11,7 +11,9 @@
     "cashCounted": "Cash counted",
     "cashAdjusted": "Cash difference settled",
     "cashMoveVoided": "Cash record cancelled",
-    "categoriesChanged": "Kas categories changed"
+    "categoriesChanged": "Kas categories changed",
+    "supplierPaid": "Supplier payment",
+    "supplierPaymentVoided": "Supplier payment cancelled"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -46,11 +48,13 @@
     "mainDrawerStays": "The store’s main drawer can’t be switched off.",
     "categoryNotUsable": "This category can’t be used for this record.",
     "categoryListInvalid": "The category list can’t be saved. Check for empty or repeated names.",
-    "incomeNotAllowed": "You may not record other money in."
+    "incomeNotAllowed": "You may not record other money in.",
+    "payoutNotFound": "Cash leaves the drawer only as the owner’s supplier payment records it."
   },
   "method": {
     "cash": "Cash",
-    "cashIn": "Cash · {drawer}"
+    "cashIn": "Cash · {drawer}",
+    "ownerFunds": "Owner’s own money"
   },
   "pay": {
     "amount": "Amount",
@@ -106,7 +110,8 @@
     "adjusted": "Cash difference settled",
     "receive": "Take payment",
     "settle": "Settle",
-    "nothingOwed": "Every customer has paid."
+    "nothingOwed": "Every customer has paid.",
+    "supplierPaid": "Supplier payment"
   },
   "moveKind": {
     "withdrawal": "To the owner",

@@ -9,10 +9,13 @@ import {
   MONEY_PERMISSION,
   hasCategory,
   movesOut,
+  PAYOUT_KINDS,
+  SYSTEM_ACCOUNT,
   type CashMoveKind,
   type CategoryKind,
 } from './constants.js';
 import type { MoneyDocument } from './documents.js';
+import type { PayoutKind } from './payouts.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { paymentEntry, rupiah, type PaymentEntry, type PaymentLine } from './payment-entry.js';
 import type {
@@ -37,6 +40,7 @@ export function accountLabel(
   accounts: readonly PaymentAccountRow[],
   drawers: readonly DrawerRow[],
 ): string {
+  if (account === SYSTEM_ACCOUNT.ownerCapital) return tm('money.method.ownerFunds');
   // Cash names its drawer only where the store keeps more than one.
   const drawer = drawers.find((row) => row.ref === account);
   if (drawer !== undefined && drawers.length > 1) {
@@ -156,6 +160,14 @@ export function entryCategory(entry: MoneyEntryRow, lists: MoneyCategoryLists): 
   return item === undefined ? tm('money.category.other') : categoryName(kind, item);
 }
 
+/** How each kind of payout reads in Kas: a new kind only needs its copy here. */
+export const PAYOUT_LABEL: Readonly<Record<PayoutKind, MoneyKey>> = {
+  supplier_paid: 'money.kas.supplierPaid',
+};
+
+const isPayout = (kind: string): kind is PayoutKind =>
+  (PAYOUT_KINDS as readonly string[]).includes(kind);
+
 /** A change to the drawer the counter did not take at the counter: a move, or a settled difference. */
 export interface DrawerMove {
   readonly entry: MoneyEntryRow;
@@ -198,6 +210,9 @@ export function drawerMoves(
       }
     } else if (entry.kind === 'cash_adjusted' && here) {
       moves.push({ entry, label: 'money.kas.adjusted', category: null, delta: entry.amount });
+    } else if (isPayout(entry.kind) && entry.account === drawer) {
+      // Who was paid and for what is the paying module's; the drawer shows only that it left.
+      moves.push({ entry, label: PAYOUT_LABEL[entry.kind], category: null, delta: -entry.amount });
     }
   }
   return moves;
@@ -321,10 +336,15 @@ export function historyLine(
   const voidedPayment = voided && entry.kind === 'payment_received';
   const label = voidedPayment
     ? 'money.opType.paymentVoided'
-    : (move?.label ?? ENTRY_LABEL[entry.kind] ?? 'money.opType.paymentReceived');
+    : isPayout(entry.kind)
+      ? PAYOUT_LABEL[entry.kind]
+      : (move?.label ?? ENTRY_LABEL[entry.kind] ?? 'money.opType.paymentReceived');
+  // A payout says which account it left, the drawer, a bank or the owner's own money.
   const method =
     entry.account === null ||
-    !['payment_received', 'refund_paid', 'cash_moved'].includes(entry.kind)
+    !(
+      ['payment_received', 'refund_paid', 'cash_moved'].includes(entry.kind) || isPayout(entry.kind)
+    )
       ? null
       : accountLabel(entry.account, accounts, drawers);
   // A move, count or settlement names its drawer where the store keeps more than one; a transfer
@@ -336,7 +356,7 @@ export function historyLine(
   const signed =
     move !== undefined
       ? move.delta
-      : entry.kind === 'refund_paid' || entry.kind === 'charge_reduced'
+      : isPayout(entry.kind) || entry.kind === 'refund_paid' || entry.kind === 'charge_reduced'
         ? -entry.amount
         : entry.amount;
   return {
