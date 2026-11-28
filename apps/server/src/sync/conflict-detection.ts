@@ -161,6 +161,8 @@ interface DetectedPair {
   readonly entityType: string;
   readonly entityId: string;
   readonly storeId: string | null;
+  /** Who made the ops it is about: none of them may mark it checked (platform rules.ts). */
+  readonly authors: readonly string[];
 }
 
 /** What the caller needs after the transaction commits (the post-commit hook, 03 §7). */
@@ -229,7 +231,7 @@ export async function detectConflicts(
       type: PLATFORM_OP.conflictDetected,
       entityType: PLATFORM_ENTITY.conflict,
       entityId: deps.newId(),
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: {
         entityType: pair.entityType,
         entityId: pair.entityId,
@@ -237,6 +239,7 @@ export async function detectConflicts(
         severity: pair.severity,
         opAId: pair.opAId,
         opBId: pair.opBId,
+        authors: pair.authors,
       },
       // Server time of detection (01 §5.4 `detectedAt`) — the applier reads it off the envelope.
       timestamp: deps.now(),
@@ -305,6 +308,7 @@ async function collectPairs(
           entityType: op.entityType,
           entityId: op.entityId,
           storeId: op.storeId,
+          authors: [...new Set([op.userId, candidate.userId])],
         });
       }
     }
@@ -332,6 +336,7 @@ async function collectPairs(
         entityType: op.entityType,
         entityId: op.entityId,
         storeId: op.storeId,
+        authors: [op.userId],
       });
     }
   }

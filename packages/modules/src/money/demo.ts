@@ -3,7 +3,7 @@
 // who took their phone before paying. Commands do what the real ones do to the figures the Kas
 // screens read; rules and postings are the real module's job and are tested there. Its QRIS method
 // is connected to a Xendit test account (`demoQris`), so the QR can be shown and "paid".
-import { DomainError, type ConflictRow } from '@bolusi/core';
+import { DomainError, PLATFORM_REFUSALS, mayCheckConflict, type ConflictRow } from '@bolusi/core';
 import {
   QRIS_TTL_MS,
   type QrisCharge,
@@ -637,6 +637,8 @@ export function demoCountConflicts(options: {
     readonly detectedAt: number;
     readonly conflictKey?: string;
     readonly entityType?: string;
+    /** Who made the flagged change; nobody but the main owner checks their own. */
+    readonly authors?: readonly string[];
   }[];
   readonly actor: () => string;
   readonly hasPermission: (permission: string) => boolean;
@@ -656,6 +658,7 @@ export function demoCountConflicts(options: {
     acknowledgedBy: null,
     acknowledgedAt: null,
     acknowledgementOpId: null,
+    authors: flag.authors ?? [],
   }));
   const query = (async (
     name: string,
@@ -673,6 +676,14 @@ export function demoCountConflicts(options: {
     if (name !== 'acknowledgeConflict') throw new Error(`demo conflicts: no command ${name}`);
     const at = rows.findIndex((row) => row.id === input.conflictId && row.status === 'surfaced');
     if (at < 0) throw new DomainError('ENTITY_NOT_FOUND');
+    if (
+      !mayCheckConflict(rows[at]!, {
+        userId: options.actor(),
+        hasPermission: options.hasPermission,
+      })
+    ) {
+      throw PLATFORM_REFUSALS.refuse('ownConflict', { code: 'PERMISSION_DENIED' });
+    }
     rows[at] = {
       ...rows[at]!,
       status: 'acknowledged',

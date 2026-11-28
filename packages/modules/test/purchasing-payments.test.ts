@@ -1,5 +1,5 @@
 // Supplier payments ("Bayar supplier", transfers-bills-returns.md): an owner pays a supplier for a
-// bill from the drawer, a store bank account or their own money. What a bill still owes, and the
+// bill from one of the store's drawers, a store bank account or their own money. What a bill still owes, and the
 // supplier's credit, are read from the payments. Drawer cash leaves the drawer's book only as the
 // owner's payment says, and comes back only when that payment is cancelled.
 import { sql } from 'kysely';
@@ -16,6 +16,8 @@ import type { MoneyEntryRow, PaymentAccountRow } from '../src/money/queries.js';
 import { billOverdue, type BillDetailRow, type BillRow } from '../src/purchasing/bills/queries.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import { allocate } from '../src/purchasing/payments/balances.js';
+import { sourceLabel } from '../src/purchasing/payments/pay-form.js';
+import type { PaymentSourceRow } from '../src/purchasing/payments/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 beforeAll(() => {
@@ -359,6 +361,136 @@ describe('who pays and what is checked', () => {
       'money.refusal.payoutNotFound',
     );
     await expect(h.checkRule(payout)).resolves.toBeUndefined();
+  });
+});
+
+describe('paying from another drawer', () => {
+  /** An accessories drawer only the Manajer role uses, with Rp 200.000 in it. */
+  async function accessories(h: RepairHarness): Promise<string> {
+    const { drawer: ref } = (await h.money(
+      'saveDrawer',
+      { name: 'Laci aksesoris', roleIds: ['role-manager'] },
+      h.ownerId,
+    )) as { drawer: string };
+    await h.money(
+      'moveCash',
+      { kind: 'float', amount: 200_000, reason: 'Modal', drawer: ref },
+      h.managerId,
+    );
+    return ref;
+  }
+
+  async function drawerOf(h: RepairHarness, ref: string): Promise<number> {
+    return Number(
+      (await h.moneyQuery('cashDrawer', { counts: 0, drawer: ref }, h.ownerId)).rows[0].expected,
+    );
+  }
+
+  test('the cash leaves the drawer it was paid from, and the payment names that drawer', async () => {
+    const h = await harness(7412);
+    const ref = await accessories(h);
+    await h.money('moveCash', { kind: 'float', amount: 50_000, reason: 'Modal' }, h.cashierId);
+    const { supplierId, record } = await supplierWithBills(h);
+    const billId = await record(150_000);
+
+    const sources = (await h.purchasingQuery('paymentSources', {}, h.ownerId))
+      .rows as PaymentSourceRow[];
+    expect(sources.filter((row) => row.kind === 'cash')).toEqual([
+      { source: 'cash', kind: 'cash', name: null },
+      { source: ref, kind: 'cash', name: 'Laci aksesoris' },
+    ]);
+    // Among other drawers the main one reads as Kas names it.
+    expect(sources.map((row) => sourceLabel(row, sources))).toEqual([
+      'Laci utama',
+      'Laci aksesoris',
+      'Uang pribadi pemilik',
+    ]);
+    expect(sourceLabel(sources[0]!)).toBe('Laci kas');
+
+    // More than the accessories drawer holds is stopped by its own book, not the main drawer's.
+    await expectRefused(
+      pay(h, { supplierId, billId, amount: 250_000, source: ref }),
+      'VALIDATION_FAILED',
+      'money.refusal.moveAboveDrawer',
+    );
+    const paymentId = await pay(h, { supplierId, billId, amount: 150_000, source: ref });
+    expect(await drawerOf(h, ref)).toBe(50_000);
+    expect(await drawer(h)).toBe(50_000);
+    expect(await linesOf(h, paymentId)).toEqual([
+      ['payable', 150_000, 0],
+      [ref, 0, 150_000],
+    ]);
+    const entries = (await h.moneyQuery('moneyEntries', { from: 0, to: h.now() + DAY }, h.ownerId))
+      .rows as MoneyEntryRow[];
+    const payout = entries.find((entry) => entry.id === paymentId)!;
+    expect(drawerMoves([payout], ref, BUILT_IN_CATEGORY_LISTS)).toMatchObject([
+      { label: 'money.kas.supplierPaid', delta: -150_000 },
+    ]);
+    expect(drawerMoves([payout], 'cash', BUILT_IN_CATEGORY_LISTS)).toEqual([]);
+    expect((await bill(h, billId)).payments[0]).toMatchObject({
+      source: ref,
+      sourceKind: 'cash',
+      accountName: 'Laci aksesoris',
+    });
+
+    // Cancelled, the cash goes back to that drawer.
+    await h.purchasing('voidSupplierPayment', { paymentId, reason: 'Salah laci' }, h.ownerId);
+    expect(await drawerOf(h, ref)).toBe(200_000);
+    await expectBalancedBooks(h);
+  });
+
+  test('a drawer the payer does not use is refused, on both sides of the payment', async () => {
+    const h = await harness(7413);
+    const ref = await accessories(h);
+    const { supplierId, record } = await supplierWithBills(h);
+    const billId = await record(100_000);
+    await pay(h, { supplierId, billId, amount: 100_000, source: ref });
+    // Judged for a payer who neither holds the Manajer role nor manages the drawers.
+    const notTheirs = {
+      holdsPermission: (_userId: string, permissionId: string) =>
+        Promise.resolve(permissionId !== 'money.manage_accounts'),
+    };
+    const [paid, payout] = ['purchasing.supplier_paid', 'money.supplier_paid'].map(
+      (type) => async () => (await h.ownOps()).find((op) => op.type === type)!,
+    );
+    const purchasingOp = await paid!();
+    await expectRefused(
+      h.checkRule(
+        { ...purchasingOp, entityId: '01900000-0000-7000-8000-0000000003cc' } as SignedOperation,
+        undefined,
+        notTheirs,
+      ),
+      'PERMISSION_DENIED',
+      'money.refusal.drawerNotYours',
+    );
+    const moneyOp = await payout!();
+    await h.db.deleteFrom('moneyLines').where('entryId', '=', moneyOp.entityId).execute();
+    await h.db.deleteFrom('moneyEntries').where('id', '=', moneyOp.entityId).execute();
+    await expectRefused(
+      h.checkRule(moneyOp, undefined, notTheirs),
+      'PERMISSION_DENIED',
+      'money.refusal.drawerNotYours',
+    );
+    await expect(h.checkRule(moneyOp)).resolves.toBeUndefined();
+  });
+
+  test('a payment from a drawer is not cancelled after a later count of that drawer was settled', async () => {
+    const h = await harness(7414);
+    const ref = await accessories(h);
+    const { supplierId, record } = await supplierWithBills(h);
+    const billId = await record(100_000);
+    const paymentId = await pay(h, { supplierId, billId, amount: 100_000, source: ref });
+    const { entryId: countId } = (await h.money(
+      'countCash',
+      { counted: 95_000, drawer: ref, note: '' },
+      h.managerId,
+    )) as { entryId: string };
+    await h.money('adjustCash', { amount: -5_000, countId, reason: 'Kurang' }, h.ownerId);
+    await expectRefused(
+      h.purchasing('voidSupplierPayment', { paymentId, reason: 'Salah' }, h.ownerId),
+      'INVALID_TRANSITION',
+      'purchasing.refusal.drawerSettled',
+    );
   });
 });
 

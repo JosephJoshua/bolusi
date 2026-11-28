@@ -1,5 +1,5 @@
 // Each supplier's own words for parts (docs/ai.md): a nota line a person received a part by,
-// folded, so that supplier's next nota matches the part at once. Mirrors client migration 43.
+// folded, so that supplier's next nota matches the part at once. Mirrors client migration 44.
 import { sql, type Kysely } from 'kysely';
 
 import { secureTenantTable } from '../src/schema/security.js';

@@ -115,7 +115,7 @@ export function PayStep({
           <SegmentedControl
             options={sources.map((source) => ({
               value: source.source,
-              label: sourceLabel(source),
+              label: sourceLabel(source, sources),
             }))}
             value={draft.source}
             onChange={(source) => setDraft({ ...draft, source })}

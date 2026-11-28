@@ -423,7 +423,7 @@ export interface DrawerRow {
 export const drawersInput = z.object({ includeInactive: z.boolean().default(false) }).strict();
 
 /** The main drawer first, then the store's other drawers by name. */
-async function drawersHandler(
+export async function drawersHandler(
   input: z.output<typeof drawersInput>,
   qctx: Qctx,
 ): Promise<QueryPage<DrawerRow>> {
