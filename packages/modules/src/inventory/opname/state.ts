@@ -7,6 +7,9 @@
 // counted, so stock at that moment is the latest stock count before it plus every move after that
 // count up to it, the same reading as stock itself (queries.ts `stockByPart`). A part nobody counted
 // is judged at the moment counting ended.
+//
+// A part's usable stock and its Rusak pieces are counted apart, each against what that place had. A
+// recount is of the part: both places, by someone else.
 import type { ReadonlyProjectionDb } from '@bolusi/core';
 
 import { chunks } from '../../shared/chunks.js';
@@ -43,6 +46,8 @@ export interface OpnameHead {
 export interface OpnameCount {
   readonly id: string;
   readonly itemId: string;
+  /** The part's usable stock, or its Rusak pieces: each is counted on its own. */
+  readonly place: StockPlace;
   readonly counted: number;
   readonly countedAt: number;
   readonly sheetId: string | null;
@@ -135,6 +140,7 @@ export async function opnameCounts(
   return rows.map((row) => ({
     id: row.id,
     itemId: row.itemId,
+    place: row.place as StockPlace,
     counted: Number(row.counted),
     countedAt: Number(row.countedAt),
     sheetId: row.sheetId,
@@ -143,10 +149,17 @@ export async function opnameCounts(
   }));
 }
 
-/** Each part's latest count: a later count of the same part replaces the earlier one. */
-export function latestCounts(counts: readonly OpnameCount[]): Map<string, OpnameCount> {
+/**
+ * Each part's latest count of `place`: a later count of the same part there replaces the earlier
+ * one. Null for the latest of either place: who last counted the part, for its recount.
+ */
+export function latestCounts(
+  counts: readonly OpnameCount[],
+  place: StockPlace | null = 'stock',
+): Map<string, OpnameCount> {
   const out = new Map<string, OpnameCount>();
   for (const count of counts) {
+    if (place !== null && count.place !== place) continue;
     const held = out.get(count.itemId);
     if (held === undefined || count.at > held.at || (count.at === held.at && count.id > held.id)) {
       out.set(count.itemId, count);
@@ -188,7 +201,7 @@ export function recountDone(recount: OpnameRecount, latest: OpnameCount | undefi
   );
 }
 
-/** The parts still waiting for their recount. */
+/** The parts still waiting for their recount; `latest` is each part's latest count of either place. */
 export function pendingRecounts(
   recounts: ReadonlyMap<string, OpnameRecount>,
   latest: ReadonlyMap<string, OpnameCount>,
@@ -352,6 +365,8 @@ export function movedBetween(
 
 export interface OpnameLine {
   readonly itemId: string;
+  /** Each part has a line for its stock, and one for Rusak once it has Rusak pieces or a count. */
+  readonly place: StockPlace;
   /** The latest count, or null when nobody counted the part. */
   readonly count: OpnameCount | null;
   /** What the store had when it was counted (or, uncounted, when counting ended). */
@@ -362,6 +377,47 @@ export interface OpnameLine {
   readonly movedWhileCounted: number;
   /** Waiting for a recount by someone else. */
   readonly recountPending: boolean;
+}
+
+/**
+ * The lines of these parts, from the opname's counts and recounts and the store's moves: a line for
+ * each part's stock, and one for its Rusak pieces once it has any or they were counted.
+ */
+export function foldOpnameLines(input: {
+  readonly opnameId: string;
+  readonly itemIds: readonly string[];
+  readonly counts: readonly OpnameCount[];
+  readonly recounts: ReadonlyMap<string, OpnameRecount>;
+  readonly movements: ReadonlyMap<string, readonly StoreMovement[]>;
+  readonly uncountedAt: number;
+}): OpnameLine[] {
+  const latest = {
+    stock: latestCounts(input.counts, 'stock'),
+    rusak: latestCounts(input.counts, 'rusak'),
+  };
+  const pending = new Set(pendingRecounts(input.recounts, latestCounts(input.counts, null)));
+  const lineOf = (itemId: string, place: StockPlace): OpnameLine => {
+    const count = latest[place].get(itemId) ?? null;
+    const moves = input.movements.get(itemId) ?? [];
+    const expected = stockAt(moves, count?.countedAt ?? input.uncountedAt, input.opnameId, place);
+    return {
+      itemId,
+      place,
+      count,
+      expected,
+      difference: count === null ? null : count.counted - expected,
+      movedWhileCounted:
+        count !== null && count.sheetId !== null
+          ? movedBetween(moves, count.countedAt, count.at, place)
+          : 0,
+      recountPending: pending.has(itemId),
+    };
+  };
+  return input.itemIds.flatMap((itemId) => {
+    const stock = lineOf(itemId, 'stock');
+    const rusak = lineOf(itemId, 'rusak');
+    return rusak.count === null && rusak.expected === 0 ? [stock] : [stock, rusak];
+  });
 }
 
 /** Each counted or in-scope part's line. Uncounted parts are judged at `uncountedAt`. */
@@ -380,26 +436,17 @@ export async function opnameLines(
     head.id,
     withCounted || itemIds.length !== 1 ? undefined : itemIds[0],
   );
-  const latest = latestCounts(counts);
+  const byPart = latestCounts(counts, null);
   const recounts = await opnameRecounts(db, tenantId, head.id);
-  const pending = new Set(pendingRecounts(recounts, latest));
-  const ids = [...new Set(withCounted ? [...itemIds, ...latest.keys()] : itemIds)];
+  const ids = [...new Set(withCounted ? [...itemIds, ...byPart.keys()] : itemIds)];
   const movements = await storeMovements(db, { tenantId, storeId: head.storeId }, ids);
-  const lines = ids.map((itemId): OpnameLine => {
-    const count = latest.get(itemId) ?? null;
-    const moves = movements.get(itemId) ?? [];
-    const expected = stockAt(moves, count?.countedAt ?? uncountedAt, head.id);
-    return {
-      itemId,
-      count,
-      expected,
-      difference: count === null ? null : count.counted - expected,
-      movedWhileCounted:
-        count !== null && count.sheetId !== null
-          ? movedBetween(moves, count.countedAt, count.at)
-          : 0,
-      recountPending: pending.has(itemId),
-    };
+  const lines = foldOpnameLines({
+    opnameId: head.id,
+    itemIds: ids,
+    counts,
+    recounts,
+    movements,
+    uncountedAt,
   });
   return { lines, movements };
 }
@@ -409,14 +456,19 @@ export function adjustmentOf(
   line: OpnameLine,
   missingAsZero: boolean,
   uncountedAt: number,
-): { counted: number; expected: number; countedAt: number } | null {
+): { place: StockPlace; counted: number; expected: number; countedAt: number } | null {
   if (line.count !== null) {
     return line.difference === 0
       ? null
-      : { counted: line.count.counted, expected: line.expected, countedAt: line.count.countedAt };
+      : {
+          place: line.place,
+          counted: line.count.counted,
+          expected: line.expected,
+          countedAt: line.count.countedAt,
+        };
   }
   if (!missingAsZero || line.expected === 0) return null;
-  return { counted: 0, expected: line.expected, countedAt: uncountedAt };
+  return { place: line.place, counted: 0, expected: line.expected, countedAt: uncountedAt };
 }
 
 /**

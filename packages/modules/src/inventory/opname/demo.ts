@@ -6,19 +6,13 @@ import { OPNAME_USE_KIND, type MovementKind, type OpnameStage } from '../constan
 import { foldCost } from '../cost.js';
 import type { MovementRow } from '../queries.js';
 import { INVENTORY_REFUSALS } from '../rules.js';
-import type {
-  OpnameApprovalPlan,
-  OpnameReview,
-  OpnameReviewLine,
-  OpnameRow,
-  OpnameSheet,
-  OpnameSheetLine,
-} from './queries.js';
+import type { OpnameApprovalPlan, OpnameReview, OpnameRow, OpnameSheet } from './queries.js';
+import { reviewed, sheetCounts, toReviewLine, toSheetLine } from './queries.js';
 import {
   adjustmentOf,
+  foldOpnameLines,
   latestCounts,
   lossValue,
-  movedBetween,
   pendingRecounts,
   stockAt,
   type OpnameCount,
@@ -116,40 +110,32 @@ export function demoOpnames(options: DemoOpnamesOptions) {
     options.movements().filter((m) => m.itemId === itemId);
 
   const toRow = (opname: DemoOpname): OpnameRow => {
-    const latest = latestCounts(opname.counts);
+    const byPart = latestCounts(opname.counts, null);
     const counters = [...new Set(opname.counts.map((count) => count.userId))];
     return {
       ...opname.head,
       startedByName: nameOf(opname.head.startedBy),
       closedByName: nameOf(opname.head.closedBy),
-      partCount: scope(opname).filter((item) => !item.archived || latest.has(item.id)).length,
-      countedCount: latest.size,
-      recountCount: pendingRecounts(opname.recounts, latest).length,
+      partCount: scope(opname).filter((item) => !item.archived || byPart.has(item.id)).length,
+      countedCount: latestCounts(opname.counts, 'stock').size,
+      recountCount: pendingRecounts(opname.recounts, byPart).length,
       counters: counters.map((userId) => ({ userId, name: nameOf(userId) })),
     };
   };
 
   const lines = (opname: DemoOpname, uncountedAt: number): OpnameLine[] => {
-    const latest = latestCounts(opname.counts);
-    const pending = new Set(pendingRecounts(opname.recounts, latest));
-    return scope(opname)
-      .filter((item) => !item.archived || latest.has(item.id))
-      .map((item): OpnameLine => {
-        const count = latest.get(item.id) ?? null;
-        const moves = movementsOf(item.id);
-        const expected = stockAt(moves, count?.countedAt ?? uncountedAt, opname.head.id);
-        return {
-          itemId: item.id,
-          count,
-          expected,
-          difference: count === null ? null : count.counted - expected,
-          movedWhileCounted:
-            count !== null && count.sheetId !== null
-              ? movedBetween(moves, count.countedAt, count.at)
-              : 0,
-          recountPending: pending.has(item.id),
-        };
-      });
+    const byPart = latestCounts(opname.counts, null);
+    const itemIds = scope(opname)
+      .filter((item) => !item.archived || byPart.has(item.id))
+      .map((item) => item.id);
+    return foldOpnameLines({
+      opnameId: opname.head.id,
+      itemIds,
+      counts: opname.counts,
+      recounts: opname.recounts,
+      movements: new Map(itemIds.map((itemId) => [itemId, movementsOf(itemId)])),
+      uncountedAt,
+    });
   };
   const uncountedAtOf = (opname: DemoOpname): number =>
     opname.head.submittedAt ?? Number.MAX_SAFE_INTEGER;
@@ -170,23 +156,10 @@ export function demoOpnames(options: DemoOpnamesOptions) {
     const costs = options.actor().permissions.includes(P.readCost);
     const byId = new Map(options.items().map((item) => [item.id, item]));
     const reviewLines = lines(opname, uncountedAtOf(opname))
-      .filter((line) => line.count !== null || line.expected !== 0 || line.recountPending)
-      .map((line): OpnameReviewLine => ({
-        itemId: line.itemId,
-        name: byId.get(line.itemId)?.name ?? '',
-        code: byId.get(line.itemId)?.code ?? null,
-        categoryId: byId.get(line.itemId)?.categoryId ?? null,
-        counted: line.count?.counted ?? null,
-        countedBy: line.count?.userId ?? null,
-        countedByName: nameOf(line.count?.userId ?? null),
-        countedAt: line.count?.countedAt ?? null,
-        fromSheet: line.count?.sheetId !== null && line.count !== null,
-        expected: line.expected,
-        difference: line.difference,
-        movedWhileCounted: line.movedWhileCounted,
-        recountPending: line.recountPending,
-        unitCost: costs ? average(line.itemId) : null,
-      }));
+      .filter(reviewed)
+      .map((line) =>
+        toReviewLine(line, byId.get(line.itemId), nameOf, costs ? average(line.itemId) : null),
+      );
     const adjustments = plan(opname, missingAsZero);
     const averages = new Map(reviewLines.map((line) => [line.itemId, line.unitCost]));
     const gain = adjustments.reduce(
@@ -230,29 +203,11 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       page([...opnames].sort((a, b) => b.head.startedAt - a.head.startedAt).map(toRow)),
     opnameSheet: (input): ReturnType<typeof page<OpnameSheet>> => {
       const opname = find(input['opnameId']);
-      const latest = latestCounts(opname.counts);
-      const pending = new Set(pendingRecounts(opname.recounts, latest));
+      const counts = sheetCounts(opname.counts);
+      const pending = new Set(pendingRecounts(opname.recounts, counts.byPart));
       const sheetLines = scope(opname)
-        .filter((item) => !item.archived || latest.has(item.id))
-        .map((item): OpnameSheetLine => {
-          const count = latest.get(item.id);
-          return {
-            itemId: item.id,
-            name: item.name,
-            code: item.code,
-            barcode: item.barcode,
-            categoryId: item.categoryId,
-            archived: item.archived,
-            counted: count?.counted ?? null,
-            countedBy: count?.userId ?? null,
-            countedByName: nameOf(count?.userId ?? null),
-            countedAt: count?.countedAt ?? null,
-            recount: pending.has(item.id),
-            recountFrom: pending.has(item.id)
-              ? (opname.recounts.get(item.id)?.fromUser ?? null)
-              : null,
-          };
-        })
+        .filter((item) => !item.archived || counts.byPart.has(item.id))
+        .map((item) => toSheetLine(item, counts, opname.recounts, pending, nameOf))
         .sort(
           (a, b) =>
             (a.categoryId ?? '').localeCompare(b.categoryId ?? '') || a.name.localeCompare(b.name),
@@ -354,8 +309,8 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       if (opname.head.stage !== 'counting') throw INVENTORY_REFUSALS.refuse('opnameNotCounting');
       const sheetId = (input['sheetId'] as string | null | undefined) ?? null;
       const sheet = opname.sheets.find((one) => one.id === sheetId);
-      const latest = latestCounts(opname.counts);
-      const counts = input['counts'] as { itemId: string; counted: number }[];
+      const latest = latestCounts(opname.counts, null);
+      const counts = input['counts'] as { itemId: string; counted: number; rusak?: boolean }[];
       const ids: string[] = [];
       for (const count of counts) {
         const recount = opname.recounts.get(count.itemId);
@@ -372,6 +327,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
         opname.counts.push({
           id,
           itemId: count.itemId,
+          place: count.rusak === true ? 'rusak' : 'stock',
           counted: count.counted,
           countedAt: sheet?.printedAt ?? at,
           sheetId: sheet?.id ?? null,
@@ -397,7 +353,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       const who = require(P.manage);
       const opname = find(input['opnameId']);
       if (!isOpen(opname)) throw INVENTORY_REFUSALS.refuse('opnameClosed');
-      const latest = latestCounts(opname.counts);
+      const latest = latestCounts(opname.counts, null);
       for (const itemId of input['itemIds'] as string[]) {
         opname.recounts.set(itemId, {
           itemId,
@@ -412,7 +368,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       const who = require(P.approve);
       const opname = find(input['opnameId']);
       if (opname.head.stage !== 'submitted') throw INVENTORY_REFUSALS.refuse('opnameNotSubmitted');
-      const latest = latestCounts(opname.counts);
+      const latest = latestCounts(opname.counts, null);
       if (pendingRecounts(opname.recounts, latest).length > 0) {
         throw INVENTORY_REFUSALS.refuse('recountPending');
       }
@@ -420,6 +376,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       const adjustments = plan(opname, missingAsZero);
       for (const one of adjustments) {
         options.record(one.itemId, 'counted', one.counted - one.expected, {
+          place: one.place,
           counted: one.counted,
           useKind: OPNAME_USE_KIND,
           useId: opname.head.id,
@@ -497,6 +454,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
         past.counts.push({
           id: `count-past-${String(at)}`,
           itemId: item.id,
+          place: 'stock',
           counted: Math.max(0, stockAt(movementsOf(item.id), when, past.head.id)),
           countedAt: when,
           sheetId: null,
@@ -521,6 +479,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       open.counts.push({
         id: `count-seed-${String(at)}`,
         itemId: item.id,
+        place: 'stock',
         counted: at === 2 ? Math.max(0, expected - 1) : expected,
         countedAt: at === 3 ? open.sheets[0]!.printedAt : now - 3_600_000 + at,
         sheetId: at === 3 ? 'sheet-1' : null,

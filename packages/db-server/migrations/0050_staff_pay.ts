@@ -1,5 +1,5 @@
 // Staff pay (product-scope.md, "Staff pay"): salaries, commission rates, kasbon, monthly payouts
-// and commission changed by hand. Mirrors client migration 40.
+// and commission changed by hand. Mirrors client migration 44.
 //
 // Every role holds `pay.own` (each person's own statement). The owners' system-default roles get
 // every pay permission, as provisioning grants them to new businesses; the manager's gets kasbon.

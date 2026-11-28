@@ -56,6 +56,8 @@ export interface ConflictsTable {
   acknowledgedBy: string | null;
   acknowledgedAt: number | null;
   acknowledgementOpId: string | null;
+  /** JSON list of who made the changes it is about; null on one detected before it said. */
+  authorsJson: string | null;
 }
 
 /**

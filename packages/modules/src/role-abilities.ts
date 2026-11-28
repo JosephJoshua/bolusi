@@ -67,6 +67,8 @@ export const ROLE_ABILITY_GROUPS = [
       { id: 'moneyView', permissionIds: [M.read] },
       { id: 'moneyReceive', permissionIds: [M.receive], requires: ['moneyView'] },
       { id: 'moneyCash', permissionIds: [M.moveCash, M.countCash], requires: ['moneyView'] },
+      // "Uang masuk lain": money in that no customer paid (owner decision 2026-11-28).
+      { id: 'moneyIncome', permissionIds: [M.recordIncome], requires: ['moneyCash'] },
       { id: 'moneyRefund', permissionIds: [M.refund], requires: ['moneyView'] },
       { id: 'moneyVoid', permissionIds: [M.voidPayment], requires: ['moneyView'] },
       { id: 'moneyCredit', permissionIds: [M.extendCredit], requires: ['moneyView'] },
@@ -174,6 +176,7 @@ export const PRESET_ROLE_ABILITIES = {
     'moneyView',
     'moneyReceive',
     'moneyCash',
+    'moneyIncome',
     'moneyRefund',
     'moneyVoid',
     'moneyCredit',

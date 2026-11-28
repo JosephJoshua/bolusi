@@ -1075,6 +1075,12 @@
       "checkAllBody": "Semua catatan ini tidak muncul lagi di Perlu dicek.",
       "checkedAll": "{count} catatan ditandai sudah dicek."
     },
+    "loweredCounts": {
+      "title": "Stok berkurang saat dihitung ({count})",
+      "hint": "Jumlah yang dihitung lebih sedikit dari catatan. Cek alasannya.",
+      "counted": "Dihitung {counted} dari {expected}",
+      "value": "−{count}"
+    },
     "missing": "HP tidak ditemukan"
   },
   "bulk": {

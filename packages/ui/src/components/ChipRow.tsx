@@ -24,6 +24,7 @@ import {
 import { Defs, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
 
 import { bleedMargins, bleedPadding, useBleed } from '../layout.js';
+import { SCROLLS_SIDEWAYS } from '../text.js';
 import { color, size, space, touch } from '../tokens.js';
 
 export interface ChipRowProps {
@@ -168,6 +169,7 @@ export function ChipRow({
       <ScrollView
         ref={scroller}
         horizontal
+        {...SCROLLS_SIDEWAYS}
         showsHorizontalScrollIndicator={false}
         // A tap on a chip lands even while a field above still holds the keyboard.
         keyboardShouldPersistTaps="handled"

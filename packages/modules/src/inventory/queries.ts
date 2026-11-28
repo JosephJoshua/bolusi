@@ -495,6 +495,61 @@ export const getItemQuery = {
   handler: getItemHandler,
 } as const;
 
+// ── movementsById (Perlu dicek's read of the counts it flags) ─────────────────────────────────
+
+/** The most movements one read returns: what Perlu dicek lists at once. */
+export const MOVEMENTS_BY_ID_MAX = 50;
+
+export const movementsByIdInput = z
+  .object({ ids: z.array(z.string().min(1)).min(1).max(MOVEMENTS_BY_ID_MAX) })
+  .strict();
+export type MovementsByIdInput = z.input<typeof movementsByIdInput>;
+
+export interface NamedMovementRow extends MovementRow {
+  readonly itemName: string;
+}
+
+/** This store's movements among `ids`, each with its part's name, newest first. */
+export async function movementsByIdHandler(
+  input: z.output<typeof movementsByIdInput>,
+  qctx: Qctx,
+): Promise<QueryPage<NamedMovementRow>> {
+  const rows = await storeMovements(qctx)
+    .where('id', 'in', input.ids)
+    .orderBy('at', 'desc')
+    .orderBy('id', 'desc')
+    .execute();
+  if (rows.length === 0) return { rows: [], nextCursor: null };
+  const names = new Map(
+    (
+      await qctx.db
+        .selectFrom('inventoryItems')
+        .select(['id', 'name'])
+        .where('tenantId', '=', qctx.tenantId)
+        .where(
+          'id',
+          'in',
+          rows.map((row) => row.itemId),
+        )
+        .execute()
+    ).map((item) => [item.id, item.name]),
+  );
+  return {
+    rows: (await toMovements(qctx, rows)).map((row) => ({
+      ...row,
+      itemName: names.get(row.itemId) ?? '',
+    })),
+    nextCursor: null,
+  };
+}
+
+export const movementsByIdQuery = {
+  name: 'movementsById',
+  permission: INVENTORY_PERMISSION.read,
+  input: movementsByIdInput,
+  handler: movementsByIdHandler,
+} as const;
+
 // ── partsForUse ────────────────────────────────────────────────────────────────────────────────
 
 export const partsForUseInput = z

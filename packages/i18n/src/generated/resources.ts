@@ -619,6 +619,8 @@ const source = {
           moneyReceiveHint: 'Tunai, transfer, dan QRIS',
           moneyCash: 'Setor dan hitung kas',
           moneyCashHint: 'Memindahkan uang dan menghitung isi laci',
+          moneyIncome: 'Uang masuk lain',
+          moneyIncomeHint: 'Mencatat uang masuk selain dari pelanggan',
           moneyRefund: 'Pengembalian dana',
           moneyRefundHint: 'Mengembalikan uang ke pelanggan',
           moneyVoid: 'Batalkan pembayaran',
@@ -904,6 +906,7 @@ const source = {
       },
       refusal: {
         conflictNotFound: 'Data bentrok ini tidak ditemukan.',
+        ownConflict: 'Perubahan Anda sendiri harus dicek oleh pemilik lain.',
         notYourPreference: 'Bahasa hanya dapat diubah oleh pemilik akun.',
         idTaken: 'Data ini belum dapat disimpan. Silakan buat ulang.',
         decisionNeedsPin:
@@ -1561,6 +1564,8 @@ export const resources = {
             moneyReceiveHint: 'Cash, transfer and QRIS',
             moneyCash: 'Move and count cash',
             moneyCashHint: 'Move money and count the drawer',
+            moneyIncome: 'Other money in',
+            moneyIncomeHint: 'Record money in that no customer paid',
             moneyRefund: 'Refunds',
             moneyRefundHint: 'Give money back to customers',
             moneyVoid: 'Cancel payments',
@@ -1864,6 +1869,7 @@ export const resources = {
         },
         refusal: {
           conflictNotFound: 'This conflict wasn’t found.',
+          ownConflict: 'Another owner must check your own change.',
           notYourPreference: 'Only the account’s owner can change its language.',
           idTaken: 'This couldn’t be saved. Create it again.',
           decisionNeedsPin:

@@ -150,7 +150,7 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
   const move = useCashMove(onDone);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
   const { reason, setReason, banks, depositAccount, missing, missingValues, submit } = move;
-  const { kinds, targets, to } = move;
+  const { kinds, targets, to, categories, category, setCategory } = move;
   const testId = 'money.desk.move';
 
   return (
@@ -185,6 +185,27 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
           ))}
         </div>
       </div>
+      {categories.length === 0 ? null : (
+        <div className="flex flex-col gap-2">
+          <span className="text-small font-semibold text-text">{tm('money.move.category')}</span>
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label={tm('money.move.category')}
+            data-testid={`${testId}.categories`}
+          >
+            {categories.map((choice) => (
+              <ToggleChip
+                key={choice.id ?? ''}
+                label={choice.name}
+                selected={category === choice.id}
+                onToggle={() => setCategory(choice.id)}
+                testId={`${testId}.category.${choice.id ?? 'other'}`}
+              />
+            ))}
+          </div>
+        </div>
+      )}
       {kind === 'deposit' && banks.length > 1 ? (
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold text-text">{tm('money.move.account')}</span>
