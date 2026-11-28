@@ -17,7 +17,16 @@ import {
 } from '@bolusi/core';
 
 import { REPAIR_PERMISSION, REPAIR_PRICE_ENTITY, REPAIR_TABLE } from './constants.js';
-import { catalogKeys } from './device-models.js';
+import {
+  modelNumbersMatch,
+  parseModels,
+  priceModelLabel,
+  priceRows,
+  pricesForModels,
+  toPriceRow,
+  type PriceModel,
+  type PriceRow,
+} from './price-rows.js';
 import { MAX_PRICE_MODELS, zOptionId } from './operations.js';
 import { readIntakeOptionSettings } from './queries.js';
 import { zPartFit } from '../inventory/operations.js';
@@ -26,39 +35,7 @@ import type { RepairDatabase } from './schema.js';
 type Qctx = QueryContext<RepairDatabase>;
 type Db = ReadonlyProjectionDb<RepairDatabase>;
 
-export interface PriceModel {
-  readonly brand: string;
-  readonly model: string;
-}
-
-export interface PriceRow {
-  readonly id: string;
-  readonly repairType: string;
-  /** The part grade's id on the owner's `grades` list; null when the row names none. */
-  readonly grade: string | null;
-  readonly models: readonly PriceModel[];
-  /** The business's price. */
-  readonly listAmount: number;
-  /** What this store charges instead; null when it charges the list's price. */
-  readonly storeAmount: number | null;
-  /** What this store charges: its own price, else the list's. */
-  readonly amount: number;
-  readonly updatedAt: number;
-}
-
-/** "Samsung Galaxy A12", or the model alone when it was typed without a brand. */
-export function priceModelLabel(model: PriceModel): string {
-  return `${model.brand} ${model.model}`.trim();
-}
-
-function parseModels(text: string): PriceModel[] {
-  try {
-    const value: unknown = JSON.parse(text);
-    return Array.isArray(value) ? (value as PriceModel[]) : [];
-  } catch {
-    return [];
-  }
-}
+export { priceModelLabel, type PriceModel, type PriceRow };
 
 // ── search ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -135,42 +112,6 @@ export const priceListInput = z
   })
   .strict();
 
-function priceRows(qctx: Qctx) {
-  return qctx.db
-    .selectFrom('repairPrices as p')
-    .leftJoin('repairStorePrices as s', (join) =>
-      join.onRef('s.priceId', '=', 'p.id').on('s.storeId', '=', qctx.storeId ?? ''),
-    )
-    .select([
-      'p.id',
-      'p.repairType',
-      'p.grade',
-      'p.modelsJson',
-      'p.amount',
-      'p.updatedAt',
-      's.amount as storeAmount',
-    ])
-    .where('p.tenantId', '=', qctx.tenantId)
-    .where('p.removed', '=', 0);
-}
-
-type ListedRow = Awaited<ReturnType<ReturnType<typeof priceRows>['execute']>>[number];
-
-function toPriceRow(row: ListedRow): PriceRow {
-  const listAmount = Number(row.amount);
-  const storeAmount = row.storeAmount === null ? null : Number(row.storeAmount);
-  return {
-    id: row.id,
-    repairType: row.repairType,
-    grade: row.grade,
-    models: parseModels(row.modelsJson),
-    listAmount,
-    storeAmount,
-    amount: storeAmount ?? listAmount,
-    updatedAt: Number(row.updatedAt),
-  };
-}
-
 /** A column's position in one of the owner's lists; null or a value off the list goes last. */
 function listOrder(column: RawBuilder<unknown>, items: readonly { readonly id: string }[]) {
   return items.length === 0
@@ -211,7 +152,10 @@ export async function priceListHandler(
         const rows = await query.where('p.id', 'in', ids.slice(i, i + CHUNK)).execute();
         for (const row of rows) found.set(row.id, toPriceRow(row));
       }
-      ranked = ids.map((id) => found.get(id)).filter((row) => row !== undefined);
+      ranked = ids.flatMap((id) => {
+        const row = found.get(id);
+        return row !== undefined && modelNumbersMatch(row.models, input.text) ? [row] : [];
+      });
       if (ranked.length >= wanted || ids.length < window || window >= MAX_SEARCH_WINDOW) break;
       window = Math.min(window * 4, MAX_SEARCH_WINDOW);
     }
@@ -266,24 +210,7 @@ export async function pricesForModelsHandler(
   input: z.output<typeof pricesForModelsInput>,
   qctx: Qctx,
 ): Promise<QueryPage<PriceRow>> {
-  const keys = [
-    ...new Set(input.models.flatMap((m) => catalogKeys(m.brand, m.model)).filter((k) => k !== '')),
-  ];
-  if (keys.length === 0) return { rows: [], nextCursor: null };
-  let query = priceRows(qctx).where((eb) =>
-    eb(
-      'p.id',
-      'in',
-      eb
-        .selectFrom('repairPriceModels')
-        .select('priceId')
-        .where('tenantId', '=', qctx.tenantId)
-        .where('modelKey', 'in', keys),
-    ),
-  );
-  if (input.repairType !== null) query = query.where('p.repairType', '=', input.repairType);
-  const rows = await query.orderBy('p.repairType').orderBy('p.grade').orderBy('p.id').execute();
-  return { rows: rows.map(toPriceRow), nextCursor: null };
+  return { rows: await pricesForModels(qctx, input.models, input.repairType), nextCursor: null };
 }
 
 export const pricesForModelsQuery = {

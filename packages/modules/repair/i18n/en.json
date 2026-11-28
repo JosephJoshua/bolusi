@@ -321,7 +321,13 @@
     "billed": "Bill",
     "givenBack": "Given back",
     "owedBack": "Overpaid",
-    "editTitle": "New price"
+    "editTitle": "New price",
+    "listed": "List price {amount}",
+    "toDiscount": "Make {amount} a discount",
+    "fromList": "From the price list",
+    "belowListed": "Below the price list ({amount})",
+    "discountByOwner": "A lower price needs a discount from an owner or Manajer.",
+    "editLine": "Edit"
   },
   "problem": {
     "complaint": "Enter the complaint.",
@@ -339,7 +345,8 @@
     "ownershipVideo": "The ownership video isn’t recorded yet.",
     "customerPhone": "This phone number doesn’t look right. Check the digits.",
     "deviceImei": "This IMEI isn’t right. Check it against the 15 digits *#06# shows.",
-    "grade": "Pick the part grade first."
+    "grade": "Pick the part grade first.",
+    "belowList": "The price is below the price list."
   },
   "ready": {
     "today": "Today",
@@ -782,7 +789,8 @@
     "checkTwice": "A phone was listed twice. Check again.",
     "priceNotFound": "This price is not in the price list.",
     "priceRepairType": "This repair type is not in the repair settings.",
-    "priceGrade": "This part grade is not in the repair settings."
+    "priceGrade": "This part grade is not in the repair settings.",
+    "belowList": "The price is below the price list. A price comes down only with a discount."
   },
   "paper": {
     "title": "Slip paper",
@@ -1149,7 +1157,7 @@
       "unknownGrade": "\"{grade}\" is not on the part grade list."
     },
     "grade": "Grade",
-    "noGrade": "All",
+    "noGrade": "Any grade",
     "adjust": {
       "action": "Change prices",
       "title": "Change {count} prices",
