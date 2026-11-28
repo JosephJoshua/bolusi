@@ -1,0 +1,189 @@
+/**
+ * Stock opname driven through the real phone screens in a browser, over the in-memory demo
+ * (`packages/modules/src/inventory/opname/demo.ts`): an owner opens the store's open opname,
+ * counts parts one after another, types a printed sheet in, sends a count back, ends the counting,
+ * approves, and starts the next one. A screenshot per screen, checked against the design guide.
+ *
+ * HONEST CEILING: a browser approximation. The camera scan, the print dialog and the hardware
+ * back are device QA.
+ */
+import type { Page } from '@playwright/test';
+
+import { expect, shoot as check, test } from './qa';
+import { toServisan } from './shell.js';
+
+const SIZES = {
+  phone: { width: 360, height: 640 },
+  tablet: { width: 800, height: 1280 },
+  landscape: { width: 960, height: 600 },
+} as const;
+
+const shoot = (page: Page, name: string) => check(page, 'opname', name);
+
+const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
+
+async function openOpnames(page: Page): Promise<void> {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.items');
+  await tap(page, 'items.sections.opname');
+  await expect(page.getByTestId('inventory.opname')).toBeVisible();
+}
+
+/** The open opname: it is listed first. */
+async function openCurrent(page: Page): Promise<void> {
+  await page.locator('[data-testid^="inventory.opname.row."]').first().click();
+  await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText('Sedang dihitung');
+}
+
+const countRows = (page: Page) => page.locator('[data-testid^="inventory.opname.count.line."]');
+
+for (const [size, viewport] of Object.entries(SIZES)) {
+  test(`the opnames and the open one read at a glance (${size})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openOpnames(page);
+    await shoot(page, `${size}-01-list`);
+    await openCurrent(page);
+    await expect(page.getByTestId('inventory.opname.detail.totals')).toBeVisible();
+    await shoot(page, `${size}-02-detail`);
+    await tap(page, 'inventory.opname.detail.count');
+    await expect(countRows(page).first()).toBeVisible();
+    await shoot(page, `${size}-03-sheet`);
+  });
+}
+
+test('parts are counted one after another, blind', async ({ page }) => {
+  await openOpnames(page);
+  await openCurrent(page);
+  await tap(page, 'inventory.opname.detail.count');
+  await tap(page, 'inventory.opname.count.filter.uncounted');
+  const first = countRows(page).first();
+  const firstId = (await first.getAttribute('data-testid'))!;
+  await first.click();
+  await expect(page.getByTestId('inventory.opname.countPart')).toBeVisible();
+  // Blind: nothing on the step says what the store should have.
+  await expect(page.getByTestId('inventory.opname.countPart.body')).not.toContainText('Stok');
+  await tap(page, 'inventory.opname.countPart.qty.increase');
+  await tap(page, 'inventory.opname.countPart.qty.increase');
+  await shoot(page, 'phone-04-count');
+  const nextName = (await page.getByTestId('inventory.opname.countPart.goOn').innerText())
+    .split('Berikutnya: ')[1]!
+    .trim();
+  await tap(page, 'inventory.opname.countPart.primary');
+  // On to the next part straight away, the one the list showed after it.
+  await expect(page.getByTestId('inventory.opname.countPart.name')).toHaveText(nextName);
+  await page.getByTestId('inventory.opname.countPart.qty.input').fill('7');
+  // With "next" off, saving goes back to the sheet.
+  await tap(page, 'inventory.opname.countPart.goOn');
+  await tap(page, 'inventory.opname.countPart.primary');
+  await expect(page.getByTestId('inventory.opname.count')).toBeVisible();
+  await tap(page, 'inventory.opname.count.filter.all');
+  await expect(page.getByTestId(`${firstId}.count`)).toHaveText('2');
+  await shoot(page, 'phone-05-counted');
+});
+
+test('search finds a part by name', async ({ page }) => {
+  await openOpnames(page);
+  await openCurrent(page);
+  await tap(page, 'inventory.opname.detail.count');
+  const name = (await countRows(page).nth(2).innerText()).split('\n')[0]!;
+  await page.getByTestId('inventory.opname.count.search.field').fill(name);
+  await expect(countRows(page).first()).toContainText(name);
+  await shoot(page, 'phone-06-search');
+});
+
+test('a printed sheet is typed in', async ({ page }) => {
+  await openOpnames(page);
+  await openCurrent(page);
+  await tap(page, 'inventory.opname.detail.typePaper');
+  await expect(page.getByTestId('inventory.opname.paper')).toBeVisible();
+  await shoot(page, 'phone-07-papers');
+  await page.locator('[data-testid^="inventory.opname.paper.sheet."]').first().click();
+  await expect(page.getByTestId('inventory.opname.count.typing')).toBeVisible();
+  await shoot(page, 'phone-08-typing');
+  await page.getByText('Hitung langsung', { exact: true }).first().click();
+  await expect(page.getByTestId('inventory.opname.count.typing')).toHaveCount(0);
+});
+
+test('the print step offers what to print', async ({ page }) => {
+  await openOpnames(page);
+  await openCurrent(page);
+  await tap(page, 'inventory.opname.detail.print');
+  await expect(page.getByTestId('inventory.opname.print.which.all')).toBeVisible();
+  await shoot(page, 'phone-09-print');
+});
+
+test('a count is sent back, then the counting ends and the owner approves', async ({ page }) => {
+  await openOpnames(page);
+  await openCurrent(page);
+  await tap(page, 'inventory.opname.detail.review');
+  await tap(page, 'inventory.opname.review.filter.all');
+  await shoot(page, 'phone-10-review');
+  const counted = page
+    .locator('[data-testid^="inventory.opname.review.line."][role="checkbox"]')
+    .first();
+  await counted.click();
+  await expect(page.getByTestId('inventory.opname.review.bulk')).toBeVisible();
+  await shoot(page, 'phone-11-review-picked');
+  await tap(page, 'inventory.opname.review.recount');
+  await expect(page.getByTestId('inventory.opname.recount')).toBeVisible();
+  await tap(page, 'inventory.opname.recount.primary');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Hitung ulang diminta.',
+  );
+
+  // Someone else recounts it; here the owner ends the counting and approves the rest.
+  await tap(page, 'inventory.opname.detail.submit');
+  await shoot(page, 'phone-12-submit');
+  await page.getByText('Selesai hitung', { exact: true }).last().click();
+  await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText(
+    'Menunggu persetujuan',
+  );
+  await tap(page, 'inventory.opname.detail.approve');
+  await expect(page.getByTestId('inventory.opname.approve')).toBeVisible();
+  // A part waits for its recount: nothing is approved before it is counted again.
+  await expect(page.getByTestId('inventory.opname.approve.primaryHint')).toContainText(
+    'Tunggu hitung ulang selesai.',
+  );
+  await shoot(page, 'phone-13-approve-waiting');
+});
+
+test('the owner approves, and the next opname starts', async ({ page }) => {
+  await openOpnames(page);
+  await openCurrent(page);
+  await tap(page, 'inventory.opname.detail.submit');
+  await page.getByText('Selesai hitung', { exact: true }).last().click();
+  await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText(
+    'Menunggu persetujuan',
+  );
+  // Perlu dicek lists it for the owner, and opens it.
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await page.getByRole('tab', { name: 'Perlu dicek' }).click();
+  const waiting = page.getByTestId('attention.list.opnameWaiting');
+  await expect(waiting).toContainText('Stock opname menunggu persetujuan');
+  await waiting.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-14a-attention');
+  await waiting.click();
+  await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText(
+    'Menunggu persetujuan',
+  );
+  await tap(page, 'inventory.opname.detail.approve');
+  await expect(page.getByTestId('inventory.opname.approve.adjust')).toContainText('disesuaikan');
+  await shoot(page, 'phone-14-approve');
+  await tap(page, 'inventory.opname.approve.primary');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Stock opname disetujui.',
+  );
+  await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText('Disetujui');
+  await shoot(page, 'phone-15-approved');
+
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await tap(page, 'inventory.opname.new');
+  await expect(page.getByTestId('inventory.opname.start')).toBeVisible();
+  await tap(page, 'inventory.opname.start.what.pick');
+  await expect(page.getByTestId('inventory.opname.start.primaryHint')).toBeVisible();
+  await page.locator('[data-testid^="inventory.opname.start.category."]').first().click();
+  await shoot(page, 'phone-16-start');
+  await tap(page, 'inventory.opname.start.primary');
+  await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText('Sedang dihitung');
+});

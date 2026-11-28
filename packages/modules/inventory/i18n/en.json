@@ -504,7 +504,8 @@
         "scope": "Counted",
         "progress": "Progress",
         "stage": "Status"
-      }
+      },
+      "pick": "Pick a stock opname to see it."
     },
     "start": {
       "title": "Start stock take",
@@ -524,7 +525,13 @@
     "detail": {
       "started": "Started {date} by {name}",
       "closed": "{stage} {date} by {name}",
-      "counters": "Counted by: {names}"
+      "counters": "Counted by: {names}",
+      "work": "Counting",
+      "sheet": "Count sheet",
+      "sheetHint": "Scan or search for an item, then enter how many.",
+      "sheetDone": "See what was counted.",
+      "review": "Review differences",
+      "reviewHint": "Compare the counts with stock on record."
     },
     "sheet": {
       "search": "Search name or code",
@@ -576,7 +583,10 @@
       "select": "Select {name}",
       "selectAll": "Select all",
       "selected": "{count} selected",
-      "recount": "Ask for recount"
+      "recount": "Ask for recount",
+      "expectedShort": "Stock {count}",
+      "countedShort": "Counted {count}",
+      "pickHint": "Tap items to ask for a recount."
     },
     "recount": {
       "title": "Ask for recount",
@@ -644,7 +654,18 @@
       "sheetLabel": "Sheet {date} by {name}",
       "typing": "Sheet {date}",
       "live": "Count directly",
-      "menu": "Paper sheets"
+      "menu": "Paper sheets",
+      "typeHint": "{count} sheets printed"
+    },
+    "count": {
+      "title": "Count item",
+      "qty": "How many in the store",
+      "zeroHint": "Enter 0 when there are none.",
+      "save": "Save",
+      "nextIs": "Next: {name}",
+      "typing": "Typing the sheet printed {date}",
+      "unknownCode": "No item with code {code} in this stock opname.",
+      "goOn": "Go on to the next item"
     }
   },
   "rusak": {

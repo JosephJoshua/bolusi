@@ -504,7 +504,8 @@
         "scope": "Yang dihitung",
         "progress": "Penghitungan",
         "stage": "Status"
-      }
+      },
+      "pick": "Pilih stock opname untuk melihatnya."
     },
     "start": {
       "title": "Mulai stock opname",
@@ -524,7 +525,13 @@
     "detail": {
       "started": "Dimulai {date} oleh {name}",
       "closed": "{stage} {date} oleh {name}",
-      "counters": "Penghitung: {names}"
+      "counters": "Penghitung: {names}",
+      "work": "Penghitungan",
+      "sheet": "Lembar hitung",
+      "sheetHint": "Pindai atau cari barang, lalu isi jumlahnya.",
+      "sheetDone": "Lihat jumlah yang dihitung.",
+      "review": "Periksa selisih",
+      "reviewHint": "Bandingkan hasil hitung dengan stok sistem."
     },
     "sheet": {
       "search": "Cari nama atau kode",
@@ -576,7 +583,10 @@
       "select": "Pilih {name}",
       "selectAll": "Pilih semua",
       "selected": "{count} dipilih",
-      "recount": "Minta hitung ulang"
+      "recount": "Minta hitung ulang",
+      "expectedShort": "Stok {count}",
+      "countedShort": "Dihitung {count}",
+      "pickHint": "Ketuk barang untuk minta hitung ulang."
     },
     "recount": {
       "title": "Minta hitung ulang",
@@ -644,7 +654,18 @@
       "sheetLabel": "Lembar {date} oleh {name}",
       "typing": "Lembar {date}",
       "live": "Hitung langsung",
-      "menu": "Lembar kertas"
+      "menu": "Lembar kertas",
+      "typeHint": "{count} lembar sudah dicetak"
+    },
+    "count": {
+      "title": "Hitung barang",
+      "qty": "Jumlah di toko",
+      "zeroHint": "Isi 0 bila barangnya tidak ada.",
+      "save": "Simpan",
+      "nextIs": "Berikutnya: {name}",
+      "typing": "Mengetik lembar {date}",
+      "unknownCode": "Tidak ada barang berkode {code} di stock opname ini.",
+      "goOn": "Lanjut ke barang berikutnya"
     }
   },
   "rusak": {
