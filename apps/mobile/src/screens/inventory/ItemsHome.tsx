@@ -12,6 +12,7 @@ import {
   TransfersSurface,
   ti,
   type InventoryRuntime,
+  type OpnameShow,
 } from '@bolusi/modules/inventory/screens';
 import { opensOpname, opensTransfers } from '@bolusi/modules/inventory';
 import { opensPurchasing } from '@bolusi/modules/purchasing';
@@ -42,7 +43,7 @@ type Section = 'stock' | 'orders' | 'transfers' | 'opname';
 export type ItemsOpenTarget =
   | { readonly section: 'stock'; readonly stock: PartFilter }
   | { readonly section: 'orders'; readonly orders: OrderFilter }
-  | { readonly section: 'opname' };
+  | { readonly section: 'opname'; readonly show: OpnameShow };
 
 export interface ItemsHomeProps {
   readonly inventory: InventoryRuntime;
@@ -133,7 +134,7 @@ export function ItemsHome({
   const showOpname = useMemo(
     () =>
       open !== null && open.target.section === 'opname'
-        ? { nonce: open.nonce, target: null }
+        ? { nonce: open.nonce, target: open.target.show }
         : null,
     [open],
   );
@@ -235,7 +236,7 @@ export function ItemsHome({
             printer={printer}
             onRegisterPlaceStep={registerOpnameStep}
             onRegisterDiscardGuard={registerOpnameGuard}
-            showCurrent={showOpname}
+            show={showOpname}
           />
         </View>
       ) : null}

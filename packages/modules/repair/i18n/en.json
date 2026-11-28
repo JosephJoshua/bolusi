@@ -74,6 +74,7 @@
   "board": {
     "emptyHint": "Repairs you take in or work on appear here.",
     "noMatches": "No repair matches that search.",
+    "noMatchesHint": "Try other words.",
     "priceChangeWaiting": "Price needs confirming",
     "approvalWaiting": "Awaiting approval",
     "searchHint": "Name, phone, ticket, IMEI, model",
@@ -1087,7 +1088,8 @@
       "counted": "Counted {counted} of {expected}",
       "value": "−{count}"
     },
-    "missing": "Phones not found"
+    "missing": "Phones not found",
+    "opnameUnapplied": "Stock opname not fully applied"
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",
@@ -1167,6 +1169,28 @@
       "unknownGrade": "\"{grade}\" is not on the part grade list."
     },
     "grade": "Grade",
-    "noGrade": "All"
+    "noGrade": "All",
+    "adjust": {
+      "action": "Change prices",
+      "title": "Change {count} prices",
+      "hint": "Applies to the prices shown now. Check the result, then save.",
+      "how": "How",
+      "raise": "Raise",
+      "lower": "Lower",
+      "set": "Set to",
+      "unit": "In",
+      "byPercent": "Percent",
+      "byRupiah": "Rupiah",
+      "percent": "Percent (%)",
+      "rounded": "Rounded to the nearest thousand.",
+      "byAmount": "By",
+      "newPrice": "New price",
+      "apply": "Apply",
+      "done": "{count} prices changed. Check, then save.",
+      "skipped": "{count} prices were left as they were because they would go to Rp 0 or below.",
+      "hintList": "Applies to the prices the list shows now, and saves them at once.",
+      "saved": "{count} prices changed.",
+      "hintStore": "Applies to this store’s prices shown now, and saves them at once."
+    }
   }
 }

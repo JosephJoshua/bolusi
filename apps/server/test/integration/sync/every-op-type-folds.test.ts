@@ -600,11 +600,11 @@ function journey(world: ChainWorld): OpSpec[] {
         lines: [{ itemId: part, fromUser: world.userId }],
         note: 'Cek rak belakang',
       }),
-      counted(2, 5, ASKER),
+      counted(2, 6, ASKER),
       // Its Rusak box, counted empty: nothing there to adjust.
       counted(3, 0, ASKER, true),
       onOpname('inventory.opname_submitted', {}),
-      onOpname('inventory.opname_approved', { missingAsZero: false, note: null }),
+      onOpname('inventory.opname_approved', { missingAsZero: false, note: null, adjusted: 1 }),
       {
         type: 'inventory.opname_stock_adjusted',
         entityType: 'inventory_movement',
@@ -613,8 +613,8 @@ function journey(world: ChainWorld): OpSpec[] {
           itemId: part,
           opnameId: first,
           label: opnameNumber,
-          counted: 5,
-          expected: 3,
+          counted: 6,
+          expected: 5,
           // As of the colleague's count.
           countedAt: recountedAt,
         },
@@ -1055,11 +1055,94 @@ function journey(world: ChainWorld): OpSpec[] {
       }),
       schemaVersion: 3,
     },
+    // pay: commission on at the store, a colleague's salary, a kasbon, a month's pay taken back
+    {
+      type: 'pay.store_commission_set',
+      entityType: 'pay_store',
+      entityId: world.storeId,
+      payload: { commissionPercent: 40 },
+    },
+    {
+      type: 'pay.terms_set',
+      entityType: 'pay_employee',
+      entityId: ASKER,
+      payload: { salary: 2_000_000, commissionPercent: null },
+    },
+    {
+      type: 'pay.advance_granted',
+      entityType: 'pay_advance',
+      entityId: id(0x800),
+      payload: {
+        userId: ASKER,
+        amount: 500_000,
+        account: 'cash',
+        reason: 'Biaya sekolah',
+        installment: 100_000,
+      },
+    },
+    {
+      type: 'pay.advance_settled',
+      entityType: 'pay_repayment',
+      entityId: id(0x801),
+      payload: { userId: ASKER, amount: 50_000, via: 'cash', payoutId: null, note: null },
+    },
+    {
+      type: 'pay.repayment_voided',
+      entityType: 'pay_repayment',
+      entityId: id(0x801),
+      payload: { reason: 'Salah catat' },
+    },
+    {
+      type: 'pay.salary_paid',
+      entityType: 'pay_payout',
+      entityId: id(0x802),
+      payload: {
+        userId: ASKER,
+        month: '2024-09',
+        salary: 2_000_000,
+        commission: 0,
+        deduction: 100_000,
+        repaymentId: id(0x803),
+        paid: 1_900_000,
+        account: 'cash',
+        note: null,
+      },
+    },
+    {
+      type: 'pay.advance_settled',
+      entityType: 'pay_repayment',
+      entityId: id(0x803),
+      payload: { userId: ASKER, amount: 100_000, via: 'salary', payoutId: id(0x802), note: null },
+    },
+    {
+      type: 'pay.payout_voided',
+      entityType: 'pay_payout',
+      entityId: id(0x802),
+      payload: { reason: 'Salah orang' },
+    },
+    {
+      type: 'pay.repayment_voided',
+      entityType: 'pay_repayment',
+      entityId: id(0x803),
+      payload: { reason: 'Salah orang' },
+    },
+    {
+      type: 'pay.commission_adjusted',
+      entityType: 'pay_adjustment',
+      entityId: id(0x804),
+      payload: { userId: ASKER, amount: -10_000, reason: 'Kembali dalam garansi' },
+    },
+    {
+      type: 'pay.advance_voided',
+      entityType: 'pay_advance',
+      entityId: id(0x800),
+      payload: { reason: 'Batal' },
+    },
     // the business's price list, with one store's own price; one row is then removed
     {
       type: 'repair.price_saved',
       entityType: 'repair_price',
-      entityId: id(0x800),
+      entityId: id(0x810),
       storeId: null,
       payload: {
         repairType: 'screen',
@@ -1074,7 +1157,7 @@ function journey(world: ChainWorld): OpSpec[] {
     {
       type: 'repair.price_saved',
       entityType: 'repair_price',
-      entityId: id(0x801),
+      entityId: id(0x811),
       storeId: null,
       payload: {
         repairType: 'battery',
@@ -1089,15 +1172,15 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: world.storeId,
       payload: {
         prices: [
-          { priceId: id(0x800), amount: 475_000 },
-          { priceId: id(0x801), amount: null },
+          { priceId: id(0x810), amount: 475_000 },
+          { priceId: id(0x811), amount: null },
         ],
       },
     },
     {
       type: 'repair.price_removed',
       entityType: 'repair_price',
-      entityId: id(0x801),
+      entityId: id(0x811),
       storeId: null,
       payload: {},
     },
@@ -1203,6 +1286,7 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
     roleName: 'cashier',
     permissionIds: [
       'approvals.use',
+      'pay.own',
       'repair.read',
       'repair.quote_change',
       'repair.intake',

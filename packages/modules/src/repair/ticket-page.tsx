@@ -36,7 +36,8 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
   const setDone = (message: string | null): void => {
     const asking = message === ta('approvals.done.asked');
     setAsked(asking);
-    say(asking ? null : message);
+    // Any later step on this servisan takes Batalkan off an earlier note about it.
+    say(asking ? null : message, undefined, [ticketId]);
   };
   const [reloadNonce, setReloadNonce] = useState(0);
   const query = useRepairQuery<LoadedTicket>(
@@ -65,7 +66,7 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
     setAsked(false);
     say(message, async () => {
       await runtime.run('undoChange', { ticketId, change });
-    });
+    }, [ticketId]);
   };
 
   /** Runs an action that needs no step (starting again, claiming) and says what it did. */

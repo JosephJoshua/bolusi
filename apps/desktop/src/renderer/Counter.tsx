@@ -85,11 +85,16 @@ type Page =
   | { readonly kind: 'prices' }
   | { readonly kind: 'purchasing' }
   | { readonly kind: 'transfers' }
-  | { readonly kind: 'opname' }
+  | { readonly kind: 'opname'; readonly unapplied?: boolean }
   | { readonly kind: 'kas' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
+
+/** The screen a toast belongs to: the page, and on the board the servisan open beside it. */
+function toastPlace(page: Page, ticketId: string | null): string {
+  return page.kind === 'board' ? `board:${ticketId ?? ''}` : page.kind;
+}
 
 const SIDEBAR_KEY = 'bolusi.sidebar';
 const NARROW_PX = 1280;
@@ -289,6 +294,9 @@ export function Counter({
       case 'opnameWaiting':
         // The page opens on the store's open opname.
         go({ kind: 'opname' });
+        return;
+      case 'opnameUnapplied':
+        go({ kind: 'opname', unapplied: true });
         return;
       case 'refused':
         onOpenSyncStatus?.();
@@ -527,6 +535,7 @@ export function Counter({
           <OpnamePage
             place={{ title: ti('inventory.opname.section'), trail: itemsTrail }}
             printer={documentPrinter}
+            showUnapplied={page.unapplied === true}
           />
         </InventoryRuntimeProvider>
       ) : page.kind === 'attention' && showsAttention ? (
@@ -612,7 +621,13 @@ export function Counter({
   );
   return (
     <MoneyRuntimeProvider runtime={money}>
-      <ToastHost key={person.userId}>{shell}</ToastHost>
+      <ToastHost
+        key={person.userId}
+        place={toastPlace(page, selectedTicketId)}
+        collapsed={collapsed}
+      >
+        {shell}
+      </ToastHost>
     </MoneyRuntimeProvider>
   );
 }

@@ -357,7 +357,7 @@
     "section": "Kiriman",
     "list": {
       "new": "Kirim ke toko lain",
-      "open": "Belum selesai",
+      "open": "Berjalan",
       "all": "Semua",
       "emptyOpen": "Tidak ada kiriman yang belum selesai.",
       "emptyAll": "Belum ada kiriman antar toko.",
@@ -382,14 +382,16 @@
       "cancelled": "Dibatalkan {date} oleh {name}",
       "lines": "Sparepart",
       "arrivedOf": "{arrived} dari {sent} sampai",
-      "missing": "Belum sampai {count}",
+      "missing": "{count} belum sampai",
       "extra": "Lebih {count}",
       "notSent": "Tidak terkirim",
-      "overHint": "Tercatat sampai lebih banyak dari yang dikirim. Pemilik toko pengirim perlu menyelesaikannya.",
-      "missingHint": "Pemilik toko pengirim dapat mengembalikan yang belum sampai ke stok atau mencatatnya hilang.",
+      "overHint": "Tercatat sampai lebih banyak dari yang dikirim.",
       "history": "Riwayat",
       "arrival": "Diterima",
-      "line": "{name} × {qty}"
+      "line": "{name}\u00a0×\u00a0{qty}",
+      "backCount": "{count} kembali ke stok",
+      "lostCount": "{count} hilang",
+      "entry": "{label}: {count} sparepart"
     },
     "outcome": {
       "back": "Kembali ke stok",
@@ -422,26 +424,26 @@
     },
     "receive": {
       "title": "Terima kiriman",
-      "hint": "Isi jumlah yang benar-benar sampai.",
       "arrived": "Sampai",
       "save": "Masukkan ke stok",
       "nothing": "Isi jumlah yang sampai terlebih dahulu.",
-      "note": "Catatan (opsional)"
+      "note": "Catatan (opsional)",
+      "sent": "Dikirim {count}",
+      "waiting": "Masih ditunggu {count}"
     },
     "settle": {
       "title": "Selesaikan kiriman",
-      "hintMissing": "Untuk yang belum sampai: kembalikan ke stok toko ini atau catat hilang.",
-      "hintOver": "Yang tercatat sampai di toko tujuan dikurangi dari stok toko ini.",
       "back": "Kembali ke stok",
       "lost": "Hilang",
       "arrived": "Ternyata sampai",
-      "open": "Belum sampai {count}",
+      "open": "{count} belum sampai",
       "over": "Lebih {count}",
       "reason": "Alasan hilang",
       "save": "Simpan",
       "nothing": "Isi jumlah terlebih dahulu.",
       "tooMany": "Melebihi yang belum sampai.",
-      "needReason": "Tulis alasan terlebih dahulu."
+      "needReason": "Tulis alasan terlebih dahulu.",
+      "overCaption": "Dikurangi dari stok toko ini"
     },
     "done": {
       "sent": "Sparepart dikirim.",
@@ -550,7 +552,10 @@
       "closed": "Penghitungan sudah selesai.",
       "countRusak": "Jumlah rusak {name}",
       "rusak": "Rusak",
-      "countedRusak": "Rusak {count}"
+      "countedRusak": "Rusak {count}",
+      "col": {
+        "count": "Jumlah"
+      }
     },
     "submit": {
       "action": "Selesai hitung",
@@ -588,7 +593,6 @@
       "recount": "Minta hitung ulang",
       "expectedShort": "Stok {count}",
       "countedShort": "Dihitung {count}",
-      "pickHint": "Ketuk barang untuk minta hitung ulang.",
       "rusak": "Rusak"
     },
     "recount": {
@@ -599,7 +603,7 @@
     },
     "approve": {
       "action": "Setujui",
-      "title": "Setujui stok opname",
+      "title": "Setujui opname",
       "missingAsZero": "Anggap 0",
       "missingAsZeroCaption": "{count} barang yang belum dihitung masih punya stok. Tanpa ini, stoknya tidak berubah.",
       "adjust": "{count} barang disesuaikan ke jumlah yang dihitung.",
@@ -632,7 +636,8 @@
       "recount": "Hitung ulang diminta.",
       "approved": "Stok opname disetujui. Stok sudah disesuaikan.",
       "rejected": "Stok opname dibatalkan.",
-      "printed": "Lembar hitung dicetak"
+      "printed": "Lembar hitung dicetak",
+      "applied": "Perubahan stok diterapkan."
     },
     "paper": {
       "print": "Cetak lembar",
@@ -673,6 +678,11 @@
       "rusak": "Jumlah rusak",
       "rusakAdd": "Hitung yang rusak",
       "rusakHint": "Sparepart rusak yang disimpan terpisah."
+    },
+    "unapplied": {
+      "mine": "{count} perubahan stok belum diterapkan.",
+      "other": "{count} perubahan stok belum masuk dari perangkat {name}.",
+      "apply": "Terapkan"
     }
   },
   "rusak": {

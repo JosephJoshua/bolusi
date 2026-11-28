@@ -41,6 +41,7 @@ export {
   formatPhone,
   formatNumber,
   keepCodeWhole,
+  joinFactsWhole,
   keepNumbersWhole,
   formatRelative,
   formatTime,

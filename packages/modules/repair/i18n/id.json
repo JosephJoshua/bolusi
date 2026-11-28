@@ -73,10 +73,11 @@
   },
   "board": {
     "emptyHint": "Servisan yang masuk akan muncul di sini.",
-    "noMatches": "Servisan tidak ditemukan. Coba kata lain.",
+    "noMatches": "Servisan tidak ditemukan",
+    "noMatchesHint": "Coba kata lain.",
     "priceChangeWaiting": "Harga perlu dikonfirmasi",
     "approvalWaiting": "Menunggu persetujuan",
-    "searchHint": "Cari nama, no. HP, no. servisan",
+    "searchHint": "Cari nama, HP, nomor",
     "title": "Servisan",
     "view": {
       "active": "Aktif",
@@ -156,7 +157,7 @@
     "close": "Selesai",
     "last": "Dicek {time} oleh {name}",
     "lastNoName": "Dicek {time}",
-    "never": "Belum pernah dicek",
+    "never": "HP di rak belum pernah dicek",
     "missingSince": "Tidak ditemukan saat cek {time}",
     "foundIt": "Sudah ketemu",
     "foundSaved": "HP ditandai sudah ketemu.",
@@ -410,7 +411,7 @@
     "handoverPayment": "Lengkapi pembayaran terlebih dahulu.",
     "discountLimit": "Batas diskon Anda {amount} per servisan.",
     "discountLeft": "Sisa batas diskon Anda {amount} untuk servisan ini.",
-    "handoverChecks": "Centang semua, atau tulis alasan yang belum.",
+    "handoverChecks": "Centang semua pemeriksaan atau tulis alasannya.",
     "payLaterWaiting": "Tunggu persetujuan, atau bayar sekarang.",
     "payLaterAsk": "Minta persetujuan, atau bayar sekarang.",
     "downPaymentLimit": "Anda dapat mengurangi uang masuk sampai {amount}.",
@@ -1087,7 +1088,8 @@
       "counted": "Dihitung {counted} dari {expected}",
       "value": "−{count}"
     },
-    "missing": "HP tidak ditemukan"
+    "missing": "HP tidak ditemukan",
+    "opnameUnapplied": "Stok opname belum diterapkan"
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",
@@ -1167,6 +1169,28 @@
       "unknownGrade": "\"{grade}\" tidak ada di daftar kualitas sparepart."
     },
     "grade": "Kualitas",
-    "noGrade": "Semua"
+    "noGrade": "Semua",
+    "adjust": {
+      "action": "Ubah harga",
+      "title": "Ubah {count} harga",
+      "hint": "Berlaku untuk harga yang tampil sekarang. Periksa hasilnya, lalu simpan.",
+      "how": "Cara mengubah",
+      "raise": "Naikkan",
+      "lower": "Turunkan",
+      "set": "Jadikan",
+      "unit": "Dalam",
+      "byPercent": "Persen",
+      "byRupiah": "Rupiah",
+      "percent": "Persen (%)",
+      "rounded": "Dibulatkan ke ribuan terdekat.",
+      "byAmount": "Sebesar",
+      "newPrice": "Harga baru",
+      "apply": "Terapkan",
+      "done": "{count} harga diubah. Periksa, lalu simpan.",
+      "skipped": "{count} harga tidak diubah karena akan jadi Rp 0 atau kurang.",
+      "hintList": "Berlaku untuk harga yang tampil di daftar sekarang, dan langsung disimpan.",
+      "saved": "{count} harga diubah.",
+      "hintStore": "Berlaku untuk harga toko ini yang tampil sekarang, dan langsung disimpan."
+    }
   }
 }

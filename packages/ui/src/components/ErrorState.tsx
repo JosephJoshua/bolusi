@@ -26,6 +26,11 @@ export interface ErrorStateProps {
   /** Already-localized. §5: retry is mandatory, never a dead end. */
   readonly retryLabel: string;
   readonly onRetry: () => void;
+  /**
+   * The read needs the internet and this device has none: not a fault, so it is drawn calm (a cloud,
+   * muted) and carries no code.
+   */
+  readonly offline?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -45,11 +50,12 @@ export function ErrorState({
   errorCode,
   retryLabel,
   onRetry,
+  offline = false,
   testID = 'ui.errorState',
 }: ErrorStateProps): React.JSX.Element {
   // Data this device does not hold and has not pulled for this person yet (core `NOT_ON_DEVICE`)
   // is not a failure: it shows as offline, and there is no code worth reading out to support.
-  const notHere = errorCode === NOT_ON_DEVICE;
+  const notHere = offline || errorCode === NOT_ON_DEVICE;
   return (
     <View testID={testID} style={styles.root}>
       <Icon

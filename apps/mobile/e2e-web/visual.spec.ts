@@ -71,6 +71,14 @@ const MATRIX: readonly Row[] = [
   { screen: 'settings', state: 'ready', testId: 'settings-screen', text: 'Bahasa' },
 
   // Sync-status — healthy / saved-here / photos-pending / offline / actively-syncing / needs-attention.
+  // Perangkat: the list, and the calm offline state (it needs the internet to open).
+  { screen: 'devices', state: 'ready', testId: 'devices-list', text: 'Komputer Kasir' },
+  {
+    screen: 'devices',
+    state: 'offline',
+    testId: 'devices-list.error',
+    text: 'Belum terhubung internet',
+  },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'savedHere', testId: 'sync-counter-ops' },
   // task 147: ops sent, 3 photos queued. The headline reads "Foto & video belum disinkronkan" (Photos and videos not synced

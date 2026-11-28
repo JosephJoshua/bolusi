@@ -104,6 +104,8 @@ export const opnameApprovedPayload = z
     /** True when parts nobody counted are set to 0. */
     missingAsZero: z.boolean(),
     note: zOptionalPayloadText(MAX_OPNAME_NOTE),
+    /** How many stock changes follow it: the rule checks, so a change left out shows. */
+    adjusted: z.number().int().min(0),
   })
   .strict();
 

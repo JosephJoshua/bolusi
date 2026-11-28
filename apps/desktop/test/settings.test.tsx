@@ -189,6 +189,8 @@ describe('Settings on the PC', () => {
       id,
       name,
       detail: 'Perangkat toko · disinkronkan 5 menit lalu',
+      whose: 'Perangkat toko',
+      when: 'Disinkronkan 5 menit lalu',
       isThis: false,
       blocked: false,
       lastSyncAt: Date.UTC(2026, 10, 25, 1, 0),
@@ -383,7 +385,7 @@ describe('Settings on the PC', () => {
           custom: false,
           permissionIds: [],
           ownerRole: false,
-          limits: { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0 },
+          limits: { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0, advance: 0 },
         },
       ],
     };
@@ -421,7 +423,7 @@ describe('Settings on the PC', () => {
     expect(callsTo('staff.setLimits').at(-1)).toEqual([
       OWNER.id,
       'r-manager',
-      { priceDrop: 50_000, refund: 25_000, credit: 100_000, stockLoss: 0 },
+      { priceDrop: 50_000, refund: 25_000, credit: 100_000, stockLoss: 0, advance: 0 },
     ]);
   });
 
