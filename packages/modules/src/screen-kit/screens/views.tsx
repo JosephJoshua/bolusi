@@ -250,6 +250,7 @@ export function FlowScreen({
                     onPress={secondary.onPress}
                     variant="secondary"
                     disabled={secondary.disabled === true || busy}
+                    fill
                     testID={secondary.testID}
                   />
                 </View>
@@ -261,6 +262,7 @@ export function FlowScreen({
                   variant={primaryVariant ?? 'primary'}
                   disabled={primaryDisabled === true || busy}
                   busy={busy}
+                  fill={secondary !== undefined}
                   testID={`${testID}.primary`}
                 />
               </View>

@@ -69,23 +69,27 @@ function CostRows({
                     })}
               </div>
             </div>
-            {row.unitCost === null ? null : (
-              <span className="tabular shrink-0 text-right text-body font-semibold text-text">
-                {formatMoney(row.qty * row.unitCost)}
-              </span>
-            )}
-            <Button
-              label={tp(
-                row.unitCost === null
-                  ? 'purchasing.action.fillPrice'
-                  : 'purchasing.action.fixPrice',
+            {/* The amount on the right edge, with its link under it, so every amount lines up. */}
+            <div className="flex shrink-0 flex-col items-end">
+              {row.unitCost === null ? null : (
+                <span className="tabular text-right text-body font-semibold text-text">
+                  {formatMoney(row.qty * row.unitCost)}
+                </span>
               )}
-              variant="text"
-              size="sm"
-              className="-my-1 shrink-0"
-              onClick={() => onPrice(row)}
-              data-testid={`${testId}.cost.${row.movementId}.${row.unitCost === null ? 'fill' : 'fix'}`}
-            />
+              <Button
+                label={tp(
+                  row.unitCost === null
+                    ? 'purchasing.action.fillPrice'
+                    : 'purchasing.action.fixPrice',
+                )}
+                variant="text"
+                size="sm"
+                edge="end"
+                className="-my-1"
+                onClick={() => onPrice(row)}
+                data-testid={`${testId}.cost.${row.movementId}.${row.unitCost === null ? 'fill' : 'fix'}`}
+              />
+            </div>
           </li>
         ))}
       </ul>

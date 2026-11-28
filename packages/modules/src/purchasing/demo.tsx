@@ -213,6 +213,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         : payment.source === DEMO_DRAWER.source
           ? DEMO_DRAWER.name
           : null,
+    // The demo store has the main drawer and the accessories one.
+    severalDrawers: true,
     createdBy: actor().userId,
     createdByName: actor().name,
     voidedByName: payment.voidedAt === null ? null : actor().name,
