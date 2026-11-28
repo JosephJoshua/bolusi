@@ -8,32 +8,39 @@ import { formatDateTime, formatMoney, t, translateErrorCode } from '@bolusi/i18n
 import {
   Amount,
   AppShell,
+  Banner,
+  BulkBar,
   Button,
   Chip,
   color,
   EmptyState,
   FreshGlow,
+  Icon,
   List,
   type ListState,
   type OperationSyncStatus,
   SearchField,
   SegmentedControl,
   space,
+  size,
   SyncStatusChip,
   Text,
   touch,
   type,
   ValueText,
 } from '@bolusi/ui';
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { TicketSummaryRow } from '../queries.js';
 import {
+  refusedMessage,
   statusesFor,
   useSettledValue,
   useTick,
+  type BulkRefusal,
+  type BulkRow,
   type EntitySyncStatuses,
 } from '../../screen-kit/index.js';
 
@@ -42,6 +49,7 @@ import {
   BOARD_EMPTY_KEY,
   boardFilter,
   amountOwed,
+  assignsInBulk,
   boardSort,
   boardViewLabel,
   boardViews,
@@ -86,7 +94,22 @@ export interface RepairBoardProps {
    */
   readonly view?: BoardView | null | undefined;
   readonly onViewChange?: ((view: BoardView) => void) | undefined;
+  /**
+   * Ticking servisan (a long press) to give them to one technician together. Held by the screen
+   * above, so the ticks outlive the step that gives them. Left out, the board ticks nothing.
+   */
+  readonly bulk?: BoardBulk | undefined;
   readonly testID?: string | undefined;
+}
+
+export interface BoardBulk {
+  readonly ticked: ReadonlySet<string>;
+  readonly onTickedChange: (ids: ReadonlySet<string>) => void;
+  /** Opens the step that gives the ticked servisan (only those still listed) to a technician. */
+  readonly onAssign: (tickets: readonly BulkRow[]) => void;
+  /** The ones the last bulk step could not change, and why. */
+  readonly refused: readonly BulkRefusal[];
+  readonly onClearRefused: () => void;
 }
 
 interface LoadedBoard {
@@ -113,6 +136,7 @@ export function RepairBoard({
   selectedTicketId = null,
   view: heldView,
   onViewChange,
+  bulk,
   testID = 'repair.board',
 }: RepairBoardProps): React.JSX.Element {
   const runtime = useRepairRuntime();
@@ -250,6 +274,36 @@ export function RepairBoard({
 
   const loaded = query.status === 'ready' ? query.data : null;
   const statuses = loaded?.statuses;
+
+  // Ticks only in the lists of work still in the store, and dropped when another list shows, so
+  // nothing off screen is ever acted on. Only a change of list clears them: coming back to the
+  // board after the bulk step keeps what it could not change.
+  const ticking = bulk !== undefined && assignsInBulk(can, view, searching);
+  const scope = searching ? `q:${searchText}` : view;
+  const shownScope = useRef(scope);
+  const bulkRef = useRef(bulk);
+  bulkRef.current = bulk;
+  useEffect(() => {
+    if (shownScope.current === scope) return;
+    shownScope.current = scope;
+    bulkRef.current?.onTickedChange(new Set());
+    bulkRef.current?.onClearRefused();
+  }, [scope]);
+  const tickedRows =
+    ticking && loaded !== null
+      ? loaded.rows
+          .filter((row) => bulk.ticked.has(row.id))
+          .map((row) => ({ id: row.id, name: row.ticketNumber }))
+      : [];
+  const selecting = tickedRows.length > 0;
+  const toggleTick = useCallback((id: string) => {
+    const current = bulkRef.current;
+    if (current === undefined) return;
+    const next = new Set(current.ticked);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    current.onTickedChange(next);
+  }, []);
   const approvalWaiting = loaded?.approvalWaiting;
   const showCancel = !searching && view === 'cancelled';
   // The counter and owners call the customer about a phone left too long; technicians need not.
@@ -272,6 +326,8 @@ export function RepairBoard({
         }
         syncStatuses={statusesFor(statuses ?? {}, row.id)}
         approvalWaiting={approvalWaiting?.has(row.id) === true}
+        tick={ticking ? (bulk.ticked.has(row.id) ? 'on' : selecting ? 'off' : 'offered') : null}
+        onTick={toggleTick}
         onOpen={openTicket}
         onOpenSyncStatus={openSyncStatus}
         testID={`${testID}.row.${row.id}`}
@@ -285,6 +341,10 @@ export function RepairBoard({
       loaded,
       statuses,
       approvalWaiting,
+      ticking,
+      bulk?.ticked,
+      selecting,
+      toggleTick,
       openTicket,
       openSyncStatus,
       testID,
@@ -298,7 +358,20 @@ export function RepairBoard({
       syncChip={syncChip}
       avatar={avatar}
       bottomAction={
-        can.intake ? (
+        selecting && bulk !== undefined ? (
+          <BulkBar
+            countLabel={t('core.bulk.selected', { count: tickedRows.length })}
+            clearLabel={t('core.bulk.clear')}
+            onClear={() => bulk.onTickedChange(new Set())}
+            testID={`${testID}.bulk`}
+          >
+            <Button
+              label={tn('repair.action.assign')}
+              onPress={() => bulk.onAssign(tickedRows)}
+              testID={`${testID}.bulk.assign`}
+            />
+          </BulkBar>
+        ) : can.intake ? (
           <Button
             label={tn(
               waitingDraft === 'claim'
@@ -349,6 +422,17 @@ export function RepairBoard({
         </View>
       )}
 
+      {bulk === undefined || bulk.refused.length === 0 ? null : (
+        <View style={styles.refused}>
+          <Banner
+            variant="danger"
+            message={refusedMessage(bulk.refused)}
+            actionLabel={t('core.action.close')}
+            onAction={bulk.onClearRefused}
+            testID={`${testID}.bulk.refused`}
+          />
+        </View>
+      )}
       <List
         // A new view or search starts at the top, not at the depth the last list was scrolled to.
         key={searching ? `q:${searchText}` : view}
@@ -383,6 +467,12 @@ interface TicketRowProps {
   readonly syncStatuses: readonly OperationSyncStatus[];
   /** A request on it waits on an owner's answer (one this user asked, or may give). */
   readonly approvalWaiting: boolean;
+  /**
+   * Ticking for a bulk step: `on` ticked; `off` not, while others are (a tap ticks it); `offered`
+   * none ticked yet (a long press starts); null when this list ticks nothing.
+   */
+  readonly tick: 'on' | 'off' | 'offered' | null;
+  readonly onTick: (ticketId: string) => void;
   readonly onOpen: (ticketId: string) => void;
   readonly onOpenSyncStatus: () => void;
   readonly testID: string;
@@ -400,6 +490,8 @@ function sameRow(prev: TicketRowProps, next: TicketRowProps): boolean {
     prev.showCancel === next.showCancel &&
     prev.waitedDays === next.waitedDays &&
     prev.approvalWaiting === next.approvalWaiting &&
+    prev.tick === next.tick &&
+    prev.onTick === next.onTick &&
     prev.onOpen === next.onOpen &&
     prev.onOpenSyncStatus === next.onOpenSyncStatus &&
     prev.testID === next.testID &&
@@ -423,6 +515,8 @@ const TicketRow = memo(function TicketRow({
   waitedDays,
   syncStatuses,
   approvalWaiting,
+  tick,
+  onTick,
   onOpen,
   onOpenSyncStatus,
   testID,
@@ -459,22 +553,46 @@ const TicketRow = memo(function TicketRow({
   ]
     .filter((s) => s !== '')
     .join(', ');
+  // While rows are ticked, a tap ticks; otherwise it opens, and a long press starts ticking.
+  const choosing = tick === 'on' || tick === 'off';
   return (
     <Pressable
       testID={testID}
-      accessibilityRole="button"
+      accessibilityRole={choosing ? 'checkbox' : 'button'}
       accessibilityLabel={label}
-      accessibilityState={{ selected }}
-      onPress={() => onOpen(row.id)}
+      accessibilityState={choosing ? { checked: tick === 'on' } : { selected }}
+      accessibilityActions={
+        tick === 'offered'
+          ? [{ name: 'longpress', label: t('core.bulk.checkRow', { name: row.ticketNumber }) }]
+          : undefined
+      }
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'longpress') onTick(row.id);
+      }}
+      onPress={() => (choosing ? onTick(row.id) : onOpen(row.id))}
+      onLongPress={tick === null ? undefined : () => onTick(row.id)}
       android_ripple={{ color: color.surfaceAlt }}
       style={({ pressed }) => [
         styles.row,
         {
-          backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface,
+          backgroundColor: pressed
+            ? color.surfaceAlt
+            : selected || tick === 'on'
+              ? color.infoBg
+              : color.surface,
         },
       ]}
     >
       <FreshGlow id={row.id} testID={`${testID}.fresh`} />
+      {choosing ? (
+        <View style={styles.tick} testID={`${testID}.tick`}>
+          <Icon
+            name={tick === 'on' ? 'ticked' : 'tickable'}
+            size={size.iconInline}
+            color={tick === 'on' ? color.primary : color.textMuted}
+          />
+        </View>
+      ) : null}
       <View style={styles.rowBody}>
         <View style={repairStyles.row}>
           <Text style={[styles.customer, repairStyles.rowText]} testID={`${testID}.customer`}>
@@ -543,7 +661,10 @@ const TicketRow = memo(function TicketRow({
 const styles = StyleSheet.create({
   search: { marginBottom: space.sm },
   views: { marginBottom: space.xs },
+  refused: { marginBottom: space.sm },
+  tick: { justifyContent: 'center', paddingRight: space.md },
   row: {
+    flexDirection: 'row',
     minHeight: touch.rowMin,
     // Rows run edge to edge so their pressed state spans the screen (the list's dividers too), while their text
     // lines up with the search field above.

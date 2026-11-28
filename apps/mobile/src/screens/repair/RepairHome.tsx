@@ -11,17 +11,25 @@
  */
 import type { BoardView, IntakeDraft, RepairDraft } from '@bolusi/modules/repair';
 import {
+  AssignManyStep,
   Handover,
   IntakeWizard,
   NoTicketOpen,
   RepairBoard,
   RepairRuntimeProvider,
   TicketDetail,
+  type BoardBulk,
   type DiscardGuard,
   type RepairRuntime,
   type StepBack,
 } from '@bolusi/modules/repair/screens';
-import { usePlaceOpen, type PlaceOpen } from '@bolusi/modules/screen-kit';
+import {
+  usePlaceOpen,
+  useTicked,
+  type BulkRefusal,
+  type BulkRow,
+  type PlaceOpen,
+} from '@bolusi/modules/screen-kit';
 import { ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -46,7 +54,9 @@ type RepairView =
       /** Backing out of it goes back to the place that opened it, not to the board. */
       readonly returns?: true;
     }
-  | { readonly kind: 'handover'; readonly ticketId: string };
+  | { readonly kind: 'handover'; readonly ticketId: string }
+  /** The servisan ticked on the board, going to one technician together. */
+  | { readonly kind: 'assignMany'; readonly tickets: readonly BulkRow[] };
 
 /** What another place may open here: a servisan on one of its requests, or a board queue. */
 export type RepairOpenTarget =
@@ -111,6 +121,18 @@ export function RepairHome({
 
   // Held here: on a phone the board unmounts while a servisan is open, and its queue must survive.
   const [boardView, setBoardView] = useState<BoardView | null>(null);
+  // So do its ticks, across the step that acts on them, with what that step could not change.
+  const ticked = useTicked();
+  const [refused, setRefused] = useState<readonly BulkRefusal[]>([]);
+  const bulk: BoardBulk = {
+    ticked: ticked.ids,
+    onTickedChange: ticked.set,
+    onAssign: (tickets) => setView({ kind: 'assignMany', tickets }),
+    refused,
+    onClearRefused: () => setRefused([]),
+  };
+  const anyTicked = ticked.ids.size > 0;
+  const clearTicks = ticked.clear;
 
   const discardGuardRef = useRef<DiscardGuard | null>(null);
   const registerDiscardGuard = useCallback((guard: DiscardGuard | null): void => {
@@ -154,8 +176,20 @@ export function RepairHome({
 
   useEffect(() => {
     if (view.kind === 'board') {
-      onRegisterSurfaceNav?.(null);
-      return;
+      // Back while servisan are ticked clears the ticks first, as everywhere else on the phone.
+      if (!anyTicked) {
+        onRegisterSurfaceNav?.(null);
+        return;
+      }
+      onRegisterSurfaceNav?.({
+        handleBack: () => {
+          clearTicks();
+          return true;
+        },
+        requestLeave: (proceed) => proceed(),
+        listBeside: true,
+      });
+      return () => onRegisterSurfaceNav?.(null);
     }
     const backTo: () => void =
       view.kind === 'handover'
@@ -172,7 +206,7 @@ export function RepairHome({
       listBeside: split,
     });
     return () => onRegisterSurfaceNav?.(null);
-  }, [view, split, onRegisterSurfaceNav, runLeave, closeTicket]);
+  }, [view, split, anyTicked, clearTicks, onRegisterSurfaceNav, runLeave, closeTicket]);
 
   const board = (
     <RepairBoard
@@ -199,6 +233,7 @@ export function RepairHome({
             : 'claim'
       }
       onOpenSyncStatus={onOpenSyncStatus}
+      bulk={bulk}
     />
   );
 
@@ -222,6 +257,18 @@ export function RepairHome({
         onRegisterStepBack={registerStepBack}
         onRegisterDiscardGuard={registerDiscardGuard}
       />
+    ) : view.kind === 'assignMany' ? (
+      <AssignManyStep
+        chrome={chrome}
+        tickets={view.tickets}
+        onDone={(outcome) => {
+          // What the server refused stays ticked, said on the board, to look at or try again.
+          ticked.set(new Set(outcome.refused.map((row) => row.id)));
+          setRefused(outcome.refused);
+          setView({ kind: 'board' });
+        }}
+        onCancel={() => setView({ kind: 'board' })}
+      />
     ) : view.kind === 'handover' ? (
       <Handover
         key={view.ticketId}
@@ -241,7 +288,7 @@ export function RepairHome({
         split={split}
         list={split || view.kind === 'board' ? board : null}
         detail={
-          split || view.kind === 'ticket' || view.kind === 'handover'
+          split || view.kind === 'ticket' || view.kind === 'handover' || view.kind === 'assignMany'
             ? (detail ?? <NoTicketOpen />)
             : null
         }

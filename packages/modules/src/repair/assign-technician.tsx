@@ -9,6 +9,7 @@ import {
   useBulkRunner,
   useDoneNote,
   type BulkOutcome,
+  type BulkRow,
 } from '../screen-kit/index.js';
 
 import { tn } from './i18n.js';
@@ -53,10 +54,7 @@ export function useAssignTechnician(
  * The ticked servisan to one technician. Says how many went to whom, with Batalkan for them all;
  * the ones the server refused stay ticked with why, and `onDone` gets what happened.
  */
-export function useAssignMany(
-  ticketIds: readonly string[],
-  onDone: (outcome: BulkOutcome) => void,
-) {
+export function useAssignMany(tickets: readonly BulkRow[], onDone: (outcome: BulkOutcome) => void) {
   const runtime = useRepairRuntime();
   const bulk = useBulkRunner();
   const { say } = useDoneNote();
@@ -75,7 +73,7 @@ export function useAssignMany(
   };
   const assign = (technician: { readonly id: string; readonly name: string }): void => {
     void bulk
-      .run(ticketIds, (ticketId) =>
+      .run(tickets, (ticketId) =>
         runtime.run('assignTechnician', { ticketId, technicianId: technician.id }),
       )
       .then((outcome) => {

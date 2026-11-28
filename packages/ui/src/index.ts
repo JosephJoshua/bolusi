@@ -132,6 +132,7 @@ export type {
   SyncStatusChipProps,
 } from './components/SyncStatusChip.js';
 export type { TextButtonProps } from './components/TextButton.js';
+export type { BulkBarProps } from './components/BulkBar.js';
 export type { TextInputProps } from './components/TextInput.js';
 export type { TimelineEntry, TimelineProps } from './components/Timeline.js';
 export type { ToastProps, ToastTone } from './components/Toast.js';

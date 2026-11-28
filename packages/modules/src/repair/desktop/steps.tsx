@@ -33,6 +33,7 @@ import {
   useCapture,
   type ActionRunner,
   type BulkOutcome,
+  type BulkRow,
 } from '../../screen-kit/index.js';
 import { WORK_PHOTOS_MAX, type SlipKind, type WorkPhotoStage } from '../constants.js';
 import { useChangeCancelFee, type CancelFeeTicket } from '../cancel-fee-ask.js';
@@ -883,20 +884,20 @@ export function AssignDialog({
 
 /** The servisan ticked on the board, all to one technician. */
 export function AssignManyDialog({
-  ticketIds,
+  tickets,
   onDone,
   onClose,
 }: {
-  readonly ticketIds: readonly string[];
+  readonly tickets: readonly BulkRow[];
   readonly onDone: (outcome: BulkOutcome) => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const { bulk, technicians, retry, assign } = useAssignMany(ticketIds, onDone);
+  const { bulk, technicians, retry, assign } = useAssignMany(tickets, onDone);
   return (
     <Dialog
       open
       onRequestClose={onClose}
-      title={tn('repair.bulk.assignTitle', { count: ticketIds.length })}
+      title={tn('repair.bulk.assignTitle', { count: tickets.length })}
       closeLabel={t('core.action.close')}
       size="sm"
       footer={<CancelButton onClick={onClose} />}

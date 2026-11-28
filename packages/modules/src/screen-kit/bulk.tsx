@@ -5,10 +5,16 @@
 import { useCallback, useRef, useState } from 'react';
 
 import { errorCodeOrUnexpected, refusalKeyOf } from '@bolusi/core';
+import { t, translateFailure } from '@bolusi/i18n';
+
+/** A ticked row, with the name people know it by (a servisan's number), to say which was refused. */
+export interface BulkRow {
+  readonly id: string;
+  readonly name: string;
+}
 
 /** A row the server or the device refused, with why (render with `translateFailure`). */
-export interface BulkRefusal {
-  readonly id: string;
+export interface BulkRefusal extends BulkRow {
   readonly reason: string;
 }
 
@@ -17,13 +23,22 @@ export interface BulkOutcome {
   readonly refused: readonly BulkRefusal[];
 }
 
+/** "2 tidak bisa diubah: K7P-0167 (why), …". */
+export function refusedMessage(refused: readonly BulkRefusal[]): string {
+  const rows = refused.map((row) => `${row.name} (${translateFailure(row.reason)})`);
+  return `${t('core.bulk.refused', { count: refused.length })} ${rows.join(', ')}`;
+}
+
 export interface BulkRunner {
   /** True while the rows run; a second run meanwhile is ignored. */
   readonly busy: boolean;
   /** The rows the last run could not change, until the next run or `clear`. */
   readonly refused: readonly BulkRefusal[];
-  /** Run `each` for every id, one after another; resolves what happened, or null when busy. */
-  run(ids: readonly string[], each: (id: string) => Promise<unknown>): Promise<BulkOutcome | null>;
+  /** Run `each` for every row, one after another; resolves what happened, or null when busy. */
+  run(
+    rows: readonly BulkRow[],
+    each: (id: string) => Promise<unknown>,
+  ): Promise<BulkOutcome | null>;
   clear(): void;
 }
 
@@ -34,7 +49,7 @@ export function useBulkRunner(): BulkRunner {
 
   const run = useCallback(
     async (
-      ids: readonly string[],
+      rows: readonly BulkRow[],
       each: (id: string) => Promise<unknown>,
     ): Promise<BulkOutcome | null> => {
       if (running.current) return null;
@@ -44,12 +59,12 @@ export function useBulkRunner(): BulkRunner {
       const done: string[] = [];
       const failed: BulkRefusal[] = [];
       try {
-        for (const id of ids) {
+        for (const { id, name } of rows) {
           try {
             await each(id);
             done.push(id);
           } catch (error) {
-            failed.push({ id, reason: refusalKeyOf(error) ?? errorCodeOrUnexpected(error) });
+            failed.push({ id, name, reason: refusalKeyOf(error) ?? errorCodeOrUnexpected(error) });
           }
         }
       } finally {
@@ -66,18 +81,13 @@ export function useBulkRunner(): BulkRunner {
   return { busy, refused, run, clear };
 }
 
-/** Ticked rows, kept to those still listed so a row that left the list is never acted on. */
+/** Ticked rows by id; each list acts only on the ticked rows it still shows. */
 export function useTicked(): {
   readonly ids: ReadonlySet<string>;
   readonly set: (ids: ReadonlySet<string>) => void;
   readonly clear: () => void;
-  readonly within: (listed: readonly string[]) => readonly string[];
 } {
   const [ids, setIds] = useState<ReadonlySet<string>>(() => new Set());
   const clear = useCallback(() => setIds(new Set()), []);
-  const within = useCallback(
-    (listed: readonly string[]) => listed.filter((id) => ids.has(id)),
-    [ids],
-  );
-  return { ids, set: setIds, clear, within };
+  return { ids, set: setIds, clear };
 }

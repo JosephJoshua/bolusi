@@ -5,15 +5,7 @@
 // Keyboard first: "/" searches, arrows move, Enter moves into the open servisan, Esc closes it, F2
 // starts intake.
 import { FuzzyIndex } from '@bolusi/core';
-import {
-  formatDate,
-  formatMoney,
-  formatNumber,
-  formatPhone,
-  formatTime,
-  t,
-  translateFailure,
-} from '@bolusi/i18n';
+import { formatDate, formatMoney, formatNumber, formatPhone, formatTime, t } from '@bolusi/i18n';
 import {
   Banner,
   BulkBar,
@@ -39,12 +31,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   statusesFor,
   useTick,
+  refusedMessage,
   useTicked,
   type BulkRefusal,
   type EntitySyncStatuses,
 } from '../../screen-kit/index.js';
 import {
   amountOwed,
+  assignsInBulk,
   BOARD_EMPTY_KEY,
   boardFilter,
   boardViewLabel,
@@ -128,9 +122,6 @@ export interface BoardFilters {
 }
 
 const PAGE_SIZES = [25, 50, 100] as const;
-
-/** The lists whose servisan can still be given to a technician, many at a time. */
-const BULK_VIEWS: ReadonlySet<BoardView> = new Set(['active', 'mine', 'unassigned']);
 
 /** A board on its usual queue, or on `view`, with nothing else narrowed. */
 export function boardFilters(can: RepairAbilities, view?: BoardView): BoardFilters {
@@ -217,7 +208,7 @@ export function RepairBoardPage({
   const ticked = useTicked();
   const [assigningMany, setAssigningMany] = useState(false);
   const [refused, setRefused] = useState<readonly BulkRefusal[]>([]);
-  const bulkAssign = can.assign && !searching && BULK_VIEWS.has(view);
+  const bulkAssign = assignsInBulk(can, view, searching);
   const clearTicks = ticked.clear;
   useEffect(() => {
     clearTicks();
@@ -289,8 +280,9 @@ export function RepairBoardPage({
   // The last page's rows stay up while the next one reads, so the table does not flash; they
   // cannot be opened meanwhile, and the count waits for the new rows.
   const stale = loaded !== null && loaded.scope !== scope;
-  const tickedIds = ticked.within((loaded?.rows ?? []).map((row) => row.id));
-  const numberOf = new Map((loaded?.rows ?? []).map((row) => [row.id, row.ticketNumber]));
+  const tickedRows = (loaded?.rows ?? [])
+    .filter((row) => ticked.ids.has(row.id))
+    .map((row) => ({ id: row.id, name: row.ticketNumber }));
 
   // A page past the end (rows synced away, or a narrower filter elsewhere) falls back to the last.
   const pageCount = loaded === null ? 1 : Math.max(1, Math.ceil(loaded.total / pageSize));
@@ -657,19 +649,15 @@ export function RepairBoardPage({
             {refused.length === 0 ? null : (
               <Banner
                 tone="danger"
-                message={`${t('core.bulk.refused', { count: refused.length })} ${refused
-                  .map(
-                    (row) => `${numberOf.get(row.id) ?? row.id} (${translateFailure(row.reason)})`,
-                  )
-                  .join(', ')}`}
+                message={refusedMessage(refused)}
                 onDismiss={() => setRefused([])}
                 dismissLabel={t('core.action.close')}
                 className="mx-6 my-2"
               />
             )}
             <BulkBar
-              count={tickedIds.length}
-              countLabel={t('core.bulk.selected', { count: tickedIds.length })}
+              count={tickedRows.length}
+              countLabel={t('core.bulk.selected', { count: tickedRows.length })}
               actions={
                 <Button
                   label={tn('repair.action.assign')}
@@ -684,7 +672,7 @@ export function RepairBoardPage({
             />
             {assigningMany ? (
               <AssignManyDialog
-                ticketIds={tickedIds}
+                tickets={tickedRows}
                 onClose={() => setAssigningMany(false)}
                 onDone={(outcome) => {
                   setAssigningMany(false);

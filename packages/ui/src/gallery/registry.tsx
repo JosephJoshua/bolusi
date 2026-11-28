@@ -959,6 +959,17 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
     },
   ],
 
+  BulkBar: [
+    {
+      id: 'ticked',
+      render: (l) => (
+        <componentInventory.BulkBar countLabel={l.message} clearLabel={l.cancel} onClear={noop}>
+          <componentInventory.Button label={l.action} onPress={noop} />
+        </componentInventory.BulkBar>
+      ),
+    },
+  ],
+
   Toast: [
     {
       id: 'neutral',

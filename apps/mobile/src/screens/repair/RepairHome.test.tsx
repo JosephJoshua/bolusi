@@ -23,6 +23,7 @@ import { __windowMetrics } from '../../../test/doubles/react-native.js';
 import {
   accessoriesBack,
   ensureRepairCatalog,
+  fire,
   intake,
   openRepairScreenHarness,
   press,
@@ -62,10 +63,11 @@ async function mount(
   harness: RepairHarness,
   userId: string,
   props: Partial<Parameters<typeof RepairHome>[0]> = {},
+  options: { readonly toasts?: boolean } = {},
 ): Promise<RenderResult> {
   ensureRepairCatalog();
   registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
-  const screen = render(
+  const home = (
     <RepairHome
       runtime={repairRuntimeFor(harness, userId)}
       now={() => NOW}
@@ -73,7 +75,17 @@ async function mount(
       avatar={null}
       onOpenSyncStatus={vi.fn()}
       {...props}
-    />,
+    />
+  );
+  // With the app's toasts, as in the shell; without, a screen keeps its done note itself.
+  const screen = render(
+    options.toasts === true ? (
+      <ToastProvider>
+        <ToastHost>{home}</ToastHost>
+      </ToastProvider>
+    ) : (
+      home
+    ),
   );
   await settle();
   return screen;
@@ -449,6 +461,53 @@ describe('technician work', () => {
     await press(screen, `repair.assign.row.${h.technician2Id}`);
     expect((await ticketRow(h, ticketId)).technicianId).toBe(h.technician2Id);
     expect(text(screen, 'repair.ticket.technician')).toContain(USER_NAMES.technician2);
+  });
+
+  test('several servisan ticked on the board go to one technician, each its own change', async () => {
+    h = await openRepairScreenHarness(5203);
+    const [a, b, c] = [await openTicket(h), await openTicket(h), await openTicket(h)];
+    let nav: SurfaceNav | null = null;
+    const screen = await mount(
+      h,
+      h.cashierId,
+      {
+        onRegisterSurfaceNav: (next) => {
+          nav = next;
+        },
+      },
+      { toasts: true },
+    );
+    // A long press starts ticking; then a tap ticks instead of opening.
+    fire(screen.get(`repair.board.row.${a}`), 'onLongPress');
+    await settle();
+    await press(screen, `repair.board.row.${b}`);
+    expect(text(screen, 'repair.board.bulk')).toContain('2 dipilih');
+    expect(screen.query('repair.board.newIntake')).toBeNull();
+    // Back clears the ticks before anything else.
+    expect((nav as SurfaceNav | null)?.handleBack()).toBe(true);
+    await settle();
+    expect(screen.query('repair.board.bulk')).toBeNull();
+    expect(screen.query('repair.board.newIntake')).not.toBeNull();
+
+    fire(screen.get(`repair.board.row.${a}`), 'onLongPress');
+    await settle();
+    await press(screen, `repair.board.row.${b}`);
+    await press(screen, 'repair.board.bulk.assign');
+    expect(text(screen, 'repair.assignMany')).toContain('Pilih teknisi untuk 2 servisan');
+    // Meanwhile the owner cancels one: the server refuses that one only.
+    await h.run('cancelTicket', { ticketId: b, reason: 'Pelanggan batal', fee: 0 }, h.storeOwnerId);
+    await press(screen, `repair.assignMany.row.${h.technician2Id}`);
+
+    expect((await ticketRow(h, a)).technicianId).toBe(h.technician2Id);
+    expect((await ticketRow(h, b)).technicianId).toBeNull();
+    expect((await ticketRow(h, c)).technicianId).toBeNull();
+    expect(text(screen, 'toast')).toContain(`1 servisan diberikan ke ${USER_NAMES.technician2}.`);
+    const number = String((await ticketRow(h, b)).ticketNumber);
+    expect(text(screen, 'repair.board.bulk.refused')).toContain(`1 tidak bisa diubah: ${number} (`);
+
+    // Batalkan gives the one that went back to no technician.
+    await press(screen, 'toast.action');
+    expect((await ticketRow(h, a)).technicianId).toBeNull();
   });
 });
 
