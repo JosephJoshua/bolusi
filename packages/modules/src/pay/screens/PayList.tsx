@@ -11,6 +11,7 @@ import {
   Chip,
   color,
   Icon,
+  InlineAction,
   List,
   space,
   Text,
@@ -143,18 +144,22 @@ export function PayList({
       {place.sections}
       {ready !== null && can.view ? (
         <View style={styles.header}>
-          <View style={styles.rate}>
+          <InlineAction
+            action={
+              can.manage ? (
+                // A TextButton's padding is hit area: its text ends on the content's right edge.
+                <View style={styles.rateAction}>
+                  <TextButton
+                    label={tpay('pay.board.setCommission')}
+                    onPress={() => onSetCommission(ready.storeCommission)}
+                    testID={`${testID}.setCommission`}
+                  />
+                </View>
+              ) : null
+            }
+          >
             <Text style={styles.rateText}>{storeCommissionLine(ready.storeCommission)}</Text>
-            {can.manage ? (
-              <View style={styles.rateAction}>
-                <TextButton
-                  label={tpay('pay.board.setCommission')}
-                  onPress={() => onSetCommission(ready.storeCommission)}
-                  testID={`${testID}.setCommission`}
-                />
-              </View>
-            ) : null}
-          </View>
+          </InlineAction>
           <View style={styles.headTop}>
             <Text style={styles.month}>
               {tpay('pay.board.heading', { month: monthText(ready.month) })}
@@ -272,8 +277,7 @@ const styles = StyleSheet.create({
   meta: { ...type.bodySm, color: color.textMuted },
   month: { ...type.heading, color: color.text, flexShrink: 1 },
   name: { ...type.bodyBold, color: color.text, flex: 1 },
-  rate: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm },
-  rateAction: { marginLeft: -space.sm },
+  rateAction: { marginRight: -space.sm },
   rateText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   row: {
     minHeight: touch.rowMin,

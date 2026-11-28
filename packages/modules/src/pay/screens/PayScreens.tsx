@@ -8,6 +8,7 @@ import {
   Amount,
   AmountRow,
   AppShell,
+  BottomActions,
   Banner,
   Button,
   Chip,
@@ -109,7 +110,7 @@ export function PersonPay({
     })),
   ];
 
-  const bottomAction = payable ? (
+  const nextStep = payable ? (
     <Button
       label={tpay('pay.person.pay', { month: monthText(statement.month) })}
       onPress={() => onPay(statement, now())}
@@ -124,6 +125,23 @@ export function PersonPay({
       testID={`${testID}.kasbon`}
     />
   ) : undefined;
+  // The other moves sit in "Lainnya" beside the next step, not in a row of the page.
+  const bottomAction =
+    nextStep === undefined && more.length === 0 ? undefined : (
+      <BottomActions
+        primary={nextStep}
+        more={
+          more.length === 0 ? undefined : (
+            <Button
+              label={tpay('pay.person.more')}
+              variant="secondary"
+              onPress={() => setMoreOpen(true)}
+              testID={`${testID}.more.open`}
+            />
+          )
+        }
+      />
+    );
 
   const asked = waiting[0];
   const banner =
@@ -206,17 +224,6 @@ export function PersonPay({
             )}
             {statement === null ? null : (
               <PayoutsSection statement={statement} testID={`${testID}.payouts`} />
-            )}
-            {more.length === 0 ? null : (
-              <View style={styles.more}>
-                <Button
-                  label={tpay('pay.person.more')}
-                  variant="secondary"
-                  size="compact"
-                  onPress={() => setMoreOpen(true)}
-                  testID={`${testID}.more.open`}
-                />
-              </View>
             )}
           </>
         )}
@@ -478,7 +485,20 @@ function ServisanSection({
   const newest = [...statement.servisan].reverse();
   const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
   return (
-    <Section title={tpay('pay.person.servisan')} testID={testID}>
+    <Section
+      title={tpay('pay.person.servisan')}
+      // The rest of the list opens from the header, so it costs no row under the last servisan.
+      action={
+        all || newest.length <= SERVISAN_SHOWN ? undefined : (
+          <TextButton
+            label={tpay('pay.person.showAll', { count: newest.length })}
+            onPress={() => setAll(true)}
+            testID={`${testID}.all`}
+          />
+        )
+      }
+      testID={testID}
+    >
       {statement.servisan.length === 0 ? (
         <Text style={styles.body}>{tpay('pay.person.servisanEmpty')}</Text>
       ) : (
@@ -511,15 +531,6 @@ function ServisanSection({
             </View>
           ))}
         </Rows>
-      )}
-      {all || newest.length <= SERVISAN_SHOWN ? null : (
-        <View style={styles.showAll}>
-          <TextButton
-            label={tpay('pay.person.showAll', { count: newest.length })}
-            onPress={() => setAll(true)}
-            testID={`${testID}.all`}
-          />
-        </View>
       )}
       {statement.adjustments.length === 0 ? null : (
         <AdjustmentRows statement={statement} testID={`${testID}.adjustments`} />
@@ -673,8 +684,6 @@ const styles = StyleSheet.create({
   status: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   parts: { marginTop: space.md },
   actions: { flexDirection: 'row', marginTop: space.md, marginBottom: space.sm },
-  more: { alignItems: 'flex-start', marginTop: space.xl },
-  showAll: { alignItems: 'flex-start', marginTop: space.sm, marginLeft: -space.sm },
   historyRow: { paddingVertical: space.md, gap: space.xs },
   historyTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   historyLabel: { ...type.bodySm, fontWeight: '600', color: color.text, flex: 1 },

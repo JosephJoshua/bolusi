@@ -11,6 +11,8 @@ import {
   Fact,
   FactGrid,
   IconButton,
+  LIST_PANE,
+  listPaneGrid,
   Menu,
   OverflowText,
   PageHeader,
@@ -164,13 +166,7 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
         }
       />
       <div className="flex min-h-0 flex-1 flex-col @container">
-        <div
-          className={
-            selectedId === null
-              ? 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
-              : 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @[960px]:grid-cols-[minmax(0,1fr)_clamp(400px,38%,600px)]'
-          }
-        >
+        <div className={listPaneGrid(selectedId !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
             {notice === null || selectedId !== null ? null : (
               <div className="px-6 pb-3">
@@ -236,10 +232,7 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
             />
           </div>
           {selectedId === null ? null : (
-            <div
-              ref={paneRef}
-              className="absolute inset-0 z-10 flex animate-pane-in flex-col @[960px]:static"
-            >
+            <div ref={paneRef} className={LIST_PANE}>
               <PersonPane
                 key={selectedId}
                 userId={selectedId}

@@ -324,8 +324,8 @@ const styles = StyleSheet.create({
   answers: { flexDirection: 'row', gap: space.md },
   answer: { flex: 1 },
   section: { marginTop: space['2xl'] },
-  // The action goes under the title when both do not fit on one line (a large font), so neither
-  // breaks mid-phrase beside the other.
+  // The action goes under the title, at the end, when both do not fit on one line (a large font),
+  // so neither breaks mid-phrase beside the other.
   sectionHeader: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -337,6 +337,6 @@ const styles = StyleSheet.create({
   // Room for the compact action's 36 dp beside the title; without one the title adds no padding.
   sectionHeaderAction: { minHeight: size.control },
   // Its own text still wraps rather than running off the edge when even a line alone is too narrow.
-  sectionAction: { marginRight: -space.sm, marginLeft: -space.sm, flexShrink: 1 },
+  sectionAction: { marginRight: -space.sm, marginLeft: 'auto', flexShrink: 1 },
   sectionTitle: { ...type.heading, color: color.text, flexShrink: 1 },
 });
