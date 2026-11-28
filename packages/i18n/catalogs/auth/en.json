@@ -414,6 +414,8 @@
       "moneyCashHint": "Move money and count the drawer",
       "moneyIncome": "Other money in",
       "moneyIncomeHint": "Record money in that no customer paid",
+      "moneyAccountMoney": "Money in and out through accounts",
+      "moneyAccountMoneyHint": "Record costs or money in through QRIS, EDC or a bank",
       "moneyRefund": "Refunds",
       "moneyRefundHint": "Give money back to customers",
       "moneyVoid": "Cancel payments",

@@ -49,6 +49,7 @@
     "categoryNotUsable": "Kategori ini tidak tersedia untuk catatan ini.",
     "categoryListInvalid": "Daftar kategori tidak dapat disimpan. Periksa nama yang kosong atau sama.",
     "incomeNotAllowed": "Anda tidak memiliki izin mencatat uang masuk lain.",
+    "accountMoneyNotAllowed": "Anda tidak memiliki izin mencatat uang lewat QRIS, EDC, atau bank.",
     "payoutNotFound": "Kas hanya dapat dikeluarkan sesuai pembayaran supplier yang dicatat pemilik."
   },
   "method": {
@@ -136,6 +137,9 @@
     "reasonHint": "Tulis alasan selisih terlebih dahulu."
   },
   "move": {
+    "drawerUntouched": "Uang di laci tidak berubah.",
+    "paidFrom": "Dibayar dari",
+    "receivedIn": "Diterima di",
     "kind": "Jenis",
     "account": "Ke rekening",
     "reason": "Keterangan",

@@ -9,6 +9,7 @@ import {
   MONEY_PERMISSION,
   hasCategory,
   movesOut,
+  paymentAccountIdOf,
   PAYOUT_KINDS,
   SYSTEM_ACCOUNT,
   type CashMoveKind,
@@ -318,6 +319,37 @@ function reasonText(reason: string | null): string | null {
  */
 export function inHistory(entry: Pick<MoneyEntryRow, 'kind'>): boolean {
   return entry.kind !== 'charge_recorded';
+}
+
+/** A drawer or a QRIS, EDC or transfer account, as against the ledger's own accounts. */
+const isPlace = (account: string | null): account is string =>
+  account !== null && (account === CASH_ACCOUNT || paymentAccountIdOf(account) !== null);
+
+/**
+ * The drawers and accounts a record's money went through, for Riwayat's Metode filter: a payment's
+ * method, the drawer a move, count or settlement is of, and where a deposit or transfer went.
+ */
+export function historyPlaces(entry: Pick<MoneyEntryRow, 'account' | 'drawer'>): string[] {
+  return [...new Set([entry.account, entry.drawer].filter(isPlace))];
+}
+
+/**
+ * The Metode choices of a list of records: each place their money went through, named as Riwayat
+ * names it, the drawers first.
+ */
+export function historyPlaceOptions(
+  entries: readonly Pick<MoneyEntryRow, 'account' | 'drawer'>[],
+  accounts: readonly PaymentAccountRow[],
+  drawers: readonly DrawerRow[],
+): { value: string; label: string }[] {
+  const isDrawer = (ref: string) => ref === CASH_ACCOUNT || drawers.some((row) => row.ref === ref);
+  return [...new Set(entries.flatMap(historyPlaces))]
+    .map((value) => ({ value, label: accountLabel(value, accounts, drawers) }))
+    .sort(
+      (a, b) =>
+        Number(isDrawer(b.value)) - Number(isDrawer(a.value)) ||
+        a.label.localeCompare(b.label, 'id'),
+    );
 }
 
 /** How each kind of record reads in the day's history. */

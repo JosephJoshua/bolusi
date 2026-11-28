@@ -77,6 +77,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'categoryNotUsable',
     'categoryListInvalid',
     'incomeNotAllowed',
+    'accountMoneyNotAllowed',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
   // move above it.
@@ -913,7 +914,9 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   /**
    * Cash moves in or out of a drawer its author uses. A deposit goes into one of the store's
    * payment accounts; a transfer into another drawer, which its author must use too, so nobody
-   * pushes cash into a drawer they have no part in. Other moves touch only the one drawer.
+   * pushes cash into a drawer they have no part in. Other moves touch only the one drawer, but a
+   * cost or other income may go through one of the store's bank accounts instead,
+   * by those allowed to (owners): no count ever checks an account.
    */
   const cashMovedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
@@ -925,7 +928,23 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     }>(op);
     await requireFreshEntry(db, op);
     const from = drawer ?? CASH_ACCOUNT;
-    await requireDrawer(ctx, op, from);
+    if (hasCategory(kind) && !(await isDrawerAccount(db, op, from))) {
+      // A bank account: QRIS and card machines only take customers' payments.
+      if ((await requireAccount(db, op, from)) !== 'transfer') {
+        throw refuse('accountNotUsable', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'drawer', issue: 'a cost or income goes through a bank account' },
+        });
+      }
+      if (!(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.recordAccountMoney))) {
+        throw refuse('accountMoneyNotAllowed', {
+          code: 'PERMISSION_DENIED',
+          details: { permissionId: MONEY_PERMISSION.recordAccountMoney },
+        });
+      }
+    } else {
+      await requireDrawer(ctx, op, from);
+    }
     // Money coming in that no customer paid is the owners' and the Manajer's to record.
     if (
       kind === 'income' &&
