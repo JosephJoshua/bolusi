@@ -98,16 +98,17 @@ describe('the phones in the store', () => {
     const seen: string[] = [];
     let cursor: string | null = null;
     do {
-      const page = await h.query(
-        'listTickets',
-        {
-          filter: boardFilter('inStore', h.cashierId, 0),
-          sort: 'number.asc',
-          limit: 2,
-          ...(cursor === null ? {} : { cursor }),
-        },
-        h.cashierId,
-      );
+      const page: { rows: readonly Record<string, unknown>[]; nextCursor: string | null } =
+        await h.query(
+          'listTickets',
+          {
+            filter: boardFilter('inStore', h.cashierId, 0),
+            sort: 'number.asc',
+            limit: 2,
+            ...(cursor === null ? {} : { cursor }),
+          },
+          h.cashierId,
+        );
       seen.push(...page.rows.map((row) => String(row['id'])));
       cursor = page.nextCursor;
     } while (cursor !== null);
