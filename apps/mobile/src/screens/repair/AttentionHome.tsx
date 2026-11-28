@@ -58,6 +58,7 @@ export function AttentionHome({
             open: { kind: 'request', ticketId: request.targetId, requestId: request.id },
           })
         }
+        onOpenTicket={(ticketId) => onOpen({ place: 'repair', open: { kind: 'ticket', ticketId } })}
         onOpenList={(list) => onOpen(LIST_TARGET[list])}
         onOpenSyncStatus={onOpenSyncStatus}
       />

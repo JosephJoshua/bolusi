@@ -50,3 +50,36 @@ test('on a wide tablet Perlu dicek sits beside the rail', async ({ page }) => {
   await open(page, 'owner', '&frame=tablet');
   await shoot(page, 'tablet-attention');
 });
+
+test('a part in another Kualitas shows on its servisan and in Perlu dicek until it is checked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  await page.getByTestId('shell-tabs.repair').first().click();
+  // Maria's charging port was agreed at Original; a KW screen is taken for it.
+  await page.getByTestId('repair.board.row.t-2').first().click();
+  await page.getByTestId('repair.ticket.parts.take').first().click();
+  await page.getByTestId('inventory.take.search').locator('input').fill('LCD KW');
+  await page.locator('[data-testid^="inventory.take.choice."]', { hasText: 'KW' }).first().click();
+  await page.getByText('Ambil sparepart', { exact: true }).last().click();
+  const notice = page.getByTestId('repair.ticket.wrongGrade');
+  await expect(notice).toContainText('Kualitas sparepart berbeda');
+  await expect(notice).toContainText('Disepakati: Ganti konektor cas (Original)');
+  await notice.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-wrong-grade-ticket');
+
+  await page.getByTestId('repair.ticket.back').first().click();
+  await page.getByTestId('shell-tabs.attention').first().click();
+  const row = page.getByTestId('attention.wrongGrade.t-2');
+  await expect(row).toContainText('K7Q-0011');
+  await expect(row).toContainText('Diambil: LCD');
+  await shoot(page, 'phone-wrong-grade-attention');
+
+  await row.click();
+  await page.getByTestId('repair.ticket.wrongGrade.check').click();
+  await expect(page.getByTestId('repair.ticket.wrongGrade')).toHaveCount(0);
+  await expect(page.getByText('Ditandai sudah dicek.')).toBeVisible();
+  await page.getByTestId('repair.ticket.back').first().click();
+  await expect(page.getByTestId('attention.wrongGrade.t-2')).toHaveCount(0);
+});
