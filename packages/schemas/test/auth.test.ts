@@ -218,7 +218,7 @@ describe('DeviceBundleSchema — the server→client bundle boundary (task 161; 
     expect(DeviceBundleSchema.safeParse({ ...VALID_BUNDLE, evil: '<script>' }).success).toBe(false);
   });
 
-  test('a limit set from before stock opname reads its stock loss as Rp 0', () => {
+  test('a limit set from before stock opname and kasbon reads both as Rp 0', () => {
     const parsed = DeviceBundleSchema.parse({
       ...VALID_BUNDLE,
       rolesSnapshot: [
@@ -230,6 +230,7 @@ describe('DeviceBundleSchema — the server→client bundle boundary (task 161; 
       refund: 0,
       credit: 0,
       stockLoss: 0,
+      advance: 0,
     });
   });
 });
