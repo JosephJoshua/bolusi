@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   Package,
   ShoppingCart,
+  Smartphone,
   type LucideIcon,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -42,6 +43,7 @@ import { TwoLines } from './parts.js';
 import { TicketPane } from './TicketPane.js';
 
 const ICON: Readonly<Record<AttentionCount, LucideIcon>> = {
+  missing: Smartphone,
   uncollected: Clock,
   belowZero: Package,
   partlyReceived: ShoppingCart,

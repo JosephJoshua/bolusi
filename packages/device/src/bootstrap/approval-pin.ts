@@ -11,6 +11,8 @@ export interface ApprovalPinControls {
    * the server took it; REJECTS with a `StaffAdminError`.
    */
   readonly set: (pin: string, proof?: ApprovalPinProof) => Promise<void>;
+  /** Whether the signed-in person has one; REJECTS with a `StaffAdminError` (offline, say). */
+  readonly isSet: () => Promise<boolean>;
   /** Clear a colleague's forgotten one, confirmed with the signed-in owner's own approval PIN. */
   readonly clear: (targetUserId: string, ownPin: string) => Promise<void>;
 }
@@ -32,6 +34,7 @@ export function createApprovalPinControls(deps: {
         pin,
         ...(proof === undefined ? {} : { proof }),
       }),
+    isSet: () => deps.port.approvalPinSet({ actingUserId: actingUserId() }),
     clear: (targetUserId, ownPin) =>
       deps.port.clearApprovalPin({ actingUserId: actingUserId(), targetUserId, pin: ownPin }),
   };

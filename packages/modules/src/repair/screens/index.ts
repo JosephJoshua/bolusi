@@ -5,6 +5,7 @@ export { TicketDetail, type TicketDetailProps } from './TicketDetail.js';
 export { IntakeWizard, type IntakeWizardProps } from './IntakeWizard.js';
 export type { DiscardGuard, StepBack } from '../../screen-kit/index.js';
 export { Handover, type HandoverProps } from './Handover.js';
+export { PhoneCheck, type PhoneCheckProps } from './PhoneCheck.js';
 export { IntakeOptionsScreen, type IntakeOptionsScreenProps } from './IntakeOptionsScreen.js';
 export { CancelFeesScreen, type CancelFeesScreenProps } from './CancelFeesScreen.js';
 export { PrintSettingsScreen, type PrintSettingsScreenProps } from './PrintSettingsScreen.js';

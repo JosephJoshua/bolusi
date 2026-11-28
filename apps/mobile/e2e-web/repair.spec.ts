@@ -1280,3 +1280,45 @@ test('Tutup kas asks why when the drawer is off', async ({ page }) => {
   await fill(page, 'money.count.note', 'Uang kembalian kurang');
   await expect(page.getByTestId('money.count.primary')).toBeEnabled();
 });
+
+test('the counter checks the phones on the shelves, and the ones not found are flagged', async ({
+  page,
+}) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.views.inStore');
+  await expect(page.getByTestId('repair.board.check.last')).toHaveText('Belum pernah dicek');
+  await shoot(page, 'in-store');
+  await tap(page, 'repair.board.check.start');
+
+  const rows = page.locator('[data-testid^="repair.check.row."][data-testid$=".primary"]');
+  await expect(rows.first()).toBeVisible();
+  // Two taps tick two phones; the third is typed by number and tapped from what is left.
+  await rows.nth(0).click();
+  await rows.nth(1).click();
+  const number = (await rows.nth(2).textContent()) ?? '';
+  await page.getByTestId('repair.check.search').locator('input').fill(number.replace(/\D/g, ''));
+  await expect(rows).toHaveCount(1);
+  await shoot(page, 'check-typed');
+  await rows.first().click();
+  await expect(page.getByTestId('repair.check.search').locator('input')).toHaveValue('');
+  await expect(page.getByText(/^3 dari \d+ HP ditemukan$/)).toBeVisible();
+  await shoot(page, 'check-ticked');
+
+  await page.getByText('Simpan hasil cek').first().click();
+  await expect(page.getByTestId('repair.check.confirm')).toBeVisible();
+  await shoot(page, 'check-confirm');
+  await page.getByTestId('repair.check.confirm').getByText('Simpan hasil cek').click();
+  await expect(page.getByTestId('repair.check.outcome')).toBeVisible();
+  await shoot(page, 'check-saved');
+  await tap(page, 'repair.check.close');
+
+  // Back on the board's Tidak ditemukan view, each phone flagged; one turns up after all.
+  await expect(page.getByText('Tidak ditemukan saat cek').first()).toBeVisible();
+  await shoot(page, 'board-missing');
+  await page.getByText('Tidak ditemukan saat cek').first().click();
+  await expect(page.getByText('Sudah ketemu', { exact: true })).toBeVisible();
+  await shoot(page, 'ticket-missing');
+  await page.getByText('Sudah ketemu', { exact: true }).click();
+  await expect(page.getByText('Sudah ketemu', { exact: true })).toBeHidden();
+  await expect(page.getByText('HP ditandai sudah ketemu.')).toBeVisible();
+});
