@@ -9,7 +9,9 @@ import {
   useLiveQuery,
   type LiveSource,
   type QueryState,
+  type ThumbnailLoader,
 } from '../screen-kit/index.js';
+import type { PhotoCapture } from '../screen-kit/media.js';
 
 import type { ApprovalsPort } from '../approvals/runtime.js';
 
@@ -44,6 +46,10 @@ export interface MoneyPort extends ModulePort<MoneyModule> {
 export interface MoneyRuntime extends MoneyPort, LiveSource {
   /** Approval requests: a cancel this person may not make is asked of an owner instead. */
   readonly approvals: ApprovalsPort;
+  /** The camera, for a store cost's receipt. */
+  readonly capturePhoto: PhotoCapture;
+  /** A receipt photo, hash-checked, for the form and the history. */
+  readonly loadThumbnail: ThumbnailLoader;
   /** A colleague's name for "counted by"; null for someone this device does not know. */
   nameOf(userId: string): string | null;
   /**

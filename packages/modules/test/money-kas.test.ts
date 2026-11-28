@@ -69,6 +69,7 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     voidReason: null,
     drawer: null,
     category: null,
+    receipt: null,
     ...overrides,
   };
 }
@@ -207,7 +208,16 @@ describe('several drawers', () => {
     initI18n({ locale: 'id' });
     registerMoneyCatalog({ id: idCatalog, en: enCatalog });
   });
-  const main = { ref: 'cash', name: null, main: true, roleIds: [], active: true, usable: true };
+  const limit = { cashOutLimit: 500_000, cashOutLimitSet: false };
+  const main = {
+    ref: 'cash',
+    name: null,
+    main: true,
+    roleIds: [],
+    active: true,
+    usable: true,
+    ...limit,
+  };
   const accessories = {
     ref: 'account:a',
     name: 'Laci aksesoris',
@@ -215,6 +225,7 @@ describe('several drawers', () => {
     roleIds: ['role-manager'],
     active: true,
     usable: true,
+    ...limit,
   };
 
   test('each drawer reads its own moves, and a transfer from both sides', () => {

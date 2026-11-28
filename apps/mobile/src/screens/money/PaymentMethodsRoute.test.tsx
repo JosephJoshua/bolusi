@@ -3,7 +3,7 @@
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import { registerMoneyCatalog, type MoneyRuntime } from '@bolusi/modules/money/screens';
-import { servisanCustomers } from '@bolusi/modules/repair/screens';
+import { moneyRuntimeOf } from '@bolusi/modules/repair/screens';
 import { STORES_META_KEY, writeMeta } from '@bolusi/core';
 import { sql } from 'kysely';
 import { afterEach, expect, test } from 'vitest';
@@ -31,13 +31,7 @@ afterEach(async () => {
 
 function moneyRuntimeFor(harness: RepairHarness, userId: string): MoneyRuntime {
   const repair = repairRuntimeFor(harness, userId);
-  return {
-    ...repair.money,
-    approvals: repair.approvals,
-    subscribe: repair.subscribe,
-    nameOf: () => null,
-    customersOf: (documents) => servisanCustomers(repair, documents),
-  };
+  return moneyRuntimeOf(repair, () => null);
 }
 
 async function mount(

@@ -6,22 +6,31 @@
  */
 import { useReceiveDebt } from '../receive-debt.js';
 import { useCashCount, useCashMove, useSettleCount } from '../cash-forms.js';
+import { cashMoveHint } from '../cash-out.js';
 import { formatDateTime, formatMoney } from '@bolusi/i18n';
 import {
   color,
   EmptyState,
   numeric,
+  PhotoSlot,
   SegmentedControl,
   space,
   Text,
   TextButton,
   TextInput,
+  TileGrid,
   type,
 } from '@bolusi/ui';
+import type { MediaRef } from '@bolusi/schemas';
 import { type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { type DiscardGuard } from '../../screen-kit/index.js';
+import {
+  capturedThumbnailRef,
+  useThumbnailState,
+  type DiscardGuard,
+} from '../../screen-kit/index.js';
+import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
@@ -227,13 +236,18 @@ export function MoveCashStep({
   chrome,
   onDone,
   onCancel,
+  onAsked,
   testID = 'money.move',
   onRegisterDiscardGuard,
-}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
-  const move = useCashMove(onDone);
+}: StepProps & {
+  /** Above the drawer's limit a store owner is asked instead, and this runs once asked. */
+  readonly onAsked?: (() => void) | undefined;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const move = useCashMove(onDone, onAsked);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
-  const { reason, setReason, banks, depositAccount, missing, missingValues, submit } = move;
-  const { kinds, targets, to, categories, category, setCategory } = move;
+  const { reason, setReason, banks, depositAccount, missing, submit } = move;
+  const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
   const leave = useStepLeave(
     move.dirty,
     { chrome, onDone, onCancel, onRegisterDiscardGuard },
@@ -246,10 +260,12 @@ export function MoveCashStep({
       title={tm('money.kas.move')}
       onBack={leave.onBack}
       overlay={leave.overlay}
-      primaryLabel={tm('money.move.save')}
+      primaryLabel={ask.asking ? tm('money.move.ask') : tm('money.move.save')}
       onPrimary={submit}
-      primaryDisabled={missing !== null}
-      primaryHint={missing === null ? undefined : tm(missing, missingValues)}
+      primaryDisabled={missing !== null || blocked}
+      primaryHint={cashMoveHint(move)}
+      // An enabled ask still says it goes to the store owner, over the button.
+      question={missing === null && !blocked ? cashMoveHint(move) : undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -319,8 +335,43 @@ export function MoveCashStep({
           testID={`${testID}.reason`}
         />
       </View>
+      {move.needsReceipt ? (
+        <View style={styles.gap}>
+          <TileGrid min={2} testID={`${testID}.receiptTiles`}>
+            <PhotoSlot
+              label={tm('money.move.receipt')}
+              actionLabel={tm(
+                move.receipt === null ? 'money.move.receiptTake' : 'money.move.receiptRetake',
+              )}
+              image={
+                move.receipt === null ? null : (
+                  <ReceiptThumb receipt={move.receipt} testID={`${testID}.receiptThumb`} />
+                )
+              }
+              onPress={move.takeReceipt}
+              testID={`${testID}.receipt`}
+            />
+          </TileGrid>
+          <Text style={styles.hint}>{tm('money.move.receiptHint')}</Text>
+        </View>
+      ) : null}
     </FlowScreen>
   );
+}
+
+/** A receipt photo, hash-checked before it shows; `full` shows all of it, uncropped. */
+export function ReceiptThumb({
+  receipt,
+  full = false,
+  testID,
+}: {
+  readonly receipt: MediaRef;
+  readonly full?: boolean | undefined;
+  readonly testID: string;
+}): React.JSX.Element {
+  const runtime = useMoneyRuntime();
+  const state = useThumbnailState(runtime.loadThumbnail, capturedThumbnailRef(receipt));
+  return <ThumbnailView state={state} full={full} testID={testID} />;
 }
 
 // ── an owner settles a difference ──────────────────────────────────────────────────────────────
@@ -745,6 +796,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
+  hint: { ...type.caption, color: color.textMuted, marginTop: space.sm },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   heading: { ...type.heading, color: color.text },
 });

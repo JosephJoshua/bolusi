@@ -6,6 +6,7 @@
 import { DomainError, PLATFORM_REFUSALS, mayCheckConflict, type ConflictRow } from '@bolusi/core';
 import {
   QRIS_TTL_MS,
+  type MediaRef,
   type QrisCharge,
   type QrisChargeBody,
   type QrisConnection,
@@ -15,6 +16,7 @@ import type { MoneyCategory } from './categories.js';
 import type { ConflictsPort } from './count-changes.js';
 import {
   CASH_ACCOUNT,
+  DEFAULT_CASH_OUT_LIMIT,
   MONEY_CONFLICT_KEY,
   movesOut,
   type CashMoveKind,
@@ -105,6 +107,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     documentLabel: null,
     drawer: null,
     category: null,
+    receipt: null,
     createdBy: 'u-siti',
     createdAt: now,
     voidedBy: null,
@@ -164,7 +167,16 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   }
 
   const drawerRows: DrawerRow[] = [
-    { ref: CASH_ACCOUNT, name: null, main: true, roleIds: [], active: true, usable: true },
+    {
+      ref: CASH_ACCOUNT,
+      name: null,
+      main: true,
+      roleIds: [],
+      active: true,
+      usable: true,
+      cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
+      cashOutLimitSet: false,
+    },
     ...(options.drawers ?? []).map((row) => ({
       ref: `account:${row.id}`,
       name: row.name,
@@ -172,6 +184,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       roleIds: [],
       active: true,
       usable: true,
+      cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
+      cashOutLimitSet: false,
     })),
   ];
   const inDrawer = (e: Stored): string => e.drawer ?? CASH_ACCOUNT;
@@ -340,9 +354,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'moneyEntries': {
           const from = Number(input['from']);
           const to = Number(input['to']);
+          const ids = Array.isArray(input['ids']) ? new Set(input['ids'] as string[]) : null;
           return page(
             entries
               .filter((e) => e.createdAt >= from && e.createdAt < to)
+              .filter((e) => ids === null || ids.has(e.id))
               .sort((a, b) => b.createdAt - a.createdAt),
           );
         }
@@ -353,7 +369,12 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     run: (name, input) => {
       switch (name) {
         case 'moveCash': {
+          const asked = input['entryId'];
+          if (typeof asked === 'string' && entries.some((e) => e.id === asked)) {
+            return Promise.reject(MONEY_REFUSALS.refuse('alreadyRecorded'));
+          }
           const entryId = add({
+            ...(typeof asked === 'string' ? { id: asked } : {}),
             kind: 'cash_moved',
             subKind: input['kind'] as CashMoveKind,
             amount: Number(input['amount']),
@@ -361,6 +382,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             account: (input['account'] as string | null) ?? null,
             drawer: String(input['drawer'] ?? CASH_ACCOUNT),
             category: (input['category'] as string | null | undefined) ?? null,
+            receipt: (input['receipt'] as MediaRef | null | undefined) ?? null,
           });
           return Promise.resolve({ entryId });
         }
@@ -500,6 +522,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             roleIds: (input['roleIds'] as string[] | undefined) ?? [],
             active: input['active'] !== false,
             usable: true,
+            cashOutLimit:
+              (input['cashOutLimit'] as number | null | undefined) ?? DEFAULT_CASH_OUT_LIMIT,
+            cashOutLimitSet: typeof input['cashOutLimit'] === 'number',
           };
           if (at === -1) drawerRows.push(saved);
           else drawerRows[at] = saved;

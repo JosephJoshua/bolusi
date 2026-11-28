@@ -5,6 +5,7 @@
  * their name, and its kind never changes once payments may have gone through it. The store's cash
  * drawers are listed first: an owner adds one and sets which roles use it (drawer-settings.tsx).
  */
+import { formatMoney } from '@bolusi/i18n';
 import { useDoneNote } from '../../screen-kit/index.js';
 import {
   ConfirmSheet,
@@ -34,7 +35,8 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 
-import { MAX_ACCOUNT_NAME, PAYMENT_ACCOUNT_KINDS } from '../constants.js';
+import { MAX_ACCOUNT_NAME, MAX_AMOUNT, PAYMENT_ACCOUNT_KINDS } from '../constants.js';
+import { acceptsRupiahText, parseRupiah } from '../../shared/rupiah.js';
 import {
   drawerSummary,
   drawersInOrder,
@@ -533,6 +535,25 @@ export function DrawerForm({
             </View>
           )}
           <Text style={styles.hint}>{tm('money.drawers.ownersHint')}</Text>
+        </View>
+        <View>
+          <TextInput
+            label={tm('money.drawers.cashOutLimit')}
+            // Shown as money while typing ("Rp 500.000"), so there is no second line to read back.
+            value={form.cashOutLimit === null ? '' : formatMoney(form.cashOutLimit)}
+            onChangeText={(next) => {
+              if (acceptsRupiahText(next, MAX_AMOUNT)) {
+                form.setCashOutLimit(parseRupiah(next, MAX_AMOUNT));
+              }
+            }}
+            keyboardType="number-pad"
+            selectTextOnFocus
+            errorMessage={
+              form.tried && form.limitMissing ? tm('money.drawers.limitRequired') : undefined
+            }
+            testID={`${testID}.cashOutLimit`}
+          />
+          <Text style={styles.hint}>{tm('money.drawers.cashOutLimitHint')}</Text>
         </View>
         {drawer === undefined || !form.switchable ? null : (
           <SwitchRow

@@ -1,7 +1,7 @@
 // Pure decisions behind the repair screens on every client (phone today, desktop next): which
 // tickets a board view shows, what a user may do next on a ticket, and how an intake draft becomes
 // an `openTicket` input. Platform-free so each client reuses them and each rule is tested directly.
-import type { MediaRef, MediaRefMime, ThumbnailRef, VideoMime } from '@bolusi/schemas';
+import type { MediaRefMime, ThumbnailRef, VideoMime } from '@bolusi/schemas';
 import { zMediaRef, zVideoRef } from '@bolusi/schemas';
 import { z } from 'zod';
 
@@ -1066,10 +1066,7 @@ export function photoInSlot(
   return ticket.photos.find((photo) => photo.slot === slot) ?? null;
 }
 
-/** A just-captured photo shown before its command runs; the ref carries the signed hash already. */
-export function capturedThumbnailRef(ref: MediaRef): ThumbnailRef {
-  return { kind: 'signed', mediaId: ref.mediaId, sha256: ref.sha256, mime: ref.mime };
-}
+export { capturedThumbnailRef } from '../screen-kit/media.js';
 
 // ── money ───────────────────────────────────────────────────────────────────────────────────
 

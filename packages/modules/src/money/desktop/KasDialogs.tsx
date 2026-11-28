@@ -4,8 +4,10 @@
 import { useReceiveDebt } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
 import { useCashCount, useCashMove, useSettleCount } from '../cash-forms.js';
+import { cashMoveHint } from '../cash-out.js';
 import { formatDateTime, formatMoney } from '@bolusi/i18n';
-import { Button, TextField, ToggleChip } from '@bolusi/ui-web';
+import type { MediaRef } from '@bolusi/schemas';
+import { Button, CaptureTile, TextField, ToggleChip } from '@bolusi/ui-web';
 import { useState } from 'react';
 
 import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../constants.js';
@@ -34,6 +36,7 @@ import {
 } from '../refund.js';
 import { targetOf, type MoneyTarget } from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
+import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.js';
 
 import { AmountField, AmountLine, MoneyDialog } from './parts.js';
 import { ChangeCheckDialog, PaymentLines } from './PaymentLines.js';
@@ -146,11 +149,18 @@ export function CountCashDialog({ onDone, onClose }: TaskProps): React.JSX.Eleme
 // ── cash out or in ─────────────────────────────────────────────────────────────────────────────
 
 /** Cash taken out of the drawer or put in, with a reason; a bank deposit names its account. */
-export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Element {
-  const move = useCashMove(onDone);
+export function MoveCashDialog({
+  onDone,
+  onAsked,
+  onClose,
+}: TaskProps & {
+  /** Above the drawer's limit a store owner is asked instead, and this runs once asked. */
+  readonly onAsked?: (() => void) | undefined;
+}): React.JSX.Element {
+  const move = useCashMove(onDone, onAsked);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
-  const { reason, setReason, banks, depositAccount, missing, missingValues, submit } = move;
-  const { kinds, targets, to, categories, category, setCategory } = move;
+  const { reason, setReason, banks, depositAccount, missing, submit } = move;
+  const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
   const testId = 'money.desk.move';
 
   return (
@@ -159,10 +169,10 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
       runner={runner}
       dirty={digits !== '' || reason.trim() !== ''}
       onClose={onClose}
-      submitLabel={tm('money.move.save')}
+      submitLabel={ask.asking ? tm('money.move.ask') : tm('money.move.save')}
       onSubmit={submit}
-      submitDisabled={missing !== null}
-      hint={missing === null ? null : tm(missing, missingValues)}
+      submitDisabled={missing !== null || blocked}
+      hint={cashMoveHint(move) ?? null}
       size="md"
       testId={testId}
     >
@@ -262,7 +272,47 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
           testId={`${testId}.reason`}
         />
       </div>
+      {move.needsReceipt ? (
+        <div className="grid grid-cols-3 items-end gap-3">
+          <ReceiptTile
+            receipt={move.receipt}
+            onCapture={move.takeReceipt}
+            testId={`${testId}.receipt`}
+          />
+          <p className="col-span-2 text-small text-text-muted">{tm('money.move.receiptHint')}</p>
+        </div>
+      ) : null}
     </MoneyDialog>
+  );
+}
+
+/** A store cost's receipt: a place to photograph it, or the photo taken, hash-checked. */
+function ReceiptTile({
+  receipt,
+  onCapture,
+  testId,
+}: {
+  readonly receipt: MediaRef | null;
+  readonly onCapture: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  const runtime = useMoneyRuntime();
+  const state = useThumbnailState(
+    runtime.loadThumbnail,
+    receipt === null ? null : capturedThumbnailRef(receipt),
+  );
+  return (
+    <CaptureTile
+      label={tm('money.move.receipt')}
+      actionLabel={tm(receipt === null ? 'money.move.receiptTake' : 'money.move.receiptRetake')}
+      state={receipt === null ? null : state}
+      labels={{
+        unavailable: tm('money.move.photoUnavailable'),
+        mismatch: tm('money.move.photoMismatch'),
+      }}
+      onCapture={onCapture}
+      testId={testId}
+    />
   );
 }
 

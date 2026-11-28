@@ -10,7 +10,7 @@ import {
   type QueryContext,
   type QueryPage,
 } from '@bolusi/core';
-import { zMsEpoch, zUuid } from '@bolusi/schemas';
+import { zMediaRef, zMsEpoch, zUuid, type MediaRef } from '@bolusi/schemas';
 
 import type { MoneyCategory } from './categories.js';
 import {
@@ -28,6 +28,7 @@ import {
 import type { MoneyDocumentSources } from './documents.js';
 import {
   accountVisibleTo,
+  cashOutLimitOf,
   centralStoreIds,
   countExpected,
   documentBalance,
@@ -169,6 +170,8 @@ export interface MoneyEntryRow {
   readonly drawer: string | null;
   /** A cost's or other income's category; null for "Lainnya" and every other record. */
   readonly category: string | null;
+  /** A store cost's receipt photo; null for everything else, and for costs before it was asked. */
+  readonly receipt: MediaRef | null;
   readonly createdBy: string;
   /** Who recorded it, from the device's staff list; null for someone it does not know. */
   readonly createdByName: string | null;
@@ -189,6 +192,17 @@ export interface DocumentMoney {
   readonly entries: readonly MoneyEntryRow[];
 }
 
+/** The stored receipt ref, or null when there is none or it no longer reads as one. */
+function receiptOf(json: unknown): MediaRef | null {
+  if (typeof json !== 'string') return null;
+  try {
+    const parsed = zMediaRef.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 function entryRow(row: Record<string, unknown>, names: ReadonlyMap<string, string>): MoneyEntryRow {
   const num = (value: unknown) => (value === null || value === undefined ? null : Number(value));
   return {
@@ -204,6 +218,7 @@ function entryRow(row: Record<string, unknown>, names: ReadonlyMap<string, strin
     documentId: (row['documentId'] as string | null) ?? null,
     documentLabel: (row['documentLabel'] as string | null) ?? null,
     category: (row['category'] as string | null) ?? null,
+    receipt: receiptOf(row['receiptJson']),
     drawer: (row['drawer'] as string | null) ?? null,
     createdBy: row['createdBy'] as string,
     createdByName: names.get(row['createdBy'] as string) ?? null,
@@ -418,6 +433,10 @@ export interface DrawerRow {
   readonly active: boolean;
   /** Whether the caller may use it (`drawerOpenTo`). */
   readonly usable: boolean;
+  /** The most one cash-out takes without a store owner: the owner's amount, or the default. */
+  readonly cashOutLimit: number;
+  /** Whether the owner set `cashOutLimit` (else it is the default). */
+  readonly cashOutLimitSet: boolean;
 }
 
 export const drawersInput = z.object({ includeInactive: z.boolean().default(false) }).strict();
@@ -448,6 +467,8 @@ export async function drawersHandler(
       roleIds,
       active: row === undefined || Number(row.active) === 1,
       usable: drawerOpenTo(roleIds, held, manages),
+      cashOutLimit: cashOutLimitOf(row),
+      cashOutLimitSet: row?.cashOutLimit != null,
     };
   };
   const main = toRow(

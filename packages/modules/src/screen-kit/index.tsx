@@ -57,6 +57,7 @@ export {
   type ToastOffer,
 } from './toast.js';
 export { rejectedCount, statusesFor, type EntitySyncStatuses } from './sync-statuses.js';
+export { capturedThumbnailRef } from './media.js';
 export {
   useThumbnailState,
   type ThumbnailLoader,

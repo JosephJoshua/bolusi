@@ -49,7 +49,9 @@
     "categoryNotUsable": "Kategori ini tidak tersedia untuk catatan ini.",
     "categoryListInvalid": "Daftar kategori tidak dapat disimpan. Periksa nama yang kosong atau sama.",
     "incomeNotAllowed": "Anda tidak memiliki izin mencatat uang masuk lain.",
-    "payoutNotFound": "Kas hanya dapat dikeluarkan sesuai pembayaran supplier yang dicatat pemilik."
+    "cashOutNeedsApproval": "Uang keluar di atas batas laci ini perlu persetujuan pemilik toko.",
+    "payoutNotFound": "Kas hanya dapat dikeluarkan sesuai pembayaran supplier yang dicatat pemilik.",
+    "receiptRequired": "Biaya toko perlu foto nota."
   },
   "method": {
     "cash": "Tunai",
@@ -146,7 +148,17 @@
     "to": "Ke laci",
     "hintTo": "Pilih laci tujuan.",
     "category": "Kategori",
-    "hintCategory": "Pilih kategori."
+    "hintCategory": "Pilih kategori.",
+    "ask": "Minta persetujuan",
+    "askHint": "Di atas batas laci {amount}, jadi perlu persetujuan pemilik toko.",
+    "askBlocked": "Di atas batas laci {amount}. Minta pemilik toko mencatatnya.",
+    "receipt": "Foto nota",
+    "receiptHint": "Foto notanya, atau barang yang dibeli bila tidak ada nota.",
+    "hintReceipt": "Ambil foto nota.",
+    "receiptTake": "Ambil foto",
+    "receiptRetake": "Foto ulang",
+    "photoUnavailable": "Belum ada di perangkat ini",
+    "photoMismatch": "Foto rusak"
   },
   "settle": {
     "title": "Selisih kas",
@@ -187,7 +199,13 @@
       "record": "Catatan"
     },
     "voidLabel": "Batalkan pembayaran {amount} pukul {time}",
-    "voidCashLabel": "Batalkan catatan kas {amount} pukul {time}"
+    "voidCashLabel": "Batalkan catatan kas {amount} pukul {time}",
+    "receipt": "Lihat nota",
+    "receiptTitle": "Nota",
+    "photoPrevious": "Foto sebelumnya",
+    "photoNext": "Foto berikutnya",
+    "photoDownload": "Simpan foto",
+    "photoPosition": "{index} dari {total}"
   },
   "void": {
     "title": "Pembatalan pembayaran",
@@ -355,7 +373,10 @@
     "someRoles": "Pilih jabatan",
     "ownersHint": "Pemilik selalu dapat memakai semua laci.",
     "roleRequired": "Pilih minimal satu jabatan.",
-    "activeCaption": "Jika dinonaktifkan, laci tidak dapat dipilih. Catatan lama tetap ada."
+    "activeCaption": "Jika dinonaktifkan, laci tidak dapat dipilih. Catatan lama tetap ada.",
+    "cashOutLimit": "Batas uang keluar tanpa persetujuan",
+    "cashOutLimitHint": "Setor ke pemilik dan biaya toko di atas jumlah ini perlu persetujuan pemilik toko.",
+    "limitRequired": "Isi batas uang keluar."
   },
   "category": {
     "other": "Lainnya",
@@ -381,5 +402,18 @@
     "nameTaken": "Kategori dengan nama ini sudah ada.",
     "activeCaption": "Jika dinonaktifkan, kategori tidak dapat dipilih. Catatan lama tetap memakai namanya.",
     "otherHint": "Pilihan Lainnya selalu tersedia."
+  },
+  "cashOut": {
+    "approvedTitle": "Disetujui pemilik",
+    "waitingTitle": "Menunggu persetujuan",
+    "approvedBy": "Disetujui {name}",
+    "record": "Catat",
+    "recordTitle": "Catat uang keluar?",
+    "recordBody": "Catat setelah uangnya diambil dari laci.",
+    "recorded": "Uang keluar dicatat.",
+    "rejected": "{name} menolak uang keluar {amount}.",
+    "rejectedNote": "{name} menolak uang keluar {amount}: {note}",
+    "recordReceiptBody": "Setelah uangnya diambil, foto notanya untuk mencatat.",
+    "recordReceipt": "Foto nota"
   }
 }

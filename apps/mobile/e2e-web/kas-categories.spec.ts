@@ -45,6 +45,8 @@ test('an owner adds a cost category, then files a cost and other money in from K
   await fill(page, 'money.move.reason', 'Token listrik');
   await expect(page.getByTestId('money.move.primaryHint')).toContainText('Pilih kategori.');
   await tap(page, 'money.move.category.utilities');
+  // A store cost is saved with its receipt photo.
+  await tap(page, 'money.move.receipt.press');
   await shoot(page, 'move-expense');
   await tap(page, 'money.move.primary');
 

@@ -49,7 +49,9 @@
     "categoryNotUsable": "This category can’t be used for this record.",
     "categoryListInvalid": "The category list can’t be saved. Check for empty or repeated names.",
     "incomeNotAllowed": "You may not record other money in.",
-    "payoutNotFound": "Cash leaves the drawer only as the owner’s supplier payment records it."
+    "cashOutNeedsApproval": "Taking out more than this drawer’s limit needs the store owner’s approval.",
+    "payoutNotFound": "Cash leaves the drawer only as the owner’s supplier payment records it.",
+    "receiptRequired": "A store cost needs a photo of its receipt."
   },
   "method": {
     "cash": "Cash",
@@ -146,7 +148,17 @@
     "to": "To drawer",
     "hintTo": "Pick the drawer to move the cash to.",
     "category": "Category",
-    "hintCategory": "Choose a category."
+    "hintCategory": "Choose a category.",
+    "ask": "Ask for approval",
+    "askHint": "Above the drawer’s limit of {amount}, so the store owner must approve.",
+    "askBlocked": "Above the drawer’s limit of {amount}. Ask the store owner to record it.",
+    "receipt": "Receipt photo",
+    "receiptHint": "Photograph the receipt, or what was bought if there is none.",
+    "hintReceipt": "Take a photo of the receipt.",
+    "receiptTake": "Take photo",
+    "receiptRetake": "Retake",
+    "photoUnavailable": "Not on this device yet",
+    "photoMismatch": "Photo damaged"
   },
   "settle": {
     "title": "Cash difference",
@@ -187,7 +199,13 @@
       "record": "Record"
     },
     "voidLabel": "Cancel the {amount} payment at {time}",
-    "voidCashLabel": "Cancel the cash record of {amount} at {time}"
+    "voidCashLabel": "Cancel the cash record of {amount} at {time}",
+    "receipt": "View receipt",
+    "receiptTitle": "Receipt",
+    "photoPrevious": "Previous photo",
+    "photoNext": "Next photo",
+    "photoDownload": "Save photo",
+    "photoPosition": "{index} of {total}"
   },
   "void": {
     "title": "Payment cancellation",
@@ -355,7 +373,10 @@
     "someRoles": "Pick roles",
     "ownersHint": "Owners can always use every drawer.",
     "roleRequired": "Pick at least one role.",
-    "activeCaption": "When switched off, the drawer can’t be picked. Past records stay."
+    "activeCaption": "When switched off, the drawer can’t be picked. Past records stay.",
+    "cashOutLimit": "Cash-out limit without approval",
+    "cashOutLimitHint": "Taking cash for the owner or a store cost above this amount needs the store owner’s approval.",
+    "limitRequired": "Enter the cash-out limit."
   },
   "category": {
     "other": "Other",
@@ -381,5 +402,18 @@
     "nameTaken": "A category with this name already exists.",
     "activeCaption": "When switched off, the category can’t be picked. Past records keep its name.",
     "otherHint": "Other is always offered too."
+  },
+  "cashOut": {
+    "approvedTitle": "Approved by the owner",
+    "waitingTitle": "Waiting for approval",
+    "approvedBy": "Approved by {name}",
+    "record": "Record",
+    "recordTitle": "Record this cash-out?",
+    "recordBody": "Record it once the cash is out of the drawer.",
+    "recorded": "Cash-out recorded.",
+    "rejected": "{name} turned down a cash-out of {amount}.",
+    "rejectedNote": "{name} turned down a cash-out of {amount}: {note}",
+    "recordReceiptBody": "Once the cash is out, photograph the receipt to record it.",
+    "recordReceipt": "Photograph receipt"
   }
 }

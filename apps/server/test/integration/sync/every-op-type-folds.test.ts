@@ -898,22 +898,33 @@ function journey(world: ChainWorld): OpSpec[] {
       reason: 'Komplain',
       reference: null,
     }),
-    money('money.cash_moved', 0x408, {
-      kind: 'withdrawal',
-      amount: 50_000,
-      reason: 'Setor ke pemilik',
-      account: null,
-    }),
-    money('money.cash_moved', 0x40b, {
-      kind: 'float',
-      amount: 5_000_000,
-      reason: 'Uang kembalian',
-      account: null,
-    }),
+    {
+      ...money('money.cash_moved', 0x408, {
+        kind: 'withdrawal',
+        amount: 50_000,
+        reason: 'Setor ke pemilik',
+        account: null,
+        category: null,
+        receipt: null,
+      }),
+      schemaVersion: 3,
+    },
+    {
+      ...money('money.cash_moved', 0x40b, {
+        kind: 'float',
+        amount: 5_000_000,
+        reason: 'Uang kembalian',
+        account: null,
+        category: null,
+        receipt: null,
+      }),
+      schemaVersion: 3,
+    },
     money('money.cash_move_voided', 0x40b, { reason: 'Kelebihan nol' }),
     money('money.cash_counted', 0x409, { counted: 30_000, note: '' }),
     money('money.cash_adjusted', 0x40a, { amount: -10_000, countId: id(0x409), reason: 'Kurang' }),
-    // The owner's own category, then a cost and other money in filed under the lists (v2).
+    // The owner's own category, then a cost with its receipt and other money in, filed under the
+    // lists (v3).
     {
       type: 'money.categories_changed',
       entityType: 'money_categories',
@@ -940,8 +951,9 @@ function journey(world: ChainWorld): OpSpec[] {
         reason: 'Token listrik',
         account: null,
         category: 'utilities',
+        receipt: photo(15),
       }),
-      schemaVersion: 2,
+      schemaVersion: 3,
     },
     {
       ...money('money.cash_moved', 0x40e, {
@@ -950,8 +962,9 @@ function journey(world: ChainWorld): OpSpec[] {
         reason: 'LCD bekas',
         account: null,
         category: 'scrap',
+        receipt: null,
       }),
-      schemaVersion: 2,
+      schemaVersion: 3,
     },
 
     // Paid in full above, so the phone may leave.

@@ -4,7 +4,7 @@
  * with its reason; the books reverse it (money/applier.ts).
  */
 import { useVoidPayment } from '../void-ask.js';
-import { formatDate, formatDateTime, formatMoney, formatTime } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   Amount,
   AmountRow,
@@ -17,6 +17,7 @@ import {
   TextInput,
   type,
   Rows,
+  Sheet,
 } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -36,6 +37,7 @@ import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
 import { useOnVoidDecided, useVoidRequests } from '../void-ask.js';
 import { approvalByLine } from '../../approvals/copy.js';
 import { ta } from '../../approvals/i18n.js';
+import { ReceiptThumb } from './KasSteps.js';
 
 export interface KasHistoryProps {
   readonly chrome: ScreenChrome;
@@ -74,6 +76,8 @@ export function KasHistory({
   );
   const [pages, setPages] = useState(1);
   const [nonce, setNonce] = useState(0);
+  // A store cost opened to see its receipt, and to cancel it from there.
+  const [opened, setOpened] = useState<MoneyEntryRow | null>(null);
   const today = dayStart(now());
   const day = chosen ?? today;
   const records = useDayRecords(day, pages, nonce);
@@ -97,6 +101,32 @@ export function KasHistory({
       busy={false}
       errorCode={null}
       onClearError={() => undefined}
+      overlay={
+        opened === null || opened.receipt === null ? null : (
+          <Sheet
+            title={tm('money.history.receiptTitle')}
+            subtitle={[formatMoney(opened.amount), opened.reason ?? ''].join(' · ')}
+            closeLabel={t('core.action.close')}
+            onClose={() => setOpened(null)}
+            testID={`${testID}.receiptSheet`}
+          >
+            <View style={styles.receipt}>
+              <ReceiptThumb receipt={opened.receipt} full testID={`${testID}.receiptPhoto`} />
+            </View>
+            {!asks.waiting.has(opened.id) && voidable(opened, can) ? (
+              <Button
+                label={tm('money.history.void')}
+                variant="secondary"
+                onPress={() => {
+                  setOpened(null);
+                  onVoid(opened);
+                }}
+                testID={`${testID}.receiptSheet.void`}
+              />
+            ) : null}
+          </Sheet>
+        )
+      }
       testID={testID}
     >
       <View style={styles.days}>
@@ -150,7 +180,13 @@ export function KasHistory({
                       ].join(' · ')}
                       value={line.amount}
                       tone={line.voided ? 'struck' : 'text'}
-                      onPress={!asked && voidable(entry, can) ? () => onVoid(entry) : undefined}
+                      onPress={
+                        entry.receipt !== null
+                          ? () => setOpened(entry)
+                          : !asked && voidable(entry, can)
+                            ? () => onVoid(entry)
+                            : undefined
+                      }
                       freshId={entry.id}
                       testID={`${testID}.entry.${entry.id}`}
                     />
@@ -279,6 +315,7 @@ export function VoidPaymentStep({
 }
 
 const styles = StyleSheet.create({
+  receipt: { height: 360, marginBottom: space.md },
   days: {
     flexDirection: 'row',
     alignItems: 'center',

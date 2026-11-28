@@ -1,7 +1,7 @@
 // Evidence capture for module screens (06 §2). The platform owns the camera and the signature pad;
 // a screen asks for one and gets back the signed `mediaRef` its command will carry, or `null` when
 // the user backed out. A failure rejects; `null` is only ever a cancel.
-import type { MediaRef, VideoMime, VideoRef } from '@bolusi/schemas';
+import type { MediaRef, ThumbnailRef, VideoMime, VideoRef } from '@bolusi/schemas';
 
 /**
  * What a capture hands back: the whole `mediaRef`, not just the id. The op's signed payload is the
@@ -62,3 +62,8 @@ export interface VideoMediaRef {
  * loading, not-here-yet and failed states.
  */
 export type VideoPlayback = (ref: VideoMediaRef, request: CaptureRequest) => Promise<void>;
+
+/** A just-captured photo shown before its command runs; the ref carries the signed hash already. */
+export function capturedThumbnailRef(ref: MediaRef): ThumbnailRef {
+  return { kind: 'signed', mediaId: ref.mediaId, sha256: ref.sha256, mime: ref.mime };
+}

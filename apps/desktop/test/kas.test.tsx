@@ -16,7 +16,34 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../src/renderer/App.js';
+import type * as CaptureDialogs from '../src/renderer/capture-dialogs.js';
+import type * as Capture from '../src/renderer/capture.js';
 import { onBoard } from './desk.js';
+
+// jsdom has no webcam: a receipt photo asked for is taken at once. The dialogs have their own tests.
+vi.mock('../src/renderer/capture-dialogs.js', async (importOriginal) => {
+  const real = await importOriginal<typeof CaptureDialogs>();
+  return {
+    ...real,
+    createCaptureDialogs: (): ReturnType<typeof real.createCaptureDialogs> => {
+      const dialogs = real.createCaptureDialogs();
+      return {
+        ...dialogs,
+        capture: {
+          ...dialogs.capture,
+          photo: () => Promise.resolve({ bytes: new Uint8Array([0xff, 0xd8]), mime: 'image/jpeg' }),
+        },
+      };
+    },
+  };
+});
+
+// Nor can it decode a picture: the stand-in photo is kept as it is.
+vi.mock('../src/renderer/capture.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof Capture>()),
+  compressPhoto: (photo: { bytes: Uint8Array<ArrayBuffer> }) =>
+    Promise.resolve({ bytes: photo.bytes, mime: 'image/jpeg' }),
+}));
 
 beforeEach(() => {
   // The demo's payments are a few hours old, so "today" must not have just begun: run at noon.
@@ -25,6 +52,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
   vi.setSystemTime(noon);
   window.localStorage.clear();
+  // The demo keeps a photo taken as a blob URL, which jsdom cannot make.
+  URL.createObjectURL = () => 'blob:photo';
   initI18n({ locale: 'id' });
   registerRepairCatalog({ id: idRepairCatalog, en: enRepairCatalog });
   registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
@@ -167,7 +196,7 @@ describe('Kas on the PC', () => {
     expect(byTestId('money.desk.kas.moves').textContent).toContain('Selisih kas diselesaikan');
   });
 
-  it('takes cash out of the drawer only with a reason', async () => {
+  it('takes cash out of the drawer only with a reason, and a store cost with its receipt', async () => {
     await openKas();
     fireEvent.click(byTestId('money.desk.kas.move'));
     await screen.findByTestId('money.desk.move');
@@ -179,6 +208,13 @@ describe('Kas on the PC', () => {
     // A cost is filed under a category, "Lainnya" when none fits.
     expect(byTestId('money.desk.move.hint').textContent).toBe('Pilih kategori.');
     fireEvent.click(byTestId('money.desk.move.category.supplies'));
+    // A store cost shows what the money went on.
+    expect(byTestId('money.desk.move.hint').textContent).toBe('Ambil foto nota.');
+    expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', true);
+    fireEvent.click(byTestId('money.desk.move.receipt'));
+    await waitFor(() =>
+      expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', false),
+    );
     fireEvent.click(byTestId('money.desk.move.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.move')).toBeNull());
     const move = within(byTestId('money.desk.kas.moves'))
@@ -187,6 +223,13 @@ describe('Kas on the PC', () => {
     expect(move.textContent!.replace(/\s/g, '')).toMatch(
       /^Biayatoko.*ATK&kebersihan·Belilakban\u2212Rp25\.000$/,
     );
+
+    // Riwayat opens the cost's receipt photo.
+    fireEvent.mouseDown(byTestId('money.desk.kas.tabs.history'), { button: 0 });
+    fireEvent.click(byTestId('money.desk.kas.tabs.history'));
+    const table = await screen.findByTestId('money.desk.history.table');
+    fireEvent.click(await within(table).findByRole('button', { name: 'Lihat nota' }));
+    expect((await screen.findByTestId('photoViewer')).textContent).toContain('Nota');
   });
 
   it('takes a debt paid later, then an owner cancels it in Riwayat and the debt is back', async () => {

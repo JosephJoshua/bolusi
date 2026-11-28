@@ -232,6 +232,16 @@ silent edits, and each one names who did it and what it was before.
   made it, so the business owner sees each write-off in Perlu dicek as "Stok
   berkurang saat dihitung" (part, counted against recorded, who, reason) until
   they tap "Tandai sudah dicek". An approved stock opname is not flagged.
+- **Large cash-outs need a store owner** (2026-11-28): "Setor ke pemilik" or
+  "Biaya toko" above the drawer's limit (default Rp 500.000, set per drawer by
+  the store owner) is refused on the server unless a store owner saves it or
+  approved that very record first. Staff tap "Minta persetujuan" instead; once
+  approved, Kas offers to record exactly the approved kind, amount and drawer,
+  once. A Manajer cannot approve it.
+- **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
+  the store owner's included, is refused on the server without a photo of its
+  receipt (or of what was bought when there is none). An approved one is
+  photographed when it is recorded. Riwayat opens the photo.
 
 ## Printing repair slips (2026-10-26)
 
