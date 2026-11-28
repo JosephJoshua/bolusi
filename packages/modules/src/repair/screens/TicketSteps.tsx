@@ -30,10 +30,10 @@ import { WORK_PHOTOS_MAX, type WorkPhotoStage } from '../constants.js';
 import { useChangeCancelFee, type CancelFeeTicket } from '../cancel-fee-ask.js';
 import { useDownPaymentForm } from '../down-payment-form.js';
 import { type QuoteLineRow, type TicketDetailRow } from '../queries.js';
-import { type DiscardGuard } from '../../screen-kit/index.js';
+import { type BulkOutcome, type BulkRow, type DiscardGuard } from '../../screen-kit/index.js';
 import { groupedRupiah } from '../../shared/rupiah.js';
 
-import { useAssignTechnician } from '../assign-technician.js';
+import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
 import { useUndoHandover, useWaitForParts, useWorkPhotos } from '../work-steps.js';
 import { useRepairTypesPick } from '../repair-types-pick.js';
@@ -718,33 +718,99 @@ export function AssignStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <QueryView query={technicians} onBack={onCancel} onRetry={retry} testID={`${testID}.list`}>
-        {(rows) =>
-          rows.length === 0 ? (
-            <Text style={repairStyles.muted} testID={`${testID}.none`}>
-              {tn('repair.assign.none')}
-            </Text>
-          ) : (
-            <Rows>
-              {rows.map((tech) => (
-                <ListRow
-                  key={tech.id}
-                  primaryText={tech.name}
-                  secondaryText={tn('repair.assign.load', { count: tech.load })}
-                  trailing={
-                    tech.id === currentTechnicianId ? (
-                      <Icon name="check" size={size.iconInline} color={color.success} />
-                    ) : undefined
-                  }
-                  onPress={() => assign(tech.id)}
-                  testID={`${testID}.row.${tech.id}`}
-                />
-              ))}
-            </Rows>
-          )
-        }
-      </QueryView>
+      <TechnicianRows
+        technicians={technicians}
+        currentTechnicianId={currentTechnicianId}
+        onBack={onCancel}
+        onRetry={retry}
+        onPick={(tech) => assign(tech.id)}
+        testID={testID}
+      />
     </FlowScreen>
+  );
+}
+
+/** Several ticked servisan from the board to one technician, each its own change. */
+export function AssignManyStep({
+  chrome,
+  tickets,
+  onDone,
+  onCancel,
+  testID = 'repair.assignMany',
+}: {
+  readonly chrome: RepairChrome;
+  readonly tickets: readonly BulkRow[];
+  readonly onDone: (outcome: BulkOutcome) => void;
+  readonly onCancel: () => void;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const { bulk, technicians, retry, assign } = useAssignMany(tickets, onDone);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.bulk.assignTitle', { count: tickets.length })}
+      onBack={onCancel}
+      busy={bulk.busy}
+      // A refused servisan is said on the board, row by row, never here.
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <TechnicianRows
+        technicians={technicians}
+        currentTechnicianId={null}
+        onBack={onCancel}
+        onRetry={retry}
+        onPick={assign}
+        testID={testID}
+      />
+    </FlowScreen>
+  );
+}
+
+/** Each technician with how many repairs they hold, the current one ticked. */
+function TechnicianRows({
+  technicians,
+  currentTechnicianId,
+  onBack,
+  onRetry,
+  onPick,
+  testID,
+}: {
+  readonly technicians: ReturnType<typeof useAssignMany>['technicians'];
+  readonly currentTechnicianId: string | null;
+  readonly onBack: () => void;
+  readonly onRetry: () => void;
+  readonly onPick: (technician: { readonly id: string; readonly name: string }) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <QueryView query={technicians} onBack={onBack} onRetry={onRetry} testID={`${testID}.list`}>
+      {(rows) =>
+        rows.length === 0 ? (
+          <Text style={repairStyles.muted} testID={`${testID}.none`}>
+            {tn('repair.assign.none')}
+          </Text>
+        ) : (
+          <Rows>
+            {rows.map((tech) => (
+              <ListRow
+                key={tech.id}
+                primaryText={tech.name}
+                secondaryText={tn('repair.assign.load', { count: tech.load })}
+                trailing={
+                  tech.id === currentTechnicianId ? (
+                    <Icon name="check" size={size.iconInline} color={color.success} />
+                  ) : undefined
+                }
+                onPress={() => onPick(tech)}
+                testID={`${testID}.row.${tech.id}`}
+              />
+            ))}
+          </Rows>
+        )
+      }
+    </QueryView>
   );
 }
 

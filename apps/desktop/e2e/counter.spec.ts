@@ -103,6 +103,33 @@ test('a wrong Tunggu sparepart is taken back from the Batalkan toast, over the o
   await expect(page.getByTestId('repair.desk.ticket.action.resume')).toBeVisible();
 });
 
+test('several ticked servisan go to one technician from the bulk bar', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  // A manager hands out the morning's work.
+  await page.getByRole('menuitem', { name: 'Maria Kogoya' }).click();
+  await page.getByTestId('nav.repair').click();
+  await page.getByTestId('repair.desk.board.views.unassigned').click();
+  const boxes = page.locator('[data-testid^="repair.desk.board.table.check."]');
+  await boxes.nth(0).click();
+  await boxes.nth(2).click({ modifiers: ['Shift'] });
+  const bar = page.getByTestId('repair.desk.board.bulk');
+  await expect(bar).toContainText('3 dipilih');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'bulk', 'ticked.png') });
+  await page.getByTestId('repair.desk.board.bulk.assign').click();
+  const dialog = page.getByTestId('repair.desk.assignMany');
+  await expect(dialog).toContainText('Pilih teknisi untuk 3 servisan');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'bulk', 'assign.png') });
+  await dialog.getByRole('button', { name: /Budi Santoso/ }).click();
+  await expect(page.getByTestId('toast')).toContainText('3 servisan diberikan ke Budi Santoso.');
+  await expect(bar).toBeHidden();
+  await expect(boxes).toHaveCount(2);
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'bulk', 'done.png') });
+  // Batalkan takes all three back to no technician.
+  await page.getByTestId('toast').getByTestId('toast.action').click();
+  await expect(boxes).toHaveCount(5);
+});
+
 test('F2 does not start an intake while a dialog is open', async () => {
   await page.getByText('Maria Kogoya').click();
   await page.getByTestId('repair.desk.ticket.action.decidePrice').click();

@@ -89,6 +89,9 @@ export const ICON_GLYPHS = Object.freeze({
   camera: 'camera-outline',
   /** ToggleChip / PhotoSlot: selected or done — always beside a label. */
   check: 'check',
+  /** A row ticked for a bulk step, and one that can be ticked; the row says what it is. */
+  ticked: 'checkbox-marked',
+  tickable: 'checkbox-blank-outline',
   /** Search fields: the leading glyph of a search box. */
   search: 'magnify',
   /** Repair: a technician's work (queue rows, "start work"). */
