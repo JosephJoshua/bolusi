@@ -155,6 +155,55 @@ export interface InventoryMovements {
   userId: string;
 }
 
+export interface InventoryOpnameCounts {
+  at: number;
+  counted: number;
+  countedAt: number;
+  id: string | null;
+  itemId: string;
+  opnameId: string;
+  sheetId: string | null;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
+export interface InventoryOpnameRecounts {
+  askedAt: number;
+  askedBy: string;
+  fromUser: string | null;
+  itemId: string;
+  opnameId: string;
+  tenantId: string;
+}
+
+export interface InventoryOpnames {
+  categoryIds: string | null;
+  closedAt: number | null;
+  closedBy: string | null;
+  closeNote: string | null;
+  id: string | null;
+  missingAsZero: number;
+  note: string | null;
+  opnameNumber: string;
+  stage: string;
+  startedAt: number;
+  startedBy: string;
+  storeId: string;
+  submittedAt: number | null;
+  submittedBy: string | null;
+  tenantId: string;
+}
+
+export interface InventoryOpnameSheets {
+  id: string | null;
+  opnameId: string;
+  printedAt: number;
+  printedBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface InventoryTransferArrivalLines {
   arrivalId: string;
   itemId: string;
@@ -718,6 +767,10 @@ export interface DB {
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
   inventoryMovements: InventoryMovements;
+  inventoryOpnameCounts: InventoryOpnameCounts;
+  inventoryOpnameRecounts: InventoryOpnameRecounts;
+  inventoryOpnames: InventoryOpnames;
+  inventoryOpnameSheets: InventoryOpnameSheets;
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;
   inventoryTransferLines: InventoryTransferLines;
