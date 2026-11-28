@@ -61,6 +61,7 @@ export function ViewportProvider({
   style,
   deferUntilMeasured = false,
   estimate,
+  fixed,
   testID,
   children,
 }: {
@@ -73,6 +74,11 @@ export function ViewportProvider({
   readonly deferUntilMeasured?: boolean | undefined;
   /** The box's size until it is measured, when it is known to differ from the box around it. */
   readonly estimate?: { readonly width: number; readonly height: number } | undefined;
+  /**
+   * The size the screens inside lay out for, whatever the box measures. For a box whose size
+   * follows a choice made inside it, which would otherwise flip that choice back and forth.
+   */
+  readonly fixed?: { readonly width: number; readonly height: number } | undefined;
   readonly testID?: string | undefined;
   readonly children: ReactNode;
 }): React.JSX.Element {
@@ -91,7 +97,7 @@ export function ViewportProvider({
       }}
     >
       {box === null && deferUntilMeasured ? null : (
-        <MeasuredContext.Provider value={box ?? estimate ?? outer}>
+        <MeasuredContext.Provider value={fixed ?? box ?? estimate ?? outer}>
           {children}
         </MeasuredContext.Provider>
       )}

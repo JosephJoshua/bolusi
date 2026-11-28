@@ -15,7 +15,8 @@ import {
   tileColumns,
   twoColumnsMin,
 } from '../src/layout.js';
-import { RAIL_WIDTH, RailFrame, TabBar, useTabsAsRail } from '../src/shell/TabBar.js';
+import { RAIL_WIDTH, RailFrame, TabBar, railWidth, useTabsAsRail } from '../src/shell/TabBar.js';
+import { useViewport } from '../src/viewport.js';
 import { size, space } from '../src/tokens.js';
 import { __windowMetrics } from './doubles/react-native.js';
 import { fire, render, type RenderResult } from './render.js';
@@ -289,4 +290,34 @@ test('the place under the rail stays mounted when a task hides the rail', () => 
     </RailFrame>,
   );
   expect(screen.get('count').props['children']).toBe('1');
+});
+
+test('the room a place lays out for does not change when a task hides the rail', () => {
+  // Whether the rail shows follows whether a list sits beside its record, so the room must not
+  // follow the rail, or that choice flips back and forth (960 x 600 at 1.3x text did).
+  Object.assign(__windowMetrics, { width: 960, height: 600, fontScale: 1.3 });
+  function Room(): React.JSX.Element {
+    return <Text testID="room">{String(useViewport().width)}</Text>;
+  }
+  const rail = (
+    <TabBar
+      variant="rail"
+      tabs={[{ key: 'a', label: 'A', icon: 'repair' }]}
+      selected="a"
+      onSelect={() => {}}
+    />
+  );
+  const screen = render(
+    <RailFrame rail={rail}>
+      <Room />
+    </RailFrame>,
+  );
+  const shown = screen.get('room').props['children'];
+  screen.rerender(
+    <RailFrame rail={null}>
+      <Room />
+    </RailFrame>,
+  );
+  expect(screen.get('room').props['children']).toBe(shown);
+  expect(shown).toBe(String(960 - railWidth(1.3)));
 });

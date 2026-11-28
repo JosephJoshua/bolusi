@@ -5,6 +5,7 @@ import { useCallback, type ReactElement } from 'react';
 import { FlatList, StyleSheet, View, type ListRenderItem } from 'react-native';
 
 import { useDataArriving } from '../arrival.js';
+import { bleedMargins, bleedPadding, useBleed } from '../layout.js';
 import { EmptyState, type EmptyStateProps } from './EmptyState.js';
 import { ErrorState, type ErrorStateProps } from './ErrorState.js';
 import { LoadingState } from './LoadingState.js';
@@ -31,7 +32,8 @@ export interface ListProps<TItem> {
   readonly onEndReached?: (() => void) | undefined;
   /**
    * The rows reach through the screen gutter (edge to edge, text on the column's edge), so the
-   * dividers between them do too.
+   * dividers between them do too. The list itself reaches through the gutter with them: a list
+   * clips what lies outside it, so a row's pressed or open fill would otherwise stop at the gutter.
    */
   readonly edgeToEdge?: boolean | undefined;
   readonly testID?: string | undefined;
@@ -62,6 +64,7 @@ export function List<TItem>({
   // A new device's first sync is still bringing the rows: an empty list then is loading, not news.
   const arriving = useDataArriving();
   const shown: ListState<TItem> = state.kind === 'empty' && arriving ? { kind: 'loading' } : state;
+  const bleed = useBleed();
   switch (shown.kind) {
     case 'loading':
       return (
@@ -91,7 +94,8 @@ export function List<TItem>({
       return (
         <FlatList
           testID={testID}
-          style={styles.root}
+          style={edgeToEdge ? [styles.root, bleedMargins(bleed)] : styles.root}
+          contentContainerStyle={edgeToEdge ? bleedPadding(bleed) : undefined}
           data={shown.items as TItem[]}
           renderItem={renderItem}
           keyExtractor={keyExtractor}

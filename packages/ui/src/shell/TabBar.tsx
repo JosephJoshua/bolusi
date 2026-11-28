@@ -65,16 +65,20 @@ export function RailFrame({
   readonly children: ReactNode;
 }): React.JSX.Element {
   const viewport = useViewport();
+  const railed = useTabsAsRail();
   const shown = rail !== null && rail !== undefined && rail !== false;
-  // One tree whether the rail shows or not: a task that hides the rail must not remount the place
-  // under it and lose its section, filter or half-typed step.
+  // The places lay out for the room beside the rail whenever this screen has one, even while a
+  // task hides it. Whether the rail shows follows what the place shows (a list beside its record
+  // is a top level, a record alone is not), so sizing by the rail's presence would flip a list
+  // beside its record on and off without end. One tree either way: hiding the rail never remounts
+  // the place under it.
   return (
     <View style={[styles.frame, styles.frameRow]}>
       {shown ? rail : null}
       <ViewportProvider
         style={styles.frame}
-        estimate={{
-          width: viewport.width - (shown ? railWidth(viewport.textScale) : 0),
+        fixed={{
+          width: viewport.width - (railed ? railWidth(viewport.textScale) : 0),
           height: viewport.height,
         }}
       >
@@ -97,13 +101,19 @@ const styles = StyleSheet.create({
   // On a tablet the tabs sit under the content's column, not at the far edges of the screen.
   tabs: { flexDirection: 'row', width: '100%', maxWidth: size.contentMax, alignSelf: 'center' },
   railTabs: { gap: space.xs },
-  railTab: { minHeight: size.header + space.lg, paddingHorizontal: space.xs },
+  railTab: {
+    minHeight: size.header + space.lg,
+    paddingHorizontal: space.xs,
+    justifyContent: 'center',
+  },
   tab: {
     flex: 1,
     minHeight: size.header,
     paddingVertical: space.xs,
     alignItems: 'center',
-    justifyContent: 'center',
+    // Icons on one line even when a label wraps to two at a large font; each label wraps under
+    // its own icon.
+    justifyContent: 'flex-start',
     gap: space.xs,
   },
   pressed: { backgroundColor: color.surfaceAlt },
