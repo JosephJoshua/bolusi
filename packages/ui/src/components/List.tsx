@@ -9,6 +9,7 @@ import { EmptyState, type EmptyStateProps } from './EmptyState.js';
 import { ErrorState, type ErrorStateProps } from './ErrorState.js';
 import { LoadingState } from './LoadingState.js';
 import { RowDivider } from './Rows.js';
+import { space } from '../tokens.js';
 import { UnauthorizedState, type UnauthorizedStateProps } from './UnauthorizedState.js';
 
 /**
@@ -39,6 +40,10 @@ export interface ListProps<TItem> {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  // A scroller clips what reaches past it, so an edge-to-edge list widens itself through the gutter
+  // and pads its content back: rows pulled out by the gutter then reach the screen's edges.
+  edge: { marginHorizontal: -space.lg },
+  edgeContent: { paddingHorizontal: space.lg },
 });
 
 function EdgeDivider(): React.JSX.Element {
@@ -91,7 +96,8 @@ export function List<TItem>({
       return (
         <FlatList
           testID={testID}
-          style={styles.root}
+          style={[styles.root, edgeToEdge ? styles.edge : null]}
+          contentContainerStyle={edgeToEdge ? styles.edgeContent : undefined}
           data={shown.items as TItem[]}
           renderItem={renderItem}
           keyExtractor={keyExtractor}

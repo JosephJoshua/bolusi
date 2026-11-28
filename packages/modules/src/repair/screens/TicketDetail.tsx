@@ -632,7 +632,7 @@ export function TicketDetail({
             onClose={() => setMoreOpen(false)}
             testID={`${testID}.more`}
           >
-            <Rows>
+            <Rows style={styles.sheetRows}>
               {moreActions(ticket).map((item) => (
                 <ListRow
                   key={item.key}
@@ -650,6 +650,7 @@ export function TicketDetail({
                 <ListRow
                   key={action}
                   primaryText={tn(actionKey(action, ticket.technicianId))}
+                  danger
                   onPress={() => {
                     setMoreOpen(false);
                     perform(action, ticket);
@@ -1390,6 +1391,8 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, marginTop: space.lg },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   cancel: { marginTop: space['2xl'], alignItems: 'center' },
+  // The rows reach the sheet's edges, so their text lines up with its title (as the account menu).
+  sheetRows: { marginHorizontal: -space.lg },
   line: { paddingVertical: space.sm },
   lineRow: { alignItems: 'flex-start' },
   lineText: { ...type.bodySm, color: color.text },
