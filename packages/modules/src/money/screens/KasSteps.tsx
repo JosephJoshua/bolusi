@@ -228,10 +228,10 @@ export function CountCashStep({
 
 // ── cash out or in ─────────────────────────────────────────────────────────────────────────────
 
-/** Cash taken out of the drawer or put in, with a reason; a bank deposit names its account. */
 /** "Lainnya" on the category choices: a record with no category. Never a category's id. */
 const OTHER_CATEGORY = 'other';
 
+/** Cash taken out of the drawer or put in, with a reason; a bank deposit names its account. */
 export function MoveCashStep({
   chrome,
   onDone,
@@ -266,6 +266,11 @@ export function MoveCashStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {move.fromDrawer === null ? null : (
+        <Text style={styles.fromDrawer} testID={`${testID}.fromDrawer`}>
+          {move.fromDrawer}
+        </Text>
+      )}
       <Text style={styles.fieldLabel}>{tm('money.move.kind')}</Text>
       <SegmentedControl
         options={kinds.map((option) => ({
@@ -280,7 +285,8 @@ export function MoveCashStep({
       {categories.length === 0 ? null : (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.category')}</Text>
-          {/* The owner's list, then "Lainnya", which has no id. */}
+          {/* The owner's list, then "Lainnya", which has no id: one row that scrolls, however long
+              the list grows, so the amount stays in sight. */}
           <SegmentedControl
             options={categories.map((choice) => ({
               value: choice.id ?? OTHER_CATEGORY,
@@ -309,12 +315,19 @@ export function MoveCashStep({
       {kind === 'transfer' ? (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.to')}</Text>
-          <SegmentedControl
-            options={targets.map((row) => ({ value: row.ref, label: drawerLabel(row) }))}
-            value={to?.ref ?? ''}
-            onChange={setAccount}
-            testID={`${testID}.target`}
-          />
+          {/* One other drawer is a fact, not a choice. */}
+          {targets.length === 1 ? (
+            <Text style={styles.fact} testID={`${testID}.target`}>
+              {drawerLabel(targets[0]!)}
+            </Text>
+          ) : (
+            <SegmentedControl
+              options={targets.map((row) => ({ value: row.ref, label: drawerLabel(row) }))}
+              value={to?.ref ?? ''}
+              onChange={setAccount}
+              testID={`${testID}.target`}
+            />
+          )}
         </View>
       ) : null}
       <View style={styles.gap}>
@@ -804,6 +817,8 @@ const styles = StyleSheet.create({
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   hint: { ...type.caption, color: color.textMuted, marginTop: space.sm },
   besideTile: { marginTop: 0 },
+  fromDrawer: { ...type.bodyBold, color: color.text, marginBottom: space.lg },
+  fact: { ...type.body, color: color.text },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   heading: { ...type.heading, color: color.text },
 });

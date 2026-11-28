@@ -110,7 +110,7 @@
     "over": "Lebih {amount}",
     "difference": "Selisih kas",
     "adjusted": "Selisih kas diselesaikan",
-    "receive": "Terima",
+    "receive": "Terima bayaran",
     "settle": "Selesaikan",
     "nothingOwed": "Semua pelanggan sudah lunas.",
     "supplierPaid": "Bayar supplier"
@@ -120,8 +120,9 @@
     "expense": "Biaya toko",
     "deposit": "Setor ke bank",
     "float": "Tambah kembalian",
-    "transfer": "Pindah ke laci lain",
-    "transferIn": "Pindahan dari laci lain",
+    "transfer": "Pindah laci",
+    "transferOut": "Pindah ke laci",
+    "transferIn": "Pindah dari laci",
     "income": "Uang masuk lain"
   },
   "count": {
@@ -149,6 +150,7 @@
     "hintTo": "Pilih laci tujuan.",
     "category": "Kategori",
     "hintCategory": "Pilih kategori.",
+    "inDrawer": "Laci: {drawer}",
     "ask": "Minta persetujuan",
     "askHint": "Melebihi batas laci {amount}. Setelah pemilik toko setuju, catat di Kas.",
     "askBlocked": "Melebihi batas laci {amount}. Minta pemilik toko mencatatnya.",
@@ -234,6 +236,7 @@
   },
   "methods": {
     "title": "Metode pembayaran",
+    "listTitle": "QRIS, EDC, dan transfer",
     "summary": "QRIS, EDC, dan rekening transfer",
     "add": "Tambah metode",
     "addTitle": "Tambah metode",
@@ -371,8 +374,7 @@
     "namePlaceholder": "Contoh: Laci aksesoris",
     "usedBy": "Dipakai oleh",
     "everyone": "Semua jabatan",
-    "someRoles": "Pilih jabatan",
-    "ownersHint": "Pemilik selalu dapat memakai semua laci.",
+    "someRoles": "Jabatan tertentu",
     "roleRequired": "Pilih minimal satu jabatan.",
     "activeCaption": "Jika dinonaktifkan, laci tidak dapat dipilih. Catatan lama tetap ada.",
     "cashOutLimit": "Batas tanpa persetujuan",
@@ -397,12 +399,13 @@
     "expense": "Biaya toko",
     "income": "Uang masuk lain",
     "add": "Tambah",
-    "addTitle": "Tambah kategori",
+    "addTitle": "Kategori baru",
     "editTitle": "Ubah kategori",
+    "nameExpense": "Nama kategori biaya toko",
+    "nameIncome": "Nama kategori uang masuk",
     "namePlaceholder": "Contoh: Sewa tempat",
     "nameTaken": "Kategori dengan nama ini sudah ada.",
-    "activeCaption": "Jika dinonaktifkan, kategori tidak dapat dipilih. Catatan lama tetap memakai namanya.",
-    "otherHint": "Pilihan Lainnya selalu tersedia."
+    "activeCaption": "Jika dinonaktifkan, kategori tidak dapat dipilih. Catatan lama tetap memakai namanya."
   },
   "cashOut": {
     "approvedTitle": "Siap dicatat",

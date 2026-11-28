@@ -119,9 +119,10 @@
     "withdrawal": "To the owner",
     "expense": "Store expense",
     "deposit": "Bank deposit",
-    "float": "Add change money",
-    "transfer": "Move to another drawer",
-    "transferIn": "Moved in from another drawer",
+    "float": "Add change",
+    "transfer": "Move drawer",
+    "transferOut": "Out to drawer",
+    "transferIn": "In from drawer",
     "income": "Other money in"
   },
   "count": {
@@ -149,6 +150,7 @@
     "hintTo": "Pick the drawer to move the cash to.",
     "category": "Category",
     "hintCategory": "Choose a category.",
+    "inDrawer": "Drawer: {drawer}",
     "ask": "Ask for approval",
     "askHint": "Above the drawer limit of {amount}. Once the store owner approves, record it in Kas.",
     "askBlocked": "Above the drawer limit of {amount}. Ask the store owner to record it.",
@@ -234,6 +236,7 @@
   },
   "methods": {
     "title": "Payment methods",
+    "listTitle": "QRIS, EDC and transfer",
     "summary": "QRIS, EDC and transfer accounts",
     "add": "Add method",
     "addTitle": "Add method",
@@ -371,8 +374,7 @@
     "namePlaceholder": "E.g. Accessories drawer",
     "usedBy": "Used by",
     "everyone": "Every role",
-    "someRoles": "Pick roles",
-    "ownersHint": "Owners can always use every drawer.",
+    "someRoles": "Some roles",
     "roleRequired": "Pick at least one role.",
     "activeCaption": "When switched off, the drawer can’t be picked. Past records stay.",
     "cashOutLimit": "Limit without approval",
@@ -397,12 +399,13 @@
     "expense": "Store costs",
     "income": "Other money in",
     "add": "Add",
-    "addTitle": "Add category",
+    "addTitle": "New category",
     "editTitle": "Edit category",
+    "nameExpense": "Store cost category name",
+    "nameIncome": "Other income category name",
     "namePlaceholder": "E.g. Shop rent",
     "nameTaken": "A category with this name already exists.",
-    "activeCaption": "When switched off, the category can’t be picked. Past records keep its name.",
-    "otherHint": "Other is always offered too."
+    "activeCaption": "When switched off, the category can’t be picked. Past records keep its name."
   },
   "cashOut": {
     "approvedTitle": "Ready to record",
