@@ -29,8 +29,9 @@ the design guide that a machine can see:
 - text cut off or ellipsized (only `ValueText` on the phone and `OverflowText` on the PC may cut,
   and only a value someone typed)
 - text drawn over other text, or the page scrolling sideways
-- a box (a dialog, a form) scrolling sideways because its content does not fit; only `ChipRow`,
-  `PhotoStrip` and the photo viewer scroll sideways on purpose (`SCROLLS_SIDEWAYS`)
+- a box (a dialog, a form) scrolling sideways because its content does not fit; on the phone only
+  `ChipRow`, `PhotoStrip` and the photo viewer scroll sideways on purpose (`SCROLLS_SIDEWAYS`); on the
+  PC, a row meant to scroll (view tabs, a filter row) carries `data-scroll-x`
 - an amount, a code (`K7Q-0012`) or a phone number split across lines
 - a font size off the type ladder, text under 4.5:1 contrast, a control under its minimum size
 - two filled primary buttons in view
