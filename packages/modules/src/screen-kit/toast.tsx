@@ -8,10 +8,11 @@
 // server-checked changes. Money, stock leaving and what the customer sees keep their confirms and
 // formal reversals instead (flow-navigation.md).
 //
-// Toasts live app-wide, so they survive the step closing behind them. Quick steps in a row stack
-// (newest nearest the bottom, at most `TOAST_STACK`), each going after its own window, so a later
-// note never swallows an earlier Batalkan. Each app draws them (`ToastHost` on the phone and on
-// the PC) from `useShownToasts`.
+// A toast belongs to the screen its step lands on (the PC passes the page and the open servisan,
+// the phone its tab): it survives the step closing behind it, and goes as soon as the person moves
+// to another screen, so a note never follows them about. Quick steps in a row stack (newest nearest the bottom, at most
+// `TOAST_STACK`), each going after its own window. Each app draws them (`ToastHost` on the phone
+// and on the PC) from `useShownToasts`.
 import {
   createContext,
   useCallback,
@@ -27,7 +28,7 @@ export const TOAST_MS = 5_000;
 /** How long Batalkan stays offered: a little longer, so it can be reached. */
 export const UNDO_WINDOW_MS = 8_000;
 /** At most this many show at once; a newer one pushes the oldest out. */
-export const TOAST_STACK = 3;
+export const TOAST_STACK = 2;
 
 export interface ToastOffer {
   /** What was just done, already localized ("Ditandai tunggu sparepart."). */
@@ -58,6 +59,8 @@ const ToastContext = createContext<ToastContextValue>({ show: null, shown: [] })
 
 interface Held {
   readonly key: number;
+  /** The place it belongs to: the one on screen once the step that raised it has landed. */
+  readonly place: string | null;
   readonly offer: ToastOffer;
   readonly undoing: boolean;
   readonly failed: unknown;
@@ -82,8 +85,11 @@ function Expiry({
 }
 
 export function ToastProvider({
+  place = '',
   children,
 }: {
+  /** The place on screen; moving to another drops the toasts raised in the one left. */
+  readonly place?: string | undefined;
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   const [held, setHeld] = useState<readonly Held[]>([]);
@@ -91,9 +97,26 @@ export function ToastProvider({
 
   const show = useCallback((offer: ToastOffer) => {
     keyRef.current += 1;
-    const next: Held = { key: keyRef.current, offer, undoing: false, failed: undefined };
+    const next: Held = {
+      key: keyRef.current,
+      place: null,
+      offer,
+      undoing: false,
+      failed: undefined,
+    };
     setHeld((current) => [...current, next].slice(-TOAST_STACK));
   }, []);
+
+  // A new toast takes the place on screen once its step has landed, so a step that closes as it
+  // says it is done (back to the list) leaves its note, and Batalkan, on the list. Moving on drops it.
+  useEffect(() => {
+    if (held.every((toast) => toast.place === place)) return;
+    setHeld((current) =>
+      current
+        .map((toast) => (toast.place === null ? { ...toast, place } : toast))
+        .filter((toast) => toast.place === place),
+    );
+  }, [held, place]);
 
   const drop = useCallback((key: number) => {
     setHeld((current) => current.filter((toast) => toast.key !== key));
