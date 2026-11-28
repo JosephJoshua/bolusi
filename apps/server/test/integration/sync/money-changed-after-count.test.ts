@@ -65,6 +65,12 @@ async function store(seed: number) {
   const phone: ChainWorld = { ...makeWorld(seed + 100, serverCryptoPort), ...same(pc) };
   const phoneChain = new ChainBuilder(phone, serverCryptoPort, T0);
   await seedDevice(db, phone, { lastSeq: 1, lastHash: phoneChain.genesis().hash });
+  // The owner's own phone: their voids there need no approval PIN.
+  await db
+    .updateTable('devices')
+    .set({ personalUserId: pc.userId })
+    .where('id', '=', phone.deviceId)
+    .execute();
   const system: ChainWorld = { ...makeWorld(seed + 500, serverCryptoPort), ...same(pc) };
   await seedDevice(db, system, { deviceKind: 'system' });
   await db
@@ -163,6 +169,16 @@ test('one made after the count, or one that came in before it, is not', async ()
   await s.pushPhone([cashOut(0x20, T0 + 1_000)]);
   await s.pushPc([count(0x21, T0 + 600_000)]);
   await s.pushPhone([cashOut(0x22, T0 + 700_000)]);
+  expect(await flagged()).toEqual([]);
+});
+
+test('a cash move voided before it synced moves no count, so it is not flagged', async () => {
+  const s = await store(7104);
+  await s.pushPc([count(0x40, T0 + 600_000)]);
+  await s.pushPhone([
+    cashOut(0x41, T0 + 1_000),
+    money('money.cash_move_voided', 0x41, T0 + 2_000, { reason: 'Salah ketik' }),
+  ]);
   expect(await flagged()).toEqual([]);
 });
 

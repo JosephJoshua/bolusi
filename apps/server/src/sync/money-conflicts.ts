@@ -11,7 +11,11 @@ import { sql } from 'kysely';
 
 import type { InvariantCheck } from './conflict-detection.js';
 
-/** Whether a count of a drawer this op wrote to was accepted before it, yet made after it. */
+/**
+ * Whether a count of a drawer this op wrote to was accepted before it, yet made after it, and the
+ * op's lines still move what that count expected: a cash move voided before it synced dates its
+ * reversal back to the move, so the two net to nothing and the count stands.
+ */
 async function landedAfterALaterCount(db: TenantDb, op: SignedOperation): Promise<boolean> {
   const row = await db
     .selectFrom('moneyLines as l')
@@ -26,11 +30,12 @@ async function landedAfterALaterCount(db: TenantDb, op: SignedOperation): Promis
     )
     .innerJoin('operations as me', (join) => join.on('me.id', '=', op.id))
     .select('c.id')
+    // Its own lines and any void's, as the count reads them.
     .where('l.entryId', '=', op.entityId)
-    // Its own lines, not a later void's.
-    .where('l.id', 'not like', `${op.entityId}:void:%`)
     .whereRef('c.createdAt', '>', 'l.at')
     .whereRef('co.serverSeq', '<', 'me.serverSeq')
+    .groupBy('c.id')
+    .having(sql<boolean>`SUM(l.debit - l.credit) <> 0`)
     .executeTakeFirst();
   return row !== undefined;
 }

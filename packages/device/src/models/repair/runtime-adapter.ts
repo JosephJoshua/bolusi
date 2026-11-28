@@ -5,6 +5,7 @@
  */
 import {
   bindModulePort,
+  CONFLICTS_TABLE,
   listSwitcherUsers,
   OP_SYNC_STATUS_TABLE,
   platformModule,
@@ -79,6 +80,8 @@ const LIVE_TABLES = [
   ...Object.values(REPAIR_TABLE),
   ...Object.values(MONEY_TABLE),
   APPROVALS_TABLE,
+  // Perlu dicek's flagged cash, acknowledged or pulled in from another device.
+  CONFLICTS_TABLE,
   OP_SYNC_STATUS_TABLE,
   PHONE_MODELS_TABLE,
 ];
