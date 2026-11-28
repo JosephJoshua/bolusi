@@ -901,7 +901,6 @@ export const REPAIR_KEYS = [
   'repair.prices.save',
   'repair.prices.saveAnother',
   'repair.prices.saved',
-  'repair.prices.savedAnother',
   'repair.prices.removed',
   'repair.prices.repairType',
   'repair.prices.models',

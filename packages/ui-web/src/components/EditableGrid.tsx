@@ -39,8 +39,10 @@ import { Tooltip } from './Tooltip.js';
 export type { CellPos, CellRange, GridRow } from './grid-model.js';
 
 export interface GridColumn extends PasteColumn {
-  /** Width in px. */
+  /** Width in px; the least it gets when it `grow`s. */
   readonly width: number;
+  /** Takes the room the sheet has left over, so a long cell (a list of phones) shows more of itself. */
+  readonly grow?: boolean | undefined;
   readonly align?: 'start' | 'end' | undefined;
   /** Shown muted in an empty cell, such as the name the row's other cells build. */
   readonly placeholder?: ((row: GridRow) => string | undefined) | undefined;
@@ -182,7 +184,10 @@ export function EditableGrid({
   // A selection can point past the rows for a moment (rows deleted, a move off the spare row).
   const focus = clampPos(selection.focus, rowCount, colCount);
   const bounds = boundsOf({ anchor: clampPos(selection.anchor, rowCount, colCount), focus });
-  const template = `${String(GUTTER)}px ${columns.map((c) => `${String(c.width)}px`).join(' ')} minmax(0,1fr)`;
+  const grows = columns.some((c) => c.grow === true);
+  const template = `${String(GUTTER)}px ${columns
+    .map((c) => (c.grow === true ? `minmax(${String(c.width)}px, 1fr)` : `${String(c.width)}px`))
+    .join(' ')}${grows ? '' : ' minmax(0,1fr)'}`;
   const innerWidth = GUTTER + columns.reduce((sum, c) => sum + c.width, 0);
 
   const virtualizer = useVirtualizer({

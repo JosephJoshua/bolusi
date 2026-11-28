@@ -267,24 +267,34 @@ const PriceListRow = memo(function PriceListRow({
   const storePriced = showsStore && row.storeAmount !== null;
   // The phones the counter looks for get the row's whole width; the repair and its price share
   // the line under them, so a long list of phones never squeezes the price.
-  const body = (
-    <>
-      <Text style={styles.models}>{models}</Text>
-      <View style={styles.priceLine}>
-        <Text style={styles.what}>{what}</Text>
-        <View style={styles.amount}>
-          <Text style={styles.price} testID={`${testID}.amount`}>
-            {formatMoney(row.amount)}
-          </Text>
-          {storePriced ? (
-            <Text style={styles.priceNote} testID={`${testID}.storePrice`}>
-              {tn('repair.prices.storePriced')}
-            </Text>
-          ) : null}
-        </View>
-      </View>
-    </>
+  const price = (
+    <View style={styles.amount}>
+      <Text style={styles.price} testID={`${testID}.amount`}>
+        {formatMoney(row.amount)}
+      </Text>
+      {storePriced ? (
+        <Text style={styles.priceNote} testID={`${testID}.storePrice`}>
+          {tn('repair.prices.storePriced')}
+        </Text>
+      ) : null}
+    </View>
   );
+  // Nothing to say under the phones (one repair shown, no grade): the price joins their line.
+  const body =
+    what === '' ? (
+      <View style={styles.priceLine}>
+        <Text style={[styles.models, styles.grow]}>{models}</Text>
+        {price}
+      </View>
+    ) : (
+      <>
+        <Text style={styles.models}>{models}</Text>
+        <View style={styles.priceLine}>
+          <Text style={styles.what}>{what}</Text>
+          {price}
+        </View>
+      </>
+    );
   const label = [models, title, formatMoney(row.amount)].join(', ');
   if (onOpen === undefined) {
     return (
@@ -324,6 +334,7 @@ const styles = StyleSheet.create({
   models: { ...type.bodyBold, color: color.text },
   priceLine: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   what: { ...type.bodySm, color: color.textMuted, flex: 1 },
+  grow: { flex: 1 },
   amount: { alignItems: 'flex-end', flexShrink: 0 },
   price: { ...type.bodyBold, color: color.text, ...numeric },
   priceNote: { ...type.caption, color: color.textMuted, marginTop: space.xs },

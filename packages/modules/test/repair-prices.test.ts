@@ -342,13 +342,14 @@ describe('the PC sheet', () => {
   });
 });
 
-test('a row names each brand once for its run of phones', () => {
+test('a row names each brand, and a series it shares, once for its run of phones', () => {
   expect(
     priceModelsText([
       { brand: 'Samsung', model: 'Galaxy A12' },
       { brand: 'Samsung', model: 'Galaxy M12' },
       { brand: 'Oppo', model: 'A16' },
+      { brand: 'Oppo', model: 'A16s' },
       { brand: '', model: 'A12 x' },
     ]),
-  ).toBe('Samsung Galaxy A12, Galaxy M12, Oppo A16, A12 x');
+  ).toBe('Samsung Galaxy A12, M12, Oppo A16, A16s, A12 x');
 });

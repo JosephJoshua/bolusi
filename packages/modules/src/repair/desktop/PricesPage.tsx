@@ -181,10 +181,19 @@ function PriceTable({
       {
         id: 'type',
         header: tn('repair.prices.repairType'),
-        meta: { track: 'minmax(160px, 1fr)' },
+        meta: { track: 'minmax(160px, auto)' },
         cell: ({ row }) => (
-          <span className="font-semibold text-text">
-            {priceTypeLabel(types, row.original.repairType)}
+          <span className="text-text">{priceTypeLabel(types, row.original.repairType)}</span>
+        ),
+      },
+      {
+        id: 'models',
+        header: tn('repair.prices.models'),
+        // The phones are what the counter looks for: the widest column, and the row's lead.
+        meta: { track: 'minmax(260px, 3fr)', fold: 1 },
+        cell: ({ row }) => (
+          <span className="break-words font-semibold text-text">
+            {priceModelsText(row.original.models)}
           </span>
         ),
       },
@@ -196,14 +205,6 @@ function PriceTable({
           <span className="text-text">
             {priceGradeLabel(grades, row.original.grade) ?? tn('repair.prices.noGrade')}
           </span>
-        ),
-      },
-      {
-        id: 'models',
-        header: tn('repair.prices.models'),
-        meta: { track: 'minmax(220px, 2fr)', fold: 1 },
-        cell: ({ row }) => (
-          <span className="break-words text-text">{priceModelsText(row.original.models)}</span>
         ),
       },
       {
@@ -410,6 +411,7 @@ function PriceSheetPage({
       label: tn('repair.prices.models'),
       aliases: ['HP', 'Tipe HP', 'Model'],
       width: WIDTH.models,
+      grow: true,
       multiple: true,
       hint: tn('repair.prices.sheet.modelsHint'),
     },

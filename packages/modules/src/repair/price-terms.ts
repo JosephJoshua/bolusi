@@ -46,13 +46,19 @@ export function priceTitle(typeLabel: string, gradeLabel: string | null): string
 
 /** "Samsung Galaxy A12, Galaxy M12, Oppo A16": every phone, its brand once per run. */
 export function priceModelsText(models: readonly PriceModel[]): string {
-  // A brand is said once for its run of phones: "Samsung Galaxy A12, Galaxy A02s, Oppo A16".
+  // A brand is said once for its run of phones, and so is a series word the run shares:
+  // "Samsung Galaxy A04, A04s, A04e, Oppo A16".
   return models
-    .map((model, i) =>
-      i > 0 && model.brand !== '' && models[i - 1]!.brand === model.brand
-        ? model.model
-        : priceModelLabel(model),
-    )
+    .map((model, i) => {
+      const before = models[i - 1];
+      if (i === 0 || model.brand === '' || before?.brand !== model.brand) {
+        return priceModelLabel(model);
+      }
+      const [series, ...rest] = model.model.split(' ');
+      return rest.length > 0 && before.model.split(' ')[0] === series
+        ? rest.join(' ')
+        : model.model;
+    })
     .join(', ');
 }
 

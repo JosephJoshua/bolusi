@@ -96,7 +96,7 @@ export function PriceForm({
     setNotice(null);
     void form.save(another).then((saved) => {
       if (saved === undefined) return;
-      if (another) setNotice(tn('repair.prices.savedAnother', { price: saved }));
+      if (another) setNotice(tn('repair.prices.saved', { price: saved }));
       else onDone(saved);
     });
   };
@@ -236,7 +236,7 @@ export function PriceForm({
             <Fact label={tn('repair.prices.listAmount')} value={formatMoney(row.listAmount)} />
           </View>
         )}
-        {abilities.store && (row !== null || listEditable) ? (
+        {abilities.store && row !== null ? (
           <View testID={`${testID}.store`}>
             <SwitchRow
               label={tn('repair.prices.storeOwn')}
