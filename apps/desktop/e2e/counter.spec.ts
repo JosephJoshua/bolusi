@@ -526,7 +526,7 @@ test('a check of the phones ticks by click and by number, and flags the rest', a
   await page.screenshot({ path: `${shots}/typed-number.png` });
   await page.keyboard.press('Enter');
   await expect(rows).toHaveCount(drawn);
-  await expect(progress).toHaveText(`3 dari ${String(total)} HP ditemukan`);
+  await expect(progress).toHaveText(`3 dari ${String(total)} HP ada di rak`);
   await page.screenshot({ path: `${shots}/ticked.png` });
 
   // Leaving with ticks asks first; staying keeps them.

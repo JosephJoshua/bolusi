@@ -21,7 +21,7 @@ import {
   typingInField,
 } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
-import { pageWindow, tableView, useTableView } from '../../screen-kit/table-view.js';
+import { tableView, useTableView } from '../../screen-kit/table-view.js';
 import { ticketStatus } from '../flows.js';
 import { tn } from '../i18n.js';
 import { usePhoneCheck } from '../phone-check-state.js';
@@ -47,7 +47,7 @@ export function PhoneCheckPage({
   const [reloadNonce, setReloadNonce] = useState(0);
   const check = usePhoneCheck(reloadNonce);
   const [text, setText] = useState('');
-  // Paging, page size and hidden columns; the number box above the table is the search.
+  // Hidden columns; the number box above the table is the search.
   const [view, setView] = useTableView('repair.check', () => tableView(NO_FACETS));
   const [selected, setSelected] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -96,8 +96,6 @@ export function PhoneCheckPage({
   };
 
   const rows = check.shown(text);
-  const { offset, limit } = pageWindow(view);
-  const pageRows = rows.slice(offset, offset + limit);
   const found = check.total - check.missing;
   const columns = useMemo(() => checkColumns(check.ticked), [check.ticked]);
   const trail = [{ key: 'repair', label: tn('repair.board.title'), onSelect: leave }];
@@ -167,15 +165,21 @@ export function PhoneCheckPage({
             <StatePanel icon={Smartphone} title={tn('repair.board.empty.inStore')} />
           ) : (
             <>
-              <p className="px-6 pb-2 text-body text-text-muted">{tn('repair.check.intro')}</p>
               <TableFrame
                 view={{ ...view, text }}
                 onViewChange={(next) => {
                   setView({ ...next, text: '' });
                   setText(next.text);
                 }}
-                rows={pageRows}
+                // Every phone on one list: a tick left on a later page would be saved as missing.
+                rows={rows}
                 total={rows.length}
+                paged={false}
+                lead={
+                  <p className="whitespace-nowrap text-body text-text-muted">
+                    {tn('repair.check.intro')}
+                  </p>
+                }
                 loading={false}
                 columns={columns}
                 lockedColumns={['found', 'number']}

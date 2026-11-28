@@ -139,7 +139,7 @@
     "intro": "Centang setiap HP yang ada di rak.",
     "searchHint": "Cari no. servisan atau nama",
     "noMatches": "Tidak ada HP dengan nomor atau nama itu.",
-    "progress": "{found} dari {total} HP ditemukan",
+    "progress": "{found} dari {total} HP ada di rak",
     "save": "Simpan hasil cek",
     "confirmTitle": "{count} HP tidak ditemukan",
     "confirmMessage": "HP yang belum dicentang masuk ke Perlu dicek sampai ditemukan.",

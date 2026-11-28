@@ -139,7 +139,7 @@
     "intro": "Tick every phone you find on the shelves.",
     "searchHint": "Search servisan number or name",
     "noMatches": "No phone has that number or name.",
-    "progress": "{found} of {total} phones found",
+    "progress": "{found} of {total} phones on the shelf",
     "save": "Save check",
     "confirmTitle": "{count} phones not found",
     "confirmMessage": "Phones not ticked go to Perlu dicek until they are found.",

@@ -2,7 +2,7 @@
 // difference, and what it is worth for whoever may see costs. Paper counts of parts that moved while
 // counting are flagged, and picked lines can go back for a recount by someone else.
 import { formatNumber, formatSignedMoney } from '@bolusi/i18n';
-import { Button, Chip, OverflowText, Tabs, type ColumnDef } from '@bolusi/ui-web';
+import { Button, Chip, OverflowText, SearchField, Tabs, type ColumnDef } from '@bolusi/ui-web';
 import { Check, CircleDashed, PackageX, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
@@ -59,7 +59,8 @@ export function OpnameReview({
     [lines, view],
   );
   const pickable = new Set(recountable(review.lines).map((line) => line.itemId));
-  const costs = review.lossValue !== null;
+  // The worth shows to whoever may see costs, once a part on the list has a cost.
+  const costs = review.lossValue !== null && review.lines.some((line) => line.unitCost !== null);
   const toggle = (itemId: string): void => {
     if (!pickable.has(itemId)) return;
     const next = new Set(picked);
@@ -72,42 +73,54 @@ export function OpnameReview({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3">
-        {lead}
-        <Tabs<ReviewFilter>
-          items={REVIEW_FILTERS.map((value) => ({
-            value,
-            label: ti(`inventory.opname.review.filter.${value}`),
-            count: reviewFilterCount(review.lines, value),
-          }))}
-          value={filter}
-          onChange={(next) => {
-            setFilter(next);
-            setView(changeView(view, {}));
-          }}
-          label={ti('inventory.opname.tab.review')}
-          testId={`${testId}.filter`}
-        />
-        {canRecount && chosen.length > 0 ? (
-          <div className="ml-auto flex items-center gap-3" data-testid={`${testId}.picked`}>
-            <span className="whitespace-nowrap text-body text-text">
-              {ti('inventory.opname.review.selected', { count: chosen.length })}
-            </span>
-            <Button
-              label={ti('inventory.opname.review.recount')}
-              icon={RotateCcw}
-              onClick={() => {
-                onRecount(chosen);
-                setPicked(new Set());
-              }}
-              data-testid={`${testId}.recount`}
-            />
-          </div>
-        ) : null}
-      </div>
       <TableFrame
         view={view}
         onViewChange={setView}
+        lead={
+          <>
+            {lead}
+            <SearchField
+              value={view.text}
+              onChange={(text) => setView(changeView(view, { text }))}
+              placeholder={ti('inventory.opname.sheet.search')}
+              label={ti('inventory.opname.sheet.search')}
+              clearLabel={ti('inventory.pick.clear')}
+              shortcut="/"
+              className="w-64 shrink-0"
+              testId={`${testId}.search`}
+            />
+            <Tabs<ReviewFilter>
+              items={REVIEW_FILTERS.map((value) => ({
+                value,
+                label: ti(`inventory.opname.review.filter.${value}`),
+                count: reviewFilterCount(review.lines, value),
+              }))}
+              value={filter}
+              onChange={(next) => {
+                setFilter(next);
+                setView(changeView(view, {}));
+              }}
+              label={ti('inventory.opname.tab.review')}
+              testId={`${testId}.filter`}
+            />
+            {canRecount && chosen.length > 0 ? (
+              <div className="ml-auto flex items-center gap-3" data-testid={`${testId}.picked`}>
+                <span className="whitespace-nowrap text-body text-text">
+                  {ti('inventory.opname.review.selected', { count: chosen.length })}
+                </span>
+                <Button
+                  label={ti('inventory.opname.review.recount')}
+                  icon={RotateCcw}
+                  onClick={() => {
+                    onRecount(chosen);
+                    setPicked(new Set());
+                  }}
+                  data-testid={`${testId}.recount`}
+                />
+              </div>
+            ) : null}
+          </>
+        }
         rows={shown.rows}
         total={shown.total}
         loading={false}

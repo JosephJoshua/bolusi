@@ -17,7 +17,7 @@ import {
   type FilterOption,
 } from '@bolusi/ui-web';
 import { FilterX, SearchX } from 'lucide-react';
-import { useEffect, type ReactNode, type RefObject } from 'react';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 
 import { DAY_PRESETS, presetRange, type DayRange } from '../days.js';
 import { changeView, pageCount, PAGE_SIZES, type TableView } from '../table-view.js';
@@ -149,8 +149,15 @@ export interface TableFrameProps<T, V extends TableView<unknown>> {
   /** Columns the table cannot do without (which record it is), never offered to hide. */
   readonly lockedColumns?: readonly string[];
   readonly getRowId: (row: T) => string;
+  /** Drawn first in the toolbar row, before the facets, such as a list's own tabs. */
+  readonly lead?: ReactNode;
   /** The facets in the toolbar, such as `ChoiceFacet`s and a `DayFacet`. */
   readonly filters?: ReactNode;
+  /**
+   * False for a worklist that must be seen whole (ticking off every phone in the store): `rows` are
+   * all of them and no pages are offered.
+   */
+  readonly paged?: boolean;
   /** Whether any facet narrows the list (shows "Hapus semua filter"). */
   readonly filtered: boolean;
   /** The view with every facet cleared. */
@@ -182,7 +189,9 @@ export function TableFrame<T, V extends TableView<unknown>>({
   columns,
   lockedColumns = [],
   getRowId,
+  lead,
   filters,
+  paged = true,
   filtered,
   onResetFilters,
   selectedId,
@@ -201,9 +210,12 @@ export function TableFrame<T, V extends TableView<unknown>>({
   const pages = total === null ? 1 : pageCount(total, view.pageSize);
   // A page past the end (rows synced away, or a narrower filter) falls back to the last page.
   useEffect(() => {
-    if (!stale && total !== null && view.page > pages) onViewChange({ ...view, page: pages });
+    if (paged && !stale && total !== null && view.page > pages)
+      onViewChange({ ...view, page: pages });
   });
   const scrollKey = JSON.stringify([view.text, view.facets, view.sort, view.page, view.pageSize]);
+  // Columns the window is too narrow for: the menu shows them off and says why.
+  const [folded, setFolded] = useState<readonly string[]>([]);
   return (
     <>
       <div
@@ -213,6 +225,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
         {/* One row that scrolls sideways when a pane leaves it little room, never a second row.
             The right edge fades, so a filter running under it reads as more to scroll to. */}
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]">
+          {lead}
           {filters}
           {filtered ? (
             <Button
@@ -227,12 +240,19 @@ export function TableFrame<T, V extends TableView<unknown>>({
         <div className="shrink-0">
           <ColumnsMenu
             label={t('core.table.columns')}
-            columns={columns.map((column) => ({
-              id: column.id!,
-              label: String(column.header),
-              visible: !view.hiddenColumns.includes(column.id!),
-              locked: lockedColumns.includes(column.id!),
-            }))}
+            // Columns that always show (which record it is, a tick box) are not offered at all.
+            columns={columns
+              .filter((column) => !lockedColumns.includes(column.id!) && column.header !== '')
+              .map((column) => {
+                const tooNarrow = folded.includes(column.id!);
+                return {
+                  id: column.id!,
+                  label: String(column.header),
+                  visible: !tooNarrow && !view.hiddenColumns.includes(column.id!),
+                  locked: tooNarrow,
+                  note: tooNarrow ? t('core.table.tooNarrow') : undefined,
+                };
+              })}
             onToggle={(id, visible) =>
               onViewChange({
                 ...view,
@@ -260,6 +280,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
         activateOnClick={activateOnClick}
         checks={checks}
         bodyRef={bodyRef}
+        onFoldedChange={setFolded}
         // The read sorts, across every page; the headers only choose the order.
         manualSorting
         sorting={view.sort === null ? [] : [{ id: view.sort.column, desc: view.sort.descending }]}
@@ -285,7 +306,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
         label={label}
         testId={testId}
       />
-      {total === null || total === 0 ? null : (
+      {!paged || total === null || total === 0 ? null : (
         <Pagination
           page={Math.min(view.page, pages)}
           pageSize={view.pageSize}

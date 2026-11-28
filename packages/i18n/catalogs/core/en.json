@@ -190,6 +190,7 @@
   },
   "table": {
     "columns": "Columns",
+    "tooNarrow": "Does not fit on this screen",
     "range": "{from}–{to} of {total}",
     "perPage": "{size} per page",
     "previous": "Previous page",

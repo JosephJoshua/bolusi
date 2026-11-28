@@ -11,6 +11,7 @@
  * HP, no. ser", which no longer says what can be searched. The input stays one line.
  */
 import { NativeTextInput as RNTextInput, Text } from '../text.js';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useRevealOnFocus } from '../shell/keyboard.js';
@@ -55,7 +56,12 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
     textAlignVertical: 'center',
     color: color.text,
+    // The pill shows focus; a browser's own ring would draw a square inside it (web build).
+    outlineStyle: 'solid',
+    outlineWidth: 0,
   },
+  // Focus as on every other field (§3.2): the border turns primary and thicker.
+  focused: { borderColor: color.primary, borderWidth: border.focus },
   clear: {
     width: touch.min,
     height: touch.min,
@@ -75,8 +81,9 @@ export function SearchField({
   testID = 'ui.searchField',
 }: SearchFieldProps): React.JSX.Element {
   const reveal = useRevealOnFocus();
+  const [focused, setFocused] = useState(false);
   return (
-    <View testID={testID} style={styles.box}>
+    <View testID={testID} style={[styles.box, focused && styles.focused]}>
       <Icon name="search" size={size.iconInline} color={color.textMuted} />
       <View style={styles.field}>
         {value === '' ? (
@@ -92,7 +99,11 @@ export function SearchField({
         ) : null}
         <RNTextInput
           ref={reveal.ref}
-          onFocus={reveal.onFocus}
+          onFocus={() => {
+            setFocused(true);
+            reveal.onFocus();
+          }}
+          onBlur={() => setFocused(false)}
           testID={`${testID}.field`}
           accessibilityLabel={accessibilityLabel}
           accessibilityHint={placeholder}

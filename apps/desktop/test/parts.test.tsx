@@ -109,38 +109,36 @@ describe('parts on the PC', () => {
     await openParts();
     await search('Konektor cas');
     const table = byTestId('inventory.desk.table');
-    const names = within(table)
-      .getAllByRole('checkbox')
-      .filter((box) => box.dataset.testid?.includes('.check.') === true);
-    expect(names.length).toBeGreaterThan(1);
-    fireEvent.click(byTestId('inventory.desk.table.checkAll'));
-    // The box ticks every row on the page, also the ones the table has not drawn yet.
-    const picked = /(\d+) dipilih/.exec(byTestId('inventory.desk.many').textContent ?? '');
-    const count = Number(picked?.[1]);
-    expect(count).toBeGreaterThanOrEqual(names.length);
+    const boxes = (): HTMLElement[] =>
+      within(table).queryAllByTestId(/^inventory\.desk\.table\.check\./);
+    // The search runs after a short pause: wait until only connectors are listed.
+    await waitFor(() => {
+      const labels = boxes().map((box) => box.getAttribute('aria-label') ?? '');
+      expect(labels.length).toBeGreaterThan(2);
+      expect(labels.every((label) => /Konektor cas/i.test(label))).toBe(true);
+    });
+    const picked = boxes()
+      .slice(0, 2)
+      .map((box) => box.dataset.testid!);
+    expect(picked).toHaveLength(2);
+    // The table draws only the rows in view, so the count below the table says what the list holds.
+    const range = (): string => byTestId('inventory.desk.table.pagination.range').textContent ?? '';
+    const before = range();
+    for (const id of picked) fireEvent.click(byTestId(id));
+    expect(byTestId('inventory.desk.many').textContent).toContain('2 dipilih');
 
     fireEvent.click(byTestId('inventory.desk.many.archiveOpen'));
     const confirm = await screen.findByTestId('inventory.desk.many.archive');
-    expect(confirm.textContent).toContain(`Arsipkan ${String(count)} barang?`);
+    expect(confirm.textContent).toContain('Arsipkan 2 barang?');
     fireEvent.click(within(confirm).getByRole('button', { name: 'Arsipkan' }));
     const toast = await screen.findByTestId('toast');
-    expect(toast.textContent).toContain(`${String(count)} barang diarsipkan.`);
+    expect(toast.textContent).toContain('2 barang diarsipkan.');
     // Archived items leave the active list.
-    await waitFor(() =>
-      expect(within(table).queryAllByTestId(/^inventory\.desk\.table\.check\./)).toHaveLength(0),
-    );
+    await waitFor(() => expect(range()).not.toBe(before));
+    for (const id of picked) expect(screen.queryByTestId(id)).toBeNull();
 
     fireEvent.click(within(toast).getByTestId('toast.action'));
-    await waitFor(() =>
-      expect(
-        within(table).queryAllByTestId(/^inventory\.desk\.table\.check\./).length,
-      ).toBeGreaterThan(0),
-    );
-    // Every archived item is back: ticking the page picks the same number again.
-    fireEvent.click(byTestId('inventory.desk.table.checkAll'));
-    await waitFor(() =>
-      expect(byTestId('inventory.desk.many').textContent).toContain(`${String(count)} dipilih`),
-    );
+    await waitFor(() => expect(range()).toBe(before));
   });
 
   it('moves ticked items to another category, asking first when details would be dropped', async () => {

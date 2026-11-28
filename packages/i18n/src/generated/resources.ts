@@ -196,6 +196,7 @@ const source = {
       },
       table: {
         columns: 'Kolom',
+        tooNarrow: 'Tidak muat di layar ini',
         range: '{from}–{to} dari {total}',
         perPage: '{size} per halaman',
         previous: 'Halaman sebelumnya',
@@ -1159,6 +1160,7 @@ export const resources = {
         },
         table: {
           columns: 'Columns',
+          tooNarrow: 'Does not fit on this screen',
           range: '{from}–{to} of {total}',
           perPage: '{size} per page',
           previous: 'Previous page',
