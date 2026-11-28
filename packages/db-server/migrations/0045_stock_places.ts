@@ -1,5 +1,5 @@
 // Stock places: a store's usable stock and its "Rusak" (damaged) parts. Mirrors client migration
-// 38. Every movement until now was of the usable stock. A move between places is one movement: into
+// 39. Every movement until now was of the usable stock. A move between places is one movement: into
 // `place`, out of `from_place`.
 //
 // "Kembalikan sparepart rusak ke stok" is seeded and granted to the owners' system-default roles of

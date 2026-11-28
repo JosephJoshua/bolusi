@@ -5,11 +5,20 @@
 //
 // Movements run in the order stock does (queries.ts `stockByPart`): by when they happened on the
 // phone, then by id. A count sets what is on hand in its place and keeps the average. A take, a
-// put-back, a send to another store or a move between places moves stock at the average. A priced receipt mixes in: (on hand × average + received × price) ÷ (on hand
+// put-back, a send to another store or a supplier, or a move between places moves stock at the
+// average, as do parts coming back (a cancelled transfer, a return the supplier refused or
+// replaced) unless a price was typed for them. A priced receipt mixes in: (on hand × average + received × price) ÷ (on hand
 // + received), rounded half up to whole rupiah; with nothing (or less than nothing) on hand, or no
 // average yet, its price becomes the average. A receipt with no price yet adds stock at the average,
 // and says so: the average is then not complete.
-import { placeQty, STOCK_PLACES, type MovementKind, type StockPlace } from './constants.js';
+import {
+  placeQty,
+  RESTOCK_SOURCE_KINDS,
+  STOCK_PLACES,
+  type MovementKind,
+  type StockPlace,
+  type StockSourceKind,
+} from './constants.js';
 
 export interface CostMovement {
   readonly id: string;
@@ -24,6 +33,12 @@ export interface CostMovement {
   readonly counted: number | null;
   /** For a receipt: what a piece cost, or null while nobody has typed it. */
   readonly unitCost: number | null;
+  /** For a receipt: where it came from. The store's own parts coming back come in at the average. */
+  readonly useKind: string | null;
+}
+
+function restocks(movement: CostMovement): boolean {
+  return RESTOCK_SOURCE_KINDS.includes(movement.useKind as StockSourceKind);
 }
 
 export interface CostFold {
@@ -66,7 +81,9 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
         break;
       case 'received': {
         const onHand = total();
-        if (movement.unitCost === null) {
+        if (restocks(movement) && movement.unitCost === null) {
+          // Parts back from a transfer or a return, or a supplier's replacement: at the average.
+        } else if (movement.unitCost === null) {
           unpriced += 1;
         } else if (average === null || onHand <= 0) {
           average = movement.unitCost;
