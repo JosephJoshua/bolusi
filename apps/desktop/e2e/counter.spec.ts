@@ -720,3 +720,36 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
   await expect(page.getByTestId('inventory.desk.opname.start')).toBeVisible();
   await expect(page.getByTestId('inventory.desk.opname.history')).toContainText('Disetujui');
 });
+
+test('the owner raises the prices shown on the sheet, checks them, and saves', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page.getByTestId('nav.prices').click();
+  await expect(page.getByTestId('repair.desk.prices.grid')).toBeVisible();
+  const amount = page.getByTestId('repair.desk.prices.grid.cell.0.amount');
+  await expect(amount).toContainText(/\d/);
+  const before = Number((await amount.innerText()).replace(/\D/g, ''));
+  const rupiah = (n: number): string => n.toLocaleString('id-ID');
+
+  await page.getByTestId('repair.desk.prices.adjust').click();
+  const dialog = page.getByTestId('repair.desk.prices.adjust');
+  await dialog.getByRole('radio', { name: 'Rupiah' }).click();
+  await page.getByTestId('repair.desk.prices.adjust.value').fill('10000');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'prices', 'adjust.png') });
+  await page.getByTestId('repair.desk.prices.adjust.apply').click();
+  await expect(amount).toContainText(rupiah(before + 10_000));
+  await expect(page.getByTestId('toast')).toContainText('harga diubah. Periksa, lalu simpan.');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'prices', 'adjusted.png') });
+
+  // Batalkan puts the old prices back; applied again, they save with the sheet's Simpan.
+  await page.getByTestId('toast.action').click();
+  await expect(amount).toContainText(rupiah(before));
+  await page.getByTestId('repair.desk.prices.adjust').click();
+  await dialog.getByRole('radio', { name: 'Rupiah' }).click();
+  await page.getByTestId('repair.desk.prices.adjust.value').fill('10000');
+  await page.getByTestId('repair.desk.prices.adjust.apply').click();
+  await page.getByTestId('repair.desk.prices.save').click();
+  // Saved, nothing is left to save (the sheet may order the rows anew).
+  await expect(page.getByTestId('repair.desk.prices.save')).toBeDisabled();
+});
