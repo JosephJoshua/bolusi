@@ -179,6 +179,7 @@
   },
   "customer": {
     "change": "Ganti pelanggan",
+    "changeShort": "Ganti",
     "existing": "Pelanggan terdaftar",
     "name": "Nama pelanggan",
     "phone": "No. HP",

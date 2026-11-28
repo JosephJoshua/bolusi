@@ -1160,6 +1160,9 @@ async function openedWhatsApp(page: Page): Promise<URL> {
   const request = page
     .context()
     .waitForEvent('request', (r) => r.url().startsWith('https://wa.me/'));
+  if (!(await page.getByTestId('repair.ticket.action.message').isVisible())) {
+    await tap(page, 'repair.ticket.more.open');
+  }
   await tap(page, 'repair.ticket.action.message');
   return new URL((await request).url());
 }
@@ -1190,6 +1193,7 @@ test('the counter sees a phone nobody collected and messages the customer on Wha
 test('the counter asks the customer about a price change on WhatsApp', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.row.t-2');
+  await tap(page, 'repair.ticket.more.open');
   await expect(page.getByTestId('repair.ticket.action.message')).toHaveText('Tanya pelanggan');
   await shoot(page, 'message-price-change');
   const text = (await openedWhatsApp(page)).searchParams.get('text') ?? '';
@@ -1332,9 +1336,13 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   await expect(page.getByText('Tidak ditemukan saat cek').first()).toBeVisible();
   await shoot(page, 'board-missing');
   await page.getByText('Tidak ditemukan saat cek').first().click();
-  await expect(page.getByText('Sudah ketemu', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('repair.ticket.missing')).toBeVisible();
   await shoot(page, 'ticket-missing');
-  await page.getByText('Sudah ketemu', { exact: true }).click();
-  await expect(page.getByText('Sudah ketemu', { exact: true })).toBeHidden();
+  // With no next step waiting, clearing the flag stands in the bar itself, beside "Lainnya".
+  await tap(page, 'repair.ticket.more.open');
+  await shoot(page, 'ticket-missing-more');
+  await tap(page, 'repair.ticket.more.close');
+  await tap(page, 'repair.ticket.action.foundIt');
+  await expect(page.getByTestId('repair.ticket.missing')).toBeHidden();
   await expect(page.getByText('HP ditandai sudah ketemu.')).toBeVisible();
 });

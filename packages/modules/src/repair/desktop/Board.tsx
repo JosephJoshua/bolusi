@@ -16,6 +16,8 @@ import {
   Tabs,
   Tooltip,
   type ColumnDef,
+  LIST_PANE,
+  listPaneGrid,
 } from '@bolusi/ui-web';
 import { ClipboardList, CloudOff, ListChecks, Plus, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -470,13 +472,7 @@ export function RepairBoardPage({
           sidebar down to icons holds. Narrower than that (the sidebar opened wide on a small
           screen), it covers the whole board rather than half of it, so no column is cut. */}
       <div className="flex min-h-0 flex-1 flex-col @container">
-        <div
-          className={
-            selectedTicketId === null
-              ? 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
-              : 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @[960px]:grid-cols-[minmax(0,1fr)_clamp(400px,38%,600px)]'
-          }
-        >
+        <div className={listPaneGrid(selectedTicketId !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
             <div className="px-6">
               {searching ? (
@@ -606,10 +602,7 @@ export function RepairBoardPage({
             ) : null}
           </div>
           {selectedTicketId === null ? null : (
-            <div
-              ref={paneRef}
-              className="absolute inset-0 z-10 flex animate-pane-in flex-col @[960px]:static"
-            >
+            <div ref={paneRef} className={LIST_PANE}>
               <TicketPane
                 // A fresh pane per ticket: nothing said about the last one carries over.
                 key={selectedTicketId}

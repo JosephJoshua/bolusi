@@ -4,9 +4,9 @@
  */
 import { formatDate, formatMoney, t, translateErrorCode } from '@bolusi/i18n';
 import {
-  ActionChip,
   Amount,
   AppShell,
+  BottomActions,
   Button,
   Chip,
   color,
@@ -190,11 +190,26 @@ export function OrderList({
       bottomAction={
         // Offline with the orders not on this device, a new one could not pick a supplier either.
         query.status === 'error' && query.code === 'NOT_ON_DEVICE' ? undefined : (
-          <Button
-            label={tp(bills ? 'purchasing.bill.new' : 'purchasing.list.new')}
-            variant={selectedId === null ? 'primary' : 'secondary'}
-            onPress={bills ? onNewBill : onNewOrder}
-            testID={bills ? `${testID}.newBill` : `${testID}.new`}
+          // The suppliers' list beside the new order: no row of the list spent on it.
+          <BottomActions
+            primary={
+              <Button
+                label={tp(bills ? 'purchasing.bill.new' : 'purchasing.list.new')}
+                variant={selectedId === null ? 'primary' : 'secondary'}
+                onPress={bills ? onNewBill : onNewOrder}
+                testID={bills ? `${testID}.newBill` : `${testID}.new`}
+              />
+            }
+            more={
+              bills ? null : (
+                <Button
+                  label={tp('purchasing.supplier.listTitle')}
+                  variant="secondary"
+                  onPress={onOpenSuppliers}
+                  testID={`${testID}.suppliers`}
+                />
+              )
+            }
           />
         )
       }
@@ -230,16 +245,6 @@ export function OrderList({
           testID={`${testID}.filter`}
         />
       </View>
-      {bills ? null : (
-        <View style={styles.chips}>
-          <ActionChip
-            label={tp('purchasing.supplier.listTitle')}
-            icon="store"
-            onPress={onOpenSuppliers}
-            testID={`${testID}.suppliers`}
-          />
-        </View>
-      )}
       <List
         key={bills ? `bills:${billFilter}` : filter}
         state={listState}
@@ -367,7 +372,6 @@ const styles = StyleSheet.create({
   chipLine: { flexDirection: 'row' },
   // The filters across the width, the suppliers' list under them at the start.
   views: { marginBottom: space.sm },
-  chips: { marginBottom: space.xs, gap: space.sm },
   row: {
     minHeight: touch.rowMin,
     marginHorizontal: -space.lg,

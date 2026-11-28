@@ -16,7 +16,7 @@ import {
   Segmented,
   TextArea,
   TextField,
-  ToggleChip,
+  ChipGrid,
 } from '@bolusi/ui-web';
 import { Check, Printer, Signature } from 'lucide-react';
 import { Fragment, useState, type ReactNode } from 'react';
@@ -379,16 +379,16 @@ export function RepairTypesDialog({
       <QueryPanel query={settings} onRetry={() => undefined}>
         {() => (
           <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap gap-2" data-testid="repair.desk.repairTypes.chips">
-              {choices.map((option) => (
-                <ToggleChip
-                  key={option.id}
-                  label={optionLabel('repairTypes', option)}
-                  selected={picked.includes(option.id)}
-                  onToggle={() => setPicked((ids) => toggled(ids, option.id))}
-                />
-              ))}
-            </div>
+            <ChipGrid
+              label={tn('repair.condition.repairTypes')}
+              options={choices.map((option) => ({
+                value: option.id,
+                label: optionLabel('repairTypes', option),
+              }))}
+              isSelected={(id) => picked.includes(id)}
+              onToggle={(id) => setPicked((ids) => toggled(ids, id))}
+              testId="repair.desk.repairTypes.chips"
+            />
             <GradePicker
               questions={questions}
               picks={grades}
@@ -1377,16 +1377,20 @@ export function HandoverDialog({
             <h3 className="mb-2 text-body font-semibold text-text">
               {tn('repair.handover.checks')}
             </h3>
-            <div className="flex flex-wrap gap-2">
-              {checks.lines.map((line) => (
-                <ToggleChip
-                  key={`${line.kind}:${line.item}`}
-                  label={handoverLineLabel(line)}
-                  selected={line.done}
-                  onToggle={() => checks.toggle(line)}
-                />
-              ))}
-            </div>
+            <ChipGrid
+              label={tn('repair.handover.checks')}
+              options={checks.lines.map((line) => ({
+                value: `${line.kind}:${line.item}`,
+                label: handoverLineLabel(line),
+              }))}
+              isSelected={(key) =>
+                checks.lines.some((l) => `${l.kind}:${l.item}` === key && l.done)
+              }
+              onToggle={(key) => {
+                const line = checks.lines.find((l) => `${l.kind}:${l.item}` === key);
+                if (line !== undefined) checks.toggle(line);
+              }}
+            />
           </section>
         )}
         {due > 0 && stale === null ? (

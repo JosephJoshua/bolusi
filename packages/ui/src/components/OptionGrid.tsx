@@ -11,6 +11,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
+import { gridColumns } from '../grid.js';
 import { Text } from '../text.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
 import { Icon } from './Icon.js';
@@ -40,22 +41,6 @@ export interface OptionGridProps<V extends string> {
   /** `compact`: a 36 dp cell for a control that is not the screen's subject. */
   readonly size?: 'regular' | 'compact' | undefined;
   readonly testID: string;
-}
-
-/**
- * How many equal cells to a row: the most that keep every label on one line, then evened out so a
- * last row is not left with a lone cell when the rows could be balanced (5 → 3 + 2, not 4 + 1).
- */
-export function gridColumns(width: number, widestCell: number, count: number): number {
-  let columns = 1;
-  for (let c = count; c > 1; c -= 1) {
-    if ((width - (c - 1) * GAP) / c >= widestCell) {
-      columns = c;
-      break;
-    }
-  }
-  const rows = Math.ceil(count / columns);
-  return Math.ceil(count / rows);
 }
 
 const styles = StyleSheet.create({
@@ -119,7 +104,9 @@ export function OptionGrid<V extends string>({
   const widths = options.map((option) => measured[option.label] ?? -1);
   const unmeasured = options.filter((option) => measured[option.label] === undefined);
   const ready = width > 0 && widths.every((w) => w >= 0);
-  const columns = ready ? gridColumns(width, Math.max(...widths) + CELL_EXTRA, options.length) : 0;
+  const columns = ready
+    ? gridColumns(width, Math.max(...widths) + CELL_EXTRA, options.length, GAP)
+    : 0;
   // Whole pixels: a fractional basis can push the last cell of a full row onto the next line.
   const basis = columns > 0 ? Math.floor((width - (columns - 1) * GAP) / columns) : undefined;
 

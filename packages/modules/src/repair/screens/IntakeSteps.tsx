@@ -4,7 +4,6 @@
  */
 import { formatMoney, formatNumber, formatPhone, keepNumbersWhole, t } from '@bolusi/i18n';
 import {
-  Button,
   Card,
   ChipRow,
   ListRow,
@@ -12,6 +11,7 @@ import {
   PhotoSlot,
   SegmentedControl,
   TextButton,
+  InlineAction,
   TextInput,
   ToggleChip,
   border,
@@ -131,18 +131,22 @@ export function CustomerStep({
   if (customer.kind === 'existing') {
     return (
       <Card testID={`${testID}.picked`}>
-        <Text style={repairStyles.heading}>{customer.name}</Text>
-        {customer.phone === null ? null : (
-          <Text style={repairStyles.muted}>{keepNumbersWhole(formatPhone(customer.phone))}</Text>
-        )}
-        <View style={repairStyles.gap}>
-          <Button
-            label={tn('repair.customer.change')}
-            variant="secondary"
-            onPress={() => update({ customer: { kind: 'new', name: '', phone: '' } })}
-            testID={`${testID}.change`}
-          />
-        </View>
+        {/* The way back to typing a new customer sits beside the picked one, not a row under it. */}
+        <InlineAction
+          action={
+            <TextButton
+              label={tn('repair.customer.changeShort')}
+              accessibilityLabel={tn('repair.customer.change')}
+              onPress={() => update({ customer: { kind: 'new', name: '', phone: '' } })}
+              testID={`${testID}.change`}
+            />
+          }
+        >
+          <Text style={repairStyles.heading}>{customer.name}</Text>
+          {customer.phone === null ? null : (
+            <Text style={repairStyles.muted}>{keepNumbersWhole(formatPhone(customer.phone))}</Text>
+          )}
+        </InlineAction>
       </Card>
     );
   }

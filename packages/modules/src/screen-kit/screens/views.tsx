@@ -232,12 +232,12 @@ export function FlowScreen({
           <Button label={staleNow.backLabel} onPress={onBack} testID={`${testID}.staleBack`} />
         ) : primaryLabel === undefined || onPrimary === undefined ? undefined : (
           <View>
+            {/* One line over the answers: what still blocks the primary, else the question. */}
             {primaryDisabled === true && primaryHint !== undefined ? (
               <Text style={styles.hint} testID={`${testID}.primaryHint`}>
                 {primaryHint}
               </Text>
-            ) : null}
-            {question === undefined ? null : (
+            ) : question === undefined ? null : (
               <Text style={styles.question} testID={`${testID}.question`}>
                 {question}
               </Text>
