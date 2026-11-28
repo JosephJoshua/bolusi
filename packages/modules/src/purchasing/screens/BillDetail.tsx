@@ -219,7 +219,6 @@ export function BillDetail({
               </View>
             ))}
           </Rows>
-          <RowDivider />
           <View style={styles.totals}>
             {row.charges === 0
               ? null
@@ -237,10 +236,11 @@ export function BillDetail({
                     testID={`${testID}.charges`}
                   />,
                 ]}
+            {row.charges === 0 ? null : <RowDivider />}
             <AmountRow
               label={tp('purchasing.bill.total')}
               value={row.total}
-              strong={!open || row.paid === 0}
+              strong
               tone={open ? 'text' : 'struck'}
               testID={`${testID}.total`}
             />
@@ -436,7 +436,8 @@ const styles = StyleSheet.create({
   lineAmount: { ...type.body, color: color.text, ...numeric },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
   paymentAction: { alignItems: 'flex-start', marginLeft: -space.sm },
-  totals: { paddingTop: space.sm },
+  // Space, not a line, sets the sum apart from the items; one line sits above Total.
+  totals: { marginTop: space.xl },
   recorded: { ...type.caption, color: color.textMuted, marginTop: space.lg },
   voidAction: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
   voidHint: { marginTop: space.md },

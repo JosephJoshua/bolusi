@@ -13,7 +13,6 @@ import {
   Icon,
   numeric,
   QuantityStepper,
-  radius,
   SegmentedControl,
   SearchField,
   size,
@@ -25,6 +24,9 @@ import {
   useRevealOnMount,
   ValueText,
   Rows,
+  bleedMargins,
+  bleedPadding,
+  useBleed,
 } from '@bolusi/ui';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -205,6 +207,7 @@ export function TakePartStep({
   testID = 'inventory.take',
 }: TakePartStepProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
+  const bleed = useBleed();
   const {
     text,
     setText,
@@ -250,6 +253,7 @@ export function TakePartStep({
           onPress={() => pick(row)}
           style={({ pressed }) => [
             styles.choice,
+            bleedPadding(bleed),
             selected ? styles.choiceSelected : null,
             pressed ? styles.choicePressed : null,
           ]}
@@ -266,12 +270,12 @@ export function TakePartStep({
           <Text style={[styles.stock, row.onHand < 0 ? styles.stockOut : null]}>
             {ti('inventory.list.stockCount', { count: stockText(row.onHand) })}
           </Text>
-          {/* The check keeps its place empty when unselected, so the stock column never shifts. */}
-          <View style={styles.check}>
-            {selected ? <Icon name="check" size={size.iconInline} color={color.primary} /> : null}
-          </View>
         </Pressable>
-        {selected ? <Revealed style={styles.inlineQty}>{qtyStepper(row, false)}</Revealed> : null}
+        {selected ? (
+          <Revealed style={[styles.inlineQty, bleedPadding(bleed)]}>
+            {qtyStepper(row, false)}
+          </Revealed>
+        ) : null}
       </View>
     );
   };
@@ -342,13 +346,13 @@ export function TakePartStep({
                       model: `${device.brand} ${device.model}`.trim(),
                     })}
                   </Text>
-                  <Rows style={styles.choices}>{fitting.map(choice)}</Rows>
+                  <Rows style={[styles.choices, bleedMargins(bleed)]}>{fitting.map(choice)}</Rows>
                   {rest.length === 0 ? null : (
                     <Text style={styles.group}>{ti('inventory.use.otherParts')}</Text>
                   )}
                 </>
               )}
-              <Rows style={styles.choices}>{rest.map(choice)}</Rows>
+              <Rows style={[styles.choices, bleedMargins(bleed)]}>{rest.map(choice)}</Rows>
               {moreHint({ fitting, rest }) === null ? null : (
                 <Text style={[styles.muted, styles.more]} testID={`${testID}.more`}>
                   {moreHint({ fitting, rest })}
@@ -474,14 +478,10 @@ const styles = StyleSheet.create({
   choice: {
     minHeight: touch.rowMin,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: space.md,
     paddingVertical: space.sm,
-    paddingHorizontal: space.md,
-    marginHorizontal: -space.md,
-    borderRadius: radius.sm,
   },
-  check: { width: size.iconInline, alignItems: 'center' },
   choiceSelected: { backgroundColor: color.surfaceAlt },
   choicePressed: { backgroundColor: color.surfaceAlt },
   stock: { ...type.bodySm, color: color.textMuted, ...numeric },
