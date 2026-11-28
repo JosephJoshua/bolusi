@@ -98,14 +98,15 @@ export function formatPhone(phone: string): string {
  * A number or code written on screen (a phone, an IMEI, a servisan code like `K7Q-0039`) that may
  * only wrap where its words do: the spaces and hyphens before its digits become non-breaking ones,
  * so a large font moves the whole value to the next line instead of splitting it ("0812-3456-" /
- * "7890"), and a date stays whole after its slashes ("20/07/20" / "26"). Spaces only join digit
- * to digit, so "Servisan K7Q-0039" can still wrap before the code. Screen text only: the dot-matrix codepage has no non-breaking hyphen, so slips print
+ * "7890"), and a date stays whole after its slashes ("20/07/20" / "26"). A code's letter groups stay
+ * joined too ("PO-W4M-0002"). Spaces only join digit to digit, so "Servisan K7Q-0039" can still
+ * wrap before the code. Screen text only: the dot-matrix codepage has no non-breaking hyphen, so slips print
  * `formatPhone` as it is.
  */
 export function keepNumbersWhole(text: string): string {
   return text
     .replace(/(\d) (?=\d)/g, '$1\u00A0')
-    .replace(/([A-Z0-9])-(?=\d)/g, '$1\u2011')
+    .replace(/([A-Z0-9])-(?=[A-Z0-9]*\d)/g, '$1\u2011')
     .replace(/(\d)\/(?=\d)/g, '$1/\u2060');
 }
 

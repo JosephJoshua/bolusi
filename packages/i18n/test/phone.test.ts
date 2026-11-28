@@ -33,7 +33,11 @@ describe('keepNumbersWhole', () => {
     expect(keepNumbersWhole('Harga diubah · Servisan K7Q-0039')).toBe(
       'Harga diubah · Servisan K7Q\u20110039',
     );
+    expect(keepNumbersWhole('Diterima dari PO-W4M-0002')).toBe(
+      'Diterima dari PO\u2011W4M\u20110002',
+    );
     expect(keepNumbersWhole('Wi-Fi rusak')).toBe('Wi-Fi rusak');
+    expect(keepNumbersWhole('COD-ABC')).toBe('COD-ABC');
   });
 
   it('still lets the words around and between numbers wrap', () => {

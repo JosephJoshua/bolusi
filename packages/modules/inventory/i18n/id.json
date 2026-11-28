@@ -159,7 +159,7 @@
   },
   "movement": {
     "counted": "Dikoreksi menjadi {count}",
-    "countedSame": "Dicek, cocok {count}",
+    "countedSame": "Dicek, cocok: {count}",
     "taken": "Diambil untuk {use}",
     "putBack": "Dikembalikan dari {use}",
     "received": "Diterima dari {source}",
@@ -213,7 +213,7 @@
     "added": "Barang ditambahkan.",
     "saved": "Perubahan disimpan.",
     "counted": "Stok dikoreksi.",
-    "countedSame": "Stok cocok. Pengecekan dicatat.",
+    "countedSame": "Stok cocok dan sudah dicatat.",
     "archived": "Barang diarsipkan.",
     "restored": "Barang aktif kembali.",
     "taken": "Sparepart diambil.",

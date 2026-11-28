@@ -23,6 +23,7 @@ test('counting a part three times records each, says a match as a match, and kee
   await page.getByTestId('inventory.part.count').click();
   await page.getByTestId('inventory.countStep.primary').click();
   await expect(page.locator('[data-testid="toast"]:visible')).toHaveText(/Stok cocok/);
+  await shoot('count-match');
 
   // One more on the shelf.
   await page.getByTestId('inventory.part.count').click();
@@ -43,7 +44,7 @@ test('counting a part three times records each, says a match as a match, and kee
   await expect(page.getByTestId('inventory.part.stock')).toHaveText(String(recorded));
   await expect(page.locator('[data-testid="toast"]:visible')).toHaveCount(1);
   await expect(page.getByTestId('inventory.part.timeline')).toContainText(
-    `Dicek, cocok ${String(recorded)}`,
+    `Dicek, cocok: ${String(recorded)}`,
   );
   await page.getByTestId('inventory.part.history').scrollIntoViewIfNeeded();
   await shoot('part-history');

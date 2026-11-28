@@ -36,7 +36,7 @@ import { INVENTORY_PERMISSION } from '../constants.js';
 import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { itemFacts } from '../item-facts.js';
-import { movementChange, movementTitle, stockText } from '../labels.js';
+import { movementLine, stockText } from '../labels.js';
 import { type ItemDetailRow, type ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { PartCost } from './PartCost.js';
@@ -268,7 +268,7 @@ export function PartDetail({
                 <Timeline
                   entries={row.movements.map((movement) => ({
                     key: movement.id,
-                    title: `${movementTitle(movement)} · ${movementChange(movement)}`,
+                    title: movementLine(movement),
                     meta: [formatDateTime(movement.at), movement.userName]
                       .filter((part) => part !== null)
                       .join(' · '),

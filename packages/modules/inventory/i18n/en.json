@@ -159,7 +159,7 @@
   },
   "movement": {
     "counted": "Corrected to {count}",
-    "countedSame": "Checked, matches {count}",
+    "countedSame": "Checked, matches: {count}",
     "taken": "Taken for {use}",
     "putBack": "Put back from {use}",
     "received": "Received on {source}",
@@ -213,7 +213,7 @@
     "added": "Item added.",
     "saved": "Changes saved.",
     "counted": "Stock corrected.",
-    "countedSame": "Stock matches. The check is recorded.",
+    "countedSame": "Stock matches and the check is recorded.",
     "archived": "Item archived.",
     "restored": "Item is active again.",
     "taken": "Part taken.",

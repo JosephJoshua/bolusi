@@ -1,4 +1,6 @@
 // How stock movements read in a history: what happened, and the signed change.
+import { keepNumbersWhole } from '@bolusi/i18n';
+
 import { OPNAME_USE_KIND, placeQty } from './constants.js';
 import { ti } from './i18n.js';
 import type { MovementRow } from './queries.js';
@@ -59,6 +61,16 @@ export function movementChange(movement: MovementRow): string {
   return stock === 0 && rusak !== 0
     ? ti('inventory.movement.rusakChange', { change: signedQty(rusak) })
     : signedQty(stock);
+}
+
+/**
+ * One history line: what happened, then the change kept on its line ("Diterima dari PO-1 · +3").
+ * A count that matched names no change: "Dicek, cocok: 4" already says it.
+ */
+export function movementLine(movement: MovementRow): string {
+  const title = keepNumbersWhole(movementTitle(movement));
+  const change = movementChange(movement);
+  return change === signedQty(0) ? title : `${title}\u00A0· ${change}`;
 }
 
 /** The change as the shelf saw it: "+2", "−1", or "±0" for a count that matched. */
