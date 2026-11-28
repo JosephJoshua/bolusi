@@ -1,11 +1,11 @@
 // Client migration 35 — stock opname (inventory module).
 //
-// Mirrors server migration 0039. Each count is its own row; a part's count is its latest by `at`,
+// Mirrors server migration 0041. Each count is its own row; a part's count is its latest by `at`,
 // so the (opname, part, at) index serves every read of an opname's counts.
 import type { ClientMigration } from './types.js';
 
 export const stockOpnameMigration: ClientMigration = {
-  version: 35,
+  version: 37,
   name: 'stock-opname',
   statements: [
     `CREATE TABLE inventory_opnames (
