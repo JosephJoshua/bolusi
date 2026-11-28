@@ -16,6 +16,7 @@ import {
   ConfirmSheet,
   Fact,
   FactGrid,
+  InlineAction,
   numeric,
   space,
   Text,
@@ -160,30 +161,23 @@ export function PartDetail({
     </AppShell>
   );
 
-  /** Damaged parts kept apart: set them aside, or (owners) bring them back. */
-  function renderRusak(row: ItemDetailRow): React.JSX.Element | null {
-    const toRusak = canCount && !row.archived && row.onHand > 0;
-    const fromRusak = canRestore && row.rusak > 0;
-    if (!toRusak && !fromRusak) return null;
+  /** Damaged parts kept apart: set them aside beside the stock, or (owners) bring them back beside Rusak. */
+  function rusakAction(
+    row: ItemDetailRow,
+    move: 'toRusak' | 'fromRusak',
+  ): React.JSX.Element | null {
+    const offered =
+      move === 'toRusak'
+        ? canCount && !row.archived && row.onHand > 0
+        : canRestore && row.rusak > 0;
+    if (!offered) return null;
     return (
-      <View style={styles.rusakActions} testID={`${testID}.rusakActions`}>
-        {toRusak ? (
-          <TextButton
-            label={ti('inventory.rusak.toRusak.action')}
-            onPress={() => onRusak(row, 'toRusak')}
-            disabled={runner.busy}
-            testID={`${testID}.toRusak`}
-          />
-        ) : null}
-        {fromRusak ? (
-          <TextButton
-            label={ti('inventory.rusak.fromRusak.action')}
-            onPress={() => onRusak(row, 'fromRusak')}
-            disabled={runner.busy}
-            testID={`${testID}.fromRusak`}
-          />
-        ) : null}
-      </View>
+      <TextButton
+        label={ti(`inventory.rusak.${move}.action`)}
+        onPress={() => onRusak(row, move)}
+        disabled={runner.busy}
+        testID={`${testID}.${move}`}
+      />
     );
   }
 
@@ -199,16 +193,20 @@ export function PartDetail({
             <>
               <Card testID={`${testID}.summary`}>
                 <Text style={styles.stockLabel}>{ti('inventory.detail.stockHere')}</Text>
-                <Text
-                  style={[styles.stock, below ? styles.below : null]}
-                  testID={`${testID}.stock`}
-                >
-                  {stockText(row.onHand)}
-                </Text>
-                {row.rusak !== 0 ? (
-                  <Text style={styles.rusak} testID={`${testID}.rusak`}>
-                    {ti('inventory.detail.rusak', { count: row.rusak })}
+                <InlineAction action={rusakAction(row, 'toRusak')}>
+                  <Text
+                    style={[styles.stock, below ? styles.below : null]}
+                    testID={`${testID}.stock`}
+                  >
+                    {stockText(row.onHand)}
                   </Text>
+                </InlineAction>
+                {row.rusak !== 0 ? (
+                  <InlineAction action={rusakAction(row, 'fromRusak')}>
+                    <Text style={styles.rusak} testID={`${testID}.rusak`}>
+                      {ti('inventory.detail.rusak', { count: row.rusak })}
+                    </Text>
+                  </InlineAction>
                 ) : null}
                 {below || row.archived ? (
                   <View style={styles.chips}>
@@ -223,8 +221,6 @@ export function PartDetail({
               </Card>
 
               {seesCosts ? <PartCost itemId={row.id} onBack={onBack} testID={testID} /> : null}
-
-              {renderRusak(row)}
 
               {facts.length === 0 && !canManage ? null : (
                 <Section
@@ -311,7 +307,6 @@ const styles = StyleSheet.create({
   stock: { ...type.display, color: color.text, ...numeric, marginTop: space.xs },
   below: { color: color.danger },
   rusak: { ...type.bodySm, color: color.textMuted, ...numeric, marginTop: space.xs },
-  rusakActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginLeft: -space.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
   muted: { ...type.bodySm, color: color.textMuted },
   archive: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
