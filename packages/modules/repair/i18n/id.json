@@ -323,7 +323,7 @@
     "owedBack": "Lebih bayar",
     "editTitle": "Harga baru",
     "listed": "Harga daftar {amount}",
-    "toDiscount": "Jadikan diskon",
+    "toDiscount": "Jadikan diskon {amount}",
     "fromList": "Dari daftar harga",
     "belowListed": "Di bawah harga daftar ({amount})",
     "discountByOwner": "Harga lebih rendah perlu diskon dari pemilik atau Manajer.",

@@ -728,7 +728,9 @@ function ListedPrice({
       {!below ? null : mayDiscount ? (
         <View style={styles.inlineAction}>
           <TextButton
-            label={tn('repair.price.toDiscount')}
+            label={tn('repair.price.toDiscount', {
+              amount: formatMoney(listed.amount - line.amount),
+            })}
             onPress={() => onDiscount(listed.amount)}
             testID={`${testID}.toDiscount`}
           />

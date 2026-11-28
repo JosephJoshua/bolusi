@@ -1026,9 +1026,15 @@ export function PriceChangeDialog({
                         setAmount(line.amount);
                       }}
                       data-testid={`${testId}.listed.${line.key}`}
-                      className={`flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-body hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary ${picked ? 'font-semibold text-primary' : 'text-text'}`}
+                      className={`flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-body hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary ${picked ? 'bg-surface-alt font-semibold text-primary' : 'text-text'}`}
                     >
-                      <span className="min-w-0">{line.description}</span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        {/* A fixed slot, so picking one never moves the names. */}
+                        <span className="w-4 shrink-0">
+                          {picked ? <Check size={16} aria-hidden /> : null}
+                        </span>
+                        {line.description}
+                      </span>
                       <span className="tabular shrink-0">{formatMoney(line.amount)}</span>
                     </button>
                   );

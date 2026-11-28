@@ -323,7 +323,7 @@
     "owedBack": "Overpaid",
     "editTitle": "New price",
     "listed": "List price {amount}",
-    "toDiscount": "Make it a discount",
+    "toDiscount": "Make {amount} a discount",
     "fromList": "From the price list",
     "belowListed": "Below the price list ({amount})",
     "discountByOwner": "A lower price needs a discount from an owner or Manajer.",

@@ -1275,7 +1275,7 @@ function ListedPrice({
   const below = line.amount > 0 && line.amount < listed.amount;
   return (
     <div
-      className="mt-1 flex flex-wrap items-center justify-end gap-x-3 pr-[48px] text-small"
+      className="col-span-2 col-start-2 mt-1 flex flex-wrap items-center gap-x-3 text-small"
       data-testid={testID}
     >
       <span className={below ? 'text-warning' : 'text-text-muted'}>
@@ -1285,7 +1285,9 @@ function ListedPrice({
       </span>
       {!below ? null : mayDiscount ? (
         <Button
-          label={tn('repair.price.toDiscount')}
+          label={tn('repair.price.toDiscount', {
+            amount: formatMoney(listed.amount - line.amount),
+          })}
           variant="text"
           size="sm"
           onClick={() => onDiscount(listed.amount)}
@@ -1399,21 +1401,27 @@ function PriceFields({
                 ) : (
                   <span />
                 )}
+                {/* Under the description and price, in the row's own columns. */}
+                <ListedPrice
+                  line={line}
+                  listed={line.listed === undefined ? undefined : listed.get(line.listed)}
+                  mayDiscount={kinds.includes('discount')}
+                  onDiscount={(listAmount) =>
+                    update({
+                      lines: listedAsDiscount(
+                        lines,
+                        index,
+                        listAmount,
+                        tn(PRICE_KIND_KEY.discount),
+                      ),
+                    })
+                  }
+                  testID={`repair.desk.intake.line.${String(index)}.listed`}
+                />
               </div>
               {incomplete === undefined ? null : (
                 <p className="mt-1 text-small text-danger">{incomplete}</p>
               )}
-              <ListedPrice
-                line={line}
-                listed={line.listed === undefined ? undefined : listed.get(line.listed)}
-                mayDiscount={kinds.includes('discount')}
-                onDiscount={(listAmount) =>
-                  update({
-                    lines: listedAsDiscount(lines, index, listAmount, tn(PRICE_KIND_KEY.discount)),
-                  })
-                }
-                testID={`repair.desk.intake.line.${String(index)}.listed`}
-              />
             </div>
           );
         })}
