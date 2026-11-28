@@ -75,18 +75,19 @@ describe('SegmentedControl', () => {
     fire(r.get('seg'), 'onLayout', {
       nativeEvent: { layout: { x: 0, y: 0, width: 328, height: 0 } },
     });
-    const labels = { 'Laci kas': 60, 'BCA Toko': 70, 'Uang pribadi pemilik': 140 };
+    const labels = { 'Laci kas': 60, 'BCA Toko': 70, 'Uang pribadi pemilik': 84 };
     for (const [label, width] of Object.entries(labels)) {
       const measured = r.container.queryAll(
         (n) => n.props['children'] === label && n.props['onLayout'] !== undefined,
       )[0];
       fire(measured!, 'onLayout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } });
     }
-    // 140 + padding and outline fits two to a row of 328, not three: the third stretches across the last row.
+    // 84 + padding and outline fits three to a row of 328: three equal fixed cells.
     const basis = (value: string): unknown =>
       StyleSheet.flatten(r.get(`seg.${value}`).props['style']).flexBasis;
-    expect(basis('cash')).toBe(160);
-    expect(StyleSheet.flatten(r.get('seg.owner').props['style'])).toMatchObject({ flexGrow: 1 });
+    expect(basis('cash')).toBe(104);
+    expect(basis('owner')).toBe(104);
+    expect(StyleSheet.flatten(r.get('seg.owner').props['style'])).toMatchObject({ flexGrow: 0 });
     // The picked answer has a heavier outline (shape, not only colour), from the same outer size.
     const look = (value: string) => StyleSheet.flatten(r.get(`seg.${value}`).props['style']);
     expect(look('bank')).toMatchObject({ borderWidth: 2 });
@@ -130,7 +131,10 @@ describe('gridColumns', () => {
   test('puts as many to a row as fit, then evens the rows out', () => {
     expect(gridColumns(328, 80, 3)).toBe(3);
     expect(gridColumns(328, 190, 3)).toBe(1);
-    expect(gridColumns(328, 150, 3)).toBe(2);
+    // Three that fit only two across stack rather than leave one alone under a full row.
+    expect(gridColumns(328, 150, 3)).toBe(1);
+    expect(gridColumns(328, 150, 4)).toBe(2);
+    expect(gridColumns(328, 150, 5)).toBe(1);
     // Four fit a row of five: 3 + 2 rather than 4 + 1.
     expect(gridColumns(328, 70, 5)).toBe(3);
   });

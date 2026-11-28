@@ -60,8 +60,10 @@ export function OrderBills({
               {rows.map((row) => (
                 <AmountRow
                   key={row.id}
-                  label={`${keepCodeWhole(row.billNumber)} · ${notaText(row)}`}
-                  detail={dueText(row)}
+                  // The bill's own number, then the supplier's nota and when it is due a line each,
+                  // so beside the amount at 360 dp no code splits across lines.
+                  label={keepCodeWhole(row.billNumber)}
+                  detail={`${notaText(row)}\n${dueText(row)}`}
                   value={row.total}
                   onPress={() => onOpenBill(row.id)}
                   testID={`${testID}.row.${row.id}`}

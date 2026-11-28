@@ -1,9 +1,9 @@
 /**
  * OptionGrid — answers laid out across the full width in equal cells, as many to a row as keep every
  * label on one line: short answers ("Tunai", "QRIS", "Transfer") share one row across the screen,
- * long ones ("Bagian yang diperbaiki berfungsi") fall to two columns or a stack. A row the options do
- * not fill stretches its cells, so the grid always ends on the content's right edge instead of
- * leaving half the screen empty beside a few pills.
+ * long ones ("Bagian yang diperbaiki berfungsi") fall to two columns or a stack. The first row always
+ * spans the full width, so the grid never leaves half the screen empty beside a few pills; a shorter
+ * last row (3 + 2) keeps the columns, and a lone cell under a full row stacks the set instead.
  *
  * A picked answer (radio) is tinted and drawn with a heavier outline, a change of shape as well as
  * colour, so it reads without colour; a picked checkbox fills its tick box. Picking never changes
@@ -23,7 +23,7 @@ import { Icon } from './Icon.js';
 /** Space between cells, across and down; wider than two cells' touch slop together. */
 const GAP = touch.gap;
 /** A radio cell's room either side of its label, inside its heaviest (picked) outline. */
-const PAD = space.xs;
+const PAD = space.sm;
 /** Wider than any label on one line at the largest font. */
 const MEASURE_ROOM = 4096;
 /** Between the check (or tick box) and its label: room enough that they read as mark then words. */
@@ -56,6 +56,8 @@ export interface OptionGridProps<V extends string> {
 /**
  * How many equal cells to a row: the most that keep every label on one line, then evened out so a
  * last row is not left with a lone cell when the rows could be balanced (5 → 3 + 2, not 4 + 1).
+ * A lone cell that cannot be balanced away (3 that fit only two across) stacks the set instead:
+ * a cell alone under a full row reads as an afterthought.
  */
 export function gridColumns(width: number, widestCell: number, count: number): number {
   let columns = 1;
@@ -66,7 +68,8 @@ export function gridColumns(width: number, widestCell: number, count: number): n
     }
   }
   const rows = Math.ceil(count / columns);
-  return Math.ceil(count / rows);
+  const balanced = Math.ceil(count / rows);
+  return balanced > 1 && count % balanced === 1 ? 1 : balanced;
 }
 
 const styles = StyleSheet.create({
@@ -79,7 +82,7 @@ const styles = StyleSheet.create({
   measureText: { alignSelf: 'flex-start' },
   cell: {
     // Equal shares from the first frame: before the labels are measured the cells split one row
-    // evenly; afterwards each takes an equal basis and a short last row stretches.
+    // evenly; afterwards each takes the same fixed width, so a short last row keeps the columns.
     flexGrow: 1,
     flexBasis: 0,
     minHeight: sizes.option,
@@ -189,7 +192,7 @@ export function OptionGrid<V extends string>({
               compact ? styles.compactCell : null,
               role === 'checkbox' ? styles.checkCell : null,
               role === 'radio' && selected ? styles.pickedRadio : null,
-              basis === undefined ? null : { flexBasis: basis },
+              basis === undefined ? null : { flexBasis: basis, flexGrow: 0 },
               {
                 backgroundColor: selected ? color.infoBg : color.surface,
                 borderColor: selected ? color.primary : color.border,

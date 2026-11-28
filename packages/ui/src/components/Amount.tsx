@@ -12,7 +12,6 @@ import { formatMoney, formatSignedMoney } from '@bolusi/i18n';
 import { Text } from '../text.js';
 import { color, numeric, space, touch, type } from '../tokens.js';
 import { FreshGlow } from './FreshGlow.js';
-import { Icon } from './Icon.js';
 
 /** `struck`: a record that no longer counts (a cancelled payment). */
 export type AmountTone = 'text' | 'muted' | 'danger' | 'struck';
@@ -51,7 +50,7 @@ export interface AmountRowProps {
   readonly tone?: AmountTone | undefined;
   /** A total: bold, and no line under it. */
   readonly strong?: boolean | undefined;
-  /** Opens a step; the row shows a chevron. */
+  /** Opens a step. The whole row is the target, so it draws no chevron (design guide §4). */
   readonly onPress?: (() => void) | undefined;
   /** The record the row shows: it glows once when another device changes it. */
   readonly freshId?: string | undefined;
@@ -86,7 +85,6 @@ export function AmountRow({
       >
         {shown}
       </Text>
-      {onPress === undefined ? null : <Icon name="chevron" size={20} color={color.textMuted} />}
     </>
   );
   return onPress === undefined ? (
