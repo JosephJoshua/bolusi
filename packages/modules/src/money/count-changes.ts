@@ -4,7 +4,7 @@
 import { PLATFORM_PERMISSION, type ModulePort, type platformModule } from '@bolusi/core';
 
 import { MONEY_CONFLICT_KEY, MONEY_PERMISSION } from './constants.js';
-import { historyLine, type HistoryLine } from './kas.js';
+import { BUILT_IN_CATEGORY_LISTS, historyLine, type HistoryLine } from './kas.js';
 import type { MoneyEntryRow } from './queries.js';
 import type { MoneyModule } from './manifest.js';
 
@@ -43,7 +43,7 @@ export async function readCountChanges(
     })
   ).rows;
   if (flagged.length === 0) return [];
-  const [entries, accounts, drawers] = await Promise.all([
+  const [entries, accounts, drawers, categories] = await Promise.all([
     money.query('moneyEntries', {
       from: 0,
       to: Number.MAX_SAFE_INTEGER,
@@ -52,12 +52,20 @@ export async function readCountChanges(
     }),
     money.query('paymentAccounts', { includeInactive: true }),
     money.query('drawers', { includeInactive: true }),
+    money.query('moneyCategories', {}),
   ]);
+  const lists = categories.rows[0] ?? BUILT_IN_CATEGORY_LISTS;
   const byId = new Map(entries.rows.map((entry) => [entry.id, entry]));
   return flagged.flatMap((row) => {
     const entry = byId.get(row.entityId);
     return entry === undefined
       ? []
-      : [{ conflictId: row.id, entry, line: historyLine(entry, accounts.rows, drawers.rows) }];
+      : [
+          {
+            conflictId: row.id,
+            entry,
+            line: historyLine(entry, accounts.rows, drawers.rows, lists),
+          },
+        ];
   });
 }

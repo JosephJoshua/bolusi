@@ -419,9 +419,18 @@ export interface MoneyAccounts {
   updatedBy: string;
 }
 
+export interface MoneyCategories {
+  itemsJson: string;
+  kind: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface MoneyEntries {
   account: string | null;
   amount: Int8;
+  category: string | null;
   createdAt: Int8;
   createdBy: string;
   documentId: string | null;
@@ -1053,6 +1062,7 @@ export interface DB {
   media: Media;
   mediaChunks: MediaChunks;
   moneyAccounts: MoneyAccounts;
+  moneyCategories: MoneyCategories;
   moneyEntries: MoneyEntries;
   moneyLines: MoneyLines;
   notes: Notes;

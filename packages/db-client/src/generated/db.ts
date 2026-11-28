@@ -318,9 +318,18 @@ export interface MoneyAccounts {
   updatedBy: string;
 }
 
+export interface MoneyCategories {
+  itemsJson: string;
+  kind: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface MoneyEntries {
   account: string | null;
   amount: number;
+  category: string | null;
   createdAt: number;
   createdBy: string;
   documentId: string | null;
@@ -835,6 +844,7 @@ export interface DB {
   metaKv: MetaKv;
   migrations: Migrations;
   moneyAccounts: MoneyAccounts;
+  moneyCategories: MoneyCategories;
   moneyEntries: MoneyEntries;
   moneyLines: MoneyLines;
   notes: Notes;

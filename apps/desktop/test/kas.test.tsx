@@ -176,12 +176,17 @@ describe('Kas on the PC', () => {
     expect(byTestId('money.desk.move.hint').textContent).toBe('Isi keterangan.');
     expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', true);
     fireEvent.change(byTestId('money.desk.move.reason'), { target: { value: 'Beli lakban' } });
+    // A cost is filed under a category, "Lainnya" when none fits.
+    expect(byTestId('money.desk.move.hint').textContent).toBe('Pilih kategori.');
+    fireEvent.click(byTestId('money.desk.move.category.supplies'));
     fireEvent.click(byTestId('money.desk.move.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.move')).toBeNull());
     const move = within(byTestId('money.desk.kas.moves'))
       .getByText(/Beli lakban/)
       .closest('[data-testid^="money.desk.kas.moves."]')!;
-    expect(move.textContent!.replace(/\s/g, '')).toMatch(/^Biayatoko.*Belilakban\u2212Rp25\.000$/);
+    expect(move.textContent!.replace(/\s/g, '')).toMatch(
+      /^Biayatoko.*ATK&kebersihan·Belilakban\u2212Rp25\.000$/,
+    );
   });
 
   it('takes a debt paid later, then an owner cancels it in Riwayat and the debt is back', async () => {
@@ -529,5 +534,54 @@ describe('payment methods in PC Settings', () => {
         byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a001').textContent,
       ).toContain('Tidak dipakai'),
     );
+  });
+});
+
+describe('Kas categories in PC Settings', () => {
+  it('the business owner adds a cost category, and the counter can file a cost under it', async () => {
+    render(
+      <TooltipProvider>
+        <App />
+      </TooltipProvider>,
+    );
+    await onBoard();
+    await switchTo('Andi Pratama');
+    fireEvent.click(screen.getByRole('button', { name: 'Pengaturan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Kategori kas' }));
+    await screen.findByTestId('money.desk.categories');
+    fireEvent.click(byTestId('money.desk.categories.expense.add'));
+    await screen.findByTestId('money.desk.categoryForm');
+    // A name already listed is refused before it is sent.
+    fireEvent.change(byTestId('money.desk.categoryForm.name'), {
+      target: { value: 'Makan & Minum' },
+    });
+    fireEvent.click(byTestId('money.desk.categoryForm.submit'));
+    expect(await screen.findByText('Kategori dengan nama ini sudah ada.')).toBeTruthy();
+    fireEvent.change(byTestId('money.desk.categoryForm.name'), {
+      target: { value: 'Sewa tempat' },
+    });
+    fireEvent.click(byTestId('money.desk.categoryForm.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.categoryForm')).toBeNull());
+    expect(await screen.findByText('Sewa tempat disimpan.')).toBeTruthy();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Kas' }));
+    fireEvent.click(await screen.findByTestId('money.desk.kas.move'));
+    fireEvent.click(await screen.findByTestId('money.desk.move.kind.expense'));
+    const offered = byTestId('money.desk.move.categories').textContent;
+    expect(offered).toContain('Sewa tempat');
+    expect(offered).toContain('Lainnya');
+  });
+
+  it('is not in Settings for a store owner, whose costs still name a category', async () => {
+    render(
+      <TooltipProvider>
+        <App />
+      </TooltipProvider>,
+    );
+    await onBoard();
+    await switchTo('Yosua Wonda');
+    fireEvent.click(screen.getByRole('button', { name: 'Pengaturan' }));
+    await screen.findByTestId('desktop.settings');
+    expect(screen.queryByRole('button', { name: 'Kategori kas' })).toBeNull();
   });
 });

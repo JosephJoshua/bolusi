@@ -913,6 +913,46 @@ function journey(world: ChainWorld): OpSpec[] {
     money('money.cash_move_voided', 0x40b, { reason: 'Kelebihan nol' }),
     money('money.cash_counted', 0x409, { counted: 30_000, note: '' }),
     money('money.cash_adjusted', 0x40a, { amount: -10_000, countId: id(0x409), reason: 'Kurang' }),
+    // The owner's own category, then a cost and other money in filed under the lists (v2).
+    {
+      type: 'money.categories_changed',
+      entityType: 'money_categories',
+      entityId: world.tenantId,
+      storeId: null,
+      payload: {
+        kind: 'expense',
+        items: [
+          { id: 'utilities', name: null, active: true },
+          { id: 'internet', name: null, active: true },
+          { id: 'meals', name: 'Konsumsi', active: false },
+          { id: 'transport', name: null, active: true },
+          { id: 'supplies', name: null, active: true },
+          { id: 'upkeep', name: null, active: true },
+          { id: 'fees', name: null, active: true },
+          { id: id(0x40c), name: 'Sewa tempat', active: true },
+        ],
+      },
+    },
+    {
+      ...money('money.cash_moved', 0x40d, {
+        kind: 'expense',
+        amount: 20_000,
+        reason: 'Token listrik',
+        account: null,
+        category: 'utilities',
+      }),
+      schemaVersion: 2,
+    },
+    {
+      ...money('money.cash_moved', 0x40e, {
+        kind: 'income',
+        amount: 15_000,
+        reason: 'LCD bekas',
+        account: null,
+        category: 'scrap',
+      }),
+      schemaVersion: 2,
+    },
 
     // Paid in full above, so the phone may leave.
     {
