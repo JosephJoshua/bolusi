@@ -465,5 +465,144 @@
     "missing": "No price yet",
     "total": "Total cost",
     "unpriced": "{count} parts have no buy price yet"
+  },
+  "opname": {
+    "section": "Stock take",
+    "scope": {
+      "all": "All items",
+      "unknown": "Other category"
+    },
+    "progress": "{counted} of {total} counted",
+    "stage": {
+      "counting": "Counting",
+      "submitted": "Waiting for approval",
+      "approved": "Approved",
+      "rejected": "Cancelled"
+    },
+    "list": {
+      "start": "Start stock take",
+      "empty": "No stock takes in this store yet.",
+      "history": "History",
+      "col": {
+        "number": "Number",
+        "scope": "Counted",
+        "progress": "Progress",
+        "stage": "Status"
+      }
+    },
+    "start": {
+      "title": "Start stock take",
+      "what": "What to count",
+      "whole": "All items",
+      "pick": "Pick categories",
+      "categories": "Categories",
+      "note": "Note (optional)",
+      "submit": "Start",
+      "pickFirst": "Pick at least one category.",
+      "hint": "Stock is not locked. Sales and part use carry on."
+    },
+    "tab": {
+      "count": "Count",
+      "review": "Review"
+    },
+    "detail": {
+      "started": "Started {date} by {name}",
+      "closed": "{stage} {date} by {name}",
+      "counters": "Counted by: {names}"
+    },
+    "sheet": {
+      "search": "Search name, code or barcode",
+      "filter": {
+        "all": "All",
+        "uncounted": "Not counted",
+        "recount": "Recount"
+      },
+      "noCategory": "No category",
+      "count": "Count of {name}",
+      "countedBy": "Counted by {name}",
+      "recount": "Recount",
+      "notYou": "Recounted by someone else",
+      "empty": "No items match.",
+      "nothing": "Nothing to count.",
+      "hint": "Type the count, then press Enter for the next item.",
+      "closed": "Counting has ended."
+    },
+    "submit": {
+      "action": "Finish counting",
+      "title": "Finish counting?",
+      "message": "The stock take waits for approval. {count} items are not counted.",
+      "messageAll": "The stock take waits for approval."
+    },
+    "review": {
+      "col": {
+        "part": "Item",
+        "expected": "System stock",
+        "counted": "Counted",
+        "difference": "Difference",
+        "value": "Value",
+        "counter": "Counted by"
+      },
+      "filter": {
+        "differs": "Differs",
+        "uncounted": "Not counted",
+        "changed": "To check",
+        "all": "All"
+      },
+      "uncounted": "Not counted",
+      "changed": "Changed while counting",
+      "changedHint": "Stock moved {count} after the sheet was printed.",
+      "recountPending": "Waiting for recount",
+      "missing": "{count} short",
+      "found": "{count} over",
+      "loss": "Value short",
+      "gain": "Value over",
+      "empty": "Nothing here.",
+      "select": "Select {name}",
+      "selectAll": "Select all",
+      "selected": "{count} selected",
+      "recount": "Ask for recount"
+    },
+    "recount": {
+      "title": "Ask for recount",
+      "message": "{count} items are counted again by someone else before approval.",
+      "note": "Note (optional)",
+      "submit": "Ask for recount"
+    },
+    "approve": {
+      "action": "Approve",
+      "title": "Approve stock take",
+      "missingAsZero": "Count as 0",
+      "missingAsZeroCaption": "{count} uncounted items still have stock. Without this, their stock stays.",
+      "adjust": "{count} items are set to what was counted.",
+      "adjustNone": "No differences. Stock stays.",
+      "note": "Note (optional)",
+      "submit": "Approve",
+      "limit": "Your limit {amount}",
+      "overLimit": "The value short is above your limit. A store owner needs to approve.",
+      "ownCount": "You counted in this one. A store owner needs to approve.",
+      "problem": {
+        "counting": "Finish counting first.",
+        "recountPending": "Wait for the recount.",
+        "nothingCounted": "Nothing has been counted."
+      }
+    },
+    "reject": {
+      "action": "Cancel stock take",
+      "title": "Cancel this stock take?",
+      "message": "Stock does not change. The counts stay in history.",
+      "note": "Reason (optional)",
+      "submit": "Cancel stock take"
+    },
+    "discard": {
+      "title": "Leave without starting?",
+      "message": "These choices will be lost."
+    },
+    "done": {
+      "started": "Stock take started.",
+      "submitted": "Counting finished.",
+      "recount": "Recount asked.",
+      "approved": "Stock take approved. Stock is updated.",
+      "rejected": "Stock take cancelled."
+    }
   }
 }
