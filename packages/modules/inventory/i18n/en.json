@@ -674,7 +674,7 @@
     },
     "unapplied": {
       "mine": "{count} stock changes not applied yet.",
-      "other": "{count} stock changes not yet in from {name}'s device.",
+      "other": "{count} stock changes not yet in from {name}’s device.",
       "apply": "Apply"
     }
   },
