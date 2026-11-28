@@ -247,6 +247,9 @@ describe('stock opname', () => {
     const asIs = await review(h, opnameId);
     expect(asIs.uncountedWithStock).toBe(1);
     expect(asIs.lines.find((l) => l.itemId === battery)!.counted).toBeNull();
+    expect(asIs.missingQty).toBe(0);
+    // "Anggap 0" counts the uncounted battery's 4 as missing, as the approval would write it.
+    expect((await review(h, opnameId, true)).missingQty).toBe(4);
     await h.runInventory('approveOpname', { opnameId, missingAsZero: true, note: null }, h.ownerId);
     expect(await onHand(h, battery)).toBe(0);
     expect(await onHand(h, lcd)).toBe(10);
