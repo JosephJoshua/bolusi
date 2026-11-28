@@ -14,7 +14,7 @@ import { markFresh } from '@bolusi/ui/fresh';
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { demoApprovals } from '../approvals/demo.js';
 import { demoInventoryRuntime } from '../inventory/demo.js';
-import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { INVENTORY_CONFLICT_KEY, INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { CASH_ACCOUNT, HANDOVER_REFUND_REASON, MONEY_PERMISSION } from '../money/constants.js';
 import { demoCountConflicts, demoMoneyLedger, demoQris } from '../money/demo.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
@@ -1860,9 +1860,18 @@ export function demoRepairRuntime(
   }
   // Everyone asks for and answers approvals; the decision's own permission says what.
   let permitted = new Set<string>([...actor.permissions, APPROVAL_PERMISSION.use]);
-  // Last night's float came in after the count it is dated before: Perlu dicek asks an owner to look.
+  // Last night's float came in after the count it is dated before, and yesterday's count found a
+  // screen fewer: Perlu dicek asks an owner to look at both.
   const conflicts = demoCountConflicts({
-    flagged: flaggedCash.map((entryId) => ({ entryId, detectedAt: now - 13 * 60 * 60 * 1000 })),
+    flagged: [
+      ...flaggedCash.map((entryId) => ({ entryId, detectedAt: now - 13 * 60 * 60 * 1000 })),
+      ...inventory.demoLoweredCounts.map((entryId) => ({
+        entryId,
+        detectedAt: now - 20 * 60 * 60 * 1000,
+        conflictKey: INVENTORY_CONFLICT_KEY.stockLowered,
+        entityType: 'inventory_movement',
+      })),
+    ],
     actor: () => actor.userId,
     hasPermission: (id) => permitted.has(id),
     notify,

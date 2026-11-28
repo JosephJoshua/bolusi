@@ -68,7 +68,13 @@ export function CountStep({
       onBack={onDone}
       primaryLabel={ti('inventory.opname.count.save')}
       onPrimary={() =>
-        save(line.itemId, counted, rusak, next !== null && goOn ? () => onNext(next) : onDone)
+        save(
+          line.itemId,
+          counted,
+          // An unchanged Rusak count is not counted again, unless the part was sent back.
+          rusak !== line.countedRusak || line.recount ? rusak : null,
+          next !== null && goOn ? () => onNext(next) : onDone,
+        )
       }
       busy={runner.busy}
       errorCode={runner.errorCode}

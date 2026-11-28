@@ -228,7 +228,10 @@ silent edits, and each one names who did it and what it was before.
   as "Kas berubah setelah dihitung" until they tap "Tandai sudah dicek". An
   owner's void is a PIN-proven decision, so it is not flagged.
 - **A count that lowers stock needs a reason** (2026-11-28), refused on the
-  server without one.
+  server without one. The server also flags every such single count, whoever
+  made it, so the business owner sees each write-off in Perlu dicek as "Stok
+  berkurang saat dihitung" (part, counted against recorded, who, reason) until
+  they tap "Tandai sudah dicek". An approved stock opname is not flagged.
 
 ## Printing repair slips (2026-10-26)
 
