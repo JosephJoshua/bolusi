@@ -3,9 +3,18 @@
 // number and Enter saves it and moves to the next box, so a paper sheet types in top to bottom; a
 // scanner's code in the search jumps to its part's box.
 import { t } from '@bolusi/i18n';
-import { Banner, Chip, SearchField, Tabs, controlClass, useSelectOnFocus } from '@bolusi/ui-web';
+import {
+  Banner,
+  Chip,
+  SearchField,
+  Tabs,
+  VirtualList,
+  controlClass,
+  useSelectOnFocus,
+  type VirtualListHandle,
+} from '@bolusi/ui-web';
 import { Check, CircleAlert, LoaderCircle, RotateCcw } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { translateFailure } from '@bolusi/i18n';
 import { ti } from '../i18n.js';
@@ -30,46 +39,74 @@ export interface CountSheetProps {
   readonly categories: readonly Pick<CategoryRow, 'id' | 'name'>[];
   /** False once the counting has ended: the counts show, the boxes do not. */
   readonly editable: boolean;
+  /** Drawn first in the toolbar row, such as the switch to the review. */
+  readonly lead?: ReactNode;
   readonly testId: string;
 }
+
+/** A row of the sheet: a category's title, or a part to count. */
+type Entry =
+  | { readonly kind: 'group'; readonly key: string; readonly title: string }
+  | { readonly kind: 'line'; readonly line: OpnameSheetLine; readonly group: string };
+
+// Guesses before a row is measured: a title band, and a part with its code under its name.
+const GROUP_PX = 41;
+const LINE_PX = 61;
 
 export function CountSheet({
   opnameId,
   lines,
   categories,
   editable,
+  lead,
   testId,
 }: CountSheetProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const saver = useCountSaver(runtime, opnameId, null);
   const [filter, setFilter] = useState<SheetFilter>('all');
   const [text, setText] = useState('');
-  const listRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<VirtualListHandle>(null);
   const shown = useMemo(() => sheetLinesShown(lines, filter, text), [lines, filter, text]);
-  const groups = useMemo(
-    // Found by search, best first: one run, no category headers in between.
-    () =>
-      text.trim() === ''
-        ? sheetGroups(shown, categories)
-        : [{ key: 'found', title: '', lines: shown }],
-    [shown, categories, text],
-  );
+  const entries = useMemo((): readonly Entry[] => {
+    // Found by search, best first: one run, no category titles in between.
+    if (text.trim() !== '') return shown.map((line) => ({ kind: 'line', line, group: '' }));
+    return sheetGroups(shown, categories).flatMap((group): Entry[] => [
+      { kind: 'group', key: group.key, title: group.title },
+      ...group.lines.map((line): Entry => ({ kind: 'line', line, group: group.title })),
+    ]);
+  }, [shown, categories, text]);
 
-  const focusBox = (itemId: string): void =>
-    listRef.current
-      ?.querySelector<HTMLInputElement>(`[data-count-item="${CSS.escape(itemId)}"]`)
-      ?.focus();
+  // A box off screen is not drawn: scroll to it, then focus it once it is.
+  const focusBox = (itemId: string): void => {
+    const index = entries.findIndex((e) => e.kind === 'line' && e.line.itemId === itemId);
+    if (index < 0) return;
+    listRef.current?.scrollToIndex(index);
+    let tries = 0;
+    const attempt = (): void => {
+      const box = frameRef.current?.querySelector<HTMLInputElement>(
+        `[data-count-item="${CSS.escape(itemId)}"]`,
+      );
+      if (box !== null && box !== undefined) box.focus();
+      else if ((tries += 1) < 10) requestAnimationFrame(attempt);
+    };
+    attempt();
+  };
   const focusAfter = (itemId: string): void => {
-    const boxes = [
-      ...(listRef.current?.querySelectorAll<HTMLInputElement>('[data-count-item]') ?? []),
-    ];
-    const at = boxes.findIndex((box) => box.dataset['countItem'] === itemId);
-    boxes[at + 1]?.focus();
+    const at = entries.findIndex((e) => e.kind === 'line' && e.line.itemId === itemId);
+    const next = entries
+      .slice(at + 1)
+      .find(
+        (e): e is Extract<Entry, { kind: 'line' }> =>
+          e.kind === 'line' && !countBlocked(e.line, runtime.userId),
+      );
+    if (next !== undefined) focusBox(next.line.itemId);
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
-      <div className="flex flex-wrap items-end gap-3 px-6 pt-2">
+    <div ref={frameRef} className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3 @container">
+        {lead}
         <SearchField
           value={text}
           onChange={setText}
@@ -82,7 +119,7 @@ export function CountSheet({
             const line = lineByCode(lines, text) ?? (shown.length === 1 ? shown[0]! : null);
             if (line !== null) focusBox(line.itemId);
           }}
-          className="w-full max-w-md"
+          className="w-64"
           testId={`${testId}.search`}
         />
         <Tabs<SheetFilter>
@@ -96,7 +133,8 @@ export function CountSheet({
           label={ti('inventory.opname.tab.count')}
           testId={`${testId}.filter`}
         />
-        <p className="ml-auto pb-2 text-small text-text-muted">
+        {/* Only where the row has room for it: never a line of its own. */}
+        <p className="ml-auto hidden whitespace-nowrap text-small text-text-muted @[66rem]:block">
           {editable ? ti('inventory.opname.sheet.hint') : ti('inventory.opname.sheet.closed')}
         </p>
       </div>
@@ -110,43 +148,65 @@ export function CountSheet({
           />
         </div>
       )}
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
-        {shown.length === 0 ? (
-          <p className="py-8 text-center text-body text-text-muted" data-testid={`${testId}.empty`}>
-            {lines.length === 0
-              ? ti('inventory.opname.sheet.nothing')
-              : ti('inventory.opname.sheet.empty')}
-          </p>
-        ) : (
-          groups.map((group) => (
-            <section
-              key={group.key}
-              aria-label={group.title || undefined}
-              className="max-w-4xl pt-4"
-            >
-              {group.title === '' ? null : (
-                <h3 className="sticky top-0 z-[1] border-b border-border bg-surface py-2 text-small font-semibold text-text-muted">
-                  {group.title}
-                </h3>
-              )}
-              <ul>
-                {group.lines.map((line) => (
-                  <CountRow
-                    key={line.itemId}
-                    line={line}
-                    editable={editable && !countBlocked(line, runtime.userId)}
-                    state={saver.states.get(line.itemId)}
-                    onSave={(counted) => saver.save(line.itemId, counted)}
-                    onNext={() => focusAfter(line.itemId)}
-                    testId={`${testId}.line.${line.itemId}`}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))
-        )}
-      </div>
+      {shown.length === 0 ? (
+        <p className="py-8 text-center text-body text-text-muted" data-testid={`${testId}.empty`}>
+          {lines.length === 0
+            ? ti('inventory.opname.sheet.nothing')
+            : ti('inventory.opname.sheet.empty')}
+        </p>
+      ) : (
+        <VirtualList<Entry>
+          items={entries}
+          getKey={(entry) => (entry.kind === 'group' ? `g:${entry.key}` : entry.line.itemId)}
+          estimateSize={(entry) => (entry.kind === 'group' ? GROUP_PX : LINE_PX)}
+          handleRef={listRef}
+          className="px-6 pb-6"
+          stickyTop={(first) => {
+            const entry = entries[first];
+            // Over a part, its category's title stays in sight; a title row shows itself, and
+            // the next one takes over as it arrives.
+            return entry?.kind === 'line' &&
+              entry.group !== '' &&
+              entries[first + 1]?.kind !== 'group' ? (
+              <GroupTitle title={entry.group} pinned />
+            ) : null;
+          }}
+          renderItem={(entry) =>
+            entry.kind === 'group' ? (
+              <GroupTitle title={entry.title} />
+            ) : (
+              <CountRow
+                line={entry.line}
+                editable={editable && !countBlocked(entry.line, runtime.userId)}
+                state={saver.states.get(entry.line.itemId)}
+                onSave={(counted) => saver.save(entry.line.itemId, counted)}
+                onNext={() => focusAfter(entry.line.itemId)}
+                testId={`${testId}.line.${entry.line.itemId}`}
+              />
+            )
+          }
+          testId={`${testId}.list`}
+        />
+      )}
     </div>
+  );
+}
+
+function GroupTitle({
+  title,
+  pinned = false,
+}: {
+  readonly title: string;
+  /** Held over the rows while they scroll: no room above it. */
+  readonly pinned?: boolean;
+}): React.JSX.Element {
+  return (
+    <h3
+      aria-hidden={pinned || undefined}
+      className={`max-w-4xl border-b border-border bg-surface pb-2 text-small font-semibold text-text-muted ${pinned ? 'pt-2' : 'pt-4'}`}
+    >
+      {title}
+    </h3>
   );
 }
 
@@ -200,8 +260,8 @@ function CountRow({
         ? null
         : ti('inventory.opname.sheet.countedBy', { name: line.countedByName });
   return (
-    <li
-      className="flex items-center gap-4 border-b border-border py-2.5 last:border-b-0"
+    <div
+      className="flex max-w-4xl items-center gap-4 border-b border-border py-2.5"
       data-testid={testId}
     >
       <div className="min-w-0 flex-1">
@@ -263,6 +323,6 @@ function CountRow({
           {saved === '' ? '–' : saved}
         </span>
       )}
-    </li>
+    </div>
   );
 }

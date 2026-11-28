@@ -1,7 +1,7 @@
 // One stock opname on the counter PC: what it counts and how far it is, the count sheet, and for
 // whoever runs it the review. Its next step sits on the right: end the counting, approve, or cancel.
-import { formatDateTime } from '@bolusi/i18n';
-import { Button, Chip, Tabs } from '@bolusi/ui-web';
+import { formatDateTime, formatMoney } from '@bolusi/i18n';
+import { Button, Chip, Segmented } from '@bolusi/ui-web';
 import { Ban, CheckCheck, ClipboardCheck } from 'lucide-react';
 import { useState } from 'react';
 
@@ -57,6 +57,7 @@ export function OpnameWork({
   }, `desk.opname.work:${initial.id}`);
   const loaded = query.status === 'ready' ? query.data : null;
   const opname = loaded?.sheet?.opname ?? initial;
+  const review = loaded?.review ?? null;
   const open = opname.stage === 'counting' || opname.stage === 'submitted';
   const chip = OPNAME_STAGE_CHIP[opname.stage];
   const closed =
@@ -68,6 +69,19 @@ export function OpnameWork({
           name: opname.closedByName ?? '',
         });
   const counters = opname.counters.map((counter) => counter.name ?? '').filter(Boolean);
+  // Whoever runs the opname switches between the sheet and the review in the toolbar row.
+  const viewSwitch = runs ? (
+    <Segmented<Tab>
+      options={[
+        { value: 'count', label: ti('inventory.opname.tab.count') },
+        { value: 'review', label: ti('inventory.opname.tab.review') },
+      ]}
+      value={tab}
+      onChange={setTab}
+      label={opname.opnameNumber}
+      testId={`${testId}.tabs`}
+    />
+  ) : null;
   const done = (notice: InventoryKey): void => {
     setTask(null);
     onNotice(notice);
@@ -91,6 +105,26 @@ export function OpnameWork({
             <span className="break-words text-body text-text">
               {opnameScopeText(opname, categories)} · {opnameProgressText(opname)}
             </span>
+            {review === null ? null : (
+              <span className="flex flex-wrap gap-x-3 text-body" data-testid={`${testId}.totals`}>
+                <span className="whitespace-nowrap text-text-muted">
+                  {ti('inventory.opname.review.missing', { count: review.missingQty })}
+                  {review.lossValue === null || review.lossValue === 0 ? null : (
+                    <span className="tabular ml-1.5 font-semibold text-danger">
+                      {formatMoney(review.lossValue)}
+                    </span>
+                  )}
+                </span>
+                <span className="whitespace-nowrap text-text-muted">
+                  {ti('inventory.opname.review.found', { count: review.foundQty })}
+                  {review.gainValue === null || review.gainValue === 0 ? null : (
+                    <span className="tabular ml-1.5 font-semibold text-text">
+                      {formatMoney(review.gainValue)}
+                    </span>
+                  )}
+                </span>
+              </span>
+            )}
           </div>
           <p className="mt-1 break-words text-small text-text-muted">
             {[
@@ -138,21 +172,6 @@ export function OpnameWork({
         </div>
       </div>
 
-      {runs ? (
-        <div className="px-6 pt-2">
-          <Tabs<Tab>
-            items={[
-              { value: 'count', label: ti('inventory.opname.tab.count') },
-              { value: 'review', label: ti('inventory.opname.tab.review') },
-            ]}
-            value={tab}
-            onChange={setTab}
-            label={opname.opnameNumber}
-            testId={`${testId}.tabs`}
-          />
-        </div>
-      ) : null}
-
       {loaded === null || loaded.sheet === null ? (
         <QueryPanel query={query} onRetry={() => undefined}>
           {() => null}
@@ -162,6 +181,7 @@ export function OpnameWork({
           review={loaded.review}
           canRecount={open && runs}
           onRecount={(itemIds) => setTask({ recount: itemIds })}
+          lead={viewSwitch}
           testId={`${testId}.review`}
         />
       ) : (
@@ -170,6 +190,7 @@ export function OpnameWork({
           lines={loaded.sheet.lines}
           categories={categories}
           editable={opname.stage === 'counting' && counts}
+          lead={viewSwitch}
           testId={`${testId}.sheet`}
         />
       )}
