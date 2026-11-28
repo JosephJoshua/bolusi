@@ -24,7 +24,8 @@ import {
   nextBillNumberQuery,
   type BillDetailRow,
 } from './queries.js';
-import { orderBillsQuery, priceDeliveriesOps, type LandedBill } from './landed.js';
+import { MAX_UNIT_COST } from '../../inventory/constants.js';
+import { landedCosts, orderBillsQuery, priceDeliveriesOps, type LandedBill } from './landed.js';
 import { zBillDay } from './operations.js';
 
 function invalid(field: string, issue: string): DomainError {
@@ -68,6 +69,11 @@ async function billPayload(ctx: CommandContext, input: BillInput) {
   const { lines } = input;
   if (new Set(lines.map((line) => line.itemId)).size !== lines.length) {
     throw invalid('lines', 'a part twice');
+  }
+  // What a part comes to with its share of the charges must fit a stock price.
+  const landed = landedCosts([{ charges: input.charges, lines }]);
+  if ([...landed.values()].some((cost) => cost > MAX_UNIT_COST)) {
+    throw invalid('charges', 'a part costs more than a stock price can be');
   }
   const items = new Map(
     (await ctx.query(billItemsQuery, { itemIds: lines.map((line) => line.itemId) })).rows.map(

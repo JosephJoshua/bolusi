@@ -15,7 +15,7 @@ import {
 } from '@bolusi/core';
 
 import { stockCostedOp } from '../../inventory/commands.js';
-import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
+import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../../inventory/constants.js';
 import { PURCHASING_PERMISSION } from '../constants.js';
 import { orderCostsQuery } from '../queries.js';
 import type { PurchasingDatabase } from '../schema.js';
@@ -29,6 +29,11 @@ export interface LandedLine {
 export interface LandedBill {
   readonly charges: number;
   readonly lines: readonly LandedLine[];
+}
+
+/** Each part's cost from `bills`, leaving out a cost no stock price can hold. */
+function storableCosts(bills: readonly LandedBill[]): ReadonlyMap<string, number> {
+  return new Map([...landedCosts(bills)].filter(([, cost]) => cost <= MAX_UNIT_COST));
 }
 
 /** total ÷ pieces in whole rupiah, half up, in integers (as the average cost rounds). */
@@ -160,7 +165,7 @@ export async function billedCosts(
     return new Map();
   }
   const bills = await rowsHere(ctx.query(orderBillsQuery, { orderId, except: null }));
-  return landedCosts(bills ?? []);
+  return storableCosts(bills ?? []);
 }
 
 /**
@@ -175,7 +180,7 @@ export async function priceDeliveriesOps(
   bills: readonly LandedBill[],
 ): Promise<OpDraft[]> {
   if (!mayPrice(ctx)) return [];
-  const landed = landedCosts(bills);
+  const landed = storableCosts(bills);
   if (landed.size === 0) return [];
   const receipts = (await rowsHere(ctx.query(orderCostsQuery, { orderId }))) ?? [];
   return receipts.flatMap((receipt) => {

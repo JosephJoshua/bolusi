@@ -684,6 +684,30 @@ describe('the bill prices what arrived', () => {
     expect(await receipts(h, otherId)).toEqual([['LCD Redmi Note 10', 1, 110_000]]);
   });
 
+  test('a bill whose ongkir would lift a part past any stock price is refused', async () => {
+    const h = await harness(7334);
+    const { supplierId, lcd, orderId } = await partlyArrived(h);
+    const details = { supplierId, orderId, billedOn: BILLED_ON };
+    await expectRefused(
+      h.purchasing(
+        'recordBill',
+        {
+          ...details,
+          charges: 1_000_000_000,
+          lines: [{ itemId: lcd, qty: 1, unitPrice: 1_000_000_000 }],
+        },
+        h.ownerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+    await h.purchasing(
+      'recordBill',
+      { ...details, charges: 1, lines: [{ itemId: lcd, qty: 1, unitPrice: 999_999_999 }] },
+      h.ownerId,
+    );
+    expect(await receipts(h, orderId)).toEqual([['LCD Redmi Note 10', 2, 1_000_000_000]]);
+  });
+
   test('on a device without bills or costs, a receipt and a bill still go through', async () => {
     let billsHere = true;
     let costsHere = true;
