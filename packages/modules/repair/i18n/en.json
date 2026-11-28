@@ -1088,7 +1088,8 @@
       "counted": "Counted {counted} of {expected}",
       "value": "−{count}"
     },
-    "missing": "Phones not found"
+    "missing": "Phones not found",
+    "opnameUnapplied": "Stock opname not fully applied"
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",

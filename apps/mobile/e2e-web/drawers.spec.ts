@@ -52,4 +52,12 @@ test('an owner adds a drawer for the Manajer, then moves cash into it from Kas',
   await page.getByTestId('money.kas.drawers').getByText('Laci aksesoris').click();
   await expect(page.getByTestId('money.kas.expected')).toContainText('50.000');
   await shoot(page, 'kas-accessories-drawer');
+
+  // Posisi kas: both drawers with their cash now, and each account's money in for the period.
+  await tap(page, 'money.kas.positions');
+  await expect(page.getByTestId('money.positions.drawers')).toContainText('Laci aksesoris');
+  await expect(page.getByTestId('money.positions.accounts')).toBeVisible();
+  await shoot(page, 'positions-today');
+  await page.getByTestId('money.positions.period').getByText('30 hari').click();
+  await shoot(page, 'positions-month');
 });

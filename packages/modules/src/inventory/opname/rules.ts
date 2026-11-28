@@ -269,7 +269,7 @@ export const opnameApprovedRule: Rule = async (op, ctx) => {
   ) {
     throw refuse('countedInOpname');
   }
-  const payload = payloadOf<{ missingAsZero: boolean }>(op);
+  const payload = payloadOf<{ missingAsZero: boolean; adjusted: number }>(op);
   const { adjustments, movements } = await opnameApproval(
     db,
     head,
@@ -281,6 +281,13 @@ export const opnameApprovedRule: Rule = async (op, ctx) => {
     { tenantId: op.tenantId, storeId: head.storeId },
     movements,
   );
+  // It names how many changes follow, so one left out shows ("belum diterapkan").
+  if (payload.adjusted !== adjustments.length) {
+    throw refuse('adjustmentMismatch', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'adjusted', issue: `expected ${String(adjustments.length)}` },
+    });
+  }
   const loss = lossValue(adjustments, averages);
   if (!(await ctx.withinLimit(op.userId, INVENTORY_PERMISSION.approveOpname, loss))) {
     throw refuse('overStockLossLimit', { code: 'PERMISSION_DENIED', details: { amount: loss } });

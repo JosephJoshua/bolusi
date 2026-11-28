@@ -18,6 +18,7 @@
  * - `contrast`: text under 4.5:1 (3:1 for large text) against what is behind it.
  * - `target-size`: a control smaller than the platform's floor.
  * - `two-primaries`: more than one button filled with the primary colour in view.
+ * - `column-misaligned`: a table column's title not ending where its right-aligned values end.
  */
 
 export type LayoutRule =
@@ -29,7 +30,8 @@ export type LayoutRule =
   | 'type-ladder'
   | 'contrast'
   | 'target-size'
-  | 'two-primaries';
+  | 'two-primaries'
+  | 'column-misaligned';
 
 export interface LayoutIssue {
   readonly rule: LayoutRule;
@@ -301,6 +303,33 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       primaries.map(name).join(' / '),
       `${String(primaries.length)} filled buttons`,
     );
+  }
+
+  for (const grid of document.querySelectorAll('[role=grid]')) {
+    const rows = [...grid.querySelectorAll('[role=row]')];
+    const head = rows.find((row) => row.querySelector(':scope > [role=columnheader]') !== null);
+    const body = rows.find(
+      (row) => shown(row) && row.querySelector(':scope > [role=gridcell]') !== null,
+    );
+    if (head === undefined || body === undefined) continue;
+    const titles = [...head.children];
+    const cells = [...body.children];
+    if (titles.length !== cells.length) continue;
+    titles.forEach((title, i) => {
+      if (getComputedStyle(title).justifyContent !== 'flex-end') return;
+      const label = title.firstElementChild ?? title;
+      const cell = cells[i]!;
+      if (!shown(label) || !shown(cell)) return;
+      // Its drawn content, not the box: a sort button's padding is not part of the title.
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const gap = Math.abs(
+        range.getBoundingClientRect().right - cell.getBoundingClientRect().right,
+      );
+      if (gap > 2) {
+        report('column-misaligned', name(title), `${String(Math.round(gap))}px off its values`);
+      }
+    });
   }
 
   return issues;

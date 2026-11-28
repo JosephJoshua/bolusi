@@ -1088,7 +1088,8 @@
       "counted": "Dihitung {counted} dari {expected}",
       "value": "−{count}"
     },
-    "missing": "HP tidak ditemukan"
+    "missing": "HP tidak ditemukan",
+    "opnameUnapplied": "Stock opname belum diterapkan"
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",
