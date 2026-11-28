@@ -48,6 +48,7 @@ import {
 } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
 import type { StockSourceTargets } from './stock-source.js';
+import { OPNAME_OPERATIONS } from './opname/operations.js';
 import { TRANSFER_OPERATIONS } from './transfers/operations.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
 import { zOptionalPayloadText } from '../shared/optional-text.js';
@@ -251,6 +252,7 @@ export function inventoryOperations(
       entityType: INVENTORY_MOVEMENT_ENTITY,
     },
     ...TRANSFER_OPERATIONS,
+    ...OPNAME_OPERATIONS,
     [INVENTORY_OP.stockCosted]: {
       schemaVersion: 1,
       payload: stockCostedPayload,
