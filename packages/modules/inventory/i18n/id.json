@@ -23,7 +23,8 @@
     "opnameRejected": "Stok opname dibatalkan",
     "opnameStockAdjusted": "Stok disesuaikan dari stok opname",
     "stockDamaged": "Sparepart dipindah ke Rusak",
-    "rusakRestored": "Sparepart dikembalikan dari Rusak"
+    "rusakRestored": "Sparepart dikembalikan dari Rusak",
+    "stockReturned": "Sparepart diretur ke supplier"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -164,6 +165,9 @@
     "transferIn": "Diterima dari {transfer}",
     "transferBack": "Kembali dari {transfer}",
     "transferArrivedLate": "Akhirnya sampai, {transfer}",
+    "supplierReturn": "Retur ke supplier, {return}",
+    "returnReplaced": "Pengganti retur {return}",
+    "returnRefused": "Ditolak supplier, {return}",
     "opname": "Stok opname {opname}: {count}",
     "toRusak": "Dipindah ke Rusak",
     "fromRusak": "Dikembalikan dari Rusak ke stok",
@@ -339,8 +343,7 @@
     "hint": {
       "name": "Kosongkan untuk nama otomatis: {format}",
       "fits": "Pisahkan dengan koma, misalnya Redmi Note 10, Redmi Note 10S",
-      "list": "Pisahkan dengan koma",
-      "sheet": "Ketik langsung, atau salin dari Excel lalu tempel dengan Ctrl+V. Judul kolom ikut dikenali."
+      "list": "Pisahkan dengan koma"
     },
     "row": "Baris {n}",
     "deleteRow": "Hapus baris",

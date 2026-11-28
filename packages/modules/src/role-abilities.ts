@@ -55,6 +55,7 @@ export const ROLE_ABILITY_GROUPS = [
           R.setCancelFees,
           R.setPrintSettings,
           R.setUncollectedDays,
+          R.setStorePrices,
         ],
         requires: ['repairView'],
       },
@@ -93,6 +94,9 @@ export const ROLE_ABILITY_GROUPS = [
       },
       // "Kirim sparepart antar toko": send to another store, and cancel a send (its parts come back).
       { id: 'stockTransfer', permissionIds: [I.transfer], requires: ['stockReceive'] },
+      // "Retur ke supplier": send parts back from stock or Rusak and settle what comes of it.
+      // Owners by default; a switch for a manager who handles the suppliers.
+      { id: 'stockReturn', permissionIds: [I.returnParts], requires: ['stockBuy'] },
       // "Lihat harga beli": buy prices and average costs. Off for every staff preset, so store
       // devices hold no costs until an owner gives it to someone who works there.
       { id: 'stockCost', permissionIds: [I.readCost], requires: ['stockView'] },
@@ -324,6 +328,7 @@ export const RISKY_ABILITIES: ReadonlySet<string> = new Set<RoleAbilityId>([
   'moneyAccounts',
   'stockCount',
   'stockCorrect',
+  'stockReturn',
   'stockOpnameApprove',
 ]);
 

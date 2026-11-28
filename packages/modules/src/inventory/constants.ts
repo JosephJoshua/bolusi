@@ -86,6 +86,8 @@ export const INVENTORY_OP = {
   movedToRusak: 'inventory.stock_damaged',
   /** Parts taken out of Rusak back into the store's stock (owners). */
   movedFromRusak: 'inventory.rusak_restored',
+  /** Parts sent back to a supplier on a return (purchasing records the return). */
+  stockReturned: 'inventory.stock_returned',
   opnameStarted: 'inventory.opname_started',
   opnameSheetPrinted: 'inventory.opname_sheet_printed',
   opnameCounted: 'inventory.opname_counted',
@@ -131,6 +133,12 @@ export const INVENTORY_PERMISSION = {
    * Moving parts to Rusak is a count's power: whoever counts the stock may set damaged parts aside.
    */
   restoreRusak: 'inventory.restore_rusak',
+  /**
+   * "Retur ke supplier": send parts back to a supplier, from stock or Rusak, and settle the return
+   * (replacement in, parts refused back, or credit). Purchasing keeps the return; the parts leave
+   * here, so the permission is stock's (owners).
+   */
+  returnParts: 'inventory.return_parts',
   /** "Atur stock opname": start an opname, end its counting, ask for a recount, or cancel it. */
   manageOpname: 'inventory.manage_opname',
   /**
@@ -182,7 +190,11 @@ export type PartUseKind = (typeof PART_USE_KINDS)[number];
  * Where received parts came from. Each kind is checked by the module that owns it
  * (stock-source.ts), as part uses are: a purchase receipt by purchasing.
  */
-export const OUTSIDE_STOCK_SOURCE_KINDS = ['purchase_receipt'] as const;
+export const OUTSIDE_STOCK_SOURCE_KINDS = [
+  'purchase_receipt',
+  'return_replacement',
+  'return_refused',
+] as const;
 export type OutsideStockSourceKind = (typeof OUTSIDE_STOCK_SOURCE_KINDS)[number];
 
 /**
@@ -202,8 +214,24 @@ export const STOCK_SOURCE_KINDS = [
 export type StockSourceKind = (typeof STOCK_SOURCE_KINDS)[number];
 
 /**
+ * Sources that bring the store's own parts back, or a supplier's like-for-like replacement for
+ * them: they come in at the store's average, not as a new purchase waiting for its price.
+ */
+export const RESTOCK_SOURCE_KINDS: readonly StockSourceKind[] = [
+  'transfer_cancel',
+  'transfer_settlement',
+  'return_replacement',
+  'return_refused',
+];
+
+/** Where parts leave to outside the business, checked by the module that owns it (purchasing). */
+export const OUTSIDE_STOCK_SINK_KINDS = ['supplier_return'] as const;
+export type OutsideStockSinkKind = (typeof OUTSIDE_STOCK_SINK_KINDS)[number];
+
+/**
  * Where sent parts go. A transfer on its way to another store, or an owner's settlement saying
- * parts the sender took back did arrive after all. Later, a return to a supplier.
+ * parts the sender took back did arrive after all. A return to a supplier is
+ * `OUTSIDE_STOCK_SINK_KINDS`, recorded by `inventory.stock_returned`.
  */
 export const STOCK_SINK_KINDS = ['transfer', 'transfer_settlement'] as const;
 export type StockSinkKind = (typeof STOCK_SINK_KINDS)[number];

@@ -441,6 +441,8 @@
       "stockBuyHint": "Memesan ke supplier dan menerima barang",
       "stockTransfer": "Kirim sparepart antar toko",
       "stockTransferHint": "Kirim ke toko lain dan terima kiriman",
+      "stockReturn": "Retur ke supplier",
+      "stockReturnHint": "Kirim sparepart kembali ke supplier dan catat hasilnya",
       "stockCost": "Lihat harga beli",
       "stockCostHint": "Harga beli dan modal rata-rata sparepart",
       "stockOpname": "Atur stok opname",

@@ -30,10 +30,17 @@ export function movementTitle(movement: MovementRow): string {
         case 'transfer_cancel':
         case 'transfer_settlement':
           return ti('inventory.movement.transferBack', { transfer: movement.useLabel ?? '' });
+        case 'return_replacement':
+          return ti('inventory.movement.returnReplaced', { return: movement.useLabel ?? '' });
+        case 'return_refused':
+          return ti('inventory.movement.returnRefused', { return: movement.useLabel ?? '' });
         default:
           return ti('inventory.movement.received', { source: movement.useLabel ?? '' });
       }
     case 'sent':
+      if (movement.useKind === 'supplier_return') {
+        return ti('inventory.movement.supplierReturn', { return: movement.useLabel ?? '' });
+      }
       return movement.useKind === 'transfer_settlement'
         ? ti('inventory.movement.transferArrivedLate', { transfer: movement.useLabel ?? '' })
         : ti('inventory.movement.transferOut', { transfer: movement.useLabel ?? '' });

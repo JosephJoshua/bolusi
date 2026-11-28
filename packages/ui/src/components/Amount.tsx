@@ -118,13 +118,23 @@ const styles = StyleSheet.create({
     minHeight: touch.min,
     paddingVertical: space.sm,
     flexDirection: 'row',
-    alignItems: 'center',
+    // The amount sits level with its label's first line, however far the detail wraps (§4).
+    alignItems: 'flex-start',
     gap: space.md,
   },
   pressed: { backgroundColor: color.surfaceAlt },
-  rowText: { flex: 1 },
+  // The label keeps a fair share of a narrow row: a value in words ("Kurang Rp 5.000") wraps at
+  // its spaces instead of squeezing the label to a few letters a line at a large font.
+  rowText: { flex: 1, minWidth: '45%' },
   rowLabel: { ...type.bodySm, color: color.text },
   rowLabelStrong: { ...type.bodyBold, color: color.text },
   rowDetail: { ...type.caption, color: color.textMuted, marginTop: space.xs },
-  rowValue: { ...type.bodySm, ...numeric, fontWeight: '600', color: color.text },
+  rowValue: {
+    ...type.bodySm,
+    ...numeric,
+    fontWeight: '600',
+    color: color.text,
+    flexShrink: 1,
+    textAlign: 'right',
+  },
 });
