@@ -19,6 +19,8 @@ import type { ScanScreenState } from './ScanHost.js';
 
 export interface ScanScreenProps {
   readonly state: ScanScreenState;
+  /** What to aim at; the scanner's own line when the screen that asked gave none. */
+  readonly hint?: string | undefined;
   /** The live scanner on a device; a plain node under test. */
   readonly preview: ReactNode;
   readonly syncChip: ReactNode;
@@ -28,6 +30,7 @@ export interface ScanScreenProps {
 
 export function ScanScreen({
   state,
+  hint,
   preview,
   syncChip,
   avatar,
@@ -58,7 +61,9 @@ export function ScanScreen({
           {preview}
           <View style={styles.overlay} pointerEvents="none">
             <View style={styles.frame} />
-            <Text style={styles.hint}>{t('media.scan.hint')}</Text>
+            <Text style={styles.hint} testID="scan-hint">
+              {hint ?? t('media.scan.hint')}
+            </Text>
           </View>
         </View>
       )}

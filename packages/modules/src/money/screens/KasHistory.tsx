@@ -121,7 +121,7 @@ export function KasHistory({
         onRetry={() => setNonce((n) => n + 1)}
         testID={testID}
       >
-        {({ rows, more, customers, accounts, drawers }) =>
+        {({ rows, more, customers, accounts, drawers, categories }) =>
           rows.length === 0 ? (
             <EmptyState title={tm(historyEmptyKey(day, today))} testID={`${testID}.empty`} />
           ) : (
@@ -132,6 +132,7 @@ export function KasHistory({
                     entry,
                     accounts,
                     drawers,
+                    categories,
                     entry.documentId === null ? null : (customers.get(entry.documentId) ?? null),
                   );
                   const standing = entry.voidedAt === null;

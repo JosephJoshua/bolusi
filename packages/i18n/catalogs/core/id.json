@@ -215,5 +215,12 @@
     },
     "noMatches": "Tidak ada yang cocok dengan pencarian",
     "clearSearch": "Hapus pencarian"
+  },
+  "bulk": {
+    "selected": "{count} dipilih",
+    "clear": "Batal pilih",
+    "checkAll": "Pilih semua",
+    "checkRow": "Pilih {name}",
+    "refused": "{count} tidak bisa diubah:"
   }
 }

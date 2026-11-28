@@ -41,13 +41,13 @@ export type { CellPos, CellRange, GridRow } from './grid-model.js';
 export interface GridColumn extends PasteColumn {
   /** Width in px. */
   readonly width: number;
-  readonly align?: 'start' | 'end' | undefined;
   /** Shown muted in an empty cell, such as the name the row's other cells build. */
   readonly placeholder?: ((row: GridRow) => string | undefined) | undefined;
   /** Values offered while typing, best first. */
   readonly suggestions?: readonly string[] | undefined;
   /** The cell holds a list separated by commas; suggestions complete its last item. */
   readonly multiple?: boolean | undefined;
+  /** A number: typed with the number keyboard, and set right with its heading, so digits line up. */
   readonly numeric?: boolean | undefined;
   readonly maxLength?: number | undefined;
   /** Said on the heading's tooltip, such as how to write a list. */
@@ -554,7 +554,7 @@ export function EditableGrid({
                   className={clsx(
                     'flex min-w-0 items-center border-l border-border px-3 text-small font-semibold',
                     column.readOnly === true ? 'text-text-muted' : 'text-text',
-                    column.align === 'end' && 'justify-end',
+                    column.numeric === true && 'justify-end',
                   )}
                 >
                   <OverflowText text={column.label} />
@@ -677,7 +677,7 @@ export function EditableGrid({
                         }}
                         className={clsx(
                           'relative flex min-w-0 items-center border-l border-border px-3 text-body',
-                          column.align === 'end' && 'justify-end tabular',
+                          column.numeric === true && 'justify-end tabular',
                           column.readOnly === true ? 'bg-surface-alt text-text-muted' : 'text-text',
                           inBlock && !isFocus && 'bg-info-bg',
                           problem?.tone === 'danger' && 'bg-danger-bg',
@@ -708,7 +708,7 @@ export function EditableGrid({
                             }}
                             className={clsx(
                               'absolute inset-0 h-full w-full bg-surface px-3 text-body text-text outline-none shadow-[inset_0_0_0_2px_var(--b-primary)]',
-                              column.align === 'end' && 'text-right tabular',
+                              column.numeric === true && 'text-right tabular',
                             )}
                             data-testid={testId === undefined ? undefined : `${testId}.input`}
                           />

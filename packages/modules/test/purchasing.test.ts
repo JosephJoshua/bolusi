@@ -232,6 +232,42 @@ describe('an order from draft to received', () => {
     expect(done.map((row) => row.id)).toEqual([orderId]);
   });
 
+  test('a nota photo is kept on a placed order, never on a draft or a cancelled one', async () => {
+    const h = await harness(7120);
+    const supplierId = await addSupplier(h);
+    const lcd = await addItem(h, 'LCD');
+    const { orderId } = (await h.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines: [{ itemId: lcd, qty: 1 }] },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    const photo = (n: number) => ({ ...h.photo(n), userId: h.storeOwnerId });
+    await expectRefused(
+      h.purchasing('addNotaPhoto', { orderId, photo: photo(1) }, h.storeOwnerId),
+      'VALIDATION_FAILED',
+    );
+    await h.purchasing(
+      'editOrder',
+      { orderId, supplierId, note: null, lines: [{ itemId: lcd, qty: 1 }], place: true },
+      h.storeOwnerId,
+    );
+    const kept = photo(2);
+    await h.purchasing('addNotaPhoto', { orderId, photo: kept }, h.storeOwnerId);
+    const rows = await h.db
+      .selectFrom('purchasingNotaPhotos' as never)
+      .selectAll()
+      .execute();
+    expect(rows).toMatchObject([{ mediaId: kept.mediaId, orderId, addedBy: h.storeOwnerId }]);
+    // The order shows it, for the receive form to read.
+    expect((await order(h, orderId)).notaPhotos).toMatchObject([{ mediaId: kept.mediaId }]);
+
+    await h.purchasing('cancelOrder', { orderId, reason: null }, h.storeOwnerId);
+    await expectRefused(
+      h.purchasing('addNotaPhoto', { orderId, photo: photo(3) }, h.storeOwnerId),
+      'VALIDATION_FAILED',
+    );
+  });
+
   test('a draft cannot be received, nor a part that is not on the order', async () => {
     const h = await harness(7106);
     const supplierId = await addSupplier(h);

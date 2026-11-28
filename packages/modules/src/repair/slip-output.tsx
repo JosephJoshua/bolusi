@@ -6,6 +6,7 @@ import {
   toMonoBitmap,
   type PaperSettings,
   type PrintDocument,
+  type PrintHeader,
   type PrintImage,
 } from '@bolusi/core';
 
@@ -174,4 +175,24 @@ export async function outputTestPage(
     Date.now(),
   );
   return send(printing, doc, sheet, 'print');
+}
+
+/**
+ * Any other module's page (a stock count sheet) on this device's printer and paper, under the
+ * store's header as slips print it. Not logged: the module records its own print.
+ */
+export async function outputDocument(
+  runtime: Pick<RepairRuntime, 'query'>,
+  printing: RepairPrinting,
+  papers: readonly PaperChoice[],
+  build: (header: PrintHeader) => PrintDocument,
+): Promise<SlipOutcome> {
+  const [settings, storeName, sheet] = await Promise.all([
+    runtime.query('printSettings', {}),
+    printing.storeName(),
+    readDevicePaper(printing, papers),
+  ]);
+  const sources = settings.rows[0]!;
+  const logo = await loadLogo(printing, sources, sheet);
+  return send(printing, build(storeHeader(sources, storeName, logo)), sheet, 'print');
 }

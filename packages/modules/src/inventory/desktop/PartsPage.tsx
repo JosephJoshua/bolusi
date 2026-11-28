@@ -5,6 +5,8 @@
 // opens the item it names. Owners get the "Stok minus" and archived views to sort out.
 import { t } from '@bolusi/i18n';
 import {
+  Banner,
+  BulkBar,
   Button,
   ChoiceList,
   FilterPopover,
@@ -19,7 +21,13 @@ import {
 import { Package, Plus, Table2, Tags } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
+import {
+  refusedMessage,
+  useDoneNote,
+  useSettledValue,
+  useTicked,
+  type BulkRefusal,
+} from '../../screen-kit/index.js';
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { changeView, pageWindow, tableView, type TableView } from '../../screen-kit/table-view.js';
@@ -44,6 +52,8 @@ import {
 } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { PartDialog } from './dialogs.js';
+import { ArchiveItemsDialog, MoveItemsDialog } from './ItemsBulk.js';
+import { useItemsBulk } from '../item-bulk.js';
 import { PartPane } from './PartPane.js';
 
 const NO_CATEGORIES: readonly CategoryRow[] = [];
@@ -136,6 +146,27 @@ export function PartsPage({
   );
   const loaded = query.status === 'ready' ? query.data : null;
   const stale = loaded !== null && loaded.scope !== scope;
+
+  // Ticked items for a bulk step, for whoever manages the list; cleared whenever the list shown
+  // changes, so nothing off screen is ever acted on.
+  const ticked = useTicked();
+  const [manyTask, setManyTask] = useState<'move' | 'archive' | null>(null);
+  const [refused, setRefused] = useState<readonly BulkRefusal[]>([]);
+  const clearTicks = ticked.clear;
+  useEffect(() => {
+    clearTicks();
+    setRefused([]);
+  }, [scope, clearTicks]);
+  const tickedRows = (loaded?.rows ?? [])
+    .filter((row) => ticked.ids.has(row.id))
+    .map((row) => ({ id: row.id, name: row.name }));
+  const many = useItemsBulk((outcome) => {
+    setManyTask(null);
+    setRefused(outcome.refused);
+    // What the server refused stays ticked, so it can be looked at or tried again.
+    ticked.set(new Set(outcome.refused.map((row) => row.id)));
+  });
+  const archivedView = shownFilter.stock === 'archived';
   const shownCategories = categories.status === 'ready' ? categories.data : NO_CATEGORIES;
 
   const closePane = (): void => {
@@ -368,6 +399,60 @@ export function PartsPage({
               problem={problem}
               label={ti('inventory.list.title')}
               testId="inventory.desk.table"
+              checks={
+                canManage && !stale
+                  ? {
+                      ids: ticked.ids,
+                      onChange: ticked.set,
+                      rowLabel: (row) => t('core.bulk.checkRow', { name: row.name }),
+                      allLabel: t('core.bulk.checkAll'),
+                    }
+                  : undefined
+              }
+            />
+            {refused.length === 0 ? null : (
+              <Banner
+                tone="danger"
+                message={refusedMessage(refused)}
+                onDismiss={() => setRefused([])}
+                dismissLabel={t('core.action.close')}
+                className="mx-6 my-2"
+              />
+            )}
+            <BulkBar
+              count={tickedRows.length}
+              countLabel={t('core.bulk.selected', { count: tickedRows.length })}
+              actions={
+                <>
+                  <Button
+                    label={ti('inventory.many.move')}
+                    size="sm"
+                    disabled={many.bulk.busy}
+                    onClick={() => setManyTask('move')}
+                    data-testid="inventory.desk.many.moveOpen"
+                  />
+                  {archivedView ? (
+                    <Button
+                      label={ti('inventory.action.restore')}
+                      size="sm"
+                      disabled={many.bulk.busy}
+                      onClick={() => many.setArchived(tickedRows, false)}
+                      data-testid="inventory.desk.many.restore"
+                    />
+                  ) : (
+                    <Button
+                      label={ti('inventory.action.archive')}
+                      size="sm"
+                      disabled={many.bulk.busy}
+                      onClick={() => setManyTask('archive')}
+                      data-testid="inventory.desk.many.archiveOpen"
+                    />
+                  )}
+                </>
+              }
+              clearLabel={t('core.bulk.clear')}
+              onClear={ticked.clear}
+              testId="inventory.desk.many"
             />
           </div>
           {selectedId === null ? null : (
@@ -387,6 +472,18 @@ export function PartsPage({
           )}
         </div>
       </div>
+      {manyTask === 'move' ? (
+        <MoveItemsDialog
+          many={many}
+          items={tickedRows}
+          onClose={() => {
+            many.cancelMove();
+            setManyTask(null);
+          }}
+        />
+      ) : manyTask === 'archive' ? (
+        <ArchiveItemsDialog many={many} items={tickedRows} onClose={() => setManyTask(null)} />
+      ) : null}
       {adding ? (
         <PartDialog
           categoryId={

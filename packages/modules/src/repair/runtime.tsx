@@ -13,6 +13,7 @@ import type { ApprovalsPort } from '../approvals/runtime.js';
 import type { InventoryRuntime } from '../inventory/runtime.js';
 import type { PurchasingRuntime } from '../purchasing/runtime.js';
 import { useCashDrawerOf, type CashDrawer } from '../money/drawers.js';
+import type { ConflictsPort } from '../money/count-changes.js';
 import type { MoneyPort, MoneyRuntime } from '../money/runtime.js';
 import { NO_METHOD } from '../money/payment-entry.js';
 import type { PaymentAccountRow } from '../money/queries.js';
@@ -26,6 +27,7 @@ import {
   type EntitySyncStatuses,
   type LiveSource,
   type PhotoCapture,
+  type ScanCode,
   type QueryState,
   type SignatureCapture,
   type ThumbnailLoader,
@@ -125,6 +127,8 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly money: MoneyPort;
   /** Approval requests: asking an owner for a discount or a cancel, and answering them. */
   readonly approvals: ApprovalsPort;
+  /** What the server flagged for an owner to check (a cash record that changed a count). */
+  readonly conflicts?: ConflictsPort | undefined;
   /** Op sync statuses per ticket id (design-system §3.5); an absent ticket is all-synced. */
   ticketSyncStatuses(ticketIds: readonly string[]): Promise<EntitySyncStatuses>;
   /** Active colleagues who hold `repair.work` in this store, by name. */
@@ -148,6 +152,11 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
    * web). Absent ⇒ this build cannot, and the photo viewer shows no share button.
    */
   readonly sharePhoto?: ((ref: ThumbnailRef) => Promise<'done' | 'failed'>) | undefined;
+  /**
+   * Read a barcode or QR code with the camera (`imei-scan.tsx`): the code read, or null when the
+   * person backed out. Absent ⇒ this device has no camera scanner, and the IMEI field offers none.
+   */
+  readonly scanCode?: ScanCode | undefined;
   /** Record the customer's ownership video. Absent ⇒ this device cannot (a PC with no webcam). */
   readonly recordVideo?: VideoCapture | undefined;
   /** Play a stored clip. Absent ⇒ this build cannot, and the clip shows without a play button. */

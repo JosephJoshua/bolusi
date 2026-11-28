@@ -1,5 +1,5 @@
-// The code scanner's host and screen: the first code read ends the scan with that code, back ends
-// it with null, a declined camera says so, and a build without a camera offers no scan at all.
+// The code scanner's host and screen: the first code read (and accepted) ends the scan with that
+// code, back ends it with null, a declined camera says so, and a build without a camera offers no scan at all.
 import { act } from 'react';
 import { View } from 'react-native';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -36,6 +36,7 @@ function mount(platform: ScanPlatform | null): { readonly host: () => ScanHost }
     return host.surface === null ? null : (
       <ScanScreen
         state={host.surface.state}
+        hint={host.surface.hint}
         preview={host.surface.preview}
         syncChip={null}
         avatar={null}
@@ -65,6 +66,36 @@ describe('the code scanner', () => {
     await settle();
     expect(result).toBe('8991234567890');
     expect(mounted!.query('scan-screen')).toBeNull();
+  });
+
+  test('a screen asking for one kind of code passes the others over and says what to aim at', async () => {
+    const camera = fakeCamera();
+    const { host } = mount(camera.platform);
+    let result: string | null | undefined;
+    await act(async () => {
+      void host().scanCode!({
+        accept: (code) => code.startsWith('35'),
+        hint: 'Aim at the IMEI',
+      }).then((code) => (result = code));
+    });
+    await settle();
+    expect(mounted!.get('scan-hint').props['children']).toBe('Aim at the IMEI');
+    camera.read('8991234567890');
+    await settle();
+    expect(result).toBeUndefined();
+    expect(mounted!.query('scan-viewfinder')).not.toBeNull();
+    camera.read('356789104455660');
+    await settle();
+    expect(result).toBe('356789104455660');
+    // The next scan asks for nothing in particular: any code ends it, under the scanner's own line.
+    await act(async () => {
+      void host().scanCode!().then((code) => (result = code));
+    });
+    await settle();
+    expect(mounted!.get('scan-hint').props['children']).not.toBe('Aim at the IMEI');
+    camera.read('8991234567890');
+    await settle();
+    expect(result).toBe('8991234567890');
   });
 
   test('back ends it with nothing read', async () => {

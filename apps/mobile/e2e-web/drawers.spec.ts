@@ -43,7 +43,7 @@ test('an owner adds a drawer for the Manajer, then moves cash into it from Kas',
 
   await tap(page, 'money.kas.move');
   await tap(page, 'money.move.kind.transfer');
-  await expect(page.getByTestId('money.move.targets')).toContainText('Laci aksesoris');
+  await expect(page.getByTestId('money.move.target')).toContainText('Laci aksesoris');
   await fill(page, 'money.move.amount', '50000');
   await fill(page, 'money.move.reason', 'Uang kembalian');
   await shoot(page, 'move-transfer');

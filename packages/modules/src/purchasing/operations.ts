@@ -6,9 +6,10 @@
 import { z } from 'zod';
 
 import type { OperationDeclaration } from '@bolusi/core';
-import { zUuidV7 } from '@bolusi/schemas';
+import { zMediaRef, zUuidV7 } from '@bolusi/schemas';
 
 import {
+  notaPhotographedApplier,
   orderCancelledApplier,
   orderDraftedApplier,
   orderEditedApplier,
@@ -31,6 +32,7 @@ import {
   PURCHASING_SUPPLIER_ENTITY,
 } from './constants.js';
 import {
+  notaPhotographedRule,
   orderCancelledRule,
   orderDraftedRule,
   orderEditedRule,
@@ -107,6 +109,8 @@ export const orderReceivedPayload = z
       }),
   })
   .strict();
+
+export const notaPhotographedPayload = z.object({ photo: zMediaRef }).strict();
 
 const P = PURCHASING_PERMISSION;
 
@@ -186,5 +190,15 @@ export const PURCHASING_OPERATIONS: Readonly<
     permission: P.buy,
     read: P.buy,
     entityType: PURCHASING_RECEIPT_ENTITY,
+  },
+  [PURCHASING_OP.notaPhotographed]: {
+    schemaVersion: 1,
+    payload: notaPhotographedPayload,
+    reversal: 'Not reversible: a nota photo is evidence and is never removed.',
+    apply: notaPhotographedApplier,
+    rule: notaPhotographedRule,
+    permission: P.buy,
+    read: P.buy,
+    entityType: PURCHASING_ORDER_ENTITY,
   },
 };

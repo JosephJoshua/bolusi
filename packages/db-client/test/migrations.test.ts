@@ -36,6 +36,7 @@ const SPEC_TABLES = [
   'meta_kv',
   'migrations',
   'money_accounts',
+  'money_categories',
   'money_entries',
   'money_lines',
   'notes',
@@ -47,6 +48,7 @@ const SPEC_TABLES = [
   'projection_watermarks',
   'purchasing_bill_lines',
   'purchasing_bills',
+  'purchasing_nota_photos',
   'purchasing_order_lines',
   'purchasing_orders',
   'purchasing_payments',
@@ -56,6 +58,8 @@ const SPEC_TABLES = [
   'quarantined_ops',
   'repair_customers',
   'repair_intake_options',
+  'repair_phone_check_items',
+  'repair_phone_checks',
   'repair_quote_lines',
   'repair_store_cancel_fees',
   'repair_store_intake_options',
@@ -110,11 +114,14 @@ const SPEC_INDEXES = [
   'idx_operations_rejected',
   'idx_purchasing_bills_order',
   'idx_purchasing_bills_store',
+  'idx_purchasing_nota_photos_order',
   'idx_purchasing_orders_store',
   'idx_purchasing_payments_bill',
   'idx_purchasing_payments_supplier',
   'idx_purchasing_receipt_lines_order',
   'idx_purchasing_receipts_order',
+  'idx_repair_phone_check_items_ticket',
+  'idx_repair_phone_checks_store',
   'idx_repair_quote_lines_ticket',
   'idx_repair_ticket_events_ticket',
   'idx_repair_tickets_claim_of',
@@ -204,7 +211,7 @@ describe('runClientMigrations against a fresh database', () => {
     const result = await runClientMigrations(driver, { now: () => 1_700_000_000_000 });
     expect(result.applied).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 28, 29, 31, 32, 33,
-      34, 35, 36, 37,
+      34, 35, 36, 37, 38, 39, 40, 41, 42,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -241,6 +248,11 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 35, name: 'cash_drawers', applied_at: 1_700_000_000_000 },
       { version: 36, name: 'supplier_payments', applied_at: 1_700_000_000_000 },
       { version: 37, name: 'stock-opname', applied_at: 1_700_000_000_000 },
+      { version: 38, name: 'repair_phone_checks', applied_at: 1_700_000_000_000 },
+      { version: 39, name: 'stock_places', applied_at: 1_700_000_000_000 },
+      { version: 40, name: 'nota_photos', applied_at: 1_700_000_000_000 },
+      { version: 41, name: 'opname_count_places', applied_at: 1_700_000_000_000 },
+      { version: 42, name: 'money_categories', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -252,12 +264,12 @@ describe('runner is idempotent', () => {
 
     expect(first.applied).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 28, 29, 31, 32, 33,
-      34, 35, 36, 37,
+      34, 35, 36, 37, 38, 39, 40, 41, 42,
     ]);
     expect(second.applied).toEqual([]);
 
     const rows = await driver.execute(`SELECT COUNT(*) AS c FROM migrations`);
-    expect(rows.rows).toEqual([{ c: 30 }]);
+    expect(rows.rows).toEqual([{ c: 35 }]);
     // Re-running must not re-seed the singleton either.
     const state = await driver.execute(`SELECT COUNT(*) AS c FROM sync_state`);
     expect(state.rows).toEqual([{ c: 1 }]);

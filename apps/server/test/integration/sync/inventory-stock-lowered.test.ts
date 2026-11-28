@@ -1,0 +1,183 @@
+// `inventory:stock_lowered` (01 §8.2 Rule 2): a single count that lowers a part's stock writes
+// parts off, so the server flags it for the business owner, whoever counted. A count that matches
+// or finds more flags nothing. Real Postgres, the production modules.
+import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
+import { createTestDatabase } from '@bolusi/db-server/testing';
+import { INVENTORY_CONFLICT_KEY } from '@bolusi/modules/inventory';
+import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
+import { sql, type Kysely } from 'kysely';
+import { afterEach, beforeEach, expect, inject, test } from 'vitest';
+
+import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
+import { serverCryptoPort } from '../../../src/oplog/crypto.js';
+import { processPushBatch } from '../../../src/oplog/pipeline.js';
+import type { SystemSigner } from '../../../src/oplog/system-op.js';
+import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
+import { buildConflictDetection } from '../../../src/sync/conflict-wiring.js';
+import { grantRole, provenIdentity, seedDevice, seedWorld } from '../oplog/helpers.js';
+
+let db: Kysely<DB>;
+let closeDb: (() => Promise<void>) | undefined;
+
+function forTenantOn(handle: Kysely<DB>): ForTenant {
+  return <T>(tenantId: string, fn: (tdb: TenantDb) => Promise<T>) =>
+    handle.transaction().execute(async (trx) => {
+      await sql`SET LOCAL ROLE bolusi_app`.execute(trx);
+      await sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`.execute(trx);
+      return fn(trx);
+    });
+}
+
+beforeEach(async () => {
+  const handle = await createTestDatabase(
+    {
+      maintenanceUri: inject('pgMaintenanceUri'),
+      baseUri: inject('pgBaseUri'),
+      owner: inject('pgOwner'),
+    },
+    expect.getState().testPath,
+  );
+  db = handle.db;
+  closeDb = handle.close;
+}, 120_000);
+
+afterEach(async () => {
+  await closeDb?.();
+  closeDb = undefined;
+});
+
+const T0 = 1_726_000_100_000;
+const id = (n: number): string =>
+  `01920000-0000-7000-8000-0000000d${n.toString(16).padStart(4, '0')}`;
+
+/** A counter PC and a phone of one store, and the tenant's system device that records conflicts. */
+async function store(seed: number) {
+  const pc = makeWorld(seed, serverCryptoPort);
+  const pcChain = new ChainBuilder(pc, serverCryptoPort, T0);
+  await seedWorld(db, pc, { lastSeq: 1, lastHash: pcChain.genesis().hash });
+  await grantRole(db, {
+    tenantId: pc.tenantId,
+    userId: pc.userId,
+    roleId: id(1),
+    roleName: 'store_owner',
+    permissionIds: SERVER_MODULES.flatMap((module) => Object.keys(module.permissions ?? {})),
+  });
+  const phone: ChainWorld = { ...makeWorld(seed + 100, serverCryptoPort), ...same(pc) };
+  const phoneChain = new ChainBuilder(phone, serverCryptoPort, T0);
+  await seedDevice(db, phone, { lastSeq: 1, lastHash: phoneChain.genesis().hash });
+  const system: ChainWorld = { ...makeWorld(seed + 500, serverCryptoPort), ...same(pc) };
+  await seedDevice(db, system, { deviceKind: 'system' });
+  await db
+    .insertInto('systemDeviceChainState')
+    .values({ tenantId: pc.tenantId, deviceId: system.deviceId })
+    .execute();
+  await db.updateTable('users').set({ isSystem: true }).where('id', '=', pc.userId).execute();
+  const sign: SystemSigner = (hash) => serverCryptoPort.sign(hash, system.secretKey);
+  const base = resolveDeps({ forTenant: forTenantOn(db), now: () => T0 + 3_600_000 });
+  const deps: OplogPipelineDeps = {
+    forTenant: base.forTenant,
+    crypto: base.serverCrypto,
+    now: base.now,
+    newId: base.newOpLogId,
+    registry: base.opRegistry,
+    projections: base.projections,
+    detectConflicts: buildConflictDetection({
+      modules: SERVER_MODULES,
+      keyStore: { getSystemSigner: () => sign },
+      crypto: serverCryptoPort,
+      now: base.now,
+      newId: base.newOpLogId,
+    }),
+  };
+  let lastPhone: ReturnType<ChainBuilder['append']>[] = [];
+  const push = async (world: ChainWorld, chain: ChainBuilder, specs: OpSpec[]) => {
+    const ops = specs.map((spec) => chain.append(spec));
+    const result = await processPushBatch(deps, await provenIdentity(db, world), ops);
+    expect(result.results).toEqual(ops.map(() => expect.objectContaining({ status: 'accepted' })));
+    return ops;
+  };
+  return {
+    pushPc: (specs: OpSpec[]) => push(pc, pcChain, specs),
+    pushPhone: async (specs: OpSpec[]) => {
+      lastPhone = await push(phone, phoneChain, specs);
+    },
+    /** The phone's last push again, as after a lost reply: every op a duplicate. */
+    repushPhone: async () => {
+      const result = await processPushBatch(deps, await provenIdentity(db, phone), lastPhone);
+      expect(result.results).toEqual(
+        lastPhone.map(() => expect.objectContaining({ status: 'duplicate' })),
+      );
+    },
+  };
+}
+
+function same(world: ChainWorld) {
+  return { tenantId: world.tenantId, storeId: world.storeId, userId: world.userId };
+}
+
+const PART = id(0x100);
+
+const part: OpSpec = {
+  type: 'inventory.item_added',
+  entityType: 'inventory_item',
+  entityId: PART,
+  storeId: null,
+  timestamp: T0,
+  payload: {
+    name: 'LCD Samsung Galaxy A14',
+    nameAuto: false,
+    code: null,
+    barcode: null,
+    categoryId: null,
+    values: {},
+    tags: [],
+    fits: [],
+  },
+};
+
+const counted = (n: number, at: number, payload: object): OpSpec => ({
+  type: 'inventory.stock_counted',
+  entityType: 'inventory_movement',
+  entityId: id(n),
+  timestamp: at,
+  payload: { itemId: PART, note: null, ...payload } as Record<string, unknown>,
+});
+
+async function flagged(): Promise<string[]> {
+  const rows = await db
+    .selectFrom('conflicts')
+    .select(['entityId', 'severity', 'entityType'])
+    .where('conflictKey', '=', INVENTORY_CONFLICT_KEY.stockLowered)
+    .execute();
+  expect(rows.every((row) => row.severity === 'significant')).toBe(true);
+  expect(rows.every((row) => row.entityType === 'inventory_movement')).toBe(true);
+  return rows.map((row) => row.entityId);
+}
+
+test('a count that lowers stock is flagged for the owner, whoever counted', async () => {
+  const s = await store(7201);
+  await s.pushPc([part, counted(0x10, T0 + 1_000, { counted: 5, expected: 0 })]);
+  await s.pushPhone([counted(0x11, T0 + 2_000, { counted: 3, expected: 5, note: 'Pecah 2' })]);
+  // The owner's own count too: nobody's write-off goes unseen.
+  await s.pushPc([counted(0x12, T0 + 3_000, { counted: 2, expected: 3, note: 'Hilang' })]);
+  expect((await flagged()).sort()).toEqual([id(0x11), id(0x12)]);
+});
+
+test('a count that matches or finds more is not', async () => {
+  const s = await store(7202);
+  await s.pushPc([part, counted(0x20, T0 + 1_000, { counted: 4, expected: 0 })]);
+  await s.pushPhone([
+    counted(0x21, T0 + 2_000, { counted: 4, expected: 4 }),
+    counted(0x22, T0 + 3_000, { counted: 6, expected: 4 }),
+  ]);
+  expect(await flagged()).toEqual([]);
+});
+
+test('pushing the same count again flags it once', async () => {
+  const s = await store(7203);
+  await s.pushPc([part, counted(0x30, T0 + 1_000, { counted: 5, expected: 0 })]);
+  const low = counted(0x31, T0 + 2_000, { counted: 1, expected: 5, note: 'Retur' });
+  await s.pushPhone([low]);
+  await s.repushPhone();
+  expect(await flagged()).toEqual([id(0x31)]);
+});

@@ -475,6 +475,7 @@ function useApprovalPin(
     (): ApprovalPinPort => ({
       open: (pin) => client.call<DecisionOpening>('session.openDecision', userId, pin),
       set: (pin, proof) => client.call<void>('approvalPin.set', userId, pin, proof),
+      isSet: () => client.call<boolean>('approvalPin.isSet', userId),
     }),
     [client, userId],
   );
@@ -666,4 +667,5 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
 const NO_APPROVAL_PIN: ApprovalPinPort = {
   open: () => Promise.resolve('failed'),
   set: () => Promise.resolve(),
+  isSet: () => Promise.resolve(false),
 };

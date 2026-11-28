@@ -82,6 +82,16 @@ for (const [width, height] of [
     await check(`ticket-past-repairs-${size}`);
     await page.keyboard.press('Escape');
 
+    // Di toko and the check of the phones on the shelves.
+    await page.getByTestId('repair.desk.board.views.inStore').click();
+    await expect(page.getByTestId('repair.desk.board.check.start')).toBeVisible();
+    await check(`in-store-${size}`);
+    await page.getByTestId('repair.desk.board.check.start').click();
+    await expect(page.getByTestId('repair.desk.check.progress')).toBeVisible();
+    await check(`phone-check-${size}`);
+    await page.getByTestId('repair.desk.check').getByRole('button', { name: 'Kembali' }).click();
+    await page.getByTestId('repair.desk.board.views.active').click();
+
     await page.keyboard.press('F2');
     await expect(page.getByTestId('repair.desk.intake')).toBeVisible();
     await check(`intake-${size}`);
@@ -117,6 +127,10 @@ for (const [width, height] of [
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     // An owner opens on Perlu dicek, and it keeps the rules too.
     await page.getByTestId('repair.desk.attention').waitFor();
+    // With the demo's cash record that came in after the count it predates, and its count that
+    // lowered stock.
+    await page.getByTestId('repair.desk.attention.countChanges').waitFor();
+    await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
     await check(`perlu-dicek-${size}`);
     for (const [place, row] of [
       ['Belanja', 'purchasing.desk.table'],
@@ -130,6 +144,29 @@ for (const [width, height] of [
       await page.getByTestId(row).getByRole('row').nth(1).click();
       await check(`${place.toLowerCase()}-${size}`);
     }
+
+    // Terima barang filled from a photo of the supplier's nota, its lines marked to check.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Belanja', exact: true })
+      .first()
+      .click();
+    await page
+      .getByTestId('purchasing.desk.table')
+      .getByRole('row')
+      .filter({ hasText: 'Diterima sebagian' })
+      .first()
+      .click();
+    await page.getByTestId('purchasing.desk.order.receive').click();
+    await page.getByTestId('purchasing.desk.receive.nota.take').click();
+    await expect(page.getByTestId('purchasing.desk.receive.nota.status')).toHaveText(
+      'Terisi dari nota. Periksa baris yang bertanda.',
+    );
+    await check(`receive-nota-${size}`);
+    await page.keyboard.press('Escape');
+    // Leaving the filled form asks first.
+    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await expect(page.getByTestId('purchasing.desk.receive')).toHaveCount(0);
 
     // The owner's supplier bills: the Tagihan list, and one bill open beside it.
     await page
@@ -177,5 +214,41 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Kualitas sparepart', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.options.grades.rows')).toBeVisible();
     await check(`grades-${size}`);
+
+    // The owner's stock opname: the open one's count sheet, then its review.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Stock opname', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('inventory.desk.opname.work.sheet')).toBeVisible();
+    await check(`opname-sheet-${size}`);
+    await page.getByTestId('inventory.desk.opname.work.tabs.review').click();
+    await page.getByTestId('inventory.desk.opname.work.review.filter.all').click();
+    await expect(page.getByTestId('inventory.desk.opname.work.review.table')).toBeVisible();
+    await check(`opname-review-${size}`);
+    await page.getByTestId('inventory.desk.opname.history.open').click();
+    await expect(page.getByTestId('inventory.desk.opname.history')).toBeVisible();
+    await check(`opname-history-${size}`);
+
+    // A part with a damaged piece in Rusak, and the owner setting another aside.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Stok', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('inventory.desk.search').fill('A14 KW');
+    await page
+      .getByTestId('inventory.desk.parts')
+      .getByRole('row', { name: /A14 KW/ })
+      .first()
+      .click();
+    await expect(page.getByTestId('inventory.desk.part.rusak')).toBeVisible();
+    await check(`part-rusak-${size}`);
+    await page.getByTestId('inventory.desk.part.toRusak').click();
+    await expect(page.getByTestId('inventory.desk.toRusak')).toBeVisible();
+    await check(`to-rusak-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('inventory.desk.toRusak')).toHaveCount(0);
   });
 }

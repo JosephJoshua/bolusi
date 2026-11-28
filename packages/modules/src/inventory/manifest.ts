@@ -29,6 +29,10 @@ import {
   priceStockHandler,
   priceStockInput,
   putBackPartHandler,
+  putBackPartInput,
+  moveFromRusakHandler,
+  moveRusakInput,
+  moveToRusakHandler,
   takePartHandler,
   usePartInput,
 } from './commands.js';
@@ -50,6 +54,7 @@ import {
   partsForUseQuery,
   takenFieldValuesQuery,
   receivedStockQuery,
+  movementsByIdQuery,
 } from './queries.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
@@ -167,6 +172,13 @@ export const INVENTORY_PERMISSIONS = {
     description:
       'Can settle parts a transfer from the store never delivered: back into stock, or written off with a reason.',
   },
+  [INVENTORY_PERMISSION.restoreRusak]: {
+    scope: 'store',
+    // Parts out of Rusak count as usable again: a loss could be hidden that way.
+    isDangerous: true,
+    decision: true,
+    description: "Can move damaged parts out of Rusak and back into the store's stock.",
+  },
   [INVENTORY_PERMISSION.manageOpname]: {
     scope: 'store',
     isDangerous: false,
@@ -259,8 +271,18 @@ export function inventoryModuleManifest(targets: PartUseTargets, sources: StockS
       },
       putBackPart: {
         permission: INVENTORY_PERMISSION.useParts,
-        input: usePartInput,
+        input: putBackPartInput,
         handler: putBackPartHandler,
+      },
+      moveToRusak: {
+        permission: INVENTORY_PERMISSION.count,
+        input: moveRusakInput,
+        handler: moveToRusakHandler,
+      },
+      moveFromRusak: {
+        permission: INVENTORY_PERMISSION.restoreRusak,
+        input: moveRusakInput,
+        handler: moveFromRusakHandler,
       },
       sendTransfer: {
         permission: INVENTORY_PERMISSION.transfer,
@@ -340,6 +362,7 @@ export function inventoryModuleManifest(targets: PartUseTargets, sources: StockS
       getTransfer: getTransferQuery,
       nextTransferNumber: nextTransferNumberQuery,
       receivedStock: receivedStockQuery,
+      movementsById: movementsByIdQuery,
       itemCost: itemCostQuery,
       useCost: useCostQuery,
       currentOpname: currentOpnameQuery,

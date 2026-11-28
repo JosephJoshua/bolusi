@@ -147,3 +147,24 @@ export class LocalDiskBlobStore implements BlobStore {
     }
   }
 }
+
+/** Consume a blob stream into bytes. A photo is ≤ 300 KiB and a clip ≤ 48 MiB, so buffering the
+ *  download body is bounded; the streaming BlobStore interface is kept for an S3/MinIO backend. */
+export async function streamToBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.byteLength;
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}

@@ -54,6 +54,24 @@ export interface PrintSignature {
   readonly image: PrintImage | null;
 }
 
+/** A column of a `table` block. */
+export interface PrintColumn {
+  readonly label: string;
+  /**
+   * `fit`: as wide as its longest cell, up to a third of the line; `fill`: what the other columns
+   * leave (one column fills); `write`: an empty box to fill in by hand, its cells ignored.
+   */
+  readonly size: 'fit' | 'fill' | 'write';
+  /** Numbers read right-aligned. */
+  readonly align?: 'start' | 'end';
+}
+
+/** A run of a table's rows under an optional title, such as a category. */
+export interface PrintTableSection {
+  readonly title: string | null;
+  readonly rows: readonly (readonly string[])[];
+}
+
 export type PrintBlock =
   /** A section title. */
   | { readonly kind: 'heading'; readonly text: string }
@@ -72,6 +90,17 @@ export type PrintBlock =
     }
   /** Side-by-side signature boxes, kept on one page. */
   | { readonly kind: 'signatures'; readonly slots: readonly PrintSignature[] }
+  /**
+   * Rows under column labels, such as a count sheet, in sections that share the columns so they
+   * line up down the page. Each cell wraps inside its column. `writeRoom` leaves room under every
+   * row to write in a `write` column by hand.
+   */
+  | {
+      readonly kind: 'table';
+      readonly columns: readonly PrintColumn[];
+      readonly sections: readonly PrintTableSection[];
+      readonly writeRoom?: boolean;
+    }
   /** A test pattern that shows the printable width and alignment. */
   | { readonly kind: 'ruler'; readonly caption: string };
 

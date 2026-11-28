@@ -9,7 +9,7 @@ import type { QueryContext, QueryPage } from '@bolusi/core';
 
 import { deviceCode } from '../../shared/device-code.js';
 import { userNames } from '../../shared/user-names.js';
-import { INVENTORY_PERMISSION, type OpnameStage } from '../constants.js';
+import { INVENTORY_PERMISSION, type OpnameStage, type StockPlace } from '../constants.js';
 import type { InventoryDatabase } from '../schema.js';
 import {
   adjustmentOf,
@@ -24,7 +24,11 @@ import {
   pendingRecounts,
   scopeItems,
   toHead,
+  type OpnameCount,
   type OpnameHead,
+  type OpnameLine,
+  type OpnameRecount,
+  type ScopeItem,
 } from './state.js';
 
 type Qctx = QueryContext<InventoryDatabase>;
@@ -54,7 +58,7 @@ export interface OpnameRow extends OpnameHead {
 async function toRow(qctx: Qctx, head: OpnameHead): Promise<OpnameRow> {
   const items = await scopeItems(qctx.db, qctx.tenantId, head.categoryIds);
   const counts = await opnameCounts(qctx.db, qctx.tenantId, head.id);
-  const latest = latestCounts(counts);
+  const byPart = latestCounts(counts, null);
   const recounts = await opnameRecounts(qctx.db, qctx.tenantId, head.id);
   const counterIds = [...new Set(counts.map((count) => count.userId))];
   const names = await userNames(qctx.db, [head.startedBy, head.closedBy, ...counterIds]);
@@ -62,9 +66,10 @@ async function toRow(qctx: Qctx, head: OpnameHead): Promise<OpnameRow> {
     ...head,
     startedByName: names.get(head.startedBy) ?? null,
     closedByName: head.closedBy === null ? null : (names.get(head.closedBy) ?? null),
-    partCount: items.length,
-    countedCount: latest.size,
-    recountCount: pendingRecounts(recounts, latest).length,
+    // As the sheet lists them: archived parts only once counted.
+    partCount: items.filter((item) => !item.archived || byPart.has(item.id)).length,
+    countedCount: latestCounts(counts, 'stock').size,
+    recountCount: pendingRecounts(recounts, byPart).length,
     counters: counterIds.map((userId) => ({ userId, name: names.get(userId) ?? null })),
   };
 }
@@ -136,14 +141,57 @@ export interface OpnameSheetLine {
   readonly barcode: string | null;
   readonly categoryId: string | null;
   readonly archived: boolean;
-  /** The latest count, or null while nobody counted it. */
+  /** The latest count of its usable stock, or null while nobody counted it. */
   readonly counted: number | null;
+  /** The latest count of its Rusak pieces, or null while nobody counted them. */
+  readonly countedRusak: number | null;
+  /** Who counted the part last, either place: who may not recount it. */
   readonly countedBy: string | null;
   readonly countedByName: string | null;
   readonly countedAt: number | null;
   /** Sent back: counted again by someone other than `recountFrom`. */
   readonly recount: boolean;
   readonly recountFrom: string | null;
+}
+
+/** A part's line on the count sheet, from the opname's counts: blind, never what it should have. */
+export function toSheetLine(
+  item: ScopeItem,
+  counts: {
+    readonly stock: ReadonlyMap<string, OpnameCount>;
+    readonly rusak: ReadonlyMap<string, OpnameCount>;
+    readonly byPart: ReadonlyMap<string, OpnameCount>;
+  },
+  recounts: ReadonlyMap<string, OpnameRecount>,
+  pending: ReadonlySet<string>,
+  nameOf: (userId: string) => string | null,
+): OpnameSheetLine {
+  const last = counts.byPart.get(item.id);
+  const recount = pending.has(item.id);
+  return {
+    itemId: item.id,
+    name: item.name,
+    code: item.code,
+    barcode: item.barcode,
+    categoryId: item.categoryId,
+    archived: item.archived,
+    counted: counts.stock.get(item.id)?.counted ?? null,
+    countedRusak: counts.rusak.get(item.id)?.counted ?? null,
+    countedBy: last?.userId ?? null,
+    countedByName: last === undefined ? null : nameOf(last.userId),
+    countedAt: counts.stock.get(item.id)?.countedAt ?? null,
+    recount,
+    recountFrom: recount ? (recounts.get(item.id)?.fromUser ?? null) : null,
+  };
+}
+
+/** The sheet's counts by part: of its stock, of its Rusak pieces, and the last of either. */
+export function sheetCounts(counts: readonly OpnameCount[]) {
+  return {
+    stock: latestCounts(counts, 'stock'),
+    rusak: latestCounts(counts, 'rusak'),
+    byPart: latestCounts(counts, null),
+  };
 }
 
 export interface OpnameSheet {
@@ -163,12 +211,12 @@ export async function opnameSheetHandler(
   const head = await headHere(qctx, input.opnameId);
   if (head === undefined) return { rows: [], nextCursor: null };
   const items = await scopeItems(qctx.db, qctx.tenantId, head.categoryIds);
-  const latest = latestCounts(await opnameCounts(qctx.db, qctx.tenantId, head.id));
+  const counts = sheetCounts(await opnameCounts(qctx.db, qctx.tenantId, head.id));
   const recounts = await opnameRecounts(qctx.db, qctx.tenantId, head.id);
-  const pending = new Set(pendingRecounts(recounts, latest));
+  const pending = new Set(pendingRecounts(recounts, counts.byPart));
   const names = await userNames(
     qctx.db,
-    [...latest.values()].map((count) => count.userId),
+    [...counts.byPart.values()].map((count) => count.userId),
   );
   const categoryNames = new Map(
     (
@@ -181,25 +229,10 @@ export async function opnameSheetHandler(
   );
   // Archived parts only while there is something to say about them: counted, or still on record.
   const lines = items
-    .filter((item) => !item.archived || latest.has(item.id))
-    .map((item): OpnameSheetLine => {
-      const count = latest.get(item.id);
-      const recount = recounts.get(item.id);
-      return {
-        itemId: item.id,
-        name: item.name,
-        code: item.code,
-        barcode: item.barcode,
-        categoryId: item.categoryId,
-        archived: item.archived,
-        counted: count?.counted ?? null,
-        countedBy: count?.userId ?? null,
-        countedByName: count === undefined ? null : (names.get(count.userId) ?? null),
-        countedAt: count?.countedAt ?? null,
-        recount: pending.has(item.id),
-        recountFrom: pending.has(item.id) ? (recount?.fromUser ?? null) : null,
-      };
-    })
+    .filter((item) => !item.archived || counts.byPart.has(item.id))
+    .map((item) =>
+      toSheetLine(item, counts, recounts, pending, (userId) => names.get(userId) ?? null),
+    )
     .sort((a, b) => {
       const ca = a.categoryId === null ? '￿' : (categoryNames.get(a.categoryId) ?? '');
       const cb = b.categoryId === null ? '￿' : (categoryNames.get(b.categoryId) ?? '');
@@ -303,6 +336,8 @@ export const opnameSheetsQuery = {
 
 export interface OpnameReviewLine {
   readonly itemId: string;
+  /** Its stock, or its Rusak pieces: a part with Rusak pieces has a line for each. */
+  readonly place: StockPlace;
   readonly name: string;
   readonly code: string | null;
   readonly categoryId: string | null;
@@ -319,6 +354,36 @@ export interface OpnameReviewLine {
   readonly recountPending: boolean;
   /** Average cost per piece, only for those who may see costs (otherwise null). */
   readonly unitCost: number | null;
+}
+
+/** Whether a line belongs in the review: counted, off from nothing, or sent back. */
+export function reviewed(line: OpnameLine): boolean {
+  return line.count !== null || line.expected !== 0 || line.recountPending;
+}
+
+export function toReviewLine(
+  line: OpnameLine,
+  item: Pick<ScopeItem, 'name' | 'code' | 'categoryId'> | undefined,
+  nameOf: (userId: string) => string | null,
+  unitCost: number | null,
+): OpnameReviewLine {
+  return {
+    itemId: line.itemId,
+    place: line.place,
+    name: item?.name ?? '',
+    code: item?.code ?? null,
+    categoryId: item?.categoryId ?? null,
+    counted: line.count?.counted ?? null,
+    countedBy: line.count?.userId ?? null,
+    countedByName: line.count === null ? null : nameOf(line.count.userId),
+    countedAt: line.count?.countedAt ?? null,
+    fromSheet: line.count !== null && line.count.sheetId !== null,
+    expected: line.expected,
+    difference: line.difference,
+    movedWhileCounted: line.movedWhileCounted,
+    recountPending: line.recountPending,
+    unitCost,
+  };
 }
 
 export interface OpnameReview {
@@ -379,28 +444,16 @@ export async function opnameReviewHandler(
     qctx.db,
     lines.map((line) => line.count?.userId ?? null),
   );
-  const shown = lines.filter(
-    (line) => line.count !== null || line.expected !== 0 || line.recountPending,
-  );
-  const reviewLines = shown.map((line): OpnameReviewLine => {
-    const item = byId.get(line.itemId);
-    return {
-      itemId: line.itemId,
-      name: item?.name ?? '',
-      code: item?.code ?? null,
-      categoryId: item?.categoryId ?? null,
-      counted: line.count?.counted ?? null,
-      countedBy: line.count?.userId ?? null,
-      countedByName: line.count === null ? null : (names.get(line.count.userId) ?? null),
-      countedAt: line.count?.countedAt ?? null,
-      fromSheet: line.count?.sheetId != null,
-      expected: line.expected,
-      difference: line.difference,
-      movedWhileCounted: line.movedWhileCounted,
-      recountPending: line.recountPending,
-      unitCost: seesCost ? (averages.get(line.itemId) ?? null) : null,
-    };
-  });
+  const reviewLines = lines
+    .filter(reviewed)
+    .map((line) =>
+      toReviewLine(
+        line,
+        byId.get(line.itemId),
+        (userId) => names.get(userId) ?? null,
+        seesCost ? (averages.get(line.itemId) ?? null) : null,
+      ),
+    );
   const adjustments = lines.flatMap((line) => {
     const adjustment = adjustmentOf(line, input.missingAsZero, uncountedAt);
     return adjustment === null ? [] : [{ itemId: line.itemId, ...adjustment }];
@@ -414,8 +467,9 @@ export async function opnameReviewHandler(
       {
         opname: await toRow(qctx, head),
         lines: reviewLines,
-        missingQty: lines.reduce((sum, line) => sum + Math.max(0, -(line.difference ?? 0)), 0),
-        foundQty: lines.reduce((sum, line) => sum + Math.max(0, line.difference ?? 0), 0),
+        // What the approval would write: with "Anggap 0", uncounted stock goes missing too.
+        missingQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.expected - a.counted), 0),
+        foundQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.counted - a.expected), 0),
         uncountedWithStock: lines.filter((line) => line.count === null && line.expected !== 0)
           .length,
         lossValue: seesCost ? lossValue(adjustments, averages) : null,
@@ -445,6 +499,7 @@ export interface OpnameApprovalPlan {
   readonly stage: OpnameStage;
   readonly adjustments: readonly {
     readonly itemId: string;
+    readonly place: StockPlace;
     readonly counted: number;
     readonly expected: number;
     readonly countedAt: number;

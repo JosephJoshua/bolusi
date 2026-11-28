@@ -215,5 +215,12 @@
     },
     "noMatches": "Nothing matches this search",
     "clearSearch": "Clear search"
+  },
+  "bulk": {
+    "selected": "{count} selected",
+    "clear": "Clear selection",
+    "checkAll": "Select all",
+    "checkRow": "Select {name}",
+    "refused": "{count} could not be changed:"
   }
 }

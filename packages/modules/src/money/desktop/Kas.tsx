@@ -52,7 +52,7 @@ import { useKasDay } from '../kas-day.js';
 import { turnedDownLines, useAskedAbout, useOnVoidDecided, useVoidRequests } from '../void-ask.js';
 import { approvalByLine } from '../../approvals/copy.js';
 import type { CashCountRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
-import { targetOf, type MoneyTarget } from '../kas.js';
+import { BUILT_IN_CATEGORY_LISTS, targetOf, type MoneyTarget } from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
 
 import {
@@ -377,11 +377,13 @@ function Today({
           {moves.length === 0 ? null : (
             <Section title={tm('money.kas.movesToday')} testId={`${testId}.moves`}>
               <Card>
-                {moves.map(({ entry, label, delta }) => (
+                {moves.map(({ entry, label, category, delta }) => (
                   <Line
                     key={entry.id}
                     label={tm(label)}
-                    detail={[formatTime(entry.createdAt), entry.reason].filter(Boolean).join(' · ')}
+                    detail={[formatTime(entry.createdAt), category, entry.reason]
+                      .filter(Boolean)
+                      .join(' · ')}
                     value={formatSignedMoney(delta)}
                     testId={`${testId}.moves.${entry.id}`}
                   />
@@ -566,13 +568,15 @@ function History({
             entry,
             loaded?.accounts ?? [],
             loaded?.drawers ?? [],
+            loaded?.categories ?? BUILT_IN_CATEGORY_LISTS,
             entry.documentId === null ? null : (loaded?.customers.get(entry.documentId) ?? null),
           ),
         ]),
       ),
     [loaded],
   );
-  const lineOf = (entry: MoneyEntryRow) => lines.get(entry.id) ?? historyLine(entry, [], []);
+  const lineOf = (entry: MoneyEntryRow) =>
+    lines.get(entry.id) ?? historyLine(entry, [], [], BUILT_IN_CATEGORY_LISTS);
   const shown = useMemo(
     () =>
       viewRows(loaded?.rows ?? [], view, {

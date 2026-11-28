@@ -12,8 +12,10 @@ import {
 } from '@bolusi/core';
 import { zMsEpoch, zUuid } from '@bolusi/schemas';
 
+import type { MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
+  CATEGORY_KINDS,
   DRAWER_KIND,
   MONEY_PERMISSION,
   SYSTEM_ACCOUNT,
@@ -31,6 +33,7 @@ import {
   documentBalance,
   drawerOpenTo,
   drawerRoles,
+  savedCategories,
   voidCounted,
 } from './rules.js';
 import { zAccountRef } from './operations.js';
@@ -164,6 +167,8 @@ export interface MoneyEntryRow {
   readonly documentLabel: string | null;
   /** The drawer a cash move, count or settlement is about; null for every other record. */
   readonly drawer: string | null;
+  /** A cost's or other income's category; null for "Lainnya" and every other record. */
+  readonly category: string | null;
   readonly createdBy: string;
   /** Who recorded it, from the device's staff list; null for someone it does not know. */
   readonly createdByName: string | null;
@@ -198,6 +203,7 @@ function entryRow(row: Record<string, unknown>, names: ReadonlyMap<string, strin
     documentKind: (row['documentKind'] as string | null) ?? null,
     documentId: (row['documentId'] as string | null) ?? null,
     documentLabel: (row['documentLabel'] as string | null) ?? null,
+    category: (row['category'] as string | null) ?? null,
     drawer: (row['drawer'] as string | null) ?? null,
     createdBy: row['createdBy'] as string,
     createdByName: names.get(row['createdBy'] as string) ?? null,
@@ -462,12 +468,40 @@ export const drawersQuery = {
   handler: drawersHandler,
 } as const;
 
+// ── moneyCategories (the business's lists of costs and other income) ──────────────────────────
+
+export const moneyCategoriesInput = z.object({}).strict();
+
+export interface MoneyCategoryLists {
+  readonly expense: readonly MoneyCategory[];
+  readonly income: readonly MoneyCategory[];
+}
+
+async function moneyCategoriesHandler(
+  _input: z.output<typeof moneyCategoriesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<MoneyCategoryLists>> {
+  const [expense, income] = await Promise.all(
+    CATEGORY_KINDS.map((kind) => savedCategories(qctx.db, qctx.tenantId, kind)),
+  );
+  return { rows: [{ expense: expense!, income: income! }], nextCursor: null };
+}
+
+export const moneyCategoriesQuery = {
+  name: 'moneyCategories',
+  permission: MONEY_PERMISSION.read,
+  input: moneyCategoriesInput,
+  handler: moneyCategoriesHandler,
+} as const;
+
 // ── moneyEntries (the store's records over a period) ───────────────────────────────────────────
 
 export const moneyEntriesInput = z
   .object({
     from: zMsEpoch,
     to: zMsEpoch,
+    /** Only these records (the ones a conflict names), within the period. */
+    ids: z.array(z.string().min(1)).max(100).optional(),
     limit: z.number().int().min(1).max(500).default(200),
     cursor: z.string().optional(),
   })
@@ -494,6 +528,9 @@ async function moneyEntriesHandler(
     .where('createdAt', '<', input.to)
     .orderBy('createdAt', 'desc')
     .orderBy('id', 'desc');
+  if (input.ids !== undefined) {
+    query = query.where('id', 'in', input.ids.length === 0 ? [''] : input.ids);
+  }
   if (closed.length > 0) {
     // A drawer's moves, counts and settlements, and cash taken into it, stay with whoever uses it.
     // A transfer shows to the drawer it went to as well as the one it left.

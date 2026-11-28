@@ -1,27 +1,52 @@
 // Perlu dicek on the counter PC: the requests an owner or Manajer may answer, oldest first, as a
 // table with the servisan open beside it on its answer; the servisans holding a part in another
 // Kualitas than agreed; and what else waits on them across the store, as buttons that open the page
-// where it is worked off. Only what has something in it shows. Both tables search (one field), the
-// requests filter and sort too, in the shared table over what the device read.
+// where it is worked off; and the cash records and stock counts the server flagged. Only what has
+// something in it shows. The two tables search (one field), the requests filter and sort too, in the
+// shared table over what the device read.
 import { formatRelative, t } from '@bolusi/i18n';
-import { Button, PageHeader, SearchField, StatePanel, type ColumnDef } from '@bolusi/ui-web';
-import { Ban, Clock, ClipboardCheck, Package, ShoppingCart, type LucideIcon } from 'lucide-react';
+import {
+  Banner,
+  Button,
+  ConfirmDialog,
+  PageHeader,
+  SearchField,
+  StatePanel,
+  type ColumnDef,
+} from '@bolusi/ui-web';
+import {
+  Ban,
+  Check,
+  CheckCheck,
+  Clock,
+  ClipboardCheck,
+  Package,
+  ShoppingCart,
+  Smartphone,
+  type LucideIcon,
+} from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
-import { QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
-import { useTick } from '../../screen-kit/index.js';
+import { refusedMessage, useTick } from '../../screen-kit/index.js';
 import { describeRepairApproval } from '../approval-copy.js';
 import {
   ATTENTION_COUNTS,
   ATTENTION_COUNT_KEY,
+  FLAGGED_COPY,
   attentionCount,
   attentionEmpty,
   readAttention,
+  useMarkAllCountsChecked,
+  useMarkCountChecked,
   type AttentionCount,
   type AttentionRequest,
+  type FlaggedGroup,
+  type FlaggedKind,
+  type FlaggedRow,
   type WrongGradeTicket,
 } from '../attention.js';
 import { wrongGradeLines, wrongPartText } from '../part-grade-notice.js';
@@ -33,9 +58,11 @@ import { TwoLines } from './parts.js';
 import { TicketPane } from './TicketPane.js';
 
 const ICON: Readonly<Record<AttentionCount, LucideIcon>> = {
+  missing: Smartphone,
   uncollected: Clock,
   belowZero: Package,
   partlyReceived: ShoppingCart,
+  opnameWaiting: ClipboardCheck,
   refused: Ban,
 };
 
@@ -106,6 +133,12 @@ export function AttentionPage({
     value: kind,
     label: ta(approvalKindKey(kind)),
   }));
+  const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
+  const checkAll = useMarkAllCountsChecked(() => setReloadNonce((n) => n + 1));
+  const [askingAll, setAskingAll] = useState<{
+    kind: FlaggedKind;
+    rows: readonly FlaggedRow[];
+  } | null>(null);
   const gradeColumns = useMemo(() => wrongGradeColumns(), []);
   const wrongGrades = useMemo(() => loaded?.wrongGrades ?? [], [loaded]);
   const [gradeView, setGradeView] = useTableView('repair.attention.grades', () =>
@@ -196,6 +229,47 @@ export function AttentionPage({
                     ))}
                   </nav>
                 )}
+                <div className="px-6 empty:hidden">
+                  <ActionError
+                    errorCode={check.runner.errorCode}
+                    onDismiss={check.runner.clearError}
+                  />
+                </div>
+                {checkAll.bulk.refused.length === 0 ? null : (
+                  <Banner
+                    tone="danger"
+                    message={refusedMessage(checkAll.bulk.refused)}
+                    onDismiss={checkAll.bulk.clear}
+                    dismissLabel={t('core.action.close')}
+                    className="mx-6"
+                  />
+                )}
+                {query.data.flagged.map((group) => (
+                  <FlaggedSection
+                    key={group.kind}
+                    group={group}
+                    busy={check.runner.busy || checkAll.bulk.busy}
+                    onCheck={(row) => void check.mark(row)}
+                    onCheckAll={() => setAskingAll(group)}
+                  />
+                ))}
+                <ConfirmDialog
+                  open={askingAll !== null}
+                  title={tn('repair.attention.countChanges.checkAllAsk', {
+                    count: askingAll?.rows.length ?? 0,
+                  })}
+                  message={tn('repair.attention.countChanges.checkAllBody')}
+                  confirmLabel={tn('repair.attention.countChanges.checkAll')}
+                  cancelLabel={t('core.action.back')}
+                  closeLabel={t('core.action.close')}
+                  onConfirm={() => {
+                    const rows = askingAll?.rows ?? [];
+                    setAskingAll(null);
+                    checkAll.markAll(rows);
+                  }}
+                  onCancel={() => setAskingAll(null)}
+                  testId={`repair.desk.attention.${FLAGGED_COPY[askingAll?.kind ?? 'cash'].id}s.checkAllAsk`}
+                />
                 {query.data.requests.length === 0 ? null : (
                   <section className="flex min-h-0 flex-1 flex-col gap-2">
                     <h2 className="px-6 text-heading font-semibold text-text">
@@ -279,6 +353,76 @@ export function AttentionPage({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * One kind of record the server flagged: what each was, when it says it happened, and a button to
+ * mark it checked once the owner has looked.
+ */
+function FlaggedSection({
+  group,
+  busy,
+  onCheck,
+  onCheckAll,
+}: {
+  readonly group: FlaggedGroup;
+  readonly busy: boolean;
+  readonly onCheck: (row: FlaggedRow) => void;
+  /** Marks every record listed checked, after a yes. */
+  readonly onCheckAll: () => void;
+}): React.JSX.Element {
+  const copy = FLAGGED_COPY[group.kind];
+  const section = `repair.desk.attention.${copy.id}s`;
+  return (
+    <section className="flex flex-col gap-1 px-6" data-testid={section}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="flex-1 text-heading font-semibold text-text">
+          {tn(copy.title, { count: group.rows.length })}
+        </h2>
+        {group.rows.length < 2 ? null : (
+          <Button
+            label={tn('repair.attention.countChanges.checkAll')}
+            icon={CheckCheck}
+            size="sm"
+            variant="text"
+            disabled={busy}
+            onClick={onCheckAll}
+            data-testid={`${section}.checkAll`}
+          />
+        )}
+      </div>
+      <p className="text-small text-text-muted">{tn(copy.hint)}</p>
+      <ul className="flex flex-col">
+        {group.rows.map((row) => (
+          <li
+            key={row.conflictId}
+            className="flex items-center gap-4 border-b border-border py-2 last:border-b-0"
+            data-testid={`repair.desk.attention.${copy.id}.${row.entityId}`}
+          >
+            <div className="min-w-0 flex-1">
+              <p
+                className={
+                  row.struck ? 'text-body text-text-muted' : 'text-body font-semibold text-text'
+                }
+              >
+                {row.label}
+              </p>
+              <p className="break-words text-small text-text-muted">{row.detail}</p>
+            </div>
+            <span className="tabular text-body font-semibold text-text">{row.value}</span>
+            <Button
+              label={tn('repair.attention.countChanges.check')}
+              icon={Check}
+              size="sm"
+              disabled={busy}
+              onClick={() => onCheck(row)}
+              data-testid={`repair.desk.attention.${copy.id}.${row.entityId}.check`}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

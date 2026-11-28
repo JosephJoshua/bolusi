@@ -28,7 +28,8 @@
     "handoverReversed": "Penyerahan dibatalkan",
     "ticketDetailsCorrected": "Data servisan diubah",
     "cancelFeeChanged": "Tagihan pembatalan diubah",
-    "changeReverted": "Perubahan dibatalkan"
+    "changeReverted": "Perubahan dibatalkan",
+    "phonesChecked": "HP di toko dicek"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -82,7 +83,9 @@
       "returned": "Sudah diambil",
       "unassigned": "Belum ada teknisi",
       "cancelled": "Dibatalkan",
-      "uncollected": "Belum diambil"
+      "uncollected": "Belum diambil",
+      "inStore": "Di toko",
+      "missing": "Tidak ditemukan"
     },
     "clearSearch": "Hapus pencarian",
     "checkSync": "Periksa status sinkronisasi",
@@ -98,8 +101,11 @@
       "pickup": "Belum ada HP yang siap diambil.",
       "uncollected": "Tidak ada HP yang lama belum diambil.",
       "returned": "Belum ada HP yang diambil.",
-      "cancelled": "Tidak ada servisan yang dibatalkan."
-    }
+      "cancelled": "Tidak ada servisan yang dibatalkan.",
+      "inStore": "Tidak ada HP pelanggan di toko.",
+      "missing": "Semua HP ditemukan saat cek terakhir."
+    },
+    "missing": "Tidak ditemukan saat cek"
   },
   "cancel": {
     "refundsDp": "Saat mengambil HP, pelanggan menerima kembali {amount} dari DP.",
@@ -127,7 +133,31 @@
     "screen": "Layar",
     "signal": "Sinyal & SIM",
     "speaker": "Speaker",
-    "touch": "Layar sentuh"
+    "touch": "Layar sentuh",
+    "title": "Cek HP di toko",
+    "start": "Cek HP",
+    "intro": "Centang setiap HP yang ada di rak.",
+    "searchHint": "Cari no. servisan atau nama",
+    "noMatches": "Tidak ada HP dengan nomor atau nama itu.",
+    "progress": "{found} dari {total} HP ditemukan",
+    "save": "Simpan hasil cek",
+    "confirmTitle": "{count} HP tidak ditemukan",
+    "confirmMessage": "HP yang belum dicentang masuk ke Perlu dicek sampai ditemukan.",
+    "keepChecking": "Lanjut cek",
+    "discardTitle": "Tinggalkan cek ini?",
+    "discardMessage": "Centang yang sudah dibuat tidak disimpan.",
+    "discard": "Tinggalkan",
+    "saved": "Hasil cek disimpan",
+    "allFound": "Semua HP ditemukan.",
+    "savedMissing": "{count} HP tidak ditemukan dan masuk ke Perlu dicek.",
+    "close": "Selesai",
+    "last": "Dicek {time} oleh {name}",
+    "lastNoName": "Dicek {time}",
+    "never": "Belum pernah dicek",
+    "missingSince": "Tidak ditemukan saat cek {time}",
+    "foundIt": "Sudah ketemu",
+    "foundSaved": "HP ditandai sudah ketemu.",
+    "found": "Ada"
   },
   "condition": {
     "checks": "Cek fungsi",
@@ -158,6 +188,10 @@
     "passcode": "Kunci layar (opsional)",
     "colorField": "Warna (opsional)",
     "imeiField": "IMEI (opsional)",
+    "scanImei": "Pindai IMEI",
+    "scanImeiHint": "Arahkan kamera ke barcode IMEI di dus HP atau di layar *#06#.",
+    "scanNoImei": "Kode itu bukan IMEI. Pindai barcode IMEI di dus HP atau di layar *#06#.",
+    "scanFailed": "Kamera tidak dapat dibuka. Ketik IMEI-nya.",
     "passcodeLabel": "Kunci layar",
     "modelHint": "Contoh: Galaxy A55, Redmi Note 13",
     "released": "Rilis {year}",
@@ -739,7 +773,9 @@
     "feeBelowCharged": "Tagihan sudah dicatat di perangkat lain. Ubah tagihan kembali.",
     "undoChangedSince": "Servisan ini sudah berubah sejak itu, jadi tidak dapat dibatalkan.",
     "undoNotYours": "Hanya yang membuat perubahan ini yang dapat membatalkannya.",
-    "undoExpired": "Perubahan ini sudah terlalu lama, jadi tidak dapat dibatalkan."
+    "undoExpired": "Perubahan ini sudah terlalu lama, jadi tidak dapat dibatalkan.",
+    "checkEmpty": "Centang HP yang ditemukan terlebih dahulu.",
+    "checkTwice": "Ada HP yang tercatat dua kali. Ulangi cek."
   },
   "paper": {
     "title": "Kertas nota",
@@ -993,6 +1029,7 @@
     "uncollected": "HP belum diambil",
     "belowZero": "Stok minus",
     "partlyReceived": "Belanja diterima sebagian",
+    "opnameWaiting": "Stock opname menunggu persetujuan",
     "refused": "Perubahan Anda ditolak",
     "empty": "Tidak ada yang perlu dicek.",
     "emptyHint": "Permintaan persetujuan dan hal lain yang perlu Anda tangani muncul di sini.",
@@ -1006,7 +1043,29 @@
     "filter": {
       "kind": "Jenis"
     },
-    "wrongGrades": "Kualitas sparepart berbeda ({count})"
+    "wrongGrades": "Kualitas sparepart berbeda ({count})",
+    "countChanges": {
+      "title": "Kas berubah setelah dihitung ({count})",
+      "hint": "Waktunya sebelum kas dihitung, tetapi baru masuk setelahnya.",
+      "check": "Tandai sudah dicek",
+      "confirm": "Tandai sudah dicek?",
+      "confirmBody": "Catatan ini tidak muncul lagi di Perlu dicek.",
+      "checkAll": "Tandai semua sudah dicek",
+      "checkAllAsk": "Tandai {count} catatan sudah dicek?",
+      "checkAllBody": "Semua catatan ini tidak muncul lagi di Perlu dicek.",
+      "checkedAll": "{count} catatan ditandai sudah dicek."
+    },
+    "loweredCounts": {
+      "title": "Stok berkurang saat dihitung ({count})",
+      "hint": "Jumlah yang dihitung lebih sedikit dari catatan. Cek alasannya.",
+      "counted": "Dihitung {counted} dari {expected}",
+      "value": "−{count}"
+    },
+    "missing": "HP tidak ditemukan"
+  },
+  "bulk": {
+    "assignTitle": "Pilih teknisi untuk {count} servisan",
+    "assigned": "{count} servisan diberikan ke {name}."
   },
   "partGrade": {
     "title": "Kualitas sparepart berbeda",

@@ -24,6 +24,8 @@ export type {
   CapturedMedia,
   CapturedVideo,
   PhotoCapture,
+  ScanCode,
+  ScanRequest,
   SignatureCapture,
   VideoCapture,
   VideoMediaRef,
@@ -46,6 +48,16 @@ export {
   type TableViewStore,
 } from './table-view.js';
 export { useTick } from './tick.js';
+export type { DocumentPrinter, PrintResult } from './print.js';
+export {
+  refusedMessage,
+  useBulkRunner,
+  useTicked,
+  type BulkOutcome,
+  type BulkRefusal,
+  type BulkRow,
+  type BulkRunner,
+} from './bulk.js';
 export {
   TOAST_MS,
   TOAST_STACK,

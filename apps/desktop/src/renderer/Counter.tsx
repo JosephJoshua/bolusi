@@ -5,11 +5,13 @@
 import { t } from '@bolusi/i18n';
 import {
   opensParts,
+  opensOpname,
   opensTransfers,
   InventoryRuntimeProvider,
   NO_FILTER,
   PART_SORTABLE,
   PartsSection,
+  OpnamePage,
   partsView,
   type PartsView,
   TransfersPage,
@@ -34,12 +36,14 @@ import {
 import {
   AttentionPage,
   IntakePage,
+  PhoneCheckPage,
   RepairBoardPage,
   BOARD_SORTABLE,
   boardFilters,
   onQueue,
   moneyRuntimeOf,
   opensAttention,
+  deskDocumentPrinter,
   repairAbilities,
   tn,
   useRepairRuntime,
@@ -61,6 +65,7 @@ import {
   ArrowLeftRight,
   Banknote,
   ChevronDown,
+  ClipboardCheck,
   ClipboardList,
   Package,
   Settings,
@@ -80,11 +85,14 @@ import { UpdateNotice } from './updates.js';
 type Page =
   | { readonly kind: 'attention' }
   | { readonly kind: 'board' }
+  // Checking the phones in the store, from the board's Di toko view.
+  | { readonly kind: 'check' }
   // A warranty claim's intake starts from a draft made from the servisan it claims on.
   | { readonly kind: 'intake'; readonly claim?: IntakeDraft }
   | { readonly kind: 'parts' }
   | { readonly kind: 'purchasing' }
   | { readonly kind: 'transfers' }
+  | { readonly kind: 'opname' }
   | { readonly kind: 'kas' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
@@ -240,6 +248,8 @@ function CounterPages({
   const money = useMemo(() => moneyRuntimeOf(repair, nameOf), [repair, nameOf]);
   // Parts, for whoever may read the list; their filter is still there when they come back.
   const inventory = repair.inventory;
+  // Other modules' pages (a stock count sheet) print as the slips do: this PC's printer and paper.
+  const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const showsParts = inventory !== undefined && opensParts(inventory);
   const [partsList, setPartsList] = useTableView<PartsView>('inventory.parts', partsView, {
     sortable: PART_SORTABLE,
@@ -251,8 +261,10 @@ function CounterPages({
   // Kiriman, for whoever sends or receives parts between the business's stores.
   const showsTransfers = showsParts && opensTransfers(inventory);
   const [transfersFilter, setTransfersFilter] = useState<TransferFilter>('open');
+  // Stock opname, for whoever counts the stock or runs and approves the store's counts.
+  const showsOpname = showsParts && inventory !== undefined && opensOpname(inventory);
   // Barang has sections when there is more than the stock to show.
-  const itemSections = showsPurchasing || showsTransfers;
+  const itemSections = showsPurchasing || showsTransfers || showsOpname;
   // Stok, Belanja and Kiriman sit under Barang, which is no page of its own: its crumb only names the place.
   const itemsTrail = [{ key: 'items', label: ti('inventory.list.title') }];
   // Kas is for whoever counts the drawer or reads the store's money, as on the phone.
@@ -288,8 +300,9 @@ function CounterPages({
   // A count on Perlu dicek opens the page where it is worked off, narrowed to it.
   const openFromAttention = (list: AttentionCount): void => {
     switch (list) {
+      case 'missing':
       case 'uncollected':
-        setFilters(onQueue(filters, 'uncollected'));
+        setFilters(onQueue(filters, list));
         go({ kind: 'board' });
         return;
       case 'belowZero':
@@ -301,6 +314,10 @@ function CounterPages({
       case 'partlyReceived':
         setOrdersFilter('open');
         go({ kind: 'purchasing' });
+        return;
+      case 'opnameWaiting':
+        // The page opens on the store's open opname.
+        go({ kind: 'opname' });
         return;
       case 'refused':
         onOpenSyncStatus?.();
@@ -377,12 +394,14 @@ function CounterPages({
               icon: Wrench,
               active:
                 page.kind === 'board' ||
+                page.kind === 'check' ||
                 page.kind === 'intake' ||
                 (page.kind === 'attention' && !showsAttention) ||
                 (page.kind === 'kas' && !showsKas) ||
                 (page.kind === 'parts' && !showsParts) ||
                 (page.kind === 'purchasing' && !showsPurchasing) ||
-                (page.kind === 'transfers' && !showsTransfers),
+                (page.kind === 'transfers' && !showsTransfers) ||
+                (page.kind === 'opname' && !showsOpname),
               onSelect: () => go({ kind: 'board' }),
             },
             ...(showsKas
@@ -441,6 +460,17 @@ function CounterPages({
                                 icon: ArrowLeftRight,
                                 active: page.kind === 'transfers',
                                 onSelect: () => go({ kind: 'transfers' }),
+                              },
+                            ]
+                          : []),
+                        ...(showsOpname
+                          ? [
+                              {
+                                key: 'opname',
+                                label: ti('inventory.opname.section'),
+                                icon: ClipboardCheck,
+                                active: page.kind === 'opname',
+                                onSelect: () => go({ kind: 'opname' }),
                               },
                             ]
                           : []),
@@ -508,6 +538,13 @@ function CounterPages({
             place={{ title: ti('inventory.transfer.section'), trail: itemsTrail }}
           />
         </InventoryRuntimeProvider>
+      ) : page.kind === 'opname' && showsOpname && inventory !== undefined ? (
+        <InventoryRuntimeProvider runtime={inventory}>
+          <OpnamePage
+            place={{ title: ti('inventory.opname.section'), trail: itemsTrail }}
+            printer={documentPrinter}
+          />
+        </InventoryRuntimeProvider>
       ) : page.kind === 'attention' && showsAttention ? (
         <AttentionPage
           now={Date.now}
@@ -518,6 +555,21 @@ function CounterPages({
         />
       ) : page.kind === 'kas' && showsKas ? (
         <KasPage now={Date.now} />
+      ) : page.kind === 'check' ? (
+        <PhoneCheckPage
+          onCancel={() => setPage({ kind: 'board' })}
+          onDone={(missing) => {
+            // Back on the board, on the phones the check did not find, or on all of them.
+            setFilters(
+              boardFilters(
+                repairAbilities(repair.hasPermission),
+                missing > 0 ? 'missing' : 'inStore',
+              ),
+            );
+            setPage({ kind: 'board' });
+          }}
+          onRegisterLeaveGuard={registerLeaveGuard}
+        />
       ) : page.kind === 'intake' ? (
         <IntakePage
           // A claim starts from its servisan; kept like any intake, it survives a lock or a visit to
@@ -552,6 +604,7 @@ function CounterPages({
           }
           onStartClaim={startClaim}
           onOpenSyncStatus={onOpenSyncStatus}
+          onCheckPhones={() => setPage({ kind: 'check' })}
         />
       )}
       <ConfirmDialog

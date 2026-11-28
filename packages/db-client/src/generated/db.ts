@@ -142,10 +142,12 @@ export interface InventoryItems {
 export interface InventoryMovements {
   at: number;
   counted: number | null;
+  fromPlace: string | null;
   id: string | null;
   itemId: string;
   kind: string;
   note: string | null;
+  place: Generated<string>;
   qty: number;
   storeId: string;
   tenantId: string;
@@ -162,6 +164,7 @@ export interface InventoryOpnameCounts {
   id: string | null;
   itemId: string;
   opnameId: string;
+  place: Generated<string>;
   sheetId: string | null;
   storeId: string;
   tenantId: string;
@@ -315,9 +318,18 @@ export interface MoneyAccounts {
   updatedBy: string;
 }
 
+export interface MoneyCategories {
+  itemsJson: string;
+  kind: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface MoneyEntries {
   account: string | null;
   amount: number;
+  category: string | null;
   createdAt: number;
   createdBy: string;
   documentId: string | null;
@@ -477,6 +489,18 @@ export interface PurchasingBills {
   voidReason: string | null;
 }
 
+export interface PurchasingNotaPhotos {
+  addedAt: number;
+  addedBy: string;
+  capturedAt: number;
+  mediaId: string | null;
+  mediaMime: string;
+  mediaSha256: string;
+  orderId: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface PurchasingOrderLines {
   itemId: string;
   itemName: string;
@@ -582,6 +606,26 @@ export interface RepairIntakeOptions {
   tenantId: string;
   updatedAt: number;
   updatedBy: string;
+}
+
+export interface RepairPhoneCheckItems {
+  checkedAt: number;
+  checkId: string;
+  found: number;
+  storeId: string;
+  tenantId: string;
+  ticketId: string;
+}
+
+export interface RepairPhoneChecks {
+  checkedAt: number;
+  checkedBy: string;
+  found: number;
+  id: string | null;
+  missing: number;
+  shelf: number;
+  storeId: string;
+  tenantId: string;
 }
 
 export interface RepairQuoteLines {
@@ -800,6 +844,7 @@ export interface DB {
   metaKv: MetaKv;
   migrations: Migrations;
   moneyAccounts: MoneyAccounts;
+  moneyCategories: MoneyCategories;
   moneyEntries: MoneyEntries;
   moneyLines: MoneyLines;
   notes: Notes;
@@ -811,6 +856,7 @@ export interface DB {
   projectionWatermarks: ProjectionWatermarks;
   purchasingBillLines: PurchasingBillLines;
   purchasingBills: PurchasingBills;
+  purchasingNotaPhotos: PurchasingNotaPhotos;
   purchasingOrderLines: PurchasingOrderLines;
   purchasingOrders: PurchasingOrders;
   purchasingPayments: PurchasingPayments;
@@ -820,6 +866,8 @@ export interface DB {
   quarantinedOps: QuarantinedOps;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
+  repairPhoneCheckItems: RepairPhoneCheckItems;
+  repairPhoneChecks: RepairPhoneChecks;
   repairQuoteLines: RepairQuoteLines;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;

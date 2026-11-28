@@ -3,6 +3,7 @@
 // who took their phone before paying. Commands do what the real ones do to the figures the Kas
 // screens read; rules and postings are the real module's job and are tested there. Its QRIS method
 // is connected to a Xendit test account (`demoQris`), so the QR can be shown and "paid".
+import { DomainError, type ConflictRow } from '@bolusi/core';
 import {
   QRIS_TTL_MS,
   type QrisCharge,
@@ -10,8 +11,17 @@ import {
   type QrisConnection,
 } from '@bolusi/schemas';
 
-import { CASH_ACCOUNT, movesOut, type CashMoveKind, type EntryKind } from './constants.js';
-import { dayStart } from './kas.js';
+import type { MoneyCategory } from './categories.js';
+import type { ConflictsPort } from './count-changes.js';
+import {
+  CASH_ACCOUNT,
+  MONEY_CONFLICT_KEY,
+  movesOut,
+  type CashMoveKind,
+  type CategoryKind,
+  type EntryKind,
+} from './constants.js';
+import { BUILT_IN_CATEGORY_LISTS, dayStart } from './kas.js';
 import { MONEY_REFUSALS } from './rules.js';
 import type { MoneyDocument } from './documents.js';
 import { QrisError, type QrisPort } from './qris.js';
@@ -80,6 +90,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const { now } = options;
   // Settings adds, renames and switches off methods; the payment step offers the ones in use.
   const accounts: PaymentAccountRow[] = [...options.accounts];
+  // Settings renames and adds categories; the move form offers them.
+  const categories: Record<CategoryKind, readonly MoneyCategory[]> = { ...BUILT_IN_CATEGORY_LISTS };
   let ids = 0;
   const entry = (fields: Partial<Stored> & { kind: EntryKind; amount: number }): Stored => ({
     id: `m-${String((ids += 1))}`,
@@ -92,6 +104,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     documentId: null,
     documentLabel: null,
     drawer: null,
+    category: null,
     createdBy: 'u-siti',
     createdAt: now,
     voidedBy: null,
@@ -303,6 +316,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page([drawer(String(input['drawer'] ?? CASH_ACCOUNT))]);
         case 'drawers':
           return page(drawerRows.filter((row) => input['includeInactive'] === true || row.active));
+        case 'moneyCategories':
+          return page([{ ...categories }]);
         case 'openBalances':
           return page(openBalances());
         case 'voidCount': {
@@ -345,8 +360,24 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             reason: String(input['reason']),
             account: (input['account'] as string | null) ?? null,
             drawer: String(input['drawer'] ?? CASH_ACCOUNT),
+            category: (input['category'] as string | null | undefined) ?? null,
           });
           return Promise.resolve({ entryId });
+        }
+        case 'saveCategory': {
+          const kind = input['kind'] as CategoryKind;
+          const id = (input['category'] as string | undefined) ?? `c-${String((ids += 1))}`;
+          const item = {
+            id,
+            name: (input['name'] as string | null) ?? null,
+            active: input['active'] !== false,
+          };
+          const list = categories[kind];
+          categories[kind] = list.some((row) => row.id === id)
+            ? list.map((row) => (row.id === id ? item : row))
+            : [...list, item];
+          notify();
+          return Promise.resolve({ category: id });
         }
         case 'countCash': {
           const entryId = add({
@@ -593,5 +624,73 @@ export function demoQris(options: {
       }
       return Promise.resolve(found.charge);
     },
+  };
+}
+
+/**
+ * The platform's conflicts as the demo's Perlu dicek reads them: the given records flagged (cash
+ * changed after a count unless a flag names another key), until an owner marks them checked.
+ */
+export function demoCountConflicts(options: {
+  readonly flagged: readonly {
+    readonly entryId: string;
+    readonly detectedAt: number;
+    readonly conflictKey?: string;
+    readonly entityType?: string;
+  }[];
+  readonly actor: () => string;
+  readonly hasPermission: (permission: string) => boolean;
+  readonly notify: () => void;
+}): ConflictsPort {
+  const rows: ConflictRow[] = options.flagged.map((flag, n) => ({
+    id: `c-demo-${String(n + 1)}`,
+    storeId: null,
+    entityType: flag.entityType ?? 'money.entry',
+    entityId: flag.entryId,
+    conflictKey: flag.conflictKey ?? MONEY_CONFLICT_KEY.beforeCount,
+    severity: 'significant',
+    status: 'surfaced',
+    opAId: `op-count-${String(n + 1)}`,
+    opBId: `op-entry-${String(n + 1)}`,
+    detectedAt: flag.detectedAt,
+    acknowledgedBy: null,
+    acknowledgedAt: null,
+    acknowledgementOpId: null,
+  }));
+  const query = (async (
+    name: string,
+    input: { conflictKey?: string; status?: string; limit?: number },
+  ) => {
+    if (name !== 'listConflicts') throw new Error(`demo conflicts: no query ${name}`);
+    const shown = rows.filter(
+      (row) =>
+        (input.conflictKey === undefined || row.conflictKey === input.conflictKey) &&
+        (input.status === undefined || row.status === input.status),
+    );
+    return { rows: shown.slice(0, input.limit ?? shown.length), nextCursor: null };
+  }) as unknown as ConflictsPort['query'];
+  const run = (async (name: string, input: { conflictId: string }) => {
+    if (name !== 'acknowledgeConflict') throw new Error(`demo conflicts: no command ${name}`);
+    const at = rows.findIndex((row) => row.id === input.conflictId && row.status === 'surfaced');
+    if (at < 0) throw new DomainError('ENTITY_NOT_FOUND');
+    rows[at] = {
+      ...rows[at]!,
+      status: 'acknowledged',
+      acknowledgedBy: options.actor(),
+      acknowledgedAt: Date.now(),
+    };
+    options.notify();
+    return { opId: `op-ack-${input.conflictId}` };
+  }) as unknown as ConflictsPort['run'];
+  return {
+    get userId() {
+      return options.actor();
+    },
+    query,
+    run,
+    hasPermission: options.hasPermission,
+    colleagueHasPermission: () => false,
+    limitOf: () => null,
+    newId: () => `c-new-${String(Math.random()).slice(2, 10)}`,
   };
 }

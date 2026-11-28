@@ -117,6 +117,9 @@ export function createCoreRepairRuntime(deps: {
     newId,
     subscribe: (listener) => client.on(CORE_EVENTS.repairChanged, listener),
     storeName: () => call('purchasing.storeName'),
+    // The PC's camera, as for a servisan's photos; the core asks the server to read it.
+    capturePhoto: (request) => runtime.capturePhoto(request),
+    readNota: (mediaId) => call('purchasing.readNota', mediaId),
   };
 
   const runtime: RepairRuntime = {
@@ -162,6 +165,17 @@ export function createCoreRepairRuntime(deps: {
       query: ((name: string, input: unknown) =>
         call('approvals.query', name, input)) as RepairRuntime['approvals']['query'],
       run: runVia('approvals.run') as RepairRuntime['approvals']['run'],
+      hasPermission: (permission) => granted.has(permission),
+      colleagueHasPermission: (colleague, permission) =>
+        deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
+      limitOf,
+      newId,
+    },
+    conflicts: {
+      userId,
+      query: ((name: string, input: unknown) =>
+        call('conflicts.query', name, input)) as NonNullable<RepairRuntime['conflicts']>['query'],
+      run: runVia('conflicts.run') as NonNullable<RepairRuntime['conflicts']>['run'],
       hasPermission: (permission) => granted.has(permission),
       colleagueHasPermission: (colleague, permission) =>
         deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,

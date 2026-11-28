@@ -3,7 +3,7 @@
  * and when the repair types change: one row of grades per type, and the warranty the picked grade
  * gives under it, so the counter can tell the customer.
  */
-import { ChipRow, Text, ToggleChip, color, space, type } from '@bolusi/ui';
+import { color, SegmentedControl, space, Text, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import type { GradeQuestion } from '../flows.js';
@@ -38,17 +38,15 @@ export function GradePicker({
             <Text style={styles.label}>
               {tn('repair.condition.grade', { name: optionLabel('repairTypes', repairType) })}
             </Text>
-            <ChipRow>
-              {choices.map((choice) => (
-                <ToggleChip
-                  key={choice.id}
-                  label={optionLabel('grades', choice)}
-                  selected={picked?.id === choice.id}
-                  onToggle={() => onPick(repairType.id, choice.id)}
-                  testID={`${testID}.${repairType.id}.${choice.id}`}
-                />
-              ))}
-            </ChipRow>
+            <SegmentedControl
+              options={choices.map((choice) => ({
+                value: choice.id,
+                label: optionLabel('grades', choice),
+              }))}
+              value={picked?.id ?? ''}
+              onChange={(choice) => onPick(repairType.id, choice)}
+              testID={`${testID}.${repairType.id}.pick`}
+            />
             {picked !== undefined ? (
               <Text style={styles.caption}>
                 {picked.warrantyDays === 0

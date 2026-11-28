@@ -13,6 +13,7 @@ import {
   Pagination,
   StatePanel,
   type ColumnDef,
+  type TableChecks,
   type FilterOption,
 } from '@bolusi/ui-web';
 import { FilterX, SearchX } from 'lucide-react';
@@ -157,6 +158,10 @@ export interface TableFrameProps<T, V extends TableView<unknown>> {
   readonly selectedId: string | null;
   readonly onSelect: (row: T) => void;
   readonly onActivate?: ((row: T) => void) | undefined;
+  /** A click activates the row as Enter does (a worklist that ticks rows off). */
+  readonly activateOnClick?: boolean | undefined;
+  /** Checkboxes for acting on many rows at once. */
+  readonly checks?: TableChecks<T> | undefined;
   /** The list's own empty state, when nothing narrows it. */
   readonly empty: ReactNode;
   /** Shown instead of the empty state while the read failed or is not allowed. */
@@ -183,6 +188,8 @@ export function TableFrame<T, V extends TableView<unknown>>({
   selectedId,
   onSelect,
   onActivate,
+  activateOnClick = false,
+  checks,
   empty,
   problem,
   rowHeight,
@@ -250,6 +257,8 @@ export function TableFrame<T, V extends TableView<unknown>>({
         onActivate={(row) => {
           if (!stale) onActivate?.(row);
         }}
+        activateOnClick={activateOnClick}
+        checks={checks}
         bodyRef={bodyRef}
         // The read sorts, across every page; the headers only choose the order.
         manualSorting
