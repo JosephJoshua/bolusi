@@ -1,5 +1,5 @@
 // @vitest-environment node
-// QA-ONLY (never commit). Seeds the running lane server (http://127.0.0.1:3000) from a second
+// QA only, not part of any test run. Seeds the running lane server (http://127.0.0.1:3000) from a second
 // device: a real offline core in a worker thread, enrolled as the owner. Copy into
 // apps/desktop/test/ and run from apps/desktop:
 //   QA_STEP=staff  QA_NAME="Yosep Rumbiak" QA_ROLE=technician QA_PIN=246813  pnpm exec vitest run test/qa-seed.test.ts
