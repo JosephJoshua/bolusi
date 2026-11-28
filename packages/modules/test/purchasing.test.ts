@@ -294,7 +294,7 @@ describe('the orders table', () => {
     const first = await draft(jaya, [1], true);
     const second = await draft(abadi, [1], false);
     const list = async (input: Record<string, unknown>) => {
-      const page = (await h.purchasingQuery('listOrders', input, h.storeOwnerId)) as {
+      const page = (await h.purchasingQuery('listOrders', input, h.storeOwnerId)) as unknown as {
         rows: readonly { id: string }[];
         total: number;
       };
