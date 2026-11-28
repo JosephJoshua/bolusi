@@ -25,8 +25,9 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await approved.scrollIntoViewIfNeeded();
   await shoot(page, 'kas-approved');
 
-  await tap(page, `money.kas.cashOut.${APPROVED}`);
+  await tap(page, `money.kas.cashOut.${APPROVED}.record`);
   await expect(page.getByTestId('money.kas.cashOut.confirm.sheet')).toBeVisible();
+  await expect(page.getByTestId('money.kas.cashOut.confirm.sheet')).toContainText('Rp\u00a0');
   await shoot(page, 'record-confirm');
   await tap(page, 'money.kas.cashOut.confirm.confirm');
   await expect(approved).toBeHidden();
@@ -52,6 +53,12 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await page.getByTestId('money.history').getByText('Lakban dan plastik').first().click();
   await expect(page.getByTestId('money.history.receiptSheet')).toBeVisible();
   await shoot(page, 'history-receipt');
+  // The photo opens full screen, to zoom into the receipt's figures.
+  await tap(page, 'money.history.receiptOpen');
+  await expect(page.getByTestId('money.history.receiptViewer')).toBeVisible();
+  await shoot(page, 'history-receipt-zoom');
+  await tap(page, 'money.history.receiptViewer.close');
+  await expect(page.getByTestId('money.history.receiptViewer')).toBeHidden();
   await page
     .getByTestId('money.history.receiptSheet')
     .getByRole('button', { name: 'Tutup', exact: true })
@@ -65,10 +72,14 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await fill(page, 'money.move.amount', '800000');
   await fill(page, 'money.move.reason', 'Ganti kaca etalase');
   await tap(page, 'money.move.category.upkeep');
-  await expect(page.getByTestId('money.move.question')).toContainText('Rp\u00a0500.000');
+  await expect(page.getByTestId('money.move.askHint')).toContainText('Rp\u00a0500.000');
   await expect(page.getByTestId('money.move.primary')).toContainText('Minta persetujuan');
   await shoot(page, 'move-ask');
   await tap(page, 'money.move.primary');
+  await expect(page.getByTestId('money.kas.toast')).toContainText(
+    'Permintaan dikirim ke pemilik toko.',
+  );
+  await expect(page.getByTestId('money.kas.notice')).toHaveCount(0);
 
   const waiting = page.getByTestId('money.kas.cashOutsWaiting');
   await expect(waiting).toContainText('Ganti kaca etalase');

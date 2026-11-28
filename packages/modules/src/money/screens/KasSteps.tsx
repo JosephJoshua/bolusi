@@ -86,7 +86,7 @@ function useStepLeave(
   return { onBack: () => discard.requestLeave(onCancel), overlay: discard.overlay };
 }
 
-function AmountField({
+export function AmountField({
   label,
   digits,
   onChange,
@@ -236,15 +236,12 @@ export function MoveCashStep({
   chrome,
   onDone,
   onCancel,
-  onAsked,
   testID = 'money.move',
   onRegisterDiscardGuard,
 }: StepProps & {
-  /** Above the drawer's limit a store owner is asked instead, and this runs once asked. */
-  readonly onAsked?: (() => void) | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const move = useCashMove(onDone, onAsked);
+  const move = useCashMove(onDone);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
   const { reason, setReason, banks, depositAccount, missing, submit } = move;
   const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
@@ -264,8 +261,6 @@ export function MoveCashStep({
       onPrimary={submit}
       primaryDisabled={missing !== null || blocked}
       primaryHint={cashMoveHint(move)}
-      // An enabled ask still says it goes to the store owner, over the button.
-      question={missing === null && !blocked ? cashMoveHint(move) : undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -279,6 +274,7 @@ export function MoveCashStep({
         }))}
         value={kind}
         onChange={setKind}
+        size="compact"
         testID={`${testID}.kind`}
       />
       {categories.length === 0 ? null : (
@@ -292,6 +288,9 @@ export function MoveCashStep({
             }))}
             value={category === undefined ? '' : (category ?? OTHER_CATEGORY)}
             onChange={(value) => setCategory(value === OTHER_CATEGORY ? null : value)}
+            // The owner's list grows: one sideways row, the picked one scrolled into view.
+            layout="scroll"
+            size="compact"
             testID={`${testID}.category`}
           />
         </View>
@@ -325,6 +324,12 @@ export function MoveCashStep({
           onChange={setDigits}
           testID={`${testID}.amount`}
         />
+        {/* Above the limit the amount says, under it, who decides and what comes after. */}
+        {missing === null && !blocked && ask.asking ? (
+          <Text style={styles.hint} testID={`${testID}.askHint`}>
+            {cashMoveHint(move)}
+          </Text>
+        ) : null}
       </View>
       <View style={styles.gap}>
         <TextInput
@@ -337,6 +342,7 @@ export function MoveCashStep({
       </View>
       {move.needsReceipt ? (
         <View style={styles.gap}>
+          {/* The tile and, in the half beside it, what to photograph without a receipt. */}
           <TileGrid min={2} testID={`${testID}.receiptTiles`}>
             <PhotoSlot
               label={tm('money.move.receipt')}
@@ -351,8 +357,8 @@ export function MoveCashStep({
               onPress={move.takeReceipt}
               testID={`${testID}.receipt`}
             />
+            <Text style={[styles.hint, styles.besideTile]}>{tm('money.move.receiptHint')}</Text>
           </TileGrid>
-          <Text style={styles.hint}>{tm('money.move.receiptHint')}</Text>
         </View>
       ) : null}
     </FlowScreen>
@@ -797,6 +803,7 @@ const styles = StyleSheet.create({
   },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   hint: { ...type.caption, color: color.textMuted, marginTop: space.sm },
+  besideTile: { marginTop: 0 },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   heading: { ...type.heading, color: color.text },
 });

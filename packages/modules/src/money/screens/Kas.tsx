@@ -125,7 +125,7 @@ export function KasBoard({
       overlay={
         record.confirming === null ? null : (
           <ConfirmSheet
-            title={tm('money.cashOut.recordTitle')}
+            title={record.copy.title}
             message={record.copy.body}
             confirmLabel={record.copy.confirm}
             tone="primary"
@@ -243,7 +243,16 @@ export function KasBoard({
                         label={tm(line.label)}
                         detail={line.detail}
                         value={request.amount}
-                        onPress={record.runner.busy ? undefined : () => record.ask(request)}
+                        action={
+                          <Button
+                            label={tm('money.cashOut.record')}
+                            variant="secondary"
+                            size="compact"
+                            disabled={record.runner.busy}
+                            onPress={() => record.ask(request)}
+                            testID={`${testID}.cashOut.${request.entryId}.record`}
+                          />
+                        }
                         testID={`${testID}.cashOut.${request.entryId}`}
                       />
                     );

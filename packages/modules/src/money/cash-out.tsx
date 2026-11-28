@@ -2,7 +2,7 @@
 // PC. Whoever is not a store owner asks first; once the owner approves, the asker records exactly
 // that cash-out from Kas, under the id the owner approved (rules.ts `requireCashOutAllowed`). The
 // screens ask exactly when saving would be refused, by the same limit the rule reads.
-import { formatMoney } from '@bolusi/i18n';
+import { formatDateTime, formatMoney } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
 
@@ -204,11 +204,16 @@ export function useRecordCashOut() {
       });
     });
   };
-  /** What the confirmation says: a store cost is photographed to record it. */
+  /** What the confirmation says: the amount, and that a store cost is photographed to record it. */
+  const title = tm('money.cashOut.recordTitle', { amount: formatMoney(confirming?.amount ?? 0) });
   const copy =
     confirming?.kind === 'expense'
-      ? { body: tm('money.cashOut.recordReceiptBody'), confirm: tm('money.cashOut.recordReceipt') }
-      : { body: tm('money.cashOut.recordBody'), confirm: tm('money.cashOut.record') };
+      ? {
+          title,
+          body: tm('money.cashOut.recordReceiptBody'),
+          confirm: tm('money.cashOut.recordReceipt'),
+        }
+      : { title, body: tm('money.cashOut.recordBody'), confirm: tm('money.cashOut.record') };
   return {
     runner,
     confirming,
@@ -221,12 +226,15 @@ export function useRecordCashOut() {
 
 /** How a cash-out request reads in a list: what it is, and its reason. */
 export function cashOutLine(request: CashOutRequest): { label: MoneyKey; detail: string } {
-  const by =
-    request.status === 'approved' && request.decidedByName !== null
-      ? tm('money.cashOut.approvedBy', { name: request.decidedByName })
-      : null;
+  // An approved one names who approved it; a waiting one says since when it has waited.
+  const status =
+    request.status === 'approved'
+      ? request.decidedByName === null
+        ? null
+        : tm('money.cashOut.approvedBy', { name: request.decidedByName })
+      : formatDateTime(request.requestedAt);
   return {
     label: CASH_MOVE_LABEL[request.kind],
-    detail: [request.reason, by].filter((part) => part !== null).join(' · '),
+    detail: [request.reason, status].filter((part) => part !== null).join(' · '),
   };
 }

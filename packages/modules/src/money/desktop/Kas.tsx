@@ -167,7 +167,6 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
           />
         </div>
       )}
-      <CashOutRequests />
       {may.read ? (
         <div className="px-6">
           <Tabs
@@ -199,9 +198,7 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
       )}
 
       {task?.kind === 'count' ? <CountCashDialog onDone={close} onClose={close} /> : null}
-      {task?.kind === 'move' ? (
-        <MoveCashDialog onDone={close} onAsked={asked} onClose={close} />
-      ) : null}
+      {task?.kind === 'move' ? <MoveCashDialog onDone={close} onClose={close} /> : null}
       {task?.kind === 'settle' ? (
         <SettleCountDialog count={task.count} onDone={close} onClose={close} />
       ) : null}
@@ -308,6 +305,8 @@ function Today({
               )
             }
           </QueryPanel>
+
+          <CashOutRequests />
 
           {difference === null ? null : (
             <Section title={tm('money.kas.difference')} testId={`${testId}.differences`}>
@@ -807,9 +806,7 @@ function CashOutRequests(): React.JSX.Element | null {
   const testId = 'money.desk.kas.cashOuts';
   if (cashOuts.approved.length === 0 && cashOuts.waiting.length === 0) {
     return record.runner.errorCode === null ? null : (
-      <div className="px-6 pb-3">
-        <ActionError errorCode={record.runner.errorCode} onDismiss={record.runner.clearError} />
-      </div>
+      <ActionError errorCode={record.runner.errorCode} onDismiss={record.runner.clearError} />
     );
   }
   const row = (request: CashOutRequest, action: ReactNode) => {
@@ -817,14 +814,14 @@ function CashOutRequests(): React.JSX.Element | null {
     return (
       <li
         key={request.id}
-        className="flex items-center gap-4 border-b border-border py-2 last:border-b-0"
+        className="flex items-start gap-4 border-b border-border py-2 first:pt-0 last:border-b-0 last:pb-0"
         data-testid={`${testId}.${request.entryId}`}
       >
         <div className="min-w-0 flex-1">
           <p className="text-body font-semibold text-text">{tm(line.label)}</p>
           <p className="break-words text-small text-text-muted">{line.detail}</p>
         </div>
-        <span className="tabular text-body font-semibold text-text">
+        <span className="tabular shrink-0 text-body font-semibold text-text">
           {formatMoney(request.amount)}
         </span>
         {action}
@@ -832,40 +829,40 @@ function CashOutRequests(): React.JSX.Element | null {
     );
   };
   return (
-    <div className="flex flex-col gap-3 px-6 pb-3" data-testid={testId}>
+    <div className="flex flex-col gap-6" data-testid={testId}>
       <ActionError errorCode={record.runner.errorCode} onDismiss={record.runner.clearError} />
       {cashOuts.approved.length === 0 ? null : (
-        <section className="flex flex-col gap-1">
-          <h2 className="text-heading font-semibold text-text">
-            {tm('money.cashOut.approvedTitle')}
-          </h2>
-          <ul className="flex flex-col">
-            {cashOuts.approved.map((request) =>
-              row(
-                request,
-                <Button
-                  label={tm('money.cashOut.record')}
-                  size="sm"
-                  disabled={record.runner.busy}
-                  onClick={() => record.ask(request)}
-                  data-testid={`${testId}.${request.entryId}.record`}
-                />,
-              ),
-            )}
-          </ul>
-        </section>
+        <Section title={tm('money.cashOut.approvedTitle')}>
+          <Card>
+            <ul className="flex flex-col">
+              {cashOuts.approved.map((request) =>
+                row(
+                  request,
+                  <Button
+                    label={tm('money.cashOut.record')}
+                    size="sm"
+                    disabled={record.runner.busy}
+                    onClick={() => record.ask(request)}
+                    data-testid={`${testId}.${request.entryId}.record`}
+                  />,
+                ),
+              )}
+            </ul>
+          </Card>
+        </Section>
       )}
       {cashOuts.waiting.length === 0 ? null : (
-        <section className="flex flex-col gap-1">
-          <h2 className="text-heading font-semibold text-text">
-            {tm('money.cashOut.waitingTitle')}
-          </h2>
-          <ul className="flex flex-col">{cashOuts.waiting.map((request) => row(request, null))}</ul>
-        </section>
+        <Section title={tm('money.cashOut.waitingTitle')}>
+          <Card>
+            <ul className="flex flex-col">
+              {cashOuts.waiting.map((request) => row(request, null))}
+            </ul>
+          </Card>
+        </Section>
       )}
       <ConfirmDialog
         open={record.confirming !== null}
-        title={tm('money.cashOut.recordTitle')}
+        title={record.copy.title}
         message={record.copy.body}
         confirmLabel={record.copy.confirm}
         cancelLabel={t('core.action.cancel')}

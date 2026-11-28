@@ -150,10 +150,10 @@
     "category": "Category",
     "hintCategory": "Choose a category.",
     "ask": "Ask for approval",
-    "askHint": "Above the drawer’s limit of {amount}, so the store owner must approve.",
-    "askBlocked": "Above the drawer’s limit of {amount}. Ask the store owner to record it.",
+    "askHint": "Above the drawer limit of {amount}. Once the store owner approves, record it in Kas.",
+    "askBlocked": "Above the drawer limit of {amount}. Ask the store owner to record it.",
     "receipt": "Receipt photo",
-    "receiptHint": "Photograph the receipt, or what was bought if there is none.",
+    "receiptHint": "If there is no receipt, photograph what was bought.",
     "hintReceipt": "Take a photo of the receipt.",
     "receiptTake": "Take photo",
     "receiptRetake": "Retake",
@@ -205,7 +205,8 @@
     "photoPrevious": "Previous photo",
     "photoNext": "Next photo",
     "photoDownload": "Save photo",
-    "photoPosition": "{index} of {total}"
+    "photoPosition": "{index} of {total}",
+    "hasReceipt": "Has receipt"
   },
   "void": {
     "title": "Payment cancellation",
@@ -374,8 +375,8 @@
     "ownersHint": "Owners can always use every drawer.",
     "roleRequired": "Pick at least one role.",
     "activeCaption": "When switched off, the drawer can’t be picked. Past records stay.",
-    "cashOutLimit": "Cash-out limit without approval",
-    "cashOutLimitHint": "Taking cash for the owner or a store cost above this amount needs the store owner’s approval.",
+    "cashOutLimit": "Limit without approval",
+    "cashOutLimitHint": "Applies to payouts to the owner and store costs.",
     "limitRequired": "Enter the cash-out limit."
   },
   "category": {
@@ -404,16 +405,17 @@
     "otherHint": "Other is always offered too."
   },
   "cashOut": {
-    "approvedTitle": "Approved by the owner",
+    "approvedTitle": "Ready to record",
     "waitingTitle": "Waiting for approval",
     "approvedBy": "Approved by {name}",
     "record": "Record",
-    "recordTitle": "Record this cash-out?",
+    "recordTitle": "Record a cash-out of {amount}?",
     "recordBody": "Record it once the cash is out of the drawer.",
     "recorded": "Cash-out recorded.",
     "rejected": "{name} turned down a cash-out of {amount}.",
     "rejectedNote": "{name} turned down a cash-out of {amount}: {note}",
-    "recordReceiptBody": "Once the cash is out, photograph the receipt to record it.",
-    "recordReceipt": "Photograph receipt"
+    "recordReceiptBody": "Take the cash from the drawer, then photograph the receipt.",
+    "recordReceipt": "Photograph receipt",
+    "asked": "Request sent to the store owner."
   }
 }

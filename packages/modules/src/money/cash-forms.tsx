@@ -3,7 +3,7 @@
 import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 
-import { useActionRunner } from '../screen-kit/index.js';
+import { useActionRunner, useToast } from '../screen-kit/index.js';
 
 import {
   cashCountView,
@@ -84,10 +84,12 @@ export function useCashCount(onDone: () => void) {
 
 /**
  * Taking money out of the drawer or putting it in, to a bank account where it goes to one. A
- * cash-out above the drawer's limit is asked of a store owner instead (`onAsked`).
+ * cash-out above the drawer's limit is asked of a store owner instead: a toast says so, and the
+ * request waits on the board, so `onDone` runs either way.
  */
-export function useCashMove(onDone: () => void, onAsked: () => void = onDone) {
+export function useCashMove(onDone: () => void) {
   const runtime = useMoneyRuntime();
+  const toast = useToast();
   const runner = useActionRunner();
   const accounts = useMoneyQuery(
     async (rt) => (await rt.query('paymentAccounts', {})).rows,
@@ -160,7 +162,9 @@ export function useCashMove(onDone: () => void, onAsked: () => void = onDone) {
           ),
         )
         .then((result) => {
-          if (result !== undefined) onAsked();
+          if (result === undefined) return;
+          toast?.({ message: tm('money.cashOut.asked') });
+          onDone();
         });
       return;
     }

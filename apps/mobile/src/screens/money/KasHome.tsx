@@ -137,7 +137,6 @@ export function KasHome({
             chrome={stepChrome}
             onRegisterDiscardGuard={registerGuard}
             onDone={toBoard}
-            onAsked={askedFromBoard}
             onCancel={toBoard}
           />
         );

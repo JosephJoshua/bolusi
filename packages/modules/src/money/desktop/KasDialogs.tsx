@@ -7,7 +7,7 @@ import { useCashCount, useCashMove, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
 import { formatDateTime, formatMoney } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
-import { Button, CaptureTile, TextField, ToggleChip } from '@bolusi/ui-web';
+import { Button, CaptureTile, Segmented, TextField, ToggleChip } from '@bolusi/ui-web';
 import { useState } from 'react';
 
 import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../constants.js';
@@ -149,15 +149,8 @@ export function CountCashDialog({ onDone, onClose }: TaskProps): React.JSX.Eleme
 // ── cash out or in ─────────────────────────────────────────────────────────────────────────────
 
 /** Cash taken out of the drawer or put in, with a reason; a bank deposit names its account. */
-export function MoveCashDialog({
-  onDone,
-  onAsked,
-  onClose,
-}: TaskProps & {
-  /** Above the drawer's limit a store owner is asked instead, and this runs once asked. */
-  readonly onAsked?: (() => void) | undefined;
-}): React.JSX.Element {
-  const move = useCashMove(onDone, onAsked);
+export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Element {
+  const move = useCashMove(onDone);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
   const { reason, setReason, banks, depositAccount, missing, submit } = move;
   const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
@@ -176,113 +169,109 @@ export function MoveCashDialog({
       size="md"
       testId={testId}
     >
-      <div className="flex flex-col gap-2">
-        <span className="text-small font-semibold text-text">{tm('money.move.kind')}</span>
-        <div
-          className="flex flex-wrap gap-2"
-          role="group"
-          aria-label={tm('money.move.kind')}
-          data-testid={`${testId}.kinds`}
-        >
-          {kinds.map((option) => (
-            <ToggleChip
-              key={option}
-              label={tm(CASH_MOVE_LABEL[option])}
-              selected={kind === option}
-              onToggle={() => setKind(option)}
-              testId={`${testId}.kind.${option}`}
-            />
-          ))}
-        </div>
-      </div>
+      <Choice label={tm('money.move.kind')}>
+        <Segmented
+          options={kinds.map((option) => ({ value: option, label: tm(CASH_MOVE_LABEL[option]) }))}
+          value={kind}
+          onChange={setKind}
+          label={tm('money.move.kind')}
+          wrap
+          testId={`${testId}.kind`}
+        />
+      </Choice>
       {categories.length === 0 ? null : (
-        <div className="flex flex-col gap-2">
-          <span className="text-small font-semibold text-text">{tm('money.move.category')}</span>
-          <div
-            className="flex flex-wrap gap-2"
-            role="group"
-            aria-label={tm('money.move.category')}
-            data-testid={`${testId}.categories`}
-          >
-            {categories.map((choice) => (
-              <ToggleChip
-                key={choice.id ?? ''}
-                label={choice.name}
-                selected={category === choice.id}
-                onToggle={() => setCategory(choice.id)}
-                testId={`${testId}.category.${choice.id ?? 'other'}`}
-              />
-            ))}
-          </div>
-        </div>
+        <Choice label={tm('money.move.category')}>
+          {/* The owner's list, then "Lainnya", which has no id. */}
+          <Segmented
+            options={categories.map((choice) => ({
+              value: choice.id ?? OTHER_CATEGORY,
+              label: choice.name,
+            }))}
+            value={category === undefined ? null : (category ?? OTHER_CATEGORY)}
+            onChange={(value) => setCategory(value === OTHER_CATEGORY ? null : value)}
+            label={tm('money.move.category')}
+            wrap
+            testId={`${testId}.category`}
+          />
+        </Choice>
       )}
       {kind === 'deposit' && banks.length > 1 ? (
-        <div className="flex flex-col gap-2">
-          <span className="text-small font-semibold text-text">{tm('money.move.account')}</span>
-          <div
-            className="flex flex-wrap gap-2"
-            role="group"
-            aria-label={tm('money.move.account')}
-            data-testid={`${testId}.accounts`}
-          >
-            {banks.map((row) => (
-              <ToggleChip
-                key={row.id}
-                label={row.name}
-                selected={depositAccount?.id === row.id}
-                onToggle={() => setAccount(`account:${row.id}`)}
-                testId={`${testId}.account.${row.id}`}
-              />
-            ))}
-          </div>
-        </div>
+        <Choice label={tm('money.move.account')}>
+          <Segmented
+            options={banks.map((row) => ({ value: row.id, label: row.name }))}
+            value={depositAccount?.id ?? null}
+            onChange={(id) => setAccount(`account:${id}`)}
+            label={tm('money.move.account')}
+            wrap
+            testId={`${testId}.account`}
+          />
+        </Choice>
       ) : null}
       {kind === 'transfer' ? (
-        <div className="flex flex-col gap-2">
-          <span className="text-small font-semibold text-text">{tm('money.move.to')}</span>
-          <div
-            className="flex flex-wrap gap-2"
-            role="group"
-            aria-label={tm('money.move.to')}
-            data-testid={`${testId}.targets`}
-          >
-            {targets.map((row) => (
-              <ToggleChip
-                key={row.ref}
-                label={drawerLabel(row)}
-                selected={to?.ref === row.ref}
-                onToggle={() => setAccount(row.ref)}
-                testId={`${testId}.target.${row.ref}`}
-              />
-            ))}
-          </div>
-        </div>
+        <Choice label={tm('money.move.to')}>
+          <Segmented
+            options={targets.map((row) => ({ value: row.ref, label: drawerLabel(row) }))}
+            value={to?.ref ?? null}
+            onChange={setAccount}
+            label={tm('money.move.to')}
+            wrap
+            testId={`${testId}.target`}
+          />
+        </Choice>
       ) : null}
-      <div className="grid grid-cols-2 gap-3">
+      {/* A store cost's receipt sits beside its amount, so it is in view at 1024 x 520. */}
+      <div
+        className={
+          move.needsReceipt
+            ? 'grid grid-cols-[1fr_1fr_9rem] items-start gap-3'
+            : 'grid grid-cols-2 gap-3'
+        }
+      >
         <AmountField
           label={tm('money.pay.amount')}
           digits={digits}
           onChange={setDigits}
           testId={`${testId}.amount`}
         />
-        <ReasonField
-          label={tm('money.move.reason')}
-          value={reason}
-          onChange={setReason}
-          testId={`${testId}.reason`}
-        />
-      </div>
-      {move.needsReceipt ? (
-        <div className="grid grid-cols-3 items-end gap-3">
+        <div className="flex flex-col gap-1">
+          <ReasonField
+            label={tm('money.move.reason')}
+            value={reason}
+            onChange={setReason}
+            testId={`${testId}.reason`}
+          />
+          {move.needsReceipt ? (
+            <p className="text-small text-text-muted">{tm('money.move.receiptHint')}</p>
+          ) : null}
+        </div>
+        {move.needsReceipt ? (
           <ReceiptTile
             receipt={move.receipt}
             onCapture={move.takeReceipt}
             testId={`${testId}.receipt`}
           />
-          <p className="col-span-2 text-small text-text-muted">{tm('money.move.receiptHint')}</p>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </MoneyDialog>
+  );
+}
+
+/** "Lainnya" on the category choices: a record with no category. Never a category's id. */
+const OTHER_CATEGORY = 'other';
+
+/** A labelled one-answer choice in a task dialog. */
+function Choice({
+  label,
+  children,
+}: {
+  readonly label: string;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-small font-semibold text-text">{label}</span>
+      {children}
+    </div>
   );
 }
 
