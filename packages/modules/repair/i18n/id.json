@@ -982,9 +982,9 @@
     "play": "Putar",
     "recordNext": "Rekam video kepemilikan",
     "recorded": "Sudah direkam",
+    "notRecorded": "Belum direkam",
     "recordedAt": "Direkam {at}",
     "noCamera": "Rekam melalui HP toko: buka servisan ini di HP.",
-    "label": "Video",
     "expired": "Video kepemilikan sudah terhapus. Silakan rekam ulang."
   },
   "approval": {

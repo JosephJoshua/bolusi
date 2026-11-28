@@ -28,7 +28,8 @@ export function OwnershipVideoTile({
     <View style={styles.row} testID={testID}>
       <TileGrid>
         <PhotoSlot
-          label={tn('repair.video.label')}
+          // The section names it a video; the tile says whether it is there yet.
+          label={tn(video === null ? 'repair.video.notRecorded' : 'repair.video.recorded')}
           emptyIcon="video"
           actionLabel={tn(video === null ? 'repair.video.record' : 'repair.video.play')}
           image={
