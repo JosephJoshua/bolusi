@@ -107,6 +107,8 @@ export interface BannerProps {
    * strips — which is what makes it feel like something real is happening.
    */
   readonly leadingGlyph?: ReactNode;
+  /** Replaces the variant's icon with another of the set (a clock for something waiting). */
+  readonly icon?: IconName | undefined;
   /** §3.6 "+N" affix: how many causes are suppressed behind this one. */
   readonly suppressedCount?: number | undefined;
   /** Tapping the banner opens Sync Status, which lists everything (§3.6). */
@@ -180,6 +182,7 @@ export function Banner({
   variant,
   message,
   leadingGlyph,
+  icon: iconOverride,
   suppressedCount = 0,
   onPress,
   actionLabel,
@@ -211,7 +214,7 @@ export function Banner({
 
   const summary = (
     <>
-      {leadingGlyph ?? <Icon name={icon} size={size.iconInline} color={fg} />}
+      {leadingGlyph ?? <Icon name={iconOverride ?? icon} size={size.iconInline} color={fg} />}
       <Text testID={`${testID}.message`} style={[styles.message, { color: fg }]}>
         {message}
       </Text>

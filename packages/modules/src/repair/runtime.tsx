@@ -12,6 +12,7 @@ import { PAST_REPAIRS_LIMIT, otherRepairs } from './customer-repairs.js';
 import type { ApprovalsPort } from '../approvals/runtime.js';
 import type { InventoryRuntime } from '../inventory/runtime.js';
 import type { PurchasingRuntime } from '../purchasing/runtime.js';
+import type { PayPort, PayRuntime } from '../pay/runtime.js';
 import { useCashDrawerOf, type CashDrawer } from '../money/drawers.js';
 import type { ConflictsPort } from '../money/count-changes.js';
 import type { MoneyPort, MoneyRuntime } from '../money/runtime.js';
@@ -171,6 +172,8 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly inventory?: InventoryRuntime | undefined;
   /** Orders to suppliers ("Belanja"). Absent ⇒ this build does no purchasing. */
   readonly purchasing?: PurchasingRuntime | undefined;
+  /** Salaries, commission and kasbon ("Gaji" under Kas). Absent ⇒ this build has no pay. */
+  readonly pay?: PayPort | undefined;
   /** The app's client diagnostics log (`@bolusi/device` `consoleDiagnostics`), for what fails quietly. */
   readonly diagnostics: RepairDiagnostics;
 }
@@ -418,6 +421,24 @@ export function moneyRuntimeOf(
     subscribe: repair.subscribe,
     nameOf,
     customersOf: (documents) => servisanCustomers(repair, documents),
+  };
+}
+
+/**
+ * Pay as the Gaji screens read it, from a repair runtime: its pay port, with the money port its
+ * kasbon and payouts leave through, live on the same change feed. Null on a build with no pay.
+ */
+export function payRuntimeOf(
+  repair: RepairRuntime,
+  nameOf: (userId: string) => string | null,
+): PayRuntime | null {
+  if (repair.pay === undefined) return null;
+  return {
+    ...repair.pay,
+    money: repair.money,
+    approvals: repair.approvals,
+    subscribe: repair.subscribe,
+    nameOf,
   };
 }
 

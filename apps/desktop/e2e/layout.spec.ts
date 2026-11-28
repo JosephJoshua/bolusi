@@ -259,6 +259,51 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Buang', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
 
+    // The owner's Gaji under Kas: the people, a technician's pay open beside them, and paying him.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Gaji', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('pay.desk.table')).toBeVisible();
+    await check(`gaji-${size}`);
+    await page.getByTestId('pay.desk.giveKasbon').click();
+    await expect(page.getByTestId('pay.desk.kasbon')).toBeVisible();
+    await check(`gaji-kasbon-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.kasbon')).toHaveCount(0);
+    await page.getByTestId('pay.desk.table').getByText('Budi Santoso').first().click();
+    await expect(page.getByTestId('pay.desk.person.servisan')).toBeVisible();
+    await check(`gaji-person-${size}`);
+    await page.getByTestId('pay.desk.person.more').click();
+    await expect(page.getByRole('menuitem').first()).toBeVisible();
+    await check(`gaji-more-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('pay.desk.person.pay').click();
+    await expect(page.getByTestId('pay.desk.payout')).toBeVisible();
+    await check(`gaji-payout-${size}`);
+    await page.getByTestId('pay.desk.payout.submit').click();
+    await expect(page.getByTestId('pay.desk.payout')).toHaveCount(0);
+    await expect(page.getByTestId('pay.desk.person.paidOn')).toBeVisible();
+    await check(`gaji-paid-${size}`);
+    await page.getByTestId('pay.desk.person.setTerms').click();
+    await expect(page.getByTestId('pay.desk.terms')).toBeVisible();
+    await check(`gaji-terms-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.terms')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('pay.desk.setCommission').click();
+    await expect(page.getByTestId('pay.desk.storeCommission')).toBeVisible();
+    await check(`gaji-store-commission-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.storeCommission')).toHaveCount(0);
+
+    // An owner reads their own pay in Gaji itself, so the person menu has no "Gaji saya".
+    await page.getByTestId('desktop.person').click();
+    await expect(page.getByRole('menuitem').first()).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Gaji saya' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
     // The owner's repair types, each part repair with its grades and each grade's warranty.
     await page
       .getByRole('navigation')

@@ -1,0 +1,280 @@
+/**
+ * PaySurface — "Gaji", a section of the Kas place: the store's people and everything reached from
+ * them (a person's pay, giving a kasbon, an installment back, paying the month, salary and rate,
+ * the store's commission, commission by hand, cancelling a mistake), as local navigation like
+ * PurchasingSurface. While anything is open it publishes a `PlaceStep`, so back closes it first.
+ */
+import { formatMoney } from '@bolusi/i18n';
+import { ListDetail, useListDetailSplit } from '@bolusi/ui';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { useDoneNote, type DiscardGuard, type PlaceStep } from '../../screen-kit/index.js';
+import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
+
+import { type PayUndo } from '../forms.js';
+import { tpay } from '../i18n.js';
+import type { PayStatement } from '../queries.js';
+import { usePayRuntime } from '../runtime.js';
+import { monthText, nameWhole } from '../statement-view.js';
+
+import { PayList } from './PayList.js';
+import { NoPersonOpen, PersonPay } from './PayScreens.js';
+import {
+  AdjustStep,
+  KasbonStep,
+  PayMonthStep,
+  RepayStep,
+  StoreCommissionStep,
+  TermsStep,
+  UndoStep,
+} from './PaySteps.js';
+
+type View =
+  | { readonly kind: 'list' }
+  | { readonly kind: 'person'; readonly userId: string }
+  | { readonly kind: 'kasbon'; readonly userId: string | null }
+  | { readonly kind: 'repay'; readonly userId: string; readonly balance: number }
+  | {
+      readonly kind: 'payout';
+      readonly userId: string;
+      readonly statement: PayStatement;
+      readonly at: number;
+    }
+  | { readonly kind: 'terms'; readonly userId: string; readonly statement: PayStatement }
+  | { readonly kind: 'storeCommission'; readonly current: number | null }
+  | { readonly kind: 'adjust'; readonly userId: string }
+  | { readonly kind: 'undo'; readonly userId: string; readonly undo: PayUndo };
+
+export interface PaySurfaceProps {
+  readonly chrome: ScreenChrome;
+  readonly place: PlaceHeader;
+  readonly now: () => number;
+  readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
+  readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
+}
+
+export function PaySurface({
+  chrome,
+  place,
+  now,
+  onRegisterPlaceStep,
+  onRegisterDiscardGuard,
+}: PaySurfaceProps): React.JSX.Element {
+  const runtime = usePayRuntime();
+  const [view, setView] = useState<View>({ kind: 'list' });
+  // Done steps are said in a toast; the note is only kept where no toast is shown.
+  const { note: notice, say: setNotice } = useDoneNote();
+  const guardRef = useRef<DiscardGuard | null>(null);
+  const registerGuard = useCallback(
+    (guard: DiscardGuard | null): void => {
+      guardRef.current = guard;
+      onRegisterDiscardGuard?.(guard);
+    },
+    [onRegisterDiscardGuard],
+  );
+
+  const beside = view.kind === 'list' || view.kind === 'person';
+  const split = useListDetailSplit() && beside;
+
+  /** Where a step goes back to: the person it was for, else the list. */
+  const home = useCallback((userId: string | null): View => {
+    return userId === null ? { kind: 'list' } : { kind: 'person', userId };
+  }, []);
+  const stepUser = (v: View): string | null =>
+    v.kind === 'list' || v.kind === 'storeCommission' || v.kind === 'person' ? null : v.userId;
+
+  useEffect(() => {
+    if (view.kind === 'list') {
+      onRegisterPlaceStep?.(null);
+      return;
+    }
+    const back = (): void => {
+      if (view.kind === 'person' || view.kind === 'storeCommission') {
+        setView({ kind: 'list' });
+        return;
+      }
+      const to = home(stepUser(view));
+      const guard = guardRef.current;
+      if (guard === null) setView(to);
+      else guard(() => setView(to));
+    };
+    onRegisterPlaceStep?.({ back, listBeside: split });
+    return () => onRegisterPlaceStep?.(null);
+  }, [view, split, home, onRegisterPlaceStep]);
+
+  const done = (to: View, message: string): void => {
+    setNotice(message);
+    setView(to);
+  };
+  const name = (userId: string): string => runtime.nameOf(userId) ?? '';
+  const paneChrome: ScreenChrome = split ? { syncChip: null, avatar: null } : chrome;
+  const openId = view.kind === 'person' ? view.userId : null;
+
+  const list = (
+    <PayList
+      chrome={chrome}
+      place={place}
+      now={now}
+      onOpenPerson={(userId) => {
+        if (userId === openId) return;
+        setNotice(null);
+        setView({ kind: 'person', userId });
+      }}
+      onGiveKasbon={() => setView({ kind: 'kasbon', userId: null })}
+      onSetCommission={(current) => setView({ kind: 'storeCommission', current })}
+      notice={view.kind === 'list' || split ? notice : null}
+      onClearNotice={() => setNotice(null)}
+      selectedId={split ? openId : null}
+    />
+  );
+
+  const detail =
+    view.kind === 'person' ? (
+      <PersonPay
+        key={view.userId}
+        chrome={paneChrome}
+        userId={view.userId}
+        now={now}
+        hideBack={split}
+        onBack={() => setView({ kind: 'list' })}
+        onPay={(statement, at) => setView({ kind: 'payout', userId: view.userId, statement, at })}
+        onKasbon={() => setView({ kind: 'kasbon', userId: view.userId })}
+        onRepay={(balance) => setView({ kind: 'repay', userId: view.userId, balance })}
+        onTerms={(statement) => setView({ kind: 'terms', userId: view.userId, statement })}
+        onAdjust={() => setView({ kind: 'adjust', userId: view.userId })}
+        onUndo={(undo) => setView({ kind: 'undo', userId: view.userId, undo })}
+        notice={split ? null : notice}
+        onClearNotice={() => setNotice(null)}
+      />
+    ) : split ? (
+      <NoPersonOpen />
+    ) : null;
+
+  return (
+    <ListDetail
+      split={split}
+      list={split || view.kind === 'list' ? list : null}
+      detail={detail}
+      testID="pay.split"
+    >
+      {beside ? null : fullScreen()}
+    </ListDetail>
+  );
+
+  function fullScreen(): React.JSX.Element | null {
+    const cancel = (): void => setView(home(stepUser(view)));
+    switch (view.kind) {
+      case 'list':
+      case 'person':
+        return null;
+      case 'kasbon':
+        return (
+          <KasbonStep
+            chrome={chrome}
+            userId={view.userId}
+            onDone={(outcome, given) =>
+              done(
+                home(view.userId),
+                tpay(outcome === 'asked' ? 'pay.kasbon.askedFor' : 'pay.kasbon.doneFor', {
+                  amount: formatMoney(given.amount),
+                  name: nameWhole(name(given.userId)),
+                }),
+              )
+            }
+            onCancel={cancel}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'repay':
+        return (
+          <RepayStep
+            chrome={chrome}
+            userId={view.userId}
+            balance={view.balance}
+            onDone={(amount) =>
+              done(
+                home(view.userId),
+                tpay('pay.repay.doneFor', {
+                  amount: formatMoney(amount),
+                  name: nameWhole(name(view.userId)),
+                }),
+              )
+            }
+            onCancel={cancel}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'payout':
+        return (
+          <PayMonthStep
+            chrome={chrome}
+            statement={view.statement}
+            name={name(view.userId)}
+            at={view.at}
+            onDone={() =>
+              done(
+                home(view.userId),
+                tpay('pay.payout.doneFor', {
+                  month: monthText(view.statement.month),
+                  name: nameWhole(name(view.userId)),
+                }),
+              )
+            }
+            onCancel={cancel}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'terms':
+        return (
+          <TermsStep
+            chrome={chrome}
+            userId={view.userId}
+            name={name(view.userId)}
+            terms={view.statement.terms}
+            storePercent={view.statement.storePercent}
+            onDone={() =>
+              done(home(view.userId), tpay('pay.terms.done', { name: name(view.userId) }))
+            }
+            onCancel={cancel}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'storeCommission':
+        return (
+          <StoreCommissionStep
+            chrome={chrome}
+            current={view.current}
+            onDone={() => done({ kind: 'list' }, tpay('pay.storeCommission.done'))}
+            onCancel={() => setView({ kind: 'list' })}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'adjust':
+        return (
+          <AdjustStep
+            chrome={chrome}
+            userId={view.userId}
+            name={name(view.userId)}
+            onDone={() => done(home(view.userId), tpay('pay.adjust.done'))}
+            onCancel={cancel}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'undo':
+        return (
+          <UndoStep
+            chrome={chrome}
+            undo={view.undo}
+            onDone={() =>
+              done(
+                home(view.userId),
+                tpay(view.undo.kind === 'writeOff' ? 'pay.undo.writtenOff' : 'pay.undo.done'),
+              )
+            }
+            onCancel={cancel}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+    }
+  }
+}

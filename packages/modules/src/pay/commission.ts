@@ -31,6 +31,9 @@ export interface PayScope {
 export interface EarnedServisan {
   readonly ticketId: string;
   readonly ticketNumber: string;
+  /** The phone and whose it is, so a reader knows the job: `Samsung Galaxy A55`, `Yohanes`. */
+  readonly device: string;
+  readonly customer: string | null;
   readonly technicianId: string;
   /** When it was earned: the later of the handover and the payment that settled it. */
   readonly earnedAt: number;
@@ -150,6 +153,8 @@ export async function earnedServisan(
       return {
         ticketId: repair.id,
         ticketNumber: repair.ticketNumber,
+        device: repair.device,
+        customer: repair.customer,
         technicianId: repair.technicianId,
         earnedAt,
         revenue,
