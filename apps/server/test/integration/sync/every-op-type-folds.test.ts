@@ -600,11 +600,11 @@ function journey(world: ChainWorld): OpSpec[] {
         lines: [{ itemId: part, fromUser: world.userId }],
         note: 'Cek rak belakang',
       }),
-      counted(2, 5, ASKER),
+      counted(2, 6, ASKER),
       // Its Rusak box, counted empty: nothing there to adjust.
       counted(3, 0, ASKER, true),
       onOpname('inventory.opname_submitted', {}),
-      onOpname('inventory.opname_approved', { missingAsZero: false, note: null }),
+      onOpname('inventory.opname_approved', { missingAsZero: false, note: null, adjusted: 1 }),
       {
         type: 'inventory.opname_stock_adjusted',
         entityType: 'inventory_movement',
@@ -613,8 +613,8 @@ function journey(world: ChainWorld): OpSpec[] {
           itemId: part,
           opnameId: first,
           label: opnameNumber,
-          counted: 5,
-          expected: 3,
+          counted: 6,
+          expected: 5,
           // As of the colleague's count.
           countedAt: recountedAt,
         },

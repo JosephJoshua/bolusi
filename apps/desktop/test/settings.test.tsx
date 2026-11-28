@@ -189,6 +189,8 @@ describe('Settings on the PC', () => {
       id,
       name,
       detail: 'Perangkat toko · disinkronkan 5 menit lalu',
+      whose: 'Perangkat toko',
+      when: 'Disinkronkan 5 menit lalu',
       isThis: false,
       blocked: false,
       lastSyncAt: Date.UTC(2026, 10, 25, 1, 0),

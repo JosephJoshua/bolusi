@@ -487,6 +487,8 @@
     "blocked": "{name} is blocked.",
     "empty": "No other devices yet",
     "emptyBody": "Devices registered to this store will appear here.",
+    "offlineTitle": "Not connected to the internet",
+    "offlineHint": "The device list opens once this phone is online.",
     "failure": {
       "offline": "The device list needs the internet. Connect this device, then try again.",
       "denied": "Only the store owner can block devices.",

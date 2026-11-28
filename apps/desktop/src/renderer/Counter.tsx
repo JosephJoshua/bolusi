@@ -85,7 +85,7 @@ type Page =
   | { readonly kind: 'prices' }
   | { readonly kind: 'purchasing' }
   | { readonly kind: 'transfers' }
-  | { readonly kind: 'opname' }
+  | { readonly kind: 'opname'; readonly unapplied?: boolean }
   | { readonly kind: 'kas' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
@@ -289,6 +289,9 @@ export function Counter({
       case 'opnameWaiting':
         // The page opens on the store's open opname.
         go({ kind: 'opname' });
+        return;
+      case 'opnameUnapplied':
+        go({ kind: 'opname', unapplied: true });
         return;
       case 'refused':
         onOpenSyncStatus?.();
@@ -527,6 +530,7 @@ export function Counter({
           <OpnamePage
             place={{ title: ti('inventory.opname.section'), trail: itemsTrail }}
             printer={documentPrinter}
+            showUnapplied={page.unapplied === true}
           />
         </InventoryRuntimeProvider>
       ) : page.kind === 'attention' && showsAttention ? (

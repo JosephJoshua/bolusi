@@ -66,9 +66,14 @@ export interface OpnameSurfaceProps {
   readonly printer: DocumentPrinter | null;
   readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
-  /** Another place asks to show the store's open opname (Perlu dicek: one waits on its approver). */
-  readonly showCurrent?: PlaceOpen<null> | null | undefined;
+  /**
+   * Another place asks to show an opname from Perlu dicek: the open one waiting on its approver, or
+   * the latest approved one whose stock changes did not all arrive.
+   */
+  readonly show?: PlaceOpen<OpnameShow> | null | undefined;
 }
+
+export type OpnameShow = 'waiting' | 'unapplied';
 
 export function OpnameSurface({
   chrome,
@@ -76,7 +81,7 @@ export function OpnameSurface({
   printer,
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
-  showCurrent,
+  show,
 }: OpnameSurfaceProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [view, setView] = useState<View>({ kind: 'list' });
@@ -109,14 +114,19 @@ export function OpnameSurface({
     [setNotice],
   );
 
-  usePlaceOpen(showCurrent, () => {
-    void runtime.query('currentOpname', {}).then((page) => {
-      const current = page.rows[0];
-      const show = (): void =>
-        current === undefined ? setView({ kind: 'list' }) : openOpname(current.id);
+  usePlaceOpen(show, (which) => {
+    const found =
+      which === 'waiting'
+        ? runtime.query('currentOpname', {}).then((page) => page.rows[0])
+        : runtime
+            .query('listOpnames', {})
+            .then((page) => page.rows.find((row) => row.unapplied > 0));
+    void found.then((opname) => {
+      const go = (): void =>
+        opname === undefined ? setView({ kind: 'list' }) : openOpname(opname.id);
       const guard = guardRef.current;
-      if (guard === null) show();
-      else guard(show);
+      if (guard === null) go();
+      else guard(go);
     });
   });
 

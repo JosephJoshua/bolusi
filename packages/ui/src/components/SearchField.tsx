@@ -12,6 +12,7 @@
  */
 import { NativeTextInput as RNTextInput, Text } from '../text.js';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
 
 import { useRevealOnFocus } from '../shell/keyboard.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
@@ -55,7 +56,10 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
     textAlignVertical: 'center',
     color: color.text,
+    // Focus shows on the pill (below), not as a browser ring drawn tight around the text.
+    outlineWidth: 0,
   },
+  focused: { borderColor: color.primary },
   clear: {
     width: touch.min,
     height: touch.min,
@@ -75,8 +79,9 @@ export function SearchField({
   testID = 'ui.searchField',
 }: SearchFieldProps): React.JSX.Element {
   const reveal = useRevealOnFocus();
+  const [focused, setFocused] = useState(false);
   return (
-    <View testID={testID} style={styles.box}>
+    <View testID={testID} style={[styles.box, focused ? styles.focused : null]}>
       <Icon name="search" size={size.iconInline} color={color.textMuted} />
       <View style={styles.field}>
         {value === '' ? (
@@ -92,7 +97,11 @@ export function SearchField({
         ) : null}
         <RNTextInput
           ref={reveal.ref}
-          onFocus={reveal.onFocus}
+          onFocus={() => {
+            setFocused(true);
+            reveal.onFocus();
+          }}
+          onBlur={() => setFocused(false)}
           testID={`${testID}.field`}
           accessibilityLabel={accessibilityLabel}
           accessibilityHint={placeholder}

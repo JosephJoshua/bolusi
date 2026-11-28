@@ -386,7 +386,11 @@ export function RepairBoardPage({
         }
       />
     ) : searching ? (
-      <StatePanel icon={SearchX} title={tn('repair.board.noMatches')} />
+      <StatePanel
+        icon={SearchX}
+        title={tn('repair.board.noMatches')}
+        hint={tn('repair.board.noMatchesHint')}
+      />
     ) : (
       <StatePanel
         icon={ClipboardList}
