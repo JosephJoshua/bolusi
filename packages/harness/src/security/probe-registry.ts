@@ -541,6 +541,25 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('PUT', () => '/v1/ai/limits'),
   },
+  'POST /v1/ai/read/nota': {
+    // Read as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/read/nota',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ mediaId: ctx.tenantBUserId }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "no store parameter: only a photo from the device's own store is read",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/read/nota'),
+  },
   'POST /v1/roles': {
     // Roles are the business's own; another business's id is refused like one that exists nowhere.
     // (Tenant B has no role the probe fixture names, so its user id stands in as a foreign id.)

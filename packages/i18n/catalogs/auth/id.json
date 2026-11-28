@@ -456,7 +456,9 @@
       "notes": "Catatan",
       "notesHint": "Menulis dan mengarsipkan catatan toko",
       "syncProblems": "Masalah sinkronisasi",
-      "syncProblemsHint": "Melihat dan menandai perubahan yang bentrok"
+      "syncProblemsHint": "Melihat dan menandai perubahan yang bentrok",
+      "aiScan": "Baca kertas dengan AI",
+      "aiScanHint": "Nota supplier dan lembar hitung, memakai anggaran AI"
     },
     "risky": "Berisiko · {hint}"
   },

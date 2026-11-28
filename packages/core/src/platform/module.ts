@@ -74,6 +74,12 @@ export const platformModuleManifest = {
       isDangerous: false,
       description: 'Can change their own app language.',
     },
+    [PLATFORM_PERMISSION.aiScan]: {
+      scope: 'store',
+      isDangerous: false,
+      description:
+        "Can have AI read a photo of paper, such as a supplier's nota, into a form to check. It spends the business's AI budget.",
+    },
   },
 
   commands: {
