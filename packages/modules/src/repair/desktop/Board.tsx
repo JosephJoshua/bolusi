@@ -656,7 +656,7 @@ function boardColumns({
       id: 'number',
       accessorFn: (row) => row.ticketNumber,
       header: tn('repair.desk.col.number'),
-      meta: { track: '112px' },
+      meta: { track: '96px' },
       cell: ({ row: { original: row } }) => {
         const pending = statusesFor(statuses, row.id).includes('local');
         return (
