@@ -13,6 +13,7 @@ import {
 import {
   approvalPinMatches,
   clearApprovalPin,
+  hasApprovalPin,
   requireUsableApprovalPin,
   storeApprovalPin,
 } from '../auth/approval-pins.js';
@@ -693,6 +694,23 @@ export function createUsersRouter(deps: ServerDeps) {
           // A stale verifier changed nothing, so nobody needs to pull.
           if (applied) announceDirectoryChange(deps, tenantId);
           return c.json({ userId: targetUserId, applied });
+        }),
+      )
+
+      // ---- GET /v1/users/:userId/approval-pin: whether one's own is set, so setting it up offers
+      // "the current one" as a proof only when there is one. Nobody learns another's. ----
+      .get('/:userId/approval-pin', (c) =>
+        withIdentityErrors(c, async () => {
+          const targetUserId = c.req.param('userId');
+          if (!LOWERCASE_UUID.test(targetUserId)) throw new ApiError('NOT_FOUND');
+          const t = deps.now();
+          const set = await withTenant(c, async (db) => {
+            const acting = await provenActingUser(c, db, t);
+            if (acting === null) throw new IdentityError('ACTING_USER_INVALID');
+            if (acting.userId !== targetUserId) throw new ApiError('PERMISSION_DENIED');
+            return hasApprovalPin(db, targetUserId);
+          });
+          return c.json({ userId: targetUserId, set });
         }),
       )
 

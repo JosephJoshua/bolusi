@@ -387,7 +387,8 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
     .all()
     .filter((entry) => entry.decision === true)
     .map((entry) => entry.id);
-  // Whose own phone this is (null: shared). Read once; nothing about it changes while running.
+  // Whose own phone this is (null: shared). Read at start and with each refresh of the roster: a
+  // phone enrolled as someone's own learns it only once enrolment has finished.
   let personalUserId: string | null | undefined;
   void readPersonalUserId(db)
     .then((userId) => {
@@ -515,6 +516,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
           }),
         );
         usersError = null;
+        personalUserId = await readPersonalUserId(db);
         await Promise.all(directory.map((user) => loadRow(user.id)));
       } catch (error: unknown) {
         // The switcher's `error` state (design-system §5). A closed CODE, never a raw server string.

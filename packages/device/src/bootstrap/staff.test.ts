@@ -18,6 +18,7 @@ function port(): StaffAdminPort {
     updateRole: vi.fn(() => Promise.resolve()),
     deleteRole: vi.fn(() => Promise.resolve()),
     setApprovalPin: vi.fn(() => Promise.resolve()),
+    approvalPinSet: vi.fn(() => Promise.resolve(false)),
     clearApprovalPin: vi.fn(() => Promise.resolve()),
   };
 }

@@ -475,6 +475,7 @@ function useApprovalPin(
     (): ApprovalPinPort => ({
       open: (pin) => client.call<DecisionOpening>('session.openDecision', userId, pin),
       set: (pin, proof) => client.call<void>('approvalPin.set', userId, pin, proof),
+      isSet: () => client.call<boolean>('approvalPin.isSet', userId),
     }),
     [client, userId],
   );
