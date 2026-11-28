@@ -23,6 +23,34 @@ export type JsonPrimitive = boolean | number | string | null;
 
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
+export interface AiCalls {
+  cachedTokens: Generated<number>;
+  costMrp: Generated<Int8>;
+  createdAt: Int8;
+  error: string | null;
+  feature: string;
+  id: string;
+  inputTokens: Generated<number>;
+  latencyMs: number | null;
+  model: string;
+  outputTokens: Generated<number>;
+  reservedMrp: Int8;
+  settledAt: Int8 | null;
+  status: string;
+  storeId: string | null;
+  tenantId: string;
+  userId: string | null;
+}
+
+export interface AiLimits {
+  monthlyRp: Int8;
+  scope: string;
+  scopeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface ApprovalRequests {
   amount: Int8;
   basis: string;
@@ -220,6 +248,55 @@ export interface InventoryMovements {
   useKind: string | null;
   useLabel: string | null;
   userId: string;
+}
+
+export interface InventoryOpnameCounts {
+  at: Int8;
+  counted: number;
+  countedAt: Int8;
+  id: string;
+  itemId: string;
+  opnameId: string;
+  sheetId: string | null;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
+export interface InventoryOpnameRecounts {
+  askedAt: Int8;
+  askedBy: string;
+  fromUser: string | null;
+  itemId: string;
+  opnameId: string;
+  tenantId: string;
+}
+
+export interface InventoryOpnames {
+  categoryIds: string | null;
+  closedAt: Int8 | null;
+  closedBy: string | null;
+  closeNote: string | null;
+  id: string;
+  missingAsZero: number;
+  note: string | null;
+  opnameNumber: string;
+  stage: string;
+  startedAt: Int8;
+  startedBy: string;
+  storeId: string;
+  submittedAt: Int8 | null;
+  submittedBy: string | null;
+  tenantId: string;
+}
+
+export interface InventoryOpnameSheets {
+  id: string;
+  opnameId: string;
+  printedAt: Int8;
+  printedBy: string;
+  storeId: string;
+  tenantId: string;
 }
 
 export interface InventoryTransferArrivalLines {
@@ -982,6 +1059,8 @@ export interface UserStores {
 }
 
 export interface DB {
+  aiCalls: AiCalls;
+  aiLimits: AiLimits;
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;
@@ -997,6 +1076,10 @@ export interface DB {
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
   inventoryMovements: InventoryMovements;
+  inventoryOpnameCounts: InventoryOpnameCounts;
+  inventoryOpnameRecounts: InventoryOpnameRecounts;
+  inventoryOpnames: InventoryOpnames;
+  inventoryOpnameSheets: InventoryOpnameSheets;
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;
   inventoryTransferLines: InventoryTransferLines;

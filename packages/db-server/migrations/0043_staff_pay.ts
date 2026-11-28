@@ -186,7 +186,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   await sql`ALTER TABLE role_limits DROP CONSTRAINT role_limits_kind_check`.execute(db);
   await sql`
     ALTER TABLE role_limits ADD CONSTRAINT role_limits_kind_check
-      CHECK (kind IN ('priceDrop', 'refund', 'credit', 'advance'))
+      CHECK (kind IN ('priceDrop', 'refund', 'credit', 'stockLoss', 'advance'))
   `.execute(db);
 }
 
@@ -195,7 +195,7 @@ export async function down(db: Kysely<unknown>): Promise<void> {
   await sql`ALTER TABLE role_limits DROP CONSTRAINT role_limits_kind_check`.execute(db);
   await sql`
     ALTER TABLE role_limits ADD CONSTRAINT role_limits_kind_check
-      CHECK (kind IN ('priceDrop', 'refund', 'credit'))
+      CHECK (kind IN ('priceDrop', 'refund', 'credit', 'stockLoss'))
   `.execute(db);
   for (const permission of PERMISSIONS) {
     await sql`DELETE FROM role_permissions WHERE permission_id = ${permission.id}`.execute(db);

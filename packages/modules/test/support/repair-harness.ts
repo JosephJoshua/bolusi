@@ -54,6 +54,7 @@ export const MANAGER_LIMITS = {
   priceDrop: 50_000,
   refund: 30_000,
   credit: 100_000,
+  stockLoss: 200_000,
   advance: 1_000_000,
 } as const;
 // A fixed id, not one from the seeded generator: drawing another would shift every id after it.
@@ -337,6 +338,9 @@ export async function openRepairHarness(
                   M.extendCredit,
                   I.read,
                   I.useParts,
+                  I.count,
+                  I.manageOpname,
+                  I.approveOpname,
                   W.advances,
                 ]),
                 limits: new Map([[storeId, MANAGER_LIMITS]]),

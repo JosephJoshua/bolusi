@@ -87,7 +87,7 @@ describe('the staff wire', () => {
       actingUserId: 'u-owner',
       storeId: 's-1',
       roleId: 'r-m',
-      limits: { priceDrop: 50_000, refund: 0, credit: 100_000, advance: 0 },
+      limits: { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0, advance: 0 },
     });
     expect(sent(doFetch)).toMatchObject({
       url: 'https://api.example.com/v1/role-limits',
@@ -99,6 +99,7 @@ describe('the staff wire', () => {
         priceDrop: 50_000,
         refund: 0,
         credit: 100_000,
+        stockLoss: 0,
         advance: 0,
       },
     });

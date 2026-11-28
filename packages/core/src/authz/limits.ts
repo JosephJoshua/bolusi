@@ -12,7 +12,7 @@
 // Platform-free: imports only sibling authz types.
 
 /** The kinds of limit a store sets for a limited role. */
-export const LIMIT_KINDS = ['priceDrop', 'refund', 'credit', 'advance'] as const;
+export const LIMIT_KINDS = ['priceDrop', 'refund', 'credit', 'stockLoss', 'advance'] as const;
 export type LimitKind = (typeof LIMIT_KINDS)[number];
 
 /** A limited role's amounts at one store, in rupiah. */
@@ -23,6 +23,7 @@ export const NO_LIMIT_AMOUNTS: LimitAmounts = Object.freeze({
   priceDrop: 0,
   refund: 0,
   credit: 0,
+  stockLoss: 0,
   advance: 0,
 });
 

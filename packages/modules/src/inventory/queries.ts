@@ -7,6 +7,7 @@ import { searchIndexFor, type QueryContext, type QueryPage } from '@bolusi/core'
 
 import { compactModel } from '../shared/model-key.js';
 import {
+  MAX_FIELD_LABEL,
   parseFields,
   parseValues,
   valueKey,
@@ -14,6 +15,7 @@ import {
   type FieldValues,
 } from './categories.js';
 import { userNames } from '../shared/user-names.js';
+import type { OPNAME_USE_KIND } from './constants.js';
 import {
   INVENTORY_PERMISSION,
   PART_USE_KINDS,
@@ -51,7 +53,7 @@ export interface MovementRow {
   readonly qty: number;
   readonly counted: number | null;
   /** What it was for (a part use) or where it came from (a stock source). */
-  readonly useKind: PartUseKind | StockSourceKind | StockSinkKind | null;
+  readonly useKind: PartUseKind | StockSourceKind | StockSinkKind | typeof OPNAME_USE_KIND | null;
   readonly useId: string | null;
   readonly useLabel: string | null;
   readonly note: string | null;
@@ -209,7 +211,7 @@ async function toMovements(
     kind: row.kind as MovementKind,
     qty: Number(row.qty),
     counted: row.counted === null ? null : Number(row.counted),
-    useKind: row.useKind as PartUseKind | StockSourceKind | StockSinkKind | null,
+    useKind: row.useKind as MovementRow['useKind'],
     useId: row.useId,
     useLabel: row.useLabel,
     note: row.note,
@@ -520,6 +522,118 @@ export const partsForUseQuery = {
   permission: INVENTORY_PERMISSION.read,
   input: partsForUseInput,
   handler: partsForUseHandler,
+} as const;
+
+// ── takenFieldValues ─────────────────────────────────────────────────────────────────────────────
+
+export const takenFieldValuesInput = z
+  .object({
+    useKind: z.enum(PART_USE_KINDS),
+    /** The category field to read, by its label as the owner named it (`Kualitas`). */
+    fieldLabel: z.string().trim().min(1).max(MAX_FIELD_LABEL),
+    /** Only uses that took a part at or after this time. */
+    since: z.number().int().min(0),
+    /** Only this use (one servisan). */
+    useId: z.string().min(1).optional(),
+  })
+  .strict();
+export type TakenFieldValuesInput = z.input<typeof takenFieldValuesInput>;
+
+export interface TakenFieldValueRow {
+  readonly useId: string;
+  readonly useLabel: string | null;
+  readonly itemId: string;
+  readonly name: string;
+  /** The item's values in that field; empty when its category has no such field or it is blank. */
+  readonly values: readonly string[];
+  /** How many the use still holds: taken less put back. */
+  readonly out: number;
+  readonly lastTakenAt: number;
+}
+
+/**
+ * The parts each use still holds, for uses that took one recently, with each part's value in one
+ * category field: what a module that owns the use checks against what it promised (a servisan's
+ * agreed part grade against the part's Kualitas).
+ */
+export async function takenFieldValuesHandler(
+  input: z.output<typeof takenFieldValuesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<TakenFieldValueRow>> {
+  let recentQuery = storeMovements(qctx)
+    .select('useId')
+    .distinct()
+    .where('useKind', '=', input.useKind)
+    .where('kind', '=', 'taken')
+    .where('at', '>=', input.since);
+  if (input.useId !== undefined) recentQuery = recentQuery.where('useId', '=', input.useId);
+  const recent = await recentQuery.execute();
+  const useIds = recent.map((row) => row.useId).filter((id): id is string => id !== null);
+  if (useIds.length === 0) return { rows: [], nextCursor: null };
+  const movements = await storeMovements(qctx)
+    .where('useKind', '=', input.useKind)
+    .where('useId', 'in', useIds)
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  const held = new Map<
+    string,
+    { useId: string; useLabel: string | null; itemId: string; out: number; lastTakenAt: number }
+  >();
+  for (const movement of movements) {
+    const key = `${movement.useId ?? ''}|${movement.itemId}`;
+    const entry = held.get(key) ?? {
+      useId: movement.useId ?? '',
+      useLabel: null,
+      itemId: movement.itemId,
+      out: 0,
+      lastTakenAt: 0,
+    };
+    entry.out -= Number(movement.qty);
+    if (movement.kind === 'taken') {
+      entry.lastTakenAt = Math.max(entry.lastTakenAt, Number(movement.at));
+      entry.useLabel = movement.useLabel;
+    }
+    held.set(key, entry);
+  }
+  const kept = [...held.values()].filter((entry) => entry.out > 0);
+  if (kept.length === 0) return { rows: [], nextCursor: null };
+  const itemIds = [...new Set(kept.map((entry) => entry.itemId))];
+  const items = await qctx.db
+    .selectFrom('inventoryItems')
+    .select(['id', 'name', 'categoryId', 'fieldValues'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('id', 'in', itemIds)
+    .execute();
+  const categoryIds = [
+    ...new Set(items.map((item) => item.categoryId).filter((id): id is string => id !== null)),
+  ];
+  const wanted = valueKey(input.fieldLabel);
+  const fieldOf = new Map<string, string>();
+  if (categoryIds.length > 0) {
+    for (const row of await categories(qctx).where('id', 'in', categoryIds).execute()) {
+      const field = parseFields(row.fields).find((f) => valueKey(f.label) === wanted);
+      if (field !== undefined) fieldOf.set(row.id, field.id);
+    }
+  }
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return {
+    rows: kept.flatMap((entry) => {
+      const item = byId.get(entry.itemId);
+      if (item === undefined) return [];
+      const fieldId = item.categoryId === null ? undefined : fieldOf.get(item.categoryId);
+      const values = fieldId === undefined ? [] : (parseValues(item.fieldValues)[fieldId] ?? []);
+      return [{ ...entry, name: item.name, values }];
+    }),
+    nextCursor: null,
+  };
+}
+
+export const takenFieldValuesQuery = {
+  name: 'takenFieldValues',
+  permission: INVENTORY_PERMISSION.read,
+  input: takenFieldValuesInput,
+  handler: takenFieldValuesHandler,
 } as const;
 
 // ── itemsFitting ───────────────────────────────────────────────────────────────────────────────

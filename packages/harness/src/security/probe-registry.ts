@@ -476,6 +476,7 @@ export const PROBE_REGISTRY: ProbeRegistry = {
           priceDrop: 1,
           refund: 1,
           credit: 1,
+          stockLoss: 1,
           advance: 1,
         }),
       },
@@ -493,12 +494,52 @@ export const PROBE_REGISTRY: ProbeRegistry = {
           priceDrop: 1,
           refund: 1,
           credit: 1,
+          stockLoss: 1,
           advance: 1,
         }),
       },
     }),
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('PUT', () => '/v1/role-limits'),
+  },
+  'GET /v1/ai/usage': {
+    // Spending is read as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/usage',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: the answer covers only the stores where the caller sets limits',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/ai/usage'),
+  },
+  'PUT /v1/ai/limits': {
+    // The store is another business's: refused as a denial, never a 404 that confirms it exists.
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/limits',
+      init: {
+        method: 'PUT',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+        body: JSON.stringify({ scope: 'store', scopeId: ctx.tenantBStoreId, monthlyRp: 1 }),
+      },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    unassignedStoreRequest: (ctx) => ({
+      path: '/v1/ai/limits',
+      init: {
+        method: 'PUT',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+        body: JSON.stringify({ scope: 'store', scopeId: ctx.tenantAStore2Id, monthlyRp: 1 }),
+      },
+    }),
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('PUT', () => '/v1/ai/limits'),
   },
   'POST /v1/roles': {
     // Roles are the business's own; another business's id is refused like one that exists nowhere.

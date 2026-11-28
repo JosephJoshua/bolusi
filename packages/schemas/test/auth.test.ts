@@ -217,6 +217,22 @@ describe('DeviceBundleSchema — the server→client bundle boundary (task 161; 
     // .strict rejects an injected extra key on the top-level object.
     expect(DeviceBundleSchema.safeParse({ ...VALID_BUNDLE, evil: '<script>' }).success).toBe(false);
   });
+
+  test('a limit set from before stock opname and kasbon reads both as Rp 0', () => {
+    const parsed = DeviceBundleSchema.parse({
+      ...VALID_BUNDLE,
+      rolesSnapshot: [
+        { ...VALID_BUNDLE.rolesSnapshot[0], limits: { priceDrop: 5_000, refund: 0, credit: 0 } },
+      ],
+    });
+    expect(parsed.rolesSnapshot[0]?.limits).toStrictEqual({
+      priceDrop: 5_000,
+      refund: 0,
+      credit: 0,
+      stockLoss: 0,
+      advance: 0,
+    });
+  });
 });
 
 describe('CreateUserReq — password requires a loginIdentifier (api/02-auth §5.4)', () => {

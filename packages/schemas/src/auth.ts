@@ -248,13 +248,15 @@ export const DeviceBundleSchema = z
           isSystemDefault: z.boolean(),
           permissionIds: z.array(zPermissionId),
           // A limited role's amounts at this bundle's store, in rupiah; null for a role free of
-          // limits. Absent from an older server, which knows no limits.
+          // limits. Absent from an older server, which knows no limits; one from before stock
+          // opname has no `stockLoss`, which then reads as Rp 0 (an owner approves).
           limits: z
             .object({
               priceDrop: zLimitAmount,
               refund: zLimitAmount,
               credit: zLimitAmount,
-              advance: zLimitAmount,
+              stockLoss: zLimitAmount.default(0),
+              advance: zLimitAmount.default(0),
             })
             .strict()
             .nullable()
@@ -339,6 +341,7 @@ export const PutRoleLimitsReq = z
     priceDrop: zRoleLimit,
     refund: zRoleLimit,
     credit: zRoleLimit,
+    stockLoss: zRoleLimit,
     advance: zRoleLimit,
   })
   .strict();

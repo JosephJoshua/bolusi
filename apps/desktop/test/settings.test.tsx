@@ -383,7 +383,7 @@ describe('Settings on the PC', () => {
           custom: false,
           permissionIds: [],
           ownerRole: false,
-          limits: { priceDrop: 50_000, refund: 0, credit: 100_000, advance: 0 },
+          limits: { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0, advance: 0 },
         },
       ],
     };
@@ -421,7 +421,7 @@ describe('Settings on the PC', () => {
     expect(callsTo('staff.setLimits').at(-1)).toEqual([
       OWNER.id,
       'r-manager',
-      { priceDrop: 50_000, refund: 25_000, credit: 100_000, advance: 0 },
+      { priceDrop: 50_000, refund: 25_000, credit: 100_000, stockLoss: 0, advance: 0 },
     ]);
   });
 
