@@ -65,6 +65,10 @@
       "types": "./dist/pay/screens/index.d.ts",
       "default": "./dist/pay/screens/index.js"
     },
+    "./pay/desktop": {
+      "types": "./dist/pay/desktop/index.d.ts",
+      "default": "./dist/pay/desktop/index.js"
+    },
     "./purchasing": {
       "types": "./dist/purchasing/index.d.ts",
       "default": "./dist/purchasing/index.js"

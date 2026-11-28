@@ -34,7 +34,7 @@ import {
 } from './constants.js';
 import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
 import type { MoneyDocument, MoneyDocumentSources } from './documents.js';
-import type { MoneyPayoutSources } from './payouts.js';
+import type { MoneyPayoutSources, PayoutKind } from './payouts.js';
 import type { MoneyDatabase } from './schema.js';
 
 type Rule = OpRule<MoneyDatabase>;
@@ -1050,9 +1050,9 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     }
   };
 
-  /** The payout record behind a drawer payout, in this store, as `find` reads it. */
-  async function payoutOf(db: Db, op: SignedOperation) {
-    const record = await payouts.supplier_paid.find(db as unknown as Kysely<never>, {
+  /** The record behind a payout, in this store, as its module's `find` reads it. */
+  async function payoutOf(db: Db, op: SignedOperation, kind: PayoutKind) {
+    const record = await payouts[kind].find(db as unknown as Kysely<never>, {
       tenantId: op.tenantId,
       storeId: storeOf(op),
       id: op.entityId,
@@ -1067,66 +1067,67 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   }
 
   /**
-   * Money out for a supplier payment: only exactly as the owner's payment says (the account, the
-   * amount), by the same person, once, from a drawer only they may use. The drawer may go below
-   * zero here: the server records cash as it really moved, and the paying command stops it on a
-   * device that sees the drawer.
+   * Money moved for another module's record (a supplier payment, a kasbon, a month's pay): only
+   * exactly as that record says (the account, the amount), by the same person, once, from a drawer
+   * only they may use. The drawer may
+   * go below zero here: the server records cash as it really moved, and the paying command stops it
+   * on a device that sees the drawer.
    */
-  const supplierPaidRule: Rule = async (op, ctx) => {
-    const { db } = ctx;
-    const { amount, account } = payloadOf<{ amount: number; account: string }>(op);
-    await requireFreshEntry(db, op);
-    const record = await payoutOf(db, op);
-    if (
-      record.voided ||
-      record.account !== account ||
-      record.amount !== amount ||
-      record.userId !== op.userId
-    ) {
-      throw refuse('payoutNotFound', {
-        code: 'VALIDATION_FAILED',
-        details: { field: 'amount', issue: 'not as the supplier payment says' },
-      });
-    }
-    if (await isDrawerAccount(db, op, account)) await requireDrawerUse(ctx, op, account);
-  };
+  const payoutRule =
+    (kind: PayoutKind): Rule =>
+    async (op, ctx) => {
+      const { db } = ctx;
+      const { amount, account } = payloadOf<{ amount: number; account: string }>(op);
+      await requireFreshEntry(db, op);
+      const record = await payoutOf(db, op, kind);
+      if (
+        record.voided ||
+        record.account !== account ||
+        record.amount !== amount ||
+        record.userId !== op.userId
+      ) {
+        throw refuse('payoutNotFound', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'amount', issue: 'not as the record it pays out says' },
+        });
+      }
+      if (await isDrawerAccount(db, op, account)) await requireDrawerUse(ctx, op, account);
+    };
 
   /**
-   * The drawer's side of a cancelled supplier payment, once the payment itself is cancelled. As a
-   * cash move's void, not once a count after it was settled.
+   * The ledger's side of a cancelled record, once the record itself is cancelled. As a cash move's
+   * void, not once a count of the drawer after it was settled.
    */
-  const supplierPaymentVoidedRule: Rule = async (op, { db }) => {
-    const entry = await db
-      .selectFrom('moneyEntries')
-      .select(['kind', 'account', 'voidedBy', 'createdAt'])
-      .where('id', '=', op.entityId)
-      .where('storeId', '=', storeOf(op))
-      .executeTakeFirst();
-    if (entry === undefined || entry.kind !== 'supplier_paid') {
-      throw refuse('payoutNotFound', {
-        code: 'ENTITY_NOT_FOUND',
-        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
-      });
-    }
-    if (entry.voidedBy !== null) {
-      throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
-    }
-    if (!(await payoutOf(db, op)).voided) {
-      throw refuse('payoutNotFound', {
-        code: 'INVALID_TRANSITION',
-        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
-      });
-    }
-    // Only a drawer is counted: a payment from a bank or the owner is cancelled any time.
-    if (await isDrawerAccount(db, op, entry.account ?? CASH_ACCOUNT)) {
-      await requireNoLaterSettledCount(
-        db,
-        op,
-        entry.account ?? CASH_ACCOUNT,
-        Number(entry.createdAt),
-      );
-    }
-  };
+  const payoutVoidedRule =
+    (kind: PayoutKind): Rule =>
+    async (op, { db }) => {
+      const entry = await db
+        .selectFrom('moneyEntries')
+        .select(['kind', 'account', 'voidedBy', 'createdAt'])
+        .where('id', '=', op.entityId)
+        .where('storeId', '=', storeOf(op))
+        .executeTakeFirst();
+      if (entry === undefined || entry.kind !== kind) {
+        throw refuse('payoutNotFound', {
+          code: 'ENTITY_NOT_FOUND',
+          details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+        });
+      }
+      if (entry.voidedBy !== null) {
+        throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
+      }
+      if (!(await payoutOf(db, op, kind)).voided) {
+        throw refuse('payoutNotFound', {
+          code: 'INVALID_TRANSITION',
+          details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+        });
+      }
+      // Only a drawer is counted: money through a bank or the owner is cancelled any time.
+      const account = entry.account ?? CASH_ACCOUNT;
+      if (await isDrawerAccount(db, op, account)) {
+        await requireNoLaterSettledCount(db, op, account, Number(entry.createdAt));
+      }
+    };
 
   return {
     chargeRecordedRule,
@@ -1138,8 +1139,8 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     cashMovedRule,
     cashCountedRule,
     cashAdjustedRule,
-    supplierPaidRule,
-    supplierPaymentVoidedRule,
+    payoutRule,
+    payoutVoidedRule,
   };
 }
 

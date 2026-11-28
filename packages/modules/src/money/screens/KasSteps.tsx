@@ -77,7 +77,7 @@ function useStepLeave(
   return { onBack: () => discard.requestLeave(onCancel), overlay: discard.overlay };
 }
 
-function AmountField({
+export function AmountField({
   label,
   digits,
   onChange,
@@ -100,6 +100,7 @@ function AmountField({
       }}
       keyboardType="number-pad"
       selectTextOnFocus
+      prefix={tm('money.pay.currency')}
       errorMessage={errorMessage}
       testID={testID}
     />
@@ -107,7 +108,7 @@ function AmountField({
 }
 
 /** A label and its amount on one line. */
-function Line({
+export function Line({
   label,
   value,
   strong = false,
