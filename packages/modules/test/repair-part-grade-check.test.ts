@@ -1,13 +1,23 @@
 // A part taken in another Kualitas than the customer agreed to (Joseph, 2026-11-28): the take is
 // never blocked, the servisan shows in Perlu dicek until the part goes back or an owner or Manajer
 // marks it checked, and a later take flags it again.
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 
+import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
+import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
 import { readWrongGrades } from '../src/repair/attention.js';
+import { registerRepairCatalog } from '../src/repair/i18n.js';
+import { wrongPartText } from '../src/repair/part-grade-notice.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerRepairCatalog({ id: idCatalog, en: enCatalog });
+});
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -169,4 +179,9 @@ test('the server takes a check only on a servisan of the store', async () => {
     (e: unknown) => e,
   );
   expect(err).toBeInstanceOf(DomainError);
+});
+
+test('a part whose name leaves out its Kualitas is shown with it', () => {
+  expect(wrongPartText({ itemId: 'a', name: 'LCD A14', grade: 'KW' })).toBe('LCD A14 (KW)');
+  expect(wrongPartText({ itemId: 'b', name: 'LCD A14 KW', grade: 'KW' })).toBe('LCD A14 KW');
 });

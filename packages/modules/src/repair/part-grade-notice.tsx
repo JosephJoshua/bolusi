@@ -1,6 +1,8 @@
 // The notice on a servisan that holds parts in another Kualitas than its customer agreed to, and
 // an owner's or Manajer's "Tandai sudah dicek", the same on the phone and the PC. Each app only
 // draws it.
+import { normalizeText } from '@bolusi/core';
+
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import type { ActionRunner } from '../screen-kit/index.js';
 
@@ -18,13 +20,20 @@ import {
 import type { TicketDetailRow } from './queries.js';
 import { useRepairQuery, useRepairRuntime } from './runtime.js';
 
+/** A part as taken, with its Kualitas when its name leaves it out: `LCD A14 (KW)`. */
+export function wrongPartText(part: WrongGradePart): string {
+  return normalizeText(part.name).includes(normalizeText(part.grade))
+    ? part.name
+    : tn('repair.repairType.withGrade', { name: part.name, grade: part.grade });
+}
+
 /** `LCD Samsung A14 KW` and the agreed `Ganti layar (Original)`, as one line each. */
 export function wrongGradeLines(
   parts: readonly WrongGradePart[],
   agreed: readonly RecordedRepairType[],
 ): { readonly taken: string; readonly agreed: string } {
   return {
-    taken: tn('repair.partGrade.taken', { parts: parts.map((part) => part.name).join(', ') }),
+    taken: tn('repair.partGrade.taken', { parts: parts.map(wrongPartText).join(', ') }),
     agreed: tn('repair.partGrade.agreed', { types: agreed.map(repairTypeLabel).join(', ') }),
   };
 }

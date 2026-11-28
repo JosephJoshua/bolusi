@@ -21,7 +21,7 @@ import {
   type AttentionRequest,
   type WrongGradeTicket,
 } from '../attention.js';
-import { wrongGradeLines } from '../part-grade-notice.js';
+import { wrongGradeLines, wrongPartText } from '../part-grade-notice.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { tn } from '../i18n.js';
 import { useRepairQuery } from '../runtime.js';
@@ -208,7 +208,7 @@ function wrongGradeColumns(): ColumnDef<WrongGradeTicket, unknown>[] {
       meta: { track: 'minmax(220px, 2fr)' },
       cell: ({ row: { original: row } }) => (
         <TwoLines
-          first={row.parts.map((part) => part.name).join(', ')}
+          first={row.parts.map(wrongPartText).join(', ')}
           second={wrongGradeLines(row.parts, row.agreed).agreed}
         />
       ),
