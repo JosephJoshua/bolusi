@@ -493,12 +493,19 @@ function journey(world: ChainWorld): OpSpec[] {
     });
     // The colleague's recount, stamped after the ask (the rule wants a recount made after it).
     const recountedAt = 1_726_005_000_000;
-    const counted = (n: number, counted: number, userId?: string): OpSpec => ({
+    const counted = (n: number, counted: number, userId?: string, rusak = false): OpSpec => ({
       type: 'inventory.opname_counted',
       entityType: 'inventory_opname_count',
       entityId: id(0x810 + n),
       ...(userId === undefined ? {} : { userId, timestamp: recountedAt }),
-      payload: { opnameId: first, itemId: part, counted, sheetId: null, countedAt: null },
+      payload: {
+        opnameId: first,
+        itemId: part,
+        counted,
+        sheetId: null,
+        countedAt: null,
+        ...(rusak ? { rusak: true } : {}),
+      },
     });
     return [
       onOpname('inventory.opname_started', { opnameNumber, categoryIds: null, note: null }),
@@ -515,6 +522,8 @@ function journey(world: ChainWorld): OpSpec[] {
         note: 'Cek rak belakang',
       }),
       counted(2, 5, ASKER),
+      // Its Rusak box, counted empty: nothing there to adjust.
+      counted(3, 0, ASKER, true),
       onOpname('inventory.opname_submitted', {}),
       onOpname('inventory.opname_approved', { missingAsZero: false, note: null }),
       {

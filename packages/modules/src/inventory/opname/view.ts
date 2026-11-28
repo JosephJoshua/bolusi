@@ -234,6 +234,11 @@ export function signedDifference(difference: number): string {
   return '0';
 }
 
+/** A review line's own key: a part with Rusak pieces has a line for each place. */
+export function reviewLineKey(line: Pick<OpnameReviewLine, 'itemId' | 'place'>): string {
+  return line.place === 'stock' ? line.itemId : `${line.itemId}:${line.place}`;
+}
+
 /** Lines the approver may send back: counted ones not already waiting for a recount. */
 export function recountable(lines: readonly OpnameReviewLine[]): readonly OpnameReviewLine[] {
   return lines.filter((line) => line.counted !== null && !line.recountPending);

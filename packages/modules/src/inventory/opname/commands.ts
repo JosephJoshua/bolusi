@@ -115,6 +115,8 @@ export const countOpnameInput = z
           .object({
             itemId: z.string().min(1),
             counted: z.number().int().min(0).max(MAX_COUNTED_QTY),
+            /** The part's Rusak pieces rather than its usable stock. */
+            rusak: z.boolean().default(false),
           })
           .strict(),
       )
@@ -129,7 +131,8 @@ export async function countOpnameHandler(
   input: z.output<typeof countOpnameInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ countIds: readonly string[] }>> {
-  if (new Set(input.counts.map((count) => count.itemId)).size !== input.counts.length) {
+  const keys = input.counts.map((count) => `${count.itemId}:${String(count.rusak)}`);
+  if (new Set(keys).size !== keys.length) {
     throw invalid('counts', 'a part twice');
   }
   let countedAt: number | null = null;
@@ -154,6 +157,7 @@ export async function countOpnameHandler(
         counted: count.counted,
         sheetId: input.sheetId,
         countedAt,
+        ...(count.rusak ? { rusak: true } : {}),
       },
     });
   });
@@ -265,6 +269,7 @@ export async function approveOpnameHandler(
             counted: adjustment.counted,
             expected: adjustment.expected,
             countedAt: adjustment.countedAt,
+            ...(adjustment.place === 'rusak' ? { rusak: true } : {}),
           },
         }),
       ),

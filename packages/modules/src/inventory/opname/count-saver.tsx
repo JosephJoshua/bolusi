@@ -10,13 +10,18 @@ import type { InventoryRuntime } from '../runtime.js';
 export type CountSaveState = 'saving' | 'saved' | 'failed';
 
 export interface CountSaver {
-  /** Each part's save since the sheet opened; absent before its first. */
+  /** Each box's save since the sheet opened, by `countBoxKey`; absent before its first. */
   readonly states: ReadonlyMap<string, CountSaveState>;
   /** The last refusal: the rule's refusal key or the error code, until dismissed or a save lands. */
   readonly errorCode: string | null;
   clearError(): void;
-  /** Save one part's count. Resolves whether it was saved. */
-  save(itemId: string, counted: number): Promise<boolean>;
+  /** Save one part's count, of its stock or its Rusak pieces. Resolves whether it was saved. */
+  save(itemId: string, counted: number, rusak?: boolean): Promise<boolean>;
+}
+
+/** A count box: a part's stock, or its Rusak pieces. */
+export function countBoxKey(itemId: string, rusak = false): string {
+  return rusak ? `${itemId}:rusak` : itemId;
 }
 
 export function useCountSaver(
@@ -28,20 +33,25 @@ export function useCountSaver(
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
-  const mark = (itemId: string, state: CountSaveState): void =>
-    setStates((before) => new Map(before).set(itemId, state));
+  const mark = (key: string, state: CountSaveState): void =>
+    setStates((before) => new Map(before).set(key, state));
 
   const save = useCallback(
-    (itemId: string, counted: number): Promise<boolean> => {
-      mark(itemId, 'saving');
+    (itemId: string, counted: number, rusak = false): Promise<boolean> => {
+      const key = countBoxKey(itemId, rusak);
+      mark(key, 'saving');
       const next = queue.current.then(async () => {
         try {
-          await runtime.run('countOpname', { opnameId, sheetId, counts: [{ itemId, counted }] });
-          mark(itemId, 'saved');
+          await runtime.run('countOpname', {
+            opnameId,
+            sheetId,
+            counts: [{ itemId, counted, rusak }],
+          });
+          mark(key, 'saved');
           setErrorCode(null);
           return true;
         } catch (error) {
-          mark(itemId, 'failed');
+          mark(key, 'failed');
           setErrorCode(refusalKeyOf(error) ?? errorCodeOrUnexpected(error));
           return false;
         }
