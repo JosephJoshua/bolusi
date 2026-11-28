@@ -1187,7 +1187,9 @@
       "newPrice": "New price",
       "apply": "Apply",
       "done": "{count} prices changed. Check, then save.",
-      "skipped": "{count} prices were left as they were because they would go to Rp 0 or below."
+      "skipped": "{count} prices were left as they were because they would go to Rp 0 or below.",
+      "hintList": "Applies to the prices the list shows now, and saves them at once.",
+      "saved": "{count} prices changed."
     }
   }
 }

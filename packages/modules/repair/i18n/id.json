@@ -1187,7 +1187,9 @@
       "newPrice": "Harga baru",
       "apply": "Terapkan",
       "done": "{count} harga diubah. Periksa, lalu simpan.",
-      "skipped": "{count} harga tidak diubah karena akan jadi Rp 0 atau kurang."
+      "skipped": "{count} harga tidak diubah karena akan jadi Rp 0 atau kurang.",
+      "hintList": "Berlaku untuk harga yang tampil di daftar sekarang, dan langsung disimpan.",
+      "saved": "{count} harga diubah."
     }
   }
 }

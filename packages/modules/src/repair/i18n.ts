@@ -918,6 +918,8 @@ export const REPAIR_KEYS = [
   'repair.prices.adjust.apply',
   'repair.prices.adjust.done',
   'repair.prices.adjust.skipped',
+  'repair.prices.adjust.hintList',
+  'repair.prices.adjust.saved',
   'repair.prices.saveAnother',
   'repair.prices.saved',
   'repair.prices.removed',
