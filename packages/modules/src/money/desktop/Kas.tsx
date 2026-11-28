@@ -73,8 +73,9 @@ import {
   SettleCountDialog,
   VoidPaymentDialog,
 } from './KasDialogs.js';
+import { KasPositions } from './KasPositions.js';
 
-type KasTab = 'today' | 'history';
+type KasTab = 'today' | 'history' | 'positions';
 
 type Task =
   | { readonly kind: 'count' }
@@ -126,7 +127,8 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
         actions={
           <>
             {/* Once today's count is in, the count is a recount and nothing on the page leads. */}
-            {may.move ? (
+            {/* Posisi kas spans every drawer, so one drawer's actions stay on its own tabs. */}
+            {may.move && tab !== 'positions' ? (
               <Button
                 label={tm('money.kas.move')}
                 icon={ArrowDownUp}
@@ -134,7 +136,7 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
                 data-testid="money.desk.kas.move"
               />
             ) : null}
-            {may.count ? (
+            {may.count && tab !== 'positions' ? (
               <Button
                 label={tm(day.counted === null ? 'money.kas.count' : 'money.count.recount')}
                 variant={day.counted === null ? 'primary' : 'secondary'}
@@ -175,6 +177,7 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
             items={[
               { value: 'today', label: tm('money.history.today') },
               { value: 'history', label: tm('money.history.open') },
+              { value: 'positions', label: tm('money.positions.open') },
             ]}
             value={tab}
             onChange={setTab}
@@ -183,7 +186,9 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
           />
         </div>
       ) : null}
-      {tab === 'history' && may.read ? (
+      {tab === 'positions' && may.read ? (
+        <KasPositions now={now} />
+      ) : tab === 'history' && may.read ? (
         <History
           now={now}
           day={historyDay}

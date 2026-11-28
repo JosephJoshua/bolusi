@@ -145,12 +145,9 @@ export function formatTime(msEpoch: number): string {
   return timeFormatFor(getLocale()).format(msEpoch).replace(NBSP, ' ');
 }
 
-/**
- * ms-epoch → `14/07/2026 14.30` (§5.2), joined by a no-break space so a wrapping line never splits
- * the date from its time. Printing folds it back to a space (NFKD).
- */
+/** ms-epoch → `14/07/2026 14.30` (§5.2). */
 export function formatDateTime(msEpoch: number): string {
-  return `${formatDate(msEpoch)}\u00A0${formatTime(msEpoch)}`;
+  return `${formatDate(msEpoch)} ${formatTime(msEpoch)}`;
 }
 
 /**

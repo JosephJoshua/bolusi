@@ -332,6 +332,46 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page(drawerRows.filter((row) => input['includeInactive'] === true || row.active));
         case 'moneyCategories':
           return page([{ ...categories }]);
+        case 'moneyPositions': {
+          // Roughly as the query reads the books: each drawer's cash now and what moved over the
+          // period; an account only what came in and went out.
+          const from = Number(input['from']);
+          const to = Number(input['to']);
+          const inPeriod = entries.filter((e) => e.createdAt >= from && e.createdAt < to);
+          const moved = (effect: (e: Stored) => number) => ({
+            in: inPeriod.reduce((sum, e) => sum + Math.max(0, effect(e)), 0),
+            out: inPeriod.reduce((sum, e) => sum - Math.min(0, effect(e)), 0),
+          });
+          const accountEffect = (e: Stored, ref: string): number => {
+            if (e.account !== ref || e.voidedAt !== null) return 0;
+            if (e.kind === 'payment_received') return e.amount;
+            if (e.kind === 'refund_paid') return -e.amount;
+            if (e.kind === 'cash_moved' && e.subKind === 'deposit') return e.amount;
+            return 0;
+          };
+          return page([
+            ...drawerRows
+              .filter((row) => row.active && row.usable)
+              .map((row) => ({
+                ref: row.ref,
+                kind: 'drawer',
+                name: row.name,
+                main: row.main,
+                balance: cashNow(row.ref),
+                ...moved((e) => cashEffect(e, row.ref)),
+              })),
+            ...accounts
+              .filter((row) => row.active)
+              .map((row) => ({
+                ref: `account:${row.id}`,
+                kind: row.kind,
+                name: row.name,
+                main: false,
+                balance: null,
+                ...moved((e) => accountEffect(e, `account:${row.id}`)),
+              })),
+          ]);
+        }
         case 'openBalances':
           return page(openBalances());
         case 'voidCount': {

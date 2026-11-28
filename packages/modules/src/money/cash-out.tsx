@@ -2,7 +2,7 @@
 // PC. Whoever is not a store owner asks first; once the owner approves, the asker records exactly
 // that cash-out from Kas, under the id the owner approved (rules.ts `requireCashOutAllowed`). The
 // screens ask exactly when saving would be refused, by the same limit the rule reads.
-import { formatDateTime, formatMoney, formatTime } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, formatTime, keepNumbersWhole } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
 
@@ -237,7 +237,7 @@ export function cashOutLine(request: CashOutRequest): { label: MoneyKey; detail:
           tm('money.cashOut.approvedBy', { name: request.decidedByName.replace(/ /g, '\u00A0') })
       : sameDay(request.requestedAt, Date.now())
         ? formatTime(request.requestedAt)
-        : formatDateTime(request.requestedAt);
+        : keepNumbersWhole(formatDateTime(request.requestedAt));
   return {
     label: CASH_MOVE_LABEL[request.kind],
     detail: [request.reason, status].filter((part) => part !== null).join(' · '),

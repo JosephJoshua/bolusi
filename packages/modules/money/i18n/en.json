@@ -185,6 +185,7 @@
     "keep": "Stay here"
   },
   "history": {
+    "openHint": "Money records by day",
     "open": "History",
     "title": "Cash history",
     "today": "Today",
@@ -420,5 +421,23 @@
     "recordReceiptBody": "Take the cash from the drawer.",
     "recordReceipt": "Photograph receipt",
     "asked": "Request sent to the store owner."
+  },
+  "positions": {
+    "title": "Money position",
+    "open": "Money position",
+    "today": "Today",
+    "week": "7 days",
+    "month": "30 days",
+    "in": "In {amount}",
+    "out": "Out {amount}",
+    "drawers": "Cash in drawers now",
+    "accounts": "QRIS, EDC and transfer",
+    "none": "No drawers or payment methods yet.",
+    "now": "Now",
+    "inHeader": "In",
+    "outHeader": "Out",
+    "period": "Money in and out",
+    "accountsHint": "Bolusi can’t see account balances. Check them in the bank’s app.",
+    "openHint": "Drawers, QRIS, EDC and transfer"
   }
 }

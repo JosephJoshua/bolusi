@@ -308,3 +308,96 @@ describe('each drawer has its own book', () => {
     );
   });
 });
+
+describe('Posisi kas: where the store’s money sits', () => {
+  type Position = {
+    ref: string;
+    kind: string;
+    name: string | null;
+    balance: number | null;
+    in: number;
+    out: number;
+  };
+  const positions = async (harness: RepairHarness, userId: string, from = 0) =>
+    (await harness.moneyQuery('moneyPositions', { from, to: Date.now() + 1 }, userId))
+      .rows as Position[];
+
+  test('each drawer shows its cash now; each account only its money in and out over the period', async () => {
+    h = await openRepairHarness(921);
+    const accessories = await accessoriesDrawer(h);
+    const { accountId } = (await h.money(
+      'saveAccount',
+      { kind: 'qris', name: 'QRIS BCA' },
+      h.ownerId,
+    )) as { accountId: string };
+    const qris = `account:${accountId}`;
+    const document = await ticket(h);
+    await h.money(
+      'receivePayments',
+      {
+        document,
+        payments: [
+          { account: 'cash', amount: 50_000 },
+          { account: qris, amount: 120_000 },
+        ],
+      },
+      h.cashierId,
+    );
+    await h.money(
+      'moveCash',
+      { kind: 'float', amount: 40_000, reason: 'Modal', drawer: accessories },
+      h.managerId,
+    );
+    await h.money(
+      'moveCash',
+      {
+        kind: 'expense',
+        amount: 5_000,
+        reason: 'Lakban',
+        drawer: accessories,
+        receipt: h.photo(1),
+      },
+      h.managerId,
+    );
+
+    const rows = await positions(h, h.ownerId);
+    expect(rows.map((row) => [row.ref, row.kind, row.balance, row.in, row.out])).toEqual([
+      ['cash', 'drawer', 50_000, 50_000, 0],
+      [accessories, 'drawer', 35_000, 40_000, 5_000],
+      // No running balance for an account: Bolusi never sees the bank's own side of it.
+      [qris, 'qris', null, 120_000, 0],
+    ]);
+    await expectBalancedBooks(h);
+  });
+
+  test('a cancelled payment moved no money, and a drawer someone does not use is not theirs to read', async () => {
+    h = await openRepairHarness(922);
+    const accessories = await accessoriesDrawer(h);
+    const document = await ticket(h);
+    await h.money(
+      'receivePayments',
+      { document, payments: [{ account: 'cash', amount: 30_000 }] },
+      h.cashierId,
+    );
+    const paid = (await h.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 1 }, h.ownerId))
+      .rows as { id: string; kind: string }[];
+    await h.money(
+      'voidPayment',
+      { entryId: paid.find((row) => row.kind === 'payment_received')!.id, reason: 'Salah' },
+      h.ownerId,
+    );
+    const owner = await positions(h, h.ownerId);
+    expect(owner.find((row) => row.ref === 'cash')).toMatchObject({ balance: 0, in: 0, out: 0 });
+    // The cashier reads only the drawer they use.
+    expect((await positions(h, h.cashierId)).map((row) => row.ref)).not.toContain(accessories);
+  });
+
+  test('money in and out is read over the period asked for', async () => {
+    h = await openRepairHarness(923);
+    await h.money('moveCash', { kind: 'float', amount: 20_000, reason: 'Modal' }, h.cashierId);
+    const later = Date.now() + 1;
+    const rows = await positions(h, h.ownerId, later);
+    // Nothing moved in the period, yet the drawer still holds its cash.
+    expect(rows[0]).toMatchObject({ ref: 'cash', balance: 20_000, in: 0, out: 0 });
+  });
+});
