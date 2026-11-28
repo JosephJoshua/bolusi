@@ -185,7 +185,7 @@ export function SubmitOpnameDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const { runner, submit } = useSubmitOpname(opname, onDone);
+  const { runner, submit } = useSubmitOpname(opname.id, onDone);
   const left = opname.partCount - opname.countedCount;
   return (
     <TaskDialog

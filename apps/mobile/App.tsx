@@ -130,7 +130,12 @@ import {
   startedByOther,
   type RepairDraft,
 } from '@bolusi/modules/repair';
-import { moneyRuntimeOf, tn, type RepairRuntime } from '@bolusi/modules/repair/screens';
+import {
+  moneyRuntimeOf,
+  phoneDocumentPrinter,
+  tn,
+  type RepairRuntime,
+} from '@bolusi/modules/repair/screens';
 import { managesPaymentMethods, opensKas } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { opensParts } from '@bolusi/modules/inventory';
@@ -927,6 +932,11 @@ export default function App(props: AppProps): React.JSX.Element {
   // Barang is a tab for whoever may read the store's items; Belanja sits inside it for buyers.
   const itemsRuntime = props.repair?.inventory;
   const showsItems = itemsRuntime !== undefined && opensParts(itemsRuntime);
+  // A stock opname's paper sheet prints through the same system dialog as the slips.
+  const documentPrinter = useMemo(
+    () => (props.repair === undefined ? null : phoneDocumentPrinter(props.repair)),
+    [props.repair],
+  );
   // Perlu dicek leads for whoever answers requests: it is where their day starts.
   const showsAttention = props.repair !== undefined && opensAttention(props.repair);
   const homeTabs: readonly HomeTab[] = [
@@ -1844,6 +1854,7 @@ export default function App(props: AppProps): React.JSX.Element {
                               <ItemsHome
                                 inventory={itemsRuntime}
                                 purchasing={props.repair.purchasing}
+                                printer={documentPrinter}
                                 syncChip={homeSyncChip}
                                 avatar={homeAvatar}
                                 onOpenSyncStatus={openSyncStatus}

@@ -26,8 +26,9 @@ import {
   lineByCode,
   parseCount,
   sheetFilterCount,
-  sheetGroups,
+  sheetEntries,
   sheetLinesShown,
+  type SheetEntry,
   type SheetFilter,
 } from '../opname/view.js';
 import type { CategoryRow } from '../queries.js';
@@ -47,11 +48,6 @@ export interface CountSheetProps {
   readonly sheetId: string | null;
   readonly testId: string;
 }
-
-/** A row of the sheet: a category's title, or a part to count. */
-type Entry =
-  | { readonly kind: 'group'; readonly key: string; readonly title: string }
-  | { readonly kind: 'line'; readonly line: OpnameSheetLine; readonly group: string };
 
 // Guesses before a row is measured: a title band, and a part with its code under its name.
 const GROUP_PX = 41;
@@ -74,14 +70,10 @@ export function CountSheet({
   const frameRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<VirtualListHandle>(null);
   const shown = useMemo(() => sheetLinesShown(lines, filter, text), [lines, filter, text]);
-  const entries = useMemo((): readonly Entry[] => {
-    // Found by search, best first: one run, no category titles in between.
-    if (text.trim() !== '') return shown.map((line) => ({ kind: 'line', line, group: '' }));
-    return sheetGroups(shown, categories).flatMap((group): Entry[] => [
-      { kind: 'group', key: group.key, title: group.title },
-      ...group.lines.map((line): Entry => ({ kind: 'line', line, group: group.title })),
-    ]);
-  }, [shown, categories, text]);
+  const entries = useMemo(
+    () => sheetEntries(shown, categories, text.trim() !== ''),
+    [shown, categories, text],
+  );
 
   // A box off screen is not drawn: scroll to it, then focus it once it is.
   const focusBox = (itemId: string): void => {
@@ -103,7 +95,7 @@ export function CountSheet({
     const next = entries
       .slice(at + 1)
       .find(
-        (e): e is Extract<Entry, { kind: 'line' }> =>
+        (e): e is Extract<SheetEntry, { kind: 'line' }> =>
           e.kind === 'line' && !countBlocked(e.line, runtime.userId),
       );
     if (next !== undefined) focusBox(next.line.itemId);
@@ -164,7 +156,7 @@ export function CountSheet({
             : ti('inventory.opname.sheet.empty')}
         </p>
       ) : (
-        <VirtualList<Entry>
+        <VirtualList<SheetEntry>
           items={entries}
           getKey={(entry) => (entry.kind === 'group' ? `g:${entry.key}` : entry.line.itemId)}
           estimateSize={(entry) => (entry.kind === 'group' ? GROUP_PX : LINE_PX)}
