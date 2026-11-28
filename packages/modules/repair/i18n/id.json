@@ -29,7 +29,10 @@
     "ticketDetailsCorrected": "Data servisan diubah",
     "cancelFeeChanged": "Tagihan pembatalan diubah",
     "changeReverted": "Perubahan dibatalkan",
-    "phonesChecked": "HP di toko dicek"
+    "phonesChecked": "HP di toko dicek",
+    "priceSaved": "Harga servis disimpan",
+    "priceRemoved": "Harga servis dihapus",
+    "storePricesSet": "Harga toko diubah"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -799,7 +802,10 @@
     "undoNotYours": "Hanya yang membuat perubahan ini yang dapat membatalkannya.",
     "undoExpired": "Perubahan ini sudah terlalu lama, jadi tidak dapat dibatalkan.",
     "checkEmpty": "Centang HP yang ditemukan terlebih dahulu.",
-    "checkTwice": "Ada HP yang tercatat dua kali. Ulangi cek."
+    "checkTwice": "Ada HP yang tercatat dua kali. Ulangi cek.",
+    "priceNotFound": "Harga ini tidak ada di daftar harga.",
+    "priceRepairType": "Jenis servisan ini tidak ada di pengaturan servisan.",
+    "priceGrade": "Kualitas sparepart ini tidak ada di pengaturan servisan."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1092,5 +1098,75 @@
     "taken": "Diambil: {parts}",
     "agreed": "Disepakati: {types}",
     "check": "Tandai sudah dicek"
+  },
+  "prices": {
+    "section": "Harga",
+    "title": "Daftar harga",
+    "searchHint": "Cari HP, misalnya A12",
+    "allTypes": "Semua",
+    "empty": "Belum ada harga",
+    "emptyHint": "Pemilik usaha yang mengisi daftar harga.",
+    "emptyOwnerHint": "Tambahkan harga servis per jenis HP agar kasir bisa langsung menjawab pelanggan.",
+    "noMatches": "Tidak ada harga yang cocok.",
+    "add": "Tambah harga",
+    "addTitle": "Tambah harga",
+    "editTitle": "Ubah harga",
+    "copyTitle": "Salin harga",
+    "copy": "Salin ke HP lain",
+    "save": "Simpan",
+    "saveAnother": "Tambah lagi",
+    "saved": "Harga {price} disimpan.",
+    "removed": "Harga dihapus.",
+    "repairType": "Jenis servisan",
+    "models": "Untuk HP",
+    "amount": "Harga",
+    "listAmount": "Harga daftar",
+    "storeAmount": "Harga toko",
+    "storeOwn": "Toko ini memakai harga sendiri",
+    "storeOwnCaption": "Toko lain tetap memakai harga daftar.",
+    "storePriced": "Harga toko",
+    "remove": {
+      "action": "Hapus harga",
+      "title": "Hapus harga ini?",
+      "message": "Harga ini tidak akan muncul lagi di semua toko.",
+      "confirm": "Hapus"
+    },
+    "discard": {
+      "title": "Buang perubahan?",
+      "message": "Harga yang belum disimpan akan hilang.",
+      "confirm": "Buang",
+      "keep": "Lanjut mengisi"
+    },
+    "problem": {
+      "repairType": "Pilih jenis servisan.",
+      "models": "Tulis minimal satu HP.",
+      "amount": "Isi harga.",
+      "repeated": "Harga {price} untuk {models} sudah ada."
+    },
+    "sheet": {
+      "unknownType": "\"{type}\" tidak ada di jenis servisan. Tambahkan dulu di pengaturan servisan.",
+      "tooManyModels": "Maksimal {max} HP per baris.",
+      "tooLong": "Maksimal {max} huruf.",
+      "phoneUnknown": "{phones} belum ada di daftar HP, jadi disimpan sesuai yang ditulis.",
+      "phoneNear": "{phones} belum ada di daftar HP. Apakah maksudnya {near}?",
+      "badAmount": "Tulis angka, misalnya 450.000.",
+      "repeated": "{model} sudah ada di baris {row} untuk servis dan kualitas yang sama.",
+      "saved": "{count} harga disimpan.",
+      "left": "{count} baris belum disimpan. Periksa yang ditandai merah.",
+      "blocked": "{count} belum lengkap",
+      "save": "Simpan {count} perubahan",
+      "saving": "Menyimpan {done} dari {total}…",
+      "typeAlias": "Jenis servisan",
+      "modelsHint": "Pisahkan dengan koma, misalnya Redmi Note 10, Redmi Note 10S",
+      "storeHint": "Kosongkan untuk memakai harga daftar",
+      "row": "Baris {n}",
+      "deleteRow": "Hapus baris",
+      "where": "Baris {n}, {column}",
+      "discard": "Buang perubahan",
+      "discardMessage": "Perubahan yang belum disimpan akan hilang.",
+      "unknownGrade": "\"{grade}\" tidak ada di daftar kualitas sparepart."
+    },
+    "grade": "Kualitas",
+    "noGrade": "Semua"
   }
 }

@@ -39,8 +39,10 @@ import { Tooltip } from './Tooltip.js';
 export type { CellPos, CellRange, GridRow } from './grid-model.js';
 
 export interface GridColumn extends PasteColumn {
-  /** Width in px. */
+  /** Width in px; the least it gets when it `grow`s. */
   readonly width: number;
+  /** Takes the room the sheet has left over, so a long cell (a list of phones) shows more of itself. */
+  readonly grow?: boolean | undefined;
   readonly align?: 'start' | 'end' | undefined;
   /** Shown muted in an empty cell, such as the name the row's other cells build. */
   readonly placeholder?: ((row: GridRow) => string | undefined) | undefined;
@@ -77,8 +79,6 @@ export interface EditableGridProps {
   readonly problems?: ReadonlyMap<string, Readonly<Record<string, CellProblem>>> | undefined;
   /** A problem with a whole row, such as a save that was refused, by row id. */
   readonly rowProblems?: ReadonlyMap<string, string> | undefined;
-  /** Shown under the grid while the selected cell has nothing to say. */
-  readonly hint?: ReactNode;
   /** At the end of the line under the grid, such as how many rows still need fixing. */
   readonly aside?: ReactNode;
   readonly disabled?: boolean | undefined;
@@ -157,7 +157,6 @@ export function EditableGrid({
   newRow,
   problems = NO_PROBLEMS,
   rowProblems = NO_ROW_PROBLEMS,
-  hint,
   aside,
   disabled = false,
   historyKey,
@@ -185,7 +184,10 @@ export function EditableGrid({
   // A selection can point past the rows for a moment (rows deleted, a move off the spare row).
   const focus = clampPos(selection.focus, rowCount, colCount);
   const bounds = boundsOf({ anchor: clampPos(selection.anchor, rowCount, colCount), focus });
-  const template = `${String(GUTTER)}px ${columns.map((c) => `${String(c.width)}px`).join(' ')} minmax(0,1fr)`;
+  const grows = columns.some((c) => c.grow === true);
+  const template = `${String(GUTTER)}px ${columns
+    .map((c) => (c.grow === true ? `minmax(${String(c.width)}px, 1fr)` : `${String(c.width)}px`))
+    .join(' ')}${grows ? '' : ' minmax(0,1fr)'}`;
   const innerWidth = GUTTER + columns.reduce((sum, c) => sum + c.width, 0);
 
   const virtualizer = useVirtualizer({
@@ -516,6 +518,8 @@ export function EditableGrid({
   const cellId = (row: number, col: number): string => `${gridId}-${String(row)}-${String(col)}`;
   const focusShown = virtualizer.getVirtualItems().some((item) => item.index === focus.row);
 
+  const speaks =
+    activeProblem !== undefined || activeRowProblem !== undefined || aside !== undefined;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <div
@@ -552,7 +556,7 @@ export function EditableGrid({
                 <div
                   role="columnheader"
                   className={clsx(
-                    'flex min-w-0 items-center border-l border-border px-3 text-small font-semibold',
+                    'flex min-w-0 flex-1 items-center border-l border-border px-3 text-small font-semibold',
                     column.readOnly === true ? 'text-text-muted' : 'text-text',
                     column.align === 'end' && 'justify-end',
                   )}
@@ -774,10 +778,13 @@ export function EditableGrid({
           ))}
         </ul>
       )}
+      {/* A cell's or row's problem, and the aside; nothing while all is well. */}
       <p
         role="status"
         aria-live="polite"
         className={clsx(
+          // The line under the grid speaks only when there is something to say.
+          !speaks && 'sr-only',
           'flex min-h-9 items-center gap-4 px-6 py-2 text-small',
           activeProblem?.tone === 'danger' || (activeProblem === undefined && activeRowProblem)
             ? 'text-danger'
@@ -812,9 +819,7 @@ export function EditableGrid({
                 {activeRowProblem}
               </span>
             </>
-          ) : (
-            hint
-          )}
+          ) : null}
         </span>
         {aside === undefined ? null : <span className="shrink-0">{aside}</span>}
       </p>
