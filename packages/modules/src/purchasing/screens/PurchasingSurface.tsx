@@ -40,7 +40,7 @@ import { PickPartStep } from '../../inventory/screens/PickPartStep.js';
 import { OrderForm } from './OrderForm.js';
 import { OrderList } from './OrderList.js';
 import { ReceiveStep } from './ReceiveStep.js';
-import { SupplierForm, SupplierList } from './SupplierScreens.js';
+import { SupplierForm, SupplierList, SupplierPickStep } from './SupplierScreens.js';
 
 /** The order form open: new, or a draft; what it started from tells a back press what it loses. */
 interface Writing {
@@ -62,6 +62,7 @@ type View =
   | { readonly kind: 'bill'; readonly billId: string }
   | { readonly kind: 'billForm' }
   | { readonly kind: 'billPick' }
+  | { readonly kind: 'billSupplier' }
   | { readonly kind: 'billVoid'; readonly bill: BillDetailRow }
   | { readonly kind: 'billPay'; readonly bill: BillDetailRow }
   | {
@@ -72,6 +73,7 @@ type View =
   | { readonly kind: 'form' }
   | { readonly kind: 'pick' }
   | { readonly kind: 'formSupplier' }
+  | { readonly kind: 'formSupplierPick' }
   | { readonly kind: 'receive'; readonly order: OrderDetailRow }
   | { readonly kind: 'price'; readonly orderId: string; readonly line: ReceiptCostRow }
   | { readonly kind: 'suppliers' }
@@ -161,6 +163,7 @@ export function PurchasingSurface({
           return;
         }
         case 'billPick':
+        case 'billSupplier':
           setView({ kind: 'billForm' });
           return;
         case 'billVoid':
@@ -177,6 +180,7 @@ export function PurchasingSurface({
         }
         case 'pick':
         case 'formSupplier':
+        case 'formSupplierPick':
           setView({ kind: 'form' });
           return;
         case 'receive':
@@ -304,6 +308,7 @@ export function PurchasingSurface({
             draft={billDraft}
             onChange={setBillDraft}
             onPickPart={() => setView({ kind: 'billPick' })}
+            onPickSupplier={() => setView({ kind: 'billSupplier' })}
             onDone={(billId) => {
               const edited = billWriting?.billId !== undefined;
               setBillWriting(null);
@@ -326,6 +331,18 @@ export function PurchasingSurface({
             picked={new Set(billDraft.lines.map((line) => line.itemId))}
             onPick={(item) => {
               setBillDraft((now) => addBillLine(now, item));
+              setView({ kind: 'billForm' });
+            }}
+            onCancel={() => setView({ kind: 'billForm' })}
+          />
+        );
+      case 'billSupplier':
+        return (
+          <SupplierPickStep
+            chrome={chrome}
+            value={billDraft.supplierId}
+            onPick={(supplierId) => {
+              setBillDraft((now) => ({ ...now, supplierId }));
               setView({ kind: 'billForm' });
             }}
             onCancel={() => setView({ kind: 'billForm' })}
@@ -388,6 +405,7 @@ export function PurchasingSurface({
             onChange={setDraft}
             onPickPart={() => setView({ kind: 'pick' })}
             onAddSupplier={() => setView({ kind: 'formSupplier' })}
+            onPickSupplier={() => setView({ kind: 'formSupplierPick' })}
             onDone={(orderId, placed) => {
               setWriting(null);
               openOrder(orderId, placed ? 'purchasing.done.placed' : 'purchasing.done.drafted');
@@ -408,6 +426,19 @@ export function PurchasingSurface({
               setDraft((now) => addLine(now, item));
               setView({ kind: 'form' });
             }}
+            onCancel={() => setView({ kind: 'form' })}
+          />
+        );
+      case 'formSupplierPick':
+        return (
+          <SupplierPickStep
+            chrome={chrome}
+            value={draft.supplierId}
+            onPick={(supplierId) => {
+              setDraft((now) => ({ ...now, supplierId }));
+              setView({ kind: 'form' });
+            }}
+            onAdd={() => setView({ kind: 'formSupplier' })}
             onCancel={() => setView({ kind: 'form' })}
           />
         );

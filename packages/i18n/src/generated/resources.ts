@@ -20,8 +20,14 @@ const source = {
         no: 'Tidak',
         undo: 'Batalkan',
         clearSearch: 'Hapus pencarian',
+        change: 'Ganti',
       },
-      status: { loading: 'Memuat…', empty: 'Belum ada data', saved: 'Tersimpan' },
+      status: {
+        loading: 'Memuat…',
+        empty: 'Belum ada data',
+        saved: 'Tersimpan',
+        noMatches: 'Tidak ada yang cocok. Coba kata lain.',
+      },
       time: {
         justNow: 'baru saja',
         minutesAgo: '{count} menit lalu',
@@ -967,8 +973,14 @@ export const resources = {
           no: 'No',
           undo: 'Undo',
           clearSearch: 'Clear search',
+          change: 'Change',
         },
-        status: { loading: 'Loading…', empty: 'Nothing here yet', saved: 'Saved' },
+        status: {
+          loading: 'Loading…',
+          empty: 'Nothing here yet',
+          saved: 'Saved',
+          noMatches: 'No matches. Try other words.',
+        },
         time: {
           justNow: 'just now',
           minutesAgo: '{count, plural, one {# minute ago} other {# minutes ago}}',

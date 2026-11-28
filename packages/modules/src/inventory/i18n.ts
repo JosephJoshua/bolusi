@@ -364,6 +364,8 @@ export const INVENTORY_KEYS = [
   'inventory.transfer.form.title',
   'inventory.transfer.form.store',
   'inventory.transfer.form.noStores',
+  'inventory.transfer.form.pickStore',
+  'inventory.transfer.form.storeSearchHint',
   'inventory.transfer.form.lines',
   'inventory.transfer.form.addPart',
   'inventory.transfer.form.noParts',

@@ -4,7 +4,6 @@ import { formatPhone, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
-  ChoiceList,
   Dialog,
   IconButton,
   Spinner,
@@ -19,6 +18,7 @@ import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/deskt
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
+import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { useSaveOrder, useSupplierForm } from '../actions.js';
 import {
@@ -38,6 +38,7 @@ import {
   receiveLines,
   removeLine,
   setQty,
+  supplierOptions,
   type OrderDraft,
 } from '../order-form.js';
 import type { OrderDetailRow, SupplierRow } from '../queries.js';
@@ -126,15 +127,12 @@ export function OrderDialog({ order, onClose, onDone }: OrderDialogProps): React
               rows.length === 0 ? (
                 <p className="text-body text-text-muted">{tp('purchasing.form.noSuppliers')}</p>
               ) : (
-                <ChoiceList
-                  options={rows.map((row) => ({
-                    value: row.id,
-                    label:
-                      row.phone === null ? row.name : `${row.name} · ${formatPhone(row.phone)}`,
-                  }))}
+                <PickList
+                  options={supplierOptions(rows)}
                   value={draft.supplierId}
                   onChange={(supplierId) => setDraft({ ...draft, supplierId })}
                   label={tp('purchasing.form.supplier')}
+                  searchHint={tp('purchasing.supplier.searchHint')}
                   testId={`${testId}.supplier`}
                 />
               )

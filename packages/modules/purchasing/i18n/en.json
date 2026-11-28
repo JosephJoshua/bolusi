@@ -167,6 +167,8 @@
     "complete": "Already in full: {names}"
   },
   "supplier": {
+    "pick": "Pick a supplier",
+    "searchHint": "Search a supplier by name or number",
     "listTitle": "Suppliers",
     "add": "Add supplier",
     "editTitle": "Edit supplier",

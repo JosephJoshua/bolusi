@@ -412,6 +412,8 @@
       "title": "Kirim sparepart",
       "store": "Toko tujuan",
       "noStores": "Belum ada toko lain di usaha ini.",
+      "pickStore": "Pilih toko tujuan",
+      "storeSearchHint": "Cari nama toko",
       "lines": "Sparepart",
       "addPart": "Tambah sparepart",
       "noParts": "Belum ada sparepart.",

@@ -1,10 +1,11 @@
 // Kiriman's tasks on the counter PC, each a dialog: send parts to another store, receive what came,
 // and settle what a transfer left open. The forms' state and checks are the phone's (transfers/form).
-import { ChoiceList, IconButton, TextArea } from '@bolusi/ui-web';
+import { IconButton, TextArea } from '@bolusi/ui-web';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
+import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { MAX_MOVEMENT_QTY } from '../constants.js';
 import { ti } from '../i18n.js';
 import { overStockHint } from '../take-part.js';
@@ -19,6 +20,7 @@ import {
   setSendQty,
   settleLines,
   stillToCome,
+  storeOptions,
   type SendDraft,
 } from '../transfers/form.js';
 import { MAX_TRANSFER_NOTE } from '../transfers/operations.js';
@@ -73,11 +75,12 @@ export function SendDialog({ onClose, onDone }: SendDialogProps): React.JSX.Elem
         {stores.length === 0 ? (
           <p className="text-body text-text-muted">{ti('inventory.transfer.form.noStores')}</p>
         ) : (
-          <ChoiceList
-            options={stores.map((store) => ({ value: store.id, label: store.name }))}
+          <PickList
+            options={storeOptions(stores)}
             value={draft.toStoreId}
             onChange={(toStoreId) => setDraft({ ...draft, toStoreId })}
             label={ti('inventory.transfer.form.store')}
+            searchHint={ti('inventory.transfer.form.storeSearchHint')}
             testId={`${testId}.store`}
           />
         )}

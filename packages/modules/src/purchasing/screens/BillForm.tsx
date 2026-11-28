@@ -4,11 +4,10 @@
  * paid, each part with its price, and the ongkir. The draft is held by the surface, so picking a
  * part and coming back keeps it.
  */
-import { formatMoney, formatPhone, keepNumbersWhole } from '@bolusi/i18n';
+import { formatMoney } from '@bolusi/i18n';
 import {
   AmountRow,
   color,
-  ListRow,
   QuantityStepper,
   Rows,
   SegmentedControl,
@@ -39,6 +38,8 @@ import {
   MAX_UNIT_PRICE,
 } from '../constants.js';
 import { tp } from '../i18n.js';
+import { PickField } from '../../screen-kit/screens/pick.js';
+import { supplierOptions } from '../order-form.js';
 import {
   BILL_TERMS,
   draftTotal,
@@ -58,6 +59,8 @@ export interface BillFormProps {
   readonly draft: BillDraft;
   readonly onChange: (draft: BillDraft) => void;
   readonly onPickPart: () => void;
+  /** Opens the supplier pick step, for a list too long to show in place. */
+  readonly onPickSupplier: () => void;
   readonly onDone: (billId: string) => void;
   readonly onCancel: () => void;
   readonly dirty: boolean;
@@ -75,6 +78,7 @@ export function BillForm({
   draft,
   onChange,
   onPickPart,
+  onPickSupplier,
   onDone,
   onCancel,
   dirty,
@@ -140,20 +144,14 @@ export function BillForm({
             ) : rows.length === 0 ? (
               <Text style={styles.muted}>{tp('purchasing.form.noSuppliers')}</Text>
             ) : (
-              <Rows style={styles.bleed}>
-                {rows.map((row) => (
-                  <ListRow
-                    key={row.id}
-                    primaryText={row.name}
-                    secondaryText={
-                      row.phone === null ? undefined : keepNumbersWhole(formatPhone(row.phone))
-                    }
-                    selected={draft.supplierId === row.id}
-                    onPress={() => onChange({ ...draft, supplierId: row.id })}
-                    testID={`${testID}.supplier.${row.id}`}
-                  />
-                ))}
-              </Rows>
+              <PickField
+                options={supplierOptions(rows)}
+                value={draft.supplierId}
+                onChange={(supplierId) => onChange({ ...draft, supplierId })}
+                onOpen={onPickSupplier}
+                placeholder={tp('purchasing.supplier.pick')}
+                testID={`${testID}.supplier`}
+              />
             )
           }
         </QueryView>

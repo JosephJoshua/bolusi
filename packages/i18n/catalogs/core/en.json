@@ -14,12 +14,14 @@
     "yes": "Yes",
     "no": "No",
     "undo": "Undo",
-    "clearSearch": "Clear search"
+    "clearSearch": "Clear search",
+    "change": "Change"
   },
   "status": {
     "loading": "Loading…",
     "empty": "Nothing here yet",
-    "saved": "Saved"
+    "saved": "Saved",
+    "noMatches": "No matches. Try other words."
   },
   "time": {
     "justNow": "just now",
