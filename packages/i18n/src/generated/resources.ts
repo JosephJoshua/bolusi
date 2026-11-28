@@ -112,7 +112,7 @@ const source = {
         SCOPE_VIOLATION: 'Perubahan ini bukan untuk toko ini. Beri tahu pemilik toko.',
         UNKNOWN_TYPE: 'Perbarui aplikasi agar perubahan ini dapat dikirim.',
       },
-      account: { menu: 'Menu akun', switchUser: 'Ganti pengguna' },
+      account: { menu: 'Menu akun', switchUser: 'Ganti karyawan' },
       nav: {
         main: 'Menu utama',
         collapse: 'Ciutkan menu',
@@ -204,8 +204,8 @@ const source = {
     },
     auth: {
       switcher: {
-        title: 'Pilih pengguna',
-        addUser: 'Tambah pengguna',
+        title: 'Pilih karyawan',
+        addUser: 'Tambah karyawan',
         reenroll: 'Daftarkan ulang',
         emptyUsers: 'Belum ada karyawan yang dapat masuk di HP ini. Minta bantuan pemilik toko.',
         idleLocked: 'Terkunci karena lama tidak digunakan. Pekerjaan Anda tetap aman.',
@@ -330,7 +330,7 @@ const source = {
       },
       opType: {
         deviceEnrolled: 'Perangkat didaftarkan',
-        userSwitched: 'Pengguna diganti',
+        userSwitched: 'Karyawan diganti',
         sessionEnded: 'Sesi berakhir',
         pinChanged: 'PIN diganti',
         pinReset: 'PIN diatur ulang',
@@ -721,7 +721,7 @@ const source = {
           },
           proofHint: {
             current: 'Untuk mengganti PIN persetujuan Anda.',
-            password: 'Kalau belum punya atau lupa PIN persetujuan.',
+            password: 'Jika belum punya atau lupa PIN persetujuan.',
             owner: 'Pemilik mengonfirmasi di sini dengan PIN persetujuannya.',
           },
           currentPrompt: 'Masukkan PIN persetujuan lama',
@@ -905,7 +905,7 @@ const source = {
         notYourPreference: 'Bahasa hanya dapat diubah oleh pemilik akun.',
         idTaken: 'Data ini belum dapat disimpan. Silakan buat ulang.',
         decisionNeedsPin:
-          'Perlu PIN persetujuan Anda, yang diperiksa secara online, atau persetujuan melalui HP Anda sendiri.',
+          'Perlu PIN persetujuan Anda, yang diperiksa saat terhubung internet, atau persetujuan melalui HP Anda sendiri.',
       },
     },
     push: {
