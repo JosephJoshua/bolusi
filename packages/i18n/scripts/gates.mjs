@@ -416,3 +416,45 @@ export function checkExtraction(usedKeys, sources) {
   }
   return { errors, warnings };
 }
+
+/**
+ * Words the design guide's glossary and copy rules (docs/design-guide.md §8) say never to show,
+ * with the word to use instead. Matched as whole words in the `id` catalogs only. Each entry is
+ * something a reviewer had to catch by eye on a screenshot; this makes it a build failure instead.
+ */
+export const GLOSSARY_BANS = [
+  { word: /\b(online|offline)\b/i, use: 'tanpa internet / terhubung internet' },
+  { word: /\bkalau\b/i, use: 'jika' },
+  { word: /\bpengguna\b/i, use: 'karyawan (or pelanggan / pemilik)' },
+  { word: /\b(user|login|device)\b/i, use: 'karyawan / masuk / perangkat' },
+  { word: /\bPO\b/, use: 'pesanan' },
+  { word: /\btersinkron\b/i, use: 'disinkronkan' },
+  { word: /\b(upload|unggah)\b/i, use: 'dikirim / mengirim' },
+  { word: /\bponsel\b/i, use: 'HP' },
+  { word: /\bpemasok\b/i, use: 'supplier' },
+  { word: /\bsuku cadang\b/i, use: 'sparepart' },
+  { word: /\buang muka\b/i, use: 'DP' },
+  { word: /\b(refund|tiket|isian)\b/i, use: 'pengembalian dana / servisan / kolom' },
+  { word: /\b(pakai|mau|biar|aja|nggak|gak)\b/i, use: 'gunakan / ingin / agar / saja / tidak' },
+];
+
+/**
+ * Gate: glossary. An `id` value that uses a banned word fails, naming the key and the word to use.
+ * ICU placeholders (`{device}`) are stripped first, so a variable name is never read as copy.
+ * @param {CatalogSource[]} sources
+ * @returns {string[]}
+ */
+export function checkGlossary(sources) {
+  const errors = [];
+  for (const source of sources) {
+    if (source.locale !== 'id') continue;
+    for (const { key, value } of flattenSource(source)) {
+      const text = value.replace(/\{[^{}]*\}/g, ' ');
+      for (const ban of GLOSSARY_BANS) {
+        const hit = text.match(ban.word);
+        if (hit) errors.push(`${source.id}: key '${key}' says "${hit[0]}"; use ${ban.use}`);
+      }
+    }
+  }
+  return errors;
+}

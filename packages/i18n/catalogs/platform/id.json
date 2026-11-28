@@ -6,8 +6,9 @@
   },
   "refusal": {
     "conflictNotFound": "Data bentrok ini tidak ditemukan.",
+    "ownConflict": "Perubahan Anda sendiri harus dicek oleh pemilik lain.",
     "notYourPreference": "Bahasa hanya dapat diubah oleh pemilik akun.",
     "idTaken": "Data ini belum dapat disimpan. Silakan buat ulang.",
-    "decisionNeedsPin": "Perlu PIN persetujuan Anda, yang diperiksa secara online, atau persetujuan melalui HP Anda sendiri."
+    "decisionNeedsPin": "Perlu PIN persetujuan Anda, yang diperiksa saat terhubung internet, atau persetujuan melalui HP Anda sendiri."
   }
 }

@@ -224,7 +224,10 @@ export function TableFrame<T, V extends TableView<unknown>>({
       >
         {/* One row that scrolls sideways when a pane leaves it little room, never a second row.
             The right edge fades, so a filter running under it reads as more to scroll to. */}
-        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]">
+        <div
+          data-scroll-x="row"
+          className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]"
+        >
           {lead}
           {filters}
           {filtered ? (

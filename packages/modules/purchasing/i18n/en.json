@@ -12,7 +12,10 @@
     "billEdited": "Supplier bill changed",
     "billVoided": "Supplier bill voided",
     "supplierPaid": "Supplier paid",
-    "supplierPaymentVoided": "Supplier payment cancelled"
+    "supplierPaymentVoided": "Supplier payment cancelled",
+    "returnSent": "Return to supplier recorded",
+    "returnSettled": "Return outcome recorded",
+    "supplierCredited": "Supplier credit recorded"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -39,7 +42,16 @@
     "sourceNotUsable": "This account can’t be used to pay suppliers.",
     "paymentNotFound": "This payment isn’t in this store.",
     "paymentVoided": "This payment was already cancelled.",
-    "drawerSettled": "A drawer count after this payment was already settled, so it can’t be cancelled any more."
+    "drawerSettled": "A drawer count after this payment was already settled, so it can’t be cancelled any more.",
+    "returnNotFound": "This return was not found in this store.",
+    "returnMismatch": "The parts do not match this return.",
+    "returnNumberNotThisDevice": "This return number does not belong to this device.",
+    "returnNumberUsed": "This return number is already used.",
+    "returnOtherSupplier": "This return belongs to another supplier.",
+    "notOnReturn": "This part is not on this return.",
+    "moreThanOut": "That is more than is still with the supplier.",
+    "creditNotAllowed": "Only whoever records supplier bills can credit returned parts.",
+    "creditMissing": "This credit note does not match a credited settlement of this return."
   },
   "stage": {
     "draft": "Draft",
@@ -297,6 +309,7 @@
     "amount": "Amount paid",
     "source": "Paid from",
     "cash": "Cash drawer",
+    "mainDrawer": "Main drawer",
     "owner": "Owner’s own money",
     "reference": "Transfer reference",
     "amountFirst": "Enter the amount paid first.",

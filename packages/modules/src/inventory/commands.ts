@@ -541,13 +541,20 @@ export function stockReceivedOp(
       readonly id: string;
       readonly label: string;
     };
+    /** Rusak, only for parts a supplier refused on a return that left from there. */
+    readonly place?: 'rusak';
   },
 ): OpDraft {
   return ctx.op({
     type: INVENTORY_OP.stockReceived,
     entityType: INVENTORY_MOVEMENT_ENTITY,
     entityId: ctx.newId(),
-    payload: { itemId: received.itemId, qty: received.qty, source: received.source },
+    payload: {
+      itemId: received.itemId,
+      qty: received.qty,
+      source: received.source,
+      ...(received.place === undefined ? {} : { place: received.place }),
+    },
   });
 }
 
