@@ -7,6 +7,7 @@ import {
   bindModulePort,
   listSwitcherUsers,
   OP_SYNC_STATUS_TABLE,
+  platformModule,
   readStaffDirectory,
   readStores,
   type CommandIdentity,
@@ -131,6 +132,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
       ...(deps.qris === undefined ? {} : { qris: deps.qris }),
     },
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),
+    conflicts: bindModulePort(platformModule, deps.runtime, deps.identity),
     // Every repair table, not one: a ticket row joins its customer, lines and photos, and a pulled
     // change to any of them must re-render the open screen (04 §7). The op log too, since each
     // screen shows its tickets' sync status.

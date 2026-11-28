@@ -1002,6 +1002,13 @@
       "request": "Request",
       "ticket": "Repair",
       "asked": "Asked"
+    },
+    "countChanges": {
+      "title": "Cash changed after a count ({count})",
+      "hint": "Dated before the drawer was counted, but it came in after.",
+      "check": "Mark as checked",
+      "confirm": "Mark as checked?",
+      "confirmBody": "This record no longer shows in To check."
     }
   }
 }

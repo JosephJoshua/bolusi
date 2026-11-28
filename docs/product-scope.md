@@ -221,6 +221,14 @@ silent edits, and each one names who did it and what it was before.
   out more than the drawer holds is not refused for them, since the refusal
   would reveal the figure a try at a time; the next count shows the gap.
   Riwayat still lists each amount.
+- **Cash dated before a count is flagged** (2026-11-28): a payment, refund or
+  cash move that reaches the server after a count of its drawer, yet carries a
+  time before that count, changed what the count should have shown. The server
+  accepts it (offline work is real) and flags it; owners see it in Perlu dicek
+  as "Kas berubah setelah dihitung" until they tap "Tandai sudah dicek". An
+  owner's void is a PIN-proven decision, so it is not flagged.
+- **A count that lowers stock needs a reason** (2026-11-28), refused on the
+  server without one.
 
 ## Printing repair slips (2026-10-26)
 

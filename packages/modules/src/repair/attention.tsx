@@ -5,6 +5,7 @@
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import { opensPurchasing } from '../purchasing/constants.js';
 import type { OrderRow } from '../purchasing/queries.js';
 import {
@@ -16,7 +17,8 @@ import {
 } from './flows.js';
 import type { RepairKey } from './i18n.js';
 import type { TicketSummaryRow } from './queries.js';
-import type { RepairRuntime } from './runtime.js';
+import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import { useRepairRuntime, type RepairRuntime } from './runtime.js';
 
 /**
  * The approval requests a screen shows: a servisan's (`targetId`), or the ones waiting on this
@@ -43,6 +45,8 @@ export interface Attention {
   readonly uncollected: number | null;
   readonly belowZero: number | null;
   readonly partlyReceived: number | null;
+  /** Cash records the server got after a count they predate; null for whoever cannot check them. */
+  readonly countChanges: readonly CountChange[] | null;
 }
 
 /** The pages of open orders read to count the partly received ones; enough for any real store. */
@@ -104,7 +108,9 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     partlyReceived = open.filter((order) => order.stage === 'partial').length;
   }
 
-  return { requests, uncollected, belowZero, partlyReceived };
+  const countChanges = await readCountChanges(rt.money, rt.conflicts);
+
+  return { requests, uncollected, belowZero, partlyReceived, countChanges };
 }
 
 /** The other things Perlu dicek counts, each opening where it is worked off. */
@@ -136,6 +142,28 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
 export function attentionEmpty(attention: Attention, refused: number): boolean {
   return (
     attention.requests.length === 0 &&
+    (attention.countChanges?.length ?? 0) === 0 &&
     ATTENTION_COUNTS.every((key) => attentionCount(key, attention, refused) === 0)
   );
+}
+
+/**
+ * Marking a flagged cash record checked, for Perlu dicek on the phone and the PC: one at a time,
+ * refused where the server would refuse it, and `onDone` once it is recorded so the list reads again.
+ */
+export function useMarkCountChecked(onDone: () => void): {
+  readonly runner: ActionRunner;
+  readonly mark: (change: CountChange) => Promise<void>;
+} {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const mark = async (change: CountChange): Promise<void> => {
+    const conflicts = runtime.conflicts;
+    if (conflicts === undefined) return;
+    const done = await runner.run(() =>
+      conflicts.run('acknowledgeConflict', { conflictId: change.conflictId, note: null }),
+    );
+    if (done !== undefined) onDone();
+  };
+  return { runner, mark };
 }

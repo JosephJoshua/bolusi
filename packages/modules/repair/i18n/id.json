@@ -1002,6 +1002,13 @@
       "request": "Permintaan",
       "ticket": "Servisan",
       "asked": "Diminta"
+    },
+    "countChanges": {
+      "title": "Kas berubah setelah dihitung ({count})",
+      "hint": "Waktunya sebelum kas dihitung, tetapi baru masuk setelahnya.",
+      "check": "Tandai sudah dicek",
+      "confirm": "Tandai sudah dicek?",
+      "confirmBody": "Catatan ini tidak muncul lagi di Perlu dicek."
     }
   }
 }

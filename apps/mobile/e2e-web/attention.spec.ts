@@ -50,3 +50,19 @@ test('on a wide tablet Perlu dicek sits beside the rail', async ({ page }) => {
   await open(page, 'owner', '&frame=tablet');
   await shoot(page, 'tablet-attention');
 });
+
+test('an owner marks a cash record that changed a count as checked', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const row = page.getByTestId('attention.countChange.m-1');
+  // Scrolled as a thumb would, inside the list, so the row sits above the tabs.
+  await page.mouse.move(180, 300);
+  await page.mouse.wheel(0, 2000);
+  await expect(row).toBeVisible();
+  await shoot(page, 'phone-count-change');
+  await row.click();
+  await expect(page.getByTestId('attention.countChanges.confirm')).toBeVisible();
+  await shoot(page, 'phone-count-change-confirm');
+  await page.getByTestId('attention.countChanges.confirm.confirm').click();
+  await expect(page.getByTestId('attention.countChanges')).toHaveCount(0);
+});

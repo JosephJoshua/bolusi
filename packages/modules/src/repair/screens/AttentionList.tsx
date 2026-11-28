@@ -4,9 +4,11 @@
  * the store, as counts that open the list where it is worked off. Only what has something in it
  * shows; with nothing waiting the screen says so.
  */
-import { formatRelative } from '@bolusi/i18n';
+import { formatDateTime, formatRelative, t } from '@bolusi/i18n';
 import {
+  AmountRow,
   AppShell,
+  ConfirmSheet,
   EmptyState,
   FreshGlow,
   Icon,
@@ -26,7 +28,14 @@ import {
 } from '@bolusi/ui';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
 import { useTick } from '../../screen-kit/index.js';
-import { QueryView, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
+import type { CountChange } from '../../money/count-changes.js';
+import { tm } from '../../money/i18n.js';
+import {
+  ActionErrorBanner,
+  QueryView,
+  Section,
+  type ScreenChrome,
+} from '../../screen-kit/screens/views.js';
 import { describeRepairApproval } from '../approval-copy.js';
 import {
   ATTENTION_COUNTS,
@@ -34,6 +43,7 @@ import {
   attentionCount,
   attentionEmpty,
   readAttention,
+  useMarkCountChecked,
   type AttentionCount,
   type AttentionRequest,
 } from '../attention.js';
@@ -80,6 +90,8 @@ export function AttentionList({
   );
   const bleed = useBleed();
   const readAt = now();
+  const [checking, setChecking] = useState<CountChange | null>(null);
+  const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
 
   return (
     <AppShell
@@ -87,6 +99,26 @@ export function AttentionList({
       titleVariant="root"
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
+      // Requests, flagged cash and the counts can outgrow the screen at a large font.
+      scrollable
+      overlay={
+        checking === null ? null : (
+          <ConfirmSheet
+            title={tn('repair.attention.countChanges.confirm')}
+            message={tn('repair.attention.countChanges.confirmBody')}
+            confirmLabel={tn('repair.attention.countChanges.check')}
+            tone="primary"
+            onConfirm={() => {
+              const change = checking;
+              setChecking(null);
+              void check.mark(change);
+            }}
+            cancelLabel={t('core.action.cancel')}
+            onCancel={() => setChecking(null)}
+            testID={`${testID}.countChanges.confirm`}
+          />
+        )
+      }
       testID={testID}
     >
       <QueryView
@@ -109,8 +141,14 @@ export function AttentionList({
             key,
             count: attentionCount(key, attention, refused),
           })).filter((list) => list.count > 0);
+          const countChanges = attention.countChanges ?? [];
           return (
             <>
+              <ActionErrorBanner
+                errorCode={check.runner.errorCode}
+                onDismiss={check.runner.clearError}
+                testID={`${testID}.countChanges.error`}
+              />
               {attention.requests.length === 0 ? null : (
                 <Section
                   first
@@ -130,9 +168,35 @@ export function AttentionList({
                   </Rows>
                 </Section>
               )}
-              {lists.length === 0 ? null : (
+              {countChanges.length === 0 ? null : (
                 <Section
                   first={attention.requests.length === 0}
+                  title={tn('repair.attention.countChanges.title', { count: countChanges.length })}
+                  testID={`${testID}.countChanges`}
+                >
+                  <Text style={styles.hint}>{tn('repair.attention.countChanges.hint')}</Text>
+                  <Rows>
+                    {countChanges.map((change) => (
+                      <AmountRow
+                        key={change.conflictId}
+                        label={tm(change.line.label)}
+                        detail={[
+                          formatDateTime(change.entry.createdAt),
+                          ...change.line.details,
+                        ].join(' · ')}
+                        value={change.line.amount}
+                        tone={change.line.voided ? 'struck' : 'text'}
+                        onPress={check.runner.busy ? undefined : () => setChecking(change)}
+                        freshId={change.conflictId}
+                        testID={`${testID}.countChange.${change.entry.id}`}
+                      />
+                    ))}
+                  </Rows>
+                </Section>
+              )}
+              {lists.length === 0 ? null : (
+                <Section
+                  first={attention.requests.length === 0 && countChanges.length === 0}
                   title={tn('repair.attention.elsewhere')}
                   testID={`${testID}.lists`}
                 >
@@ -242,4 +306,5 @@ const styles = StyleSheet.create({
   asked: { ...type.bodySm, color: color.textMuted, flex: 1 },
   age: { ...type.caption, color: color.textMuted },
   count: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
+  hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
 });
