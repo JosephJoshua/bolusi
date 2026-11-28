@@ -41,7 +41,8 @@ type Section = 'stock' | 'orders' | 'transfers' | 'opname';
 /** What another place may open here: one stock view, or the orders. */
 export type ItemsOpenTarget =
   | { readonly section: 'stock'; readonly stock: PartFilter }
-  | { readonly section: 'orders'; readonly orders: OrderFilter };
+  | { readonly section: 'orders'; readonly orders: OrderFilter }
+  | { readonly section: 'opname' };
 
 export interface ItemsHomeProps {
   readonly inventory: InventoryRuntime;
@@ -126,6 +127,13 @@ export function ItemsHome({
     () =>
       open !== null && open.target.section === 'stock'
         ? { nonce: open.nonce, target: open.target.stock }
+        : null,
+    [open],
+  );
+  const showOpname = useMemo(
+    () =>
+      open !== null && open.target.section === 'opname'
+        ? { nonce: open.nonce, target: null }
         : null,
     [open],
   );
@@ -230,6 +238,7 @@ export function ItemsHome({
             printer={printer}
             onRegisterPlaceStep={registerOpnameStep}
             onRegisterDiscardGuard={registerOpnameGuard}
+            showCurrent={showOpname}
           />
         </View>
       ) : null}

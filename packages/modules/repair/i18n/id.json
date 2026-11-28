@@ -1053,6 +1053,7 @@
     "uncollected": "HP belum diambil",
     "belowZero": "Stok minus",
     "partlyReceived": "Belanja diterima sebagian",
+    "opnameWaiting": "Stock opname menunggu persetujuan",
     "refused": "Perubahan Anda ditolak",
     "empty": "Tidak ada yang perlu dicek.",
     "emptyHint": "Permintaan persetujuan dan hal lain yang perlu Anda tangani muncul di sini.",
