@@ -221,7 +221,7 @@ for (const [width, height] of [
     // The owner's stock opname: the open one's count sheet, then its review.
     await page
       .getByRole('navigation')
-      .getByRole('button', { name: 'Stock opname', exact: true })
+      .getByRole('button', { name: 'Stok opname', exact: true })
       .first()
       .click();
     await expect(page.getByTestId('inventory.desk.opname.work.sheet')).toBeVisible();

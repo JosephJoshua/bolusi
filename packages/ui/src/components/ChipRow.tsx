@@ -44,7 +44,7 @@ export interface ChipRowProps {
 }
 
 /** How far an edge fades: wide enough to read as "more", narrow enough to leave a chip readable. */
-const FADE = space['2xl'];
+const FADE = space['3xl'];
 
 const styles = StyleSheet.create({
   frame: { flexGrow: 0 },

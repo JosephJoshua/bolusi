@@ -58,7 +58,7 @@ describe('SegmentedControl', () => {
 
   // Joseph (2026-11-28): a few pills sized to their labels left half the screen empty. A form's
   // answers now share the full width in equal cells.
-  test('by default the options share the full width in equal cells, the picked one checked', () => {
+  test('by default the options share the full width in equal cells, the picked one outlined', () => {
     const r = render(
       <SegmentedControl
         testID="seg"
@@ -75,24 +75,52 @@ describe('SegmentedControl', () => {
     fire(r.get('seg'), 'onLayout', {
       nativeEvent: { layout: { x: 0, y: 0, width: 328, height: 0 } },
     });
-    const labels = { 'Laci kas': 60, 'BCA Toko': 70, 'Uang pribadi pemilik': 100 };
+    const labels = { 'Laci kas': 60, 'BCA Toko': 70, 'Uang pribadi pemilik': 140 };
     for (const [label, width] of Object.entries(labels)) {
       const measured = r.container.queryAll(
         (n) => n.props['children'] === label && n.props['onLayout'] !== undefined,
       )[0];
       fire(measured!, 'onLayout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } });
     }
-    // 100 + check and padding fits two to a row of 328: the third stretches across the last row.
+    // 140 + padding and outline fits two to a row of 328, not three: the third stretches across the last row.
     const basis = (value: string): unknown =>
       StyleSheet.flatten(r.get(`seg.${value}`).props['style']).flexBasis;
     expect(basis('cash')).toBe(160);
     expect(StyleSheet.flatten(r.get('seg.owner').props['style'])).toMatchObject({ flexGrow: 1 });
-    expect(r.get('seg.bank.check')).toBeDefined();
+    // The picked answer has a heavier outline (shape, not only colour), from the same outer size.
+    const look = (value: string) => StyleSheet.flatten(r.get(`seg.${value}`).props['style']);
+    expect(look('bank')).toMatchObject({ borderWidth: 2 });
+    expect(look('cash')).toMatchObject({ borderWidth: 1 });
+    expect(look('bank').paddingHorizontal + 2).toBe(look('cash').paddingHorizontal + 1);
     // Measured once, then gone: a label is in the page only in its own cell.
     expect(
       r.container.queryAll((n) => n.type === 'Text' && n.props['children'] === 'Laci kas'),
     ).toHaveLength(1);
-    expect(r.query('seg.cash.check')).toBeNull();
+  });
+
+  test('picking never changes the label: same weight, same room', () => {
+    const draw = (value: string) =>
+      render(
+        <SegmentedControl
+          testID="seg"
+          options={[
+            { value: 'self', label: 'Saya' },
+            { value: 'shared', label: 'HP toko' },
+          ]}
+          value={value}
+          onChange={() => undefined}
+        />,
+      );
+    const look = (value: string) => {
+      const r = draw(value);
+      const label = r.container.queryAll(
+        (n) =>
+          n.type === 'Text' && n.props['children'] === 'Saya' && n.props['onLayout'] === undefined,
+      )[0]!;
+      const { color: _colour, ...shape } = StyleSheet.flatten(label.props['style']);
+      return { shape, parts: r.get('seg.self').children.length };
+    };
+    expect(look('self')).toEqual(look('shared'));
   });
 });
 

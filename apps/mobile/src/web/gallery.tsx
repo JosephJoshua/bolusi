@@ -1078,6 +1078,24 @@ export const ENTRIES: readonly HarnessEntry[] = [
     ),
   },
   {
+    // A personal phone: Pribadi picked, then whose it is from the store's staff list.
+    screen: 'enrollment',
+    state: 'ownerPersonal',
+    render: () => (
+      <ApproxFrame screen="enrollment" state="ownerPersonal">
+        <EnrollmentInteractive
+          revoked={false}
+          step="confirm"
+          over={{
+            selectedStoreId: DEMO_LOGIN.stores[0]?.id ?? null,
+            personalUserId: 'staff-natalia',
+            deviceName: 'HP Natalia',
+          }}
+        />
+      </ApproxFrame>
+    ),
+  },
+  {
     // Re-enrolling a phone that holds a store's data: that store only, and whose unsent changes go
     // with it, above the bind button.
     screen: 'enrollment',

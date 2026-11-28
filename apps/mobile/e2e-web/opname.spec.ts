@@ -182,7 +182,7 @@ test('the owner approves, and the next opname starts', async ({ page }) => {
   await page.getByRole('button', { name: 'Kembali' }).first().click();
   await page.getByRole('tab', { name: 'Perlu dicek' }).click();
   const waiting = page.getByTestId('attention.list.opnameWaiting');
-  await expect(waiting).toContainText('Stock opname menunggu persetujuan');
+  await expect(waiting).toContainText('Stok opname menunggu persetujuan');
   await waiting.scrollIntoViewIfNeeded();
   await shoot(page, 'phone-14a-attention');
   await waiting.click();
@@ -194,7 +194,7 @@ test('the owner approves, and the next opname starts', async ({ page }) => {
   await shoot(page, 'phone-14-approve');
   await tap(page, 'inventory.opname.approve.primary');
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Stock opname disetujui.',
+    'Stok opname disetujui.',
   );
   await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText('Disetujui');
   await shoot(page, 'phone-15-approved');

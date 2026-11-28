@@ -5,7 +5,12 @@
  * not fill stretches its cells, so the grid always ends on the content's right edge instead of
  * leaving half the screen empty beside a few pills.
  *
- * A picked cell is tinted with a check, like a picked `ToggleChip`, so it reads without colour.
+ * A picked answer (radio) is tinted and drawn with a heavier outline, a change of shape as well as
+ * colour, so it reads without colour; a picked checkbox fills its tick box. Picking never changes
+ * what a label is laid out in: the label keeps its weight, and the heavier outline takes its width
+ * from the padding, so the text box stays the same. A label that changed weight, or lost room to a
+ * check, on Android kept its old measured width and broke ("Say" / "a"). Radio cells carry no check
+ * icon: without it three short answers ("Hari ini", "Kemarin", "Tanggal lain") share one row.
  * `SegmentedControl` (one answer, radios) and `CheckGrid` (several, checkboxes) draw with it.
  */
 import { useState } from 'react';
@@ -17,13 +22,19 @@ import { Icon } from './Icon.js';
 
 /** Space between cells, across and down; wider than two cells' touch slop together. */
 const GAP = touch.gap;
-const PAD = space.sm;
-/** Between the check (or tick box) and its label: room enough that they read as mark then words. */
+/** A radio cell's room either side of its label, inside its heaviest (picked) outline. */
+const PAD = space.xs;
 /** Wider than any label on one line at the largest font. */
 const MEASURE_ROOM = 4096;
-const ICON_GAP = space.md;
-/** What a cell adds around its label: side padding, the border and the room the check takes. */
-const CELL_EXTRA = 2 * space.md + 2 * border.hairline + sizes.iconChip + ICON_GAP;
+/** Between the check (or tick box) and its label: room enough that they read as mark then words. */
+const ICON_GAP = space.sm;
+/** What a cell adds around its label: side padding, the outline, and a checkbox's tick box. */
+const CELL_EXTRA = {
+  radio: 2 * PAD + 2 * border.focus,
+  checkbox: 2 * space.md + 2 * border.hairline + sizes.iconChip + ICON_GAP,
+} as const;
+/** Padding that keeps a radio cell's inside the same whichever outline it is drawn with. */
+const radioPad = (outline: number): number => PAD + border.focus - outline;
 
 export interface GridOption<V extends string> {
   readonly value: V;
@@ -65,13 +76,14 @@ const styles = StyleSheet.create({
   // natural width whatever the grid's own width, and nothing spills into the page.
   measure: { position: 'absolute', top: 0, left: 0, width: 0, height: 0, overflow: 'hidden' },
   measureRow: { width: MEASURE_ROOM, opacity: 0 },
-  measureText: { alignSelf: 'flex-start', fontWeight: '600' },
+  measureText: { alignSelf: 'flex-start' },
   cell: {
-    // Before the labels are measured the cells share each row by their text; afterwards each takes
-    // an equal basis and a short last row stretches.
+    // Equal shares from the first frame: before the labels are measured the cells split one row
+    // evenly; afterwards each takes an equal basis and a short last row stretches.
     flexGrow: 1,
+    flexBasis: 0,
     minHeight: sizes.option,
-    paddingHorizontal: PAD,
+    paddingHorizontal: radioPad(border.hairline),
     paddingVertical: space.xs,
     borderRadius: radius.sm,
     borderWidth: border.hairline,
@@ -81,6 +93,7 @@ const styles = StyleSheet.create({
     gap: ICON_GAP,
   },
   compactCell: { minHeight: sizes.control },
+  pickedRadio: { borderWidth: border.focus, paddingHorizontal: radioPad(border.focus) },
   // No lineHeight: Android 15+ drops the last word of a one-line label that has one (RN #57110).
   label: { fontSize: type.bodySm.fontSize, fontWeight: type.bodySm.fontWeight },
   compactLabel: { fontSize: type.caption.fontSize, fontWeight: '600' },
@@ -99,7 +112,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   boxTicked: { backgroundColor: color.primary, borderColor: color.primary },
-  picked: { color: color.info, fontWeight: '600' },
+  picked: { color: color.info },
   unpicked: { color: color.text },
 });
 
@@ -119,7 +132,9 @@ export function OptionGrid<V extends string>({
   const widths = options.map((option) => measured[option.label] ?? -1);
   const unmeasured = options.filter((option) => measured[option.label] === undefined);
   const ready = width > 0 && widths.every((w) => w >= 0);
-  const columns = ready ? gridColumns(width, Math.max(...widths) + CELL_EXTRA, options.length) : 0;
+  const columns = ready
+    ? gridColumns(width, Math.max(...widths) + CELL_EXTRA[role], options.length)
+    : 0;
   // Whole pixels: a fractional basis can push the last cell of a full row onto the next line.
   const basis = columns > 0 ? Math.floor((width - (columns - 1) * GAP) / columns) : undefined;
 
@@ -173,6 +188,7 @@ export function OptionGrid<V extends string>({
               styles.cell,
               compact ? styles.compactCell : null,
               role === 'checkbox' ? styles.checkCell : null,
+              role === 'radio' && selected ? styles.pickedRadio : null,
               basis === undefined ? null : { flexBasis: basis },
               {
                 backgroundColor: selected ? color.infoBg : color.surface,
@@ -191,13 +207,6 @@ export function OptionGrid<V extends string>({
                   />
                 ) : null}
               </View>
-            ) : selected ? (
-              <Icon
-                name="check"
-                size={sizes.iconChip}
-                color={color.info}
-                testID={`${testID}.${option.value}.check`}
-              />
             ) : null}
             <Text
               style={[

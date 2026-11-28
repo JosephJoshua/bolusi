@@ -424,7 +424,8 @@ export function checkExtraction(usedKeys, sources) {
  */
 export const GLOSSARY_BANS = [
   { word: /\b(online|offline)\b/i, use: 'tanpa internet / terhubung internet' },
-  { word: /\bkalau\b/i, use: 'jika' },
+  { word: /\b(kalau|bila)\b/i, use: 'jika' },
+  { word: /\bstock\b/i, use: 'stok (stok opname)' },
   { word: /\bpengguna\b/i, use: 'karyawan (or pelanggan / pemilik)' },
   { word: /\b(user|login|device)\b/i, use: 'karyawan / masuk / perangkat' },
   { word: /\bPO\b/, use: 'pesanan' },

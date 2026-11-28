@@ -11,13 +11,12 @@ import {
   ListRow,
   TextButton,
   TextInput,
-  ToggleChip,
-  ChipRow,
   color,
   space,
   type,
   Text,
   Rows,
+  SegmentedControl,
 } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -82,20 +81,16 @@ export function SupplierList({
       testID={testID}
     >
       <View style={styles.chips}>
-        <ChipRow testID={`${testID}.chips`}>
-          <ToggleChip
-            label={tp('purchasing.supplier.active')}
-            selected={!archived}
-            onToggle={() => setArchived(false)}
-            testID={`${testID}.active`}
-          />
-          <ToggleChip
-            label={tp('purchasing.supplier.archived')}
-            selected={archived}
-            onToggle={() => setArchived(true)}
-            testID={`${testID}.archived`}
-          />
-        </ChipRow>
+        <SegmentedControl<'active' | 'archived'>
+          size="compact"
+          options={[
+            { value: 'active', label: tp('purchasing.supplier.active') },
+            { value: 'archived', label: tp('purchasing.supplier.archived') },
+          ]}
+          value={archived ? 'archived' : 'active'}
+          onChange={(view) => setArchived(view === 'archived')}
+          testID={`${testID}.view`}
+        />
       </View>
       <QueryView
         query={query}

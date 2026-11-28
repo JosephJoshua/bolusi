@@ -634,7 +634,7 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await page
     .getByRole('navigation')
-    .getByRole('button', { name: 'Stock opname', exact: true })
+    .getByRole('button', { name: 'Stok opname', exact: true })
     .first()
     .click();
   const sheet = page.getByTestId('inventory.desk.opname.work.sheet');

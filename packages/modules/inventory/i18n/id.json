@@ -14,14 +14,14 @@
     "transferCancelled": "Transfer dibatalkan",
     "transferSettled": "Transfer diselesaikan",
     "stockCosted": "Harga beli dicatat",
-    "opnameStarted": "Stock opname dimulai",
+    "opnameStarted": "Stok opname dimulai",
     "opnameSheetPrinted": "Lembar hitung dicetak",
     "opnameCounted": "Stok dihitung",
     "opnameSubmitted": "Penghitungan selesai",
     "opnameRecountAsked": "Hitung ulang diminta",
-    "opnameApproved": "Stock opname disetujui",
-    "opnameRejected": "Stock opname dibatalkan",
-    "opnameStockAdjusted": "Stok disesuaikan dari stock opname",
+    "opnameApproved": "Stok opname disetujui",
+    "opnameRejected": "Stok opname dibatalkan",
+    "opnameStockAdjusted": "Stok disesuaikan dari stok opname",
     "stockDamaged": "Sparepart dipindah ke Rusak",
     "rusakRestored": "Sparepart dikembalikan dari Rusak"
   },
@@ -47,12 +47,12 @@
     "numberUsed": "Nomor ini sudah dipakai.",
     "notReceived": "Harga beli hanya untuk barang yang sudah diterima.",
     "costNotYours": "Anda tidak dapat mengubah harga beli ini.",
-    "opnameNotFound": "Stock opname ini tidak ditemukan di toko ini.",
-    "opnameAlreadyOpen": "Toko ini masih punya stock opname yang belum selesai.",
-    "opnameClosed": "Stock opname ini sudah selesai.",
-    "opnameNotCounting": "Penghitungan stock opname ini sudah selesai.",
-    "opnameNotSubmitted": "Stock opname ini belum siap disetujui.",
-    "notInOpname": "Barang ini tidak termasuk stock opname ini.",
+    "opnameNotFound": "Stok opname ini tidak ditemukan di toko ini.",
+    "opnameAlreadyOpen": "Toko ini masih punya stok opname yang belum selesai.",
+    "opnameClosed": "Stok opname ini sudah selesai.",
+    "opnameNotCounting": "Penghitungan stok opname ini sudah selesai.",
+    "opnameNotSubmitted": "Stok opname ini belum siap disetujui.",
+    "notInOpname": "Barang ini tidak termasuk stok opname ini.",
     "sheetNotFound": "Lembar hitung ini tidak ditemukan.",
     "countedAtWrong": "Waktu hitung tidak sesuai dengan lembar hitungnya.",
     "recountByOther": "Hitung ulang harus dilakukan orang lain.",
@@ -164,7 +164,7 @@
     "transferIn": "Diterima dari {transfer}",
     "transferBack": "Kembali dari {transfer}",
     "transferArrivedLate": "Akhirnya sampai, {transfer}",
-    "opname": "Stock opname {opname}: {count}",
+    "opname": "Stok opname {opname}: {count}",
     "toRusak": "Dipindah ke Rusak",
     "fromRusak": "Dikembalikan dari Rusak ke stok",
     "putBackRusak": "Dikembalikan rusak dari {use}",
@@ -479,7 +479,7 @@
     "unpriced": "{count} sparepart belum memiliki harga beli"
   },
   "opname": {
-    "section": "Stock opname",
+    "section": "Stok opname",
     "scope": {
       "all": "Semua barang",
       "unknown": "Kategori lain"
@@ -492,8 +492,8 @@
       "rejected": "Dibatalkan"
     },
     "list": {
-      "start": "Mulai stock opname",
-      "empty": "Belum ada stock opname di toko ini.",
+      "start": "Mulai stok opname",
+      "empty": "Belum ada stok opname di toko ini.",
       "history": "Riwayat",
       "col": {
         "number": "Nomor",
@@ -501,10 +501,10 @@
         "progress": "Penghitungan",
         "stage": "Status"
       },
-      "pick": "Pilih stock opname untuk melihatnya."
+      "pick": "Pilih stok opname untuk melihatnya."
     },
     "start": {
-      "title": "Mulai stock opname",
+      "title": "Mulai stok opname",
       "what": "Yang dihitung",
       "whole": "Semua barang",
       "pick": "Pilih kategori",
@@ -552,8 +552,8 @@
     "submit": {
       "action": "Selesai hitung",
       "title": "Selesai menghitung?",
-      "message": "Stock opname menunggu persetujuan. {count} barang belum dihitung.",
-      "messageAll": "Stock opname menunggu persetujuan."
+      "message": "Stok opname menunggu persetujuan. {count} barang belum dihitung.",
+      "messageAll": "Stok opname menunggu persetujuan."
     },
     "review": {
       "col": {
@@ -596,7 +596,7 @@
     },
     "approve": {
       "action": "Setujui",
-      "title": "Setujui stock opname",
+      "title": "Setujui stok opname",
       "missingAsZero": "Anggap 0",
       "missingAsZeroCaption": "{count} barang yang belum dihitung masih punya stok. Tanpa ini, stoknya tidak berubah.",
       "adjust": "{count} barang disesuaikan ke jumlah yang dihitung.",
@@ -614,7 +614,7 @@
     },
     "reject": {
       "action": "Batalkan opname",
-      "title": "Batalkan stock opname ini?",
+      "title": "Batalkan stok opname ini?",
       "message": "Stok tidak berubah. Hasil hitung tetap tersimpan di riwayat.",
       "note": "Alasan (opsional)",
       "submit": "Batalkan opname"
@@ -624,11 +624,11 @@
       "message": "Pilihan ini akan hilang."
     },
     "done": {
-      "started": "Stock opname dimulai.",
+      "started": "Stok opname dimulai.",
       "submitted": "Penghitungan selesai.",
       "recount": "Hitung ulang diminta.",
-      "approved": "Stock opname disetujui. Stok sudah disesuaikan.",
-      "rejected": "Stock opname dibatalkan.",
+      "approved": "Stok opname disetujui. Stok sudah disesuaikan.",
+      "rejected": "Stok opname dibatalkan.",
       "printed": "Lembar hitung dicetak"
     },
     "paper": {
@@ -648,7 +648,7 @@
         "count": "Jumlah",
         "rusak": "Rusak"
       },
-      "instruction": "Tulis jumlah yang ada di toko, 0 bila tidak ada. Sparepart rusak ditulis di kolom Rusak.",
+      "instruction": "Tulis jumlah yang ada di toko, 0 jika tidak ada. Sparepart rusak ditulis di kolom Rusak.",
       "countedBy": "Dihitung oleh",
       "typedBy": "Diketik oleh",
       "type": "Ketik dari lembar",
@@ -661,11 +661,11 @@
     "count": {
       "title": "Hitung barang",
       "qty": "Jumlah di toko",
-      "zeroHint": "Isi 0 bila barangnya tidak ada.",
+      "zeroHint": "Isi 0 jika barangnya tidak ada.",
       "save": "Simpan",
       "nextIs": "Berikutnya: {name}",
       "typing": "Mengetik lembar {date}",
-      "unknownCode": "Tidak ada barang berkode {code} di stock opname ini.",
+      "unknownCode": "Tidak ada barang berkode {code} di stok opname ini.",
       "goOn": "Lanjut ke barang berikutnya",
       "rusak": "Jumlah rusak",
       "rusakAdd": "Hitung yang rusak",

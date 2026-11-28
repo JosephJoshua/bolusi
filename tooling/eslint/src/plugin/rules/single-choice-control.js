@@ -25,12 +25,29 @@ export default {
         const selected = attr('selected');
         const expr =
           selected?.value?.type === 'JSXExpressionContainer' ? selected.value.expression : null;
-        if (expr?.type !== 'BinaryExpression' || expr.operator !== '===') return;
         const toggle = attr('onToggle');
+        const handler =
+          toggle?.value?.type === 'JSXExpressionContainer' ? toggle.value.expression : null;
         const source = toggle === undefined ? '' : context.sourceCode.getText(toggle);
         if (/\?/.test(source)) return;
-        context.report({ node, messageId: 'radio' });
+        const compares = expr?.type === 'BinaryExpression' && expr.operator === '===';
+        if (compares || setsFixedValue(handler)) context.report({ node, messageId: 'radio' });
       },
     };
   },
 };
+
+/** `() => setX(true)` or `() => { setX('a'); }`: a handler whose one call passes only literals. */
+function setsFixedValue(handler) {
+  if (handler?.type !== 'ArrowFunctionExpression') return false;
+  let body = handler.body;
+  if (body.type === 'BlockStatement') {
+    if (body.body.length !== 1 || body.body[0].type !== 'ExpressionStatement') return false;
+    body = body.body[0].expression;
+  }
+  return (
+    body.type === 'CallExpression' &&
+    body.arguments.length > 0 &&
+    body.arguments.every((arg) => arg.type === 'Literal')
+  );
+}

@@ -206,19 +206,22 @@ function ConfirmStep({ state, onChange }: EnrollmentScreenProps): React.JSX.Elem
 /**
  * Whose phone this is (permission-scoped sync). The store's (the default) is shared: everyone at the
  * store signs in, and it holds staff-level data. Someone's own phone holds what they may see, owner
- * costs included, and only they sign in. Hidden when the server offers nobody (an older server).
+ * costs included, and only they sign in. First the kind (Toko or Pribadi, two equal cells), then for
+ * a personal phone whose it is, as a list that grows with the staff (the owner first, as Saya).
+ * Hidden when the server offers nobody (an older server).
  */
-/** The store's phone among the people's ids in the owner choice. */
-const SHARED = 'shared';
-
 function PhoneOwner({
   state,
   onChange,
 }: Pick<EnrollmentScreenProps, 'state' | 'onChange'>): React.JSX.Element | null {
-  const people = personalChoices(state);
-  if (people.length === 0) return null;
+  const offered = personalChoices(state);
+  if (offered.length === 0) return null;
   const chosen = chosenPersonalUserId(state);
   const self = state.login?.user.id;
+  const people = [
+    ...offered.filter((person) => person.id === self),
+    ...offered.filter((person) => person.id !== self),
+  ];
   const chosenName = people.find((person) => person.id === chosen)?.name;
   const hint =
     chosen === null
@@ -226,23 +229,37 @@ function PhoneOwner({
       : chosen === self
         ? t('auth.enroll.ownerSelfHint')
         : t('auth.enroll.ownerPersonHint', { name: chosenName ?? '' });
+  const pick = (personalUserId: string | null): void => {
+    if (!state.busy) onChange({ personalUserId });
+  };
   return (
     <View style={styles.section} testID="enroll-owner">
       <Text style={styles.fieldLabel}>{t('auth.enroll.ownerField')}</Text>
-      <SegmentedControl
+      <SegmentedControl<'shared' | 'personal'>
         options={[
-          { value: SHARED, label: t('auth.enroll.ownerShared') },
-          ...people.map((person) => ({
-            value: person.id,
-            label: person.id === self ? t('auth.enroll.ownerSelf') : person.name,
-          })),
+          { value: 'shared', label: t('auth.enroll.ownerShared') },
+          { value: 'personal', label: t('auth.enroll.ownerPersonal') },
         ]}
-        value={chosen ?? SHARED}
-        onChange={(picked) => {
-          if (!state.busy) onChange({ personalUserId: picked === SHARED ? null : picked });
+        value={chosen === null ? 'shared' : 'personal'}
+        onChange={(kind) => {
+          if (kind === 'shared') pick(null);
+          else if (chosen === null) pick(people[0]!.id);
         }}
-        testID="enroll-owner-choice"
+        testID="enroll-owner-kind"
       />
+      {chosen === null ? null : (
+        <Rows style={styles.owners}>
+          {people.map((person) => (
+            <ListRow
+              key={person.id}
+              primaryText={person.id === self ? t('auth.enroll.ownerSelf') : person.name}
+              selected={person.id === chosen}
+              onPress={() => pick(person.id)}
+              testID={`enroll-owner-choice.${person.id}`}
+            />
+          ))}
+        </Rows>
+      )}
       <Text style={styles.fieldHint} testID="enroll-owner-hint">
         {hint}
       </Text>
@@ -405,6 +422,7 @@ const styles = StyleSheet.create({
   stores: {
     marginHorizontal: -space.lg,
   },
+  owners: { marginHorizontal: -space.lg, marginTop: space.sm },
   section: { marginTop: space.xl },
   sectionTitle: { ...type.bodyBold, color: color.text },
   sectionText: {
