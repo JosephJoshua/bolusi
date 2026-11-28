@@ -18,6 +18,8 @@ export type ConflictsPort = ModulePort<typeof platformModule>;
 
 export interface CountChange {
   readonly conflictId: string;
+  /** When the server got it, after the count it predates. */
+  readonly detectedAt: number;
   readonly entry: MoneyEntryRow;
   readonly line: HistoryLine;
 }
@@ -69,6 +71,7 @@ export async function readCountChanges(
       : [
           {
             conflictId: row.id,
+            detectedAt: row.detectedAt,
             entry,
             line: historyLine(entry, accounts.rows, drawers.rows, lists),
           },

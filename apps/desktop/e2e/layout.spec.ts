@@ -165,9 +165,25 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.attention').waitFor();
     // With the demo's cash record that came in after the count it predates, and its count that
     // lowered stock.
-    await page.getByTestId('repair.desk.attention.countChanges').waitFor();
-    await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
+    // Requests lead, as on the phone; each section is a tab over one table.
+    await page.getByTestId('repair.desk.attention.requests').waitFor();
     await check(`perlu-dicek-${size}`);
+    await page.getByRole('tab', { name: /Catatan kas terlambat masuk/ }).click();
+    await page.getByTestId('repair.desk.attention.countChanges').waitFor();
+    await check(`perlu-dicek-cash-${size}`);
+    // A flagged record opens beside the table, with marking it checked as the step there.
+    await page.locator('[data-testid^="repair.desk.attention.countChanges.row."]').first().click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await check(`perlu-dicek-cash-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
+    await page.getByRole('tab', { name: /Stok berkurang saat dihitung/ }).click();
+    await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
+    await check(`perlu-dicek-stock-${size}`);
+    // Stock opened beside the table: the count against what it should have been.
+    await page.locator('[data-testid^="repair.desk.attention.loweredCounts.row."]').first().click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await check(`perlu-dicek-stock-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Posisi kas: every drawer and account, as an owner reads it.
     await page
       .getByRole('navigation')
@@ -371,5 +387,24 @@ for (const [width, height] of [
     await check(`to-rusak-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('inventory.desk.toRusak')).toHaveCount(0);
+
+    // Perlu dicek at a busy store's volume: thirteen requests, seven late cash records, some ticked.
+    await page.evaluate(() => window.localStorage.setItem('bolusi.demo.attention', 'busy=1'));
+    await page.reload();
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('repair.desk.attention.requests').waitFor();
+    await check(`perlu-dicek-busy-${size}`);
+    await page.getByRole('tab', { name: /Catatan kas terlambat masuk/ }).click();
+    const cash = page.getByTestId('repair.desk.attention.countChanges');
+    await cash.waitFor();
+    for (const n of [0, 1, 2]) {
+      await cash
+        .locator('[data-testid^="repair.desk.attention.countChanges.check."]')
+        .nth(n)
+        .click();
+    }
+    await expect(page.getByTestId('repair.desk.attention.countChanges.checkTicked')).toBeVisible();
+    await check(`perlu-dicek-busy-ticked-${size}`);
   });
 }

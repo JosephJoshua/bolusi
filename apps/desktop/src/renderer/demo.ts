@@ -11,7 +11,7 @@ import type { ProofKind } from '@bolusi/device/models/approval-pin/model';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import { deviceList } from '@bolusi/device/models/devices/model';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
-import { demoRepairRuntime, type DemoRepairRole } from '@bolusi/modules/repair/demo';
+import { demoBusy, demoRepairRuntime, type DemoRepairRole } from '@bolusi/modules/repair/demo';
 import type { RepairRuntime } from '@bolusi/modules/repair/desktop';
 
 import type { CapturedMedia } from '@bolusi/modules/screen-kit';
@@ -105,9 +105,20 @@ async function signaturePng({ strokes, pad }: DrawnSignature): Promise<Uint8Arra
   return new Uint8Array(await blob.arrayBuffer());
 }
 
+/** The page setting that fills the demo's Perlu dicek (`busy=1`), set by the layout check. */
+export const DEMO_BUSY_KEY = 'bolusi.demo.attention';
+
 /** A fresh store's worth of servisan for this person; switching people starts over. */
 export function demoRuntimeFor(person: DemoPerson, capture: PcCapture): RepairRuntime {
-  const runtime = demoRepairRuntime(person.role, { now: Date.now(), volume: 'store' });
+  const runtime = demoRepairRuntime(person.role, {
+    now: Date.now(),
+    volume: 'store',
+    // The layout check fills Perlu dicek, to see it at volume: the file page keeps no query, so it
+    // asks through a page setting.
+    ...(demoBusy(window.localStorage.getItem(DEMO_BUSY_KEY) ?? '')
+      ? { busyAttention: true, flaggedCash: ['m-1', 'm-2', 'm-3', 'm-4', 'm-5', 'm-6', 'm-7'] }
+      : {}),
+  });
   return {
     ...runtime,
     capturePhoto: async (request) => {

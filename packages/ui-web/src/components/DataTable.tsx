@@ -120,6 +120,11 @@ export interface DataTableProps<T> {
   /** Shown in place of rows when there are none (and not loading). */
   readonly empty?: ReactNode;
   readonly rowHeight?: number;
+  /**
+   * `start` sets every cell on the row's first line, for rows of several lines: a value then sits
+   * level with the title it belongs to, not in the middle of the row.
+   */
+  readonly rowAlign?: 'center' | 'start';
   /** The table's accessible name. */
   readonly label: string;
   readonly testId?: string | undefined;
@@ -215,6 +220,7 @@ export function DataTable<T>({
   loading = false,
   empty,
   rowHeight = 60,
+  rowAlign = 'center',
   label,
   testId,
   bodyRef,
@@ -516,7 +522,8 @@ export function DataTable<T>({
                   }}
                   onDoubleClick={activateOnClick ? undefined : () => onActivate?.(row.original)}
                   className={clsx(
-                    'absolute inset-x-0 grid cursor-pointer items-center gap-x-3 border-b border-border px-6 transition-colors',
+                    'absolute inset-x-0 grid cursor-pointer gap-x-3 border-b border-border px-6 transition-colors',
+                    rowAlign === 'start' ? 'items-start pt-3' : 'items-center',
                     selected || ticked ? 'bg-info-bg' : 'hover:bg-surface-alt',
                   )}
                   style={{
@@ -531,7 +538,12 @@ export function DataTable<T>({
                   ) : null}
                   {row.getVisibleCells().map((cell) =>
                     cell.column.id === CHECK_COLUMN && checks !== undefined ? (
-                      <div key={cell.id} role="gridcell" className="flex items-center">
+                      <div
+                        key={cell.id}
+                        role="gridcell"
+                        // On a top-aligned row the box sits on the first line's middle.
+                        className={clsx('flex items-center', rowAlign === 'start' && 'h-6')}
+                      >
                         <Box
                           checked={ticked}
                           label={checks.rowLabel(row.original)}
