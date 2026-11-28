@@ -26,6 +26,7 @@ import {
 import {
   AttentionPage,
   IntakePage,
+  PhoneCheckPage,
   RepairBoardPage,
   boardFilters,
   moneyRuntimeOf,
@@ -69,6 +70,8 @@ import { UpdateNotice } from './updates.js';
 type Page =
   | { readonly kind: 'attention' }
   | { readonly kind: 'board' }
+  // Checking the phones in the store, from the board's Di toko view.
+  | { readonly kind: 'check' }
   // A warranty claim's intake starts from a draft made from the servisan it claims on.
   | { readonly kind: 'intake'; readonly claim?: IntakeDraft }
   | { readonly kind: 'parts' }
@@ -343,6 +346,7 @@ export function Counter({
               icon: Wrench,
               active:
                 page.kind === 'board' ||
+                page.kind === 'check' ||
                 page.kind === 'intake' ||
                 (page.kind === 'attention' && !showsAttention) ||
                 (page.kind === 'kas' && !showsKas) ||
@@ -484,6 +488,21 @@ export function Counter({
         />
       ) : page.kind === 'kas' && showsKas ? (
         <KasPage now={Date.now} />
+      ) : page.kind === 'check' ? (
+        <PhoneCheckPage
+          onCancel={() => setPage({ kind: 'board' })}
+          onDone={(missing) => {
+            // Back on the board, on the phones the check did not find, or on all of them.
+            setFilters(
+              boardFilters(
+                repairAbilities(repair.hasPermission),
+                missing > 0 ? 'missing' : 'inStore',
+              ),
+            );
+            setPage({ kind: 'board' });
+          }}
+          onRegisterLeaveGuard={registerLeaveGuard}
+        />
       ) : page.kind === 'intake' ? (
         <IntakePage
           // A claim starts from its servisan; kept like any intake, it survives a lock or a visit to
@@ -518,6 +537,7 @@ export function Counter({
           }
           onStartClaim={startClaim}
           onOpenSyncStatus={onOpenSyncStatus}
+          onCheckPhones={() => setPage({ kind: 'check' })}
         />
       )}
       <ConfirmDialog

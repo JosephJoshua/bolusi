@@ -76,6 +76,8 @@ import {
   ticketMoneyTarget,
   ticketStatus,
   flagsUncollected,
+  flagsMissing,
+  checksPhones,
   uncollectedDays,
   type IntakeDraft,
   type TicketAction,
@@ -83,6 +85,7 @@ import {
   repairedDoneKey,
 } from '../flows.js';
 import { useTicketPage } from '../ticket-page.js';
+import { flaggedMissing } from '../phone-check.js';
 import {
   lineCaption,
   openStepStale,
@@ -193,8 +196,19 @@ export function TicketDetail({
   onRegisterDiscardGuard,
   testID = 'repair.ticket',
 }: TicketDetailProps): React.JSX.Element {
-  const { runtime, can, money, runner, query, ticket, reload, done, setDone, runInPlace } =
-    useTicketPage(ticketId, 'ticket');
+  const {
+    runtime,
+    can,
+    money,
+    runner,
+    query,
+    ticket,
+    reload,
+    done,
+    setDone,
+    runInPlace,
+    markFound,
+  } = useTicketPage(ticketId, 'ticket');
   const [step, setStep] = useState<Step>(() =>
     answerRequestId !== undefined
       ? { kind: 'approval', requestId: answerRequestId }
@@ -750,6 +764,21 @@ export function TicketDetail({
                     />
                   )}
                 </View>
+                {flagsMissing(can) && flaggedMissing(row) && row.missingSince !== null ? (
+                  <View style={styles.missing} testID={`${testID}.missing`}>
+                    <Text style={styles.missingText}>
+                      {tn('repair.check.missingSince', { time: formatDateTime(row.missingSince) })}
+                    </Text>
+                    {checksPhones(can) ? (
+                      <TextButton
+                        label={tn('repair.check.foundIt')}
+                        onPress={markFound}
+                        disabled={runner.busy}
+                        testID={`${testID}.foundIt`}
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
                 <View style={styles.customerRow}>
                   <Text style={styles.customer} testID={`${testID}.customer`}>
                     {row.customerName}
@@ -1307,6 +1336,17 @@ const styles = StyleSheet.create({
   note: { marginTop: space.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, marginTop: space.lg },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
+  missing: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.sm,
+    marginTop: space.sm,
+    padding: space.sm,
+    borderRadius: radius.sm,
+    backgroundColor: color.dangerBg,
+  },
+  missingText: { ...type.bodySm, color: color.danger, flexShrink: 1 },
   cancel: { marginTop: space['2xl'], alignItems: 'center' },
   line: { paddingVertical: space.sm },
   lineRow: { alignItems: 'flex-start' },

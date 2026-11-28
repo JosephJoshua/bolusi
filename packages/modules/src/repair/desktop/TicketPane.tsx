@@ -65,6 +65,8 @@ import {
   ticketMoneyActions,
   ticketMoneyTarget,
   ticketStatus,
+  checksPhones,
+  flagsMissing,
   flagsUncollected,
   uncollectedDays,
   type IntakeDraft,
@@ -72,6 +74,7 @@ import {
   type TicketStep,
   repairedDoneKey,
 } from '../flows.js';
+import { flaggedMissing } from '../phone-check.js';
 import { useTicketPage } from '../ticket-page.js';
 import {
   TICKET_DONE_KEY,
@@ -170,8 +173,19 @@ export function TicketPane({
   onOpenTicket,
   answerRequestId,
 }: TicketPaneProps): React.JSX.Element {
-  const { runtime, can, money, runner, query, ticket, reload, done, setDone, runInPlace } =
-    useTicketPage(ticketId, 'desk.ticket');
+  const {
+    runtime,
+    can,
+    money,
+    runner,
+    query,
+    ticket,
+    reload,
+    done,
+    setDone,
+    runInPlace,
+    markFound,
+  } = useTicketPage(ticketId, 'desk.ticket');
   const printing = runtime.printing;
   const [step, setStep] = useState<Step>(() =>
     answerRequestId === undefined
@@ -422,6 +436,27 @@ export function TicketPane({
             </span>
           </div>
         </div>
+        {flagsMissing(can) && flaggedMissing(row) && row.missingSince !== null ? (
+          // The last check of the phones did not find it: whoever has it in hand says so here.
+          <div
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-danger-bg px-3 py-2"
+            data-testid="repair.desk.ticket.missing"
+          >
+            <span className="flex min-w-0 flex-1 items-center gap-2 text-body font-semibold text-on-danger-bg">
+              <TriangleAlert size={16} className="shrink-0" aria-hidden />
+              {tn('repair.check.missingSince', { time: formatDateTime(row.missingSince) })}
+            </span>
+            {checksPhones(can) ? (
+              <Button
+                label={tn('repair.check.foundIt')}
+                size="sm"
+                onClick={markFound}
+                disabled={runner.busy}
+                data-testid="repair.desk.ticket.foundIt"
+              />
+            ) : null}
+          </div>
+        ) : null}
         {layout.next === null &&
         layout.alternative === null &&
         more.length === 0 &&

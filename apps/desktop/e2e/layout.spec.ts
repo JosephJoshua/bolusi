@@ -78,6 +78,16 @@ for (const [width, height] of [
     await check(`ticket-${size}`);
     await page.keyboard.press('Escape');
 
+    // Di toko and the check of the phones on the shelves.
+    await page.getByTestId('repair.desk.board.views.inStore').click();
+    await expect(page.getByTestId('repair.desk.board.check.start')).toBeVisible();
+    await check(`in-store-${size}`);
+    await page.getByTestId('repair.desk.board.check.start').click();
+    await expect(page.getByTestId('repair.desk.check.progress')).toBeVisible();
+    await check(`phone-check-${size}`);
+    await page.getByTestId('repair.desk.check').getByRole('button', { name: 'Kembali' }).click();
+    await page.getByTestId('repair.desk.board.views.active').click();
+
     await page.keyboard.press('F2');
     await expect(page.getByTestId('repair.desk.intake')).toBeVisible();
     await check(`intake-${size}`);
