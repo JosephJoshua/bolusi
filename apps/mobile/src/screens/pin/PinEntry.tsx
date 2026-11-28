@@ -49,6 +49,11 @@ export interface PinEntryProps {
    * the pad gives way to a spinner and this line instead of sitting there full and frozen.
    */
   readonly busyLabel?: string | undefined;
+  /**
+   * `compact`: the person as one line (small avatar and name) for a pad under a screen title, such
+   * as the approval PIN, so the whole pad fits a 360 dp phone without scrolling to 0.
+   */
+  readonly personSize?: 'hero' | 'compact' | undefined;
   readonly testID: string;
 }
 
@@ -62,6 +67,7 @@ export function PinEntry({
   backspaceLabel,
   footer,
   busyLabel,
+  personSize = 'hero',
   testID,
 }: PinEntryProps): React.JSX.Element {
   const viewport = useViewport();
@@ -70,7 +76,11 @@ export function PinEntry({
   const sideBySide =
     person !== undefined && viewport.widthClass !== 'compact' && viewport.width > viewport.height;
   const who =
-    person === undefined ? null : <PinPerson person={person} testID={`${testID}-person`} />;
+    person === undefined ? null : personSize === 'compact' ? (
+      <PinPersonLine person={person} testID={`${testID}-person`} />
+    ) : (
+      <PinPerson person={person} testID={`${testID}-person`} />
+    );
   if (busyLabel !== undefined) {
     return (
       <View style={[styles.root, sideBySide ? styles.rootSide : null]} testID={testID}>
@@ -142,12 +152,38 @@ export function PinPerson({
   );
 }
 
+/** Whose PIN this is, as one line, for a pad that sits under a screen title. */
+function PinPersonLine({
+  person,
+  testID,
+}: {
+  readonly person: PinEntryPerson;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.personLine} testID={testID}>
+      <Avatar userId={person.id} initials={initialsOf(person.name)} size="row" />
+      <Text style={styles.lineName} testID={`${testID}-name`}>
+        {person.name}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { alignItems: 'center', paddingTop: space.md },
   rootSide: { flexDirection: 'row', justifyContent: 'center', gap: space['3xl'] },
   stack: { alignItems: 'center' },
   side: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   person: { alignItems: 'center', marginBottom: space.lg },
+  personLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
+    marginBottom: space.sm,
+  },
+  lineName: { ...type.bodyBold, color: color.text, flexShrink: 1 },
   name: { ...type.title, color: color.text, marginTop: space.md, textAlign: 'center' },
   role: { ...type.bodySm, color: color.textMuted, textAlign: 'center' },
   prompt: { ...type.body, color: color.text, marginBottom: space.md, textAlign: 'center' },

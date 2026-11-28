@@ -206,6 +206,10 @@ fails a build, a boot or a test rather than waiting for review:
 - Counter PC screens live in `src/<module>/desktop/`. The PC's stylesheet picks up their
   classes from that folder, and the PC window is told every module's permissions
   (`apps/desktop/src/core/permissions.ts`), so a new module needs no PC wiring for either.
+- A form's state, rules and command live in one shared hook in the module's `.tsx`
+  (`repair/work-steps.tsx`, `purchasing/actions.tsx`); the phone screen (`screens/`) and
+  the PC screen (`desktop/`) only lay it out, so a later web app gets the same behaviour.
+  Running a command from either is refused (`bolusi/commands-in-hooks`).
 - Typed search goes through a `SearchSource` and `searchIndexFor`, which match fuzzily.
 - A step that stays open (a form, photos, a signature) re-checks its target against
   the same rule that offered it, and says why it can no longer finish. See repair's
@@ -341,3 +345,7 @@ Signers are cached, so restart after changing keys. See
 through Xendit (production: `PUBLIC_URL=https://api.bolusi.id`, or wherever the
 server is reachable under bolusi.id); it also needs `SYSTEM_KEY_DIR`. Losing the secrets key means
 reconnecting every Xendit account.
+
+`AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY` and `AI_DEEPSEEK_API_KEY` turn on AI through
+those providers (each optional); any of them needs `AI_RP_PER_USD`, the rupiah per
+dollar used for owners' budgets. See [AI features](ai.md).

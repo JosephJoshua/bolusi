@@ -55,6 +55,23 @@ export const MONEY_OP = {
 export type MoneyOpType = (typeof MONEY_OP)[keyof typeof MONEY_OP];
 
 /**
+ * The conflict the server records when a change to a drawer reaches it after a count of that drawer
+ * that it predates: the count's expected cash moves after it was made ("berubah setelah dihitung").
+ */
+export const MONEY_CONFLICT_KEY = { beforeCount: 'money.before_count' } as const;
+
+/**
+ * The counter's changes that put cash into or take it out of a drawer, so can move a count's
+ * expected. An owner's void or supplier payment is a decision proven by their approval PIN, so it
+ * is not flagged.
+ */
+export const DRAWER_CHANGING_OPS = [
+  MONEY_OP.paymentReceived,
+  MONEY_OP.refundPaid,
+  MONEY_OP.cashMoved,
+] as const;
+
+/**
  * The split follows the cash-fraud rules (product-scope.md): the counter takes payments, moves and
  * counts cash; only owners lower what a customer owes, give back more than was overpaid, cancel a
  * payment or settle a cash difference.

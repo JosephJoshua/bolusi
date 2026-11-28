@@ -500,6 +500,8 @@ export const moneyEntriesInput = z
   .object({
     from: zMsEpoch,
     to: zMsEpoch,
+    /** Only these records (the ones a conflict names), within the period. */
+    ids: z.array(z.string().min(1)).max(100).optional(),
     limit: z.number().int().min(1).max(500).default(200),
     cursor: z.string().optional(),
   })
@@ -526,6 +528,9 @@ async function moneyEntriesHandler(
     .where('createdAt', '<', input.to)
     .orderBy('createdAt', 'desc')
     .orderBy('id', 'desc');
+  if (input.ids !== undefined) {
+    query = query.where('id', 'in', input.ids.length === 0 ? [''] : input.ids);
+  }
   if (closed.length > 0) {
     // A drawer's moves, counts and settlements, and cash taken into it, stay with whoever uses it.
     // A transfer shows to the drawer it went to as well as the one it left.

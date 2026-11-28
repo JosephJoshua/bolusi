@@ -15,11 +15,12 @@ import {
 import { SearchX, Send, X } from 'lucide-react';
 import { useState } from 'react';
 
-import { useActionRunner } from '../../screen-kit/index.js';
+import { useDoneNote } from '../../screen-kit/index.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { useOrderActions } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl } from '../order-message.js';
-import { STAGE_CHIP, draftOf, orderActions, orderInput, showsReceived } from '../order-form.js';
+import { STAGE_CHIP, orderActions, showsReceived } from '../order-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import type { OrderDetailRow, ReceiptCostRow } from '../queries.js';
 import { OrderCostsSection, PriceDialog } from './costs.js';
@@ -52,14 +53,18 @@ export function OrderPane({
   onClearNotice,
 }: OrderPaneProps): React.JSX.Element {
   const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
+  const actionsFor = useOrderActions({
+    onPlaced: () => say('purchasing.done.placed'),
+    onCancelled: () => say('purchasing.done.cancelled'),
+  });
+  const { runner } = actionsFor;
   const storeName = useOrderStoreName();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [task, setTaskState] = useState<Task>({ kind: 'none' });
   const setTask = (kind: 'none' | 'edit' | 'receive' | 'cancel' | 'bill'): void =>
     setTaskState({ kind });
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
-  const [done, setDone] = useState<PurchasingKey | null>(null);
+  const { note: done, say: setDone } = useDoneNote<PurchasingKey>((key) => tp(key));
   const say = (key: PurchasingKey | null): void => {
     onClearNotice();
     setDone(key);
@@ -74,20 +79,12 @@ export function OrderPane({
 
   const place = (row: OrderDetailRow): void => {
     say(null);
-    void runner
-      .run(() => runtime.run('editOrder', { orderId: row.id, ...orderInput(draftOf(row), true) }))
-      .then((result) => {
-        if (result !== undefined) say('purchasing.done.placed');
-      });
+    actionsFor.place(row);
   };
   const cancel = (row: OrderDetailRow): void => {
     setTask('none');
     say(null);
-    void runner
-      .run(() => runtime.run('cancelOrder', { orderId: row.id, reason: null }))
-      .then((result) => {
-        if (result !== undefined) say('purchasing.done.cancelled');
-      });
+    actionsFor.cancel(row);
   };
   // Opens WhatsApp on the supplier's number with the order written; without a number the message is
   // copied, to paste into whatever chat the supplier uses.

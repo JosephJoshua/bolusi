@@ -143,20 +143,19 @@ function ApprovalPinAsk({
           testID="approval-ask-not-set"
         />
       ) : (
-        <View style={styles.gap}>
-          <Text style={styles.body}>{t('auth.approval.ask.body')}</Text>
-          <PinEntry
-            person={person}
-            prompt={t('auth.approval.ask.prompt')}
-            message={feedback === null ? undefined : t(feedback)}
-            busyLabel={phase.kind === 'checking' ? t('auth.approval.ask.checking') : undefined}
-            state={padStateOf(askPadState(phase))}
-            onComplete={(pin) => dispatch({ kind: 'entered', pin })}
-            padKey={askPadKey(phase)}
-            backspaceLabel={t('core.action.delete')}
-            testID="approval-ask"
-          />
-        </View>
+        <PinEntry
+          person={person}
+          prompt={t('auth.approval.ask.prompt')}
+          message={feedback === null ? undefined : t(feedback)}
+          busyLabel={phase.kind === 'checking' ? t('auth.approval.ask.checking') : undefined}
+          state={padStateOf(askPadState(phase))}
+          onComplete={(pin) => dispatch({ kind: 'entered', pin })}
+          padKey={askPadKey(phase)}
+          backspaceLabel={t('core.action.delete')}
+          personSize="compact"
+          footer={<Text style={styles.note}>{t('auth.approval.ask.body')}</Text>}
+          testID="approval-ask"
+        />
       )}
     </AppShell>
   );
@@ -281,6 +280,7 @@ function SetupBody({
           onComplete={(pin) => dispatch({ kind: 'enteredNew', pin })}
           padKey={entry === null ? 'saving' : `new-${newPinPadKey(entry)}`}
           backspaceLabel={t('core.action.delete')}
+          personSize="compact"
           testID="approval-setup"
         />
       );
@@ -327,6 +327,7 @@ function ProofStep({
         onComplete={(pin) => onProof({ kind: 'current', pin })}
         padKey={`current-${tries}`}
         backspaceLabel={t('core.action.delete')}
+        personSize="compact"
         testID="approval-setup-current"
       />
     );
@@ -392,6 +393,7 @@ function ProofStep({
       onComplete={(pin) => onProof({ kind: 'owner', userId: owner.userId, pin })}
       padKey={`owner-${owner.userId}-${tries}`}
       backspaceLabel={t('core.action.delete')}
+      personSize="compact"
       testID="approval-setup-owner"
     />
   );
@@ -405,5 +407,6 @@ function padStateOf(state: 'entry' | 'error' | 'locked' | 'busy'): 'entry' | 'er
 const styles = StyleSheet.create({
   gap: { gap: space.md },
   body: { ...typeScale.body, color: color.textMuted },
+  note: { ...typeScale.bodySm, color: color.textMuted, textAlign: 'center' },
   heading: { ...typeScale.bodyBold, color: color.text, marginBottom: space.sm },
 });

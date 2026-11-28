@@ -153,11 +153,16 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
   // One live search cache for the app, fed by the engine's applies (search/live-index.ts), so every
   // runtime this composition mints searches the same warm indexes.
   const search = new SearchIndexCache(app.invalidation);
-  // Whose own phone this is (null: a shared device). Read once; until it is, the server decides.
+  // Whose own phone this is (null: a shared device); until it is read, the server decides. A phone
+  // enrolled as someone's own learns it only once enrolment finishes, after this composition was
+  // made, so a "shared" answer is read again for each new runtime (each person's session).
   let personalUserId: string | null | undefined;
-  void readPersonalUserId(app.db.db)
-    .then((userId) => (personalUserId = userId))
-    .catch(() => undefined);
+  const readPersonal = (): void => {
+    void readPersonalUserId(app.db.db)
+      .then((userId) => (personalUserId = userId))
+      .catch(() => undefined);
+  };
+  readPersonal();
 
   /**
    * Step 7's hook, indirected so it can be pointed at the loop once one exists (see
@@ -190,6 +195,7 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
       return this.moduleRuntimeFor(device).commands;
     },
     moduleRuntimeFor(device: DeviceIdentity): ModuleRuntime<ClientDatabase> {
+      if (personalUserId === null) readPersonal();
       return createModuleRuntime<never>(app.registry, app.db.db as never, {
         device,
         evaluator,

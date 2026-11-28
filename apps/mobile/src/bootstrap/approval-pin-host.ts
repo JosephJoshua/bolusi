@@ -29,6 +29,8 @@ export function useApprovalPinHost(deps: {
   const tenantAdmin = snapshot?.tenantAdmin ?? false;
   const personalDevice = snapshot?.personalDevice ?? false;
   const [mode, setMode] = useState<'ask' | 'setup' | null>(null);
+  // Whether they may have one already: "the current one" is offered as a proof only then.
+  const [mayHaveOne, setMayHaveOne] = useState(true);
   const pending = useRef<((ok: boolean) => void) | null>(null);
 
   const finish = useCallback((ok: boolean) => {
@@ -59,6 +61,7 @@ export function useApprovalPinHost(deps: {
     return {
       open: (pin: string): Promise<DecisionOpening> => session.openDecision(pin),
       set: (pin: string, proof: ApprovalPinProof | undefined) => controls.set(pin, proof),
+      isSet: controls.isSet,
     };
   }, [session, staffAdmin]);
 
@@ -74,7 +77,21 @@ export function useApprovalPinHost(deps: {
   return {
     ask,
     openSetup:
-      snapshot?.makesDecisions === true && port !== null ? () => setMode('setup') : undefined,
+      snapshot?.makesDecisions === true && port !== null
+        ? () => {
+            // Unknown (offline): offered, and the server says if it is wrong.
+            void port.isSet().then(
+              (set) => {
+                setMayHaveOne(set);
+                setMode('setup');
+              },
+              () => {
+                setMayHaveOne(true);
+                setMode('setup');
+              },
+            );
+          }
+        : undefined,
     surface:
       mode === null || port === null || person === null
         ? null
@@ -82,7 +99,7 @@ export function useApprovalPinHost(deps: {
             mode,
             person: { id: person.id, name: person.name, roleKeys: person.roleKeys },
             port,
-            proofKinds: proofKindsFor({ personalDevice, tenantAdmin, mayHaveOne: true }),
+            proofKinds: proofKindsFor({ personalDevice, tenantAdmin, mayHaveOne }),
             owners,
             onDone: finish,
           },

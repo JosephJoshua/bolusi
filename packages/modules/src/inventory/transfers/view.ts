@@ -106,15 +106,35 @@ export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[]
     });
   }
   for (const settlement of row.settlements) {
-    for (const outcome of ['back', 'lost', 'found', 'arrived'] as const) {
-      const lines = settlement.lines.filter((line) => line.outcome === outcome);
-      if (lines.length === 0) continue;
+    // Parts that turned up after all read as one row, however the store's stock undid them (a
+    // write-off or a take-back). The reason belongs to the write-off when there is one.
+    const groups = (
+      [
+        ['back', ['back']],
+        ['lost', ['lost']],
+        ['arrived', ['found', 'arrived']],
+      ] as const
+    )
+      .map(([label, outcomes]) => {
+        const qty = new Map<string, { name: string; qty: number }>();
+        for (const line of settlement.lines) {
+          if (!(outcomes as readonly string[]).includes(line.outcome)) continue;
+          const sum = qty.get(line.itemId) ?? { name: line.name, qty: 0 };
+          qty.set(line.itemId, { name: line.name, qty: sum.qty + line.qty });
+        }
+        return { label, lines: [...qty.values()] };
+      })
+      .filter((group) => group.lines.length > 0);
+    const reasonOn = groups.some((group) => group.label === 'lost') ? 'lost' : groups[0]?.label;
+    for (const group of groups) {
       entries.push({
         at: settlement.at,
-        key: `${settlement.id}:${outcome}`,
-        title: `${ti(`inventory.transfer.outcome.${outcome}`)}: ${parts(lines)}`,
+        key: `${settlement.id}:${group.label}`,
+        title: `${ti(`inventory.transfer.outcome.${group.label}`)}: ${parts(group.lines)}`,
         meta: meta(settlement.at, settlement.userName),
-        ...(settlement.reason === null ? {} : { detail: settlement.reason }),
+        ...(settlement.reason === null || group.label !== reasonOn
+          ? {}
+          : { detail: settlement.reason }),
       });
     }
   }

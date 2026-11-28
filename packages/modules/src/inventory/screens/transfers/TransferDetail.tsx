@@ -4,6 +4,7 @@
  * here; the sender cancels before anything arrived; the sending owner settles what is left open.
  */
 import { t } from '@bolusi/i18n';
+import { useCancelTransfer } from '../../transfers/actions.js';
 import {
   AppShell,
   Banner,
@@ -24,7 +25,7 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useActionRunner, useJustReplaced } from '../../../screen-kit/index.js';
+import { useDoneNote, useJustReplaced } from '../../../screen-kit/index.js';
 import {
   ActionErrorBanner,
   QueryView,
@@ -72,11 +73,12 @@ export function TransferDetail({
   testID = 'inventory.transfer',
 }: TransferDetailProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
+  const cancelTransfer = useCancelTransfer(() => say('inventory.transfer.done.cancelled'));
+  const { runner } = cancelTransfer;
   const stores = useStores();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [done, setDone] = useState<InventoryKey | null>(null);
+  const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
   const query = useInventoryQuery(
     async (rt) => (await rt.query('getTransfer', { transferId })).rows[0],
     `transfer:${transferId}:${String(reloadNonce)}`,
@@ -95,11 +97,7 @@ export function TransferDetail({
   const cancel = (row: TransferDetailRow): void => {
     setConfirmCancel(false);
     say(null);
-    void runner
-      .run(() => runtime.run('cancelTransfer', { transferId: row.id, reason: null }))
-      .then((result) => {
-        if (result !== undefined) say('inventory.transfer.done.cancelled');
-      });
+    cancelTransfer.cancel(row);
   };
 
   return (

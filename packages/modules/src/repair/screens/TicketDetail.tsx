@@ -118,6 +118,7 @@ import { ti } from '../../inventory/i18n.js';
 import type { UsedPartRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { PutBackStep, TakePartStep, UsedPartsSection } from '../../inventory/screens/UsedParts.js';
+import { WrongGradeSection } from './WrongGradeSection.js';
 import {
   AssignStep,
   CancelStep,
@@ -956,6 +957,13 @@ export function TicketDetail({
                   contextual('proposePrice') ??
                   contextual('changeCancelFee'),
               )}
+              <WrongGradeSection
+                ticket={row}
+                now={now}
+                runner={runner}
+                onChecked={setDone}
+                testID={`${testID}.wrongGrade`}
+              />
               {runtime.inventory === undefined ||
               !runtime.inventory.hasPermission(INVENTORY_PERMISSION.read) ? null : (
                 <InventoryRuntimeProvider runtime={runtime.inventory}>

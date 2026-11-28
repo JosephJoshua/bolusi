@@ -3,6 +3,7 @@
 // who took their phone before paying. Commands do what the real ones do to the figures the Kas
 // screens read; rules and postings are the real module's job and are tested there. Its QRIS method
 // is connected to a Xendit test account (`demoQris`), so the QR can be shown and "paid".
+import { DomainError, type ConflictRow } from '@bolusi/core';
 import {
   QRIS_TTL_MS,
   type QrisCharge,
@@ -11,8 +12,10 @@ import {
 } from '@bolusi/schemas';
 
 import type { MoneyCategory } from './categories.js';
+import type { ConflictsPort } from './count-changes.js';
 import {
   CASH_ACCOUNT,
+  MONEY_CONFLICT_KEY,
   movesOut,
   type CashMoveKind,
   type CategoryKind,
@@ -637,5 +640,68 @@ export function demoQris(options: {
       }
       return Promise.resolve(found.charge);
     },
+  };
+}
+
+/**
+ * The platform's conflicts as the demo's Perlu dicek reads them: the given cash records flagged as
+ * changed after a count, until an owner marks them checked.
+ */
+export function demoCountConflicts(options: {
+  readonly flagged: readonly { readonly entryId: string; readonly detectedAt: number }[];
+  readonly actor: () => string;
+  readonly hasPermission: (permission: string) => boolean;
+  readonly notify: () => void;
+}): ConflictsPort {
+  const rows: ConflictRow[] = options.flagged.map((flag, n) => ({
+    id: `c-demo-${String(n + 1)}`,
+    storeId: null,
+    entityType: 'money.entry',
+    entityId: flag.entryId,
+    conflictKey: MONEY_CONFLICT_KEY.beforeCount,
+    severity: 'significant',
+    status: 'surfaced',
+    opAId: `op-count-${String(n + 1)}`,
+    opBId: `op-entry-${String(n + 1)}`,
+    detectedAt: flag.detectedAt,
+    acknowledgedBy: null,
+    acknowledgedAt: null,
+    acknowledgementOpId: null,
+  }));
+  const query = (async (
+    name: string,
+    input: { conflictKey?: string; status?: string; limit?: number },
+  ) => {
+    if (name !== 'listConflicts') throw new Error(`demo conflicts: no query ${name}`);
+    const shown = rows.filter(
+      (row) =>
+        (input.conflictKey === undefined || row.conflictKey === input.conflictKey) &&
+        (input.status === undefined || row.status === input.status),
+    );
+    return { rows: shown.slice(0, input.limit ?? shown.length), nextCursor: null };
+  }) as unknown as ConflictsPort['query'];
+  const run = (async (name: string, input: { conflictId: string }) => {
+    if (name !== 'acknowledgeConflict') throw new Error(`demo conflicts: no command ${name}`);
+    const at = rows.findIndex((row) => row.id === input.conflictId && row.status === 'surfaced');
+    if (at < 0) throw new DomainError('ENTITY_NOT_FOUND');
+    rows[at] = {
+      ...rows[at]!,
+      status: 'acknowledged',
+      acknowledgedBy: options.actor(),
+      acknowledgedAt: Date.now(),
+    };
+    options.notify();
+    return { opId: `op-ack-${input.conflictId}` };
+  }) as unknown as ConflictsPort['run'];
+  return {
+    get userId() {
+      return options.actor();
+    },
+    query,
+    run,
+    hasPermission: options.hasPermission,
+    colleagueHasPermission: () => false,
+    limitOf: () => null,
+    newId: () => `c-new-${String(Math.random()).slice(2, 10)}`,
   };
 }

@@ -1,64 +1,102 @@
 /**
- * Kas categories on the phone: the business owner adds a store cost category in Pengaturan, then
- * files a cost under it and records other money in from Kas, each naming its category.
+ * The business owner's categories on the phone, in a browser over the in-memory demo: renaming a
+ * field carries its place in the name format, a format naming a field the category lacks is
+ * refused, and a new category is saved with its choices. A screenshot per step into
+ * `artifacts/categories/`. The PC lays out the same rules (`useCategoryForm`).
+ *
+ * HONEST CEILING: a browser approximation. The keyboard and drag to reorder are device QA.
  */
-import type { Page } from '@playwright/test';
+import path from 'node:path';
 
-import { expect, shoot as check, test } from './qa';
-import { toServisan } from './shell';
+import { expect, test, type Page } from '@playwright/test';
+
+import { toServisan } from './shell.js';
+
+const ARTIFACTS = path.join(__dirname, 'artifacts', 'categories');
+
+async function shoot(page: Page, name: string): Promise<void> {
+  await page.screenshot({ path: path.join(ARTIFACTS, `${name}.png`), animations: 'disabled' });
+}
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
-const fill = (page: Page, testID: string, text: string) =>
-  page.getByTestId(`${testID}.field`).fill(text);
-const shoot = (page: Page, name: string) => check(page, 'categories', name);
 
-test('an owner adds a cost category, then files a cost and other money in from Kas', async ({
-  page,
-}) => {
+async function openCategories(page: Page): Promise<void> {
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);
-  await tap(page, 'ui.avatarButton');
-  await tap(page, 'shell-open-settings');
-  await tap(page, 'settings-money-categories');
-  await expect(page.getByTestId('money.categories.expense.row.utilities')).toContainText(
-    'Listrik & air',
+  await tap(page, 'shell-tabs.items');
+  // Category setup is with the filters, not in the chip row.
+  await tap(page, 'inventory.list.filter');
+  await tap(page, 'inventory.filterStep.categories');
+  await expect(page.getByTestId('inventory.categories.row.cat-lcd').first()).toBeVisible();
+}
+
+test('renaming a field carries its place in the name format', async ({ page }) => {
+  await openCategories(page);
+  await shoot(page, 'list');
+  await tap(page, 'inventory.categories.row.cat-bat');
+  await tap(page, 'inventory.categoryForm.field.q');
+  await page.getByTestId('inventory.categoryForm.field.q.label.field').first().fill('Grade');
+  await expect(page.getByTestId('inventory.categoryForm.format.field').first()).toHaveValue(
+    'Baterai {HP} {Grade}',
   );
-  await shoot(page, 'categories');
+  await shoot(page, 'edit-field');
+  await tap(page, 'inventory.categoryForm.primary');
+  await expect(
+    page
+      .getByText(/^Kategori disimpan\./)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+});
 
-  await tap(page, 'money.categories.expense.add');
-  await fill(page, 'money.categoryForm.name', 'Sewa tempat');
-  await shoot(page, 'category-form');
-  await tap(page, 'money.categoryForm.primary');
-  await expect(page.getByText('Sewa tempat disimpan.')).toBeVisible();
+test('a new category needs a format that names only its fields', async ({ page }) => {
+  await openCategories(page);
+  await tap(page, 'inventory.categories.primary');
+  await page.getByTestId('inventory.categoryForm.name.field').first().fill('Speaker');
+  await tap(page, 'inventory.categoryForm.addField');
+  await page.getByPlaceholder('Contoh: Kualitas').first().fill('Posisi');
+  await page.getByLabel('Pilihan baru').first().fill('Atas');
+  await page.getByLabel('Pilihan baru').first().press('Enter');
+  await expect(page.getByTestId('inventory.categoryForm.example').first()).toContainText(
+    'Speaker Atas',
+  );
+  await page
+    .getByTestId('inventory.categoryForm.format.field')
+    .first()
+    .fill('Speaker {Posisi} {Warna}');
+  // Saved from the top of the form, the format below the fold is brought clear of the bottom action.
+  await page.getByTestId('inventory.categoryForm.name.field').first().focus();
+  await page.getByTestId('inventory.categoryForm.name.field').first().blur();
+  await page.mouse.wheel(0, -5000);
+  await tap(page, 'inventory.categoryForm.primary');
+  await expect(
+    page.getByText('Format menyebut kolom yang tidak ada: Warna.').first(),
+  ).toBeVisible();
+  await expect(async () => {
+    const field = await page.getByTestId('inventory.categoryForm.format').first().boundingBox();
+    const action = await page.getByTestId('inventory.categoryForm.primary').first().boundingBox();
+    expect(field!.y + field!.height).toBeLessThanOrEqual(action!.y);
+  }).toPass();
+  await shoot(page, 'format-problem');
+  await page.getByTestId('inventory.categoryForm.format.field').first().fill('Speaker {Posisi}');
+  await tap(page, 'inventory.categoryForm.primary');
+  await expect(
+    page.getByText('Kategori disimpan.').filter({ visible: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByText('Speaker').first()).toBeVisible();
+});
 
-  // Back out of Kategori kas and Settings to the tabs.
-  const kasTab = page.getByTestId('shell-tabs.kas');
-  for (let step = 0; step < 3 && !(await kasTab.isVisible()); step += 1) {
-    await page.getByRole('button', { name: 'Kembali' }).first().click();
-  }
-  await kasTab.click();
-
-  await tap(page, 'money.kas.move');
-  await tap(page, 'money.move.kind.expense');
-  await expect(page.getByTestId('money.move.categories')).toContainText('Sewa tempat');
-  await fill(page, 'money.move.amount', '20000');
-  await fill(page, 'money.move.reason', 'Token listrik');
-  await expect(page.getByTestId('money.move.primaryHint')).toContainText('Pilih kategori.');
-  await tap(page, 'money.move.category.utilities');
-  await shoot(page, 'move-expense');
-  await tap(page, 'money.move.primary');
-
-  await tap(page, 'money.kas.move');
-  await tap(page, 'money.move.kind.income');
-  await fill(page, 'money.move.amount', '15000');
-  await fill(page, 'money.move.reason', 'LCD bekas');
-  await tap(page, 'money.move.category.scrap');
-  await shoot(page, 'move-income');
-  await tap(page, 'money.move.primary');
-
-  const moves = page.getByTestId('money.kas.moves');
-  await expect(moves).toContainText('Listrik & air');
-  await expect(moves).toContainText('Jual barang bekas');
-  await moves.scrollIntoViewIfNeeded();
-  await shoot(page, 'kas-moves');
+test('archiving and restoring a category say so', async ({ page }) => {
+  await openCategories(page);
+  await tap(page, 'inventory.categories.row.cat-bat');
+  await tap(page, 'inventory.categoryForm.archive');
+  await tap(page, 'inventory.categoryForm.archiveSheet.confirm');
+  await expect(
+    page.getByText('Kategori diarsipkan.').filter({ visible: true }).first(),
+  ).toBeVisible();
+  await tap(page, 'inventory.categories.row.cat-bat');
+  await tap(page, 'inventory.categoryForm.restore');
+  await expect(
+    page.getByText('Kategori aktif kembali.').filter({ visible: true }).first(),
+  ).toBeVisible();
 });

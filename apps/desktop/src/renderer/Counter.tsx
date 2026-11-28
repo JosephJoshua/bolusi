@@ -5,10 +5,12 @@
 import { t } from '@bolusi/i18n';
 import {
   opensParts,
+  opensOpname,
   opensTransfers,
   InventoryRuntimeProvider,
   NO_FILTER,
   PartsSection,
+  OpnamePage,
   TransfersPage,
   ti,
   type ListFilter,
@@ -51,6 +53,7 @@ import {
   ArrowLeftRight,
   Banknote,
   ChevronDown,
+  ClipboardCheck,
   ClipboardList,
   Package,
   Settings,
@@ -64,7 +67,7 @@ import { SettingsPage, type LeaveGuard } from './settings/SettingsPage.js';
 import { DeviceSetupPage, type StoreBasicSetting } from './setup/DeviceSetupPage.js';
 import { PrinterReminder } from './setup/PrinterReminder.js';
 import { BAR_CONTROL, TitleBar } from './TitleBar.js';
-import { UndoHost } from './UndoHost.js';
+import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 
 type Page =
@@ -75,6 +78,7 @@ type Page =
   | { readonly kind: 'parts' }
   | { readonly kind: 'purchasing' }
   | { readonly kind: 'transfers' }
+  | { readonly kind: 'opname' }
   | { readonly kind: 'kas' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
@@ -219,8 +223,10 @@ export function Counter({
   // Kiriman, for whoever sends or receives parts between the business's stores.
   const showsTransfers = showsParts && opensTransfers(inventory);
   const [transfersFilter, setTransfersFilter] = useState<TransferFilter>('open');
+  // Stock opname, for whoever counts the stock or runs and approves the store's counts.
+  const showsOpname = showsParts && inventory !== undefined && opensOpname(inventory);
   // Barang has sections when there is more than the stock to show.
-  const itemSections = showsPurchasing || showsTransfers;
+  const itemSections = showsPurchasing || showsTransfers || showsOpname;
   // Stok, Belanja and Kiriman sit under Barang, which is no page of its own: its crumb only names the place.
   const itemsTrail = [{ key: 'items', label: ti('inventory.list.title') }];
   // Kas is for whoever counts the drawer or reads the store's money, as on the phone.
@@ -348,7 +354,8 @@ export function Counter({
                 (page.kind === 'kas' && !showsKas) ||
                 (page.kind === 'parts' && !showsParts) ||
                 (page.kind === 'purchasing' && !showsPurchasing) ||
-                (page.kind === 'transfers' && !showsTransfers),
+                (page.kind === 'transfers' && !showsTransfers) ||
+                (page.kind === 'opname' && !showsOpname),
               onSelect: () => go({ kind: 'board' }),
             },
             ...(showsKas
@@ -407,6 +414,17 @@ export function Counter({
                                 icon: ArrowLeftRight,
                                 active: page.kind === 'transfers',
                                 onSelect: () => go({ kind: 'transfers' }),
+                              },
+                            ]
+                          : []),
+                        ...(showsOpname
+                          ? [
+                              {
+                                key: 'opname',
+                                label: ti('inventory.opname.section'),
+                                icon: ClipboardCheck,
+                                active: page.kind === 'opname',
+                                onSelect: () => go({ kind: 'opname' }),
                               },
                             ]
                           : []),
@@ -474,6 +492,10 @@ export function Counter({
             place={{ title: ti('inventory.transfer.section'), trail: itemsTrail }}
           />
         </InventoryRuntimeProvider>
+      ) : page.kind === 'opname' && showsOpname && inventory !== undefined ? (
+        <InventoryRuntimeProvider runtime={inventory}>
+          <OpnamePage place={{ title: ti('inventory.opname.section'), trail: itemsTrail }} />
+        </InventoryRuntimeProvider>
       ) : page.kind === 'attention' && showsAttention ? (
         <AttentionPage
           now={Date.now}
@@ -539,7 +561,7 @@ export function Counter({
   );
   return (
     <MoneyRuntimeProvider runtime={money}>
-      <UndoHost key={person.userId}>{shell}</UndoHost>
+      <ToastHost key={person.userId}>{shell}</ToastHost>
     </MoneyRuntimeProvider>
   );
 }

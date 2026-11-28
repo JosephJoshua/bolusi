@@ -7,7 +7,7 @@
  *
  * Photos resolve to a labelled grey placeholder image, never anything that looks like a real photo.
  */
-import { FuzzyIndex, type PaperSettings } from '@bolusi/core';
+import { FuzzyIndex, PLATFORM_PERMISSION, type PaperSettings } from '@bolusi/core';
 import type { AnyMediaRef, MediaRef, ThumbnailRef, VideoRef } from '@bolusi/schemas';
 import { markFresh } from '@bolusi/ui/fresh';
 
@@ -16,7 +16,7 @@ import { demoApprovals } from '../approvals/demo.js';
 import { demoInventoryRuntime } from '../inventory/demo.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { CASH_ACCOUNT, HANDOVER_REFUND_REASON, MONEY_PERMISSION } from '../money/constants.js';
-import { demoMoneyLedger, demoQris } from '../money/demo.js';
+import { demoCountConflicts, demoMoneyLedger, demoQris } from '../money/demo.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import {
   DEFAULT_UNCOLLECTED_DAYS,
@@ -83,6 +83,8 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(I),
       ...Object.values(M),
       ...Object.values(PURCHASING_PERMISSION),
+      PLATFORM_PERMISSION.conflictView,
+      PLATFORM_PERMISSION.conflictAcknowledge,
     ],
   },
   counter: {
@@ -127,6 +129,8 @@ export const DEMO_REPAIR_ROLES = {
       I.useParts,
       I.correctUse,
       I.count,
+      I.manageOpname,
+      I.approveOpname,
       M.read,
       M.receive,
       M.moveCash,
@@ -957,6 +961,7 @@ export function demoRepairRuntime(
     kind: string,
     patch: Partial<TicketDetailRow>,
     detail: Readonly<Record<string, unknown>> = {},
+    at = HARNESS_NOW,
   ) => {
     // The one rule every step but the handover shares (repair rules.ts): a change that raced a
     // cancel or a handover on another device is refused with its own reason, as on a phone.
@@ -966,7 +971,8 @@ export function demoRepairRuntime(
     beforeChange.set(ticketId, current);
     // Changing a cancelled servisan's fee is about the cancel itself, before or after pickup.
     const lifecycle = kind === 'repair.device_returned' || kind === 'repair.handover_reversed';
-    if (!lifecycle && kind !== 'repair.cancel_fee_changed') {
+    const anyStage = kind === 'repair.cancel_fee_changed' || kind === 'repair.part_grades_checked';
+    if (!lifecycle && !anyStage) {
       if (current.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
       if (current.outcome === 'cancelled' && kind !== 'repair.ticket_details_corrected') {
         throw REPAIR_REFUSALS.refuse('cancelled');
@@ -987,7 +993,7 @@ export function demoRepairRuntime(
                 actorName: actor.name,
                 technicianName:
                   kind === 'repair.technician_assigned' ? (patch.technicianName ?? null) : null,
-                at: HARNESS_NOW,
+                at,
                 detail,
               },
             ],
@@ -1158,6 +1164,14 @@ export function demoRepairRuntime(
       );
     },
     getTicket: (input) => page([withClaims(find(String(input['ticketId'])))]),
+    ticketGrades: (input) => {
+      const ids = new Set(input['ids'] as string[]);
+      return page(
+        tickets
+          .filter((t) => ids.has(t.id))
+          .map((t) => ({ id: t.id, repairTypes: t.repairTypes, events: t.events })),
+      );
+    },
     intakeOptionSettings: () => page([options]),
     cancelFees: () => page([cancelFees]),
     printSettings: () => page([printSettings]),
@@ -1397,6 +1411,9 @@ export function demoRepairRuntime(
       update(String(input['ticketId']), 'repair.down_payment_corrected', {
         downPayment: Number(input['amount']) > 0 ? Number(input['amount']) : null,
       }),
+    // Parts taken in the demo are stamped just after its clock, so the check lands after them.
+    markPartGradesChecked: (input) =>
+      update(String(input['ticketId']), 'repair.part_grades_checked', {}, {}, HARNESS_NOW + 60_000),
     recordSlipPrinted: (input) => {
       const t = find(String(input['ticketId']));
       const slip = input['slip'] as keyof TicketDetailRow['slipPrints'];
@@ -1786,6 +1803,13 @@ export function demoRepairRuntime(
   }
   // Everyone asks for and answers approvals; the decision's own permission says what.
   let permitted = new Set<string>([...actor.permissions, APPROVAL_PERMISSION.use]);
+  // Last night's float came in after the count it is dated before: Perlu dicek asks an owner to look.
+  const conflicts = demoCountConflicts({
+    flagged: [{ entryId: 'm-1', detectedAt: now - 13 * 60 * 60 * 1000 }],
+    actor: () => actor.userId,
+    hasPermission: (id) => permitted.has(id),
+    notify,
+  });
   const approvals = demoApprovals({
     kinds: {
       'repair.discount': {
@@ -2018,6 +2042,7 @@ export function demoRepairRuntime(
         return actor.userId;
       },
     },
+    conflicts,
     approvals: {
       query: approvals.query,
       run: approvals.run,
