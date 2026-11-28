@@ -899,6 +899,7 @@ const source = {
       },
       refusal: {
         conflictNotFound: 'Data bentrok ini tidak ditemukan.',
+        ownConflict: 'Perubahan Anda sendiri harus dicek oleh pemilik lain.',
         notYourPreference: 'Bahasa hanya dapat diubah oleh pemilik akun.',
         idTaken: 'Data ini belum dapat disimpan. Silakan buat ulang.',
         decisionNeedsPin:
@@ -1854,6 +1855,7 @@ export const resources = {
         },
         refusal: {
           conflictNotFound: 'This conflict wasn’t found.',
+          ownConflict: 'Another owner must check your own change.',
           notYourPreference: 'Only the account’s owner can change its language.',
           idTaken: 'This couldn’t be saved. Create it again.',
           decisionNeedsPin:

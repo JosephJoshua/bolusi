@@ -1875,12 +1875,17 @@ export function demoRepairRuntime(
   // screen fewer: Perlu dicek asks an owner to look at both.
   const conflicts = demoCountConflicts({
     flagged: [
-      ...flaggedCash.map((entryId) => ({ entryId, detectedAt: now - 13 * 60 * 60 * 1000 })),
+      ...flaggedCash.map((entryId) => ({
+        entryId,
+        detectedAt: now - 13 * 60 * 60 * 1000,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      })),
       ...inventory.demoLoweredCounts.map((entryId) => ({
         entryId,
         detectedAt: now - 20 * 60 * 60 * 1000,
         conflictKey: INVENTORY_CONFLICT_KEY.stockLowered,
         entityType: 'inventory_movement',
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
       })),
     ],
     actor: () => actor.userId,

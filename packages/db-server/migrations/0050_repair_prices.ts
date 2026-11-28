@@ -1,4 +1,4 @@
-// The repair price list (product-scope.md, "Repair price list"). Mirrors client migration 43.
+// The repair price list (product-scope.md, "Repair price list"). Mirrors client migration 44.
 //
 // The business's rows, the phone spellings each row covers (so a servisan's phone finds its prices
 // by index), and what each store charges instead. The two permissions are seeded here and granted
