@@ -222,7 +222,7 @@ describe('at intake', () => {
       claimOf: { ticketId: 't', ticketNumber: 'A-1', warrantyUntil: null, imei: '' },
     };
     expect(stepProblems(claim, 'condition', options)).toEqual([]);
-    expect(toOpenTicketInput(picked, options, 0).grades).toEqual({ screen: 'oem' });
+    expect(toOpenTicketInput(picked, options, 0, [], 'cash').grades).toEqual({ screen: 'oem' });
   });
 });
 
