@@ -9,6 +9,7 @@ import {
   purchasingSuppliersTable,
 } from './applier.js';
 import { purchasingBillLinesTable, purchasingBillsTable } from './bills/applier.js';
+import { orderBillsQuery } from './bills/landed.js';
 import {
   editBillHandler,
   editBillInput,
@@ -146,6 +147,7 @@ export const purchasingModuleManifest = {
     nextBillNumber: nextBillNumberQuery,
     billsWithRef: billsWithRefQuery,
     billItems: billItemsQuery,
+    orderBills: orderBillsQuery,
     supplierPayment: supplierPaymentQuery,
     supplierCredit: supplierCreditQuery,
     paymentSources: paymentSourcesQuery,

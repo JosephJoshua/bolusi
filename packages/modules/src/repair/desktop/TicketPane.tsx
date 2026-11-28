@@ -41,6 +41,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { rejectedCount } from '../../screen-kit/index.js';
 import { TicketVideoSection } from './video.js';
+import { WrongGradeSection } from './WrongGradeSection.js';
 import { PastRepairs } from './PastRepairs.js';
 import {
   MESSAGE_ACTION_KEY,
@@ -574,6 +575,13 @@ export function TicketPane({
         )}
 
         {renderPrice(row)}
+        <WrongGradeSection
+          ticket={row}
+          now={now}
+          runner={runner}
+          onChecked={setDone}
+          testId="repair.desk.ticket.wrongGrade"
+        />
         {renderParts(row)}
         <TicketPhotos ticket={row} />
         <TicketVideoSection ticket={row} runner={runner} testId="repair.desk.ticket.video" />

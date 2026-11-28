@@ -1,10 +1,12 @@
 // Perlu dicek: what waits on an owner or Manajer across the store's places, read in one go. The
-// requests they may answer come first, one row each; the rest are counts that open the list where
+// requests they may answer come first, one row each, then the servisans holding a part in another
+// Kualitas than agreed; the rest are counts that open the list where
 // they are worked off (phones not collected, stock below zero, orders partly in). Every part is read
 // only for whoever may act on it, so nobody is shown a number they cannot do anything about.
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import type { TakenFieldValueRow } from '../inventory/queries.js';
 import { opensPurchasing } from '../purchasing/constants.js';
 import type { OrderRow } from '../purchasing/queries.js';
 import {
@@ -15,7 +17,15 @@ import {
   uncollectedBefore,
 } from './flows.js';
 import type { RepairKey } from './i18n.js';
-import type { TicketSummaryRow } from './queries.js';
+import {
+  GRADE_FIELD_LABEL,
+  agreedTypes,
+  gradeCheckSince,
+  wrongGradeParts,
+  type WrongGradePart,
+} from './part-grade-check.js';
+import type { RecordedRepairType } from './intake-options.js';
+import { TICKET_GRADES_MAX, type TicketSummaryRow } from './queries.js';
 import type { RepairRuntime } from './runtime.js';
 
 /**
@@ -37,8 +47,18 @@ export interface AttentionRequest {
   readonly ticket: TicketSummaryRow | null;
 }
 
+/** A servisan holding parts in another Kualitas than its customer agreed to. */
+export interface WrongGradeTicket {
+  readonly ticket: TicketSummaryRow;
+  /** Its repair types that agreed a grade: what the customer was promised. */
+  readonly agreed: readonly RecordedRepairType[];
+  readonly parts: readonly WrongGradePart[];
+}
+
 export interface Attention {
   readonly requests: readonly AttentionRequest[];
+  /** Null for whoever may not mark them checked: they could not act on it. */
+  readonly wrongGrades: readonly WrongGradeTicket[] | null;
   /** Null where this person is not told: they could not act on it. */
   readonly uncollected: number | null;
   readonly belowZero: number | null;
@@ -104,7 +124,47 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     partlyReceived = open.filter((order) => order.stage === 'partial').length;
   }
 
-  return { requests, uncollected, belowZero, partlyReceived };
+  const wrongGrades = can.warrantyException ? await readWrongGrades(rt, now) : null;
+
+  return { requests, wrongGrades, uncollected, belowZero, partlyReceived };
+}
+
+/**
+ * The servisans holding a recent part whose Kualitas is none of their agreed grades, newest take
+ * first. Only parts with a Kualitas are judged, and only their servisans are read.
+ */
+export async function readWrongGrades(rt: RepairRuntime, now: number): Promise<WrongGradeTicket[]> {
+  const inventory = rt.inventory;
+  if (inventory?.hasPermission(INVENTORY_PERMISSION.read) !== true) return [];
+  const taken: readonly TakenFieldValueRow[] = (
+    await inventory.query('takenFieldValues', {
+      useKind: 'repair_ticket',
+      fieldLabel: GRADE_FIELD_LABEL,
+      since: gradeCheckSince(now),
+    })
+  ).rows.filter((row) => row.values.length > 0);
+  const ids = [...new Set(taken.map((row) => row.useId))];
+  const flagged = new Map<string, Omit<WrongGradeTicket, 'ticket'>>();
+  for (let at = 0; at < ids.length; at += TICKET_GRADES_MAX) {
+    const page = await rt.query('ticketGrades', { ids: ids.slice(at, at + TICKET_GRADES_MAX) });
+    for (const ticket of page.rows) {
+      const parts = wrongGradeParts(ticket, taken);
+      if (parts.length > 0) flagged.set(ticket.id, { agreed: agreedTypes(ticket), parts });
+    }
+  }
+  const lastTaken = (id: string): number =>
+    Math.max(...taken.filter((row) => row.useId === id).map((row) => row.lastTakenAt));
+  const flaggedIds = [...flagged.keys()].sort((a, b) => lastTaken(b) - lastTaken(a));
+  const out: WrongGradeTicket[] = [];
+  for (let at = 0; at < flaggedIds.length; at += APPROVALS_VIEW_MAX) {
+    const page = await rt.query('listTickets', {
+      filter: { ids: flaggedIds.slice(at, at + APPROVALS_VIEW_MAX) },
+      sort: 'createdAt.desc',
+      limit: APPROVALS_VIEW_MAX,
+    });
+    for (const ticket of page.rows) out.push({ ticket, ...flagged.get(ticket.id)! });
+  }
+  return out.sort((a, b) => lastTaken(b.ticket.id) - lastTaken(a.ticket.id));
 }
 
 /** The other things Perlu dicek counts, each opening where it is worked off. */
@@ -136,6 +196,7 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
 export function attentionEmpty(attention: Attention, refused: number): boolean {
   return (
     attention.requests.length === 0 &&
+    (attention.wrongGrades ?? []).length === 0 &&
     ATTENTION_COUNTS.every((key) => attentionCount(key, attention, refused) === 0)
   );
 }

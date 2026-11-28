@@ -1402,6 +1402,11 @@ export const slipPrintedApplier: ProjectionApplier<RepairDatabase> = async (db, 
   await recordEvent(db, op, { slip });
 };
 
+/** Parts in another Kualitas were looked at: only the ticket's history records it. */
+export const partGradesCheckedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  await recordEvent(db, op, {});
+};
+
 /**
  * The customer's status link. The rule allows one per servisan; should two ever fold, the first
  * stays, as it is the one printed first.
