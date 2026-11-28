@@ -5,6 +5,7 @@
 // and never rewrites an order. Appliers stay total: the rules refuse what must not be recorded, and
 // whatever the server accepted still folds.
 import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } from '@bolusi/core';
+import type { MediaRef } from '@bolusi/schemas';
 
 import {
   PURCHASING_ORDER_ENTITY,
@@ -280,5 +281,43 @@ export const orderReceivedApplier: Applier = async (db, op) => {
         qty: line.qty,
       })),
     )
+    .execute();
+};
+
+export const purchasingNotaPhotosTable: ProjectionTableManifest = {
+  columns: {
+    media_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    order_id: 'text',
+    media_sha256: 'text',
+    media_mime: 'text',
+    captured_at: 'integer',
+    added_by: 'text',
+    added_at: 'integer',
+  },
+  primaryKey: ['media_id'],
+  entityType: PURCHASING_ORDER_ENTITY,
+  entityIdColumn: 'order_id',
+  projectionVersion: 1,
+};
+
+/** A nota photo is only ever added; the same photo twice keeps its first row. */
+export const notaPhotographedApplier: Applier = async (db, op) => {
+  const { photo } = payloadOf<{ readonly photo: MediaRef }>(op);
+  await db
+    .insertInto('purchasingNotaPhotos')
+    .values({
+      mediaId: photo.mediaId,
+      tenantId: op.tenantId,
+      storeId: op.storeId ?? '',
+      orderId: op.entityId,
+      mediaSha256: photo.sha256,
+      mediaMime: photo.mime,
+      capturedAt: photo.capturedAt,
+      addedBy: op.userId,
+      addedAt: op.timestamp,
+    })
+    .onConflict((oc) => oc.column('mediaId').doNothing())
     .execute();
 };

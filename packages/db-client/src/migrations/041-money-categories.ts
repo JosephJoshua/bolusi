@@ -1,11 +1,11 @@
 // Client migration 37 — expense and other-income categories (Kas as the shared money ledger).
 //
-// Mirrors server migration 0046. The business keeps one list of each kind; a cash move names its
+// Mirrors server migration 0047. The business keeps one list of each kind; a cash move names its
 // category. The money projection rebuild this upgrade triggers fills `category` from the ops.
 import type { ClientMigration } from './types.js';
 
 export const moneyCategoriesMigration: ClientMigration = {
-  version: 40,
+  version: 41,
   name: 'money_categories',
   statements: [
     `CREATE TABLE money_categories (

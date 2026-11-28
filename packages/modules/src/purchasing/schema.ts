@@ -140,6 +140,22 @@ export interface PurchasingPaymentsTable {
   voidReason: string | null;
 }
 
+/**
+ * A photo of the supplier's nota for an order, taken while receiving it: kept as evidence of what
+ * arrived and what it cost, and what AI reads the order's lines from (docs/ai.md).
+ */
+export interface PurchasingNotaPhotosTable {
+  mediaId: string;
+  tenantId: string;
+  storeId: string;
+  orderId: string;
+  mediaSha256: string;
+  mediaMime: string;
+  capturedAt: number;
+  addedBy: string;
+  addedAt: number;
+}
+
 export interface PurchasingDatabase {
   purchasingSuppliers: PurchasingSuppliersTable;
   purchasingOrders: PurchasingOrdersTable;
@@ -149,4 +165,5 @@ export interface PurchasingDatabase {
   purchasingBills: PurchasingBillsTable;
   purchasingBillLines: PurchasingBillLinesTable;
   purchasingPayments: PurchasingPaymentsTable;
+  purchasingNotaPhotos: PurchasingNotaPhotosTable;
 }
