@@ -168,7 +168,7 @@
   },
   "supplier": {
     "pick": "Pick a supplier",
-    "searchHint": "Search a supplier by name or number",
+    "searchHint": "Search name or phone number",
     "listTitle": "Suppliers",
     "add": "Add supplier",
     "editTitle": "Edit supplier",

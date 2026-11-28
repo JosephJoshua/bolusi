@@ -61,6 +61,7 @@ test('an owner records a bill on its own, with terms and ongkir', async ({ page 
   await expect(page.getByTestId('purchasing.supplierPick.noMatches').first()).toBeVisible();
   await shoot(page, '03c-supplier-none');
   await page.getByTestId('purchasing.supplierPick.search.field').first().fill('toko abdi');
+  await expect(page.getByTestId('purchasing.supplierPick.sup-3').first()).toBeVisible();
   await expect(page.getByTestId('purchasing.supplierPick.sup-1')).toHaveCount(0);
   await shoot(page, '03d-supplier-found');
   await tap(page, 'purchasing.supplierPick.sup-3');

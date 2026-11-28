@@ -63,6 +63,7 @@ type View =
   | { readonly kind: 'billForm' }
   | { readonly kind: 'billPick' }
   | { readonly kind: 'billSupplier' }
+  | { readonly kind: 'billSupplierForm' }
   | { readonly kind: 'billVoid'; readonly bill: BillDetailRow }
   | { readonly kind: 'billPay'; readonly bill: BillDetailRow }
   | {
@@ -164,6 +165,7 @@ export function PurchasingSurface({
         }
         case 'billPick':
         case 'billSupplier':
+        case 'billSupplierForm':
           setView({ kind: 'billForm' });
           return;
         case 'billVoid':
@@ -342,6 +344,18 @@ export function PurchasingSurface({
             chrome={chrome}
             value={billDraft.supplierId}
             onPick={(supplierId) => {
+              setBillDraft((now) => ({ ...now, supplierId }));
+              setView({ kind: 'billForm' });
+            }}
+            onAdd={() => setView({ kind: 'billSupplierForm' })}
+            onCancel={() => setView({ kind: 'billForm' })}
+          />
+        );
+      case 'billSupplierForm':
+        return (
+          <SupplierForm
+            chrome={chrome}
+            onDone={(supplierId) => {
               setBillDraft((now) => ({ ...now, supplierId }));
               setView({ kind: 'billForm' });
             }}

@@ -1,13 +1,27 @@
 /**
  * Picking one of the business's own records on a form (a supplier, a store): a short list is
- * answered in place, one tap per row; a longer one shows only the pick, and "Ganti" opens a step
+ * answered in place, one tap per row; a longer one shows only the pick in a field, which opens a step
  * that finds the record by name, typo-tolerant, like every search in the app. A list that grows
  * past a handful never pushes the rest of the form off the screen.
  */
 import { keepNumbersWhole, t } from '@bolusi/i18n';
-import { ListRow, Rows, SearchField, Text, TextButton, color, space, type } from '@bolusi/ui';
+import {
+  Icon,
+  ListRow,
+  Rows,
+  SearchField,
+  Text,
+  TextButton,
+  border,
+  color,
+  radius,
+  size,
+  space,
+  touch,
+  type,
+} from '@bolusi/ui';
 import { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { matchingOptions, picksInStep, type PickOption } from '../pick-options.js';
 import { useSettledValue } from '../settled.js';
@@ -52,28 +66,37 @@ export function PickField({
     );
   }
   const picked = options.find((option) => option.id === value);
-  if (picked === undefined) {
-    return (
-      <View style={styles.start} testID={`${testID}.picked`}>
-        <TextButton label={placeholder} onPress={onOpen} edge="start" testID={`${testID}.open`} />
-      </View>
-    );
-  }
+  // One field-shaped row in both states, so the choice sits where the form's other fields do and
+  // the whole row opens the step: the hint and a chevron before a pick, the pick and "Ganti" after.
   return (
-    <View style={styles.picked} testID={`${testID}.picked`}>
-      <View style={styles.pickedText}>
-        <Text style={styles.value}>{picked.title}</Text>
-        {picked.detail == null ? null : (
-          <Text style={styles.detail}>{keepNumbersWhole(picked.detail)}</Text>
-        )}
-      </View>
-      <TextButton
-        label={t('core.action.change')}
-        accessibilityLabel={`${t('core.action.change')}: ${picked.title}`}
+    <View testID={`${testID}.picked`}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          picked === undefined ? placeholder : `${t('core.action.change')}: ${picked.title}`
+        }
         onPress={onOpen}
-        edge="end"
+        style={({ pressed }) => [styles.box, pressed ? styles.boxPressed : null]}
         testID={`${testID}.open`}
-      />
+      >
+        <View style={styles.boxText}>
+          {picked === undefined ? (
+            <Text style={styles.hint}>{placeholder}</Text>
+          ) : (
+            <>
+              <Text style={styles.value}>{picked.title}</Text>
+              {picked.detail == null ? null : (
+                <Text style={styles.detail}>{keepNumbersWhole(picked.detail)}</Text>
+              )}
+            </>
+          )}
+        </View>
+        {picked === undefined ? (
+          <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
+        ) : (
+          <Text style={styles.change}>{t('core.action.change')}</Text>
+        )}
+      </Pressable>
     </View>
   );
 }
@@ -164,11 +187,24 @@ export function PickStep({
 const styles = StyleSheet.create({
   bleed: { marginHorizontal: -space.lg },
   list: { marginTop: space.sm },
-  picked: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  pickedText: { flex: 1, gap: space.xs },
-  value: { ...type.body, fontWeight: '600', color: color.text },
-  start: { flexDirection: 'row' },
+  box: {
+    minHeight: touch.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radius.sm,
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    backgroundColor: color.surfaceAlt,
+  },
+  boxPressed: { backgroundColor: color.border },
+  boxText: { flex: 1, gap: space.xs },
+  hint: { ...type.body, color: color.textMuted },
+  value: { ...type.body, color: color.text },
   detail: { ...type.bodySm, color: color.textMuted },
+  change: { ...type.bodySm, fontWeight: '600', color: color.primary },
   add: { flexDirection: 'row', marginTop: space.xs },
   empty: { ...type.bodySm, color: color.textMuted, marginTop: space.lg },
 });
