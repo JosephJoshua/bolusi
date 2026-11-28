@@ -55,9 +55,9 @@ describe('keepCodeWhole', () => {
 });
 
 describe('joinFactsWhole', () => {
-  it('wraps only between facts, keeping the separator with the fact before it', () => {
+  it('wraps only between facts, the separator leading the fact after it', () => {
     expect(joinFactsWhole(['Xiaomi Redmi Note 12', '', 'Yosua Wonda'])).toBe(
-      'Xiaomi Redmi Note 12 · Yosua Wonda',
+      'Xiaomi\u00A0Redmi\u00A0Note\u00A012 ·\u00A0Yosua\u00A0Wonda',
     );
   });
 });

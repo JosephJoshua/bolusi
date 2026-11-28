@@ -83,7 +83,8 @@ export function TicketVideoSection({
 
 const styles = StyleSheet.create({
   row: { gap: space.xs },
-  retake: { alignSelf: 'flex-start' },
+  // The link's own padding sits outside the content edge, so its icon lines up with the tile.
+  retake: { alignSelf: 'flex-start', marginLeft: -space.sm },
   column: { gap: space.sm },
   recorded: {
     flex: 1,

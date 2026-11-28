@@ -121,14 +121,14 @@ export function keepCodeWhole(code: string): string {
 /**
  * Short facts written on one line ("Samsung Galaxy A54 · Budi Santoso") that may wrap only between
  * facts, never inside one: a large font moves "Budi Santoso" whole to the next line instead of
- * leaving "Budi" behind. The separator stays with the fact before it. Screen text only, as for
+ * leaving "Budi" behind. The separator leads the fact after it, so no line ends on a dangling "·". Screen text only, as for
  * `keepNumbersWhole`.
  */
 export function joinFactsWhole(facts: readonly string[]): string {
   return facts
     .filter((fact) => fact !== '')
     .map((fact) => keepNumbersWhole(fact).replace(/ /g, '\u00A0'))
-    .join('\u00A0· ');
+    .join(' ·\u00A0');
 }
 
 /** Counts and quantities, never money — active-locale grouping (§5.2). */
