@@ -4,7 +4,7 @@
 import type { ReadonlyProjectionDb } from '@bolusi/core';
 
 import { chunks } from '../shared/chunks.js';
-import type { MovementKind } from './constants.js';
+import type { MovementKind, StockPlace } from './constants.js';
 import { costOnUse, foldCost, type CostFold, type CostMovement } from './cost.js';
 import type { InventoryDatabase } from './schema.js';
 
@@ -50,6 +50,8 @@ export async function costedItems(
         at: Number(row.at),
         kind: row.kind as MovementKind,
         qty: Number(row.qty),
+        place: row.place as StockPlace,
+        fromPlace: row.fromPlace as StockPlace | null,
         counted: row.counted === null ? null : Number(row.counted),
         unitCost: null,
         label: row.useLabel,

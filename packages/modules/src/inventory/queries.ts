@@ -22,6 +22,7 @@ import {
   TAG_FACET,
   type MovementKind,
   type PartUseKind,
+  type StockPlace,
   type StockSinkKind,
   type StockSourceKind,
 } from './constants.js';
@@ -43,14 +44,18 @@ export interface ItemRow {
   readonly archived: boolean;
   /** What this store has: the sum of its movements. Below zero when more was taken than counted. */
   readonly onHand: number;
+  /** Damaged pieces the store keeps apart ("Rusak"): never usable stock. */
+  readonly rusak: number;
 }
 
 export interface MovementRow {
   readonly id: string;
   readonly itemId: string;
   readonly kind: MovementKind;
-  /** Signed change to stock. */
+  /** Signed change to `place` (and, for a move, the same off `fromPlace`). */
   readonly qty: number;
+  readonly place: StockPlace;
+  readonly fromPlace: StockPlace | null;
   readonly counted: number | null;
   /** What it was for (a part use) or where it came from (a stock source). */
   readonly useKind: PartUseKind | StockSourceKind | StockSinkKind | typeof OPNAME_USE_KIND | null;
@@ -131,8 +136,8 @@ const MAX_SEARCH_WINDOW = 2000;
 
 // ── shared pieces ──────────────────────────────────────────────────────────────────────────────
 
-/** Each part's latest count in this store (latest by when it was counted), as `rn = 1`. */
-function latestCounts(qctx: Qctx) {
+/** Each part's latest count of `place` in this store (latest by when it was counted), as `rn = 1`. */
+function latestCounts(qctx: Qctx, place: StockPlace) {
   return qctx.db
     .selectFrom('inventoryMovements')
     .select([
@@ -144,26 +149,30 @@ function latestCounts(qctx: Qctx) {
     ])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId)
-    .where('kind', '=', 'counted');
+    .where('kind', '=', 'counted')
+    .where('place', '=', place);
 }
 
 /**
- * This store's stock per part, as a subquery to join: the latest count, plus every take and
- * put-back made after it. Made after, by when it happened on the phone, not when it synced: a
- * take made before the count is already in what was counted, one made after still comes off, and
- * of two counts the later one stands. Without a count it is the takes and put-backs alone.
+ * This store's stock per part in one place, as a subquery to join: the latest count of that place,
+ * plus every movement in or out of it made after that count. Made after, by when it happened on the
+ * phone, not when it synced: a take made before the count is already in what was counted, one made
+ * after still comes off, and of two counts the later one stands. Without a count it is the
+ * movements alone. A movement's change to the place is constants.ts `placeQty`.
  */
-function stockByPart(qctx: Qctx, partIds?: readonly string[]) {
+function stockByPart(qctx: Qctx, place: StockPlace, partIds?: readonly string[]) {
   let query = qctx.db
     .selectFrom('inventoryMovements as m')
-    .leftJoin(latestCounts(qctx).as('l'), (join) =>
+    .leftJoin(latestCounts(qctx, place).as('l'), (join) =>
       join.onRef('l.itemId', '=', 'm.itemId').on('l.rn', '=', 1),
     )
     .select([
       'm.itemId',
       sql<number | string>`coalesce(max(l.counted), 0) + coalesce(sum(case
         when m.kind <> 'counted' and (l.at is null or m.at > l.at or (m.at = l.at and m.id > l.id))
-        then m.qty else 0 end), 0)`.as('onHand'),
+        then (case when m.place = ${place} then m.qty else 0 end)
+          - (case when m.from_place = ${place} then m.qty else 0 end)
+        else 0 end), 0)`.as('onHand'),
     ])
     .where('m.tenantId', '=', qctx.tenantId)
     .where('m.storeId', '=', qctx.storeId)
@@ -172,13 +181,24 @@ function stockByPart(qctx: Qctx, partIds?: readonly string[]) {
   return query;
 }
 
-/** Parts with this store's stock; `partIds` narrows the stock sum to those parts. */
+/** Parts with this store's stock and its Rusak; `partIds` narrows the sums to those parts. */
 function partsWithStock(qctx: Qctx, partIds?: readonly string[]) {
   let query = qctx.db
     .selectFrom('inventoryItems as p')
-    .leftJoin(stockByPart(qctx, partIds).as('s'), 's.itemId', 'p.id')
-    .select(['p.id', 'p.name', 'p.code', 'p.categoryId', 'p.fits', 'p.archived', 's.onHand'])
+    .leftJoin(stockByPart(qctx, 'stock', partIds).as('s'), 's.itemId', 'p.id')
+    .leftJoin(stockByPart(qctx, 'rusak', partIds).as('r'), 'r.itemId', 'p.id')
+    .select([
+      'p.id',
+      'p.name',
+      'p.code',
+      'p.categoryId',
+      'p.fits',
+      'p.archived',
+      's.onHand',
+      'r.onHand as rusak',
+    ])
     .where('p.tenantId', '=', qctx.tenantId);
+
   if (partIds !== undefined) query = query.where('p.id', 'in', partIds);
   return query;
 }
@@ -194,6 +214,7 @@ function toPart(row: RawPart): ItemRow {
     fits: row.fits,
     archived: Number(row.archived) === 1,
     onHand: Number(row.onHand ?? 0),
+    rusak: Number(row.rusak ?? 0),
   };
 }
 
@@ -210,6 +231,8 @@ async function toMovements(
     itemId: row.itemId,
     kind: row.kind as MovementKind,
     qty: Number(row.qty),
+    place: row.place as StockPlace,
+    fromPlace: row.fromPlace as StockPlace | null,
     counted: row.counted === null ? null : Number(row.counted),
     useKind: row.useKind as MovementRow['useKind'],
     useId: row.useId,
@@ -394,7 +417,7 @@ export async function countBelowZeroHandler(
   qctx: Qctx,
 ): Promise<QueryPage<{ readonly count: number }>> {
   const row = await qctx.db
-    .selectFrom(stockByPart(qctx).as('s'))
+    .selectFrom(stockByPart(qctx, 'stock').as('s'))
     .innerJoin('inventoryItems as p', 'p.id', 's.itemId')
     .select((eb) => eb.fn.countAll<number | string>().as('count'))
     .where('p.archived', '=', 0)
