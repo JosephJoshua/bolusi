@@ -631,5 +631,16 @@
       "live": "Count directly",
       "menu": "Paper sheets"
     }
+  },
+  "many": {
+    "move": "Move category",
+    "moveTitle": "Choose a category for {count} items",
+    "moveAsk": "Move {count} items to {name}?",
+    "moved": "{count} items moved to {name}.",
+    "losing": "Details of {count} items have no field in {name} and will be removed.",
+    "moveConfirm": "Move",
+    "archiveTitle": "Archive {count} items?",
+    "archived": "{count} items archived.",
+    "restored": "{count} items active again."
   }
 }

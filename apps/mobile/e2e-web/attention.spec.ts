@@ -67,6 +67,25 @@ test('an owner marks a cash record that changed a count as checked', async ({ pa
   await expect(page.getByTestId('attention.countChanges')).toHaveCount(0);
 });
 
+test('an owner marks every flagged cash record checked at once, after a yes', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner', '&flagged=m-1,m-5');
+  const all = page.getByTestId('attention.countChanges.checkAll');
+  await page.mouse.move(180, 300);
+  await page.mouse.wheel(0, 2000);
+  await expect(all).toBeVisible();
+  await shoot(page, 'phone-count-changes-all');
+  await all.click();
+  const ask = page.getByTestId('attention.countChanges.checkAllAsk');
+  await expect(ask).toContainText('Tandai 2 catatan sudah dicek?');
+  await shoot(page, 'phone-count-changes-all-confirm');
+  await page.getByTestId('attention.countChanges.checkAllAsk.confirm').click();
+  await expect(page.getByTestId('attention.countChanges')).toHaveCount(0);
+  await expect(page.getByTestId('attention.toast')).toContainText(
+    '2 catatan ditandai sudah dicek.',
+  );
+});
+
 test('a part in another Kualitas shows on its servisan and in Perlu dicek until it is checked', async ({
   page,
 }) => {

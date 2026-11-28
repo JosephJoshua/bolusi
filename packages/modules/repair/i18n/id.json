@@ -188,6 +188,10 @@
     "passcode": "Kunci layar (opsional)",
     "colorField": "Warna (opsional)",
     "imeiField": "IMEI (opsional)",
+    "scanImei": "Pindai IMEI",
+    "scanImeiHint": "Arahkan kamera ke barcode IMEI di dus HP atau di layar *#06#.",
+    "scanNoImei": "Kode itu bukan IMEI. Pindai barcode IMEI di dus HP atau di layar *#06#.",
+    "scanFailed": "Kamera tidak dapat dibuka. Ketik IMEI-nya.",
     "passcodeLabel": "Kunci layar",
     "modelHint": "Contoh: Galaxy A55, Redmi Note 13",
     "released": "Rilis {year}",
@@ -1064,9 +1068,17 @@
       "hint": "Waktunya sebelum kas dihitung, tetapi baru masuk setelahnya.",
       "check": "Tandai sudah dicek",
       "confirm": "Tandai sudah dicek?",
-      "confirmBody": "Catatan ini tidak muncul lagi di Perlu dicek."
+      "confirmBody": "Catatan ini tidak muncul lagi di Perlu dicek.",
+      "checkAll": "Tandai semua sudah dicek",
+      "checkAllAsk": "Tandai {count} catatan sudah dicek?",
+      "checkAllBody": "Semua catatan ini tidak muncul lagi di Perlu dicek.",
+      "checkedAll": "{count} catatan ditandai sudah dicek."
     },
     "missing": "HP tidak ditemukan"
+  },
+  "bulk": {
+    "assignTitle": "Pilih teknisi untuk {count} servisan",
+    "assigned": "{count} servisan diberikan ke {name}."
   },
   "partGrade": {
     "title": "Kualitas sparepart berbeda",

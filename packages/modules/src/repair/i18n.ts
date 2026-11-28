@@ -8,6 +8,8 @@ import {
 } from '../screen-kit/i18n.js';
 
 export const REPAIR_KEYS = [
+  'repair.bulk.assignTitle',
+  'repair.bulk.assigned',
   'repair.attention.title',
   'repair.attention.col.request',
   'repair.attention.col.ticket',
@@ -30,6 +32,10 @@ export const REPAIR_KEYS = [
   'repair.attention.countChanges.check',
   'repair.attention.countChanges.confirm',
   'repair.attention.countChanges.confirmBody',
+  'repair.attention.countChanges.checkAll',
+  'repair.attention.countChanges.checkAllAsk',
+  'repair.attention.countChanges.checkAllBody',
+  'repair.attention.countChanges.checkedAll',
   'repair.attention.empty',
   'repair.attention.emptyHint',
   'repair.basics.title',
@@ -159,6 +165,10 @@ export const REPAIR_KEYS = [
   'repair.device.modelHint',
   'repair.device.passcode',
   'repair.device.passcodeLabel',
+  'repair.device.scanFailed',
+  'repair.device.scanImei',
+  'repair.device.scanImeiHint',
+  'repair.device.scanNoImei',
   'repair.device.released',
   'repair.device.servicedBefore',
   'repair.device.tablet',

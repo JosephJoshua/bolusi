@@ -188,6 +188,10 @@
     "passcode": "Screen lock code (optional)",
     "colorField": "Colour (optional)",
     "imeiField": "IMEI (optional)",
+    "scanImei": "Scan IMEI",
+    "scanImeiHint": "Point the camera at the IMEI barcode on the box or on the *#06# screen.",
+    "scanNoImei": "That code isn’t an IMEI. Scan the IMEI barcode on the box or on the *#06# screen.",
+    "scanFailed": "The camera couldn’t open. Type the IMEI.",
     "passcodeLabel": "Screen lock",
     "modelHint": "e.g. Galaxy A55, Redmi Note 13",
     "released": "Released {year}",
@@ -1064,9 +1068,17 @@
       "hint": "Dated before the drawer was counted, but it came in after.",
       "check": "Mark as checked",
       "confirm": "Mark as checked?",
-      "confirmBody": "This record no longer shows in To check."
+      "confirmBody": "This record no longer shows in To check.",
+      "checkAll": "Mark all as checked",
+      "checkAllAsk": "Mark {count} records as checked?",
+      "checkAllBody": "None of these records show in To check again.",
+      "checkedAll": "{count} records marked as checked."
     },
     "missing": "Phones not found"
+  },
+  "bulk": {
+    "assignTitle": "Choose a technician for {count} repairs",
+    "assigned": "{count} repairs given to {name}."
   },
   "partGrade": {
     "title": "Part grade differs",

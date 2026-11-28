@@ -119,7 +119,6 @@ export function PayStep({
             }))}
             value={draft.source}
             onChange={(source) => setDraft({ ...draft, source })}
-            wrap
             testID={`${testID}.source`}
           />
         )}

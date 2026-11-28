@@ -765,9 +765,18 @@ function storeTickets(): TicketDetailRow[] {
  * `?tickets=N` on a repair entry fills the store to N tickets, so the board can be timed at a busy
  * store's volume: the seeded six, then older history, nearly all of it already handed back.
  */
+/** What the demo's scanner reads: a box QR code listing both IMEIs (the first is taken). */
+export const DEMO_IMEI_CODE = 'IMEI1:356789104455660;IMEI2:351234567890124';
+
 export function demoTicketCount(search: string): number {
   const count = Number(new URLSearchParams(search).get('tickets'));
   return Number.isInteger(count) && count > 0 ? count : 0;
+}
+
+/** The cash entries a preview URL flags as come in after a count (`?flagged=m-1,m-5`), if any. */
+export function demoFlaggedCash(search: string): readonly string[] | undefined {
+  const flagged = new URLSearchParams(search).get('flagged');
+  return flagged === null ? undefined : flagged.split(',').filter((id) => id !== '');
 }
 
 const HISTORY_FIRST = [
@@ -874,6 +883,8 @@ export interface DemoRepairOptions {
   readonly volume?: 'sample' | 'store' | undefined;
   /** Fills the store with older history up to this many tickets, to time lists at volume. */
   readonly tickets?: number | undefined;
+  /** Cash entries that came in after a count they predate; last night's float when left out. */
+  readonly flaggedCash?: readonly string[] | undefined;
 }
 
 /** The demo runtime, plus switching who acts, so "switch user" in the preview keeps the same tickets. */
@@ -888,7 +899,12 @@ export function demoRoleOf(userId: string): DemoRepairRole | undefined {
 
 export function demoRepairRuntime(
   role: DemoRepairRole = 'owner',
-  { now = DEMO_NOW, volume = 'sample', tickets: ticketCount = 0 }: DemoRepairOptions = {},
+  {
+    now = DEMO_NOW,
+    volume = 'sample',
+    tickets: ticketCount = 0,
+    flaggedCash = ['m-1'],
+  }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
   let actor: (typeof DEMO_REPAIR_ROLES)[DemoRepairRole] = DEMO_REPAIR_ROLES[role];
@@ -1842,7 +1858,7 @@ export function demoRepairRuntime(
   let permitted = new Set<string>([...actor.permissions, APPROVAL_PERMISSION.use]);
   // Last night's float came in after the count it is dated before: Perlu dicek asks an owner to look.
   const conflicts = demoCountConflicts({
-    flagged: [{ entryId: 'm-1', detectedAt: now - 13 * 60 * 60 * 1000 }],
+    flagged: flaggedCash.map((entryId) => ({ entryId, detectedAt: now - 13 * 60 * 60 * 1000 })),
     actor: () => actor.userId,
     hasPermission: (id) => permitted.has(id),
     notify,
@@ -2097,6 +2113,8 @@ export function demoRepairRuntime(
     captureSignature: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     pickPhoto: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     recordVideo: () => Promise.resolve({ videoRef: demoVideo() }),
+    // The demo's camera reads a dual-SIM box's QR code.
+    scanCode: () => Promise.resolve(DEMO_IMEI_CODE),
     // The demo has no clip to show; the player closes at once.
     playVideo: () => Promise.resolve(),
     printing,
