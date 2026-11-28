@@ -58,7 +58,8 @@ const styles = StyleSheet.create({
     paddingVertical: space.xs,
     paddingHorizontal: space.xs,
     alignItems: 'center',
-    justifyContent: 'center',
+    // Icons line up across the bar even when one label wraps to a second line at a large font.
+    justifyContent: 'flex-start',
     gap: space.xs,
   },
   pressed: { backgroundColor: color.surfaceAlt },
