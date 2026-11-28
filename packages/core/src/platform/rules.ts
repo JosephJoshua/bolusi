@@ -1,5 +1,6 @@
 // The platform op rules (module/op-rules.ts): run by the device before saving and by the server
 // before accepting a push.
+import { AUTH_PERMISSION } from '../auth/operations.js';
 import { defineRefusals, type OpRule } from '../module/op-rules.js';
 import type { PlatformDatabase } from './schema.js';
 
@@ -7,6 +8,8 @@ type Rule = OpRule<PlatformDatabase>;
 
 export const PLATFORM_REFUSALS = defineRefusals('platform', [
   'conflictNotFound',
+  // Marking checked a flag on one's own change: someone else looks at it.
+  'ownConflict',
   'notYourPreference',
   // The server's apply step: an op's fold hit a unique key that is already taken.
   'idTaken',
@@ -20,12 +23,16 @@ const { refuse } = PLATFORM_REFUSALS;
  * An acknowledgment needs the conflict, in the op's store (or tenant-wide). It does not need the
  * conflict to still be open: two owners acknowledging the same conflict offline is harmless (the
  * second folds as a no-op, conflicts.ts), so it is not worth a sync problem.
+ *
+ * Nobody marks checked a flag on their own change, or a flag would hide what it flags from the
+ * owner it is for. The main owner may: nobody is above them to look instead.
  */
-export const conflictAcknowledgedRule: Rule = async (op, { db }) => {
+export const conflictAcknowledgedRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
   const storeId = op.storeId;
   const row = await db
     .selectFrom('conflicts')
-    .select('id')
+    .select(['id', 'authorsJson'])
     .where('id', '=', op.entityId)
     // A store's conflict, or a tenant-wide one (no store).
     .where((eb) =>
@@ -37,6 +44,16 @@ export const conflictAcknowledgedRule: Rule = async (op, { db }) => {
   if (row === undefined) {
     throw refuse('conflictNotFound', {
       code: 'ENTITY_NOT_FOUND',
+      details: { entityId: op.entityId },
+    });
+  }
+  const authors = row.authorsJson === null ? [] : (JSON.parse(row.authorsJson) as string[]);
+  if (
+    authors.includes(op.userId) &&
+    !(await ctx.holdsPermission(op.userId, AUTH_PERMISSION.tenantConfigure, { uses: false }))
+  ) {
+    throw refuse('ownConflict', {
+      code: 'PERMISSION_DENIED',
       details: { entityId: op.entityId },
     });
   }

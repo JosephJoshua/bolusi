@@ -111,6 +111,7 @@ export interface Conflicts {
   acknowledgedAt: Int8 | null;
   acknowledgedBy: string | null;
   acknowledgementOpId: string | null;
+  authorsJson: string | null;
   conflictKey: string;
   detectedAt: Int8;
   entityId: string;

@@ -14,7 +14,7 @@ import { processPushBatch } from '../../../src/oplog/pipeline.js';
 import type { SystemSigner } from '../../../src/oplog/system-op.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
 import { buildConflictDetection } from '../../../src/sync/conflict-wiring.js';
-import { grantRole, provenIdentity, seedDevice, seedWorld } from '../oplog/helpers.js';
+import { grantRole, provenIdentity, seedDevice, seedUser, seedWorld } from '../oplog/helpers.js';
 
 let db: Kysely<DB>;
 let closeDb: (() => Promise<void>) | undefined;
@@ -65,6 +65,34 @@ async function store(seed: number) {
   const phone: ChainWorld = { ...makeWorld(seed + 100, serverCryptoPort), ...same(pc) };
   const phoneChain = new ChainBuilder(phone, serverCryptoPort, T0);
   await seedDevice(db, phone, { lastSeq: 1, lastHash: phoneChain.genesis().hash });
+  // A Manajer who counts stock and may mark flags checked, on their own phone; not the main owner.
+  const managerWorld = makeWorld(seed + 200, serverCryptoPort);
+  const manager: ChainWorld = {
+    ...managerWorld,
+    tenantId: pc.tenantId,
+    storeId: pc.storeId,
+    userId: managerWorld.userId,
+  };
+  const managerChain = new ChainBuilder(manager, serverCryptoPort, T0);
+  await seedUser(db, pc.tenantId, manager.userId);
+  await grantRole(db, {
+    tenantId: pc.tenantId,
+    userId: manager.userId,
+    roleId: id(2),
+    roleName: 'manager',
+    permissionIds: [
+      'inventory.read',
+      'inventory.count',
+      'platform.conflict_view',
+      'platform.conflict_acknowledge',
+    ],
+  });
+  await seedDevice(db, manager, { lastSeq: 1, lastHash: managerChain.genesis().hash });
+  await db
+    .updateTable('devices')
+    .set({ personalUserId: manager.userId })
+    .where('id', '=', manager.deviceId)
+    .execute();
   const system: ChainWorld = { ...makeWorld(seed + 500, serverCryptoPort), ...same(pc) };
   await seedDevice(db, system, { deviceKind: 'system' });
   await db
@@ -90,14 +118,36 @@ async function store(seed: number) {
     }),
   };
   let lastPhone: ReturnType<ChainBuilder['append']>[] = [];
-  const push = async (world: ChainWorld, chain: ChainBuilder, specs: OpSpec[]) => {
+  const send = async (world: ChainWorld, chain: ChainBuilder, specs: OpSpec[]) => {
     const ops = specs.map((spec) => chain.append(spec));
     const result = await processPushBatch(deps, await provenIdentity(db, world), ops);
-    expect(result.results).toEqual(ops.map(() => expect.objectContaining({ status: 'accepted' })));
+    return { ops, results: result.results };
+  };
+  const push = async (world: ChainWorld, chain: ChainBuilder, specs: OpSpec[]) => {
+    const { ops, results } = await send(world, chain, specs);
+    expect(results).toEqual(ops.map(() => expect.objectContaining({ status: 'accepted' })));
     return ops;
   };
   return {
     pushPc: (specs: OpSpec[]) => push(pc, pcChain, specs),
+    pushManager: (specs: OpSpec[]) => push(manager, managerChain, specs),
+    /** The result of marking a flag checked, by the Manajer or the owner. */
+    check: async (who: 'manager' | 'owner', conflictId: string, n: number) => {
+      const ack: OpSpec = {
+        type: 'platform.conflict_acknowledged',
+        entityType: 'conflict',
+        entityId: conflictId,
+        timestamp: T0 + 10_000 + n,
+        payload: { note: null },
+      };
+      const { results } =
+        who === 'manager'
+          ? await send(manager, managerChain, [ack])
+          : await send(pc, pcChain, [ack]);
+      return results[0];
+    },
+    managerId: manager.userId,
+    ownerId: pc.userId,
     pushPhone: async (specs: OpSpec[]) => {
       lastPhone = await push(phone, phoneChain, specs);
     },
@@ -180,4 +230,33 @@ test('pushing the same count again flags it once', async () => {
   await s.pushPhone([low]);
   await s.repushPhone();
   expect(await flagged()).toEqual([id(0x31)]);
+});
+
+async function conflictOf(entityId: string): Promise<{ id: string; authorsJson: string | null }> {
+  return db
+    .selectFrom('conflicts')
+    .select(['id', 'authorsJson'])
+    .where('entityId', '=', entityId)
+    .executeTakeFirstOrThrow();
+}
+
+test('nobody marks a flag on their own count checked, but the main owner', async () => {
+  const s = await store(7204);
+  await s.pushPc([part, counted(0x40, T0 + 1_000, { counted: 5, expected: 0 })]);
+  await s.pushManager([counted(0x41, T0 + 2_000, { counted: 3, expected: 5, note: 'Pecah 2' })]);
+  const managers = await conflictOf(id(0x41));
+  expect(JSON.parse(managers.authorsJson!)).toEqual([s.managerId]);
+
+  // The Manajer who counted cannot clear their own write-off from the owner's view.
+  expect(await s.check('manager', managers.id, 1)).toMatchObject({
+    status: 'rejected',
+    reason: 'platform.refusal.ownConflict',
+  });
+  expect(await s.check('owner', managers.id, 2)).toMatchObject({ status: 'accepted' });
+
+  // The main owner's own count: nobody is above them, so they check it themselves.
+  await s.pushPc([counted(0x42, T0 + 3_000, { counted: 1, expected: 3, note: 'Hilang' })]);
+  const owners = await conflictOf(id(0x42));
+  expect(JSON.parse(owners.authorsJson!)).toEqual([s.ownerId]);
+  expect(await s.check('owner', owners.id, 3)).toMatchObject({ status: 'accepted' });
 });
