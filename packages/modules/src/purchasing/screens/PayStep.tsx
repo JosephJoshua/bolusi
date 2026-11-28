@@ -11,12 +11,12 @@ import { StyleSheet, View } from 'react-native';
 import type { DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
-import { acceptsRupiahText, groupedRupiah } from '../../shared/rupiah.js';
+import { acceptsRupiahText, groupedRupiah, rupiahFieldText } from '../../shared/rupiah.js';
 import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
 import type { BillDetailRow } from '../bills/queries.js';
 import { usePayForm, useVoidPayment } from '../pay.js';
-import { sourceLabel } from '../payments/pay-form.js';
+import { severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
 import type { PaymentRow } from '../payments/queries.js';
 
 export interface PayStepProps {
@@ -81,13 +81,15 @@ export function PayStep({
       <Text style={styles.value}>{bill.supplierName}</Text>
       <Text style={styles.meta}>
         {keepCodeWhole(bill.billNumber)} ·{' '}
-        {tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) })}
+        <Text style={styles.owed} testID={`${testID}.balance`}>
+          {tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) })}
+        </Text>
       </Text>
 
       <View style={styles.field}>
         <TextInput
           label={tp('purchasing.pay.amount')}
-          value={draft.amount}
+          value={rupiahFieldText(draft.amount, MAX_PAYMENT)}
           onChangeText={(text) => {
             if (acceptsRupiahText(text, MAX_PAYMENT)) {
               setDraft({ ...draft, amount: groupedRupiah(text) });
@@ -115,7 +117,7 @@ export function PayStep({
           <SegmentedControl
             options={sources.map((source) => ({
               value: source.source,
-              label: sourceLabel(source, sources),
+              label: sourceLabel(source, severalDrawers(sources)),
             }))}
             value={draft.source}
             onChange={(source) => setDraft({ ...draft, source })}
@@ -182,11 +184,14 @@ export function VoidPaymentStep({
       <Text style={styles.meta}>
         {[
           formatDate(payment.createdAt),
-          sourceLabel({ kind: payment.sourceKind, name: payment.accountName }),
+          sourceLabel(
+            { kind: payment.sourceKind, name: payment.accountName },
+            payment.severalDrawers,
+          ),
           keepCodeWhole(bill.billNumber),
         ].join(' · ')}
       </Text>
-      <Text style={[styles.meta, styles.hint]}>{tp('purchasing.pay.voidHint')}</Text>
+      <Text style={[styles.meta, styles.hint]}>{voidPaymentHint(payment)}</Text>
       <View style={styles.field}>
         <TextInput
           label={tp('purchasing.bill.voidReason')}
@@ -204,6 +209,7 @@ export function VoidPaymentStep({
 const styles = StyleSheet.create({
   value: { ...type.bodyBold, color: color.text },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  owed: { ...type.bodySm, fontWeight: '600', color: color.text },
   // As a field's own label reads (TextInput), so the two questions on this step look alike.
   label: { ...type.caption, color: color.textMuted, marginTop: space.lg, marginBottom: space.xs },
   warning: { ...type.bodySm, color: color.warning, marginTop: space.xs },

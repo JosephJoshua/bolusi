@@ -26,6 +26,11 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   /** Shows a spinner and blocks presses while the action runs. */
   readonly busy?: boolean | undefined;
   readonly trailing?: ReactNode;
+  /**
+   * A text button whose words meet the content edge of its column: its padding hangs outside on
+   * that side (`start` under left-aligned text, `end` at a right-aligned edge).
+   */
+  readonly edge?: 'start' | 'end' | undefined;
 }
 
 const VARIANT: Readonly<Record<ButtonVariant, string>> = {
@@ -44,6 +49,13 @@ const SIZE: Readonly<Record<ButtonSize, string>> = {
   sm: 'h-8 px-3 text-small',
   md: 'h-9 px-4 text-body',
   lg: 'h-11 px-6 text-body',
+};
+
+/** Pulls a text button's padding outside its box, matching `TEXT_SIZE`. */
+const EDGE: Readonly<Record<ButtonSize, Record<'start' | 'end', string>>> = {
+  sm: { start: '-ml-2', end: '-mr-2' },
+  md: { start: '-ml-2', end: '-mr-2' },
+  lg: { start: '-ml-3', end: '-mr-3' },
 };
 
 /** Text buttons sit on the text edge of their column, so their padding is tighter. */
@@ -70,6 +82,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     shortcut,
     busy = false,
     trailing,
+    edge,
     className,
     disabled,
     type = 'button',
@@ -86,6 +99,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       className={clsx(
         buttonClass(variant, size),
         'enabled:active:scale-[0.98] disabled:cursor-not-allowed',
+        edge !== undefined && (variant === 'text' || variant === 'dangerText')
+          ? EDGE[size][edge]
+          : null,
         className,
       )}
       {...rest}

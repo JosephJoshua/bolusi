@@ -1,10 +1,11 @@
 // Kiriman's tasks on the counter PC, each a dialog: send parts to another store, receive what came,
 // and settle what a transfer left open. The forms' state and checks are the phone's (transfers/form).
-import { ChoiceList, IconButton, TextArea } from '@bolusi/ui-web';
+import { IconButton, TextArea } from '@bolusi/ui-web';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
+import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { MAX_MOVEMENT_QTY } from '../constants.js';
 import { ti } from '../i18n.js';
 import { overStockHint } from '../take-part.js';
@@ -19,12 +20,14 @@ import {
   setSendQty,
   settleLines,
   stillToCome,
+  storeOptions,
   type SendDraft,
 } from '../transfers/form.js';
 import { MAX_TRANSFER_NOTE } from '../transfers/operations.js';
 import type { TransferDetailRow } from '../transfers/queries.js';
 import { useStores } from '../transfers/stores.js';
 import { QtyField } from './fields.js';
+import { receiveCaption } from '../transfers/view.js';
 import { PartSearch } from './PartSearch.js';
 
 function discardCopy(): DiscardCopy {
@@ -72,11 +75,12 @@ export function SendDialog({ onClose, onDone }: SendDialogProps): React.JSX.Elem
         {stores.length === 0 ? (
           <p className="text-body text-text-muted">{ti('inventory.transfer.form.noStores')}</p>
         ) : (
-          <ChoiceList
-            options={stores.map((store) => ({ value: store.id, label: store.name }))}
+          <PickList
+            options={storeOptions(stores)}
             value={draft.toStoreId}
             onChange={(toStoreId) => setDraft({ ...draft, toStoreId })}
             label={ti('inventory.transfer.form.store')}
+            searchHint={ti('inventory.transfer.form.storeSearchHint')}
             testId={`${testId}.store`}
           />
         )}
@@ -170,7 +174,6 @@ export function ReceiveTransferDialog({
       size="md"
       testId={testId}
     >
-      <p className="text-body text-text-muted">{ti('inventory.transfer.receive.hint')}</p>
       {receivableLines(transfer).map((line, index) => {
         const toCome = stillToCome(line);
         const count = counts[line.itemId] ?? 0;
@@ -182,11 +185,7 @@ export function ReceiveTransferDialog({
             onChange={(qty) => setCount(line.itemId, qty)}
             max={toCome}
             autoFocus={index === 0}
-            hint={
-              count < toCome
-                ? ti('inventory.transfer.detail.missing', { count: toCome - count })
-                : undefined
-            }
+            hint={receiveCaption(line, count)}
             testId={`${testId}.line.${line.itemId}`}
           />
         );
@@ -236,9 +235,6 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
       size="md"
       testId={testId}
     >
-      <p className="text-body text-text-muted">
-        {ti(over ? 'inventory.transfer.settle.hintOver' : 'inventory.transfer.settle.hintMissing')}
-      </p>
       {settleLines(transfer).map((line) => {
         const open = over ? -line.missing : line.missing;
         const back = counts.back[line.itemId] ?? 0;
@@ -265,6 +261,7 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
                 value={counts.arrived[line.itemId] ?? 0}
                 onChange={(qty) => set('arrived', line.itemId, qty)}
                 max={open}
+                hint={ti('inventory.transfer.settle.overCaption')}
                 testId={`${testId}.line.${line.itemId}.arrived`}
               />
             ) : (

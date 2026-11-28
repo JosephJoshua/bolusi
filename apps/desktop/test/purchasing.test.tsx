@@ -187,7 +187,14 @@ describe('Belanja on the PC', () => {
     });
     fireEvent.click(byTestId('purchasing.desk.supplierForm.submit'));
     await waitFor(() => expect(screen.queryByTestId('purchasing.desk.supplierForm')).toBeNull());
+    // A long list settles the new supplier into one line, with "Ganti" to pick another.
+    await waitFor(() =>
+      expect(byTestId('purchasing.desk.form.supplier.picked').textContent).toContain(
+        'CV Sinar Sorong',
+      ),
+    );
+    fireEvent.click(byTestId('purchasing.desk.form.supplier.change'));
     const picked = await screen.findByRole('radio', { name: /CV Sinar Sorong/ });
-    await waitFor(() => expect(picked.getAttribute('aria-checked')).toBe('true'));
+    expect(picked.getAttribute('aria-checked')).toBe('true');
   });
 });

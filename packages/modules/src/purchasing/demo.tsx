@@ -121,6 +121,28 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       archived: false,
     },
     { id: 'sup-3', name: 'Toko Abadi', phone: null, note: null, archived: false },
+    {
+      id: 'sup-4',
+      name: 'Cahaya Cell Sorong',
+      phone: '0852 4411 2233',
+      note: null,
+      archived: false,
+    },
+    {
+      id: 'sup-5',
+      name: 'Global Part Makassar',
+      phone: '0811 4200 7788',
+      note: null,
+      archived: false,
+    },
+    { id: 'sup-6', name: 'Sinar Ponsel Manokwari', phone: null, note: null, archived: false },
+    {
+      id: 'sup-7',
+      name: 'Jaya Abadi Aksesoris',
+      phone: '0813 4400 5566',
+      note: null,
+      archived: false,
+    },
   ];
   const orders: DemoOrder[] = [];
   const notaPhotos: { mediaId: string; orderId: string; addedAt: number }[] = [];
@@ -213,6 +235,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         : payment.source === DEMO_DRAWER.source
           ? DEMO_DRAWER.name
           : null,
+    // The demo store has the main drawer and the accessories one.
+    severalDrawers: true,
     createdBy: actor().userId,
     createdByName: actor().name,
     voidedByName: payment.voidedAt === null ? null : actor().name,

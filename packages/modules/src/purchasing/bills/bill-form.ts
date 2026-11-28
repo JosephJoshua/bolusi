@@ -20,7 +20,7 @@ export interface BillDraftLine {
 }
 
 /** Days to pay after the nota's date, as suppliers give them; 0 is paid at once. */
-export const BILL_TERMS = [0, 7, 14, 30] as const;
+export const BILL_TERMS = [0, 14, 30] as const;
 export type BillTerm = (typeof BILL_TERMS)[number] | 'other';
 
 /** The nota's date: today, yesterday, or one typed as dd/mm/yyyy. */
