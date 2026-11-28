@@ -2,7 +2,7 @@
 // PC. Whoever is not a store owner asks first; once the owner approves, the asker records exactly
 // that cash-out from Kas, under the id the owner approved (rules.ts `requireCashOutAllowed`). The
 // screens ask exactly when saving would be refused, by the same limit the rule reads.
-import { formatDateTime, formatMoney } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, formatTime } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
 
@@ -51,6 +51,8 @@ export function cashMoveHint(move: {
   readonly ask: CashOutAsk;
   readonly blocked: boolean;
 }): string | undefined {
+  // A missing receipt is said by the empty photo tile itself, not again under the button.
+  if (move.missing === 'money.move.hintReceipt') return undefined;
   if (move.missing !== null) return tm(move.missing, move.missingValues);
   if (!move.ask.asking) return undefined;
   return tm(move.blocked ? 'money.move.askBlocked' : 'money.move.askHint', {
@@ -231,10 +233,18 @@ export function cashOutLine(request: CashOutRequest): { label: MoneyKey; detail:
     request.status === 'approved'
       ? request.decidedByName === null
         ? null
-        : tm('money.cashOut.approvedBy', { name: request.decidedByName })
-      : formatDateTime(request.requestedAt);
+        : // A name never splits across lines.
+          tm('money.cashOut.approvedBy', { name: request.decidedByName.replace(/ /g, '\u00A0') })
+      : sameDay(request.requestedAt, Date.now())
+        ? formatTime(request.requestedAt)
+        : formatDateTime(request.requestedAt);
   return {
     label: CASH_MOVE_LABEL[request.kind],
     detail: [request.reason, status].filter((part) => part !== null).join(' · '),
   };
+}
+
+/** Whether two moments fall on the same day on this device's calendar. */
+function sameDay(a: number, b: number): boolean {
+  return new Date(a).toDateString() === new Date(b).toDateString();
 }

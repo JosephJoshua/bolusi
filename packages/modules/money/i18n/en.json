@@ -414,7 +414,7 @@
     "recorded": "Cash-out recorded.",
     "rejected": "{name} turned down a cash-out of {amount}.",
     "rejectedNote": "{name} turned down a cash-out of {amount}: {note}",
-    "recordReceiptBody": "Take the cash from the drawer, then photograph the receipt.",
+    "recordReceiptBody": "Take the cash from the drawer.",
     "recordReceipt": "Photograph receipt",
     "asked": "Request sent to the store owner."
   }

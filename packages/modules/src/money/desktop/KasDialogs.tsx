@@ -165,7 +165,8 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
       submitLabel={ask.asking ? tm('money.move.ask') : tm('money.move.save')}
       onSubmit={submit}
       submitDisabled={missing !== null || blocked}
-      hint={cashMoveHint(move) ?? null}
+      // Above the limit the hint sits under the amount instead.
+      hint={ask.asking ? null : (cashMoveHint(move) ?? null)}
       size="md"
       testId={testId}
     >
@@ -227,29 +228,35 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
             : 'grid grid-cols-2 gap-3'
         }
       >
-        <AmountField
-          label={tm('money.pay.amount')}
-          digits={digits}
-          onChange={setDigits}
-          testId={`${testId}.amount`}
-        />
         <div className="flex flex-col gap-1">
-          <ReasonField
-            label={tm('money.move.reason')}
-            value={reason}
-            onChange={setReason}
-            testId={`${testId}.reason`}
+          <AmountField
+            label={tm('money.pay.amount')}
+            digits={digits}
+            onChange={setDigits}
+            testId={`${testId}.amount`}
           />
-          {move.needsReceipt ? (
-            <p className="text-small text-text-muted">{tm('money.move.receiptHint')}</p>
+          {/* Above the limit the amount says, under it, who decides and what comes after. */}
+          {ask.asking ? (
+            <p className="text-small text-text-muted" data-testid={`${testId}.askHint`}>
+              {cashMoveHint(move)}
+            </p>
           ) : null}
         </div>
+        <ReasonField
+          label={tm('money.move.reason')}
+          value={reason}
+          onChange={setReason}
+          testId={`${testId}.reason`}
+        />
         {move.needsReceipt ? (
-          <ReceiptTile
-            receipt={move.receipt}
-            onCapture={move.takeReceipt}
-            testId={`${testId}.receipt`}
-          />
+          <div className="flex flex-col gap-1">
+            <ReceiptTile
+              receipt={move.receipt}
+              onCapture={move.takeReceipt}
+              testId={`${testId}.receipt`}
+            />
+            <p className="text-small text-text-muted">{tm('money.move.receiptHint')}</p>
+          </div>
         ) : null}
       </div>
     </MoneyDialog>

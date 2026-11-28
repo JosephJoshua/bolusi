@@ -39,7 +39,8 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await fill(page, 'money.move.amount', '35000');
   await fill(page, 'money.move.reason', 'Lakban dan plastik');
   await tap(page, 'money.move.category.supplies');
-  await expect(page.getByTestId('money.move.primaryHint')).toContainText('Ambil foto nota.');
+  // The empty photo tile says what is missing; no second hint under the button.
+  await expect(page.getByTestId('money.move.primaryHint')).toHaveCount(0);
   await page.getByTestId('money.move.receipt').scrollIntoViewIfNeeded();
   await shoot(page, 'move-receipt-empty');
   await tap(page, 'money.move.receipt.press');

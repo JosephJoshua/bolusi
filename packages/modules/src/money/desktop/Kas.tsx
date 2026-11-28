@@ -249,7 +249,7 @@ function Today({
       className="min-h-0 flex-1 overflow-y-auto px-6 py-6 @container"
       data-testid={`${testId}.today`}
     >
-      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-6 @[900px]:grid-cols-2">
+      <div className="grid w-full max-w-6xl grid-cols-1 items-start gap-6 @[900px]:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-6">
           {/* The drawer this PC takes cash into; switched here when this person uses several. */}
           {day.cash.several ? (
@@ -314,7 +314,7 @@ function Today({
                 {/* The difference leads; when and by whom under it, so a narrow column wraps
                     neither. */}
                 <div
-                  className="flex items-center gap-4"
+                  className="flex items-start gap-4"
                   data-testid={`${testId}.difference.${difference.id}`}
                 >
                   <div className="flex min-w-0 flex-1 flex-col">
@@ -489,7 +489,7 @@ function Line({
   return (
     <div
       className={[
-        'flex min-h-11 items-center gap-4 py-2',
+        'flex min-h-11 items-start gap-4 py-2',
         strong ? 'pt-3' : 'border-b border-border last:border-b-0',
       ].join(' ')}
       data-testid={testId}
@@ -818,7 +818,7 @@ function CashOutRequests(): React.JSX.Element | null {
         data-testid={`${testId}.${request.entryId}`}
       >
         <div className="min-w-0 flex-1">
-          <p className="text-body font-semibold text-text">{tm(line.label)}</p>
+          <p className="text-body text-text">{tm(line.label)}</p>
           <p className="break-words text-small text-text-muted">{line.detail}</p>
         </div>
         <span className="tabular shrink-0 text-body font-semibold text-text">

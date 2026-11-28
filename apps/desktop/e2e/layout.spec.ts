@@ -132,7 +132,7 @@ for (const [width, height] of [
         await check(`kas-receipt-${size}`);
         await page.getByTestId('money.desk.move.amount').fill('800000');
         await expect(page.getByTestId('money.desk.move.receipt')).toBeHidden();
-        await expect(page.getByTestId('money.desk.move.hint')).toContainText('500.000');
+        await expect(page.getByTestId('money.desk.move.askHint')).toContainText('500.000');
         await check(`kas-ask-${size}`);
         // Leaving it typed in asks first.
         await page.getByRole('button', { name: 'Kembali', exact: true }).click();

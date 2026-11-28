@@ -208,8 +208,8 @@ describe('Kas on the PC', () => {
     // A cost is filed under a category, "Lainnya" when none fits.
     expect(byTestId('money.desk.move.hint').textContent).toBe('Pilih kategori.');
     fireEvent.click(byTestId('money.desk.move.category.supplies'));
-    // A store cost shows what the money went on.
-    expect(byTestId('money.desk.move.hint').textContent).toBe('Ambil foto nota.');
+    // A store cost waits on its receipt photo; the empty photo tile says so, not a second hint.
+    expect(screen.queryByTestId('money.desk.move.hint')).toBeNull();
     expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', true);
     fireEvent.click(byTestId('money.desk.move.receipt'));
     await waitFor(() =>
@@ -610,7 +610,7 @@ describe('Kas categories in PC Settings', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Kas' }));
     fireEvent.click(await screen.findByTestId('money.desk.kas.move'));
     fireEvent.click(await screen.findByTestId('money.desk.move.kind.expense'));
-    const offered = byTestId('money.desk.move.categories').textContent;
+    const offered = byTestId('money.desk.move.category').textContent;
     expect(offered).toContain('Sewa tempat');
     expect(offered).toContain('Lainnya');
   });

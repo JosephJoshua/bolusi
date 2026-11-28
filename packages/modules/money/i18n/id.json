@@ -414,7 +414,7 @@
     "recorded": "Uang keluar dicatat.",
     "rejected": "{name} menolak uang keluar {amount}.",
     "rejectedNote": "{name} menolak uang keluar {amount}: {note}",
-    "recordReceiptBody": "Ambil uang dari laci, lalu foto nota.",
+    "recordReceiptBody": "Ambil uang dari laci.",
     "recordReceipt": "Foto nota",
     "asked": "Permintaan dikirim ke pemilik toko."
   }
