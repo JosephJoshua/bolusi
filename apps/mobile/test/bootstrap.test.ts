@@ -453,6 +453,7 @@ describe('module registration (04 §1/§3/§4; 02 §3.2 "startup failure, not a 
       'notes.create',
       'notes.edit',
       'notes.read',
+      'platform.ai_scan',
       'platform.conflict_acknowledge',
       'platform.conflict_view',
       'platform.set_locale',

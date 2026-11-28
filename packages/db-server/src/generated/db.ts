@@ -51,6 +51,17 @@ export interface AiLimits {
   updatedBy: string;
 }
 
+export interface AiReads {
+  costMrp: Int8;
+  createdAt: Int8;
+  kind: string;
+  mediaId: string;
+  model: string;
+  readBy: string;
+  result: Json;
+  tenantId: string;
+}
+
 export interface ApprovalRequests {
   amount: Int8;
   basis: string;
@@ -1000,6 +1011,7 @@ export interface UserStores {
 export interface DB {
   aiCalls: AiCalls;
   aiLimits: AiLimits;
+  aiReads: AiReads;
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;

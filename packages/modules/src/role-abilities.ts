@@ -108,6 +108,9 @@ export const ROLE_ABILITY_GROUPS = [
         id: 'syncProblems',
         permissionIds: [PLATFORM_PERMISSION.conflictView, PLATFORM_PERMISSION.conflictAcknowledge],
       },
+      // Reading paper with AI spends the business's AI budget: on for managers, off for the
+      // counter and technicians (Joseph 2026-11-28).
+      { id: 'aiScan', permissionIds: [PLATFORM_PERMISSION.aiScan] },
     ],
   },
 ] as const satisfies readonly RoleAbilityGroup[];
@@ -163,6 +166,7 @@ export const PRESET_ROLE_ABILITIES = {
     'moneyRefund',
     'moneyVoid',
     'moneyCredit',
+    'aiScan',
   ],
   staff: ['notes'],
 } as const satisfies Record<string, readonly RoleAbilityId[]>;
