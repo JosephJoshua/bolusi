@@ -225,6 +225,7 @@ export function KasBoard({
                       ? undefined
                       : tm('money.checks.missingCount', { count: String(toCheck.missing) })
                   }
+                  detailTone="danger"
                   value=""
                   onPress={onChecks}
                   testID={`${testID}.checks.open`}

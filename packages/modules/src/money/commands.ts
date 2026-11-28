@@ -253,11 +253,14 @@ export function voidPaymentHandler(
 }
 
 export const checkPaymentInput = z
-  .object({ entryId: zUuid, outcome: z.enum(PAYMENT_CHECK_OUTCOMES) })
+  .object({ entryId: zUuid, outcome: z.enum(PAYMENT_CHECK_OUTCOMES).nullable() })
   .strict();
 export type CheckPaymentInput = z.input<typeof checkPaymentInput>;
 
-/** An owner ticks a non-cash payment off against the statement, or flags it as not there. */
+/**
+ * An owner ticks a non-cash payment off against the statement, or flags it as not there; `null`
+ * takes an answer back (Batalkan), so the payment waits for a check again.
+ */
 export function checkPaymentHandler(
   input: z.output<typeof checkPaymentInput>,
   ctx: CommandContext,

@@ -225,5 +225,15 @@ for (const [width, height] of [
     await check(`to-rusak-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('inventory.desk.toRusak')).toHaveCount(0);
+
+    // Cocokkan mutasi: the hand-taken transfer, QRIS and EDC payments, one flagged as missing.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Kas', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('money.desk.kas.tabs.checks').click();
+    await expect(page.getByTestId('money.desk.checks.table')).toBeVisible();
+    await check(`payment-checks-${size}`);
   });
 }

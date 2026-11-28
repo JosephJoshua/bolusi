@@ -1139,6 +1139,28 @@ describe('owners tick non-cash payments off against the statement', () => {
     await expectBalancedBooks(h);
   });
 
+  test('an answer given by mistake is taken back, and the payment waits for a check again', async () => {
+    h = await openRepairHarness(9564);
+    const { transferId } = await paidByHand(h);
+    await h.money('checkPayment', { entryId: transferId, outcome: 'matched' }, h.storeOwnerId);
+    expect(await open(h)).toEqual([]);
+    // Batalkan: back to unchecked, with no one named as having checked it.
+    await h.money('checkPayment', { entryId: transferId, outcome: null }, h.storeOwnerId);
+    expect(await open(h)).toMatchObject([
+      { id: transferId, checkedOutcome: null, checkedBy: null, checkedAt: null },
+    ]);
+    await expectRefused(
+      h.money('checkPayment', { entryId: transferId, outcome: null }, h.storeOwnerId),
+      'INVALID_TRANSITION',
+      'alreadyChecked',
+    );
+    await expectRefused(
+      h.money('checkPayment', { entryId: transferId, outcome: null }, h.cashierId),
+      'PERMISSION_DENIED',
+    );
+    await expectBalancedBooks(h);
+  });
+
   test('a voided payment leaves the list and can no longer be checked', async () => {
     h = await openRepairHarness(521);
     const { transferId } = await paidByHand(h);

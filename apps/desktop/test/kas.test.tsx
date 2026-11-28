@@ -428,19 +428,21 @@ describe('Kas on the PC', () => {
     expect(within(table).getByText('EDC Mandiri')).toBeTruthy();
     expect(within(table).queryByText('Tunai')).toBeNull();
     // One already flagged stays, with who flagged it, and can only be found now.
-    expect(within(table).getByText('Tidak ada di mutasi, ditandai Andi Pratama')).toBeTruthy();
+    expect(within(table).getAllByTestId(/^money\.desk\.checks\.flag\./)).toHaveLength(1);
+    expect(within(table).getByText(/Ditandai oleh Andi\sPratama/)).toBeTruthy();
+    // The day's cash tasks stay on their own tabs.
+    expect(screen.queryByTestId('money.desk.kas.count')).toBeNull();
 
     fireEvent.click(within(table).getByRole('button', { name: /^Cocok: EDC Mandiri/ }));
     await waitFor(() => expect(within(table).queryByText('EDC Mandiri')).toBeNull());
+    expect(await screen.findByText(/^EDC Mandiri Rp\s?1\.250\.000 ditandai cocok\.$/)).toBeTruthy();
     fireEvent.click(
       within(table).getByRole('button', {
         name: /^Tidak ada di mutasi: Transfer BRI Rp\s?480\.000/,
       }),
     );
     await waitFor(() =>
-      expect(within(table).getAllByText('Tidak ada di mutasi, ditandai Andi Pratama')).toHaveLength(
-        2,
-      ),
+      expect(within(table).getAllByTestId(/^money\.desk\.checks\.flag\./)).toHaveLength(2),
     );
   });
 

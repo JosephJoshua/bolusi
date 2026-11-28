@@ -3,7 +3,7 @@
  * took by hand, beside the bank statement, and answers each one: "Cocok", or "Tidak ada di mutasi",
  * which keeps it on the list, flagged with who took it, until it turns up or is cancelled.
  */
-import { Amount, Button, EmptyState, Rows, color, space, type, Text } from '@bolusi/ui';
+import { Amount, Button, EmptyState, Icon, Rows, color, space, type, Text } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -32,7 +32,7 @@ export function PaymentChecksStep({
   const [nonce, setNonce] = useState(0);
   const checks = usePaymentChecks(pages, nonce);
   // The payment being answered: its buttons wait, the others stay usable.
-  const { answering, answer, errorCode, clearError } = useCheckAnswers();
+  const { answering, answer, errorCode, clearError, note, clearNote } = useCheckAnswers();
 
   return (
     <FlowScreen
@@ -40,6 +40,8 @@ export function PaymentChecksStep({
       title={tm('money.checks.title')}
       onBack={onBack}
       busy={false}
+      notice={note}
+      onClearNotice={clearNote}
       errorCode={errorCode}
       onClearError={clearError}
       testID={testID}
@@ -73,13 +75,20 @@ export function PaymentChecksStep({
                           testID={`${testID}.entry.${entry.id}.amount`}
                         />
                       </View>
+                      {line.missing ? (
+                        <View style={styles.flag} testID={`${testID}.entry.${entry.id}.flag`}>
+                          <Icon name="rejected" size={16} color={color.danger} />
+                          <Text style={styles.flagText}>{tm('money.checks.missing')}</Text>
+                        </View>
+                      ) : null}
                       <Text style={styles.detail}>{line.details.join(' · ')}</Text>
-                      {line.missing === null ? null : (
-                        <Text style={styles.missing} testID={`${testID}.entry.${entry.id}.missing`}>
-                          {line.missing}
+                      {/* Who took it and who flagged it; a name never splits across lines. */}
+                      {line.takenBy === null && line.flaggedBy === null ? null : (
+                        <Text style={styles.detail}>
+                          {[line.takenBy, line.flaggedBy].filter(Boolean).join(' · ')}
                         </Text>
                       )}
-                      {/* Two answers to one question, the same size: side by side where both fit on one line, stacked on a narrow phone. */}
+                      {/* "Cocok" first and the same width on every row; the longer answer wraps under it on a narrow phone at a large font. */}
                       <View style={styles.answers}>
                         {line.answers.map((outcome) => (
                           <View key={outcome} style={styles.answer}>
@@ -90,7 +99,7 @@ export function PaymentChecksStep({
                               size="compact"
                               busy={answering === entry.id}
                               disabled={answering !== null && answering !== entry.id}
-                              onPress={() => answer(entry, outcome)}
+                              onPress={() => answer(entry, outcome, line.method)}
                               testID={`${testID}.entry.${entry.id}.${outcome}`}
                             />
                           </View>
@@ -124,8 +133,9 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   method: { ...type.bodyBold, color: color.text, flex: 1 },
   detail: { ...type.caption, color: color.textMuted, marginTop: space.xs },
-  missing: { ...type.bodySm, color: color.danger, marginTop: space.xs },
+  flag: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.xs },
+  flagText: { ...type.bodySm, fontWeight: '600', color: color.danger, flexShrink: 1 },
   answers: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
-  answer: { flexGrow: 1, flexBasis: 200 },
+  answer: { flexGrow: 0 },
   more: { marginTop: space.lg },
 });

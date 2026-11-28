@@ -631,15 +631,18 @@ describe('Cocokkan mutasi', () => {
   test('a payment reads method first, then for whom, its reference and who took it', () => {
     const line = checkLine(taken, [transfer], 'Pak Budi');
     expect(line.method).toBe('Transfer BRI');
-    expect(line.details.slice(1)).toEqual(['Pak Budi', 'K-12', 'Budi S.', 'Diterima Siti']);
-    expect(line.missing).toBeNull();
-    expect(line.answers).toEqual(['missing', 'matched']);
+    expect(line.details.slice(1)).toEqual(['Pak Budi', 'K-12', 'Budi S.']);
+    expect(line.takenBy).toBe('Diterima oleh Siti');
+    expect(line.missing).toBe(false);
+    expect(line.flaggedBy).toBeNull();
+    expect(line.answers).toEqual(['matched', 'missing']);
   });
 
   test('one flagged missing says who flagged it, and can only be found now', () => {
     const flagged = { ...taken, checkedOutcome: 'missing' as const, checkedByName: 'Andi' };
     const line = checkLine(flagged, [transfer], null);
-    expect(line.missing).toBe('Tidak ada di mutasi, ditandai Andi');
+    expect(line.missing).toBe(true);
+    expect(line.flaggedBy).toBe('Ditandai oleh Andi');
     expect(line.answers).toEqual(['matched']);
     expect(
       checksCount({ rows: [taken, flagged], more: false, customers: new Map(), accounts: [] }),

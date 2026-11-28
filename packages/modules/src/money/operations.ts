@@ -101,7 +101,10 @@ export const paymentReceivedPayload = z
   })
   .strict();
 
-export const paymentCheckedPayload = z.object({ outcome: z.enum(PAYMENT_CHECK_OUTCOMES) }).strict();
+// `null` puts a payment back to unchecked: the undo of an answer given by mistake.
+export const paymentCheckedPayload = z
+  .object({ outcome: z.enum(PAYMENT_CHECK_OUTCOMES).nullable() })
+  .strict();
 
 export const paymentVoidedPayload = z.object({ reason: zReason }).strict();
 

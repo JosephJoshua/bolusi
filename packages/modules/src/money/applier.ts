@@ -289,14 +289,19 @@ export const cashMoveVoidedApplier = voidedApplier('cash_moved', 'entry');
 export const supplierPaymentVoidedApplier = voidedApplier('supplier_paid', 'entry');
 
 /**
- * A payment ticked off against the statement: the latest check stands. A check on a payment this
+ * A payment ticked off against the statement: the latest check stands, and a null one takes the
+ * answer back. A check on a payment this
  * store does not have changes nothing; the rule refuses it.
  */
 export const paymentCheckedApplier: ProjectionApplier<MoneyDatabase> = async (db, op) => {
-  const { outcome } = payloadOf<{ outcome: string }>(op);
+  const { outcome } = payloadOf<{ outcome: string | null }>(op);
   await db
     .updateTable('moneyEntries')
-    .set({ checkedOutcome: outcome, checkedBy: op.userId, checkedAt: op.timestamp })
+    .set(
+      outcome === null
+        ? { checkedOutcome: null, checkedBy: null, checkedAt: null }
+        : { checkedOutcome: outcome, checkedBy: op.userId, checkedAt: op.timestamp },
+    )
     .where('id', '=', op.entityId)
     .where('storeId', '=', storeIdOf(op))
     .where('kind', '=', 'payment_received')

@@ -533,12 +533,13 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           const at = entries.findIndex((e) => e.id === input['entryId']);
           if (at !== -1) {
             const actor = options.actor();
+            const outcome = input['outcome'] as PaymentCheckOutcome | null;
             entries[at] = {
               ...entries[at]!,
-              checkedOutcome: input['outcome'] as PaymentCheckOutcome,
-              checkedBy: actor,
-              checkedByName: options.nameOf?.(actor) ?? null,
-              checkedAt: now + ids,
+              checkedOutcome: outcome,
+              checkedBy: outcome === null ? null : actor,
+              checkedByName: outcome === null ? null : (options.nameOf?.(actor) ?? null),
+              checkedAt: outcome === null ? null : now + ids,
             };
             ids += 1;
             notify();

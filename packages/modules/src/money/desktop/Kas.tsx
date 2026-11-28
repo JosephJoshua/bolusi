@@ -117,25 +117,28 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
     <div className="flex min-h-0 flex-1 flex-col" data-testid="money.desk.kas">
       <PageHeader
         title={tm('money.kas.title')}
+        // The day's cash tasks belong to Hari ini and Riwayat, not beside the statement check.
         actions={
-          <>
-            {may.move ? (
-              <Button
-                label={tm('money.kas.move')}
-                icon={ArrowDownUp}
-                onClick={() => setTask({ kind: 'move' })}
-                data-testid="money.desk.kas.move"
-              />
-            ) : null}
-            {may.count ? (
-              <Button
-                label={tm('money.kas.count')}
-                variant="primary"
-                onClick={() => setTask({ kind: 'count' })}
-                data-testid="money.desk.kas.count"
-              />
-            ) : null}
-          </>
+          tab === 'checks' ? null : (
+            <>
+              {may.move ? (
+                <Button
+                  label={tm('money.kas.move')}
+                  icon={ArrowDownUp}
+                  onClick={() => setTask({ kind: 'move' })}
+                  data-testid="money.desk.kas.move"
+                />
+              ) : null}
+              {may.count ? (
+                <Button
+                  label={tm('money.kas.count')}
+                  variant="primary"
+                  onClick={() => setTask({ kind: 'count' })}
+                  data-testid="money.desk.kas.count"
+                />
+              ) : null}
+            </>
+          )
         }
       />
       {turnedDown.map((line) => (

@@ -807,7 +807,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
    * again with the other outcome corrects a mistake; the same outcome again changes nothing.
    */
   const paymentCheckedRule: Rule = async (op, { db }) => {
-    const { outcome } = payloadOf<{ outcome: string }>(op);
+    const { outcome } = payloadOf<{ outcome: string | null }>(op);
     const entry = await db
       .selectFrom('moneyEntries')
       .select(['kind', 'account', 'voidedBy', 'provider', 'checkedOutcome'])
