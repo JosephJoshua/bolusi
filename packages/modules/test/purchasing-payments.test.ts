@@ -621,8 +621,8 @@ describe('how a bill reads in the list', () => {
     // Each part is kept whole: no space or hyphen inside one can break the line.
     expect(lines.meta.split(' · ')).toEqual([
       expect.stringMatching(/^Jatuh tempo \d\d\/\d\d\/2026$/),
-      'TG‑W4M‑0002',
-      'Nota SJ‑0912',
+      'TG-\u2060W4M-\u20600002',
+      'Nota SJ-\u20600912',
     ]);
     expect(billChip({ ...bill, dueOn: today - 8 * DAY }, today).key).toBe(
       'purchasing.bill.statusLate',
@@ -638,7 +638,7 @@ describe('how a bill reads in the list', () => {
   test('a settled bill leaves the amount and due date to its chip', () => {
     const lines = billRowLines({ ...bill, balance: 0, dueOn: today }, 'Nota SJ-0912', today);
     expect(lines.owed).toBeNull();
-    expect(lines.meta).toBe('TG‑W4M‑0002 · Nota SJ‑0912');
+    expect(lines.meta).toBe('TG-\u2060W4M-\u20600002 · Nota SJ-\u20600912');
     expect(billChip({ ...bill, balance: 0, dueOn: today }, today).key).toBe(
       'purchasing.bill.settled',
     );
