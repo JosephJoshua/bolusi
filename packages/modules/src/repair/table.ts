@@ -61,6 +61,9 @@ export function statusChoices(view: BoardView | 'search'): readonly TicketStatus
   switch (view) {
     case 'search':
       return TICKET_STATUSES;
+    case 'inStore':
+    case 'missing':
+      return REPAIR_OUTCOMES;
     case 'active':
     case 'mine':
     case 'unassigned':

@@ -14,6 +14,7 @@ import {
   Handover,
   IntakeWizard,
   NoTicketOpen,
+  PhoneCheck,
   RepairBoard,
   RepairRuntimeProvider,
   TicketDetail,
@@ -46,7 +47,9 @@ type RepairView =
       /** Backing out of it goes back to the place that opened it, not to the board. */
       readonly returns?: true;
     }
-  | { readonly kind: 'handover'; readonly ticketId: string };
+  | { readonly kind: 'handover'; readonly ticketId: string }
+  /** Walking the shelves, ticking off the phones in the store. */
+  | { readonly kind: 'check' };
 
 /** What another place may open here: a servisan (on one of its requests), or a board queue. */
 export type RepairOpenTarget =
@@ -101,7 +104,8 @@ export function RepairHome({
           ? { kind: 'intake' }
           : { kind: 'board' },
   );
-  const split = useListDetailSplit() && view.kind !== 'intake';
+  // Intake and the check of the shelves are tasks from start to finish: they keep the whole screen.
+  const split = useListDetailSplit() && view.kind !== 'intake' && view.kind !== 'check';
   // Inside a flow the header keeps only the sync chip: the title needs the width, and switching
   // user or language belongs on the board, not halfway through a step. Beside the board, whose
   // header already carries both, the pane keeps neither. An intake keeps the avatar: it belongs to
@@ -192,6 +196,7 @@ export function RepairHome({
         runLeave(() => setView({ kind: 'ticket', ticketId }));
       }}
       onNewIntake={() => runLeave(() => setView({ kind: 'intake' }))}
+      onCheckPhones={() => runLeave(() => setView({ kind: 'check' }))}
       waitingDraft={
         restoredDraft?.kind !== 'intake'
           ? null
@@ -248,6 +253,17 @@ export function RepairHome({
         }
         testID="repair.split"
       >
+        {view.kind === 'check' ? (
+          <PhoneCheck
+            chrome={chrome}
+            onRegisterDiscardGuard={registerDiscardGuard}
+            onCancel={() => setView({ kind: 'board' })}
+            onDone={(missing) => {
+              setBoardView(missing > 0 ? 'missing' : 'inStore');
+              setView({ kind: 'board' });
+            }}
+          />
+        ) : null}
         {view.kind === 'intake' ? (
           <IntakeWizard
             chrome={chrome}
