@@ -520,8 +520,6 @@ export const storePrintSettingsChangedPayload = z
 
 /** Phones one price row may cover, as many as a part may fit. */
 export const MAX_PRICE_MODELS = MAX_PART_FITS;
-/** "Ori", "KW", "Original copotan": a few words. */
-export const MAX_PRICE_QUALITY = 40;
 /** Store prices one save may set: a page of the PC's sheet. */
 export const MAX_STORE_PRICES = 500;
 /** What a repair costs at most, as any one price line may. */
@@ -529,14 +527,14 @@ const zPrice = zMoneyIdr.min(1).max(MAX_LINE_AMOUNT);
 
 /**
  * One row of the business's price list, replacing what it said before (last save wins): what the
- * repair type costs on these phones, in this quality ('' when the row names none). A removed row
+ * repair type costs on these phones, with this part grade (an id on the owner's `grades` list; null when the row names none). A removed row
  * saved again is back on the list.
  */
 export const priceSavedPayload = z
   .object({
     repairType: zOptionId,
     models: z.array(zPartFit).min(1).max(MAX_PRICE_MODELS),
-    quality: z.string().trim().max(MAX_PRICE_QUALITY),
+    grade: zOptionId.nullable(),
     amount: zPrice,
   })
   .strict();

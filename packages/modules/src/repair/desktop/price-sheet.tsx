@@ -81,11 +81,13 @@ const sameCells = (a: Readonly<Record<string, string>>, b: Readonly<Record<strin
 
 export function usePriceSheet({
   types,
+  grades,
   text,
   repairType,
   storeColumn,
 }: {
   readonly types: readonly PriceType[];
+  readonly grades: readonly PriceType[];
   /** Phones typed to narrow the sheet; '' shows every row. */
   readonly text: string;
   readonly repairType: string | null;
@@ -119,8 +121,8 @@ export function usePriceSheet({
   );
   const saved = all.status === 'ready' ? all.data : null;
   const savedCells = useMemo(
-    () => new Map((saved ?? []).map((row) => [row.id, priceCells(row, types)])),
-    [saved, types],
+    () => new Map((saved ?? []).map((row) => [row.id, priceCells(row, types, grades)])),
+    [saved, types, grades],
   );
 
   const rows = useMemo((): SheetRow[] => {
@@ -184,6 +186,7 @@ export function usePriceSheet({
         row.id,
         readPriceRow(row.cells, {
           types,
+          grades,
           storeColumn,
           strict: strictNow,
           fit: (typed) => known.get(compactModel(typed)) ?? savedFit.get(compactModel(typed)),
@@ -201,17 +204,17 @@ export function usePriceSheet({
   );
   const read = useMemo(
     () => readAll([...rows, ...pending], strict, fits),
-    [rows, pending, strict, fits, types, storeColumn, savedFit],
+    [rows, pending, strict, fits, types, grades, storeColumn, savedFit],
   );
 
-  // A phone priced twice for one repair and quality, across the whole list as it would read.
+  // A phone priced twice for one repair and grade, across the whole list as it would read.
   const repeats = useMemo(() => {
     const everyRow = [
       ...(saved ?? [])
         .filter((row) => !edits.removed.has(row.id) && !edits.changed.has(row.id))
         .map((row) => ({
           id: row.id,
-          read: { repairType: row.repairType, quality: row.quality, models: row.models },
+          read: { repairType: row.repairType, grade: row.grade, models: row.models },
         })),
       ...pending.map((row) => ({ id: row.id, read: read.get(row.id)! })),
     ];
@@ -308,7 +311,7 @@ export function usePriceSheet({
       const listChanged =
         before === undefined ||
         before.repairType !== r.repairType ||
-        before.quality !== r.quality ||
+        before.grade !== r.grade ||
         before.listAmount !== r.amount ||
         before.models.map((m) => compactModel(m.brand, m.model)).join() !==
           r.models.map((m) => compactModel(m.brand, m.model)).join();
@@ -319,7 +322,7 @@ export function usePriceSheet({
               ...(knownId === undefined ? {} : { priceId: knownId }),
               repairType: r.repairType!,
               models: r.models.map(({ brand, model }) => ({ brand, model })),
-              quality: r.quality,
+              grade: r.grade,
               amount: r.amount,
             }
           : null,

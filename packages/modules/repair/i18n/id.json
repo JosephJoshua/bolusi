@@ -766,7 +766,8 @@
     "undoNotYours": "Hanya yang membuat perubahan ini yang dapat membatalkannya.",
     "undoExpired": "Perubahan ini sudah terlalu lama, jadi tidak dapat dibatalkan.",
     "priceNotFound": "Harga ini tidak ada di daftar harga.",
-    "priceRepairType": "Jenis servisan ini tidak ada di pengaturan servisan."
+    "priceRepairType": "Jenis servisan ini tidak ada di pengaturan servisan.",
+    "priceGrade": "Kualitas sparepart ini tidak ada di pengaturan servisan."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1050,9 +1051,6 @@
     "removed": "Harga dihapus.",
     "repairType": "Jenis servisan",
     "models": "Untuk HP",
-    "quality": "Kualitas sparepart",
-    "qualityShort": "Kualitas",
-    "qualityPlaceholder": "Misalnya Ori atau KW (boleh kosong)",
     "amount": "Harga",
     "listAmount": "Harga daftar",
     "storeAmount": "Harga toko",
@@ -1097,7 +1095,10 @@
       "deleteRow": "Hapus baris",
       "where": "Baris {n}, {column}",
       "discard": "Buang perubahan",
-      "discardMessage": "Perubahan yang belum disimpan akan hilang."
-    }
+      "discardMessage": "Perubahan yang belum disimpan akan hilang.",
+      "unknownGrade": "\"{grade}\" tidak ada di daftar kualitas sparepart."
+    },
+    "grade": "Kualitas",
+    "noGrade": "Tidak dibedakan"
   }
 }

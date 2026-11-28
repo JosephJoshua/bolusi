@@ -2,7 +2,7 @@
 // found by phone with the shared fuzzy search ("samsng a12" finds the A12's prices), or narrowed to
 // one repair type. Every staff member who sees servisan reads it, so the counter can answer "berapa
 // ganti LCD A12?" without opening an intake.
-import { sql } from 'kysely';
+import { sql, type RawBuilder } from 'kysely';
 import { z } from 'zod';
 
 import {
@@ -34,8 +34,8 @@ export interface PriceModel {
 export interface PriceRow {
   readonly id: string;
   readonly repairType: string;
-  /** '' when the row names no quality. */
-  readonly quality: string;
+  /** The part grade's id on the owner's `grades` list; null when the row names none. */
+  readonly grade: string | null;
   readonly models: readonly PriceModel[];
   /** The business's price. */
   readonly listAmount: number;
@@ -68,29 +68,28 @@ const CHUNK = 500;
 function searchRows(db: Db, scope: SearchScope) {
   return db
     .selectFrom('repairPrices')
-    .select(['id', 'quality', 'modelsJson'])
+    .select(['id', 'modelsJson'])
     .where('tenantId', '=', scope.tenantId)
     .where('removed', '=', 0);
 }
 
 type SearchRow = Awaited<ReturnType<ReturnType<typeof searchRows>['execute']>>[number];
 
-/** A row as the fuzzy search sees it: its phones, then its quality. */
+/** A row as the fuzzy search sees it: its phones. */
 export function priceDocument(row: {
   readonly id: string;
-  readonly quality: string;
   readonly models: readonly PriceModel[];
 }): SearchDocument {
   return {
     id: row.id,
-    text: [...row.models.map(priceModelLabel), row.quality],
+    text: row.models.map(priceModelLabel),
     codes: [],
     rank: 1,
   };
 }
 
 const documentOf = (row: SearchRow): SearchDocument =>
-  priceDocument({ id: row.id, quality: row.quality, models: parseModels(row.modelsJson) });
+  priceDocument({ id: row.id, models: parseModels(row.modelsJson) });
 
 export const priceSearchSource: SearchSource<RepairDatabase> = {
   name: 'repair.prices',
@@ -140,7 +139,7 @@ function priceRows(qctx: Qctx) {
     .select([
       'p.id',
       'p.repairType',
-      'p.quality',
+      'p.grade',
       'p.modelsJson',
       'p.amount',
       'p.updatedAt',
@@ -158,7 +157,7 @@ function toPriceRow(row: ListedRow): PriceRow {
   return {
     id: row.id,
     repairType: row.repairType,
-    quality: row.quality,
+    grade: row.grade,
     models: parseModels(row.modelsJson),
     listAmount,
     storeAmount,
@@ -167,9 +166,19 @@ function toPriceRow(row: ListedRow): PriceRow {
   };
 }
 
+/** A column's position in one of the owner's lists; null or a value off the list goes last. */
+function listOrder(column: RawBuilder<unknown>, items: readonly { readonly id: string }[]) {
+  return items.length === 0
+    ? sql<number>`0`
+    : sql<number>`CASE ${column} ${sql.join(
+        items.map((item, i) => sql`WHEN ${item.id} THEN ${i}`),
+        sql` `,
+      )} ELSE ${items.length} END`;
+}
+
 /**
  * The list's rows with this store's prices: ranked by how well their phones match the text, or with
- * no text by repair type, then phone, then quality, so a type's rows read together.
+ * no text by repair type, then phone, then grade (each in its list's order), so a type's rows read together.
  */
 export async function priceListHandler(
   input: z.output<typeof priceListInput>,
@@ -208,18 +217,13 @@ export async function priceListHandler(
 
   // The business's repair types in the order its list has them, as the intake offers them.
   const { lists } = await readIntakeOptionSettings(qctx.db, qctx.tenantId, null);
-  const typeOrder =
-    lists.repairTypes.length === 0
-      ? sql<number>`0`
-      : sql<number>`CASE p.repair_type ${sql.join(
-          lists.repairTypes.map((type, i) => sql`WHEN ${type.id} THEN ${i}`),
-          sql` `,
-        )} ELSE ${lists.repairTypes.length} END`;
+  const typeOrder = listOrder(sql`p.repair_type`, lists.repairTypes);
+  const gradeOrder = listOrder(sql`p.grade`, lists.grades);
   const rows = await query
     .orderBy(typeOrder)
     .orderBy('p.repairType')
     .orderBy(sql`lower(p.models_json)`)
-    .orderBy('p.quality')
+    .orderBy(gradeOrder)
     .orderBy('p.id')
     .limit(input.limit + 1)
     .offset(input.offset)
@@ -236,38 +240,6 @@ export const priceListQuery = {
   permission: REPAIR_PERMISSION.read,
   input: priceListInput,
   handler: priceListHandler,
-} as const;
-
-// ── priceQualities ─────────────────────────────────────────────────────────────────────────────
-
-export const priceQualitiesInput = z.object({}).strict();
-
-/** The qualities the list already uses, most used first, to offer when typing a new row's. */
-export async function priceQualitiesHandler(
-  _input: z.output<typeof priceQualitiesInput>,
-  qctx: Qctx,
-): Promise<QueryPage<{ readonly quality: string; readonly rows: number }>> {
-  const rows = await qctx.db
-    .selectFrom('repairPrices')
-    .select(['quality', (eb) => eb.fn.countAll<number>().as('rows')])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('removed', '=', 0)
-    .where('quality', '!=', '')
-    .groupBy('quality')
-    .orderBy('rows', 'desc')
-    .orderBy('quality')
-    .execute();
-  return {
-    rows: rows.map((row) => ({ quality: row.quality, rows: Number(row.rows) })),
-    nextCursor: null,
-  };
-}
-
-export const priceQualitiesQuery = {
-  name: 'priceQualities',
-  permission: REPAIR_PERMISSION.read,
-  input: priceQualitiesInput,
-  handler: priceQualitiesHandler,
 } as const;
 
 // ── pricesForModels ────────────────────────────────────────────────────────────────────────────
@@ -305,7 +277,7 @@ export async function pricesForModelsHandler(
     ),
   );
   if (input.repairType !== null) query = query.where('p.repairType', '=', input.repairType);
-  const rows = await query.orderBy('p.repairType').orderBy('p.quality').orderBy('p.id').execute();
+  const rows = await query.orderBy('p.repairType').orderBy('p.grade').orderBy('p.id').execute();
   return { rows: rows.map(toPriceRow), nextCursor: null };
 }
 

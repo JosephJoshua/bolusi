@@ -1,6 +1,7 @@
 // The repair price list's plain rules, platform-free so the PC's sheet and the server's tests read
 // them too: who may change what, how a row reads, and when two rows price one phone twice.
 import { REPAIR_PERMISSION } from './constants.js';
+import { tn } from './i18n.js';
 import { priceModelLabel, type PriceModel, type PriceRow } from './prices.queries.js';
 import { sameModelAnySpelling } from './device-models.js';
 
@@ -28,9 +29,19 @@ export function priceTypeLabel(types: readonly PriceType[] | null, id: string): 
   return types?.find((type) => type.id === id)?.label ?? id;
 }
 
-/** "Ganti LCD · Ori", or the type alone for a row with no quality. */
-export function priceTitle(typeLabel: string, quality: string): string {
-  return quality === '' ? typeLabel : `${typeLabel} · ${quality}`;
+/** A row's part grade by name, the id itself for a grade taken off the list; null for none. */
+export function priceGradeLabel(
+  grades: readonly PriceType[] | null,
+  id: string | null,
+): string | null {
+  return id === null ? null : (grades?.find((grade) => grade.id === id)?.label ?? id);
+}
+
+/** "Ganti layar (KW)", as a servisan names a repair with its grade; the type alone without one. */
+export function priceTitle(typeLabel: string, gradeLabel: string | null): string {
+  return gradeLabel === null
+    ? typeLabel
+    : tn('repair.repairType.withGrade', { name: typeLabel, grade: gradeLabel });
 }
 
 /** "Samsung Galaxy A12, Galaxy M12, Oppo A16": every phone, its brand once per run. */
@@ -45,21 +56,14 @@ export function priceModelsText(models: readonly PriceModel[]): string {
     .join(', ');
 }
 
-/** Two qualities are one when they differ only in case or spacing ("ori" and "Ori"). */
-export function sameQuality(a: string, b: string): boolean {
-  return (
-    a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase()
-  );
-}
-
 /**
- * The phones of `models` another row already prices for the same type and quality: a phone with two
+ * The phones of `models` another row already prices for the same type and grade: a phone with two
  * prices for one repair would leave the counter guessing which to quote.
  */
 export function repeatedModels(
   draft: {
     readonly repairType: string;
-    readonly quality: string;
+    readonly grade: string | null;
     readonly models: readonly PriceModel[];
   },
   others: readonly PriceRow[],
@@ -69,9 +73,7 @@ export function repeatedModels(
   const taken = others
     .filter(
       (row) =>
-        row.id !== exceptId &&
-        row.repairType === draft.repairType &&
-        sameQuality(row.quality, draft.quality),
+        row.id !== exceptId && row.repairType === draft.repairType && row.grade === draft.grade,
     )
     .flatMap((row) => row.models);
   return draft.models.filter((m) => taken.some((t) => sameModelAnySpelling(m, t)));

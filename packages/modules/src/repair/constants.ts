@@ -16,7 +16,7 @@ export const REPAIR_STORE_CANCEL_FEES_ENTITY = 'repair_store_cancel_fees' as con
 export const REPAIR_STORE_PRINT_SETTINGS_ENTITY = 'repair_store_print_settings' as const;
 /** When one store flags a phone nobody collected: one entity per store, keyed by the store id. */
 export const REPAIR_STORE_UNCOLLECTED_ENTITY = 'repair_store_uncollected' as const;
-/** One row of the business's price list: a repair type, the phones it covers, a quality, a price. */
+/** One row of the business's price list: a repair type, the phones it covers, a part grade, a price. */
 export const REPAIR_PRICE_ENTITY = 'repair_price' as const;
 /** The prices one store charges apart from the business's list: one entity per store. */
 export const REPAIR_STORE_PRICES_ENTITY = 'repair_store_prices' as const;

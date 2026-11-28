@@ -766,7 +766,8 @@
     "undoNotYours": "Only the person who made this change can undo it.",
     "undoExpired": "This change was too long ago to undo.",
     "priceNotFound": "This price is not in the price list.",
-    "priceRepairType": "This repair type is not in the repair settings."
+    "priceRepairType": "This repair type is not in the repair settings.",
+    "priceGrade": "This part grade is not in the repair settings."
   },
   "paper": {
     "title": "Slip paper",
@@ -1050,9 +1051,6 @@
     "removed": "Price removed.",
     "repairType": "Repair type",
     "models": "For phones",
-    "quality": "Part quality",
-    "qualityShort": "Quality",
-    "qualityPlaceholder": "E.g. Ori or KW (optional)",
     "amount": "Price",
     "listAmount": "List price",
     "storeAmount": "Store price",
@@ -1075,7 +1073,7 @@
       "repairType": "Pick a repair type.",
       "models": "Name at least one phone.",
       "amount": "Enter a price.",
-      "repeated": "{models} already has a price for this repair and quality."
+      "repeated": "{models} already has a price for this repair and grade."
     },
     "sheet": {
       "unknownType": "\"{type}\" is not a repair type. Add it in the repair settings first.",
@@ -1084,7 +1082,7 @@
       "phoneUnknown": "{phones} is not in the phone list, so it is saved as typed.",
       "phoneNear": "{phones} is not in the phone list. Did you mean {near}?",
       "badAmount": "Type a number, e.g. 450.000.",
-      "repeated": "{model} is already in row {row} for the same repair and quality.",
+      "repeated": "{model} is already in row {row} for the same repair and grade.",
       "saved": "{count} prices saved.",
       "left": "{count} rows not saved. Check the ones marked red.",
       "blocked": "{count} incomplete",
@@ -1097,7 +1095,10 @@
       "deleteRow": "Delete row",
       "where": "Row {n}, {column}",
       "discard": "Discard changes",
-      "discardMessage": "Unsaved changes will be lost."
-    }
+      "discardMessage": "Unsaved changes will be lost.",
+      "unknownGrade": "\"{grade}\" is not on the part grade list."
+    },
+    "grade": "Grade",
+    "noGrade": "Any grade"
   }
 }

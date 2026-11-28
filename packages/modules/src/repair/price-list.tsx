@@ -7,12 +7,12 @@ import { useMemo, useState } from 'react';
 import { useActionRunner, useSettledValue, type ActionRunner } from '../screen-kit/index.js';
 
 import { tn } from './i18n.js';
-import { storeIntakeOptions } from './intake-options.js';
+import { gradeChoices, storeIntakeOptions } from './intake-options.js';
 import { optionLabel } from './labels.js';
-import { MAX_PRICE_QUALITY } from './operations.js';
 import { catalogModelSearch } from './model-search.js';
 import {
   priceAbilities,
+  priceGradeLabel,
   priceModelsText,
   priceTitle,
   priceTypeLabel,
@@ -24,11 +24,11 @@ import { priceModelLabel, type PriceModel, type PriceRow } from './prices.querie
 
 export {
   priceAbilities,
+  priceGradeLabel,
   priceModelsText,
   priceTitle,
   priceTypeLabel,
   repeatedModels,
-  sameQuality,
   type PriceAbilities,
   type PriceType,
 } from './price-terms.js';
@@ -58,13 +58,30 @@ export function useRepairCatalog(): ModelCatalog {
   return useMemo(() => ({ source: runtime, search: catalogModelSearch(runtime) }), [runtime]);
 }
 
-/** The qualities already on the list, most used first, then whatever the field holds. */
-export function usePriceQualities(): readonly string[] {
-  const found = useRepairQuery(
-    async (rt) => (await rt.query('priceQualities', {})).rows.map((row) => row.quality),
-    'priceQualities',
-  );
-  return found.status === 'ready' ? found.data : [];
+/** The owner's part grades, and those each repair type is done in (none: it asks no grade). */
+export interface PriceGrades {
+  readonly all: readonly PriceType[];
+  readonly forType: (repairType: string) => readonly PriceType[];
+}
+
+/** The part grades a price can name: the owner's `grades` list, as the intake offers them. */
+export function usePriceGrades(): PriceGrades | null {
+  const settings = useIntakeOptionSettings();
+  return useMemo(() => {
+    if (settings.status !== 'ready') return null;
+    const { grades, repairTypes } = settings.data.lists;
+    const named = (option: { id: string; label: string | null }): PriceType => ({
+      id: option.id,
+      label: optionLabel('grades', option),
+    });
+    return {
+      all: grades.map(named),
+      forType: (repairType) => {
+        const type = repairTypes.find((t) => t.id === repairType);
+        return type === undefined ? [] : gradeChoices(type, grades).map(named);
+      },
+    };
+  }, [settings]);
 }
 
 // ── the form ───────────────────────────────────────────────────────────────────────────────────
@@ -72,7 +89,8 @@ export function usePriceQualities(): readonly string[] {
 export interface PriceDraft {
   readonly repairType: string;
   readonly models: readonly PriceModel[];
-  readonly quality: string;
+  /** The part grade's id; null for none. */
+  readonly grade: string | null;
   /** 0 while nothing is typed. */
   readonly amount: number;
   /** This store's own price; null charges the list's. */
@@ -89,13 +107,13 @@ export type PriceStart =
 
 function draftFrom(start: PriceStart): PriceDraft {
   if (start.kind === 'new') {
-    return { repairType: '', models: [], quality: '', amount: 0, storeAmount: null };
+    return { repairType: '', models: [], grade: null, amount: 0, storeAmount: null };
   }
   const { row } = start;
   return {
     repairType: row.repairType,
     models: start.kind === 'copy' ? [] : row.models,
-    quality: row.quality,
+    grade: row.grade,
     amount: row.listAmount,
     storeAmount: start.kind === 'copy' ? null : row.storeAmount,
   };
@@ -118,7 +136,11 @@ export interface PriceForm {
   readonly remove: () => Promise<boolean>;
 }
 
-export function usePriceForm(start: PriceStart, types: readonly PriceType[] | null): PriceForm {
+export function usePriceForm(
+  start: PriceStart,
+  types: readonly PriceType[] | null,
+  grades: PriceGrades | null,
+): PriceForm {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const abilities = useMemo(() => priceAbilities(runtime.hasPermission), [runtime]);
@@ -157,7 +179,7 @@ export function usePriceForm(start: PriceStart, types: readonly PriceType[] | nu
   }
   const listChanged =
     draft.repairType !== initial.repairType ||
-    draft.quality.trim() !== initial.quality.trim() ||
+    draft.grade !== initial.grade ||
     draft.amount !== initial.amount ||
     priceModelsText(draft.models) !== priceModelsText(initial.models);
   const storeChanged = draft.storeAmount !== initial.storeAmount;
@@ -172,7 +194,10 @@ export function usePriceForm(start: PriceStart, types: readonly PriceType[] | nu
       draft.amount <= 0 ||
       (draft.storeAmount !== null && draft.storeAmount <= 0);
     if (blocked) return undefined;
-    const title = priceTitle(priceTypeLabel(types, draft.repairType), draft.quality.trim());
+    const title = priceTitle(
+      priceTypeLabel(types, draft.repairType),
+      priceGradeLabel(grades?.all ?? null, draft.grade),
+    );
     const saved = await runner.run(async () => {
       let priceId = row?.id;
       if (abilities.edit && (listChanged || row === null)) {
@@ -182,7 +207,7 @@ export function usePriceForm(start: PriceStart, types: readonly PriceType[] | nu
               ...(priceId === undefined ? {} : { priceId }),
               repairType: draft.repairType,
               models: draft.models.map(({ brand, model }) => ({ brand, model })),
-              quality: draft.quality.trim().slice(0, MAX_PRICE_QUALITY),
+              grade: draft.grade,
               amount: draft.amount,
             },
           ],
@@ -198,8 +223,11 @@ export function usePriceForm(start: PriceStart, types: readonly PriceType[] | nu
     });
     if (saved === undefined) return undefined;
     if (another) {
-      // The next row of a run is usually the same repair on the same phones in another quality.
-      const next: PriceDraft = { ...draft, quality: '', amount: 0, storeAmount: null };
+      // The next row of a run is usually the same repair on the same phones in the next grade.
+      const offered = grades?.forType(draft.repairType) ?? [];
+      const at = offered.findIndex((grade) => grade.id === draft.grade);
+      const nextGrade = at === -1 ? null : (offered[at + 1]?.id ?? null);
+      const next: PriceDraft = { ...draft, grade: nextGrade, amount: 0, storeAmount: null };
       setInitial(next);
       setDraft(next);
       setTried(false);
@@ -219,7 +247,15 @@ export function usePriceForm(start: PriceStart, types: readonly PriceType[] | nu
 
   return {
     draft,
-    set: (patch) => setDraft((current) => ({ ...current, ...patch })),
+    set: (patch) =>
+      setDraft((current) => {
+        const next = { ...current, ...patch };
+        // A grade the new repair type is not done in is dropped with the type.
+        const offered = grades?.forType(next.repairType) ?? [];
+        return next.grade !== null && !offered.some((grade) => grade.id === next.grade)
+          ? { ...next, grade: null }
+          : next;
+      }),
     row,
     abilities,
     problems,

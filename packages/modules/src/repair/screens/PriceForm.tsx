@@ -1,20 +1,19 @@
 /**
  * PriceForm — add a row to the price list, change one, or copy one to more phones. A row is a repair
- * type, the phones it covers (picked from the intake's phone catalog), an optional quality such as
- * "Ori" or "KW", and the price. "Simpan & tambah lagi" keeps the repair and the phones for the next
- * quality of a run. A store owner also sets what their store charges instead; one who cannot change
+ * type, the phones it covers (picked from the intake's phone catalog), the part grade when the type
+ * is done in grades (Original, OEM, KW: the intake's list), and the price. "Simpan & tambah lagi"
+ * keeps the repair and the phones and moves on to the next grade. A store owner also sets what their store charges instead; one who cannot change
  * the list sees its row as facts and sets only that.
  */
 import { formatMoney } from '@bolusi/i18n';
 import {
-  ChipRow,
   ConfirmSheet,
   Fact,
   SwitchRow,
   Text,
   TextButton,
+  SegmentedControl,
   TextInput,
-  ToggleChip,
   color,
   space,
   type,
@@ -29,15 +28,14 @@ import { ModelsField } from '../../inventory/screens/ModelsField.js';
 import { acceptsRupiahText, groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
 import { MAX_LINE_AMOUNT } from '../constants.js';
 import { tn } from '../i18n.js';
-import { MAX_PRICE_QUALITY } from '../operations.js';
 import {
+  priceGradeLabel,
   priceModelsText,
   priceProblemText,
   priceTitle,
   priceTypeLabel,
-  sameQuality,
   usePriceForm,
-  usePriceQualities,
+  usePriceGrades,
   usePriceTypes,
   useRepairCatalog,
   type PriceStart,
@@ -57,6 +55,9 @@ export interface PriceFormProps {
   readonly testID?: string | undefined;
 }
 
+/** The grade row's choice for a price that names no grade; no grade id is empty. */
+const NO_GRADE = '';
+
 const amountText = (amount: number): string => (amount === 0 ? '' : groupedRupiah(String(amount)));
 
 export function PriceForm({
@@ -70,9 +71,9 @@ export function PriceForm({
   testID = 'repair.priceForm',
 }: PriceFormProps): React.JSX.Element {
   const types = usePriceTypes('business');
-  const form = usePriceForm(start, types);
+  const grades = usePriceGrades();
+  const form = usePriceForm(start, types, grades);
   const { draft, set, row, abilities, problems, runner } = form;
-  const qualities = usePriceQualities();
   const catalog = useRepairCatalog();
   const [notice, setNotice] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -102,7 +103,7 @@ export function PriceForm({
 
   const problem = (key: Parameters<typeof priceProblemText>[0]): string | undefined =>
     problems.has(key) ? priceProblemText(key, form.repeated) : undefined;
-  const qualityChoices = qualities.filter((q) => !sameQuality(q, draft.quality)).slice(0, 12);
+  const gradeChoices = grades?.forType(draft.repairType) ?? [];
   const typeLabel = priceTypeLabel(types, draft.repairType);
 
   return (
@@ -160,17 +161,13 @@ export function PriceForm({
           <>
             <View>
               <Text style={styles.label}>{tn('repair.prices.repairType')}</Text>
-              <ChipRow testID={`${testID}.type`}>
-                {(types ?? []).map((type) => (
-                  <ToggleChip
-                    key={type.id}
-                    label={type.label}
-                    selected={type.id === draft.repairType}
-                    onToggle={() => set({ repairType: type.id })}
-                    testID={`${testID}.type.${type.id}`}
-                  />
-                ))}
-              </ChipRow>
+              <SegmentedControl
+                options={(types ?? []).map((type) => ({ value: type.id, label: type.label }))}
+                value={draft.repairType}
+                onChange={(repairType) => set({ repairType })}
+                wrap
+                testID={`${testID}.type`}
+              />
               {problem('repairType') === undefined ? null : (
                 <Text style={styles.error}>{problem('repairType')}</Text>
               )}
@@ -189,32 +186,21 @@ export function PriceForm({
                 </Text>
               )}
             </View>
-            <View>
-              <TextInput
-                label={tn('repair.prices.quality')}
-                placeholder={tn('repair.prices.qualityPlaceholder')}
-                value={draft.quality}
-                onChangeText={(quality) => set({ quality })}
-                maxLength={MAX_PRICE_QUALITY}
-                autoCorrect={false}
-                testID={`${testID}.quality`}
-              />
-              {qualityChoices.length === 0 ? null : (
-                <View style={styles.choices}>
-                  <ChipRow testID={`${testID}.qualities`}>
-                    {qualityChoices.map((quality) => (
-                      <ToggleChip
-                        key={quality}
-                        label={quality}
-                        selected={false}
-                        onToggle={() => set({ quality })}
-                        testID={`${testID}.quality.${quality}`}
-                      />
-                    ))}
-                  </ChipRow>
-                </View>
-              )}
-            </View>
+            {gradeChoices.length === 0 ? null : (
+              <View>
+                <Text style={styles.label}>{tn('repair.prices.grade')}</Text>
+                <SegmentedControl
+                  options={[
+                    ...gradeChoices.map((grade) => ({ value: grade.id, label: grade.label })),
+                    { value: NO_GRADE, label: tn('repair.prices.noGrade') },
+                  ]}
+                  value={draft.grade ?? NO_GRADE}
+                  onChange={(grade) => set({ grade: grade === NO_GRADE ? null : grade })}
+                  wrap
+                  testID={`${testID}.grade`}
+                />
+              </View>
+            )}
             <TextInput
               label={tn('repair.prices.amount')}
               placeholder="0"
@@ -234,7 +220,7 @@ export function PriceForm({
           <View style={styles.facts}>
             <Fact
               label={tn('repair.prices.repairType')}
-              value={priceTitle(typeLabel, row.quality)}
+              value={priceTitle(typeLabel, priceGradeLabel(grades?.all ?? null, row.grade))}
             />
             <Fact label={tn('repair.prices.models')} value={priceModelsText(row.models)} wide />
             <Fact label={tn('repair.prices.listAmount')} value={formatMoney(row.listAmount)} />
@@ -295,7 +281,6 @@ const styles = StyleSheet.create({
   fields: { gap: space.xl },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   error: { ...type.caption, color: color.danger, marginTop: space.xs },
-  choices: { marginTop: space.sm },
   facts: { gap: space.md },
   storeAmount: { marginTop: space.md },
   rowActions: { alignItems: 'flex-start', gap: space.sm, marginLeft: -space.sm },

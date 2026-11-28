@@ -155,6 +155,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'undoExpired',
     'priceNotFound',
     'priceRepairType',
+    'priceGrade',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
@@ -1670,13 +1671,21 @@ export const intakeOptionsChangedRule: Rule = (op) => {
  * type the owner renamed or took off may still be on an offline device's list.
  */
 export const priceSavedRule: Rule = async (op, { db }) => {
-  const { repairType } = payloadOf<{ repairType: string }>(op);
+  const { repairType, grade } = payloadOf<{ repairType: string; grade: string | null }>(op);
   const { lists } = await readIntakeOptionSettings(db, op.tenantId, null);
   const versions = await listVersions(db, op, 'repairTypes', lists.repairTypes);
   if (!versions.some((items) => items.some((item) => item.id === repairType))) {
     throw refuse('priceRepairType', {
       code: 'VALIDATION_FAILED',
       details: { field: 'repairType', issue: `${repairType} was never a repair type` },
+    });
+  }
+  if (grade === null) return;
+  const grades = await listVersions(db, op, 'grades', lists.grades);
+  if (!grades.some((items) => items.some((item) => item.id === grade))) {
+    throw refuse('priceGrade', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'grade', issue: `${grade} was never a part grade` },
     });
   }
 };

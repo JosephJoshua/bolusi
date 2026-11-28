@@ -48,20 +48,20 @@ test('the owner adds a price, then the next one for the same phones', async ({ p
   await tap(page, 'repair.priceForm.type.screen');
   await fill(page, 'repair.priceForm.models.search', 'Galaxy A15');
   await tap(page, 'repair.priceForm.models.typed');
-  await fill(page, 'repair.priceForm.quality', 'Ori');
+  await tap(page, 'repair.priceForm.grade.original');
   await fill(page, 'repair.priceForm.amount', '560000');
   await shoot(page, 'form-new');
 
   await tap(page, 'repair.priceForm.another');
-  // The type and phones stay for the next quality; the price is empty again.
+  // The type and phones stay, the next grade is picked, and the price is empty again.
   await expect(page.getByTestId('repair.priceForm.models.picked.0')).toContainText('Galaxy A15');
   await expect(page.getByTestId('repair.priceForm.amount.field')).toHaveValue('');
-  await fill(page, 'repair.priceForm.quality', 'KW');
   await fill(page, 'repair.priceForm.amount', '320000');
   await shoot(page, 'form-another');
   await tap(page, 'repair.priceForm.primary');
 
-  await expect(page.getByTestId('repair.prices.notice')).toBeVisible();
+  // Saved in the grade after the first one: the notice names it.
+  await expect(page.getByTestId('repair.prices.notice')).toContainText('(OEM)');
   await fill(page, 'repair.prices.search', 'a15');
   await expect(page.locator('[data-testid^="repair.prices.row."]').first()).toContainText(
     'Galaxy A15',
@@ -69,15 +69,13 @@ test('the owner adds a price, then the next one for the same phones', async ({ p
   await shoot(page, 'list-added');
 });
 
-test('a phone already priced for the repair and quality is named before saving', async ({
-  page,
-}) => {
+test('a phone already priced for the repair and grade is named before saving', async ({ page }) => {
   await openPrices(page, 'owner');
   await tap(page, 'repair.prices.add');
   await tap(page, 'repair.priceForm.type.screen');
   await fill(page, 'repair.priceForm.models.search', 'Redmi Note 10');
   await tap(page, 'repair.priceForm.models.typed');
-  await fill(page, 'repair.priceForm.quality', 'Ori');
+  await tap(page, 'repair.priceForm.grade.original');
   await fill(page, 'repair.priceForm.amount', '600000');
   await expect(page.getByTestId('repair.priceForm.modelsProblem')).toContainText('Redmi Note 10');
   await shoot(page, 'form-repeated');

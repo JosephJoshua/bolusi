@@ -194,15 +194,15 @@ export interface RepairStoreUncollectedTable {
 
 /**
  * One row of the business's price list: what a repair type costs on the phones it names, in one
- * quality. A removed row stays (removed = 1) so a row saved again keeps its id.
+ * part grade. A removed row stays (removed = 1) so a row saved again keeps its id.
  */
 export interface RepairPricesTable {
   id: string;
   tenantId: string;
   /** The repair type's id in the owner's list. */
   repairType: string;
-  /** '' when the row names no quality. */
-  quality: string;
+  /** The part grade's id on the owner's `grades` list; null when the row names none. */
+  grade: string | null;
   /** Integer IDR. */
   amount: number;
   /** JSON array of `{ brand, model }`, as picked. */

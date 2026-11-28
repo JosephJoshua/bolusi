@@ -48,13 +48,13 @@ const LCD_A12 = {
     { brand: 'Samsung', model: 'Galaxy A12' },
     { brand: 'Samsung', model: 'Galaxy A12s' },
   ],
-  quality: 'Ori',
+  grade: 'original',
   amount: 450_000,
 };
 const BATTERY_NOTE10 = {
   repairType: 'battery',
   models: [{ brand: 'Xiaomi', model: 'Redmi Note 10' }],
-  quality: '',
+  grade: null,
   amount: 150_000,
 };
 
@@ -84,7 +84,7 @@ describe('the business list', () => {
     expect(rows.map((r: { id: string }) => r.id)).toStrictEqual([lcd, battery]);
     expect(rows[0]).toMatchObject({
       repairType: 'screen',
-      quality: 'Ori',
+      grade: 'original',
       listAmount: 450_000,
       storeAmount: null,
       amount: 450_000,
@@ -117,6 +117,17 @@ describe('the business list', () => {
   test('a row names a repair type the business has', async () => {
     const h = await harness(4);
     await expectFailure(saveRows(h, [{ ...LCD_A12, repairType: 'teleport' }]), 'priceRepairType');
+  });
+
+  test("a row names a part grade on the owner's grades list, or none", async () => {
+    const h = await harness(12);
+    await expectFailure(saveRows(h, [{ ...LCD_A12, grade: 'platinum' }]), 'priceGrade');
+    const [kw] = await saveRows(h, [{ ...LCD_A12, grade: 'kw', amount: 275_000 }]);
+    const [any] = await saveRows(h, [{ ...LCD_A12, grade: null, amount: 300_000 }]);
+    // The built-in grades list has Original before KW; a row with no grade comes last.
+    const rows = await list(h, { repairType: 'screen' });
+    expect(rows.map((r: { grade: string | null }) => r.grade)).toStrictEqual(['kw', null]);
+    expect(rows.map((r: { id: string }) => r.id)).toStrictEqual([kw, any]);
   });
 
   test('a price is more than nothing and names at least one phone', async () => {
@@ -214,6 +225,10 @@ describe('the PC sheet', () => {
   };
   const ctx = (strict = false, storeColumn = false): PriceRowContext => ({
     types,
+    grades: [
+      { id: 'original', label: 'Original' },
+      { id: 'kw', label: 'KW' },
+    ],
     fit: (typed) => catalog[typed.toLowerCase()],
     storeColumn,
     strict,
@@ -221,13 +236,13 @@ describe('the PC sheet', () => {
 
   test('a pasted row reads into a ready price with the catalog spelling', () => {
     const row = readPriceRow(
-      { type: 'ganti lcd', models: 'A12, a13, A12', quality: ' Ori ', amount: 'Rp 450.000' },
+      { type: 'ganti lcd', models: 'A12, a13, A12', grade: ' original ', amount: 'Rp 450.000' },
       ctx(),
     );
     expect(row).toMatchObject({
       ready: true,
       repairType: 'screen',
-      quality: 'Ori',
+      grade: 'original',
       amount: 450_000,
       storeAmount: null,
     });
@@ -250,6 +265,20 @@ describe('the PC sheet', () => {
     expect(bad.problems.amount?.tone).toBe('danger');
   });
 
+  test('a grade cell names a grade on the list by its name or id', () => {
+    const named = readPriceRow(
+      { type: 'Ganti LCD', models: 'A12', grade: 'kw', amount: '1' },
+      ctx(),
+    );
+    expect(named.grade).toBe('kw');
+    const odd = readPriceRow(
+      { type: 'Ganti LCD', models: 'A12', grade: 'Super', amount: '1' },
+      ctx(),
+    );
+    expect(odd.problems.grade?.tone).toBe('danger');
+    expect(odd.ready).toBe(false);
+  });
+
   test('a phone not in the catalog is kept as typed with a warning that names the near one', () => {
     const row = readPriceRow({ type: 'Ganti LCD', models: 'A12 x', amount: '450000' }, ctx());
     expect(row.ready).toBe(true);
@@ -265,11 +294,11 @@ describe('the PC sheet', () => {
     expect(readPriceRow({ store: '9' }, ctx()).filled).toBe(false);
   });
 
-  test('a phone priced twice for the same repair and quality points at the first row', () => {
+  test('a phone priced twice for the same repair and grade points at the first row', () => {
     const a = readPriceRow({ type: 'Ganti LCD', models: 'A12, A13', amount: '1' }, ctx());
     const b = readPriceRow({ type: 'Ganti LCD', models: 'A13', amount: '2' }, ctx());
     const other = readPriceRow(
-      { type: 'Ganti LCD', models: 'A13', quality: 'KW', amount: '2' },
+      { type: 'Ganti LCD', models: 'A13', grade: 'KW', amount: '2' },
       ctx(),
     );
     const found = repeatedRows([
@@ -283,12 +312,12 @@ describe('the PC sheet', () => {
 
   test('the phone form names the phones another row already prices', () => {
     const repeated = repeatedModels(
-      { repairType: 'screen', quality: 'ori', models: [{ brand: 'Samsung', model: 'A12' }] },
+      { repairType: 'screen', grade: 'original', models: [{ brand: 'Samsung', model: 'A12' }] },
       [
         {
           id: 'x',
           repairType: 'screen',
-          quality: 'Ori',
+          grade: 'original',
           models: [{ brand: 'Samsung', model: 'Galaxy A12' }],
           listAmount: 1,
           storeAmount: null,

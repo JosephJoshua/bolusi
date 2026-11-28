@@ -1,4 +1,4 @@
-// The repair price list (product-scope.md, "Repair price list"). Mirrors client migration 35.
+// The repair price list (product-scope.md, "Repair price list"). Mirrors client migration 36.
 //
 // The business's rows, the phone spellings each row covers (so a servisan's phone finds its prices
 // by index), and what each store charges instead. The two permissions are seeded here and granted
@@ -31,7 +31,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       id          uuid PRIMARY KEY,
       tenant_id   uuid NOT NULL REFERENCES tenants(id),
       repair_type text NOT NULL,
-      quality     text NOT NULL,
+      grade       text,
       amount      bigint NOT NULL,
       models_json text NOT NULL,
       removed     integer NOT NULL,

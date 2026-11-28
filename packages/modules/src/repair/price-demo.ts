@@ -14,7 +14,7 @@ type Page<T> = Promise<{ rows: readonly T[]; nextCursor: string | null }>;
 interface StoredPrice {
   readonly id: string;
   readonly repairType: string;
-  readonly quality: string;
+  readonly grade: string | null;
   readonly models: readonly PriceModel[];
   readonly amount: number;
   readonly updatedAt: number;
@@ -23,43 +23,43 @@ interface StoredPrice {
 const m = (brand: string, ...models: string[]): PriceModel[] =>
   models.map((model) => ({ brand, model }));
 
-/** A franchise's list: the phones that come in most, in each repair, at each part quality. */
+/** A franchise's list: the phones that come in most, in each repair, at each part grade. */
 function seedPrices(now: number): StoredPrice[] {
-  const rows: [string, PriceModel[], string, number][] = [
-    ['screen', m('Samsung', 'Galaxy A12', 'Galaxy A12s', 'Galaxy M12'), 'Ori', 450_000],
-    ['screen', m('Samsung', 'Galaxy A12', 'Galaxy A12s', 'Galaxy M12'), 'KW', 275_000],
-    ['screen', m('Samsung', 'Galaxy A14', 'Galaxy A14 5G'), 'Ori', 520_000],
-    ['screen', m('Samsung', 'Galaxy A04', 'Galaxy A04s', 'Galaxy A04e'), 'Ori', 380_000],
-    ['screen', m('Xiaomi', 'Redmi Note 10', 'Redmi Note 10S'), 'Ori', 650_000],
-    ['screen', m('Xiaomi', 'Redmi Note 10', 'Redmi Note 10S'), 'KW', 350_000],
-    ['screen', m('Xiaomi', 'Redmi 9A', 'Redmi 9C', 'Redmi 10A'), '', 250_000],
-    ['screen', m('Oppo', 'A16', 'A16s', 'A16k', 'A54s'), 'Ori', 400_000],
-    ['screen', m('Vivo', 'Y12', 'Y15', 'Y17', 'Y11'), '', 300_000],
-    ['screen', m('Apple', 'iPhone 11'), 'Ori', 1_250_000],
-    ['screen', m('Apple', 'iPhone 11'), 'OLED KW', 650_000],
-    ['screen', m('Apple', 'iPhone XR'), '', 750_000],
-    ['screen', m('Realme', 'C11', 'C12', 'C15', 'C25'), '', 320_000],
-    ['battery', m('Samsung', 'Galaxy A12', 'Galaxy A02s', 'Galaxy A03s'), 'Ori', 225_000],
-    ['battery', m('Xiaomi', 'Redmi Note 10', 'Redmi Note 10 Pro'), '', 175_000],
-    ['battery', m('Xiaomi', 'Redmi 9A', 'Redmi 9C'), '', 150_000],
-    ['battery', m('Oppo', 'A5s', 'A7', 'A12'), '', 160_000],
-    ['battery', m('Apple', 'iPhone 11', 'iPhone XR'), 'Ori', 450_000],
-    ['battery', m('Apple', 'iPhone 11', 'iPhone XR'), 'Kapasitas tinggi', 375_000],
-    ['chargingPort', m('Samsung', 'Galaxy A12', 'Galaxy A13', 'Galaxy A14'), '', 125_000],
-    ['chargingPort', m('Xiaomi', 'Redmi 9A', 'Redmi 9C', 'Redmi 10A', 'Redmi 10C'), '', 100_000],
-    ['chargingPort', m('Vivo', 'Y12', 'Y15', 'Y17'), '', 100_000],
-    ['camera', m('Samsung', 'Galaxy A12'), '', 200_000],
-    ['camera', m('Apple', 'iPhone 11'), 'Belakang', 850_000],
-    ['audio', m('Xiaomi', 'Redmi Note 10', 'Redmi 9A'), '', 90_000],
-    ['buttons', m('Oppo', 'A16', 'A54s'), '', 85_000],
-    ['software', m('Samsung', 'Galaxy A12', 'Galaxy A14', 'Galaxy A04'), '', 75_000],
-    ['software', m('Xiaomi', 'Redmi Note 10', 'Redmi 9A', 'Redmi 10A'), '', 75_000],
-    ['unlock', m('Apple', 'iPhone 11', 'iPhone XR', 'iPhone 12'), '', 350_000],
+  const rows: [string, PriceModel[], string | null, number][] = [
+    ['screen', m('Samsung', 'Galaxy A12', 'Galaxy A12s', 'Galaxy M12'), 'original', 450_000],
+    ['screen', m('Samsung', 'Galaxy A12', 'Galaxy A12s', 'Galaxy M12'), 'kw', 275_000],
+    ['screen', m('Samsung', 'Galaxy A14', 'Galaxy A14 5G'), 'original', 520_000],
+    ['screen', m('Samsung', 'Galaxy A04', 'Galaxy A04s', 'Galaxy A04e'), 'original', 380_000],
+    ['screen', m('Xiaomi', 'Redmi Note 10', 'Redmi Note 10S'), 'original', 650_000],
+    ['screen', m('Xiaomi', 'Redmi Note 10', 'Redmi Note 10S'), 'kw', 350_000],
+    ['screen', m('Xiaomi', 'Redmi 9A', 'Redmi 9C', 'Redmi 10A'), null, 250_000],
+    ['screen', m('Oppo', 'A16', 'A16s', 'A16k', 'A54s'), 'original', 400_000],
+    ['screen', m('Vivo', 'Y12', 'Y15', 'Y17', 'Y11'), null, 300_000],
+    ['screen', m('Apple', 'iPhone 11'), 'original', 1_250_000],
+    ['screen', m('Apple', 'iPhone 11'), 'kw', 650_000],
+    ['screen', m('Apple', 'iPhone XR'), null, 750_000],
+    ['screen', m('Realme', 'C11', 'C12', 'C15', 'C25'), null, 320_000],
+    ['battery', m('Samsung', 'Galaxy A12', 'Galaxy A02s', 'Galaxy A03s'), 'original', 225_000],
+    ['battery', m('Xiaomi', 'Redmi Note 10', 'Redmi Note 10 Pro'), null, 175_000],
+    ['battery', m('Xiaomi', 'Redmi 9A', 'Redmi 9C'), null, 150_000],
+    ['battery', m('Oppo', 'A5s', 'A7', 'A12'), null, 160_000],
+    ['battery', m('Apple', 'iPhone 11', 'iPhone XR'), 'original', 450_000],
+    ['battery', m('Apple', 'iPhone 11', 'iPhone XR'), 'oem', 375_000],
+    ['chargingPort', m('Samsung', 'Galaxy A12', 'Galaxy A13', 'Galaxy A14'), null, 125_000],
+    ['chargingPort', m('Xiaomi', 'Redmi 9A', 'Redmi 9C', 'Redmi 10A', 'Redmi 10C'), null, 100_000],
+    ['chargingPort', m('Vivo', 'Y12', 'Y15', 'Y17'), null, 100_000],
+    ['camera', m('Samsung', 'Galaxy A12'), null, 200_000],
+    ['camera', m('Apple', 'iPhone 11'), null, 850_000],
+    ['audio', m('Xiaomi', 'Redmi Note 10', 'Redmi 9A'), null, 90_000],
+    ['buttons', m('Oppo', 'A16', 'A54s'), null, 85_000],
+    ['software', m('Samsung', 'Galaxy A12', 'Galaxy A14', 'Galaxy A04'), null, 75_000],
+    ['software', m('Xiaomi', 'Redmi Note 10', 'Redmi 9A', 'Redmi 10A'), null, 75_000],
+    ['unlock', m('Apple', 'iPhone 11', 'iPhone XR', 'iPhone 12'), null, 350_000],
   ];
-  return rows.map(([repairType, models, quality, amount], i) => ({
+  return rows.map(([repairType, models, grade, amount], i) => ({
     id: `p-${String(i + 1)}`,
     repairType,
-    quality,
+    grade,
     models,
     amount,
     updatedAt: now - (rows.length - i) * 3_600_000,
@@ -95,7 +95,7 @@ export function demoPrices({
     return {
       id: p.id,
       repairType: p.repairType,
-      quality: p.quality,
+      grade: p.grade,
       models: p.models,
       listAmount: p.amount,
       storeAmount,
@@ -121,7 +121,7 @@ export function demoPrices({
         JSON.stringify(a.models)
           .toLowerCase()
           .localeCompare(JSON.stringify(b.models).toLowerCase()) ||
-        a.quality.localeCompare(b.quality),
+        (a.grade ?? '').localeCompare(b.grade ?? ''),
     );
   };
 
@@ -144,18 +144,6 @@ export function demoPrices({
         return Promise.resolve({
           rows: rows.slice(offset, offset + limit).map(row),
           nextCursor: offset + limit < rows.length ? String(offset + limit) : null,
-        });
-      },
-      priceQualities: () => {
-        const counts = new Map<string, number>();
-        for (const p of prices) {
-          if (p.quality !== '') counts.set(p.quality, (counts.get(p.quality) ?? 0) + 1);
-        }
-        return Promise.resolve({
-          rows: [...counts]
-            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-            .map(([quality, rows]) => ({ quality, rows })),
-          nextCursor: null,
         });
       },
       pricesForModels: (input) => {
@@ -188,7 +176,7 @@ export function demoPrices({
           return {
             id,
             repairType: r.repairType,
-            quality: r.quality,
+            grade: r.grade,
             models: r.models,
             amount: r.amount,
             updatedAt: now + minted,

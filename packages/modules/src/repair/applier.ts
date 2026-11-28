@@ -267,7 +267,7 @@ export const repairPricesTable: ProjectionTableManifest = {
     id: 'text',
     tenant_id: 'text',
     repair_type: 'text',
-    quality: 'text',
+    grade: 'text',
     amount: 'integer',
     models_json: 'text',
     removed: 'integer',
@@ -1525,12 +1525,12 @@ export const priceSavedApplier: ProjectionApplier<RepairDatabase> = async (db, o
   const payload = payloadOf<{
     repairType: string;
     models: readonly { brand: string; model: string }[];
-    quality: string;
+    grade: string | null;
     amount: number;
   }>(op);
   const values = {
     repairType: payload.repairType,
-    quality: payload.quality,
+    grade: payload.grade,
     amount: payload.amount,
     modelsJson: canonicalJson(payload.models),
     removed: 0,

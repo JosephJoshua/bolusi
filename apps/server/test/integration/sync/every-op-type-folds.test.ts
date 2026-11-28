@@ -823,7 +823,7 @@ function journey(world: ChainWorld): OpSpec[] {
           { brand: 'Samsung', model: 'Galaxy A12' },
           { brand: '', model: 'A12s' },
         ],
-        quality: 'Ori',
+        grade: 'original',
         amount: 450_000,
       },
     },
@@ -835,7 +835,7 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: {
         repairType: 'battery',
         models: [{ brand: 'Xiaomi', model: 'Redmi Note 10' }],
-        quality: '',
+        grade: null,
         amount: 150_000,
       },
     },

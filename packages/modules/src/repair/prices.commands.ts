@@ -11,7 +11,7 @@ import {
   REPAIR_PRICE_ENTITY,
   REPAIR_STORE_PRICES_ENTITY,
 } from './constants.js';
-import { MAX_PRICE_MODELS, MAX_PRICE_QUALITY, MAX_STORE_PRICES, zOptionId } from './operations.js';
+import { MAX_PRICE_MODELS, MAX_STORE_PRICES, zOptionId } from './operations.js';
 import { zPartFit } from '../inventory/operations.js';
 
 /** Rows one save may hold: a run of the PC's sheet, saved in turn. */
@@ -29,7 +29,7 @@ export const savePricesInput = z
             priceId: zUuidV7.optional(),
             repairType: zOptionId,
             models: z.array(zPartFit).min(1).max(MAX_PRICE_MODELS),
-            quality: z.string().trim().max(MAX_PRICE_QUALITY),
+            grade: zOptionId.nullable(),
             amount: zPriceInput,
           })
           .strict(),

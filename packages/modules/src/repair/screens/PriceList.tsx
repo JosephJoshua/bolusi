@@ -29,8 +29,10 @@ import { tn } from '../i18n.js';
 import {
   priceAbilities,
   priceModelsText,
+  priceGradeLabel,
   priceTitle,
   priceTypeLabel,
+  usePriceGrades,
   usePriceTypes,
   type PriceType,
 } from '../price-list.js';
@@ -70,6 +72,7 @@ export function PriceList({
   const runtime = useRepairRuntime();
   const can = useMemo(() => priceAbilities(runtime.hasPermission), [runtime]);
   const types = usePriceTypes(can.edit ? 'business' : 'store');
+  const grades = usePriceGrades();
   const [text, setText] = useState('');
   const [repairType, setRepairType] = useState<string | null>(null);
   const [pages, setPages] = useState(1);
@@ -151,12 +154,13 @@ export function PriceList({
       <PriceListRow
         row={row}
         types={types}
+        grades={grades?.all ?? null}
         showsStore={can.store}
         onOpen={opens ? open : undefined}
         testID={`${testID}.row.${row.id}`}
       />
     ),
-    [types, can.store, opens, open, testID],
+    [types, grades, can.store, opens, open, testID],
   );
 
   const pick = (id: string | null): void => {
@@ -233,6 +237,7 @@ export function PriceList({
 interface PriceListRowProps {
   readonly row: PriceRow;
   readonly types: readonly PriceType[] | null;
+  readonly grades: readonly PriceType[] | null;
   /** The person sets this store's prices: a row priced apart says so. */
   readonly showsStore: boolean;
   /** Absent for whoever only reads the list: the row is then not a button. */
@@ -240,15 +245,19 @@ interface PriceListRowProps {
   readonly testID: string;
 }
 
-/** One row: the repair and quality, the phones it covers, and what this store charges. */
+/** One row: the repair and grade, the phones it covers, and what this store charges. */
 const PriceListRow = memo(function PriceListRow({
   row,
   types,
+  grades,
   showsStore,
   onOpen,
   testID,
 }: PriceListRowProps): React.JSX.Element {
-  const title = priceTitle(priceTypeLabel(types, row.repairType), row.quality);
+  const title = priceTitle(
+    priceTypeLabel(types, row.repairType),
+    priceGradeLabel(grades, row.grade),
+  );
   const models = priceModelsText(row.models);
   const storePriced = showsStore && row.storeAmount !== null;
   const body = (

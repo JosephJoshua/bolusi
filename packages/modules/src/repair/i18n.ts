@@ -877,9 +877,6 @@ export const REPAIR_KEYS = [
   'repair.prices.removed',
   'repair.prices.repairType',
   'repair.prices.models',
-  'repair.prices.quality',
-  'repair.prices.qualityShort',
-  'repair.prices.qualityPlaceholder',
   'repair.prices.amount',
   'repair.prices.listAmount',
   'repair.prices.storeAmount',
@@ -923,6 +920,10 @@ export const REPAIR_KEYS = [
   'repair.opType.priceSaved',
   'repair.opType.priceRemoved',
   'repair.opType.storePricesSet',
+  'repair.prices.grade',
+  'repair.prices.noGrade',
+  'repair.prices.sheet.unknownGrade',
+  'repair.refusal.priceGrade',
 ] as const;
 
 export type RepairKey = (typeof REPAIR_KEYS)[number];

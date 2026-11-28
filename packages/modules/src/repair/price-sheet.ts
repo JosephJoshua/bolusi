@@ -1,7 +1,7 @@
 // The PC's price sheet, row by row (platform-free, so each rule is tested on its own): what a row's
 // cells say, read into a price row with what is wrong in which cell. A row is a repair type, the
 // phones it covers (a comma-separated list, each matched to the phone catalog's spelling), a
-// quality, the business's price, and this store's own price when it charges another.
+// part grade, the business's price, and this store's own price when it charges another.
 import type { FitMatch } from '../inventory/bulk-entry.js';
 import { splitList } from '../inventory/bulk-entry.js';
 import { formatNumber } from '@bolusi/i18n';
@@ -11,11 +11,11 @@ import { parseRupiah } from '../shared/rupiah.js';
 
 import { MAX_LINE_AMOUNT } from './constants.js';
 import { tn } from './i18n.js';
-import { MAX_PRICE_MODELS, MAX_PRICE_QUALITY } from './operations.js';
+import { MAX_PRICE_MODELS } from './operations.js';
 import type { PriceType } from './price-terms.js';
 import { priceModelLabel, type PriceModel } from './prices.queries.js';
 
-export const PRICE_COLUMNS = ['type', 'models', 'quality', 'amount', 'store'] as const;
+export const PRICE_COLUMNS = ['type', 'models', 'grade', 'amount', 'store'] as const;
 export type PriceColumn = (typeof PRICE_COLUMNS)[number];
 
 export interface SheetProblem {
@@ -29,7 +29,8 @@ export interface ReadPriceRow {
   readonly filled: boolean;
   readonly repairType: string | null;
   readonly models: readonly PriceModel[];
-  readonly quality: string;
+  /** The part grade's id; null for none. */
+  readonly grade: string | null;
   /** 0 while nothing (or nothing readable) is typed. */
   readonly amount: number;
   /** This store's own price; null when it charges the list's. */
@@ -40,6 +41,8 @@ export interface ReadPriceRow {
 
 export interface PriceRowContext {
   readonly types: readonly PriceType[];
+  /** The owner's part grades, named in a cell by name or id like a repair type. */
+  readonly grades: readonly PriceType[];
   /** The catalog's answer for one typed phone; undefined while it is still being looked up. */
   readonly fit: (typed: string) => FitMatch | undefined;
   /** The store column is on the sheet (the person sets this store's prices). */
@@ -53,7 +56,7 @@ export function amountCell(amount: number | null): string {
   return amount === null || amount === 0 ? '' : formatNumber(amount);
 }
 
-/** The repair type a cell names: by its name in any case, or by its id. */
+/** The repair type (or part grade) a cell names: by its name in any case, or by its id. */
 export function typeFromCell(types: readonly PriceType[], text: string): PriceType | undefined {
   const key = text.trim().replace(/\s+/g, ' ').toLowerCase();
   if (key === '') return undefined;
@@ -124,9 +127,10 @@ export function readPriceRow(
     };
   }
 
-  const quality = text('quality').replace(/\s+/g, ' ');
-  if (quality.length > MAX_PRICE_QUALITY) {
-    problems.quality = danger(tn('repair.prices.sheet.tooLong', { max: MAX_PRICE_QUALITY }));
+  const gradeText = text('grade');
+  const grade = typeFromCell(ctx.grades, gradeText);
+  if (gradeText !== '' && grade === undefined) {
+    problems.grade = danger(tn('repair.prices.sheet.unknownGrade', { grade: gradeText }));
   }
 
   const listed = readAmount(text('amount'));
@@ -152,7 +156,7 @@ export function readPriceRow(
     filled,
     repairType: type?.id ?? null,
     models,
-    quality,
+    grade: grade?.id ?? null,
     amount: listed.amount,
     storeAmount,
     problems,
@@ -165,29 +169,30 @@ export function priceCells(
   row: {
     readonly repairType: string;
     readonly models: readonly PriceModel[];
-    readonly quality: string;
+    readonly grade: string | null;
     readonly listAmount: number;
     readonly storeAmount: number | null;
   },
   types: readonly PriceType[],
+  grades: readonly PriceType[],
 ): Record<PriceColumn, string> {
   return {
     type: types.find((type) => type.id === row.repairType)?.label ?? row.repairType,
     models: row.models.map(priceModelLabel).join(', '),
-    quality: row.quality,
+    grade: row.grade === null ? '' : (grades.find((g) => g.id === row.grade)?.label ?? row.grade),
     amount: amountCell(row.listAmount),
     store: amountCell(row.storeAmount),
   };
 }
 
 /**
- * Rows of the sheet that price one phone twice for the same repair and quality: each such row's
+ * Rows of the sheet that price one phone twice for the same repair and grade: each such row's
  * id, with the phone and the other row's number (1-based) to point at.
  */
 export function repeatedRows(
   rows: readonly {
     readonly id: string;
-    readonly read: Pick<ReadPriceRow, 'repairType' | 'quality' | 'models'>;
+    readonly read: Pick<ReadPriceRow, 'repairType' | 'grade' | 'models'>;
   }[],
 ): Map<string, { readonly model: string; readonly row: number }> {
   const owner = new Map<string, number>();
@@ -195,7 +200,7 @@ export function repeatedRows(
   rows.forEach(({ id, read }, index) => {
     if (read.repairType === null) return;
     for (const model of read.models) {
-      const key = `${read.repairType}\u0000${read.quality.toLowerCase()}\u0000${compactModel(
+      const key = `${read.repairType}\u0000${read.grade ?? ''}\u0000${compactModel(
         model.brand,
         model.model,
       )}`;

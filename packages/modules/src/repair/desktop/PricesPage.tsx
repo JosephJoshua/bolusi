@@ -26,13 +26,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useActionRunner, useSettledValue } from '../../screen-kit/index.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { tn } from '../i18n.js';
-import { MAX_PRICE_QUALITY } from '../operations.js';
 import {
   priceAbilities,
+  priceGradeLabel,
   priceModelsText,
   priceTitle,
   priceTypeLabel,
-  usePriceQualities,
+  usePriceGrades,
   usePriceTypes,
   type PriceType,
 } from '../price-list.js';
@@ -43,6 +43,7 @@ import { MoneyField } from './parts.js';
 import { newSheetRow, usePriceSheet } from './price-sheet.js';
 
 const ALL = 'all';
+const NO_GRADES: readonly PriceType[] = [];
 const PAGE = 100;
 
 /** What leaving the page does, asked by the app before it moves to another page. */
@@ -58,6 +59,7 @@ export function PricesPage({ trail, onRegisterLeaveGuard }: PricesPageProps): Re
   const runtime = useRepairRuntime();
   const can = useMemo(() => priceAbilities(runtime.hasPermission), [runtime]);
   const types = usePriceTypes(can.edit ? 'business' : 'store');
+  const grades = usePriceGrades()?.all ?? NO_GRADES;
   const [text, setText] = useState('');
   const [repairType, setRepairType] = useState<string | null>(null);
   const typed = text.trim();
@@ -110,6 +112,7 @@ export function PricesPage({ trail, onRegisterLeaveGuard }: PricesPageProps): Re
     return (
       <PriceSheetPage
         types={types}
+        grades={grades}
         text={searchText}
         repairType={repairType}
         storeColumn={can.store}
@@ -127,6 +130,7 @@ export function PricesPage({ trail, onRegisterLeaveGuard }: PricesPageProps): Re
       </PageHeader>
       <PriceTable
         types={types}
+        grades={grades}
         text={searchText}
         repairType={repairType}
         storeOwner={can.store}
@@ -140,12 +144,14 @@ export function PricesPage({ trail, onRegisterLeaveGuard }: PricesPageProps): Re
 
 function PriceTable({
   types,
+  grades,
   text,
   repairType,
   storeOwner,
   testId,
 }: {
   readonly types: readonly PriceType[] | null;
+  readonly grades: readonly PriceType[];
   readonly text: string;
   readonly repairType: string | null;
   readonly storeOwner: boolean;
@@ -177,7 +183,10 @@ function PriceTable({
         meta: { track: 'minmax(180px, 1.2fr)' },
         cell: ({ row }) => (
           <span className="font-semibold text-text">
-            {priceTitle(priceTypeLabel(types, row.original.repairType), row.original.quality)}
+            {priceTitle(
+              priceTypeLabel(types, row.original.repairType),
+              priceGradeLabel(grades, row.original.grade),
+            )}
           </span>
         ),
       },
@@ -255,6 +264,7 @@ function PriceTable({
         <StorePriceDialog
           row={open}
           types={types}
+          grades={grades}
           onClose={() => setOpen(null)}
           onDone={(saved) => {
             setOpen(null);
@@ -270,12 +280,14 @@ function PriceTable({
 function StorePriceDialog({
   row,
   types,
+  grades,
   onClose,
   onDone,
   testId,
 }: {
   readonly row: PriceRow;
   readonly types: readonly PriceType[] | null;
+  readonly grades: readonly PriceType[];
   readonly onClose: () => void;
   readonly onDone: (saved: string) => void;
   readonly testId: string;
@@ -286,7 +298,10 @@ function StorePriceDialog({
   const [amount, setAmount] = useState<number | null>(row.storeAmount ?? row.listAmount);
   const next = own ? amount : null;
   const dirty = next !== row.storeAmount;
-  const title = priceTitle(priceTypeLabel(types, row.repairType), row.quality);
+  const title = priceTitle(
+    priceTypeLabel(types, row.repairType),
+    priceGradeLabel(grades, row.grade),
+  );
   const missing = own && (amount === null || amount <= 0);
   const submit = (): void => {
     if (missing) return;
@@ -349,13 +364,14 @@ function StorePriceDialog({
 const WIDTH: Readonly<Record<PriceColumn, number>> = {
   type: 200,
   models: 380,
-  quality: 140,
+  grade: 140,
   amount: 140,
   store: 150,
 };
 
 function PriceSheetPage({
   types,
+  grades,
   text,
   repairType,
   storeColumn,
@@ -365,6 +381,7 @@ function PriceSheetPage({
   testId,
 }: {
   readonly types: readonly PriceType[];
+  readonly grades: readonly PriceType[];
   readonly text: string;
   readonly repairType: string | null;
   readonly storeColumn: boolean;
@@ -373,8 +390,7 @@ function PriceSheetPage({
   readonly onRegisterLeaveGuard: ((guard: PricesLeaveGuard | null) => void) | undefined;
   readonly testId: string;
 }): React.JSX.Element {
-  const sheet = usePriceSheet({ types, text, repairType, storeColumn });
-  const qualities = usePriceQualities();
+  const sheet = usePriceSheet({ types, grades, text, repairType, storeColumn });
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const dirty = sheet.changes > 0;
@@ -405,12 +421,11 @@ function PriceSheetPage({
       hint: tn('repair.prices.sheet.modelsHint'),
     },
     {
-      id: 'quality',
-      label: tn('repair.prices.qualityShort'),
-      aliases: ['Kualitas', 'Grade'],
-      width: WIDTH.quality,
-      maxLength: MAX_PRICE_QUALITY,
-      suggestions: qualities,
+      id: 'grade',
+      label: tn('repair.prices.grade'),
+      aliases: ['Kualitas', 'Grade', 'Kualitas sparepart'],
+      width: WIDTH.grade,
+      suggestions: grades.map((grade) => grade.label),
     },
     {
       id: 'amount',
