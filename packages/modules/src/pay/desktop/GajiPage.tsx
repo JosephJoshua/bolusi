@@ -7,7 +7,6 @@ import {
   Banner,
   Button,
   Chip,
-  DataTable,
   Dialog,
   Fact,
   FactGrid,
@@ -36,7 +35,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { AmountLine } from '../../money/desktop/parts.js';
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
+import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { useDoneNote } from '../../screen-kit/index.js';
+import { tableView, useTableView, type ColumnSort } from '../../screen-kit/table-view.js';
 
 import {
   kasbonOf,
@@ -126,6 +127,11 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
   }, [selectedId, can.kasbon]);
 
   const columns = useMemo(() => payColumns(can), [can]);
+  const [view, setView] = useTableView('pay.people', () => tableView(NO_FACETS));
+  const rows = useMemo(
+    () => sortRows(ready?.rows ?? [], columns, view.sort),
+    [ready, columns, view.sort],
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
@@ -166,19 +172,6 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
           }
         >
           <div className="flex min-h-0 min-w-0 flex-col">
-            {ready !== null && can.view ? (
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-6 pb-3">
-                <h2
-                  className="text-heading font-semibold text-text"
-                  data-testid={`${testId}.month`}
-                >
-                  {tpay('pay.board.heading', { month: monthText(ready.month) })}
-                </h2>
-                <p className="text-body text-text-muted" data-testid={`${testId}.rate`}>
-                  {storeCommissionLine(ready.storeCommission)}
-                </p>
-              </div>
-            ) : null}
             {notice === null || selectedId !== null ? null : (
               <div className="px-6 pb-3">
                 <Banner
@@ -189,10 +182,34 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
                 />
               </div>
             )}
-            <DataTable
-              rows={ready?.rows ?? []}
+            <TableFrame
+              view={view}
+              onViewChange={setView}
+              rows={rows}
+              total={rows.length}
+              // A store's staff fit on one page.
+              paged={false}
+              lead={
+                ready !== null && can.view ? (
+                  <p className="flex items-baseline gap-4 whitespace-nowrap">
+                    <span
+                      className="text-heading font-semibold text-text"
+                      data-testid={`${testId}.month`}
+                    >
+                      {tpay('pay.board.heading', { month: monthText(ready.month) })}
+                    </span>
+                    <span className="text-body text-text-muted" data-testid={`${testId}.rate`}>
+                      {storeCommissionLine(ready.storeCommission)}
+                    </span>
+                  </p>
+                ) : undefined
+              }
+              loading={board.status === 'loading'}
               columns={columns}
+              lockedColumns={['person', 'toPay']}
               getRowId={(row) => row.person.id}
+              filtered={false}
+              onResetFilters={() => undefined}
               selectedId={selectedId}
               onSelect={(row) => {
                 setNotice(null);
@@ -200,20 +217,19 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
               }}
               onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
               bodyRef={tableRef}
-              scrollKey="pay"
-              loading={board.status === 'loading'}
               empty={
+                <StatePanel
+                  icon={Users}
+                  title={tpay('pay.board.empty')}
+                  hint={tpay('pay.board.emptyBody')}
+                />
+              }
+              problem={
                 board.status === 'unauthorized' || board.status === 'error' ? (
                   <QueryPanel query={board} onRetry={() => setReload((n) => n + 1)}>
                     {() => null}
                   </QueryPanel>
-                ) : (
-                  <StatePanel
-                    icon={Users}
-                    title={tpay('pay.board.empty')}
-                    hint={tpay('pay.board.emptyBody')}
-                  />
-                )
+                ) : undefined
               }
               label={tpay('pay.place.title')}
               testId={`${testId}.table`}
@@ -260,6 +276,29 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
 }
 
 type Column = ColumnDef<PayRow, unknown>;
+
+const NO_FACETS: Readonly<Record<string, never>> = {};
+
+/** The people in the order the headers chose, by each column's own value; else as the read gave. */
+function sortRows(
+  rows: readonly PayRow[],
+  columns: readonly Column[],
+  sort: ColumnSort | null,
+): readonly PayRow[] {
+  if (sort === null) return rows;
+  const column = columns.find((candidate) => candidate.id === sort.column);
+  if (column === undefined || !('accessorFn' in column)) return rows;
+  const value = (row: PayRow, index: number): unknown => column.accessorFn(row, index);
+  const keyed = rows.map((row, index) => ({ row, key: value(row, index) }));
+  keyed.sort((a, b) => {
+    const order =
+      typeof a.key === 'string' && typeof b.key === 'string'
+        ? a.key.localeCompare(b.key, 'id')
+        : Number(a.key) - Number(b.key);
+    return sort.descending ? -order : order;
+  });
+  return keyed.map((entry) => entry.row);
+}
 
 function payColumns(can: PayAbilities): Column[] {
   const money = (amount: number | null): React.JSX.Element => (
