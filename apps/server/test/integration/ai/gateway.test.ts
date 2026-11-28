@@ -138,8 +138,10 @@ test('an unusable reply goes back once with the reason, then the next model is t
   expect(result.value).toStrictEqual({ fixed: 1 });
   // The unusable replies were billed, and the total says so.
   const rows = await calls(p.tenantId);
+  // Ids taken in the same millisecond do not sort in call order, so count rather than index.
   expect(rows.map((r) => r.status)).toStrictEqual(['settled', 'settled', 'settled']);
-  expect(rows[0]?.error).toMatch(/unusable reply/);
+  expect(rows.filter((r) => r.error?.includes('qwen3.7-plus: unusable reply'))).toHaveLength(2);
+  expect(rows.filter((r) => r.error === null)).toMatchObject([{ model: 'deepseek-flash' }]);
   expect(result.costMilliRp).toBe(rows.reduce((sum, r) => sum + Number(r.costMrp), 0));
 });
 
