@@ -167,6 +167,7 @@ export function OrderForm({
                     accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
                     tone="danger"
                     onPress={() => onChange(removeLine(draft, line.itemId))}
+                    edge="end"
                     testID={`${testID}.line.${line.itemId}.remove`}
                   />
                 </View>

@@ -270,6 +270,7 @@ export function BillForm({
                       accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
                       tone="danger"
                       onPress={() => onChange(removeBillLine(draft, line.itemId))}
+                      edge="end"
                       testID={`${testID}.line.${line.itemId}.remove`}
                     />
                   </View>

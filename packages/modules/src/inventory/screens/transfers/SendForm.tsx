@@ -124,6 +124,7 @@ export function SendForm({
                     accessibilityLabel={`${ti('inventory.transfer.form.remove')} ${line.name}`}
                     tone="danger"
                     onPress={() => onChange(removeSendLine(draft, line.itemId))}
+                    edge="end"
                     testID={`${testID}.line.${line.itemId}.remove`}
                   />
                 </View>

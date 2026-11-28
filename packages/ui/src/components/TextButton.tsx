@@ -22,6 +22,11 @@ export interface TextButtonProps {
   readonly disabled?: boolean | undefined;
   /** Already-localized; when the visible label leans on what is beside it ("Ganti" → "Ganti teknisi"). */
   readonly accessibilityLabel?: string | undefined;
+  /**
+   * The content edge it sits on, so its text, not its padded hit area, lines up with that edge
+   * (an amount above it, a field's side). Leave it out inside a `Section` header, which does this.
+   */
+  readonly edge?: 'start' | 'end' | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -37,6 +42,8 @@ const styles = StyleSheet.create({
     gap: space.xs,
     flexShrink: 1,
   },
+  start: { marginLeft: -space.sm },
+  end: { marginRight: -space.sm },
   // Wraps rather than cut when the room beside it runs out (a large font): labels never truncate.
   label: { ...type.bodySm, fontWeight: '600', flexShrink: 1 },
 });
@@ -50,6 +57,7 @@ export function TextButton({
   icon,
   disabled = false,
   accessibilityLabel,
+  edge,
   testID,
 }: TextButtonProps): React.JSX.Element {
   const fg = disabled ? color.textDisabled : TONE[tone];
@@ -62,7 +70,11 @@ export function TextButton({
       onPress={disabled ? undefined : onPress}
       disabled={disabled}
       hitSlop={{ top: SLOP, bottom: SLOP }}
-      style={({ pressed }) => [styles.base, { opacity: pressed ? 0.6 : 1 }]}
+      style={({ pressed }) => [
+        styles.base,
+        edge === 'start' ? styles.start : edge === 'end' ? styles.end : null,
+        { opacity: pressed ? 0.6 : 1 },
+      ]}
     >
       {icon === undefined ? null : <Icon name={icon} size={size.iconChip} color={fg} />}
       <Text
