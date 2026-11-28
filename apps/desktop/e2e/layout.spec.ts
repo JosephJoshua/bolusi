@@ -127,8 +127,10 @@ for (const [width, height] of [
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     // An owner opens on Perlu dicek, and it keeps the rules too.
     await page.getByTestId('repair.desk.attention').waitFor();
-    // With the demo's cash record that came in after the count it predates.
+    // With the demo's cash record that came in after the count it predates, and its count that
+    // lowered stock.
     await page.getByTestId('repair.desk.attention.countChanges').waitFor();
+    await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
     await check(`perlu-dicek-${size}`);
     for (const [place, row] of [
       ['Belanja', 'purchasing.desk.table'],
@@ -195,8 +197,11 @@ for (const [width, height] of [
     await expect(page.getByTestId('purchasing.desk.pay')).toBeVisible();
     await page.getByTestId('purchasing.desk.pay').getByText('BCA Toko').click();
     await check(`pay-${size}`);
-    // Back to the drawer, as it opened, so the dialog closes without asking to discard.
-    await page.getByTestId('purchasing.desk.pay').getByText('Laci kas').click();
+    // The store's other drawer, then back to the main one, as it opened, so the dialog closes
+    // without asking to discard.
+    await page.getByTestId('purchasing.desk.pay').getByText('Laci aksesoris').click();
+    await check(`pay-drawer-${size}`);
+    await page.getByTestId('purchasing.desk.pay').getByText('Laci utama').click();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('purchasing.desk.pay')).toHaveCount(0);
 

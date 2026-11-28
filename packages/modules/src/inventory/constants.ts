@@ -99,6 +99,12 @@ export const INVENTORY_OP = {
   opnameStockAdjusted: 'inventory.opname_stock_adjusted',
 } as const;
 
+/**
+ * A count that lowered a store's stock: parts written off. The server flags every one for the
+ * business owner to look at in Perlu dicek (server sync/inventory-conflicts.ts).
+ */
+export const INVENTORY_CONFLICT_KEY = { stockLowered: 'inventory.stock_lowered' } as const;
+
 export const INVENTORY_PERMISSION = {
   read: 'inventory.read',
   /** Set up the categories, their fields and how their items are named (the business owner). */

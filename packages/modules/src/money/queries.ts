@@ -12,8 +12,10 @@ import {
 } from '@bolusi/core';
 import { zMsEpoch, zUuid } from '@bolusi/schemas';
 
+import type { MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
+  CATEGORY_KINDS,
   DRAWER_KIND,
   MONEY_PERMISSION,
   SYSTEM_ACCOUNT,
@@ -31,6 +33,7 @@ import {
   documentBalance,
   drawerOpenTo,
   drawerRoles,
+  savedCategories,
   voidCounted,
 } from './rules.js';
 import { zAccountRef } from './operations.js';
@@ -164,6 +167,8 @@ export interface MoneyEntryRow {
   readonly documentLabel: string | null;
   /** The drawer a cash move, count or settlement is about; null for every other record. */
   readonly drawer: string | null;
+  /** A cost's or other income's category; null for "Lainnya" and every other record. */
+  readonly category: string | null;
   readonly createdBy: string;
   /** Who recorded it, from the device's staff list; null for someone it does not know. */
   readonly createdByName: string | null;
@@ -198,6 +203,7 @@ function entryRow(row: Record<string, unknown>, names: ReadonlyMap<string, strin
     documentKind: (row['documentKind'] as string | null) ?? null,
     documentId: (row['documentId'] as string | null) ?? null,
     documentLabel: (row['documentLabel'] as string | null) ?? null,
+    category: (row['category'] as string | null) ?? null,
     drawer: (row['drawer'] as string | null) ?? null,
     createdBy: row['createdBy'] as string,
     createdByName: names.get(row['createdBy'] as string) ?? null,
@@ -417,7 +423,7 @@ export interface DrawerRow {
 export const drawersInput = z.object({ includeInactive: z.boolean().default(false) }).strict();
 
 /** The main drawer first, then the store's other drawers by name. */
-async function drawersHandler(
+export async function drawersHandler(
   input: z.output<typeof drawersInput>,
   qctx: Qctx,
 ): Promise<QueryPage<DrawerRow>> {
@@ -460,6 +466,32 @@ export const drawersQuery = {
   permission: MONEY_PERMISSION.read,
   input: drawersInput,
   handler: drawersHandler,
+} as const;
+
+// ── moneyCategories (the business's lists of costs and other income) ──────────────────────────
+
+export const moneyCategoriesInput = z.object({}).strict();
+
+export interface MoneyCategoryLists {
+  readonly expense: readonly MoneyCategory[];
+  readonly income: readonly MoneyCategory[];
+}
+
+async function moneyCategoriesHandler(
+  _input: z.output<typeof moneyCategoriesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<MoneyCategoryLists>> {
+  const [expense, income] = await Promise.all(
+    CATEGORY_KINDS.map((kind) => savedCategories(qctx.db, qctx.tenantId, kind)),
+  );
+  return { rows: [{ expense: expense!, income: income! }], nextCursor: null };
+}
+
+export const moneyCategoriesQuery = {
+  name: 'moneyCategories',
+  permission: MONEY_PERMISSION.read,
+  input: moneyCategoriesInput,
+  handler: moneyCategoriesHandler,
 } as const;
 
 // ── moneyEntries (the store's records over a period) ───────────────────────────────────────────

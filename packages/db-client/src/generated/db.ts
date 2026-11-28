@@ -58,6 +58,7 @@ export interface Conflicts {
   acknowledgedAt: number | null;
   acknowledgedBy: string | null;
   acknowledgementOpId: string | null;
+  authorsJson: string | null;
   conflictKey: string;
   detectedAt: number;
   entityId: string;
@@ -164,6 +165,7 @@ export interface InventoryOpnameCounts {
   id: string | null;
   itemId: string;
   opnameId: string;
+  place: Generated<string>;
   sheetId: string | null;
   storeId: string;
   tenantId: string;
@@ -317,9 +319,18 @@ export interface MoneyAccounts {
   updatedBy: string;
 }
 
+export interface MoneyCategories {
+  itemsJson: string;
+  kind: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface MoneyEntries {
   account: string | null;
   amount: number;
+  category: string | null;
   createdAt: number;
   createdBy: string;
   documentId: string | null;
@@ -887,6 +898,7 @@ export interface DB {
   metaKv: MetaKv;
   migrations: Migrations;
   moneyAccounts: MoneyAccounts;
+  moneyCategories: MoneyCategories;
   moneyEntries: MoneyEntries;
   moneyLines: MoneyLines;
   notes: Notes;

@@ -1,11 +1,11 @@
-// Client migration 41 — supplier returns ("Retur ke supplier", purchasing module).
+// Client migration 44 — supplier returns ("Retur ke supplier", purchasing module).
 //
-// Mirrors server migration 0047. A device holds returns where everyone it syncs for buys for the
+// Mirrors server migration 0050. A device holds returns where everyone it syncs for buys for the
 // store, and credit notes only where they may also read bills.
 import type { ClientMigration } from './types.js';
 
 export const supplierReturnsMigration: ClientMigration = {
-  version: 41,
+  version: 44,
   name: 'supplier_returns',
   statements: [
     `CREATE TABLE purchasing_returns (

@@ -36,6 +36,7 @@ const SPEC_TABLES = [
   'meta_kv',
   'migrations',
   'money_accounts',
+  'money_categories',
   'money_entries',
   'money_lines',
   'notes',
@@ -218,7 +219,7 @@ describe('runClientMigrations against a fresh database', () => {
     const result = await runClientMigrations(driver, { now: () => 1_700_000_000_000 });
     expect(result.applied).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 28, 29, 31, 32, 33,
-      34, 35, 36, 37, 38, 39, 40, 41,
+      34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -258,7 +259,10 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 38, name: 'repair_phone_checks', applied_at: 1_700_000_000_000 },
       { version: 39, name: 'stock_places', applied_at: 1_700_000_000_000 },
       { version: 40, name: 'nota_photos', applied_at: 1_700_000_000_000 },
-      { version: 41, name: 'supplier_returns', applied_at: 1_700_000_000_000 },
+      { version: 41, name: 'opname_count_places', applied_at: 1_700_000_000_000 },
+      { version: 42, name: 'money_categories', applied_at: 1_700_000_000_000 },
+      { version: 43, name: 'conflict_authors', applied_at: 1_700_000_000_000 },
+      { version: 44, name: 'supplier_returns', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -270,12 +274,12 @@ describe('runner is idempotent', () => {
 
     expect(first.applied).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 28, 29, 31, 32, 33,
-      34, 35, 36, 37, 38, 39, 40, 41,
+      34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44,
     ]);
     expect(second.applied).toEqual([]);
 
     const rows = await driver.execute(`SELECT COUNT(*) AS c FROM migrations`);
-    expect(rows.rows).toEqual([{ c: 34 }]);
+    expect(rows.rows).toEqual([{ c: 37 }]);
     // Re-running must not re-seed the singleton either.
     const state = await driver.execute(`SELECT COUNT(*) AS c FROM sync_state`);
     expect(state.rows).toEqual([{ c: 1 }]);

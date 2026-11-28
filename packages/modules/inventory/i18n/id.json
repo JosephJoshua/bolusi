@@ -548,7 +548,10 @@
       "empty": "Tidak ada barang yang cocok.",
       "nothing": "Tidak ada barang untuk dihitung.",
       "hint": "Enter untuk simpan dan lanjut",
-      "closed": "Penghitungan sudah selesai."
+      "closed": "Penghitungan sudah selesai.",
+      "countRusak": "Jumlah rusak {name}",
+      "rusak": "Rusak",
+      "countedRusak": "Rusak {count}"
     },
     "submit": {
       "action": "Selesai hitung",
@@ -586,7 +589,8 @@
       "recount": "Minta hitung ulang",
       "expectedShort": "Stok {count}",
       "countedShort": "Dihitung {count}",
-      "pickHint": "Ketuk barang untuk minta hitung ulang."
+      "pickHint": "Ketuk barang untuk minta hitung ulang.",
+      "rusak": "Rusak"
     },
     "recount": {
       "title": "Minta hitung ulang",
@@ -645,9 +649,10 @@
         "no": "No",
         "code": "Kode",
         "name": "Nama barang",
-        "count": "Jumlah"
+        "count": "Jumlah",
+        "rusak": "Rusak"
       },
-      "instruction": "Tulis jumlah yang ada di toko. Tulis 0 bila barangnya tidak ada.",
+      "instruction": "Tulis jumlah yang ada di toko, 0 bila tidak ada. Sparepart rusak ditulis di kolom Rusak.",
       "countedBy": "Dihitung oleh",
       "typedBy": "Diketik oleh",
       "type": "Ketik dari lembar",
@@ -665,7 +670,10 @@
       "nextIs": "Berikutnya: {name}",
       "typing": "Mengetik lembar {date}",
       "unknownCode": "Tidak ada barang berkode {code} di stock opname ini.",
-      "goOn": "Lanjut ke barang berikutnya"
+      "goOn": "Lanjut ke barang berikutnya",
+      "rusak": "Jumlah rusak",
+      "rusakAdd": "Hitung yang rusak",
+      "rusakHint": "Sparepart rusak yang disimpan terpisah."
     }
   },
   "rusak": {

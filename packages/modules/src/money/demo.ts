@@ -3,7 +3,7 @@
 // who took their phone before paying. Commands do what the real ones do to the figures the Kas
 // screens read; rules and postings are the real module's job and are tested there. Its QRIS method
 // is connected to a Xendit test account (`demoQris`), so the QR can be shown and "paid".
-import { DomainError, type ConflictRow } from '@bolusi/core';
+import { DomainError, PLATFORM_REFUSALS, mayCheckConflict, type ConflictRow } from '@bolusi/core';
 import {
   QRIS_TTL_MS,
   type QrisCharge,
@@ -11,15 +11,17 @@ import {
   type QrisConnection,
 } from '@bolusi/schemas';
 
+import type { MoneyCategory } from './categories.js';
 import type { ConflictsPort } from './count-changes.js';
 import {
   CASH_ACCOUNT,
   MONEY_CONFLICT_KEY,
   movesOut,
   type CashMoveKind,
+  type CategoryKind,
   type EntryKind,
 } from './constants.js';
-import { dayStart } from './kas.js';
+import { BUILT_IN_CATEGORY_LISTS, dayStart } from './kas.js';
 import { MONEY_REFUSALS } from './rules.js';
 import type { MoneyDocument } from './documents.js';
 import { QrisError, type QrisPort } from './qris.js';
@@ -88,6 +90,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const { now } = options;
   // Settings adds, renames and switches off methods; the payment step offers the ones in use.
   const accounts: PaymentAccountRow[] = [...options.accounts];
+  // Settings renames and adds categories; the move form offers them.
+  const categories: Record<CategoryKind, readonly MoneyCategory[]> = { ...BUILT_IN_CATEGORY_LISTS };
   let ids = 0;
   const entry = (fields: Partial<Stored> & { kind: EntryKind; amount: number }): Stored => ({
     id: `m-${String((ids += 1))}`,
@@ -100,6 +104,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     documentId: null,
     documentLabel: null,
     drawer: null,
+    category: null,
     createdBy: 'u-siti',
     createdAt: now,
     voidedBy: null,
@@ -311,6 +316,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page([drawer(String(input['drawer'] ?? CASH_ACCOUNT))]);
         case 'drawers':
           return page(drawerRows.filter((row) => input['includeInactive'] === true || row.active));
+        case 'moneyCategories':
+          return page([{ ...categories }]);
         case 'openBalances':
           return page(openBalances());
         case 'voidCount': {
@@ -353,8 +360,24 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             reason: String(input['reason']),
             account: (input['account'] as string | null) ?? null,
             drawer: String(input['drawer'] ?? CASH_ACCOUNT),
+            category: (input['category'] as string | null | undefined) ?? null,
           });
           return Promise.resolve({ entryId });
+        }
+        case 'saveCategory': {
+          const kind = input['kind'] as CategoryKind;
+          const id = (input['category'] as string | undefined) ?? `c-${String((ids += 1))}`;
+          const item = {
+            id,
+            name: (input['name'] as string | null) ?? null,
+            active: input['active'] !== false,
+          };
+          const list = categories[kind];
+          categories[kind] = list.some((row) => row.id === id)
+            ? list.map((row) => (row.id === id ? item : row))
+            : [...list, item];
+          notify();
+          return Promise.resolve({ category: id });
         }
         case 'countCash': {
           const entryId = add({
@@ -605,11 +628,18 @@ export function demoQris(options: {
 }
 
 /**
- * The platform's conflicts as the demo's Perlu dicek reads them: the given cash records flagged as
- * changed after a count, until an owner marks them checked.
+ * The platform's conflicts as the demo's Perlu dicek reads them: the given records flagged (cash
+ * changed after a count unless a flag names another key), until an owner marks them checked.
  */
 export function demoCountConflicts(options: {
-  readonly flagged: readonly { readonly entryId: string; readonly detectedAt: number }[];
+  readonly flagged: readonly {
+    readonly entryId: string;
+    readonly detectedAt: number;
+    readonly conflictKey?: string;
+    readonly entityType?: string;
+    /** Who made the flagged change; nobody but the main owner checks their own. */
+    readonly authors?: readonly string[];
+  }[];
   readonly actor: () => string;
   readonly hasPermission: (permission: string) => boolean;
   readonly notify: () => void;
@@ -617,9 +647,9 @@ export function demoCountConflicts(options: {
   const rows: ConflictRow[] = options.flagged.map((flag, n) => ({
     id: `c-demo-${String(n + 1)}`,
     storeId: null,
-    entityType: 'money.entry',
+    entityType: flag.entityType ?? 'money.entry',
     entityId: flag.entryId,
-    conflictKey: MONEY_CONFLICT_KEY.beforeCount,
+    conflictKey: flag.conflictKey ?? MONEY_CONFLICT_KEY.beforeCount,
     severity: 'significant',
     status: 'surfaced',
     opAId: `op-count-${String(n + 1)}`,
@@ -628,6 +658,7 @@ export function demoCountConflicts(options: {
     acknowledgedBy: null,
     acknowledgedAt: null,
     acknowledgementOpId: null,
+    authors: flag.authors ?? [],
   }));
   const query = (async (
     name: string,
@@ -645,6 +676,14 @@ export function demoCountConflicts(options: {
     if (name !== 'acknowledgeConflict') throw new Error(`demo conflicts: no command ${name}`);
     const at = rows.findIndex((row) => row.id === input.conflictId && row.status === 'surfaced');
     if (at < 0) throw new DomainError('ENTITY_NOT_FOUND');
+    if (
+      !mayCheckConflict(rows[at]!, {
+        userId: options.actor(),
+        hasPermission: options.hasPermission,
+      })
+    ) {
+      throw PLATFORM_REFUSALS.refuse('ownConflict', { code: 'PERMISSION_DENIED' });
+    }
     rows[at] = {
       ...rows[at]!,
       status: 'acknowledged',

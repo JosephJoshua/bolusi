@@ -1,6 +1,7 @@
 // The paper count sheet: every part to count under its category, in the order the screen lists
-// them, with a box to write the count in. Blind like the screen: it never prints what the store
-// should have. Typed back in later, its counts are judged against stock when it was printed.
+// them, with a box to write the count in and one for its Rusak pieces. Blind like the screen: it
+// never prints what the store should have. Typed back in later, its counts are judged against stock
+// when it was printed.
 import type { PrintBlock, PrintColumn, PrintDocument, PrintHeader } from '@bolusi/core';
 import { formatDateTime } from '@bolusi/i18n';
 
@@ -23,6 +24,7 @@ export function opnameSheetDocument(
     ...(codes ? [{ label: ti('inventory.opname.paper.col.code'), size: 'fit' } as const] : []),
     { label: ti('inventory.opname.paper.col.name'), size: 'fill' },
     { label: ti('inventory.opname.paper.col.count'), size: 'write' },
+    { label: ti('inventory.opname.paper.col.rusak'), size: 'write' },
   ];
   let n = 0;
   const table: PrintBlock = {
@@ -33,7 +35,7 @@ export function opnameSheetDocument(
       title: group.title,
       rows: group.lines.map((line) => {
         n += 1;
-        return [String(n), ...(codes ? [line.code ?? ''] : []), line.name, ''];
+        return [String(n), ...(codes ? [line.code ?? ''] : []), line.name, '', ''];
       }),
     })),
   };

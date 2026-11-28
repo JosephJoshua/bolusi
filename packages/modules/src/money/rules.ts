@@ -24,11 +24,15 @@ import {
   MONEY_PERMISSION,
   SYSTEM_ACCOUNT,
   drawerAccountId,
+  hasCategory,
+  type CashMoveKind,
+  type CategoryKind,
   paymentAccountIdOf,
   referenceRequired,
   type MoneyAccountKind,
   type PaymentAccountKind,
 } from './constants.js';
+import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
 import type { MoneyDocument, MoneyDocumentSources } from './documents.js';
 import type { MoneyPayoutSources } from './payouts.js';
 import type { MoneyDatabase } from './schema.js';
@@ -70,6 +74,9 @@ export const MONEY_REFUSALS = defineRefusals(
     'drawerNotYours',
     'sameDrawer',
     'mainDrawerStays',
+    'categoryNotUsable',
+    'categoryListInvalid',
+    'incomeNotAllowed',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
   // move above it.
@@ -463,10 +470,10 @@ function isDrawerKind(kind: MoneyAccountKind | 'cash'): boolean {
   return kind === 'cash' || kind === DRAWER_KIND;
 }
 
-type DrawerCtx = Pick<Parameters<Rule>[1], 'db' | 'holdsPermission' | 'rolesOf'>;
+export type DrawerCtx = Pick<Parameters<Rule>[1], 'db' | 'holdsPermission' | 'rolesOf'>;
 
 /** The op's author may use this drawer (`drawerOpenTo`), by the judging side's directory. */
-async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, drawer: string) {
+export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, drawer: string) {
   const roleIds = await drawerRoles(ctx.db, storeOf(op), drawer);
   if (roleIds.length === 0) return;
   const manages = await ctx.holdsPermission(op.userId, MONEY_PERMISSION.manageAccounts, {
@@ -492,7 +499,11 @@ async function requireDrawer(ctx: DrawerCtx, op: SignedOperation, drawer: string
 }
 
 /** Whether money through `account` is drawer cash, without asking whether it is usable. */
-async function isDrawerAccount(db: Db, op: SignedOperation, account: string): Promise<boolean> {
+export async function isDrawerAccount(
+  db: Db,
+  op: SignedOperation,
+  account: string,
+): Promise<boolean> {
   if (account === CASH_ACCOUNT) return true;
   const id = paymentAccountIdOf(account);
   if (id === null) return false;
@@ -906,14 +917,26 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
    */
   const cashMovedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
-    const { kind, account, drawer } = payloadOf<{
-      kind: string;
+    const { kind, account, drawer, category } = payloadOf<{
+      kind: CashMoveKind;
       account: string | null;
       drawer?: string;
+      category?: string | null;
     }>(op);
     await requireFreshEntry(db, op);
     const from = drawer ?? CASH_ACCOUNT;
     await requireDrawer(ctx, op, from);
+    // Money coming in that no customer paid is the owners' and the Manajer's to record.
+    if (
+      kind === 'income' &&
+      !(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.recordIncome))
+    ) {
+      throw refuse('incomeNotAllowed', {
+        code: 'PERMISSION_DENIED',
+        details: { permissionId: MONEY_PERMISSION.recordIncome },
+      });
+    }
+    await requireCategory(db, op, kind, category ?? null);
     if (kind === 'deposit') {
       if (account === null || isDrawerKind(await requireAccount(db, op, account))) {
         throw refuse('accountNotUsable', {
@@ -1039,10 +1062,12 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
 
   /**
    * Money out for a supplier payment: only exactly as the owner's payment says (the account, the
-   * amount), by the same person, once. The drawer may go below zero here: the server records cash
-   * as it really moved, and the paying command stops it on a device that sees the drawer.
+   * amount), by the same person, once, from a drawer only they may use. The drawer may go below
+   * zero here: the server records cash as it really moved, and the paying command stops it on a
+   * device that sees the drawer.
    */
-  const supplierPaidRule: Rule = async (op, { db }) => {
+  const supplierPaidRule: Rule = async (op, ctx) => {
+    const { db } = ctx;
     const { amount, account } = payloadOf<{ amount: number; account: string }>(op);
     await requireFreshEntry(db, op);
     const record = await payoutOf(db, op);
@@ -1057,6 +1082,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { field: 'amount', issue: 'not as the supplier payment says' },
       });
     }
+    if (await isDrawerAccount(db, op, account)) await requireDrawerUse(ctx, op, account);
   };
 
   /**
@@ -1085,9 +1111,14 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
       });
     }
-    // Only the drawer is counted: a payment from a bank or the owner is cancelled any time.
-    if (entry.account === CASH_ACCOUNT) {
-      await requireNoLaterSettledCount(db, op, CASH_ACCOUNT, Number(entry.createdAt));
+    // Only a drawer is counted: a payment from a bank or the owner is cancelled any time.
+    if (await isDrawerAccount(db, op, entry.account ?? CASH_ACCOUNT)) {
+      await requireNoLaterSettledCount(
+        db,
+        op,
+        entry.account ?? CASH_ACCOUNT,
+        Number(entry.createdAt),
+      );
     }
   };
 
@@ -1298,6 +1329,69 @@ async function requireSameAccount(db: Db, op: SignedOperation, kind: string): Pr
  * A store's own account. Only a drawer names roles. The account whose id is the store's own holds
  * the main drawer's settings: it is a drawer, and stays on, since every store has its drawer.
  */
+/** One of the business's category lists as these records hold it (the built-ins until saved). */
+export async function savedCategories(
+  db: Db,
+  tenantId: string,
+  kind: CategoryKind,
+): Promise<readonly MoneyCategory[]> {
+  const row = await db
+    .selectFrom('moneyCategories')
+    .select('itemsJson')
+    .where('tenantId', '=', tenantId)
+    .where('kind', '=', kind)
+    .executeTakeFirst();
+  return categoryList(
+    kind,
+    row === undefined ? null : (JSON.parse(row.itemsJson) as MoneyCategory[]),
+  );
+}
+
+/**
+ * A cost or other income names a category of its own kind, or none ("Lainnya"); no other move
+ * names one. A category the owner switched off still counts: the counter may have picked it offline
+ * before the change, and the list never drops one.
+ */
+async function requireCategory(
+  db: Db,
+  op: SignedOperation,
+  kind: CashMoveKind,
+  category: string | null,
+): Promise<void> {
+  if (category === null) return;
+  const listed =
+    hasCategory(kind) &&
+    (await savedCategories(db, op.tenantId, kind)).some((item) => item.id === category);
+  if (!listed) {
+    throw refuse('categoryNotUsable', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'category', issue: `${category} is not a ${kind} category` },
+    });
+  }
+}
+
+/**
+ * A category list is the business's own, and replaces the one before without dropping a category
+ * (every past record keeps its name) or naming two the same way.
+ */
+export const categoriesChangedRule: Rule = async (op, { db }) => {
+  if (op.entityId !== op.tenantId) {
+    throw refuse('notThisStore', {
+      code: 'PERMISSION_DENIED',
+      details: { reason: 'restriction_violated', entityId: op.entityId },
+    });
+  }
+  const { kind, items } = payloadOf<{ kind: CategoryKind; items: readonly MoneyCategory[] }>(op);
+  const before = await savedCategories(db, op.tenantId, kind);
+  const problems = categoryListProblems(kind, items, before);
+  if (problems.length > 0) {
+    throw refuse('categoryListInvalid', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'items', issue: problems.join(', ') },
+    });
+  }
+};
+
 export const accountSavedRule: Rule = async (op, { db }) => {
   if (op.storeId === null) {
     throw refuse('notThisStore', {

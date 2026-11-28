@@ -44,11 +44,20 @@ export function billStanding(
   };
 }
 
-/** Where a payment came from, as a person reads it: "Laci kas", the bank's name, the owner. */
-export function sourceLabel(source: Pick<PaymentSourceRow, 'kind' | 'name'>): string {
-  if (source.kind === 'cash') return tp('purchasing.pay.cash');
+/**
+ * Where a payment came from, as a person reads it: the drawer's name, the bank's name, the owner.
+ * The main drawer is "Laci kas" until it is named, or "Laci utama" among other drawers (`among`, the
+ * sources offered), as Kas names it.
+ */
+export function sourceLabel(
+  source: Pick<PaymentSourceRow, 'kind' | 'name'>,
+  among: readonly Pick<PaymentSourceRow, 'kind'>[] = [],
+): string {
   if (source.kind === 'owner') return tp('purchasing.pay.owner');
-  return source.name ?? tp('purchasing.pay.source');
+  if (source.kind === 'bank') return source.name ?? tp('purchasing.pay.source');
+  if (source.name !== null) return source.name;
+  const drawers = among.filter((row) => row.kind === 'cash').length;
+  return tp(drawers > 1 ? 'purchasing.pay.mainDrawer' : 'purchasing.pay.cash');
 }
 
 /** "28/11/2026 · BCA Toko · TRF 0912": when a payment was made and from where, for the screen. */
@@ -94,15 +103,20 @@ export function payAboveBalance(draft: PayDraft, bill: Pick<BillRow, 'balance'>)
   return amount !== null && amount > bill.balance;
 }
 
+/** Whether the draft pays by bank transfer, which takes a reference; a drawer is cash. */
+export function paysByBank(draft: PayDraft, sources: readonly PaymentSourceRow[]): boolean {
+  return sources.some((row) => row.source === draft.source && row.kind === 'bank');
+}
+
 /** The `paySupplier` input for a complete draft. A reference is kept only for a bank transfer. */
-export function payInput(draft: PayDraft, bill: Pick<BillRow, 'id' | 'supplierId'>) {
+export function payInput(draft: PayDraft, bill: Pick<BillRow, 'id' | 'supplierId'>, bank: boolean) {
   const reference = draft.reference.trim();
   return {
     supplierId: bill.supplierId,
     billId: bill.id,
     amount: payAmount(draft) ?? 0,
     source: draft.source,
-    reference: draft.source.startsWith('account:') && reference !== '' ? reference : null,
+    reference: bank && reference !== '' ? reference : null,
     note: null,
   };
 }

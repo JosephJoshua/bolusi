@@ -33,7 +33,10 @@ import { stockOpnameMigration } from './037-stock-opname.js';
 import { repairPhoneChecksMigration } from './038-repair-phone-checks.js';
 import { stockPlacesMigration } from './039-stock-places.js';
 import { notaPhotosMigration } from './040-nota-photos.js';
-import { supplierReturnsMigration } from './041-supplier-returns.js';
+import { opnameCountPlacesMigration } from './041-opname-count-places.js';
+import { moneyCategoriesMigration } from './042-money-categories.js';
+import { conflictAuthorsMigration } from './043-conflict-authors.js';
+import { supplierReturnsMigration } from './044-supplier-returns.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -71,6 +74,9 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   repairPhoneChecksMigration,
   stockPlacesMigration,
   notaPhotosMigration,
+  opnameCountPlacesMigration,
+  moneyCategoriesMigration,
+  conflictAuthorsMigration,
   supplierReturnsMigration,
 ];
 

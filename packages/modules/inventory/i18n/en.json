@@ -548,7 +548,10 @@
       "empty": "No items match.",
       "nothing": "Nothing to count.",
       "hint": "Enter saves and moves on",
-      "closed": "Counting has ended."
+      "closed": "Counting has ended.",
+      "countRusak": "Damaged count of {name}",
+      "rusak": "Damaged",
+      "countedRusak": "Damaged {count}"
     },
     "submit": {
       "action": "Finish counting",
@@ -586,7 +589,8 @@
       "recount": "Ask for recount",
       "expectedShort": "Stock {count}",
       "countedShort": "Counted {count}",
-      "pickHint": "Tap items to ask for a recount."
+      "pickHint": "Tap items to ask for a recount.",
+      "rusak": "Damaged"
     },
     "recount": {
       "title": "Ask for recount",
@@ -645,9 +649,10 @@
         "no": "No",
         "code": "Code",
         "name": "Item",
-        "count": "Count"
+        "count": "Count",
+        "rusak": "Damaged"
       },
-      "instruction": "Write how many are in the store. Write 0 when there are none.",
+      "instruction": "Write how many are in the store, 0 if none. Damaged parts go in the Damaged column.",
       "countedBy": "Counted by",
       "typedBy": "Typed in by",
       "type": "Type from a sheet",
@@ -665,7 +670,10 @@
       "nextIs": "Next: {name}",
       "typing": "Typing the sheet printed {date}",
       "unknownCode": "No item with code {code} in this stock opname.",
-      "goOn": "Go on to the next item"
+      "goOn": "Go on to the next item",
+      "rusak": "Damaged pieces",
+      "rusakAdd": "Count damaged pieces",
+      "rusakHint": "Damaged parts kept apart."
     }
   },
   "rusak": {

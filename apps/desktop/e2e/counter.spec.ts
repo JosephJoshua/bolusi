@@ -654,6 +654,14 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
   await expect(
     sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
   ).toContainText(String(left - 2));
+  // Rusak pieces have a box of their own; counting them leaves the part's stock uncounted.
+  const rusak = sheet.getByRole('textbox', { name: /^Jumlah rusak / }).first();
+  await rusak.fill('1');
+  await page.keyboard.press('Enter');
+  await expect(rusak).toHaveValue('1');
+  await expect(
+    sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
+  ).toContainText(String(left - 2));
 
   // A paper sheet: printing records it (this PC has no printer, so it says so), and a printed sheet
   // is typed in from the same menu, its counts judged as of its printing.

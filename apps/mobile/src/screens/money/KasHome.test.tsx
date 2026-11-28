@@ -206,12 +206,36 @@ describe('the drawer', () => {
     expect(text(screen, 'money.move.primaryHint')).toBe('Isi keterangan.');
     type(screen, 'money.move.reason', 'Bensin');
     await settle();
+    // A cost is filed under one of the business's categories, or "Lainnya".
+    expect(text(screen, 'money.move.primaryHint')).toBe('Pilih kategori.');
+    // A cashier is not offered other money in.
+    expect(screen.query('money.move.kind.income')).toBeNull();
+    await press(screen, 'money.move.category.transport');
     await press(screen, 'money.move.primary');
 
     expect(await drawerFigure(h)).toBe('Rp\u00A080.000');
     expect(text(screen, 'money.kas.moves')).toContain('Biaya toko');
+    expect(text(screen, 'money.kas.moves')).toContain('Bensin & transportasi');
     expect(text(screen, 'money.kas.moves')).toContain('Bensin');
     expect(text(screen, 'money.kas.moves')).toContain('\u2212Rp\u00A020.000');
+  });
+
+  test('an owner records other money in, filed under its category', async () => {
+    h = await openRepairScreenHarness(5404);
+    await float(h, 100_000);
+    const screen = await mount(h, h.storeOwnerId);
+    await press(screen, 'money.kas.move');
+    await press(screen, 'money.move.kind.income');
+    type(screen, 'money.move.amount', '15000');
+    type(screen, 'money.move.reason', 'LCD bekas');
+    await press(screen, 'money.move.category.scrap');
+    await settle();
+    await press(screen, 'money.move.primary');
+
+    expect(await drawerFigure(h)).toBe('Rp\u00A0115.000');
+    expect(text(screen, 'money.kas.moves')).toContain('Uang masuk lain');
+    expect(text(screen, 'money.kas.moves')).toContain('Jual barang bekas');
+    expect(text(screen, 'money.kas.moves')).toContain('+Rp\u00A015.000');
   });
 
   test('cash out stops at what the drawer holds, for an owner', async () => {

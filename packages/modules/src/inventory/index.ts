@@ -30,6 +30,8 @@ export {
   type GetPartInput,
   type ListPartsInput,
   type MovementRow,
+  type MovementsByIdInput,
+  type NamedMovementRow,
   type ItemDetailRow,
   type PartFilter,
   type ItemRow,

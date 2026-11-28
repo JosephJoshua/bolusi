@@ -302,6 +302,7 @@
     "amount": "Amount paid",
     "source": "Paid from",
     "cash": "Cash drawer",
+    "mainDrawer": "Main drawer",
     "owner": "Owner’s own money",
     "reference": "Transfer reference",
     "amountFirst": "Enter the amount paid first.",

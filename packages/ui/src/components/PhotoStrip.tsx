@@ -7,7 +7,7 @@
  * Images are passed in, since the platform owns image rendering (as in PhotoSlot).
  */
 import type { ReactNode } from 'react';
-import { Text } from '../text.js';
+import { SCROLLS_SIDEWAYS, Text } from '../text.js';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { color, radius, size, space, type } from '../tokens.js';
@@ -59,6 +59,7 @@ export function PhotoStrip({
   return (
     <ScrollView
       horizontal
+      {...SCROLLS_SIDEWAYS}
       showsHorizontalScrollIndicator={false}
       style={[styles.scroller, bleedMargins(bleed)]}
       contentContainerStyle={[styles.row, bleedPadding(bleed)]}

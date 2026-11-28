@@ -24,6 +24,7 @@ export function Segmented<T extends string>({
   onChange,
   label,
   size = 'md',
+  wrap = false,
   testId,
 }: {
   readonly options: readonly SegmentedOption<T>[];
@@ -32,6 +33,8 @@ export function Segmented<T extends string>({
   /** The question the options answer, read aloud. */
   readonly label: string;
   readonly size?: 'sm' | 'md';
+  /** Options flow onto more rows when the space is narrow, and long labels wrap, never cut. */
+  readonly wrap?: boolean;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   return (
@@ -44,7 +47,10 @@ export function Segmented<T extends string>({
       }}
       aria-label={label}
       data-testid={testId}
-      className="inline-flex shrink-0 self-start rounded-sm border border-border bg-surface p-0.5"
+      className={clsx(
+        'self-start rounded-sm border border-border bg-surface p-0.5',
+        wrap ? 'flex max-w-full flex-wrap' : 'inline-flex shrink-0',
+      )}
     >
       {options.map((option) => (
         <ToggleGroup.Item
@@ -52,8 +58,10 @@ export function Segmented<T extends string>({
           value={option.value}
           data-testid={testId === undefined ? undefined : `${testId}.${option.value}`}
           className={clsx(
-            'cursor-pointer whitespace-nowrap rounded-xs font-medium text-text-muted transition-colors hover:text-text',
-            size === 'sm' ? 'h-7 px-2 text-small' : 'h-8 px-3 text-small',
+            'cursor-pointer rounded-xs font-medium text-text-muted transition-colors hover:text-text',
+            wrap ? 'min-w-0 py-1.5 text-left' : 'whitespace-nowrap',
+            size === 'sm' ? 'px-2 text-small' : 'px-3 text-small',
+            wrap ? (size === 'sm' ? 'min-h-7' : 'min-h-8') : size === 'sm' ? 'h-7' : 'h-8',
             CHOSEN[option.tone ?? 'neutral'],
           )}
         >

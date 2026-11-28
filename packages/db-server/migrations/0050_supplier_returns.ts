@@ -1,6 +1,6 @@
 // Supplier returns ("Retur ke supplier", transfers-bills-returns.md): parts a store sends back to a
 // supplier, what came of them (replaced, refused or credited), and the supplier's credit notes.
-// Mirrors client migration 41.
+// Mirrors client migration 44.
 //
 // A return's parts and outcomes are read by whoever buys for the store; a credit note carries money
 // and is read only with `purchasing.bills`. "Retur ke supplier" is seeded and granted to the

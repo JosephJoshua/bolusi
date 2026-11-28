@@ -11,6 +11,7 @@
     "cashCounted": "Tutup kas",
     "cashAdjusted": "Selisih kas diselesaikan",
     "cashMoveVoided": "Catatan kas dibatalkan",
+    "categoriesChanged": "Kategori kas diubah",
     "supplierPaid": "Bayar supplier",
     "supplierPaymentVoided": "Pembayaran supplier dibatalkan"
   },
@@ -45,6 +46,9 @@
     "drawerNotYours": "Jabatan Anda tidak memakai laci ini.",
     "sameDrawer": "Pilih laci lain sebagai tujuan.",
     "mainDrawerStays": "Laci utama toko tidak dapat dinonaktifkan.",
+    "categoryNotUsable": "Kategori ini tidak tersedia untuk catatan ini.",
+    "categoryListInvalid": "Daftar kategori tidak dapat disimpan. Periksa nama yang kosong atau sama.",
+    "incomeNotAllowed": "Anda tidak memiliki izin mencatat uang masuk lain.",
     "payoutNotFound": "Kas hanya dapat dikeluarkan sesuai pembayaran supplier yang dicatat pemilik."
   },
   "method": {
@@ -115,7 +119,8 @@
     "deposit": "Setor ke bank",
     "float": "Tambah uang kembalian",
     "transfer": "Pindah ke laci lain",
-    "transferIn": "Pindahan dari laci lain"
+    "transferIn": "Pindahan dari laci lain",
+    "income": "Uang masuk lain"
   },
   "count": {
     "counted": "Uang di laci",
@@ -139,7 +144,9 @@
     "noAccount": "Belum ada rekening toko. Minta pemilik menambahkannya.",
     "aboveDrawer": "Uang di laci hanya {amount}. Kurangi jumlah terlebih dahulu.",
     "to": "Ke laci",
-    "hintTo": "Pilih laci tujuan."
+    "hintTo": "Pilih laci tujuan.",
+    "category": "Kategori",
+    "hintCategory": "Pilih kategori."
   },
   "settle": {
     "title": "Selisih kas",
@@ -349,5 +356,30 @@
     "ownersHint": "Pemilik selalu dapat memakai semua laci.",
     "roleRequired": "Pilih minimal satu jabatan.",
     "activeCaption": "Jika dinonaktifkan, laci tidak dapat dipilih. Catatan lama tetap ada."
+  },
+  "category": {
+    "other": "Lainnya",
+    "utilities": "Listrik & air",
+    "internet": "Pulsa & internet",
+    "meals": "Makan & minum",
+    "transport": "Bensin & transportasi",
+    "supplies": "ATK & kebersihan",
+    "upkeep": "Perbaikan toko",
+    "fees": "Iuran & retribusi",
+    "scrap": "Jual barang bekas",
+    "cashback": "Cashback & bonus"
+  },
+  "categories": {
+    "title": "Kategori kas",
+    "summary": "Kategori biaya toko dan uang masuk lain",
+    "expense": "Biaya toko",
+    "income": "Uang masuk lain",
+    "add": "Tambah",
+    "addTitle": "Tambah kategori",
+    "editTitle": "Ubah kategori",
+    "namePlaceholder": "Contoh: Sewa tempat",
+    "nameTaken": "Kategori dengan nama ini sudah ada.",
+    "activeCaption": "Jika dinonaktifkan, kategori tidak dapat dipilih. Catatan lama tetap memakai namanya.",
+    "otherHint": "Pilihan Lainnya selalu tersedia."
   }
 }
