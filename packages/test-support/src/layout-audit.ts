@@ -8,8 +8,8 @@
  * - `text-clipped`: a label cut off or ellipsized. Only a long user-entered value in a list row may
  *   ellipsize, and it says so with `dataSet={{ ellipsis: 'value' }}` (`data-ellipsis`).
  * - `text-overlap`: two pieces of visible text drawn over each other.
- * - `value-split`: an amount ("Rp 50.000"), a code ("PO-W4M-0002") or a phone number broken
- *   across lines.
+ * - `value-split`: an amount ("Rp 50.000"), a code ("PO-W4M-0002"), a phone number or a date
+ *   ("20/07/2026") broken across lines.
  * - `page-overflow`: the page scrolls sideways.
  * - `side-scroll`: a box inside it (a dialog, a form) scrolls sideways because its content does not
  *   fit, hiding part of it. A row meant to scroll sideways (a chip row, a photo strip, a wide table)
@@ -118,9 +118,10 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
     texts.push(el);
   }
 
-  // An amount, a code like PO-W4M-0002 or K7Q-0012, a phone number like 0812-3456-7890.
+  // An amount, a code like PO-W4M-0002 or K7Q-0012, a phone number like 0812-3456-7890, a date
+  // like 20/07/2026.
   const WHOLE_VALUES =
-    /[−-]?Rp[\s\u00A0]?[\d.,]+|\b[A-Z0-9]{2,4}[-\u2011][A-Z0-9]{3,4}(?:[-\u2011]\d{2,})?\b|\b0\d{3}[-\u2011]\d{3,4}[-\u2011]\d{3,5}\b/g;
+    /[−-]?Rp[\s\u00A0]?[\d.,]+|\b[A-Z0-9]{2,4}[-\u2011][A-Z0-9]{3,4}(?:[-\u2011]\d{2,})?\b|\b0\d{3}[-\u2011]\d{3,4}[-\u2011]\d{3,5}\b|\b\d{2}\/\u2060?\d{2}\/\u2060?\d{4}\b/g;
   const ladder = new Set<number>();
   for (const size of options.ladder) {
     ladder.add(Math.round(size * 10));

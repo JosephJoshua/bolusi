@@ -266,6 +266,7 @@ export const PURCHASING_KEYS = [
   'purchasing.pay.source',
   'purchasing.pay.cash',
   'purchasing.pay.mainDrawer',
+  'purchasing.pay.aboveDrawer',
   'purchasing.pay.owner',
   'purchasing.pay.reference',
   'purchasing.pay.amountFirst',

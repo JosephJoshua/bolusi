@@ -11,6 +11,7 @@ import {
   dayStart,
   differenceToSettle,
   drawerMoves,
+  takenInto,
   moneyIn,
   nameBalances,
   seesExpected,
@@ -121,15 +122,16 @@ export function useKasDay(now: () => number): KasDay {
   const categories = useMoneyCategories();
   const drawer = readyOr(drawerQuery);
   const todayEntries = readyOr(entries) ?? [];
+  const storeDrawers = readyOr(drawers) ?? [];
   return {
     cash,
-    drawers: readyOr(drawers) ?? [],
+    drawers: storeDrawers,
     drawerQuery,
     drawer,
     accounts: readyOr(accounts) ?? [],
     entriesReady: entries.status === 'ready',
-    moneyIn: moneyIn(todayEntries),
-    moves: drawerMoves(todayEntries, cash.ref, categories),
+    moneyIn: moneyIn(todayEntries, takenInto(cash.ref, storeDrawers)),
+    moves: drawerMoves(todayEntries, cash.ref, categories, storeDrawers),
     categories,
     open: splitOpenBalances(readyOr(balances) ?? []),
     difference: drawer === null ? null : differenceToSettle(drawer.counts),
