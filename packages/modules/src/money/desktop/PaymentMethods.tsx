@@ -108,8 +108,9 @@ export function PaymentMethodsSettings(): React.JSX.Element {
                 aria-hidden
                 className="grid grid-cols-[minmax(180px,2fr)_minmax(120px,1fr)_minmax(160px,2fr)_minmax(104px,auto)] gap-x-4 border-b border-border px-4 py-2 text-small font-semibold text-text-muted"
               >
-                <span>{tm('money.methods.name')}</span>
-                <span>{tm('money.methods.kind')}</span>
+                {/* Every drawer is cash: its name takes the kind's column, so the columns still
+                    line up with the methods table under it. */}
+                <span className="col-span-2">{tm('money.methods.name')}</span>
                 <span>{tm('money.drawers.usedBy')}</span>
                 <span />
               </div>
@@ -118,7 +119,6 @@ export function PaymentMethodsSettings(): React.JSX.Element {
                   <MethodRow
                     key={drawer.ref}
                     name={drawerLabel(drawer)}
-                    kind={tm('money.method.cash')}
                     active={drawer.active}
                     usedAt={drawerUsers(drawer, roles)}
                     onOpen={
@@ -236,7 +236,8 @@ function MethodRow({
   testId,
 }: {
   readonly name: string;
-  readonly kind: string;
+  /** Absent for a drawer, which is always cash: the name takes its column. */
+  readonly kind?: string | undefined;
   readonly active: boolean;
   readonly usedAt: string;
   readonly onOpen?: (() => void) | undefined;
@@ -248,11 +249,12 @@ function MethodRow({
         className={[
           'min-w-0 break-words text-body font-semibold',
           active ? 'text-text' : 'text-text-muted',
+          kind === undefined ? 'col-span-2' : '',
         ].join(' ')}
       >
         {name}
       </span>
-      <span className="text-body text-text-muted">{kind}</span>
+      {kind === undefined ? null : <span className="text-body text-text-muted">{kind}</span>}
       <span className="min-w-0 break-words text-body text-text-muted">{usedAt}</span>
       <span className="flex justify-end">
         {active ? null : <Chip label={tm('money.methods.inactive')} icon={CircleOff} />}

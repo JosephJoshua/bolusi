@@ -194,8 +194,6 @@ export function PaymentMethodList({
       chrome={chrome}
       title={tm('money.methods.title')}
       onBack={onBack}
-      primaryLabel={tm('money.methods.add')}
-      onPrimary={onAdd}
       notice={notice}
       onClearNotice={onClearNotice}
       busy={false}
@@ -240,7 +238,17 @@ export function PaymentMethodList({
                 </Rows>
               </View>
             </Section>
-            <Section title={tm('money.methods.listTitle')} testID={`${testID}.methods`}>
+            <Section
+              title={tm('money.methods.listTitle')}
+              action={
+                <TextButton
+                  label={tm('money.methods.add')}
+                  onPress={onAdd}
+                  testID={`${testID}.add`}
+                />
+              }
+              testID={`${testID}.methods`}
+            >
               <View style={styles.list}>
                 <Rows>
                   {methodsInOrder(rows).map((account) => {

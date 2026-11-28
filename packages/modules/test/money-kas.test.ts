@@ -247,7 +247,7 @@ describe('several drawers', () => {
     ];
     expect(drawerMoves(entries, 'cash', C).map((m) => [m.entry.id, m.label, m.delta])).toEqual([
       ['float', 'money.moveKind.float', 50_000],
-      ['move', 'money.moveKind.transfer', -20_000],
+      ['move', 'money.moveKind.transferOut', -20_000],
     ]);
     expect(drawerMoves(entries, 'account:a', C).map((m) => [m.entry.id, m.label, m.delta])).toEqual(
       [

@@ -120,7 +120,8 @@ const styles = StyleSheet.create({
     minHeight: touch.min,
     paddingVertical: space.sm,
     flexDirection: 'row',
-    alignItems: 'center',
+    // The amount sits level with its label's first line, however far the detail wraps (§4).
+    alignItems: 'flex-start',
     gap: space.md,
   },
   pressed: { backgroundColor: color.surfaceAlt },

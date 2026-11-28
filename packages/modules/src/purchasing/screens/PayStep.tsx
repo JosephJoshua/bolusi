@@ -77,10 +77,10 @@ export function PayStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={styles.value}>
-        {keepCodeWhole(bill.billNumber)} · {bill.supplierName}
-      </Text>
+      {/* Who is paid leads; the bill's number and what is left on it sit under the name. */}
+      <Text style={styles.value}>{bill.supplierName}</Text>
       <Text style={styles.meta}>
+        {keepCodeWhole(bill.billNumber)} ·{' '}
         {tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) })}
       </Text>
 

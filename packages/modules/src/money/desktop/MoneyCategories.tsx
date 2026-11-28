@@ -135,7 +135,7 @@ function CategoryDialog({
       testId={testId}
     >
       <TextField
-        label={tm('money.methods.name')}
+        label={form.nameLabel}
         placeholder={tm('money.categories.namePlaceholder')}
         value={form.name}
         onChange={(event) => form.setName(event.target.value)}

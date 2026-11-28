@@ -180,7 +180,7 @@ function CategoryForm({
     >
       <View style={styles.groups}>
         <TextInput
-          label={tm('money.methods.name')}
+          label={form.nameLabel}
           placeholder={tm('money.categories.namePlaceholder')}
           value={form.name}
           onChangeText={form.setName}

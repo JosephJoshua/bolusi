@@ -156,6 +156,7 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
   return (
     <MoneyDialog
       title={tm('money.kas.move')}
+      description={move.fromDrawer ?? undefined}
       runner={runner}
       dirty={digits !== '' || reason.trim() !== ''}
       onClose={onClose}
@@ -230,22 +231,29 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
       {kind === 'transfer' ? (
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold text-text">{tm('money.move.to')}</span>
-          <div
-            className="flex flex-wrap gap-2"
-            role="group"
-            aria-label={tm('money.move.to')}
-            data-testid={`${testId}.targets`}
-          >
-            {targets.map((row) => (
-              <ToggleChip
-                key={row.ref}
-                label={drawerLabel(row)}
-                selected={to?.ref === row.ref}
-                onToggle={() => setAccount(row.ref)}
-                testId={`${testId}.target.${row.ref}`}
-              />
-            ))}
-          </div>
+          {/* One other drawer is a fact, not a choice. */}
+          {targets.length === 1 ? (
+            <span className="text-body text-text" data-testid={`${testId}.targets`}>
+              {drawerLabel(targets[0]!)}
+            </span>
+          ) : (
+            <div
+              className="flex flex-wrap gap-2"
+              role="group"
+              aria-label={tm('money.move.to')}
+              data-testid={`${testId}.targets`}
+            >
+              {targets.map((row) => (
+                <ToggleChip
+                  key={row.ref}
+                  label={drawerLabel(row)}
+                  selected={to?.ref === row.ref}
+                  onToggle={() => setAccount(row.ref)}
+                  testId={`${testId}.target.${row.ref}`}
+                />
+              ))}
+            </div>
+          )}
         </div>
       ) : null}
       <div className="grid grid-cols-2 gap-3">

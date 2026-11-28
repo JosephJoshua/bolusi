@@ -108,7 +108,7 @@
     "over": "Lebih {amount}",
     "difference": "Selisih kas",
     "adjusted": "Selisih kas diselesaikan",
-    "receive": "Terima",
+    "receive": "Terima bayaran",
     "settle": "Selesaikan",
     "nothingOwed": "Semua pelanggan sudah lunas.",
     "supplierPaid": "Bayar supplier"
@@ -119,7 +119,8 @@
     "deposit": "Setor ke bank",
     "float": "Tambah kembalian",
     "transfer": "Pindah laci",
-    "transferIn": "Masuk dari laci",
+    "transferOut": "Pindah ke laci",
+    "transferIn": "Pindah dari laci",
     "income": "Uang masuk lain"
   },
   "count": {
@@ -146,7 +147,8 @@
     "to": "Ke laci",
     "hintTo": "Pilih laci tujuan.",
     "category": "Kategori",
-    "hintCategory": "Pilih kategori."
+    "hintCategory": "Pilih kategori.",
+    "inDrawer": "Laci: {drawer}"
   },
   "settle": {
     "title": "Selisih kas",
@@ -375,10 +377,10 @@
     "expense": "Biaya toko",
     "income": "Uang masuk lain",
     "add": "Tambah",
-    "addExpense": "Tambah kategori biaya toko",
-    "addIncome": "Tambah kategori uang masuk",
-    "editExpense": "Ubah kategori biaya toko",
-    "editIncome": "Ubah kategori uang masuk",
+    "addTitle": "Kategori baru",
+    "editTitle": "Ubah kategori",
+    "nameExpense": "Nama kategori biaya toko",
+    "nameIncome": "Nama kategori uang masuk",
     "namePlaceholder": "Contoh: Sewa tempat",
     "nameTaken": "Kategori dengan nama ini sudah ada.",
     "activeCaption": "Jika dinonaktifkan, kategori tidak dapat dipilih. Catatan lama tetap memakai namanya."

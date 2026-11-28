@@ -91,6 +91,10 @@ export function KasBoard({
   // of the takings, and on a quiet day nothing else may be there: the drawer then keeps one
   // readable column instead of a wide half-empty page.
   const showsTakings = entriesReady && may.seeExpected;
+  // The board is this drawer's, so its cash reads plain "Tunai" even where the store keeps several.
+  const thisDrawer = drawers.filter((row) => row.ref === cash.ref);
+  // A total under a single line repeats it.
+  const totalled = moneyIn.methods.length + (moneyIn.refunded === 0 ? 0 : 1) > 1;
   const hasSide =
     showsTakings || moves.length > 0 || open.owed.length > 0 || open.owedBack.length > 0;
 
@@ -102,9 +106,9 @@ export function KasBoard({
       avatar={chrome.avatar}
       bottomAction={
         mayCount ? (
-          // Once today's count is in, Tutup kas is a recount: still there, no longer the lead.
+          // Once today's count is in, counting again is a recount: still there, no longer the lead.
           <Button
-            label={tm('money.kas.count')}
+            label={tm(counted === null ? 'money.kas.count' : 'money.count.recount')}
             variant={counted === null ? 'primary' : 'secondary'}
             onPress={onCount}
             testID={`${testID}.count`}
@@ -174,22 +178,26 @@ export function KasBoard({
                 {may.move || (onHistory !== undefined && mayRead) ? (
                   <View style={styles.drawerAction}>
                     {may.move ? (
-                      <Button
-                        label={tm('money.kas.move')}
-                        variant="secondary"
-                        size="compact"
-                        onPress={onMove}
-                        testID={`${testID}.move`}
-                      />
+                      <View style={styles.half}>
+                        <Button
+                          label={tm('money.kas.move')}
+                          variant="secondary"
+                          size="compact"
+                          onPress={onMove}
+                          testID={`${testID}.move`}
+                        />
+                      </View>
                     ) : null}
                     {onHistory !== undefined && mayRead ? (
-                      <Button
-                        label={tm('money.history.open')}
-                        variant="secondary"
-                        size="compact"
-                        onPress={onHistory}
-                        testID={`${testID}.history`}
-                      />
+                      <View style={styles.half}>
+                        <Button
+                          label={tm('money.history.open')}
+                          variant="secondary"
+                          size="compact"
+                          onPress={onHistory}
+                          testID={`${testID}.history`}
+                        />
+                      </View>
                     ) : null}
                   </View>
                 ) : null}
@@ -248,7 +256,7 @@ export function KasBoard({
                       {moneyIn.methods.map((method) => (
                         <AmountRow
                           key={method.account}
-                          label={accountLabel(method.account, accountRows, drawers)}
+                          label={accountLabel(method.account, accountRows, thisDrawer)}
                           value={method.amount}
                           testID={`${testID}.in.${method.account}`}
                         />
@@ -260,12 +268,14 @@ export function KasBoard({
                           testID={`${testID}.in.refunded`}
                         />
                       )}
-                      <AmountRow
-                        label={tm('money.kas.total')}
-                        value={moneyIn.total}
-                        strong
-                        testID={`${testID}.in.total`}
-                      />
+                      {totalled ? (
+                        <AmountRow
+                          label={tm('money.kas.total')}
+                          value={moneyIn.total}
+                          strong
+                          testID={`${testID}.in.total`}
+                        />
+                      ) : null}
                     </Rows>
                   )}
                 </Section>
@@ -353,4 +363,7 @@ const styles = StyleSheet.create({
   lead: { ...type.heading, color: color.text },
   drawers: { marginBottom: space.md },
   drawerAction: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
+  // The two fill the row together, or each takes a full row where a large font does not fit them
+  // side by side: never a label wrapped inside its button, never a ragged edge.
+  half: { flexGrow: 1, flexBasis: 'auto' },
 });

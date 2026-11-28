@@ -184,18 +184,18 @@ export function referenceRequired(kind: PaymentAccountKind | 'cash'): boolean {
 }
 
 /**
- * Why cash leaves or enters a drawer other than a sale or refund:
- * `withdrawal` an owner takes the takings ("Setor ke pemilik"), `expense` a small store cost,
- * `deposit` cash paid into one of the store's bank accounts, `float` change money put in,
- * `transfer` cash moved to another of the store's drawers ("Pindah kas"), `income` money that came
- * in other than from a customer ("Uang masuk lain").
+ * Why cash leaves or enters a drawer other than a sale or refund, in the order a form offers them,
+ * money out first: `withdrawal` an owner takes the takings ("Setor ke pemilik"), `expense` a small
+ * store cost, `deposit` cash paid into one of the store's bank accounts, `transfer` cash moved to
+ * another of the store's drawers ("Pindah laci"), `float` change money put in, `income` money that
+ * came in other than from a customer ("Uang masuk lain").
  */
 export const CASH_MOVE_KINDS = [
   'withdrawal',
   'expense',
   'deposit',
-  'float',
   'transfer',
+  'float',
   'income',
 ] as const;
 export type CashMoveKind = (typeof CASH_MOVE_KINDS)[number];

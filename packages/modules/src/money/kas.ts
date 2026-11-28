@@ -223,7 +223,7 @@ export function drawerMoves(
       } else if (here) {
         moves.push({
           entry,
-          label: CASH_MOVE_LABEL[kind],
+          label: kind === 'transfer' ? 'money.moveKind.transferOut' : CASH_MOVE_LABEL[kind],
           about: kind === 'transfer' ? drawerName(entry.account) : entryCategory(entry, categories),
           delta: movesOut(kind) ? -entry.amount : entry.amount,
         });

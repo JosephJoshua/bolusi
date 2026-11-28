@@ -28,6 +28,8 @@ export interface PayForm {
   readonly retrySources: () => void;
   /** What still keeps it from being saved, as the screen says it. */
   readonly gap: string | null;
+  /** The drawer paid from holds less than the amount, said beside the drawer on a PC. */
+  readonly short: string | null;
   /** The amount typed, or null while there is none. */
   readonly amount: number | null;
   /** More than is left on the bill: the rest becomes the supplier's credit. */
@@ -59,18 +61,17 @@ export function usePayForm(bill: BillDetailRow, onDone: () => void): PayForm {
   // Out of a drawer, no more than its book says is in it, as the command checks again.
   const paidFrom = offered?.find((row) => row.source === draft.source);
   const missing = payGap(draft);
-  const gap =
-    missing !== null
-      ? tp(missing)
-      : paidFrom?.balance !== null &&
-          paidFrom?.balance !== undefined &&
-          amount !== null &&
-          amount > paidFrom.balance
-        ? tp('purchasing.pay.aboveDrawer', {
-            drawer: sourceLabel(paidFrom, offered ?? []),
-            amount: formatMoney(Math.max(0, paidFrom.balance)),
-          })
-        : null;
+  const short =
+    paidFrom?.balance !== null &&
+    paidFrom?.balance !== undefined &&
+    amount !== null &&
+    amount > paidFrom.balance
+      ? tp('purchasing.pay.aboveDrawer', {
+          drawer: sourceLabel(paidFrom, offered ?? []),
+          amount: formatMoney(Math.max(0, paidFrom.balance)),
+        })
+      : null;
+  const gap = missing !== null ? tp(missing) : short;
   return {
     draft,
     setDraft,
@@ -78,6 +79,7 @@ export function usePayForm(bill: BillDetailRow, onDone: () => void): PayForm {
     sources,
     retrySources: () => setNonce((n) => n + 1),
     gap,
+    short,
     amount,
     above: payAboveBalance(draft, bill),
     bank,

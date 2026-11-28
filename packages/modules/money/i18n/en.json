@@ -119,6 +119,7 @@
     "deposit": "Bank deposit",
     "float": "Add change",
     "transfer": "Move drawer",
+    "transferOut": "Out to drawer",
     "transferIn": "In from drawer",
     "income": "Other money in"
   },
@@ -146,7 +147,8 @@
     "to": "To drawer",
     "hintTo": "Pick the drawer to move the cash to.",
     "category": "Category",
-    "hintCategory": "Choose a category."
+    "hintCategory": "Choose a category.",
+    "inDrawer": "Drawer: {drawer}"
   },
   "settle": {
     "title": "Cash difference",
@@ -375,10 +377,10 @@
     "expense": "Store costs",
     "income": "Other money in",
     "add": "Add",
-    "addExpense": "Add store cost category",
-    "addIncome": "Add other income category",
-    "editExpense": "Edit store cost category",
-    "editIncome": "Edit other income category",
+    "addTitle": "New category",
+    "editTitle": "Edit category",
+    "nameExpense": "Store cost category name",
+    "nameIncome": "Other income category name",
     "namePlaceholder": "E.g. Shop rent",
     "nameTaken": "A category with this name already exists.",
     "activeCaption": "When switched off, the category can’t be picked. Past records keep its name."
