@@ -12,6 +12,7 @@ import {
   StatePanel,
   TextArea,
   TextField,
+  OverflowText,
   ToggleChip,
   type ColumnDef,
 } from '@bolusi/ui-web';
@@ -77,8 +78,9 @@ export function billColumns(today: number): ColumnDef<BillRow, unknown>[] {
       meta: { track: 'minmax(180px, 3fr)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="text-body font-semibold text-text">{row.supplierName}</span>
-          <span className="tabular text-small text-text-muted">{notaText(row)}</span>
+          {/* One line each: a table row keeps its height, so a long one ends in "…" with a tooltip. */}
+          <OverflowText text={row.supplierName} className="text-body font-semibold text-text" />
+          <OverflowText text={notaText(row)} className="tabular text-small text-text-muted" />
         </span>
       ),
     },
