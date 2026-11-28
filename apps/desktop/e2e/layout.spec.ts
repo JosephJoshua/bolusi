@@ -127,8 +127,10 @@ for (const [width, height] of [
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     // An owner opens on Perlu dicek, and it keeps the rules too.
     await page.getByTestId('repair.desk.attention').waitFor();
-    // With the demo's cash record that came in after the count it predates.
+    // With the demo's cash record that came in after the count it predates, and its count that
+    // lowered stock.
     await page.getByTestId('repair.desk.attention.countChanges').waitFor();
+    await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
     await check(`perlu-dicek-${size}`);
     for (const [place, row] of [
       ['Belanja', 'purchasing.desk.table'],

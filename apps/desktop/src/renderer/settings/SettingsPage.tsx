@@ -6,7 +6,9 @@
 import { localeNameKey, localeOptions } from '@bolusi/device/models/settings/model';
 import { getLocale, t, type Locale } from '@bolusi/i18n';
 import {
+  MoneyCategoriesSettings,
   PaymentMethodsSettings,
+  managesCategories,
   managesPaymentMethods,
   tm,
   useMoneyRuntime,
@@ -67,6 +69,7 @@ type SettingsPageKey =
   | 'uncollected'
   | 'slip'
   | 'paymentMethods'
+  | 'moneyCategories'
   | `options.${IntakeOptionList}`
   | 'computer';
 
@@ -96,6 +99,7 @@ export function SettingsPage({
   );
   const money = useMoneyRuntime();
   const methods = useMemo(() => managesPaymentMethods(money), [money]);
+  const categories = useMemo(() => managesCategories(money), [money]);
   const { staff, staffPins, devices } = access;
   // Every label below follows a switch of this PC's language.
   const locale = getLocale();
@@ -155,9 +159,14 @@ export function SettingsPage({
       {
         key: 'money',
         title: tm('money.kas.title'),
-        items: methods
-          ? [{ value: 'paymentMethods' as const, label: tm('money.methods.title') }]
-          : [],
+        items: [
+          ...(methods
+            ? [{ value: 'paymentMethods' as const, label: tm('money.methods.title') }]
+            : []),
+          ...(categories
+            ? [{ value: 'moneyCategories' as const, label: tm('money.categories.title') }]
+            : []),
+        ],
       },
       {
         key: 'intake',
@@ -175,7 +184,7 @@ export function SettingsPage({
         items: [{ value: 'computer', label: t('auth.pc.settings.thisPc') }],
       },
     ];
-  }, [staff, staffPins, devices, repair, methods, locale]);
+  }, [staff, staffPins, devices, repair, methods, categories, locale]);
 
   const [page, setPage] = useState<SettingsPageKey>(initialPage);
   const [pending, setPending] = useState<(() => void) | null>(null);
@@ -302,6 +311,8 @@ function Page({
       return <SlipSettings onDirtyChange={onDirtyChange} />;
     case 'paymentMethods':
       return <PaymentMethodsSettings />;
+    case 'moneyCategories':
+      return <MoneyCategoriesSettings />;
     case 'computer':
       return (
         <ComputerPanel

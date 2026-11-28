@@ -10,11 +10,14 @@ export const MONEY_MODULE_ID = 'money' as const;
 export const MONEY_ENTRY_ENTITY = 'money_entry' as const;
 /** A place money lands other than the drawer: a QRIS, an EDC machine, a bank account. */
 export const MONEY_ACCOUNT_ENTITY = 'money_account' as const;
+/** The business's lists of expense and other-income categories: one entity, the tenant itself. */
+export const MONEY_CATEGORIES_ENTITY = 'money_categories' as const;
 
 export const MONEY_TABLE = {
   accounts: 'money_accounts',
   entries: 'money_entries',
   lines: 'money_lines',
+  categories: 'money_categories',
 } as const;
 
 export const MONEY_OP = {
@@ -38,6 +41,8 @@ export const MONEY_OP = {
   cashCounted: 'money.cash_counted',
   /** An owner settles a counted difference, so the drawer's book matches the cash again. */
   cashAdjusted: 'money.cash_adjusted',
+  /** The business's list of one kind of category replaced (last save wins). */
+  categoriesChanged: 'money.categories_changed',
   /**
    * Money paid to a supplier from the drawer, a bank account or the owner's own money. Recorded
    * only with the owner's supplier payment it pays out (purchasing), under the same id: the payment
@@ -91,6 +96,10 @@ export const MONEY_PERMISSION = {
   manageAccounts: 'money.manage_accounts',
   /** Tenant-scoped: accounts shared by every store. */
   manageCentralAccounts: 'money.manage_central_accounts',
+  /** Tenant-scoped: the categories of store costs and of other money coming in. */
+  manageCategories: 'money.manage_categories',
+  /** Record money coming into the drawer other than from a customer ("Uang masuk lain"). */
+  recordIncome: 'money.record_income',
 } as const;
 
 /**
@@ -140,6 +149,8 @@ export const SYSTEM_ACCOUNT = {
   ownerDraw: 'owner_draw',
   ownerCapital: 'owner_capital',
   expense: 'expense',
+  /** Money that came in other than from a customer: scrap sold, a supplier's cashback. */
+  otherIncome: 'other_income',
   // Reserved for parts, stock and purchasing.
   inventory: 'inventory',
   partsOnOrder: 'parts_on_order',
@@ -176,15 +187,40 @@ export function referenceRequired(kind: PaymentAccountKind | 'cash'): boolean {
  * Why cash leaves or enters a drawer other than a sale or refund:
  * `withdrawal` an owner takes the takings ("Setor ke pemilik"), `expense` a small store cost,
  * `deposit` cash paid into one of the store's bank accounts, `float` change money put in,
- * `transfer` cash moved to another of the store's drawers ("Pindah kas").
+ * `transfer` cash moved to another of the store's drawers ("Pindah kas"), `income` money that came
+ * in other than from a customer ("Uang masuk lain").
  */
-export const CASH_MOVE_KINDS = ['withdrawal', 'expense', 'deposit', 'float', 'transfer'] as const;
+export const CASH_MOVE_KINDS = [
+  'withdrawal',
+  'expense',
+  'deposit',
+  'float',
+  'transfer',
+  'income',
+] as const;
 export type CashMoveKind = (typeof CASH_MOVE_KINDS)[number];
+/** The kinds `money.cash_moved` v1 knew. */
+export const CASH_MOVE_KINDS_V1 = [
+  'withdrawal',
+  'expense',
+  'deposit',
+  'float',
+  'transfer',
+] as const;
 
-/** Whether a move takes cash out of the drawer (everything but change money put in). */
+/** Whether a move takes cash out of the drawer (all but change money put in and other income). */
 export function movesOut(kind: CashMoveKind): boolean {
-  return kind !== 'float';
+  return kind !== 'float' && kind !== 'income';
 }
+
+/** The cash moves that name a category, each from its own list. */
+export const CATEGORY_KINDS = ['expense', 'income'] as const;
+export type CategoryKind = (typeof CATEGORY_KINDS)[number];
+export function hasCategory(kind: CashMoveKind): kind is CategoryKind {
+  return kind === 'expense' || kind === 'income';
+}
+export const MAX_CATEGORIES = 50;
+export const MAX_CATEGORY_NAME = 40;
 
 /** The largest rupiah amount one money record may carry. */
 export const MAX_AMOUNT = 1_000_000_000_000;

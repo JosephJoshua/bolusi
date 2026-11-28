@@ -42,6 +42,8 @@ function cashMove(
       return [dr(account ?? drawer, amount), cr(drawer, amount)];
     case 'float':
       return [dr(drawer, amount), cr(SYSTEM_ACCOUNT.ownerCapital, amount)];
+    case 'income':
+      return [dr(drawer, amount), cr(SYSTEM_ACCOUNT.otherIncome, amount)];
   }
 }
 

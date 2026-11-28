@@ -252,6 +252,8 @@ export interface InventoryOpnameCountsTable {
   storeId: string;
   opnameId: string;
   itemId: string;
+  /** 'stock' or 'rusak': which of the part's places was counted. */
+  place: string;
   counted: number;
   countedAt: number;
   sheetId: string | null;

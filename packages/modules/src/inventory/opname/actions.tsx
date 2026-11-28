@@ -101,15 +101,25 @@ export function useCountPart(
   sheetId: string | null,
 ): {
   readonly runner: ActionRunner;
-  readonly save: (itemId: string, counted: number, onDone: () => void) => void;
+  /** Saves the part's stock count, and its Rusak count unless that is null (not counted). */
+  readonly save: (
+    itemId: string,
+    counted: number,
+    rusak: number | null,
+    onDone: () => void,
+  ) => void;
 } {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
   return {
     runner,
-    save: (itemId, counted, onDone) => {
+    save: (itemId, counted, rusak, onDone) => {
+      const counts = [
+        { itemId, counted },
+        ...(rusak === null ? [] : [{ itemId, counted: rusak, rusak: true }]),
+      ];
       void runner
-        .run(() => runtime.run('countOpname', { opnameId, sheetId, counts: [{ itemId, counted }] }))
+        .run(() => runtime.run('countOpname', { opnameId, sheetId, counts }))
         .then((result) => {
           if (result !== undefined) onDone();
         });

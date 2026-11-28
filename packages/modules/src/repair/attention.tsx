@@ -1,12 +1,15 @@
 // Perlu dicek: what waits on an owner or Manajer across the store's places, read in one go. The
 // requests they may answer come first, one row each, then the servisans holding a part in another
-// Kualitas than agreed; the rest are counts that open the list where
-// they are worked off (phones a check did not find, phones not collected, stock below zero, orders
-// partly in, a stock opname waiting on this approver). Every part is read
-// only for whoever may act on it, so nobody is shown a number they cannot do anything about.
+// Kualitas than agreed; then the cash records and stock counts the server flagged; the rest are
+// counts that open the list where they are worked off (phones a check did not find, phones not
+// collected, stock below zero, orders partly in, a stock opname waiting on this approver). Every
+// part is read only for whoever may act on it, so nobody is shown a number they cannot act on.
+import { formatDateTime } from '@bolusi/i18n';
+
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import { waitsOnApprover } from '../inventory/opname/view.js';
 import type { TakenFieldValueRow } from '../inventory/queries.js';
@@ -79,8 +82,92 @@ export interface Attention {
   readonly partlyReceived: number | null;
   /** The store's stock opname, when its counting ended and it waits on this person to approve it. */
   readonly opnameWaiting: number | null;
-  /** Cash records the server got after a count they predate; null for whoever cannot check them. */
-  readonly countChanges: readonly CountChange[] | null;
+  /** What the server flagged for an owner to look at, by kind; only kinds with something in them. */
+  readonly flagged: readonly FlaggedGroup[];
+}
+
+/**
+ * The kinds of record the server flags for an owner: cash that came in after a count it predates,
+ * and counts that lowered stock. Each is checked off the same way.
+ */
+export const FLAGGED_KINDS = ['cash', 'stock'] as const;
+export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
+
+/** One flagged record, as Perlu dicek lists it on the phone and the PC. */
+export interface FlaggedRow {
+  readonly conflictId: string;
+  /** The record's own id, which names its row. */
+  readonly entityId: string;
+  readonly label: string;
+  readonly detail: string;
+  readonly value: string;
+  /** Voided since: shown struck through. */
+  readonly struck: boolean;
+}
+
+export interface FlaggedGroup {
+  readonly kind: FlaggedKind;
+  readonly rows: readonly FlaggedRow[];
+}
+
+/** The copy and the testID segments of each kind; cash keeps the names it first shipped with. */
+export const FLAGGED_COPY: Readonly<
+  Record<FlaggedKind, { readonly title: RepairKey; readonly hint: RepairKey; readonly id: string }>
+> = {
+  cash: {
+    title: 'repair.attention.countChanges.title',
+    hint: 'repair.attention.countChanges.hint',
+    id: 'countChange',
+  },
+  stock: {
+    title: 'repair.attention.loweredCounts.title',
+    hint: 'repair.attention.loweredCounts.hint',
+    id: 'loweredCount',
+  },
+};
+
+function cashRow(change: CountChange): FlaggedRow {
+  return {
+    conflictId: change.conflictId,
+    entityId: change.entry.id,
+    label: tm(change.line.label),
+    detail: [formatDateTime(change.entry.createdAt), ...change.line.details].join(' · '),
+    value: change.line.amount,
+    struck: change.line.voided,
+  };
+}
+
+function stockRow({ conflictId, movement }: LoweredCount): FlaggedRow {
+  const counted = movement.counted ?? 0;
+  return {
+    conflictId,
+    entityId: movement.id,
+    label: movement.itemName,
+    detail: [
+      formatDateTime(movement.at),
+      tn('repair.attention.loweredCounts.counted', {
+        counted,
+        expected: counted - movement.qty,
+      }),
+      ...(movement.userName === null ? [] : [movement.userName]),
+      ...(movement.note === null ? [] : [movement.note]),
+    ].join(' · '),
+    value: tn('repair.attention.loweredCounts.value', { count: -movement.qty }),
+    struck: false,
+  };
+}
+
+/** The flagged records this person may check, grouped by kind, empty kinds left out. */
+async function readFlagged(rt: RepairRuntime): Promise<readonly FlaggedGroup[]> {
+  const [cash, stock] = await Promise.all([
+    readCountChanges(rt.money, rt.conflicts),
+    readLoweredCounts(rt.inventory, rt.conflicts),
+  ]);
+  const groups: FlaggedGroup[] = [
+    { kind: 'cash', rows: (cash ?? []).map(cashRow) },
+    { kind: 'stock', rows: (stock ?? []).map(stockRow) },
+  ];
+  return groups.filter((group) => group.rows.length > 0);
 }
 
 /** The pages of open orders read to count the partly received ones; enough for any real store. */
@@ -156,7 +243,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       : null;
 
   const wrongGrades = can.warrantyException ? await readWrongGrades(rt, now) : null;
-  const countChanges = await readCountChanges(rt.money, rt.conflicts);
+  const flagged = await readFlagged(rt);
 
   return {
     requests,
@@ -166,7 +253,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     belowZero,
     partlyReceived,
     opnameWaiting,
-    countChanges,
+    flagged,
   };
 }
 
@@ -266,27 +353,27 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
 export function attentionEmpty(attention: Attention, refused: number): boolean {
   return (
     attention.requests.length === 0 &&
-    (attention.countChanges?.length ?? 0) === 0 &&
+    attention.flagged.length === 0 &&
     (attention.wrongGrades ?? []).length === 0 &&
     ATTENTION_COUNTS.every((key) => attentionCount(key, attention, refused) === 0)
   );
 }
 
 /**
- * Marking a flagged cash record checked, for Perlu dicek on the phone and the PC: one at a time,
+ * Marking a flagged record checked, for Perlu dicek on the phone and the PC: one at a time,
  * refused where the server would refuse it, and `onDone` once it is recorded so the list reads again.
  */
 export function useMarkCountChecked(onDone: () => void): {
   readonly runner: ActionRunner;
-  readonly mark: (change: CountChange) => Promise<void>;
+  readonly mark: (row: FlaggedRow) => Promise<void>;
 } {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
-  const mark = async (change: CountChange): Promise<void> => {
+  const mark = async (row: FlaggedRow): Promise<void> => {
     const conflicts = runtime.conflicts;
     if (conflicts === undefined) return;
     const done = await runner.run(() =>
-      conflicts.run('acknowledgeConflict', { conflictId: change.conflictId, note: null }),
+      conflicts.run('acknowledgeConflict', { conflictId: row.conflictId, note: null }),
     );
     if (done !== undefined) onDone();
   };
@@ -294,23 +381,23 @@ export function useMarkCountChecked(onDone: () => void): {
 }
 
 /**
- * Every flagged cash record marked checked at once, after the owner has looked down the list: each
+ * Every flagged record of a kind marked checked at once, after the owner has looked down the list: each
  * its own acknowledgement the server checks, said in one toast. There is no Batalkan (a checked
  * record cannot be unchecked), so the screens ask first.
  */
 export function useMarkAllCountsChecked(onDone: () => void): {
   readonly bulk: BulkRunner;
-  readonly markAll: (changes: readonly CountChange[]) => void;
+  readonly markAll: (rows: readonly FlaggedRow[]) => void;
 } {
   const runtime = useRepairRuntime();
   const bulk = useBulkRunner();
   const { say } = useDoneNote();
-  const markAll = (changes: readonly CountChange[]): void => {
+  const markAll = (rows: readonly FlaggedRow[]): void => {
     const conflicts = runtime.conflicts;
     if (conflicts === undefined) return;
     void bulk
       .run(
-        changes.map((change) => ({ id: change.conflictId, name: tm(change.line.label) })),
+        rows.map((row) => ({ id: row.conflictId, name: row.label })),
         (conflictId) => conflicts.run('acknowledgeConflict', { conflictId, note: null }),
       )
       .then((outcome) => {

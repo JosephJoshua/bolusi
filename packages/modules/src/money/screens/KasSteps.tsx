@@ -220,6 +220,9 @@ export function CountCashStep({
 // ── cash out or in ─────────────────────────────────────────────────────────────────────────────
 
 /** Cash taken out of the drawer or put in, with a reason; a bank deposit names its account. */
+/** "Lainnya" on the category choices: a record with no category. Never a category's id. */
+const OTHER_CATEGORY = 'other';
+
 export function MoveCashStep({
   chrome,
   onDone,
@@ -230,7 +233,7 @@ export function MoveCashStep({
   const move = useCashMove(onDone);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
   const { reason, setReason, banks, depositAccount, missing, missingValues, submit } = move;
-  const { kinds, targets, to } = move;
+  const { kinds, targets, to, categories, category, setCategory } = move;
   const leave = useStepLeave(
     move.dirty,
     { chrome, onDone, onCancel, onRegisterDiscardGuard },
@@ -262,6 +265,21 @@ export function MoveCashStep({
         onChange={setKind}
         testID={`${testID}.kind`}
       />
+      {categories.length === 0 ? null : (
+        <View style={styles.gap}>
+          <Text style={styles.fieldLabel}>{tm('money.move.category')}</Text>
+          {/* The owner's list, then "Lainnya", which has no id. */}
+          <SegmentedControl
+            options={categories.map((choice) => ({
+              value: choice.id ?? OTHER_CATEGORY,
+              label: choice.name,
+            }))}
+            value={category === undefined ? '' : (category ?? OTHER_CATEGORY)}
+            onChange={(value) => setCategory(value === OTHER_CATEGORY ? null : value)}
+            testID={`${testID}.category`}
+          />
+        </View>
+      )}
       {kind === 'deposit' && banks.length > 1 ? (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.account')}</Text>
