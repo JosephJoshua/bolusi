@@ -30,6 +30,7 @@ import {
   type PaymentAccountKind,
 } from './constants.js';
 import type { MoneyDocument, MoneyDocumentSources } from './documents.js';
+import type { MoneyPayoutSources } from './payouts.js';
 import type { MoneyDatabase } from './schema.js';
 
 type Rule = OpRule<MoneyDatabase>;
@@ -64,6 +65,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'overLimit',
     'cashMoveNotFound',
     'laterCountSettled',
+    'payoutNotFound',
     'notADrawer',
     'drawerNotYours',
     'sameDrawer',
@@ -594,15 +596,15 @@ export async function voidCounted(
 }
 
 /**
- * Whether an owner settled a count of one of these drawers made after `at`. A drawer record from
- * before it is then part of a book that owner put right: cancelling it would open the difference
- * again. Exported for the modules whose records take drawer cash (a supplier payment, pay).
+ * Whether an owner settled a count of this drawer made after `at`. A drawer record from before it
+ * is then part of a book that owner put right: cancelling it would open the difference again.
+ * Exported for the modules whose records take drawer cash (a supplier payment, pay).
  */
 export async function settledCountAfter(
   db: Db,
   storeId: string,
+  drawer: string,
   at: number,
-  drawers: readonly string[],
 ): Promise<boolean> {
   const settled = await db
     .selectFrom('moneyEntries as a')
@@ -612,7 +614,7 @@ export async function settledCountAfter(
     .where('a.kind', '=', 'cash_adjusted')
     .where('c.kind', '=', 'cash_counted')
     .where('c.createdAt', '>', at)
-    .where('c.drawer', 'in', drawers)
+    .where('c.drawer', '=', drawer)
     .executeTakeFirst();
   return settled !== undefined;
 }
@@ -620,10 +622,10 @@ export async function settledCountAfter(
 async function requireNoLaterSettledCount(
   db: Db,
   op: SignedOperation,
+  drawer: string,
   at: number,
-  drawers: readonly string[],
 ): Promise<void> {
-  if (await settledCountAfter(db, storeOf(op), at, drawers)) {
+  if (await settledCountAfter(db, storeOf(op), drawer, at)) {
     throw refuse('laterCountSettled', {
       code: 'INVALID_TRANSITION',
       details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
@@ -631,7 +633,7 @@ async function requireNoLaterSettledCount(
   }
 }
 
-export function createMoneyRules(sources: MoneyDocumentSources) {
+export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPayoutSources) {
   async function requireDocument(db: Db, op: SignedOperation, document: MoneyDocument) {
     const source = sources[document.kind];
     const lookup = { tenantId: op.tenantId, storeId: storeOf(op), documentId: document.id };
@@ -808,10 +810,12 @@ export function createMoneyRules(sources: MoneyDocumentSources) {
       throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
     }
     // A transfer moved cash in two drawers: a settled count of either stops its void.
-    await requireNoLaterSettledCount(db, op, Number(entry.createdAt), [
+    for (const drawer of [
       entry.drawer ?? CASH_ACCOUNT,
       ...(entry.subKind === 'transfer' && entry.account !== null ? [entry.account] : []),
-    ]);
+    ]) {
+      await requireNoLaterSettledCount(db, op, drawer, Number(entry.createdAt));
+    }
     // Only someone who uses the drawer, and for a transfer both drawers, takes a move back.
     await requireDrawerUse(ctx, op, entry.drawer ?? CASH_ACCOUNT);
     if (entry.subKind === 'transfer' && entry.account !== null) {
@@ -1004,6 +1008,76 @@ export function createMoneyRules(sources: MoneyDocumentSources) {
     }
   };
 
+  /** The payout record behind a drawer payout, in this store, as `find` reads it. */
+  async function payoutOf(db: Db, op: SignedOperation) {
+    const record = await payouts.supplier_paid.find(db as unknown as Kysely<never>, {
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      id: op.entityId,
+    });
+    if (record === null) {
+      throw refuse('payoutNotFound', {
+        code: 'ENTITY_NOT_FOUND',
+        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+      });
+    }
+    return record;
+  }
+
+  /**
+   * Money out for a supplier payment: only exactly as the owner's payment says (the account, the
+   * amount), by the same person, once. The drawer may go below zero here: the server records cash
+   * as it really moved, and the paying command stops it on a device that sees the drawer.
+   */
+  const supplierPaidRule: Rule = async (op, { db }) => {
+    const { amount, account } = payloadOf<{ amount: number; account: string }>(op);
+    await requireFreshEntry(db, op);
+    const record = await payoutOf(db, op);
+    if (
+      record.voided ||
+      record.account !== account ||
+      record.amount !== amount ||
+      record.userId !== op.userId
+    ) {
+      throw refuse('payoutNotFound', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'amount', issue: 'not as the supplier payment says' },
+      });
+    }
+  };
+
+  /**
+   * The drawer's side of a cancelled supplier payment, once the payment itself is cancelled. As a
+   * cash move's void, not once a count after it was settled.
+   */
+  const supplierPaymentVoidedRule: Rule = async (op, { db }) => {
+    const entry = await db
+      .selectFrom('moneyEntries')
+      .select(['kind', 'account', 'voidedBy', 'createdAt'])
+      .where('id', '=', op.entityId)
+      .where('storeId', '=', storeOf(op))
+      .executeTakeFirst();
+    if (entry === undefined || entry.kind !== 'supplier_paid') {
+      throw refuse('payoutNotFound', {
+        code: 'ENTITY_NOT_FOUND',
+        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+      });
+    }
+    if (entry.voidedBy !== null) {
+      throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
+    }
+    if (!(await payoutOf(db, op)).voided) {
+      throw refuse('payoutNotFound', {
+        code: 'INVALID_TRANSITION',
+        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+      });
+    }
+    // Only the drawer is counted: a payment from a bank or the owner is cancelled any time.
+    if (entry.account === CASH_ACCOUNT) {
+      await requireNoLaterSettledCount(db, op, CASH_ACCOUNT, Number(entry.createdAt));
+    }
+  };
+
   return {
     chargeRecordedRule,
     chargeReducedRule,
@@ -1014,6 +1088,8 @@ export function createMoneyRules(sources: MoneyDocumentSources) {
     cashMovedRule,
     cashCountedRule,
     cashAdjustedRule,
+    supplierPaidRule,
+    supplierPaymentVoidedRule,
   };
 }
 

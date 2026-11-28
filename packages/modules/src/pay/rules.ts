@@ -141,9 +141,12 @@ async function requireDrawerOpen(
 ): Promise<void> {
   if (account !== CASH_ACCOUNT) return;
   if (
-    await settledCountAfter(db as unknown as Kysely<MoneyDatabase>, op.storeId ?? '', at, [
+    await settledCountAfter(
+      db as unknown as Kysely<MoneyDatabase>,
+      op.storeId ?? '',
       CASH_ACCOUNT,
-    ])
+      at,
+    )
   ) {
     throw refuse('drawerSettled', {
       code: 'INVALID_TRANSITION',

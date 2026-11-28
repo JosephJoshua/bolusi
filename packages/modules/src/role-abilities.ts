@@ -219,6 +219,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   INVENTORY_PERMISSION.settleTransfer,
   // What parts cost to buy and what the store owes its suppliers (owner decision 2026-11-25).
   PURCHASING_PERMISSION.bills,
+  // Money leaving the business to suppliers (owner decision 2026-11-25).
+  PURCHASING_PERMISSION.paySuppliers,
   // Salaries, commission rates, commission by hand, cancelling pay and writing off kasbon.
   PAY_PERMISSION.manage,
 ];

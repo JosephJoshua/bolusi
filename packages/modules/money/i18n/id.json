@@ -10,7 +10,9 @@
     "cashMoved": "Kas keluar/masuk",
     "cashCounted": "Tutup kas",
     "cashAdjusted": "Selisih kas diselesaikan",
-    "cashMoveVoided": "Catatan kas dibatalkan"
+    "cashMoveVoided": "Catatan kas dibatalkan",
+    "supplierPaid": "Bayar supplier",
+    "supplierPaymentVoided": "Pembayaran supplier dibatalkan"
   },
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
@@ -42,11 +44,13 @@
     "notADrawer": "Itu bukan laci kas toko ini.",
     "drawerNotYours": "Jabatan Anda tidak memakai laci ini.",
     "sameDrawer": "Pilih laci lain sebagai tujuan.",
-    "mainDrawerStays": "Laci utama toko tidak dapat dinonaktifkan."
+    "mainDrawerStays": "Laci utama toko tidak dapat dinonaktifkan.",
+    "payoutNotFound": "Kas hanya dapat dikeluarkan sesuai pembayaran supplier yang dicatat pemilik."
   },
   "method": {
     "cash": "Tunai",
-    "cashIn": "Tunai · {drawer}"
+    "cashIn": "Tunai · {drawer}",
+    "ownerFunds": "Uang pribadi pemilik"
   },
   "pay": {
     "amount": "Jumlah",
@@ -102,7 +106,8 @@
     "adjusted": "Selisih kas diselesaikan",
     "receive": "Terima",
     "settle": "Selesaikan",
-    "nothingOwed": "Semua pelanggan sudah lunas."
+    "nothingOwed": "Semua pelanggan sudah lunas.",
+    "supplierPaid": "Bayar supplier"
   },
   "moveKind": {
     "withdrawal": "Setor ke pemilik",
