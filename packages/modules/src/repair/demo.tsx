@@ -131,6 +131,7 @@ export const DEMO_REPAIR_ROLES = {
       M.receive,
       M.moveCash,
       M.countCash,
+      M.recordIncome,
       M.adjustCash,
       M.refund,
       M.voidPayment,
@@ -164,7 +165,9 @@ export const DEMO_REPAIR_ROLES = {
       P.warrantyException,
       // Categories are the business owner's alone.
       ...Object.values(I).filter((id) => id !== I.manageCategories),
-      ...Object.values(M).filter((id) => id !== M.manageCentralAccounts),
+      ...Object.values(M).filter(
+        (id) => id !== M.manageCentralAccounts && id !== M.manageCategories,
+      ),
     ],
   },
 } as const;

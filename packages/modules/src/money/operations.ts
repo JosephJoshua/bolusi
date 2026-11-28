@@ -11,11 +11,14 @@ import { zMoneyIdr, zUuid } from '@bolusi/schemas';
 import {
   accountSavedApplier,
   cashMoveVoidedApplier,
+  categoriesChangedApplier,
   entryRecordedApplier,
   paymentVoidedApplier,
 } from './applier.js';
 import {
   CASH_MOVE_KINDS,
+  CASH_MOVE_KINDS_V1,
+  CATEGORY_KINDS,
   MAX_ACCOUNT_NAME,
   MAX_AMOUNT,
   MAX_DRAWER_ROLES,
@@ -23,14 +26,21 @@ import {
   MAX_REFERENCE,
   MONEY_ACCOUNT_ENTITY,
   MONEY_ACCOUNT_KINDS,
+  MONEY_CATEGORIES_ENTITY,
   MONEY_ENTRY_ENTITY,
   MONEY_OP,
   MONEY_PERMISSION,
   PAYMENT_ACCOUNT_KINDS,
   REVENUE_ACCOUNTS,
 } from './constants.js';
+import { zCategoryId, zCategoryItems } from './categories.js';
 import { zDocument, type MoneyDocument, type MoneyDocumentSources } from './documents.js';
-import { accountSavedRule, centralAccountSavedRule, createMoneyRules } from './rules.js';
+import {
+  accountSavedRule,
+  categoriesChangedRule,
+  centralAccountSavedRule,
+  createMoneyRules,
+} from './rules.js';
 import type { MoneyDatabase } from './schema.js';
 
 export const zAmount = zMoneyIdr.min(1).max(MAX_AMOUNT);
@@ -102,16 +112,32 @@ export const refundPaidPayload = z
   })
   .strict();
 
+const cashMovedFields = {
+  amount: zAmount,
+  reason: zReason,
+  /** The account a deposit went into, or the drawer a transfer went to; null for every other kind. */
+  account: zAccountRef.nullable(),
+  /** The drawer the cash left or entered; the main drawer when absent. */
+  drawer: zAccountRef.optional(),
+};
+
+export const cashMovedPayloadV1 = z
+  .object({ kind: z.enum(CASH_MOVE_KINDS_V1), ...cashMovedFields })
+  .strict();
+
+/** v2: other money coming in (`income`), and the category a cost or income is filed under. */
 export const cashMovedPayload = z
   .object({
     kind: z.enum(CASH_MOVE_KINDS),
-    amount: zAmount,
-    reason: zReason,
-    /** The account a deposit went into, or the drawer a transfer went to; null for every other kind. */
-    account: zAccountRef.nullable(),
-    /** The drawer the cash left or entered; the main drawer when absent. */
-    drawer: zAccountRef.optional(),
+    ...cashMovedFields,
+    /** Costs and income only: one of the business's categories, or null for "Lainnya". */
+    category: zCategoryId.nullable(),
   })
+  .strict();
+
+/** The whole of one of the business's category lists, replacing the previous one. */
+export const categoriesChangedPayload = z
+  .object({ kind: z.enum(CATEGORY_KINDS), items: zCategoryItems })
   .strict();
 
 export const cashCountedPayload = z
@@ -235,12 +261,26 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashMoved]: {
       ...entry,
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: cashMovedPayload,
+      payloadByVersion: { 1: cashMovedPayloadV1 },
       reversal: NOT_REVERSIBLE,
       rule: rules.cashMovedRule,
       permission: MONEY_PERMISSION.moveCash,
       read: MONEY_PERMISSION.read,
+    },
+    [MONEY_OP.categoriesChanged]: {
+      schemaVersion: 1,
+      payload: categoriesChangedPayload,
+      reversal: 'Reversed by saving the previous list again; past records keep their category.',
+      apply: categoriesChangedApplier,
+      rule: categoriesChangedRule,
+      permission: MONEY_PERMISSION.manageCategories,
+      read: MONEY_PERMISSION.read,
+      entityType: MONEY_CATEGORIES_ENTITY,
+      // One list of each kind for the whole business, on every device, whichever store edited it.
+      // Two owners saving one list is settled by the later save.
+      scope: 'tenant',
     },
     [MONEY_OP.cashCounted]: {
       ...entry,

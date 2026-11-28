@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import type { QueryState } from '../screen-kit/index.js';
 
+import { useMoneyCategories } from './category-settings.js';
 import { MONEY_PERMISSION } from './constants.js';
 import {
   countToday,
@@ -21,6 +22,7 @@ import {
 } from './kas.js';
 import { useCashDrawer, type CashDrawer } from './drawers.js';
 import type {
+  MoneyCategoryLists,
   CashCountRow,
   CashDrawer as DrawerBook,
   DrawerRow,
@@ -49,6 +51,8 @@ export interface KasDay {
   readonly entriesReady: boolean;
   readonly moneyIn: MoneyIn;
   readonly moves: readonly DrawerMove[];
+  /** The business's categories, for naming costs and other income. */
+  readonly categories: MoneyCategoryLists;
   readonly open: OpenBalances<NamedBalance>;
   /** The latest count's difference an owner still has to settle. */
   readonly difference: CashCountRow | null;
@@ -114,6 +118,7 @@ export function useKasDay(now: () => number): KasDay {
     );
   }, `open${again}`);
 
+  const categories = useMoneyCategories();
   const drawer = readyOr(drawerQuery);
   const todayEntries = readyOr(entries) ?? [];
   return {
@@ -124,7 +129,8 @@ export function useKasDay(now: () => number): KasDay {
     accounts: readyOr(accounts) ?? [],
     entriesReady: entries.status === 'ready',
     moneyIn: moneyIn(todayEntries),
-    moves: drawerMoves(todayEntries, cash.ref),
+    moves: drawerMoves(todayEntries, cash.ref, categories),
+    categories,
     open: splitOpenBalances(readyOr(balances) ?? []),
     difference: drawer === null ? null : differenceToSettle(drawer.counts),
     counted: drawer === null ? null : countToday(drawer.counts, now()),

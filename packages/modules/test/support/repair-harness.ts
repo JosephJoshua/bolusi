@@ -284,7 +284,9 @@ export async function openRepairHarness(
                 P.warrantyException,
                 // Categories are the business owner's alone (a tenant-wide permission).
                 ...Object.values(I).filter((id) => id !== I.manageCategories),
-                ...Object.values(M).filter((id) => id !== M.manageCentralAccounts),
+                ...Object.values(M).filter(
+                  (id) => id !== M.manageCentralAccounts && id !== M.manageCategories,
+                ),
                 ...Object.values(B),
               ]),
             ],
@@ -306,6 +308,7 @@ export async function openRepairHarness(
                   M.receive,
                   M.moveCash,
                   M.countCash,
+                  M.recordIncome,
                   M.refund,
                   M.voidPayment,
                   M.extendCredit,

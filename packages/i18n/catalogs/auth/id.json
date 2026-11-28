@@ -410,6 +410,8 @@
       "moneyReceiveHint": "Tunai, transfer, dan QRIS",
       "moneyCash": "Setor dan hitung kas",
       "moneyCashHint": "Memindahkan uang dan menghitung isi laci",
+      "moneyIncome": "Uang masuk lain",
+      "moneyIncomeHint": "Mencatat uang masuk selain dari pelanggan",
       "moneyRefund": "Pengembalian dana",
       "moneyRefundHint": "Mengembalikan uang ke pelanggan",
       "moneyVoid": "Batalkan pembayaran",

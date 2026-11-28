@@ -10,8 +10,15 @@ import {
   type QrisConnection,
 } from '@bolusi/schemas';
 
-import { CASH_ACCOUNT, movesOut, type CashMoveKind, type EntryKind } from './constants.js';
-import { dayStart } from './kas.js';
+import type { MoneyCategory } from './categories.js';
+import {
+  CASH_ACCOUNT,
+  movesOut,
+  type CashMoveKind,
+  type CategoryKind,
+  type EntryKind,
+} from './constants.js';
+import { BUILT_IN_CATEGORY_LISTS, dayStart } from './kas.js';
 import { MONEY_REFUSALS } from './rules.js';
 import type { MoneyDocument } from './documents.js';
 import { QrisError, type QrisPort } from './qris.js';
@@ -80,6 +87,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const { now } = options;
   // Settings adds, renames and switches off methods; the payment step offers the ones in use.
   const accounts: PaymentAccountRow[] = [...options.accounts];
+  // Settings renames and adds categories; the move form offers them.
+  const categories: Record<CategoryKind, readonly MoneyCategory[]> = { ...BUILT_IN_CATEGORY_LISTS };
   let ids = 0;
   const entry = (fields: Partial<Stored> & { kind: EntryKind; amount: number }): Stored => ({
     id: `m-${String((ids += 1))}`,
@@ -92,6 +101,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     documentId: null,
     documentLabel: null,
     drawer: null,
+    category: null,
     createdBy: 'u-siti',
     createdAt: now,
     voidedBy: null,
@@ -303,6 +313,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page([drawer(String(input['drawer'] ?? CASH_ACCOUNT))]);
         case 'drawers':
           return page(drawerRows.filter((row) => input['includeInactive'] === true || row.active));
+        case 'moneyCategories':
+          return page([{ ...categories }]);
         case 'openBalances':
           return page(openBalances());
         case 'voidCount': {
@@ -345,8 +357,24 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             reason: String(input['reason']),
             account: (input['account'] as string | null) ?? null,
             drawer: String(input['drawer'] ?? CASH_ACCOUNT),
+            category: (input['category'] as string | null | undefined) ?? null,
           });
           return Promise.resolve({ entryId });
+        }
+        case 'saveCategory': {
+          const kind = input['kind'] as CategoryKind;
+          const id = (input['category'] as string | undefined) ?? `c-${String((ids += 1))}`;
+          const item = {
+            id,
+            name: (input['name'] as string | null) ?? null,
+            active: input['active'] !== false,
+          };
+          const list = categories[kind];
+          categories[kind] = list.some((row) => row.id === id)
+            ? list.map((row) => (row.id === id ? item : row))
+            : [...list, item];
+          notify();
+          return Promise.resolve({ category: id });
         }
         case 'countCash': {
           const entryId = add({
@@ -354,8 +382,24 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             amount: Number(input['counted']),
             reason: String(input['note'] ?? ''),
             drawer: String(input['drawer'] ?? CASH_ACCOUNT),
+            category: (input['category'] as string | null | undefined) ?? null,
           });
           return Promise.resolve({ entryId });
+        }
+        case 'saveCategory': {
+          const kind = input['kind'] as CategoryKind;
+          const id = (input['category'] as string | undefined) ?? `c-${String((ids += 1))}`;
+          const item = {
+            id,
+            name: (input['name'] as string | null) ?? null,
+            active: input['active'] !== false,
+          };
+          const list = categories[kind];
+          categories[kind] = list.some((row) => row.id === id)
+            ? list.map((row) => (row.id === id ? item : row))
+            : [...list, item];
+          notify();
+          return Promise.resolve({ category: id });
         }
         case 'adjustCash': {
           const countId = (input['countId'] as string | null) ?? null;

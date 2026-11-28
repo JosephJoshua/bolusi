@@ -410,6 +410,8 @@
       "moneyReceiveHint": "Cash, transfer and QRIS",
       "moneyCash": "Move and count cash",
       "moneyCashHint": "Move money and count the drawer",
+      "moneyIncome": "Other money in",
+      "moneyIncomeHint": "Record money in that no customer paid",
       "moneyRefund": "Refunds",
       "moneyRefundHint": "Give money back to customers",
       "moneyVoid": "Cancel payments",

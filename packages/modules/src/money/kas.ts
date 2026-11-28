@@ -2,12 +2,15 @@
 // method, the drawer's moves, a count's difference and what customers still owe.
 import { formatMoney } from '@bolusi/i18n';
 
+import { BUILT_IN_CATEGORIES, categoryList, type MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
   HANDOVER_REFUND_REASON,
   MONEY_PERMISSION,
+  hasCategory,
   movesOut,
   type CashMoveKind,
+  type CategoryKind,
 } from './constants.js';
 import type { MoneyDocument } from './documents.js';
 import { tm, type MoneyKey } from './i18n.js';
@@ -15,6 +18,7 @@ import { paymentEntry, rupiah, type PaymentEntry, type PaymentLine } from './pay
 import type {
   CashCountRow,
   DrawerRow,
+  MoneyCategoryLists,
   MoneyEntryRow,
   OpenBalanceRow,
   PaymentAccountRow,
@@ -111,12 +115,53 @@ export const CASH_MOVE_LABEL: Readonly<Record<CashMoveKind, MoneyKey>> = {
   deposit: 'money.moveKind.deposit',
   float: 'money.moveKind.float',
   transfer: 'money.moveKind.transfer',
+  income: 'money.moveKind.income',
 };
+
+/** The built-in categories' app names. */
+const BUILT_IN_CATEGORY_LABEL: Readonly<Record<string, MoneyKey>> = {
+  utilities: 'money.category.utilities',
+  internet: 'money.category.internet',
+  meals: 'money.category.meals',
+  transport: 'money.category.transport',
+  supplies: 'money.category.supplies',
+  upkeep: 'money.category.upkeep',
+  fees: 'money.category.fees',
+  scrap: 'money.category.scrap',
+  cashback: 'money.category.cashback',
+};
+
+/** A built-in's app name in the reader's language; null for one the owner added. */
+export function builtInCategoryName(kind: CategoryKind, id: string): string | null {
+  const key = BUILT_IN_CATEGORIES[kind].includes(id) ? BUILT_IN_CATEGORY_LABEL[id] : undefined;
+  return key === undefined ? null : tm(key);
+}
+
+/** How a category reads: what the owner typed, else its app name. */
+export function categoryName(kind: CategoryKind, item: MoneyCategory): string {
+  return item.name ?? builtInCategoryName(kind, item.id) ?? item.id;
+}
+
+/** The lists before any is read: the built-ins, so a form never waits on them. */
+export const BUILT_IN_CATEGORY_LISTS: MoneyCategoryLists = {
+  expense: categoryList('expense', null),
+  income: categoryList('income', null),
+};
+
+/** A cost's or other income's category name ("Lainnya" for none); null for any other record. */
+export function entryCategory(entry: MoneyEntryRow, lists: MoneyCategoryLists): string | null {
+  const kind = entry.kind === 'cash_moved' ? (entry.subKind ?? 'expense') : null;
+  if (kind === null || !hasCategory(kind)) return null;
+  const item = lists[kind].find((row) => row.id === entry.category);
+  return item === undefined ? tm('money.category.other') : categoryName(kind, item);
+}
 
 /** A change to the drawer the counter did not take at the counter: a move, or a settled difference. */
 export interface DrawerMove {
   readonly entry: MoneyEntryRow;
   readonly label: MoneyKey;
+  /** A cost's or other income's category name; null for other moves. */
+  readonly category: string | null;
   /** What it did to the drawer: positive in, negative out. */
   readonly delta: number;
 }
@@ -125,7 +170,11 @@ export interface DrawerMove {
  * Today's cash moved in or out, with an owner's corrections, so the moves explain the drawer's
  * figure next to what came in.
  */
-export function drawerMoves(entries: readonly MoneyEntryRow[], drawer: string): DrawerMove[] {
+export function drawerMoves(
+  entries: readonly MoneyEntryRow[],
+  drawer: string,
+  categories: MoneyCategoryLists,
+): DrawerMove[] {
   const moves: DrawerMove[] = [];
   for (const entry of entries) {
     const here = (entry.drawer ?? CASH_ACCOUNT) === drawer;
@@ -133,16 +182,22 @@ export function drawerMoves(entries: readonly MoneyEntryRow[], drawer: string): 
       const kind = (entry.subKind ?? 'expense') as CashMoveKind;
       // A transfer leaves one drawer and lands in the other: each reads it from its own side.
       if (kind === 'transfer' && entry.account === drawer) {
-        moves.push({ entry, label: 'money.moveKind.transferIn', delta: entry.amount });
+        moves.push({
+          entry,
+          label: 'money.moveKind.transferIn',
+          category: null,
+          delta: entry.amount,
+        });
       } else if (here) {
         moves.push({
           entry,
           label: CASH_MOVE_LABEL[kind],
+          category: entryCategory(entry, categories),
           delta: movesOut(kind) ? -entry.amount : entry.amount,
         });
       }
     } else if (entry.kind === 'cash_adjusted' && here) {
-      moves.push({ entry, label: 'money.kas.adjusted', delta: entry.amount });
+      moves.push({ entry, label: 'money.kas.adjusted', category: null, delta: entry.amount });
     }
   }
   return moves;
@@ -256,10 +311,11 @@ export function historyLine(
   entry: MoneyEntryRow,
   accounts: readonly PaymentAccountRow[],
   drawers: readonly DrawerRow[],
+  categories: MoneyCategoryLists,
   customer: string | null = null,
 ): HistoryLine {
   // The drawer's own moves read as the board lists them.
-  const move = drawerMoves([entry], entry.drawer ?? CASH_ACCOUNT)[0];
+  const move = drawerMoves([entry], entry.drawer ?? CASH_ACCOUNT, categories)[0];
   const voided = entry.voidedAt !== null;
   // A cancelled payment says so in its title, so its line gives just the reason.
   const voidedPayment = voided && entry.kind === 'payment_received';
@@ -290,6 +346,7 @@ export function historyLine(
       entry.documentLabel,
       inDrawer,
       method,
+      move?.category ?? null,
       voidedPayment
         ? entry.voidReason
         : voided
@@ -417,6 +474,8 @@ export function cashMoveCheck(move: {
   readonly blind?: boolean | undefined;
   /** A transfer's other drawer, once picked. */
   readonly to?: string | null | undefined;
+  /** A cost's or other income's category: null for "Lainnya", undefined while none is picked. */
+  readonly category?: string | null | undefined;
 }): CashMoveCheck {
   const banks = move.accounts.filter((row) => row.kind === 'transfer');
   const depositAccount =
@@ -447,7 +506,9 @@ export function cashMoveCheck(move: {
           ? 'money.move.noAccount'
           : move.kind === 'transfer' && (move.to ?? null) === null
             ? 'money.move.hintTo'
-            : null;
+            : hasCategory(move.kind) && move.category === undefined
+              ? 'money.move.hintCategory'
+              : null;
   return { banks, depositAccount, missing };
 }
 
@@ -565,4 +626,11 @@ export function managesPaymentMethods(reader: {
     (reader.hasPermission(MONEY_PERMISSION.manageAccounts) ||
       reader.hasPermission(MONEY_PERMISSION.manageCentralAccounts))
   );
+}
+
+/** Whether this person edits the business's categories of costs and other money in. */
+export function managesCategories(reader: {
+  hasPermission(permissionId: string): boolean;
+}): boolean {
+  return reader.hasPermission(MONEY_PERMISSION.manageCategories);
 }

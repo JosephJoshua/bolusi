@@ -231,7 +231,7 @@ export function MoveCashStep({
   const move = useCashMove(onDone);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
   const { reason, setReason, banks, depositAccount, missing, missingValues, submit } = move;
-  const { kinds, targets, to } = move;
+  const { kinds, targets, to, categories, category, setCategory } = move;
   const leave = useStepLeave(
     move.dirty,
     { chrome, onDone, onCancel, onRegisterDiscardGuard },
@@ -266,6 +266,23 @@ export function MoveCashStep({
           />
         ))}
       </View>
+      {categories.length === 0 ? null : (
+        <View style={styles.gap}>
+          <Text style={styles.fieldLabel}>{tm('money.move.category')}</Text>
+          {/* The owner's list: wrapped, so every name reads in full. */}
+          <View style={styles.wrap} testID={`${testID}.categories`}>
+            {categories.map((choice) => (
+              <ToggleChip
+                key={choice.id ?? ''}
+                label={choice.name}
+                selected={category === choice.id}
+                onToggle={() => setCategory(choice.id)}
+                testID={`${testID}.category.${choice.id ?? 'other'}`}
+              />
+            ))}
+          </View>
+        </View>
+      )}
       {kind === 'deposit' && banks.length > 1 ? (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.account')}</Text>

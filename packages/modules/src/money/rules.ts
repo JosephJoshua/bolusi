@@ -24,11 +24,15 @@ import {
   MONEY_PERMISSION,
   SYSTEM_ACCOUNT,
   drawerAccountId,
+  hasCategory,
+  type CashMoveKind,
+  type CategoryKind,
   paymentAccountIdOf,
   referenceRequired,
   type MoneyAccountKind,
   type PaymentAccountKind,
 } from './constants.js';
+import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
 import type { MoneyDocument, MoneyDocumentSources } from './documents.js';
 import type { MoneyDatabase } from './schema.js';
 
@@ -68,6 +72,9 @@ export const MONEY_REFUSALS = defineRefusals(
     'drawerNotYours',
     'sameDrawer',
     'mainDrawerStays',
+    'categoryNotUsable',
+    'categoryListInvalid',
+    'incomeNotAllowed',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
   // move above it.
@@ -866,14 +873,26 @@ export function createMoneyRules(sources: MoneyDocumentSources) {
    */
   const cashMovedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
-    const { kind, account, drawer } = payloadOf<{
-      kind: string;
+    const { kind, account, drawer, category } = payloadOf<{
+      kind: CashMoveKind;
       account: string | null;
       drawer?: string;
+      category?: string | null;
     }>(op);
     await requireFreshEntry(db, op);
     const from = drawer ?? CASH_ACCOUNT;
     await requireDrawer(ctx, op, from);
+    // Money coming in that no customer paid is the owners' and the Manajer's to record.
+    if (
+      kind === 'income' &&
+      !(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.recordIncome))
+    ) {
+      throw refuse('incomeNotAllowed', {
+        code: 'PERMISSION_DENIED',
+        details: { permissionId: MONEY_PERMISSION.recordIncome },
+      });
+    }
+    await requireCategory(db, op, kind, category ?? null);
     if (kind === 'deposit') {
       if (account === null || isDrawerKind(await requireAccount(db, op, account))) {
         throw refuse('accountNotUsable', {
@@ -1186,6 +1205,69 @@ async function requireSameAccount(db: Db, op: SignedOperation, kind: string): Pr
  * A store's own account. Only a drawer names roles. The account whose id is the store's own holds
  * the main drawer's settings: it is a drawer, and stays on, since every store has its drawer.
  */
+/** One of the business's category lists as these records hold it (the built-ins until saved). */
+export async function savedCategories(
+  db: Db,
+  tenantId: string,
+  kind: CategoryKind,
+): Promise<readonly MoneyCategory[]> {
+  const row = await db
+    .selectFrom('moneyCategories')
+    .select('itemsJson')
+    .where('tenantId', '=', tenantId)
+    .where('kind', '=', kind)
+    .executeTakeFirst();
+  return categoryList(
+    kind,
+    row === undefined ? null : (JSON.parse(row.itemsJson) as MoneyCategory[]),
+  );
+}
+
+/**
+ * A cost or other income names a category of its own kind, or none ("Lainnya"); no other move
+ * names one. A category the owner switched off still counts: the counter may have picked it offline
+ * before the change, and the list never drops one.
+ */
+async function requireCategory(
+  db: Db,
+  op: SignedOperation,
+  kind: CashMoveKind,
+  category: string | null,
+): Promise<void> {
+  if (category === null) return;
+  const listed =
+    hasCategory(kind) &&
+    (await savedCategories(db, op.tenantId, kind)).some((item) => item.id === category);
+  if (!listed) {
+    throw refuse('categoryNotUsable', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'category', issue: `${category} is not a ${kind} category` },
+    });
+  }
+}
+
+/**
+ * A category list is the business's own, and replaces the one before without dropping a category
+ * (every past record keeps its name) or naming two the same way.
+ */
+export const categoriesChangedRule: Rule = async (op, { db }) => {
+  if (op.entityId !== op.tenantId) {
+    throw refuse('notThisStore', {
+      code: 'PERMISSION_DENIED',
+      details: { reason: 'restriction_violated', entityId: op.entityId },
+    });
+  }
+  const { kind, items } = payloadOf<{ kind: CategoryKind; items: readonly MoneyCategory[] }>(op);
+  const before = await savedCategories(db, op.tenantId, kind);
+  const problems = categoryListProblems(kind, items, before);
+  if (problems.length > 0) {
+    throw refuse('categoryListInvalid', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'items', issue: problems.join(', ') },
+    });
+  }
+};
+
 export const accountSavedRule: Rule = async (op, { db }) => {
   if (op.storeId === null) {
     throw refuse('notThisStore', {
