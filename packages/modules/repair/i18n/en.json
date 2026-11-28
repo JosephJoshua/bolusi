@@ -1069,9 +1069,17 @@
       "hint": "Dated before the drawer was counted, but it came in after.",
       "check": "Mark as checked",
       "confirm": "Mark as checked?",
-      "confirmBody": "This record no longer shows in To check."
+      "confirmBody": "This record no longer shows in To check.",
+      "checkAll": "Mark all as checked",
+      "checkAllAsk": "Mark {count} records as checked?",
+      "checkAllBody": "None of these records show in To check again.",
+      "checkedAll": "{count} records marked as checked."
     },
     "missing": "Phones not found"
+  },
+  "bulk": {
+    "assignTitle": "Choose a technician for {count} repairs",
+    "assigned": "{count} repairs given to {name}."
   },
   "partGrade": {
     "title": "Part grade differs",

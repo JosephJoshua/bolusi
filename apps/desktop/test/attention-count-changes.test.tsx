@@ -66,3 +66,37 @@ it('leaves the section out for someone who cannot check it', async () => {
   );
   expect(screen.queryByTestId('repair.desk.attention.countChanges')).toBeNull();
 });
+
+it('marks every flagged cash record checked at once, after a yes', async () => {
+  const runtime = demoRepairRuntime('owner', { now: Date.now(), flaggedCash: ['m-1', 'm-5'] });
+  renderAttention(runtime);
+  const section = await screen.findByTestId('repair.desk.attention.countChanges');
+  expect(within(section).getByRole('heading').textContent).toBe('Kas berubah setelah dihitung (2)');
+  fireEvent.click(within(section).getByTestId('repair.desk.attention.countChanges.checkAll'));
+  const ask = await screen.findByTestId('repair.desk.attention.countChanges.checkAllAsk');
+  expect(ask.textContent).toContain('Tandai 2 catatan sudah dicek?');
+  // Backing out leaves both waiting.
+  fireEvent.click(within(ask).getByRole('button', { name: 'Kembali' }));
+  expect(
+    (await runtime.conflicts!.query('listConflicts', { status: 'surfaced' })).rows,
+  ).toHaveLength(2);
+  fireEvent.click(within(section).getByTestId('repair.desk.attention.countChanges.checkAll'));
+  fireEvent.click(
+    within(await screen.findByTestId('repair.desk.attention.countChanges.checkAllAsk')).getByRole(
+      'button',
+      { name: 'Tandai semua sudah dicek' },
+    ),
+  );
+  await waitFor(() =>
+    expect(screen.queryByTestId('repair.desk.attention.countChanges')).toBeNull(),
+  );
+  const checked = (await runtime.conflicts!.query('listConflicts', { status: 'acknowledged' }))
+    .rows;
+  expect(checked.map((row) => row.entityId).sort()).toEqual(['m-1', 'm-5']);
+});
+
+it('offers no mark-all for a single record', async () => {
+  renderAttention(demoRepairRuntime('owner', { now: Date.now() }));
+  const section = await screen.findByTestId('repair.desk.attention.countChanges');
+  expect(within(section).queryByTestId('repair.desk.attention.countChanges.checkAll')).toBeNull();
+});

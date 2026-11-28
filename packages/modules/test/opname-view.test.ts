@@ -1,5 +1,6 @@
 // The opname screens' shared helpers: what a count box accepts, how the sheet finds and groups
 // parts, and when an approval may go ahead.
+import { initI18n } from '@bolusi/i18n';
 import { describe, expect, test } from 'vitest';
 
 import { MAX_COUNTED_QTY } from '../src/inventory/constants.js';
@@ -13,6 +14,7 @@ import {
   reviewLinesShown,
   sheetGroups,
   sheetLinesShown,
+  sheetPrintedText,
   signedDifference,
   startInput,
 } from '../src/inventory/opname/view.js';
@@ -151,4 +153,11 @@ test('starting for the whole store sends no categories; picked ones are sent as 
     categoryIds: ['a', 'b'],
     note: 'x',
   });
+});
+
+test('a paper sheet printed today reads by its time; an older one by its date too', () => {
+  initI18n({ locale: 'id' });
+  const now = new Date(2026, 10, 28, 16, 0).getTime();
+  expect(sheetPrintedText(new Date(2026, 10, 28, 14, 5).getTime(), now)).not.toMatch(/2026/);
+  expect(sheetPrintedText(new Date(2026, 10, 27, 14, 5).getTime(), now)).toMatch(/2026/);
 });

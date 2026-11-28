@@ -1069,9 +1069,17 @@
       "hint": "Waktunya sebelum kas dihitung, tetapi baru masuk setelahnya.",
       "check": "Tandai sudah dicek",
       "confirm": "Tandai sudah dicek?",
-      "confirmBody": "Catatan ini tidak muncul lagi di Perlu dicek."
+      "confirmBody": "Catatan ini tidak muncul lagi di Perlu dicek.",
+      "checkAll": "Tandai semua sudah dicek",
+      "checkAllAsk": "Tandai {count} catatan sudah dicek?",
+      "checkAllBody": "Semua catatan ini tidak muncul lagi di Perlu dicek.",
+      "checkedAll": "{count} catatan ditandai sudah dicek."
     },
     "missing": "HP tidak ditemukan"
+  },
+  "bulk": {
+    "assignTitle": "Pilih teknisi untuk {count} servisan",
+    "assigned": "{count} servisan diberikan ke {name}."
   },
   "partGrade": {
     "title": "Kualitas sparepart berbeda",

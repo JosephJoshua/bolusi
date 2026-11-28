@@ -103,6 +103,33 @@ test('a wrong Tunggu sparepart is taken back from the Batalkan toast, over the o
   await expect(page.getByTestId('repair.desk.ticket.action.resume')).toBeVisible();
 });
 
+test('several ticked servisan go to one technician from the bulk bar', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  // A manager hands out the morning's work.
+  await page.getByRole('menuitem', { name: 'Maria Kogoya' }).click();
+  await page.getByTestId('nav.repair').click();
+  await page.getByTestId('repair.desk.board.views.unassigned').click();
+  const boxes = page.locator('[data-testid^="repair.desk.board.table.check."]');
+  await boxes.nth(0).click();
+  await boxes.nth(2).click({ modifiers: ['Shift'] });
+  const bar = page.getByTestId('repair.desk.board.bulk');
+  await expect(bar).toContainText('3 dipilih');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'bulk', 'ticked.png') });
+  await page.getByTestId('repair.desk.board.bulk.assign').click();
+  const dialog = page.getByTestId('repair.desk.assignMany');
+  await expect(dialog).toContainText('Pilih teknisi untuk 3 servisan');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'bulk', 'assign.png') });
+  await dialog.getByRole('button', { name: /Budi Santoso/ }).click();
+  await expect(page.getByTestId('toast')).toContainText('3 servisan diberikan ke Budi Santoso.');
+  await expect(bar).toBeHidden();
+  await expect(boxes).toHaveCount(2);
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'bulk', 'done.png') });
+  // Batalkan takes all three back to no technician.
+  await page.getByTestId('toast').getByTestId('toast.action').click();
+  await expect(boxes).toHaveCount(5);
+});
+
 test('F2 does not start an intake while a dialog is open', async () => {
   await page.getByText('Maria Kogoya').click();
   await page.getByTestId('repair.desk.ticket.action.decidePrice').click();
@@ -627,6 +654,35 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
   await expect(
     sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
   ).toContainText(String(left - 2));
+
+  // A paper sheet: printing records it (this PC has no printer, so it says so), and a printed sheet
+  // is typed in from the same menu, its counts judged as of its printing.
+  const paper = page.getByTestId('inventory.desk.opname.work.paper');
+  await paper.click();
+  await page.getByRole('menuitem', { name: 'Cetak lembar' }).click();
+  const print = page.getByTestId('inventory.desk.opname.print');
+  await print.getByTestId('inventory.desk.opname.print.submit').click();
+  await expect(print.getByRole('alert')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(print).toBeHidden();
+  await paper.click();
+  // The seeded sheet and the one just recorded.
+  await expect(page.getByRole('menuitem', { name: /^Lembar / })).toHaveCount(2);
+  await page
+    .getByRole('menuitem', { name: /^Lembar / })
+    .first()
+    .click();
+  await expect(paper).not.toContainText('kertas');
+  await expect(paper).toContainText('Lembar');
+  await boxes.first().click();
+  await page.keyboard.type('1');
+  await page.keyboard.press('Enter');
+  await expect(
+    sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
+  ).toContainText(String(left - 3));
+  await paper.click();
+  await page.getByRole('menuitem', { name: 'Hitung langsung' }).click();
+  await expect(paper).toContainText('Lembar kertas');
 
   await page.getByTestId('inventory.desk.opname.work.submit').click();
   await page.getByTestId('inventory.desk.opname.submit.submit').click();

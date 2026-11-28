@@ -194,6 +194,13 @@ const source = {
         confirm: 'Tutup',
         keep: 'Lanjutkan mengisi',
       },
+      bulk: {
+        selected: '{count} dipilih',
+        clear: 'Batal pilih',
+        checkAll: 'Pilih semua',
+        checkRow: 'Pilih {name}',
+        refused: '{count} tidak bisa diubah:',
+      },
     },
     auth: {
       switcher: {
@@ -647,6 +654,8 @@ const source = {
           notesHint: 'Menulis dan mengarsipkan catatan toko',
           syncProblems: 'Masalah sinkronisasi',
           syncProblemsHint: 'Melihat dan menandai perubahan yang bentrok',
+          aiScan: 'Baca kertas dengan AI',
+          aiScanHint: 'Nota supplier dan lembar hitung, memakai anggaran AI',
         },
         risky: 'Berisiko · {hint}',
       },
@@ -1118,6 +1127,13 @@ export const resources = {
           confirm: 'Close',
           keep: 'Keep editing',
         },
+        bulk: {
+          selected: '{count} selected',
+          clear: 'Clear selection',
+          checkAll: 'Select all',
+          checkRow: 'Select {name}',
+          refused: '{count} could not be changed:',
+        },
       },
       auth: {
         switcher: {
@@ -1573,6 +1589,8 @@ export const resources = {
             notesHint: 'Write and archive store notes',
             syncProblems: 'Sync problems',
             syncProblemsHint: 'See and settle clashing changes',
+            aiScan: 'Read paper with AI',
+            aiScanHint: 'Supplier notas and count sheets, using the AI budget',
           },
           risky: 'Risky · {hint}',
         },

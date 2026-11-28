@@ -45,6 +45,8 @@ const CODE_STATUS: Record<HttpErrorCode, ContentfulStatusCode> = {
   PERSON_SESSION_INVALID: 401,
   APPROVAL_PIN_NOT_SET: 409,
   APPROVAL_PIN_WEAK: 422,
+  AI_UNAVAILABLE: 503,
+  AI_BUDGET_USED: 409,
 };
 
 /** Static English developer messages (api/00 §6). Not localized, not user-facing. */
@@ -78,6 +80,8 @@ const CODE_MESSAGE: Record<HttpErrorCode, string> = {
   PERSON_SESSION_INVALID: 'Person session missing, ended, or not for this device',
   APPROVAL_PIN_NOT_SET: 'This person has no approval PIN yet',
   APPROVAL_PIN_WEAK: 'This approval PIN is easy to guess or is the sign-in PIN',
+  AI_UNAVAILABLE: 'No AI model can answer right now',
+  AI_BUDGET_USED: 'A monthly AI limit is used up',
 };
 
 export type ErrorDetails = Record<string, unknown>;

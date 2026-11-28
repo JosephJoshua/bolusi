@@ -603,7 +603,44 @@
       "submitted": "Counting finished.",
       "recount": "Recount asked.",
       "approved": "Stock take approved. Stock is updated.",
-      "rejected": "Stock take cancelled."
+      "rejected": "Stock take cancelled.",
+      "printed": "Count sheet printed"
+    },
+    "paper": {
+      "print": "Print sheet",
+      "title": "Print count sheet",
+      "which": "Items to print",
+      "submit": "Print",
+      "hint": "Counts written on the sheet are compared with stock at the time it was printed.",
+      "docTitle": "STOCK COUNT SHEET",
+      "job": "Count sheet {number}",
+      "printed": "Printed {date} by {name}",
+      "scope": "Counting: {scope}",
+      "col": {
+        "no": "No",
+        "code": "Code",
+        "name": "Item",
+        "count": "Count"
+      },
+      "instruction": "Write how many are in the store. Write 0 when there are none.",
+      "countedBy": "Counted by",
+      "typedBy": "Typed in by",
+      "type": "Type from a sheet",
+      "sheetLabel": "Sheet {date} by {name}",
+      "typing": "Sheet {date}",
+      "live": "Count directly",
+      "menu": "Paper sheets"
     }
+  },
+  "many": {
+    "move": "Move category",
+    "moveTitle": "Choose a category for {count} items",
+    "moveAsk": "Move {count} items to {name}?",
+    "moved": "{count} items moved to {name}.",
+    "losing": "Details of {count} items have no field in {name} and will be removed.",
+    "moveConfirm": "Move",
+    "archiveTitle": "Archive {count} items?",
+    "archived": "{count} items archived.",
+    "restored": "{count} items active again."
   }
 }
