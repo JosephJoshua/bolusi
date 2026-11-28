@@ -667,4 +667,5 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
 const NO_APPROVAL_PIN: ApprovalPinPort = {
   open: () => Promise.resolve('failed'),
   set: () => Promise.resolve(),
+  isSet: () => Promise.resolve(false),
 };
