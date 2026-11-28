@@ -143,6 +143,29 @@ for (const [width, height] of [
       await check(`${place.toLowerCase()}-${size}`);
     }
 
+    // Terima barang filled from a photo of the supplier's nota, its lines marked to check.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Belanja', exact: true })
+      .first()
+      .click();
+    await page
+      .getByTestId('purchasing.desk.table')
+      .getByRole('row')
+      .filter({ hasText: 'Diterima sebagian' })
+      .first()
+      .click();
+    await page.getByTestId('purchasing.desk.order.receive').click();
+    await page.getByTestId('purchasing.desk.receive.nota.take').click();
+    await expect(page.getByTestId('purchasing.desk.receive.nota.status')).toHaveText(
+      'Terisi dari nota. Periksa baris yang bertanda.',
+    );
+    await check(`receive-nota-${size}`);
+    await page.keyboard.press('Escape');
+    // Leaving the filled form asks first.
+    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await expect(page.getByTestId('purchasing.desk.receive')).toHaveCount(0);
+
     // The owner's supplier bills: the Tagihan list, and one bill open beside it.
     await page
       .getByRole('navigation')

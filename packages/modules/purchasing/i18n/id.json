@@ -7,6 +7,7 @@
     "orderPlaced": "Pesanan dipesan",
     "orderCancelled": "Pesanan dibatalkan",
     "orderReceived": "Barang pesanan diterima",
+    "notaPhotographed": "Foto nota ditambahkan",
     "billRecorded": "Tagihan supplier dicatat",
     "billEdited": "Tagihan supplier diubah",
     "billVoided": "Tagihan supplier dibatalkan",
@@ -142,7 +143,27 @@
     "note": "Catatan",
     "nothing": "Isi jumlah barang yang datang terlebih dahulu.",
     "save": "Simpan",
-    "price": "Harga beli per pcs"
+    "price": "Harga beli per pcs",
+    "nota": {
+      "take": "Isi dari foto nota",
+      "takeHint": "Jumlah dan harga terisi dari nota supplier. Periksa sebelum menyimpan.",
+      "camera": "Foto nota supplier",
+      "reading": "Membaca nota…",
+      "readingHint": "Foto dikirim saat perangkat tersambung internet.",
+      "later": "Nota belum terbaca karena perangkat belum tersambung. Foto sudah disimpan di pesanan.",
+      "again": "Baca lagi",
+      "retake": "Foto ulang",
+      "budget": "Anggaran AI bulan ini sudah habis. Isi jumlah dan harga dari nota secara manual.",
+      "unavailable": "AI sedang tidak dapat dipakai. Coba lagi nanti atau isi secara manual.",
+      "denied": "Jabatan Anda tidak diizinkan membaca nota dengan AI.",
+      "empty": "Foto ini tidak terbaca sebagai nota. Foto ulang lebih dekat dan di tempat terang.",
+      "done": "Terisi dari nota. Periksa baris yang bertanda.",
+      "onNota": "Di nota: {text}",
+      "check": "Cek lagi",
+      "missing": "Tidak ada di nota. Isi jika barangnya datang.",
+      "extra": "Di nota, tetapi tidak ada di pesanan",
+      "totalOff": "Jumlah baris tidak sama dengan total nota. Cek lagi."
+    }
   },
   "supplier": {
     "listTitle": "Supplier",

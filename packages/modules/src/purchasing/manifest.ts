@@ -2,6 +2,7 @@
 import { defineModule, type ModuleDefinition, type ModuleManifest } from '@bolusi/core';
 
 import {
+  purchasingNotaPhotosTable,
   purchasingOrderLinesTable,
   purchasingOrdersTable,
   purchasingReceiptLinesTable,
@@ -40,6 +41,8 @@ import {
   nextBillNumberQuery,
 } from './bills/queries.js';
 import {
+  addNotaPhotoHandler,
+  addNotaPhotoInput,
   addSupplierHandler,
   addSupplierInput,
   cancelOrderHandler,
@@ -139,6 +142,7 @@ export const purchasingModuleManifest = {
       [PURCHASING_TABLE.returnSettlements]: purchasingReturnSettlementsTable,
       [PURCHASING_TABLE.returnSettlementLines]: purchasingReturnSettlementLinesTable,
       [PURCHASING_TABLE.credits]: purchasingCreditsTable,
+      [PURCHASING_TABLE.notaPhotos]: purchasingNotaPhotosTable,
     },
   },
 
@@ -151,6 +155,7 @@ export const purchasingModuleManifest = {
     editOrder: { permission: P.buy, input: editOrderInput, handler: editOrderHandler },
     cancelOrder: { permission: P.buy, input: cancelOrderInput, handler: cancelOrderHandler },
     receiveOrder: { permission: P.buy, input: receiveOrderInput, handler: receiveOrderHandler },
+    addNotaPhoto: { permission: P.buy, input: addNotaPhotoInput, handler: addNotaPhotoHandler },
     recordBill: { permission: P.bills, input: recordBillInput, handler: recordBillHandler },
     editBill: { permission: P.bills, input: editBillInput, handler: editBillHandler },
     voidBill: { permission: P.bills, input: voidBillInput, handler: voidBillHandler },
