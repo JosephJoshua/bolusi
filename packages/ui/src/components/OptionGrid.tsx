@@ -23,7 +23,7 @@ import { Icon } from './Icon.js';
 /** Space between cells, across and down; wider than two cells' touch slop together. */
 const GAP = touch.gap;
 /** A radio cell's room either side of its label, inside its heaviest (picked) outline. */
-const PAD = space.sm;
+const PAD = space.md;
 /** Wider than any label on one line at the largest font. */
 const MEASURE_ROOM = 4096;
 /** Between the check (or tick box) and its label: room enough that they read as mark then words. */
@@ -70,6 +70,26 @@ export function gridColumns(width: number, widestCell: number, count: number): n
   const rows = Math.ceil(count / columns);
   const balanced = Math.ceil(count / rows);
   return balanced > 1 && count % balanced === 1 ? 1 : balanced;
+}
+
+/**
+ * Columns for a set: `gridColumns` on whole labels; and where that stacks the set, as many as fit
+ * the widest word (`widestWord`, answers only), provided no label then needs more than two lines.
+ */
+export function pickColumns(
+  width: number,
+  widestLabel: number,
+  widestWord: number | null,
+  extra: number,
+  count: number,
+): number {
+  const whole = gridColumns(width, widestLabel + extra, count);
+  if (whole > 1 || count === 1 || widestWord === null) return whole;
+  const wrapped = gridColumns(width, widestWord + extra, count);
+  if (wrapped === 1) return 1;
+  const inside = (width - (wrapped - 1) * GAP) / wrapped - extra;
+  // A little short of two full lines: a line rarely breaks exactly at the cell's edge.
+  return widestLabel <= 1.8 * inside ? wrapped : 1;
 }
 
 const styles = StyleSheet.create({
@@ -132,11 +152,22 @@ export function OptionGrid<V extends string>({
   const slop = (touch.min - (compact ? sizes.control : sizes.option)) / 2;
   const [width, setWidth] = useState(0);
   const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
-  const widths = options.map((option) => measured[option.label] ?? -1);
-  const unmeasured = options.filter((option) => measured[option.label] === undefined);
-  const ready = width > 0 && widths.every((w) => w >= 0);
+  // Each label, and for answers each of its words: a set that would stack can keep sharing a row
+  // with its labels on two lines ("Tanggal / lain") when every word still fits.
+  const words =
+    role === 'radio' ? options.flatMap((option) => option.label.split(' ')) : ([] as string[]);
+  const texts = [...new Set([...options.map((option) => option.label), ...words])];
+  const unmeasured = texts.filter((text) => measured[text] === undefined);
+  const ready = width > 0 && unmeasured.length === 0;
+  const widest = (of: readonly string[]) => Math.max(...of.map((text) => measured[text] ?? 0));
   const columns = ready
-    ? gridColumns(width, Math.max(...widths) + CELL_EXTRA[role], options.length)
+    ? pickColumns(
+        width,
+        widest(options.map((option) => option.label)),
+        words.length === 0 ? null : widest(words),
+        CELL_EXTRA[role],
+        options.length,
+      )
     : 0;
   // Whole pixels: a fractional basis can push the last cell of a full row onto the next line.
   const basis = columns > 0 ? Math.floor((width - (columns - 1) * GAP) / columns) : undefined;
@@ -157,18 +188,16 @@ export function OptionGrid<V extends string>({
           importantForAccessibility="no-hide-descendants"
         >
           <View style={styles.measureRow}>
-            {unmeasured.map((option) => (
+            {unmeasured.map((text) => (
               <Text
-                key={option.value}
+                key={text}
                 style={[labelStyle, styles.measureText]}
                 onLayout={(event: LayoutChangeEvent) => {
                   const w = Math.ceil(event.nativeEvent.layout.width);
-                  setMeasured((prev) =>
-                    prev[option.label] === w ? prev : { ...prev, [option.label]: w },
-                  );
+                  setMeasured((prev) => (prev[text] === w ? prev : { ...prev, [text]: w }));
                 }}
               >
-                {option.label}
+                {text}
               </Text>
             ))}
           </View>

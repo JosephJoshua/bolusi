@@ -125,21 +125,28 @@ export function ChipRow({
     setMore((was) => (was.start === start && was.end === end ? was : { start, end }));
   }, []);
 
-  const scrollToShow = useCallback((x: number, itemWidth: number) => {
-    if (width.current === 0) {
-      pending.current = { x, width: itemWidth };
-      return;
-    }
-    pending.current = null;
-    const left = offset.current;
-    const right = left + width.current;
-    // In sight means clear of the fades too, so its label reads whole. At rest there is no
-    // start fade, so a first chip there is in sight as it is.
-    const shownFrom = left > 1 ? left + FADE : left;
-    if (x >= shownFrom && x + itemWidth + FADE <= right) return;
-    const to = x < shownFrom ? x - FADE : x + itemWidth + FADE - width.current;
-    scroller.current?.scrollTo({ x: Math.max(0, to), animated: false });
-  }, []);
+  const scrollToShow = useCallback(
+    (x: number, itemWidth: number) => {
+      if (width.current === 0) {
+        pending.current = { x, width: itemWidth };
+        return;
+      }
+      pending.current = null;
+      const left = offset.current;
+      const right = left + width.current;
+      // In sight means clear of the fades too, so its label reads whole. At rest there is no
+      // start fade, so a first chip there is in sight as it is.
+      const shownFrom = left > 1 ? left + FADE : left;
+      if (x >= shownFrom && x + itemWidth + FADE <= right) return;
+      const to = Math.max(0, x < shownFrom ? x - FADE : x + itemWidth + FADE - width.current);
+      scroller.current?.scrollTo({ x: to, animated: false });
+      // A jump made here may not report a scroll (react-native-web), so the start fade would stay
+      // off over a chip cut at the left edge: take the new offset now.
+      offset.current = to;
+      update();
+    },
+    [update],
+  );
 
   const onLayout = useCallback(
     (event: LayoutChangeEvent) => {

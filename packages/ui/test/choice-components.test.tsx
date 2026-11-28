@@ -7,7 +7,7 @@ import { ListRow } from '../src/components/ListRow.js';
 import { PatternLock } from '../src/components/PatternLock.js';
 import { PhotoSlot } from '../src/components/PhotoSlot.js';
 import { QuantityStepper } from '../src/components/QuantityStepper.js';
-import { gridColumns } from '../src/components/OptionGrid.js';
+import { gridColumns, pickColumns } from '../src/components/OptionGrid.js';
 import { SegmentedControl } from '../src/components/SegmentedControl.js';
 import { StepHeader } from '../src/components/StepHeader.js';
 import { ToggleChip } from '../src/components/ToggleChip.js';
@@ -75,14 +75,21 @@ describe('SegmentedControl', () => {
     fire(r.get('seg'), 'onLayout', {
       nativeEvent: { layout: { x: 0, y: 0, width: 328, height: 0 } },
     });
-    const labels = { 'Laci kas': 60, 'BCA Toko': 70, 'Uang pribadi pemilik': 84 };
+    // Whole labels, then each word (answers may take two lines rather than stack).
+    const labels = {
+      'Laci kas': 60,
+      'BCA Toko': 70,
+      'Uang pribadi pemilik': 130,
+      ...{ Laci: 30, kas: 25, BCA: 30, Toko: 35, Uang: 35, pribadi: 60, pemilik: 62 },
+    };
     for (const [label, width] of Object.entries(labels)) {
       const measured = r.container.queryAll(
         (n) => n.props['children'] === label && n.props['onLayout'] !== undefined,
       )[0];
       fire(measured!, 'onLayout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } });
     }
-    // 84 + padding and outline fits three to a row of 328: three equal fixed cells.
+    // The long label fits neither three nor two across on one line, but its words fit three across
+    // in two lines: three equal fixed cells rather than a stack.
     const basis = (value: string): unknown =>
       StyleSheet.flatten(r.get(`seg.${value}`).props['style']).flexBasis;
     expect(basis('cash')).toBe(104);
@@ -137,6 +144,15 @@ describe('gridColumns', () => {
     expect(gridColumns(328, 150, 5)).toBe(1);
     // Four fit a row of five: 3 + 2 rather than 4 + 1.
     expect(gridColumns(328, 70, 5)).toBe(3);
+  });
+
+  test('a set that would stack shares a row when its labels fit in two lines', () => {
+    // 3 across leaves 104 a cell, 76 inside with 28 of padding and outline.
+    expect(pickColumns(328, 120, 70, 28, 3)).toBe(3);
+    // A label that needs three lines there still stacks.
+    expect(pickColumns(328, 160, 70, 28, 3)).toBe(1);
+    // Checkbox sets measure no words: they stack.
+    expect(pickColumns(328, 160, null, 28, 3)).toBe(1);
   });
 });
 

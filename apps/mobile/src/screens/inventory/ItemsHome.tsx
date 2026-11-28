@@ -246,5 +246,5 @@ export function ItemsHome({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { display: 'none' },
-  sections: { marginBottom: space.md },
+  sections: { marginBottom: space.xl },
 });
