@@ -250,6 +250,55 @@ export interface InventoryMovements {
   userId: string;
 }
 
+export interface InventoryOpnameCounts {
+  at: Int8;
+  counted: number;
+  countedAt: Int8;
+  id: string;
+  itemId: string;
+  opnameId: string;
+  sheetId: string | null;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
+export interface InventoryOpnameRecounts {
+  askedAt: Int8;
+  askedBy: string;
+  fromUser: string | null;
+  itemId: string;
+  opnameId: string;
+  tenantId: string;
+}
+
+export interface InventoryOpnames {
+  categoryIds: string | null;
+  closedAt: Int8 | null;
+  closedBy: string | null;
+  closeNote: string | null;
+  id: string;
+  missingAsZero: number;
+  note: string | null;
+  opnameNumber: string;
+  stage: string;
+  startedAt: Int8;
+  startedBy: string;
+  storeId: string;
+  submittedAt: Int8 | null;
+  submittedBy: string | null;
+  tenantId: string;
+}
+
+export interface InventoryOpnameSheets {
+  id: string;
+  opnameId: string;
+  printedAt: Int8;
+  printedBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface InventoryTransferArrivalLines {
   arrivalId: string;
   itemId: string;
@@ -563,6 +612,23 @@ export interface PurchasingOrders {
   supplierId: string;
   tenantId: string;
   updatedAt: Int8;
+}
+
+export interface PurchasingPayments {
+  amount: Int8;
+  billId: string | null;
+  createdAt: Int8;
+  createdBy: string;
+  id: string;
+  note: string | null;
+  reference: string | null;
+  source: string;
+  storeId: string;
+  supplierId: string;
+  tenantId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 export interface PurchasingReceiptLines {
@@ -927,6 +993,10 @@ export interface DB {
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
   inventoryMovements: InventoryMovements;
+  inventoryOpnameCounts: InventoryOpnameCounts;
+  inventoryOpnameRecounts: InventoryOpnameRecounts;
+  inventoryOpnames: InventoryOpnames;
+  inventoryOpnameSheets: InventoryOpnameSheets;
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;
   inventoryTransferLines: InventoryTransferLines;
@@ -951,6 +1021,7 @@ export interface DB {
   purchasingBills: PurchasingBills;
   purchasingOrderLines: PurchasingOrderLines;
   purchasingOrders: PurchasingOrders;
+  purchasingPayments: PurchasingPayments;
   purchasingReceiptLines: PurchasingReceiptLines;
   purchasingReceipts: PurchasingReceipts;
   purchasingSuppliers: PurchasingSuppliers;
