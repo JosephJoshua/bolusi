@@ -240,6 +240,7 @@ export const opnameStockAdjustedApplier: Applier = async (db, op) => {
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'counted',
+    place: 'stock',
     qty: payload.counted - payload.expected,
     counted: payload.counted,
     use: { kind: OPNAME_USE_KIND, id: payload.opnameId, label: payload.label },
