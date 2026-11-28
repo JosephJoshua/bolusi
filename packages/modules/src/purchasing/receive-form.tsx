@@ -39,6 +39,11 @@ export interface NotaScan {
   readonly again: () => void;
   /** What the read nota says of one part: its line, `missing` when it has none, null before. */
   readonly lineOf: (itemId: string) => NotaFill | 'missing' | null;
+  /**
+   * Take a nota line that matched no part as this missing part: the person's own pick fills the
+   * part, and on saving it is kept as the supplier's words for the part.
+   */
+  readonly assign: (itemId: string, extra: number) => void;
 }
 
 export interface ReceiveForm {
@@ -79,6 +84,8 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
   const photo = useRef<string | null>(null);
   const lines = useRef(order.lines);
   lines.current = order.lines;
+  const words = useRef(order.supplierWords);
+  words.current = order.supplierWords;
   const stop = useCallback(() => {
     reading.current += 1;
     if (timer.current !== null) clearTimeout(timer.current);
@@ -86,29 +93,30 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
   }, []);
   useEffect(() => stop, [stop]);
 
-  const fill = useCallback((match: NotaMatch) => {
-    // A part the nota does not list did not come: it starts at 0, marked, so stock is never added
-    // for what the supplier did not bill. A count or price the model could not read stays as it was.
-    setCounts((now) =>
-      Object.fromEntries(
-        lines.current.map((line) => {
-          const qty = match.fills[line.itemId]?.qty;
-          const kept = now[line.itemId] ?? 0;
-          if (match.fills[line.itemId] === undefined) return [line.itemId, 0];
-          return [line.itemId, qty === null || qty === undefined ? kept : clampQty(qty)];
-        }),
-      ),
-    );
-    setPrices((now) => {
-      const next = { ...now };
-      for (const [itemId, line] of Object.entries(match.fills)) {
-        if (line.unitRp !== null && line.unitRp > 0 && line.unitRp <= MAX_UNIT_COST) {
-          next[itemId] = String(line.unitRp);
-        }
-      }
-      return next;
-    });
+  // A count or price the model could not read stays as it was.
+  const fillPart = useCallback((itemId: string, line: NotaFill) => {
+    if (line.qty !== null) setCounts((now) => ({ ...now, [itemId]: clampQty(line.qty!) }));
+    if (line.unitRp !== null && line.unitRp > 0 && line.unitRp <= MAX_UNIT_COST) {
+      setPrices((now) => ({ ...now, [itemId]: String(line.unitRp) }));
+    }
   }, []);
+
+  const fill = useCallback(
+    (match: NotaMatch) => {
+      // A part the nota does not list did not come: it starts at 0, marked, so stock is never
+      // added for what the supplier did not bill.
+      setCounts((now) =>
+        Object.fromEntries(
+          lines.current.map((line) => [
+            line.itemId,
+            match.fills[line.itemId] === undefined ? 0 : (now[line.itemId] ?? 0),
+          ]),
+        ),
+      );
+      for (const [itemId, line] of Object.entries(match.fills)) fillPart(itemId, line);
+    },
+    [fillPart],
+  );
 
   const read = useCallback(
     (mediaId: string) => {
@@ -138,7 +146,7 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
           setScan({ stage: 'empty' });
           return;
         }
-        const match = matchNota(lines.current, outcome.result);
+        const match = matchNota(lines.current, outcome.result, words.current);
         fill(match);
         setScan({ stage: 'read', match });
       };
@@ -187,6 +195,22 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
           const line = order.lines.find((one) => one.itemId === itemId);
           return line !== undefined && stillToCome(line) > 0 ? 'missing' : null;
         },
+        assign: (itemId, extra) => {
+          if (scan.stage !== 'read') return;
+          const line = scan.match.extra[extra];
+          if (line === undefined || scan.match.fills[itemId] !== undefined) return;
+          // The person's pick is no loose match; a line read unclearly stays marked.
+          const picked = line;
+          setScan({
+            stage: 'read',
+            match: {
+              ...scan.match,
+              fills: { ...scan.match.fills, [itemId]: picked },
+              extra: scan.match.extra.filter((_, index) => index !== extra),
+            },
+          });
+          fillPart(itemId, picked);
+        },
       }
     : null;
 
@@ -203,7 +227,16 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
       JSON.stringify(counts) !== JSON.stringify(start) ||
       note !== '' ||
       Object.values(prices).some((digits) => digits !== ''),
-    save: () => saveReceipt(counts, note, prices),
+    // The nota line each part was received by becomes the supplier's words for it.
+    save: () =>
+      saveReceipt(
+        counts,
+        note,
+        prices,
+        scan.stage === 'read'
+          ? Object.entries(scan.match.fills).map(([itemId, line]) => ({ itemId, text: line.text }))
+          : [],
+      ),
     nota,
   };
 }

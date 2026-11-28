@@ -161,6 +161,11 @@ for (const [width, height] of [
       'Terisi dari nota. Periksa baris yang bertanda.',
     );
     await check(`receive-nota-${size}`);
+    // A nota line no part took, put on the part the nota seemed to miss.
+    await page.locator('[data-testid$=".nota.pick.0"]').first().scrollIntoViewIfNeeded();
+    await check(`receive-nota-pick-${size}`);
+    await page.locator('[data-testid$=".nota.pick.0"]').first().click();
+    await expect(page.getByText('Di nota: kd-7781 ori').first()).toBeVisible();
     await page.keyboard.press('Escape');
     // Leaving the filled form asks first.
     await page.getByRole('button', { name: 'Buang', exact: true }).click();

@@ -233,7 +233,13 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
         <NotaBlock nota={form.nota} testId="purchasing.desk.receive.nota" />
       )}
       {order.lines.map((line, index) => {
-        const mark = notaLineNote(form.nota?.lineOf(line.itemId) ?? null);
+        const seen = form.nota?.lineOf(line.itemId) ?? null;
+        const mark = notaLineNote(seen);
+        // A part the nota seems not to list, beside nota lines no part took: one may be this part.
+        const unplaced =
+          seen === 'missing' && form.nota?.state.stage === 'read'
+            ? form.nota.state.match.extra
+            : [];
         return (
           // The count and its price side by side: the price waits until something came.
           <div key={line.itemId} className="flex flex-col gap-1">
@@ -274,15 +280,36 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
                 ) : null}
               </div>
             )}
+            {unplaced.length === 0 ? null : (
+              <div
+                className="flex flex-wrap items-center gap-2"
+                data-testid={`purchasing.desk.receive.line.${line.itemId}.nota.pick`}
+              >
+                <span className="text-small text-text-muted">
+                  {tp('purchasing.receive.nota.pick')}
+                </span>
+                {unplaced.map((extra, at) => (
+                  <Button
+                    key={at}
+                    label={extra.text}
+                    icon={Plus}
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => form.nota?.assign(line.itemId, at)}
+                    data-testid={`purchasing.desk.receive.line.${line.itemId}.nota.pick.${at}`}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         );
       })}
       {form.nota?.state.stage === 'read' && form.nota.state.match.extra.length > 0 ? (
         <div className="flex flex-col gap-1" data-testid="purchasing.desk.receive.nota.extra">
           <p className="text-body font-semibold text-text">{tp('purchasing.receive.nota.extra')}</p>
-          {form.nota.state.match.extra.map((text, index) => (
+          {form.nota.state.match.extra.map((extra, index) => (
             <p key={index} className="text-small text-text-muted">
-              {text}
+              {extra.text}
             </p>
           ))}
         </div>

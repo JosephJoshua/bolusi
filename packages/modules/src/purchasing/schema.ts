@@ -156,6 +156,17 @@ export interface PurchasingNotaPhotosTable {
   addedAt: number;
 }
 
+/** A supplier's own words for a part, as its notas write it, kept when a person received by them. */
+export interface PurchasingSupplierWordsTable {
+  supplierId: string;
+  /** The nota's line, folded by `notaWord`. */
+  word: string;
+  tenantId: string;
+  itemId: string;
+  keptBy: string;
+  keptAt: number;
+}
+
 export interface PurchasingDatabase {
   purchasingSuppliers: PurchasingSuppliersTable;
   purchasingOrders: PurchasingOrdersTable;
@@ -166,4 +177,5 @@ export interface PurchasingDatabase {
   purchasingBillLines: PurchasingBillLinesTable;
   purchasingPayments: PurchasingPaymentsTable;
   purchasingNotaPhotos: PurchasingNotaPhotosTable;
+  purchasingSupplierWords: PurchasingSupplierWordsTable;
 }

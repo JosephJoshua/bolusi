@@ -24,7 +24,7 @@ import {
   type SupplierRow,
 } from './queries.js';
 import type { PurchasingRuntime } from './runtime.js';
-import type { NotaReadOutcome } from './nota-match.js';
+import { notaWord, type NotaReadOutcome } from './nota-match.js';
 import type { PhotoCapture } from '../screen-kit/index.js';
 
 export interface DemoPurchasingOptions {
@@ -119,6 +119,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   ];
   const orders: DemoOrder[] = [];
   const notaPhotos: { mediaId: string; orderId: string; addedAt: number }[] = [];
+  /** Per supplier, its nota words for parts, as receipts kept them. */
+  const supplierWords = new Map<string, Map<string, string>>();
   type DemoReceiptLine = ReceiptRow['lines'][number] & { movementId: string };
   const receipts: (Omit<ReceiptRow, 'lines'> & {
     orderId: string;
@@ -180,6 +182,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       .filter((photo) => photo.orderId === order.id)
       .sort((a, b) => b.addedAt - a.addedAt)
       .map(({ mediaId, addedAt }) => ({ mediaId, addedAt })),
+    supplierWords: [...(supplierWords.get(order.supplierId) ?? new Map<string, string>())]
+      .filter(([, itemId]) => order.lines.some((line) => line.itemId === itemId))
+      .map(([word, itemId]) => ({ word, itemId })),
   });
   const find = (orderId: unknown): DemoOrder => {
     const order = orders.find((o) => o.id === orderId);
@@ -558,6 +563,14 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (order.status !== 'ordered') throw invalid('orderId', `order is ${order.status}`);
       const lines = (input['lines'] as Line[]).filter((line) => line.qty > 0);
       if (lines.length === 0) throw invalid('lines', 'nothing arrived');
+      const words = supplierWords.get(order.supplierId) ?? new Map<string, string>();
+      for (const { itemId, text } of (input['notaWords'] ?? []) as {
+        itemId: string;
+        text: string;
+      }[]) {
+        if (lines.some((line) => line.itemId === itemId)) words.set(notaWord(text), itemId);
+      }
+      supplierWords.set(order.supplierId, words);
       return Promise.resolve({
         receiptId: receive(order, lines, clock(), (input['note'] as string | null) ?? null),
       });
@@ -768,7 +781,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
 
 /**
  * What the demo's AI reads off a nota for an order: each part still to come in a supplier's
- * shorthand, the second one smudged, and a line that is on no order (the screens mark both).
+ * shorthand, the second one by the supplier's own code and smudged, and a line that is on no
+ * order. The second matches no part until a receipt keeps the code as that part.
  */
 function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes {
   const short = (name: string): string =>
@@ -783,7 +797,8 @@ function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes {
     .map((line, index) => {
       const qty = stillToCome(line);
       const unitRp = 85_000 * (index + 1);
-      return { text: short(line.name), qty, unitRp, lineRp: qty * unitRp, sure: index !== 1 };
+      const text = index === 1 ? 'kd-7781 ori' : short(line.name);
+      return { text, qty, unitRp, lineRp: qty * unitRp, sure: index !== 1 };
     });
   const all = [
     ...read,

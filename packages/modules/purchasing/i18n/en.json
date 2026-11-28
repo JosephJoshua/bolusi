@@ -12,7 +12,8 @@
     "billEdited": "Supplier bill changed",
     "billVoided": "Supplier bill voided",
     "supplierPaid": "Supplier paid",
-    "supplierPaymentVoided": "Supplier payment cancelled"
+    "supplierPaymentVoided": "Supplier payment cancelled",
+    "supplierWordsKept": "Supplier’s nota wording kept"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -150,7 +151,8 @@
       "check": "Check",
       "missing": "Not on the nota. Fill it in if it came.",
       "extra": "On the nota, but not on the order",
-      "totalOff": "The lines do not add up to the nota’s total. Check them."
+      "totalOff": "The lines do not add up to the nota’s total. Check them.",
+      "pick": "Pick the nota line for this part"
     }
   },
   "supplier": {

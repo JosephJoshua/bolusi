@@ -8,6 +8,7 @@ import {
   purchasingReceiptLinesTable,
   purchasingReceiptsTable,
   purchasingSuppliersTable,
+  purchasingSupplierWordsTable,
 } from './applier.js';
 import { purchasingBillLinesTable, purchasingBillsTable } from './bills/applier.js';
 import { orderBillsQuery } from './bills/landed.js';
@@ -112,6 +113,7 @@ export const purchasingModuleManifest = {
       [PURCHASING_TABLE.billLines]: purchasingBillLinesTable,
       [PURCHASING_TABLE.payments]: purchasingPaymentsTable,
       [PURCHASING_TABLE.notaPhotos]: purchasingNotaPhotosTable,
+      [PURCHASING_TABLE.supplierWords]: purchasingSupplierWordsTable,
     },
   },
 

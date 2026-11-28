@@ -12,7 +12,8 @@
     "billEdited": "Tagihan supplier diubah",
     "billVoided": "Tagihan supplier dibatalkan",
     "supplierPaid": "Supplier dibayar",
-    "supplierPaymentVoided": "Pembayaran supplier dibatalkan"
+    "supplierPaymentVoided": "Pembayaran supplier dibatalkan",
+    "supplierWordsKept": "Nama barang di nota supplier disimpan"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -150,7 +151,8 @@
       "check": "Cek lagi",
       "missing": "Tidak ada di nota. Isi jika barangnya datang.",
       "extra": "Di nota, tetapi tidak ada di pesanan",
-      "totalOff": "Jumlah baris tidak sama dengan total nota. Cek lagi."
+      "totalOff": "Jumlah baris tidak sama dengan total nota. Cek lagi.",
+      "pick": "Pilih baris nota untuk barang ini"
     }
   },
   "supplier": {

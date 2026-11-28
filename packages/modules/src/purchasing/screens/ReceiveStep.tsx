@@ -4,8 +4,10 @@
  * have it (it can be filled in later). Saving adds it all to this store's stock in one go.
  */
 import {
+  ActionChip,
   Button,
   Chip,
+  ChipRow,
   QuantityStepper,
   TextButton,
   TextInput,
@@ -167,14 +169,35 @@ function NotaLineNote({
   readonly itemId: string;
   readonly testID: string;
 }) {
-  const note = notaLineNote(nota?.lineOf(itemId) ?? null);
+  const mark = nota?.lineOf(itemId) ?? null;
+  const note = notaLineNote(mark);
   if (note === null) return null;
+  // A part the nota seems not to list, beside nota lines no part took: one may be this part.
+  const extra = mark === 'missing' && nota?.state.stage === 'read' ? nota.state.match.extra : [];
   return (
-    <View style={styles.lineNote} testID={testID}>
-      <Text style={styles.lineNoteText}>{note.text}</Text>
-      {note.check ? (
-        <Chip label={tp('purchasing.receive.nota.check')} icon="warning" tone="warning" />
-      ) : null}
+    <View style={styles.lineNoteBlock} testID={testID}>
+      <View style={styles.lineNote}>
+        <Text style={styles.lineNoteText}>{note.text}</Text>
+        {note.check ? (
+          <Chip label={tp('purchasing.receive.nota.check')} icon="warning" tone="warning" />
+        ) : null}
+      </View>
+      {extra.length === 0 ? null : (
+        <>
+          <Text style={styles.lineNoteText}>{tp('purchasing.receive.nota.pick')}</Text>
+          <ChipRow testID={`${testID}.pick`}>
+            {extra.map((line, index) => (
+              <ActionChip
+                key={index}
+                label={line.text}
+                icon="add"
+                onPress={() => nota?.assign(itemId, index)}
+                testID={`${testID}.pick.${index}`}
+              />
+            ))}
+          </ChipRow>
+        </>
+      )}
     </View>
   );
 }
@@ -185,9 +208,9 @@ function NotaExtra({ nota, testID }: { readonly nota: NotaScan | null; readonly 
   return (
     <View style={styles.extra} testID={testID}>
       <Text style={styles.extraTitle}>{tp('purchasing.receive.nota.extra')}</Text>
-      {nota.state.match.extra.map((text, index) => (
+      {nota.state.match.extra.map((line, index) => (
         <Text key={index} style={styles.lineNoteText}>
-          {text}
+          {line.text}
         </Text>
       ))}
     </View>
@@ -200,6 +223,7 @@ const styles = StyleSheet.create({
   notaText: { ...type.body, color: color.text, flexShrink: 1 },
   notaProblem: { color: color.warning },
   notaAction: { marginLeft: -space.sm },
+  lineNoteBlock: { gap: space.xs },
   lineNote: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   lineNoteText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   extra: { marginTop: space.lg, gap: space.xs },

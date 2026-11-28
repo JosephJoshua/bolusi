@@ -567,6 +567,15 @@ export interface PurchasingSuppliers {
   updatedBy: string;
 }
 
+export interface PurchasingSupplierWords {
+  itemId: string;
+  keptAt: number;
+  keptBy: string;
+  supplierId: string;
+  tenantId: string;
+  word: string;
+}
+
 export interface QuarantinedOps {
   deviceId: string;
   hash: string;
@@ -852,6 +861,7 @@ export interface DB {
   purchasingReceiptLines: PurchasingReceiptLines;
   purchasingReceipts: PurchasingReceipts;
   purchasingSuppliers: PurchasingSuppliers;
+  purchasingSupplierWords: PurchasingSupplierWords;
   quarantinedOps: QuarantinedOps;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;

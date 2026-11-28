@@ -280,6 +280,14 @@ function journey(world: ChainWorld): OpSpec[] {
         entityId: receipt,
         payload: { orderId: order, note: null, lines: [{ itemId: part, qty: 2 }] },
       },
+      // The supplier's own words for the part, kept by that receipt.
+      {
+        type: 'purchasing.supplier_words_kept',
+        entityType: 'purchasing_supplier',
+        entityId: supplier,
+        storeId: null,
+        payload: { words: [{ word: 'lcd a14 ori', itemId: part }] },
+      },
       {
         type: 'inventory.stock_received',
         entityType: 'inventory_movement',

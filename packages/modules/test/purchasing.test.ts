@@ -268,6 +268,51 @@ describe('an order from draft to received', () => {
     );
   });
 
+  test('the nota line each part came by is kept as the supplier’s words, for parts that came', async () => {
+    const h = await harness(7121);
+    const { supplierId, lcd, battery, orderId } = await placed(h);
+    await h.purchasing(
+      'receiveOrder',
+      {
+        orderId,
+        lines: [
+          { itemId: lcd, qty: 3 },
+          { itemId: battery, qty: 0 },
+        ],
+        note: null,
+        notaWords: [
+          { itemId: lcd, text: 'LCD  RN10 +Frm' },
+          { itemId: battery, text: 'bat rn10' },
+        ],
+      },
+      h.storeOwnerId,
+    );
+    const rows = await h.db
+      .selectFrom('purchasingSupplierWords' as never)
+      .selectAll()
+      .execute();
+    // The battery did not come, so its line taught nothing.
+    expect(rows).toMatchObject([{ supplierId, word: 'lcd rn10 +frm', itemId: lcd }]);
+    expect((await order(h, orderId)).supplierWords).toEqual([
+      { word: 'lcd rn10 +frm', itemId: lcd },
+    ]);
+
+    // A later receipt by the same words as another part moves them.
+    await h.purchasing(
+      'receiveOrder',
+      {
+        orderId,
+        lines: [{ itemId: battery, qty: 2 }],
+        note: null,
+        notaWords: [{ itemId: battery, text: 'lcd rn10 +FRM' }],
+      },
+      h.storeOwnerId,
+    );
+    expect((await order(h, orderId)).supplierWords).toEqual([
+      { word: 'lcd rn10 +frm', itemId: battery },
+    ]);
+  });
+
   test('a draft cannot be received, nor a part that is not on the order', async () => {
     const h = await harness(7106);
     const supplierId = await addSupplier(h);

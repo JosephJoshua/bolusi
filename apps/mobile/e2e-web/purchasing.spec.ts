@@ -109,6 +109,15 @@ test('a photo of the nota fills what came and marks what to check', async ({ pag
   await page.getByTestId('purchasing.receive.nota.extra').first().scrollIntoViewIfNeeded();
   await shoot(page, '06-nota-extra');
 
+  // The supplier's own code matched no part: the person puts it on the part the nota seemed to miss.
+  const pick = page.locator('[data-testid$=".nota.pick.0"]').first();
+  await expect(pick).toContainText('kd-7781 ori');
+  await pick.scrollIntoViewIfNeeded();
+  await shoot(page, '07-nota-pick');
+  await pick.click();
+  await expect(page.getByText('Di nota: kd-7781 ori').first()).toBeVisible();
+  await expect(page.locator('[data-testid$=".nota.pick.0"]')).toHaveCount(0);
+
   await page.getByText('Simpan', { exact: true }).last().click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'stok bertambah.',
