@@ -32,6 +32,7 @@ export const PAY_KEYS = [
   'pay.refusal.monthPaid',
   'pay.refusal.monthOutOfRange',
   'pay.refusal.salaryAboveTerms',
+  'pay.refusal.salaryBelowTermsNote',
   'pay.refusal.commissionAboveOwed',
   'pay.refusal.paidNotTotal',
   'pay.refusal.zeroAdjustment',

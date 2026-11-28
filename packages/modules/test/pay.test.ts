@@ -544,6 +544,19 @@ describe('monthly pay', () => {
     expect(
       await refusal({ salary: 3_000_001, deduction: 0, repaymentId: null, paid: 3_180_001 }),
     ).toBe('pay.refusal.salaryAboveTerms');
+    // Less than the set salary is fine only with a reason on it.
+    expect(
+      await refusal({ salary: 2_000_000, deduction: 0, repaymentId: null, paid: 2_180_000 }),
+    ).toBe('pay.refusal.salaryBelowTermsNote');
+    expect(
+      await refusal({
+        salary: 2_000_000,
+        deduction: 0,
+        repaymentId: null,
+        paid: 2_180_000,
+        note: 'Masuk tanggal 10',
+      }),
+    ).toBeNull();
     expect(await refusal({ deduction: 0, repaymentId: null, paid: 3_500_000 })).toBe(
       'pay.refusal.paidNotTotal',
     );

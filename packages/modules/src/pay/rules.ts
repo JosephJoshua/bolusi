@@ -54,6 +54,7 @@ export const PAY_REFUSALS = defineRefusals('pay', [
   'monthPaid',
   'monthOutOfRange',
   'salaryAboveTerms',
+  'salaryBelowTermsNote',
   'commissionAboveOwed',
   'paidNotTotal',
   'zeroAdjustment',
@@ -376,6 +377,7 @@ export const paidRule: Rule = async (op, ctx) => {
     repaymentId: string | null;
     paid: number;
     account: string;
+    note: string | null;
   }>(op);
   await requireNew(db, 'payPayouts', op);
   requireOther(op, payload.userId);
@@ -406,6 +408,14 @@ export const paidRule: Rule = async (op, ctx) => {
     throw refuse('salaryAboveTerms', {
       code: 'VALIDATION_FAILED',
       details: { field: 'salary', issue: `at most ${salary}` },
+    });
+  }
+  // Less than the set salary (a month started late, days off unpaid) says why, so the shortfall is
+  // on record rather than lost.
+  if (payload.salary < salary && (payload.note ?? '').trim() === '') {
+    throw refuse('salaryBelowTermsNote', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'note', issue: 'required below the set salary' },
     });
   }
   const { owed } = await commissionBalance(

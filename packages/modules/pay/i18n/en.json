@@ -27,6 +27,7 @@
     "monthPaid": "This month is already paid.",
     "monthOutOfRange": "Pay is only for this month or one of the two before it.",
     "salaryAboveTerms": "The salary is more than the salary set for this person.",
+    "salaryBelowTermsNote": "Add a note when the salary is less than the salary set.",
     "commissionAboveOwed": "The commission is not what is owed. Open the pay again to see the latest figure.",
     "paidNotTotal": "The amount paid must be salary plus commission minus the installment.",
     "zeroAdjustment": "Enter an amount other than zero.",
