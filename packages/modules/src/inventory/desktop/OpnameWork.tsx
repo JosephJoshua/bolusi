@@ -1,20 +1,27 @@
 // One stock opname on the counter PC: what it counts and how far it is, the count sheet, and for
 // whoever runs it the review. Its next step sits on the right: end the counting, approve, or cancel.
 import { formatDateTime, formatMoney } from '@bolusi/i18n';
-import { Button, Chip, Segmented } from '@bolusi/ui-web';
-import { Ban, CheckCheck, ClipboardCheck } from 'lucide-react';
+import { Button, Chip, Menu, Segmented } from '@bolusi/ui-web';
+import { Ban, CheckCheck, ClipboardCheck, FileText, Keyboard, Printer } from 'lucide-react';
 import { useState } from 'react';
 
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
+import type { DocumentPrinter } from '../../screen-kit/index.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
-import type { OpnameRow } from '../opname/queries.js';
-import { OPNAME_STAGE_CHIP, opnameProgressText, opnameScopeText } from '../opname/view.js';
+import type { OpnameRow, OpnameSheetPrintRow } from '../opname/queries.js';
+import {
+  OPNAME_STAGE_CHIP,
+  opnameProgressText,
+  opnameScopeText,
+  sheetPrintedText,
+} from '../opname/view.js';
 import type { CategoryRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { CountSheet } from './CountSheet.js';
 import {
   ApproveOpnameDialog,
+  PrintSheetDialog,
   RecountDialog,
   RejectOpnameDialog,
   SubmitOpnameDialog,
@@ -23,13 +30,15 @@ import { OpnameReview } from './OpnameReview.js';
 import { STAGE_ICON } from './stage.js';
 
 type Tab = 'count' | 'review';
-type Task = 'submit' | 'approve' | 'reject' | { readonly recount: readonly string[] };
+type Task = 'submit' | 'approve' | 'reject' | 'print' | { readonly recount: readonly string[] };
 
 export interface OpnameWorkProps {
   readonly opname: OpnameRow;
   readonly categories: readonly CategoryRow[];
   /** Say what was just done (a toast). */
   readonly onNotice: (notice: InventoryKey) => void;
+  /** Prints a paper count sheet on this device; null where it cannot print. */
+  readonly printer: DocumentPrinter | null;
   readonly testId: string;
 }
 
@@ -37,6 +46,7 @@ export function OpnameWork({
   opname: initial,
   categories,
   onNotice,
+  printer,
   testId,
 }: OpnameWorkProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
@@ -47,13 +57,20 @@ export function OpnameWork({
     runs && initial.stage !== 'counting' ? 'review' : counts ? 'count' : 'review',
   );
   const [task, setTask] = useState<Task | null>(null);
+  // The paper sheet being typed in; null while counting on the screen.
+  const [typing, setTyping] = useState<OpnameSheetPrintRow | null>(null);
 
   const query = useInventoryQuery(async (rt) => {
-    const [sheet, review] = await Promise.all([
+    const [sheet, review, papers] = await Promise.all([
       rt.query('opnameSheet', { opnameId: initial.id }),
       runs ? rt.query('opnameReview', { opnameId: initial.id }) : null,
+      rt.query('opnameSheets', { opnameId: initial.id }),
     ]);
-    return { sheet: sheet.rows[0] ?? null, review: review?.rows[0] ?? null };
+    return {
+      sheet: sheet.rows[0] ?? null,
+      review: review?.rows[0] ?? null,
+      papers: papers.rows,
+    };
   }, `desk.opname.work:${initial.id}`);
   const loaded = query.status === 'ready' ? query.data : null;
   const opname = loaded?.sheet?.opname ?? initial;
@@ -82,6 +99,60 @@ export function OpnameWork({
       testId={`${testId}.tabs`}
     />
   ) : null;
+  const counting = opname.stage === 'counting' && counts;
+  const papers = loaded?.papers ?? [];
+  // Print a sheet, or pick a printed one to type in: one menu, its label saying which is open.
+  const paperTools =
+    counting && (printer !== null || papers.length > 0) ? (
+      <Menu
+        align="end"
+        trigger={
+          <Button
+            label={
+              typing === null
+                ? ti('inventory.opname.paper.menu')
+                : ti('inventory.opname.paper.typing', {
+                    date: sheetPrintedText(typing.printedAt, Date.now()),
+                  })
+            }
+            icon={typing === null ? FileText : Keyboard}
+            data-testid={`${testId}.paper`}
+          />
+        }
+        items={[
+          ...(printer === null
+            ? []
+            : [
+                {
+                  key: 'print',
+                  label: ti('inventory.opname.paper.print'),
+                  icon: Printer,
+                  onSelect: () => setTask('print'),
+                },
+              ]),
+          ...papers.map((paper, i) => ({
+            key: paper.sheetId,
+            label: ti('inventory.opname.paper.sheetLabel', {
+              date: formatDateTime(paper.printedAt),
+              name: paper.printedByName ?? '',
+            }),
+            icon: Keyboard,
+            separated: i === 0 && printer !== null,
+            onSelect: () => setTyping(paper),
+          })),
+          ...(typing === null
+            ? []
+            : [
+                {
+                  key: 'live',
+                  label: ti('inventory.opname.paper.live'),
+                  separated: true,
+                  onSelect: () => setTyping(null),
+                },
+              ]),
+        ]}
+      />
+    ) : null;
   const done = (notice: InventoryKey): void => {
     setTask(null);
     onNotice(notice);
@@ -189,8 +260,10 @@ export function OpnameWork({
           opnameId={opname.id}
           lines={loaded.sheet.lines}
           categories={categories}
-          editable={opname.stage === 'counting' && counts}
+          editable={counting}
           lead={viewSwitch}
+          tools={paperTools}
+          sheetId={counting ? (typing?.sheetId ?? null) : null}
           testId={`${testId}.sheet`}
         />
       )}
@@ -210,13 +283,22 @@ export function OpnameWork({
           onClose={() => setTask(null)}
           onDone={() => done('inventory.opname.done.approved')}
         />
+      ) : task === 'print' && printer !== null && loaded?.sheet != null ? (
+        <PrintSheetDialog
+          opname={opname}
+          lines={loaded.sheet.lines}
+          categories={categories}
+          printer={printer}
+          onClose={() => setTask(null)}
+          onDone={() => done('inventory.opname.done.printed')}
+        />
       ) : task === 'reject' ? (
         <RejectOpnameDialog
           opnameId={opname.id}
           onClose={() => setTask(null)}
           onDone={() => done('inventory.opname.done.rejected')}
         />
-      ) : task !== null ? (
+      ) : task !== null && typeof task === 'object' ? (
         <RecountDialog
           opnameId={opname.id}
           itemIds={task.recount}

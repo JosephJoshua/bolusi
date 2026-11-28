@@ -41,6 +41,10 @@ export interface CountSheetProps {
   readonly editable: boolean;
   /** Drawn first in the toolbar row, such as the switch to the review. */
   readonly lead?: ReactNode;
+  /** Drawn last in the toolbar row, such as the paper sheet's menu. */
+  readonly tools?: ReactNode;
+  /** The paper sheet being typed in, whose counts are judged as of its printing; null: counted now. */
+  readonly sheetId: string | null;
   readonly testId: string;
 }
 
@@ -59,10 +63,12 @@ export function CountSheet({
   categories,
   editable,
   lead,
+  tools,
+  sheetId,
   testId,
 }: CountSheetProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
-  const saver = useCountSaver(runtime, opnameId, null);
+  const saver = useCountSaver(runtime, opnameId, sheetId);
   const [filter, setFilter] = useState<SheetFilter>('all');
   const [text, setText] = useState('');
   const frameRef = useRef<HTMLDivElement>(null);
@@ -133,10 +139,13 @@ export function CountSheet({
           label={ti('inventory.opname.tab.count')}
           testId={`${testId}.filter`}
         />
-        {/* Only where the row has room for it: never a line of its own. */}
-        <p className="ml-auto hidden whitespace-nowrap text-small text-text-muted @[66rem]:block">
-          {editable ? ti('inventory.opname.sheet.hint') : ti('inventory.opname.sheet.closed')}
-        </p>
+        <div className="ml-auto flex items-center gap-4">
+          {/* Only where the row has room for it: never a line of its own. */}
+          <p className="hidden whitespace-nowrap text-small text-text-muted @[80rem]:block">
+            {editable ? ti('inventory.opname.sheet.hint') : ti('inventory.opname.sheet.closed')}
+          </p>
+          {tools}
+        </div>
       </div>
       {saver.errorCode === null ? null : (
         <div className="px-6 pt-3">

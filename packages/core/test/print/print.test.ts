@@ -508,3 +508,76 @@ describe('mono bitmap', () => {
     expect([...bitmap.dots]).toEqual([1, 0]);
   });
 });
+
+describe('a table to write in', () => {
+  const rows = Array.from({ length: 80 }, (_, i) => [
+    String(i + 1),
+    `BN${String(i)}`,
+    i === 3
+      ? 'Baterai Samsung Galaxy A15 original kualitas tinggi garansi toko'
+      : `Baterai ${String(i)}`,
+    '',
+  ]);
+  const sheet = sampleDoc({
+    blocks: [
+      {
+        kind: 'table',
+        columns: [
+          { label: 'No', size: 'fit', align: 'end' },
+          { label: 'Kode', size: 'fit' },
+          { label: 'Nama barang', size: 'fill' },
+          { label: 'Jumlah', size: 'write' },
+        ],
+        sections: [
+          { title: 'Baterai', rows: rows.slice(0, 40) },
+          { title: 'LCD', rows: rows.slice(40) },
+        ],
+        writeRoom: true,
+      },
+    ],
+    aside: [],
+    closing: [],
+    copies: [],
+  });
+
+  it('lays out rows under bold labels, dots to a box, a blank line to write on, never split', () => {
+    const paper = PAPER_PRESETS.continuous_full;
+    const { geometry, pages } = layoutGrid(sheet, paper);
+    const lines = pages.flat().flatMap((row) => (row.kind === 'text' ? [row.text] : []));
+    const label = pages
+      .flat()
+      .find((row) => row.kind === 'text' && row.text.includes('Nama barang'));
+    expect(label?.kind === 'text' && label.spans.every((span) => span.bold)).toBe(true);
+    const first = lines.find((line) => line.includes('Baterai 0'));
+    expect(first).toMatch(/^ +1 {2}BN0 +Baterai 0 \.+ {2}_{10}$/);
+    expect(lines[lines.indexOf(first as string) + 1]).toBe('');
+    // The long name wraps inside its column; its box is on its last line.
+    const long = lines.findIndex((line) => line.includes('Baterai Samsung'));
+    expect(lines[long]).not.toContain('_');
+    expect(lines[long + 1]).toMatch(/_{10}$/);
+    // Both sections share the columns: names start at the same place, under one set of labels.
+    const starts = new Set(
+      lines.filter((l) => /^ *\d+ {2}BN/.test(l)).map((l) => l.indexOf('Baterai')),
+    );
+    expect(starts.size).toBe(1);
+    expect(lines.filter((l) => l.includes('Nama barang'))).toHaveLength(1);
+    expect(lines).toContain('LCD');
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(geometry.columns);
+    expect(pages.length).toBeGreaterThan(1);
+    // Every row lands whole on one page: its box follows its name on the same page.
+    for (const page of pages) {
+      const text = page.flatMap((row) => (row.kind === 'text' ? [row.text] : []));
+      const named = text.filter((line) => /^ *\d+ {2}BN/.test(line)).length;
+      expect(text.filter((line) => /_{10}$/.test(line)).length).toBe(named);
+    }
+  });
+
+  it('prints a table in HTML with empty boxes and labels that repeat on each page', () => {
+    const html = renderHtml(sheet, PAPER_PRESETS.a4);
+    expect(html).toContain('<thead><tr><th class="fit num">No</th>');
+    expect(html).toContain('<td class="write"></td>');
+    expect(html).toContain('class="grid roomy"');
+    expect(html.match(/<table class="grid/g)).toHaveLength(1);
+    expect(html).toContain('<tr class="section"><th colspan="4">LCD</th></tr>');
+  });
+});

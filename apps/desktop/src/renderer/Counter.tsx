@@ -33,6 +33,7 @@ import {
   boardFilters,
   moneyRuntimeOf,
   opensAttention,
+  deskDocumentPrinter,
   repairAbilities,
   tn,
   useRepairRuntime,
@@ -217,6 +218,8 @@ export function Counter({
   const money = useMemo(() => moneyRuntimeOf(repair, nameOf), [repair, nameOf]);
   // Parts, for whoever may read the list; their filter is still there when they come back.
   const inventory = repair.inventory;
+  // Other modules' pages (a stock count sheet) print as the slips do: this PC's printer and paper.
+  const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const showsParts = inventory !== undefined && opensParts(inventory);
   const [partsFilter, setPartsFilter] = useState<ListFilter>(NO_FILTER);
   // Belanja, for whoever orders from suppliers; it picks parts from the same list.
@@ -499,7 +502,10 @@ export function Counter({
         </InventoryRuntimeProvider>
       ) : page.kind === 'opname' && showsOpname && inventory !== undefined ? (
         <InventoryRuntimeProvider runtime={inventory}>
-          <OpnamePage place={{ title: ti('inventory.opname.section'), trail: itemsTrail }} />
+          <OpnamePage
+            place={{ title: ti('inventory.opname.section'), trail: itemsTrail }}
+            printer={documentPrinter}
+          />
         </InventoryRuntimeProvider>
       ) : page.kind === 'attention' && showsAttention ? (
         <AttentionPage
