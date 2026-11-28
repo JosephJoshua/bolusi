@@ -28,6 +28,7 @@ import { transfersMigration } from './032-transfers.js';
 import { inventoryCostsMigration } from './033-inventory-costs.js';
 import { supplierBillsMigration } from './034-supplier-bills.js';
 import { cashDrawersMigration } from './035-cash-drawers.js';
+import { supplierPaymentsMigration } from './036-supplier-payments.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -60,6 +61,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   inventoryCostsMigration,
   supplierBillsMigration,
   cashDrawersMigration,
+  supplierPaymentsMigration,
 ];
 
 export interface RunMigrationsOptions {

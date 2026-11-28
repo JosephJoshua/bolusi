@@ -11,6 +11,7 @@ import {
   SearchField,
   StatePanel,
   Tabs,
+  ToggleChip,
   type ColumnDef,
   type Crumb,
 } from '@bolusi/ui-web';
@@ -34,7 +35,14 @@ import { STAGE_CHIP } from '../order-form.js';
 import { ORDER_COLUMNS, ORDER_FILTERS, type OrderColumn, type OrderRow } from '../queries.js';
 import { ORDER_STAGES, type OrderStage } from '../constants.js';
 import { EMPTY_BILL, type BelanjaTab } from '../bills/bill-form.js';
-import { BILL_COLUMNS, type BillColumn, type BillRow } from '../bills/queries.js';
+import {
+  BILL_COLUMNS,
+  type BillColumn,
+  type BillListFilter,
+  type BillRow,
+} from '../bills/queries.js';
+import { dayStart } from '../../money/kas.js';
+import { BILL_FILTER_EMPTY, BILL_FILTER_LABEL, BILL_LIST_FILTERS } from '../payments/pay-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { BillDialog, BillPane, billColumns } from './bills.js';
 import { OrderDialog, SuppliersDialog } from './dialogs.js';
@@ -98,6 +106,9 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [task, setTask] = useState<'none' | 'new' | 'newBill' | 'suppliers'>('none');
+  const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
+  // The day the list was read on: overdue counts from its start.
+  const today = dayStart(Date.now());
   const runtime = usePurchasingRuntime();
   const readsBills = opensBills(runtime);
   const bills = readsBills && filter === 'bills';
@@ -124,14 +135,15 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
     },
     `desk.orders:${orderScope}:${String(reloadNonce)}`,
   );
-  const billScope = JSON.stringify([bills, billsView]);
+  const billScope = JSON.stringify([bills, billFilter, today, billsView]);
   const billQuery = usePurchasingQuery(
     async (rt) => {
       if (!bills) return { scope: billScope, rows: [] as readonly BillRow[], total: 0 };
       const { from, before, ...input } = queryInput<BillColumn>(billsView);
       const page = await rt.query('listBills', {
         ...input,
-        filter: 'all',
+        filter: billFilter,
+        today,
         orderId: null,
         billedFrom: from,
         billedBefore: before,
@@ -176,7 +188,7 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
   }, [selectedId, notHere, bills]);
 
   const columns = useMemo(orderColumns, []);
-  const columnsOfBills = useMemo(billColumns, []);
+  const columnsOfBills = useMemo(() => billColumns(today), [today]);
   const shownQuery = bills ? billQuery : query;
   const problem =
     shownQuery.status === 'unauthorized' || shownQuery.status === 'error' ? (
@@ -222,7 +234,7 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
     </>
   );
   const empty = bills ? (
-    <StatePanel icon={ShoppingCart} title={tp('purchasing.bill.listEmpty')} />
+    <StatePanel icon={ShoppingCart} title={tp(BILL_FILTER_EMPTY[billFilter])} />
   ) : filter === 'done' ? (
     <StatePanel icon={ShoppingCart} title={tp('purchasing.list.emptyDone')} />
   ) : (
@@ -326,6 +338,26 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
                 testId={`${testId}.views`}
               />
             </div>
+            {bills ? (
+              <div
+                role="group"
+                aria-label={tp('purchasing.bill.tab')}
+                className="flex flex-wrap gap-2 px-6 pb-2 pt-3"
+              >
+                {BILL_LIST_FILTERS.map((value) => (
+                  <ToggleChip
+                    key={value}
+                    label={tp(BILL_FILTER_LABEL[value])}
+                    selected={billFilter === value}
+                    onToggle={() => {
+                      setBillsView(changeView(billsView, { page: 1 }));
+                      setBillFilter(value);
+                    }}
+                    testId={`${testId}.billFilter.${value}`}
+                  />
+                ))}
+              </div>
+            ) : null}
             {bills ? (
               <TableFrame
                 key="bills"
