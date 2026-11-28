@@ -24,7 +24,7 @@ import {
 import { useState } from 'react';
 import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
 
-import { useActionRunner, useDoneNote, useJustReplaced } from '../../screen-kit/index.js';
+import { useDoneNote, useJustReplaced } from '../../screen-kit/index.js';
 import {
   ActionErrorBanner,
   QueryView,

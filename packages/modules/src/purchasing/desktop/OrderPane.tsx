@@ -15,7 +15,7 @@ import {
 import { SearchX, Send, X } from 'lucide-react';
 import { useState } from 'react';
 
-import { useActionRunner, useDoneNote } from '../../screen-kit/index.js';
+import { useDoneNote } from '../../screen-kit/index.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { useOrderActions } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';

@@ -25,7 +25,7 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useActionRunner, useDoneNote, useJustReplaced } from '../../../screen-kit/index.js';
+import { useDoneNote, useJustReplaced } from '../../../screen-kit/index.js';
 import {
   ActionErrorBanner,
   QueryView,

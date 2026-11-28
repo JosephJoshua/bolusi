@@ -18,7 +18,7 @@ import {
 import { Ban, Check, SearchX, X } from 'lucide-react';
 import { useState } from 'react';
 
-import { useActionRunner, useDoneNote } from '../../screen-kit/index.js';
+import { useDoneNote } from '../../screen-kit/index.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { groupedRupiah, acceptsRupiahText } from '../../shared/rupiah.js';
