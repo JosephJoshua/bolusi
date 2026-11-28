@@ -146,6 +146,27 @@ async function ownerApproval(w: Awaited<ReturnType<typeof world>>): Promise<stri
   return session;
 }
 
+describe('whether one has an approval PIN', () => {
+  const status = (dev: SeededDevice, userId: string, session: string, target = userId) =>
+    h.app.request(`${URL}/v1/users/${target}/approval-pin`, {
+      method: 'GET',
+      headers: actingHeaders(dev, userId, session),
+    });
+
+  test('a person learns whether their own is set, and nobody learns another’s', async () => {
+    const w = await world();
+    const session = await signIn(w.counter, w.owner);
+    expect(await (await status(w.counter, w.owner, session)).json()).toMatchObject({ set: false });
+    await ownerApproval(w);
+    const again = await signIn(w.counter, w.owner);
+    expect(await (await status(w.counter, w.owner, again)).json()).toMatchObject({ set: true });
+    const staff = await signIn(w.counter, w.staff);
+    expect(await errorCode(await status(w.counter, w.staff, staff, w.owner))).toBe(
+      'PERMISSION_DENIED',
+    );
+  });
+});
+
 describe('an approval PIN opens a decision session; a sign-in PIN does not', () => {
   test('none set yet says so, and a sign-in session proves no decision', async () => {
     const w = await world();

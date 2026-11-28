@@ -683,8 +683,21 @@ describe('the approval PIN on the PC', () => {
     expect(tries).toBe(2);
   });
 
+  it('offers the current one as a proof only to someone who has one', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['approvalPin.isSet'] = () => Promise.resolve(false);
+    renderApp();
+    await openSettings();
+    fireEvent.click(await screen.findByTestId('desktop.settings.approvalPin'));
+    // The main owner has none yet: their account password is the one way, asked at once.
+    await screen.findByTestId('desktop.approvalSetup.password');
+    expect(screen.queryByTestId('desktop.approvalSetup.proofs')).toBeNull();
+    expect(screen.queryByText('PIN persetujuan lama')).toBeNull();
+  });
+
   it('sets or changes it from Akun; a wrong password goes back to it', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['approvalPin.isSet'] = () => Promise.resolve(true);
     let calls = 0;
     core.answers['approvalPin.set'] = () => {
       calls += 1;

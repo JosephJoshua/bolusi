@@ -955,6 +955,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       sessionFor(userId).openDecision(approvalPin),
     'approvalPin.set': (userId: string, pin: string, proof?: ApprovalPinProof) =>
       approvalPinFor(userId).set(pin, proof),
+    'approvalPin.isSet': (userId: string) => approvalPinFor(userId).isSet(),
     'approvalPin.clear': (userId: string, targetUserId: string, ownPin: string) =>
       approvalPinFor(userId).clear(targetUserId, ownPin),
     // The screen locks even when `session_ended` cannot be written; the lost record is logged.
