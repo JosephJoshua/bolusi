@@ -5,6 +5,7 @@
  * checks closely enough that a reviewer sees the same flow and refusals.
  */
 import { DomainError } from '@bolusi/core';
+import type { ReadNotaRes } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import type { DemoInventoryRuntime } from '../inventory/demo.js';
@@ -14,6 +15,7 @@ import { allocate } from './payments/balances.js';
 import { sourceKindOf, type PaymentRow, type PaymentSourceRow } from './payments/queries.js';
 import {
   orderStage,
+  stillToCome,
   type OrderDetailRow,
   type OrderLineRow,
   type OrderRow,
@@ -22,6 +24,8 @@ import {
   type SupplierRow,
 } from './queries.js';
 import type { PurchasingRuntime } from './runtime.js';
+import type { NotaReadOutcome } from './nota-match.js';
+import type { PhotoCapture } from '../screen-kit/index.js';
 
 export interface DemoPurchasingOptions {
   readonly now: number;
@@ -34,6 +38,8 @@ export interface DemoPurchasingOptions {
   readonly storeName: string;
   readonly subscribe: (listener: () => void) => () => void;
   readonly notify: () => void;
+  /** The demo's camera, for the supplier's nota. */
+  readonly capturePhoto?: PhotoCapture | undefined;
 }
 
 interface DemoOrder {
@@ -112,6 +118,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     { id: 'sup-3', name: 'Toko Abadi', phone: null, note: null, archived: false },
   ];
   const orders: DemoOrder[] = [];
+  const notaPhotos: { mediaId: string; orderId: string; addedAt: number }[] = [];
   type DemoReceiptLine = ReceiptRow['lines'][number] & { movementId: string };
   const receipts: (Omit<ReceiptRow, 'lines'> & {
     orderId: string;
@@ -169,6 +176,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         ...receipt,
         lines: receipt.lines.map(({ itemId, name, qty }) => ({ itemId, name, qty })),
       })),
+    notaPhotos: notaPhotos
+      .filter((photo) => photo.orderId === order.id)
+      .sort((a, b) => b.addedAt - a.addedAt)
+      .map(({ mediaId, addedAt }) => ({ mediaId, addedAt })),
   });
   const find = (orderId: unknown): DemoOrder => {
     const order = orders.find((o) => o.id === orderId);
@@ -535,6 +546,13 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       bill.voidReason = String(input['reason']).trim();
       return Promise.resolve({ billId: bill.id });
     },
+    addNotaPhoto: (input) => {
+      const order = find(input['orderId']);
+      if (order.status !== 'ordered') throw invalid('orderId', 'not placed');
+      const photo = input['photo'] as { mediaId: string };
+      notaPhotos.push({ mediaId: photo.mediaId, orderId: order.id, addedAt: clock() });
+      return Promise.resolve({ orderId: order.id });
+    },
     receiveOrder: (input) => {
       const order = find(input['orderId']);
       if (order.status !== 'ordered') throw invalid('orderId', `order is ${order.status}`);
@@ -738,6 +756,48 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     newId: () => newId('new'),
     subscribe: options.subscribe,
     storeName: () => Promise.resolve(options.storeName),
+    capturePhoto: options.capturePhoto,
+    readNota: async (mediaId: string): Promise<NotaReadOutcome> => {
+      const photo = notaPhotos.find((one) => one.mediaId === mediaId);
+      if (photo === undefined) return { kind: 'notYet' };
+      return { kind: 'read', result: demoNota(linesOf(find(photo.orderId))) };
+    },
   };
   return runtime as unknown as PurchasingRuntime;
+}
+
+/**
+ * What the demo's AI reads off a nota for an order: each part still to come in a supplier's
+ * shorthand, the second one smudged, and a line that is on no order (the screens mark both).
+ */
+function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes {
+  const short = (name: string): string =>
+    name
+      .toLowerCase()
+      .replace('baterai', 'batre')
+      .replace('iphone', 'ip')
+      .replace('incell', 'inc')
+      .replace('kamera', 'kam');
+  const read = lines
+    .filter((line) => stillToCome(line) > 0)
+    .map((line, index) => {
+      const qty = stillToCome(line);
+      const unitRp = 85_000 * (index + 1);
+      return { text: short(line.name), qty, unitRp, lineRp: qty * unitRp, sure: index !== 1 };
+    });
+  const all = [
+    ...read,
+    { text: 'tempered glass 9d', qty: 5, unitRp: 10_000, lineRp: 50_000, sure: true },
+  ];
+  return {
+    reading: {
+      supplier: 'Sinar Jaya Part',
+      number: 'SJ-0192',
+      date: null,
+      lines: all,
+      totalRp: all.reduce((sum, line) => sum + line.lineRp, 0),
+    },
+    lineChecks: all.map(() => true),
+    totalCheck: true,
+  };
 }

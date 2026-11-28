@@ -479,6 +479,18 @@ export interface PurchasingBills {
   voidReason: string | null;
 }
 
+export interface PurchasingNotaPhotos {
+  addedAt: number;
+  addedBy: string;
+  capturedAt: number;
+  mediaId: string | null;
+  mediaMime: string;
+  mediaSha256: string;
+  orderId: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface PurchasingOrderLines {
   itemId: string;
   itemName: string;
@@ -833,6 +845,7 @@ export interface DB {
   projectionWatermarks: ProjectionWatermarks;
   purchasingBillLines: PurchasingBillLines;
   purchasingBills: PurchasingBills;
+  purchasingNotaPhotos: PurchasingNotaPhotos;
   purchasingOrderLines: PurchasingOrderLines;
   purchasingOrders: PurchasingOrders;
   purchasingPayments: PurchasingPayments;

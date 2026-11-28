@@ -7,8 +7,10 @@ import type { ModulePort } from '@bolusi/core';
 
 import type { PurchasingModule } from './manifest.js';
 import type { BillListFilter, BillRow } from './bills/queries.js';
+import type { NotaReadOutcome } from './nota-match.js';
 import type { OrderFilter, OrderRow } from './queries.js';
 import {
+  type PhotoCapture,
   createRuntimeContext,
   useLiveQuery,
   type LiveSource,
@@ -19,6 +21,10 @@ export type PurchasingRuntime = ModulePort<PurchasingModule> &
   LiveSource & {
     /** How the store signs its orders to suppliers (the slips' name); null when it has none. */
     readonly storeName?: (() => Promise<string | null>) | undefined;
+    /** The camera, for the supplier's nota; absent ⇒ receiving offers no nota photo. */
+    readonly capturePhoto?: PhotoCapture | undefined;
+    /** Ask the server to read a nota photo kept on an order (docs/ai.md); absent ⇒ no reading. */
+    readonly readNota?: ((mediaId: string) => Promise<NotaReadOutcome>) | undefined;
   };
 
 const PurchasingRuntimeContext = createRuntimeContext<PurchasingRuntime>('purchasing');

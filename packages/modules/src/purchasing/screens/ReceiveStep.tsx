@@ -3,18 +3,34 @@
  * buyer sets what actually came, with the buy price per piece from the supplier's nota when they
  * have it (it can be filled in later). Saving adds it all to this store's stock in one go.
  */
-import { QuantityStepper, TextInput, color, space, type, Text, Rows } from '@bolusi/ui';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import {
+  Button,
+  Chip,
+  QuantityStepper,
+  TextButton,
+  TextInput,
+  color,
+  space,
+  type,
+  Text,
+  Rows,
+} from '@bolusi/ui';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
-import { useReceiveOrder } from '../actions.js';
 import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
-import { receiveHint, receiveStart, receivedTotal } from '../order-form.js';
+import { receiveHint } from '../order-form.js';
 import type { OrderDetailRow } from '../queries.js';
+import {
+  notaActionLabel,
+  notaLineNote,
+  notaStatus,
+  useReceiveForm,
+  type NotaScan,
+} from '../receive-form.js';
 
 export interface ReceiveStepProps {
   readonly chrome: ScreenChrome;
@@ -31,13 +47,8 @@ export function ReceiveStep({
   onCancel,
   testID = 'purchasing.receive',
 }: ReceiveStepProps): React.JSX.Element {
-  const { runner, save: saveReceipt } = useReceiveOrder(order, onDone);
-  const [counts, setCounts] = useState(() => receiveStart(order));
-  const [note, setNote] = useState('');
-  // Typed digits per part: kept apart from the count so a part set to 0 and back keeps its price.
-  const [prices, setPrices] = useState<Readonly<Record<string, string>>>({});
-
-  const save = (): void => saveReceipt(counts, note, prices);
+  const form = useReceiveForm(order, onDone);
+  const { runner, counts, prices } = form;
 
   return (
     <FlowScreen
@@ -45,8 +56,8 @@ export function ReceiveStep({
       title={tp('purchasing.receive.title')}
       onBack={onCancel}
       primaryLabel={tp('purchasing.receive.save')}
-      onPrimary={save}
-      primaryDisabled={receivedTotal(counts) === 0}
+      onPrimary={form.save}
+      primaryDisabled={form.total === 0}
       primaryHint={tp('purchasing.receive.nothing')}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -54,14 +65,20 @@ export function ReceiveStep({
       testID={testID}
     >
       <Text style={styles.hint}>{tp('purchasing.receive.hint')}</Text>
+      {form.nota === null ? null : <NotaBlock nota={form.nota} testID={`${testID}.nota`} />}
       <Rows>
         {order.lines.map((line) => (
           <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
             <Text style={styles.name}>{line.name}</Text>
+            <NotaLineNote
+              nota={form.nota}
+              itemId={line.itemId}
+              testID={`${testID}.line.${line.itemId}.nota`}
+            />
             <QuantityStepper
               label={tp('purchasing.receive.arrived')}
               value={counts[line.itemId] ?? 0}
-              onChange={(qty) => setCounts((now) => ({ ...now, [line.itemId]: qty }))}
+              onChange={(qty) => form.setCount(line.itemId, qty)}
               min={0}
               max={MAX_LINE_QTY}
               decreaseLabel={tp('purchasing.form.decrease')}
@@ -75,7 +92,7 @@ export function ReceiveStep({
                 value={rupiahFieldText(prices[line.itemId] ?? '', MAX_UNIT_COST)}
                 onChangeText={(next) => {
                   if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
-                  setPrices((now) => ({ ...now, [line.itemId]: next.replace(/\D/g, '') }));
+                  form.setPrice(line.itemId, next.replace(/\D/g, ''));
                 }}
                 keyboardType="number-pad"
                 selectTextOnFocus
@@ -85,11 +102,12 @@ export function ReceiveStep({
           </View>
         ))}
       </Rows>
+      <NotaExtra nota={form.nota} testID={`${testID}.nota.extra`} />
       <View style={styles.noteField}>
         <TextInput
           label={tp('purchasing.receive.note')}
-          value={note}
-          onChangeText={setNote}
+          value={form.note}
+          onChangeText={form.setNote}
           multiline
           maxLength={MAX_PURCHASING_NOTE}
           testID={`${testID}.note`}
@@ -99,7 +117,93 @@ export function ReceiveStep({
   );
 }
 
+/** "Isi dari foto nota" and, once asked, where the reading stands with its one next step. */
+function NotaBlock({ nota, testID }: { readonly nota: NotaScan; readonly testID: string }) {
+  const status = notaStatus(nota.state);
+  const act = status.action === 'again' ? nota.again : nota.take;
+  return (
+    <View style={styles.nota} testID={testID}>
+      {status.text === null ? (
+        <Button
+          label={tp('purchasing.receive.nota.take')}
+          onPress={nota.take}
+          variant="secondary"
+          size="compact"
+          testID={`${testID}.take`}
+        />
+      ) : (
+        <View style={styles.notaStatus}>
+          {nota.state.stage === 'reading' ? <ActivityIndicator color={color.primary} /> : null}
+          <Text
+            style={[styles.notaText, status.problem ? styles.notaProblem : null]}
+            testID={`${testID}.status`}
+          >
+            {status.text}
+          </Text>
+        </View>
+      )}
+      {status.hint === null ? null : <Text style={styles.hint}>{status.hint}</Text>}
+      {status.text !== null && status.action !== null ? (
+        <View style={styles.notaAction}>
+          <TextButton
+            label={notaActionLabel(status.action)}
+            icon={status.action === 'again' ? undefined : 'camera'}
+            onPress={act}
+            testID={`${testID}.${status.action}`}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** The nota's line taken as this part, as written, and a mark when it needs a look. */
+function NotaLineNote({
+  nota,
+  itemId,
+  testID,
+}: {
+  readonly nota: NotaScan | null;
+  readonly itemId: string;
+  readonly testID: string;
+}) {
+  const note = notaLineNote(nota?.lineOf(itemId) ?? null);
+  if (note === null) return null;
+  return (
+    <View style={styles.lineNote} testID={testID}>
+      <Text style={styles.lineNoteText}>{note.text}</Text>
+      {note.check ? (
+        <Chip label={tp('purchasing.receive.nota.check')} icon="warning" tone="warning" />
+      ) : null}
+    </View>
+  );
+}
+
+/** Lines on the nota that are no part of this order, so nothing on it goes unseen. */
+function NotaExtra({ nota, testID }: { readonly nota: NotaScan | null; readonly testID: string }) {
+  if (nota?.state.stage !== 'read' || nota.state.match.extra.length === 0) return null;
+  return (
+    <View style={styles.extra} testID={testID}>
+      <Text style={styles.extraTitle}>{tp('purchasing.receive.nota.extra')}</Text>
+      {nota.state.match.extra.map((text, index) => (
+        <Text key={index} style={styles.lineNoteText}>
+          {text}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  nota: { marginBottom: space.md, gap: space.xs, alignItems: 'flex-start' },
+  notaStatus: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'stretch' },
+  notaText: { ...type.body, color: color.text, flexShrink: 1 },
+  notaProblem: { color: color.warning },
+  notaAction: { marginLeft: -space.sm },
+  lineNote: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
+  lineNoteText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
+  extra: { marginTop: space.lg, gap: space.xs },
+  extraTitle: { ...type.bodyBold, color: color.text },
   noteField: { marginTop: space.xl },
   hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   line: {
