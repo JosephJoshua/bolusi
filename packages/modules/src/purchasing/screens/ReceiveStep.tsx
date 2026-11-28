@@ -57,7 +57,6 @@ export function ReceiveStep({
       chrome={chrome}
       title={tp('purchasing.receive.title')}
       onBack={onCancel}
-      help={tp('purchasing.receive.hint')}
       primaryLabel={tp('purchasing.receive.save')}
       onPrimary={form.save}
       primaryDisabled={form.total === 0}

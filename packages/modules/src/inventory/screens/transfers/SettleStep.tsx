@@ -36,9 +36,6 @@ export function SettleStep({
       chrome={chrome}
       title={ti('inventory.transfer.settle.title')}
       onBack={onCancel}
-      help={ti(
-        over ? 'inventory.transfer.settle.hintOver' : 'inventory.transfer.settle.hintMissing',
-      )}
       primaryLabel={ti('inventory.transfer.settle.save')}
       onPrimary={save}
       primaryDisabled={problem !== null}

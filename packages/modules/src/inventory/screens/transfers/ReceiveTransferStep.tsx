@@ -39,7 +39,6 @@ export function ReceiveTransferStep({
       chrome={chrome}
       title={ti('inventory.transfer.receive.title')}
       onBack={onCancel}
-      help={ti('inventory.transfer.receive.hint')}
       primaryLabel={ti('inventory.transfer.receive.save')}
       onPrimary={save}
       primaryDisabled={total === 0}

@@ -486,7 +486,6 @@ export function DrawerForm({
       chrome={chrome}
       title={tm(drawer === undefined ? 'money.drawers.addTitle' : 'money.drawers.editTitle')}
       onBack={() => discard.requestLeave(onCancel)}
-      help={tm('money.drawers.ownersHint')}
       overlay={discard.overlay}
       primaryLabel={tm('money.methods.save')}
       onPrimary={() => form.save(onDone, onCancel)}
