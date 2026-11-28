@@ -976,7 +976,7 @@ export function demoRepairRuntime(
         index: new FuzzyIndex(
           tickets.map((t) => ({
             id: t.id,
-            text: [t.customerName, t.deviceBrand, t.deviceModel],
+            text: [t.customerName, t.deviceBrand, t.deviceModel, t.complaint],
             phones: [t.customerPhone],
             numbers: [t.deviceImei],
             codes: [t.ticketNumber],
