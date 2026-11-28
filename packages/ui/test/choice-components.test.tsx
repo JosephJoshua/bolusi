@@ -117,7 +117,9 @@ describe('SegmentedControl', () => {
         (n) =>
           n.type === 'Text' && n.props['children'] === 'Saya' && n.props['onLayout'] === undefined,
       )[0]!;
-      const { color: _colour, ...shape } = StyleSheet.flatten(label.props['style']);
+      // Everything but the colour: the picked label is tinted, nothing else may differ.
+      const shape: Record<string, unknown> = { ...StyleSheet.flatten(label.props['style']) };
+      delete shape['color'];
       return { shape, parts: r.get('seg.self').children.length };
     };
     expect(look('self')).toEqual(look('shared'));
