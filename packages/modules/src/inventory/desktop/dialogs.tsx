@@ -279,7 +279,7 @@ function FieldInput({
 export interface CountDialogProps {
   readonly part: ItemRow;
   readonly onClose: () => void;
-  readonly onDone: () => void;
+  readonly onDone: (matched: boolean) => void;
 }
 
 /**

@@ -72,6 +72,8 @@ import type { IntakeOption, IntakeOptionLists } from '../intake-options.js';
 import {
   CatalogPhoto,
   DownPaymentRows,
+  Fact,
+  FactGrid,
   Field,
   ModelPhoto,
   PhotoThumb,
@@ -233,13 +235,26 @@ export function DeviceStep({
 
   return (
     <View>
-      {/* A claim is for the phone its servisan repaired: shown, never retyped. */}
+      {/* A claim is for the phone its servisan repaired: shown as labelled facts, never retyped. */}
       {claim ? (
-        matched === null ? (
-          <Text style={styles.reviewStrong} testID={`${testID}.claimDevice`}>
-            {device.brand} {device.model}
-          </Text>
-        ) : null
+        <FactGrid>
+          {matched === null ? (
+            <Fact
+              label={tn('repair.device.model')}
+              value={`${device.brand} ${device.model}`}
+              wide
+              testID={`${testID}.claimDevice`}
+            />
+          ) : null}
+          {fixedImei === '' ? null : (
+            <Fact
+              label={tn('repair.device.imei')}
+              value={fixedImei}
+              wide
+              testID={`${testID}.imei`}
+            />
+          )}
+        </FactGrid>
       ) : (
         <>
           <TextInput
@@ -363,9 +378,7 @@ export function DeviceStep({
             errorMessage={imeiScan.problem ?? imeiError}
             testID={`${testID}.imei`}
           />
-        ) : (
-          <Field label={tn('repair.device.imei')} value={fixedImei} testID={`${testID}.imei`} />
-        )}
+        ) : null}
         {fixedImei === '' && imeiScan.scan !== undefined ? (
           <View style={styles.inlineAction}>
             <TextButton
@@ -455,9 +468,13 @@ function ScreenLockField({
         </View>
       ) : null}
       {kind === 'pattern' ? (
-        <View style={styles.suggestions}>
+        // Set apart from the lock buttons above, close to the pad it explains.
+        <View style={styles.patternBlock}>
           <Text
-            style={tooShort || error !== undefined ? styles.patternProblem : styles.fieldLabel}
+            style={[
+              tooShort || error !== undefined ? styles.patternProblem : repairStyles.muted,
+              styles.patternHint,
+            ]}
             testID={`${testID}.pattern.hint`}
           >
             {tooShort ? tn('repair.lock.patternShort') : (error ?? tn('repair.lock.patternHint'))}
@@ -1161,6 +1178,8 @@ const styles = StyleSheet.create({
   suggestions: { marginTop: space.sm },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   patternProblem: { ...type.bodySm, color: color.danger },
+  patternBlock: { marginTop: space.xl },
+  patternHint: { marginBottom: space.sm },
   patternPad: { alignItems: 'center' },
   patternActions: { alignItems: 'center', marginTop: space.xs },
   modelMatch: {

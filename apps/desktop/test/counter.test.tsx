@@ -630,7 +630,7 @@ describe('counter app over demo data', () => {
       byTestId('repair.desk.intake.claimDevice');
     expect(shown.textContent).toContain('Redmi Note 12');
     expect(byTestId('repair.desk.intake.claimDevice.note').textContent).toBe(
-      'Klaim hanya untuk HP ini.',
+      'Garansi hanya berlaku untuk HP ini.',
     );
     // Its IMEI is fixed too: shown, not a field to type another phone's into.
     const imei = byTestId('repair.desk.intake.imei');

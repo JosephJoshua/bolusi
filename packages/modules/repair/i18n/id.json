@@ -888,7 +888,7 @@
     "replaceTitle": "Mulai klaim garansi?",
     "replaceMessage": "Data yang belum disimpan akan dihapus.",
     "replaceConfirm": "Mulai klaim",
-    "sameDevice": "Klaim hanya untuk HP ini."
+    "sameDevice": "Garansi hanya berlaku untuk HP ini."
   },
   "pastRepairs": {
     "title": "Servisan lain pelanggan ini",
@@ -967,9 +967,9 @@
     "play": "Putar",
     "recordNext": "Rekam video kepemilikan",
     "recorded": "Sudah direkam",
+    "notRecorded": "Belum direkam",
     "recordedAt": "Direkam {at}",
     "noCamera": "Rekam melalui HP toko: buka servisan ini di HP.",
-    "label": "Video",
     "expired": "Video kepemilikan sudah terhapus. Silakan rekam ulang."
   },
   "approval": {

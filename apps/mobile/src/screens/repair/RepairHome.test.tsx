@@ -297,7 +297,7 @@ test('a warranty claim shows the phone of its servisan instead of asking for ano
   expect(text(screen, 'repair.intake.device.claimDevice')).toBe('Samsung Galaxy A54');
   // Why it is fixed is the step's help, behind the header's info button.
   await press(screen, 'repair.intake.help');
-  expect(text(screen, 'repair.intake.helpText')).toBe('Klaim hanya untuk HP ini.');
+  expect(text(screen, 'repair.intake.helpText')).toBe('Garansi hanya berlaku untuk HP ini.');
   // Its IMEI is fixed too: shown, not a field to type another phone's into.
   expect(text(screen, 'repair.intake.device.imei')).toBe('356789104455667');
   expect(screen.query('repair.intake.device.imei.field')).toBeNull();

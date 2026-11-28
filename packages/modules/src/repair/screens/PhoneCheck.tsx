@@ -4,7 +4,7 @@
  * the next. Saving records the unticked ones as not found, which flags them in Perlu dicek. Leaving
  * with ticks asks first.
  */
-import { t } from '@bolusi/i18n';
+import { joinFactsWhole, t } from '@bolusi/i18n';
 import {
   AppShell,
   Button,
@@ -182,9 +182,8 @@ export function PhoneCheck({
                       <ListRow
                         key={row.id}
                         primaryText={row.ticketNumber}
-                        secondaryText={[row.customerName, device, holder]
-                          .filter((part) => part !== '')
-                          .join(' · ')}
+                        // Each fact stays whole, so a large font wraps between them, never inside.
+                        secondaryText={joinFactsWhole([row.customerName, device, holder])}
                         emphasis
                         checked={check.ticked.has(row.id)}
                         onPress={() => {

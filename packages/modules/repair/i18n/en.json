@@ -967,9 +967,9 @@
     "play": "Play",
     "recordNext": "Record ownership video",
     "recorded": "Recorded",
+    "notRecorded": "Not recorded yet",
     "recordedAt": "Recorded {at}",
     "noCamera": "Record it on a store phone: open this servisan there.",
-    "label": "Video",
     "expired": "The ownership video was deleted. Record it again."
   },
   "approval": {

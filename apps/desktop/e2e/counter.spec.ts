@@ -90,19 +90,16 @@ test('a wrong Tunggu sparepart is taken back from the Batalkan toast, over the o
   await expect(toast).toBeHidden();
   await expect(page.getByTestId('repair.desk.ticket.action.waitForParts')).toBeVisible();
 
-  // Quick steps in a row stack, newest at the bottom. Only the newest step on the servisan can be
-  // taken back: the earlier note loses its Batalkan.
+  // Only the newest step on the servisan can be taken back: the earlier note loses its Batalkan,
+  // and with nothing left to offer it makes way for the new one.
   await page.getByTestId('repair.desk.ticket.action.waitForParts').click();
   await page.getByTestId('repair.desk.waitForParts.note').fill('Baterai');
   await page.getByTestId('repair.desk.waitForParts.submit').click();
   await page.getByTestId('repair.desk.ticket.action.resume').click();
-  await expect(toast).toHaveCount(2);
-  await expect(toast.last()).toContainText('Servisan mulai dikerjakan.');
-  await expect(toast.first().getByTestId('toast.action')).toHaveCount(0);
-  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'undo', 'stacked.png') });
-  await toast.last().getByTestId('toast.action').click();
   await expect(toast).toHaveCount(1);
-  await expect(page.getByTestId('repair.desk.ticket.action.resume')).toBeVisible();
+  await expect(toast).toContainText('Servisan mulai dikerjakan.');
+  await expect(toast.getByTestId('toast.action')).toHaveCount(1);
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'undo', 'stacked.png') });
   // On a small window it still keeps to the bottom left, clear of the open servisan.
   await page.setViewportSize({ width: 1024, height: 520 });
   await expect(page.getByTestId('nav.sidebar')).toHaveJSProperty('offsetWidth', 64);

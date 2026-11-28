@@ -818,7 +818,9 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   ).toContainText('Redmi Note 12');
   // Why the phone is fixed is one tap away, behind the header's info button.
   await tap(page, 'repair.intake.help');
-  await expect(page.getByTestId('repair.intake.helpText')).toHaveText('Klaim hanya untuk HP ini.');
+  await expect(page.getByTestId('repair.intake.helpText')).toHaveText(
+    'Garansi hanya berlaku untuk HP ini.',
+  );
   await tap(page, 'repair.intake.helpSheet.close');
   await expect(page.getByTestId('repair.intake.device.imei')).toHaveText('356789104455660');
   await expect(page.getByTestId('repair.intake.device.imei.field')).toHaveCount(0);
