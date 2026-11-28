@@ -476,6 +476,7 @@
     "empty": "Belum ada barang di daftar.",
     "noMatches": "Barang tidak ditemukan. Coba kata lain.",
     "stock": "Stok {count}",
+    "rusak": "Rusak {count}",
     "onList": "Sudah dipilih"
   },
   "useCost": {

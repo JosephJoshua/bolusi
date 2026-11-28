@@ -9,6 +9,7 @@ import type { PurchasingModule } from './manifest.js';
 import type { BillListFilter, BillRow } from './bills/queries.js';
 import type { NotaReadOutcome } from './nota-match.js';
 import type { OrderFilter, OrderRow } from './queries.js';
+import type { ReturnRow } from './returns/queries.js';
 import {
   type PhotoCapture,
   createRuntimeContext,
@@ -97,6 +98,18 @@ export const loadBillPages = (
 ): Promise<{ readonly rows: readonly BillRow[]; readonly hasMore: boolean }> =>
   loadPages(
     (offset) => rt.query('listBills', { filter, today, orderId: null, limit: pageSize, offset }),
+    pages,
+  );
+
+/** The first `pages` pages of the store's supplier returns, the newest first. */
+export const loadReturnPages = (
+  rt: PurchasingRuntime,
+  pages: number,
+  pageSize: number,
+): Promise<{ readonly rows: readonly ReturnRow[]; readonly hasMore: boolean }> =>
+  loadPages(
+    (offset) =>
+      rt.query('listReturns', { filter: 'all', supplierId: null, limit: pageSize, offset }),
     pages,
   );
 
