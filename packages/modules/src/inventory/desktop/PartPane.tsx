@@ -337,9 +337,9 @@ export function PartPane({
           <CountDialog
             part={row}
             onClose={() => setTask('none')}
-            onDone={() => {
+            onDone={(matched) => {
               setTask('none');
-              setDone(ti('inventory.done.counted'));
+              setDone(ti(matched ? 'inventory.done.countedSame' : 'inventory.done.counted'));
             }}
           />
         );

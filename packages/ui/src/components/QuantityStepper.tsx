@@ -22,6 +22,8 @@ export interface QuantityStepperProps {
   readonly increaseLabel: string;
   /** Already-localized, under the control (what is in stock). */
   readonly caption?: string | undefined;
+  /** `warning`: the caption is something to act on ("Kurang 2" needs a reason). */
+  readonly captionTone?: 'muted' | 'warning' | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -41,9 +43,10 @@ const styles = StyleSheet.create({
   // At its limit the button keeps its outline and only its sign goes grey, so it reads as "can't go
   // further" rather than as a broken control.
   disabled: { backgroundColor: color.surfaceAlt },
+  // A fixed width: the browser would otherwise size the field for twenty characters.
   input: {
     ...type.heading,
-    minWidth: size.stepperValue,
+    width: size.stepperValue,
     // Grows with a large font instead of clipping the number.
     minHeight: touch.min,
     paddingHorizontal: space.md,
@@ -54,6 +57,7 @@ const styles = StyleSheet.create({
     ...numeric,
   },
   caption: { ...type.caption, color: color.textMuted, marginTop: space.xs },
+  captionWarning: { color: color.warning, fontWeight: '600' },
 });
 
 export function QuantityStepper({
@@ -65,6 +69,7 @@ export function QuantityStepper({
   decreaseLabel,
   increaseLabel,
   caption,
+  captionTone = 'muted',
   testID = 'ui.quantityStepper',
 }: QuantityStepperProps): React.JSX.Element {
   // What is typed, kept apart from the value so a field cleared to retype is not forced back to min.
@@ -139,7 +144,10 @@ export function QuantityStepper({
         </Pressable>
       </View>
       {caption === undefined ? null : (
-        <Text style={styles.caption} testID={`${testID}.caption`}>
+        <Text
+          style={[styles.caption, captionTone === 'warning' ? styles.captionWarning : null]}
+          testID={`${testID}.caption`}
+        >
           {caption}
         </Text>
       )}

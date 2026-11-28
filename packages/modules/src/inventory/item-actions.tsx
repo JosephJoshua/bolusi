@@ -29,8 +29,11 @@ export interface CountStockForm {
   readonly save: () => void;
 }
 
-/** The count starts at the record (never below zero), so a matching count is one tap. */
-export function useCountStock(part: ItemRow, onDone: () => void): CountStockForm {
+/**
+ * The count starts at the record (never below zero), so a matching count is one tap. `onDone`
+ * gets `matched`: the shelf held what was recorded, so only the check went on record.
+ */
+export function useCountStock(part: ItemRow, onDone: (matched: boolean) => void): CountStockForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
   const recorded = part.onHand;
@@ -53,7 +56,7 @@ export function useCountStock(part: ItemRow, onDone: () => void): CountStockForm
         }),
       )
       .then((result) => {
-        if (result !== undefined) onDone();
+        if (result !== undefined) onDone(counted === recorded);
       });
   };
 

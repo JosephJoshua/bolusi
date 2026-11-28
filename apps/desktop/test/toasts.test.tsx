@@ -53,10 +53,19 @@ it('stacks quick steps, so a later note never swallows an earlier Batalkan', asy
   expect(messages()).toEqual([]);
 });
 
-it(`keeps at most ${String(TOAST_STACK)}, pushing the oldest out`, () => {
-  const steps = [1, 2, 3, 4].map((n) => `Langkah ${String(n)}.`);
-  for (const step of steps) act(() => show?.({ message: step }));
-  expect(messages()).toEqual(steps.slice(-TOAST_STACK).map((m) => expect.stringContaining(m)));
+it('a new note replaces earlier plain ones, so three counts leave one toast', () => {
+  for (let i = 0; i < 3; i += 1) act(() => show?.({ message: 'Stok dikoreksi.' }));
+  expect(messages()).toEqual([expect.stringContaining('Stok dikoreksi.')]);
+  act(() => vi.advanceTimersByTime(TOAST_MS));
+  expect(messages()).toEqual([]);
+});
+
+it(`keeps at most ${String(TOAST_STACK)} offering Batalkan, pushing the oldest out`, () => {
+  const undo = (): Promise<void> => Promise.resolve();
+  for (const n of [1, 2, 3, 4]) act(() => show?.({ message: `Langkah ${String(n)}.`, undo }));
+  expect(messages()).toEqual(
+    ['Langkah 2.', 'Langkah 3.', 'Langkah 4.'].map((m) => expect.stringContaining(m)),
+  );
   act(() => vi.advanceTimersByTime(UNDO_WINDOW_MS));
   expect(messages()).toEqual([]);
 });

@@ -150,6 +150,7 @@
     "fits": "Cocok untuk",
     "history": "Riwayat",
     "noHistory": "Belum ada keluar masuk stok di toko ini.",
+    "noDetails": "Belum ada detail. Ketuk Ubah untuk menambahkan.",
     "title": "Detail barang",
     "category": "Kategori",
     "barcode": "Barcode",
@@ -158,6 +159,7 @@
   },
   "movement": {
     "counted": "Dikoreksi menjadi {count}",
+    "countedSame": "Dicek, cocok {count}",
     "taken": "Diambil untuk {use}",
     "putBack": "Dikembalikan dari {use}",
     "received": "Diterima dari {source}",
@@ -211,6 +213,7 @@
     "added": "Barang ditambahkan.",
     "saved": "Perubahan disimpan.",
     "counted": "Stok dikoreksi.",
+    "countedSame": "Stok cocok. Pengecekan dicatat.",
     "archived": "Barang diarsipkan.",
     "restored": "Barang aktif kembali.",
     "taken": "Sparepart diambil.",

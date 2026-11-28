@@ -12,7 +12,9 @@ export function movementTitle(movement: MovementRow): string {
             opname: movement.useLabel ?? '',
             count: movement.counted ?? 0,
           })
-        : ti('inventory.movement.counted', { count: movement.counted ?? 0 });
+        : placeQty(movement, 'stock') === 0
+          ? ti('inventory.movement.countedSame', { count: movement.counted ?? 0 })
+          : ti('inventory.movement.counted', { count: movement.counted ?? 0 });
     case 'taken':
       return ti('inventory.movement.taken', { use: movement.useLabel ?? '' });
     case 'put_back':

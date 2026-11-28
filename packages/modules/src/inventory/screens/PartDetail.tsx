@@ -240,6 +240,11 @@ export function PartDetail({
                     ) : undefined
                   }
                 >
+                  {facts.length === 0 ? (
+                    <Text style={styles.muted} testID={`${testID}.noDetails`}>
+                      {ti('inventory.detail.noDetails')}
+                    </Text>
+                  ) : null}
                   <FactGrid>
                     {facts.map((fact) => (
                       <Fact
