@@ -478,6 +478,36 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
     },
   ],
 
+  ChipWrap: [
+    {
+      id: 'wrapped',
+      render: (l) => (
+        <componentInventory.ChipWrap>
+          <componentInventory.ToggleChip label={l.primaryText} selected onToggle={noop} />
+          <componentInventory.ToggleChip label={l.secondaryText} selected={false} onToggle={noop} />
+          <componentInventory.ToggleChip label={l.title} selected={false} onToggle={noop} />
+        </componentInventory.ChipWrap>
+      ),
+    },
+  ],
+
+  CheckGrid: [
+    {
+      id: 'some-ticked',
+      render: (l) => (
+        <componentInventory.CheckGrid
+          options={[
+            { value: 'a', label: l.primaryText },
+            { value: 'b', label: l.secondaryText },
+            { value: 'c', label: l.title },
+          ]}
+          selected={['b']}
+          onToggle={noop}
+        />
+      ),
+    },
+  ],
+
   ToggleChip: [
     {
       id: 'off',

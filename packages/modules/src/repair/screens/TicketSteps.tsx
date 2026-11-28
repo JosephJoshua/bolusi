@@ -18,6 +18,7 @@ import {
   TextButton,
   TextInput,
   TileGrid,
+  ChipWrap,
   ToggleChip,
   type,
   Rows,
@@ -659,7 +660,7 @@ export function RepairTypesStep({
       >
         {() => (
           <View>
-            <View style={repairStyles.chips} testID={`${testID}.chips`}>
+            <ChipWrap testID={`${testID}.chips`}>
               {choices.map((option) => (
                 <ToggleChip
                   key={option.id}
@@ -669,7 +670,7 @@ export function RepairTypesStep({
                   testID={`${testID}.type.${option.id}`}
                 />
               ))}
-            </View>
+            </ChipWrap>
             <GradePicker
               questions={questions}
               picks={grades}
