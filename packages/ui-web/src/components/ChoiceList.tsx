@@ -17,6 +17,7 @@ export function ChoiceList<T extends string>({
   label,
   visibleRows,
   testId,
+  testIdPerOption = false,
 }: {
   readonly options: readonly ChoiceOption<T>[];
   readonly value: T | null;
@@ -29,6 +30,8 @@ export function ChoiceList<T extends string>({
    */
   readonly visibleRows?: number | undefined;
   readonly testId?: string | undefined;
+  /** Name each row by its value (`<testId>.<value>`) instead of all alike (`<testId>.option`). */
+  readonly testIdPerOption?: boolean | undefined;
 }): React.JSX.Element {
   return (
     <ToggleGroup.Root
@@ -52,7 +55,13 @@ export function ChoiceList<T extends string>({
         <ToggleGroup.Item
           key={option.value}
           value={option.value}
-          data-testid={testId === undefined ? undefined : `${testId}.option`}
+          data-testid={
+            testId === undefined
+              ? undefined
+              : testIdPerOption
+                ? `${testId}.${option.value}`
+                : `${testId}.option`
+          }
           className={clsx(
             'group flex min-h-10 cursor-pointer items-center gap-3 border-b border-border px-3 py-2 text-left text-body text-text last:border-b-0',
             'hover:bg-surface-alt data-[state=on]:bg-info-bg data-[state=on]:font-semibold',

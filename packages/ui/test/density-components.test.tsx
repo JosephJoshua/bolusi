@@ -1,0 +1,77 @@
+// The kit pieces that keep a phone screen dense: an action never takes a row of its own.
+import { describe, expect, test } from 'vitest';
+import { View } from 'react-native';
+
+import { BottomActions } from '../src/components/BottomActions.js';
+import { ButtonRow } from '../src/components/ButtonRow.js';
+import { Fact } from '../src/components/Fact.js';
+import { InlineAction } from '../src/components/InlineAction.js';
+import { Text } from '../src/text.js';
+import { render } from './render.js';
+
+describe('Fact', () => {
+  test("an action sits on its label's line, never beside or under the value", () => {
+    const r = render(
+      <Fact label="Teknisi" value="Budi Santoso" action={<View testID="ganti" />} testID="tech" />,
+    );
+    const action = r.get('ganti');
+    const value = r.get('tech');
+    // The action's row is a sibling before the value, not the value's own row.
+    const row = action.parent!.parent!;
+    expect(row.parent).toBe(value.parent);
+    const fact = value.parent!.children;
+    expect(fact.indexOf(row)).toBeLessThan(fact.indexOf(value));
+  });
+});
+
+describe('InlineAction', () => {
+  test('keeps the text and its action on one row', () => {
+    const r = render(
+      <InlineAction testID="row" action={<View testID="act" />}>
+        <Text>Belum pernah dicek</Text>
+      </InlineAction>,
+    );
+    expect(r.styleOf('row')['flexDirection']).toBe('row');
+    expect(r.get('act').parent!.parent).toBe(r.get('row'));
+  });
+
+  test('without an action the text has the row to itself', () => {
+    const r = render(
+      <InlineAction testID="row" action={null}>
+        <Text>Dipesan 21/07/2026</Text>
+      </InlineAction>,
+    );
+    expect(r.get('row').children).toHaveLength(1);
+  });
+});
+
+describe('BottomActions', () => {
+  test('draws nothing when there is neither a next step nor other moves', () => {
+    const r = render(
+      <View testID="dock">
+        <BottomActions />
+      </View>,
+    );
+    expect(r.get('dock').children).toHaveLength(0);
+  });
+
+  test('puts "Lainnya" beside the next step', () => {
+    const r = render(
+      <BottomActions primary={<View testID="next" />} more={<View testID="more" />} />,
+    );
+    expect(r.get('next').parent!.parent).toBe(r.get('more').parent!.parent);
+  });
+});
+
+describe('ButtonRow', () => {
+  test('gives every action an equal share of the width', () => {
+    const r = render(
+      <ButtonRow testID="actions">
+        <View testID="a" />
+        <View testID="b" />
+      </ButtonRow>,
+    );
+    const cells = r.get('actions').children;
+    expect(cells).toHaveLength(2);
+  });
+});

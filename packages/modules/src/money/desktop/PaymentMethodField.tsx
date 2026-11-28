@@ -3,7 +3,7 @@
  * the store's methods as chips and the reference the picked one takes. Nothing while the store
  * takes cash only.
  */
-import { TextField, ToggleChip } from '@bolusi/ui-web';
+import { Segmented, TextField } from '@bolusi/ui-web';
 
 import { referenceRequired } from '../constants.js';
 import { tm } from '../i18n.js';
@@ -38,21 +38,16 @@ export function PaymentMethodField({
       className={align === 'end' ? 'flex flex-col items-end gap-3' : 'flex flex-col gap-3'}
       data-testid={testId}
     >
-      <div
-        className={align === 'end' ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap gap-2'}
-        role="group"
-        aria-label={tm('money.pay.method')}
-        data-testid={`${testId}.methods`}
-      >
-        {paymentMethods(accounts).map((method) => (
-          <ToggleChip
-            key={method.account}
-            label={method.label}
-            selected={chosen === method.account}
-            onToggle={() => onChange({ account: method.account, reference: '' })}
-          />
-        ))}
-      </div>
+      <Segmented
+        label={tm('money.pay.method')}
+        options={paymentMethods(accounts).map((method) => ({
+          value: method.account,
+          label: method.label,
+        }))}
+        value={chosen}
+        onChange={(next) => onChange({ account: next, reference: '' })}
+        testId={`${testId}.methods`}
+      />
       {kind === 'cash' ? null : (
         <TextField
           className={align === 'end' ? 'w-60' : undefined}

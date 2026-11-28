@@ -1098,6 +1098,66 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
     },
   ],
 
+  BottomActions: [
+    {
+      id: 'default',
+      render: (l) => (
+        <componentInventory.BottomActions
+          primary={<componentInventory.Button label={l.title} onPress={() => undefined} />}
+          more={
+            <componentInventory.Button
+              label={l.action}
+              variant="secondary"
+              onPress={() => undefined}
+            />
+          }
+        />
+      ),
+    },
+  ],
+
+  ButtonRow: [
+    {
+      id: 'two',
+      render: (l) => (
+        <componentInventory.ButtonRow>
+          <componentInventory.Button
+            label={l.title}
+            variant="secondary"
+            size="compact"
+            onPress={() => undefined}
+          />
+          <componentInventory.Button
+            label={l.action}
+            variant="secondary"
+            size="compact"
+            onPress={() => undefined}
+          />
+        </componentInventory.ButtonRow>
+      ),
+    },
+  ],
+
+  InlineAction: [
+    {
+      id: 'default',
+      render: (l) => (
+        <componentInventory.InlineAction
+          action={
+            <componentInventory.Button
+              label={l.action}
+              size="compact"
+              variant="secondary"
+              onPress={() => undefined}
+            />
+          }
+        >
+          <Text>{l.hint}</Text>
+        </componentInventory.InlineAction>
+      ),
+    },
+  ],
+
   // Renders nothing until a colleague's change marks the id: the resting state is the only one.
   FreshGlow: [{ id: 'resting', render: () => <componentInventory.FreshGlow id="gallery" /> }],
 

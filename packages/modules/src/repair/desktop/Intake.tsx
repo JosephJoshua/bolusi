@@ -22,7 +22,7 @@ import {
   Segmented,
   TextArea,
   TextField,
-  ToggleChip,
+  ChipGrid,
   Tooltip,
   controlClass,
   useSelectOnFocus,
@@ -703,24 +703,17 @@ export function DeviceFields({
             />
             {/* Quick picks only while the brand is still open; a catalog model already gave it. */}
             {matched !== null ? null : (
-              <div
-                className="flex flex-wrap gap-2"
-                aria-label={tn('repair.options.list.brands')}
-                role="group"
-              >
-                {options.brands.map((option) => {
+              <ChipGrid
+                label={tn('repair.options.list.brands')}
+                options={options.brands.map((option) => {
                   const brand = optionLabel('brands', option);
-                  return (
-                    <ToggleChip
-                      key={option.id}
-                      label={brand}
-                      selected={device.brand === brand}
-                      onToggle={() => set({ brand })}
-                      skipTab
-                    />
-                  );
+                  return { value: brand, label: brand };
                 })}
-              </div>
+                isSelected={(brand) => device.brand === brand}
+                // A shortcut into the field above: tapping the picked one again empties it.
+                onToggle={(brand) => set({ brand: device.brand === brand ? '' : brand })}
+                skipTab
+              />
             )}
           </div>
         </div>
@@ -768,21 +761,13 @@ export function DeviceFields({
             data-testid="repair.desk.intake.color"
           />
           {colours.length === 0 ? null : (
-            <div
-              className="flex flex-wrap gap-2"
-              role="group"
-              aria-label={tn('repair.device.colorField')}
-            >
-              {colours.map((colour) => (
-                <ToggleChip
-                  key={colour}
-                  label={colour}
-                  selected={device.color === colour}
-                  onToggle={() => set({ color: device.color === colour ? '' : colour })}
-                  skipTab
-                />
-              ))}
-            </div>
+            <ChipGrid
+              label={tn('repair.device.colorField')}
+              options={colours.map((colour) => ({ value: colour, label: colour }))}
+              isSelected={(colour) => device.color === colour}
+              onToggle={(colour) => set({ color: device.color === colour ? '' : colour })}
+              skipTab
+            />
           )}
         </div>
         {/* A claim's phone keeps the IMEI its servisan wrote down: shown, never retyped. */}
@@ -1071,16 +1056,16 @@ function ConditionFields({
           <p className="mb-2 text-small font-semibold text-text">
             {tn('repair.condition.repairTypes')}
           </p>
-          <div className="flex flex-wrap gap-2" data-testid="repair.desk.intake.repairTypes">
-            {options.repairTypes.map((option) => (
-              <ToggleChip
-                key={option.id}
-                label={optionLabel('repairTypes', option)}
-                selected={draft.repairTypes.includes(option.id)}
-                onToggle={() => update({ repairTypes: toggled(draft.repairTypes, option.id) })}
-              />
-            ))}
-          </div>
+          <ChipGrid
+            label={tn('repair.condition.repairTypes')}
+            options={options.repairTypes.map((option) => ({
+              value: option.id,
+              label: optionLabel('repairTypes', option),
+            }))}
+            isSelected={(id) => draft.repairTypes.includes(id)}
+            onToggle={(id) => update({ repairTypes: toggled(draft.repairTypes, id) })}
+            testId="repair.desk.intake.repairTypes"
+          />
           <GradePicker
             questions={gradeQuestions(draft.repairTypes, options.repairTypes, options.grades)}
             picks={draft.grades}
@@ -1161,16 +1146,15 @@ export function AccessoryChips({
       <p className="mb-2 text-small font-semibold text-text">
         {tn('repair.condition.peripherals')}
       </p>
-      <div className="flex flex-wrap gap-2">
-        {accessories.map((option) => (
-          <ToggleChip
-            key={option.id}
-            label={optionLabel('accessories', option)}
-            selected={draft.peripherals.includes(option.id)}
-            onToggle={() => update({ peripherals: toggled(draft.peripherals, option.id) })}
-          />
-        ))}
-      </div>
+      <ChipGrid
+        label={tn('repair.condition.peripherals')}
+        options={accessories.map((option) => ({
+          value: option.id,
+          label: optionLabel('accessories', option),
+        }))}
+        isSelected={(id) => draft.peripherals.includes(id)}
+        onToggle={(id) => update({ peripherals: toggled(draft.peripherals, id) })}
+      />
     </div>
   );
 }

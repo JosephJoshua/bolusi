@@ -179,6 +179,7 @@
   },
   "customer": {
     "change": "Choose another customer",
+    "changeShort": "Change",
     "existing": "Existing customers",
     "name": "Customer name",
     "phone": "Phone number (recommended)",

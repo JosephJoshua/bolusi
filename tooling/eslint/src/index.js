@@ -79,8 +79,12 @@ export default tseslint.config(
   {
     name: 'bolusi/single-choice-control',
     files: ['packages/modules/src/**/*.tsx', 'apps/mobile/src/**/*.tsx', 'apps/mobile/App.tsx'],
-    ignores: ['packages/modules/src/**/desktop/**'],
     rules: { 'bolusi/single-choice-control': 'error' },
+  },
+  {
+    name: 'bolusi/even-chips',
+    files: ['packages/modules/src/**/desktop/**/*.tsx'],
+    rules: { 'bolusi/even-chips': 'error' },
   },
   {
     name: 'bolusi/commands-in-hooks',
@@ -290,6 +294,12 @@ export default tseslint.config(
           selector: "CallExpression[callee.object.name='Intl']",
           message:
             'Do not call Intl directly outside packages/i18n — use the @bolusi/i18n formatters.',
+        },
+        {
+          // One rule for a list with its record's pane: a page's own breakpoint drifts from the rest.
+          selector: 'Literal[value=/animate-pane-[i]n|grid-cols-\\[minmax\\(0,1fr\\)_clam[p]/]',
+          message:
+            'A list-and-pane layout uses `listPaneGrid` and `LIST_PANE` from @bolusi/ui-web, not its own classes.',
         },
       ],
     },

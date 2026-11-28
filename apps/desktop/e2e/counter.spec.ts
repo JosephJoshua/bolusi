@@ -481,7 +481,7 @@ test('the pane lists each repair type with its warranty, and the counter changes
   );
   await page
     .getByTestId('repair.desk.repairTypes.grade.screen')
-    .getByRole('button', { name: 'KW' })
+    .getByRole('radio', { name: 'KW' })
     .click();
   await page.screenshot({ path: 'e2e/artifacts/grades-change.png' });
   await page.getByTestId('repair.desk.repairTypes.submit').click();
@@ -499,7 +499,7 @@ test('the intake offers the store’s repair types next to the complaint', async
   await expect(screen).toHaveAttribute('aria-pressed', 'true');
   // The grade the customer agreed to, with its warranty beside it.
   const grade = page.getByTestId('repair.desk.intake.grade.screen');
-  await grade.getByRole('button', { name: 'Original' }).click();
+  await grade.getByRole('radio', { name: 'Original' }).click();
   await expect(grade).toContainText('Garansi 30 hari');
   await page.screenshot({ path: 'e2e/artifacts/grades-intake.png' });
 });

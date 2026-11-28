@@ -2,7 +2,7 @@
  * PaperChoice — the paper this phone prints slips on, saved at once, and a test page to check it
  * through the phone's print dialog. Shared by Settings (PaperScreen) and the new-phone setup.
  */
-import { Button, SegmentedControl, TextInput, color, space, Text } from '@bolusi/ui';
+import { Button, InlineAction, SegmentedControl, TextInput, color, space, Text } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import { useActionRunner } from '../../screen-kit/index.js';
@@ -44,18 +44,23 @@ export function PaperChoice({
         />
       )}
       {device.choice === 'custom' ? <CustomSize device={device} testID={`${testID}.size`} /> : null}
-      <Text style={repairStyles.muted}>{tn('repair.paper.phoneHint')}</Text>
-      {printing === undefined ? null : (
-        <View style={styles.test}>
-          <Button
-            label={tn('repair.testPage.print')}
-            variant="secondary"
-            size="compact"
-            busy={runner.busy}
-            onPress={() => void runner.run(() => outputTestPage(runtime, printing, PHONE_PAPERS))}
-            testID={`${testID}.test`}
-          />
-        </View>
+      {printing === undefined ? (
+        <Text style={repairStyles.muted}>{tn('repair.paper.phoneHint')}</Text>
+      ) : (
+        <InlineAction
+          action={
+            <Button
+              label={tn('repair.testPage.print')}
+              variant="secondary"
+              size="compact"
+              busy={runner.busy}
+              onPress={() => void runner.run(() => outputTestPage(runtime, printing, PHONE_PAPERS))}
+              testID={`${testID}.test`}
+            />
+          }
+        >
+          <Text style={repairStyles.muted}>{tn('repair.paper.phoneHint')}</Text>
+        </InlineAction>
       )}
       <ActionErrorBanner
         errorCode={runner.errorCode}
@@ -119,5 +124,4 @@ const styles = StyleSheet.create({
   sizeField: { flex: 1 },
   invalid: { color: color.danger },
   column: { gap: space.md },
-  test: { alignSelf: 'flex-start' },
 });
