@@ -120,6 +120,17 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       countedCount: latestCounts(opname.counts, 'stock').size,
       recountCount: pendingRecounts(opname.recounts, byPart).length,
       counters: counters.map((userId) => ({ userId, name: nameOf(userId) })),
+      unapplied:
+        opname.head.adjusted === null
+          ? 0
+          : Math.max(
+              0,
+              opname.head.adjusted -
+                options
+                  .movements()
+                  .filter((m) => m.useKind === OPNAME_USE_KIND && m.useId === opname.head.id)
+                  .length,
+            ),
     };
   };
 
@@ -288,6 +299,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
           closedAt: null,
           closeNote: null,
           missingAsZero: false,
+          adjusted: null,
         },
         counts: [],
         recounts: new Map(),
@@ -385,7 +397,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
         });
       }
       close(opname, 'approved', who, noteOf(input));
-      opname.head = { ...opname.head, missingAsZero };
+      opname.head = { ...opname.head, missingAsZero, adjusted: adjustments.length };
       return { opnameId: opname.head.id, adjusted: adjustments.length };
     },
     rejectOpname: (input) => {
@@ -419,6 +431,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
         closedAt: now - 30 * day + 7_200_000,
         closeNote: null,
         missingAsZero: false,
+        adjusted: 0,
       },
       counts: [],
       recounts: new Map(),
@@ -440,6 +453,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
         closedAt: null,
         closeNote: null,
         missingAsZero: false,
+        adjusted: null,
       },
       counts: [],
       recounts: new Map(),
