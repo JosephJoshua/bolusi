@@ -5,8 +5,18 @@
 // Keyboard first: "/" searches, arrows move, Enter moves into the open servisan, Esc closes it, F2
 // starts intake.
 import { FuzzyIndex } from '@bolusi/core';
-import { formatDate, formatMoney, formatNumber, formatPhone, formatTime, t } from '@bolusi/i18n';
 import {
+  formatDate,
+  formatMoney,
+  formatNumber,
+  formatPhone,
+  formatTime,
+  t,
+  translateFailure,
+} from '@bolusi/i18n';
+import {
+  Banner,
+  BulkBar,
   Button,
   ColumnsMenu,
   DataTable,
@@ -26,7 +36,13 @@ import {
 import { ClipboardList, CloudOff, FilterX, Plus, SearchX, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { statusesFor, useTick, type EntitySyncStatuses } from '../../screen-kit/index.js';
+import {
+  statusesFor,
+  useTick,
+  useTicked,
+  type BulkRefusal,
+  type EntitySyncStatuses,
+} from '../../screen-kit/index.js';
 import {
   amountOwed,
   BOARD_EMPTY_KEY,
@@ -71,6 +87,7 @@ import {
 
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
 import { StatusChip, TwoLines } from './parts.js';
+import { AssignManyDialog } from './steps.js';
 import { TicketPane } from './TicketPane.js';
 
 /** Search is ranked, so its best matches are the ones worth filtering and paging. */
@@ -111,6 +128,9 @@ export interface BoardFilters {
 }
 
 const PAGE_SIZES = [25, 50, 100] as const;
+
+/** The lists whose servisan can still be given to a technician, many at a time. */
+const BULK_VIEWS: ReadonlySet<BoardView> = new Set(['active', 'mine', 'unassigned']);
 
 /** A board on its usual queue, or on `view`, with nothing else narrowed. */
 export function boardFilters(can: RepairAbilities, view?: BoardView): BoardFilters {
@@ -192,6 +212,17 @@ export function RepairBoardPage({
     page,
     pageSize,
   ]);
+  // Ticked servisan for a bulk step: only in the lists of work still in the store, and cleared
+  // whenever the list shown changes, so nothing off screen is ever acted on.
+  const ticked = useTicked();
+  const [assigningMany, setAssigningMany] = useState(false);
+  const [refused, setRefused] = useState<readonly BulkRefusal[]>([]);
+  const bulkAssign = can.assign && !searching && BULK_VIEWS.has(view);
+  const clearTicks = ticked.clear;
+  useEffect(() => {
+    clearTicks();
+    setRefused([]);
+  }, [scope, clearTicks]);
 
   const query = useRepairQuery<LoadedBoard>(
     async (rt) => {
@@ -258,6 +289,8 @@ export function RepairBoardPage({
   // The last page's rows stay up while the next one reads, so the table does not flash; they
   // cannot be opened meanwhile, and the count waits for the new rows.
   const stale = loaded !== null && loaded.scope !== scope;
+  const tickedIds = ticked.within((loaded?.rows ?? []).map((row) => row.id));
+  const numberOf = new Map((loaded?.rows ?? []).map((row) => [row.id, row.ticketNumber]));
 
   // A page past the end (rows synced away, or a narrower filter elsewhere) falls back to the last.
   const pageCount = loaded === null ? 1 : Math.max(1, Math.ceil(loaded.total / pageSize));
@@ -610,7 +643,58 @@ export function RepairBoardPage({
               empty={empty}
               label={tn('repair.board.title')}
               testId="repair.desk.board.table"
+              checks={
+                bulkAssign && !stale
+                  ? {
+                      ids: ticked.ids,
+                      onChange: ticked.set,
+                      rowLabel: (row) => t('core.bulk.checkRow', { name: row.ticketNumber }),
+                      allLabel: t('core.bulk.checkAll'),
+                    }
+                  : undefined
+              }
             />
+            {refused.length === 0 ? null : (
+              <Banner
+                tone="danger"
+                message={`${t('core.bulk.refused', { count: refused.length })} ${refused
+                  .map(
+                    (row) => `${numberOf.get(row.id) ?? row.id} (${translateFailure(row.reason)})`,
+                  )
+                  .join(', ')}`}
+                onDismiss={() => setRefused([])}
+                dismissLabel={t('core.action.close')}
+                className="mx-6 my-2"
+              />
+            )}
+            <BulkBar
+              count={tickedIds.length}
+              countLabel={t('core.bulk.selected', { count: tickedIds.length })}
+              actions={
+                <Button
+                  label={tn('repair.action.assign')}
+                  size="sm"
+                  onClick={() => setAssigningMany(true)}
+                  data-testid="repair.desk.board.bulk.assign"
+                />
+              }
+              clearLabel={t('core.bulk.clear')}
+              onClear={ticked.clear}
+              testId="repair.desk.board.bulk"
+            />
+            {assigningMany ? (
+              <AssignManyDialog
+                ticketIds={tickedIds}
+                onClose={() => setAssigningMany(false)}
+                onDone={(outcome) => {
+                  setAssigningMany(false);
+                  setRefused(outcome.refused);
+                  // What the server refused stays ticked, so it can be looked at or tried again.
+                  ticked.set(new Set(outcome.refused.map((row) => row.id)));
+                  setReloadNonce((n) => n + 1);
+                }}
+              />
+            ) : null}
             {loaded === null || loaded.total === 0 ? null : (
               <Pagination
                 page={Math.min(page, pageCount)}

@@ -4,6 +4,7 @@ export { applyTheme, chromeColor, desktopType, themeVariables } from './theme.js
 export { Avatar } from './components/Avatar.js';
 export { Banner, type BannerTone } from './components/Banner.js';
 export { Toast, type ToastTone } from './components/Toast.js';
+export { BulkBar } from './components/BulkBar.js';
 export { BrandMark } from './components/BrandMark.js';
 export {
   Button,
@@ -39,6 +40,7 @@ export {
   type ColumnDef,
   type DataTableProps,
   type SortingState,
+  type TableChecks,
 } from './components/DataTable.js';
 export { Dialog, type DialogProps } from './components/Dialog.js';
 export {

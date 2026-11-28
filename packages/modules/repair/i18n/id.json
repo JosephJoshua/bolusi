@@ -1023,5 +1023,9 @@
       "ticket": "Servisan",
       "asked": "Diminta"
     }
+  },
+  "bulk": {
+    "assignTitle": "Pilih teknisi untuk {count} servisan",
+    "assigned": "{count} servisan diberikan ke {name}."
   }
 }

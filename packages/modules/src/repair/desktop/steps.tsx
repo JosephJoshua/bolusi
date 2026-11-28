@@ -28,7 +28,12 @@ import { PaymentMethodField } from '../../money/desktop/PaymentMethodField.js';
 import { handoverLineLabel } from '../handover-checks.js';
 import { useHandoverForm } from '../handover-form.js';
 import { payLaterHintKey, payLaterLines } from '../handover-payment.js';
-import { useActionRunner, useCapture, type ActionRunner } from '../../screen-kit/index.js';
+import {
+  useActionRunner,
+  useCapture,
+  type ActionRunner,
+  type BulkOutcome,
+} from '../../screen-kit/index.js';
 import { WORK_PHOTOS_MAX, type SlipKind, type WorkPhotoStage } from '../constants.js';
 import { useChangeCancelFee, type CancelFeeTicket } from '../cancel-fee-ask.js';
 import { useDownPaymentForm } from '../down-payment-form.js';
@@ -44,7 +49,7 @@ import {
 } from '../flows.js';
 import { ta } from '../../approvals/i18n.js';
 import { type QuoteLineRow, type TicketDetailRow } from '../queries.js';
-import { useAssignTechnician } from '../assign-technician.js';
+import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
 import { useCorrectDetails } from '../correct-details.js';
 import { useUndoHandover, useWaitForParts, useWorkPhotos } from '../work-steps.js';
@@ -789,6 +794,60 @@ export function CorrectDetailsDialog({
 
 // ── assign ──────────────────────────────────────────────────────────────────────────────────
 
+type TechnicianLoad = { readonly id: string; readonly name: string; readonly load: number };
+
+/** Each technician with how many repairs they hold; a press gives them the servisan. */
+function TechnicianList({
+  query,
+  onRetry,
+  currentTechnicianId,
+  busy,
+  onPick,
+}: {
+  readonly query: Parameters<typeof QueryPanel<readonly TechnicianLoad[]>>[0]['query'];
+  readonly onRetry: () => void;
+  readonly currentTechnicianId: string | null;
+  readonly busy: boolean;
+  readonly onPick: (tech: TechnicianLoad) => void;
+}): React.JSX.Element {
+  return (
+    <QueryPanel query={query} onRetry={onRetry}>
+      {(rows) =>
+        rows.length === 0 ? (
+          <p className="text-body text-text-muted">{tn('repair.assign.none')}</p>
+        ) : (
+          <ul className="-mx-2 flex flex-col">
+            {rows.map((tech) => {
+              const current = tech.id === currentTechnicianId;
+              return (
+                <li key={tech.id}>
+                  <button
+                    type="button"
+                    onClick={() => onPick(tech)}
+                    disabled={busy}
+                    aria-current={current || undefined}
+                    data-testid={`repair.desk.assign.${tech.id}`}
+                    className="flex w-full cursor-pointer items-center gap-3 rounded-sm px-2 py-2 text-left hover:bg-surface-alt disabled:cursor-wait"
+                  >
+                    <Avatar userId={tech.id} name={tech.name} size={40} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-body font-semibold text-text">{tech.name}</span>
+                      <span className="block text-small text-text-muted">
+                        {tn('repair.assign.load', { count: tech.load })}
+                      </span>
+                    </span>
+                    {current ? <Check size={20} className="text-success" aria-hidden /> : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )
+      }
+    </QueryPanel>
+  );
+}
+
 export function AssignDialog({
   ticketId,
   stale,
@@ -811,41 +870,46 @@ export function AssignDialog({
       testId="repair.desk.assign"
       footer={<CancelButton onClick={onClose} />}
     >
-      <QueryPanel query={technicians} onRetry={retry}>
-        {(rows) =>
-          rows.length === 0 ? (
-            <p className="text-body text-text-muted">{tn('repair.assign.none')}</p>
-          ) : (
-            <ul className="-mx-2 flex flex-col">
-              {rows.map((tech) => {
-                const current = tech.id === currentTechnicianId;
-                return (
-                  <li key={tech.id}>
-                    <button
-                      type="button"
-                      onClick={() => assign(tech.id)}
-                      disabled={runner.busy}
-                      aria-current={current || undefined}
-                      data-testid={`repair.desk.assign.${tech.id}`}
-                      className="flex w-full cursor-pointer items-center gap-3 rounded-sm px-2 py-2 text-left hover:bg-surface-alt disabled:cursor-wait"
-                    >
-                      <Avatar userId={tech.id} name={tech.name} size={40} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-body font-semibold text-text">{tech.name}</span>
-                        <span className="block text-small text-text-muted">
-                          {tn('repair.assign.load', { count: tech.load })}
-                        </span>
-                      </span>
-                      {current ? <Check size={20} className="text-success" aria-hidden /> : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )
-        }
-      </QueryPanel>
+      <TechnicianList
+        query={technicians}
+        onRetry={retry}
+        currentTechnicianId={currentTechnicianId}
+        busy={runner.busy}
+        onPick={(tech) => assign(tech.id)}
+      />
     </StepDialog>
+  );
+}
+
+/** The servisan ticked on the board, all to one technician. */
+export function AssignManyDialog({
+  ticketIds,
+  onDone,
+  onClose,
+}: {
+  readonly ticketIds: readonly string[];
+  readonly onDone: (outcome: BulkOutcome) => void;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const { bulk, technicians, retry, assign } = useAssignMany(ticketIds, onDone);
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={tn('repair.bulk.assignTitle', { count: ticketIds.length })}
+      closeLabel={t('core.action.close')}
+      size="sm"
+      footer={<CancelButton onClick={onClose} />}
+      testId="repair.desk.assignMany"
+    >
+      <TechnicianList
+        query={technicians}
+        onRetry={retry}
+        currentTechnicianId={null}
+        busy={bulk.busy}
+        onPick={assign}
+      />
+    </Dialog>
   );
 }
 

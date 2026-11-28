@@ -116,6 +116,56 @@ export interface DataTableProps<T> {
   readonly testId?: string | undefined;
   /** The focusable body, so a page can hand focus back to the table (after closing a pane). */
   readonly bodyRef?: RefObject<HTMLDivElement | null> | undefined;
+  /**
+   * Rows ticked for a bulk action: a box leads each row and the header ticks every loaded row.
+   * Shift-click ticks a range; Space ticks the selected row. Left out, the table has no boxes.
+   */
+  readonly checks?: TableChecks<T> | undefined;
+}
+
+export interface TableChecks<T> {
+  readonly ids: ReadonlySet<string>;
+  readonly onChange: (ids: ReadonlySet<string>) => void;
+  /** What a row's box is called for a screen reader ("Pilih K7Q-0011"). */
+  readonly rowLabel: (row: T) => string;
+  /** What the header box is called ("Pilih semua"). */
+  readonly allLabel: string;
+}
+
+const CHECK_COLUMN = '__check';
+
+function Box({
+  checked,
+  mixed = false,
+  label,
+  onToggle,
+  testId,
+}: {
+  readonly checked: boolean;
+  readonly mixed?: boolean;
+  readonly label: string;
+  readonly onToggle: (event: React.MouseEvent<HTMLInputElement>) => void;
+  readonly testId?: string | undefined;
+}): React.JSX.Element {
+  return (
+    <span className="-m-2 flex size-8 items-center justify-center">
+      <input
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        ref={(input) => {
+          if (input !== null) input.indeterminate = mixed;
+        }}
+        onChange={() => undefined}
+        onClick={(event) => {
+          event.stopPropagation();
+          onToggle(event);
+        }}
+        data-testid={testId}
+        className="size-4 cursor-pointer accent-primary"
+      />
+    </span>
+  );
 }
 
 const SKELETON_ROWS = 8;
@@ -141,6 +191,7 @@ export function DataTable<T>({
   label,
   testId,
   bodyRef,
+  checks,
 }: DataTableProps<T>): React.JSX.Element {
   const [ownSorting, setOwnSorting] = useState<SortingState>([]);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -152,10 +203,18 @@ export function DataTable<T>({
     observer.observe(frame);
     return () => observer.disconnect();
   }, []);
+  const boxed = checks !== undefined;
+  const allColumns = useMemo(
+    (): readonly ColumnDef<T, unknown>[] =>
+      boxed
+        ? [{ id: CHECK_COLUMN, enableSorting: false, meta: { track: '16px' } }, ...columns]
+        : columns,
+    [columns, boxed],
+  );
   const folded = useMemo(
     () =>
       foldColumns(
-        columns
+        allColumns
           .filter((column) => column.id !== undefined && !hiddenColumns.includes(column.id))
           .map((column) => ({
             id: column.id!,
@@ -164,12 +223,12 @@ export function DataTable<T>({
           })),
         width,
       ),
-    [columns, hiddenColumns, width],
+    [allColumns, hiddenColumns, width],
   );
   const sorting = sortingProp ?? ownSorting;
   const table = useReactTable<T>({
     data: rows as T[],
-    columns: columns as ColumnDef<T, unknown>[],
+    columns: allColumns as ColumnDef<T, unknown>[],
     getRowId: (row) => getRowId(row),
     state: {
       sorting,
@@ -226,6 +285,33 @@ export function DataTable<T>({
     onSelect(row.original);
     virtualizer.scrollToIndex(position, { align: 'auto' });
   };
+  // Ticking: one row, a range from the last one ticked (Shift), or every loaded row.
+  const anchor = useRef<number | null>(null);
+  const tick = (position: number, range: boolean): void => {
+    if (checks === undefined) return;
+    const row = modelRows[position];
+    if (row === undefined) return;
+    const next = new Set(checks.ids);
+    const on = !next.has(row.id);
+    const from = range && anchor.current !== null ? Math.min(anchor.current, position) : position;
+    const to = range && anchor.current !== null ? Math.max(anchor.current, position) : position;
+    for (const each of modelRows.slice(from, to + 1)) {
+      if (on) next.add(each.id);
+      else next.delete(each.id);
+    }
+    anchor.current = position;
+    checks.onChange(next);
+  };
+  const tickedCount =
+    checks === undefined ? 0 : modelRows.filter((row) => checks.ids.has(row.id)).length;
+  const tickAll = (): void => {
+    if (checks === undefined) return;
+    anchor.current = null;
+    checks.onChange(
+      tickedCount === modelRows.length ? new Set() : new Set(modelRows.map((row) => row.id)),
+    );
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 0) / rowHeight) - 1);
     const steps: Record<string, number> = {
@@ -243,6 +329,9 @@ export function DataTable<T>({
     } else if (event.key === 'End') {
       event.preventDefault();
       move(modelRows.length - 1);
+    } else if (event.key === ' ' && checks !== undefined && selectedIndex >= 0) {
+      event.preventDefault();
+      tick(selectedIndex, event.shiftKey);
     } else if (event.key === 'Enter' && selectedIndex >= 0) {
       event.preventDefault();
       onActivate?.(modelRows[selectedIndex]!.original);
@@ -275,6 +364,19 @@ export function DataTable<T>({
               const direction = header.column.getIsSorted();
               const end = header.column.columnDef.meta?.align === 'end';
               const title = flexRender(header.column.columnDef.header, header.getContext());
+              if (header.column.id === CHECK_COLUMN && checks !== undefined) {
+                return (
+                  <div key={header.id} role="columnheader" className="flex h-10 items-center">
+                    <Box
+                      checked={modelRows.length > 0 && tickedCount === modelRows.length}
+                      mixed={tickedCount > 0 && tickedCount < modelRows.length}
+                      label={checks.allLabel}
+                      onToggle={tickAll}
+                      testId={testId === undefined ? undefined : `${testId}.checkAll`}
+                    />
+                  </div>
+                );
+              }
               return (
                 <div
                   key={header.id}
@@ -353,6 +455,7 @@ export function DataTable<T>({
             {items.map((item) => {
               const row = modelRows[item.index]!;
               const selected = row.id === selectedId;
+              const ticked = checks?.ids.has(row.id) === true;
               return (
                 <div
                   key={row.id}
@@ -365,7 +468,7 @@ export function DataTable<T>({
                   onDoubleClick={() => onActivate?.(row.original)}
                   className={clsx(
                     'absolute inset-x-0 grid cursor-pointer items-center gap-x-3 border-b border-border px-6 transition-colors',
-                    selected ? 'bg-info-bg' : 'hover:bg-surface-alt',
+                    selected || ticked ? 'bg-info-bg' : 'hover:bg-surface-alt',
                   )}
                   style={{
                     gridTemplateColumns: template,
@@ -377,19 +480,30 @@ export function DataTable<T>({
                   {selected ? (
                     <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-primary" />
                   ) : null}
-                  {row.getVisibleCells().map((cell) => (
-                    <div
-                      key={cell.id}
-                      role="gridcell"
-                      className={clsx(
-                        'min-w-0',
-                        cell.column.columnDef.meta?.align === 'end' &&
-                          'justify-self-end text-right',
-                      )}
-                    >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </div>
-                  ))}
+                  {row.getVisibleCells().map((cell) =>
+                    cell.column.id === CHECK_COLUMN && checks !== undefined ? (
+                      <div key={cell.id} role="gridcell" className="flex items-center">
+                        <Box
+                          checked={ticked}
+                          label={checks.rowLabel(row.original)}
+                          onToggle={(event) => tick(item.index, event.shiftKey)}
+                          testId={testId === undefined ? undefined : `${testId}.check.${row.id}`}
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        key={cell.id}
+                        role="gridcell"
+                        className={clsx(
+                          'min-w-0',
+                          cell.column.columnDef.meta?.align === 'end' &&
+                            'justify-self-end text-right',
+                        )}
+                      >
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </div>
+                    ),
+                  )}
                 </div>
               );
             })}

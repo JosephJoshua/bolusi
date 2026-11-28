@@ -1023,5 +1023,9 @@
       "ticket": "Repair",
       "asked": "Asked"
     }
+  },
+  "bulk": {
+    "assignTitle": "Choose a technician for {count} repairs",
+    "assigned": "{count} repairs given to {name}."
   }
 }

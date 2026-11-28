@@ -8,6 +8,8 @@ import {
 } from '../screen-kit/i18n.js';
 
 export const REPAIR_KEYS = [
+  'repair.bulk.assignTitle',
+  'repair.bulk.assigned',
   'repair.attention.title',
   'repair.attention.col.request',
   'repair.attention.col.ticket',

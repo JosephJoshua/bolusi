@@ -187,5 +187,12 @@
     "message": "Data yang belum disimpan akan hilang.",
     "confirm": "Tutup",
     "keep": "Lanjutkan mengisi"
+  },
+  "bulk": {
+    "selected": "{count} dipilih",
+    "clear": "Batal pilih",
+    "checkAll": "Pilih semua",
+    "checkRow": "Pilih {name}",
+    "refused": "{count} tidak bisa diubah:"
   }
 }
