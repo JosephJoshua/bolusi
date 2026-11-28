@@ -91,6 +91,13 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   phone, large font), every row stacks the same way, label on top and the
   control under it. Never squeeze a control to make it fit.
 - Amounts are right-aligned and top-aligned with their description.
+- In every table, grid and list with columns, numbers (amounts, stock, counts,
+  quantities) are right-aligned with tabular figures, and their column heading
+  is right-aligned over them, so digits line up by place value. Never centre a
+  number: centred numbers of different lengths stagger their digits. Text,
+  names and codes stay left. Only a lone mark (a checkbox, an icon) is centred.
+  `meta.align: 'end'` in the shared table and `numeric` in the editable grid do
+  this.
 - Related things close, unrelated things far: a section's title sits `space.sm`
   over its own content and `space['2xl']` below the section before it (`Section`
   on the phone, `Section` in ui-web on the PC), so the eye groups each title with

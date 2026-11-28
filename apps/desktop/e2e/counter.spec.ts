@@ -190,7 +190,7 @@ for (const [width, height] of [
       );
       await expect(page.getByTestId('repair.desk.board.views.active')).toBeInViewport({ ratio: 1 });
       // Every filter shows whole: none runs under the toolbar's faded edge.
-      const filters = page.getByTestId('repair.desk.board.filters').locator('> div').first();
+      const filters = page.getByTestId('repair.desk.board.table.filters').locator('> div').first();
       expect(await filters.evaluate((row) => row.scrollWidth <= row.clientWidth + 1)).toBe(true);
       if (paneOpen) {
         // The servisan sits beside the table, never over part of it (its pane shows the total).
@@ -206,7 +206,9 @@ for (const [width, height] of [
       expect(
         await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight),
       ).toBe(true);
-      await expect(page.getByTestId('repair.desk.board.pagination')).toBeInViewport({ ratio: 1 });
+      await expect(page.getByTestId('repair.desk.board.table.pagination')).toBeInViewport({
+        ratio: 1,
+      });
     };
     await fits(false);
     await page.getByText('Maria Kogoya').click();
@@ -269,7 +271,7 @@ test('an owner reaches every queue beside an open servisan on a 1366×768 screen
   await page.getByTestId('repair.desk.board.views.cancelled').click();
   // Nor is a filter cut off at the toolbar's edge.
   await expect(page.getByTestId('repair.desk.filter.priceWaiting')).toBeInViewport({ ratio: 1 });
-  const toolbar = (await page.getByTestId('repair.desk.board.filters').boundingBox())!;
+  const toolbar = (await page.getByTestId('repair.desk.board.table.filters').boundingBox())!;
   const price = (await page.getByTestId('repair.desk.filter.priceWaiting').boundingBox())!;
   expect(price.x + price.width).toBeLessThanOrEqual(toolbar.x + toolbar.width);
 });
@@ -537,7 +539,7 @@ test('a check of the phones ticks by click and by number, and flags the rest', a
   await page.screenshot({ path: `${shots}/typed-number.png` });
   await page.keyboard.press('Enter');
   await expect(rows).toHaveCount(drawn);
-  await expect(progress).toHaveText(`3 dari ${String(total)} HP ditemukan`);
+  await expect(progress).toHaveText(`3 dari ${String(total)} HP ada di rak`);
   await page.screenshot({ path: `${shots}/ticked.png` });
 
   // Leaving with ticks asks first; staying keeps them.
@@ -563,7 +565,7 @@ test('a check of the phones ticks by click and by number, and flags the rest', a
     'true',
   );
   const flagged = page.getByTestId('repair.desk.board.table').getByRole('row');
-  const range = page.getByTestId('repair.desk.board.pagination');
+  const range = page.getByTestId('repair.desk.board.table.pagination.range');
   await expect(range).toContainText(`dari ${String(total - 3)}`);
   await expect(flagged.nth(1)).toContainText('Tidak ditemukan saat cek');
   await page.screenshot({ path: `${shots}/board-missing.png` });

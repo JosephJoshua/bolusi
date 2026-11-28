@@ -199,7 +199,12 @@
       "record": "Catatan"
     },
     "voidLabel": "Batalkan pembayaran {amount} pukul {time}",
-    "voidCashLabel": "Batalkan catatan kas {amount} pukul {time}"
+    "voidCashLabel": "Batalkan catatan kas {amount} pukul {time}",
+    "filter": {
+      "kind": "Jenis",
+      "staff": "Dicatat oleh"
+    },
+    "searchHint": "Cari servisan, catatan, atau nama"
   },
   "void": {
     "title": "Pembatalan pembayaran",

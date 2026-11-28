@@ -80,6 +80,38 @@ describe('Kiriman on the PC', () => {
     expect(screen.queryByRole('button', { name: 'Kiriman' })).toBeNull();
   });
 
+  it('searches, filters by direction and resets in the shared table', async () => {
+    await renderApp(OWNER);
+    await openTransfers();
+    const table = byTestId('inventory.desk.transfers.table');
+    await within(table).findAllByText('Dari Toko Manokwari', {}, { timeout: 5000 });
+
+    fireEvent.change(byTestId('inventory.desk.transfers.search'), {
+      target: { value: 'manokwari' },
+    });
+    await waitFor(() =>
+      expect(
+        within(table)
+          .getAllByRole('row')
+          .slice(1)
+          .every((row) => row.textContent?.includes('Manokwari')),
+      ).toBe(true),
+    );
+
+    fireEvent.change(byTestId('inventory.desk.transfers.search'), { target: { value: '' } });
+    fireEvent.click(byTestId('inventory.desk.transfers.filter.direction'));
+    fireEvent.click(
+      await screen.findByTestId('inventory.desk.transfers.filter.direction.option.out'),
+    );
+    fireEvent.keyDown(byTestId('inventory.desk.transfers.filter.direction.popover'), {
+      key: 'Escape',
+    });
+    await waitFor(() => expect(within(table).queryByText('Dari Toko Manokwari')).toBeNull());
+
+    fireEvent.click(byTestId('inventory.desk.transfers.table.filters.reset'));
+    await within(table).findAllByText('Dari Toko Manokwari');
+  });
+
   it('receives what another store sent, starting at what is still to come', async () => {
     await renderApp(OWNER);
     await openTransfers();
