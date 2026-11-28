@@ -16,7 +16,13 @@ import type { MoneyEntryRow, PaymentAccountRow } from '../src/money/queries.js';
 import { billOverdue, type BillDetailRow, type BillRow } from '../src/purchasing/bills/queries.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import { allocate } from '../src/purchasing/payments/balances.js';
-import { paymentLine, severalDrawers, sourceLabel } from '../src/purchasing/payments/pay-form.js';
+import {
+  billChip,
+  billRowLines,
+  paymentLine,
+  severalDrawers,
+  sourceLabel,
+} from '../src/purchasing/payments/pay-form.js';
 import type { PaymentSourceRow } from '../src/purchasing/payments/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -596,5 +602,34 @@ describe('allocate', () => {
       ]),
     );
     expect(allocate([...bills].reverse(), [...payments].reverse())).toEqual(once);
+  });
+});
+
+describe('how a bill reads in the list', () => {
+  const DAY = 86_400_000;
+  const today = Date.UTC(2026, 7, 10) - 9 * 3_600_000;
+  const bill = { billNumber: 'TG-W4M-0002', status: 'open' as const, balance: 1_390_000 };
+
+  test('an owed bill says what is left, then when it falls due, its number and the nota', () => {
+    const lines = billRowLines({ ...bill, dueOn: today - 8 * DAY }, 'Nota SJ-0912', today);
+    expect(lines.owed).toBe('Sisa Rp 1.390.000');
+    // Each part is kept whole: no space or hyphen inside one can break the line.
+    expect(lines.meta.split(' · ')).toEqual([
+      expect.stringMatching(/^Jatuh tempo \d\d\/\d\d\/2026$/),
+      'TG‑W4M‑0002',
+      'Nota SJ‑0912',
+    ]);
+    expect(billChip({ ...bill, dueOn: today - 8 * DAY }, today).key).toBe(
+      'purchasing.bill.statusLate',
+    );
+  });
+
+  test('a settled bill leaves the amount and due date to its chip', () => {
+    const lines = billRowLines({ ...bill, balance: 0, dueOn: today }, 'Nota SJ-0912', today);
+    expect(lines.owed).toBeNull();
+    expect(lines.meta).toBe('TG‑W4M‑0002 · Nota SJ‑0912');
+    expect(billChip({ ...bill, balance: 0, dueOn: today }, today).key).toBe(
+      'purchasing.bill.settled',
+    );
   });
 });

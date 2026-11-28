@@ -112,8 +112,7 @@ export function billColumns(today: number): ColumnDef<BillRow, unknown>[] {
             className="tabular inline-flex items-center gap-1 whitespace-nowrap text-body font-semibold text-warning"
             title={tp('purchasing.bill.statusLate')}
           >
-            <TriangleAlert size={16} aria-hidden />
-            <span className="sr-only">{tp('purchasing.bill.statusLate')}</span>
+            <TriangleAlert size={16} role="img" aria-label={tp('purchasing.bill.statusLate')} />
             {formatDate(row.dueOn!)}
           </span>
         ) : (

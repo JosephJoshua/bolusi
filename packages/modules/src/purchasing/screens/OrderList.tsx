@@ -32,10 +32,11 @@ import type { BillListFilter, BillRow } from '../bills/queries.js';
 import { dayStart } from '../../money/kas.js';
 import {
   BILL_FILTER_EMPTY,
-  BILL_FILTER_LABEL,
+  BILL_VIEW_LABEL,
+  type BelanjaView,
   BILL_LIST_FILTERS,
   billChip,
-  owedLine,
+  billRowLines,
 } from '../payments/pay-form.js';
 import {
   loadBillPages,
@@ -200,47 +201,45 @@ export function OrderList({
       testID={testID}
     >
       {place.sections}
-      <View style={styles.chips}>
-        <SegmentedControl<BelanjaTab>
+      {/* One row of views that scrolls sideways: the orders' two, then the bills' three. */}
+      <View style={styles.views}>
+        <SegmentedControl<BelanjaView>
           options={[
             { value: 'open', label: tp('purchasing.list.open') },
             { value: 'done', label: tp('purchasing.list.done') },
             ...(opensBills(runtime)
-              ? [{ value: 'bills' as const, label: tp('purchasing.bill.tab') }]
+              ? BILL_LIST_FILTERS.map((value) => ({
+                  value,
+                  label: tp(BILL_VIEW_LABEL[value]),
+                }))
               : []),
           ]}
-          value={bills ? 'bills' : filter === 'done' ? 'done' : 'open'}
-          onChange={pick}
+          value={bills ? billFilter : filter === 'done' ? 'done' : 'open'}
+          onChange={(next) => {
+            if (next === 'open' || next === 'done') {
+              pick(next);
+              return;
+            }
+            setPages(1);
+            onBillFilter(next);
+            if (!bills) onFilter('bills');
+          }}
           size="compact"
+          layout="scroll"
+          bleed
           testID={`${testID}.filter`}
         />
-        {/* On Tagihan its own filters take that row: two rows of choices, never three. */}
-        {bills ? null : (
+      </View>
+      {bills ? null : (
+        <View style={styles.chips}>
           <ActionChip
             label={tp('purchasing.supplier.listTitle')}
             icon="store"
             onPress={onOpenSuppliers}
             testID={`${testID}.suppliers`}
           />
-        )}
-      </View>
-      {bills ? (
-        <View style={styles.chips}>
-          <SegmentedControl
-            size="compact"
-            options={BILL_LIST_FILTERS.map((value) => ({
-              value,
-              label: tp(BILL_FILTER_LABEL[value]),
-            }))}
-            value={billFilter}
-            onChange={(next) => {
-              setPages(1);
-              onBillFilter(next);
-            }}
-            testID={`${testID}.billFilter`}
-          />
         </View>
-      ) : null}
+      )}
       <List
         key={bills ? `bills:${billFilter}` : filter}
         state={listState}
@@ -331,9 +330,8 @@ const BillListRow = memo(function BillListRow({
   testID,
 }: BillListRowProps): React.JSX.Element {
   const voided = row.status === 'void';
-  const meta = `${row.billNumber} · ${notaText(row)}`;
   const chip = billChip(row, today);
-  const owed = owedLine(row, today);
+  const { owed, meta } = billRowLines(row, notaText(row), today);
   // One layout for every bill: the supplier and total, where it stands, what is owed, the nota.
   return (
     <Pressable
@@ -368,6 +366,7 @@ const BillListRow = memo(function BillListRow({
 const styles = StyleSheet.create({
   chipLine: { flexDirection: 'row' },
   // The filters across the width, the suppliers' list under them at the start.
+  views: { marginBottom: space.sm },
   chips: { marginBottom: space.xs, gap: space.sm },
   row: {
     minHeight: touch.rowMin,

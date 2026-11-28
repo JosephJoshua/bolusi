@@ -1,6 +1,6 @@
 // Paying a supplier, shared by the phone's pay step and the PC's pay dialog: what is typed, what
 // is still missing, and how a bill's payments read. The command checks it all again.
-import { formatDate, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
+import { formatDate, formatMoney, keepCodeWhole, keepNumbersWhole } from '@bolusi/i18n';
 
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
 import { MAX_PAYMENT } from '../constants.js';
@@ -16,6 +16,16 @@ export const BILL_FILTER_LABEL: Readonly<Record<BillListFilter, PurchasingKey>> 
   overdue: 'purchasing.bill.filter.overdue',
   all: 'purchasing.bill.filter.all',
 };
+
+/** The same views where they sit in one row after the orders' own, so each says it is bills. */
+export const BILL_VIEW_LABEL: Readonly<Record<BillListFilter, PurchasingKey>> = {
+  unpaid: 'purchasing.bill.view.unpaid',
+  overdue: 'purchasing.bill.view.overdue',
+  all: 'purchasing.bill.view.all',
+};
+
+/** A view of the Belanja list on the phone: the orders' two, or one of the bills'. */
+export type BelanjaView = 'open' | 'done' | BillListFilter;
 
 export const BILL_FILTER_EMPTY: Readonly<Record<BillListFilter, PurchasingKey>> = {
   unpaid: 'purchasing.bill.listEmptyUnpaid',
@@ -63,22 +73,30 @@ export function billChip(
 }
 
 /** A phrase that only breaks between its parts, never inside one ("Jatuh tempo 19/07/2026"). */
-const whole = (phrase: string): string => phrase.replace(/ /g, '\u00a0');
+const whole = (phrase: string): string => keepCodeWhole(phrase.replace(/ /g, '\u00a0'));
 
-/**
- * Under a standing bill on its row: "Sisa Rp 540.000 · Jatuh tempo 19/07/2026", each part kept
- * whole so a line breaks only between them. Null for a settled or void bill (its chip says so).
- */
-export function owedLine(
-  bill: Pick<BillRow, 'balance' | 'dueOn' | 'status'>,
-  today: number,
-): string | null {
-  const standing = billStanding(bill, today);
-  if (standing.owed === null) return null;
-  return [standing.owed, bill.dueOn === null ? null : dueTextOf(bill.dueOn)]
+/** Parts of a line joined with " · ", each kept whole so the line breaks only between them. */
+export function wholeParts(parts: readonly (string | null)[]): string {
+  return parts
     .filter((part): part is string => part !== null)
+    .flatMap((part) => part.split(' · '))
     .map(whole)
     .join(' · ');
+}
+
+/**
+ * A bill's row under its chip: what is still owed ("Sisa Rp 540.000", null once settled or void,
+ * which the chip says), then the line that finds it: when it falls due while owed, its number and
+ * the nota. Each part is kept whole, so the line breaks only between them.
+ */
+export function billRowLines(
+  bill: Pick<BillRow, 'balance' | 'dueOn' | 'status' | 'billNumber'>,
+  nota: string,
+  today: number,
+): { readonly owed: string | null; readonly meta: string } {
+  const { owed } = billStanding(bill, today);
+  const due = owed === null || bill.dueOn === null ? null : dueTextOf(bill.dueOn);
+  return { owed, meta: wholeParts([due, bill.billNumber, nota]) };
 }
 
 function dueTextOf(dueOn: number): string {

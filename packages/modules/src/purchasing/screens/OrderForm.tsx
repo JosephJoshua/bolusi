@@ -209,6 +209,6 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     gap: space.sm,
   },
-  lineTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
   lineName: { ...type.bodyBold, color: color.text, flex: 1 },
 });

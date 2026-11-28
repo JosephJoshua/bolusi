@@ -280,6 +280,11 @@
       "balance": "Left to pay"
     },
     "linePrice": "{qty} × {price}",
+    "view": {
+      "unpaid": "Unpaid bills",
+      "overdue": "Overdue bills",
+      "all": "All bills"
+    },
     "filter": {
       "unpaid": "Unpaid",
       "overdue": "Overdue",

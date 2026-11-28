@@ -81,7 +81,9 @@ export function PayStep({
       <Text style={styles.value}>{bill.supplierName}</Text>
       <Text style={styles.meta}>
         {keepCodeWhole(bill.billNumber)} ·{' '}
-        {tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) })}
+        <Text style={styles.owed} testID={`${testID}.balance`}>
+          {tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) })}
+        </Text>
       </Text>
 
       <View style={styles.field}>
@@ -207,6 +209,7 @@ export function VoidPaymentStep({
 const styles = StyleSheet.create({
   value: { ...type.bodyBold, color: color.text },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  owed: { ...type.bodySm, fontWeight: '600', color: color.text },
   // As a field's own label reads (TextInput), so the two questions on this step look alike.
   label: { ...type.caption, color: color.textMuted, marginTop: space.lg, marginBottom: space.xs },
   warning: { ...type.bodySm, color: color.warning, marginTop: space.xs },

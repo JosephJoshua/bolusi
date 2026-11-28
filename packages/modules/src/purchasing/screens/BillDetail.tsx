@@ -5,7 +5,7 @@
  *
  * VoidBillStep — void a bill entered by mistake, with the reason. It stays in the history.
  */
-import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -81,7 +81,7 @@ export function BillDetail({
   return (
     <AppShell
       scrollable
-      title={bill?.billNumber ?? tp('purchasing.bill.tab')}
+      title={bill === undefined ? tp('purchasing.bill.tab') : keepCodeWhole(bill.billNumber)}
       titleVariant="detail"
       onBack={hideBack ? undefined : onBack}
       backLabel={t('core.action.back')}
