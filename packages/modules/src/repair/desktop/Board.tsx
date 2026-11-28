@@ -708,7 +708,7 @@ function boardColumns({
       id: 'device',
       accessorFn: (row) => device(row),
       header: tn('repair.desk.col.device'),
-      meta: { track: 'minmax(160px, 2fr)', fold: 3 },
+      meta: { track: 'minmax(148px, 2fr)', fold: 3 },
       enableSorting: false,
       cell: ({ row: { original: row } }) => (
         <TwoLines

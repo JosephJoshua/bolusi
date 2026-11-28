@@ -10,6 +10,7 @@ import {
   Button,
   ChoiceList,
   FilterPopover,
+  Menu,
   OverflowText,
   PageHeader,
   type Crumb,
@@ -18,7 +19,7 @@ import {
   Tabs,
   type ColumnDef,
 } from '@bolusi/ui-web';
-import { Package, Plus, Table2, Tags } from 'lucide-react';
+import { Ellipsis, Package, Plus, Table2, Tags } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -294,6 +295,31 @@ export function PartsPage({
     </>
   );
 
+  const secondary = [
+    ...(canSetUp && onOpenCategories !== undefined
+      ? [
+          {
+            key: 'categories',
+            label: ti('inventory.list.manageCategories'),
+            icon: Tags,
+            onSelect: onOpenCategories,
+            testId: 'inventory.desk.categories',
+          },
+        ]
+      : []),
+    ...(canManage && onBulkAdd !== undefined
+      ? [
+          {
+            key: 'bulk',
+            label: ti('inventory.bulk.open'),
+            icon: Table2,
+            onSelect: onBulkAdd,
+            testId: 'inventory.desk.bulk',
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="inventory.desk.parts">
       <PageHeader
@@ -303,22 +329,35 @@ export function PartsPage({
         actions={
           canManage || canSetUp ? (
             <>
-              {canSetUp && onOpenCategories !== undefined ? (
-                <Button
-                  label={ti('inventory.list.manageCategories')}
-                  icon={Tags}
-                  onClick={onOpenCategories}
-                  data-testid="inventory.desk.categories"
-                />
-              ) : null}
-              {canManage && onBulkAdd !== undefined ? (
-                <Button
-                  label={ti('inventory.bulk.open')}
-                  icon={Table2}
-                  onClick={onBulkAdd}
-                  data-testid="inventory.desk.bulk"
-                />
-              ) : null}
+              {/* Below 1280 px the two setup buttons fold into one menu, so the search keeps its room. */}
+              {secondary.length === 0 ? null : (
+                <>
+                  <div className="hidden items-center gap-2 xl:flex">
+                    {secondary.map((item) => (
+                      <Button
+                        key={item.key}
+                        label={item.label}
+                        icon={item.icon}
+                        onClick={item.onSelect}
+                        data-testid={item.testId}
+                      />
+                    ))}
+                  </div>
+                  <div className="xl:hidden">
+                    <Menu
+                      align="end"
+                      trigger={
+                        <Button
+                          label={ti('inventory.list.more')}
+                          icon={Ellipsis}
+                          data-testid="inventory.desk.more"
+                        />
+                      }
+                      items={secondary}
+                    />
+                  </div>
+                </>
+              )}
               {canManage ? (
                 <Button
                   label={ti('inventory.action.add')}

@@ -325,7 +325,10 @@ function reviewColumns({
       header: ti('inventory.opname.review.col.value'),
       meta: { track: 'minmax(140px, 1fr)', align: 'end', fold: 2 },
       cell: ({ row: { original: line } }) =>
-        line.difference === null || line.difference === 0 || line.unitCost === null ? null : (
+        line.difference === null || line.difference === 0 ? null : line.unitCost === null ? (
+          // No buying price on record: the worth is unknown, never Rp 0.
+          <span className="text-body text-text-muted">–</span>
+        ) : (
           <span className="tabular text-body text-text">
             {formatSignedMoney(line.difference * line.unitCost)}
           </span>

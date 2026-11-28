@@ -107,6 +107,7 @@ export const INVENTORY_KEYS = [
   'inventory.list.allCategories',
   'inventory.list.noCategory',
   'inventory.list.manageCategories',
+  'inventory.list.more',
   'inventory.list.filter',
   'inventory.list.filterCount',
   'inventory.list.scan',

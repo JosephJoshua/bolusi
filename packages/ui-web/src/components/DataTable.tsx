@@ -385,13 +385,14 @@ export function DataTable<T>({
       {/* Both row groups reserve the scrollbar's width so the header lines up with the rows. */}
       <div
         role="rowgroup"
-        className="overflow-hidden border-y border-border bg-surface-alt [scrollbar-gutter:stable]"
+        className="overflow-hidden border-y border-border [scrollbar-gutter:stable]"
       >
+        {/* The band stops where the rows' dividers stop, before the scrollbar's space. */}
         {table.getHeaderGroups().map((group) => (
           <div
             key={group.id}
             role="row"
-            className="grid items-center gap-x-3 px-6"
+            className="grid items-center gap-x-3 bg-surface-alt px-6"
             style={{ gridTemplateColumns: template }}
           >
             {group.headers.map((header) => {
