@@ -15,14 +15,17 @@ import {
   color,
   EmptyState,
   FreshGlow,
+  Icon,
   List,
   type ListState,
   type OperationSyncStatus,
   SearchField,
   SegmentedControl,
+  size,
   space,
   SyncStatusChip,
   Text,
+  TextButton,
   touch,
   type,
   ValueText,
@@ -278,9 +281,11 @@ export function RepairBoard({
                   },
                   ctaVariant: 'secondary' as const,
                 }
-              : !searching && view === 'active'
-                ? { hint: tn('repair.board.emptyHint') }
-                : {}),
+              : searching
+                ? { hint: tn('repair.board.noMatchesHint') }
+                : view === 'active'
+                  ? { hint: tn('repair.board.emptyHint') }
+                  : {}),
           },
         };
       }
@@ -554,8 +559,7 @@ const TicketRow = memo(function TicketRow({
     : showTechnician
       ? (row.technicianName ?? tn('repair.ticket.unassigned'))
       : null;
-  // Wraps between the phone and the technician, never inside a name ("Yosua / Wonda").
-  const details = joinFactsWhole([device, who ?? '']);
+  const details = [device, who].filter((s) => s !== null && s !== '').join(' · ');
   const reason = showCancel ? row.outcomeNote : null;
   // A cancelled servisan costs the customer its fee, never the repair price (none before fees).
   const amount = amountOwed(row);
@@ -616,7 +620,17 @@ const TicketRow = memo(function TicketRow({
         </View>
         {/* The number sits under the amount, so chips below never push it onto a line of its own. */}
         <View style={styles.detailsRow}>
-          <Text style={[styles.details, repairStyles.rowText]}>{details}</Text>
+          {/* The phone, then the person marked by an icon rather than a dot: the pair wraps between
+              them, never inside a name ("Yosua / Wonda") or after a dangling "·". */}
+          <View style={styles.facts}>
+            {device === '' ? null : <Text style={styles.details}>{joinFactsWhole([device])}</Text>}
+            {who === null ? null : (
+              <View style={styles.who}>
+                <Icon name="staff" size={size.iconChip} color={color.textMuted} />
+                <Text style={styles.details}>{joinFactsWhole([who])}</Text>
+              </View>
+            )}
+          </View>
           <Text style={styles.number} testID={`${testID}.number`}>
             {showCancel && row.cancelledAt !== null
               ? `${formatDateTime(row.cancelledAt)} · ${row.ticketNumber}`
@@ -704,13 +718,8 @@ function CheckStrip({
         {loaded ? lastCheckText(lastCheck) : ''}
       </Text>
       {onCheck === undefined ? null : (
-        <Button
-          label={tn('repair.check.start')}
-          variant="secondary"
-          size="compact"
-          onPress={onCheck}
-          testID={`${testID}.start`}
-        />
+        // The action beside the fact it changes, quieter than a pill that reads as one more filter.
+        <TextButton label={tn('repair.check.start')} onPress={onCheck} testID={`${testID}.start`} />
       )}
     </View>
   );
@@ -749,6 +758,14 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     marginTop: space.sm,
   },
-  detailsRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
+  detailsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  facts: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.md,
+  },
+  who: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   number: { ...type.caption, color: color.textMuted, marginLeft: 'auto', flexShrink: 0 },
 });

@@ -65,13 +65,21 @@ function toRow(device: RegisteredDevice, context: DeviceListContext): DeviceRow 
         : owner === null
           ? t('auth.devices.personalUnknown')
           : t('auth.devices.personal', { name: owner });
-  const when = device.blocked
-    ? device.blockedAt === null
-      ? null
-      : t('auth.devices.blockedAt', { time: formatDateTime(device.blockedAt) })
-    : device.lastSyncAt === null
-      ? t('auth.devices.neverSynced')
-      : t('auth.devices.lastSync', { time: formatRelative(context.now - device.lastSyncAt) });
+  // `whole` keeps the time in one piece ("2 hari lalu") where the line wraps on its own.
+  const whenOf = (whole: boolean): string | null => {
+    const keep = (time: string) => (whole ? time.replace(/ /g, '\u00A0') : time);
+    return device.blocked
+      ? device.blockedAt === null
+        ? null
+        : t('auth.devices.blockedAt', { time: keep(formatDateTime(device.blockedAt)) })
+      : device.lastSyncAt === null
+        ? t('auth.devices.neverSynced')
+        : t('auth.devices.lastSync', {
+            time: keep(formatRelative(context.now - device.lastSyncAt)),
+          });
+  };
+  const when = whenOf(false);
+  const ownLine = whenOf(true);
   return {
     id: device.id,
     name:
@@ -79,7 +87,7 @@ function toRow(device: RegisteredDevice, context: DeviceListContext): DeviceRow 
     detail: when === null ? whose : `${whose} · ${when}`,
     whose,
     // On a line of its own it starts the sentence.
-    when: when === null ? null : when.charAt(0).toUpperCase() + when.slice(1),
+    when: ownLine === null ? null : ownLine.charAt(0).toUpperCase() + ownLine.slice(1),
     isThis: device.id === context.thisDeviceId,
     blocked: device.blocked,
     lastSyncAt: device.lastSyncAt,

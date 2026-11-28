@@ -71,6 +71,7 @@
   "board": {
     "emptyHint": "Repairs you take in or work on appear here.",
     "noMatches": "No repair matches that search.",
+    "noMatchesHint": "Try other words.",
     "priceChangeWaiting": "Price needs confirming",
     "approvalWaiting": "Awaiting approval",
     "searchHint": "Name, phone, ticket, IMEI, model",

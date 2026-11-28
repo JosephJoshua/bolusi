@@ -95,6 +95,7 @@ export const REPAIR_KEYS = [
   'repair.board.empty.cancelled',
   'repair.board.feeChanged',
   'repair.board.noMatches',
+  'repair.board.noMatchesHint',
   'repair.board.pickTicket',
   'repair.board.priceChangeWaiting',
   'repair.board.approvalWaiting',

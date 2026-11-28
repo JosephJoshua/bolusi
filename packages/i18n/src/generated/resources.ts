@@ -684,7 +684,7 @@ const source = {
         empty: 'Belum ada perangkat lain',
         emptyBody: 'Perangkat yang didaftarkan ke toko ini akan muncul di sini.',
         offlineTitle: 'Belum terhubung internet',
-        offlineHint: 'Daftar perangkat dibuka saat HP ini terhubung internet.',
+        offlineHint: 'Daftar perangkat muncul setelah HP ini terhubung internet.',
         failure: {
           offline:
             'Perlu internet untuk membuka daftar perangkat. Hubungkan perangkat ini, lalu ulangi.',

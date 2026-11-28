@@ -215,6 +215,7 @@ export function DevicesScreen({
                   />
                 }
                 primaryText={item.row.name}
+                emphasis
                 // Whose it is and when it last synced on lines of their own: joined, the pair broke
                 // mid-phrase ("Perangkat toko · / disinkronkan…").
                 secondaryText={item.row.whose}

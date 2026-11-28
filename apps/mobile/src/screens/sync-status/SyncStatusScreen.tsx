@@ -312,7 +312,7 @@ export function SyncStatusScreen({
           <Text style={styles.answer} testID="sync-reassurance-text">
             {reassuranceMessage(input, 'phone')}
           </Text>
-          <Text style={styles.meta} testID="sync-last-synced">
+          <Text style={[styles.meta, styles.lastSynced]} testID="sync-last-synced">
             {/* While a newer app holds the pull, pushes still reach the server: "last connected"
                 would read as offline, so say what actually stopped. */}
             {t(updateNeeded ? 'sync.updateNeeded.lastArrived' : 'sync.status.lastSynced', {
@@ -541,6 +541,7 @@ const styles = StyleSheet.create({
   headline: { ...type.heading, color: color.text },
   answer: { ...type.body, color: color.text, marginTop: space.xs },
   meta: { ...type.caption, color: color.textMuted, marginTop: space.xs },
+  lastSynced: { marginTop: space.sm },
   box: {
     backgroundColor: color.surfaceAlt,
     borderRadius: radius.md,
