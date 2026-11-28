@@ -206,3 +206,51 @@ test('a servisan taken in at Rp 0 gets its first price from the list', async ({ 
   await expect(page.getByTestId('repair.price.change.amount.field')).toHaveValue('450.000');
   await shoot(page, 'change-picked');
 });
+
+test('the owner raises the prices of one repair by a percentage, and takes it back', async ({
+  page,
+}) => {
+  await openPrices(page, 'owner');
+  await tap(page, 'repair.prices.type.chargingPort');
+  const amounts = page
+    .locator('[data-testid^="repair.prices.row."][data-testid$=".amount"]')
+    .filter({ visible: true });
+  await expect(amounts).toHaveCount(3);
+  await expect(amounts.first()).toContainText('125.000');
+
+  await tap(page, 'repair.prices.adjust');
+  await fill(page, 'repair.prices.adjust.value', '10');
+  await shoot(page, 'adjust');
+  await tap(page, 'repair.prices.adjust.primary');
+  await expect(page.getByTestId('repair.prices.items')).toBeVisible();
+  await expect(amounts.first()).toContainText('138.000');
+  await expect(toast(page)).toContainText('3 harga diubah.');
+  await shoot(page, 'adjusted');
+
+  await toast(page).getByTestId('toast.action').click();
+  await expect(amounts.first()).toContainText('125.000');
+});
+
+test('a store owner raises this store’s prices of one repair by rupiah, and takes it back', async ({
+  page,
+}) => {
+  await openPrices(page, 'storeOwner');
+  await tap(page, 'repair.prices.type.chargingPort');
+  const amounts = page
+    .locator('[data-testid^="repair.prices.row."][data-testid$=".amount"]')
+    .filter({ visible: true });
+  await expect(amounts).toHaveCount(3);
+  await expect(amounts.first()).toContainText('125.000');
+
+  await tap(page, 'repair.prices.adjust');
+  await expect(page.getByText('Berlaku untuk harga toko ini')).toBeVisible();
+  await tap(page, 'repair.prices.adjust.unit.rupiah');
+  await fill(page, 'repair.prices.adjust.value', '5000');
+  await tap(page, 'repair.prices.adjust.primary');
+  await expect(amounts.first()).toContainText('130.000');
+  await expect(toast(page)).toContainText('3 harga diubah.');
+  await shoot(page, 'store-adjusted');
+
+  await toast(page).getByTestId('toast.action').click();
+  await expect(amounts.first()).toContainText('125.000');
+});

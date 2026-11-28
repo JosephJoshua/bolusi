@@ -90,13 +90,15 @@ test('a wrong Tunggu sparepart is taken back from the Batalkan toast, over the o
   await expect(toast).toBeHidden();
   await expect(page.getByTestId('repair.desk.ticket.action.waitForParts')).toBeVisible();
 
-  // Quick steps in a row stack, newest at the bottom, each with its own Batalkan.
+  // Quick steps in a row stack, newest at the bottom. Only the newest step on the servisan can be
+  // taken back: the earlier note loses its Batalkan.
   await page.getByTestId('repair.desk.ticket.action.waitForParts').click();
   await page.getByTestId('repair.desk.waitForParts.note').fill('Baterai');
   await page.getByTestId('repair.desk.waitForParts.submit').click();
   await page.getByTestId('repair.desk.ticket.action.resume').click();
   await expect(toast).toHaveCount(2);
   await expect(toast.last()).toContainText('Servisan mulai dikerjakan.');
+  await expect(toast.first().getByTestId('toast.action')).toHaveCount(0);
   await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'undo', 'stacked.png') });
   await toast.last().getByTestId('toast.action').click();
   await expect(toast).toHaveCount(1);
@@ -790,4 +792,37 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   await dialog.getByTestId('repair.desk.price.change.listed.screen|original').click();
   await expect(input('repair.desk.price.change.description')).toHaveValue('Ganti layar (Original)');
   await page.screenshot({ path: 'e2e/artifacts/price-change-listed.png' });
+});
+
+test('the owner raises the prices shown on the sheet, checks them, and saves', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page.getByTestId('nav.prices').click();
+  await expect(page.getByTestId('repair.desk.prices.grid')).toBeVisible();
+  const amount = page.getByTestId('repair.desk.prices.grid.cell.0.amount');
+  await expect(amount).toContainText(/\d/);
+  const before = Number((await amount.innerText()).replace(/\D/g, ''));
+  const rupiah = (n: number): string => n.toLocaleString('id-ID');
+
+  await page.getByTestId('repair.desk.prices.adjust').click();
+  const dialog = page.getByTestId('repair.desk.prices.adjust');
+  await dialog.getByRole('radio', { name: 'Rupiah' }).click();
+  await page.getByTestId('repair.desk.prices.adjust.value').fill('10000');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'prices', 'adjust.png') });
+  await page.getByTestId('repair.desk.prices.adjust.apply').click();
+  await expect(amount).toContainText(rupiah(before + 10_000));
+  await expect(page.getByTestId('toast')).toContainText('harga diubah. Periksa, lalu simpan.');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'prices', 'adjusted.png') });
+
+  // Batalkan puts the old prices back; applied again, they save with the sheet's Simpan.
+  await page.getByTestId('toast.action').click();
+  await expect(amount).toContainText(rupiah(before));
+  await page.getByTestId('repair.desk.prices.adjust').click();
+  await dialog.getByRole('radio', { name: 'Rupiah' }).click();
+  await page.getByTestId('repair.desk.prices.adjust.value').fill('10000');
+  await page.getByTestId('repair.desk.prices.adjust.apply').click();
+  await page.getByTestId('repair.desk.prices.save').click();
+  // Saved, nothing is left to save (the sheet may order the rows anew).
+  await expect(page.getByTestId('repair.desk.prices.save')).toBeDisabled();
 });
