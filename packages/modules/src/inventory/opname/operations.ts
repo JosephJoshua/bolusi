@@ -75,6 +75,8 @@ export const opnameCountedPayload = z
     sheetId: zUuidV7.nullable(),
     /** A sheet's count: when the sheet was printed (the rule checks). Null: this op's own time. */
     countedAt: zTime.nullable(),
+    /** A count of the part's Rusak pieces; absent for its usable stock. */
+    rusak: z.literal(true).optional(),
   })
   .strict()
   .refine((payload) => (payload.sheetId === null) === (payload.countedAt === null), {
@@ -120,6 +122,8 @@ export const opnameStockAdjustedPayload = z
     expected: z.number().int().min(-MAX_COUNTED_QTY).max(MAX_COUNTED_QTY),
     /** When it was counted: the movement stands as of then, so later moves still apply. */
     countedAt: zTime,
+    /** Sets the part's Rusak pieces; absent for its usable stock. */
+    rusak: z.literal(true).optional(),
   })
   .strict();
 

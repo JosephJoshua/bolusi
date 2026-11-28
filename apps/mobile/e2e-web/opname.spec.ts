@@ -82,6 +82,24 @@ test('parts are counted one after another, blind', async ({ page }) => {
   await shoot(page, 'phone-05-counted');
 });
 
+test('Rusak pieces of a part get a box of their own', async ({ page }) => {
+  await openOpnames(page);
+  await openCurrent(page);
+  await tap(page, 'inventory.opname.detail.count');
+  const first = countRows(page).first();
+  const firstId = (await first.getAttribute('data-testid'))!;
+  await first.click();
+  // Kept apart: no Rusak box until someone opens it.
+  await expect(page.getByTestId('inventory.opname.countPart.rusak')).toHaveCount(0);
+  await tap(page, 'inventory.opname.countPart.rusakAdd');
+  await tap(page, 'inventory.opname.countPart.rusak.increase');
+  await expect(page.getByTestId('inventory.opname.countPart.rusak.input')).toHaveValue('1');
+  await shoot(page, 'phone-04a-count-rusak');
+  await tap(page, 'inventory.opname.countPart.goOn');
+  await tap(page, 'inventory.opname.countPart.primary');
+  await expect(page.getByTestId(firstId)).toContainText('Rusak 1');
+});
+
 test('search finds a part by name', async ({ page }) => {
   await openOpnames(page);
   await openCurrent(page);
@@ -118,6 +136,10 @@ test('a count is sent back, then the counting ends and the owner approves', asyn
   await openCurrent(page);
   await tap(page, 'inventory.opname.detail.review');
   await tap(page, 'inventory.opname.review.filter.all');
+  // A part with Rusak pieces has a line for them, apart from its stock.
+  await expect(
+    page.locator('[data-testid$=":rusak"]').filter({ hasText: 'Rusak' }).first(),
+  ).toBeVisible();
   await shoot(page, 'phone-10-review');
   const counted = page
     .locator('[data-testid^="inventory.opname.review.line."][role="checkbox"]')

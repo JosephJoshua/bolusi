@@ -1,5 +1,5 @@
 // The paper count sheet: blind, in the screen's order under each category, numbered down the whole
-// sheet, a box to write in, and room for who counted and who typed it in.
+// sheet, a box to write in and one for Rusak pieces, and room for who counted and who typed it in.
 import { PAPER_PRESETS, layoutGrid, renderHtml } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -17,6 +17,7 @@ function line(over: Partial<OpnameSheetLine> & { itemId: string; name: string })
     categoryId: null,
     archived: false,
     counted: null,
+    countedRusak: null,
     countedBy: null,
     countedByName: null,
     countedAt: null,
@@ -54,9 +55,9 @@ describe('the paper count sheet', () => {
     const sections = table?.kind === 'table' ? table.sections : [];
     expect(sections.map((section) => section.title)).toEqual(['Baterai', 'LCD']);
     expect(sections.flatMap((section) => section.rows)).toEqual([
-      ['1', 'BN54', 'Baterai Redmi 9', ''],
-      ['2', '', 'LCD Samsung A14', ''],
-      ['3', '', 'LCD Redmi Note 10', ''],
+      ['1', 'BN54', 'Baterai Redmi 9', '', ''],
+      ['2', '', 'LCD Samsung A14', '', ''],
+      ['3', '', 'LCD Redmi Note 10', '', ''],
     ]);
     // Blind: a count already saved never prints.
     const text = layoutGrid(doc, PAPER_PRESETS.continuous_full)
@@ -74,6 +75,7 @@ describe('the paper count sheet', () => {
     expect(table?.kind === 'table' && table.columns.map((c) => c.size)).toEqual([
       'fit',
       'fill',
+      'write',
       'write',
     ]);
     expect(renderHtml(doc, PAPER_PRESETS.a4)).toContain('<td class="write"></td>');
