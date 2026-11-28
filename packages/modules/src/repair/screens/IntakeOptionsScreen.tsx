@@ -554,25 +554,39 @@ function gradesShown(
 
 /**
  * A repair type's terms under its name: "Garansi 30 hari · Perlu video", or each grade's warranty
- * for one done in grades, "Original 30 hari · KW 7 hari".
+ * for one done in grades, "Original 30 hari · KW 7 hari" ("Original, OEM, KW · Garansi 30 hari"
+ * when they are all the same).
  */
 function termsSummary(row: EditorRow, grades: readonly IntakeOption[]): string {
   const shown = gradesShown(row, grades);
   const days = Number(row.warranty);
+  const gradeDays = shown.map(({ terms }) =>
+    terms.warranty.trim() === '' ? 0 : Number(terms.warranty),
+  );
+  const sameForAll = gradeDays.length > 0 && gradeDays.every((d) => d === gradeDays[0]);
   const warranty =
-    shown.length > 0
+    shown.length > 0 && !(sameForAll && (gradeDays[0] ?? 0) > 0)
       ? shown
-          .map(({ grade, terms }) => {
+          .map(({ grade }, index) => {
             const name = optionLabel('grades', grade);
-            const count = Number(terms.warranty);
-            return terms.warranty.trim() === '' || count === 0
-              ? tn('repair.options.gradeNoWarranty', { grade: name })
-              : tn('repair.options.gradeTerms', { grade: name, count });
+            const count = gradeDays[index] ?? 0;
+            // One grade's terms never break inside, and the dot stays with the pair before it.
+            return (
+              count === 0
+                ? tn('repair.options.gradeNoWarranty', { grade: name })
+                : tn('repair.options.gradeTerms', { grade: name, count })
+            ).replace(/ /g, '\u00a0');
           })
-          .join(' · ')
-      : row.warranty.trim() === '' || days === 0
-        ? tn('repair.options.noWarranty')
-        : tn('repair.options.warranty', { count: days });
+          .join('\u00a0· ')
+      : sameForAll && (gradeDays[0] ?? 0) > 0
+        ? // Every grade on the same terms: the grades once, then the warranty once.
+          `${shown.map(({ grade }) => optionLabel('grades', grade)).join(', ')} · ${tn(
+            'repair.options.warranty',
+            { count: gradeDays[0] ?? 0 },
+          )}`
+        : row.warranty.trim() === '' || days === 0
+          ? tn('repair.options.noWarranty')
+          : tn('repair.options.warranty', { count: days });
   return row.needsVideo ? `${warranty} · ${tn('repair.options.videoShort')}` : warranty;
 }
 

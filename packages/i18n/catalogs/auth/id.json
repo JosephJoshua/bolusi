@@ -75,7 +75,7 @@
     "title": "Daftarkan HP ini",
     "progress": "{step} dari {total}",
     "credentialsTitle": "Masuk dengan akun pemilik",
-    "instruction": "Cukup sekali di HP ini. Pastikan ada internet.",
+    "instruction": "Pastikan HP terhubung internet.",
     "identifierField": "Nama akun",
     "passwordField": "Kata sandi",
     "passwordTooShort": "Kata sandi minimal {min} karakter.",

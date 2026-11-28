@@ -44,8 +44,9 @@ export interface ListRowProps {
   /** A status under the text (a chip), so it never squeezes a long name the way a trailing chip does. */
   readonly below?: ReactNode;
   /**
-   * A short status (a chip) on the secondary line, after its text ("Staf  [PIN terkunci]"), so rows
+   * A short status (a chip) on the secondary line, after its text ("Kasir  [PIN terkunci]"), so rows
    * with and without one keep the same height. It moves under the text only when the line is full.
+   * Pass `null` on the rows without one, so their line keeps the chip's height too.
    */
   readonly secondaryAside?: ReactNode;
   /** The record the row shows: it glows once when another device changes it (`FreshGlow`). */
@@ -80,7 +81,9 @@ const styles = StyleSheet.create({
   },
   texts: { flex: 1, justifyContent: 'center' },
   textsBesideLeading: { minHeight: size.avatarRow },
+  // As tall as a chip whether or not this row has one, so a list of people keeps one row height.
   secondaryLine: {
+    minHeight: size.chip,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',

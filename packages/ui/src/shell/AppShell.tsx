@@ -3,7 +3,7 @@
  *
  * ┌──────────────────────────────┐
  * │ Header (56): [back 48] Title │  title `type.title` (roots) / `type.heading` (details)
- * │           [SyncChip][Avatar] │  ← both always present, both 48 dp targets
+ * │     [help][SyncChip][Avatar] │  ← 48 dp targets; the avatar only without a back arrow
  * ├──────────────────────────────┤
  * │ Banner slot (§3.6, max one)  │
  * ├──────────────────────────────┤
@@ -55,7 +55,7 @@ export interface AppShellProps {
   /** §8.1: always present. Supply a `<SyncChip />`. */
   readonly syncChip: ReactNode;
   /**
-   * §8.1: always present. Supply an `<AvatarButton />`. Apps may compose additional header-right
+   * Supply an `<AvatarButton />`. Drawn only on a screen without `onBack` (a place's top level). Apps may compose additional header-right
    * chrome into this slot (the notes root fills it with `[language chip][avatar]`); the shell keeps
    * one opaque slot and forms no opinion about its contents.
    */
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: touch.gap },
   help: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' },
-  helpText: { ...type.body, color: color.text },
+  helpText: { ...type.body, color: color.text, paddingBottom: space.xl },
   content: { flex: 1 },
   /**
    * `flexGrow` — NOT `flex` — is load-bearing (task 206). On a ScrollView's content container,
@@ -318,11 +318,13 @@ export function AppShell({
                     onPress={() => setHelpOpen(true)}
                     style={styles.help}
                   >
-                    <Icon name="info" size={size.iconInline} color={color.textMuted} />
+                    <Icon name="help" size={size.iconInline} color={color.textMuted} />
                   </Pressable>
                 )}
                 {syncChip}
-                {avatar}
+                {/* The account avatar is a place's top-level control. A screen with a back arrow
+                    leaves its room to the title (and help), so the person switches from the top. */}
+                {onBack === undefined ? avatar : null}
               </View>
             </View>
 

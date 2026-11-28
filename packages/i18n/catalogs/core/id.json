@@ -137,7 +137,8 @@
     "denied": "Kamera belum diizinkan. Izinkan di Pengaturan Windows › Privasi › Kamera, lalu coba lagi.",
     "failed": "Kamera tidak dapat dinyalakan. Tutup aplikasi lain yang memakai kamera, lalu coba lagi.",
     "saveFailed": "Foto belum dapat disimpan. Coba lagi.",
-    "fromFile": "Pilih berkas foto"
+    "fromFile": "Pilih berkas foto",
+    "notSaved": "Foto belum dapat disimpan."
   },
   "signature": {
     "hint": "Minta pelanggan tanda tangan di sini.",

@@ -231,17 +231,17 @@ describe('the touch responder is wired to the caller`s stroke handlers', () => {
 });
 
 describe('the action bar', () => {
-  test('an unsigned pad cannot be saved OR cleared — nothing to press is nothing to press', () => {
+  test('an unsigned pad cannot be saved, and offers nothing to erase', () => {
     // The disabled save is the UI half of `captureSignature`'s `refused_empty`; the rule is
     // enforced twice on purpose, because a blank white PNG is a valid file that would sit in the
     // record as an acknowledgement nobody gave.
     const screen = renderPad(READY, []);
     expect(screen.get('signature-save').props['disabled']).toBe(true);
     expect(screen.get('signature-save').props['onPress']).toBeUndefined();
-    expect(screen.get('signature-clear').props['disabled']).toBe(true);
+    expect(screen.query('signature-clear')).toBeNull();
   });
 
-  test('with ink, both are live, and the labels come from the catalog', () => {
+  test('with ink, save is live and an erase link appears, labels from the catalog', () => {
     const onSave = vi.fn();
     const onClear = vi.fn();
     const screen = renderPad(READY, [STROKE], { onSave, onClear });
@@ -249,12 +249,10 @@ describe('the action bar', () => {
     const save = screen.get('signature-save');
     const clear = screen.get('signature-clear');
     expect(save.props['disabled']).toBe(false);
-    expect(clear.props['disabled']).toBe(false);
     expect(save.props['accessibilityLabel']).toBe(t('core.action.save'));
-    expect(clear.props['accessibilityLabel']).toBe(t('core.action.delete'));
-    // §3.1: one primary fill, and the erase control is the secondary one.
+    expect(clear.props['accessibilityLabel']).toBe(t('core.signature.clear'));
+    // §3.1: one primary fill; erasing is a quiet link in the pad, not a second button.
     expect(screen.styleOf('signature-save')['backgroundColor']).toBe(color.primary);
-    expect(screen.styleOf('signature-clear')['backgroundColor']).toBe(color.surface);
 
     fire(save, 'onPress');
     fire(clear, 'onPress');
@@ -269,6 +267,6 @@ describe('the action bar', () => {
       busy: true,
     });
     expect(screen.get('signature-save').props['onPress']).toBeUndefined();
-    expect(screen.get('signature-clear').props['onPress']).toBeUndefined();
+    expect(screen.query('signature-clear')).toBeNull();
   });
 });

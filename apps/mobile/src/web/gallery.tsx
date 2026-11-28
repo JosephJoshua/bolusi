@@ -254,7 +254,7 @@ function SettingsInteractive(): React.JSX.Element {
             {
               icon: 'money',
               title: 'Biaya pembatalan',
-              summary: 'Dibayar pelanggan kalau servisan dibatalkan',
+              summary: 'Sebelum dan sesudah mulai dikerjakan',
               onOpen: noop,
               testID: 'settings-cancel-fees',
             },
@@ -265,7 +265,7 @@ function SettingsInteractive(): React.JSX.Element {
           testID: 'settings-section-money',
           rows: [
             {
-              icon: 'money',
+              icon: 'paymentMethods',
               title: 'Metode pembayaran',
               summary: 'QRIS, EDC, dan rekening transfer',
               onOpen: noop,

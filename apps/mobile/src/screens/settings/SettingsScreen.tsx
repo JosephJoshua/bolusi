@@ -346,11 +346,13 @@ export function SettingsScreen({
             <Fact
               label={t('core.settings.store')}
               value={device.storeName}
+              wide
               testID="settings-device-store"
             />
             <Fact
               label={t('core.settings.business')}
               value={device.tenantName}
+              wide
               testID="settings-device-tenant"
             />
             <Fact
