@@ -25,6 +25,7 @@ import {
   queryWordSimilarity,
   SCORE_PART,
   scoreNumbers,
+  phraseSynonymSimilarity,
   synonymSimilarity,
   type CompiledQuery,
   type NumberFields,
@@ -229,7 +230,7 @@ export class FuzzyIndex {
         best.fill(0);
         const phrases = query.synonyms[i]!.phrases;
         if (phrases.length > 0)
-          raise(this.#compact, (term) => synonymSimilarity(phrases, term), best);
+          raise(this.#compact, (term) => phraseSynonymSimilarity(phrases, term), best);
         for (const [term, slots] of this.#words) {
           const similarity = queryWordSimilarity(query, i, term);
           if (similarity === 0) continue;
@@ -252,7 +253,8 @@ export class FuzzyIndex {
     if (alternatives.length > 0) {
       raise(this.#words, (term) => synonymSimilarity(alternatives, term), out);
     }
-    if (phrases.length > 0) raise(this.#compact, (term) => synonymSimilarity(phrases, term), out);
+    if (phrases.length > 0)
+      raise(this.#compact, (term) => phraseSynonymSimilarity(phrases, term), out);
     if (query.compactTolerance >= 0) {
       for (const [term, slots] of this.#compact) {
         const similarity = compactSimilarity(query, term);

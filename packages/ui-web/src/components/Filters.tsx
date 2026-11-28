@@ -209,6 +209,8 @@ export interface ColumnChoice {
   readonly visible: boolean;
   /** A column the table cannot do without, such as the ticket number. */
   readonly locked?: boolean;
+  /** Said beside the name, such as why the column cannot be switched on here. */
+  readonly note?: string | undefined;
 }
 
 /** The "Kolom" menu: which columns the table shows. */
@@ -257,7 +259,7 @@ export function ColumnsMenu({
               onSelect={(event) => event.preventDefault()}
               onCheckedChange={(checked) => onToggle(column.id, checked)}
               data-testid={testId === undefined ? undefined : `${testId}.${column.id}`}
-              className="flex h-9 cursor-pointer select-none items-center gap-3 rounded-xs px-2 text-body text-text outline-none data-[disabled]:cursor-default data-[disabled]:text-text-muted data-[highlighted]:bg-surface-alt"
+              className="flex min-h-9 cursor-pointer select-none items-center gap-3 rounded-xs px-2 py-1 text-body text-text outline-none data-[disabled]:cursor-default data-[disabled]:text-text-muted data-[highlighted]:bg-surface-alt"
             >
               <span
                 aria-hidden
@@ -271,7 +273,12 @@ export function ColumnsMenu({
               >
                 {column.visible ? <Check size={12} strokeWidth={3} /> : null}
               </span>
-              {column.label}
+              <span className="flex min-w-0 flex-col">
+                {column.label}
+                {column.note === undefined ? null : (
+                  <span className="text-small text-text-muted">{column.note}</span>
+                )}
+              </span>
             </RadixMenu.CheckboxItem>
           ))}
         </RadixMenu.Content>

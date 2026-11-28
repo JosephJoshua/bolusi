@@ -90,3 +90,19 @@ test('a rebuild batch that rolls back still tells the search index to reload its
   expect(signalled).toHaveLength(1);
   expect(signalled[0]).toEqual(expect.arrayContaining(['repair_customers', 'repair_tickets']));
 });
+
+test('a ticket is found by its complaint in the shop’s own words', async () => {
+  const h = await openRepairHarness(405);
+  open.push(h);
+  const opened = (await h.run(
+    'openTicket',
+    { ...intake(h), complaint: 'Mati total habis jatuh' },
+    h.cashierId,
+  )) as { ticketId: string };
+  expect(ids(await h.query('searchTickets', { text: 'matot' }, h.cashierId))).toEqual([
+    opened.ticketId,
+  ]);
+  expect(ids(await h.query('searchTickets', { text: 'jato' }, h.cashierId))).toEqual([
+    opened.ticketId,
+  ]);
+});

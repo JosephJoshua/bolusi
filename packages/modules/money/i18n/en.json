@@ -194,7 +194,12 @@
       "record": "Record"
     },
     "voidLabel": "Cancel the {amount} payment at {time}",
-    "voidCashLabel": "Cancel the cash record of {amount} at {time}"
+    "voidCashLabel": "Cancel the cash record of {amount} at {time}",
+    "filter": {
+      "kind": "Type",
+      "staff": "Recorded by"
+    },
+    "searchHint": "Search ticket number, note or name"
   },
   "void": {
     "title": "Payment cancellation",

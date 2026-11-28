@@ -1,5 +1,6 @@
 // What repair makes searchable, for the shared fuzzy search in @bolusi/core (search/). Tickets are
-// found by customer name or phone, ticket number, IMEI, brand or model; customers by name or phone.
+// found by customer name or phone, ticket number, IMEI, brand, model or complaint (so "matot" or
+// "layar" finds the fault in the shop's words); customers by name or phone.
 // Names and phones are encrypted at rest, so the database cannot match them: the core keeps an
 // in-memory index per store, loads it once, and reloads only the entities that change.
 import type {
@@ -26,6 +27,7 @@ function ticketRows(db: Db, scope: SearchScope) {
       't.deviceBrand',
       't.deviceModel',
       't.deviceImei',
+      't.complaint',
       't.createdAt',
       'c.name',
       'c.phone',
@@ -39,7 +41,7 @@ type TicketSearchRow = Awaited<ReturnType<ReturnType<typeof ticketRows>['execute
 function ticketDocument(row: TicketSearchRow): SearchDocument {
   return {
     id: row.id,
-    text: [row.name, row.deviceBrand, row.deviceModel],
+    text: [row.name, row.deviceBrand, row.deviceModel, row.complaint],
     phones: [row.phone],
     numbers: [row.deviceImei],
     codes: [row.ticketNumber],

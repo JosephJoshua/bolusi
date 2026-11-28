@@ -2,9 +2,12 @@
 // difference, and what it is worth for whoever may see costs. Paper counts of parts that moved while
 // counting are flagged, and picked lines can go back for a recount by someone else.
 import { formatNumber, formatSignedMoney } from '@bolusi/i18n';
-import { Button, Chip, DataTable, OverflowText, Tabs, type ColumnDef } from '@bolusi/ui-web';
+import { Button, Chip, OverflowText, SearchField, Tabs, type ColumnDef } from '@bolusi/ui-web';
 import { Check, CircleDashed, PackageX, RotateCcw, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+
+import { TableFrame } from '../../screen-kit/desktop/table.js';
+import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 
 import { ti } from '../i18n.js';
 import type { OpnameReview as Review, OpnameReviewLine } from '../opname/queries.js';
@@ -36,7 +39,24 @@ export function OpnameReview({
 }: OpnameReviewProps): React.JSX.Element {
   const [filter, setFilter] = useState<ReviewFilter>(() => openingReviewFilter(review.lines));
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const shown = reviewLinesShown(review.lines, filter);
+  const [view, setView] = useTableView(
+    'inventory.opname.review',
+    () => tableView<typeof NO_FACETS, (typeof REVIEW_SORTABLE)[number]>(NO_FACETS),
+    { sortable: REVIEW_SORTABLE },
+  );
+  const lines = useMemo(() => reviewLinesShown(review.lines, filter), [review.lines, filter]);
+  const shown = useMemo(
+    () =>
+      viewRows(lines, view, {
+        id: reviewLineKey,
+        document: (line) => ({
+          text: [line.name, line.countedByName ?? ''],
+          codes: line.code === null ? [] : [line.code],
+        }),
+        value: (line, column) => reviewValue(line, column),
+      }),
+    [lines, view],
+  );
   const pickable = new Set(recountable(review.lines).map((line) => line.itemId));
   // The worth column only when costs may be seen and some difference has a price.
   const costs =
@@ -56,45 +76,66 @@ export function OpnameReview({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3">
-        <Tabs<ReviewFilter>
-          items={REVIEW_FILTERS.map((value) => ({
-            value,
-            label: ti(`inventory.opname.review.filter.${value}`),
-            count: reviewFilterCount(review.lines, value),
-          }))}
-          value={filter}
-          onChange={setFilter}
-          label={ti('inventory.opname.tab.review')}
-          testId={`${testId}.filter`}
-        />
-        {canRecount && chosen.length > 0 ? (
-          <div className="ml-auto flex items-center gap-3" data-testid={`${testId}.picked`}>
-            <span className="whitespace-nowrap text-body text-text">
-              {ti('inventory.opname.review.selected', { count: chosen.length })}
-            </span>
-            <Button
-              label={ti('inventory.opname.review.recount')}
-              icon={RotateCcw}
-              onClick={() => {
-                onRecount(chosen);
-                setPicked(new Set());
-              }}
-              data-testid={`${testId}.recount`}
+      <TableFrame
+        view={view}
+        onViewChange={setView}
+        lead={
+          <>
+            <SearchField
+              value={view.text}
+              onChange={(text) => setView(changeView(view, { text }))}
+              placeholder={ti('inventory.opname.sheet.search')}
+              label={ti('inventory.opname.sheet.search')}
+              clearLabel={ti('inventory.pick.clear')}
+              shortcut="/"
+              className="w-64 shrink-0"
+              testId={`${testId}.search`}
             />
-          </div>
-        ) : null}
-      </div>
-      <DataTable
-        rows={shown}
+            <Tabs<ReviewFilter>
+              items={REVIEW_FILTERS.map((value) => ({
+                value,
+                label: ti(`inventory.opname.review.filter.${value}`),
+                count: reviewFilterCount(review.lines, value),
+              }))}
+              value={filter}
+              onChange={(next) => {
+                setFilter(next);
+                setView(changeView(view, {}));
+              }}
+              label={ti('inventory.opname.tab.review')}
+              testId={`${testId}.filter`}
+            />
+            {canRecount && chosen.length > 0 ? (
+              <div className="ml-auto flex items-center gap-3" data-testid={`${testId}.picked`}>
+                <span className="whitespace-nowrap text-body text-text">
+                  {ti('inventory.opname.review.selected', { count: chosen.length })}
+                </span>
+                <Button
+                  label={ti('inventory.opname.review.recount')}
+                  icon={RotateCcw}
+                  onClick={() => {
+                    onRecount(chosen);
+                    setPicked(new Set());
+                  }}
+                  data-testid={`${testId}.recount`}
+                />
+              </div>
+            ) : null}
+          </>
+        }
+        rows={shown.rows}
+        total={shown.total}
+        loading={false}
         rowHeight={76}
         columns={columns}
+        lockedColumns={['pick', 'part']}
         getRowId={reviewLineKey}
+        filtered={false}
+        onResetFilters={() => setView(changeView(view, { text: '' }))}
         selectedId={null}
         onSelect={(row) => {
           if (canRecount) toggle(row.itemId);
         }}
-        scrollKey={filter}
         empty={
           <p className="py-8 text-center text-body text-text-muted">
             {ti('inventory.opname.review.empty')}
@@ -108,6 +149,31 @@ export function OpnameReview({
 }
 
 type Column = ColumnDef<OpnameReviewLine, unknown>;
+
+const NO_FACETS: Readonly<Record<string, never>> = {};
+const REVIEW_SORTABLE = ['part', 'counter', 'expected', 'counted', 'difference', 'value'] as const;
+
+function reviewValue(
+  line: OpnameReviewLine,
+  column: (typeof REVIEW_SORTABLE)[number],
+): string | number | null {
+  switch (column) {
+    case 'part':
+      return line.name;
+    case 'counter':
+      return line.countedByName;
+    case 'expected':
+      return line.expected;
+    case 'counted':
+      return line.counted;
+    case 'difference':
+      return line.difference;
+    case 'value':
+      return line.difference === null || line.unitCost === null
+        ? null
+        : line.difference * line.unitCost;
+  }
+}
 
 function reviewColumns({
   costs,
@@ -129,6 +195,7 @@ function reviewColumns({
     columns.push({
       id: 'pick',
       header: '',
+      enableSorting: false,
       meta: { track: '44px' },
       cell: ({ row: { original: line } }) =>
         // A part is sent back whole; its box sits on the lines that were counted.
@@ -264,7 +331,10 @@ function reviewColumns({
       header: ti('inventory.opname.review.col.value'),
       meta: { track: '140px', align: 'end', fold: 2 },
       cell: ({ row: { original: line } }) =>
-        line.difference === null || line.difference === 0 || line.unitCost === null ? null : (
+        line.difference === null || line.difference === 0 ? null : line.unitCost === null ? (
+          // No buying price on record: the worth is unknown, never Rp 0.
+          <span className="text-body text-text-muted">–</span>
+        ) : (
           <span className="tabular text-body text-text">
             {formatSignedMoney(line.difference * line.unitCost)}
           </span>

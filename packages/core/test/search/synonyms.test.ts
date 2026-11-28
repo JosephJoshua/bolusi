@@ -62,6 +62,15 @@ describe('synonyms', () => {
     expect(ids(index, 'mati total')).toEqual(['dead', 'matot']);
   });
 
+  test('a phrase synonym needs both its words, not just a shared first one', () => {
+    const complaints = new FuzzyIndex([
+      item('dead', 'Mati total habis jatuh'),
+      item('charge', 'Tidak bisa cas'),
+      item('typo', 'HP tidak nayla'),
+    ]);
+    expect(ids(complaints, 'matot')).toEqual(['dead', 'typo']);
+  });
+
   test('a complaint in Papuan Malay finds the record written in standard Indonesian', () => {
     expect(ids(index, 'jato pica')).toEqual(['fall']);
   });
