@@ -11,6 +11,7 @@ export { AttentionPage, type AttentionPageProps } from './Attention.js';
 export type { AttentionCount } from '../attention.js';
 export { IntakePage, type IntakePageProps } from './Intake.js';
 export { TicketPane, type TicketPaneProps } from './TicketPane.js';
+export { PricesPage, type PricesPageProps } from './PricesPage.js';
 export { PrintSettings } from './PrintSettings.js';
 export { DESK_PAPERS, PAPER_KEY, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
 export { MoneyField } from './parts.js';

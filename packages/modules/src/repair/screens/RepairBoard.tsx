@@ -107,6 +107,8 @@ export interface RepairBoardProps {
    */
   readonly view?: BoardView | null | undefined;
   readonly onViewChange?: ((view: BoardView) => void) | undefined;
+  /** The switch to the Servisan place's other section (Harga), above the search. */
+  readonly sections?: ReactNode;
   /**
    * Ticking servisan (a long press) to give them to one technician together. Held by the screen
    * above, so the ticks outlive the step that gives them. Left out, the board ticks nothing.
@@ -149,6 +151,7 @@ export function RepairBoard({
   selectedTicketId = null,
   view: heldView,
   onViewChange,
+  sections,
   bulk,
   onEmptyChange,
   testID = 'repair.board',
@@ -398,6 +401,7 @@ export function RepairBoard({
       }
       testID={testID}
     >
+      {sections}
       <View style={styles.search}>
         <SearchField
           placeholder={tn('repair.board.searchHint')}

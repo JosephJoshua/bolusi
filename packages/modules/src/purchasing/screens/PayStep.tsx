@@ -71,16 +71,16 @@ export function PayStep({
       }
       onPrimary={form.save}
       primaryDisabled={form.gap !== null}
-      primaryHint={form.gap === null ? undefined : tp(form.gap)}
+      primaryHint={form.gap ?? undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={styles.value}>
-        {keepCodeWhole(bill.billNumber)} · {bill.supplierName}
-      </Text>
+      {/* Who is paid leads; the bill's number and what is left on it sit under the name. */}
+      <Text style={styles.value}>{bill.supplierName}</Text>
       <Text style={styles.meta}>
+        {keepCodeWhole(bill.billNumber)} ·{' '}
         {tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) })}
       </Text>
 
@@ -204,7 +204,8 @@ export function VoidPaymentStep({
 const styles = StyleSheet.create({
   value: { ...type.bodyBold, color: color.text },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  label: { ...type.bodySm, color: color.text, marginTop: space.lg, marginBottom: space.sm },
+  // As a field's own label reads (TextInput), so the two questions on this step look alike.
+  label: { ...type.caption, color: color.textMuted, marginTop: space.lg, marginBottom: space.xs },
   warning: { ...type.bodySm, color: color.warning, marginTop: space.xs },
   hint: { marginTop: space.md },
   field: { marginTop: space.lg },

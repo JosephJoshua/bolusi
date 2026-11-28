@@ -284,7 +284,7 @@ export interface CashDrawer {
   readonly counts: readonly CashCountRow[];
 }
 
-async function cashBalance(qctx: Qctx, drawer: string): Promise<number> {
+export async function cashBalance(qctx: Qctx, drawer: string): Promise<number> {
   const row = await qctx.db
     .selectFrom('moneyLines')
     .select(sql<string | number>`COALESCE(SUM(debit - credit), 0)`.as('balance'))
