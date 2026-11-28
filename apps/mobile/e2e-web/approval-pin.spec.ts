@@ -21,3 +21,31 @@ test('the approval PIN pad fits a 360 dp phone without scrolling', async ({ page
   }
   await shoot(page, 'approval-pin', 'phone-ask');
 });
+
+test('the prompt says what is being approved, and offline it says so before anything is typed', async ({
+  page,
+}) => {
+  await page.goto('/?screen=approvalPin&state=askAbout');
+  await expect(page.getByTestId('approval-ask-context')).toHaveText(
+    'Untuk mencatat: Servisan dibatalkan',
+  );
+  await shoot(page, 'approval-pin', 'ask-about');
+  await page.getByTestId('approval-ask-pad.key.1').click();
+  await shoot(page, 'approval-pin', 'ask-typing');
+
+  await page.goto('/?screen=approvalPin&state=askOffline');
+  await expect(page.getByTestId('approval-ask-notice')).toBeVisible();
+  await shoot(page, 'approval-pin', 'ask-offline');
+
+  await page.goto('/?screen=approvalPin&state=setup');
+  await shoot(page, 'approval-pin', 'setup-choose');
+  await page.getByTestId('approval-setup-proof-password').click();
+  await shoot(page, 'approval-pin', 'setup-password');
+});
+
+test('sideways on a tablet the prompt and the pad share one midline', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?screen=approvalPin&state=askAbout');
+  await expect(page.getByTestId('approval-ask-pad')).toBeVisible();
+  await shoot(page, 'approval-pin', 'tablet-ask');
+});

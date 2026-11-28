@@ -482,11 +482,16 @@ const PIN_WRONG_ROW: PinAttemptRow = {
 };
 
 /** The approval PIN over a decision (`ask`) or from Settings (`setup`); the server is never reached. */
-function approvalPinScreen(mode: 'ask' | 'setup'): React.JSX.Element {
+function approvalPinScreen(
+  mode: 'ask' | 'setup',
+  state: string = mode,
+  extra: { readonly about?: string; readonly offline?: boolean } = {},
+): React.JSX.Element {
   return (
-    <ApproxFrame screen="approvalPin" state={mode}>
+    <ApproxFrame screen="approvalPin" state={state}>
       <ApprovalPinScreen
         mode={mode}
+        {...extra}
         person={{ id: 'u-andi', name: 'Andi Pratama', roleKeys: ['main_owner'] }}
         port={{ open: () => Promise.resolve('wrong'), set: () => Promise.resolve() }}
         proofKinds={['current', 'password', 'owner']}
@@ -744,6 +749,17 @@ export const ENTRIES: readonly HarnessEntry[] = [
   },
   { screen: 'approvalPin', state: 'ask', render: () => approvalPinScreen('ask') },
   { screen: 'approvalPin', state: 'setup', render: () => approvalPinScreen('setup') },
+  {
+    screen: 'approvalPin',
+    state: 'askAbout',
+    render: () => approvalPinScreen('ask', 'askAbout', { about: 'Servisan dibatalkan' }),
+  },
+  {
+    screen: 'approvalPin',
+    state: 'askOffline',
+    render: () =>
+      approvalPinScreen('ask', 'askOffline', { about: 'Servisan dibatalkan', offline: true }),
+  },
   {
     screen: 'pin',
     state: 'interactive',

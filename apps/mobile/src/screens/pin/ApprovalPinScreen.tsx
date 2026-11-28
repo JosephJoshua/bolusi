@@ -29,8 +29,13 @@ import { newPinPadKey, newPinPadState } from '@bolusi/device/models/pin/new-pin'
 import { t } from '@bolusi/i18n';
 import {
   AppShell,
+  Banner,
+  bleedMargins,
   Button,
   ListRow,
+  Rows,
+  TextButton,
+  useBleed,
   OutcomeState,
   Text,
   TextInput,
@@ -66,14 +71,25 @@ export interface ApprovalPinScreenProps {
   readonly owners: readonly ConfirmingOwner[];
   /** Leave: `true` once a decision session opened (ask) or the PIN was saved (setup). */
   readonly onDone: (ok: boolean) => void;
+  /** What the waiting decision is ("Servisan dibatalkan"), said above the pad; null when unknown. */
+  readonly about?: string | null | undefined;
+  /** No internet: only the server checks the PIN, so the pad waits and says why. */
+  readonly offline?: boolean | undefined;
 }
 
 export function ApprovalPinScreen(props: ApprovalPinScreenProps): React.JSX.Element {
   const [settingUp, setSettingUp] = useState(props.mode === 'setup');
+  // Made a new PIN from a decision, but the decision did not go through with it: back to the
+  // decision's pad with that said, never a success page over a failure.
+  const [notApproved, setNotApproved] = useState(false);
   if (settingUp) {
     return (
       <ApprovalPinSetup
         {...props}
+        onNotApproved={() => {
+          setNotApproved(true);
+          setSettingUp(false);
+        }}
         // Asked by a decision: they have none, so their current one is no proof.
         proofKinds={
           props.mode === 'ask'
@@ -84,7 +100,16 @@ export function ApprovalPinScreen(props: ApprovalPinScreenProps): React.JSX.Elem
       />
     );
   }
-  return <ApprovalPinAsk {...props} onSetUp={() => setSettingUp(true)} />;
+  return (
+    <ApprovalPinAsk
+      {...props}
+      notApproved={notApproved}
+      onSetUp={() => {
+        setNotApproved(false);
+        setSettingUp(true);
+      }}
+    />
+  );
 }
 
 function ApprovalPinAsk({
@@ -92,7 +117,13 @@ function ApprovalPinAsk({
   port,
   onDone,
   onSetUp,
-}: ApprovalPinScreenProps & { readonly onSetUp: () => void }): React.JSX.Element {
+  about,
+  offline = false,
+  notApproved,
+}: ApprovalPinScreenProps & {
+  readonly onSetUp: () => void;
+  readonly notApproved: boolean;
+}): React.JSX.Element {
   const [phase, dispatch] = useReducer(askReducer, ASK_START);
   const open = useLatestCallback(port.open);
   const done = useLatestCallback(onDone);
@@ -114,6 +145,13 @@ function ApprovalPinAsk({
   }, [phase, open, done]);
 
   const feedback = askFeedbackKey(phase);
+  const checking = phase.kind === 'checking';
+  // One lasting state in the banner slot: no internet, or the new PIN that did not approve.
+  const notice = offline
+    ? t('auth.approval.ask.offlineNotice')
+    : notApproved
+      ? t('auth.approval.ask.notApproved')
+      : null;
   return (
     <AppShell
       scrollable
@@ -123,6 +161,11 @@ function ApprovalPinAsk({
       backLabel={t('core.action.back')}
       syncChip={null}
       avatar={<View testID="approval-ask-no-avatar" />}
+      banner={
+        notice === null || phase.kind === 'notSet' ? undefined : (
+          <Banner variant="warning" message={notice} testID="approval-ask-notice" />
+        )
+      }
       bottomAction={
         phase.kind === 'notSet' ? (
           <Button
@@ -145,15 +188,34 @@ function ApprovalPinAsk({
       ) : (
         <PinEntry
           person={person}
+          context={
+            about === null || about === undefined
+              ? undefined
+              : t('auth.approval.ask.about', { action: about })
+          }
           prompt={t('auth.approval.ask.prompt')}
-          message={feedback === null ? undefined : t(feedback)}
-          busyLabel={phase.kind === 'checking' ? t('auth.approval.ask.checking') : undefined}
-          state={padStateOf(askPadState(phase))}
+          // While the server checks, the pad stays where it is with "Mengecek…" in its message
+          // slot, never a blank page.
+          message={
+            checking ? t('auth.approval.ask.checking') : feedback === null ? undefined : t(feedback)
+          }
+          state={offline ? 'locked' : padStateOf(askPadState(phase))}
           onComplete={(pin) => dispatch({ kind: 'entered', pin })}
           padKey={askPadKey(phase)}
           backspaceLabel={t('core.action.delete')}
           personSize="compact"
-          footer={<Text style={styles.note}>{t('auth.approval.ask.body')}</Text>}
+          footer={
+            <View style={styles.askFooter}>
+              <Text style={styles.note}>{t('auth.approval.ask.body')}</Text>
+              <TextButton
+                label={t('auth.approval.ask.forgot')}
+                onPress={onSetUp}
+                // Making a new one needs the internet too.
+                disabled={checking || offline}
+                testID="approval-ask-forgot"
+              />
+            </View>
+          }
           testID="approval-ask"
         />
       )}
@@ -168,10 +230,29 @@ function ApprovalPinSetup({
   owners,
   openAfter,
   onDone,
-}: ApprovalPinScreenProps & { readonly openAfter: boolean }): React.JSX.Element {
+  onNotApproved,
+}: ApprovalPinScreenProps & {
+  readonly openAfter: boolean;
+  readonly onNotApproved: () => void;
+}): React.JSX.Element {
   const [phase, dispatch] = useReducer(setupReducer, proofKinds, setupStart);
+  // Held here so "Lanjut" sits in the bottom bar like every step's main action.
+  const [password, setPassword] = useState('');
+  const askingPassword = phase.kind === 'proof' && phase.proofKind === 'password';
+  const submitPassword = (): void => {
+    if (password !== '') dispatch({ kind: 'proved', proof: { kind: 'password', password } });
+  };
   const set = useLatestCallback(port.set);
   const open = useLatestCallback(port.open);
+  const notApproved = useLatestCallback(onNotApproved);
+  const finished = useLatestCallback(onDone);
+  // From a decision the step ends where it began: approved, it closes; saved but not approved, it
+  // goes back to the decision's pad. Only Settings shows the "tersimpan" page.
+  useEffect(() => {
+    if (!openAfter || phase.kind !== 'done') return;
+    if (phase.approved) finished(true);
+    else notApproved();
+  }, [openAfter, phase, finished, notApproved]);
 
   useEffect(() => {
     if (phase.kind !== 'saving') return;
@@ -210,11 +291,26 @@ function ApprovalPinSetup({
             onPress={() => onDone(phase.approved)}
             testID="approval-setup-finish"
           />
+        ) : askingPassword ? (
+          <Button
+            label={t('auth.approval.setup.next')}
+            disabled={password === ''}
+            onPress={submitPassword}
+            testID="approval-setup-password-next"
+          />
         ) : undefined
       }
       testID="approval-setup-screen"
     >
-      <SetupBody person={person} phase={phase} owners={owners} dispatch={dispatch} />
+      <SetupBody
+        person={person}
+        phase={phase}
+        owners={owners}
+        dispatch={dispatch}
+        password={password}
+        onPasswordChange={setPassword}
+        onPasswordSubmit={submitPassword}
+      />
     </AppShell>
   );
 }
@@ -224,27 +320,40 @@ function SetupBody({
   phase,
   owners,
   dispatch,
+  password,
+  onPasswordChange,
+  onPasswordSubmit,
 }: {
   readonly person: PinEntryPerson;
   readonly phase: SetupPhase;
   readonly owners: readonly ConfirmingOwner[];
   readonly dispatch: (event: SetupEvent) => void;
+  readonly password: string;
+  readonly onPasswordChange: (password: string) => void;
+  readonly onPasswordSubmit: () => void;
 }): React.JSX.Element {
+  const bleed = useBleed();
   switch (phase.kind) {
     case 'chooseProof':
       return (
         <View testID="approval-setup-proofs">
-          <Text style={styles.heading}>{t('auth.approval.setup.chooseProof')}</Text>
-          {phase.kinds.map((kind) => (
-            <ListRow
-              key={kind}
-              primaryText={t(`auth.approval.setup.proof.${kind}`)}
-              secondaryText={t(`auth.approval.setup.proofHint.${kind}`)}
-              onPress={() => dispatch({ kind: 'choseProof', proofKind: kind })}
-              showChevron
-              testID={`approval-setup-proof-${kind}`}
-            />
-          ))}
+          <Text style={styles.heading} accessibilityRole="header">
+            {t('auth.approval.setup.chooseProof')}
+          </Text>
+          {/* Edge to edge like every list, so the rows' text lines up with the heading. */}
+          <Rows style={bleedMargins(bleed)}>
+            {phase.kinds.map((kind) => (
+              <ListRow
+                key={kind}
+                primaryText={t(`auth.approval.setup.proof.${kind}`)}
+                secondaryText={t(`auth.approval.setup.proofHint.${kind}`)}
+                onPress={() => dispatch({ kind: 'choseProof', proofKind: kind })}
+                emphasis
+                bleed={bleed}
+                testID={`approval-setup-proof-${kind}`}
+              />
+            ))}
+          </Rows>
         </View>
       );
     case 'proof':
@@ -258,6 +367,9 @@ function SetupBody({
           tries={phase.tries}
           owners={owners}
           onProof={(proof) => dispatch({ kind: 'proved', proof })}
+          password={password}
+          onPasswordChange={onPasswordChange}
+          onPasswordSubmit={onPasswordSubmit}
         />
       );
     case 'new':
@@ -305,6 +417,9 @@ function ProofStep({
   tries,
   owners,
   onProof,
+  password,
+  onPasswordChange,
+  onPasswordSubmit,
 }: {
   readonly person: PinEntryPerson;
   readonly proofKind: ProofKind;
@@ -312,8 +427,11 @@ function ProofStep({
   readonly tries: number;
   readonly owners: readonly ConfirmingOwner[];
   readonly onProof: (proof: ApprovalPinProof) => void;
+  readonly password: string;
+  readonly onPasswordChange: (password: string) => void;
+  readonly onPasswordSubmit: () => void;
 }): React.JSX.Element {
-  const [password, setPassword] = useState('');
+  const bleed = useBleed();
   const [ownerId, setOwnerId] = useState<string | null>(
     owners.length === 1 ? owners[0]!.userId : null,
   );
@@ -333,27 +451,24 @@ function ProofStep({
     );
   }
   if (proofKind === 'password') {
+    // The screen title says what this is for; the field's own label is the only heading it needs.
+    // "Lanjut" is in the bottom bar. The keyboard opens when the field is tapped (design guide §4).
     return (
-      <View style={styles.gap}>
-        <Text style={styles.body}>{t('auth.approval.setup.proofHint.password')}</Text>
-        <TextInput
-          label={t('auth.approval.setup.passwordLabel')}
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoCorrect={false}
-          autoCapitalize="none"
-          autoFocus
-          errorMessage={failure ?? undefined}
-          testID="approval-setup-password"
-        />
-        <Button
-          label={t('auth.approval.setup.next')}
-          disabled={password === ''}
-          onPress={() => onProof({ kind: 'password', password })}
-          testID="approval-setup-password-next"
-        />
-      </View>
+      <TextInput
+        label={t('auth.approval.setup.passwordLabel')}
+        value={password}
+        onChangeText={onPasswordChange}
+        secureTextEntry
+        revealLabels={{
+          show: t('auth.approval.setup.showPassword'),
+          hide: t('auth.approval.setup.hidePassword'),
+        }}
+        autoCorrect={false}
+        autoCapitalize="none"
+        errorMessage={failure ?? undefined}
+        onSubmitEditing={onPasswordSubmit}
+        testID="approval-setup-password"
+      />
     );
   }
   if (owners.length === 0) {
@@ -372,15 +487,18 @@ function ProofStep({
     return (
       <View testID="approval-setup-owners">
         <Text style={styles.body}>{t('auth.approval.setup.proofHint.owner')}</Text>
-        {owners.map((candidate) => (
-          <ListRow
-            key={candidate.userId}
-            primaryText={candidate.name}
-            onPress={() => setOwnerId(candidate.userId)}
-            showChevron
-            testID={`approval-setup-owner-${candidate.userId}`}
-          />
-        ))}
+        <Rows style={bleedMargins(bleed)}>
+          {owners.map((candidate) => (
+            <ListRow
+              key={candidate.userId}
+              primaryText={candidate.name}
+              onPress={() => setOwnerId(candidate.userId)}
+              emphasis
+              bleed={bleed}
+              testID={`approval-setup-owner-${candidate.userId}`}
+            />
+          ))}
+        </Rows>
       </View>
     );
   }
@@ -408,5 +526,6 @@ const styles = StyleSheet.create({
   gap: { gap: space.md },
   body: { ...typeScale.body, color: color.textMuted },
   note: { ...typeScale.bodySm, color: color.textMuted, textAlign: 'center' },
-  heading: { ...typeScale.bodyBold, color: color.text, marginBottom: space.sm },
+  askFooter: { alignItems: 'center', gap: space.xs },
+  heading: { ...typeScale.heading, color: color.text, marginBottom: space.sm },
 });

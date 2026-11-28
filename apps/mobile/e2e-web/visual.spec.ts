@@ -187,7 +187,7 @@ test('PIN pad responds to key presses and fires its one egress on the 6th digit'
 }) => {
   await open(page, 'pin', 'interactive');
   const dot0 = page.getByTestId('pin-pad.dot.0');
-  const emptyFill = 'rgb(244, 244, 245)';
+  const emptyFill = 'rgb(255, 255, 255)';
   const filledFill = 'rgb(24, 24, 27)';
 
   await expect(dot0).toHaveCSS('background-color', emptyFill);

@@ -34,7 +34,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { ApprovalSection, ApprovalStep } from '../../approvals/screens/ApprovalViews.js';
+import {
+  ApprovalSection,
+  ApprovalStep,
+  type ApprovalSubject,
+} from '../../approvals/screens/ApprovalViews.js';
 import { ta } from '../../approvals/i18n.js';
 import type { ApprovalRow } from '../../approvals/queries.js';
 import { describeRepairApproval } from '../approval-copy.js';
@@ -482,6 +486,12 @@ export function TicketDetail({
           port={runtime.approvals}
           request={request}
           description={describeRepairApproval(request)}
+          subject={
+            query.status === 'ready' && query.data.ticket !== undefined
+              ? ticketSubject(query.data.ticket)
+              : undefined
+          }
+          now={now()}
           onCancel={closeStep}
           onDone={(notice) => {
             closeStep();
@@ -1411,3 +1421,12 @@ const styles = StyleSheet.create({
   chipGroup: { marginBottom: space.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
 });
+
+/** The servisan an answer card is on: its number, then whose phone it is. */
+function ticketSubject(ticket: TicketDetailRow): ApprovalSubject {
+  const device = [ticket.deviceBrand, ticket.deviceModel].filter((s) => s !== '').join(' ');
+  return {
+    reference: ticket.ticketNumber,
+    line: [ticket.customerName, device].filter((s) => s !== '').join(' · ') || null,
+  };
+}

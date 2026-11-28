@@ -54,7 +54,7 @@ describe('asked by a decision', () => {
     );
     enterPin(screen, 'approval-ask', '730264');
     await flush();
-    expect(textsIn(screen.get('approval-ask-pad.message'))).toContain('PIN persetujuan salah.');
+    expect(textsIn(screen.get('approval-ask-pad.message'))).toContain('PIN salah. Coba lagi.');
     expect(onDone).not.toHaveBeenCalled();
     enterPin(screen, 'approval-ask', '730265');
     await flush();
@@ -86,11 +86,11 @@ describe('asked by a decision', () => {
     await flush();
     expect(p.set).toHaveBeenCalledWith('418273', { kind: 'password', password: 'rahasia' });
     expect(p.open).toHaveBeenLastCalledWith('418273');
-    fire(screen.get('approval-setup-finish'), 'onPress');
+    // Approved, the step closes itself without waiting on a press.
     expect(onDone).toHaveBeenCalledWith(true);
   });
 
-  test('saved but no session opened (offline) does not approve the decision', async () => {
+  test('saved but no session opened (offline) returns to the PIN without approving', async () => {
     const onDone = vi.fn();
     const p = port(['notSet', 'offline']);
     const screen = render(
@@ -112,11 +112,12 @@ describe('asked by a decision', () => {
     enterPin(screen, 'approval-setup', '418273');
     await flush();
     expect(p.set).toHaveBeenCalled();
-    expect(textsIn(screen.get('approval-setup-done'))).toContain(
-      'Keputusan tadi belum disetujui. Ulangi dengan PIN persetujuan baru.',
+    // No success page over a decision that did not go through: back to the PIN, saying why.
+    expect(screen.query('approval-setup-done')).toBeNull();
+    expect(textsIn(screen.get('approval-ask-notice'))).toContain(
+      'PIN baru tersimpan, tetapi keputusan belum disetujui. Masukkan PIN baru.',
     );
-    fire(screen.get('approval-setup-finish'), 'onPress');
-    expect(onDone).toHaveBeenCalledWith(false);
+    expect(onDone).not.toHaveBeenCalled();
   });
 });
 

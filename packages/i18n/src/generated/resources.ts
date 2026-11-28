@@ -715,16 +715,20 @@ const source = {
         set: 'Atur',
         ask: {
           title: 'PIN persetujuan',
-          prompt: 'Masukkan PIN persetujuan',
-          body: 'Berlaku 10 menit di perangkat ini, atau sampai Anda keluar.',
-          wrong: 'PIN persetujuan salah.',
+          prompt: 'Masukkan PIN',
+          body: 'PIN tidak diminta lagi selama 10 menit di HP ini, atau sampai Anda keluar.',
+          wrong: 'PIN salah. Coba lagi.',
           locked: 'Terlalu sering salah. Coba lagi dalam 15 menit.',
           offline: 'Perlu internet untuk mengecek PIN persetujuan.',
           failed: 'PIN persetujuan belum bisa dicek. Coba lagi.',
           checking: 'Mengecek…',
           notSetTitle: 'Belum ada PIN persetujuan',
-          notSetBody: 'Buat dulu PIN persetujuan Anda. PIN ini berbeda dari PIN masuk.',
+          notSetBody: 'Buat PIN persetujuan terlebih dahulu. PIN ini berbeda dari PIN masuk.',
           create: 'Buat PIN persetujuan',
+          about: 'Untuk mencatat: {action}',
+          forgot: 'Lupa PIN persetujuan?',
+          offlineNotice: 'Belum terhubung internet. PIN dapat dimasukkan setelah terhubung.',
+          notApproved: 'PIN baru tersimpan, tetapi keputusan belum disetujui. Masukkan PIN baru.',
         },
         setup: {
           title: 'Atur PIN persetujuan',
@@ -735,9 +739,9 @@ const source = {
             owner: 'PIN persetujuan pemilik',
           },
           proofHint: {
-            current: 'Untuk mengganti PIN persetujuan Anda.',
-            password: 'Jika belum punya atau lupa PIN persetujuan.',
-            owner: 'Pemilik mengonfirmasi di sini dengan PIN persetujuannya.',
+            current: 'Jika ingin mengganti PIN.',
+            password: 'Jika belum punya atau lupa PIN.',
+            owner: 'Pemilik memasukkan PIN persetujuan di HP ini.',
           },
           currentPrompt: 'Masukkan PIN persetujuan lama',
           passwordLabel: 'Kata sandi akun',
@@ -749,7 +753,7 @@ const source = {
           new: 'Buat PIN persetujuan baru',
           repeat: 'Ulangi PIN persetujuan baru',
           hint: '6 angka, berbeda dari PIN masuk.',
-          weak: 'Pilih PIN lain. Jangan yang mudah ditebak atau sama dengan PIN masuk.',
+          weak: 'PIN terlalu mudah ditebak atau sama dengan PIN masuk.',
           mismatch: 'PIN tidak sama. Ulangi dari awal.',
           saving: 'Menyimpan…',
           wrongCurrent: 'PIN persetujuan lama salah.',
@@ -761,8 +765,10 @@ const source = {
           failed: 'PIN persetujuan belum tersimpan. Coba lagi.',
           done: 'PIN persetujuan tersimpan',
           doneBody:
-            'Dipakai saat Anda menyetujui pembatalan, diskon, dan keputusan lain di perangkat bersama.',
+            'Digunakan saat Anda menyetujui pembatalan, diskon, dan keputusan lain di perangkat bersama.',
           doneNotApproved: 'Keputusan tadi belum disetujui. Ulangi dengan PIN persetujuan baru.',
+          showPassword: 'Tampilkan kata sandi',
+          hidePassword: 'Sembunyikan kata sandi',
         },
         clear: {
           action: 'Hapus PIN persetujuan',
@@ -920,7 +926,7 @@ const source = {
         notYourPreference: 'Bahasa hanya dapat diubah oleh pemilik akun.',
         idTaken: 'Data ini belum dapat disimpan. Silakan buat ulang.',
         decisionNeedsPin:
-          'Perlu PIN persetujuan Anda, yang diperiksa saat terhubung internet, atau persetujuan melalui HP Anda sendiri.',
+          'Belum disetujui. Masukkan PIN persetujuan saat terhubung internet, atau setujui di HP Anda sendiri.',
       },
     },
     push: {
@@ -1670,7 +1676,7 @@ export const resources = {
           ask: {
             title: 'Approval PIN',
             prompt: 'Enter your approval PIN',
-            body: 'Valid for 10 minutes on this device, or until you leave.',
+            body: 'You won’t be asked again for 10 minutes on this phone, or until you leave.',
             wrong: 'Wrong approval PIN.',
             locked: 'Too many wrong tries. Try again in 15 minutes.',
             offline: 'Checking the approval PIN needs internet.',
@@ -1679,6 +1685,10 @@ export const resources = {
             notSetTitle: 'No approval PIN yet',
             notSetBody: 'Make your approval PIN first. It is different from your sign-in PIN.',
             create: 'Make approval PIN',
+            about: 'To record: {action}',
+            forgot: 'Forgot your approval PIN?',
+            offlineNotice: 'No internet yet. You can enter the PIN once connected.',
+            notApproved: 'New PIN saved, but the decision is not approved yet. Enter the new PIN.',
           },
           setup: {
             title: 'Set approval PIN',
@@ -1689,9 +1699,9 @@ export const resources = {
               owner: 'Owner’s approval PIN',
             },
             proofHint: {
-              current: 'To change your approval PIN.',
+              current: 'To change your PIN.',
               password: 'If you have none yet or forgot it.',
-              owner: 'An owner confirms here with their approval PIN.',
+              owner: 'The owner enters their approval PIN on this phone.',
             },
             currentPrompt: 'Enter your current approval PIN',
             passwordLabel: 'Account password',
@@ -1717,6 +1727,8 @@ export const resources = {
               'Used when you approve cancellations, discounts and other decisions on shared devices.',
             doneNotApproved:
               'The decision was not approved yet. Try it again with the new approval PIN.',
+            showPassword: 'Show password',
+            hidePassword: 'Hide password',
           },
           clear: {
             action: 'Remove approval PIN',
