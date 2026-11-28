@@ -12,7 +12,7 @@ import {
   type Crumb,
 } from '@bolusi/ui-web';
 import { ClipboardCheck, History, Play } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useDoneNote, type DocumentPrinter } from '../../screen-kit/index.js';
 import { QueryPanel, overlayOpen } from '../../screen-kit/desktop/index.js';
@@ -33,11 +33,17 @@ export interface OpnamePageProps {
   readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
   /** Prints a paper count sheet on this PC; null where it cannot print. */
   readonly printer: DocumentPrinter | null;
+  /** Opened from Perlu dicek: show the latest approved opname whose stock changes did not arrive. */
+  readonly showUnapplied?: boolean;
 }
 
 type View = 'current' | 'history';
 
-export function OpnamePage({ place, printer }: OpnamePageProps): React.JSX.Element {
+export function OpnamePage({
+  place,
+  printer,
+  showUnapplied = false,
+}: OpnamePageProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [view, setView] = useState<View>('current');
@@ -64,6 +70,14 @@ export function OpnamePage({ place, printer }: OpnamePageProps): React.JSX.Eleme
   );
   const loaded = query.status === 'ready' ? query.data : null;
   const current = loaded?.current ?? null;
+  // Once loaded, the opname Perlu dicek pointed at.
+  const pointed = useRef(false);
+  useEffect(() => {
+    if (!showUnapplied || pointed.current || loaded === null) return;
+    pointed.current = true;
+    const unapplied = loaded.history.find((row) => row.unapplied > 0);
+    if (unapplied !== undefined) setOpenedId(unapplied.id);
+  }, [showUnapplied, loaded]);
   const mayStart = runs && loaded !== null && current === null;
 
   useEffect(() => {

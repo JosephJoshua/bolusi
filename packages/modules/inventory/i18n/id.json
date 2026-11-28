@@ -345,8 +345,7 @@
     "hint": {
       "name": "Kosongkan untuk nama otomatis: {format}",
       "fits": "Pisahkan dengan koma, misalnya Redmi Note 10, Redmi Note 10S",
-      "list": "Pisahkan dengan koma",
-      "sheet": "Ketik langsung, atau salin dari Excel lalu tempel dengan Ctrl+V. Judul kolom ikut dikenali."
+      "list": "Pisahkan dengan koma"
     },
     "row": "Baris {n}",
     "deleteRow": "Hapus baris",
@@ -562,7 +561,10 @@
       "closed": "Penghitungan sudah selesai.",
       "countRusak": "Jumlah rusak {name}",
       "rusak": "Rusak",
-      "countedRusak": "Rusak {count}"
+      "countedRusak": "Rusak {count}",
+      "col": {
+        "count": "Jumlah"
+      }
     },
     "submit": {
       "action": "Selesai hitung",
@@ -600,7 +602,6 @@
       "recount": "Minta hitung ulang",
       "expectedShort": "Stok {count}",
       "countedShort": "Dihitung {count}",
-      "pickHint": "Ketuk barang untuk minta hitung ulang.",
       "rusak": "Rusak"
     },
     "recount": {
@@ -611,7 +612,7 @@
     },
     "approve": {
       "action": "Setujui",
-      "title": "Setujui stock opname",
+      "title": "Setujui opname",
       "missingAsZero": "Anggap 0",
       "missingAsZeroCaption": "{count} barang yang belum dihitung masih punya stok. Tanpa ini, stoknya tidak berubah.",
       "adjust": "{count} barang disesuaikan ke jumlah yang dihitung.",
@@ -644,7 +645,8 @@
       "recount": "Hitung ulang diminta.",
       "approved": "Stock opname disetujui. Stok sudah disesuaikan.",
       "rejected": "Stock opname dibatalkan.",
-      "printed": "Lembar hitung dicetak"
+      "printed": "Lembar hitung dicetak",
+      "applied": "Perubahan stok diterapkan."
     },
     "paper": {
       "print": "Cetak lembar",
@@ -685,6 +687,11 @@
       "rusak": "Jumlah rusak",
       "rusakAdd": "Hitung yang rusak",
       "rusakHint": "Sparepart rusak yang disimpan terpisah."
+    },
+    "unapplied": {
+      "mine": "{count} perubahan stok belum diterapkan.",
+      "other": "{count} perubahan stok belum masuk dari perangkat {name}.",
+      "apply": "Terapkan"
     }
   },
   "rusak": {

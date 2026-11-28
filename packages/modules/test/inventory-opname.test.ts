@@ -8,6 +8,7 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 
 import type { OpnameReview, OpnameSheet } from '../src/inventory/opname/queries.js';
 import { lossValue, stockAt, type StoreMovement } from '../src/inventory/opname/state.js';
+import type { OpnameRow } from '../src/inventory/opname/queries.js';
 import { MANAGER_LIMITS, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -437,6 +438,67 @@ describe('stock opname', () => {
       'INVALID_TRANSITION',
       'inventory.refusal.opnameNotSubmitted',
     );
+  });
+
+  test('an approval names its stock changes, and one that never arrives shows until applied', async () => {
+    const h = await harness(8108);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 10);
+    const { opnameId } = await start(h);
+    await count(h, opnameId, [{ itemId: lcd, counted: 7 }], h.managerId);
+    await h.runInventory('submitOpname', { opnameId }, h.managerId);
+    await h.runInventory(
+      'approveOpname',
+      { opnameId, missingAsZero: false, note: null },
+      h.ownerId,
+    );
+
+    // Another device gets the approval, but the approver's stock change never reaches it.
+    const other = await openRepairHarness(8109, {
+      tenantId: h.tenantId,
+      storeId: h.storeId,
+      users: [
+        h.cashierId,
+        h.technicianId,
+        h.technician2Id,
+        h.zeroUserId,
+        h.ownerId,
+        h.storeOwnerId,
+      ],
+    });
+    open.push(other);
+    const ops = await h.ownOps();
+    const approved = ops.find((op) => op.type === 'inventory.opname_approved')!;
+    let arrival = 1;
+    for (const op of ops) {
+      if (op === approved) {
+        // An approval that hides how many changes follow is refused.
+        await expectRefused(
+          other.checkRule({ ...op, payload: { ...(op.payload as object), adjusted: 0 } }),
+          'VALIDATION_FAILED',
+          'inventory.refusal.adjustmentMismatch',
+        );
+      }
+      if (op.type !== 'inventory.opname_stock_adjusted') await other.deliverPulled(op, arrival++);
+    }
+    const row = async () =>
+      (await other.queryInventory('listOpnames', {}, other.ownerId)).rows.find(
+        (r) => r.id === opnameId,
+      ) as OpnameRow;
+    expect((await row()).unapplied).toBe(1);
+    expect(await onHand(other, lcd)).toBe(10);
+
+    // Only its approver makes the missing change, as it was approved.
+    await expectRefused(
+      other.runInventory('applyOpname', { opnameId }, other.managerId),
+      'INVALID_TRANSITION',
+    );
+    await other.runInventory('applyOpname', { opnameId }, other.ownerId);
+    expect(await onHand(other, lcd)).toBe(7);
+    expect((await row()).unapplied).toBe(0);
+    // Nothing is left to apply.
+    expect(await other.runInventory('applyOpname', { opnameId }, other.ownerId)).toMatchObject({
+      adjusted: 0,
+    });
   });
 });
 

@@ -400,10 +400,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     paymentSources: () =>
       Promise.resolve({
         rows: [
-          { source: 'cash', kind: 'cash', name: null },
-          { source: DEMO_DRAWER.source, kind: 'cash', name: DEMO_DRAWER.name },
-          { source: DEMO_BANK.source, kind: 'bank', name: DEMO_BANK.name },
-          { source: 'owner', kind: 'owner', name: null },
+          { source: 'cash', kind: 'cash', name: null, balance: 2_000_000 },
+          { source: DEMO_DRAWER.source, kind: 'cash', name: DEMO_DRAWER.name, balance: 50_000 },
+          { source: DEMO_BANK.source, kind: 'bank', name: DEMO_BANK.name, balance: null },
+          { source: 'owner', kind: 'owner', name: null, balance: null },
         ] satisfies PaymentSourceRow[],
         nextCursor: null,
       }),

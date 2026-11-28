@@ -101,6 +101,17 @@ test('a wrong Tunggu sparepart is taken back from the Batalkan toast, over the o
   await toast.last().getByTestId('toast.action').click();
   await expect(toast).toHaveCount(1);
   await expect(page.getByTestId('repair.desk.ticket.action.resume')).toBeVisible();
+  // On a small window it still keeps to the bottom left, clear of the open servisan.
+  await page.setViewportSize({ width: 1024, height: 520 });
+  await expect(page.getByTestId('nav.sidebar')).toHaveJSProperty('offsetWidth', 64);
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'undo', 'small.png') });
+
+  // The note stays with Servisan: opening Pengaturan drops it at once, well inside its window.
+  await page.getByTestId('nav.settings').click();
+  await expect(toast).toHaveCount(0, { timeout: 500 });
+  await page.screenshot({
+    path: join(import.meta.dirname, 'artifacts', 'undo', 'other-place.png'),
+  });
 });
 
 test('several ticked servisan go to one technician from the bulk bar', async () => {

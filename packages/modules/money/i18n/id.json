@@ -108,7 +108,7 @@
     "over": "Lebih {amount}",
     "difference": "Selisih kas",
     "adjusted": "Selisih kas diselesaikan",
-    "receive": "Terima",
+    "receive": "Terima bayaran",
     "settle": "Selesaikan",
     "nothingOwed": "Semua pelanggan sudah lunas.",
     "supplierPaid": "Bayar supplier"
@@ -117,9 +117,10 @@
     "withdrawal": "Setor ke pemilik",
     "expense": "Biaya toko",
     "deposit": "Setor ke bank",
-    "float": "Tambah uang kembalian",
-    "transfer": "Pindah ke laci lain",
-    "transferIn": "Pindahan dari laci lain",
+    "float": "Tambah kembalian",
+    "transfer": "Pindah laci",
+    "transferOut": "Pindah ke laci",
+    "transferIn": "Pindah dari laci",
     "income": "Uang masuk lain"
   },
   "count": {
@@ -146,7 +147,8 @@
     "to": "Ke laci",
     "hintTo": "Pilih laci tujuan.",
     "category": "Kategori",
-    "hintCategory": "Pilih kategori."
+    "hintCategory": "Pilih kategori.",
+    "inDrawer": "Laci: {drawer}"
   },
   "settle": {
     "title": "Selisih kas",
@@ -171,6 +173,7 @@
     "keep": "Tetap di sini"
   },
   "history": {
+    "openHint": "Catatan uang per hari",
     "open": "Riwayat",
     "title": "Riwayat kas",
     "today": "Hari ini",
@@ -220,6 +223,7 @@
   },
   "methods": {
     "title": "Metode pembayaran",
+    "listTitle": "QRIS, EDC, dan transfer",
     "summary": "QRIS, EDC, dan rekening transfer",
     "add": "Tambah metode",
     "addTitle": "Tambah metode",
@@ -357,8 +361,7 @@
     "namePlaceholder": "Contoh: Laci aksesoris",
     "usedBy": "Dipakai oleh",
     "everyone": "Semua jabatan",
-    "someRoles": "Pilih jabatan",
-    "ownersHint": "Pemilik selalu dapat memakai semua laci.",
+    "someRoles": "Jabatan tertentu",
     "roleRequired": "Pilih minimal satu jabatan.",
     "activeCaption": "Jika dinonaktifkan, laci tidak dapat dipilih. Catatan lama tetap ada."
   },
@@ -380,11 +383,30 @@
     "expense": "Biaya toko",
     "income": "Uang masuk lain",
     "add": "Tambah",
-    "addTitle": "Tambah kategori",
+    "addTitle": "Kategori baru",
     "editTitle": "Ubah kategori",
+    "nameExpense": "Nama kategori biaya toko",
+    "nameIncome": "Nama kategori uang masuk",
     "namePlaceholder": "Contoh: Sewa tempat",
     "nameTaken": "Kategori dengan nama ini sudah ada.",
-    "activeCaption": "Jika dinonaktifkan, kategori tidak dapat dipilih. Catatan lama tetap memakai namanya.",
-    "otherHint": "Pilihan Lainnya selalu tersedia."
+    "activeCaption": "Jika dinonaktifkan, kategori tidak dapat dipilih. Catatan lama tetap memakai namanya."
+  },
+  "positions": {
+    "title": "Posisi kas",
+    "open": "Posisi kas",
+    "today": "Hari ini",
+    "week": "7 hari",
+    "month": "30 hari",
+    "in": "Masuk {amount}",
+    "out": "Keluar {amount}",
+    "drawers": "Uang di laci sekarang",
+    "accounts": "QRIS, EDC, dan transfer",
+    "none": "Belum ada laci atau metode pembayaran.",
+    "now": "Sekarang",
+    "inHeader": "Masuk",
+    "outHeader": "Keluar",
+    "period": "Masuk dan keluar",
+    "accountsHint": "Saldo rekening tidak terlihat di Bolusi. Cek di aplikasi bank.",
+    "openHint": "Laci, QRIS, EDC, dan transfer"
   }
 }

@@ -600,11 +600,11 @@ function journey(world: ChainWorld): OpSpec[] {
         lines: [{ itemId: part, fromUser: world.userId }],
         note: 'Cek rak belakang',
       }),
-      counted(2, 5, ASKER),
+      counted(2, 6, ASKER),
       // Its Rusak box, counted empty: nothing there to adjust.
       counted(3, 0, ASKER, true),
       onOpname('inventory.opname_submitted', {}),
-      onOpname('inventory.opname_approved', { missingAsZero: false, note: null }),
+      onOpname('inventory.opname_approved', { missingAsZero: false, note: null, adjusted: 1 }),
       {
         type: 'inventory.opname_stock_adjusted',
         entityType: 'inventory_movement',
@@ -613,8 +613,8 @@ function journey(world: ChainWorld): OpSpec[] {
           itemId: part,
           opnameId: first,
           label: opnameNumber,
-          counted: 5,
-          expected: 3,
+          counted: 6,
+          expected: 5,
           // As of the colleague's count.
           countedAt: recountedAt,
         },
@@ -1054,6 +1054,52 @@ function journey(world: ChainWorld): OpSpec[] {
         checklist: [{ item: 'charger', label: null, kind: 'accessory', done: true }],
       }),
       schemaVersion: 3,
+    },
+    // the business's price list, with one store's own price; one row is then removed
+    {
+      type: 'repair.price_saved',
+      entityType: 'repair_price',
+      entityId: id(0x800),
+      storeId: null,
+      payload: {
+        repairType: 'screen',
+        models: [
+          { brand: 'Samsung', model: 'Galaxy A12' },
+          { brand: '', model: 'A12s' },
+        ],
+        grade: 'original',
+        amount: 450_000,
+      },
+    },
+    {
+      type: 'repair.price_saved',
+      entityType: 'repair_price',
+      entityId: id(0x801),
+      storeId: null,
+      payload: {
+        repairType: 'battery',
+        models: [{ brand: 'Xiaomi', model: 'Redmi Note 10' }],
+        grade: null,
+        amount: 150_000,
+      },
+    },
+    {
+      type: 'repair.store_prices_set',
+      entityType: 'repair_store_prices',
+      entityId: world.storeId,
+      payload: {
+        prices: [
+          { priceId: id(0x800), amount: 475_000 },
+          { priceId: id(0x801), amount: null },
+        ],
+      },
+    },
+    {
+      type: 'repair.price_removed',
+      entityType: 'repair_price',
+      entityId: id(0x801),
+      storeId: null,
+      payload: {},
     },
     opened(cancelledTicket, formatTicketNumber(world.deviceId, 2), id(0x210)),
     // A check of the shelves: the first phone found, the second not.

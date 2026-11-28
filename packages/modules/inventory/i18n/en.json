@@ -345,8 +345,7 @@
     "hint": {
       "name": "Leave empty for the automatic name: {format}",
       "fits": "Separate with commas, such as Redmi Note 10, Redmi Note 10S",
-      "list": "Separate with commas",
-      "sheet": "Type straight in, or copy from Excel and paste with Ctrl+V. Column headings are recognised."
+      "list": "Separate with commas"
     },
     "row": "Row {n}",
     "deleteRow": "Delete row",
@@ -562,7 +561,10 @@
       "closed": "Counting has ended.",
       "countRusak": "Damaged count of {name}",
       "rusak": "Damaged",
-      "countedRusak": "Damaged {count}"
+      "countedRusak": "Damaged {count}",
+      "col": {
+        "count": "Count"
+      }
     },
     "submit": {
       "action": "Finish counting",
@@ -600,7 +602,6 @@
       "recount": "Ask for recount",
       "expectedShort": "Stock {count}",
       "countedShort": "Counted {count}",
-      "pickHint": "Tap items to ask for a recount.",
       "rusak": "Damaged"
     },
     "recount": {
@@ -644,7 +645,8 @@
       "recount": "Recount asked.",
       "approved": "Stock take approved. Stock is updated.",
       "rejected": "Stock take cancelled.",
-      "printed": "Count sheet printed"
+      "printed": "Count sheet printed",
+      "applied": "Stock changes applied."
     },
     "paper": {
       "print": "Print sheet",
@@ -685,6 +687,11 @@
       "rusak": "Damaged pieces",
       "rusakAdd": "Count damaged pieces",
       "rusakHint": "Damaged parts kept apart."
+    },
+    "unapplied": {
+      "mine": "{count} stock changes not applied yet.",
+      "other": "{count} stock changes not yet in from {name}’s device.",
+      "apply": "Apply"
     }
   },
   "rusak": {

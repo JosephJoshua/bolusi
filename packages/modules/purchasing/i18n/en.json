@@ -313,6 +313,7 @@
     "owner": "Owner’s own money",
     "reference": "Transfer reference",
     "amountFirst": "Enter the amount paid first.",
+    "aboveDrawer": "{drawer} holds only {amount}.",
     "aboveBalance": "More than is left to pay. The rest becomes supplier credit.",
     "payments": "Payments",
     "line": "{date} · {source}",

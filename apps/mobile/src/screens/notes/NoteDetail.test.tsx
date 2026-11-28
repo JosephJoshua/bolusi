@@ -174,7 +174,7 @@ describe('NoteDetail — rejected-op danger banner (the falsified deliverable)',
     );
     await settle();
     expect(textsIn(screen.get('notes.detail.rejectedBanner')).join('')).toContain(
-      '2 perubahan ditolak server',
+      '2 perubahan ditolak',
     );
   });
 

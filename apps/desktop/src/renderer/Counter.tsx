@@ -36,6 +36,7 @@ import {
 import {
   AttentionPage,
   IntakePage,
+  PricesPage,
   PhoneCheckPage,
   RepairBoardPage,
   BOARD_SORTABLE,
@@ -70,6 +71,7 @@ import {
   Package,
   Settings,
   ShoppingCart,
+  Tags,
   Wrench,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -90,13 +92,19 @@ type Page =
   // A warranty claim's intake starts from a draft made from the servisan it claims on.
   | { readonly kind: 'intake'; readonly claim?: IntakeDraft }
   | { readonly kind: 'parts' }
+  | { readonly kind: 'prices' }
   | { readonly kind: 'purchasing' }
   | { readonly kind: 'transfers' }
-  | { readonly kind: 'opname' }
+  | { readonly kind: 'opname'; readonly unapplied?: boolean }
   | { readonly kind: 'kas' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
+
+/** The screen a toast belongs to: the page, and on the board the servisan open beside it. */
+function toastPlace(page: Page, ticketId: string | null): string {
+  return page.kind === 'board' ? `board:${ticketId ?? ''}` : page.kind;
+}
 
 const SIDEBAR_KEY = 'bolusi.sidebar';
 const NARROW_PX = 1280;
@@ -267,6 +275,8 @@ function CounterPages({
   const itemSections = showsPurchasing || showsTransfers || showsOpname;
   // Stok, Belanja and Kiriman sit under Barang, which is no page of its own: its crumb only names the place.
   const itemsTrail = [{ key: 'items', label: ti('inventory.list.title') }];
+  // Daftar harga sits under Servisan beside the board, for everyone who reads servisan.
+  const repairTrail = [{ key: 'repair', label: tn('repair.board.title') }];
   // Kas is for whoever counts the drawer or reads the store's money, as on the phone.
   const showsKas = opensKas(money);
   // Settings asks before it is left with unsaved changes.
@@ -318,6 +328,9 @@ function CounterPages({
       case 'opnameWaiting':
         // The page opens on the store's open opname.
         go({ kind: 'opname' });
+        return;
+      case 'opnameUnapplied':
+        go({ kind: 'opname', unapplied: true });
         return;
       case 'refused':
         onOpenSyncStatus?.();
@@ -389,20 +402,33 @@ function CounterPages({
                 ]
               : []),
             {
-              key: 'repair',
+              key: 'repairPlace',
               label: tn('repair.board.title'),
-              icon: Wrench,
-              active:
-                page.kind === 'board' ||
-                page.kind === 'check' ||
-                page.kind === 'intake' ||
-                (page.kind === 'attention' && !showsAttention) ||
-                (page.kind === 'kas' && !showsKas) ||
-                (page.kind === 'parts' && !showsParts) ||
-                (page.kind === 'purchasing' && !showsPurchasing) ||
-                (page.kind === 'transfers' && !showsTransfers) ||
-                (page.kind === 'opname' && !showsOpname),
-              onSelect: () => go({ kind: 'board' }),
+              items: [
+                {
+                  key: 'repair',
+                  label: tn('repair.board.title'),
+                  icon: Wrench,
+                  active:
+                    page.kind === 'board' ||
+                    page.kind === 'check' ||
+                    page.kind === 'intake' ||
+                    (page.kind === 'attention' && !showsAttention) ||
+                    (page.kind === 'kas' && !showsKas) ||
+                    (page.kind === 'parts' && !showsParts) ||
+                    (page.kind === 'purchasing' && !showsPurchasing) ||
+                    (page.kind === 'transfers' && !showsTransfers) ||
+                    (page.kind === 'opname' && !showsOpname),
+                  onSelect: () => go({ kind: 'board' }),
+                },
+                {
+                  key: 'prices',
+                  label: tn('repair.prices.title'),
+                  icon: Tags,
+                  active: page.kind === 'prices',
+                  onSelect: () => go({ kind: 'prices' }),
+                },
+              ],
             },
             ...(showsKas
               ? [
@@ -543,6 +569,7 @@ function CounterPages({
           <OpnamePage
             place={{ title: ti('inventory.opname.section'), trail: itemsTrail }}
             printer={documentPrinter}
+            showUnapplied={page.unapplied === true}
           />
         </InventoryRuntimeProvider>
       ) : page.kind === 'attention' && showsAttention ? (
@@ -553,6 +580,8 @@ function CounterPages({
           onOpenSyncStatus={onOpenSyncStatus}
           onStartClaim={startClaim}
         />
+      ) : page.kind === 'prices' ? (
+        <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} />
       ) : page.kind === 'kas' && showsKas ? (
         <KasPage now={Date.now} />
       ) : page.kind === 'check' ? (
@@ -626,7 +655,13 @@ function CounterPages({
   );
   return (
     <MoneyRuntimeProvider runtime={money}>
-      <ToastHost key={person.userId}>{shell}</ToastHost>
+      <ToastHost
+        key={person.userId}
+        place={toastPlace(page, selectedTicketId)}
+        collapsed={collapsed}
+      >
+        {shell}
+      </ToastHost>
     </MoneyRuntimeProvider>
   );
 }

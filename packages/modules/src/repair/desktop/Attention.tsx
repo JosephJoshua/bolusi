@@ -18,8 +18,9 @@ import {
   Ban,
   Check,
   CheckCheck,
-  Clock,
   ClipboardCheck,
+  ClipboardX,
+  Clock,
   Package,
   ShoppingCart,
   Smartphone,
@@ -63,6 +64,7 @@ const ICON: Readonly<Record<AttentionCount, LucideIcon>> = {
   belowZero: Package,
   partlyReceived: ShoppingCart,
   opnameWaiting: ClipboardCheck,
+  opnameUnapplied: ClipboardX,
   refused: Ban,
 };
 

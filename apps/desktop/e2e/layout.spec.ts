@@ -113,13 +113,18 @@ for (const [width, height] of [
       await discard.getByRole('button').last().click();
     }
 
-    for (const place of ['Kas', 'Barang', 'Pengaturan']) {
+    for (const [place, name] of [
+      ['Daftar harga', 'prices'],
+      ['Kas', 'kas'],
+      ['Barang', 'barang'],
+      ['Pengaturan', 'pengaturan'],
+    ] as const) {
       await page
         .getByRole('navigation')
         .getByRole('button', { name: place, exact: true })
         .first()
         .click();
-      await check(`${place.toLowerCase()}-${size}`);
+      await check(`${name}-${size}`);
     }
 
     // The owner's pages under Barang: Belanja and Kiriman, each with its first row open.
@@ -132,6 +137,23 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.attention.countChanges').waitFor();
     await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
     await check(`perlu-dicek-${size}`);
+    // Posisi kas: every drawer and account, as an owner reads it.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Kas', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('money.desk.kas.tabs.positions').click();
+    await page.getByTestId('money.desk.positions.drawers').waitFor();
+    await check(`positions-${size}`);
+    // The owner's price list is a sheet to type or paste into.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Daftar harga', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('repair.desk.prices.grid')).toBeVisible();
+    await check(`prices-sheet-${size}`);
     for (const [place, row] of [
       ['Belanja', 'purchasing.desk.table'],
       ['Kiriman', 'inventory.desk.transfers.table'],

@@ -10,6 +10,7 @@ import {
   formatMoney,
   formatSignedMoney,
   formatTime,
+  keepNumbersWhole,
   t,
 } from '@bolusi/i18n';
 import {
@@ -23,7 +24,7 @@ import {
   Section,
   StatePanel,
   Tabs,
-  ToggleChip,
+  Segmented,
   type ColumnDef,
 } from '@bolusi/ui-web';
 import { ArrowDownUp, ChevronLeft, ChevronRight, Inbox, ReceiptText } from 'lucide-react';
@@ -63,8 +64,9 @@ import {
   SettleCountDialog,
   VoidPaymentDialog,
 } from './KasDialogs.js';
+import { KasPositions } from './KasPositions.js';
 
-type KasTab = 'today' | 'history';
+type KasTab = 'today' | 'history' | 'positions';
 
 type Task =
   | { readonly kind: 'count' }
@@ -115,7 +117,9 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
         title={tm('money.kas.title')}
         actions={
           <>
-            {may.move ? (
+            {/* Once today's count is in, the count is a recount and nothing on the page leads. */}
+            {/* Posisi kas spans every drawer, so one drawer's actions stay on its own tabs. */}
+            {may.move && tab !== 'positions' ? (
               <Button
                 label={tm('money.kas.move')}
                 icon={ArrowDownUp}
@@ -123,10 +127,10 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
                 data-testid="money.desk.kas.move"
               />
             ) : null}
-            {may.count ? (
+            {may.count && tab !== 'positions' ? (
               <Button
-                label={tm('money.kas.count')}
-                variant="primary"
+                label={tm(day.counted === null ? 'money.kas.count' : 'money.count.recount')}
+                variant={day.counted === null ? 'primary' : 'secondary'}
                 onClick={() => setTask({ kind: 'count' })}
                 data-testid="money.desk.kas.count"
               />
@@ -164,6 +168,7 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
             items={[
               { value: 'today', label: tm('money.history.today') },
               { value: 'history', label: tm('money.history.open') },
+              { value: 'positions', label: tm('money.positions.open') },
             ]}
             value={tab}
             onChange={setTab}
@@ -172,7 +177,9 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
           />
         </div>
       ) : null}
-      {tab === 'history' && may.read ? (
+      {tab === 'positions' && may.read ? (
+        <KasPositions now={now} />
+      ) : tab === 'history' && may.read ? (
         <History
           now={now}
           day={historyDay}
@@ -234,82 +241,93 @@ function Today({
     day;
   const { may } = day;
   const testId = 'money.desk.kas';
+  // The page is this drawer's, so its cash reads plain "Tunai" even where the store keeps several.
+  const thisDrawer = day.drawers.filter((row) => row.ref === day.cash.ref);
+  // A total under a single line repeats it.
+  const totalled = moneyIn.methods.length + (moneyIn.refunded === 0 ? 0 : 1) > 1;
 
   return (
     <div
       className="min-h-0 flex-1 overflow-y-auto px-6 py-6 @container"
       data-testid={`${testId}.today`}
     >
-      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-6 @[900px]:grid-cols-2">
+      <div className="grid w-full max-w-7xl grid-cols-1 items-start gap-6 @[900px]:grid-cols-2">
+        {/* The drawer and what changed it on the start side; what came in and what customers owe
+            on the end side. Both open with a section title, so they start level, and the grid keeps
+            the page title's left edge. */}
         <div className="flex min-w-0 flex-col gap-6">
-          {/* The drawer this PC takes cash into; switched here when this person uses several. */}
-          {day.cash.several ? (
-            <div
-              className="flex flex-wrap gap-2"
-              role="group"
-              aria-label={tm('money.drawer.pick')}
-              data-testid={`${testId}.drawers`}
-            >
-              {day.cash.drawers.map((row) => (
-                <ToggleChip
-                  key={row.ref}
-                  label={drawerLabel(row)}
-                  selected={day.cash.current?.ref === row.ref}
-                  onToggle={() => day.cash.choose(row.ref)}
-                  testId={`${testId}.drawer.${row.ref}`}
-                />
-              ))}
-            </div>
-          ) : null}
-          <QueryPanel query={drawerQuery} onRetry={day.retry}>
-            {() =>
-              drawer === null ? null : (
-                <Card testId={`${testId}.drawer`}>
-                  {may.seeExpected ? (
-                    <>
-                      <p className="text-body text-text-muted">{tm('money.kas.expected')}</p>
-                      <p
-                        className="tabular mt-1 text-display font-bold text-text"
-                        data-testid={`${testId}.expected`}
-                      >
-                        <RollingText value={drawer.expected}>
-                          {formatMoney(drawer.expected)}
-                        </RollingText>
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-heading font-semibold text-text">{tm('money.kas.drawer')}</p>
-                  )}
-                  <p className="mt-1 text-body text-text-muted" data-testid={`${testId}.lastCount`}>
-                    {counted === null
-                      ? tm('money.kas.notCounted')
-                      : tm('money.kas.counted', { time: formatTime(counted.countedAt) })}
-                  </p>
-                  {/* A blind count hides what the drawer should hold; until it is counted, say
-                      why. */}
-                  {may.seeExpected || counted !== null ? null : (
-                    <p className="text-body text-text-muted" data-testid={`${testId}.blindHint`}>
-                      {tm('money.kas.blindHint')}
+          {/* The drawer this PC takes cash into, switched here when this person uses several. */}
+          <Section title={tm('money.kas.drawer')} testId={`${testId}.drawerSection`}>
+            {day.cash.several ? (
+              <Segmented
+                label={tm('money.drawer.pick')}
+                options={day.cash.drawers.map((row) => ({
+                  value: row.ref,
+                  label: drawerLabel(row),
+                }))}
+                value={day.cash.current?.ref ?? null}
+                onChange={day.cash.choose}
+                testId={`${testId}.drawers`}
+              />
+            ) : null}
+            <QueryPanel query={drawerQuery} onRetry={day.retry}>
+              {() =>
+                drawer === null ? null : (
+                  <Card testId={`${testId}.drawer`}>
+                    {may.seeExpected ? (
+                      <>
+                        <p className="text-body text-text-muted">{tm('money.kas.expected')}</p>
+                        <p
+                          className="tabular mt-1 text-display font-bold text-text"
+                          data-testid={`${testId}.expected`}
+                        >
+                          <RollingText value={drawer.expected}>
+                            {formatMoney(drawer.expected)}
+                          </RollingText>
+                        </p>
+                      </>
+                    ) : null}
+                    {/* A blind count shows no figure: whether the drawer is counted leads instead. */}
+                    <p
+                      className={
+                        may.seeExpected
+                          ? 'mt-1 text-body text-text-muted'
+                          : 'text-heading font-semibold text-text'
+                      }
+                      data-testid={`${testId}.lastCount`}
+                    >
+                      {counted === null
+                        ? tm('money.kas.notCounted')
+                        : tm('money.kas.counted', { time: formatTime(counted.countedAt) })}
                     </p>
-                  )}
-                </Card>
-              )
-            }
-          </QueryPanel>
-
+                    {/* A blind count hides what the drawer should hold; until it is counted, say
+                        why. */}
+                    {may.seeExpected || counted !== null ? null : (
+                      <p
+                        className="mt-1 text-body text-text-muted"
+                        data-testid={`${testId}.blindHint`}
+                      >
+                        {tm('money.kas.blindHint')}
+                      </p>
+                    )}
+                  </Card>
+                )
+              }
+            </QueryPanel>
+          </Section>
           {difference === null ? null : (
             <Section title={tm('money.kas.difference')} testId={`${testId}.differences`}>
               <Card>
-                {/* The difference leads; when and by whom under it, so a narrow column wraps
-                    neither. */}
+                {/* The difference leads, quieter than the drawer's figure; when and by whom under
+                    it, so a narrow column wraps neither. */}
                 <div
-                  className="flex items-center gap-4"
+                  className="flex items-start gap-4"
                   data-testid={`${testId}.difference.${difference.id}`}
                 >
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span
                       className={[
-                        'tabular text-heading font-semibold',
+                        'tabular text-body font-semibold',
                         difference.difference < 0 ? 'text-danger' : 'text-text',
                       ].join(' ')}
                       data-testid={`${testId}.difference.${difference.id}.value`}
@@ -317,7 +335,10 @@ function Today({
                       {differenceText(difference.difference)}
                     </span>
                     <span className="break-words text-small text-text-muted">
-                      {[formatDateTime(difference.countedAt), runtime.nameOf(difference.countedBy)]
+                      {[
+                        keepNumbersWhole(formatDateTime(difference.countedAt)),
+                        runtime.nameOf(difference.countedBy),
+                      ]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>
@@ -338,7 +359,24 @@ function Today({
               </Card>
             </Section>
           )}
+          {moves.length === 0 ? null : (
+            <Section title={tm('money.kas.movesToday')} testId={`${testId}.moves`}>
+              <Card>
+                {moves.map(({ entry, label, about, delta }) => (
+                  <Line
+                    key={entry.id}
+                    label={about === null ? tm(label) : `${tm(label)} · ${about}`}
+                    detail={[formatTime(entry.createdAt), entry.reason].filter(Boolean).join(' · ')}
+                    value={formatSignedMoney(delta)}
+                    testId={`${testId}.moves.${entry.id}`}
+                  />
+                ))}
+              </Card>
+            </Section>
+          )}
+        </div>
 
+        <div className="flex min-w-0 flex-col gap-6">
           {/* Today's takings add up to what should be in the drawer: not for a blind count. */}
           {entriesReady && may.seeExpected ? (
             <Section title={tm('money.kas.inToday')} testId={`${testId}.in`}>
@@ -350,7 +388,7 @@ function Today({
                     {moneyIn.methods.map((method) => (
                       <Line
                         key={method.account}
-                        label={accountLabel(method.account, accounts, day.drawers)}
+                        label={accountLabel(method.account, accounts, thisDrawer)}
                         value={formatMoney(method.amount)}
                         testId={`${testId}.in.${method.account}`}
                       />
@@ -362,38 +400,19 @@ function Today({
                         testId={`${testId}.in.refunded`}
                       />
                     )}
-                    <Line
-                      label={tm('money.kas.total')}
-                      value={formatMoney(moneyIn.total)}
-                      strong
-                      testId={`${testId}.in.total`}
-                    />
+                    {totalled ? (
+                      <Line
+                        label={tm('money.kas.total')}
+                        value={formatMoney(moneyIn.total)}
+                        strong
+                        testId={`${testId}.in.total`}
+                      />
+                    ) : null}
                   </>
                 )}
               </Card>
             </Section>
           ) : null}
-
-          {moves.length === 0 ? null : (
-            <Section title={tm('money.kas.movesToday')} testId={`${testId}.moves`}>
-              <Card>
-                {moves.map(({ entry, label, category, delta }) => (
-                  <Line
-                    key={entry.id}
-                    label={tm(label)}
-                    detail={[formatTime(entry.createdAt), category, entry.reason]
-                      .filter(Boolean)
-                      .join(' · ')}
-                    value={formatSignedMoney(delta)}
-                    testId={`${testId}.moves.${entry.id}`}
-                  />
-                ))}
-              </Card>
-            </Section>
-          )}
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-6">
           <Section title={tm('money.kas.owed')} testId={`${testId}.owed`}>
             <Card>
               {open.owed.length === 0 ? (
@@ -426,7 +445,6 @@ function Today({
               )}
             </Card>
           </Section>
-
           {open.owedBack.length === 0 ? null : (
             <Section title={tm('money.kas.owedBack')} testId={`${testId}.owedBack`}>
               <Card>
@@ -686,7 +704,9 @@ function History({
                   >
                     {tm('money.void.waiting')}
                   </span>
-                ) : voidable(entry, can) ? (
+                ) : // Offered on the chosen row only: a red cancel down every row shouted over the
+                // records. A double click or Enter on any row opens it too.
+                selected === entry.id && voidable(entry, can) ? (
                   <Button
                     label={tm('money.history.void')}
                     aria-label={tm(voidKind(entry).label, {
@@ -706,7 +726,7 @@ function History({
           ]
         : []),
     ];
-  }, [loaded, lines, mayVoid, can, onVoid, waiting, asks]);
+  }, [loaded, lines, mayVoid, can, onVoid, waiting, asks, selected]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>

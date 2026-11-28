@@ -1,6 +1,7 @@
 import { initI18n } from '@bolusi/i18n';
 import { TOAST_MS, TOAST_STACK, UNDO_WINDOW_MS, useToast } from '@bolusi/modules/screen-kit';
 import { TooltipProvider } from '@bolusi/ui-web';
+import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -53,10 +54,54 @@ it('stacks quick steps, so a later note never swallows an earlier Batalkan', asy
 });
 
 it(`keeps at most ${String(TOAST_STACK)}, pushing the oldest out`, () => {
-  for (const n of [1, 2, 3, 4]) act(() => show?.({ message: `Langkah ${String(n)}.` }));
-  expect(messages()).toEqual(
-    ['Langkah 2.', 'Langkah 3.', 'Langkah 4.'].map((m) => expect.stringContaining(m)),
-  );
+  const steps = [1, 2, 3, 4].map((n) => `Langkah ${String(n)}.`);
+  for (const step of steps) act(() => show?.({ message: step }));
+  expect(messages()).toEqual(steps.slice(-TOAST_STACK).map((m) => expect.stringContaining(m)));
   act(() => vi.advanceTimersByTime(UNDO_WINDOW_MS));
+  expect(messages()).toEqual([]);
+});
+
+it('drops a toast once the person moves to another place, and keeps it within the place', () => {
+  cleanup();
+  const Host = ({ place }: { readonly place: string }) => (
+    <TooltipProvider>
+      <ToastHost place={place}>
+        <Grab />
+      </ToastHost>
+    </TooltipProvider>
+  );
+  const { rerender } = render(<Host place="board" />);
+  act(() => show?.({ message: 'Teknisi ditunjuk.', undo: () => Promise.resolve() }));
+  rerender(<Host place="board" />);
+  expect(messages()).toEqual([expect.stringContaining('Teknisi ditunjuk.')]);
+  rerender(<Host place="kas" />);
+  expect(messages()).toEqual([]);
+  // A note raised in the new place shows there.
+  act(() => show?.({ message: 'Uang keluar dicatat.' }));
+  expect(messages()).toEqual([expect.stringContaining('Uang keluar dicatat.')]);
+});
+
+it('keeps the note of a step that closes as it is done on the screen it lands on', () => {
+  cleanup();
+  let move: (place: string) => void = () => undefined;
+  function Host(): React.JSX.Element {
+    const [place, setPlace] = useState('board:t-1');
+    move = setPlace;
+    return (
+      <TooltipProvider>
+        <ToastHost place={place}>
+          <Grab />
+        </ToastHost>
+      </TooltipProvider>
+    );
+  }
+  render(<Host />);
+  // Said and closed in one go, as a step does when it hands back to the list.
+  act(() => {
+    show?.({ message: '3 servisan diberikan ke Budi Santoso.', undo: () => Promise.resolve() });
+    move('board:');
+  });
+  expect(messages()).toEqual([expect.stringContaining('3 servisan diberikan ke Budi Santoso.')]);
+  act(() => move('board:t-2'));
   expect(messages()).toEqual([]);
 });

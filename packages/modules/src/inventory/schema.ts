@@ -218,6 +218,8 @@ export interface InventoryOpnamesTable {
   closeNote: string | null;
   /** 1 when the approver set parts nobody counted to 0. */
   missingAsZero: number;
+  /** How many stock changes its approval makes; null before approval. */
+  adjusted: number | null;
 }
 
 /** A part an approver sent back to be counted again, by someone other than who counted it. */

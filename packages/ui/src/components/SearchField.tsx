@@ -56,12 +56,12 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
     textAlignVertical: 'center',
     color: color.text,
-    // The pill shows focus; a browser's own ring would draw a square inside it (web build).
+    // Focus shows on the pill (below). Solid at zero width: a browser draws an `auto` outline at
+    // any width, a square ring inside the pill (web build).
     outlineStyle: 'solid',
     outlineWidth: 0,
   },
-  // Focus as on every other field (§3.2): the border turns primary and thicker.
-  focused: { borderColor: color.primary, borderWidth: border.focus },
+  focused: { borderColor: color.primary },
   clear: {
     width: touch.min,
     height: touch.min,
@@ -83,7 +83,7 @@ export function SearchField({
   const reveal = useRevealOnFocus();
   const [focused, setFocused] = useState(false);
   return (
-    <View testID={testID} style={[styles.box, focused && styles.focused]}>
+    <View testID={testID} style={[styles.box, focused ? styles.focused : null]}>
       <Icon name="search" size={size.iconInline} color={color.textMuted} />
       <View style={styles.field}>
         {value === '' ? (
