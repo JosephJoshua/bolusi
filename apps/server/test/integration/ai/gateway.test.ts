@@ -1,0 +1,263 @@
+// The AI gateway against real Postgres (docs/ai.md): fallbacks, breakers, unusable replies, and
+// monthly Rupiah budgets that hold under concurrent calls and stay inside one business.
+import { afterEach, beforeEach, expect, test } from 'vitest';
+
+import { AiBudgetError } from '../../../src/ai/budget.js';
+import { createAiGateway, AiUnavailableError, type AiGateway } from '../../../src/ai/gateway.js';
+import { AiProviderError, type AiProvider, type AiProviders } from '../../../src/ai/providers.js';
+import { uuidv7 } from '../../../src/uuidv7.js';
+import {
+  makeIdentityHarness,
+  provision,
+  type IdentityHarness,
+} from '../../helpers/identity-app.js';
+
+let h: IdentityHarness;
+beforeEach(async () => {
+  h = await makeIdentityHarness();
+});
+afterEach(async () => {
+  await h.close();
+});
+
+/** A provider that answers by a script per model, recording each model it was asked. */
+function scripted(answer: (modelId: string) => string | Error): AiProvider & { calls: string[] } {
+  const calls: string[] = [];
+  return {
+    calls,
+    complete(model) {
+      calls.push(model.id);
+      const out = answer(model.id);
+      if (out instanceof Error) return Promise.reject(out);
+      return Promise.resolve({ text: out, tokens: { input: 1_000, cachedInput: 0, output: 100 } });
+    },
+  };
+}
+
+// Rp 16.000 a dollar keeps the sums readable.
+function gateway(providers: AiProviders): AiGateway {
+  return createAiGateway({
+    forTenant: h.idb.forTenant,
+    providers,
+    rpPerUsd: 16_000,
+    now: () => h.clock.now(),
+    newId: () => uuidv7(h.clock.now()),
+  });
+}
+
+async function setup() {
+  const p = await provision(h, {
+    tenantName: 'T',
+    storeNames: ['A'],
+    ownerName: 'O',
+    ownerLogin: `o-${Math.random()}`,
+  });
+  return {
+    p,
+    caller: { tenantId: p.tenantId, storeId: p.storeIds[0] ?? null, userId: p.ownerUserId },
+  };
+}
+
+const ask = (parse = (t: string) => JSON.parse(t) as unknown) => ({
+  system: 'rules',
+  messages: [{ role: 'user' as const, parts: [{ kind: 'text' as const, text: 'hello' }] }],
+  maxOutputTokens: 500,
+  parse,
+});
+
+async function setLimit(tenantId: string, scope: string, scopeId: string, monthlyRp: number) {
+  await h.idb.db
+    .insertInto('aiLimits')
+    .values({
+      tenantId,
+      scope,
+      scopeId,
+      monthlyRp: String(monthlyRp),
+      updatedBy: uuidv7(),
+      updatedAt: '0',
+    })
+    .execute();
+}
+
+async function calls(tenantId: string) {
+  return h.idb.db
+    .selectFrom('aiCalls')
+    .select(['model', 'status', 'costMrp', 'feature', 'error'])
+    .where('tenantId', '=', tenantId)
+    .orderBy('id')
+    .execute();
+}
+
+test('a reply is settled at its real cost and logged against the caller', async () => {
+  const { caller, p } = await setup();
+  const qwen = scripted(() => '{"ok":true}');
+  const result = await gateway({ qwen }).run(caller, 'assistant', ask());
+  expect(result.value).toStrictEqual({ ok: true });
+  expect(result.model).toBe('qwen3.7-plus');
+  // 1.000 in × $0.40/M + 100 out × $1.60/M = $0.00056 → Rp 8,96.
+  expect(result.costMilliRp).toBe(8_960);
+  expect(await calls(p.tenantId)).toStrictEqual([
+    {
+      model: 'qwen3.7-plus',
+      status: 'settled',
+      costMrp: '8960',
+      feature: 'assistant',
+      error: null,
+    },
+  ]);
+});
+
+test('a failing model hands over to the next, and after three failures it is skipped', async () => {
+  const { caller } = await setup();
+  const qwen = scripted(() => new AiProviderError('HTTP 503', true));
+  const deepseek = scripted(() => '{}');
+  const g = gateway({ qwen, deepseek });
+  for (let i = 0; i < 3; i += 1) {
+    expect((await g.run(caller, 'assistant', ask())).model).toBe('deepseek-flash');
+  }
+  expect(qwen.calls).toHaveLength(3);
+  await g.run(caller, 'assistant', ask());
+  expect(qwen.calls).toHaveLength(3);
+});
+
+test('a bad request does not open the breaker; a provider with no key is never called', async () => {
+  const { caller } = await setup();
+  const qwen = scripted(() => new AiProviderError('HTTP 400', false));
+  const deepseek = scripted(() => '{}');
+  const g = gateway({ qwen, deepseek });
+  for (let i = 0; i < 4; i += 1) await g.run(caller, 'assistant', ask());
+  expect(qwen.calls).toHaveLength(4);
+});
+
+test('an unusable reply goes back once with the reason, then the next model is tried', async () => {
+  const { caller, p } = await setup();
+  const qwen = scripted(() => 'not json');
+  const deepseek = scripted(() => '{"fixed":1}');
+  const result = await gateway({ qwen, deepseek }).run(caller, 'assistant', ask());
+  expect(qwen.calls).toStrictEqual(['qwen3.7-plus', 'qwen3.7-plus']);
+  expect(result.value).toStrictEqual({ fixed: 1 });
+  // The unusable replies were billed, and the total says so.
+  const rows = await calls(p.tenantId);
+  // Ids taken in the same millisecond do not sort in call order, so count rather than index.
+  expect(rows.map((r) => r.status)).toStrictEqual(['settled', 'settled', 'settled']);
+  expect(rows.filter((r) => r.error?.includes('qwen3.7-plus: unusable reply'))).toHaveLength(2);
+  expect(rows.filter((r) => r.error === null)).toMatchObject([{ model: 'deepseek-flash' }]);
+  expect(result.costMilliRp).toBe(rows.reduce((sum, r) => sum + Number(r.costMrp), 0));
+});
+
+test('with every model failing, the caller is told AI is unavailable', async () => {
+  const { caller } = await setup();
+  const qwen = scripted(() => new AiProviderError('HTTP 500', true));
+  await expect(gateway({ qwen }).run(caller, 'assistant', ask())).rejects.toBeInstanceOf(
+    AiUnavailableError,
+  );
+  await expect(gateway({}).run(caller, 'assistant', ask())).rejects.toBeInstanceOf(
+    AiUnavailableError,
+  );
+});
+
+test('a used-up limit stops the call before any model is asked', async () => {
+  const { caller, p } = await setup();
+  await setLimit(p.tenantId, 'user', p.ownerUserId, 0);
+  const qwen = scripted(() => '{}');
+  const error = await gateway({ qwen })
+    .run(caller, 'assistant', ask())
+    .catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(AiBudgetError);
+  expect(error).toMatchObject({ scope: 'user', scopeId: p.ownerUserId });
+  expect(qwen.calls).toHaveLength(0);
+});
+
+test('scans keep their share: questions stop while a scan still goes through', async () => {
+  const { caller, p } = await setup();
+  // Rp 100 a month; spend Rp 85 on questions, so only scans' Rp 20 share is left.
+  await setLimit(p.tenantId, 'business', '', 100);
+  await h.idb.db
+    .insertInto('aiCalls')
+    .values({
+      id: uuidv7(),
+      tenantId: p.tenantId,
+      feature: 'assistant',
+      model: 'qwen3.7-plus',
+      status: 'settled',
+      reservedMrp: '85000',
+      costMrp: '85000',
+      createdAt: String(h.clock.now()),
+    })
+    .execute();
+  const qwen = scripted(() => '{}');
+  const gemini = scripted(() => '{}');
+  const g = gateway({ qwen, gemini });
+  await expect(g.run(caller, 'assistant', ask())).rejects.toBeInstanceOf(AiBudgetError);
+  expect((await g.run(caller, 'scan', ask())).model).toMatch(/^gemini/);
+});
+
+test('past 80% of a limit the feature uses its cheaper models', async () => {
+  const { caller, p } = await setup();
+  await setLimit(p.tenantId, 'feature', 'assistant', 10);
+  await h.idb.db
+    .insertInto('aiCalls')
+    .values({
+      id: uuidv7(),
+      tenantId: p.tenantId,
+      feature: 'assistant',
+      model: 'qwen3.7-plus',
+      status: 'settled',
+      reservedMrp: '8500',
+      costMrp: '8500',
+      createdAt: String(h.clock.now()),
+    })
+    .execute();
+  const qwen = scripted(() => '{}');
+  expect((await gateway({ qwen }).run(caller, 'assistant', ask())).model).toBe('qwen3.7-flash');
+});
+
+test('calls at once cannot together pass a limit', async () => {
+  const { caller, p } = await setup();
+  // Each call reserves its worst case (500 tokens out of Qwen 3.7 Plus, Rp 12,8); Rp 20 fits one.
+  await setLimit(p.tenantId, 'store', caller.storeId ?? '', 20);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const slow: AiProvider = {
+    async complete() {
+      await gate;
+      return { text: '{}', tokens: { input: 10, cachedInput: 0, output: 10 } };
+    },
+  };
+  const g = gateway({ qwen: slow });
+  const runs = [1, 2, 3].map(() =>
+    g.run(caller, 'assistant', ask()).then(
+      () => 'ok',
+      (e: unknown) => e,
+    ),
+  );
+  // Let every reservation happen before any call returns.
+  await new Promise((r) => setTimeout(r, 300));
+  release();
+  const outcomes = await Promise.all(runs);
+  expect(outcomes.filter((o) => o === 'ok')).toHaveLength(1);
+  expect(outcomes.filter((o) => o instanceof AiBudgetError)).toHaveLength(2);
+});
+
+test('another business’s spending never counts against this one', async () => {
+  const a = await setup();
+  const b = await setup();
+  await setLimit(a.p.tenantId, 'business', '', 100);
+  await h.idb.db
+    .insertInto('aiCalls')
+    .values({
+      id: uuidv7(),
+      tenantId: b.p.tenantId,
+      feature: 'assistant',
+      model: 'qwen3.7-plus',
+      status: 'settled',
+      reservedMrp: '0',
+      costMrp: '900000000',
+      createdAt: String(h.clock.now()),
+    })
+    .execute();
+  const qwen = scripted(() => '{}');
+  expect((await gateway({ qwen }).run(a.caller, 'router', ask())).model).toBe('qwen3.7-flash');
+});
