@@ -159,6 +159,7 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
   return (
     <MoneyDialog
       title={tm('money.kas.move')}
+      description={move.fromDrawer ?? undefined}
       runner={runner}
       dirty={digits !== '' || reason.trim() !== ''}
       onClose={onClose}
@@ -209,13 +210,20 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
       {kind === 'transfer' ? (
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold text-text">{tm('money.move.to')}</span>
-          <Segmented
-            label={tm('money.move.to')}
-            options={targets.map((row) => ({ value: row.ref, label: drawerLabel(row) }))}
-            value={to?.ref ?? null}
-            onChange={setAccount}
-            testId={`${testId}.target`}
-          />
+          {/* One other drawer is a fact, not a choice. */}
+          {targets.length === 1 ? (
+            <span className="text-body text-text" data-testid={`${testId}.targets`}>
+              {drawerLabel(targets[0]!)}
+            </span>
+          ) : (
+            <Segmented
+              label={tm('money.move.to')}
+              options={targets.map((row) => ({ value: row.ref, label: drawerLabel(row) }))}
+              value={to?.ref ?? null}
+              onChange={setAccount}
+              testId={`${testId}.target`}
+            />
+          )}
         </div>
       ) : null}
       <div className="grid grid-cols-2 gap-3">

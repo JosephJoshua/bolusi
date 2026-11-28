@@ -27,6 +27,8 @@ export interface ConflictDetectedPayload {
   readonly severity: 'minor' | 'significant';
   readonly opAId: string;
   readonly opBId: string;
+  /** Who made the changes it is about (v2); absent on a v1 detection. */
+  readonly authors?: readonly string[];
 }
 
 /** `platform.conflict_acknowledged` payload (01 §6): the owner's decision note, or null. */
@@ -58,11 +60,12 @@ export const conflictsTable: ProjectionTableManifest = {
     acknowledged_by: 'text',
     acknowledged_at: 'integer',
     acknowledgement_op_id: 'text',
+    authors_json: 'text',
   },
   primaryKey: ['id'],
   entityType: PLATFORM_ENTITY.conflict,
   entityIdColumn: 'id',
-  projectionVersion: 1,
+  projectionVersion: 2,
 };
 
 /**
@@ -98,6 +101,7 @@ export const conflictDetectedApplier: ProjectionApplier<PlatformDatabase> = asyn
       acknowledgedBy: null,
       acknowledgedAt: null,
       acknowledgementOpId: null,
+      authorsJson: payload.authors === undefined ? null : JSON.stringify(payload.authors),
     })
     .execute();
 };

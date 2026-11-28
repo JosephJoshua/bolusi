@@ -1,6 +1,7 @@
 // The `platform` module's queries (04 §6). One: `listConflicts`, gated by `platform.conflict_view`.
 import { z } from 'zod';
 
+import { AUTH_PERMISSION } from '../auth/operations.js';
 import { decodeCursor } from '../query/cursor.js';
 import { fetchKeysetPage, keysetPredicate } from '../query/paginate.js';
 import type { QueryContext, QueryPage } from '../query/qctx.js';
@@ -57,6 +58,8 @@ export interface ConflictRow {
   readonly acknowledgedBy: string | null;
   readonly acknowledgedAt: number | null;
   readonly acknowledgementOpId: string | null;
+  /** Who made the changes it is about; empty on one detected before it said. */
+  readonly authors: readonly string[];
 }
 
 export async function listConflictsHandler(
@@ -81,6 +84,7 @@ export async function listConflictsHandler(
       'acknowledgedBy',
       'acknowledgedAt',
       'acknowledgementOpId',
+      'authorsJson',
     ])
     // Scope comes from `qctx` — which the runtime minted — and NEVER from the input or the cursor.
     // This is what makes an unsigned cursor safe (query/cursor.ts).
@@ -134,6 +138,7 @@ export async function listConflictsHandler(
     acknowledgedBy: row.acknowledgedBy,
     acknowledgedAt: row.acknowledgedAt,
     acknowledgementOpId: row.acknowledgementOpId,
+    authors: row.authorsJson === null ? [] : (JSON.parse(row.authorsJson) as string[]),
   }));
 
   return { rows, nextCursor };
@@ -160,3 +165,16 @@ export const listConflictsQuery = {
   input: listConflictsInput,
   handler: listConflictsHandler,
 } as const;
+
+/**
+ * Whether `reader` may mark `row` checked: not when it is about their own change, unless they are
+ * the main owner (the rule in rules.ts). A screen lists only what its reader may check.
+ */
+export function mayCheckConflict(
+  row: Pick<ConflictRow, 'authors'>,
+  reader: { readonly userId: string; hasPermission(permissionId: string): boolean },
+): boolean {
+  return (
+    !row.authors.includes(reader.userId) || reader.hasPermission(AUTH_PERMISSION.tenantConfigure)
+  );
+}

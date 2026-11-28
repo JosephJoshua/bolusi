@@ -73,6 +73,17 @@ async function countDrawer(amount: string): Promise<void> {
   await waitFor(() => expect(screen.queryByTestId('money.desk.count')).toBeNull());
 }
 
+/** The cancel button shows on the chosen row only: choose rows, newest first, until one offers it. */
+async function voidButtonFor(table: HTMLElement, name: RegExp): Promise<HTMLElement> {
+  await within(table).findAllByRole('row');
+  for (const row of within(table).getAllByRole('row')) {
+    fireEvent.click(row);
+    const [button] = within(table).queryAllByRole('button', { name });
+    if (button !== undefined) return button;
+  }
+  throw new Error(`No row offers ${String(name)}`);
+}
+
 describe('Kas on the PC', () => {
   it('is in the sidebar for the counter, not for a technician', async () => {
     render(
@@ -185,7 +196,7 @@ describe('Kas on the PC', () => {
       .getByText(/Beli lakban/)
       .closest('[data-testid^="money.desk.kas.moves."]')!;
     expect(move.textContent!.replace(/\s/g, '')).toMatch(
-      /^Biayatoko.*ATK&kebersihan·Belilakban\u2212Rp25\.000$/,
+      /^Biayatoko·ATK&kebersihan\d{2}\.\d{2}·Belilakban\u2212Rp25\.000$/,
     );
   });
 
@@ -231,10 +242,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(byTestId('money.desk.kas.tabs.history'));
     const table = await screen.findByTestId('money.desk.history.table');
     // Newest first: the payment just taken.
-    const [voidButton] = await within(table).findAllByRole('button', {
-      name: /^Batalkan pembayaran Rp\s?200\.000 pukul/,
-    });
-    fireEvent.click(voidButton!);
+    fireEvent.click(await voidButtonFor(table, /^Batalkan pembayaran Rp\s?200\.000 pukul/));
     await screen.findByTestId('money.desk.void');
     expect(text('money.desk.void.amount')).toBe('Rp200.000');
     // An owner has no limit to show.
@@ -388,10 +396,7 @@ describe('Kas on the PC', () => {
     fireEvent.mouseDown(byTestId('money.desk.kas.tabs.history'), { button: 0 });
     fireEvent.click(byTestId('money.desk.kas.tabs.history'));
     const table = await screen.findByTestId('money.desk.history.table');
-    const [voidButton] = await within(table).findAllByRole('button', {
-      name: /^Batalkan pembayaran/,
-    });
-    fireEvent.click(voidButton!);
+    fireEvent.click(await voidButtonFor(table, /^Batalkan pembayaran/));
     await screen.findByTestId('money.desk.void');
   }
 

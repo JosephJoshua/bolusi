@@ -29,7 +29,10 @@
     "ticketDetailsCorrected": "Details corrected",
     "cancelFeeChanged": "Cancellation bill changed",
     "changeReverted": "Change undone",
-    "phonesChecked": "Phones in the store checked"
+    "phonesChecked": "Phones in the store checked",
+    "priceSaved": "Repair price saved",
+    "priceRemoved": "Repair price removed",
+    "storePricesSet": "Store prices changed"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -800,7 +803,10 @@
     "undoNotYours": "Only the person who made this change can undo it.",
     "undoExpired": "This change was too long ago to undo.",
     "checkEmpty": "Tick the phones you found first.",
-    "checkTwice": "A phone was listed twice. Check again."
+    "checkTwice": "A phone was listed twice. Check again.",
+    "priceNotFound": "This price is not in the price list.",
+    "priceRepairType": "This repair type is not in the repair settings.",
+    "priceGrade": "This part grade is not in the repair settings."
   },
   "paper": {
     "title": "Slip paper",
@@ -1093,5 +1099,75 @@
     "taken": "Taken: {parts}",
     "agreed": "Agreed: {types}",
     "check": "Mark as checked"
+  },
+  "prices": {
+    "section": "Prices",
+    "title": "Price list",
+    "searchHint": "Search a phone, e.g. A12",
+    "allTypes": "All",
+    "empty": "No prices yet",
+    "emptyHint": "The business owner fills in the price list.",
+    "emptyOwnerHint": "Add repair prices per phone so the counter can answer customers right away.",
+    "noMatches": "No prices match.",
+    "add": "Add price",
+    "addTitle": "Add price",
+    "editTitle": "Edit price",
+    "copyTitle": "Copy price",
+    "copy": "Copy to other phones",
+    "save": "Save",
+    "saveAnother": "Add another",
+    "saved": "{price} price saved.",
+    "removed": "Price removed.",
+    "repairType": "Repair type",
+    "models": "For phones",
+    "amount": "Price",
+    "listAmount": "List price",
+    "storeAmount": "Store price",
+    "storeOwn": "This store charges its own price",
+    "storeOwnCaption": "Other stores keep the list price.",
+    "storePriced": "Store price",
+    "remove": {
+      "action": "Remove price",
+      "title": "Remove this price?",
+      "message": "This price will no longer show in any store.",
+      "confirm": "Remove"
+    },
+    "discard": {
+      "title": "Discard changes?",
+      "message": "Unsaved prices will be lost.",
+      "confirm": "Discard",
+      "keep": "Keep editing"
+    },
+    "problem": {
+      "repairType": "Pick a repair type.",
+      "models": "Name at least one phone.",
+      "amount": "Enter a price.",
+      "repeated": "{models} already has a {price} price."
+    },
+    "sheet": {
+      "unknownType": "\"{type}\" is not a repair type. Add it in the repair settings first.",
+      "tooManyModels": "At most {max} phones per row.",
+      "tooLong": "At most {max} characters.",
+      "phoneUnknown": "{phones} is not in the phone list, so it is saved as typed.",
+      "phoneNear": "{phones} is not in the phone list. Did you mean {near}?",
+      "badAmount": "Type a number, e.g. 450.000.",
+      "repeated": "{model} is already in row {row} for the same repair and grade.",
+      "saved": "{count} prices saved.",
+      "left": "{count} rows not saved. Check the ones marked red.",
+      "blocked": "{count} incomplete",
+      "save": "Save {count} changes",
+      "saving": "Saving {done} of {total}…",
+      "typeAlias": "Repair type",
+      "modelsHint": "Separate with commas, e.g. Redmi Note 10, Redmi Note 10S",
+      "storeHint": "Leave empty to use the list price",
+      "row": "Row {n}",
+      "deleteRow": "Delete row",
+      "where": "Row {n}, {column}",
+      "discard": "Discard changes",
+      "discardMessage": "Unsaved changes will be lost.",
+      "unknownGrade": "\"{grade}\" is not on the part grade list."
+    },
+    "grade": "Grade",
+    "noGrade": "All"
   }
 }

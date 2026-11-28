@@ -23,7 +23,8 @@
     "opnameRejected": "Stock opname cancelled",
     "opnameStockAdjusted": "Stock set by stock opname",
     "stockDamaged": "Parts moved to Rusak",
-    "rusakRestored": "Parts moved back from Rusak"
+    "rusakRestored": "Parts moved back from Rusak",
+    "stockReturned": "Parts returned to supplier"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -164,6 +165,9 @@
     "transferIn": "Received from {transfer}",
     "transferBack": "Back from {transfer}",
     "transferArrivedLate": "Arrived after all, {transfer}",
+    "supplierReturn": "Returned to supplier, {return}",
+    "returnReplaced": "Replacement for {return}",
+    "returnRefused": "Refused by supplier, {return}",
     "opname": "Stock opname {opname}: {count}",
     "toRusak": "Moved to Rusak",
     "fromRusak": "Moved from Rusak back to stock",
@@ -339,8 +343,7 @@
     "hint": {
       "name": "Leave empty for the automatic name: {format}",
       "fits": "Separate with commas, such as Redmi Note 10, Redmi Note 10S",
-      "list": "Separate with commas",
-      "sheet": "Type straight in, or copy from Excel and paste with Ctrl+V. Column headings are recognised."
+      "list": "Separate with commas"
     },
     "row": "Row {n}",
     "deleteRow": "Delete row",

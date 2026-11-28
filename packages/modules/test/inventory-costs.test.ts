@@ -95,6 +95,7 @@ describe('the average cost fold', () => {
     fromPlace: null,
     counted: null,
     unitCost: null,
+    useKind: null,
     ...extra,
   });
 
@@ -217,7 +218,7 @@ describe('buy prices at receiving', () => {
       entityId: stock.entityId,
       payload: { itemId: lcd, unitCost: 185_000 },
     });
-    const declared = inventoryOperations({} as never, {} as never);
+    const declared = inventoryOperations({} as never, {} as never, {} as never);
     expect(declared['inventory.stock_costed']!.read).toBe('inventory.read_cost');
     expect(declared['inventory.stock_received']!.read).toBe('inventory.read');
   });

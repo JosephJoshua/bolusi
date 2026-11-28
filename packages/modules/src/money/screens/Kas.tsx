@@ -4,13 +4,12 @@
  * The board is one screen; each task on it (Tutup kas, cash out or in, settling a difference,
  * a customer paying a debt) is its own step, which the app's Kas surface opens and closes.
  */
-import { formatDate, formatDateTime, formatMoney, formatTime } from '@bolusi/i18n';
+import { formatDate, formatMoney, formatTime, keepNumbersWhole } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
   Banner,
   Button,
-  ButtonRow,
   color,
   Columns,
   LoadingState,
@@ -92,6 +91,10 @@ export function KasBoard({
   // of the takings, and on a quiet day nothing else may be there: the drawer then keeps one
   // readable column instead of a wide half-empty page.
   const showsTakings = entriesReady && may.seeExpected;
+  // The board is this drawer's, so its cash reads plain "Tunai" even where the store keeps several.
+  const thisDrawer = drawers.filter((row) => row.ref === cash.ref);
+  // A total under a single line repeats it.
+  const totalled = moneyIn.methods.length + (moneyIn.refunded === 0 ? 0 : 1) > 1;
   const hasSide =
     showsTakings || moves.length > 0 || open.owed.length > 0 || open.owedBack.length > 0;
 
@@ -103,7 +106,13 @@ export function KasBoard({
       avatar={chrome.avatar}
       bottomAction={
         mayCount ? (
-          <Button label={tm('money.kas.count')} onPress={onCount} testID={`${testID}.count`} />
+          // Once today's count is in, counting again is a recount: still there, no longer the lead.
+          <Button
+            label={tm(counted === null ? 'money.kas.count' : 'money.count.recount')}
+            variant={counted === null ? 'primary' : 'secondary'}
+            onPress={onCount}
+            testID={`${testID}.count`}
+          />
         ) : undefined
       }
       banner={
@@ -150,10 +159,12 @@ export function KasBoard({
                       {formatMoney(drawerData.expected)}
                     </RollingText>
                   </>
-                ) : (
-                  <Text style={styles.label}>{tm('money.kas.drawer')}</Text>
-                )}
-                <Text style={styles.muted} testID={`${testID}.lastCount`}>
+                ) : null}
+                {/* A blind count shows no figure: whether the drawer is counted leads instead. */}
+                <Text
+                  style={may.seeExpected ? styles.muted : styles.lead}
+                  testID={`${testID}.lastCount`}
+                >
                   {counted === null
                     ? tm('money.kas.notCounted')
                     : tm('money.kas.counted', { time: formatTime(counted.countedAt) })}
@@ -166,8 +177,8 @@ export function KasBoard({
                 )}
                 {may.move || (onHistory !== undefined && mayRead) ? (
                   <View style={styles.drawerAction}>
-                    <ButtonRow testID={`${testID}.drawerActions`}>
-                      {may.move ? (
+                    {may.move ? (
+                      <View style={styles.half}>
                         <Button
                           label={tm('money.kas.move')}
                           variant="secondary"
@@ -175,8 +186,10 @@ export function KasBoard({
                           onPress={onMove}
                           testID={`${testID}.move`}
                         />
-                      ) : null}
-                      {onHistory !== undefined && mayRead ? (
+                      </View>
+                    ) : null}
+                    {onHistory !== undefined && mayRead ? (
+                      <View style={styles.half}>
                         <Button
                           label={tm('money.history.open')}
                           variant="secondary"
@@ -184,8 +197,8 @@ export function KasBoard({
                           onPress={onHistory}
                           testID={`${testID}.history`}
                         />
-                      ) : null}
-                    </ButtonRow>
+                      </View>
+                    ) : null}
                   </View>
                 ) : null}
               </View>
@@ -212,13 +225,15 @@ export function KasBoard({
 
             {difference === null ? null : (
               <Section title={tm('money.kas.difference')} testID={`${testID}.differences`}>
+                {/* Who counted leads and when sits under it, so the date never shares a line with
+                    the words for the difference. */}
                 <AmountRow
-                  label={formatDateTime(difference.countedAt)}
-                  detail={
+                  label={
                     maySettle
-                      ? (runtime.nameOf(difference.countedBy) ?? undefined)
+                      ? (runtime.nameOf(difference.countedBy) ?? tm('money.kas.difference'))
                       : tm('money.kas.waitingOwner')
                   }
+                  detail={`${keepNumbersWhole(formatDate(difference.countedAt))} ${formatTime(difference.countedAt)}`}
                   value={differenceText(difference.difference)}
                   tone={difference.difference < 0 ? 'danger' : 'text'}
                   onPress={maySettle ? () => onSettle(difference) : undefined}
@@ -241,7 +256,7 @@ export function KasBoard({
                       {moneyIn.methods.map((method) => (
                         <AmountRow
                           key={method.account}
-                          label={accountLabel(method.account, accountRows, drawers)}
+                          label={accountLabel(method.account, accountRows, thisDrawer)}
                           value={method.amount}
                           testID={`${testID}.in.${method.account}`}
                         />
@@ -253,12 +268,14 @@ export function KasBoard({
                           testID={`${testID}.in.refunded`}
                         />
                       )}
-                      <AmountRow
-                        label={tm('money.kas.total')}
-                        value={moneyIn.total}
-                        strong
-                        testID={`${testID}.in.total`}
-                      />
+                      {totalled ? (
+                        <AmountRow
+                          label={tm('money.kas.total')}
+                          value={moneyIn.total}
+                          strong
+                          testID={`${testID}.in.total`}
+                        />
+                      ) : null}
                     </Rows>
                   )}
                 </Section>
@@ -266,11 +283,11 @@ export function KasBoard({
               {moves.length === 0 ? null : (
                 <Section title={tm('money.kas.movesToday')} testID={`${testID}.moves`}>
                   <Rows>
-                    {moves.map(({ entry, label, category, delta }) => (
+                    {moves.map(({ entry, label, about, delta }) => (
                       <AmountRow
                         key={entry.id}
-                        label={tm(label)}
-                        detail={[formatTime(entry.createdAt), category, entry.reason]
+                        label={about === null ? tm(label) : `${tm(label)} · ${about}`}
+                        detail={[formatTime(entry.createdAt), entry.reason]
                           .filter(Boolean)
                           .join(' · ')}
                         value={delta}
@@ -343,6 +360,10 @@ const styles = StyleSheet.create({
     marginTop: space.xs,
   },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  lead: { ...type.heading, color: color.text },
   drawers: { marginBottom: space.md },
-  drawerAction: { marginTop: space.md },
+  drawerAction: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
+  // The two fill the row together, or each takes a full row where a large font does not fit them
+  // side by side: never a label wrapped inside its button, never a ragged edge.
+  half: { flexGrow: 1, flexBasis: 'auto' },
 });
