@@ -248,7 +248,14 @@
     "noOptions": "No choices yet. New ones can also be typed when filling in an item.",
     "kindLabel": "Field type",
     "formatHintPc": "Add to the name:",
-    "optionsPlaceholder": "Type a choice, then Enter"
+    "optionsPlaceholder": "Type a choice, then Enter",
+    "searchHint": "Search categories or fields",
+    "kindColumn": "Type",
+    "shown": {
+      "part": "Parts",
+      "other": "Not parts",
+      "archived": "Archived"
+    }
   },
   "desk": {
     "col": {
@@ -418,7 +425,16 @@
         "stage": "Status",
         "date": "Date"
       },
-      "close": "Close transfer"
+      "close": "Close transfer",
+      "searchHint": "Search transfer number, store or sender",
+      "filter": {
+        "direction": "Direction",
+        "out": "Sent",
+        "in": "Received",
+        "store": "Store",
+        "stage": "Status",
+        "sent": "Sent on"
+      }
     }
   },
   "pick": {

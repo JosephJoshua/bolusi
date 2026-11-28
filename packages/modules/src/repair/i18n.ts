@@ -12,6 +12,8 @@ export const REPAIR_KEYS = [
   'repair.attention.col.request',
   'repair.attention.col.ticket',
   'repair.attention.col.asked',
+  'repair.attention.searchHint',
+  'repair.attention.filter.kind',
   'repair.attention.requests',
   'repair.attention.elsewhere',
   'repair.attention.uncollected',

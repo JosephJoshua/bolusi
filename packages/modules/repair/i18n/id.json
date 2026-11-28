@@ -978,6 +978,10 @@
       "request": "Permintaan",
       "ticket": "Servisan",
       "asked": "Diminta"
+    },
+    "searchHint": "Cari servisan, pelanggan, atau peminta",
+    "filter": {
+      "kind": "Jenis"
     }
   }
 }

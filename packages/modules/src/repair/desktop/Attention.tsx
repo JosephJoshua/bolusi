@@ -1,13 +1,16 @@
 // Perlu dicek on the counter PC: the requests an owner or Manajer may answer, oldest first, as a
 // table with the servisan open beside it on its answer; and what else waits on them across the
 // store, as buttons that open the page where it is worked off. Only what has something in it shows.
+// The requests search, filter, sort and page in the shared table, over what the device read.
 import { formatRelative, t } from '@bolusi/i18n';
-import { Button, DataTable, PageHeader, StatePanel, type ColumnDef } from '@bolusi/ui-web';
+import { Button, PageHeader, SearchField, StatePanel, type ColumnDef } from '@bolusi/ui-web';
 import { Ban, Clock, ClipboardCheck, Package, ShoppingCart, type LucideIcon } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
+import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 import { useTick } from '../../screen-kit/index.js';
 import { describeRepairApproval } from '../approval-copy.js';
 import {
@@ -32,6 +35,9 @@ const ICON: Readonly<Record<AttentionCount, LucideIcon>> = {
   partlyReceived: ShoppingCart,
   refused: Ban,
 };
+
+const NO_KINDS: { readonly kinds: readonly string[] } = { kinds: [] };
+const REQUEST_SORTABLE = ['asked'] as const;
 
 export interface AttentionPageProps {
   readonly now: () => number;
@@ -66,6 +72,36 @@ export function AttentionPage({
   const loaded = query.status === 'ready' ? query.data : null;
   const readAt = now();
   const columns = useMemo(() => requestColumns(readAt), [readAt]);
+  const [view, setView] = useTableView(
+    'repair.attention',
+    () => tableView<typeof NO_KINDS, (typeof REQUEST_SORTABLE)[number]>(NO_KINDS),
+    { sortable: REQUEST_SORTABLE },
+  );
+  const requests = loaded?.requests;
+  const shown = useMemo(
+    () =>
+      viewRows(requests ?? [], view, {
+        id: (row) => row.request.id,
+        document: (row) => ({
+          text: [
+            row.ticket?.customerName ?? '',
+            row.ticket?.deviceBrand ?? '',
+            row.ticket?.deviceModel ?? '',
+            row.request.requestedByName ?? '',
+            row.request.reason,
+          ],
+          codes: [row.ticket?.ticketNumber ?? ''],
+        }),
+        matches: (row, facets) =>
+          facets.kinds.length === 0 || facets.kinds.includes(row.request.kind),
+        value: (row) => row.request.requestedAt,
+      }),
+    [requests, view],
+  );
+  const kindOptions = [...new Set((requests ?? []).map((row) => row.request.kind))].map((kind) => ({
+    value: kind,
+    label: ta(approvalKindKey(kind)),
+  }));
 
   const lists =
     loaded === null
@@ -77,7 +113,20 @@ export function AttentionPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="repair.desk.attention">
-      <PageHeader title={tn('repair.attention.title')} />
+      <PageHeader title={tn('repair.attention.title')}>
+        {requests === undefined || requests.length === 0 ? null : (
+          <SearchField
+            value={view.text}
+            onChange={(text) => setView(changeView(view, { text }))}
+            placeholder={tn('repair.attention.searchHint')}
+            label={t('core.action.search')}
+            clearLabel={t('core.table.clearSearch')}
+            shortcut="/"
+            className="w-full max-w-[520px]"
+            testId="repair.desk.attention.search"
+          />
+        )}
+      </PageHeader>
       <div className="flex min-h-0 flex-1 flex-col @container">
         <div
           className={
@@ -122,16 +171,32 @@ export function AttentionPage({
                     <h2 className="px-6 text-heading font-semibold text-text">
                       {tn('repair.attention.requests', { count: query.data.requests.length })}
                     </h2>
-                    <DataTable
-                      rows={query.data.requests}
+                    <TableFrame
+                      view={view}
+                      onViewChange={setView}
+                      rows={shown.rows}
+                      total={shown.total}
+                      loading={false}
                       columns={columns}
+                      lockedColumns={['request']}
                       getRowId={(row) => row.request.id}
+                      filters={
+                        <ChoiceFacet
+                          label={tn('repair.attention.filter.kind')}
+                          options={kindOptions}
+                          selected={view.facets.kinds}
+                          onChange={(kinds) => setView(changeView(view, { facets: { kinds } }))}
+                          testId="repair.desk.attention.filter.kind"
+                        />
+                      }
+                      filtered={view.facets.kinds.length > 0}
+                      onResetFilters={() => setView(changeView(view, { facets: NO_KINDS }))}
                       selectedId={open?.requestId ?? null}
                       onSelect={(row) =>
                         setOpen({ ticketId: row.request.targetId, requestId: row.request.id })
                       }
                       bodyRef={tableRef}
-                      sortable={false}
+                      empty={null}
                       label={tn('repair.attention.title')}
                       testId="repair.desk.attention.requests"
                     />
@@ -168,6 +233,7 @@ function requestColumns(readAt: number): ColumnDef<AttentionRequest, unknown>[] 
     {
       id: 'request',
       header: tn('repair.attention.col.request'),
+      enableSorting: false,
       meta: { track: 'minmax(200px, 2fr)' },
       cell: ({ row: { original: row } }) => {
         const description = describeRepairApproval(row.request);
@@ -185,6 +251,7 @@ function requestColumns(readAt: number): ColumnDef<AttentionRequest, unknown>[] 
     {
       id: 'ticket',
       header: tn('repair.attention.col.ticket'),
+      enableSorting: false,
       meta: { track: 'minmax(200px, 2fr)' },
       cell: ({ row: { original: row } }) => (
         <TwoLines
@@ -203,6 +270,7 @@ function requestColumns(readAt: number): ColumnDef<AttentionRequest, unknown>[] 
     },
     {
       id: 'asked',
+      accessorFn: (row) => row.request.requestedAt,
       header: tn('repair.attention.col.asked'),
       meta: { track: 'minmax(200px, 2fr)', fold: 2 },
       cell: ({ row: { original: row } }) => (

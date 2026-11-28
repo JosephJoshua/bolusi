@@ -248,7 +248,14 @@
     "noOptions": "Belum ada pilihan. Pilihan baru juga dapat ditulis saat mengisi barang.",
     "kindLabel": "Jenis kolom",
     "formatHintPc": "Tambahkan ke nama:",
-    "optionsPlaceholder": "Tulis pilihan, lalu Enter"
+    "optionsPlaceholder": "Tulis pilihan, lalu Enter",
+    "searchHint": "Cari kategori atau kolom",
+    "kindColumn": "Jenis",
+    "shown": {
+      "part": "Sparepart",
+      "other": "Bukan sparepart",
+      "archived": "Diarsipkan"
+    }
   },
   "desk": {
     "col": {
@@ -418,7 +425,16 @@
         "stage": "Status",
         "date": "Tanggal"
       },
-      "close": "Tutup kiriman"
+      "close": "Tutup kiriman",
+      "searchHint": "Cari nomor kiriman, toko, atau pengirim",
+      "filter": {
+        "direction": "Arah",
+        "out": "Dikirim",
+        "in": "Diterima",
+        "store": "Toko",
+        "stage": "Status",
+        "sent": "Tanggal kirim"
+      }
     }
   },
   "pick": {

@@ -8,10 +8,10 @@ import {
   Button,
   Chip,
   ConfirmDialog,
-  DataTable,
   IconButton,
   OverflowText,
   PageHeader,
+  SearchField,
   Segmented,
   SortableList,
   StatePanel,
@@ -21,9 +21,11 @@ import {
   type ColumnDef,
 } from '@bolusi/ui-web';
 import { Archive, ArrowLeft, Plus, Tags, Wrench, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { QueryPanel, TaskDialog, overlayOpen } from '../../screen-kit/desktop/index.js';
+import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
+import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 import {
   MAX_CATEGORY_NAME,
   MAX_FIELD_LABEL,
@@ -37,6 +39,12 @@ import { ti } from '../i18n.js';
 import type { CategoryRow } from '../queries.js';
 import { useInventoryQuery } from '../runtime.js';
 import { discardCopy } from './dialogs.js';
+
+const KINDS = ['part', 'other', 'archived'] as const;
+type CategoryKind = (typeof KINDS)[number];
+const kindOf = (row: CategoryRow): CategoryKind =>
+  row.archived ? 'archived' : row.isPart ? 'part' : 'other';
+const NO_KINDS: { readonly kinds: readonly CategoryKind[] } = { kinds: [] };
 
 export interface CategoriesPageProps {
   /** Back to the parts list. */
@@ -52,11 +60,22 @@ export function CategoriesPage({ onBack }: CategoriesPageProps): React.JSX.Eleme
     async (rt) => (await rt.query('listCategories', { includeArchived: true })).rows,
     `desk.categories:${String(nonce)}`,
   );
-  const rows =
-    query.status === 'ready'
-      ? // Archived ones last: they are kept for the items still in them.
-        [...query.data.filter((c) => !c.archived), ...query.data.filter((c) => c.archived)]
-      : [];
+  const [view, setView] = useTableView(
+    'inventory.categories',
+    () => tableView<typeof NO_KINDS, 'name'>(NO_KINDS),
+    { sortable: ['name'] },
+  );
+  const shown = useMemo(() => {
+    const all = query.status === 'ready' ? query.data : [];
+    // Archived ones last: they are kept for the items still in them.
+    const ordered = [...all.filter((c) => !c.archived), ...all.filter((c) => c.archived)];
+    return viewRows(ordered, view, {
+      id: (row) => row.id,
+      document: (row) => ({ text: [row.name, ...row.fields.map((field) => field.label)] }),
+      matches: (row, facets) => facets.kinds.length === 0 || facets.kinds.includes(kindOf(row)),
+      value: (row) => row.name,
+    });
+  }, [query, view]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -70,26 +89,27 @@ export function CategoriesPage({ onBack }: CategoriesPageProps): React.JSX.Eleme
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  const empty =
+  const problem =
     query.status === 'unauthorized' || query.status === 'error' ? (
       <QueryPanel query={query} onRetry={() => setNonce((n) => n + 1)}>
         {() => null}
       </QueryPanel>
-    ) : (
-      <StatePanel
-        icon={Tags}
-        title={ti('inventory.category.none')}
-        hint={ti('inventory.category.noneHint')}
-        action={
-          <Button
-            label={ti('inventory.category.add')}
-            variant="primary"
-            icon={Plus}
-            onClick={() => setOpen('new')}
-          />
-        }
-      />
-    );
+    ) : undefined;
+  const empty = (
+    <StatePanel
+      icon={Tags}
+      title={ti('inventory.category.none')}
+      hint={ti('inventory.category.noneHint')}
+      action={
+        <Button
+          label={ti('inventory.category.add')}
+          variant="primary"
+          icon={Plus}
+          onClick={() => setOpen('new')}
+        />
+      }
+    />
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="inventory.desk.categories">
@@ -114,7 +134,18 @@ export function CategoriesPage({ onBack }: CategoriesPageProps): React.JSX.Eleme
             data-testid="inventory.desk.categories.add"
           />
         }
-      />
+      >
+        <SearchField
+          value={view.text}
+          onChange={(text) => setView(changeView(view, { text }))}
+          placeholder={ti('inventory.category.searchHint')}
+          label={t('core.action.search')}
+          clearLabel={t('core.table.clearSearch')}
+          shortcut="/"
+          className="w-full max-w-[520px]"
+          testId="inventory.desk.categories.search"
+        />
+      </PageHeader>
       {notice === null ? null : (
         <div className="px-6 pb-3">
           <Banner
@@ -125,15 +156,36 @@ export function CategoriesPage({ onBack }: CategoriesPageProps): React.JSX.Eleme
           />
         </div>
       )}
-      <DataTable
-        rows={rows}
+      <TableFrame
+        view={view}
+        onViewChange={setView}
+        rows={shown.rows}
+        total={query.status === 'ready' ? shown.total : null}
+        loading={query.status === 'loading'}
         columns={COLUMNS()}
+        lockedColumns={['name']}
         getRowId={(row) => row.id}
+        filters={
+          <ChoiceFacet
+            label={ti('inventory.category.kindColumn')}
+            options={KINDS.map((kind) => ({
+              value: kind,
+              label: ti(`inventory.category.shown.${kind}`),
+            }))}
+            selected={view.facets.kinds}
+            onChange={(chosen) =>
+              setView(changeView(view, { facets: { kinds: chosen as CategoryKind[] } }))
+            }
+            testId="inventory.desk.categories.filter.kind"
+          />
+        }
+        filtered={view.facets.kinds.length > 0}
+        onResetFilters={() => setView(changeView(view, { facets: NO_KINDS }))}
         selectedId={open === null || open === 'new' ? null : open.id}
         onSelect={(row) => setOpen(row)}
         onActivate={(row) => setOpen(row)}
-        loading={query.status === 'loading'}
         empty={empty}
+        problem={problem}
         label={ti('inventory.category.listTitle')}
         testId="inventory.desk.categories.table"
       />
@@ -180,6 +232,7 @@ function COLUMNS(): Column[] {
       id: 'fields',
       accessorFn: (row) => row.fields.map((f) => f.label).join(' · '),
       header: ti('inventory.category.fields'),
+      enableSorting: false,
       meta: { track: 'minmax(200px, 3fr)', fold: 1 },
       cell: ({ getValue }) => (
         <OverflowText text={String(getValue()) || '–'} className="text-body text-text" />
@@ -188,7 +241,7 @@ function COLUMNS(): Column[] {
     {
       id: 'kind',
       accessorFn: (row) => (row.archived ? 2 : row.isPart ? 0 : 1),
-      header: '',
+      header: ti('inventory.category.kindColumn'),
       enableSorting: false,
       meta: { track: '148px' },
       cell: ({ row: { original: row } }) =>
