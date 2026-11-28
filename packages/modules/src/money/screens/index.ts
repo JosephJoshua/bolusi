@@ -22,4 +22,5 @@ export { targetOf, type MoneyTarget } from '../kas.js';
 export { KasHistory, VoidPaymentStep } from './KasHistory.js';
 export { PaymentChecksStep, type PaymentChecksStepProps } from './PaymentChecks.js';
 export { PaymentMethodForm, PaymentMethodList, PaymentMethodsSurface } from './PaymentMethods.js';
+export { MoneyCategoriesSurface } from './MoneyCategories.js';
 export type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';

@@ -10,6 +10,7 @@ import {
   payDraftOf,
   payGap,
   payInput,
+  paysByBank,
   type PayDraft,
 } from './payments/pay-form.js';
 import type { PaymentRow, PaymentSourceRow } from './payments/queries.js';
@@ -39,28 +40,35 @@ export function usePayForm(bill: BillDetailRow, onDone: () => void): PayForm {
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
   const [from] = useState<PayDraft>(() => payDraftOf(bill));
-  const [draft, setDraft] = useState<PayDraft>(from);
+  const [typed, setDraft] = useState<PayDraft>(from);
   const [nonce, setNonce] = useState(0);
   const sources = usePurchasingQuery(
     async (rt) => (await rt.query('paymentSources', {})).rows,
     `paymentSources:${String(nonce)}`,
   );
+  // A payer who may not use the main drawer starts on the first source they may pay from.
+  const offered = sources.status === 'ready' ? sources.data : null;
+  const draft =
+    offered === null || offered.length === 0 || offered.some((row) => row.source === typed.source)
+      ? typed
+      : { ...typed, source: offered[0]!.source };
   const gap = payGap(draft);
+  const bank = paysByBank(draft, offered ?? []);
   return {
     draft,
     setDraft,
-    dirty: JSON.stringify(draft) !== JSON.stringify(from),
+    dirty: JSON.stringify(typed) !== JSON.stringify(from),
     sources,
     retrySources: () => setNonce((n) => n + 1),
     gap,
     amount: payAmount(draft),
     above: payAboveBalance(draft, bill),
-    bank: draft.source.startsWith('account:'),
+    bank,
     runner,
     save: () => {
       if (gap !== null) return;
       void runner
-        .run(() => runtime.run('paySupplier', payInput(draft, bill)))
+        .run(() => runtime.run('paySupplier', payInput(draft, bill, bank)))
         .then((result) => {
           if (result !== undefined) onDone();
         });

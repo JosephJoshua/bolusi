@@ -12,6 +12,7 @@ import {
   CASH_ACCOUNT,
   DRAWER_KIND,
   MONEY_ACCOUNT_ENTITY,
+  MONEY_CATEGORIES_ENTITY,
   MONEY_ENTRY_ENTITY,
   MONEY_MODULE_ID,
   type EntryKind,
@@ -70,11 +71,12 @@ export const moneyEntriesTable: ProjectionTableManifest = {
     checked_outcome: 'text',
     checked_by: 'text',
     checked_at: 'integer',
+    category: 'text',
   },
   primaryKey: ['id'],
   entityType: MONEY_ENTRY_ENTITY,
   entityIdColumn: 'id',
-  projectionVersion: 2,
+  projectionVersion: 3,
 };
 
 export const moneyLinesTable: ProjectionTableManifest = {
@@ -93,6 +95,20 @@ export const moneyLinesTable: ProjectionTableManifest = {
   primaryKey: ['id'],
   entityType: MONEY_ENTRY_ENTITY,
   entityIdColumn: 'entry_id',
+  projectionVersion: 1,
+};
+
+export const moneyCategoriesTable: ProjectionTableManifest = {
+  columns: {
+    tenant_id: 'text',
+    kind: 'text',
+    items_json: 'text',
+    updated_by: 'text',
+    updated_at: 'integer',
+  },
+  primaryKey: ['tenant_id', 'kind'],
+  entityType: MONEY_CATEGORIES_ENTITY,
+  entityIdColumn: 'tenant_id',
   projectionVersion: 1,
 };
 
@@ -154,6 +170,7 @@ interface EntryPayload {
   readonly replaces?: string;
   readonly drawer?: string;
   readonly provider?: string;
+  readonly category?: string | null;
 }
 
 /** The account an entry moved money through, as its payload names it. */
@@ -223,6 +240,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       checkedOutcome: null,
       checkedBy: null,
       checkedAt: null,
+      category: kind === 'cash_moved' ? (payload.category ?? null) : null,
     })
     .execute();
   await insertLines(
@@ -349,4 +367,23 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
   // not one a real device writes, and the rule refuses it.
   if (existing.storeId !== op.storeId) return;
   await db.updateTable('moneyAccounts').set(values).where('id', '=', op.entityId).execute();
+};
+
+/**
+ * One of the business's category lists replaced. The entity is the tenant itself, so an op naming
+ * any other entity is not one a real device writes and is ignored.
+ */
+export const categoriesChangedApplier: ProjectionApplier<MoneyDatabase> = async (db, op) => {
+  if (op.entityId !== op.tenantId) return;
+  const { kind, items } = payloadOf<{ kind: string; items: readonly object[] }>(op);
+  const values = {
+    itemsJson: JSON.stringify(items),
+    updatedBy: op.userId,
+    updatedAt: op.timestamp,
+  };
+  await db
+    .insertInto('moneyCategories')
+    .values({ tenantId: op.tenantId, kind, ...values })
+    .onConflict((oc) => oc.columns(['tenantId', 'kind']).doUpdateSet(values))
+    .execute();
 };

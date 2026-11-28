@@ -58,6 +58,7 @@ export interface Conflicts {
   acknowledgedAt: number | null;
   acknowledgedBy: string | null;
   acknowledgementOpId: string | null;
+  authorsJson: string | null;
   conflictKey: string;
   detectedAt: number;
   entityId: string;
@@ -164,6 +165,7 @@ export interface InventoryOpnameCounts {
   id: string | null;
   itemId: string;
   opnameId: string;
+  place: Generated<string>;
   sheetId: string | null;
   storeId: string;
   tenantId: string;
@@ -317,9 +319,18 @@ export interface MoneyAccounts {
   updatedBy: string;
 }
 
+export interface MoneyCategories {
+  itemsJson: string;
+  kind: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface MoneyEntries {
   account: string | null;
   amount: number;
+  category: string | null;
   checkedAt: number | null;
   checkedBy: string | null;
   checkedOutcome: string | null;
@@ -481,6 +492,18 @@ export interface PurchasingBills {
   voidedAt: number | null;
   voidedBy: string | null;
   voidReason: string | null;
+}
+
+export interface PurchasingNotaPhotos {
+  addedAt: number;
+  addedBy: string;
+  capturedAt: number;
+  mediaId: string | null;
+  mediaMime: string;
+  mediaSha256: string;
+  orderId: string;
+  storeId: string;
+  tenantId: string;
 }
 
 export interface PurchasingOrderLines {
@@ -826,6 +849,7 @@ export interface DB {
   metaKv: MetaKv;
   migrations: Migrations;
   moneyAccounts: MoneyAccounts;
+  moneyCategories: MoneyCategories;
   moneyEntries: MoneyEntries;
   moneyLines: MoneyLines;
   notes: Notes;
@@ -837,6 +861,7 @@ export interface DB {
   projectionWatermarks: ProjectionWatermarks;
   purchasingBillLines: PurchasingBillLines;
   purchasingBills: PurchasingBills;
+  purchasingNotaPhotos: PurchasingNotaPhotos;
   purchasingOrderLines: PurchasingOrderLines;
   purchasingOrders: PurchasingOrders;
   purchasingPayments: PurchasingPayments;

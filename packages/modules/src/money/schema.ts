@@ -59,6 +59,8 @@ export interface MoneyEntriesTable {
   checkedOutcome: string | null;
   checkedBy: string | null;
   checkedAt: number | null;
+  /** A cost's or other income's category (`categories.ts`); null for "Lainnya" and other records. */
+  category: string | null;
 }
 
 /** The double-entry lines. Each entry's lines balance: total debit = total credit. */
@@ -77,8 +79,19 @@ export interface MoneyLinesTable {
   at: number;
 }
 
+/** One of the business's category lists: `expense` or `income`. */
+export interface MoneyCategoriesTable {
+  tenantId: string;
+  kind: string;
+  /** JSON array of `MoneyCategory`, in the owner's order. */
+  itemsJson: string;
+  updatedBy: string;
+  updatedAt: number;
+}
+
 export interface MoneyDatabase {
   moneyAccounts: MoneyAccountsTable;
   moneyEntries: MoneyEntriesTable;
   moneyLines: MoneyLinesTable;
+  moneyCategories: MoneyCategoriesTable;
 }

@@ -1,5 +1,5 @@
 // Owners tick non-cash payments off against the bank statement (product-scope.md, "Repair
-// payments"). Mirrors client migration 40.
+// payments"). Mirrors client migration 44.
 //
 // A payment its provider confirmed (Xendit QRIS, recorded by the server) names that provider and
 // needs no check. Every other transfer, QRIS or EDC payment carries the latest check: matched, or

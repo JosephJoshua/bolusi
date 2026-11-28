@@ -1053,6 +1053,7 @@
     "uncollected": "Phones not collected",
     "belowZero": "Stock below zero",
     "partlyReceived": "Orders partly received",
+    "opnameWaiting": "Stock opname waiting for approval",
     "refused": "Your changes refused",
     "empty": "Nothing to check.",
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
@@ -1073,6 +1074,12 @@
       "checkAllAsk": "Mark {count} records as checked?",
       "checkAllBody": "None of these records show in To check again.",
       "checkedAll": "{count} records marked as checked."
+    },
+    "loweredCounts": {
+      "title": "Stock lowered by a count ({count})",
+      "hint": "Fewer were counted than recorded. Check the reason.",
+      "counted": "Counted {counted} of {expected}",
+      "value": "−{count}"
     },
     "missing": "Phones not found"
   },

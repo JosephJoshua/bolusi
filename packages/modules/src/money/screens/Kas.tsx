@@ -289,11 +289,11 @@ export function KasBoard({
               {moves.length === 0 ? null : (
                 <Section title={tm('money.kas.movesToday')} testID={`${testID}.moves`}>
                   <Rows>
-                    {moves.map(({ entry, label, delta }) => (
+                    {moves.map(({ entry, label, category, delta }) => (
                       <AmountRow
                         key={entry.id}
                         label={tm(label)}
-                        detail={[formatTime(entry.createdAt), entry.reason]
+                        detail={[formatTime(entry.createdAt), category, entry.reason]
                           .filter(Boolean)
                           .join(' · ')}
                         value={delta}

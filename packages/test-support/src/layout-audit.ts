@@ -11,6 +11,9 @@
  * - `value-split`: an amount ("Rp 50.000"), a code ("PO-W4M-0002") or a phone number broken
  *   across lines.
  * - `page-overflow`: the page scrolls sideways.
+ * - `side-scroll`: a box inside it (a dialog, a form) scrolls sideways because its content does not
+ *   fit, hiding part of it. A row meant to scroll sideways (a chip row, a photo strip, a wide table)
+ *   says so with `data-scroll-x` (`dataSet={{ scrollX: 'row' }}` on the phone).
  * - `type-ladder`: a font size off the type scale.
  * - `contrast`: text under 4.5:1 (3:1 for large text) against what is behind it.
  * - `target-size`: a control smaller than the platform's floor.
@@ -22,6 +25,7 @@ export type LayoutRule =
   | 'text-overlap'
   | 'value-split'
   | 'page-overflow'
+  | 'side-scroll'
   | 'type-ladder'
   | 'contrast'
   | 'target-size'
@@ -88,6 +92,18 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       'page-overflow',
       'page',
       `${String(document.documentElement.scrollWidth)}px wide in ${String(viewWidth)}px`,
+    );
+  }
+
+  for (const el of document.body.querySelectorAll('*')) {
+    const { overflowX } = getComputedStyle(el);
+    if (overflowX !== 'auto' && overflowX !== 'scroll') continue;
+    if (el.scrollWidth <= el.clientWidth + 1 || el.clientWidth === 0) continue;
+    if (el.closest('[data-scroll-x], [data-qa-ignore]') !== null || !shown(el)) continue;
+    report(
+      'side-scroll',
+      name(el),
+      `${String(el.scrollWidth)}px of content in ${String(el.clientWidth)}px`,
     );
   }
 

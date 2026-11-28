@@ -10,6 +10,7 @@ import {
   INVENTORY_OPNAME_SHEET_ENTITY,
   OPNAME_USE_KIND,
   type OpnameStage,
+  type StockPlace,
 } from '../constants.js';
 import type { InventoryDatabase } from '../schema.js';
 
@@ -76,6 +77,7 @@ export const inventoryOpnameCountsTable: ProjectionTableManifest = {
     store_id: 'text',
     opname_id: 'text',
     item_id: 'text',
+    place: 'text',
     counted: 'integer',
     counted_at: 'integer',
     sheet_id: 'text',
@@ -90,6 +92,11 @@ export const inventoryOpnameCountsTable: ProjectionTableManifest = {
 
 function payloadOf<T>(op: ProjectionOperation): T {
   return op.payload as unknown as T;
+}
+
+/** The place a count or adjustment is of: Rusak when its payload says so. */
+export function placeOf(payload: { readonly rusak?: true }): StockPlace {
+  return payload.rusak === true ? 'rusak' : 'stock';
 }
 
 export const opnameStartedApplier: Applier = async (db, op) => {
@@ -143,6 +150,7 @@ export const opnameCountedApplier: Applier = async (db, op) => {
     counted: number;
     sheetId: string | null;
     countedAt: number | null;
+    rusak?: true;
   }>(op);
   await db
     .insertInto('inventoryOpnameCounts')
@@ -152,6 +160,7 @@ export const opnameCountedApplier: Applier = async (db, op) => {
       storeId: op.storeId ?? '',
       opnameId: payload.opnameId,
       itemId: payload.itemId,
+      place: placeOf(payload),
       counted: payload.counted,
       countedAt: payload.countedAt ?? op.timestamp,
       sheetId: payload.sheetId,
@@ -235,12 +244,13 @@ export const opnameStockAdjustedApplier: Applier = async (db, op) => {
     counted: number;
     expected: number;
     countedAt: number;
+    rusak?: true;
   }>(op);
   // A count like any other, as of when it was counted: what moved after it still comes off.
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'counted',
-    place: 'stock',
+    place: placeOf(payload),
     qty: payload.counted - payload.expected,
     counted: payload.counted,
     use: { kind: OPNAME_USE_KIND, id: payload.opnameId, label: payload.label },

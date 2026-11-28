@@ -54,6 +54,12 @@ export function ValueText({
 }
 
 /**
+ * Props that mark a row meant to scroll sideways (a chip row, a photo strip), so the browser layout
+ * check (`side-scroll`) allows content wider than the row there and nowhere else.
+ */
+export const SCROLLS_SIDEWAYS = { dataSet: { scrollX: 'row' } } as object;
+
+/**
  * `Text` that takes animated styles, for figures and titles that move. The whole animated text
  * remounts on a new font scale, not just its text node inside: native-driven animations stay
  * bound to the view they started on, so a fresh view under the same animated node crashes Android

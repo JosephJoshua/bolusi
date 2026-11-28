@@ -234,9 +234,31 @@ export function signedDifference(difference: number): string {
   return '0';
 }
 
+/** A review line's own key: a part with Rusak pieces has a line for each place. */
+export function reviewLineKey(line: Pick<OpnameReviewLine, 'itemId' | 'place'>): string {
+  return line.place === 'stock' ? line.itemId : `${line.itemId}:${line.place}`;
+}
+
 /** Lines the approver may send back: counted ones not already waiting for a recount. */
 export function recountable(lines: readonly OpnameReviewLine[]): readonly OpnameReviewLine[] {
   return lines.filter((line) => line.counted !== null && !line.recountPending);
+}
+
+/**
+ * Whether the opname waits on this approver: its counting ended, no part waits for a recount, and
+ * they may approve it. A limited approver (a Manajer) never approves an opname they counted in, nor
+ * one losing more than their limit; a loss they cannot read (no costs) is theirs to try, and the
+ * rules judge it.
+ */
+export function waitsOnApprover(
+  opname: Pick<OpnameRow, 'stage' | 'recountCount' | 'counters'>,
+  approver: { readonly userId: string; readonly limit: number | null },
+  loss: number | null,
+): boolean {
+  if (opname.stage !== 'submitted' || opname.recountCount > 0) return false;
+  if (approver.limit === null) return true;
+  if (opname.counters.some((counter) => counter.userId === approver.userId)) return false;
+  return loss === null || loss <= approver.limit;
 }
 
 /** Why the approval cannot go ahead yet, or null when it can. */

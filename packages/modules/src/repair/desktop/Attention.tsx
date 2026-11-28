@@ -1,9 +1,9 @@
 // Perlu dicek on the counter PC: the requests an owner or Manajer may answer, oldest first, as a
 // table with the servisan open beside it on its answer; the servisans holding a part in another
 // Kualitas than agreed; and what else waits on them across the store, as buttons that open the page
-// where it is worked off; and cash records that changed a count. Only what has something in it
+// where it is worked off; and the cash records and stock counts the server flagged. Only what has something in it
 // shows.
-import { formatDateTime, formatRelative, t } from '@bolusi/i18n';
+import { formatRelative, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -27,14 +27,13 @@ import {
 import { useMemo, useRef, useState } from 'react';
 
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
-import type { CountChange } from '../../money/count-changes.js';
-import { tm } from '../../money/i18n.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { refusedMessage, useTick } from '../../screen-kit/index.js';
 import { describeRepairApproval } from '../approval-copy.js';
 import {
   ATTENTION_COUNTS,
   ATTENTION_COUNT_KEY,
+  FLAGGED_COPY,
   attentionCount,
   attentionEmpty,
   readAttention,
@@ -42,6 +41,9 @@ import {
   useMarkCountChecked,
   type AttentionCount,
   type AttentionRequest,
+  type FlaggedGroup,
+  type FlaggedKind,
+  type FlaggedRow,
   type WrongGradeTicket,
 } from '../attention.js';
 import { wrongGradeLines, wrongPartText } from '../part-grade-notice.js';
@@ -57,6 +59,7 @@ const ICON: Readonly<Record<AttentionCount, LucideIcon>> = {
   uncollected: Clock,
   belowZero: Package,
   partlyReceived: ShoppingCart,
+  opnameWaiting: ClipboardCheck,
   refused: Ban,
 };
 
@@ -95,7 +98,10 @@ export function AttentionPage({
   const columns = useMemo(() => requestColumns(readAt), [readAt]);
   const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
   const checkAll = useMarkAllCountsChecked(() => setReloadNonce((n) => n + 1));
-  const [askingAll, setAskingAll] = useState<readonly CountChange[] | null>(null);
+  const [askingAll, setAskingAll] = useState<{
+    kind: FlaggedKind;
+    rows: readonly FlaggedRow[];
+  } | null>(null);
   const gradeColumns = useMemo(() => wrongGradeColumns(), []);
   const wrongGrades = loaded?.wrongGrades ?? [];
 
@@ -164,28 +170,31 @@ export function AttentionPage({
                     className="mx-6"
                   />
                 )}
-                <CountChanges
-                  changes={query.data.countChanges ?? []}
-                  busy={check.runner.busy || checkAll.bulk.busy}
-                  onCheck={(change) => void check.mark(change)}
-                  onCheckAll={() => setAskingAll(query.data.countChanges ?? [])}
-                />
+                {query.data.flagged.map((group) => (
+                  <FlaggedSection
+                    key={group.kind}
+                    group={group}
+                    busy={check.runner.busy || checkAll.bulk.busy}
+                    onCheck={(row) => void check.mark(row)}
+                    onCheckAll={() => setAskingAll(group)}
+                  />
+                ))}
                 <ConfirmDialog
                   open={askingAll !== null}
                   title={tn('repair.attention.countChanges.checkAllAsk', {
-                    count: askingAll?.length ?? 0,
+                    count: askingAll?.rows.length ?? 0,
                   })}
                   message={tn('repair.attention.countChanges.checkAllBody')}
                   confirmLabel={tn('repair.attention.countChanges.checkAll')}
                   cancelLabel={t('core.action.back')}
                   closeLabel={t('core.action.close')}
                   onConfirm={() => {
-                    const changes = askingAll ?? [];
+                    const rows = askingAll?.rows ?? [];
                     setAskingAll(null);
-                    checkAll.markAll(changes);
+                    checkAll.markAll(rows);
                   }}
                   onCancel={() => setAskingAll(null)}
-                  testId="repair.desk.attention.countChanges.checkAllAsk"
+                  testId={`repair.desk.attention.${FLAGGED_COPY[askingAll?.kind ?? 'cash'].id}s.checkAllAsk`}
                 />
                 {query.data.requests.length === 0 ? null : (
                   <section className="flex min-h-0 flex-1 flex-col gap-2">
@@ -251,29 +260,30 @@ export function AttentionPage({
 }
 
 /**
- * Cash records dated before a count of their drawer that came in after it: what each was, when it
- * says it happened, and a button to mark it checked once the owner has looked.
+ * One kind of record the server flagged: what each was, when it says it happened, and a button to
+ * mark it checked once the owner has looked.
  */
-function CountChanges({
-  changes,
+function FlaggedSection({
+  group,
   busy,
   onCheck,
   onCheckAll,
 }: {
-  readonly changes: readonly CountChange[];
+  readonly group: FlaggedGroup;
   readonly busy: boolean;
-  readonly onCheck: (change: CountChange) => void;
+  readonly onCheck: (row: FlaggedRow) => void;
   /** Marks every record listed checked, after a yes. */
   readonly onCheckAll: () => void;
-}): React.JSX.Element | null {
-  if (changes.length === 0) return null;
+}): React.JSX.Element {
+  const copy = FLAGGED_COPY[group.kind];
+  const section = `repair.desk.attention.${copy.id}s`;
   return (
-    <section className="flex flex-col gap-1 px-6" data-testid="repair.desk.attention.countChanges">
+    <section className="flex flex-col gap-1 px-6" data-testid={section}>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="flex-1 text-heading font-semibold text-text">
-          {tn('repair.attention.countChanges.title', { count: changes.length })}
+          {tn(copy.title, { count: group.rows.length })}
         </h2>
-        {changes.length < 2 ? null : (
+        {group.rows.length < 2 ? null : (
           <Button
             label={tn('repair.attention.countChanges.checkAll')}
             icon={CheckCheck}
@@ -281,40 +291,36 @@ function CountChanges({
             variant="text"
             disabled={busy}
             onClick={onCheckAll}
-            data-testid="repair.desk.attention.countChanges.checkAll"
+            data-testid={`${section}.checkAll`}
           />
         )}
       </div>
-      <p className="text-small text-text-muted">{tn('repair.attention.countChanges.hint')}</p>
+      <p className="text-small text-text-muted">{tn(copy.hint)}</p>
       <ul className="flex flex-col">
-        {changes.map((change) => (
+        {group.rows.map((row) => (
           <li
-            key={change.conflictId}
+            key={row.conflictId}
             className="flex items-center gap-4 border-b border-border py-2 last:border-b-0"
-            data-testid={`repair.desk.attention.countChange.${change.entry.id}`}
+            data-testid={`repair.desk.attention.${copy.id}.${row.entityId}`}
           >
             <div className="min-w-0 flex-1">
               <p
                 className={
-                  change.line.voided
-                    ? 'text-body text-text-muted'
-                    : 'text-body font-semibold text-text'
+                  row.struck ? 'text-body text-text-muted' : 'text-body font-semibold text-text'
                 }
               >
-                {tm(change.line.label)}
+                {row.label}
               </p>
-              <p className="break-words text-small text-text-muted">
-                {[formatDateTime(change.entry.createdAt), ...change.line.details].join(' · ')}
-              </p>
+              <p className="break-words text-small text-text-muted">{row.detail}</p>
             </div>
-            <span className="tabular text-body font-semibold text-text">{change.line.amount}</span>
+            <span className="tabular text-body font-semibold text-text">{row.value}</span>
             <Button
               label={tn('repair.attention.countChanges.check')}
               icon={Check}
               size="sm"
               disabled={busy}
-              onClick={() => onCheck(change)}
-              data-testid={`repair.desk.attention.countChange.${change.entry.id}.check`}
+              onClick={() => onCheck(row)}
+              data-testid={`repair.desk.attention.${copy.id}.${row.entityId}.check`}
             />
           </li>
         ))}
