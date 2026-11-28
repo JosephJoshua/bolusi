@@ -396,8 +396,9 @@ describe('paying from another drawer', () => {
     const sources = (await h.purchasingQuery('paymentSources', {}, h.ownerId))
       .rows as PaymentSourceRow[];
     expect(sources.filter((row) => row.kind === 'cash')).toEqual([
-      { source: 'cash', kind: 'cash', name: null },
-      { source: ref, kind: 'cash', name: 'Laci aksesoris' },
+      // What each drawer holds now, so the form warns before a payment it cannot cover.
+      { source: 'cash', kind: 'cash', name: null, balance: 50_000 },
+      { source: ref, kind: 'cash', name: 'Laci aksesoris', balance: 200_000 },
     ]);
     // Among other drawers the main one reads as Kas names it.
     expect(sources.map((row) => sourceLabel(row, sources))).toEqual([
