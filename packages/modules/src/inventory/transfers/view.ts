@@ -4,16 +4,20 @@ import { formatDate, formatDateTime } from '@bolusi/i18n';
 
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
-import { transferSteps, type TransferStep } from './form.js';
+import { stillToCome, transferSteps, type TransferStep } from './form.js';
 import type { TransferDetailRow } from './queries.js';
 import type { TransferLineState } from './state.js';
 
-/** "Belum sampai 1", "Lebih 1" or "Tidak terkirim" beside a part, or null when it is settled. */
+/**
+ * "1 belum sampai", "Lebih 1" or "Tidak terkirim" beside a part, or null when it is settled or the
+ * parts are simply still on their way (nothing has arrived yet, so nothing is short).
+ */
 export function lineStatus(
   line: TransferLineState,
+  stage: TransferDetailRow['stage'],
 ): { readonly text: string; readonly tone: 'warning' | 'danger' } | null {
   if (line.sent === 0) return { text: ti('inventory.transfer.detail.notSent'), tone: 'danger' };
-  if (line.missing > 0) {
+  if (line.missing > 0 && stage !== 'sent') {
     return {
       text: ti('inventory.transfer.detail.missing', { count: line.missing }),
       tone: 'warning',
@@ -22,33 +26,51 @@ export function lineStatus(
   if (line.missing < 0) {
     return {
       text: ti('inventory.transfer.detail.extra', { count: -line.missing }),
-      tone: 'danger',
+      tone: 'warning',
     };
   }
   return null;
 }
 
-/** "3 dari 4 sampai". */
+/** "3 dari 4 sampai · 1 kembali ke stok · 1 hilang": what came of a part, on one muted line. */
 export function lineProgress(line: TransferLineState): string {
-  return ti('inventory.transfer.detail.arrivedOf', { arrived: line.arrived, sent: line.sent });
+  return [
+    ti('inventory.transfer.detail.arrivedOf', { arrived: line.arrived, sent: line.sent }),
+    ...(line.back > 0 ? [ti('inventory.transfer.detail.backCount', { count: line.back })] : []),
+    ...(line.lost > 0 ? [ti('inventory.transfer.detail.lostCount', { count: line.lost })] : []),
+  ].join(' · ');
 }
+
+/**
+ * Under a part being received: what was sent (or what is still to come after an earlier arrival),
+ * so the person counts against it, and what the count leaves short.
+ */
+export function receiveCaption(line: TransferLineState, count: number): string {
+  const toCome = stillToCome(line);
+  return [
+    line.arrived === 0
+      ? ti('inventory.transfer.receive.sent', { count: line.sent })
+      : ti('inventory.transfer.receive.waiting', { count: toCome }),
+    ...(count < toCome ? [ti('inventory.transfer.detail.missing', { count: toCome - count })] : []),
+  ].join(' · ');
+}
+
+/** A name that never breaks between its words, so "Andi Pratama" never splits over two lines. */
+const unbroken = (name: string): string => name.replace(/ /g, '\u00a0');
 
 /** "Dikirim 20/07/2026 oleh Andi Pratama". */
 export function sentLine(row: TransferDetailRow): string {
   return row.sentByName === null
     ? ti('inventory.transfer.detail.sentAt', { date: formatDate(row.sentAt) })
-    : ti('inventory.transfer.detail.sent', { date: formatDate(row.sentAt), name: row.sentByName });
+    : ti('inventory.transfer.detail.sent', {
+        date: formatDate(row.sentAt),
+        name: unbroken(row.sentByName),
+      });
 }
 
-/** What the summary says under the sender line: an excess to check, or what settling does. */
-export function summaryHint(
-  row: TransferDetailRow,
-): { readonly key: InventoryKey; readonly tone: 'muted' | 'danger' } | null {
-  if (row.stage === 'over') return { key: 'inventory.transfer.detail.overHint', tone: 'danger' };
-  if (row.stage === 'partial' && row.direction === 'out') {
-    return { key: 'inventory.transfer.detail.missingHint', tone: 'muted' };
-  }
-  return null;
+/** The lasting warning on a transfer whose arrivals add up to more than was sent. */
+export function overWarning(row: TransferDetailRow): InventoryKey | null {
+  return row.stage === 'over' ? 'inventory.transfer.detail.overHint' : null;
 }
 
 export interface TransferLead {
@@ -91,18 +113,30 @@ export interface HistoryEntry {
 export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[] {
   const entries: (HistoryEntry & { readonly at: number })[] = [];
   const meta = (at: number, name: string | null) =>
-    [formatDateTime(at), name].filter((part) => part !== null).join(' · ');
-  const parts = (lines: readonly { readonly name: string; readonly qty: number }[]) =>
-    lines
-      .map((line) => ti('inventory.transfer.detail.line', { name: line.name, qty: line.qty }))
-      .join(', ');
+    [formatDateTime(at), name === null ? null : unbroken(name)]
+      .filter((part) => part !== null)
+      .join(' · ');
+  type Lines = readonly { readonly name: string; readonly qty: number }[];
+  // A short title ("Diterima: 6 sparepart"); the parts and any note read below it.
+  const title = (label: string, lines: Lines) =>
+    ti('inventory.transfer.detail.entry', {
+      label,
+      count: lines.reduce((sum, line) => sum + line.qty, 0),
+    });
+  const detail = (lines: Lines, note: string | null) =>
+    [
+      lines
+        .map((line) => ti('inventory.transfer.detail.line', { name: line.name, qty: line.qty }))
+        .join(', '),
+      ...(note === null ? [] : [note]),
+    ].join('\n');
   for (const arrival of row.arrivals) {
     entries.push({
       at: arrival.at,
       key: arrival.id,
-      title: `${ti('inventory.transfer.detail.arrival')}: ${parts(arrival.lines)}`,
+      title: title(ti('inventory.transfer.detail.arrival'), arrival.lines),
       meta: meta(arrival.at, arrival.userName),
-      ...(arrival.note === null ? {} : { detail: arrival.note }),
+      detail: detail(arrival.lines, arrival.note),
     });
   }
   for (const settlement of row.settlements) {
@@ -130,11 +164,9 @@ export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[]
       entries.push({
         at: settlement.at,
         key: `${settlement.id}:${group.label}`,
-        title: `${ti(`inventory.transfer.outcome.${group.label}`)}: ${parts(group.lines)}`,
+        title: title(ti(`inventory.transfer.outcome.${group.label}`), group.lines),
         meta: meta(settlement.at, settlement.userName),
-        ...(settlement.reason === null || group.label !== reasonOn
-          ? {}
-          : { detail: settlement.reason }),
+        detail: detail(group.lines, group.label === reasonOn ? settlement.reason : null),
       });
     }
   }
