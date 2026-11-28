@@ -294,11 +294,7 @@ export function DeviceStep({
           </View>
         </View>
       ) : null}
-      {claim ? (
-        <Text style={[repairStyles.muted, repairStyles.gap]} testID={`${testID}.claimDevice.note`}>
-          {tn('repair.warrantyClaim.sameDevice')}
-        </Text>
-      ) : (
+      {claim ? null : (
         <View style={repairStyles.gap}>
           <TextInput
             label={tn('repair.device.brand')}
@@ -461,7 +457,7 @@ function ScreenLockField({
       {kind === 'pattern' ? (
         <View style={styles.suggestions}>
           <Text
-            style={tooShort || error !== undefined ? styles.patternProblem : repairStyles.muted}
+            style={tooShort || error !== undefined ? styles.patternProblem : styles.fieldLabel}
             testID={`${testID}.pattern.hint`}
           >
             {tooShort ? tn('repair.lock.patternShort') : (error ?? tn('repair.lock.patternHint'))}
@@ -654,8 +650,7 @@ export function PhotosStep({
 }): React.JSX.Element {
   return (
     <View>
-      <Text style={repairStyles.muted}>{tn('repair.photo.intakeHint')}</Text>
-      <View style={repairStyles.gap}>
+      <View>
         <TileGrid testID={`${testID}.grid`}>
           {angles.map((angle) => {
             const slot = angle.id;
@@ -683,7 +678,6 @@ export function PhotosStep({
       {needsVideo ? (
         <View style={styles.videoSection} testID={`${testID}.video`}>
           <Text style={styles.sectionTitle}>{tn('repair.video.title')}</Text>
-          <Text style={repairStyles.muted}>{tn('repair.video.hint')}</Text>
           <OwnershipVideoTile
             video={draft.ownershipVideo}
             onRecord={onRecordVideo}

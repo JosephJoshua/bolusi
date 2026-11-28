@@ -3,7 +3,7 @@
  * object everywhere (colour hue + initials, design-system §1.5), so a colleague has the same face on
  * the lock screen as in Settings.
  *
- * Name in bold, role under it, and an optional status chip under them ("PIN terkunci"). Text wraps
+ * Name in bold, role under it, and an optional status chip beside the role ("PIN terkunci"). Text wraps
  * rather than truncating (design guide §4), so a long name or a large font grows the row.
  */
 import { translateRoleKey } from '@bolusi/i18n';
@@ -17,7 +17,7 @@ export interface UserRowProps {
   readonly name: string;
   /** Top-privilege role keys; each is localized, unknown ones drop out. */
   readonly roleKeys?: readonly string[] | undefined;
-  /** A status chip ("PIN terkunci"), shown under the role so a long name keeps the full width. */
+  /** A status chip ("PIN terkunci"), beside the role so every row keeps one height and a long name the full width. */
   readonly status?: ReactNode;
   /** Absent for a row that only informs (someone the viewer may not change). */
   readonly onPress?: (() => void) | undefined;
@@ -38,7 +38,7 @@ export function UserRow({
       primaryText={name}
       secondaryText={role === '' ? undefined : role}
       leading={<Avatar userId={id} initials={initialsOf(name)} size="row" />}
-      below={status ?? undefined}
+      secondaryAside={status ?? (role === '' ? undefined : null)}
       onPress={onPress}
       emphasis
       testID={testID}

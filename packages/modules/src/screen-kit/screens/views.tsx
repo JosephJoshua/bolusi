@@ -73,6 +73,7 @@ export function QueryView<TData>({
         <ErrorState
           title={translateErrorCode(query.code)}
           errorCode={query.code}
+          detailsLabel={t('core.status.supportDetails')}
           retryLabel={t('core.action.retry')}
           onRetry={onRetry}
           testID={`${testID}.error`}
@@ -149,6 +150,7 @@ export function FlowScreen({
   stale,
   scrollKey,
   wide,
+  help,
   testID,
   children,
 }: {
@@ -190,6 +192,8 @@ export function FlowScreen({
   readonly scrollKey?: string | number | undefined;
   /** The step lays its halves out in `Columns` (AppShell `wide`). */
   readonly wide?: boolean | undefined;
+  /** Already-localized help for the step, behind the header's info button (AppShell `help`). */
+  readonly help?: string | undefined;
   readonly testID: string;
   readonly children: ReactNode;
 }): React.JSX.Element {
@@ -206,6 +210,11 @@ export function FlowScreen({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       overlay={overlay}
+      help={
+        help === undefined
+          ? undefined
+          : { text: help, label: t('core.action.help'), closeLabel: t('core.action.close') }
+      }
       // In the fixed banner slot, not the scrolling content: a refusal must be seen wherever the
       // user had scrolled to when they pressed the bottom action. The stale notice outranks a
       // refusal, since it says why the refusal happened.
