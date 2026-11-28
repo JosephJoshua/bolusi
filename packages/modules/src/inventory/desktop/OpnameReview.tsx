@@ -4,7 +4,7 @@
 import { formatNumber, formatSignedMoney } from '@bolusi/i18n';
 import { Button, Chip, DataTable, OverflowText, Tabs, type ColumnDef } from '@bolusi/ui-web';
 import { Check, CircleDashed, PackageX, RotateCcw, TriangleAlert } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 
 import { ti } from '../i18n.js';
 import type { OpnameReview as Review, OpnameReviewLine } from '../opname/queries.js';
@@ -23,8 +23,6 @@ export interface OpnameReviewProps {
   /** Lines can be sent back for a recount (an open opname, by someone who runs it). */
   readonly canRecount: boolean;
   readonly onRecount: (itemIds: readonly string[]) => void;
-  /** Drawn first in the toolbar row, such as the switch to the sheet. */
-  readonly lead?: ReactNode;
   readonly testId: string;
 }
 
@@ -32,7 +30,6 @@ export function OpnameReview({
   review,
   canRecount,
   onRecount,
-  lead,
   testId,
 }: OpnameReviewProps): React.JSX.Element {
   const [filter, setFilter] = useState<ReviewFilter>('differs');
@@ -53,7 +50,6 @@ export function OpnameReview({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3">
-        {lead}
         <Tabs<ReviewFilter>
           items={REVIEW_FILTERS.map((value) => ({
             value,
@@ -201,7 +197,7 @@ function reviewColumns({
       id: 'counter',
       accessorFn: (line) => line.countedByName ?? '',
       header: ti('inventory.opname.review.col.counter'),
-      meta: { track: 'minmax(150px, 1.5fr)', fold: 1 },
+      meta: { track: 'minmax(150px, 1fr)', fold: 1 },
       cell: ({ row: { original: line } }) =>
         line.countedByName === null ? null : (
           <OverflowText text={line.countedByName} className="text-body text-text" />
@@ -211,7 +207,7 @@ function reviewColumns({
       id: 'expected',
       accessorFn: (line) => line.expected,
       header: ti('inventory.opname.review.col.expected'),
-      meta: { track: 'minmax(110px, 1fr)', align: 'end', fold: 3 },
+      meta: { track: '112px', align: 'end', fold: 3 },
       cell: ({ row: { original: line } }) => (
         <span className="tabular text-body text-text">{formatNumber(line.expected)}</span>
       ),
@@ -220,7 +216,7 @@ function reviewColumns({
       id: 'counted',
       accessorFn: (line) => line.counted ?? -1,
       header: ti('inventory.opname.review.col.counted'),
-      meta: { track: 'minmax(130px, 1fr)', align: 'end' },
+      meta: { track: '144px', align: 'end' },
       cell: ({ row: { original: line } }) =>
         line.counted === null ? (
           <Chip
@@ -236,7 +232,7 @@ function reviewColumns({
       id: 'difference',
       accessorFn: (line) => line.difference ?? 0,
       header: ti('inventory.opname.review.col.difference'),
-      meta: { track: 'minmax(100px, 1fr)', align: 'end' },
+      meta: { track: '96px', align: 'end' },
       cell: ({ row: { original: line } }) =>
         line.difference === null ? null : (
           <span
@@ -255,7 +251,7 @@ function reviewColumns({
       id: 'value',
       accessorFn: (line) => (line.difference ?? 0) * (line.unitCost ?? 0),
       header: ti('inventory.opname.review.col.value'),
-      meta: { track: 'minmax(140px, 1fr)', align: 'end', fold: 2 },
+      meta: { track: '140px', align: 'end', fold: 2 },
       cell: ({ row: { original: line } }) =>
         line.difference === null || line.difference === 0 || line.unitCost === null ? null : (
           <span className="tabular text-body text-text">

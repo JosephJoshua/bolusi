@@ -41,8 +41,6 @@ export interface CountSheetProps {
   readonly categories: readonly Pick<CategoryRow, 'id' | 'name'>[];
   /** False once the counting has ended: the counts show, the boxes do not. */
   readonly editable: boolean;
-  /** Drawn first in the toolbar row, such as the switch to the review. */
-  readonly lead?: ReactNode;
   /** Drawn last in the toolbar row, such as the paper sheet's menu. */
   readonly tools?: ReactNode;
   /** The paper sheet being typed in, whose counts are judged as of its printing; null: counted now. */
@@ -59,7 +57,6 @@ export function CountSheet({
   lines,
   categories,
   editable,
-  lead,
   tools,
   sheetId,
   testId,
@@ -105,7 +102,6 @@ export function CountSheet({
   return (
     <div ref={frameRef} className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3 @container">
-        {lead}
         <SearchField
           value={text}
           onChange={setText}

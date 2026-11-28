@@ -87,7 +87,7 @@ export function OpnameWork({
           name: opname.closedByName ?? '',
         });
   const counters = opname.counters.map((counter) => counter.name ?? '').filter(Boolean);
-  // Whoever runs the opname switches between the sheet and the review in the toolbar row.
+  // Whoever runs the opname switches between the sheet and the review beside its next step.
   const viewSwitch = runs ? (
     <Segmented<Tab>
       options={[
@@ -216,6 +216,7 @@ export function OpnameWork({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {viewSwitch}
           {open && runs ? (
             <Button
               label={ti('inventory.opname.reject.action')}
@@ -278,7 +279,6 @@ export function OpnameWork({
           review={loaded.review}
           canRecount={open && runs}
           onRecount={(itemIds) => setTask({ recount: itemIds })}
-          lead={viewSwitch}
           testId={`${testId}.review`}
         />
       ) : (
@@ -287,7 +287,6 @@ export function OpnameWork({
           lines={loaded.sheet.lines}
           categories={categories}
           editable={counting}
-          lead={viewSwitch}
           tools={paperTools}
           sheetId={counting ? (typing?.sheetId ?? null) : null}
           testId={`${testId}.sheet`}
