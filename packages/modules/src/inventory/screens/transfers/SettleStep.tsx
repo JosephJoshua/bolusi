@@ -4,21 +4,12 @@
  * what was sent are settled as arrived, and come off this store's stock.
  */
 import { QuantityStepper, TextInput, color, space, type, Text, numeric, Rows } from '@bolusi/ui';
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useActionRunner } from '../../../screen-kit/index.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti } from '../../i18n.js';
-import { useInventoryRuntime } from '../../runtime.js';
-import {
-  settleInput,
-  settleLines,
-  settleMode,
-  settleProblem,
-  settleStart,
-  type SettleCounts,
-} from '../../transfers/form.js';
+import { useSettleTransfer } from '../../transfers/actions.js';
+import { settleLines } from '../../transfers/form.js';
 import { MAX_TRANSFER_NOTE } from '../../transfers/operations.js';
 import type { TransferDetailRow } from '../../transfers/queries.js';
 
@@ -37,23 +28,8 @@ export function SettleStep({
   onCancel,
   testID = 'inventory.settle',
 }: SettleStepProps): React.JSX.Element {
-  const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
-  const [counts, setCounts] = useState<SettleCounts>(() => settleStart(transfer));
-  const [reason, setReason] = useState('');
-  const over = settleMode(transfer) === 'over';
-  const problem = settleProblem(transfer, counts, reason);
-  const writesOff = Object.values(counts.lost).some((qty) => qty > 0);
-  const set = (outcome: keyof SettleCounts, itemId: string, qty: number): void =>
-    setCounts((now) => ({ ...now, [outcome]: { ...now[outcome], [itemId]: qty } }));
-
-  const save = (): void => {
-    void runner
-      .run(() => runtime.run('settleTransfer', settleInput(transfer, counts, reason)))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
+  const { runner, counts, set, reason, setReason, over, problem, writesOff, save } =
+    useSettleTransfer(transfer, onDone);
 
   return (
     <FlowScreen
