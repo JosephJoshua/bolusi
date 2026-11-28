@@ -18,7 +18,7 @@ import {
 import { Ban, Check, SearchX, X } from 'lucide-react';
 import { useState } from 'react';
 
-import { useActionRunner } from '../../screen-kit/index.js';
+import { useActionRunner, useDoneNote } from '../../screen-kit/index.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { groupedRupiah, acceptsRupiahText } from '../../shared/rupiah.js';
@@ -168,7 +168,7 @@ export function BillPane({
   >({ kind: 'none' });
   const runtime = usePurchasingRuntime();
   const pays = runtime.hasPermission(PURCHASING_PERMISSION.paySuppliers);
-  const [done, setDone] = useState<PurchasingKey | null>(null);
+  const { note: done, say: setDone } = useDoneNote<PurchasingKey>((key) => tp(key));
   const query = usePurchasingQuery(
     async (rt) => (await rt.query('getBill', { billId })).rows[0],
     `desk.bill:${billId}:${String(reloadNonce)}`,

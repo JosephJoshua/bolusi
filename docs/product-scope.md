@@ -610,6 +610,35 @@ Designed so a later warehouse is just another place stock moves between.
   "Rusak" place per store, one owner step, closed by a replacement, a credit or
   refund note, or a refusal).
 
+## Stock opname (2026-11-28)
+
+Agreed with the owner on 2026-11-28. The single-part "Koreksi stok" stays for
+fixing one part on the spot (lowering still needs a reason).
+
+- **What:** an owner or Manajer starts an opname for the whole store or picked
+  categories. One open opname per store.
+- **Counting is blind and shared:** counters never see what the store should
+  have. Several people count at once, on the PC sheet or phones, offline too. A
+  part has one count; counting it again replaces it and shows who.
+- **No freeze:** the store keeps selling and repairing. Each count is judged
+  against the stock at the moment it was saved, so a part taken before or after
+  it is handled right.
+- **Paper:** a printed count sheet (blind, by category) is typed in later. Its
+  counts are judged against stock when the sheet was printed, and a part that
+  moved between printing and typing is marked "Berubah saat dihitung".
+- **Uncounted parts** stay unchanged unless the approver picks "Anggap 0".
+- **Approval:** nothing moves until approved. The approver sees each difference
+  and, for owners, its value at average cost; approves, sends parts back for a
+  recount by someone else, or cancels. A Manajer approves up to the role's
+  stock loss limit ("Selisih stok" in Batas wewenang, Rp 0 until set) and never
+  an opname they counted in; above that an owner approves. A gain never offsets
+  a loss in that limit. Approved differences do not also go to Perlu dicek.
+- **Money:** no cash moves, so nothing posts to Kas. The opname keeps its loss
+  and gain value for bookkeeping to post later.
+- **Server checks:** every step, including that a count's moment is its own or
+  its sheet's, that a recount is by someone else, and that each adjustment
+  matches its count.
+
 ## Managers, limits, approvals and roles (2026-10-28)
 
 Agreed with the owner. This replaces the October 14-16 manager, limit and role
