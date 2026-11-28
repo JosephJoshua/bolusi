@@ -35,6 +35,7 @@ import {
   voidKind,
   voidable,
 } from '../src/money/kas.js';
+import { periodRange, positionLines } from '../src/money/positions.js';
 import { BUILT_IN_CATEGORY_LISTS as C } from '../src/money/kas.js';
 import type {
   CashCountRow,
@@ -639,5 +640,61 @@ describe('a manager’s refund limit, as the step says it', () => {
     expect(refundLimitText({ ...form, credit: 0, digits: '' })).toBe(
       `Batas pengembalian Anda ${formatMoney(30_000)}.`,
     );
+  });
+});
+
+describe('Posisi kas lines', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerMoneyCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('a drawer leads with its cash now; an account with no figure, only its flow', () => {
+    const { drawers, accounts } = positionLines([
+      {
+        ref: 'cash',
+        kind: 'drawer',
+        name: null,
+        main: true,
+        balance: 50_000,
+        in: 70_000,
+        out: 20_000,
+      },
+      {
+        ref: 'account:q',
+        kind: 'qris',
+        name: 'QRIS BCA',
+        main: false,
+        balance: null,
+        in: 120_000,
+        out: 0,
+      },
+    ]);
+    expect(drawers).toEqual([
+      {
+        ref: 'cash',
+        name: 'Laci utama',
+        value: 50_000,
+        detail: 'Masuk\u00A0Rp\u00A070.000\nKeluar\u00A0Rp\u00A020.000',
+      },
+    ]);
+    expect(accounts).toEqual([
+      {
+        ref: 'account:q',
+        name: 'QRIS BCA',
+        value: null,
+        detail: 'Masuk\u00A0Rp\u00A0120.000\nKeluar\u00A0Rp\u00A00',
+      },
+    ]);
+  });
+
+  test('a period ends with today and starts its days back at midnight', () => {
+    const now = new Date(2026, 10, 28, 15, 30).getTime();
+    expect(periodRange('today', now)).toEqual({
+      from: new Date(2026, 10, 28).getTime(),
+      to: new Date(2026, 10, 29).getTime(),
+    });
+    expect(periodRange('week', now).from).toBe(new Date(2026, 10, 22).getTime());
+    expect(periodRange('month', now).from).toBe(new Date(2026, 9, 30).getTime());
   });
 });
