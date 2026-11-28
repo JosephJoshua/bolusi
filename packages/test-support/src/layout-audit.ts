@@ -478,7 +478,9 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       el.closest(
         '[data-qa-ignore], [role=tablist], [role=menu], [role=listbox], [role=radiogroup]',
       ) === null &&
-      drawnButton(el),
+      drawnButton(el) &&
+      // A button scrolled under a sticky header or out of view is not on screen to crowd anything.
+      onTop(el, el.getBoundingClientRect()),
   );
   for (const el of drawn) {
     const box = el.getBoundingClientRect();
