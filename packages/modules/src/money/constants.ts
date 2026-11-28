@@ -115,6 +115,11 @@ export const MONEY_PERMISSION = {
   manageCategories: 'money.manage_categories',
   /** Record money coming into the drawer other than from a customer ("Uang masuk lain"). */
   recordIncome: 'money.record_income',
+  /**
+   * Record a store cost paid from, or other money received into, a QRIS, card machine or bank
+   * account rather than a drawer (owners: no count checks an account, only its bank statement).
+   */
+  recordAccountMoney: 'money.record_account_money',
 } as const;
 
 /**

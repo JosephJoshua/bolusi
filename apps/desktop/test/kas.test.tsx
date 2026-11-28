@@ -200,6 +200,40 @@ describe('Kas on the PC', () => {
     );
   });
 
+  it('an owner pays a cost from the bank, leaving the drawer as it was', async () => {
+    await openKas();
+    fireEvent.click(byTestId('money.desk.kas.move'));
+    await screen.findByTestId('money.desk.move');
+    fireEvent.click(byTestId('money.desk.move.kind.expense'));
+    // The counter pays costs from the drawer only.
+    expect(screen.queryByTestId('money.desk.move.through')).toBeNull();
+    cleanup();
+
+    await openKas('Andi Pratama');
+    const before = byTestId('money.desk.kas.expected').textContent;
+    fireEvent.click(byTestId('money.desk.kas.move'));
+    await screen.findByTestId('money.desk.move');
+    fireEvent.click(byTestId('money.desk.move.kind.expense'));
+    // Bank accounts only: nothing is paid out of QRIS or a card machine.
+    expect(byTestId('money.desk.move.through').textContent).toBe('Tunai · Laci utamaTransfer BRI');
+    fireEvent.click(within(byTestId('money.desk.move.through')).getByText('Transfer BRI'));
+    expect(byTestId('money.desk.move.throughNote').textContent).toBe('Uang di laci tidak berubah.');
+    // Another kind starts from the drawer again: the bank never carries over unseen.
+    fireEvent.click(byTestId('money.desk.move.kind.income'));
+    expect(screen.queryByTestId('money.desk.move.throughNote')).toBeNull();
+    fireEvent.click(byTestId('money.desk.move.kind.expense'));
+    expect(screen.queryByTestId('money.desk.move.throughNote')).toBeNull();
+    fireEvent.click(within(byTestId('money.desk.move.through')).getByText('Transfer BRI'));
+    // More than the drawer holds: the bank pays it.
+    fireEvent.change(byTestId('money.desk.move.amount'), { target: { value: '9000000' } });
+    fireEvent.change(byTestId('money.desk.move.reason'), { target: { value: 'Sewa ruko' } });
+    fireEvent.click(byTestId('money.desk.move.category.utilities'));
+    fireEvent.click(byTestId('money.desk.move.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.move')).toBeNull());
+    expect(byTestId('money.desk.kas.expected').textContent).toBe(before);
+    expect(screen.queryByText(/Sewa ruko/)).toBeNull();
+  });
+
   it('takes a debt paid later, then an owner cancels it in Riwayat and the debt is back', async () => {
     await openKas('Andi Pratama');
     const owed = await screen.findByTestId('money.desk.kas.owed.t-9');

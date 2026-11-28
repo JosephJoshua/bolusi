@@ -395,3 +395,116 @@ describe('Posisi kas: where the store’s money sits', () => {
     expect(rows[0]).toMatchObject({ ref: 'cash', balance: 20_000, in: 0, out: 0 });
   });
 });
+
+describe('costs and other income through a QRIS, EDC or bank account', () => {
+  async function bank(harness: RepairHarness): Promise<string> {
+    const { accountId } = (await harness.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BCA Toko' },
+      harness.ownerId,
+    )) as { accountId: string };
+    return `account:${accountId}`;
+  }
+  const entries = async (harness: RepairHarness, userId: string) =>
+    (await harness.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 1 }, userId)).rows as {
+      id: string;
+      kind: string;
+      drawer: string | null;
+    }[];
+
+  test('an owner pays a cost from the bank: the account pays, no drawer does', async () => {
+    h = await openRepairHarness(931);
+    const bca = await bank(h);
+    await h.money('moveCash', { kind: 'float', amount: 50_000, reason: 'Modal' }, h.ownerId);
+    await h.money(
+      'moveCash',
+      { kind: 'expense', amount: 300_000, reason: 'Listrik', drawer: bca, category: null },
+      h.ownerId,
+    );
+    await h.money(
+      'moveCash',
+      { kind: 'income', amount: 75_000, reason: 'Sewa etalase', drawer: bca, category: null },
+      h.ownerId,
+    );
+    // More than the drawer holds, yet nothing left the drawer.
+    expect((await drawer(h, 'cash', h.ownerId))?.expected).toBe(50_000);
+    const rows = (await h.moneyQuery('moneyPositions', { from: 0, to: Date.now() + 1 }, h.ownerId))
+      .rows as { ref: string; in: number; out: number }[];
+    expect(rows.find((row) => row.ref === bca)).toMatchObject({ in: 75_000, out: 300_000 });
+    await expectBalancedBooks(h);
+
+    // An owner takes it back like any cash move.
+    const cost = (await entries(h, h.ownerId)).find((row) => row.drawer === bca)!;
+    await h.money('voidCashMove', { entryId: cost.id, reason: 'Salah catat' }, h.ownerId);
+    await expectBalancedBooks(h);
+  });
+
+  test('staff cannot record money through an account, nor read the owners’ records of it', async () => {
+    h = await openRepairHarness(932);
+    const bca = await bank(h);
+    for (const userId of [h.cashierId, h.managerId]) {
+      await expectRefused(
+        h.money(
+          'moveCash',
+          { kind: 'expense', amount: 10_000, reason: 'Makan', drawer: bca, category: null },
+          userId,
+        ),
+        'accountMoneyNotAllowed',
+      );
+    }
+    await h.money(
+      'moveCash',
+      { kind: 'expense', amount: 300_000, reason: 'Gaji', drawer: bca, category: null },
+      h.ownerId,
+    );
+    expect((await entries(h, h.ownerId)).some((row) => row.drawer === bca)).toBe(true);
+    expect((await entries(h, h.managerId)).some((row) => row.drawer === bca)).toBe(false);
+  });
+
+  test('only a cost or other income goes through an account; cash moves stay in a drawer', async () => {
+    h = await openRepairHarness(933);
+    const bca = await bank(h);
+    await expectRefused(
+      h.money(
+        'moveCash',
+        { kind: 'float', amount: 10_000, reason: 'Modal', drawer: bca },
+        h.ownerId,
+      ),
+      'notADrawer',
+    );
+    // QRIS and card machines only take customers' payments: nothing is paid out of them.
+    const { accountId: qrisId } = (await h.money(
+      'saveAccount',
+      { kind: 'qris', name: 'QRIS BCA' },
+      h.ownerId,
+    )) as { accountId: string };
+    await expectRefused(
+      h.money(
+        'moveCash',
+        {
+          kind: 'expense',
+          amount: 10_000,
+          reason: 'Biaya MDR',
+          drawer: `account:${qrisId}`,
+          category: null,
+        },
+        h.ownerId,
+      ),
+      'accountNotUsable',
+    );
+    await expectRefused(
+      h.money(
+        'moveCash',
+        {
+          kind: 'expense',
+          amount: 10_000,
+          reason: 'Makan',
+          drawer: 'account:00000000-0000-7000-8000-000000000000',
+          category: null,
+        },
+        h.ownerId,
+      ),
+      'accountNotUsable',
+    );
+  });
+});

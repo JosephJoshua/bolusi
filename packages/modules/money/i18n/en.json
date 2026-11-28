@@ -55,6 +55,7 @@
     "categoryNotUsable": "This category can’t be used for this record.",
     "categoryListInvalid": "The category list can’t be saved. Check for empty or repeated names.",
     "incomeNotAllowed": "You may not record other money in.",
+    "accountMoneyNotAllowed": "You may not record money through QRIS, EDC or a bank.",
     "payoutNotFound": "Cash leaves the drawer only as the owner’s supplier payment records it."
   },
   "method": {
@@ -145,6 +146,9 @@
     "reasonHint": "Write why it is off first."
   },
   "move": {
+    "drawerUntouched": "The cash in the drawer does not change.",
+    "paidFrom": "Paid from",
+    "receivedIn": "Received in",
     "kind": "Type",
     "account": "Into account",
     "reason": "Description",
