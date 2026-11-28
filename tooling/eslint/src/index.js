@@ -6,6 +6,14 @@ const LOCATION_FLOAT_CARVE_OUT = {
   allowFloatFiles: ['packages/schemas/src/envelope.ts'],
   allowFloatProps: ['lat', 'lng', 'accuracyMeters'],
 };
+/** Raw react-native text skips the font-scale remount (packages/ui/src/text.tsx). */
+const FONT_SCALED_TEXT = {
+  name: 'react-native',
+  importNames: ['Text', 'TextInput'],
+  allowTypeImports: true,
+  message:
+    'Use Text from @bolusi/ui (and its TextInput field), so text redraws at a new system font size.',
+};
 export default tseslint.config(
   {
     name: 'bolusi/ignores',
@@ -303,13 +311,41 @@ export default tseslint.config(
       '@typescript-eslint/no-restricted-imports': [
         'error',
         {
+          paths: [FONT_SCALED_TEXT],
+        },
+      ],
+    },
+  },
+  {
+    // Every PC list searches, filters, sorts, pages and hides columns the same way, through
+    // TableFrame and its facets (screen-kit/desktop/table.tsx). A screen wiring the raw table,
+    // pager, column chooser or filter popovers itself would drift from the others.
+    name: 'bolusi/shared-table',
+    files: ['packages/modules/src/**/*.{ts,tsx}', 'apps/desktop/src/**/*.{ts,tsx}'],
+    ignores: [
+      'packages/modules/src/screen-kit/desktop/table.tsx',
+      '**/*.test.{ts,tsx}',
+      '**/test/**',
+    ],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
           paths: [
+            // Restated: this rule's options replace the font block's for the files both cover.
+            FONT_SCALED_TEXT,
             {
-              name: 'react-native',
-              importNames: ['Text', 'TextInput'],
+              name: '@bolusi/ui-web',
+              importNames: [
+                'DataTable',
+                'Pagination',
+                'ColumnsMenu',
+                'OptionsFilter',
+                'DayRangeFilter',
+              ],
               allowTypeImports: true,
               message:
-                'Use Text from @bolusi/ui (and its TextInput field), so text redraws at a new system font size.',
+                'Lists use TableFrame, ChoiceFacet and DayFacet from screen-kit/desktop/table, so every table searches, filters, sorts and pages alike.',
             },
           ],
         },
