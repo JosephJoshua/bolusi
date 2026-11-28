@@ -20,13 +20,13 @@ async function openBills(page: Page): Promise<void> {
   await toServisan(page);
   await tap(page, 'shell-tabs.items');
   await tap(page, 'items.sections.orders');
-  await tap(page, 'purchasing.orders.filter.bills');
+  await tap(page, 'purchasing.orders.filter.unpaid');
   await expect(billWith(page, /SJ.0912/)).toBeVisible();
 }
 
-/** One of the bill list's views: Belum lunas (the default), Jatuh tempo, Semua. */
+/** One of the bill views: unpaid (the default), overdue, all. */
 const showBills = (page: Page, view: 'unpaid' | 'overdue' | 'all') =>
-  tap(page, `purchasing.orders.billFilter.${view}`);
+  tap(page, `purchasing.orders.filter.${view}`);
 
 const billWith = (page: Page, text: string | RegExp) =>
   page.locator('[data-testid^="purchasing.orders.bill."]').filter({ hasText: text }).first();
@@ -120,7 +120,7 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
 
   await tap(page, 'purchasing.bill.pay');
   const amount = page.getByTestId('purchasing.pay.amount.field').first();
-  await expect(amount).toHaveValue('540.000');
+  await expect(amount).toHaveValue('Rp\u00a0540.000');
   await amount.fill('600000');
   await expect(page.getByTestId('purchasing.pay.above')).toBeVisible();
   await page.getByTestId('purchasing.pay.source').getByText('BCA Toko').click();

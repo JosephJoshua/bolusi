@@ -35,6 +35,7 @@ import {
   draftChanged,
   draftOf,
   receiveHint,
+  receiveLines,
   removeLine,
   setQty,
   type OrderDraft,
@@ -213,6 +214,7 @@ export interface ReceiveDialogProps {
 /** Terima barang: how many of each part came, starting at what is still to come. */
 export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): React.JSX.Element {
   const form = useReceiveForm(order, onDone);
+  const lines = receiveLines(order.lines, form.counts);
   return (
     <TaskDialog
       title={tp('purchasing.receive.title')}
@@ -228,11 +230,10 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
       size="md"
       testId="purchasing.desk.receive"
     >
-      <p className="text-small text-text-muted">{tp('purchasing.receive.hint')}</p>
       {form.nota === null ? null : (
         <NotaBlock nota={form.nota} testId="purchasing.desk.receive.nota" />
       )}
-      {order.lines.map((line, index) => {
+      {lines.shown.map((line, index) => {
         const mark = notaLineNote(form.nota?.lineOf(line.itemId) ?? null);
         return (
           // The count and its price side by side: the price waits until something came.
@@ -277,6 +278,11 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
           </div>
         );
       })}
+      {lines.complete === null ? null : (
+        <p className="text-small text-text-muted" data-testid="purchasing.desk.receive.complete">
+          {lines.complete}
+        </p>
+      )}
       {form.nota?.state.stage === 'read' && form.nota.state.match.extra.length > 0 ? (
         <div className="flex flex-col gap-1" data-testid="purchasing.desk.receive.nota.extra">
           <p className="text-body font-semibold text-text">{tp('purchasing.receive.nota.extra')}</p>
@@ -331,6 +337,7 @@ function NotaBlock({ nota, testId }: { readonly nota: NotaScan; readonly testId:
           icon={status.action === 'again' ? undefined : Camera}
           variant="text"
           size="sm"
+          edge="start"
           onClick={status.action === 'again' ? nota.again : nota.take}
           data-testid={`${testId}.${status.action}`}
         />

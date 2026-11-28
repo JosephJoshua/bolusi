@@ -22,7 +22,7 @@ import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
-import { receiveHint } from '../order-form.js';
+import { receiveHint, receiveLines } from '../order-form.js';
 import type { OrderDetailRow } from '../queries.js';
 import {
   notaActionLabel,
@@ -49,6 +49,7 @@ export function ReceiveStep({
 }: ReceiveStepProps): React.JSX.Element {
   const form = useReceiveForm(order, onDone);
   const { runner, counts, prices } = form;
+  const lines = receiveLines(order.lines, counts);
 
   return (
     <FlowScreen
@@ -64,10 +65,9 @@ export function ReceiveStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={styles.hint}>{tp('purchasing.receive.hint')}</Text>
       {form.nota === null ? null : <NotaBlock nota={form.nota} testID={`${testID}.nota`} />}
       <Rows>
-        {order.lines.map((line) => (
+        {lines.shown.map((line) => (
           <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
             <Text style={styles.name}>{line.name}</Text>
             <NotaLineNote
@@ -102,6 +102,11 @@ export function ReceiveStep({
           </View>
         ))}
       </Rows>
+      {lines.complete === null ? null : (
+        <Text style={styles.complete} testID={`${testID}.complete`}>
+          {lines.complete}
+        </Text>
+      )}
       <NotaExtra nota={form.nota} testID={`${testID}.nota.extra`} />
       <View style={styles.noteField}>
         <TextInput
@@ -124,13 +129,15 @@ function NotaBlock({ nota, testID }: { readonly nota: NotaScan; readonly testID:
   return (
     <View style={styles.nota} testID={testID}>
       {status.text === null ? (
-        <Button
-          label={tp('purchasing.receive.nota.take')}
-          onPress={nota.take}
-          variant="secondary"
-          size="compact"
-          testID={`${testID}.take`}
-        />
+        <View style={styles.take}>
+          <Button
+            label={tp('purchasing.receive.nota.take')}
+            onPress={nota.take}
+            variant="secondary"
+            size="compact"
+            testID={`${testID}.take`}
+          />
+        </View>
       ) : (
         <View style={styles.notaStatus}>
           {nota.state.stage === 'reading' ? <ActivityIndicator color={color.primary} /> : null}
@@ -206,6 +213,8 @@ const styles = StyleSheet.create({
   extraTitle: { ...type.bodyBold, color: color.text },
   noteField: { marginTop: space.xl },
   hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
+  take: { alignSelf: 'stretch' },
+  complete: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   line: {
     paddingVertical: space.md,
     gap: space.sm,

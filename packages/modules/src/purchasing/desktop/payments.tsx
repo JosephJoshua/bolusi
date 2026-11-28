@@ -8,7 +8,7 @@ import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../cons
 import { tp } from '../i18n.js';
 import type { BillDetailRow } from '../bills/queries.js';
 import { usePayForm, useVoidPayment } from '../pay.js';
-import { paymentLine, sourceLabel } from '../payments/pay-form.js';
+import { paymentLine, severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
 import type { PaymentRow } from '../payments/queries.js';
 import { discardCopy } from './dialogs.js';
 import { PriceField } from './bills.js';
@@ -145,7 +145,7 @@ export function PayDialog({
               label={tp('purchasing.pay.source')}
               options={rows.map((source) => ({
                 value: source.source,
-                label: sourceLabel(source, rows),
+                label: sourceLabel(source, severalDrawers(rows)),
               }))}
               value={draft.source}
               onChange={(source) => setDraft({ ...draft, source })}
@@ -203,7 +203,7 @@ export function VoidPaymentDialog({
       size="sm"
       testId={testId}
     >
-      <p className="text-body text-text-muted">{tp('purchasing.pay.voidHint')}</p>
+      <p className="text-body text-text-muted">{voidPaymentHint(payment)}</p>
       <TextArea
         label={tp('purchasing.bill.voidReason')}
         value={form.reason}

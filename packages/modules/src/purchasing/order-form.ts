@@ -1,10 +1,12 @@
 // What the order and receive forms hold, on the phone and the PC alike: the same lines, the same
 // checks before saving, the same input to the commands. Platform-free and pure.
+import { formatDateTime } from '@bolusi/i18n';
+
 import { MAX_UNIT_COST } from '../inventory/constants.js';
 import { parseRupiah } from '../shared/rupiah.js';
 import { MAX_LINE_QTY, MAX_ORDER_LINES, type OrderStage } from './constants.js';
 import { tp } from './i18n.js';
-import { stillToCome, type OrderDetailRow, type OrderLineRow } from './queries.js';
+import { stillToCome, type OrderDetailRow, type OrderLineRow, type ReceiptRow } from './queries.js';
 
 export interface DraftLine {
   readonly itemId: string;
@@ -164,10 +166,55 @@ export const STAGE_CHIP: Readonly<
  * What a line's count says under it while receiving: what was ordered and has come, or, once the
  * count goes past what was ordered, by how much, so the buyer sees it before saving.
  */
+/**
+ * The lines a receive asks about: those still owed, or already counted (a nota can fill one that
+ * came over). Lines that came in full read as one muted line, not as a stepper waiting at 0.
+ */
+export function receiveLines<L extends Pick<OrderLineRow, 'itemId' | 'name' | 'qty' | 'received'>>(
+  lines: readonly L[],
+  counts: Readonly<Record<string, number>>,
+): { readonly shown: readonly L[]; readonly complete: string | null } {
+  const shown = lines.filter((line) => line.received < line.qty || (counts[line.itemId] ?? 0) > 0);
+  const done = lines.filter((line) => !shown.includes(line));
+  return {
+    shown,
+    complete:
+      done.length === 0
+        ? null
+        : tp('purchasing.receive.complete', { names: done.map((line) => line.name).join(', ') }),
+  };
+}
+
 export function receiveHint(line: Pick<OrderLineRow, 'qty' | 'received'>, count: number): string {
   const extra = line.received + count - line.qty;
   if (extra > 0) return tp('purchasing.receive.over', { extra });
   return line.received === 0
     ? tp('purchasing.receive.ordered', { qty: line.qty })
     : tp('purchasing.receive.orderedSoFar', { qty: line.qty, received: line.received });
+}
+
+/**
+ * One delivery in an order's history, the same on phone and PC: a short title ("Diterima: 7
+ * barang"), when and by whom, then each part on its own line and the note.
+ */
+export function receiptEntry(receipt: ReceiptRow): {
+  readonly key: string;
+  readonly title: string;
+  readonly meta: string;
+  readonly detail: string;
+} {
+  const count = receipt.lines.reduce((sum, line) => sum + line.qty, 0);
+  return {
+    key: receipt.id,
+    title: tp('purchasing.order.receiptTitle', { count }),
+    meta: [formatDateTime(receipt.at), receipt.userName]
+      .filter((part): part is string => part !== null)
+      .join(' · '),
+    detail: [
+      ...receipt.lines.map((line) =>
+        tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }),
+      ),
+      ...(receipt.note === null ? [] : [receipt.note]),
+    ].join('\n'),
+  };
 }
