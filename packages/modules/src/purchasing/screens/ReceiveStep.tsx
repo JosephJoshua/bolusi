@@ -8,14 +8,13 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
-import { useActionRunner } from '../../screen-kit/index.js';
 import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
+import { useReceiveOrder } from '../actions.js';
 import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
-import { receiveHint, receiveInput, receiveStart, receivedTotal } from '../order-form.js';
+import { receiveHint, receiveStart, receivedTotal } from '../order-form.js';
 import type { OrderDetailRow } from '../queries.js';
-import { usePurchasingRuntime } from '../runtime.js';
 
 export interface ReceiveStepProps {
   readonly chrome: ScreenChrome;
@@ -32,20 +31,13 @@ export function ReceiveStep({
   onCancel,
   testID = 'purchasing.receive',
 }: ReceiveStepProps): React.JSX.Element {
-  const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
+  const { runner, save: saveReceipt } = useReceiveOrder(order, onDone);
   const [counts, setCounts] = useState(() => receiveStart(order));
   const [note, setNote] = useState('');
   // Typed digits per part: kept apart from the count so a part set to 0 and back keeps its price.
   const [prices, setPrices] = useState<Readonly<Record<string, string>>>({});
 
-  const save = (): void => {
-    void runner
-      .run(() => runtime.run('receiveOrder', receiveInput(order, counts, note, prices)))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
+  const save = (): void => saveReceipt(counts, note, prices);
 
   return (
     <FlowScreen
