@@ -675,6 +675,27 @@ governance notes in "Decision" where they differ.
 - Uploads left unfinished for 48 hours are deleted on the server; the device
   starts that upload again.
 
+## Where each phone is (2026-11-28)
+
+Agreed with the owner, who compared a sticker printer (about Rp 750.000 per store)
+with the stores' habit of wrapping the phone in its slip and kept the slip.
+
+- **No phone labels.** Phones stay wrapped in their slip; no label printer and no
+  tear-off strip. Shelves and drawers follow the servisan number, so the app records
+  no shelf.
+- **Di toko:** a board view of every phone still in the store, finished and
+  cancelled ones too, in servisan number order (the shelf order), with its status
+  and technician. Everyone who reads servisan sees it.
+- **Cek HP:** whoever hands phones back (`repair.handover`, so no new permission)
+  walks the shelves and ticks each phone found; saving names the rest as not found.
+  A phone the latest check of it did not find, still in the store, is flagged ("Tidak
+  ditemukan" view, Perlu dicek, the servisan) for the counter and owners, never the
+  technician. A later check that finds it, a single "Sudah ketemu" on the servisan, or
+  its handover ends the flag. Other work on the phone does not.
+- **Offline:** a check is the shelf at the moment it was made by the checking phone's
+  clock. The server checks only that it names this store's servisan, each once; a
+  phone handed over on another device meanwhile simply leaves the list.
+
 ## Open product choices
 
 Settled since this list was first written: Xendit for QRIS, Epson ESC/P slips on

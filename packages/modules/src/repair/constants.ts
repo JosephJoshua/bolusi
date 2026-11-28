@@ -16,6 +16,8 @@ export const REPAIR_STORE_CANCEL_FEES_ENTITY = 'repair_store_cancel_fees' as con
 export const REPAIR_STORE_PRINT_SETTINGS_ENTITY = 'repair_store_print_settings' as const;
 /** When one store flags a phone nobody collected: one entity per store, keyed by the store id. */
 export const REPAIR_STORE_UNCOLLECTED_ENTITY = 'repair_store_uncollected' as const;
+/** One walk along the shelves ticking off the phones found there: one entity per check. */
+export const REPAIR_PHONE_CHECK_ENTITY = 'repair_phone_check' as const;
 
 export const REPAIR_TABLE = {
   customers: 'repair_customers',
@@ -28,6 +30,8 @@ export const REPAIR_TABLE = {
   storeCancelFees: 'repair_store_cancel_fees',
   storePrintSettings: 'repair_store_print_settings',
   storeUncollected: 'repair_store_uncollected',
+  phoneChecks: 'repair_phone_checks',
+  phoneCheckItems: 'repair_phone_check_items',
 } as const;
 
 export const REPAIR_OP = {
@@ -64,7 +68,12 @@ export const REPAIR_OP = {
   statusLinkMade: 'repair.status_link_made',
   storePrintSettingsChanged: 'repair.store_print_settings_changed',
   storeUncollectedDaysChanged: 'repair.store_uncollected_days_changed',
+  /** Staff walked the shelves and ticked off which phones in the store they found. */
+  phonesChecked: 'repair.phones_checked',
 } as const;
+
+/** The most phones one check names, found and not found together; far above any store's shelves. */
+export const MAX_CHECKED_PHONES = 1000;
 
 /**
  * Store-scoped permissions. The split follows the agreed roles: the cashier does intake, quotes,

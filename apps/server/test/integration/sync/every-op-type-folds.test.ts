@@ -769,6 +769,13 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 3,
     },
     opened(cancelledTicket, formatTicketNumber(world.deviceId, 2), id(0x210)),
+    // A check of the shelves: the first phone found, the second not.
+    {
+      type: 'repair.phones_checked',
+      entityType: 'repair_phone_check',
+      entityId: id(0x2a0),
+      payload: { found: [ticket], missing: [cancelledTicket] },
+    },
     {
       type: 'repair.technician_assigned',
       entityType: 'repair_ticket',

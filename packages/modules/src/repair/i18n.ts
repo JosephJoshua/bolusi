@@ -835,6 +835,15 @@ export const REPAIR_KEYS = [
   'repair.refusal.customerShared',
   'repair.refusal.customerMismatch',
   'repair.correct.handedOverLocked',
+  'repair.board.view.inStore',
+  'repair.board.view.missing',
+  'repair.board.empty.inStore',
+  'repair.board.empty.missing',
+  'repair.board.missing',
+  'repair.attention.missing',
+  'repair.opType.phonesChecked',
+  'repair.refusal.checkEmpty',
+  'repair.refusal.checkTwice',
 ] as const;
 
 export type RepairKey = (typeof REPAIR_KEYS)[number];

@@ -26,7 +26,8 @@
     "ticketRepairTypesChanged": "Repair type changed",
     "handoverReversed": "Handover undone",
     "ticketDetailsCorrected": "Details corrected",
-    "cancelFeeChanged": "Cancellation bill changed"
+    "cancelFeeChanged": "Cancellation bill changed",
+    "phonesChecked": "Phones in the store checked"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -80,7 +81,9 @@
       "returned": "Returned",
       "unassigned": "Unassigned",
       "cancelled": "Cancelled",
-      "uncollected": "Not collected"
+      "uncollected": "Not collected",
+      "inStore": "In store",
+      "missing": "Not found"
     },
     "clearSearch": "Clear search",
     "checkSync": "Check sync status",
@@ -96,8 +99,11 @@
       "pickup": "No phones are ready for pickup.",
       "uncollected": "No phones left uncollected.",
       "returned": "No phones picked up yet.",
-      "cancelled": "No cancelled repairs."
-    }
+      "cancelled": "No cancelled repairs.",
+      "inStore": "No customer phones are in the store.",
+      "missing": "Every phone was found at the last check."
+    },
+    "missing": "Not found at the check"
   },
   "cancel": {
     "refundsDp": "At pickup, the customer gets {amount} of the DP back.",
@@ -745,7 +751,9 @@
     "repairTypeTerms": "The owner changed this repair type. Pick the repair types again.",
     "intakePhotoMissing": "Take photos of the phone from every angle the store asks for first.",
     "feeBelowCharged": "The bill was already recorded on another device. Change the bill again.",
-    "notCancelled": "This repair isn’t cancelled."
+    "notCancelled": "This repair isn’t cancelled.",
+    "checkEmpty": "Tick the phones you found first.",
+    "checkTwice": "A phone was listed twice. Check again."
   },
   "paper": {
     "title": "Slip paper",
@@ -996,6 +1004,7 @@
       "request": "Request",
       "ticket": "Repair",
       "asked": "Asked"
-    }
+    },
+    "missing": "Phones not found"
   }
 }

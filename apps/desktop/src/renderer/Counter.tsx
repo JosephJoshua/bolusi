@@ -255,8 +255,9 @@ export function Counter({
   // A count on Perlu dicek opens the page where it is worked off, narrowed to it.
   const openFromAttention = (list: AttentionCount): void => {
     switch (list) {
+      case 'missing':
       case 'uncollected':
-        setFilters(boardFilters(repairAbilities(repair.hasPermission), 'uncollected'));
+        setFilters(boardFilters(repairAbilities(repair.hasPermission), list));
         go({ kind: 'board' });
         return;
       case 'belowZero':

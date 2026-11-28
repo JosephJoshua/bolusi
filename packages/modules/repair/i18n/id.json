@@ -26,7 +26,8 @@
     "ticketRepairTypesChanged": "Jenis servisan diubah",
     "handoverReversed": "Penyerahan dibatalkan",
     "ticketDetailsCorrected": "Data servisan diubah",
-    "cancelFeeChanged": "Tagihan pembatalan diubah"
+    "cancelFeeChanged": "Tagihan pembatalan diubah",
+    "phonesChecked": "HP di toko dicek"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -80,7 +81,9 @@
       "returned": "Sudah diambil",
       "unassigned": "Belum ada teknisi",
       "cancelled": "Dibatalkan",
-      "uncollected": "Belum diambil"
+      "uncollected": "Belum diambil",
+      "inStore": "Di toko",
+      "missing": "Tidak ditemukan"
     },
     "clearSearch": "Hapus pencarian",
     "checkSync": "Periksa status sinkronisasi",
@@ -96,8 +99,11 @@
       "pickup": "Belum ada HP yang siap diambil.",
       "uncollected": "Tidak ada HP yang lama belum diambil.",
       "returned": "Belum ada HP yang diambil.",
-      "cancelled": "Tidak ada servisan yang dibatalkan."
-    }
+      "cancelled": "Tidak ada servisan yang dibatalkan.",
+      "inStore": "Tidak ada HP pelanggan di toko.",
+      "missing": "Semua HP ditemukan saat cek terakhir."
+    },
+    "missing": "Tidak ditemukan saat cek"
   },
   "cancel": {
     "refundsDp": "Saat mengambil HP, pelanggan menerima kembali {amount} dari DP.",
@@ -745,7 +751,9 @@
     "repairTypeTerms": "Jenis servisan ini sudah diubah pemilik. Pilih kembali jenis servisan.",
     "intakePhotoMissing": "Foto HP dari semua sisi yang diminta toko terlebih dahulu.",
     "notCancelled": "Servisan ini tidak dibatalkan.",
-    "feeBelowCharged": "Tagihan sudah dicatat di perangkat lain. Ubah tagihan kembali."
+    "feeBelowCharged": "Tagihan sudah dicatat di perangkat lain. Ubah tagihan kembali.",
+    "checkEmpty": "Centang HP yang ditemukan terlebih dahulu.",
+    "checkTwice": "Ada HP yang tercatat dua kali. Ulangi cek."
   },
   "paper": {
     "title": "Kertas nota",
@@ -996,6 +1004,7 @@
       "request": "Permintaan",
       "ticket": "Servisan",
       "asked": "Diminta"
-    }
+    },
+    "missing": "HP tidak ditemukan"
   }
 }

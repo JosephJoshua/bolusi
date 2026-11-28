@@ -62,6 +62,7 @@ import type {
   quoteChangedPayload,
   quoteChangeProposedPayload,
   quoteProposalDeclinedPayload,
+  phonesCheckedPayload,
   slipPrintedPayload,
   statusLinkMadePayload,
   technicianAssignedPayload,
@@ -146,6 +147,8 @@ export const REPAIR_REFUSALS = defineRefusals(
     'cancelFeeChanged',
     'repairTypeTerms',
     'intakePhotoMissing',
+    'checkEmpty',
+    'checkTwice',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
@@ -1651,4 +1654,49 @@ export const statusLinkMadeRule: Rule = async (op, { db, sha256 }) => {
   if ((row?.statusCode ?? null) !== null) {
     throw alreadyRecorded('statusLink', op.entityId);
   }
+};
+
+/** Servisan read per statement when a check's phones are looked up. */
+const CHECK_LOOKUP_PAGE = 200;
+
+/**
+ * A check names each phone once, at least one of them, and only this store's servisan. Whether a
+ * phone is still in the store is not judged: a handover another phone recorded offline may reach
+ * the server first, and the check of the shelf stays true of the moment it was made.
+ */
+export const phonesCheckedRule: Rule = async (op, { db }) => {
+  const { found, missing } = payloadOf<z.infer<typeof phonesCheckedPayload>>(op);
+  const ids = [...found, ...missing];
+  if (ids.length === 0) {
+    throw refuse('checkEmpty', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'found', issue: 'names no phone' },
+    });
+  }
+  const unique = new Set(ids);
+  if (unique.size !== ids.length) {
+    throw refuse('checkTwice', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'found', issue: 'names a phone twice' },
+    });
+  }
+  const taken = await db
+    .selectFrom('repairPhoneChecks')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  if (taken !== undefined) throw alreadyRecorded('check', op.entityId);
+  const known = new Set<string>();
+  for (let at = 0; at < ids.length; at += CHECK_LOOKUP_PAGE) {
+    const rows = await db
+      .selectFrom('repairTickets')
+      .select('id')
+      .where('id', 'in', ids.slice(at, at + CHECK_LOOKUP_PAGE))
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', storeOf(op))
+      .execute();
+    for (const row of rows) known.add(row.id);
+  }
+  const unknown = ids.find((id) => !known.has(id));
+  if (unknown !== undefined) throw notFound(REPAIR_TICKET_ENTITY, unknown);
 };

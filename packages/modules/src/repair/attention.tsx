@@ -1,6 +1,6 @@
 // Perlu dicek: what waits on an owner or Manajer across the store's places, read in one go. The
 // requests they may answer come first, one row each; the rest are counts that open the list where
-// they are worked off (phones not collected, stock below zero, orders partly in). Every part is read
+// they are worked off (phones a check did not find, phones not collected, stock below zero, orders partly in). Every part is read
 // only for whoever may act on it, so nobody is shown a number they cannot do anything about.
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { ApprovalRow } from '../approvals/queries.js';
@@ -10,6 +10,7 @@ import type { OrderRow } from '../purchasing/queries.js';
 import {
   APPROVALS_VIEW_MAX,
   boardFilter,
+  flagsMissing,
   flagsUncollected,
   repairAbilities,
   uncollectedBefore,
@@ -41,6 +42,8 @@ export interface Attention {
   readonly requests: readonly AttentionRequest[];
   /** Null where this person is not told: they could not act on it. */
   readonly uncollected: number | null;
+  /** Phones still in the store that the latest check of them did not find. */
+  readonly missing: number | null;
   readonly belowZero: number | null;
   readonly partlyReceived: number | null;
 }
@@ -80,6 +83,14 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       ).rows[0]?.count ?? 0;
   }
 
+  const missing = flagsMissing(can)
+    ? ((
+        await rt.query('countTickets', {
+          filter: boardFilter('missing', rt.userId, 0),
+        })
+      ).rows[0]?.count ?? 0)
+    : null;
+
   const inventory = rt.inventory;
   const belowZero =
     inventory?.hasPermission(INVENTORY_PERMISSION.manageItems) === true
@@ -104,14 +115,21 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     partlyReceived = open.filter((order) => order.stage === 'partial').length;
   }
 
-  return { requests, uncollected, belowZero, partlyReceived };
+  return { requests, uncollected, missing, belowZero, partlyReceived };
 }
 
 /** The other things Perlu dicek counts, each opening where it is worked off. */
-export const ATTENTION_COUNTS = ['uncollected', 'belowZero', 'partlyReceived', 'refused'] as const;
+export const ATTENTION_COUNTS = [
+  'missing',
+  'uncollected',
+  'belowZero',
+  'partlyReceived',
+  'refused',
+] as const;
 export type AttentionCount = (typeof ATTENTION_COUNTS)[number];
 
 export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = {
+  missing: 'repair.attention.missing',
   uncollected: 'repair.attention.uncollected',
   belowZero: 'repair.attention.belowZero',
   partlyReceived: 'repair.attention.partlyReceived',
@@ -121,6 +139,8 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
 /** How many of `key` wait; `refused` is this person's own refused changes, which the shell knows. */
 export function attentionCount(key: AttentionCount, attention: Attention, refused: number): number {
   switch (key) {
+    case 'missing':
+      return attention.missing ?? 0;
     case 'uncollected':
       return attention.uncollected ?? 0;
     case 'belowZero':

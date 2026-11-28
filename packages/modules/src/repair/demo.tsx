@@ -40,7 +40,13 @@ import {
   type IntakeOption,
   type IntakeOptionSettings,
 } from './intake-options.js';
-import type { PrintSettings, QuoteLineRow, TicketDetailRow, TicketPhotoRow } from './queries.js';
+import type {
+  PhoneCheckRow,
+  PrintSettings,
+  QuoteLineRow,
+  TicketDetailRow,
+  TicketPhotoRow,
+} from './queries.js';
 import { standardCancelFee } from './queries.js';
 import type { RepairPrinting, RepairRuntime } from './runtime.js';
 import { refundsFor } from './commands.js';
@@ -353,6 +359,7 @@ function ticket(spec: {
         : spec.outcome === 'repaired'
           ? HARNESS_NOW - (spec.readyHoursAgo ?? Math.min(spec.hoursAgo, 20)) * HOUR
           : null,
+    missingSince: null,
     // Every seeded ticket past "received" has had work started on it.
     workStarted: spec.outcome !== 'received' && (spec.extraPhotos ?? []).length > 0,
     devicePasscode: null,
@@ -843,6 +850,8 @@ export function demoRepairRuntime(
   let optionIds = 0;
   let cancelFees = { beforeWork: 0, afterWork: 50_000 };
   let uncollectedLimit = DEFAULT_UNCOLLECTED_DAYS;
+  let lastCheck: PhoneCheckRow | null = null;
+  let checks = 0;
   let printSettings: PrintSettings = {
     name: null,
     address: 'Jl. Trikora No. 12, Wamena',
@@ -988,6 +997,7 @@ export function demoRepairRuntime(
     const before = f['receivedBefore'] as number | undefined;
     const readyBefore = f['readyBefore'] as number | undefined;
     const ids = f['ids'] as string[] | undefined;
+    const missing = f['missing'] === true;
     return tickets.filter(
       (t) =>
         (outcomes === undefined || outcomes.includes(t.outcome)) &&
@@ -1003,6 +1013,7 @@ export function demoRepairRuntime(
         (before === undefined || t.createdAt < before) &&
         (readyBefore === undefined || (t.readyAt !== null && t.readyAt < readyBefore)) &&
         (brands === undefined || brands.includes(t.deviceBrand.trim().toLowerCase())) &&
+        (!missing || t.missingSince !== null) &&
         (!cancelledOnly || t.cancelledAt !== null),
     );
   };
@@ -1105,6 +1116,7 @@ export function demoRepairRuntime(
     cancelFees: () => page([cancelFees]),
     printSettings: () => page([printSettings]),
     uncollectedDays: () => page([{ days: uncollectedLimit }]),
+    lastPhoneCheck: () => page(lastCheck === null ? [] : [lastCheck]),
   };
 
   const commands: Record<string, (input: Input) => unknown> = {
@@ -1264,6 +1276,33 @@ export function demoRepairRuntime(
         { cancelFee: fee },
         { fee, reason: String(input['reason']) },
       );
+    },
+    // As the device records it: one check, and the latest word on each phone it names.
+    checkPhones: (input) => {
+      const found = (input['found'] as string[] | undefined) ?? [];
+      const missing = (input['missing'] as string[] | undefined) ?? [];
+      if (found.length + missing.length === 0) throw REPAIR_REFUSALS.refuse('checkEmpty');
+      checks += 1;
+      const checkId = `check-${String(checks)}`;
+      if (missing.length > 0 || found.length > 1) {
+        lastCheck = {
+          id: checkId,
+          checkedAt: HARNESS_NOW,
+          checkedBy: actor.userId,
+          checkedByName: actor.name,
+          found: found.length,
+          missing: missing.length,
+        };
+      }
+      tickets = tickets.map((t) =>
+        found.includes(t.id)
+          ? { ...t, missingSince: null }
+          : missing.includes(t.id)
+            ? { ...t, missingSince: HARNESS_NOW }
+            : t,
+      );
+      notify();
+      return { checkId };
     },
     setUncollectedDays: (input) => {
       uncollectedLimit = Number(input['days']);

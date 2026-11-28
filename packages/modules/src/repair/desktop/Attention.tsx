@@ -3,7 +3,15 @@
 // store, as buttons that open the page where it is worked off. Only what has something in it shows.
 import { formatRelative, t } from '@bolusi/i18n';
 import { Button, DataTable, PageHeader, StatePanel, type ColumnDef } from '@bolusi/ui-web';
-import { Ban, Clock, ClipboardCheck, Package, ShoppingCart, type LucideIcon } from 'lucide-react';
+import {
+  Ban,
+  Clock,
+  ClipboardCheck,
+  Package,
+  ShoppingCart,
+  Smartphone,
+  type LucideIcon,
+} from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
@@ -27,6 +35,7 @@ import { TwoLines } from './parts.js';
 import { TicketPane } from './TicketPane.js';
 
 const ICON: Readonly<Record<AttentionCount, LucideIcon>> = {
+  missing: Smartphone,
   uncollected: Clock,
   belowZero: Package,
   partlyReceived: ShoppingCart,
