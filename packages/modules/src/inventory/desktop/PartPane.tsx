@@ -254,7 +254,8 @@ export function PartPane({
         </Section>
 
         {canManage ? (
-          <div>
+          // The last move on a part, centred at the end like every pane's final action.
+          <div className="flex justify-center">
             {row.archived ? (
               <Button
                 label={ti('inventory.action.restore')}
@@ -266,7 +267,6 @@ export function PartPane({
               <Button
                 label={ti('inventory.action.archive')}
                 variant="dangerText"
-                className="-ml-3"
                 onClick={() => setTask('archive')}
                 disabled={runner.busy}
                 data-testid="inventory.desk.part.archive"
