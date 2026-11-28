@@ -228,7 +228,13 @@ const ReviewRow = memo(function ReviewRow({
     <>
       <TickMark tick={tick} testID={`${testID}.tick`} />
       <View style={styles.rowText}>
-        <Text style={styles.name}>{line.name}</Text>
+        <Text style={styles.name}>
+          {line.name}
+          {/* Its Rusak pieces: a line of their own, named so it never reads as the part twice. */}
+          {line.place === 'rusak' ? (
+            <Text style={styles.place}>{` · ${ti('inventory.opname.sheet.rusak')}`}</Text>
+          ) : null}
+        </Text>
         {/* The figures, then the code and who counted: one line where it fits. */}
         <Text style={styles.figures}>
           {figures}
@@ -265,15 +271,18 @@ const ReviewRow = memo(function ReviewRow({
       </View>
       <View style={styles.end}>
         {line.difference === null ? null : (
-          <Text
-            style={[
-              styles.difference,
-              line.difference < 0 ? styles.loss : line.difference === 0 ? styles.even : null,
-            ]}
-            testID={`${testID}.difference`}
-          >
-            {signedDifference(line.difference)}
-          </Text>
+          <>
+            <Text
+              style={[
+                styles.difference,
+                line.difference < 0 ? styles.loss : line.difference === 0 ? styles.even : null,
+              ]}
+              testID={`${testID}.difference`}
+            >
+              {signedDifference(line.difference)}
+            </Text>
+            <Text style={styles.caption}>{ti('inventory.opname.review.col.difference')}</Text>
+          </>
         )}
         {value === null ? null : <Text style={styles.value}>{value}</Text>}
       </View>
@@ -331,4 +340,6 @@ const styles = StyleSheet.create({
   loss: { color: color.danger },
   even: { color: color.textMuted },
   value: { ...type.bodySm, color: color.textMuted, ...numeric },
+  caption: { ...type.caption, color: color.textMuted },
+  place: { color: color.warning },
 });
