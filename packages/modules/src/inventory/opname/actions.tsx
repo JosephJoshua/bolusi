@@ -1,5 +1,6 @@
 // Stock opname's tasks on the phone and the PC: starting one, ending the counting, asking for a
-// recount, approving and cancelling. Saving counts as they are typed lives in `count-saver.tsx`.
+// recount, approving and cancelling, and the phone's count of one part. Saving counts as they are
+// typed on the PC sheet lives in `count-saver.tsx`.
 // The screens only draw them.
 import { useState } from 'react';
 
@@ -74,7 +75,7 @@ export function useStartOpname(onDone: (opnameId: string) => void): StartOpnameF
 
 /** Ends the counting so the opname can be reviewed. */
 export function useSubmitOpname(
-  opname: OpnameRow,
+  opnameId: string,
   onDone: () => void,
 ): { readonly runner: ActionRunner; readonly submit: () => void } {
   const runtime = useInventoryRuntime();
@@ -83,7 +84,32 @@ export function useSubmitOpname(
     runner,
     submit: () => {
       void runner
-        .run(() => runtime.run('submitOpname', { opnameId: opname.id }))
+        .run(() => runtime.run('submitOpname', { opnameId }))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+/**
+ * Saves one part's count, as the phone counts: a number for one part at a time, then on to the
+ * next. Counts from a paper sheet carry it, so they are judged as of its printing.
+ */
+export function useCountPart(
+  opnameId: string,
+  sheetId: string | null,
+): {
+  readonly runner: ActionRunner;
+  readonly save: (itemId: string, counted: number, onDone: () => void) => void;
+} {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  return {
+    runner,
+    save: (itemId, counted, onDone) => {
+      void runner
+        .run(() => runtime.run('countOpname', { opnameId, sheetId, counts: [{ itemId, counted }] }))
         .then((result) => {
           if (result !== undefined) onDone();
         });

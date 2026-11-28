@@ -36,7 +36,7 @@ import { SPEC_FACT_KEY, staleStepMessage, statusLabel } from '../labels.js';
 import { specFacts } from '../device-specs.js';
 import type { DeviceModelPhoto } from '../device-models.js';
 import { useCatalogModel } from '../model-picker.js';
-import { PRINTER_PROBLEM_KEY } from './document-printer.js';
+import { PRINTER_PROBLEM_KEY } from '../document-printer.js';
 import {
   PrinterProblem,
   useModelPhoto,
