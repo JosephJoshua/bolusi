@@ -417,6 +417,8 @@
       "moneyCashHint": "Memindahkan uang dan menghitung isi laci",
       "moneyIncome": "Uang masuk lain",
       "moneyIncomeHint": "Mencatat uang masuk selain dari pelanggan",
+      "moneyAccountMoney": "Uang masuk dan keluar lewat rekening",
+      "moneyAccountMoneyHint": "Mencatat biaya atau uang masuk lewat QRIS, EDC, atau bank",
       "moneyRefund": "Pengembalian dana",
       "moneyRefundHint": "Mengembalikan uang ke pelanggan",
       "moneyVoid": "Batalkan pembayaran",

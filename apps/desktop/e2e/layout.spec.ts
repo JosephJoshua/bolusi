@@ -158,6 +158,15 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.kas.tabs.positions').click();
     await page.getByTestId('money.desk.positions.drawers').waitFor();
     await check(`positions-${size}`);
+    // An owner's cost may be paid from a bank account instead of the drawer.
+    await page.getByTestId('money.desk.kas.tabs.today').click();
+    await page.getByTestId('money.desk.kas.move').click();
+    await page.getByTestId('money.desk.move.kind.expense').click();
+    await expect(page.getByTestId('money.desk.move.through')).toBeVisible();
+    await page.getByTestId('money.desk.move.through').getByText('Transfer BRI').click();
+    await check(`move-bank-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('money.desk.move')).toHaveCount(0);
     // The owner's price list is a sheet to type or paste into.
     await page
       .getByRole('navigation')
