@@ -8,7 +8,8 @@ T=$1; R=$2; rm -f ~/build-$T.done
 cp $H/qa-mobile.mjs $H/qa-proxy.mjs $H/qa-fake-xendit.mjs scripts/ 2>/dev/null   # untracked QA tools
 node scripts/qa-mobile.mjs down
 bash $H/killgradle.sh >/dev/null 2>&1          # leaked gradle daemons can hang a build for an hour
-git checkout -q --detach $R && git log --oneline -1 >> ~/build-$T.done
+git checkout -q --detach $R || { echo "CHECKOUT_FAILED $R" >> ~/build-$T.done; exit 1; }
+git log --oneline -1 >> ~/build-$T.done
 pnpm install --frozen-lockfile > ~/build-$T-install.log 2>&1; echo "INSTALL $?" >> ~/build-$T.done
 # QA_TWO_STORES=1: the lane provisions a second store ("Toko Abepura") for transfer checks.
 # Source and built dist are both edited; both are restored once the lane has started.
