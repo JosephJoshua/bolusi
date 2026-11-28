@@ -645,6 +645,9 @@ fixing one part on the spot (lowering still needs a reason).
 - **Paper:** a printed count sheet (blind, by category) is typed in later. Its
   counts are judged against stock when the sheet was printed, and a part that
   moved between printing and typing is marked "Berubah saat dihitung".
+- **Rusak:** a part's damaged pieces, kept apart, are counted in their own box
+  (phone, PC and paper) against what Rusak held, and set on approval apart from
+  its stock. An empty Rusak box leaves them uncounted. A recount is of the part.
 - **Uncounted parts** stay unchanged unless the approver picks "Anggap 0".
 - **Approval:** nothing moves until approved. The approver sees each difference
   and, for owners, its value at average cost; approves, sends parts back for a

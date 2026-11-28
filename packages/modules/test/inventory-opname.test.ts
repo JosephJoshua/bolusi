@@ -68,7 +68,7 @@ async function start(h: RepairHarness, by = h.managerId) {
 async function count(
   h: RepairHarness,
   opnameId: string,
-  counts: { itemId: string; counted: number }[],
+  counts: { itemId: string; counted: number; rusak?: boolean }[],
   by: string,
   sheetId: string | null = null,
 ) {
@@ -145,6 +145,88 @@ describe('stock opname', () => {
       'inventory.refusal.opnameNotCounting',
     );
     await start(h);
+  });
+
+  test('Rusak pieces are counted apart and set on approval, leaving stock alone', async () => {
+    const h = await harness(8110);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 5);
+    const glass = await addItem(h, 'Tempered glass A14', 3);
+    await h.runInventory('moveToRusak', { itemId: lcd, qty: 2, note: 'Pecah' }, h.storeOwnerId);
+    await h.runInventory('moveToRusak', { itemId: glass, qty: 1, note: 'Retak' }, h.storeOwnerId);
+    const { opnameId } = await start(h);
+    h.advance(1_000);
+    // The LCD's shelf and its Rusak box in one save; the glass only on the shelf.
+    await count(
+      h,
+      opnameId,
+      [
+        { itemId: lcd, counted: 3 },
+        { itemId: lcd, counted: 1, rusak: true },
+      ],
+      h.storeOwnerId,
+    );
+    await count(h, opnameId, [{ itemId: glass, counted: 2 }], h.storeOwnerId);
+    await expectRefused(
+      count(
+        h,
+        opnameId,
+        [
+          { itemId: glass, counted: 1, rusak: true },
+          { itemId: glass, counted: 0, rusak: true },
+        ],
+        h.storeOwnerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+
+    const blind = (await sheet(h, opnameId)).lines.find((line) => line.itemId === lcd)!;
+    expect([blind.counted, blind.countedRusak]).toEqual([3, 1]);
+
+    await h.runInventory('submitOpname', { opnameId }, h.managerId);
+    const before = await review(h, opnameId);
+    const lineOf = (itemId: string, place: 'stock' | 'rusak') =>
+      before.lines.find((line) => line.itemId === itemId && line.place === place);
+    expect([lineOf(lcd, 'stock')!.difference, lineOf(lcd, 'rusak')!.difference]).toEqual([0, -1]);
+    // The glass's Rusak piece nobody counted waits, and stays unless "Anggap 0".
+    expect(lineOf(glass, 'rusak')).toMatchObject({ counted: null, expected: 1 });
+    expect(before.uncountedWithStock).toBe(1);
+    expect(before.missingQty).toBe(1);
+    expect((await review(h, opnameId, true)).missingQty).toBe(2);
+
+    await h.runInventory(
+      'approveOpname',
+      { opnameId, missingAsZero: false, note: null },
+      h.ownerId,
+    );
+    const part = async (itemId: string) =>
+      (await h.queryInventory('getItem', { itemId }, h.storeOwnerId)).rows[0] as {
+        onHand: number;
+        rusak: number;
+      };
+    expect(await part(lcd)).toMatchObject({ onHand: 3, rusak: 1 });
+    expect(await part(glass)).toMatchObject({ onHand: 2, rusak: 1 });
+    const adjusted = (await h.ownOps()).filter(
+      (op) => op.type === 'inventory.opname_stock_adjusted',
+    );
+    expect(adjusted.map((op) => op.payload)).toEqual([
+      expect.objectContaining({ itemId: lcd, counted: 1, rusak: true }),
+    ]);
+  });
+
+  test('"Anggap 0" clears Rusak pieces nobody counted', async () => {
+    const h = await harness(8111);
+    const lcd = await addItem(h, 'LCD Samsung A14', 4);
+    await h.runInventory('moveToRusak', { itemId: lcd, qty: 1, note: 'Pecah' }, h.storeOwnerId);
+    const { opnameId } = await start(h);
+    h.advance(1_000);
+    await count(h, opnameId, [{ itemId: lcd, counted: 3 }], h.storeOwnerId);
+    await h.runInventory('submitOpname', { opnameId }, h.managerId);
+    await h.runInventory('approveOpname', { opnameId, missingAsZero: true, note: null }, h.ownerId);
+    const row = (await h.queryInventory('getItem', { itemId: lcd }, h.storeOwnerId)).rows[0] as {
+      onHand: number;
+      rusak: number;
+    };
+    expect([row.onHand, row.rusak]).toEqual([3, 0]);
   });
 
   test('one open opname per store; counts only for its parts', async () => {

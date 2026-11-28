@@ -9,6 +9,7 @@
 // - Approval needs counting ended and every recount done. A limited approver (a Manajer) approves
 //   only within their stock loss limit, at average cost, and never an opname they counted in.
 // - Stock moves only through the approver's adjustments, each matching the part's count exactly.
+// - A part's usable stock and its Rusak pieces are counted, and adjusted, each on its own.
 import type { OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
@@ -22,6 +23,7 @@ import {
 } from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import type { InventoryDatabase } from '../schema.js';
+import { placeOf } from './applier.js';
 import {
   adjustmentOf,
   averageCosts,
@@ -206,7 +208,7 @@ export const opnameRecountAskedRule: Rule = async (op, { db }) => {
   const head = await requireOpname(db, op, op.entityId);
   requireOpen(head);
   const payload = payloadOf<{ lines: readonly { itemId: string; fromUser: string | null }[] }>(op);
-  const latest = latestCounts(await opnameCounts(db, op.tenantId, head.id));
+  const latest = latestCounts(await opnameCounts(db, op.tenantId, head.id), null);
   for (const line of payload.lines) {
     await requirePartInScope(db, op, head, line.itemId);
     // Signed: it must name who really made the count sent back.
@@ -257,7 +259,7 @@ export const opnameApprovedRule: Rule = async (op, ctx) => {
     throw refuse('opnameNotSubmitted', { details: { stage: head.stage } });
   }
   const counts = await opnameCounts(db, op.tenantId, head.id);
-  const latest = latestCounts(counts);
+  const latest = latestCounts(counts, null);
   if (pendingRecounts(await opnameRecounts(db, op.tenantId, head.id), latest).length > 0) {
     throw refuse('recountPending');
   }
@@ -297,7 +299,9 @@ export const opnameStockAdjustedRule: Rule = async (op, { db }) => {
     label: string;
     counted: number;
     countedAt: number;
+    rusak?: true;
   }>(op);
+  const place = placeOf(payload);
   const head = await requireOpname(db, op, payload.opnameId);
   // Posted by its approver, next to the approval: nobody else moves stock in its name.
   if (head.stage !== 'approved' || head.closedBy !== op.userId) {
@@ -315,14 +319,16 @@ export const opnameStockAdjustedRule: Rule = async (op, { db }) => {
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', head.storeId)
     .where('itemId', '=', payload.itemId)
+    .where('place', '=', place)
     .where('useKind', '=', OPNAME_USE_KIND)
     .where('useId', '=', head.id)
     .executeTakeFirst();
   if (done !== undefined) throw mismatch('adjusted already');
   const uncountedAt = head.submittedAt ?? head.startedAt;
-  const latest = latestCounts(await opnameCounts(db, op.tenantId, head.id, payload.itemId)).get(
-    payload.itemId,
-  );
+  const latest = latestCounts(
+    await opnameCounts(db, op.tenantId, head.id, payload.itemId),
+    place,
+  ).get(payload.itemId);
   if (latest === undefined) {
     await requirePartInScope(db, op, head, payload.itemId);
     if (!head.missingAsZero || payload.counted !== 0 || payload.countedAt !== uncountedAt) {
