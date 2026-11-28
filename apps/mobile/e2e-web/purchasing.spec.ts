@@ -8,6 +8,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
+import { toServisan } from './shell.js';
 
 const shoot = (page: Page, name: string) => check(page, 'purchasing', name);
 
@@ -15,7 +16,7 @@ const tap = (page: Page, testID: string) => page.getByTestId(testID).first().cli
 
 async function openItems(page: Page, role: 'owner' | 'technician'): Promise<void> {
   await page.goto(`/?screen=repair&state=${role}`);
-  await expect(page.getByTestId('repair.board')).toBeVisible();
+  await toServisan(page);
   await tap(page, 'shell-tabs.items');
 }
 
@@ -43,7 +44,9 @@ test('an owner orders a part from a supplier and places it', async ({ page }) =>
   await shoot(page, '01-form');
   await page.getByText('Pesan', { exact: true }).last().click();
 
-  await expect(page.getByTestId('purchasing.order.notice')).toContainText('Pesanan dipesan.');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Pesanan dipesan.',
+  );
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Dipesan');
   await expect(page.getByTestId('purchasing.order.send')).toBeVisible();
   await shoot(page, '02-placed');
@@ -58,7 +61,9 @@ test('receiving what came moves the order on and says the stock grew', async ({ 
   await shoot(page, '03-receive');
   await page.getByText('Simpan', { exact: true }).last().click();
 
-  await expect(page.getByTestId('purchasing.order.notice')).toContainText('stok bertambah.');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'stok bertambah.',
+  );
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Diterima');
   await expect(page.getByTestId('purchasing.order.receive')).toHaveCount(0);
   await shoot(page, '04-received');
@@ -83,4 +88,30 @@ test('a second tap on Pesan does not open Terima barang where Pesan was', async 
   await page.waitForTimeout(700);
   await receive.click();
   await expect(page.getByTestId('purchasing.receive').first()).toBeVisible();
+});
+
+test('a photo of the nota fills what came and marks what to check', async ({ page }) => {
+  await openBuying(page);
+  await rowWith(page, 'Diterima sebagian').click();
+  await tap(page, 'purchasing.order.receive');
+  await tap(page, 'purchasing.receive.nota.take');
+
+  // The demo reads the nota at once: each part still to come, one smudged, and a line on no part.
+  await expect(page.getByTestId('purchasing.receive.nota.status').first()).toHaveText(
+    'Terisi dari nota. Periksa baris yang bertanda.',
+  );
+  await expect(page.getByText('Cek lagi').first()).toBeVisible();
+  await expect(page.getByTestId('purchasing.receive.nota.extra').first()).toContainText(
+    'tempered glass 9d',
+  );
+  await expect(page.getByText(/^Di nota: /).first()).toBeVisible();
+  await shoot(page, '05-nota-filled');
+  await page.getByTestId('purchasing.receive.nota.extra').first().scrollIntoViewIfNeeded();
+  await shoot(page, '06-nota-extra');
+
+  await page.getByText('Simpan', { exact: true }).last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'stok bertambah.',
+  );
+  await expect(page.getByTestId('purchasing.order.stage')).toContainText('Diterima');
 });

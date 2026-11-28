@@ -1,4 +1,5 @@
 // How stock movements read in a history: what happened, and the signed change.
+import { OPNAME_USE_KIND, placeQty } from './constants.js';
 import { ti } from './i18n.js';
 import type { MovementRow } from './queries.js';
 
@@ -6,11 +7,22 @@ import type { MovementRow } from './queries.js';
 export function movementTitle(movement: MovementRow): string {
   switch (movement.kind) {
     case 'counted':
-      return ti('inventory.movement.counted', { count: movement.counted ?? 0 });
+      return movement.useKind === OPNAME_USE_KIND
+        ? ti('inventory.movement.opname', {
+            opname: movement.useLabel ?? '',
+            count: movement.counted ?? 0,
+          })
+        : ti('inventory.movement.counted', { count: movement.counted ?? 0 });
     case 'taken':
       return ti('inventory.movement.taken', { use: movement.useLabel ?? '' });
     case 'put_back':
-      return ti('inventory.movement.putBack', { use: movement.useLabel ?? '' });
+      return movement.place === 'rusak'
+        ? ti('inventory.movement.putBackRusak', { use: movement.useLabel ?? '' })
+        : ti('inventory.movement.putBack', { use: movement.useLabel ?? '' });
+    case 'moved':
+      return movement.place === 'rusak'
+        ? ti('inventory.movement.toRusak')
+        : ti('inventory.movement.fromRusak');
     case 'received':
       switch (movement.useKind) {
         case 'transfer_arrival':
@@ -26,6 +38,18 @@ export function movementTitle(movement: MovementRow): string {
         ? ti('inventory.movement.transferArrivedLate', { transfer: movement.useLabel ?? '' })
         : ti('inventory.movement.transferOut', { transfer: movement.useLabel ?? '' });
   }
+}
+
+/**
+ * What a movement changed, as the history shows it: the change to usable stock ("−1"), or for one
+ * that only touched Rusak, that change ("+1 Rusak").
+ */
+export function movementChange(movement: MovementRow): string {
+  const stock = placeQty(movement, 'stock');
+  const rusak = placeQty(movement, 'rusak');
+  return stock === 0 && rusak !== 0
+    ? ti('inventory.movement.rusakChange', { change: signedQty(rusak) })
+    : signedQty(stock);
 }
 
 /** The change as the shelf saw it: "+2", "−1", or "±0" for a count that matched. */

@@ -46,6 +46,8 @@ import type { CryptoPort } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import type { SystemSigner } from '../oplog/system-op.js';
+import { INVENTORY_STOCK_LOWERED } from './inventory-conflicts.js';
+import { MONEY_CHANGED_AFTER_COUNT } from './money-conflicts.js';
 
 /** The production `detectConflicts` closure shape — what the pipeline's optional dep expects. */
 export type DetectConflictsFn = (
@@ -161,7 +163,7 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
     now: deps.now,
     newId: deps.newId,
     registry,
-    invariantChecks: [NOTES_EDIT_AFTER_ARCHIVE],
+    invariantChecks: [NOTES_EDIT_AFTER_ARCHIVE, MONEY_CHANGED_AFTER_COUNT, INVENTORY_STOCK_LOWERED],
     systemIdentity,
   };
 

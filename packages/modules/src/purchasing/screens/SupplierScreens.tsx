@@ -22,12 +22,12 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useActionRunner } from '../../screen-kit/index.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
+import { useSupplierForm } from '../actions.js';
 import { MAX_PURCHASING_NOTE, MAX_SUPPLIER_NAME, MAX_SUPPLIER_PHONE } from '../constants.js';
 import { tp } from '../i18n.js';
 import type { SupplierRow } from '../queries.js';
-import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
+import { usePurchasingQuery } from '../runtime.js';
 
 export interface SupplierListProps {
   readonly chrome: ScreenChrome;
@@ -145,30 +145,9 @@ export function SupplierForm({
   onCancel,
   testID = 'purchasing.supplierForm',
 }: SupplierFormProps): React.JSX.Element {
-  const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
-  const [name, setName] = useState(supplier?.name ?? '');
-  const [phone, setPhone] = useState(supplier?.phone ?? '');
-  const [note, setNote] = useState(supplier?.note ?? '');
-  const details = { name: name.trim(), phone: phone.trim() || null, note: note.trim() || null };
-  const unchanged =
-    supplier !== undefined &&
-    details.name === supplier.name &&
-    details.phone === supplier.phone &&
-    details.note === supplier.note;
-
-  const save = (archived: boolean): void => {
-    void runner
-      .run(async () =>
-        supplier === undefined
-          ? (await runtime.run('addSupplier', details)).supplierId
-          : (await runtime.run('editSupplier', { supplierId: supplier.id, archived, ...details }))
-              .supplierId,
-      )
-      .then((supplierId) => {
-        if (supplierId !== undefined) onDone(supplierId);
-      });
-  };
+  const { runner, name, setName, phone, setPhone, note, setNote, details, changed, save } =
+    useSupplierForm(supplier, onDone);
+  const unchanged = supplier !== undefined && !changed;
 
   return (
     <FlowScreen

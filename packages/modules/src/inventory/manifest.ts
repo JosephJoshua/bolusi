@@ -29,6 +29,10 @@ import {
   priceStockHandler,
   priceStockInput,
   putBackPartHandler,
+  putBackPartInput,
+  moveFromRusakHandler,
+  moveRusakInput,
+  moveToRusakHandler,
   takePartHandler,
   usePartInput,
 } from './commands.js';
@@ -47,11 +51,45 @@ import {
   listCategoriesQuery,
   listItemsQuery,
   partsForUseQuery,
+  takenFieldValuesQuery,
   receivedStockQuery,
+  movementsByIdQuery,
 } from './queries.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
 import type { StockSourceTargets } from './stock-source.js';
+import {
+  inventoryOpnameCountsTable,
+  inventoryOpnameRecountsTable,
+  inventoryOpnameSheetsTable,
+  inventoryOpnamesTable,
+} from './opname/applier.js';
+import {
+  approveOpnameHandler,
+  approveOpnameInput,
+  askOpnameRecountHandler,
+  askOpnameRecountInput,
+  countOpnameHandler,
+  countOpnameInput,
+  printOpnameSheetHandler,
+  printOpnameSheetInput,
+  rejectOpnameHandler,
+  rejectOpnameInput,
+  startOpnameHandler,
+  startOpnameInput,
+  submitOpnameHandler,
+  submitOpnameInput,
+} from './opname/commands.js';
+import {
+  currentOpnameQuery,
+  listOpnamesQuery,
+  nextOpnameNumberQuery,
+  opnameApprovalPlanQuery,
+  opnameReviewQuery,
+  opnameSheetPrintQuery,
+  opnameSheetQuery,
+  opnameSheetsQuery,
+} from './opname/queries.js';
 import {
   inventoryTransferArrivalLinesTable,
   inventoryTransferArrivalsTable,
@@ -133,6 +171,28 @@ export const INVENTORY_PERMISSIONS = {
     description:
       'Can settle parts a transfer from the store never delivered: back into stock, or written off with a reason.',
   },
+  [INVENTORY_PERMISSION.restoreRusak]: {
+    scope: 'store',
+    // Parts out of Rusak count as usable again: a loss could be hidden that way.
+    isDangerous: true,
+    decision: true,
+    description: "Can move damaged parts out of Rusak and back into the store's stock.",
+  },
+  [INVENTORY_PERMISSION.manageOpname]: {
+    scope: 'store',
+    isDangerous: false,
+    description:
+      'Can start a stock opname, end its counting, send parts back for a recount, and cancel it.',
+  },
+  [INVENTORY_PERMISSION.approveOpname]: {
+    scope: 'store',
+    // Approving writes missing parts off, so it could hide parts that went missing.
+    isDangerous: true,
+    decision: true,
+    limit: 'stockLoss',
+    description:
+      "Can approve a stock opname, setting the store's stock to what was counted. Limited by the role's stock loss limit.",
+  },
   [INVENTORY_PERMISSION.readCost]: {
     scope: 'store',
     isDangerous: false,
@@ -163,6 +223,10 @@ export function inventoryModuleManifest(targets: PartUseTargets, sources: StockS
         [INVENTORY_TABLE.transferSettlements]: inventoryTransferSettlementsTable,
         [INVENTORY_TABLE.transferSettlementLines]: inventoryTransferSettlementLinesTable,
         [INVENTORY_TABLE.costs]: inventoryCostsTable,
+        [INVENTORY_TABLE.opnames]: inventoryOpnamesTable,
+        [INVENTORY_TABLE.opnameRecounts]: inventoryOpnameRecountsTable,
+        [INVENTORY_TABLE.opnameSheets]: inventoryOpnameSheetsTable,
+        [INVENTORY_TABLE.opnameCounts]: inventoryOpnameCountsTable,
       },
     },
 
@@ -206,8 +270,18 @@ export function inventoryModuleManifest(targets: PartUseTargets, sources: StockS
       },
       putBackPart: {
         permission: INVENTORY_PERMISSION.useParts,
-        input: usePartInput,
+        input: putBackPartInput,
         handler: putBackPartHandler,
+      },
+      moveToRusak: {
+        permission: INVENTORY_PERMISSION.count,
+        input: moveRusakInput,
+        handler: moveToRusakHandler,
+      },
+      moveFromRusak: {
+        permission: INVENTORY_PERMISSION.restoreRusak,
+        input: moveRusakInput,
+        handler: moveFromRusakHandler,
       },
       sendTransfer: {
         permission: INVENTORY_PERMISSION.transfer,
@@ -234,6 +308,41 @@ export function inventoryModuleManifest(targets: PartUseTargets, sources: StockS
         input: priceStockInput,
         handler: priceStockHandler,
       },
+      startOpname: {
+        permission: INVENTORY_PERMISSION.manageOpname,
+        input: startOpnameInput,
+        handler: startOpnameHandler,
+      },
+      printOpnameSheet: {
+        permission: INVENTORY_PERMISSION.count,
+        input: printOpnameSheetInput,
+        handler: printOpnameSheetHandler,
+      },
+      countOpname: {
+        permission: INVENTORY_PERMISSION.count,
+        input: countOpnameInput,
+        handler: countOpnameHandler,
+      },
+      submitOpname: {
+        permission: INVENTORY_PERMISSION.count,
+        input: submitOpnameInput,
+        handler: submitOpnameHandler,
+      },
+      askOpnameRecount: {
+        permission: INVENTORY_PERMISSION.manageOpname,
+        input: askOpnameRecountInput,
+        handler: askOpnameRecountHandler,
+      },
+      approveOpname: {
+        permission: INVENTORY_PERMISSION.approveOpname,
+        input: approveOpnameInput,
+        handler: approveOpnameHandler,
+      },
+      rejectOpname: {
+        permission: INVENTORY_PERMISSION.manageOpname,
+        input: rejectOpnameInput,
+        handler: rejectOpnameHandler,
+      },
     },
 
     queries: {
@@ -241,6 +350,7 @@ export function inventoryModuleManifest(targets: PartUseTargets, sources: StockS
       countBelowZero: countBelowZeroQuery,
       getItem: getItemQuery,
       partsForUse: partsForUseQuery,
+      takenFieldValues: takenFieldValuesQuery,
       itemsFitting: itemsFittingQuery,
       listCategories: listCategoriesQuery,
       facetValues: facetValuesQuery,
@@ -250,8 +360,17 @@ export function inventoryModuleManifest(targets: PartUseTargets, sources: StockS
       getTransfer: getTransferQuery,
       nextTransferNumber: nextTransferNumberQuery,
       receivedStock: receivedStockQuery,
+      movementsById: movementsByIdQuery,
       itemCost: itemCostQuery,
       useCost: useCostQuery,
+      currentOpname: currentOpnameQuery,
+      listOpnames: listOpnamesQuery,
+      opnameSheet: opnameSheetQuery,
+      opnameSheetPrint: opnameSheetPrintQuery,
+      opnameSheets: opnameSheetsQuery,
+      opnameReview: opnameReviewQuery,
+      opnameApprovalPlan: opnameApprovalPlanQuery,
+      nextOpnameNumber: nextOpnameNumberQuery,
     },
   } as const satisfies ModuleManifest<InventoryDatabase>;
 }

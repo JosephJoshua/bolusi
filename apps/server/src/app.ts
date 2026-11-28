@@ -21,6 +21,7 @@ import { bearerAuth } from './middleware/auth.js';
 import { gzipDecompress } from './middleware/gzip-decompress.js';
 import { perDeviceRateLimit, perIpRateLimit } from './middleware/rate-limit.js';
 import { serverTime } from './middleware/server-time.js';
+import { createAiRouter } from './routes/ai.js';
 import { createAppUpdatesRouter } from './routes/app-updates.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createCatalogRouter } from './routes/catalog.js';
@@ -207,6 +208,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/v1/users', createUsersRouter(deps))
       .route('/v1/tenant', createTenantRouter(deps))
       .route('/v1/role-limits', createRoleLimitsRouter(deps))
+      .route('/v1/ai', createAiRouter(deps))
       .route('/v1/roles', createRolesRouter(deps))
       .route('/v1/sync', createSyncRouter(deps))
       .route('/v1/media', createMediaRouter(deps))

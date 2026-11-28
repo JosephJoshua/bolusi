@@ -1,0 +1,170 @@
+// One item's actions on the phone and the PC: counting what is on the shelf (Koreksi stok), moving
+// damaged parts to Rusak and back, and archiving or restoring the item. The screens only draw them.
+import { useState } from 'react';
+
+import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+
+import { countNeedsReason } from './constants.js';
+import { ti } from './i18n.js';
+import { itemDetails, type ItemDetailRow, type ItemRow } from './queries.js';
+import { useInventoryRuntime } from './runtime.js';
+
+export interface CountStockForm {
+  readonly runner: ActionRunner;
+  /** What the store has on record now. */
+  readonly recorded: number;
+  readonly counted: number;
+  readonly setCounted: (counted: number) => void;
+  readonly note: string;
+  readonly setNote: (note: string) => void;
+  /** The count less the record: what saving changes. */
+  readonly difference: number;
+  /** The record and the difference in words, said under the count as it changes. */
+  readonly caption: string;
+  readonly dirty: boolean;
+  /** The count lowers stock, so the note is a required reason. */
+  readonly needsReason: boolean;
+  /** A save was tried without the reason it needs. */
+  readonly reasonMissing: boolean;
+  readonly save: () => void;
+}
+
+/** The count starts at the record (never below zero), so a matching count is one tap. */
+export function useCountStock(part: ItemRow, onDone: () => void): CountStockForm {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  const recorded = part.onHand;
+  const start = Math.max(0, recorded);
+  const [counted, setCounted] = useState(start);
+  const [note, setNote] = useState('');
+  const [noReason, setNoReason] = useState(false);
+  const needsReason = countNeedsReason(counted, recorded);
+
+  const save = (): void => {
+    if (needsReason && note.trim() === '') {
+      setNoReason(true);
+      return;
+    }
+    void runner
+      .run(() =>
+        runtime.run('countStock', {
+          counts: [{ itemId: part.id, counted }],
+          note: note.trim() === '' ? null : note,
+        }),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+
+  const difference = counted - recorded;
+  return {
+    runner,
+    recorded,
+    counted,
+    setCounted,
+    note,
+    setNote: (next) => {
+      setNote(next);
+      setNoReason(false);
+    },
+    difference,
+    caption: `${ti('inventory.count.recorded', { count: recorded })} · ${
+      difference === 0
+        ? ti('inventory.count.same')
+        : difference > 0
+          ? ti('inventory.count.more', { count: difference })
+          : ti('inventory.count.less', { count: -difference })
+    }`,
+    dirty: counted !== start || note !== '',
+    needsReason,
+    reasonMissing: needsReason && noReason,
+    save,
+  };
+}
+
+/** Which way parts move: set aside into Rusak, or (owners) back from Rusak into stock. */
+export type RusakMove = 'toRusak' | 'fromRusak';
+
+export interface MoveRusakForm {
+  readonly runner: ActionRunner;
+  readonly qty: number;
+  readonly setQty: (qty: number) => void;
+  /** The most that can move: what is on the shelf, or what is in Rusak. */
+  readonly max: number;
+  readonly note: string;
+  readonly setNote: (note: string) => void;
+  /** Stock and Rusak once the move is saved, said under the number as it changes. */
+  readonly caption: string;
+  readonly dirty: boolean;
+  /** A save was tried without the reason every move needs. */
+  readonly noteMissing: boolean;
+  readonly save: () => void;
+}
+
+/** Moving parts to Rusak or back starts at one piece; every move says why. */
+export function useMoveRusak(part: ItemRow, move: RusakMove, onDone: () => void): MoveRusakForm {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  const [qty, setQty] = useState(1);
+  const [note, setNote] = useState('');
+  const [noNote, setNoNote] = useState(false);
+  const max = Math.max(1, move === 'toRusak' ? part.onHand : part.rusak);
+  const sign = move === 'toRusak' ? 1 : -1;
+
+  const save = (): void => {
+    if (note.trim() === '') {
+      setNoNote(true);
+      return;
+    }
+    void runner
+      .run(() =>
+        runtime.run(move === 'toRusak' ? 'moveToRusak' : 'moveFromRusak', {
+          itemId: part.id,
+          qty,
+          note,
+        }),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+
+  return {
+    runner,
+    qty,
+    setQty,
+    max,
+    note,
+    setNote: (next) => {
+      setNote(next);
+      setNoNote(false);
+    },
+    caption: ti('inventory.rusak.after', {
+      stock: part.onHand - sign * qty,
+      rusak: part.rusak + sign * qty,
+    }),
+    dirty: qty !== 1 || note !== '',
+    noteMissing: noNote,
+    save,
+  };
+}
+
+/** Archives or restores an item, keeping its details; `onDone` says which landed. */
+export function useArchiveItem(onDone: (archived: boolean) => void): {
+  readonly runner: ActionRunner;
+  readonly setArchived: (row: ItemDetailRow, archived: boolean) => void;
+} {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  return {
+    runner,
+    setArchived: (row, archived) => {
+      void runner
+        .run(() => runtime.run('editItem', { itemId: row.id, archived, ...itemDetails(row) }))
+        .then((result) => {
+          if (result !== undefined) onDone(archived);
+        });
+    },
+  };
+}

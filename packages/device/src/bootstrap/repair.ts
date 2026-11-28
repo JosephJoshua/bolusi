@@ -15,6 +15,7 @@ import {
   catalogModelSearch,
   tn,
 } from '@bolusi/modules/repair';
+import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
 import type { PhotoCapture } from '@bolusi/modules/screen-kit';
 import type { Kysely } from 'kysely';
@@ -87,10 +88,13 @@ export function createSessionRepairRuntime(deps: {
   readonly media: RepairMediaSeams;
   /** Absent ⇒ this build cannot print and the screens show no print action. */
   readonly print?: PrintPlatform | undefined;
-  /** The camera's code scanner for the items screens; absent ⇒ they offer no scan. */
-  readonly scanCode?: (() => Promise<string | null>) | undefined;
+  /** The camera's code scanner for the items screens and the IMEI field; absent ⇒ no scan. */
+  readonly scanCode?: RepairRuntime['scanCode'];
   /** QRIS through Xendit for a user (`qris-transport.ts`); absent ⇒ QRIS is only taken by hand. */
   readonly qris?: ((userId: string) => QrisPort) | undefined;
+  /** The server's nota reader for a user (`ai-transport.ts`); absent ⇒ receiving reads no nota. */
+  readonly readNota?:
+    ((userId: string) => (mediaId: string) => Promise<NotaReadOutcome>) | undefined;
   /** The server this device syncs with, which serves customers' status pages. */
   readonly statusSite?: string | null;
 }): RepairRuntime {
@@ -131,6 +135,8 @@ export function createSessionRepairRuntime(deps: {
         : null) ??
       (await printing?.storeName()) ??
       null,
+    capturePhoto: deps.media.capturePhoto,
+    readNota: deps.readNota?.(identity.userId),
   });
   repair = createRepairRuntime({
     runtime,
@@ -143,6 +149,7 @@ export function createSessionRepairRuntime(deps: {
     purchasing,
     qris: deps.qris?.(identity.userId),
     statusSite: deps.statusSite ?? null,
+    scanCode: deps.scanCode,
   });
   return repair;
 }

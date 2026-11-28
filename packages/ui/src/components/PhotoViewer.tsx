@@ -15,7 +15,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Text } from '../text.js';
+import { SCROLLS_SIDEWAYS, Text } from '../text.js';
 import {
   Animated,
   PanResponder,
@@ -207,6 +207,7 @@ export function PhotoViewer({
           <ScrollView
             ref={pager}
             horizontal
+            {...SCROLLS_SIDEWAYS}
             pagingEnabled
             scrollEnabled={!zoomed}
             showsHorizontalScrollIndicator={false}

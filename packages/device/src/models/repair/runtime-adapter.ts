@@ -5,8 +5,11 @@
  */
 import {
   bindModulePort,
+  CONFLICTS_TABLE,
   listSwitcherUsers,
   OP_SYNC_STATUS_TABLE,
+  platformModule,
+  readStaffDirectory,
   readStores,
   type CommandIdentity,
   type InvalidationBus,
@@ -15,7 +18,12 @@ import {
 import type { ClientDatabase } from '@bolusi/db-client';
 import { approvalsModule, moneyModule } from '@bolusi/modules';
 import { APPROVALS_TABLE } from '@bolusi/modules/approvals';
-import { MONEY_ENTRY_ENTITY, MONEY_TABLE, type QrisPort } from '@bolusi/modules/money';
+import {
+  createDrawerChoice,
+  MONEY_ENTRY_ENTITY,
+  MONEY_TABLE,
+  type QrisPort,
+} from '@bolusi/modules/money';
 import {
   PHONE_MODELS_TABLE,
   REPAIR_DOCUMENT_KIND,
@@ -32,6 +40,8 @@ import {
   readEntitySyncStatuses,
   readLinkedRefusals,
 } from '../../bootstrap/entity-sync-statuses.js';
+import { drawerChoiceStorage } from '../../bootstrap/drawer-choice.js';
+import { roleName } from '../staff/roles.js';
 import { consoleDiagnostics } from '../../ports/diagnostics.js';
 
 /** The native half: capture, signing, verified thumbnails and sharing a photo. */
@@ -61,6 +71,8 @@ export interface RepairRuntimeDeps {
   readonly qris?: QrisPort | undefined;
   /** `RepairRuntime.statusSite`; absent, no status links (tests). */
   readonly statusSite?: string | null;
+  /** `RepairRuntime.scanCode`; absent, the IMEI field offers no scan. */
+  readonly scanCode?: RepairRuntime['scanCode'];
 }
 
 /** Every repair table, the op log for each ticket's sync status, the phone catalog (a
@@ -70,6 +82,8 @@ const LIVE_TABLES = [
   ...Object.values(REPAIR_TABLE),
   ...Object.values(MONEY_TABLE),
   APPROVALS_TABLE,
+  // Perlu dicek's flagged cash, acknowledged or pulled in from another device.
+  CONFLICTS_TABLE,
   OP_SYNC_STATUS_TABLE,
   PHONE_MODELS_TABLE,
 ];
@@ -115,9 +129,15 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     money: {
       ...bindModulePort(moneyModule, deps.runtime, deps.identity),
       stores: () => readStores(deps.db),
+      roles: async () =>
+        (await readStaffDirectory(deps.db)).roles
+          .filter((role) => !role.ownerRole)
+          .map((role) => ({ id: role.id, name: roleName(role) })),
+      drawerChoice: createDrawerChoice(drawerChoiceStorage(deps.db)),
       ...(deps.qris === undefined ? {} : { qris: deps.qris }),
     },
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),
+    conflicts: bindModulePort(platformModule, deps.runtime, deps.identity),
     // Every repair table, not one: a ticket row joins its customer, lines and photos, and a pulled
     // change to any of them must re-render the open screen (04 §7). The op log too, since each
     // screen shows its tickets' sync status.
@@ -129,6 +149,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
         .map(({ id, name }) => ({ id, name })),
     ...deps.media,
     statusSite: deps.statusSite ?? null,
+    scanCode: deps.scanCode,
     diagnostics: consoleDiagnostics,
     ...(deps.printing === undefined ? {} : { printing: deps.printing }),
     ...(deps.inventory === undefined ? {} : { inventory: deps.inventory }),

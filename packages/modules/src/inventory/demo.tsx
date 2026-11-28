@@ -15,7 +15,13 @@ import {
   type CategoryField,
   type FieldValues,
 } from './categories.js';
-import { INVENTORY_PERMISSION, TAG_FACET, type MovementKind } from './constants.js';
+import {
+  INVENTORY_PERMISSION,
+  placeQty,
+  TAG_FACET,
+  type MovementKind,
+  type StockPlace,
+} from './constants.js';
 import { compactModel } from '../shared/model-key.js';
 import { fitsLine } from './applier.js';
 import { costOnUse, foldCost } from './cost.js';
@@ -29,12 +35,14 @@ import {
   type ItemFitRow,
   type ItemRow,
   type MovementRow,
+  type TakenFieldValueRow,
   type UsedPartRow,
 } from './queries.js';
 import type { InventoryRuntime } from './runtime.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import { itemDocument } from './search.js';
-import { demoTransfers } from './transfers/demo.js';
+import { demoOpnames } from './opname/demo.js';
+import { DEMO_STORE_ID, demoTransfers } from './transfers/demo.js';
 
 const I = INVENTORY_PERMISSION;
 
@@ -171,7 +179,7 @@ const SEED: readonly Seed[] = [
     phones: 'Xiaomi Redmi Note 10; Xiaomi Redmi Note 10S',
     values: { q: ['OEM'], x: ['+ frame'] },
     code: 'LCD-RN10',
-    stock: 2,
+    stock: 3,
   },
   { category: 'cat-lcd', phones: 'Apple iPhone 11', values: { q: ['OEM'] }, stock: 1 },
   { category: 'cat-lcd', phones: 'Oppo A16; Oppo A16s', values: { q: ['KW'] }, stock: 0 },
@@ -263,6 +271,8 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   ) => string;
   /** What a received movement cost a piece, or null while unpriced. */
   readonly demoCostOf: (movementId: string) => number | null;
+  /** The counts that lowered stock, which the server would flag for the owner. */
+  readonly demoLoweredCounts: readonly string[];
 };
 
 export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInventoryRuntime {
@@ -291,6 +301,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       itemId,
       kind,
       qty,
+      place: 'stock',
+      fromPlace: null,
       counted: null,
       useKind: null,
       useId: null,
@@ -330,6 +342,21 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       record(id, 'counted', seed.stock, { counted: seed.stock, at: now - 86_400_000 });
     }
   }
+  // The day's first count found one Redmi Note 10 screen fewer than recorded: the server flags it.
+  const lowered = record(items[2]!.id, 'counted', -1, {
+    counted: 2,
+    note: 'Pecah 1 saat dipasang',
+    userId: 'u-siti',
+    userName: 'Siti Rahayu',
+    at: now - 86_400_000 + 1,
+  });
+  // One part with a damaged piece set aside, so Rusak shows on the first LCD.
+  record(items[1]!.id, 'moved', 1, {
+    place: 'rusak',
+    fromPlace: 'stock',
+    note: 'Layar bergaris',
+    at: now - 3_600_000,
+  });
   items.push({
     id: newId('item'),
     name: 'LCD Nokia 2.3',
@@ -343,14 +370,17 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     archived: true,
   });
 
-  // As queries.ts: the latest count, plus what moved after it.
-  const onHand = (itemId: string): number => {
+  // As queries.ts: the latest count of the place, plus what moved in or out of it after.
+  const inPlace = (itemId: string, place: StockPlace): number => {
     const own = movements.filter((m) => m.itemId === itemId);
-    const counts = own.filter((m) => m.kind === 'counted').sort((a, b) => b.at - a.at);
+    const counts = own
+      .filter((m) => m.kind === 'counted' && m.place === place)
+      .sort((a, b) => b.at - a.at);
     const last = counts[0];
     const after = own.filter((m) => m.kind !== 'counted' && (last === undefined || m.at > last.at));
-    return (last?.counted ?? 0) + after.reduce((sum, m) => sum + m.qty, 0);
+    return (last?.counted ?? 0) + after.reduce((sum, m) => sum + placeQty(m, place), 0);
   };
+  const onHand = (itemId: string): number => inPlace(itemId, 'stock');
   const row = (item: DemoItem): ItemRow => ({
     id: item.id,
     name: item.name,
@@ -359,6 +389,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     fits: fitsLine(item.models),
     archived: item.archived,
     onHand: onHand(item.id),
+    rusak: inPlace(item.id, 'rusak'),
   });
   const find = (itemId: string): DemoItem => {
     const item = items.find((p) => p.id === itemId);
@@ -469,6 +500,15 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     },
     countBelowZero: () =>
       page([{ count: items.filter((p) => !p.archived && onHand(p.id) < 0).length }]),
+    movementsById: (input) => {
+      const ids = new Set(input['ids'] as string[]);
+      return page(
+        newestFirst(movements.filter((m) => ids.has(m.id))).map((m) => ({
+          ...m,
+          itemName: items.find((p) => p.id === m.itemId)?.name ?? '',
+        })),
+      );
+    },
     getItem: (input) => {
       const item = items.find((p) => p.id === input['itemId']);
       if (item === undefined) return page([]);
@@ -512,6 +552,40 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         })
         .sort((a, b) => a.name.localeCompare(b.name));
       return page([{ parts: used, movements: onUse }]);
+    },
+    takenFieldValues: (input) => {
+      const since = Number(input['since']);
+      const wanted = valueKey(String(input['fieldLabel']));
+      const useIds = new Set(
+        movements
+          .filter((m) => m.useKind === input['useKind'] && m.kind === 'taken' && m.at >= since)
+          .filter((m) => input['useId'] === undefined || m.useId === input['useId'])
+          .map((m) => m.useId),
+      );
+      const rows: TakenFieldValueRow[] = [];
+      for (const useId of useIds) {
+        if (useId === null) continue;
+        const taken = movements.filter((m) => m.useId === useId && m.kind === 'taken');
+        for (const itemId of new Set(taken.map((m) => m.itemId))) {
+          const out = outOn(itemId, useId);
+          if (out <= 0) continue;
+          const item = find(itemId);
+          const field = categoryOf(item.categoryId)?.fields.find(
+            (f) => valueKey(f.label) === wanted,
+          );
+          const own = taken.filter((m) => m.itemId === itemId);
+          rows.push({
+            useId,
+            useLabel: own.at(-1)?.useLabel ?? null,
+            itemId,
+            name: item.name,
+            values: field === undefined ? [] : (item.values[field.id] ?? []),
+            out,
+            lastTakenAt: Math.max(...own.map((m) => m.at)),
+          });
+        }
+      }
+      return page(rows);
     },
     listCategories: (input) =>
       page(
@@ -689,6 +763,32 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           useKind: 'repair_ticket',
           useId: target.id,
           useLabel: target.label,
+          ...(input['rusak'] === true ? { place: 'rusak' as const } : {}),
+        }),
+      };
+    },
+    moveToRusak: (input) => {
+      require(I.count);
+      const item = find(String(input['itemId']));
+      return {
+        movementId: record(item.id, 'moved', Number(input['qty']), {
+          place: 'rusak',
+          fromPlace: 'stock',
+          note: String(input['note']),
+        }),
+      };
+    },
+    moveFromRusak: (input) => {
+      require(I.restoreRusak);
+      const item = find(String(input['itemId']));
+      if (Number(input['qty']) > inPlace(item.id, 'rusak')) {
+        throw new DomainError('VALIDATION_FAILED', { field: 'qty' });
+      }
+      return {
+        movementId: record(item.id, 'moved', Number(input['qty']), {
+          place: 'stock',
+          fromPlace: 'rusak',
+          note: String(input['note']),
         }),
       };
     },
@@ -707,6 +807,32 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   });
   Object.assign(queries, transfers.queries);
   Object.assign(commands, transfers.commands);
+
+  // The store's stock opnames: one open, partly counted, and last month's approved one.
+  let ticks = 0;
+  const opnames = demoOpnames({
+    now,
+    storeId: DEMO_STORE_ID,
+    actor,
+    require,
+    permissions: {
+      count: I.count,
+      manage: I.manageOpname,
+      approve: I.approveOpname,
+      readCost: I.readCost,
+    },
+    items: () => items,
+    movements: () => movements,
+    costOf: (movementId) => costs.get(movementId) ?? null,
+    record: (itemId, kind, qty, extra) => record(itemId, kind, qty, extra),
+    owner: { userId: 'u-andi', name: 'Andi Pratama' },
+    colleague: { userId: 'u-maria', name: 'Maria Kogoya' },
+    newId,
+    // After every movement so far and before the next, and later than the clock's last reading.
+    clock: () => now + movements.length + (ticks += 1) / 10_000,
+  });
+  Object.assign(queries, opnames.queries);
+  Object.assign(commands, opnames.commands);
 
   const runtime = {
     get userId() {
@@ -755,6 +881,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       return id;
     },
     demoCostOf: (movementId: string) => costs.get(movementId) ?? null,
+    demoLoweredCounts: [lowered],
   };
   return runtime as unknown as DemoInventoryRuntime;
 }

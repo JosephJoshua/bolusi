@@ -1,0 +1,301 @@
+// Stock opname's tasks on the phone and the PC: starting one, ending the counting, asking for a
+// recount, approving and cancelling, and the phone's count of one part. Saving counts as they are
+// typed on the PC sheet lives in `count-saver.tsx`.
+// The screens only draw them.
+import { useState } from 'react';
+
+import {
+  useActionRunner,
+  type ActionRunner,
+  type DocumentPrinter,
+} from '../../screen-kit/index.js';
+
+import { INVENTORY_PERMISSION } from '../constants.js';
+import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import type { CategoryRow } from '../queries.js';
+import { opnameSheetDocument } from './print.js';
+import type { OpnameReview, OpnameRow, OpnameSheetLine } from './queries.js';
+import {
+  EMPTY_START,
+  approveProblem,
+  canStart,
+  startChanged,
+  startInput,
+  startableCategories,
+  sheetFilterCount,
+  sheetLinesShown,
+  type ApproveProblem,
+  type SheetFilter,
+  type StartDraft,
+} from './view.js';
+
+export interface StartOpnameForm {
+  readonly runner: ActionRunner;
+  readonly draft: StartDraft;
+  readonly setDraft: (draft: StartDraft) => void;
+  readonly toggleCategory: (categoryId: string) => void;
+  /** The categories that can be counted, once read. */
+  readonly categories: readonly CategoryRow[];
+  readonly ready: boolean;
+  readonly dirty: boolean;
+  readonly start: () => void;
+}
+
+export function useStartOpname(onDone: (opnameId: string) => void): StartOpnameForm {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  const [draft, setDraft] = useState<StartDraft>(EMPTY_START);
+  const categories = useInventoryQuery(
+    async (rt) => startableCategories((await rt.query('listCategories', {})).rows),
+    'opname.start.categories',
+  );
+  return {
+    runner,
+    draft,
+    setDraft,
+    toggleCategory: (categoryId) =>
+      setDraft((now) => ({
+        ...now,
+        categoryIds: now.categoryIds.includes(categoryId)
+          ? now.categoryIds.filter((id) => id !== categoryId)
+          : [...now.categoryIds, categoryId],
+      })),
+    categories: categories.status === 'ready' ? categories.data : [],
+    ready: canStart(draft),
+    dirty: startChanged(draft),
+    start: () => {
+      void runner
+        .run(async () => (await runtime.run('startOpname', startInput(draft))).opnameId)
+        .then((opnameId) => {
+          if (opnameId !== undefined) onDone(opnameId);
+        });
+    },
+  };
+}
+
+/** Ends the counting so the opname can be reviewed. */
+export function useSubmitOpname(
+  opnameId: string,
+  onDone: () => void,
+): { readonly runner: ActionRunner; readonly submit: () => void } {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  return {
+    runner,
+    submit: () => {
+      void runner
+        .run(() => runtime.run('submitOpname', { opnameId }))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+/**
+ * Saves one part's count, as the phone counts: a number for one part at a time, then on to the
+ * next. Counts from a paper sheet carry it, so they are judged as of its printing.
+ */
+export function useCountPart(
+  opnameId: string,
+  sheetId: string | null,
+): {
+  readonly runner: ActionRunner;
+  /** Saves the part's stock count, and its Rusak count unless that is null (not counted). */
+  readonly save: (
+    itemId: string,
+    counted: number,
+    rusak: number | null,
+    onDone: () => void,
+  ) => void;
+} {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  return {
+    runner,
+    save: (itemId, counted, rusak, onDone) => {
+      const counts = [
+        { itemId, counted },
+        ...(rusak === null ? [] : [{ itemId, counted: rusak, rusak: true }]),
+      ];
+      void runner
+        .run(() => runtime.run('countOpname', { opnameId, sheetId, counts }))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+interface NotedAction {
+  readonly runner: ActionRunner;
+  readonly note: string;
+  readonly setNote: (note: string) => void;
+  readonly dirty: boolean;
+  readonly save: () => void;
+}
+
+/** Sends some parts back to be counted again, with a note for the counters. */
+export function useAskOpnameRecount(
+  opnameId: string,
+  itemIds: readonly string[],
+  onDone: () => void,
+): NotedAction {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  const [note, setNote] = useState('');
+  return {
+    runner,
+    note,
+    setNote,
+    dirty: note.trim() !== '',
+    save: () => {
+      void runner
+        .run(() => runtime.run('askOpnameRecount', { opnameId, itemIds: [...itemIds], note }))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+/** Cancels an opname without changing any stock. */
+export function useRejectOpname(opnameId: string, onDone: () => void): NotedAction {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  const [note, setNote] = useState('');
+  return {
+    runner,
+    note,
+    setNote,
+    dirty: note.trim() !== '',
+    save: () => {
+      void runner
+        .run(() => runtime.run('rejectOpname', { opnameId, note }))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+/** Why this person cannot approve the opname now. */
+export type ApproveBlock = ApproveProblem | 'ownCount' | 'overLimit';
+
+export interface ApproveOpnameForm extends NotedAction {
+  readonly missingAsZero: boolean;
+  readonly setMissingAsZero: (missingAsZero: boolean) => void;
+  /** What approving would do, once read. */
+  readonly outlook: { readonly review: OpnameReview | null; readonly adjusted: number } | null;
+  /** This person's loss limit; null for no limit (the owner). */
+  readonly limit: number | null;
+  readonly blocked: ApproveBlock | null;
+}
+
+/** Approves the counts, adjusting stock; a Manajer within their limit and never their own count. */
+export function useApproveOpname(opname: OpnameRow, onDone: () => void): ApproveOpnameForm {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  const [missingAsZero, setMissingAsZero] = useState(false);
+  const [note, setNote] = useState('');
+  const read = useInventoryQuery(
+    async (rt) => {
+      const [review, plan] = await Promise.all([
+        rt.query('opnameReview', { opnameId: opname.id, missingAsZero }),
+        rt.query('opnameApprovalPlan', { opnameId: opname.id, missingAsZero }),
+      ]);
+      return { review: review.rows[0] ?? null, adjusted: plan.rows[0]?.adjustments.length ?? 0 };
+    },
+    `opname.approve:${opname.id}:${String(missingAsZero)}`,
+  );
+  const outlook = read.status === 'ready' ? read.data : null;
+  const limit = runtime.limitOf(INVENTORY_PERMISSION.approveOpname);
+  const countedHere = opname.counters.some((counter) => counter.userId === runtime.userId);
+  const loss = outlook?.review?.lossValue ?? null;
+  const problem = approveProblem(opname, missingAsZero);
+  const blocked: ApproveBlock | null =
+    problem !== null
+      ? problem
+      : limit !== null && countedHere
+        ? 'ownCount'
+        : limit !== null && loss !== null && loss > limit
+          ? 'overLimit'
+          : null;
+  return {
+    runner,
+    note,
+    setNote,
+    missingAsZero,
+    setMissingAsZero,
+    outlook,
+    limit,
+    blocked,
+    dirty: note.trim() !== '' || missingAsZero,
+    save: () => {
+      void runner
+        .run(() => runtime.run('approveOpname', { opnameId: opname.id, missingAsZero, note }))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+// ── a paper sheet ──────────────────────────────────────────────────────────────────────────────
+
+export interface PrintSheetForm {
+  readonly runner: ActionRunner;
+  /** Which parts go on the paper: all, the ones not counted yet, or those sent back. */
+  readonly which: SheetFilter;
+  readonly setWhich: (which: SheetFilter) => void;
+  readonly countOf: (which: SheetFilter) => number;
+  /** Why the printer did not print, said for the reader; null when it did or nothing was tried. */
+  readonly problem: string | null;
+  readonly print: () => void;
+}
+
+/**
+ * Records a paper sheet, so counts typed from it are judged as of now, then prints it. A sheet
+ * whose print is cancelled stays on record; nothing is counted from it unless someone types it in.
+ */
+export function usePrintOpnameSheet(
+  opname: OpnameRow,
+  lines: readonly OpnameSheetLine[],
+  categories: readonly Pick<CategoryRow, 'id' | 'name'>[],
+  printer: DocumentPrinter,
+  onDone: () => void,
+): PrintSheetForm {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  const [which, setWhich] = useState<SheetFilter>(
+    opname.countedCount > 0 && sheetFilterCount(lines, 'uncounted') > 0 ? 'uncounted' : 'all',
+  );
+  const [problem, setProblem] = useState<string | null>(null);
+  return {
+    runner,
+    which,
+    setWhich,
+    countOf: (filter) => sheetFilterCount(lines, filter),
+    problem,
+    print: () => {
+      setProblem(null);
+      void runner
+        .run(async () => {
+          const { sheetId } = await runtime.run('printOpnameSheet', { opnameId: opname.id });
+          const sheet = (await runtime.query('opnameSheetPrint', { sheetId })).rows[0];
+          const chosen = sheetLinesShown(lines, which, '');
+          return printer.print((header) =>
+            opnameSheetDocument(header, opname, chosen, categories, {
+              at: sheet?.printedAt ?? Date.now(),
+              by: sheet?.printedByName ?? '',
+            }),
+          );
+        })
+        .then((result) => {
+          if (result === undefined || result.kind === 'cancelled') return;
+          if (result.kind === 'problem') setProblem(result.message);
+          else onDone();
+        });
+    },
+  };
+}

@@ -3,6 +3,7 @@
  * and tags), and every movement here (counts, takes and put-backs, with who and for which
  * servisan). Owners count it, edit it, or take it off the list; the history stays either way.
  */
+import { useDoneNote } from '../../screen-kit/index.js';
 import { formatDateTime, t } from '@bolusi/i18n';
 import {
   AppShell,
@@ -25,7 +26,6 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useActionRunner } from '../../screen-kit/index.js';
 import {
   ActionErrorBanner,
   QueryView,
@@ -33,10 +33,11 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
+import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { itemFacts } from '../item-facts.js';
-import { movementTitle, signedQty, stockText } from '../labels.js';
-import { itemDetails, type ItemDetailRow, type ItemRow } from '../queries.js';
+import { movementChange, movementTitle, stockText } from '../labels.js';
+import { type ItemDetailRow, type ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { PartCost } from './PartCost.js';
 
@@ -46,6 +47,8 @@ export interface PartDetailProps {
   readonly onBack: () => void;
   readonly onEdit: (part: ItemDetailRow) => void;
   readonly onCount: (part: ItemRow) => void;
+  /** Damaged parts into Rusak, or back into stock. */
+  readonly onRusak: (part: ItemRow, move: RusakMove) => void;
   /** What the last step did ("Jumlah stok disimpan."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
@@ -60,6 +63,7 @@ export function PartDetail({
   onBack,
   onEdit,
   onCount,
+  onRusak,
   notice,
   onClearNotice,
   hideBack = false,
@@ -68,11 +72,15 @@ export function PartDetail({
   const runtime = useInventoryRuntime();
   const canManage = runtime.hasPermission(INVENTORY_PERMISSION.manageItems);
   const canCount = runtime.hasPermission(INVENTORY_PERMISSION.count);
+  const canRestore = runtime.hasPermission(INVENTORY_PERMISSION.restoreRusak);
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
-  const runner = useActionRunner();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const [done, setDone] = useState<InventoryKey | null>(null);
+  const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
+  const archive = useArchiveItem((archived) =>
+    setDone(archived ? 'inventory.done.archived' : 'inventory.done.restored'),
+  );
+  const { runner } = archive;
 
   const query = useInventoryQuery(
     async (rt) => (await rt.query('getItem', { itemId })).rows[0],
@@ -85,12 +93,7 @@ export function PartDetail({
     setConfirmArchive(false);
     onClearNotice();
     setDone(null);
-    void runner
-      .run(() => runtime.run('editItem', { itemId: row.id, archived, ...itemDetails(row) }))
-      .then((result) => {
-        if (result !== undefined)
-          setDone(archived ? 'inventory.done.archived' : 'inventory.done.restored');
-      });
+    archive.setArchived(row, archived);
   };
 
   return (
@@ -157,6 +160,33 @@ export function PartDetail({
     </AppShell>
   );
 
+  /** Damaged parts kept apart: set them aside, or (owners) bring them back. */
+  function renderRusak(row: ItemDetailRow): React.JSX.Element | null {
+    const toRusak = canCount && !row.archived && row.onHand > 0;
+    const fromRusak = canRestore && row.rusak > 0;
+    if (!toRusak && !fromRusak) return null;
+    return (
+      <View style={styles.rusakActions} testID={`${testID}.rusakActions`}>
+        {toRusak ? (
+          <TextButton
+            label={ti('inventory.rusak.toRusak.action')}
+            onPress={() => onRusak(row, 'toRusak')}
+            disabled={runner.busy}
+            testID={`${testID}.toRusak`}
+          />
+        ) : null}
+        {fromRusak ? (
+          <TextButton
+            label={ti('inventory.rusak.fromRusak.action')}
+            onPress={() => onRusak(row, 'fromRusak')}
+            disabled={runner.busy}
+            testID={`${testID}.fromRusak`}
+          />
+        ) : null}
+      </View>
+    );
+  }
+
   function renderPart(row: ItemDetailRow): React.JSX.Element {
     const below = row.onHand < 0;
     const facts = itemFacts(row);
@@ -175,6 +205,11 @@ export function PartDetail({
                 >
                   {stockText(row.onHand)}
                 </Text>
+                {row.rusak !== 0 ? (
+                  <Text style={styles.rusak} testID={`${testID}.rusak`}>
+                    {ti('inventory.detail.rusak', { count: row.rusak })}
+                  </Text>
+                ) : null}
                 {below || row.archived ? (
                   <View style={styles.chips}>
                     {below ? (
@@ -188,6 +223,8 @@ export function PartDetail({
               </Card>
 
               {seesCosts ? <PartCost itemId={row.id} onBack={onBack} testID={testID} /> : null}
+
+              {renderRusak(row)}
 
               {facts.length === 0 && !canManage ? null : (
                 <Section
@@ -226,7 +263,7 @@ export function PartDetail({
                 <Timeline
                   entries={row.movements.map((movement) => ({
                     key: movement.id,
-                    title: `${movementTitle(movement)} · ${signedQty(movement.qty)}`,
+                    title: `${movementTitle(movement)} · ${movementChange(movement)}`,
                     meta: [formatDateTime(movement.at), movement.userName]
                       .filter((part) => part !== null)
                       .join(' · '),
@@ -268,6 +305,8 @@ const styles = StyleSheet.create({
   stockLabel: { ...type.caption, color: color.textMuted },
   stock: { ...type.display, color: color.text, ...numeric, marginTop: space.xs },
   below: { color: color.danger },
+  rusak: { ...type.bodySm, color: color.textMuted, ...numeric, marginTop: space.xs },
+  rusakActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginLeft: -space.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
   muted: { ...type.bodySm, color: color.textMuted },
   archive: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },

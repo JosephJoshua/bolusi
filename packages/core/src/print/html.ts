@@ -62,6 +62,30 @@ function block(b: PrintBlock): string {
             `<div class="sig"><div class="sig-role">${esc(s.role)}</div><div class="sig-space">${img(s.image, 'sig-img')}</div><div class="sig-line">${esc(s.name ?? '')}</div></div>`,
         )
         .join('')}</div>`;
+    case 'table': {
+      const cls = (column: (typeof b.columns)[number]): string =>
+        [column.size, column.align === 'end' ? 'num' : ''].filter((c) => c !== '').join(' ');
+      const head = b.columns.map((c) => `<th class="${cls(c)}">${esc(c.label)}</th>`).join('');
+      const row = (cells: readonly string[]): string =>
+        `<tr>${b.columns
+          .map((c, i) =>
+            c.size === 'write'
+              ? `<td class="${cls(c)}"></td>`
+              : `<td class="${cls(c)}">${esc(cells[i] ?? '')}</td>`,
+          )
+          .join('')}</tr>`;
+      // One table, so the columns line up down the page; a section's title is a row across it.
+      const rows = b.sections
+        .map(
+          (section) =>
+            (section.title === null
+              ? ''
+              : `<tr class="section"><th colspan="${String(b.columns.length)}">${esc(section.title)}</th></tr>`) +
+            section.rows.map(row).join(''),
+        )
+        .join('');
+      return `<table class="grid${b.writeRoom === true ? ' roomy' : ''}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+    }
     case 'ruler':
       // A tick every centimetre, drawn as borders: printers drop thin background gradients.
       return `<div class="ruler"><div class="ruler-scale">${'<span></span>'.repeat(
@@ -196,6 +220,19 @@ main.columns h2:first-child, aside > h2:first-child { margin-top: ${v(4)}; }
 .amounts .total td:first-child { text-align: right; color: #444; }
 .amounts .total.first td { padding-top: ${v(2.4)}; }
 .amounts .strong td { font-weight: 700; color: #111; font-size: 10.5pt; }
+.grid { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: ${v(4)}; }
+.grid th { font-size: 7.5pt; font-weight: 700; color: #555; text-align: left; padding: 0 2mm 1mm 0;
+  border-bottom: 0.8pt solid #111; }
+.grid td { padding: ${v(1.2)} 2mm ${v(1.2)} 0; border-bottom: 0.4pt solid #ccc; vertical-align: bottom;
+  overflow-wrap: anywhere; }
+.grid .section th { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+  color: #555; border-bottom: 0.4pt solid #ccc; padding: ${v(4)} 0 ${v(1.5)}; break-after: avoid; page-break-after: avoid; }
+.grid tr { break-inside: avoid; page-break-inside: avoid; }
+.grid .fit { width: 1%; white-space: nowrap; }
+.grid .num { text-align: right; }
+.grid .write { width: 24mm; padding-right: 0; }
+.grid td.write { border-bottom: 0.8pt solid #111; }
+.grid.roomy td { height: 9mm; }
 .end { break-inside: avoid; page-break-inside: avoid; }
 .closing { margin-top: ${v(4)}; }
 .closing.with-link { display: flex; align-items: flex-end; gap: 8mm; }

@@ -8,6 +8,8 @@ import { formatDateTime, formatMoney, t, translateErrorCode } from '@bolusi/i18n
 import {
   Amount,
   AppShell,
+  Banner,
+  BulkBar,
   Button,
   Chip,
   color,
@@ -25,29 +27,33 @@ import {
   type,
   ValueText,
 } from '@bolusi/ui';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { TicketSummaryRow } from '../queries.js';
 import {
+  refusedMessage,
   statusesFor,
   useSettledValue,
   useTick,
+  type BulkRow,
   type EntitySyncStatuses,
 } from '../../screen-kit/index.js';
 
 import { tn } from '../i18n.js';
 import {
-  APPROVALS_VIEW_MAX,
   BOARD_EMPTY_KEY,
   boardFilter,
   amountOwed,
+  assignsInBulk,
   boardSort,
   boardViewLabel,
   boardViews,
+  checksPhones,
   countsPickup,
   defaultBoardView,
+  flagsMissing,
   repairAbilities,
   ticketStatus,
   UNCOLLECTED_REFRESH_MS,
@@ -58,7 +64,16 @@ import {
   type BoardView,
 } from '../flows.js';
 import { statusLabel } from '../labels.js';
+import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
+import type { PhoneCheckRow } from '../queries.js';
 import { StatusChip, repairStyles } from './parts.js';
+import {
+  TickMark,
+  tickPressProps,
+  useListTicking,
+  type ListTicks,
+  type RowTick,
+} from '../../screen-kit/screens/ticking.js';
 import { readApprovals, useRepairQuery, useRepairRuntime } from '../runtime.js';
 
 const PAGE = 50;
@@ -72,6 +87,8 @@ export interface RepairBoardProps {
   readonly now: () => number;
   readonly onOpenTicket: (ticketId: string) => void;
   readonly onNewIntake: () => void;
+  /** Walk the shelves and tick off the phones (the Di toko view offers it to whoever may). */
+  readonly onCheckPhones?: (() => void) | undefined;
   /** An unfinished intake or claim waits on this device: the button carries on with it. */
   readonly waitingDraft?: 'intake' | 'claim' | null | undefined;
   readonly onOpenSyncStatus: () => void;
@@ -87,7 +104,17 @@ export interface RepairBoardProps {
    */
   readonly view?: BoardView | null | undefined;
   readonly onViewChange?: ((view: BoardView) => void) | undefined;
+  /**
+   * Ticking servisan (a long press) to give them to one technician together. Held by the screen
+   * above, so the ticks outlive the step that gives them. Left out, the board ticks nothing.
+   */
+  readonly bulk?: BoardBulk | undefined;
   readonly testID?: string | undefined;
+}
+
+export interface BoardBulk extends ListTicks {
+  /** Opens the step that gives the ticked servisan (only those still listed) to a technician. */
+  readonly onAssign: (tickets: readonly BulkRow[]) => void;
 }
 
 interface LoadedBoard {
@@ -97,11 +124,12 @@ interface LoadedBoard {
   /** The store's not-collected limit in days, and the time the board was read against it. */
   readonly uncollectedLimit: number;
   readonly readAt: number;
-  /** Servisan waiting on this user's approval, and those with any waiting request they see. */
-  readonly approvalIds: readonly string[];
+  /** Servisan with a waiting request this user sees (asked, or theirs to answer in Perlu dicek). */
   readonly approvalWaiting: ReadonlySet<string>;
   /** Phones waiting for pickup, for the tab and an empty active queue; null when not counted. */
   readonly pickup: number | null;
+  /** The store's latest check of its phones, read for the views of the phones in the store. */
+  readonly lastCheck: PhoneCheckRow | null;
 }
 
 export function RepairBoard({
@@ -110,18 +138,20 @@ export function RepairBoard({
   now,
   onOpenTicket,
   onNewIntake,
+  onCheckPhones,
   waitingDraft = null,
   onOpenSyncStatus,
   selectedTicketId = null,
   view: heldView,
   onViewChange,
+  bulk,
   testID = 'repair.board',
 }: RepairBoardProps): React.JSX.Element {
   const runtime = useRepairRuntime();
   const can = useMemo(() => repairAbilities(runtime.hasPermission), [runtime]);
   // A kept view this user may not see (a colleague took the phone over) is not offered.
   const kept =
-    heldView !== null && heldView !== undefined && boardViews(can, 1).includes(heldView)
+    heldView !== null && heldView !== undefined && boardViews(can).includes(heldView)
       ? heldView
       : null;
   const [ownView, setOwnView] = useState<BoardView>(() => kept ?? defaultBoardView(can));
@@ -151,27 +181,11 @@ export function RepairBoard({
       const uncollectedLimit = (await rt.query('uncollectedDays', {})).rows[0]!.days;
       const readAt = now();
       const requests = await readApprovals(rt);
-      const approvalIds = [
-        ...new Set(requests.filter((row) => row.canDecide).map((row) => row.targetId)),
-      ];
       const approvalWaiting = new Set(requests.map((row) => row.targetId));
       if (searching) {
         rows = [
           ...(await rt.query('searchTickets', { text: searchText, limit: SEARCH_LIMIT })).rows,
         ];
-      } else if (view === 'approvals') {
-        // A short list, read whole; it empties as requests are answered.
-        if (approvalIds.length > 0) {
-          rows = [
-            ...(
-              await rt.query('listTickets', {
-                filter: boardFilter(view, rt.userId, 0, approvalIds),
-                sort: boardSort(view),
-                limit: APPROVALS_VIEW_MAX,
-              })
-            ).rows,
-          ];
-        }
       } else {
         // Every page the user has scrolled to, re-read on each refresh so the live board stays whole.
         let cursor: string | null = null;
@@ -201,15 +215,18 @@ export function RepairBoard({
               })
             ).rows[0]?.count ?? 0)
           : null;
+      const lastCheck = showsPhoneCheck(view, searching)
+        ? ((await rt.query('lastPhoneCheck', {})).rows[0] ?? null)
+        : null;
       return {
         rows,
         statuses,
         hasMore,
         uncollectedLimit,
         readAt,
-        approvalIds,
         approvalWaiting,
         pickup,
+        lastCheck,
       };
     },
     `board:${searching ? `q:${searchText}` : view}:${String(pages)}:${String(reloadNonce)}:${String(hour)}`,
@@ -269,16 +286,21 @@ export function RepairBoard({
 
   const loaded = query.status === 'ready' ? query.data : null;
   const statuses = loaded?.statuses;
-  const waitingApprovals = loaded?.approvalIds.length ?? 0;
+
+  // Ticks only in the lists of work still in the store, never off screen.
+  const ticking = useListTicking(bulk, {
+    enabled: assignsInBulk(can, view, searching),
+    rows: loaded?.rows ?? null,
+    scope: searching ? `q:${searchText}` : view,
+    idOf: (row) => row.id,
+    nameOf: (row) => row.ticketNumber,
+  });
+  const { tickedRows, selecting, tickOf, toggle: toggleTick } = ticking;
   const approvalWaiting = loaded?.approvalWaiting;
-  // Every request answered: the approvals view goes, and the board returns to its usual queue.
-  const viewGone = loaded !== null && view === 'approvals' && waitingApprovals === 0;
-  useEffect(() => {
-    if (viewGone) setView(defaultBoardView(can));
-  }, [viewGone, can, setView]);
   const showCancel = !searching && view === 'cancelled';
   // The counter and owners call the customer about a phone left too long; technicians need not.
   const flagUncollected = flagsUncollected(can);
+  const flagMissing = flagsMissing(can);
   // The parent may pass new callbacks each render; rows keep one stable handler that calls the latest.
   const handlers = useRef({ onOpenTicket, onOpenSyncStatus });
   handlers.current = { onOpenTicket, onOpenSyncStatus };
@@ -297,6 +319,9 @@ export function RepairBoard({
         }
         syncStatuses={statusesFor(statuses ?? {}, row.id)}
         approvalWaiting={approvalWaiting?.has(row.id) === true}
+        tick={tickOf(row.id)}
+        onTick={toggleTick}
+        missing={flagMissing && flaggedMissing(row)}
         onOpen={openTicket}
         onOpenSyncStatus={openSyncStatus}
         testID={`${testID}.row.${row.id}`}
@@ -307,9 +332,12 @@ export function RepairBoard({
       selectedTicketId,
       showCancel,
       flagUncollected,
+      flagMissing,
       loaded,
       statuses,
       approvalWaiting,
+      tickOf,
+      toggleTick,
       openTicket,
       openSyncStatus,
       testID,
@@ -323,7 +351,20 @@ export function RepairBoard({
       syncChip={syncChip}
       avatar={avatar}
       bottomAction={
-        can.intake ? (
+        selecting && bulk !== undefined ? (
+          <BulkBar
+            countLabel={t('core.bulk.selected', { count: tickedRows.length })}
+            clearLabel={t('core.bulk.clear')}
+            onClear={ticking.clear}
+            testID={`${testID}.bulk`}
+          >
+            <Button
+              label={tn('repair.action.assign')}
+              onPress={() => bulk.onAssign(tickedRows)}
+              testID={`${testID}.bulk.assign`}
+            />
+          </BulkBar>
+        ) : can.intake ? (
           <Button
             label={tn(
               waitingDraft === 'claim'
@@ -354,9 +395,8 @@ export function RepairBoard({
       {searching ? null : (
         <View style={styles.views}>
           <SegmentedControl
-            options={boardViews(can, waitingApprovals).map((value) => {
+            options={boardViews(can).map((value) => {
               const label = boardViewLabel(value, {
-                approvals: waitingApprovals,
                 pickup: loaded?.pickup ?? null,
               });
               return { value, label: tn(label.key, { count: label.count }) };
@@ -365,6 +405,7 @@ export function RepairBoard({
             // One compact row that scrolls sideways and runs to the screen edges: the cut-off pill
             // at the edge shows there are more queues, and the list keeps the screen.
             size="compact"
+            layout="scroll"
             bleed
             onChange={(next) => {
               setView(next);
@@ -375,6 +416,25 @@ export function RepairBoard({
         </View>
       )}
 
+      {bulk === undefined || bulk.refused.length === 0 ? null : (
+        <View style={styles.refused}>
+          <Banner
+            variant="danger"
+            message={refusedMessage(bulk.refused)}
+            actionLabel={t('core.action.close')}
+            onAction={bulk.onClearRefused}
+            testID={`${testID}.bulk.refused`}
+          />
+        </View>
+      )}
+      {showsPhoneCheck(view, searching) ? (
+        <CheckStrip
+          lastCheck={loaded?.lastCheck ?? null}
+          loaded={loaded !== null}
+          onCheck={checksPhones(can) ? onCheckPhones : undefined}
+          testID={`${testID}.check`}
+        />
+      ) : null}
       <List
         // A new view or search starts at the top, not at the depth the last list was scrolled to.
         key={searching ? `q:${searchText}` : view}
@@ -409,6 +469,10 @@ interface TicketRowProps {
   readonly syncStatuses: readonly OperationSyncStatus[];
   /** A request on it waits on an owner's answer (one this user asked, or may give). */
   readonly approvalWaiting: boolean;
+  readonly tick: RowTick;
+  readonly onTick: (ticketId: string) => void;
+  /** The latest check of the phones did not find it, and this user answers for that. */
+  readonly missing: boolean;
   readonly onOpen: (ticketId: string) => void;
   readonly onOpenSyncStatus: () => void;
   readonly testID: string;
@@ -426,6 +490,9 @@ function sameRow(prev: TicketRowProps, next: TicketRowProps): boolean {
     prev.showCancel === next.showCancel &&
     prev.waitedDays === next.waitedDays &&
     prev.approvalWaiting === next.approvalWaiting &&
+    prev.tick === next.tick &&
+    prev.onTick === next.onTick &&
+    prev.missing === next.missing &&
     prev.onOpen === next.onOpen &&
     prev.onOpenSyncStatus === next.onOpenSyncStatus &&
     prev.testID === next.testID &&
@@ -449,6 +516,9 @@ const TicketRow = memo(function TicketRow({
   waitedDays,
   syncStatuses,
   approvalWaiting,
+  tick,
+  onTick,
+  missing,
   onOpen,
   onOpenSyncStatus,
   testID,
@@ -481,26 +551,37 @@ const TicketRow = memo(function TicketRow({
     row.cancelledAt !== null && showCancel ? formatDateTime(row.cancelledAt) : '',
     row.pendingProposals > 0 ? tn('repair.board.priceChangeWaiting') : '',
     approvalWaiting ? tn('repair.board.approvalWaiting') : '',
+    missing ? tn('repair.board.missing') : '',
     waitedDays === null ? '' : tn('repair.board.waited', { days: waitedDays }),
   ]
     .filter((s) => s !== '')
     .join(', ');
+  // While rows are ticked, a tap ticks; otherwise it opens, and a long press starts ticking.
   return (
     <Pressable
       testID={testID}
-      accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected }}
-      onPress={() => onOpen(row.id)}
+      {...tickPressProps(
+        tick,
+        row.ticketNumber,
+        () => onTick(row.id),
+        () => onOpen(row.id),
+        selected,
+      )}
       android_ripple={{ color: color.surfaceAlt }}
       style={({ pressed }) => [
         styles.row,
         {
-          backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface,
+          backgroundColor: pressed
+            ? color.surfaceAlt
+            : selected || tick === 'on'
+              ? color.infoBg
+              : color.surface,
         },
       ]}
     >
       <FreshGlow id={row.id} testID={`${testID}.fresh`} />
+      <TickMark tick={tick} testID={`${testID}.tick`} />
       <View style={styles.rowBody}>
         <View style={repairStyles.row}>
           <Text style={[styles.customer, repairStyles.rowText]} testID={`${testID}.customer`}>
@@ -540,6 +621,14 @@ const TicketRow = memo(function TicketRow({
               testID={`${testID}.approvalWaiting`}
             />
           ) : null}
+          {missing ? (
+            <Chip
+              label={tn('repair.board.missing')}
+              icon="warning"
+              tone="danger"
+              testID={`${testID}.missing`}
+            />
+          ) : null}
           {waitedDays === null ? null : (
             <Chip
               label={tn('repair.board.waited', { days: waitedDays })}
@@ -566,10 +655,54 @@ const TicketRow = memo(function TicketRow({
   );
 }, sameRow);
 
+/**
+ * Above the phones in the store: when the shelves were last checked and by whom, and the way to check
+ * them now for whoever hands phones back.
+ */
+function CheckStrip({
+  lastCheck,
+  loaded,
+  onCheck,
+  testID,
+}: {
+  readonly lastCheck: PhoneCheckRow | null;
+  readonly loaded: boolean;
+  readonly onCheck: (() => void) | undefined;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.check}>
+      <Text style={styles.checkText} testID={`${testID}.last`}>
+        {loaded ? lastCheckText(lastCheck) : ''}
+      </Text>
+      {onCheck === undefined ? null : (
+        <Button
+          label={tn('repair.check.start')}
+          variant="secondary"
+          size="compact"
+          onPress={onCheck}
+          testID={`${testID}.start`}
+        />
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   search: { marginBottom: space.sm },
+  // One line: when the check was on the left, "Cek HP" on the right. A long name wraps the text
+  // beside the button, never the button under it.
+  check: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    marginBottom: space.xs,
+  },
+  checkText: { ...type.bodySm, color: color.textMuted, flex: 1 },
   views: { marginBottom: space.xs },
+  refused: { marginBottom: space.sm },
   row: {
+    flexDirection: 'row',
     minHeight: touch.rowMin,
     // Rows run edge to edge so their pressed state spans the screen (the list's dividers too), while their text
     // lines up with the search field above.

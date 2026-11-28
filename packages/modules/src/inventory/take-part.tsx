@@ -200,7 +200,11 @@ export function useTakePart(
   };
 }
 
-/** Put unused parts back on the shelf: at most what this use took. */
+/** How a part comes back off a use: still good (on the shelf) or damaged (into Rusak). */
+export const PUT_BACK_CONDITIONS = ['good', 'rusak'] as const;
+export type PutBackCondition = (typeof PUT_BACK_CONDITIONS)[number];
+
+/** Put parts back off a use, good or damaged: at most what this use took. */
 export function usePutBack(
   use: PartUse,
   part: UsedPartRow,
@@ -208,18 +212,36 @@ export function usePutBack(
 ): {
   readonly qty: number;
   readonly setQty: (qty: number) => void;
+  readonly condition: PutBackCondition;
+  readonly setCondition: (condition: PutBackCondition) => void;
+  /** What happens to the part, said under the choice. */
+  readonly message: string;
   readonly putBack: () => void;
   readonly runner: ActionRunner;
 } {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
   const [qty, setQty] = useState(1);
+  const [condition, setCondition] = useState<PutBackCondition>('good');
   return {
     qty,
     setQty,
+    condition,
+    setCondition,
+    message: ti(
+      condition === 'rusak' ? 'inventory.use.putBackRusakMessage' : 'inventory.use.putBackMessage',
+      { name: part.name },
+    ),
     putBack: () => {
       void runner
-        .run(() => runtime.run('putBackPart', { itemId: part.itemId, qty, use }))
+        .run(() =>
+          runtime.run('putBackPart', {
+            itemId: part.itemId,
+            qty,
+            use,
+            rusak: condition === 'rusak',
+          }),
+        )
         .then((result) => {
           if (result !== undefined) onDone();
         });

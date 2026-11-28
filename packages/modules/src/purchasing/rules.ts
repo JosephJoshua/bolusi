@@ -52,6 +52,11 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'billNumberNotThisDevice',
     'billNumberUsed',
     'notaUsed',
+    'billOtherSupplier',
+    'sourceNotUsable',
+    'paymentNotFound',
+    'paymentVoided',
+    'drawerSettled',
   ] as const,
   // A draft names a part archived since it was written. The order itself stays valid.
   ['partArchived'] as const,
@@ -205,6 +210,17 @@ export const orderEditedRule: Rule = async (op, { db }) => {
 
 export const orderPlacedRule: Rule = async (op, { db }) => {
   await requireDraft(db, op);
+};
+
+/** A nota photo belongs to an order placed with the supplier and not cancelled. */
+export const notaPhotographedRule: Rule = async (op, { db }) => {
+  const order = await requireOrder(db, op, op.entityId);
+  if (order.status !== 'ordered') {
+    throw refuse('notOrdered', {
+      details: { entityType: PURCHASING_ORDER_ENTITY, entityId: op.entityId },
+      message: `order ${order.orderNumber} is ${order.status}`,
+    });
+  }
 };
 
 export const orderCancelledRule: Rule = async (op, { db }) => {

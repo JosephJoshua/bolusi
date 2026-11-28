@@ -27,6 +27,14 @@ import { rejectionHandledMigration } from './031-rejection-handled.js';
 import { transfersMigration } from './032-transfers.js';
 import { inventoryCostsMigration } from './033-inventory-costs.js';
 import { supplierBillsMigration } from './034-supplier-bills.js';
+import { cashDrawersMigration } from './035-cash-drawers.js';
+import { supplierPaymentsMigration } from './036-supplier-payments.js';
+import { stockOpnameMigration } from './037-stock-opname.js';
+import { repairPhoneChecksMigration } from './038-repair-phone-checks.js';
+import { stockPlacesMigration } from './039-stock-places.js';
+import { notaPhotosMigration } from './040-nota-photos.js';
+import { opnameCountPlacesMigration } from './041-opname-count-places.js';
+import { moneyCategoriesMigration } from './042-money-categories.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -58,6 +66,14 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   transfersMigration,
   inventoryCostsMigration,
   supplierBillsMigration,
+  cashDrawersMigration,
+  supplierPaymentsMigration,
+  stockOpnameMigration,
+  repairPhoneChecksMigration,
+  stockPlacesMigration,
+  notaPhotosMigration,
+  opnameCountPlacesMigration,
+  moneyCategoriesMigration,
 ];
 
 export interface RunMigrationsOptions {

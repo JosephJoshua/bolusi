@@ -1,0 +1,261 @@
+// AI (docs/ai.md). Budgets: what AI cost this month and the owner's monthly limits. Whoever may set
+// role limits sets these, the same way: the business's own limit, a feature's and a person's need
+// that power business-wide (the main owner); a store's needs it at that store.
+//
+// Reading paper: a photo already uploaded from this store is read by a model into a form for the
+// person to check. It needs the "read paper with AI" switch at the store, spends the business's AI
+// budget, and is kept, so the same photo read again costs nothing.
+import { PLATFORM_PERMISSION } from '@bolusi/core';
+import {
+  AI_FEATURES,
+  AiUsageRes,
+  PutAiLimitReq,
+  ReadNotaReq,
+  ReadNotaRes,
+  type AiLimitScope,
+} from '@bolusi/schemas';
+import { Hono } from 'hono';
+
+import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
+import { AiUnavailableError } from '../ai/gateway.js';
+import { checkNota, notaRequest } from '../ai/nota.js';
+import { resolveActingUser } from '../auth/acting-user.js';
+import {
+  requirePermission,
+  requirePermissionInStores,
+  storesGranting,
+} from '../auth/permissions.js';
+import type { ServerDeps } from '../deps.js';
+import type { AppEnv } from '../env.js';
+import { ApiError } from '../errors.js';
+import { LocalDiskBlobStore, streamToBytes, type BlobStore } from '../media/blob-store.js';
+import { resolveMediaStorageDir } from '../media/config.js';
+import { appendAudit } from '../identity/audit.js';
+import { withIdentityErrors } from '../identity/errors.js';
+import { PERM } from '../identity/permissions.js';
+import { zJson } from '../middleware/validator-hook.js';
+import { createWithTenant, tenantIdFromContext } from '../tenant.js';
+
+const toRp = (milli: number): number => Math.ceil(milli / 1000);
+
+/** The photo types a model is sent; the media upload already checked the bytes are what they say. */
+const READABLE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+export function createAiRouter(deps: ServerDeps) {
+  const withTenant = createWithTenant(deps.forTenant);
+  const blobStore: BlobStore = new LocalDiskBlobStore(resolveMediaStorageDir());
+
+  return new Hono<AppEnv>()
+    .get('/usage', (c) =>
+      withIdentityErrors(c, async () => {
+        const tenantId = tenantIdFromContext(c);
+        const now = deps.now();
+        const body = await withTenant(c, async (db) => {
+          const acting = await resolveActingUser(c, db, now);
+          const granted = await storesGranting(db, {
+            userId: acting.userId,
+            tenantId,
+            permissionId: PERM.limitManage,
+          });
+          if (!granted.tenantWide && granted.storeIds.length === 0) {
+            throw new ApiError('PERMISSION_DENIED');
+          }
+          const [limits, spend] = [await loadLimits(db), await monthSpend(db, now)];
+          const limit = (scope: AiLimitScope, id: string) =>
+            limits.get(limitKey(scope, id)) ?? null;
+          const stores = granted.storeIds.map((storeId) => ({
+            storeId,
+            limitRp: limit('store', storeId),
+            spentRp: toRp(spend.byStore.get(storeId) ?? 0),
+          }));
+          if (!granted.tenantWide) return { month: monthOf(now).label, stores };
+          const users = await db.selectFrom('users').select('id').execute();
+          return {
+            month: monthOf(now).label,
+            business: { limitRp: limit('business', ''), spentRp: toRp(spend.all) },
+            stores,
+            features: AI_FEATURES.map((feature) => ({
+              feature,
+              limitRp: limit('feature', feature),
+              spentRp: toRp(spend.byFeature.get(feature) ?? 0),
+            })),
+            users: users
+              .map((u) => ({
+                userId: u.id,
+                limitRp: limit('user', u.id),
+                spentRp: toRp(spend.byUser.get(u.id) ?? 0),
+              }))
+              .filter((u) => u.limitRp !== null || u.spentRp > 0),
+          };
+        });
+        return c.json(AiUsageRes.parse(body));
+      }),
+    )
+    .put('/limits', zJson(PutAiLimitReq), (c) =>
+      withIdentityErrors(c, async () => {
+        const body = c.req.valid('json');
+        const tenantId = tenantIdFromContext(c);
+        const t = deps.now();
+        const scopeId = body.scope === 'business' ? '' : body.scopeId;
+        await withTenant(c, async (db) => {
+          const acting = await resolveActingUser(c, db, t);
+          // A store's limit needs the power at that store; every other one, business-wide.
+          const stores: string[] = [];
+          if (body.scope === 'store') {
+            const store = await db
+              .selectFrom('stores')
+              .select('id')
+              .where('id', '=', scopeId)
+              .executeTakeFirst();
+            if (store === undefined) throw new ApiError('PERMISSION_DENIED');
+            stores.push(store.id);
+          }
+          if (body.scope === 'user') {
+            const user = await db
+              .selectFrom('users')
+              .select('id')
+              .where('id', '=', scopeId)
+              .executeTakeFirst();
+            if (user === undefined) throw new ApiError('PERMISSION_DENIED');
+          }
+          await requirePermissionInStores(
+            db,
+            { userId: acting.userId, tenantId, permissionId: PERM.limitManage },
+            stores,
+          );
+
+          const before = await db
+            .selectFrom('aiLimits')
+            .select('monthlyRp')
+            .where('scope', '=', body.scope)
+            .where('scopeId', '=', scopeId)
+            .executeTakeFirst();
+          if (body.monthlyRp === null) {
+            await db
+              .deleteFrom('aiLimits')
+              .where('scope', '=', body.scope)
+              .where('scopeId', '=', scopeId)
+              .execute();
+          } else {
+            await db
+              .insertInto('aiLimits')
+              .values({
+                tenantId,
+                scope: body.scope,
+                scopeId,
+                monthlyRp: String(body.monthlyRp),
+                updatedBy: acting.userId,
+                updatedAt: String(t),
+              })
+              .onConflict((oc) =>
+                oc.columns(['tenantId', 'scope', 'scopeId']).doUpdateSet({
+                  monthlyRp: String(body.monthlyRp),
+                  updatedBy: acting.userId,
+                  updatedAt: String(t),
+                }),
+              )
+              .execute();
+          }
+          await appendAudit(db, tenantId, {
+            actorUserId: acting.userId,
+            action: 'ai_limits.changed',
+            entityType: 'ai_limit',
+            // A feature is no record: its name rides in the before/after.
+            entityId:
+              body.scope === 'business' ? tenantId : body.scope === 'feature' ? null : scopeId,
+            before: {
+              scope: body.scope,
+              scopeId,
+              monthlyRp: before === undefined ? null : Number(before.monthlyRp),
+            },
+            after: { scope: body.scope, scopeId, monthlyRp: body.monthlyRp },
+            at: t,
+          });
+        });
+        return c.json({ scope: body.scope, scopeId, monthlyRp: body.monthlyRp });
+      }),
+    )
+    .post('/read/nota', zJson(ReadNotaReq), (c) =>
+      withIdentityErrors(c, async () => {
+        const { mediaId } = c.req.valid('json');
+        const device = c.get('device');
+        const tenantId = tenantIdFromContext(c);
+        const storeId = device.storeId;
+        if (storeId === null) throw new ApiError('PERMISSION_DENIED');
+
+        // Who asks, whether they may, and the photo: one this store can see, uploaded whole.
+        const found = await withTenant(c, async (db) => {
+          const acting = await resolveActingUser(c, db, deps.now());
+          await requirePermission(db, {
+            userId: acting.userId,
+            tenantId,
+            storeId,
+            permissionId: PLATFORM_PERMISSION.aiScan,
+          });
+          const media = await db
+            .selectFrom('media')
+            .select(['storeId', 'status', 'mimeType', 'storageKey'])
+            .where('id', '=', mediaId)
+            .executeTakeFirst();
+          if (
+            media === undefined ||
+            media.status !== 'complete' ||
+            media.storageKey === null ||
+            (media.storeId !== null && media.storeId !== storeId)
+          ) {
+            throw new ApiError('NOT_FOUND');
+          }
+          if (!READABLE_MIME.has(media.mimeType)) throw new ApiError('VALIDATION_FAILED');
+          const kept = await db
+            .selectFrom('aiReads')
+            .select('result')
+            .where('mediaId', '=', mediaId)
+            .where('kind', '=', 'nota')
+            .executeTakeFirst();
+          return { userId: acting.userId, media, kept: kept?.result };
+        });
+        if (found.kept !== undefined) return c.json(ReadNotaRes.parse(found.kept));
+
+        const ai = deps.ai;
+        if (ai === undefined) throw new ApiError('AI_UNAVAILABLE');
+        const bytes = await streamToBytes(await blobStore.getStream(found.media.storageKey!));
+        let result;
+        try {
+          result = await ai.run(
+            { tenantId, storeId, userId: found.userId },
+            'scan',
+            notaRequest({
+              kind: 'image',
+              mimeType: found.media.mimeType,
+              base64: Buffer.from(bytes).toString('base64'),
+            }),
+          );
+        } catch (error) {
+          if (error instanceof AiBudgetError) {
+            throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
+          }
+          if (error instanceof AiUnavailableError) throw new ApiError('AI_UNAVAILABLE');
+          throw error;
+        }
+
+        const body = checkNota(result.value);
+        await withTenant(c, (db) =>
+          db
+            .insertInto('aiReads')
+            .values({
+              tenantId,
+              mediaId,
+              kind: 'nota',
+              result: JSON.stringify(body),
+              model: result.model,
+              costMrp: String(result.costMilliRp),
+              readBy: found.userId,
+              createdAt: String(deps.now()),
+            })
+            .onConflict((oc) => oc.columns(['tenantId', 'mediaId', 'kind']).doNothing())
+            .execute(),
+        );
+        return c.json(ReadNotaRes.parse(body));
+      }),
+    );
+}

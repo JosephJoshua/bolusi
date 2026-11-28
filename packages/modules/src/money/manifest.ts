@@ -5,7 +5,12 @@
 // one list (`ALL_MODULES`, src/index.ts) is where the sources are handed in.
 import { defineModule, type ModuleDefinition, type ModuleManifest } from '@bolusi/core';
 
-import { moneyAccountsTable, moneyEntriesTable, moneyLinesTable } from './applier.js';
+import {
+  moneyAccountsTable,
+  moneyCategoriesTable,
+  moneyEntriesTable,
+  moneyLinesTable,
+} from './applier.js';
 import {
   adjustCashHandler,
   adjustCashInput,
@@ -23,6 +28,10 @@ import {
   saveAccountInput,
   saveCentralAccountHandler,
   saveCentralAccountInput,
+  saveCategoryHandler,
+  saveCategoryInput,
+  saveDrawerHandler,
+  saveDrawerInput,
   voidPaymentHandler,
   voidPaymentInput,
   voidCashMoveHandler,
@@ -31,10 +40,13 @@ import {
 import { MONEY_MODULE_ID, MONEY_PERMISSION, MONEY_TABLE } from './constants.js';
 import type { MoneyDocumentSources } from './documents.js';
 import { createMoneyOperations } from './operations.js';
+import type { MoneyPayoutSources } from './payouts.js';
 import {
   cashDrawerQuery,
   createVoidCountQuery,
   documentMoneyQuery,
+  drawersQuery,
+  moneyCategoriesQuery,
   moneyEntriesQuery,
   createOpenBalancesQuery,
   paymentAccountsQuery,
@@ -42,11 +54,11 @@ import {
 import { MONEY_REFUSALS } from './rules.js';
 import type { MoneyDatabase } from './schema.js';
 
-function moneyManifest(sources: MoneyDocumentSources) {
+function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSources) {
   return {
     id: MONEY_MODULE_ID,
 
-    operations: createMoneyOperations(sources),
+    operations: createMoneyOperations(sources, payouts),
     refusals: MONEY_REFUSALS.reasons,
 
     // DDL lives in the client and server migrations, as for repair.
@@ -55,6 +67,7 @@ function moneyManifest(sources: MoneyDocumentSources) {
         [MONEY_TABLE.accounts]: moneyAccountsTable,
         [MONEY_TABLE.entries]: moneyEntriesTable,
         [MONEY_TABLE.lines]: moneyLinesTable,
+        [MONEY_TABLE.categories]: moneyCategoriesTable,
       },
     },
 
@@ -124,6 +137,16 @@ function moneyManifest(sources: MoneyDocumentSources) {
         description:
           'Can add and change the QRIS, card machine and bank accounts shared by stores.',
       },
+      [MONEY_PERMISSION.manageCategories]: {
+        scope: 'tenant',
+        isDangerous: false,
+        description: 'Can add and rename the categories of store costs and other money coming in.',
+      },
+      [MONEY_PERMISSION.recordIncome]: {
+        scope: 'store',
+        isDangerous: false,
+        description: 'Can record money that comes into the drawer other than from a customer.',
+      },
     },
 
     commands: {
@@ -131,6 +154,11 @@ function moneyManifest(sources: MoneyDocumentSources) {
         permission: MONEY_PERMISSION.manageAccounts,
         input: saveAccountInput,
         handler: saveAccountHandler,
+      },
+      saveDrawer: {
+        permission: MONEY_PERMISSION.manageAccounts,
+        input: saveDrawerInput,
+        handler: saveDrawerHandler,
       },
       saveCentralAccount: {
         permission: MONEY_PERMISSION.manageCentralAccounts,
@@ -172,6 +200,11 @@ function moneyManifest(sources: MoneyDocumentSources) {
         input: adjustCashInput,
         handler: adjustCashHandler,
       },
+      saveCategory: {
+        permission: MONEY_PERMISSION.manageCategories,
+        input: saveCategoryInput,
+        handler: saveCategoryHandler,
+      },
       voidCashMove: {
         permission: MONEY_PERMISSION.adjustCash,
         input: voidCashMoveInput,
@@ -183,6 +216,8 @@ function moneyManifest(sources: MoneyDocumentSources) {
       paymentAccounts: paymentAccountsQuery,
       documentMoney: documentMoneyQuery,
       cashDrawer: cashDrawerQuery,
+      drawers: drawersQuery,
+      moneyCategories: moneyCategoriesQuery,
       moneyEntries: moneyEntriesQuery,
       openBalances: createOpenBalancesQuery(sources),
       voidCount: createVoidCountQuery(sources),
@@ -193,7 +228,10 @@ function moneyManifest(sources: MoneyDocumentSources) {
 export type MoneyModuleManifest = ReturnType<typeof moneyManifest>;
 export type MoneyModule = ModuleDefinition<MoneyDatabase, MoneyModuleManifest>;
 
-/** The `money` module, checking charges against these document sources. */
-export function createMoneyModule(sources: MoneyDocumentSources): MoneyModule {
-  return defineModule<MoneyDatabase, MoneyModuleManifest>(moneyManifest(sources));
+/** The `money` module, checking charges against these document sources and payouts against these. */
+export function createMoneyModule(
+  sources: MoneyDocumentSources,
+  payouts: MoneyPayoutSources,
+): MoneyModule {
+  return defineModule<MoneyDatabase, MoneyModuleManifest>(moneyManifest(sources, payouts));
 }

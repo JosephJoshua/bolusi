@@ -19,6 +19,7 @@
     "storeCancelFeesChanged": "Biaya pembatalan diubah",
     "downPaymentReceived": "DP diterima",
     "downPaymentCorrected": "DP diubah",
+    "partGradesChecked": "Kualitas sparepart sudah dicek",
     "slipPrinted": "Nota dicetak",
     "statusLinkMade": "Link status dibuat",
     "storePrintSettingsChanged": "Tampilan nota diubah",
@@ -26,7 +27,9 @@
     "ticketRepairTypesChanged": "Jenis servisan diubah",
     "handoverReversed": "Penyerahan dibatalkan",
     "ticketDetailsCorrected": "Data servisan diubah",
-    "cancelFeeChanged": "Tagihan pembatalan diubah"
+    "cancelFeeChanged": "Tagihan pembatalan diubah",
+    "changeReverted": "Perubahan dibatalkan",
+    "phonesChecked": "HP di toko dicek"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -73,7 +76,6 @@
     "searchHint": "Cari nama, no. HP, no. servisan",
     "title": "Servisan",
     "view": {
-      "approvals": "Persetujuan ({count})",
       "active": "Aktif",
       "mine": "Tugas saya",
       "pickup": "Siap diambil",
@@ -81,7 +83,9 @@
       "returned": "Sudah diambil",
       "unassigned": "Belum ada teknisi",
       "cancelled": "Dibatalkan",
-      "uncollected": "Belum diambil"
+      "uncollected": "Belum diambil",
+      "inStore": "Di toko",
+      "missing": "Tidak ditemukan"
     },
     "clearSearch": "Hapus pencarian",
     "checkSync": "Periksa status sinkronisasi",
@@ -91,15 +95,17 @@
     "waited": "{days} hari belum diambil",
     "pickupWaiting": "{count} HP siap diambil",
     "empty": {
-      "approvals": "Tidak ada yang menunggu persetujuan.",
       "active": "Belum ada servisan aktif.",
       "mine": "Belum ada tugas untuk Anda.",
       "unassigned": "Semua servisan sudah ada teknisinya.",
       "pickup": "Belum ada HP yang siap diambil.",
       "uncollected": "Tidak ada HP yang lama belum diambil.",
       "returned": "Belum ada HP yang diambil.",
-      "cancelled": "Tidak ada servisan yang dibatalkan."
-    }
+      "cancelled": "Tidak ada servisan yang dibatalkan.",
+      "inStore": "Tidak ada HP pelanggan di toko.",
+      "missing": "Semua HP ditemukan saat cek terakhir."
+    },
+    "missing": "Tidak ditemukan saat cek"
   },
   "cancel": {
     "refundsDp": "Saat mengambil HP, pelanggan menerima kembali {amount} dari DP.",
@@ -127,7 +133,31 @@
     "screen": "Layar",
     "signal": "Sinyal & SIM",
     "speaker": "Speaker",
-    "touch": "Layar sentuh"
+    "touch": "Layar sentuh",
+    "title": "Cek HP di toko",
+    "start": "Cek HP",
+    "intro": "Centang setiap HP yang ada di rak.",
+    "searchHint": "Cari no. servisan atau nama",
+    "noMatches": "Tidak ada HP dengan nomor atau nama itu.",
+    "progress": "{found} dari {total} HP ditemukan",
+    "save": "Simpan hasil cek",
+    "confirmTitle": "{count} HP tidak ditemukan",
+    "confirmMessage": "HP yang belum dicentang masuk ke Perlu dicek sampai ditemukan.",
+    "keepChecking": "Lanjut cek",
+    "discardTitle": "Tinggalkan cek ini?",
+    "discardMessage": "Centang yang sudah dibuat tidak disimpan.",
+    "discard": "Tinggalkan",
+    "saved": "Hasil cek disimpan",
+    "allFound": "Semua HP ditemukan.",
+    "savedMissing": "{count} HP tidak ditemukan dan masuk ke Perlu dicek.",
+    "close": "Selesai",
+    "last": "Dicek {time} oleh {name}",
+    "lastNoName": "Dicek {time}",
+    "never": "Belum pernah dicek",
+    "missingSince": "Tidak ditemukan saat cek {time}",
+    "foundIt": "Sudah ketemu",
+    "foundSaved": "HP ditandai sudah ketemu.",
+    "found": "Ada"
   },
   "condition": {
     "checks": "Cek fungsi",
@@ -140,7 +170,8 @@
     "peripherals": "Kelengkapan yang dititipkan",
     "restOk": "Sisanya normal",
     "notesLabel": "Catatan",
-    "repairTypes": "Jenis servisan"
+    "repairTypes": "Jenis servisan",
+    "grade": "Kualitas untuk {name}"
   },
   "customer": {
     "change": "Ganti pelanggan",
@@ -157,6 +188,10 @@
     "passcode": "Kunci layar (opsional)",
     "colorField": "Warna (opsional)",
     "imeiField": "IMEI (opsional)",
+    "scanImei": "Pindai IMEI",
+    "scanImeiHint": "Arahkan kamera ke barcode IMEI di dus HP atau di layar *#06#.",
+    "scanNoImei": "Kode itu bukan IMEI. Pindai barcode IMEI di dus HP atau di layar *#06#.",
+    "scanFailed": "Kamera tidak dapat dibuka. Ketik IMEI-nya.",
     "passcodeLabel": "Kunci layar",
     "modelHint": "Contoh: Galaxy A55, Redmi Note 13",
     "released": "Rilis {year}",
@@ -299,7 +334,8 @@
     "screenLock": "Isi kunci layar, atau pilih Tidak ada.",
     "ownershipVideo": "Video kepemilikan belum direkam.",
     "customerPhone": "Nomor HP belum benar. Periksa kembali.",
-    "deviceImei": "IMEI belum benar. Cocokkan dengan 15 angka di *#06#."
+    "deviceImei": "IMEI belum benar. Cocokkan dengan 15 angka di *#06#.",
+    "grade": "Pilih kualitas sparepart terlebih dahulu."
   },
   "ready": {
     "today": "Hari ini",
@@ -348,7 +384,10 @@
     "refund": "Uang sudah dikembalikan.",
     "reduce": "Tagihan sudah dikurangi.",
     "repairedPriceWaiting": "Selesai dikerjakan. Harga baru masih perlu dikonfirmasi pelanggan.",
-    "cancelFeeChanged": "Tagihan pembatalan diubah."
+    "cancelFeeChanged": "Tagihan pembatalan diubah.",
+    "waitForParts": "Ditandai tunggu sparepart.",
+    "assigned": "Teknisi ditunjuk.",
+    "partGradesChecked": "Ditandai sudah dicek."
   },
   "passcode": {
     "show": "Tampilkan",
@@ -397,7 +436,8 @@
       "brands": "Merek pilihan cepat",
       "readyBy": "Estimasi selesai",
       "repairTypes": "Jenis servisan",
-      "handoverChecks": "Cek saat serah terima"
+      "handoverChecks": "Cek saat serah terima",
+      "grades": "Kualitas sparepart"
     },
     "hint": {
       "checks": "Diperiksa kasir di hadapan pelanggan, berurutan dari atas.",
@@ -406,7 +446,8 @@
       "brands": "Ditampilkan sebagai pilihan cepat. Merek lain tetap dapat diketik.",
       "readyBy": "Pilihan estimasi selesai saat menerima HP.",
       "repairTypes": "Garansi dihitung sejak HP diambil.",
-      "handoverChecks": "Diperiksa bersama pelanggan sebelum HP dibawa pulang, termasuk kelengkapan yang dititipkan."
+      "handoverChecks": "Diperiksa bersama pelanggan sebelum HP dibawa pulang, termasuk kelengkapan yang dititipkan.",
+      "grades": "Dipilih bersama pelanggan saat menerima HP dan dicetak di nota."
     },
     "add": "Tambah",
     "addUnknown": "Tambah “Belum tahu”",
@@ -442,7 +483,13 @@
     "needsVideoCaption": "Pelanggan menyatakan di video bahwa HP ini miliknya.",
     "warranty": "Garansi {count} hari",
     "noWarranty": "Tanpa garansi",
-    "videoShort": "Perlu video"
+    "videoShort": "Perlu video",
+    "grades": "Kualitas sparepart",
+    "gradeWarranty": "Garansi {grade} (hari)",
+    "gradeTerms": "{grade} {count} hari",
+    "gradeNoWarranty": "{grade} tanpa garansi",
+    "perGrade": "Per kualitas",
+    "daysUnit": "hari"
   },
   "spec": {
     "battery": "Baterai",
@@ -747,7 +794,12 @@
     "repairTypeTerms": "Jenis servisan ini sudah diubah pemilik. Pilih kembali jenis servisan.",
     "intakePhotoMissing": "Foto HP dari semua sisi yang diminta toko terlebih dahulu.",
     "notCancelled": "Servisan ini tidak dibatalkan.",
-    "feeBelowCharged": "Tagihan sudah dicatat di perangkat lain. Ubah tagihan kembali."
+    "feeBelowCharged": "Tagihan sudah dicatat di perangkat lain. Ubah tagihan kembali.",
+    "undoChangedSince": "Servisan ini sudah berubah sejak itu, jadi tidak dapat dibatalkan.",
+    "undoNotYours": "Hanya yang membuat perubahan ini yang dapat membatalkannya.",
+    "undoExpired": "Perubahan ini sudah terlalu lama, jadi tidak dapat dibatalkan.",
+    "checkEmpty": "Centang HP yang ditemukan terlebih dahulu.",
+    "checkTwice": "Ada HP yang tercatat dua kali. Ulangi cek."
   },
   "paper": {
     "title": "Kertas nota",
@@ -813,7 +865,8 @@
     "noPower": "Mati total",
     "software": "Software / instal ulang",
     "waterDamage": "Kena air",
-    "unlock": "Buka kunci / akun"
+    "unlock": "Buka kunci / akun",
+    "withGrade": "{name} ({grade})"
   },
   "warranty": {
     "title": "Garansi",
@@ -844,6 +897,10 @@
     "replaceMessage": "Data yang belum disimpan akan dihapus.",
     "replaceConfirm": "Mulai klaim",
     "sameDevice": "Klaim hanya untuk HP ini."
+  },
+  "pastRepairs": {
+    "title": "Servisan lain pelanggan ini",
+    "showAll": "Tampilkan semua ({count})"
   },
   "handoverCheck": {
     "customerTried": "Sudah dicoba pelanggan",
@@ -983,5 +1040,57 @@
     "save": "Simpan tagihan",
     "same": "Ubah tagihan terlebih dahulu.",
     "short": "Ubah tagihan"
+  },
+  "grade": {
+    "original": "Original",
+    "oem": "OEM",
+    "kw": "KW"
+  },
+  "attention": {
+    "title": "Perlu dicek",
+    "requests": "Persetujuan ({count})",
+    "elsewhere": "Lainnya",
+    "uncollected": "HP belum diambil",
+    "belowZero": "Stok minus",
+    "partlyReceived": "Belanja diterima sebagian",
+    "opnameWaiting": "Stock opname menunggu persetujuan",
+    "refused": "Perubahan Anda ditolak",
+    "empty": "Tidak ada yang perlu dicek.",
+    "emptyHint": "Permintaan persetujuan dan hal lain yang perlu Anda tangani muncul di sini.",
+    "col": {
+      "request": "Permintaan",
+      "ticket": "Servisan",
+      "asked": "Diminta",
+      "taken": "Diambil"
+    },
+    "wrongGrades": "Kualitas sparepart berbeda ({count})",
+    "countChanges": {
+      "title": "Kas berubah setelah dihitung ({count})",
+      "hint": "Waktunya sebelum kas dihitung, tetapi baru masuk setelahnya.",
+      "check": "Tandai sudah dicek",
+      "confirm": "Tandai sudah dicek?",
+      "confirmBody": "Catatan ini tidak muncul lagi di Perlu dicek.",
+      "checkAll": "Tandai semua sudah dicek",
+      "checkAllAsk": "Tandai {count} catatan sudah dicek?",
+      "checkAllBody": "Semua catatan ini tidak muncul lagi di Perlu dicek.",
+      "checkedAll": "{count} catatan ditandai sudah dicek."
+    },
+    "loweredCounts": {
+      "title": "Stok berkurang saat dihitung ({count})",
+      "hint": "Jumlah yang dihitung lebih sedikit dari catatan. Cek alasannya.",
+      "counted": "Dihitung {counted} dari {expected}",
+      "value": "−{count}"
+    },
+    "missing": "HP tidak ditemukan"
+  },
+  "bulk": {
+    "assignTitle": "Pilih teknisi untuk {count} servisan",
+    "assigned": "{count} servisan diberikan ke {name}."
+  },
+  "partGrade": {
+    "title": "Kualitas sparepart berbeda",
+    "taken": "Diambil: {parts}",
+    "agreed": "Disepakati: {types}",
+    "check": "Tandai sudah dicek"
   }
 }

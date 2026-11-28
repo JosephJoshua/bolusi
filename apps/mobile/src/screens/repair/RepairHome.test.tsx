@@ -6,6 +6,7 @@ import { DEFAULT_LOCALE, setLocale } from '@bolusi/i18n';
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import { registerMoneyCatalog } from '@bolusi/modules/money/screens';
+import { ToastProvider } from '@bolusi/modules/screen-kit';
 import {
   emptyIntakeDraft,
   INTAKE_PHOTO_SLOTS,
@@ -22,6 +23,7 @@ import { __windowMetrics } from '../../../test/doubles/react-native.js';
 import {
   accessoriesBack,
   ensureRepairCatalog,
+  fire,
   intake,
   openRepairScreenHarness,
   press,
@@ -39,6 +41,8 @@ import {
 } from '../../../test/repair-support.js';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
+
+import { ToastHost } from '../../shell/ToastHost.js';
 
 import { RepairHome } from './RepairHome.js';
 
@@ -59,10 +63,11 @@ async function mount(
   harness: RepairHarness,
   userId: string,
   props: Partial<Parameters<typeof RepairHome>[0]> = {},
+  options: { readonly toasts?: boolean } = {},
 ): Promise<RenderResult> {
   ensureRepairCatalog();
   registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
-  const screen = render(
+  const home = (
     <RepairHome
       runtime={repairRuntimeFor(harness, userId)}
       now={() => NOW}
@@ -70,7 +75,17 @@ async function mount(
       avatar={null}
       onOpenSyncStatus={vi.fn()}
       {...props}
-    />,
+    />
+  );
+  // With the app's toasts, as in the shell; without, a screen keeps its done note itself.
+  const screen = render(
+    options.toasts === true ? (
+      <ToastProvider>
+        <ToastHost>{home}</ToastHost>
+      </ToastProvider>
+    ) : (
+      home
+    ),
   );
   await settle();
   return screen;
@@ -85,6 +100,20 @@ async function openTicket(harness: RepairHarness): Promise<string> {
 
 async function ticketRow(harness: RepairHarness, ticketId: string) {
   return (await harness.query('getTicket', { ticketId }, harness.cashierId)).rows[0];
+}
+
+/**
+ * An owner's way to a servisan a request waits on, here on the board alone: its number in the
+ * search. (In the app it is Perlu dicek, which `AttentionHome.test.tsx` drives.)
+ */
+async function findOnBoard(
+  screen: RenderResult,
+  harness: RepairHarness,
+  ticketId: string,
+): Promise<void> {
+  type(screen, 'repair.board.search', String((await ticketRow(harness, ticketId)).ticketNumber));
+  await settleTyping();
+  expect(await waitUntil(() => screen.query(`repair.board.row.${ticketId}`) !== null)).toBe(true);
 }
 
 describe('counter intake', () => {
@@ -220,6 +249,7 @@ describe('counter intake', () => {
       device: { brand: 'Oppo', model: '', color: '', imei: '', lockKind: 'none', passcode: '' },
       complaint: '',
       repairTypes: [],
+      grades: {},
       claimOf: null,
       intakeNotes: '',
       checks: {},
@@ -326,6 +356,27 @@ describe('an intake restored after the app died mid-submit', () => {
 });
 
 describe('technician work', () => {
+  test('a start that is refused is said on the step, which stays open', async () => {
+    h = await openRepairScreenHarness(5202);
+    const ticketId = await openTicket(h);
+    const real = repairRuntimeFor(h, h.technicianId);
+    const runtime = {
+      ...real,
+      run: ((name: string, input: unknown) =>
+        name === 'startWork'
+          ? Promise.reject(new Error('refused'))
+          : real.run(name as never, input as never)) as typeof real.run,
+    };
+    const screen = await mount(h, h.technicianId, { runtime });
+    await press(screen, 'repair.board.views.unassigned');
+    await press(screen, `repair.board.row.${ticketId}`);
+    await press(screen, 'repair.ticket.action.start');
+    await press(screen, 'repair.work.before.take.press');
+    await press(screen, 'repair.work.before.primary');
+    expect(screen.query('repair.work.before.error')).not.toBeNull();
+    expect(screen.query('repair.work.before')).not.toBeNull();
+  });
+
   test('starting needs a before photo and marking repaired needs an after photo', async () => {
     h = await openRepairScreenHarness(5201);
     const ticketId = await openTicket(h);
@@ -358,6 +409,42 @@ describe('technician work', () => {
     );
   });
 
+  test('a start pressed by mistake is taken back from the Batalkan toast', async () => {
+    h = await openRepairScreenHarness(5203);
+    const ticketId = await openTicket(h);
+    ensureRepairCatalog();
+    registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
+    const screen = render(
+      <ToastProvider>
+        <ToastHost>
+          <RepairHome
+            runtime={repairRuntimeFor(h, h.technicianId)}
+            now={() => NOW}
+            syncChip={null}
+            avatar={null}
+            onOpenSyncStatus={vi.fn()}
+          />
+        </ToastHost>
+      </ToastProvider>,
+    );
+    await settle();
+    await press(screen, 'repair.board.views.unassigned');
+    await press(screen, `repair.board.row.${ticketId}`);
+    await press(screen, 'repair.ticket.action.start');
+    await press(screen, 'repair.work.before.take.press');
+    await press(screen, 'repair.work.before.primary');
+    // The toast says what happened, in place of the banner, with Batalkan beside it.
+    expect(screen.query('repair.ticket.done')).toBeNull();
+    expect(text(screen, 'toast.message')).toBe(tn('repair.done.start'));
+    expect((await ticketRow(h, ticketId)).outcome).toBe('in_repair');
+
+    await press(screen, 'toast.action');
+    const ticket = await ticketRow(h, ticketId);
+    expect(ticket.outcome).toBe('received');
+    expect(ticket.technicianId).toBeNull();
+    expect(screen.query('toast')).toBeNull();
+  });
+
   test('the cashier assigns from the technicians who can work repairs', async () => {
     h = await openRepairScreenHarness(5202);
     const ticketId = await openTicket(h);
@@ -374,6 +461,53 @@ describe('technician work', () => {
     await press(screen, `repair.assign.row.${h.technician2Id}`);
     expect((await ticketRow(h, ticketId)).technicianId).toBe(h.technician2Id);
     expect(text(screen, 'repair.ticket.technician')).toContain(USER_NAMES.technician2);
+  });
+
+  test('several servisan ticked on the board go to one technician, each its own change', async () => {
+    h = await openRepairScreenHarness(5203);
+    const [a, b, c] = [await openTicket(h), await openTicket(h), await openTicket(h)];
+    let nav: SurfaceNav | null = null;
+    const screen = await mount(
+      h,
+      h.cashierId,
+      {
+        onRegisterSurfaceNav: (next) => {
+          nav = next;
+        },
+      },
+      { toasts: true },
+    );
+    // A long press starts ticking; then a tap ticks instead of opening.
+    fire(screen.get(`repair.board.row.${a}`), 'onLongPress');
+    await settle();
+    await press(screen, `repair.board.row.${b}`);
+    expect(text(screen, 'repair.board.bulk')).toContain('2 dipilih');
+    expect(screen.query('repair.board.newIntake')).toBeNull();
+    // Back clears the ticks before anything else.
+    expect((nav as SurfaceNav | null)?.handleBack()).toBe(true);
+    await settle();
+    expect(screen.query('repair.board.bulk')).toBeNull();
+    expect(screen.query('repair.board.newIntake')).not.toBeNull();
+
+    fire(screen.get(`repair.board.row.${a}`), 'onLongPress');
+    await settle();
+    await press(screen, `repair.board.row.${b}`);
+    await press(screen, 'repair.board.bulk.assign');
+    expect(text(screen, 'repair.assignMany')).toContain('Pilih teknisi untuk 2 servisan');
+    // Meanwhile the owner cancels one: the server refuses that one only.
+    await h.run('cancelTicket', { ticketId: b, reason: 'Pelanggan batal', fee: 0 }, h.storeOwnerId);
+    await press(screen, `repair.assignMany.row.${h.technician2Id}`);
+
+    expect((await ticketRow(h, a)).technicianId).toBe(h.technician2Id);
+    expect((await ticketRow(h, b)).technicianId).toBeNull();
+    expect((await ticketRow(h, c)).technicianId).toBeNull();
+    expect(text(screen, 'toast')).toContain(`1 servisan diberikan ke ${USER_NAMES.technician2}.`);
+    const number = String((await ticketRow(h, b)).ticketNumber);
+    expect(text(screen, 'repair.board.bulk.refused')).toContain(`1 tidak bisa diubah: ${number} (`);
+
+    // Batalkan gives the one that went back to no technician.
+    await press(screen, 'toast.action');
+    expect((await ticketRow(h, a)).technicianId).toBeNull();
   });
 });
 
@@ -693,7 +827,7 @@ describe('Bayar nanti (owners; the counter asks)', () => {
     counter.unmount();
 
     const owner = await mount(h, h.storeOwnerId);
-    await press(owner, 'repair.board.views.approvals');
+    await findOnBoard(owner, h, ticketId);
     await press(owner, `repair.board.row.${ticketId}`);
     const [request] = (
       await h.approvalsQuery('approvalRequests', { targetId: ticketId }, h.storeOwnerId)
@@ -743,7 +877,7 @@ describe('a down payment fix (owners; the counter asks)', () => {
     counter.unmount();
 
     const owner = await mount(h, h.storeOwnerId);
-    await press(owner, 'repair.board.views.approvals');
+    await findOnBoard(owner, h, ticketId);
     await press(owner, `repair.board.row.${ticketId}`);
     await press(owner, `repair.ticket.approvals.${request!.id}`);
     await press(owner, 'repair.ticket.approval.primary');
@@ -771,7 +905,7 @@ describe('a down payment fix (owners; the counter asks)', () => {
 
     // Rp\u00A060.000 off is beyond the manager's Rp\u00A030.000: only rejecting is offered.
     const manager = await mount(h, h.managerId);
-    await press(manager, 'repair.board.views.approvals');
+    await findOnBoard(manager, h, ticketId);
     await press(manager, `repair.board.row.${ticketId}`);
     await press(manager, `repair.ticket.approvals.${request!.id}`);
     expect(manager.all('repair.ticket.approval.primary')[0]!.props['disabled']).toBe(true);
@@ -958,9 +1092,9 @@ describe('cancelling (owners; the counter asks)', () => {
     expect(counter.query(`repair.ticket.approvals.${request!.id}`)).not.toBeNull();
     counter.unmount();
 
-    // The owner finds it under its own view, and approves it from the servisan.
+    // The owner finds the servisan, marked as waiting, and approves it there.
     const owner = await mount(h, h.storeOwnerId);
-    await press(owner, 'repair.board.views.approvals');
+    await findOnBoard(owner, h, ticketId);
     expect(owner.query(`repair.board.row.${ticketId}.approvalWaiting`)).not.toBeNull();
     await press(owner, `repair.board.row.${ticketId}`);
     await press(owner, `repair.ticket.approvals.${request!.id}`);
@@ -970,8 +1104,6 @@ describe('cancelling (owners; the counter asks)', () => {
       cancelFee: 20_000,
       cancelledBy: h.storeOwnerId,
     });
-    // Nothing waits any more, so the view goes and the board returns to its usual queue.
-    expect(owner.query('repair.board.views.approvals')).toBeNull();
   });
 
   test('a free cancel says so once, without an "Rp 0" under it', async () => {
@@ -1179,7 +1311,7 @@ describe('discounts (owners; the counter asks)', () => {
     counter.unmount();
 
     const approver = await mount(h, h.storeOwnerId);
-    await press(approver, 'repair.board.views.approvals');
+    await findOnBoard(approver, h, ticketId);
     await press(approver, `repair.board.row.${ticketId}`);
     await press(approver, `repair.ticket.approvals.${request!.id}`);
     await press(approver, 'repair.ticket.approval.primary');
@@ -1670,6 +1802,7 @@ describe('price and assignment details', () => {
       device: { brand: 'Oppo', model: 'A57', color: '', imei: '', lockKind: 'none', passcode: '' },
       complaint: 'Mati',
       repairTypes: [],
+      grades: {},
       claimOf: null,
       intakeNotes: '',
       checks: {},
@@ -1703,6 +1836,7 @@ describe('price and assignment details', () => {
       device: { brand: 'Oppo', model: 'A57', color: '', imei: '', lockKind: 'none', passcode: '' },
       complaint: 'Mati',
       repairTypes: [],
+      grades: {},
       claimOf: null,
       intakeNotes: '',
       checks: {},
@@ -1752,6 +1886,7 @@ describe('price and assignment details', () => {
       device: { brand: 'Oppo', model: 'A57', color: '', imei: '', lockKind: 'none', passcode: '' },
       complaint: 'Lupa pola',
       repairTypes: ['unlock'],
+      grades: {},
       claimOf: null,
       intakeNotes: '',
       checks: {},
@@ -2090,7 +2225,7 @@ describe('money once the phone went home', () => {
     ).rows;
     expect(request).toMatchObject({ kind: 'money.refund', amount: 40_000, reason: 'Garansi kaca' });
     const owner = await mount(h, h.storeOwnerId);
-    await press(owner, 'repair.board.views.approvals');
+    await findOnBoard(owner, h, ticketId);
     await press(owner, `repair.board.row.${ticketId}`);
     await press(owner, `repair.ticket.approvals.${request!.id}`);
     expect(text(owner, 'repair.ticket.approval')).toContain('Dikembalikan melalui Tunai.');

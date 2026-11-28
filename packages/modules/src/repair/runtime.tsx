@@ -7,12 +7,13 @@ import type { ModulePort, PaperSettings, PrintDocument } from '@bolusi/core';
 
 import type { IntakeOptionSettings } from './intake-options.js';
 import type { DeviceModelPhoto } from './device-models.js';
-import type { CancelFees, PrintSettings } from './queries.js';
+import type { CancelFees, PrintSettings, TicketSummaryRow } from './queries.js';
+import { PAST_REPAIRS_LIMIT, otherRepairs } from './customer-repairs.js';
 import type { ApprovalsPort } from '../approvals/runtime.js';
-import { APPROVAL_PERMISSION } from '../approvals/constants.js';
-import type { ApprovalRow } from '../approvals/queries.js';
 import type { InventoryRuntime } from '../inventory/runtime.js';
 import type { PurchasingRuntime } from '../purchasing/runtime.js';
+import { useCashDrawerOf, type CashDrawer } from '../money/drawers.js';
+import type { ConflictsPort } from '../money/count-changes.js';
 import type { MoneyPort, MoneyRuntime } from '../money/runtime.js';
 import { NO_METHOD } from '../money/payment-entry.js';
 import type { PaymentAccountRow } from '../money/queries.js';
@@ -26,6 +27,7 @@ import {
   type EntitySyncStatuses,
   type LiveSource,
   type PhotoCapture,
+  type ScanCode,
   type QueryState,
   type SignatureCapture,
   type ThumbnailLoader,
@@ -125,6 +127,8 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly money: MoneyPort;
   /** Approval requests: asking an owner for a discount or a cancel, and answering them. */
   readonly approvals: ApprovalsPort;
+  /** What the server flagged for an owner to check (a cash record that changed a count). */
+  readonly conflicts?: ConflictsPort | undefined;
   /** Op sync statuses per ticket id (design-system §3.5); an absent ticket is all-synced. */
   ticketSyncStatuses(ticketIds: readonly string[]): Promise<EntitySyncStatuses>;
   /** Active colleagues who hold `repair.work` in this store, by name. */
@@ -148,6 +152,11 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
    * web). Absent ⇒ this build cannot, and the photo viewer shows no share button.
    */
   readonly sharePhoto?: ((ref: ThumbnailRef) => Promise<'done' | 'failed'>) | undefined;
+  /**
+   * Read a barcode or QR code with the camera (`imei-scan.tsx`): the code read, or null when the
+   * person backed out. Absent ⇒ this device has no camera scanner, and the IMEI field offers none.
+   */
+  readonly scanCode?: ScanCode | undefined;
   /** Record the customer's ownership video. Absent ⇒ this device cannot (a PC with no webcam). */
   readonly recordVideo?: VideoCapture | undefined;
   /** Play a stored clip. Absent ⇒ this build cannot, and the clip shows without a play button. */
@@ -223,6 +232,31 @@ export function useUncollectedLimit(reloadKey = 0): QueryState<{ readonly days: 
   );
 }
 
+/** The customer's other servisan in this store, newest first. */
+export function useCustomerRepairs(
+  customerId: string,
+  ticketId: string,
+): QueryState<readonly TicketSummaryRow[]> {
+  return useRepairQuery(async (rt) => {
+    // Every page, so "Tampilkan semua" lists and counts them all, however regular the customer.
+    let rows: readonly TicketSummaryRow[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: {
+        readonly rows: readonly TicketSummaryRow[];
+        readonly nextCursor: string | null;
+      } = await rt.query('listTickets', {
+        filter: { customerId },
+        limit: PAST_REPAIRS_LIMIT,
+        ...(cursor === null ? {} : { cursor }),
+      });
+      rows = [...rows, ...page.rows];
+      cursor = page.nextCursor;
+    } while (cursor !== null);
+    return otherRepairs(rows, ticketId);
+  }, `customerRepairs:${customerId}:${ticketId}`);
+}
+
 /**
  * The name customers know this store by, for a message to them: the slips' header name, else the
  * store's enrolled name. Null while it loads, or when this build knows neither.
@@ -263,6 +297,16 @@ export function useIntakeOptionSettings(reloadKey = 0): QueryState<IntakeOptionS
 }
 
 const NO_ACCOUNTS: readonly PaymentAccountRow[] = [];
+
+/** The drawer this device takes cash into, as Kas has it: a servisan's cash goes there. */
+export function useRepairCashDrawer(): CashDrawer {
+  const runtime = useRepairRuntime();
+  const drawers = useRepairQuery(
+    async (rt) => (await rt.money.query('drawers', {})).rows,
+    'drawers',
+  );
+  return useCashDrawerOf(runtime.money.drawerChoice, drawers);
+}
 
 /**
  * The store's payment methods besides cash, live; null while they load, so a method picked before
@@ -402,15 +446,4 @@ export function useModelPhoto(photo: DeviceModelPhoto | null): string | null {
   return loaded !== null && loaded.key === key ? loaded.uri : null;
 }
 
-/**
- * The approval requests a screen shows: a servisan's (`targetId`), or the ones waiting on this
- * user. None for someone without approvals, so their board and servisan still read.
- */
-export async function readApprovals(
-  runtime: RepairRuntime,
-  targetId?: string,
-): Promise<readonly ApprovalRow[]> {
-  if (!runtime.approvals.hasPermission(APPROVAL_PERMISSION.use)) return [];
-  const input = targetId === undefined ? {} : { targetId };
-  return (await runtime.approvals.query('approvalRequests', input)).rows;
-}
+export { readApprovals } from './attention.js';

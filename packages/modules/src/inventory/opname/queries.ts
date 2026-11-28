@@ -1,0 +1,582 @@
+// The stock opname queries. Counting screens read `opnameSheet`, which never says what the store
+// should have: counting is blind. Only those who run opnames read `opnameReview`, with each part's
+// difference, and its value only for whoever may see costs. Both read through state.ts, the same
+// fold the rules judge by.
+import { sql } from 'kysely';
+import { z } from 'zod';
+
+import type { QueryContext, QueryPage } from '@bolusi/core';
+
+import { deviceCode } from '../../shared/device-code.js';
+import { userNames } from '../../shared/user-names.js';
+import { INVENTORY_PERMISSION, type OpnameStage, type StockPlace } from '../constants.js';
+import type { InventoryDatabase } from '../schema.js';
+import {
+  adjustmentOf,
+  averageCosts,
+  latestCounts,
+  loadOpnameHead,
+  lossValue,
+  opnameCounts,
+  opnameLines,
+  opnameRecounts,
+  openOpnameIn,
+  pendingRecounts,
+  scopeItems,
+  toHead,
+  type OpnameCount,
+  type OpnameHead,
+  type OpnameLine,
+  type OpnameRecount,
+  type ScopeItem,
+} from './state.js';
+
+type Qctx = QueryContext<InventoryDatabase>;
+
+function storeOf(qctx: Qctx): string {
+  return qctx.storeId ?? '';
+}
+
+async function headHere(qctx: Qctx, opnameId: string): Promise<OpnameHead | undefined> {
+  const head = await loadOpnameHead(qctx.db, qctx.tenantId, opnameId);
+  return head?.storeId === storeOf(qctx) ? head : undefined;
+}
+
+export interface OpnameRow extends OpnameHead {
+  readonly startedByName: string | null;
+  readonly closedByName: string | null;
+  /** Parts in scope. */
+  readonly partCount: number;
+  /** Parts counted at least once. */
+  readonly countedCount: number;
+  /** Parts waiting for a recount. */
+  readonly recountCount: number;
+  /** Everyone who counted. */
+  readonly counters: readonly { readonly userId: string; readonly name: string | null }[];
+}
+
+async function toRow(qctx: Qctx, head: OpnameHead): Promise<OpnameRow> {
+  const items = await scopeItems(qctx.db, qctx.tenantId, head.categoryIds);
+  const counts = await opnameCounts(qctx.db, qctx.tenantId, head.id);
+  const byPart = latestCounts(counts, null);
+  const recounts = await opnameRecounts(qctx.db, qctx.tenantId, head.id);
+  const counterIds = [...new Set(counts.map((count) => count.userId))];
+  const names = await userNames(qctx.db, [head.startedBy, head.closedBy, ...counterIds]);
+  return {
+    ...head,
+    startedByName: names.get(head.startedBy) ?? null,
+    closedByName: head.closedBy === null ? null : (names.get(head.closedBy) ?? null),
+    // As the sheet lists them: archived parts only once counted.
+    partCount: items.filter((item) => !item.archived || byPart.has(item.id)).length,
+    countedCount: latestCounts(counts, 'stock').size,
+    recountCount: pendingRecounts(recounts, byPart).length,
+    counters: counterIds.map((userId) => ({ userId, name: names.get(userId) ?? null })),
+  };
+}
+
+// ── currentOpname ──────────────────────────────────────────────────────────────────────────────
+
+export const currentOpnameInput = z.object({}).strict();
+
+/** The store's open opname, if any, with its progress. */
+export async function currentOpnameHandler(
+  _input: z.output<typeof currentOpnameInput>,
+  qctx: Qctx,
+): Promise<QueryPage<OpnameRow>> {
+  const head = await openOpnameIn(qctx.db, qctx.tenantId, storeOf(qctx));
+  return { rows: head === undefined ? [] : [await toRow(qctx, head)], nextCursor: null };
+}
+
+export const currentOpnameQuery = {
+  name: 'currentOpname',
+  permission: INVENTORY_PERMISSION.read,
+  input: currentOpnameInput,
+  handler: currentOpnameHandler,
+} as const;
+
+// ── listOpnames ────────────────────────────────────────────────────────────────────────────────
+
+export const OPNAMES_PAGE = 30;
+
+export const listOpnamesInput = z.object({ cursor: z.string().nullable().default(null) }).strict();
+export type ListOpnamesInput = z.input<typeof listOpnamesInput>;
+
+/** This store's opnames, newest first. */
+export async function listOpnamesHandler(
+  input: z.output<typeof listOpnamesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<OpnameRow>> {
+  let query = qctx.db
+    .selectFrom('inventoryOpnames')
+    .selectAll()
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', storeOf(qctx));
+  if (input.cursor !== null) query = query.where('startedAt', '<', Number(input.cursor));
+  const rows = await query
+    .orderBy('startedAt', 'desc')
+    .limit(OPNAMES_PAGE + 1)
+    .execute();
+  const page = rows.slice(0, OPNAMES_PAGE).map(toHead);
+  const out: OpnameRow[] = [];
+  for (const head of page) out.push(await toRow(qctx, head));
+  return {
+    rows: out,
+    nextCursor: rows.length > OPNAMES_PAGE ? String(page[page.length - 1]!.startedAt) : null,
+  };
+}
+
+export const listOpnamesQuery = {
+  name: 'listOpnames',
+  permission: INVENTORY_PERMISSION.read,
+  input: listOpnamesInput,
+  handler: listOpnamesHandler,
+} as const;
+
+// ── opnameSheet (blind) ────────────────────────────────────────────────────────────────────────
+
+export interface OpnameSheetLine {
+  readonly itemId: string;
+  readonly name: string;
+  readonly code: string | null;
+  readonly barcode: string | null;
+  readonly categoryId: string | null;
+  readonly archived: boolean;
+  /** The latest count of its usable stock, or null while nobody counted it. */
+  readonly counted: number | null;
+  /** The latest count of its Rusak pieces, or null while nobody counted them. */
+  readonly countedRusak: number | null;
+  /** Who counted the part last, either place: who may not recount it. */
+  readonly countedBy: string | null;
+  readonly countedByName: string | null;
+  readonly countedAt: number | null;
+  /** Sent back: counted again by someone other than `recountFrom`. */
+  readonly recount: boolean;
+  readonly recountFrom: string | null;
+}
+
+/** A part's line on the count sheet, from the opname's counts: blind, never what it should have. */
+export function toSheetLine(
+  item: ScopeItem,
+  counts: {
+    readonly stock: ReadonlyMap<string, OpnameCount>;
+    readonly rusak: ReadonlyMap<string, OpnameCount>;
+    readonly byPart: ReadonlyMap<string, OpnameCount>;
+  },
+  recounts: ReadonlyMap<string, OpnameRecount>,
+  pending: ReadonlySet<string>,
+  nameOf: (userId: string) => string | null,
+): OpnameSheetLine {
+  const last = counts.byPart.get(item.id);
+  const recount = pending.has(item.id);
+  return {
+    itemId: item.id,
+    name: item.name,
+    code: item.code,
+    barcode: item.barcode,
+    categoryId: item.categoryId,
+    archived: item.archived,
+    counted: counts.stock.get(item.id)?.counted ?? null,
+    countedRusak: counts.rusak.get(item.id)?.counted ?? null,
+    countedBy: last?.userId ?? null,
+    countedByName: last === undefined ? null : nameOf(last.userId),
+    countedAt: counts.stock.get(item.id)?.countedAt ?? null,
+    recount,
+    recountFrom: recount ? (recounts.get(item.id)?.fromUser ?? null) : null,
+  };
+}
+
+/** The sheet's counts by part: of its stock, of its Rusak pieces, and the last of either. */
+export function sheetCounts(counts: readonly OpnameCount[]) {
+  return {
+    stock: latestCounts(counts, 'stock'),
+    rusak: latestCounts(counts, 'rusak'),
+    byPart: latestCounts(counts, null),
+  };
+}
+
+export interface OpnameSheet {
+  readonly opname: OpnameRow;
+  /** By category order then name, as the paper sheet prints. */
+  readonly lines: readonly OpnameSheetLine[];
+}
+
+export const opnameSheetInput = z.object({ opnameId: z.string().min(1) }).strict();
+export type OpnameSheetInput = z.input<typeof opnameSheetInput>;
+
+/** What to count and what has been counted, never what the store should have. */
+export async function opnameSheetHandler(
+  input: z.output<typeof opnameSheetInput>,
+  qctx: Qctx,
+): Promise<QueryPage<OpnameSheet>> {
+  const head = await headHere(qctx, input.opnameId);
+  if (head === undefined) return { rows: [], nextCursor: null };
+  const items = await scopeItems(qctx.db, qctx.tenantId, head.categoryIds);
+  const counts = sheetCounts(await opnameCounts(qctx.db, qctx.tenantId, head.id));
+  const recounts = await opnameRecounts(qctx.db, qctx.tenantId, head.id);
+  const pending = new Set(pendingRecounts(recounts, counts.byPart));
+  const names = await userNames(
+    qctx.db,
+    [...counts.byPart.values()].map((count) => count.userId),
+  );
+  const categoryNames = new Map(
+    (
+      await qctx.db
+        .selectFrom('inventoryCategories')
+        .select(['id', 'name'])
+        .where('tenantId', '=', qctx.tenantId)
+        .execute()
+    ).map((row) => [row.id, row.name]),
+  );
+  // Archived parts only while there is something to say about them: counted, or still on record.
+  const lines = items
+    .filter((item) => !item.archived || counts.byPart.has(item.id))
+    .map((item) =>
+      toSheetLine(item, counts, recounts, pending, (userId) => names.get(userId) ?? null),
+    )
+    .sort((a, b) => {
+      const ca = a.categoryId === null ? '￿' : (categoryNames.get(a.categoryId) ?? '');
+      const cb = b.categoryId === null ? '￿' : (categoryNames.get(b.categoryId) ?? '');
+      return ca.localeCompare(cb) || a.name.localeCompare(b.name);
+    });
+  return { rows: [{ opname: await toRow(qctx, head), lines }], nextCursor: null };
+}
+
+export const opnameSheetQuery = {
+  name: 'opnameSheet',
+  permission: INVENTORY_PERMISSION.read,
+  input: opnameSheetInput,
+  handler: opnameSheetHandler,
+} as const;
+
+// ── opnameSheetPrint (a printed sheet, for typing in) ─────────────────────────────────────────
+
+export const opnameSheetPrintInput = z.object({ sheetId: z.string().min(1) }).strict();
+
+export interface OpnameSheetPrintRow {
+  readonly sheetId: string;
+  readonly opnameId: string;
+  readonly printedAt: number;
+  readonly printedBy: string;
+  readonly printedByName: string | null;
+}
+
+export async function opnameSheetPrintHandler(
+  input: z.output<typeof opnameSheetPrintInput>,
+  qctx: Qctx,
+): Promise<QueryPage<OpnameSheetPrintRow>> {
+  const row = await qctx.db
+    .selectFrom('inventoryOpnameSheets')
+    .selectAll()
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', storeOf(qctx))
+    .where('id', '=', input.sheetId)
+    .executeTakeFirst();
+  if (row === undefined) return { rows: [], nextCursor: null };
+  const names = await userNames(qctx.db, [row.printedBy]);
+  return {
+    rows: [
+      {
+        sheetId: row.id,
+        opnameId: row.opnameId,
+        printedAt: Number(row.printedAt),
+        printedBy: row.printedBy,
+        printedByName: names.get(row.printedBy) ?? null,
+      },
+    ],
+    nextCursor: null,
+  };
+}
+
+export const opnameSheetPrintQuery = {
+  name: 'opnameSheetPrint',
+  permission: INVENTORY_PERMISSION.read,
+  input: opnameSheetPrintInput,
+  handler: opnameSheetPrintHandler,
+} as const;
+
+/** The sheets printed for an opname, newest first, for picking which one is being typed in. */
+export const opnameSheetsInput = z.object({ opnameId: z.string().min(1) }).strict();
+
+export async function opnameSheetsHandler(
+  input: z.output<typeof opnameSheetsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<OpnameSheetPrintRow>> {
+  const rows = await qctx.db
+    .selectFrom('inventoryOpnameSheets')
+    .selectAll()
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', storeOf(qctx))
+    .where('opnameId', '=', input.opnameId)
+    .orderBy('printedAt', 'desc')
+    .execute();
+  const names = await userNames(
+    qctx.db,
+    rows.map((row) => row.printedBy),
+  );
+  return {
+    rows: rows.map((row) => ({
+      sheetId: row.id,
+      opnameId: row.opnameId,
+      printedAt: Number(row.printedAt),
+      printedBy: row.printedBy,
+      printedByName: names.get(row.printedBy) ?? null,
+    })),
+    nextCursor: null,
+  };
+}
+
+export const opnameSheetsQuery = {
+  name: 'opnameSheets',
+  permission: INVENTORY_PERMISSION.read,
+  input: opnameSheetsInput,
+  handler: opnameSheetsHandler,
+} as const;
+
+// ── opnameReview (differences, for whoever runs opnames) ──────────────────────────────────────
+
+export interface OpnameReviewLine {
+  readonly itemId: string;
+  /** Its stock, or its Rusak pieces: a part with Rusak pieces has a line for each. */
+  readonly place: StockPlace;
+  readonly name: string;
+  readonly code: string | null;
+  readonly categoryId: string | null;
+  readonly counted: number | null;
+  readonly countedBy: string | null;
+  readonly countedByName: string | null;
+  readonly countedAt: number | null;
+  readonly fromSheet: boolean;
+  readonly expected: number;
+  /** Counted less expected; null while uncounted. */
+  readonly difference: number | null;
+  /** Moves between the sheet's printing and the count being typed in. */
+  readonly movedWhileCounted: number;
+  readonly recountPending: boolean;
+  /** Average cost per piece, only for those who may see costs (otherwise null). */
+  readonly unitCost: number | null;
+}
+
+/** Whether a line belongs in the review: counted, off from nothing, or sent back. */
+export function reviewed(line: OpnameLine): boolean {
+  return line.count !== null || line.expected !== 0 || line.recountPending;
+}
+
+export function toReviewLine(
+  line: OpnameLine,
+  item: Pick<ScopeItem, 'name' | 'code' | 'categoryId'> | undefined,
+  nameOf: (userId: string) => string | null,
+  unitCost: number | null,
+): OpnameReviewLine {
+  return {
+    itemId: line.itemId,
+    place: line.place,
+    name: item?.name ?? '',
+    code: item?.code ?? null,
+    categoryId: item?.categoryId ?? null,
+    counted: line.count?.counted ?? null,
+    countedBy: line.count?.userId ?? null,
+    countedByName: line.count === null ? null : nameOf(line.count.userId),
+    countedAt: line.count?.countedAt ?? null,
+    fromSheet: line.count !== null && line.count.sheetId !== null,
+    expected: line.expected,
+    difference: line.difference,
+    movedWhileCounted: line.movedWhileCounted,
+    recountPending: line.recountPending,
+    unitCost,
+  };
+}
+
+export interface OpnameReview {
+  readonly opname: OpnameRow;
+  readonly lines: readonly OpnameReviewLine[];
+  /** Pieces missing and found over counted parts. */
+  readonly missingQty: number;
+  readonly foundQty: number;
+  /** Uncounted parts the store has stock of: what "Anggap 0" would write off. */
+  readonly uncountedWithStock: number;
+  /**
+   * What the missing pieces are worth at average cost, with `missingAsZero` as asked; null for a
+   * reader who may not see costs. A gain never offsets a loss.
+   */
+  readonly lossValue: number | null;
+  readonly gainValue: number | null;
+}
+
+export const opnameReviewInput = z
+  .object({ opnameId: z.string().min(1), missingAsZero: z.boolean().default(false) })
+  .strict();
+export type OpnameReviewInput = z.input<typeof opnameReviewInput>;
+
+export async function opnameReviewHandler(
+  input: z.output<typeof opnameReviewInput>,
+  qctx: Qctx,
+): Promise<QueryPage<OpnameReview>> {
+  const head = await headHere(qctx, input.opnameId);
+  if (head === undefined) return { rows: [], nextCursor: null };
+  const items = await scopeItems(qctx.db, qctx.tenantId, head.categoryIds);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  // Still being counted: an uncounted part reads as what the store has now.
+  const uncountedAt = head.submittedAt ?? Number.MAX_SAFE_INTEGER;
+  const { lines, movements } = await opnameLines(
+    qctx.db,
+    head,
+    qctx.tenantId,
+    items.map((item) => item.id),
+    uncountedAt,
+  );
+  const extraIds = lines.map((line) => line.itemId).filter((id) => !byId.has(id));
+  if (extraIds.length > 0) {
+    const extra = await qctx.db
+      .selectFrom('inventoryItems')
+      .select(['id', 'name', 'code', 'barcode', 'categoryId', 'archived'])
+      .where('tenantId', '=', qctx.tenantId)
+      .where('id', 'in', extraIds)
+      .execute();
+    for (const row of extra) {
+      byId.set(row.id, { ...row, archived: Number(row.archived) === 1 });
+    }
+  }
+  const seesCost = qctx.hasPermission(INVENTORY_PERMISSION.readCost);
+  const averages = seesCost
+    ? await averageCosts(qctx.db, { tenantId: qctx.tenantId, storeId: head.storeId }, movements)
+    : new Map<string, number | null>();
+  const names = await userNames(
+    qctx.db,
+    lines.map((line) => line.count?.userId ?? null),
+  );
+  const reviewLines = lines
+    .filter(reviewed)
+    .map((line) =>
+      toReviewLine(
+        line,
+        byId.get(line.itemId),
+        (userId) => names.get(userId) ?? null,
+        seesCost ? (averages.get(line.itemId) ?? null) : null,
+      ),
+    );
+  const adjustments = lines.flatMap((line) => {
+    const adjustment = adjustmentOf(line, input.missingAsZero, uncountedAt);
+    return adjustment === null ? [] : [{ itemId: line.itemId, ...adjustment }];
+  });
+  let gain = 0;
+  for (const a of adjustments) {
+    if (a.counted > a.expected) gain += (a.counted - a.expected) * (averages.get(a.itemId) ?? 0);
+  }
+  return {
+    rows: [
+      {
+        opname: await toRow(qctx, head),
+        lines: reviewLines,
+        // What the approval would write: with "Anggap 0", uncounted stock goes missing too.
+        missingQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.expected - a.counted), 0),
+        foundQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.counted - a.expected), 0),
+        uncountedWithStock: lines.filter((line) => line.count === null && line.expected !== 0)
+          .length,
+        lossValue: seesCost ? lossValue(adjustments, averages) : null,
+        gainValue: seesCost ? gain : null,
+      },
+    ],
+    nextCursor: null,
+  };
+}
+
+export const opnameReviewQuery = {
+  name: 'opnameReview',
+  permission: INVENTORY_PERMISSION.manageOpname,
+  input: opnameReviewInput,
+  handler: opnameReviewHandler,
+} as const;
+
+// ── opnameApprovalPlan (the approve command's read) ───────────────────────────────────────────
+
+export const opnameApprovalPlanInput = z
+  .object({ opnameId: z.string().min(1), missingAsZero: z.boolean() })
+  .strict();
+
+export interface OpnameApprovalPlan {
+  readonly opnameId: string;
+  readonly opnameNumber: string;
+  readonly stage: OpnameStage;
+  readonly adjustments: readonly {
+    readonly itemId: string;
+    readonly place: StockPlace;
+    readonly counted: number;
+    readonly expected: number;
+    readonly countedAt: number;
+  }[];
+}
+
+export async function opnameApprovalPlanHandler(
+  input: z.output<typeof opnameApprovalPlanInput>,
+  qctx: Qctx,
+): Promise<QueryPage<OpnameApprovalPlan>> {
+  const head = await headHere(qctx, input.opnameId);
+  if (head === undefined) return { rows: [], nextCursor: null };
+  const uncountedAt = head.submittedAt ?? head.startedAt;
+  const items = await scopeItems(qctx.db, qctx.tenantId, head.categoryIds);
+  const { lines } = await opnameLines(
+    qctx.db,
+    head,
+    qctx.tenantId,
+    items.map((item) => item.id),
+    uncountedAt,
+  );
+  return {
+    rows: [
+      {
+        opnameId: head.id,
+        opnameNumber: head.opnameNumber,
+        stage: head.stage,
+        adjustments: lines.flatMap((line) => {
+          const adjustment = adjustmentOf(line, input.missingAsZero, uncountedAt);
+          return adjustment === null ? [] : [{ itemId: line.itemId, ...adjustment }];
+        }),
+      },
+    ],
+    nextCursor: null,
+  };
+}
+
+export const opnameApprovalPlanQuery = {
+  name: 'opnameApprovalPlan',
+  permission: INVENTORY_PERMISSION.approveOpname,
+  input: opnameApprovalPlanInput,
+  handler: opnameApprovalPlanHandler,
+} as const;
+
+// ── nextOpnameNumber ───────────────────────────────────────────────────────────────────────────
+
+export const nextOpnameNumberInput = z.object({ deviceId: z.string().min(1) }).strict();
+
+/** The next `SO-<device code>-<counter>` for this device, as transfer numbers are minted. */
+export async function nextOpnameNumberHandler(
+  input: z.output<typeof nextOpnameNumberInput>,
+  qctx: Qctx,
+): Promise<QueryPage<{ readonly opnameNumber: string }>> {
+  const prefix = `SO-${deviceCode(input.deviceId)}-`;
+  const row = await qctx.db
+    .selectFrom('inventoryOpnames')
+    .select(
+      sql<
+        number | null
+      >`MAX(CASE WHEN length(opname_number) BETWEEN 11 AND 16 AND substr(opname_number, 8) NOT GLOB '*[^0-9]*' THEN CAST(substr(opname_number, 8) AS INTEGER) END)`.as(
+        'counter',
+      ),
+    )
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', storeOf(qctx))
+    .where(sql<string>`substr(opname_number, 1, 7)`, '=', prefix)
+    .executeTakeFirst();
+  const highest = Number(row?.counter ?? 0);
+  return {
+    rows: [{ opnameNumber: `${prefix}${String(highest + 1).padStart(4, '0')}` }],
+    nextCursor: null,
+  };
+}
+
+export const nextOpnameNumberQuery = {
+  name: 'nextOpnameNumber',
+  permission: INVENTORY_PERMISSION.manageOpname,
+  input: nextOpnameNumberInput,
+  handler: nextOpnameNumberHandler,
+} as const;

@@ -16,6 +16,8 @@ import {
   stockCountedApplier,
   stockReceivedApplier,
   stockSentApplier,
+  movedFromRusakApplier,
+  movedToRusakApplier,
 } from './applier.js';
 import { MAX_FIELD_VALUE, zCategoryShape, zFieldValues } from './categories.js';
 import {
@@ -45,9 +47,11 @@ import {
   stockCountedRule,
   stockReceivedRule,
   stockSentRule,
+  stockMovedRule,
 } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
 import type { StockSourceTargets } from './stock-source.js';
+import { OPNAME_OPERATIONS } from './opname/operations.js';
 import { TRANSFER_OPERATIONS } from './transfers/operations.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
 import { zOptionalPayloadText } from '../shared/optional-text.js';
@@ -108,7 +112,15 @@ export const zPartUse = z
 
 export const itemTakenPayload = z.object({ itemId: zUuidV7, qty: zQty, use: zPartUse }).strict();
 
-export const itemPutBackPayload = itemTakenPayload;
+/** A part back off a use; `rusak` when it came back damaged and goes to Rusak, not stock. */
+export const itemPutBackPayload = itemTakenPayload
+  .extend({ rusak: z.literal(true).optional() })
+  .strict();
+
+/** Parts moved between the store's stock and Rusak, and why. */
+export const stockMovedPayload = z
+  .object({ itemId: zUuidV7, qty: zQty, note: z.string().trim().min(1).max(MAX_NOTE) })
+  .strict();
 
 export const zStockSource = z
   .object({ kind: z.enum(STOCK_SOURCE_KINDS), id: zUuidV7, label: z.string().min(1).max(60) })
@@ -250,7 +262,29 @@ export function inventoryOperations(
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
     },
+    [INVENTORY_OP.movedToRusak]: {
+      schemaVersion: 1,
+      payload: stockMovedPayload,
+      reversal: 'Reversed by inventory.rusak_restored, by an owner.',
+      apply: movedToRusakApplier,
+      rule: stockMovedRule,
+      // Whoever counts the stock may set damaged parts aside; they stay in the store's count.
+      permission: INVENTORY_PERMISSION.count,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+    },
+    [INVENTORY_OP.movedFromRusak]: {
+      schemaVersion: 1,
+      payload: stockMovedPayload,
+      reversal: 'Reversed by inventory.stock_damaged.',
+      apply: movedFromRusakApplier,
+      rule: stockMovedRule,
+      permission: INVENTORY_PERMISSION.restoreRusak,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+    },
     ...TRANSFER_OPERATIONS,
+    ...OPNAME_OPERATIONS,
     [INVENTORY_OP.stockCosted]: {
       schemaVersion: 1,
       payload: stockCostedPayload,

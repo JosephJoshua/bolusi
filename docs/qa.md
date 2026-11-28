@@ -12,6 +12,9 @@ check is green. Run the fast lanes yourself; ask for the Android run before merg
 | PC app, Electron       | `pnpm --filter @bolusi/desktop e2e` (Linux: `xvfb-run -a`)                                                   | ~2 m |
 | PC layout only         | `pnpm --filter @bolusi/desktop exec playwright test -c e2e/playwright.config.ts layout`                      | <1 m |
 
+Every lane builds first (`tsc -b`, then the app or web bundle), however it is started, so a run
+never checks stale code.
+
 The phone lane runs every spec twice: project `phone` and project `large-font` (system font 1.3x).
 Screenshots land in `apps/mobile/e2e-web/artifacts/<project>/` and `apps/desktop/e2e/artifacts/`.
 Where the installed Chromium does not match the pinned Playwright (cloud containers), set
@@ -26,6 +29,9 @@ the design guide that a machine can see:
 - text cut off or ellipsized (only `ValueText` on the phone and `OverflowText` on the PC may cut,
   and only a value someone typed)
 - text drawn over other text, or the page scrolling sideways
+- a box (a dialog, a form) scrolling sideways because its content does not fit; on the phone only
+  `ChipRow`, `PhotoStrip` and the photo viewer scroll sideways on purpose (`SCROLLS_SIDEWAYS`); on the
+  PC, a row meant to scroll (view tabs, a filter row) carries `data-scroll-x`
 - an amount, a code (`K7Q-0012`) or a phone number split across lines
 - a font size off the type ladder, text under 4.5:1 contrast, a control under its minimum size
 - two filled primary buttons in view

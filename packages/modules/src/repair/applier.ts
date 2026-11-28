@@ -37,6 +37,7 @@ import {
   REPAIR_STORE_INTAKE_OPTIONS_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
+  REPAIR_PHONE_CHECK_ENTITY,
   REPAIR_TICKET_ENTITY,
   ownershipVideoSlot,
   workPhotoSlot,
@@ -259,6 +260,37 @@ export const repairStoreUncollectedTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const repairPhoneChecksTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    checked_by: 'text',
+    checked_at: 'integer',
+    found: 'integer',
+    missing: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: REPAIR_PHONE_CHECK_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+export const repairPhoneCheckItemsTable: ProjectionTableManifest = {
+  columns: {
+    check_id: 'text',
+    ticket_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    found: 'integer',
+    checked_at: 'integer',
+  },
+  primaryKey: ['check_id', 'ticket_id'],
+  entityType: REPAIR_PHONE_CHECK_ENTITY,
+  entityIdColumn: 'check_id',
+  projectionVersion: 1,
+};
+
 // ── payload shapes the appliers read (validated by operations.ts before any fold) ───────────────
 
 interface QuoteLineDraft {
@@ -365,7 +397,7 @@ type TicketChange = Partial<{
   outcome: RepairOutcome | RawBuilder<string>;
   outcomeNote: string | null;
   location: DeviceLocation;
-  technicianId: string;
+  technicianId: string | null;
   returnedAt: number | RawBuilder<number>;
   cancelFee: number | null;
   cancelStandardFee: number | null;
@@ -453,6 +485,13 @@ const TICKET_CHANGES: Readonly<Record<string, (event: TicketEvent) => TicketChan
   }),
   [REPAIR_OP.downPaymentReceived]: downPaymentChange,
   [REPAIR_OP.downPaymentCorrected]: downPaymentChange,
+  // An undo writes back what the servisan was before the slip, as its applier worked it out.
+  [REPAIR_OP.changeReverted]: ({ detail }) => ({
+    outcome: detail['outcome'] as RepairOutcome,
+    outcomeNote: detail['outcomeNote'] as string | null,
+    readyAt: detail['readyAt'] as number | null,
+    technicianId: detail['technicianId'] as string | null,
+  }),
 };
 
 /**
@@ -711,7 +750,9 @@ function ticketOpenedRows(op: ProjectionOperation): {
     }
     case 2:
     case 3:
-    case 4: {
+    case 4:
+    // v5 repair types name their part grade; they are kept as recorded either way.
+    case 5: {
       const payload = payloadOf<TicketOpenedPayload>(op);
       return {
         payload,
@@ -842,6 +883,70 @@ export const ticketRepairTypesChangedApplier: ProjectionApplier<RepairDatabase> 
 export const technicianAssignedApplier: ProjectionApplier<RepairDatabase> = (db, op) => {
   const { technicianId } = payloadOf<{ technicianId: string }>(op);
   return changeTicket(db, op, { technicianId });
+};
+
+/** What a servisan's status and technician were after `events`, folded from its intake. */
+function workStateAfter(
+  events: readonly {
+    readonly kind: string;
+    readonly actorId: string;
+    readonly at: number;
+    readonly detailJson: string;
+  }[],
+): {
+  outcome: RepairOutcome;
+  outcomeNote: string | null;
+  readyAt: number | null;
+  technicianId: string | null;
+} {
+  const state = {
+    outcome: 'received' as RepairOutcome,
+    outcomeNote: null as string | null,
+    readyAt: null as number | null,
+    technicianId: null as string | null,
+  };
+  for (const event of events) {
+    const change = TICKET_CHANGES[event.kind]?.({
+      actorId: event.actorId,
+      at: Number(event.at),
+      detail: JSON.parse(event.detailJson) as Record<string, unknown>,
+    });
+    if (change === undefined) continue;
+    if (
+      change.technicianId !== undefined &&
+      !(change.unclaimedOnly === true && state.technicianId !== null)
+    ) {
+      state.technicianId = change.technicianId;
+    }
+    if (change.outcome !== undefined && state.outcome !== 'cancelled') {
+      // A handover leaves a phone repaired (cancels are excluded above).
+      state.outcome = typeof change.outcome === 'string' ? change.outcome : 'repaired';
+    }
+    if (change.outcomeNote !== undefined) state.outcomeNote = change.outcomeNote;
+    if (change.readyAt !== undefined) state.readyAt = change.readyAt;
+  }
+  return state;
+}
+
+/**
+ * Take back the person's own slip: the servisan's status and technician go back to what they were
+ * before its first op (the server allowed it only while nothing else changed since). The values are
+ * kept in the history entry, so a ticket opened later replays them like any other change.
+ */
+export const changeRevertedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { undoes } = payloadOf<{ undoes: string[] }>(op);
+  const events = await db
+    .selectFrom('repairTicketEvents')
+    .select(['id', 'kind', 'actorId', 'at', 'detailJson'])
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  const taken = new Set(undoes);
+  const first = events.findIndex((event) => taken.has(event.id));
+  const before = first === -1 ? events : events.slice(0, first);
+  await changeTicket(db, op, { undoes, ...workStateAfter(before) });
 };
 
 export const workPhotosAddedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
@@ -1329,6 +1434,11 @@ export const slipPrintedApplier: ProjectionApplier<RepairDatabase> = async (db, 
   await recordEvent(db, op, { slip });
 };
 
+/** Parts in another Kualitas were looked at: only the ticket's history records it. */
+export const partGradesCheckedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  await recordEvent(db, op, {});
+};
+
 /**
  * The customer's status link. The rule allows one per servisan; should two ever fold, the first
  * stays, as it is the one printed first.
@@ -1453,4 +1563,44 @@ export const storeUncollectedDaysChangedApplier: ProjectionApplier<RepairDatabas
     .values({ storeId, tenantId: op.tenantId, ...values })
     .onConflict((oc) => oc.column('storeId').doUpdateSet(values))
     .execute();
+};
+
+/** Rows written per statement, well under SQLite's bound-variable limit. */
+const CHECK_ITEMS_PER_INSERT = 100;
+
+/**
+ * A check of the phones in the store: one row, and one per phone it named. A check is its own
+ * entity, never a ticket's, so a ticket's re-fold leaves what checks said about it alone.
+ */
+export const phonesCheckedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const storeId = storeIdOf(op);
+  const { found, missing, shelf } = payloadOf<{
+    found: readonly string[];
+    missing: readonly string[];
+    shelf: boolean;
+  }>(op);
+  const base = { tenantId: op.tenantId, storeId, checkedAt: op.timestamp };
+  await db
+    .insertInto('repairPhoneChecks')
+    .values({
+      id: op.entityId,
+      ...base,
+      checkedBy: op.userId,
+      found: found.length,
+      missing: missing.length,
+      shelf: shelf ? 1 : 0,
+    })
+    .onConflict((oc) => oc.column('id').doNothing())
+    .execute();
+  const items = [
+    ...found.map((ticketId) => ({ checkId: op.entityId, ticketId, ...base, found: 1 })),
+    ...missing.map((ticketId) => ({ checkId: op.entityId, ticketId, ...base, found: 0 })),
+  ];
+  for (let at = 0; at < items.length; at += CHECK_ITEMS_PER_INSERT) {
+    await db
+      .insertInto('repairPhoneCheckItems')
+      .values(items.slice(at, at + CHECK_ITEMS_PER_INSERT))
+      .onConflict((oc) => oc.columns(['checkId', 'ticketId']).doNothing())
+      .execute();
+  }
 };

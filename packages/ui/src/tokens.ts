@@ -31,6 +31,15 @@ export const color = Object.freeze({
   overlay: '#18181B',
   /** Text/initials on any `identityPalette` hue (§1.5). */
   onIdentity: '#FFFFFF',
+  /**
+   * The toast: a dark bar that stands apart from the light page without a shadow. Its action and
+   * status icons are the light steps of primary, success and danger, which read on dark.
+   */
+  inverseSurface: '#18181B',
+  onInverse: '#FAFAFA',
+  inverseAction: '#93C5FD',
+  inverseSuccess: '#4ADE80',
+  inverseDanger: '#FCA5A5',
 } as const);
 
 /**
@@ -188,6 +197,11 @@ export const size = Object.freeze({
    * field): drawn at 36 dp so it does not outweigh content, hit area padded to `touch.min`.
    */
   control: 36,
+  /**
+   * An answer in a form's `SegmentedControl` grid: smaller than a 48 dp pill so a row of answers
+   * does not outweigh the fields around it, hit area padded to `touch.min`.
+   */
+  option: 44,
   /** A photo in a scrolling strip: big enough to tell shots apart, small enough to keep a row. */
   photoStrip: 88,
   /** §3.5 Chip icon — mandatory, no color-only signalling. */

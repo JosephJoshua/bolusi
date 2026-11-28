@@ -11,7 +11,7 @@ import {
   parseRupiah as parseRupiahUpTo,
 } from '../shared/rupiah.js';
 import type { PartUse } from '../inventory/part-use.js';
-import { CASH_ACCOUNT, MONEY_PERMISSION } from '../money/constants.js';
+import { MONEY_PERMISSION } from '../money/constants.js';
 import {
   chosenMethod,
   methodMissing,
@@ -42,8 +42,10 @@ import {
   HANDOVER_UNDO_WINDOW_MS,
 } from './constants.js';
 import {
+  gradeChoices,
   readyDays,
   warrantyUntil,
+  type GradePicks,
   type IntakeOption,
   type IntakeOptionLists,
 } from './intake-options.js';
@@ -59,12 +61,13 @@ import type {
 // ── board ─────────────────────────────────────────────────────────────────────────────────────
 
 export const BOARD_VIEWS = [
-  'approvals',
   'active',
   'mine',
   'unassigned',
   'pickup',
   'uncollected',
+  'inStore',
+  'missing',
   'returned',
   'cancelled',
 ] as const;
@@ -72,31 +75,31 @@ export type BoardView = (typeof BOARD_VIEWS)[number];
 
 /** What an empty view says: what is not there, never a generic "no data". */
 export const BOARD_EMPTY_KEY = {
-  approvals: 'repair.board.empty.approvals',
   active: 'repair.board.empty.active',
   mine: 'repair.board.empty.mine',
   unassigned: 'repair.board.empty.unassigned',
   pickup: 'repair.board.empty.pickup',
   uncollected: 'repair.board.empty.uncollected',
+  inStore: 'repair.board.empty.inStore',
+  missing: 'repair.board.empty.missing',
   returned: 'repair.board.empty.returned',
   cancelled: 'repair.board.empty.cancelled',
 } as const satisfies Record<BoardView, RepairKey>;
 
 const BOARD_VIEW_KEY = {
-  approvals: 'repair.board.view.approvals',
   active: 'repair.board.view.active',
   mine: 'repair.board.view.mine',
   unassigned: 'repair.board.view.unassigned',
   pickup: 'repair.board.view.pickup',
   uncollected: 'repair.board.view.uncollected',
+  inStore: 'repair.board.view.inStore',
+  missing: 'repair.board.view.missing',
   returned: 'repair.board.view.returned',
   cancelled: 'repair.board.view.cancelled',
 } as const satisfies Record<BoardView, RepairKey>;
 
 /** How many servisan wait in the views that carry a count on their tab. */
 export interface BoardCounts {
-  /** Servisan waiting on this user's approval. */
-  readonly approvals: number;
   /** Phones done or cancelled and still in the store; null when this user is not told. */
   readonly pickup: number | null;
 }
@@ -109,7 +112,6 @@ export function boardViewLabel(
   view: BoardView,
   counts: BoardCounts,
 ): { readonly key: RepairKey; readonly count: number } {
-  if (view === 'approvals') return { key: BOARD_VIEW_KEY.approvals, count: counts.approvals };
   if (view === 'pickup' && counts.pickup !== null && counts.pickup > 0)
     return { key: 'repair.board.view.pickupCount', count: counts.pickup };
   return { key: BOARD_VIEW_KEY[view], count: 0 };
@@ -134,16 +136,24 @@ export function pointsToPickup(
 
 /**
  * The views this user gets: every cancel, with who and what it charged, is for owners only; phones
- * nobody collected are for the counter and owners, who call the customer. Servisan with requests
- * this user can approve lead while there are any (`waitingApprovals`).
+ * nobody collected are for the counter and owners, who call the customer. Requests waiting on an
+ * answer are Perlu dicek's, not a queue here.
  */
-export function boardViews(can: RepairAbilities, waitingApprovals = 0): readonly BoardView[] {
+export function boardViews(can: RepairAbilities): readonly BoardView[] {
   return BOARD_VIEWS.filter((view) => {
-    if (view === 'approvals') return waitingApprovals > 0;
     if (view === 'cancelled') return can.cancel;
     if (view === 'uncollected') return flagsUncollected(can);
+    if (view === 'missing') return flagsMissing(can);
     return true;
   });
+}
+
+/** The lists whose servisan can still go to a technician, so many may be ticked and given at once. */
+const BULK_ASSIGN_VIEWS: ReadonlySet<BoardView> = new Set(['active', 'mine', 'unassigned']);
+
+/** Whether the board offers ticking servisan to give them to a technician together. */
+export function assignsInBulk(can: RepairAbilities, view: BoardView, searching: boolean): boolean {
+  return can.assign && !searching && BULK_ASSIGN_VIEWS.has(view);
 }
 
 /**
@@ -153,6 +163,8 @@ export function boardViews(can: RepairAbilities, waitingApprovals = 0): readonly
 export function boardSort(view: BoardView): ListTicketsInput['sort'] {
   if (view === 'cancelled') return 'cancelledAt.desc';
   if (view === 'uncollected') return 'readyAt.asc';
+  // In the order they sit on the shelves.
+  if (view === 'inStore' || view === 'missing') return 'number.asc';
   return 'createdAt.desc';
 }
 
@@ -161,9 +173,41 @@ const DAY_MS = 86_400_000;
 /** How often an open screen re-reads which phones are not collected, as days pass with no change. */
 export const UNCOLLECTED_REFRESH_MS = 3_600_000;
 
+/**
+ * Who has Perlu dicek: whoever may answer a request, since those are what it is first for. These
+ * are the decision permissions of every request kind (repair's and the ledger's), and approving a
+ * stock opname, which waits there for its approver.
+ */
+export function opensAttention(reader: { hasPermission(permissionId: string): boolean }): boolean {
+  // Every request is on a servisan, answered from its page: no reading servisan, no page.
+  if (!reader.hasPermission(REPAIR_PERMISSION.read)) return false;
+  return [
+    REPAIR_PERMISSION.discount,
+    REPAIR_PERMISSION.cancel,
+    REPAIR_PERMISSION.correctDownPayment,
+    MONEY_PERMISSION.refund,
+    MONEY_PERMISSION.voidPayment,
+    MONEY_PERMISSION.extendCredit,
+    INVENTORY_PERMISSION.approveOpname,
+  ].some((id) => reader.hasPermission(id));
+}
+
 /** Phones nobody collected are flagged to the counter and owners, who call the customer. */
 export function flagsUncollected(can: Pick<RepairAbilities, 'intake' | 'cancel'>): boolean {
   return can.intake || can.cancel;
+}
+
+/**
+ * Whoever hands phones back checks the shelves and answers for what is not there; owners are told
+ * too. A technician is neither, so a phone they hold never waits on their own check.
+ */
+export function flagsMissing(can: Pick<RepairAbilities, 'handover' | 'cancel'>): boolean {
+  return can.handover || can.cancel;
+}
+
+/** Who walks the shelves and ticks off the phones: whoever hands them back. */
+export function checksPhones(can: Pick<RepairAbilities, 'handover'>): boolean {
+  return can.handover;
 }
 
 /** Phones ready to collect before this time are not collected: `days` (the store's) before `now`. */
@@ -185,23 +229,19 @@ export function uncollectedDays(
   return Math.floor((now - ticket.readyAt) / DAY_MS);
 }
 
-/** The most servisan the approvals view lists at once (`listTickets` takes up to 100 ids). */
+/** The most servisan Perlu dicek lists requests for at once (`listTickets` takes up to 100 ids). */
 export const APPROVALS_VIEW_MAX = 100;
 
 /**
  * The `listTickets` filter behind each board view. `readyBefore` is the not-collected cut-off
- * (`uncollectedBefore`), and `approvalIds` the servisan waiting on this user's approval; each is
- * read by its own view only. The approvals view is offered only while it has some.
+ * (`uncollectedBefore`), read by that view only.
  */
 export function boardFilter(
   view: BoardView,
   userId: string,
   readyBefore: number,
-  approvalIds: readonly string[] = [],
 ): ListTicketsInput['filter'] {
   switch (view) {
-    case 'approvals':
-      return { ids: approvalIds.slice(0, APPROVALS_VIEW_MAX) };
     case 'active':
       return { outcomes: [...IN_PROGRESS], location: 'in_store' };
     case 'mine':
@@ -212,6 +252,10 @@ export function boardFilter(
       return { outcomes: ['repaired', 'cancelled'], location: 'in_store' };
     case 'uncollected':
       return { outcomes: ['repaired', 'cancelled'], location: 'in_store', readyBefore };
+    case 'inStore':
+      return { location: 'in_store' };
+    case 'missing':
+      return { location: 'in_store', missing: true };
     case 'returned':
       return { location: 'returned' };
     case 'cancelled':
@@ -1202,6 +1246,8 @@ const zIntakeDraft = z.strictObject({
   complaint: z.string(),
   /** The repair type ids picked; a draft saved before repair types has none. */
   repairTypes: z.array(z.string()).default([]),
+  /** The part grade picked per repair type id; a draft saved before grades has none. */
+  grades: z.record(z.string(), z.string()).default({}),
   intakeNotes: z.string(),
   checks: z.record(z.string(), z.enum(CHECKLIST_STATES)),
   peripherals: z.array(z.string()),
@@ -1315,6 +1361,7 @@ export function emptyIntakeDraft(): IntakeDraft {
     device: { brand: '', model: '', color: '', imei: '', lockKind: 'none', passcode: '' },
     complaint: '',
     repairTypes: [],
+    grades: {},
     intakeNotes: '',
     checks: {},
     peripherals: [],
@@ -1367,6 +1414,7 @@ export type IntakeProblem =
   | 'deviceModel'
   | 'screenLock'
   | 'complaint'
+  | 'grade'
   | 'photos'
   | 'ownershipVideo'
   | 'quoteLines'
@@ -1385,6 +1433,7 @@ export const INTAKE_PROBLEM_KEY: Readonly<Record<IntakeProblem, RepairKey>> = {
   deviceImei: 'repair.problem.deviceImei',
   screenLock: 'repair.problem.screenLock',
   complaint: 'repair.problem.complaint',
+  grade: 'repair.problem.grade',
   photos: 'repair.problem.photos',
   ownershipVideo: 'repair.problem.ownershipVideo',
   quoteLines: 'repair.problem.quoteLines',
@@ -1424,6 +1473,9 @@ export function stepProblems(
       break;
     case 'condition':
       if (draft.complaint.trim() === '') problems.push('complaint');
+      if (draft.claimOf === null && gradesMissing(draft.repairTypes, draft.grades, options)) {
+        problems.push('grade');
+      }
       break;
     case 'photos':
       if (nextMissingPhoto(draft, options.photoAngles) !== null) problems.push('photos');
@@ -1533,6 +1585,52 @@ export function chosenRepairTypes(
   return offered.filter(({ id }) => draft.repairTypes.includes(id));
 }
 
+/** A picked repair type that asks for a part grade, and the grades it is done with. */
+export interface GradeQuestion {
+  readonly type: IntakeOption;
+  readonly choices: (IntakeOption & { readonly warrantyDays: number })[];
+}
+
+/**
+ * The grade each picked repair type asks for, in list order, on intake and when the repair types
+ * change. A type with no grades on offer asks nothing.
+ */
+export function gradeQuestions(
+  picked: readonly string[],
+  offered: readonly IntakeOption[],
+  grades: readonly IntakeOption[],
+): GradeQuestion[] {
+  return offered.flatMap((type) => {
+    if (!picked.includes(type.id)) return [];
+    const choices = gradeChoices(type, grades);
+    return choices.length === 0 ? [] : [{ type, choices }];
+  });
+}
+
+/** Whether a picked repair type still has no grade, or one it no longer offers. */
+export function gradesMissing(
+  picked: readonly string[],
+  picks: GradePicks,
+  options: Pick<IntakeOptionLists, 'repairTypes' | 'grades'>,
+): boolean {
+  return gradeQuestions(picked, options.repairTypes, options.grades).some(
+    ({ type, choices }) => !choices.some((choice) => choice.id === picks[type.id]),
+  );
+}
+
+/** The grade picks the command takes: one per picked type that asks, nothing for the rest. */
+export function pickedGrades(
+  picked: readonly string[],
+  picks: GradePicks,
+  options: Pick<IntakeOptionLists, 'repairTypes' | 'grades'>,
+): Record<string, string> {
+  return Object.fromEntries(
+    gradeQuestions(picked, options.repairTypes, options.grades).flatMap(({ type }) =>
+      picks[type.id] === undefined ? [] : [[type.id, picks[type.id]!]],
+    ),
+  );
+}
+
 export function intakeTotal(lines: readonly QuoteLineDraft[]): number {
   return validLines(lines).reduce((sum, line) => sum + signedAmount(line.kind, line.amount), 0);
 }
@@ -1551,13 +1649,15 @@ export function toOpenTicketInput(
   draft: IntakeDraft,
   options: IntakeOptionLists,
   now: number,
-  accounts: readonly PaymentAccountRow[] = [],
+  accounts: readonly PaymentAccountRow[],
+  /** The drawer this device takes cash into: a cash DP goes there. */
+  drawer: string,
 ): OpenTicketInput {
   const downPayment = intakeDownPayment(draft);
   const method =
     downPayment > 0
-      ? chosenMethod(draft.downPaymentAccount, draft.downPaymentReference, accounts)
-      : { account: CASH_ACCOUNT, reference: null };
+      ? chosenMethod(draft.downPaymentAccount, draft.downPaymentReference, accounts, drawer)
+      : { account: drawer, reference: null };
   const checklist = options.checks.flatMap(({ id, label }) => {
     const state: ChecklistState | undefined = draft.checks[id];
     return state === undefined ? [] : [{ item: id, label, state, note: '' }];
@@ -1584,6 +1684,14 @@ export function toOpenTicketInput(
       draft.claimOf === null
         ? chosenRepairTypes(draft, options.repairTypes).map(({ id }) => id)
         : [],
+    grades:
+      draft.claimOf === null
+        ? pickedGrades(
+            chosenRepairTypes(draft, options.repairTypes).map(({ id }) => id),
+            draft.grades,
+            options,
+          )
+        : {},
     claimOf: draft.claimOf?.ticketId ?? null,
     intakeNotes: draft.intakeNotes.trim(),
     checklist,

@@ -5,6 +5,7 @@
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
+import { zMediaRef } from '@bolusi/schemas';
 
 import { MAX_UNIT_COST } from '../inventory/constants.js';
 import { stockCostedOp, stockReceivedOp, type OpDraft } from '../inventory/commands.js';
@@ -29,6 +30,7 @@ import {
   type SupplierRow,
 } from './queries.js';
 import { zOptionalText } from '../shared/optional-text.js';
+import { billedCosts } from './bills/landed.js';
 import { orderActions } from './order-form.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 
@@ -302,6 +304,35 @@ export async function cancelOrderHandler(
 
 // ── receiving ──────────────────────────────────────────────────────────────────────────────────
 
+export const addNotaPhotoInput = z
+  .object({ orderId: z.string().min(1), photo: zMediaRef })
+  .strict();
+export type AddNotaPhotoInput = z.input<typeof addNotaPhotoInput>;
+
+/**
+ * Keep a photo of the supplier's nota on an order being received. Its upload rides the op, like a
+ * servisan's photos, so a photo taken offline goes up when the device is back online; AI can then
+ * read the order's lines from it (docs/ai.md).
+ */
+export async function addNotaPhotoHandler(
+  input: z.output<typeof addNotaPhotoInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ orderId: string }>> {
+  const order = await loadOrder(ctx, input.orderId);
+  if (order.status !== 'ordered') throw invalid('orderId', 'not placed');
+  return {
+    ops: [
+      ctx.op({
+        type: PURCHASING_OP.notaPhotographed,
+        entityType: PURCHASING_ORDER_ENTITY,
+        entityId: order.id,
+        payload: { photo: input.photo },
+      }),
+    ],
+    result: { orderId: order.id },
+  };
+}
+
 export const receiveOrderInput = z
   .object({
     orderId: z.string().min(1),
@@ -345,6 +376,8 @@ export async function receiveOrderHandler(
   if (arrived.some((line) => !onOrder.has(line.itemId))) throw invalid('lines', 'not on the order');
   const receiptId = ctx.newId();
   const source = { kind: 'purchase_receipt' as const, id: receiptId, label: order.orderNumber };
+  // A part its bills already priced comes in at that price, unless one was typed here.
+  const billed = await billedCosts(ctx, order.id);
   // Quantities and prices travel apart: the receipt and stock moves reach every store device, the
   // prices only devices whose people may see costs.
   const ops: OpDraft[] = [
@@ -362,14 +395,9 @@ export async function receiveOrderHandler(
   for (const line of arrived) {
     const stock = stockReceivedOp(ctx, { itemId: line.itemId, qty: line.qty, source });
     ops.push(stock);
-    if (line.unitCost !== null) {
-      ops.push(
-        stockCostedOp(ctx, {
-          movementId: stock.entityId,
-          itemId: line.itemId,
-          unitCost: line.unitCost,
-        }),
-      );
+    const unitCost = line.unitCost ?? billed.get(line.itemId) ?? null;
+    if (unitCost !== null) {
+      ops.push(stockCostedOp(ctx, { movementId: stock.entityId, itemId: line.itemId, unitCost }));
     }
   }
   return { ops, result: { receiptId } };

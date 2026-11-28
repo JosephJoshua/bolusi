@@ -2,6 +2,7 @@
 // since. The receiving store receives from here; the sender cancels before anything arrived; the
 // sending owner settles what is left open. It reads and offers what the phone's does (transfers/view).
 import { t } from '@bolusi/i18n';
+import { useCancelTransfer } from '../transfers/actions.js';
 import {
   Banner,
   Button,
@@ -15,7 +16,7 @@ import {
 import { SearchX, X } from 'lucide-react';
 import { useState } from 'react';
 
-import { useActionRunner } from '../../screen-kit/index.js';
+import { useDoneNote } from '../../screen-kit/index.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
@@ -50,11 +51,12 @@ export function TransferPane({
   onClearNotice,
 }: TransferPaneProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
+  const cancelTransfer = useCancelTransfer(() => say('inventory.transfer.done.cancelled'));
+  const { runner } = cancelTransfer;
   const stores = useStores();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [task, setTask] = useState<Task>('none');
-  const [done, setDone] = useState<InventoryKey | null>(null);
+  const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
   const say = (key: InventoryKey | null): void => {
     onClearNotice();
     setDone(key);
@@ -70,11 +72,7 @@ export function TransferPane({
   const cancel = (row: TransferDetailRow): void => {
     setTask('none');
     say(null);
-    void runner
-      .run(() => runtime.run('cancelTransfer', { transferId: row.id, reason: null }))
-      .then((result) => {
-        if (result !== undefined) say('inventory.transfer.done.cancelled');
-      });
+    cancelTransfer.cancel(row);
   };
   const start = (next: Task): void => {
     say(null);

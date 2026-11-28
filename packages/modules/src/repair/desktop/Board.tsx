@@ -7,13 +7,14 @@
 import { FuzzyIndex } from '@bolusi/core';
 import { formatDate, formatMoney, formatNumber, formatPhone, formatTime, t } from '@bolusi/i18n';
 import {
+  Banner,
+  BulkBar,
   Button,
   ColumnsMenu,
   DataTable,
   DayRangeFilter,
   FilterToggle,
   OptionsFilter,
-  OverflowText,
   PageHeader,
   Pagination,
   SearchField,
@@ -24,12 +25,28 @@ import {
   type DayRangeValue,
   type FilterOption,
 } from '@bolusi/ui-web';
-import { ClipboardList, CloudOff, FilterX, Plus, SearchX, TriangleAlert } from 'lucide-react';
+import {
+  ClipboardList,
+  CloudOff,
+  FilterX,
+  ListChecks,
+  Plus,
+  SearchX,
+  TriangleAlert,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { statusesFor, useTick, type EntitySyncStatuses } from '../../screen-kit/index.js';
+import {
+  statusesFor,
+  useTick,
+  refusedMessage,
+  useTicked,
+  type BulkRefusal,
+  type EntitySyncStatuses,
+} from '../../screen-kit/index.js';
 import {
   amountOwed,
+  assignsInBulk,
   BOARD_EMPTY_KEY,
   boardFilter,
   boardViewLabel,
@@ -38,7 +55,9 @@ import {
   pointsToPickup,
   UNCOLLECTED_REFRESH_MS,
   defaultBoardView,
+  flagsMissing,
   flagsUncollected,
+  checksPhones,
   repairAbilities,
   ticketStatus,
   uncollectedBefore,
@@ -48,7 +67,8 @@ import {
   type RepairAbilities,
   type TicketStatus,
 } from '../flows.js';
-import type { TicketSummaryRow } from '../queries.js';
+import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
+import type { PhoneCheckRow, TicketSummaryRow } from '../queries.js';
 import { tn } from '../i18n.js';
 import { statusLabel } from '../labels.js';
 import { readApprovals, useRepairQuery, useRepairRuntime } from '../runtime.js';
@@ -71,7 +91,8 @@ import {
 } from '../table.js';
 
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
-import { StatusChip } from './parts.js';
+import { StatusChip, TwoLines } from './parts.js';
+import { AssignManyDialog } from './steps.js';
 import { TicketPane } from './TicketPane.js';
 
 /** Search is ranked, so its best matches are the ones worth filtering and paging. */
@@ -92,6 +113,8 @@ export interface RepairBoardPageProps {
   /** Starts a warranty claim's intake from the open servisan. */
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
+  /** Opens the check of the phones in the store, from Di toko and Tidak ditemukan. */
+  readonly onCheckPhones?: (() => void) | undefined;
   /** The queue, search, filters, sort and page, owned by the app so they survive a trip to the
    * intake page. Null starts on the person's default queue. */
   readonly filters: BoardFilters | null;
@@ -113,9 +136,10 @@ export interface BoardFilters {
 
 const PAGE_SIZES = [25, 50, 100] as const;
 
-function defaultFilters(can: RepairAbilities): BoardFilters {
+/** A board on its usual queue, or on `view`, with nothing else narrowed. */
+export function boardFilters(can: RepairAbilities, view?: BoardView): BoardFilters {
   return {
-    view: defaultBoardView(can),
+    view: view ?? defaultBoardView(can),
     text: '',
     facets: NO_FACETS,
     sort: null,
@@ -132,11 +156,12 @@ interface LoadedBoard {
   /** Every row the filters let through, on all pages. */
   readonly total: number;
   readonly statuses: EntitySyncStatuses;
+  /** The latest check of the phones, read on the views that start one. */
+  readonly lastCheck: PhoneCheckRow | null;
   /** The store's not-collected limit in days, and the time the rows were read against it. */
   readonly uncollectedLimit: number;
   readonly readAt: number;
-  /** Servisan waiting on this user's approval, and those with any waiting request they see. */
-  readonly approvalIds: readonly string[];
+  /** Servisan with a waiting request this user sees (asked, or theirs to answer in Perlu dicek). */
   readonly approvalWaiting: ReadonlySet<string>;
   /** Phones waiting for pickup, for the tab and an empty active queue; null when not counted. */
   readonly pickup: number | null;
@@ -161,13 +186,14 @@ export function RepairBoardPage({
   waitingDraft = null,
   onStartClaim,
   onOpenSyncStatus,
+  onCheckPhones,
   filters,
   onFiltersChange,
   now: clock = Date.now,
 }: RepairBoardPageProps): React.JSX.Element {
   const runtime = useRepairRuntime();
   const can = useMemo(() => repairAbilities(runtime.hasPermission), [runtime]);
-  const state = filters ?? defaultFilters(can);
+  const state = filters ?? boardFilters(can);
   const { view, text, facets, sort, page, pageSize, hiddenColumns } = state;
   /** Any change but a page turn starts again from the first page. */
   const update = (patch: Partial<BoardFilters>): void =>
@@ -193,6 +219,17 @@ export function RepairBoardPage({
     page,
     pageSize,
   ]);
+  // Ticked servisan for a bulk step: only in the lists of work still in the store, and cleared
+  // whenever the list shown changes, so nothing off screen is ever acted on.
+  const ticked = useTicked();
+  const [assigningMany, setAssigningMany] = useState(false);
+  const [refused, setRefused] = useState<readonly BulkRefusal[]>([]);
+  const bulkAssign = assignsInBulk(can, view, searching);
+  const clearTicks = ticked.clear;
+  useEffect(() => {
+    clearTicks();
+    setRefused([]);
+  }, [scope, clearTicks]);
 
   const query = useRepairQuery<LoadedBoard>(
     async (rt) => {
@@ -201,9 +238,6 @@ export function RepairBoardPage({
       const uncollectedLimit = (await rt.query('uncollectedDays', {})).rows[0]!.days;
       const readAt = clock();
       const requests = await readApprovals(rt);
-      const approvalIds = [
-        ...new Set(requests.filter((row) => row.canDecide).map((row) => row.targetId)),
-      ];
       const approvalWaiting = new Set(requests.map((row) => row.targetId));
       if (searching) {
         // Search ranks across every ticket; the filters, sort and pages then apply to its matches.
@@ -215,17 +249,12 @@ export function RepairBoardPage({
         );
         total = kept.length;
         rows = kept.slice((page - 1) * pageSize, page * pageSize);
-      } else if (view === 'approvals' && approvalIds.length === 0) {
-        // Every request answered: nothing to list, and the view goes.
-        rows = [];
-        total = 0;
       } else {
         const filter = tableFilter(
           view,
           rt.userId,
           uncollectedBefore(uncollectedLimit, readAt),
           facets,
-          approvalIds,
         );
         const [list, count] = await Promise.all([
           rt.query('listTickets', {
@@ -250,15 +279,18 @@ export function RepairBoardPage({
           ? ((await rt.query('countTickets', { filter: boardFilter('pickup', rt.userId, 0) }))
               .rows[0]?.count ?? 0)
           : null;
+      const lastCheck = showsPhoneCheck(view, searching)
+        ? ((await rt.query('lastPhoneCheck', {})).rows[0] ?? null)
+        : null;
       return {
         scope,
         pickup,
+        lastCheck,
         rows,
         total,
         statuses,
         uncollectedLimit,
         readAt,
-        approvalIds,
         approvalWaiting,
       };
     },
@@ -268,18 +300,15 @@ export function RepairBoardPage({
   // The last page's rows stay up while the next one reads, so the table does not flash; they
   // cannot be opened meanwhile, and the count waits for the new rows.
   const stale = loaded !== null && loaded.scope !== scope;
+  const tickedRows = (loaded?.rows ?? [])
+    .filter((row) => ticked.ids.has(row.id))
+    .map((row) => ({ id: row.id, name: row.ticketNumber }));
 
   // A page past the end (rows synced away, or a narrower filter elsewhere) falls back to the last.
   const pageCount = loaded === null ? 1 : Math.max(1, Math.ceil(loaded.total / pageSize));
   useEffect(() => {
     if (!stale && loaded !== null && page > pageCount)
       onFiltersChange({ ...state, page: pageCount });
-  });
-  const waitingApprovals = loaded?.approvalIds.length ?? 0;
-  // Every request answered: the approvals view goes, and the board returns to its usual queue.
-  useEffect(() => {
-    if (!stale && loaded !== null && view === 'approvals' && waitingApprovals === 0)
-      onFiltersChange({ ...state, view: defaultFilters(can).view, page: 1 });
   });
 
   const options = useRepairQuery(
@@ -333,6 +362,8 @@ export function RepairBoardPage({
             ? (row) => uncollectedDays(row, loaded.uncollectedLimit, loaded.readAt)
             : () => null,
         approvalWaiting: (row) => loaded?.approvalWaiting.has(row.id) === true,
+        // The counter and owners answer for a phone the last check did not find.
+        missing: flagsMissing(can) ? flaggedMissing : () => false,
       }),
     [loaded, showCancel, searching, can],
   );
@@ -392,7 +423,10 @@ export function RepairBoardPage({
     >
       {/* One row that scrolls sideways when the pane leaves it little room, never a second row.
           The right edge fades, so a filter running under it reads as more to scroll to. */}
-      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]">
+      <div
+        data-scroll-x="row"
+        className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]"
+      >
         {statusOptions.length > 0 ? (
           <OptionsFilter
             label={tn('repair.desk.filter.status')}
@@ -573,9 +607,8 @@ export function RepairBoardPage({
                 </p>
               ) : (
                 <Tabs
-                  items={boardViews(can, waitingApprovals).map((value) => {
+                  items={boardViews(can).map((value) => {
                     const label = boardViewLabel(value, {
-                      approvals: waitingApprovals,
                       pickup: loaded?.pickup ?? null,
                     });
                     return { value, label: tn(label.key, { count: label.count }) };
@@ -595,6 +628,28 @@ export function RepairBoardPage({
                 />
               )}
             </div>
+            {showsPhoneCheck(view, searching) ? (
+              <div
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3"
+                data-testid="repair.desk.board.check"
+              >
+                <span
+                  className="text-body text-text-muted"
+                  data-testid="repair.desk.board.check.last"
+                >
+                  {loaded === null || stale ? '' : lastCheckText(loaded.lastCheck)}
+                </span>
+                {checksPhones(can) && onCheckPhones !== undefined ? (
+                  <Button
+                    label={tn('repair.check.start')}
+                    icon={ListChecks}
+                    size="sm"
+                    onClick={onCheckPhones}
+                    data-testid="repair.desk.board.check.start"
+                  />
+                ) : null}
+              </div>
+            ) : null}
             {toolbar}
             <DataTable
               rows={loaded?.rows ?? []}
@@ -627,7 +682,54 @@ export function RepairBoardPage({
               empty={empty}
               label={tn('repair.board.title')}
               testId="repair.desk.board.table"
+              checks={
+                bulkAssign && !stale
+                  ? {
+                      ids: ticked.ids,
+                      onChange: ticked.set,
+                      rowLabel: (row) => t('core.bulk.checkRow', { name: row.ticketNumber }),
+                      allLabel: t('core.bulk.checkAll'),
+                    }
+                  : undefined
+              }
             />
+            {refused.length === 0 ? null : (
+              <Banner
+                tone="danger"
+                message={refusedMessage(refused)}
+                onDismiss={() => setRefused([])}
+                dismissLabel={t('core.action.close')}
+                className="mx-6 my-2"
+              />
+            )}
+            <BulkBar
+              count={tickedRows.length}
+              countLabel={t('core.bulk.selected', { count: tickedRows.length })}
+              actions={
+                <Button
+                  label={tn('repair.action.assign')}
+                  size="sm"
+                  onClick={() => setAssigningMany(true)}
+                  data-testid="repair.desk.board.bulk.assign"
+                />
+              }
+              clearLabel={t('core.bulk.clear')}
+              onClear={ticked.clear}
+              testId="repair.desk.board.bulk"
+            />
+            {assigningMany ? (
+              <AssignManyDialog
+                tickets={tickedRows}
+                onClose={() => setAssigningMany(false)}
+                onDone={(outcome) => {
+                  setAssigningMany(false);
+                  setRefused(outcome.refused);
+                  // What the server refused stays ticked, so it can be looked at or tried again.
+                  ticked.set(new Set(outcome.refused.map((row) => row.id)));
+                  setReloadNonce((n) => n + 1);
+                }}
+              />
+            ) : null}
             {loaded === null || loaded.total === 0 ? null : (
               <Pagination
                 page={Math.min(page, pageCount)}
@@ -703,11 +805,14 @@ function boardColumns({
   searching,
   waited,
   approvalWaiting,
+  missing,
 }: {
   readonly statuses: EntitySyncStatuses;
   readonly searching: boolean;
   /** A request on it waits on an owner's answer (one this user asked, or may give). */
   readonly approvalWaiting: (row: TicketSummaryRow) => boolean;
+  /** The latest check of the phones did not find it, and this user answers for that. */
+  readonly missing: (row: TicketSummaryRow) => boolean;
   /** Days a finished phone has waited past the store's limit; null when it is not flagged. */
   readonly waited: (row: TicketSummaryRow) => number | null;
   /** The owners' cancelled view: who cancelled and why, and the fee charged. */
@@ -805,20 +910,25 @@ function boardColumns({
           row.cancelStandardFee !== null &&
           row.cancelFee !== row.cancelStandardFee;
         const days = waited(row);
-        const warning = approvalWaiting(row)
-          ? tn('repair.board.approvalWaiting')
-          : row.pendingProposals > 0
-            ? tn('repair.board.priceChangeWaiting')
-            : feeChanged
-              ? tn('repair.board.feeChanged')
-              : days !== null
-                ? tn('repair.board.waited', { days })
-                : null;
+        const lost = missing(row);
+        const warning = lost
+          ? tn('repair.board.missing')
+          : approvalWaiting(row)
+            ? tn('repair.board.approvalWaiting')
+            : row.pendingProposals > 0
+              ? tn('repair.board.priceChangeWaiting')
+              : feeChanged
+                ? tn('repair.board.feeChanged')
+                : days !== null
+                  ? tn('repair.board.waited', { days })
+                  : null;
         return (
           <span className="flex flex-col items-start gap-1">
             <StatusChip status={ticketStatus(row)} />
             {warning === null ? null : (
-              <span className="flex items-center gap-1 text-small font-semibold text-warning">
+              <span
+                className={`flex items-center gap-1 text-small font-semibold ${lost ? 'text-danger' : 'text-warning'}`}
+              >
                 <TriangleAlert size={14} aria-hidden />
                 {warning}
               </span>
@@ -853,24 +963,4 @@ function boardColumns({
       ),
     },
   ];
-}
-
-function TwoLines({
-  first,
-  second,
-  strong = false,
-}: {
-  readonly first: string;
-  readonly second: string;
-  readonly strong?: boolean;
-}): React.JSX.Element {
-  return (
-    <span className="block min-w-0">
-      <OverflowText
-        text={first}
-        className={`text-body ${strong ? 'font-semibold' : ''} text-text`}
-      />
-      {second === '' ? null : <OverflowText text={second} className="text-small text-text-muted" />}
-    </span>
-  );
 }

@@ -23,6 +23,7 @@ import {
   Section,
   StatePanel,
   Tabs,
+  ToggleChip,
   type ColumnDef,
 } from '@bolusi/ui-web';
 import { ArrowDownUp, ChevronLeft, ChevronRight, Inbox, ReceiptText } from 'lucide-react';
@@ -32,6 +33,7 @@ import { QueryPanel } from '../../screen-kit/desktop/index.js';
 
 import { historyEmptyKey, shiftDay, useDayRecords } from '../day-records.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
+import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
 import { ta } from '../../approvals/i18n.js';
 import {
@@ -48,7 +50,7 @@ import { useKasDay } from '../kas-day.js';
 import { turnedDownLines, useAskedAbout, useOnVoidDecided, useVoidRequests } from '../void-ask.js';
 import { approvalByLine } from '../../approvals/copy.js';
 import type { CashCountRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
-import { targetOf, type MoneyTarget } from '../kas.js';
+import { BUILT_IN_CATEGORY_LISTS, targetOf, type MoneyTarget } from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
 
 import {
@@ -238,6 +240,25 @@ function Today({
     >
       <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-6 @[900px]:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-6">
+          {/* The drawer this PC takes cash into; switched here when this person uses several. */}
+          {day.cash.several ? (
+            <div
+              className="flex flex-wrap gap-2"
+              role="group"
+              aria-label={tm('money.drawer.pick')}
+              data-testid={`${testId}.drawers`}
+            >
+              {day.cash.drawers.map((row) => (
+                <ToggleChip
+                  key={row.ref}
+                  label={drawerLabel(row)}
+                  selected={day.cash.current?.ref === row.ref}
+                  onToggle={() => day.cash.choose(row.ref)}
+                  testId={`${testId}.drawer.${row.ref}`}
+                />
+              ))}
+            </div>
+          ) : null}
           <QueryPanel query={drawerQuery} onRetry={day.retry}>
             {() =>
               drawer === null ? null : (
@@ -327,7 +348,7 @@ function Today({
                     {moneyIn.methods.map((method) => (
                       <Line
                         key={method.account}
-                        label={accountLabel(method.account, accounts)}
+                        label={accountLabel(method.account, accounts, day.drawers)}
                         value={formatMoney(method.amount)}
                         testId={`${testId}.in.${method.account}`}
                       />
@@ -354,11 +375,13 @@ function Today({
           {moves.length === 0 ? null : (
             <Section title={tm('money.kas.movesToday')} testId={`${testId}.moves`}>
               <Card>
-                {moves.map(({ entry, label, delta }) => (
+                {moves.map(({ entry, label, category, delta }) => (
                   <Line
                     key={entry.id}
                     label={tm(label)}
-                    detail={[formatTime(entry.createdAt), entry.reason].filter(Boolean).join(' · ')}
+                    detail={[formatTime(entry.createdAt), category, entry.reason]
+                      .filter(Boolean)
+                      .join(' · ')}
                     value={formatSignedMoney(delta)}
                     testId={`${testId}.moves.${entry.id}`}
                   />
@@ -526,11 +549,14 @@ function History({
         historyLine(
           entry,
           loaded?.accounts ?? [],
+          loaded?.drawers ?? [],
+          loaded?.categories ?? BUILT_IN_CATEGORY_LISTS,
           entry.documentId === null ? null : (loaded?.customers.get(entry.documentId) ?? null),
         ),
       ]),
     );
-    const lineOf = (entry: MoneyEntryRow) => lines.get(entry.id) ?? historyLine(entry, []);
+    const lineOf = (entry: MoneyEntryRow) =>
+      lines.get(entry.id) ?? historyLine(entry, [], [], BUILT_IN_CATEGORY_LISTS);
     // An owner said no to this person's ask: said on the record, which can be asked about again.
     const turnedDownOf = (entry: MoneyEntryRow) =>
       entry.voidedAt === null && !asks.waiting.has(entry.id)

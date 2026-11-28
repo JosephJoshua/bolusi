@@ -5,7 +5,7 @@
  * (SEC-AUTH-08, the same retention notes uses) and released only when the user saves or discards.
  */
 
-import { useIntakeDraft } from '../intake-draft.js';
+import { useIntakeDraft, useOpenTicket } from '../intake-draft.js';
 import {
   ConfirmSheet,
   StepHeader,
@@ -36,7 +36,6 @@ import {
   intakeNeedsVideo,
   nextMissingPhoto,
   stepProblems,
-  toOpenTicketInput,
   type IntakeDraft,
   INTAKE_PROBLEM_KEY,
   type IntakeProblem,
@@ -223,6 +222,10 @@ export function IntakeWizard({
     draft.ownershipVideo === null &&
     recordVideo !== undefined;
 
+  const openTicket = useOpenTicket(runner, now, (ticketId) => {
+    onDraftChange?.(null);
+    onOpened(ticketId);
+  });
   const next = (): void => {
     if (missingPhoto !== null) {
       takePhoto(missingPhoto);
@@ -241,13 +244,7 @@ export function IntakeWizard({
       return;
     }
     if (loadedAccounts === null) return;
-    void runner
-      .run(() => runtime.run('openTicket', toOpenTicketInput(draft, options, now(), accounts)))
-      .then((opened) => {
-        if (opened === undefined) return;
-        onDraftChange?.(null);
-        onOpened(opened.ticketId);
-      });
+    openTicket(draft, options, accounts);
   };
 
   const back = (): void => (stepIndex === 0 ? requestLeave(onCancel) : goTo(stepIndex - 1));
@@ -338,11 +335,17 @@ export function IntakeWizard({
           {settings.status === 'loading' ? null : renderStep()}
         </View>
       </StepTransition>
-      {showProblems && (step === 'photos' || step === 'price' || step === 'review') ? (
+      {showProblems &&
+      (step === 'condition' || step === 'photos' || step === 'price' || step === 'review') ? (
         <View style={repairStyles.gap}>
-          {/* A line's own problem shows on its field, so only step-wide ones are listed here. */}
+          {/* A line's own problem shows on its field, so only step-wide ones are listed here. A
+              grade still missing is named here as well: the checks below it can push the type
+              out of sight of the button. The complaint is the step's first field. */}
           {problems
-            .filter((problem) => !FIELD_PROBLEMS.has(problem))
+            .filter(
+              (problem) =>
+                !FIELD_PROBLEMS.has(problem) && !(step === 'condition' && problem === 'complaint'),
+            )
             .map((problem) => (
               <Text key={problem} style={styles.problem} testID={`${testID}.problem.${problem}`}>
                 {tn(INTAKE_PROBLEM_KEY[problem])}
@@ -386,6 +389,7 @@ export function IntakeWizard({
             update={update}
             options={options}
             complaintError={problemText('complaint')}
+            gradeError={problemText('grade')}
             testID={`${testID}.condition`}
           />
         );

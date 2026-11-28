@@ -1,7 +1,7 @@
 // The `repair` queries. Every read is scoped to the runtime-minted tenant and store, never to
 // anything in the input or cursor. They run on the device, where customer names and phones are
 // decrypted transparently by the connection; search goes through the shared fuzzy index (search.ts).
-import { sql, type Kysely } from 'kysely';
+import { sql, type ExpressionBuilder, type Kysely } from 'kysely';
 import { z } from 'zod';
 
 import {
@@ -103,6 +103,11 @@ export interface TicketSummaryRow {
   readonly reduced: number;
   /** When the phone was last ready to collect (repaired or cancelled); null while worked on. */
   readonly readyAt: number | null;
+  /**
+   * When the latest check of the phones did not find this one; null when it found it, or no check
+   * named it. Whether that still matters (the phone may be back with its owner) is the caller's.
+   */
+  readonly missingSince: number | null;
 }
 
 export interface QuoteLineRow {
@@ -244,6 +249,16 @@ function summaryQuery(qctx: Qctx) {
         : sql<number | string | null>`NULL`.as('reduced'),
       't.readyAt',
       eb
+        .selectFrom('repairPhoneCheckItems as i')
+        .select('i.checkedAt')
+        .whereRef('i.ticketId', '=', 't.id')
+        .where('i.storeId', '=', qctx.storeId)
+        .where('i.found', '=', 0)
+        .where((inner) => inner.not(inner.exists(laterWord(inner))))
+        .orderBy('i.checkedAt', 'desc')
+        .limit(1)
+        .as('missingSince'),
+      eb
         .selectFrom('repairQuoteLines as l')
         .select(eb.fn.countAll<number>().as('n'))
         .whereRef('l.ticketId', '=', 't.id')
@@ -252,6 +267,26 @@ function summaryQuery(qctx: Qctx) {
     ])
     .where('t.tenantId', '=', qctx.tenantId)
     .where('t.storeId', '=', qctx.storeId);
+}
+
+/**
+ * A check of the same phone after check `i`, or one at the same moment that found it: either way
+ * `i` is not the latest word on whether the phone is on the shelf.
+ */
+function laterWord(
+  eb: ExpressionBuilder<RepairDatabase & { i: RepairDatabase['repairPhoneCheckItems'] }, 'i'>,
+) {
+  return eb
+    .selectFrom('repairPhoneCheckItems as j')
+    .select('j.checkId')
+    .whereRef('j.ticketId', '=', 'i.ticketId')
+    .whereRef('j.storeId', '=', 'i.storeId')
+    .where((later) =>
+      later.or([
+        later('j.checkedAt', '>', later.ref('i.checkedAt')),
+        later.and([later('j.checkedAt', '=', later.ref('i.checkedAt')), later('j.found', '=', 1)]),
+      ]),
+    );
 }
 
 type RawSummary = Awaited<ReturnType<ReturnType<typeof summaryQuery>['execute']>>[number];
@@ -287,6 +322,8 @@ function toSummary(row: RawSummary, names: Map<string, string>): TicketSummaryRo
       row.downPayment === null || Number(row.downPayment) === 0 ? null : Number(row.downPayment),
     reduced: Number(row.reduced ?? 0),
     readyAt: row.readyAt === null ? null : Number(row.readyAt),
+    missingSince:
+      row.missingSince === null || row.missingSince === undefined ? null : Number(row.missingSince),
   };
 }
 
@@ -320,6 +357,8 @@ const ticketFilter = z
     brands: z.array(z.string().min(1).max(100)).min(1).max(100).optional(),
     /** Ready to collect before this time (epoch ms): with the outcomes and location, not collected. */
     readyBefore: z.number().int().nonnegative().optional(),
+    /** Only phones the latest check of them did not find (`missingSince`). */
+    missing: z.boolean().optional(),
   })
   .strict();
 
@@ -332,9 +371,10 @@ const CURSOR_SORTS = [
   'createdAt.asc',
   'cancelledAt.desc',
   'readyAt.asc',
+  // The order phones sit on the shelves (Di toko); a table pages it by offset like any column.
+  'number.asc',
 ] as const;
 const COLUMN_SORTS = [
-  'number.asc',
   'number.desc',
   'total.asc',
   'total.desc',
@@ -414,6 +454,19 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
   if (filter.readyBefore !== undefined) {
     query = query.where('t.readyAt', '<', filter.readyBefore);
   }
+  if (filter.missing === true) {
+    query = query.where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom('repairPhoneCheckItems as i')
+          .select('i.checkId')
+          .whereRef('i.ticketId', '=', 't.id')
+          .where('i.storeId', '=', qctx.storeId)
+          .where('i.found', '=', 0)
+          .where((inner) => inner.not(inner.exists(laterWord(inner)))),
+      ),
+    );
+  }
   if (filter.brands !== undefined) {
     // The brands come from `ticketBrands`, so this picks recorded values rather than matching
     // typed text; case is folded so "samsung" and "Samsung" are one brand.
@@ -461,8 +514,15 @@ export async function listTicketsHandler(
     return { rows: await toSummaries(qctx, rows), nextCursor: null };
   }
 
-  const descending = input.sort !== 'createdAt.asc' && !byReady;
-  const column = byCancel ? 't.cancelledAt' : byReady ? 't.readyAt' : 't.createdAt';
+  const byNumber = input.sort === 'number.asc';
+  const descending = input.sort !== 'createdAt.asc' && !byReady && !byNumber;
+  const column = byCancel
+    ? 't.cancelledAt'
+    : byReady
+      ? 't.readyAt'
+      : byNumber
+        ? 't.ticketNumber'
+        : 't.createdAt';
   let paged = query
     .orderBy(column, descending ? 'desc' : 'asc')
     .orderBy('t.id', descending ? 'desc' : 'asc');
@@ -478,7 +538,9 @@ export async function listTicketsHandler(
     limit: input.limit,
     sort: input.sort,
     cursorValues: (last) => [
-      Number(byCancel ? last.cancelledAt : byReady ? last.readyAt : last.createdAt),
+      byNumber
+        ? last.ticketNumber
+        : Number(byCancel ? last.cancelledAt : byReady ? last.readyAt : last.createdAt),
       last.id,
     ],
   });
@@ -651,6 +713,9 @@ export const getCustomerQuery = {
 
 // ── getTicket ──────────────────────────────────────────────────────────────────────────────────
 
+/** The most servisans `ticketGrades` reads at once. */
+export const TICKET_GRADES_MAX = 100;
+
 export const getTicketInput = z.object({ ticketId: z.string().min(1) }).strict();
 export type GetTicketInput = z.infer<typeof getTicketInput>;
 
@@ -801,6 +866,11 @@ export async function getTicketHandler(
   const refunds = qctx.hasPermission(MONEY_PERMISSION.read)
     ? await ticketRefunds(qctx, toSummary(summary, names))
     : [];
+  const undone = new Set(
+    events
+      .filter((event) => event.kind === REPAIR_OP.changeReverted)
+      .flatMap((event) => parseJson<{ undoes?: string[] }>(event.detailJson, {}).undoes ?? []),
+  );
   const slipPrints: Record<SlipKind, number> = { intake: 0, handover: 0 };
   for (const event of events) {
     if (event.kind !== REPAIR_OP.slipPrinted) continue;
@@ -838,7 +908,9 @@ export async function getTicketHandler(
         returnedBy: detail.returnedBy,
         returnedByName: detail.returnedBy === null ? null : (names.get(detail.returnedBy) ?? null),
         returnedAt: detail.returnedAt === null ? null : Number(detail.returnedAt),
-        workStarted: events.some((event) => event.kind === REPAIR_OP.workStarted),
+        workStarted: events.some(
+          (event) => event.kind === REPAIR_OP.workStarted && !undone.has(event.id),
+        ),
         slipPrints,
         refunds,
         quoteLines: lines.map((line) => ({
@@ -876,6 +948,60 @@ export const getTicketQuery = {
   permission: REPAIR_PERMISSION.read,
   input: getTicketInput,
   handler: getTicketHandler,
+} as const;
+
+// ── ticketGrades ───────────────────────────────────────────────────────────────────────────────
+
+export const ticketGradesInput = z
+  .object({ ids: z.array(z.string().min(1)).min(1).max(TICKET_GRADES_MAX) })
+  .strict();
+export type TicketGradesInput = z.infer<typeof ticketGradesInput>;
+
+/** What a servisan's parts are judged against: its repair types and their agreed grades. */
+export interface TicketGradesRow {
+  readonly id: string;
+  readonly repairTypes: readonly RecordedRepairType[];
+  /** Its "Kualitas sparepart sudah dicek" events, as part-grade-check.ts reads them. */
+  readonly events: readonly Pick<TicketEventRow, 'kind' | 'at'>[];
+}
+
+/** The agreed grades of these servisans of this store, and when their parts were last checked. */
+export async function ticketGradesHandler(
+  input: TicketGradesInput,
+  qctx: Qctx,
+): Promise<QueryPage<TicketGradesRow>> {
+  const tickets = await qctx.db
+    .selectFrom('repairTickets')
+    .select(['id', 'repairTypesJson'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .where('id', 'in', input.ids)
+    .execute();
+  const checks = await qctx.db
+    .selectFrom('repairTicketEvents')
+    .select(['ticketId', 'kind', 'at'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .where('ticketId', 'in', input.ids)
+    .where('kind', '=', REPAIR_OP.partGradesChecked)
+    .execute();
+  return {
+    rows: tickets.map((ticket) => ({
+      id: ticket.id,
+      repairTypes: parseJson<RecordedRepairType[]>(ticket.repairTypesJson, []),
+      events: checks
+        .filter((check) => check.ticketId === ticket.id)
+        .map((check) => ({ kind: check.kind, at: Number(check.at) })),
+    })),
+    nextCursor: null,
+  };
+}
+
+export const ticketGradesQuery = {
+  name: 'ticketGrades',
+  permission: REPAIR_PERMISSION.read,
+  input: ticketGradesInput,
+  handler: ticketGradesHandler,
 } as const;
 
 // ── technicianLoads ────────────────────────────────────────────────────────────────────────────
@@ -1115,6 +1241,61 @@ export async function uncollectedDaysHandler(
     nextCursor: null,
   };
 }
+
+// ── lastPhoneCheck (the latest walk along the shelves) ───────────────────────────────────────
+
+export const lastPhoneCheckInput = z.object({}).strict();
+
+export interface PhoneCheckRow {
+  readonly id: string;
+  readonly checkedAt: number;
+  readonly checkedBy: string;
+  readonly checkedByName: string | null;
+  readonly found: number;
+  readonly missing: number;
+}
+
+/**
+ * The store's latest check of its phones, by the checking phone's clock; none before the first.
+ * A lone "found it" after a check is left out: it is not a walk along the shelves, even of one phone.
+ */
+export async function lastPhoneCheckHandler(
+  _input: z.infer<typeof lastPhoneCheckInput>,
+  qctx: Qctx,
+): Promise<QueryPage<PhoneCheckRow>> {
+  const row = await qctx.db
+    .selectFrom('repairPhoneChecks')
+    .select(['id', 'checkedAt', 'checkedBy', 'found', 'missing'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .where('shelf', '=', 1)
+    .orderBy('checkedAt', 'desc')
+    .orderBy('id', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  if (row === undefined) return { rows: [], nextCursor: null };
+  const names = await userNames(qctx.db, [row.checkedBy]);
+  return {
+    rows: [
+      {
+        id: row.id,
+        checkedAt: Number(row.checkedAt),
+        checkedBy: row.checkedBy,
+        checkedByName: names.get(row.checkedBy) ?? null,
+        found: Number(row.found),
+        missing: Number(row.missing),
+      },
+    ],
+    nextCursor: null,
+  };
+}
+
+export const lastPhoneCheckQuery = {
+  name: 'lastPhoneCheck',
+  permission: REPAIR_PERMISSION.read,
+  input: lastPhoneCheckInput,
+  handler: lastPhoneCheckHandler,
+} as const;
 
 export const uncollectedDaysQuery = {
   name: 'uncollectedDays',

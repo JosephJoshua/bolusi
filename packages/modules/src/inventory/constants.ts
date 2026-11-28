@@ -25,6 +25,12 @@ export const INVENTORY_TRANSFER_SETTLEMENT_ENTITY = 'inventory_transfer_settleme
  * read only with `inventory.read_cost`, so a store device holds stock moves without their cost.
  */
 export const INVENTORY_COST_ENTITY = 'inventory_cost' as const;
+/** One stock opname: a store (or some of its categories) counted in one go (opname/). */
+export const INVENTORY_OPNAME_ENTITY = 'inventory_opname' as const;
+/** One count sheet printed for an opname, to count on paper and type in later. */
+export const INVENTORY_OPNAME_SHEET_ENTITY = 'inventory_opname_sheet' as const;
+/** One part counted in an opname; a later count of the same part replaces it. */
+export const INVENTORY_OPNAME_COUNT_ENTITY = 'inventory_opname_count' as const;
 
 export const INVENTORY_TABLE = {
   items: 'inventory_items',
@@ -39,6 +45,10 @@ export const INVENTORY_TABLE = {
   transferSettlements: 'inventory_transfer_settlements',
   transferSettlementLines: 'inventory_transfer_settlement_lines',
   costs: 'inventory_costs',
+  opnames: 'inventory_opnames',
+  opnameRecounts: 'inventory_opname_recounts',
+  opnameSheets: 'inventory_opname_sheets',
+  opnameCounts: 'inventory_opname_counts',
 } as const;
 
 /** The most phone models one part can list as fitting. */
@@ -72,7 +82,26 @@ export const INVENTORY_OP = {
   transferCancelled: 'inventory.transfer_cancelled',
   transferSettled: 'inventory.transfer_settled',
   stockCosted: 'inventory.stock_costed',
+  /** Parts set aside from the store's stock as damaged ("Rusak"). */
+  movedToRusak: 'inventory.stock_damaged',
+  /** Parts taken out of Rusak back into the store's stock (owners). */
+  movedFromRusak: 'inventory.rusak_restored',
+  opnameStarted: 'inventory.opname_started',
+  opnameSheetPrinted: 'inventory.opname_sheet_printed',
+  opnameCounted: 'inventory.opname_counted',
+  opnameSubmitted: 'inventory.opname_submitted',
+  opnameRecountAsked: 'inventory.opname_recount_asked',
+  opnameApproved: 'inventory.opname_approved',
+  opnameRejected: 'inventory.opname_rejected',
+  /** One part's stock set by an approved opname, as of when it was counted. */
+  opnameStockAdjusted: 'inventory.opname_stock_adjusted',
 } as const;
+
+/**
+ * A count that lowered a store's stock: parts written off. The server flags every one for the
+ * business owner to look at in Perlu dicek (server sync/inventory-conflicts.ts).
+ */
+export const INVENTORY_CONFLICT_KEY = { stockLowered: 'inventory.stock_lowered' } as const;
 
 export const INVENTORY_PERMISSION = {
   read: 'inventory.read',
@@ -97,11 +126,50 @@ export const INVENTORY_PERMISSION = {
    * only where everyone they sync for may read them (least-privilege sync).
    */
   readCost: 'inventory.read_cost',
+  /**
+   * "Kembalikan sparepart rusak ke stok": take parts out of Rusak and back into stock (owners).
+   * Moving parts to Rusak is a count's power: whoever counts the stock may set damaged parts aside.
+   */
+  restoreRusak: 'inventory.restore_rusak',
+  /** "Atur stock opname": start an opname, end its counting, ask for a recount, or cancel it. */
+  manageOpname: 'inventory.manage_opname',
+  /**
+   * "Setujui stock opname": apply an opname's differences to stock. Limited by the role's stock
+   * loss limit, counted at average cost.
+   */
+  approveOpname: 'inventory.approve_opname',
 } as const;
 
 /** What a movement was. */
-export const MOVEMENT_KINDS = ['counted', 'taken', 'put_back', 'received', 'sent'] as const;
+export const MOVEMENT_KINDS = [
+  'counted',
+  'taken',
+  'put_back',
+  'received',
+  'sent',
+  'moved',
+] as const;
 export type MovementKind = (typeof MOVEMENT_KINDS)[number];
+
+/**
+ * Where in a store a movement's parts are: its usable stock, or "Rusak" (damaged parts kept apart,
+ * to return to a supplier or write off). Each place has its own count and its own on hand. A move
+ * between places is one movement: `qty` into `place`, the same out of `fromPlace`. The store's
+ * average cost spans both: a damaged part cost what it cost.
+ */
+export const STOCK_PLACES = ['stock', 'rusak'] as const;
+export type StockPlace = (typeof STOCK_PLACES)[number];
+
+/** What one movement changed `place` by: every reader of a place's stock sums this. */
+export function placeQty(
+  movement: { readonly qty: number; readonly place: string; readonly fromPlace: string | null },
+  place: StockPlace,
+): number {
+  return (
+    (movement.place === place ? movement.qty : 0) -
+    (movement.fromPlace === place ? movement.qty : 0)
+  );
+}
 
 /**
  * What parts can be taken for. Each kind is checked by the module that owns it (part-use.ts), so
@@ -157,6 +225,19 @@ export type SettlementOutcome = (typeof SETTLEMENT_OUTCOMES)[number];
 export const TRANSFER_STAGES = ['sent', 'partial', 'done', 'cancelled', 'over'] as const;
 export type TransferStage = (typeof TRANSFER_STAGES)[number];
 
+/** What an opname's movements are filed under, as a use is. */
+export const OPNAME_USE_KIND = 'opname' as const;
+
+/**
+ * Where an opname is: being counted; counting ended, waiting for approval; approved (its
+ * differences are stock); or cancelled (nothing moved).
+ */
+export const OPNAME_STAGES = ['counting', 'submitted', 'approved', 'rejected'] as const;
+export type OpnameStage = (typeof OPNAME_STAGES)[number];
+
+/** The most categories one opname names; more is the whole store. */
+export const MAX_OPNAME_CATEGORIES = 100;
+
 /** Limits: as an order's, enough for any real transfer. */
 export const MAX_TRANSFER_LINES = 200;
 
@@ -182,5 +263,23 @@ export function opensTransfers(reader: { hasPermission(permissionId: string): bo
     (reader.hasPermission(INVENTORY_PERMISSION.transfer) ||
       reader.hasPermission(INVENTORY_PERMISSION.receive) ||
       reader.hasPermission(INVENTORY_PERMISSION.settleTransfer))
+  );
+}
+
+/**
+ * Whether a count needs a reason: one that lowers the stock writes parts off, so it says why (the
+ * server rule refuses it otherwise). A count that matches or finds more needs none.
+ */
+export function countNeedsReason(counted: number, expected: number): boolean {
+  return counted < expected;
+}
+
+/** Whether Stock opname opens for this reader: someone who counts, or who runs or approves one. */
+export function opensOpname(reader: { hasPermission(permissionId: string): boolean }): boolean {
+  return (
+    reader.hasPermission(INVENTORY_PERMISSION.read) &&
+    (reader.hasPermission(INVENTORY_PERMISSION.count) ||
+      reader.hasPermission(INVENTORY_PERMISSION.manageOpname) ||
+      reader.hasPermission(INVENTORY_PERMISSION.approveOpname))
   );
 }

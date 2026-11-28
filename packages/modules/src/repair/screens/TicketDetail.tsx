@@ -44,6 +44,7 @@ import {
   type CustomerMessageKind,
 } from '../customer-message.js';
 import { decodeScreenLock, patternSteps } from '../screen-lock.js';
+import { PastRepairs } from './PastRepairs.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import type { QuoteLineRow, TicketDetailRow } from '../queries.js';
 import { rejectedCount, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
@@ -76,6 +77,8 @@ import {
   ticketMoneyTarget,
   ticketStatus,
   flagsUncollected,
+  flagsMissing,
+  checksPhones,
   uncollectedDays,
   type IntakeDraft,
   type TicketAction,
@@ -83,6 +86,7 @@ import {
   repairedDoneKey,
 } from '../flows.js';
 import { useTicketPage } from '../ticket-page.js';
+import { flaggedMissing } from '../phone-check.js';
 import {
   lineCaption,
   openStepStale,
@@ -117,6 +121,7 @@ import { ti } from '../../inventory/i18n.js';
 import type { UsedPartRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { PutBackStep, TakePartStep, UsedPartsSection } from '../../inventory/screens/UsedParts.js';
+import { WrongGradeSection } from './WrongGradeSection.js';
 import {
   AssignStep,
   CancelStep,
@@ -153,6 +158,8 @@ export interface TicketDetailProps {
    * counter. Read once, when the screen opens.
    */
   readonly printFirst?: boolean | undefined;
+  /** Opened from Perlu dicek on one of its requests: opens on that request's answer. Read once. */
+  readonly answerRequestId?: string | undefined;
   readonly chrome: RepairChrome;
   /** The clock a phone's wait is counted against (phones not collected). */
   readonly now: () => number;
@@ -177,6 +184,7 @@ export interface TicketDetailProps {
 export function TicketDetail({
   ticketId,
   printFirst = false,
+  answerRequestId,
   chrome,
   now,
   onBack,
@@ -190,10 +198,26 @@ export function TicketDetail({
   onRegisterDiscardGuard,
   testID = 'repair.ticket',
 }: TicketDetailProps): React.JSX.Element {
-  const { runtime, can, money, runner, query, ticket, reload, done, setDone, runInPlace } =
-    useTicketPage(ticketId, 'ticket');
+  const {
+    runtime,
+    can,
+    money,
+    runner,
+    query,
+    ticket,
+    reload,
+    done,
+    setDone,
+    changed,
+    runInPlace,
+    markFound,
+  } = useTicketPage(ticketId, 'ticket');
   const [step, setStep] = useState<Step>(() =>
-    printFirst && runtime.printing !== undefined ? { kind: 'print' } : { kind: 'none' },
+    answerRequestId !== undefined
+      ? { kind: 'approval', requestId: answerRequestId }
+      : printFirst && runtime.printing !== undefined
+        ? { kind: 'print' }
+        : { kind: 'none' },
   );
   const [passcodeShown, setPasscodeShown] = useState(false);
   const [messageFailed, setMessageFailed] = useState(false);
@@ -275,12 +299,21 @@ export function TicketDetail({
           stage={step.kind}
           onDone={() => {
             closeStep();
-            setDone(tn(step.kind === 'before' ? 'repair.done.start' : repairedDoneKey(ticket)));
+            if (step.kind === 'before') changed(tn('repair.done.start'), 'repair.work_started');
+            else changed(tn(repairedDoneKey(ticket)), 'repair.marked_repaired');
           }}
         />
       );
     case 'waitForParts':
-      return <WaitForPartsStep {...stepProps} />;
+      return (
+        <WaitForPartsStep
+          {...stepProps}
+          onDone={() => {
+            closeStep();
+            changed(tn('repair.done.waitForParts'), 'repair.work_paused');
+          }}
+        />
+      );
     case 'undoHandover':
       return (
         <UndoHandoverStep
@@ -330,7 +363,16 @@ export function TicketDetail({
         />
       );
     case 'assign':
-      return <AssignStep {...stepProps} currentTechnicianId={ticket?.technicianId ?? null} />;
+      return (
+        <AssignStep
+          {...stepProps}
+          currentTechnicianId={ticket?.technicianId ?? null}
+          onDone={() => {
+            closeStep();
+            changed(tn('repair.done.assigned'), 'repair.technician_assigned');
+          }}
+        />
+      );
     case 'changePrice':
       return (
         <PriceChangeStep
@@ -717,6 +759,9 @@ export function TicketDetail({
       flagsUncollected(can) && uncollectedLimit.status === 'ready'
         ? uncollectedDays(row, uncollectedLimit.data.days, now())
         : null;
+    // The last check of the phones did not find it; whoever hands phones back may clear that.
+    const missing = flagsMissing(can) && flaggedMissing(row);
+    const foundIt = missing && checksPhones(can);
     return (
       <View testID={`${testID}.content`}>
         {/* On a tablet the photos and history sit beside the record instead of under it. */}
@@ -742,6 +787,14 @@ export function TicketDetail({
                       testID={`${testID}.uncollected`}
                     />
                   )}
+                  {missing ? (
+                    <Chip
+                      label={tn('repair.board.missing')}
+                      icon="warning"
+                      tone="danger"
+                      testID={`${testID}.missing`}
+                    />
+                  ) : null}
                 </View>
                 <View style={styles.customerRow}>
                   <Text style={styles.customer} testID={`${testID}.customer`}>
@@ -861,11 +914,23 @@ export function TicketDetail({
               </View>
 
               {layout.alternative === null &&
+              !foundIt &&
               more.length === 0 &&
               finals.length === 0 &&
               messageKind === null &&
               claimAction === null ? null : (
                 <View style={styles.actions}>
+                  {foundIt ? (
+                    // The phone the last check missed is in hand: one tap clears the flag.
+                    <Button
+                      label={tn('repair.check.foundIt')}
+                      variant="secondary"
+                      size="compact"
+                      onPress={markFound}
+                      disabled={runner.busy}
+                      testID={`${testID}.foundIt`}
+                    />
+                  ) : null}
                   {claimAction === null ? null : (
                     <Button
                       label={tn('repair.warrantyClaim.action')}
@@ -930,6 +995,13 @@ export function TicketDetail({
                   contextual('proposePrice') ??
                   contextual('changeCancelFee'),
               )}
+              <WrongGradeSection
+                ticket={row}
+                now={now}
+                runner={runner}
+                onChecked={setDone}
+                testID={`${testID}.wrongGrade`}
+              />
               {runtime.inventory === undefined ||
               !runtime.inventory.hasPermission(INVENTORY_PERMISSION.read) ? null : (
                 <InventoryRuntimeProvider runtime={runtime.inventory}>
@@ -959,6 +1031,13 @@ export function TicketDetail({
                 model={row.deviceModel}
                 repairs={can.work}
                 testID={`${testID}.specs`}
+              />
+
+              <PastRepairs
+                customerId={row.customerId}
+                ticketId={row.id}
+                onOpenTicket={onOpenTicket}
+                testID={`${testID}.pastRepairs`}
               />
 
               <Section title={tn('repair.ticket.history')} testID={`${testID}.history`}>

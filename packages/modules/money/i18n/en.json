@@ -10,7 +10,10 @@
     "cashMoved": "Cash in/out",
     "cashCounted": "Cash counted",
     "cashAdjusted": "Cash difference settled",
-    "cashMoveVoided": "Cash record cancelled"
+    "cashMoveVoided": "Cash record cancelled",
+    "categoriesChanged": "Kas categories changed",
+    "supplierPaid": "Supplier payment",
+    "supplierPaymentVoided": "Supplier payment cancelled"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -38,10 +41,20 @@
     "overLimit": "Over your limit. Ask a store owner.",
     "moveAboveDrawer": "Not enough cash in the drawer.",
     "cashMoveNotFound": "This cash record isn’t in this store.",
-    "laterCountSettled": "A later drawer count was already settled, so this record can’t be cancelled any more."
+    "laterCountSettled": "A later drawer count was already settled, so this record can’t be cancelled any more.",
+    "notADrawer": "That isn’t one of this store’s cash drawers.",
+    "drawerNotYours": "Your role doesn’t use this drawer.",
+    "sameDrawer": "Pick another drawer to move the cash to.",
+    "mainDrawerStays": "The store’s main drawer can’t be switched off.",
+    "categoryNotUsable": "This category can’t be used for this record.",
+    "categoryListInvalid": "The category list can’t be saved. Check for empty or repeated names.",
+    "incomeNotAllowed": "You may not record other money in.",
+    "payoutNotFound": "Cash leaves the drawer only as the owner’s supplier payment records it."
   },
   "method": {
-    "cash": "Cash"
+    "cash": "Cash",
+    "cashIn": "Cash · {drawer}",
+    "ownerFunds": "Owner’s own money"
   },
   "pay": {
     "amount": "Amount",
@@ -97,13 +110,17 @@
     "adjusted": "Cash difference settled",
     "receive": "Take payment",
     "settle": "Settle",
-    "nothingOwed": "Every customer has paid."
+    "nothingOwed": "Every customer has paid.",
+    "supplierPaid": "Supplier payment"
   },
   "moveKind": {
     "withdrawal": "To the owner",
     "expense": "Store expense",
     "deposit": "Bank deposit",
-    "float": "Add change money"
+    "float": "Add change money",
+    "transfer": "Move to another drawer",
+    "transferIn": "Moved in from another drawer",
+    "income": "Other money in"
   },
   "count": {
     "counted": "Cash in the drawer",
@@ -125,7 +142,11 @@
     "hintAmount": "Enter the amount.",
     "hintReason": "Enter a description.",
     "noAccount": "The store has no bank account yet. Ask an owner to add one.",
-    "aboveDrawer": "The drawer only has {amount}. Lower the amount first."
+    "aboveDrawer": "The drawer only has {amount}. Lower the amount first.",
+    "to": "To drawer",
+    "hintTo": "Pick the drawer to move the cash to.",
+    "category": "Category",
+    "hintCategory": "Choose a category."
   },
   "settle": {
     "title": "Cash difference",
@@ -198,7 +219,6 @@
     "add": "Add method",
     "addTitle": "Add method",
     "editTitle": "Edit method",
-    "cashAlways": "Always available",
     "central": "All stores",
     "inactive": "Not in use",
     "none": "No QRIS, EDC or bank accounts yet.",
@@ -319,5 +339,47 @@
     },
     "rejected": "{name} turned down taking {amount} off the bill.",
     "rejectedNote": "{name} turned down taking {amount} off the bill: {note}"
+  },
+  "drawer": {
+    "main": "Main drawer",
+    "pick": "Drawer"
+  },
+  "drawers": {
+    "title": "Cash drawers",
+    "add": "Add drawer",
+    "addTitle": "Add drawer",
+    "editTitle": "Edit drawer",
+    "namePlaceholder": "E.g. Accessories drawer",
+    "usedBy": "Used by",
+    "everyone": "Every role",
+    "someRoles": "Pick roles",
+    "ownersHint": "Owners can always use every drawer.",
+    "roleRequired": "Pick at least one role.",
+    "activeCaption": "When switched off, the drawer can’t be picked. Past records stay."
+  },
+  "category": {
+    "other": "Other",
+    "utilities": "Electricity & water",
+    "internet": "Phone credit & internet",
+    "meals": "Food & drinks",
+    "transport": "Fuel & transport",
+    "supplies": "Stationery & cleaning",
+    "upkeep": "Shop upkeep",
+    "fees": "Dues & local fees",
+    "scrap": "Scrap sold",
+    "cashback": "Cashback & bonuses"
+  },
+  "categories": {
+    "title": "Kas categories",
+    "summary": "Categories of store costs and other money in",
+    "expense": "Store costs",
+    "income": "Other money in",
+    "add": "Add",
+    "addTitle": "Add category",
+    "editTitle": "Edit category",
+    "namePlaceholder": "E.g. Shop rent",
+    "nameTaken": "A category with this name already exists.",
+    "activeCaption": "When switched off, the category can’t be picked. Past records keep its name.",
+    "otherHint": "Other is always offered too."
   }
 }

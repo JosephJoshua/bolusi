@@ -1,11 +1,20 @@
 // Counter PC screens for `repair`: React DOM on @bolusi/ui-web, over the same runtime port, flows
 // and queries the phone screens use. Only the desktop app imports this entry.
-export { RepairBoardPage, type BoardFilters, type RepairBoardPageProps } from './Board.js';
+export {
+  RepairBoardPage,
+  boardFilters,
+  type BoardFilters,
+  type RepairBoardPageProps,
+} from './Board.js';
+export { PhoneCheckPage, type PhoneCheckPageProps } from './PhoneCheck.js';
+export { AttentionPage, type AttentionPageProps } from './Attention.js';
+export type { AttentionCount } from '../attention.js';
 export { IntakePage, type IntakePageProps } from './Intake.js';
 export { TicketPane, type TicketPaneProps } from './TicketPane.js';
 export { PrintSettings } from './PrintSettings.js';
 export { DESK_PAPERS, PAPER_KEY, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
 export { MoneyField } from './parts.js';
+export { deskDocumentPrinter } from '../document-printer.js';
 export {
   STORE_BASIC_KEY,
   STORE_BASIC_SETTING,
@@ -22,7 +31,7 @@ export {
   UncollectedSettings,
   type RepairSettingsProps,
 } from './Settings.js';
-export { repairAbilities, repairSettingsAccess } from '../flows.js';
+export { opensAttention, repairAbilities, repairSettingsAccess } from '../flows.js';
 export { INTAKE_LIST_KEY } from '../labels.js';
 export { INTAKE_OPTION_LISTS, type IntakeOptionList } from '../intake-options.js';
 export {

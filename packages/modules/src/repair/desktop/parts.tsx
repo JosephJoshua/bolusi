@@ -6,6 +6,7 @@ import {
   Chip,
   Fact,
   FactGrid,
+  OverflowText,
   Section,
   type PhotoLabels,
   type PhotoState,
@@ -30,11 +31,12 @@ import {
 } from '../../screen-kit/desktop/money-field.js';
 import { MAX_LINE_AMOUNT } from '../constants.js';
 import { statusTone, type StaleStep, type TicketStatus } from '../flows.js';
-import { tn, type RepairKey } from '../i18n.js';
+import { tn } from '../i18n.js';
 import { SPEC_FACT_KEY, staleStepMessage, statusLabel } from '../labels.js';
 import { specFacts } from '../device-specs.js';
 import type { DeviceModelPhoto } from '../device-models.js';
 import { useCatalogModel } from '../model-picker.js';
+import { PRINTER_PROBLEM_KEY } from '../document-printer.js';
 import {
   PrinterProblem,
   useModelPhoto,
@@ -93,13 +95,6 @@ export function usePrinterProblem(): readonly [
   const clear = useCallback(() => setProblem(null), []);
   return [problem, catchProblem, clear];
 }
-
-const PRINTER_PROBLEM_KEY: Readonly<Record<PrinterProblemReason, RepairKey>> = {
-  noPrinter: 'repair.print.problem.noPrinter',
-  printerMissing: 'repair.print.problem.printerMissing',
-  failed: 'repair.print.problem.failed',
-  stuck: 'repair.print.problem.stuck',
-};
 
 export function PrinterProblemBanner({
   problem,
@@ -216,5 +211,25 @@ export function DeviceSpecs({
         ))}
       </FactGrid>
     </Section>
+  );
+}
+
+export function TwoLines({
+  first,
+  second,
+  strong = false,
+}: {
+  readonly first: string;
+  readonly second: string;
+  readonly strong?: boolean;
+}): React.JSX.Element {
+  return (
+    <span className="block min-w-0">
+      <OverflowText
+        text={first}
+        className={`text-body ${strong ? 'font-semibold' : ''} text-text`}
+      />
+      {second === '' ? null : <OverflowText text={second} className="text-small text-text-muted" />}
+    </span>
   );
 }

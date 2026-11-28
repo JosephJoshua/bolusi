@@ -20,6 +20,10 @@ export interface PurchasingRuntimeDeps {
   readonly identity: CommandIdentity;
   /** How the store signs its orders (the slips' name). */
   readonly storeName?: PurchasingRuntime['storeName'];
+  /** The camera, for the supplier's nota. */
+  readonly capturePhoto?: PurchasingRuntime['capturePhoto'];
+  /** The server's nota reader for this person (`ai-transport.ts`); absent ⇒ no reading. */
+  readonly readNota?: PurchasingRuntime['readNota'];
 }
 
 export function createPurchasingRuntime(deps: PurchasingRuntimeDeps): PurchasingRuntime {
@@ -33,5 +37,7 @@ export function createPurchasingRuntime(deps: PurchasingRuntimeDeps): Purchasing
         listener,
       ),
     storeName: deps.storeName,
+    capturePhoto: deps.capturePhoto,
+    readNota: deps.readNota,
   };
 }

@@ -1,0 +1,171 @@
+// Reading a supplier's nota over HTTP (docs/ai.md): only people with the "read paper with AI" switch
+// at the store may, only a photo this store uploaded is read, the server's arithmetic marks lines
+// that do not add up, the same photo is never paid for twice, and a used-up budget says which.
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+import type { NotaReading } from '@bolusi/schemas';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+
+import { AiBudgetError } from '../../../src/ai/budget.js';
+import type { AiGateway, AiRequest } from '../../../src/ai/gateway.js';
+import { LocalDiskBlobStore, mediaStorageKey } from '../../../src/media/blob-store.js';
+import { uuidv7 } from '../../../src/uuidv7.js';
+import {
+  asPerson,
+  makeIdentityHarness,
+  provision,
+  seedDevice,
+  seedUser,
+  type IdentityHarness,
+} from '../../helpers/identity-app.js';
+
+const READING: NotaReading = {
+  supplier: 'Sinar Jaya Part',
+  number: 'SJ-0192',
+  date: '2026-11-27',
+  lines: [
+    { text: 'lcd ip 11 inc hitam', qty: 2, unitRp: 450_000, lineRp: 900_000, sure: true },
+    { text: 'bat a55 ori', qty: 3, unitRp: 150_000, lineRp: 400_000, sure: false },
+  ],
+  totalRp: 1_300_000,
+};
+
+let h: IdentityHarness;
+let dir: string;
+let calls: { feature: string; request: AiRequest<unknown> }[];
+let answer: () => Promise<NotaReading>;
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), 'bolusi-ai-read-'));
+  process.env['MEDIA_STORAGE_DIR'] = dir;
+  calls = [];
+  answer = () => Promise.resolve(READING);
+  const ai: AiGateway = {
+    async run(_caller, feature, request) {
+      calls.push({ feature, request: request as AiRequest<unknown> });
+      return { value: (await answer()) as never, model: 'gemini-3.5-flash-lite', costMilliRp: 900 };
+    },
+  };
+  h = await makeIdentityHarness({ deps: () => ({ ai }) });
+});
+afterEach(async () => {
+  await h.close();
+  delete process.env['MEDIA_STORAGE_DIR'];
+  await rm(dir, { recursive: true, force: true });
+});
+
+async function setup() {
+  const p = await provision(h, {
+    tenantName: 'T',
+    storeNames: ['A', 'B'],
+    ownerName: 'O',
+    ownerLogin: `o-${Math.random()}`,
+  });
+  const [storeA, storeB] = p.storeIds as [string, string];
+  const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const manager = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'M',
+    storeIds: [storeA],
+    roleKeys: ['manager'],
+  });
+  const cashier = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'K',
+    storeIds: [storeA],
+    roleKeys: ['cashier'],
+  });
+  return { p, storeA, storeB, device, manager, cashier };
+}
+
+/** A photo uploaded whole from `storeId`, its bytes on disk. */
+async function photo(tenantId: string, storeId: string, deviceId: string, userId: string) {
+  const id = uuidv7(h.clock.now());
+  const key = mediaStorageKey(tenantId, id);
+  await new LocalDiskBlobStore(dir).put(key, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]));
+  await h.idb.db
+    .insertInto('media')
+    .values({
+      id,
+      tenantId,
+      storeId,
+      deviceId,
+      type: 'image',
+      mimeType: 'image/jpeg',
+      byteSize: 7n,
+      sha256: 'x'.repeat(64),
+      chunkSize: 262_144,
+      chunksTotal: 1,
+      capturedAt: BigInt(h.clock.now()),
+      capturedByUserId: userId,
+      createdAt: BigInt(h.clock.now()),
+      completedAt: BigInt(h.clock.now()),
+      status: 'complete',
+      storageKey: key,
+    })
+    .execute();
+  return id;
+}
+
+async function read(token: string, userId: string, mediaId: string) {
+  const res = await h.app.request('http://srv.test/v1/ai/read/nota', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(await asPerson(h, token, userId)),
+    },
+    body: JSON.stringify({ mediaId }),
+  });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+test('a manager reads a nota: lines as written, and the line that does not add up is marked', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const mediaId = await photo(p.tenantId, storeA, device.deviceId, manager);
+
+  const res = await read(device.token, manager, mediaId);
+  expect(res.status).toBe(200);
+  expect(res.body).toStrictEqual({
+    reading: READING,
+    // 3 × 150.000 is 450.000, not the 400.000 written; the amounts as written still make the total.
+    lineChecks: [true, false],
+    totalCheck: true,
+  });
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.feature).toBe('scan');
+  const image = calls[0]!.request.messages[0]!.parts[0]!;
+  expect(image).toMatchObject({ kind: 'image', mimeType: 'image/jpeg' });
+
+  // The same photo again is the kept reading, and no second call.
+  const again = await read(device.token, manager, mediaId);
+  expect(again).toStrictEqual(res);
+  expect(calls).toHaveLength(1);
+});
+
+test('the counter, without the switch, may not; nor may anyone read another store’s photo', async () => {
+  const { p, storeA, storeB, device, manager, cashier } = await setup();
+  const mine = await photo(p.tenantId, storeA, device.deviceId, cashier);
+  expect((await read(device.token, cashier, mine)).status).toBe(403);
+
+  const other = await seedDevice(h, { tenantId: p.tenantId, storeId: storeB });
+  const theirs = await photo(p.tenantId, storeB, other.deviceId, p.ownerUserId);
+  expect((await read(device.token, manager, theirs)).status).toBe(404);
+  expect((await read(device.token, manager, uuidv7(h.clock.now()))).status).toBe(404);
+  expect(calls).toHaveLength(0);
+});
+
+test('a used-up budget says which limit, and nothing is kept', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const mediaId = await photo(p.tenantId, storeA, device.deviceId, manager);
+  answer = () => Promise.reject(new AiBudgetError('store', storeA));
+
+  const res = await read(device.token, manager, mediaId);
+  expect(res.status).toBe(409);
+  expect(res.body).toMatchObject({
+    error: { code: 'AI_BUDGET_USED', details: { scope: 'store', scopeId: storeA } },
+  });
+  expect(await h.idb.db.selectFrom('aiReads').selectAll().execute()).toHaveLength(0);
+});

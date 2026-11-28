@@ -11,27 +11,44 @@ import { zMoneyIdr, zUuid } from '@bolusi/schemas';
 import {
   accountSavedApplier,
   cashMoveVoidedApplier,
+  categoriesChangedApplier,
   entryRecordedApplier,
   paymentVoidedApplier,
+  supplierPaymentVoidedApplier,
 } from './applier.js';
 import {
   CASH_MOVE_KINDS,
+  CASH_MOVE_KINDS_V1,
+  CATEGORY_KINDS,
   MAX_ACCOUNT_NAME,
   MAX_AMOUNT,
+  MAX_DRAWER_ROLES,
   MAX_REASON,
   MAX_REFERENCE,
   MONEY_ACCOUNT_ENTITY,
+  MONEY_ACCOUNT_KINDS,
+  MONEY_CATEGORIES_ENTITY,
   MONEY_ENTRY_ENTITY,
   MONEY_OP,
   MONEY_PERMISSION,
   PAYMENT_ACCOUNT_KINDS,
   REVENUE_ACCOUNTS,
+  SYSTEM_ACCOUNT,
 } from './constants.js';
+import { zCategoryId, zCategoryItems } from './categories.js';
 import { zDocument, type MoneyDocument, type MoneyDocumentSources } from './documents.js';
-import { accountSavedRule, centralAccountSavedRule, createMoneyRules } from './rules.js';
+import type { MoneyPayoutSources } from './payouts.js';
+import {
+  accountSavedRule,
+  categoriesChangedRule,
+  centralAccountSavedRule,
+  createMoneyRules,
+} from './rules.js';
 import type { MoneyDatabase } from './schema.js';
 
 export const zAmount = zMoneyIdr.min(1).max(MAX_AMOUNT);
+/** A role's id, as the directory names it. */
+export const zRoleId = z.string().min(1).max(64);
 export const zReason = z.string().trim().min(1).max(MAX_REASON);
 const zNote = z.string().trim().max(MAX_REASON);
 const zReference = z.string().trim().min(1).max(MAX_REFERENCE).nullable();
@@ -47,7 +64,16 @@ const accountFields = {
   active: z.boolean(),
 };
 
-export const accountSavedPayload = z.object(accountFields).strict();
+/** A store's own account: a payment method, or one of its cash drawers. */
+export const accountSavedPayload = z
+  .object({
+    ...accountFields,
+    kind: z.enum(MONEY_ACCOUNT_KINDS),
+    /** Drawers only: the roles that use it; empty for every role. */
+    roleIds: z.array(zRoleId).max(MAX_DRAWER_ROLES).optional(),
+  })
+  .strict();
+/** Central accounts are payment methods: a drawer is always one store's. */
 export const centralAccountSavedPayload = z
   .object({
     ...accountFields,
@@ -89,18 +115,41 @@ export const refundPaidPayload = z
   })
   .strict();
 
+const cashMovedFields = {
+  amount: zAmount,
+  reason: zReason,
+  /** The account a deposit went into, or the drawer a transfer went to; null for every other kind. */
+  account: zAccountRef.nullable(),
+  /** The drawer the cash left or entered; the main drawer when absent. */
+  drawer: zAccountRef.optional(),
+};
+
+export const cashMovedPayloadV1 = z
+  .object({ kind: z.enum(CASH_MOVE_KINDS_V1), ...cashMovedFields })
+  .strict();
+
+/** v2: other money coming in (`income`), and the category a cost or income is filed under. */
 export const cashMovedPayload = z
   .object({
     kind: z.enum(CASH_MOVE_KINDS),
-    amount: zAmount,
-    reason: zReason,
-    /** The account a deposit went into; null for every other kind. */
-    account: zAccountRef.nullable(),
+    ...cashMovedFields,
+    /** Costs and income only: one of the business's categories, or null for "Lainnya". */
+    category: zCategoryId.nullable(),
   })
   .strict();
 
+/** The whole of one of the business's category lists, replacing the previous one. */
+export const categoriesChangedPayload = z
+  .object({ kind: z.enum(CATEGORY_KINDS), items: zCategoryItems })
+  .strict();
+
 export const cashCountedPayload = z
-  .object({ counted: zMoneyIdr.min(0).max(MAX_AMOUNT), note: zNote })
+  .object({
+    counted: zMoneyIdr.min(0).max(MAX_AMOUNT),
+    note: zNote,
+    /** The drawer counted; the main drawer when absent. */
+    drawer: zAccountRef.optional(),
+  })
   .strict();
 
 export const cashAdjustedPayload = z
@@ -115,12 +164,19 @@ export const cashAdjustedPayload = z
   })
   .strict();
 
+/** Where a payout is paid from: the drawer, a bank account, or the owner's own money. */
+export const zPayoutAccount = z.union([zAccountRef, z.literal(SYSTEM_ACCOUNT.ownerCapital)]);
+
+/** Money paid to a supplier, under the supplier payment's own id (payouts.ts). */
+export const supplierPaidPayload = z.object({ amount: zAmount, account: zPayoutAccount }).strict();
+
 const NOT_REVERSIBLE = 'Not reversible: money moved. A mistake is corrected by a new record.';
 
 export function createMoneyOperations(
   sources: MoneyDocumentSources,
+  payouts: MoneyPayoutSources,
 ): Record<string, OperationDeclaration<MoneyDatabase>> {
-  const rules = createMoneyRules(sources);
+  const rules = createMoneyRules(sources, payouts);
   // Money taken or given back for a document changes how that document looks: a servisan's row
   // shows what is still owed.
   const concerns: OperationConcerns = (op) => {
@@ -215,12 +271,26 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashMoved]: {
       ...entry,
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: cashMovedPayload,
+      payloadByVersion: { 1: cashMovedPayloadV1 },
       reversal: NOT_REVERSIBLE,
       rule: rules.cashMovedRule,
       permission: MONEY_PERMISSION.moveCash,
       read: MONEY_PERMISSION.read,
+    },
+    [MONEY_OP.categoriesChanged]: {
+      schemaVersion: 1,
+      payload: categoriesChangedPayload,
+      reversal: 'Reversed by saving the previous list again; past records keep their category.',
+      apply: categoriesChangedApplier,
+      rule: categoriesChangedRule,
+      permission: MONEY_PERMISSION.manageCategories,
+      read: MONEY_PERMISSION.read,
+      entityType: MONEY_CATEGORIES_ENTITY,
+      // One list of each kind for the whole business, on every device, whichever store edited it.
+      // Two owners saving one list is settled by the later save.
+      scope: 'tenant',
     },
     [MONEY_OP.cashCounted]: {
       ...entry,
@@ -239,6 +309,27 @@ export function createMoneyOperations(
       rule: rules.cashAdjustedRule,
       permission: MONEY_PERMISSION.adjustCash,
       read: MONEY_PERMISSION.read,
+    },
+    // Paying a supplier is the owner's decision, made on the supplier payment; the rule holds this
+    // to exactly that payment, so moving the store's money is all this op's own permission says.
+    [MONEY_OP.supplierPaid]: {
+      ...entry,
+      schemaVersion: 1,
+      payload: supplierPaidPayload,
+      reversal: 'Cancelled with its supplier payment by money.supplier_payment_voided.',
+      rule: rules.supplierPaidRule,
+      permission: MONEY_PERMISSION.moveCash,
+      read: MONEY_PERMISSION.read,
+    },
+    [MONEY_OP.supplierPaymentVoided]: {
+      schemaVersion: 1,
+      payload: paymentVoidedPayload,
+      reversal: 'Not reversible: pay the supplier again if the payment was real.',
+      apply: supplierPaymentVoidedApplier,
+      rule: rules.supplierPaymentVoidedRule,
+      permission: MONEY_PERMISSION.moveCash,
+      read: MONEY_PERMISSION.read,
+      entityType: MONEY_ENTRY_ENTITY,
     },
   };
 }

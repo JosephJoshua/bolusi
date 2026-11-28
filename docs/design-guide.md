@@ -59,9 +59,11 @@ Use the type scale and nothing in between: display 32, title 24, heading 20,
 body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
 
 - Screen title in the header, entity name (customer) `title`, section titles
-  `bodyBold`, values `bodySm` 600, labels `caption` muted.
-- Controls are sized to their importance. Filters, segmented controls and
-  in-content buttons are compact (36 dp drawn, 48 dp hit area via hitSlop).
+  `heading` (a step above the bold values inside), values `bodySm` 600, labels
+  `caption` muted.
+- Controls are sized to their importance. Chips, filters, segmented controls
+  and in-content buttons are compact (36 dp drawn, 48 dp hit area via hitSlop);
+  an answer cell in a form is 44 dp.
   The status filter once took a quarter of the board; filters stay one row.
 - Photos are thumbnails in one scrolling `PhotoStrip` with "Lihat semua (n)",
   not grids that eat the screen. Tap opens `PhotoViewer` (zoom, swipe, share).
@@ -72,8 +74,9 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   The 14 floor is the same. Mouse-first controls are 32 to 40 px tall; tables,
   not cards, carry lists.
 - The PC window goes down to 1024 × 520 (a small laptop at 125% scaling) and
-  nothing is cut off there: tabs and filters wrap to a second row instead of
-  scrolling sideways out of a mouse's reach, and an open servisan sits beside
+  nothing is cut off there: a list's view tabs stay on one line and scroll
+  sideways (the mouse wheel scrolls them, an edge with more fades, the picked
+  tab is brought into sight), filters wrap to a second row, and an open servisan sits beside
   the table, which folds to number, customer and status, never over it.
 
 ## 4. Alignment and spacing
@@ -88,8 +91,15 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   phone, large font), every row stacks the same way, label on top and the
   control under it. Never squeeze a control to make it fit.
 - Amounts are right-aligned and top-aligned with their description.
-- Related things close, unrelated things far: section gap `space.xl`, items in
-  a group `space.sm` to `space.md`.
+- Related things close, unrelated things far: a section's title sits `space.sm`
+  over its own content and `space['2xl']` below the section before it (`Section`
+  on the phone, `Section` in ui-web on the PC), so the eye groups each title with
+  what follows it. Items in a group are `space.sm` to `space.md` apart.
+- Use the width. One answer from a short set (how it was paid, which day, a
+  filter) is a `SegmentedControl`: equal cells across the whole content width,
+  as many to a row as keep every label on one line, never a few pills sized to
+  their text with half the row empty. A short checklist is a `CheckGrid`. Lint
+  `bolusi/single-choice-control` refuses `ToggleChip`s used as radios.
 - Group with background (`surfaceAlt` box, card) or spacing before reaching for
   borders. Dividers are hairlines.
 - Rows in a list are edge to edge, with no chevrons when the whole row is
@@ -113,7 +123,7 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
 - `AppShell` keeps content and the bottom action in one centred column of at
   most `size.contentMax`; sheets rise at the same width. Never stretch a form,
   a button or a line of text across a tablet.
-- The place tabs (Servisan, Kas, Barang) show only on a place's top level, inside its
+- The place tabs (Perlu dicek, Servisan, Kas, Barang) show only on a place's top level, inside its
   screen's bottom dock under the action, so a sheet covers them. A screen with
   a back arrow (a servisan, intake, Serah terima, a Kas step) owns the bottom
   for its action alone. Expanded, the tabs stand down the left edge as a rail.
@@ -138,16 +148,27 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
 The app is organised by the job a person does, not by table (agreed with the owner
 2026-11-25). Each place is one job: Servisan (intake to pickup), Kas (the drawer),
 Barang (Stok, and Belanja for whoever buys; transfers, supplier bills and returns
-join it). A person sees only the places they work in. Settings stay in the account
-menu. An owner's action list across places (Perlu dicek) is next.
+join it). Whoever answers requests (owners, Manajer) opens on Perlu dicek: each
+request waiting on them, opening straight on its answer, and counts of what else waits
+(phones not collected, stock below zero, orders partly in, their refused changes), each
+opening the list where it is worked off. Requests have no queue on the board. A person
+sees only the places they work in. Settings stay in the account menu.
 
 - A place with several sections shows them as a `SegmentedControl` under the title
   on the phone (`PlaceHeader.sections`) and as a sidebar group on the PC (`NavGroup`).
-- Back goes one level up the way the person came, on both apps. On the phone the
+- Back goes one level up the way the person came, on both apps. A record another
+  place opened (a servisan from Perlu dicek) goes back to that place. On the phone the
   header arrow and Android back do the same thing. On the PC, every page below a
   place has a trail in its `PageHeader` (`trail`: "Servisan › Terima HP") and a
   back arrow (`onBack`), which the mouse's back button and Alt+Left also press.
 - A record open beside its list is not a new level; a full-page task is.
+- **Batalkan** takes back a small slip right after it: a status change or a
+  technician change says what it did in a toast with "Batalkan" for 8 seconds
+  (`useDoneNote` with an undo), over the dock on the phone and at the bottom of the window on
+  the PC. Pressing it records the reverse change, which the server checks (only
+  the person who made it, within 2 minutes, nothing changed since). Money, stock
+  leaving, a cancel and anything the customer signed keep a confirm and a formal
+  reversal instead.
 
 ## 5. No redundancy
 
@@ -163,7 +184,7 @@ menu. An owner's action list across places (Perlu dicek) is next.
 ## 6. Use real, modern components
 
 Prefer a proper component over a hand-made approximation. Already built:
-`SearchField`, `SegmentedControl` (compact, bleed), `TextButton`, `Timeline`
+`SearchField`, `SegmentedControl` (full-width grid; `scroll` for a list's views; `inline` beside a label), `CheckGrid`, `TextButton`, `Timeline`
 (history, "Riwayat"), `PhotoStrip`, `ChipRow` (choice chips that scroll sideways; an edge with more to swipe to fades), `Sheet` (bottom sheet to show more, never a
 form), `PhotoViewer` (pinch and double-tap zoom, pager, share), `ConfirmSheet`,
 `Chip`/`StatusChip`, `FactGrid`/`Fact`, `Banner`, `EmptyState`,
@@ -181,8 +202,9 @@ setting).
   step; picking a suggestion closes the keyboard. Check a screenshot at a
   keyboard-up height (about 390 x 520).
 - Design for the realistic amount, not the demo's three items: owner-edited
-  lists, catalog data and records grow. Choice chips from such a list sit in one
-  `ChipRow` that scrolls sideways instead of wrapping down the screen; long lists
+  lists, catalog data and records grow. Suggestion chips from such a list
+  (colours, brands, accessories) sit in one `ChipRow` that scrolls sideways
+  instead of wrapping down the screen; long lists
   get search or paging; tables keep their header and scroll. Try each screen
   with 20+ options, long names and an empty list.
 - Desktop and admin screens: enterprise-grade tables with sorting, filtering,
@@ -193,8 +215,23 @@ setting).
 
 Every screen ships loading (skeleton for lists, not spinners), empty, error and
 offline or stale states. A new device still on its first sync shows loading rows,
-never "Belum ada …" (`List` and `DataTable` read `setDataArriving`). Every
-action shows its success feedback ("Servisan mulai dikerjakan."). A refused action shows a banner in the fixed slot, never
+never "Belum ada …" (`List` and `DataTable` read `setDataArriving`).
+
+Feedback has four forms, the same on the phone and the PC:
+
+- **Toast** says a step is done ("Servisan mulai dikerjakan."): one short line at
+  the bottom of the window that goes by itself after 5 seconds, with "Batalkan"
+  (8 seconds) when the step can be taken back. Quick steps in a row stack, newest at
+  the bottom, at most three, each with its own timer. Every done message goes through
+  `useDoneNote`; a screen never draws its own success box.
+- **Inline** says what went wrong: an error or a refusal sits beside the field or
+  button it is about, or in the fixed banner slot of the page, never only in a
+  toast that goes away.
+- **Dialog** asks first, only before a destructive or money-heavy step.
+- **Banner** holds a lasting state that is still true while you look at it
+  ("Menunggu persetujuan pemilik", offline, a refused change).
+
+A refused action shows a banner in the fixed slot, never
 only at the top of a scrolled page. Refused changes on the record you are looking
 at show the same strip at the top of the page (`AppShell` `pageBanner`), so it
 scrolls away instead of covering rows at a large font. Sync state is a quiet chip, not an alarm.

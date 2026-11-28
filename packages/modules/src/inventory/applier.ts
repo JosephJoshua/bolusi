@@ -13,6 +13,7 @@ import {
   INVENTORY_ITEM_ENTITY,
   TAG_FACET,
   type MovementKind,
+  type StockPlace,
 } from './constants.js';
 import { compactModel } from '../shared/model-key.js';
 import type { InventoryDatabase } from './schema.js';
@@ -102,6 +103,8 @@ export const inventoryMovementsTable: ProjectionTableManifest = {
     item_id: 'text',
     kind: 'text',
     qty: 'integer',
+    place: 'text',
+    from_place: 'text',
     counted: 'integer',
     use_kind: 'text',
     use_id: 'text',
@@ -312,12 +315,17 @@ interface Movement {
   readonly itemId: string;
   readonly kind: MovementKind;
   readonly qty: number;
+  readonly place: StockPlace;
+  /** For a move: the place the parts left. */
+  readonly fromPlace?: StockPlace;
   readonly counted: number | null;
   readonly use: { readonly kind: string; readonly id: string; readonly label: string } | null;
   readonly note: string | null;
+  /** When it happened, if not when the op was made: an opname's count, as of when it was counted. */
+  readonly at?: number;
 }
 
-async function insertMovement(
+export async function insertMovement(
   db: Parameters<Applier>[0],
   op: ProjectionOperation,
   movement: Movement,
@@ -332,13 +340,15 @@ async function insertMovement(
       itemId: movement.itemId,
       kind: movement.kind,
       qty: movement.qty,
+      place: movement.place,
+      fromPlace: movement.fromPlace ?? null,
       counted: movement.counted,
       useKind: movement.use?.kind ?? null,
       useId: movement.use?.id ?? null,
       useLabel: movement.use?.label ?? null,
       note: movement.note,
       userId: op.userId,
-      at: op.timestamp,
+      at: movement.at ?? op.timestamp,
     })
     .execute();
 }
@@ -353,6 +363,7 @@ export const stockCountedApplier: Applier = async (db, op) => {
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'counted',
+    place: 'stock',
     qty: payload.counted - payload.expected,
     counted: payload.counted,
     use: null,
@@ -371,6 +382,7 @@ export const itemTakenApplier: Applier = async (db, op) => {
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'taken',
+    place: 'stock',
     qty: -payload.qty,
     counted: null,
     use: payload.use,
@@ -379,10 +391,12 @@ export const itemTakenApplier: Applier = async (db, op) => {
 };
 
 export const itemPutBackApplier: Applier = async (db, op) => {
-  const payload = payloadOf<UsePayload>(op);
+  const payload = payloadOf<UsePayload & { readonly rusak?: boolean }>(op);
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'put_back',
+    // Put back damaged, the part goes to Rusak: still the store's, never usable stock.
+    place: payload.rusak === true ? 'rusak' : 'stock',
     qty: payload.qty,
     counted: null,
     use: payload.use,
@@ -400,6 +414,7 @@ export const stockReceivedApplier: Applier = async (db, op) => {
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'received',
+    place: 'stock',
     qty: payload.qty,
     counted: null,
     use: payload.source,
@@ -439,9 +454,40 @@ export const stockSentApplier: Applier = async (db, op) => {
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'sent',
+    place: 'stock',
     qty: -payload.qty,
     counted: null,
     use: payload.sink,
     note: null,
   });
 };
+
+interface MovePayload {
+  readonly itemId: string;
+  readonly qty: number;
+  readonly note: string | null;
+}
+
+/**
+ * Parts moved between two places in the store, as one movement: `qty` into `place`, the same out
+ * of `fromPlace` (constants.ts `placeQty`). One row per op, so a refused or re-folded op takes the
+ * whole move with it.
+ */
+function moveApplier(from: StockPlace, to: StockPlace): Applier {
+  return async (db, op) => {
+    const payload = payloadOf<MovePayload>(op);
+    await insertMovement(db, op, {
+      itemId: payload.itemId,
+      kind: 'moved',
+      qty: payload.qty,
+      place: to,
+      fromPlace: from,
+      counted: null,
+      use: null,
+      note: payload.note,
+    });
+  };
+}
+
+export const movedToRusakApplier = moveApplier('stock', 'rusak');
+export const movedFromRusakApplier = moveApplier('rusak', 'stock');

@@ -27,6 +27,7 @@ import {
   intakeTotal,
   nextMissingPhoto,
   keptIntakeDraft,
+  opensAttention,
   parseIntakeDraft,
   startedByOther,
   acceptsRupiahText,
@@ -46,7 +47,12 @@ import {
 import { NO_METHOD } from '../src/money/payment-entry.js';
 import type { PaymentAccountRow } from '../src/money/queries.js';
 import { downPaymentChangeLine } from '../src/repair/labels.js';
-import { HANDOVER_UNDO_WINDOW_MS, INTAKE_PHOTO_SLOTS } from '../src/repair/constants.js';
+import {
+  HANDOVER_UNDO_WINDOW_MS,
+  INTAKE_PHOTO_SLOTS,
+  REPAIR_PERMISSION,
+} from '../src/repair/constants.js';
+import { MONEY_PERMISSION } from '../src/money/constants.js';
 import { DEFAULT_INTAKE_OPTIONS } from '../src/repair/intake-options.js';
 import { decodeScreenLock } from '../src/repair/screen-lock.js';
 
@@ -822,7 +828,7 @@ describe('intake draft', () => {
     // A discount at intake is an owner's to give.
     const { ticketId } = (await h.run(
       'openTicket',
-      toOpenTicketInput(draft, OPTIONS, Date.now()),
+      toOpenTicketInput(draft, OPTIONS, Date.now(), [], 'cash'),
       h.storeOwnerId,
     )) as { ticketId: string };
     const ticket = (await h.query('getTicket', { ticketId }, h.cashierId)).rows[0];
@@ -853,7 +859,7 @@ describe('intake draft', () => {
     expect(stepProblems(paid, 'review', OPTIONS)).toEqual([]);
     const { ticketId } = (await h.run(
       'openTicket',
-      toOpenTicketInput(paid, OPTIONS, Date.now()),
+      toOpenTicketInput(paid, OPTIONS, Date.now(), [], 'cash'),
       h.storeOwnerId,
     )) as { ticketId: string };
     const ticket = (await h.query('getTicket', { ticketId }, h.cashierId)).rows[0];
@@ -883,7 +889,7 @@ describe('intake draft', () => {
     // No DP, nothing to ask; and an account the store no longer offers falls back to the drawer.
     expect(stepProblems({ ...draft, downPayment: '' }, 'price', OPTIONS, accounts)).toEqual([]);
     expect(stepProblems(draft, 'price', OPTIONS, [])).toEqual([]);
-    expect(toOpenTicketInput(draft, OPTIONS, 0, [])).toMatchObject({
+    expect(toOpenTicketInput(draft, OPTIONS, 0, [], 'cash')).toMatchObject({
       downPaymentAccount: 'cash',
       downPaymentReference: null,
     });
@@ -892,7 +898,7 @@ describe('intake draft', () => {
     expect(stepProblems(coded, 'review', OPTIONS, accounts)).toEqual([]);
     const { ticketId } = (await h.run(
       'openTicket',
-      toOpenTicketInput(coded, OPTIONS, Date.now(), accounts),
+      toOpenTicketInput(coded, OPTIONS, Date.now(), accounts, 'cash'),
       h.storeOwnerId,
     )) as { ticketId: string };
     const money = (
@@ -912,7 +918,9 @@ describe('intake draft', () => {
     expect(stepProblems(draft, 'review', OPTIONS, accounts)).toEqual(['downPaymentMethod']);
     expect(stepProblems({ ...draft, downPayment: '' }, 'price', OPTIONS, accounts)).toEqual([]);
     expect(stepProblems(draft, 'price', OPTIONS, [])).toEqual([]);
-    expect(toOpenTicketInput(draft, OPTIONS, 0, [])).toMatchObject({ downPaymentAccount: 'cash' });
+    expect(toOpenTicketInput(draft, OPTIONS, 0, [], 'cash')).toMatchObject({
+      downPaymentAccount: 'cash',
+    });
     const cash = { ...draft, downPaymentAccount: 'cash' };
     expect(stepProblems(cash, 'review', OPTIONS, accounts)).toEqual([]);
   });
@@ -975,7 +983,7 @@ describe('intake draft', () => {
     };
     expect(stepProblems(draft, 'review', options)).toEqual([]);
     const now = new Date(2026, 9, 25, 9, 30).getTime();
-    const input = toOpenTicketInput(draft, options, now);
+    const input = toOpenTicketInput(draft, options, now, [], 'cash');
     expect(input.checklist).toEqual([
       { item: 'screen', label: 'LCD', state: 'ok', note: '' },
       { item: 'c-face', label: 'Face ID', state: 'issue', note: '' },
@@ -1011,8 +1019,13 @@ describe('intake draft', () => {
     h = await openRepairHarness(4107);
     const draft = complete(h);
     const withLock = (lockKind: IntakeDraft['device']['lockKind'], passcode: string) =>
-      toOpenTicketInput({ ...draft, device: { ...draft.device, lockKind, passcode } }, OPTIONS, 0)
-        .device.passcode;
+      toOpenTicketInput(
+        { ...draft, device: { ...draft.device, lockKind, passcode } },
+        OPTIONS,
+        0,
+        [],
+        'cash',
+      ).device.passcode;
     expect(withLock('pattern', '14753')).toBe('pattern:14753');
     expect(withLock('pin', '0000')).toBe('pin:0000');
     expect(withLock('password', 'a:b')).toBe('password:a:b');
@@ -1026,6 +1039,8 @@ describe('intake draft', () => {
         { ...draft, device: { ...draft.device, lockKind: 'pattern', passcode: '14753' } },
         OPTIONS,
         Date.now(),
+        [],
+        'cash',
       ),
       // The draft carries a discount, which only an owner may give.
       h.storeOwnerId,
@@ -1136,11 +1151,22 @@ describe('asking an owner instead', () => {
     expect(payLaterAccess({ ...base, canAsk: false })).toEqual({ kind: 'none' });
   });
 
-  test('offers the approvals queue only while something waits on this user', () => {
+  test('leaves requests waiting on an answer to Perlu dicek, not a queue of the board', () => {
     const can = { intake: true, cancel: false } as Parameters<typeof boardViews>[0];
     expect(boardViews(can)).not.toContain('approvals');
-    expect(boardViews(can, 2)[0]).toBe('approvals');
-    expect(boardFilter('approvals', 'u1', 0, ['t-1', 't-2'])).toEqual({ ids: ['t-1', 't-2'] });
+  });
+
+  test('gives Perlu dicek to whoever may answer a request, and only them', () => {
+    const holding = (...ids: string[]) => ({ hasPermission: (id: string) => ids.includes(id) });
+    expect(opensAttention(holding(REPAIR_PERMISSION.intake, REPAIR_PERMISSION.handover))).toBe(
+      false,
+    );
+    const reads = REPAIR_PERMISSION.read;
+    expect(opensAttention(holding(reads, REPAIR_PERMISSION.discount))).toBe(true);
+    expect(opensAttention(holding(reads, MONEY_PERMISSION.refund))).toBe(true);
+    expect(opensAttention(holding(reads, REPAIR_PERMISSION.correctDownPayment))).toBe(true);
+    // A money-only role that may void but not read servisan has nowhere to answer from.
+    expect(opensAttention(holding(MONEY_PERMISSION.voidPayment))).toBe(false);
   });
 });
 
