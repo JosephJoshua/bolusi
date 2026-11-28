@@ -2,7 +2,7 @@
 // changes, every photo, the condition at intake and the history. Steps that need input open a
 // dialog; the rest run in place. Live like the phone's ticket: a change synced in from another
 // device redraws it, and an open dialog says when that change means it can no longer finish.
-import { formatDateTime, formatMoney, formatPhone, t } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, formatPhone, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -23,6 +23,7 @@ import {
 } from '@bolusi/ui-web';
 import {
   Check,
+  Clock,
   CloudOff,
   Copy,
   Ellipsis,
@@ -59,7 +60,7 @@ import {
   canUseParts,
   takePartIsCorrection,
   claimIntakeDraft,
-  CONTEXTUAL_ACTIONS,
+  besideFact,
   FINAL_ACTIONS,
   downPaymentAction,
   paidLabelKey,
@@ -77,7 +78,7 @@ import {
   repairedDoneKey,
 } from '../flows.js';
 import { flaggedMissing } from '../phone-check.js';
-import { useTicketPage } from '../ticket-page.js';
+import { useTicketPage, waitingCancel } from '../ticket-page.js';
 import {
   TICKET_DONE_KEY,
   lineCaption,
@@ -251,11 +252,15 @@ export function TicketPane({
     window.open(url, '_blank', 'noopener');
   };
 
+  // An owner who may answer a waiting cancel gets the answer as the next step.
+  const cancelAsked = query.status === 'ready' ? waitingCancel(query.data.approvals) : undefined;
+  const answer = cancelAsked?.canDecide === true ? cancelAsked : undefined;
+
   const label = (action: TicketAction): string =>
     ticketActionLabel(action, can, ticket?.technicianId ?? null);
 
   const contextual = (action: TicketAction, row: TicketDetailRow): ReactNode =>
-    CONTEXTUAL_ACTIONS.has(action) && actions.includes(action) && layout.next !== action ? (
+    besideFact(action, row) && actions.includes(action) && layout.next !== action ? (
       // The short word beside a fact ("Ubah"), named in full on hover.
       <Tooltip label={label(action)}>
         <Button
@@ -399,6 +404,11 @@ export function TicketPane({
               {row.ticketNumber}
             </span>
             <StatusChip status={ticketStatus(row)} />
+            {cancelAsked === undefined ? null : (
+              <span className="contents" data-testid="repair.desk.ticket.cancelWaiting">
+                <Chip label={tn('repair.approval.cancelWaiting')} icon={Clock} tone="warning" />
+              </span>
+            )}
             {row.claimOf === null ? null : (
               <Chip label={tn('repair.warrantyClaim.title')} icon={ShieldCheck} tone="info" />
             )}
@@ -488,17 +498,27 @@ export function TicketPane({
             ) : null}
           </div>
         ) : null}
-        {layout.next === null &&
+        {answer === undefined &&
+        layout.next === null &&
         layout.alternative === null &&
         messageKind === null &&
         claimAction === null ? null : (
           // The next step leads. A narrow pane wraps the buttons rather than push the last one out
           // of sight.
           <div className="flex flex-wrap items-center gap-2">
+            {answer === undefined ? null : (
+              <Button
+                label={tn('repair.approval.answer')}
+                variant="primary"
+                onClick={() => setStep({ kind: 'approval', requestId: answer.id })}
+                disabled={runner.busy}
+                data-testid="repair.desk.ticket.action.answerCancel"
+              />
+            )}
             {layout.next === null ? null : (
               <Button
                 label={label(layout.next)}
-                variant="primary"
+                variant={answer === undefined ? 'primary' : 'secondary'}
                 onClick={() => perform(layout.next!, row)}
                 busy={runner.busy}
                 data-testid={`repair.desk.ticket.action.${layout.next}`}
@@ -606,9 +626,20 @@ export function TicketPane({
           {row.devicePasscode === null ? null : <Passcode value={row.devicePasscode} />}
         </FactGrid>
         {row.outcomeNote === null || row.outcomeNote === '' ? null : (
-          <div className="-mt-4">
-            <p className="text-small text-text-muted">{tn('repair.ticket.lastNote')}</p>
+          // A cancel's note is its reason, with who cancelled it and when.
+          <div className="-mt-4" data-testid="repair.desk.ticket.note">
+            <p className="text-small text-text-muted">
+              {tn(row.outcome === 'cancelled' ? 'repair.cancel.reason' : 'repair.ticket.lastNote')}
+            </p>
             <p className="text-body text-text">{row.outcomeNote}</p>
+            {row.outcome === 'cancelled' && row.cancelledAt !== null ? (
+              <p className="text-small text-text-muted">
+                {joinFactsWhole([
+                  ...(row.cancelledByName === null ? [] : [row.cancelledByName]),
+                  formatDateTime(row.cancelledAt),
+                ])}
+              </p>
+            ) : null}
           </div>
         )}
 

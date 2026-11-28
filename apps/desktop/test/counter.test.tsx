@@ -449,13 +449,17 @@ describe('counter app over demo data', () => {
     const dialog = await screen.findByTestId('repair.desk.cancel');
     // Named as the phone names it: the counter asks for the cancel, it does not cancel.
     expect(within(dialog).getByRole('heading').textContent).toBe('Minta pembatalan');
-    expect(byTestId('repair.desk.cancel.asks').textContent).toBe('Perlu persetujuan pemilik toko.');
+    // The title and "Minta persetujuan" already say it goes to an owner: no line repeats it.
+    expect(screen.queryByTestId('repair.desk.cancel.asks')).toBeNull();
     fireEvent.change(byTestId('repair.desk.cancel.reason'), {
       target: { value: 'Pelanggan tidak jadi' },
     });
     fireEvent.click(byTestId('repair.desk.cancel.submit'));
     await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
     expect(byTestId('repair.desk.ticket.approvals').textContent).toContain('Menunggu');
+    // The record says the cancel waits; only an owner gets to answer it from here.
+    expect(byTestId('repair.desk.ticket.cancelWaiting').textContent).toBe('Menunggu pembatalan');
+    expect(screen.queryByTestId('repair.desk.ticket.action.answerCancel')).toBeNull();
   });
 
   it('opens an owner on Perlu dicek, which opens the request on its answer', async () => {

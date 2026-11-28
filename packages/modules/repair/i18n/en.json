@@ -118,14 +118,14 @@
     "consequenceFree": "The phone goes back at no charge.",
     "noFee": "No fee",
     "fee": "Cancellation fee",
-    "beforeWork": "Work hasn’t started",
-    "afterWork": "Work has started",
+    "beforeWork": "The store’s fee before work starts.",
+    "afterWork": "The store’s fee once work has started.",
     "changeFee": "Change",
     "changeFeeLabel": "Change the cancellation fee",
     "feeInput": "Fee the customer pays",
-    "storeFee": "This store’s usual fee: {amount}",
+    "storeFee": "The store’s usual fee is {amount}.",
     "feeChangedHint": "Also say why you changed the fee.",
-    "claimFree": "Warranty claim, no fee",
+    "claimFree": "A warranty claim is free.",
     "title": "Cancelling the repair"
   },
   "check": {
@@ -987,7 +987,9 @@
     "voidPayment": "Payment to cancel",
     "refund": "Money given back",
     "refundThrough": "Given back through {method}.",
-    "reduceCharge": "Taken off the bill"
+    "reduceCharge": "Taken off the bill",
+    "cancelWaiting": "Cancel waiting",
+    "answer": "Answer request"
   },
   "basics": {
     "title": "Finish the store details",

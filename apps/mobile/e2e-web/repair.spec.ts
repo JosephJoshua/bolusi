@@ -475,6 +475,21 @@ test('an owner changes a cancelled servisan’s fee beside it', async ({ page })
   await shoot(page, 'cancel-fee-done');
 });
 
+test('a cancelled servisan shows why, by whom and when, and keeps its edits under Lainnya', async ({
+  page,
+}) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.views.pickup');
+  await tap(page, 'repair.board.row.t-5');
+  await expect(page.getByTestId('repair.ticket.note')).toContainText('Alasan pembatalan');
+  await expect(page.getByTestId('repair.ticket.note.meta')).not.toBeEmpty();
+  // Not beside the name: the only "Ubah data" is the row in Lainnya.
+  await expect(page.getByTestId('repair.ticket.action.correctDetails')).toHaveCount(0);
+  await shoot(page, 'cancelled-record');
+  await tap(page, 'repair.ticket.more.open');
+  await expect(page.getByTestId('repair.ticket.action.correctDetails')).toBeVisible();
+});
+
 test('the counter gets no fee change on a cancelled servisan', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.views.pickup');

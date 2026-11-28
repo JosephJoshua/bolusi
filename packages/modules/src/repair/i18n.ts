@@ -136,6 +136,8 @@ export const REPAIR_KEYS = [
   'repair.approval.askCancel',
   'repair.approval.needsApproval',
   'repair.approval.overLimit',
+  'repair.approval.cancelWaiting',
+  'repair.approval.answer',
   'repair.cancel.feeChangedHint',
   'repair.cancel.feeInput',
   'repair.cancel.reason',
