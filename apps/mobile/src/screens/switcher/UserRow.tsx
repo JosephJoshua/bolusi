@@ -38,7 +38,7 @@ export function UserRow({
       primaryText={name}
       secondaryText={role === '' ? undefined : role}
       leading={<Avatar userId={id} initials={initialsOf(name)} size="row" />}
-      secondaryAside={status ?? undefined}
+      secondaryAside={status ?? (role === '' ? undefined : null)}
       onPress={onPress}
       emphasis
       testID={testID}

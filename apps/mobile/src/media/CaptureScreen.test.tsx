@@ -207,10 +207,10 @@ describe('design-system §5 — the mandatory states this screen has', () => {
     expect(t('core.errors.STORAGE_ERROR')).not.toBe(t('core.errors.UNEXPECTED'));
     expect(title).not.toBe(t('core.errors.UNEXPECTED'));
 
-    // …and an UNCOVERED code still degrades to UNEXPECTED (§4.2, §6) rather than leaking a raw
-    // dotted key onto the screen — the behaviour the hardcode got right, kept.
+    // …and an UNCOVERED code says the photo was not saved, never a raw dotted key and never only
+    // "something went wrong".
     const unknown = renderCapture({ kind: 'failed', code: 'NOT_A_REAL_CAPTURE_CODE' });
-    expect(unknown.get('capture-failed.title').props['children']).toBe(t('core.errors.UNEXPECTED'));
+    expect(unknown.get('capture-failed.title').props['children']).toBe(t('core.camera.notSaved'));
   });
 });
 

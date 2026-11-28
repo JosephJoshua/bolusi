@@ -48,7 +48,7 @@
  *                   screen has, with their own states. The signature pad next door DOES have a real
  *                   empty (an unsigned pad) and ships it.
  */
-import { t, translateErrorCode } from '@bolusi/i18n';
+import { hasKey, t, translateErrorCode } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -283,7 +283,12 @@ function content(
           // `t('core.errors.UNEXPECTED')`, so a `failed` carrying a code the catalog DOES cover —
           // `STORAGE_ERROR`, `MEDIA_TOO_LARGE`, `LOCAL_CORRUPT` — still said "Terjadi kesalahan",
           // and the screen never told anyone what actually broke.
-          title={translateErrorCode(state.code)}
+          // An uncovered code says the photo was not saved, never only "something went wrong".
+          title={
+            hasKey(`core.errors.${state.code}`)
+              ? translateErrorCode(state.code)
+              : t('core.camera.notSaved')
+          }
           // §5: the code, in `type.caption`, for support. Never the raw exception text.
           errorCode={state.code}
           detailsLabel={t('core.status.supportDetails')}

@@ -139,7 +139,8 @@
     "denied": "The camera isn’t allowed. Allow it in Windows Settings › Privacy › Camera, then try again.",
     "failed": "The camera won’t start. Close other apps using it, then try again.",
     "saveFailed": "Couldn’t save the photo. Try again.",
-    "fromFile": "Choose a photo file"
+    "fromFile": "Choose a photo file",
+    "notSaved": "The photo could not be saved."
   },
   "signature": {
     "hint": "Ask the customer to sign here.",

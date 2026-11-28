@@ -145,6 +145,7 @@ const source = {
           'Kamera tidak dapat dinyalakan. Tutup aplikasi lain yang memakai kamera, lalu coba lagi.',
         saveFailed: 'Foto belum dapat disimpan. Coba lagi.',
         fromFile: 'Pilih berkas foto',
+        notSaved: 'Foto belum dapat disimpan.',
       },
       signature: {
         hint: 'Minta pelanggan tanda tangan di sini.',
@@ -317,7 +318,7 @@ const source = {
         title: 'Daftarkan HP ini',
         progress: '{step} dari {total}',
         credentialsTitle: 'Masuk dengan akun pemilik',
-        instruction: 'Cukup sekali di HP ini. Pastikan ada internet.',
+        instruction: 'Pastikan HP terhubung internet.',
         identifierField: 'Nama akun',
         passwordField: 'Kata sandi',
         passwordTooShort: 'Kata sandi minimal {min} karakter.',
@@ -1140,6 +1141,7 @@ export const resources = {
           failed: 'The camera won’t start. Close other apps using it, then try again.',
           saveFailed: 'Couldn’t save the photo. Try again.',
           fromFile: 'Choose a photo file',
+          notSaved: 'The photo could not be saved.',
         },
         signature: {
           hint: 'Ask the customer to sign here.',
@@ -1310,7 +1312,7 @@ export const resources = {
           title: 'Enroll this phone',
           progress: '{step} of {total}',
           credentialsTitle: 'Sign in with the owner account',
-          instruction: 'Only needed once on this phone. Make sure you’re online.',
+          instruction: 'Make sure the phone is online.',
           identifierField: 'Account name',
           passwordField: 'Password',
           passwordTooShort: 'Passwords are at least {min} characters.',

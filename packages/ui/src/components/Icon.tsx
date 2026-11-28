@@ -23,6 +23,8 @@ export const ICON_GLYPHS = Object.freeze({
   rejected: 'alert-circle',
   /** §3.6 info banner. */
   info: 'information',
+  /** The header's help button: outline, like the sync chip beside it. */
+  help: 'information-outline',
   /** §3.6 warning banner / §3.2 TextInput error adornment. */
   warning: 'alert',
   /** §3.7 success toast. */

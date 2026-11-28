@@ -46,6 +46,7 @@ import {
   space,
   type,
   Text,
+  TextButton,
 } from '@bolusi/ui';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -156,34 +157,17 @@ export function SignaturePadScreen({
       avatar={avatar}
       bottomAction={
         state.kind === 'ready' || state.kind === 'saving' ? (
-          <View style={styles.actions}>
-            <View style={styles.action}>
-              <Button
-                // "Hapus" erases the ink only. Outlined beside the filled "Simpan", as the guide pairs
-                // two answers: one bar, never two stacked full-width buttons.
-                label={t('core.signature.clear')}
-                variant="secondary"
-                onPress={onClear}
-                // Nothing to clear is nothing to press. §3.1's disabled state still announces itself
-                // to accessibility, so this reads as "not yet" rather than as a dead control.
-                disabled={!hasStrokes || state.kind === 'saving'}
-                testID="signature-clear"
-              />
-            </View>
-            <View style={styles.action}>
-              <Button
-                label={t('core.action.save')}
-                onPress={onSave}
-                // An unsigned pad cannot be saved: a blank white PNG is a valid file that would sit
-                // in the record as an acknowledgement nobody gave (see `signature.ts`'s `refused_empty`,
-                // which is the same rule enforced again where it cannot be bypassed by a UI bug).
-                disabled={!hasStrokes || state.kind === 'saving'}
-                // LOCAL work (§3.1): rasterise, encode, hash, move, insert. Never a network wait.
-                busy={state.kind === 'saving'}
-                testID="signature-save"
-              />
-            </View>
-          </View>
+          <Button
+            label={t('core.action.save')}
+            onPress={onSave}
+            // An unsigned pad cannot be saved: a blank white PNG is a valid file that would sit
+            // in the record as an acknowledgement nobody gave (see `signature.ts`'s `refused_empty`,
+            // which is the same rule enforced again where it cannot be bypassed by a UI bug).
+            disabled={!hasStrokes || state.kind === 'saving'}
+            // LOCAL work (§3.1): rasterise, encode, hash, move, insert. Never a network wait.
+            busy={state.kind === 'saving'}
+            testID="signature-save"
+          />
         ) : undefined
       }
       testID="signature-screen"
@@ -194,6 +178,7 @@ export function SignaturePadScreen({
         onStrokeEnd,
         onRetry,
         onBack,
+        onClear,
         onPadLayout,
       })}
     </AppShell>
@@ -210,6 +195,7 @@ function content(
     readonly onStrokeEnd: () => void;
     readonly onRetry: () => void;
     readonly onBack: () => void;
+    readonly onClear: () => void;
     readonly onPadLayout: ((pad: PadSize) => void) | undefined;
   },
 ): ReactNode {
@@ -320,6 +306,17 @@ function content(
               />
             ))}
           </View>
+          {/* "Hapus" erases the ink only, so it sits in the pad's corner once there is ink, quiet
+              and away from "Simpan" in the bottom bar. */}
+          {hasStrokes && state.kind === 'ready' ? (
+            <View style={styles.clear}>
+              <TextButton
+                label={t('core.signature.clear')}
+                onPress={handlers.onClear}
+                testID="signature-clear"
+              />
+            </View>
+          ) : null}
         </View>
       );
   }
@@ -359,7 +356,6 @@ const styles = StyleSheet.create({
     transformOrigin: 'left center',
     borderRadius: radius.full,
   },
-  actions: { flexDirection: 'row', gap: space.sm },
-  action: { flex: 1 },
+  clear: { position: 'absolute', top: space.xs, right: space.xs },
   promptText: { ...type.bodySm, color: color.textMuted, textAlign: 'center', padding: space.lg },
 });

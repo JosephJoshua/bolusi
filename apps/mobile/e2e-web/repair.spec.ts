@@ -526,6 +526,8 @@ test('the owner renames, adds and hides condition checks, and the summary follow
   // The list's help is behind the header's info button, not a line over the rows.
   await tap(page, 'repair.options.list.checks.help');
   await expect(page.getByTestId('repair.options.list.checks.helpText')).toBeVisible();
+  // The sheet rises in (at most 220 ms): shoot it once it has landed.
+  await page.waitForTimeout(400);
   await shoot(page, 'options-help');
   await tap(page, 'repair.options.list.checks.helpSheet.close');
 
@@ -648,7 +650,7 @@ test('the owner sets each repair type’s warranty and which ones need a video',
   const list = 'repair.options.list.repairTypes';
   // Each type says its terms without opening it.
   await expect(page.getByTestId(`${list}.row.screen`)).toContainText(
-    'Original 30 hari · OEM 30 hari · KW 30 hari',
+    'Original, OEM, KW · Garansi 30 hari',
   );
   await expect(page.getByTestId(`${list}.row.software`)).toContainText('Garansi 7 hari');
   await expect(page.getByTestId(`${list}.row.unlock`)).toContainText('Perlu video');
