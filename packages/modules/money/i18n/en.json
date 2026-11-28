@@ -13,7 +13,13 @@
     "cashMoveVoided": "Cash record cancelled",
     "categoriesChanged": "Kas categories changed",
     "supplierPaid": "Supplier payment",
-    "supplierPaymentVoided": "Supplier payment cancelled"
+    "supplierPaymentVoided": "Supplier payment cancelled",
+    "kasbonGranted": "Kasbon given",
+    "kasbonGrantedVoided": "Kasbon cancelled",
+    "kasbonSettled": "Kasbon installment",
+    "kasbonSettledVoided": "Kasbon installment cancelled",
+    "salaryPaid": "Pay paid",
+    "salaryPaidVoided": "Payout cancelled"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -111,7 +117,10 @@
     "receive": "Take payment",
     "settle": "Settle",
     "nothingOwed": "Every customer has paid.",
-    "supplierPaid": "Supplier payment"
+    "supplierPaid": "Supplier payment",
+    "kasbonGranted": "Kasbon",
+    "kasbonSettled": "Kasbon installment",
+    "salaryPaid": "Pay"
   },
   "moveKind": {
     "withdrawal": "To the owner",

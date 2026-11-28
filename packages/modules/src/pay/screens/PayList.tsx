@@ -1,0 +1,286 @@
+/**
+ * Gaji on a phone: the store's people with this month's pay and their kasbon. Pressing someone opens
+ * their pay (PayScreens.tsx).
+ */
+import { formatMoney, t, translateErrorCode } from '@bolusi/i18n';
+import {
+  Amount,
+  AppShell,
+  Banner,
+  Button,
+  Chip,
+  color,
+  Icon,
+  List,
+  space,
+  Text,
+  TextButton,
+  touch,
+  type,
+  type ListState,
+  size,
+  ValueText,
+} from '@bolusi/ui';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { type PlaceHeader, type ScreenChrome } from '../../screen-kit/screens/views.js';
+
+import { usePayBoard, type PayAbilities, type PayRow } from '../forms.js';
+import { tpay } from '../i18n.js';
+import { monthText, payLine, payParts, storeCommissionLine, takeHome } from '../statement-view.js';
+
+// ── the people ─────────────────────────────────────────────────────────────────────────────────
+
+export interface PayListProps {
+  readonly chrome: ScreenChrome;
+  readonly place: PlaceHeader;
+  readonly now: () => number;
+  readonly onOpenPerson: (userId: string) => void;
+  readonly onGiveKasbon: () => void;
+  readonly onSetCommission: (current: number | null) => void;
+  /** Said at the top once a task is done; pressing it clears it. */
+  readonly notice?: string | null | undefined;
+  readonly onClearNotice?: (() => void) | undefined;
+  readonly selectedId?: string | null | undefined;
+  readonly testID?: string | undefined;
+}
+
+export function PayList({
+  chrome,
+  place,
+  now,
+  onOpenPerson,
+  onGiveKasbon,
+  onSetCommission,
+  notice,
+  onClearNotice,
+  selectedId = null,
+  testID = 'pay.list',
+}: PayListProps): React.JSX.Element {
+  const { board, can } = usePayBoard(now);
+  const [, setReload] = useState(0);
+
+  const listState = useMemo((): ListState<PayRow> => {
+    switch (board.status) {
+      case 'loading':
+        return { kind: 'loading' };
+      case 'unauthorized':
+        return {
+          kind: 'unauthorized',
+          unauthorized: {
+            title: t('core.errors.PERMISSION_DENIED'),
+            hint: t('core.unauthorized.askOwner'),
+            backLabel: t('sync.status.screenTitle'),
+            onBack: place.onOpenSyncStatus,
+          },
+        };
+      case 'error':
+        return {
+          kind: 'error',
+          error: {
+            title: translateErrorCode(board.code),
+            errorCode: board.code,
+            retryLabel: t('core.action.retry'),
+            onRetry: () => setReload((n) => n + 1),
+          },
+        };
+      case 'ready':
+        return board.data.rows.length === 0
+          ? {
+              kind: 'empty',
+              empty: { title: tpay('pay.board.empty'), hint: tpay('pay.board.emptyBody') },
+            }
+          : { kind: 'ready', items: board.data.rows };
+    }
+  }, [board, place.onOpenSyncStatus]);
+
+  const openRef = useRef(onOpenPerson);
+  openRef.current = onOpenPerson;
+  const open = useCallback((id: string) => openRef.current(id), []);
+  const renderRow = useCallback(
+    (row: PayRow) => (
+      <PayListRow
+        row={row}
+        can={can}
+        selected={row.person.id === selectedId}
+        onOpen={open}
+        testID={`${testID}.row.${row.person.id}`}
+      />
+    ),
+    [can, open, selectedId, testID],
+  );
+  const ready = board.status === 'ready' ? board.data : null;
+
+  return (
+    <AppShell
+      title={place.title}
+      syncChip={chrome.syncChip}
+      avatar={chrome.avatar}
+      bottomAction={
+        can.kasbon ? (
+          <Button
+            label={tpay('pay.board.giveKasbon')}
+            // The list's own action; beside an open person, that person's step leads instead.
+            variant={selectedId === null ? 'primary' : 'secondary'}
+            onPress={onGiveKasbon}
+            testID={`${testID}.giveKasbon`}
+          />
+        ) : undefined
+      }
+      banner={
+        notice === null || notice === undefined ? undefined : (
+          <Banner
+            variant="info"
+            message={notice}
+            onPress={onClearNotice}
+            testID={`${testID}.notice`}
+          />
+        )
+      }
+      testID={testID}
+    >
+      {place.sections}
+      {ready !== null && can.view ? (
+        <View style={styles.header}>
+          <View style={styles.rate}>
+            <Text style={styles.rateText}>{storeCommissionLine(ready.storeCommission)}</Text>
+            {can.manage ? (
+              <View style={styles.rateAction}>
+                <TextButton
+                  label={tpay('pay.board.setCommission')}
+                  onPress={() => onSetCommission(ready.storeCommission)}
+                  testID={`${testID}.setCommission`}
+                />
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.headTop}>
+            <Text style={styles.month}>
+              {tpay('pay.board.heading', { month: monthText(ready.month) })}
+            </Text>
+            <Text style={styles.column}>{tpay('pay.board.toPay')}</Text>
+          </View>
+        </View>
+      ) : null}
+      <List
+        state={listState}
+        keyExtractor={(row) => row.person.id}
+        renderRow={renderRow}
+        edgeToEdge
+        testID={`${testID}.rows`}
+      />
+    </AppShell>
+  );
+}
+
+const PayListRow = memo(function PayListRow({
+  row,
+  can,
+  selected,
+  onOpen,
+  testID,
+}: {
+  readonly row: PayRow;
+  readonly can: PayAbilities;
+  readonly selected: boolean;
+  readonly onOpen: (userId: string) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const pay = payLine(row);
+  // Salary and commission as separate pieces, so a narrow row wraps between them, never inside one.
+  const parts = payParts(row);
+  const kasbon =
+    row.kasbon === null
+      ? null
+      : row.kasbon.balance > 0
+        ? tpay('pay.board.kasbon', { amount: formatMoney(row.kasbon.balance) })
+        : can.view
+          ? null
+          : tpay('pay.board.noKasbon');
+  const asked = row.asked > 0 ? tpay('pay.board.asked', { amount: formatMoney(row.asked) }) : null;
+  const amount = can.view ? takeHome(row) : null;
+  const paid = can.view && row.paidThisMonth ? tpay('pay.board.paid') : null;
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={[
+        row.person.name,
+        paid,
+        amount === null ? null : `${tpay('pay.board.toPay')} ${formatMoney(amount)}`,
+        pay,
+        kasbon,
+        asked,
+      ]
+        .filter((part) => part !== null)
+        .join(', ')}
+      accessibilityState={{ selected }}
+      onPress={() => onOpen(row.person.id)}
+      android_ripple={{ color: color.surfaceAlt }}
+      style={({ pressed }) => [
+        styles.row,
+        { backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface },
+      ]}
+    >
+      <View style={styles.rowTop}>
+        <ValueText lines={2} style={styles.name}>
+          {row.person.name}
+        </ValueText>
+        {amount === null ? null : <Amount value={amount} testID={`${testID}.toPay`} />}
+      </View>
+      {parts.length === 0 ? null : (
+        <View style={styles.parts}>
+          {parts.map((part) => (
+            <Text key={part} style={styles.details}>
+              {part}
+            </Text>
+          ))}
+        </View>
+      )}
+      {kasbon === null ? null : <Text style={styles.meta}>{kasbon}</Text>}
+      {paid === null ? null : (
+        <View style={styles.chipRow}>
+          <Chip label={paid} icon="check" tone="success" />
+        </View>
+      )}
+      {asked === null ? null : (
+        <View style={styles.askedRow} testID={`${testID}.asked`}>
+          <Icon name="clock" size={size.iconChip} color={color.warning} />
+          <Text style={styles.asked}>{asked}</Text>
+        </View>
+      )}
+    </Pressable>
+  );
+});
+
+const styles = StyleSheet.create({
+  chipRow: { flexDirection: 'row' },
+  asked: { ...type.bodySm, color: color.warning, flexShrink: 1 },
+  askedRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  parts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
+  column: { ...type.caption, color: color.textMuted },
+  details: { ...type.bodySm, color: color.textMuted },
+  headTop: {
+    marginTop: space.md,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: space.md,
+  },
+  header: { marginBottom: space.md, gap: space.xs },
+  meta: { ...type.bodySm, color: color.textMuted },
+  month: { ...type.heading, color: color.text, flexShrink: 1 },
+  name: { ...type.bodyBold, color: color.text, flex: 1 },
+  rate: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm },
+  rateAction: { marginLeft: -space.sm },
+  rateText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
+  row: {
+    minHeight: touch.rowMin,
+    marginHorizontal: -space.lg,
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
+    gap: space.xs,
+  },
+  rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+});

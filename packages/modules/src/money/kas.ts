@@ -9,6 +9,7 @@ import {
   MONEY_PERMISSION,
   hasCategory,
   movesOut,
+  PAYOUT_DIRECTION,
   PAYOUT_KINDS,
   SYSTEM_ACCOUNT,
   type CashMoveKind,
@@ -178,6 +179,9 @@ export function entryCategory(entry: MoneyEntryRow, lists: MoneyCategoryLists): 
 /** How each kind of payout reads in Kas: a new kind only needs its copy here. */
 export const PAYOUT_LABEL: Readonly<Record<PayoutKind, MoneyKey>> = {
   supplier_paid: 'money.kas.supplierPaid',
+  kasbon_granted: 'money.kas.kasbonGranted',
+  kasbon_settled: 'money.kas.kasbonSettled',
+  salary_paid: 'money.kas.salaryPaid',
 };
 
 const isPayout = (kind: string): kind is PayoutKind =>
@@ -231,8 +235,13 @@ export function drawerMoves(
     } else if (entry.kind === 'cash_adjusted' && here) {
       moves.push({ entry, label: 'money.kas.adjusted', about: null, delta: entry.amount });
     } else if (isPayout(entry.kind) && entry.account === drawer) {
-      // Who was paid and for what is the paying module's; the drawer shows only that it left.
-      moves.push({ entry, label: PAYOUT_LABEL[entry.kind], about: null, delta: -entry.amount });
+      // Who was paid and for what is the paying module's; the drawer shows only that it moved.
+      moves.push({
+        entry,
+        label: PAYOUT_LABEL[entry.kind],
+        about: null,
+        delta: PAYOUT_DIRECTION[entry.kind] === 'out' ? -entry.amount : entry.amount,
+      });
     }
   }
   return moves;
@@ -376,7 +385,9 @@ export function historyLine(
   const signed =
     move !== undefined
       ? move.delta
-      : isPayout(entry.kind) || entry.kind === 'refund_paid' || entry.kind === 'charge_reduced'
+      : (isPayout(entry.kind) && PAYOUT_DIRECTION[entry.kind] === 'out') ||
+          entry.kind === 'refund_paid' ||
+          entry.kind === 'charge_reduced'
         ? -entry.amount
         : entry.amount;
   return {

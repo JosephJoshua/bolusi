@@ -1,0 +1,691 @@
+/**
+ * Gaji on a phone: the store's people with this month's pay and their kasbon, and one person's
+ * pay: their salary and rate, the commission they earned per servisan since the last payout, their
+ * kasbon and its history, and the months paid. Each task opens as its own step.
+ */
+import { formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
+import {
+  Amount,
+  AmountRow,
+  AppShell,
+  Banner,
+  Button,
+  Chip,
+  color,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Fact,
+  FactGrid,
+  ListRow,
+  Rows,
+  Sheet,
+  space,
+  Text,
+  TextButton,
+  type,
+} from '@bolusi/ui';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { QueryView, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
+
+import { kasbonOf, useOwnPay, usePersonPay, type PayAbilities, type PayUndo } from '../forms.js';
+import { tpay } from '../i18n.js';
+import type { KasbonStatement, PayStatement } from '../queries.js';
+import {
+  correctionsOf,
+  dayText,
+  deviceText,
+  kasbonLines,
+  monthFigures,
+  monthPayout,
+  monthText,
+  nameWhole,
+  payoutParts,
+  rateText,
+  repaymentLabel,
+  usePayAccountNames,
+  useAskerName,
+  useStaffName,
+  whenText,
+} from '../statement-view.js';
+
+// ── one person ─────────────────────────────────────────────────────────────────────────────────
+
+export interface PersonPayProps {
+  readonly chrome: ScreenChrome;
+  readonly userId: string;
+  readonly now: () => number;
+  readonly hideBack?: boolean | undefined;
+  readonly onBack: () => void;
+  readonly onPay: (statement: PayStatement, at: number) => void;
+  readonly onKasbon: () => void;
+  readonly onRepay: (balance: number) => void;
+  readonly onTerms: (statement: PayStatement) => void;
+  readonly onAdjust: () => void;
+  readonly onUndo: (undo: PayUndo) => void;
+  readonly notice?: string | null | undefined;
+  readonly onClearNotice?: (() => void) | undefined;
+  readonly testID?: string | undefined;
+}
+
+export function PersonPay({
+  chrome,
+  userId,
+  now,
+  hideBack = false,
+  onBack,
+  onPay,
+  onKasbon,
+  onRepay,
+  onTerms,
+  onAdjust,
+  onUndo,
+  notice,
+  onClearNotice,
+  testID = 'pay.person',
+}: PersonPayProps): React.JSX.Element {
+  const { pay, can, name, waiting } = usePersonPay(userId, now);
+  const askerName = useAskerName();
+  const [, setReload] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const statement =
+    pay.status === 'ready' && pay.data.kind === 'statement' ? pay.data.statement : null;
+  const kasbon = pay.status === 'ready' ? kasbonOf(pay.data) : null;
+  const title = name ?? tpay('pay.place.title');
+  const payable =
+    statement !== null && can.pay && !statement.paidThisMonth && statement.terms !== null;
+  // The rarer moves wait behind "Lainnya": commission by hand and every correction.
+  const more = [
+    ...(statement !== null && can.manage
+      ? [{ key: 'adjust', label: tpay('pay.person.adjust'), danger: false, onPress: onAdjust }]
+      : []),
+    ...correctionsOf(userId, statement, kasbon, can).map((item) => ({
+      key: item.key,
+      label: item.label,
+      danger: true,
+      onPress: () => onUndo(item.undo),
+    })),
+  ];
+
+  const bottomAction = payable ? (
+    <Button
+      label={tpay('pay.person.pay', { month: monthText(statement.month) })}
+      onPress={() => onPay(statement, now())}
+      testID={`${testID}.pay`}
+    />
+  ) : can.kasbon && pay.status === 'ready' ? (
+    <Button
+      label={tpay('pay.board.giveKasbon')}
+      // While one waits for the owner, another is not the next step.
+      variant={waiting.length > 0 ? 'secondary' : 'primary'}
+      onPress={onKasbon}
+      testID={`${testID}.kasbon`}
+    />
+  ) : undefined;
+
+  const asked = waiting[0];
+  const banner =
+    notice !== null && notice !== undefined ? (
+      <Banner variant="info" message={notice} onPress={onClearNotice} testID={`${testID}.notice`} />
+    ) : asked === undefined ? undefined : (
+      <Banner
+        variant="warning"
+        message={tpay('pay.person.asked', {
+          amount: formatMoney(waiting.reduce((sum, row) => sum + row.amount, 0)),
+          name: askerName(asked.requestedBy),
+        })}
+        testID={`${testID}.asked`}
+      />
+    );
+
+  return (
+    <AppShell
+      scrollable
+      title={title}
+      syncChip={chrome.syncChip}
+      avatar={chrome.avatar}
+      onBack={hideBack ? undefined : onBack}
+      bottomAction={bottomAction}
+      banner={banner}
+      overlay={
+        moreOpen ? (
+          <Sheet
+            title={tpay('pay.person.more')}
+            closeLabel={t('core.action.close')}
+            onClose={() => setMoreOpen(false)}
+            testID={`${testID}.more`}
+          >
+            <Rows>
+              {more.map((item) => (
+                <ListRow
+                  key={item.key}
+                  primaryText={item.label}
+                  danger={item.danger}
+                  onPress={() => {
+                    setMoreOpen(false);
+                    item.onPress();
+                  }}
+                  testID={`${testID}.more.${item.key}`}
+                />
+              ))}
+            </Rows>
+          </Sheet>
+        ) : undefined
+      }
+      testID={testID}
+    >
+      <QueryView
+        query={pay}
+        onBack={onBack}
+        onRetry={() => setReload((n) => n + 1)}
+        testID={`${testID}.query`}
+      >
+        {() => (
+          <>
+            {statement === null ? null : (
+              <MonthSummary
+                statement={statement}
+                onTerms={can.manage ? () => onTerms(statement) : undefined}
+                testID={testID}
+              />
+            )}
+            {statement === null ? null : (
+              <ServisanSection statement={statement} testID={`${testID}.servisan`} />
+            )}
+            {kasbon === null ? null : (
+              <KasbonSection
+                kasbon={kasbon}
+                onKasbon={payable && can.kasbon ? onKasbon : undefined}
+                onRepay={can.kasbon ? () => onRepay(kasbon.balance) : undefined}
+                first={statement === null}
+                testID={`${testID}.kasbon`}
+              />
+            )}
+            {statement === null ? null : (
+              <PayoutsSection statement={statement} testID={`${testID}.payouts`} />
+            )}
+            {more.length === 0 ? null : (
+              <View style={styles.more}>
+                <Button
+                  label={tpay('pay.person.more')}
+                  variant="secondary"
+                  size="compact"
+                  onPress={() => setMoreOpen(true)}
+                  testID={`${testID}.more.open`}
+                />
+              </View>
+            )}
+          </>
+        )}
+      </QueryView>
+    </AppShell>
+  );
+}
+
+/**
+ * The month at the top: what it pays (or paid), big, then what that is made of. Once paid, when
+ * and from where; before, what paying now would pay.
+ */
+function MonthSummary({
+  statement,
+  onTerms,
+  own = false,
+  testID,
+}: {
+  readonly statement: PayStatement;
+  readonly onTerms?: (() => void) | undefined;
+  /** Read by the person themselves ("Gaji saya"). */
+  readonly own?: boolean;
+  readonly testID: string;
+}): React.JSX.Element {
+  const accountName = usePayAccountNames();
+  const month = monthText(statement.month);
+  const figures = monthFigures(statement);
+  const paid = monthPayout(statement);
+  return (
+    <Section
+      first
+      title={tpay(own && paid === null ? 'pay.person.ownMonth' : 'pay.person.month', { month })}
+      action={
+        onTerms === undefined ? undefined : (
+          <TextButton
+            label={tpay('pay.person.setTerms')}
+            onPress={onTerms}
+            testID={`${testID}.setTerms`}
+          />
+        )
+      }
+      testID={`${testID}.summary`}
+    >
+      {figures === null ? (
+        <Text style={styles.body} testID={`${testID}.salary`}>
+          {tpay('pay.board.noTerms')}
+        </Text>
+      ) : (
+        <>
+          <Amount value={figures.paid} size="title" testID={`${testID}.total`} />
+          {paid !== null ? (
+            <Text style={styles.status} testID={`${testID}.paidOn`}>
+              {tpay('pay.person.paidOn', {
+                time: whenText(paid.createdAt),
+                account: nameWhole(accountName(paid.account)),
+              })}
+            </Text>
+          ) : own ? null : (
+            <Text style={styles.status}>{tpay('pay.person.unpaid')}</Text>
+          )}
+          <Rows style={styles.parts}>
+            <AmountRow
+              label={tpay('pay.person.salary')}
+              value={figures.salary}
+              testID={`${testID}.salary`}
+            />
+            {statement.percent === null && figures.commission === 0 ? null : (
+              <AmountRow
+                label={tpay('pay.person.rate')}
+                detail={rateText(statement, own)}
+                value={figures.commission}
+                testID={`${testID}.owed`}
+              />
+            )}
+            {figures.deduction === 0 ? null : (
+              <AmountRow
+                label={tpay('pay.person.deduction')}
+                value={-figures.deduction}
+                testID={`${testID}.deduction`}
+              />
+            )}
+          </Rows>
+        </>
+      )}
+    </Section>
+  );
+}
+
+/**
+ * Small facts side by side (who, from where), each kept whole: a narrow line wraps between them,
+ * never inside a name or amount and never leaving a separator at a line's edge.
+ */
+function Pieces({ parts }: { readonly parts: readonly string[] }): React.JSX.Element {
+  return (
+    <View style={styles.pieces}>
+      {parts.map((part) => (
+        <Text key={part} style={styles.meta}>
+          {part.length <= 28 ? nameWhole(part) : part}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+/** A line of history: what happened, by whom and when, and its amount; cancelled ones struck. */
+function HistoryRow({
+  label,
+  who,
+  at,
+  note = null,
+  amount,
+  voided,
+  children,
+  testID,
+}: {
+  readonly label: string;
+  /** From where and by whom, under the label; when it happened sits at the end. */
+  readonly who: readonly string[];
+  readonly at: number;
+  readonly note?: string | null | undefined;
+  readonly amount: number;
+  readonly voided: string | null;
+  readonly children?: React.ReactNode;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.historyRow} testID={testID}>
+      <View style={styles.historyTop}>
+        <Text style={voided === null ? styles.historyLabel : styles.historyLabelVoid}>{label}</Text>
+        <Amount value={amount} tone={voided === null ? 'text' : 'struck'} />
+      </View>
+      {children}
+      <View style={styles.historyTop}>
+        <Pieces parts={who} />
+        <Text style={styles.meta}>{whenText(at)}</Text>
+      </View>
+      {note === null ? null : <Text style={styles.meta}>{note}</Text>}
+      {voided === null ? null : (
+        <Text style={styles.meta}>{tpay('pay.person.voided', { reason: voided })}</Text>
+      )}
+    </View>
+  );
+}
+
+function KasbonSection({
+  kasbon,
+  onKasbon,
+  onRepay,
+  first,
+  hideEmpty = false,
+  testID,
+}: {
+  readonly kasbon: KasbonStatement;
+  /** A second way to give one, when the bottom action is the payout. */
+  readonly onKasbon?: (() => void) | undefined;
+  /** Money paid back early into Kas, for whoever keeps kasbon. */
+  readonly onRepay?: (() => void) | undefined;
+  readonly first: boolean;
+  /** Leave the section out when there was never a kasbon ("Gaji saya"). */
+  readonly hideEmpty?: boolean;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  const by = useStaffName();
+  const accountName = usePayAccountNames();
+  const lines = kasbonLines(kasbon, READ_ONLY);
+  // Nothing to read until a first kasbon, unless this is where one is given.
+  if ((hideEmpty || onKasbon === undefined) && lines.length === 0 && kasbon.balance === 0)
+    return null;
+  return (
+    <Section
+      title={tpay('pay.person.kasbonTitle')}
+      first={first}
+      action={
+        onKasbon === undefined ? undefined : (
+          <TextButton
+            label={tpay('pay.board.giveKasbon')}
+            onPress={onKasbon}
+            testID={`${testID}.give`}
+          />
+        )
+      }
+      testID={testID}
+    >
+      {kasbon.balance === 0 && lines.length === 0 ? (
+        <Text style={styles.body} testID={`${testID}.balance`}>
+          {tpay('pay.person.noKasbon')}
+        </Text>
+      ) : (
+        <>
+          <FactGrid>
+            <Fact
+              label={tpay('pay.person.kasbon')}
+              value={formatMoney(kasbon.balance)}
+              testID={`${testID}.balance`}
+            />
+            {kasbon.balance > 0 ? (
+              <Fact
+                label={tpay('pay.person.installment')}
+                value={formatMoney(kasbon.installment)}
+              />
+            ) : null}
+          </FactGrid>
+          {kasbon.balance > 0 && onRepay !== undefined ? (
+            <View style={styles.actions}>
+              <Button
+                label={tpay('pay.person.repay')}
+                variant="secondary"
+                size="compact"
+                onPress={onRepay}
+                testID={`${testID}.repay`}
+              />
+            </View>
+          ) : null}
+          {lines.length === 0 ? null : (
+            <Rows testID={`${testID}.lines`}>
+              {lines.map((line) =>
+                line.kind === 'advance' ? (
+                  <HistoryRow
+                    key={line.row.id}
+                    label={tpay('pay.person.advance', { reason: line.row.reason })}
+                    who={[accountName(line.row.account), by(line.row.createdBy)]}
+                    at={line.row.createdAt}
+                    amount={line.row.amount}
+                    voided={line.row.voidReason}
+                    testID={`${testID}.advance.${line.row.id}`}
+                  />
+                ) : (
+                  <HistoryRow
+                    key={line.row.id}
+                    label={repaymentLabel(line.row, accountName)}
+                    who={[by(line.row.createdBy)]}
+                    at={line.row.createdAt}
+                    amount={line.row.amount}
+                    voided={line.row.voidReason}
+                    testID={`${testID}.repayment.${line.row.id}`}
+                  />
+                ),
+              )}
+            </Rows>
+          )}
+        </>
+      )}
+    </Section>
+  );
+}
+
+/** The most servisan shown before "Lihat semua". */
+const SERVISAN_SHOWN = 5;
+
+function ServisanSection({
+  statement,
+  testID,
+}: {
+  readonly statement: PayStatement;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  const [all, setAll] = useState(false);
+  if (statement.percent === null && statement.servisan.length === 0) return null;
+  const newest = [...statement.servisan].reverse();
+  const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
+  return (
+    <Section title={tpay('pay.person.servisan')} testID={testID}>
+      {statement.servisan.length === 0 ? (
+        <Text style={styles.body}>{tpay('pay.person.servisanEmpty')}</Text>
+      ) : (
+        <Rows testID={`${testID}.lines`}>
+          {shown.map((row) => (
+            <View key={row.ticketId} style={styles.historyRow} testID={`${testID}.${row.ticketId}`}>
+              <View style={styles.historyTop}>
+                <Text style={styles.historyLabel}>
+                  {`${keepCodeWhole(row.ticketNumber)} · ${deviceText(row.device)}`}
+                </Text>
+                {row.commission === null ? null : <Amount value={row.commission} />}
+              </View>
+              {row.commission === null ? (
+                <View style={styles.chipRow}>
+                  <Chip label={tpay('pay.person.waitingPrice')} icon="clock" tone="warning" />
+                </View>
+              ) : null}
+              <View style={styles.historyTop}>
+                <Pieces
+                  parts={[
+                    row.customer,
+                    row.partCost === null
+                      ? null
+                      : tpay('pay.person.profit', {
+                          amount: formatMoney(row.revenue - row.partCost),
+                        }),
+                  ].filter((part) => part !== null)}
+                />
+                <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
+              </View>
+            </View>
+          ))}
+        </Rows>
+      )}
+      {all || newest.length <= SERVISAN_SHOWN ? null : (
+        <View style={styles.showAll}>
+          <TextButton
+            label={tpay('pay.person.showAll', { count: newest.length })}
+            onPress={() => setAll(true)}
+            testID={`${testID}.all`}
+          />
+        </View>
+      )}
+      {statement.adjustments.length === 0 ? null : (
+        <AdjustmentRows statement={statement} testID={`${testID}.adjustments`} />
+      )}
+    </Section>
+  );
+}
+
+function AdjustmentRows({
+  statement,
+  testID,
+}: {
+  readonly statement: PayStatement;
+  readonly testID: string;
+}): React.JSX.Element {
+  const by = useStaffName();
+  return (
+    <View style={styles.subsection}>
+      <Text style={styles.subTitle}>{tpay('pay.person.adjustments')}</Text>
+      <Rows testID={testID}>
+        {statement.adjustments.map((row) => (
+          <HistoryRow
+            key={row.id}
+            label={row.reason}
+            who={[by(row.createdBy)]}
+            at={row.createdAt}
+            amount={row.amount}
+            voided={null}
+            testID={`${testID}.${row.id}`}
+          />
+        ))}
+      </Rows>
+    </View>
+  );
+}
+
+function PayoutsSection({
+  statement,
+  testID,
+}: {
+  readonly statement: PayStatement;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  const by = useStaffName();
+  const accountName = usePayAccountNames();
+  // This month's payout is the summary at the top; the history is the months before it.
+  const current = monthPayout(statement);
+  const earlier = statement.payouts.filter((row) => row !== current);
+  if (earlier.length === 0) return null;
+  return (
+    <Section title={tpay('pay.person.payouts')} testID={testID}>
+      <Rows testID={`${testID}.lines`}>
+        {earlier.map((row) => (
+          <HistoryRow
+            key={row.id}
+            label={monthText(row.month)}
+            who={[accountName(row.account), by(row.createdBy)]}
+            at={row.createdAt}
+            note={row.note}
+            amount={row.paid}
+            voided={row.voidReason}
+            testID={`${testID}.${row.id}`}
+          >
+            {payoutParts(row).map((part) => (
+              <View key={part.key} style={styles.part}>
+                <Text style={styles.partLabel}>{part.label}</Text>
+                <Text style={styles.partValue}>{formatMoney(part.amount)}</Text>
+              </View>
+            ))}
+          </HistoryRow>
+        ))}
+      </Rows>
+    </Section>
+  );
+}
+
+/** Shown beside the list on a wide screen before anyone is picked. */
+/** What "Gaji saya" lets its reader do: read, nothing else. */
+const READ_ONLY: PayAbilities = { view: true, kasbon: false, pay: false, manage: false };
+
+export interface OwnPayProps {
+  readonly chrome: ScreenChrome;
+  readonly now: () => number;
+  readonly onBack: () => void;
+  readonly testID?: string | undefined;
+}
+
+/**
+ * "Gaji saya": the signed-in person's salary and rate, the commission they earned since their last
+ * payout, their kasbon and the months paid, read live from the server. Nothing to change here.
+ */
+export function OwnPay({
+  chrome,
+  now,
+  onBack,
+  testID = 'pay.own',
+}: OwnPayProps): React.JSX.Element {
+  const { pay, retry } = useOwnPay(now);
+  return (
+    <AppShell
+      scrollable
+      title={tpay('pay.own.title')}
+      syncChip={chrome.syncChip}
+      avatar={chrome.avatar}
+      onBack={onBack}
+      testID={testID}
+    >
+      {pay.status === 'loading' ? (
+        <View testID={`${testID}.loading`}>
+          <LoadingState variant="spinner" />
+        </View>
+      ) : pay.status === 'ready' ? (
+        <>
+          <MonthSummary statement={pay.data} own testID={testID} />
+          <ServisanSection statement={pay.data} testID={`${testID}.servisan`} />
+          {pay.data.kasbon === undefined ? null : (
+            <KasbonSection
+              kasbon={pay.data.kasbon}
+              first={false}
+              hideEmpty
+              testID={`${testID}.kasbon`}
+            />
+          )}
+          <PayoutsSection statement={pay.data} testID={`${testID}.payouts`} />
+        </>
+      ) : (
+        <ErrorState
+          title={tpay(
+            pay.status === 'failed' && pay.why === 'offline' ? 'pay.own.offline' : 'pay.own.failed',
+          )}
+          retryLabel={tpay('pay.own.retry')}
+          onRetry={retry}
+          testID={`${testID}.error`}
+        />
+      )}
+    </AppShell>
+  );
+}
+
+export function NoPersonOpen({ testID = 'pay.noPerson' }: { readonly testID?: string }) {
+  return <EmptyState title={tpay('pay.board.pickOne')} testID={testID} />;
+}
+
+const styles = StyleSheet.create({
+  meta: { ...type.caption, color: color.textMuted },
+  chipRow: { flexDirection: 'row' },
+  pieces: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
+  body: { ...type.bodySm, color: color.textMuted },
+  status: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  parts: { marginTop: space.md },
+  actions: { flexDirection: 'row', marginTop: space.md, marginBottom: space.sm },
+  more: { alignItems: 'flex-start', marginTop: space.xl },
+  showAll: { alignItems: 'flex-start', marginTop: space.sm, marginLeft: -space.sm },
+  historyRow: { paddingVertical: space.md, gap: space.xs },
+  historyTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  historyLabel: { ...type.bodySm, fontWeight: '600', color: color.text, flex: 1 },
+  historyLabelVoid: {
+    ...type.bodySm,
+    fontWeight: '600',
+    color: color.textMuted,
+    flex: 1,
+    textDecorationLine: 'line-through',
+  },
+  part: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
+  partLabel: { ...type.caption, color: color.textMuted, flexShrink: 1 },
+  partValue: { ...type.caption, color: color.text },
+  subsection: { marginTop: space.lg },
+  subTitle: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
+});

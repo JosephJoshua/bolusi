@@ -17,6 +17,14 @@ import {
   type TransferFilter,
 } from '@bolusi/modules/inventory/desktop';
 import { KasPage, MoneyRuntimeProvider, opensKas, tm } from '@bolusi/modules/money/desktop';
+import {
+  GajiPage,
+  OwnPayDialog,
+  PayRuntimeProvider,
+  opensOwnPay,
+  opensPay,
+  tpay,
+} from '@bolusi/modules/pay/desktop';
 import { keptIntakeDraft, startedByOther } from '@bolusi/modules/repair';
 import {
   OrdersPage,
@@ -34,6 +42,7 @@ import {
   boardFilters,
   moneyRuntimeOf,
   opensAttention,
+  payRuntimeOf,
   deskDocumentPrinter,
   repairAbilities,
   tn,
@@ -55,6 +64,7 @@ import {
 import {
   ArrowLeftRight,
   Banknote,
+  HandCoins,
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
@@ -62,6 +72,7 @@ import {
   Settings,
   ShoppingCart,
   Tags,
+  Wallet,
   Wrench,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -87,6 +98,7 @@ type Page =
   | { readonly kind: 'transfers' }
   | { readonly kind: 'opname'; readonly unapplied?: boolean }
   | { readonly kind: 'kas' }
+  | { readonly kind: 'pay' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
@@ -247,6 +259,13 @@ export function Counter({
   const repairTrail = [{ key: 'repair', label: tn('repair.board.title') }];
   // Kas is for whoever counts the drawer or reads the store's money, as on the phone.
   const showsKas = opensKas(money);
+  // Gaji sits under Kas, for whoever reads pay or keeps kasbon; without the drawer it is Kas alone.
+  const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
+  const showsPay = pay !== null && opensPay(pay);
+  // "Gaji saya": everyone paid here reads their own, from the person menu.
+  const showsOwnPay = pay !== null && opensOwnPay(pay);
+  const [ownPayOpen, setOwnPayOpen] = useState(false);
+  const kasTrail = [{ key: 'kas', label: tm('money.kas.title') }];
   // Settings asks before it is left with unsaved changes.
   const leaveGuard = useRef<LeaveGuard | null>(null);
   const leave = (proceed: () => void): void => {
@@ -309,11 +328,22 @@ export function Counter({
     ...menuItems.map((item) =>
       item.key === 'lock' ? item : { ...item, onSelect: () => leave(item.onSelect) },
     ),
+    ...(showsOwnPay
+      ? [
+          {
+            key: 'ownPay',
+            label: tpay('pay.own.title'),
+            icon: Wallet,
+            separated: true,
+            onSelect: () => setOwnPayOpen(true),
+          },
+        ]
+      : []),
     {
       key: 'settings',
       label: t('core.settings.title'),
       icon: Settings,
-      separated: true,
+      separated: !showsOwnPay,
       onSelect: () => go({ kind: 'settings' }),
     },
   ];
@@ -381,6 +411,7 @@ export function Counter({
                     page.kind === 'intake' ||
                     (page.kind === 'attention' && !showsAttention) ||
                     (page.kind === 'kas' && !showsKas) ||
+                    (page.kind === 'pay' && !showsPay) ||
                     (page.kind === 'parts' && !showsParts) ||
                     (page.kind === 'purchasing' && !showsPurchasing) ||
                     (page.kind === 'transfers' && !showsTransfers) ||
@@ -396,17 +427,41 @@ export function Counter({
                 },
               ],
             },
-            ...(showsKas
+            // Kas: the drawer, with Gaji for whoever reads pay or keeps kasbon.
+            ...(showsKas && showsPay
               ? [
                   {
-                    key: 'kas',
+                    key: 'kasPlace',
                     label: tm('money.kas.title'),
-                    icon: Banknote,
-                    active: page.kind === 'kas',
-                    onSelect: () => go({ kind: 'kas' }),
+                    items: [
+                      {
+                        key: 'kas',
+                        label: tm('money.kas.title'),
+                        icon: Banknote,
+                        active: page.kind === 'kas',
+                        onSelect: () => go({ kind: 'kas' }),
+                      },
+                      {
+                        key: 'pay',
+                        label: tpay('pay.place.title'),
+                        icon: HandCoins,
+                        active: page.kind === 'pay',
+                        onSelect: () => go({ kind: 'pay' }),
+                      },
+                    ],
                   },
                 ]
-              : []),
+              : showsKas || showsPay
+                ? [
+                    {
+                      key: showsKas ? 'kas' : 'pay',
+                      label: showsKas ? tm('money.kas.title') : tpay('pay.place.title'),
+                      icon: showsKas ? Banknote : HandCoins,
+                      active: page.kind === (showsKas ? 'kas' : 'pay'),
+                      onSelect: () => go({ kind: showsKas ? 'kas' : 'pay' }),
+                    },
+                  ]
+                : []),
             // Barang: the stock, with Belanja for whoever buys from suppliers and Kiriman for
             // whoever sends or receives parts between stores.
             ...(!showsParts
@@ -550,6 +605,13 @@ export function Counter({
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} />
       ) : page.kind === 'kas' && showsKas ? (
         <KasPage now={Date.now} />
+      ) : page.kind === 'pay' && showsPay ? (
+        <PayRuntimeProvider runtime={pay}>
+          <GajiPage
+            now={Date.now}
+            place={showsKas ? { title: tpay('pay.place.title'), trail: kasTrail } : undefined}
+          />
+        </PayRuntimeProvider>
       ) : page.kind === 'check' ? (
         <PhoneCheckPage
           onCancel={() => setPage({ kind: 'board' })}
@@ -617,6 +679,11 @@ export function Counter({
         onCancel={() => setClaimAsked(null)}
         testId="desktop.claimReplacesIntake"
       />
+      {ownPayOpen && pay !== null ? (
+        <PayRuntimeProvider runtime={pay}>
+          <OwnPayDialog now={Date.now} onClose={() => setOwnPayOpen(false)} />
+        </PayRuntimeProvider>
+      ) : null}
     </AppShell>
   );
   return (

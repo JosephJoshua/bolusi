@@ -91,6 +91,8 @@ export interface TextInputProps {
    * reads as money and the label need not say "(Rp)".
    */
   readonly prefix?: string | undefined;
+  /** A unit drawn inside the field after the value ("%" on a rate). */
+  readonly suffix?: string | undefined;
   /**
    * Where a focused field is scrolled to above the on-screen keyboard (shell/keyboard.tsx):
    * just into sight (default), or to the top when something opens below it as the user types.
@@ -135,6 +137,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   prefixText: { ...type.body, color: color.textMuted },
+  suffix: {
+    position: 'absolute',
+    right: space.md,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
   revealButton: {
     position: 'absolute',
     right: 0,
@@ -252,6 +261,7 @@ export function TextInput({
   selectTextOnFocus = false,
   maxLength,
   prefix,
+  suffix,
   revealOnFocus = 'into-view',
   onBlur,
   onSubmitEditing,
@@ -262,6 +272,7 @@ export function TextInput({
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [prefixWidth, setPrefixWidth] = useState(0);
+  const [suffixWidth, setSuffixWidth] = useState(0);
   const revealable = secureTextEntry && revealLabels !== undefined;
   // Both states are non-editable; only `disabled` greys the value (§6.1 exemption). A read-only field
   // keeps full-contrast text — the fix for a note title that read as an unfilled placeholder (item 12).
@@ -314,6 +325,7 @@ export function TextInput({
             effectiveMultiline ? styles.multilineField : null,
             revealable ? styles.revealable : null,
             prefix === undefined ? null : { paddingLeft: space.md + prefixWidth + space.xs },
+            suffix === undefined ? null : { paddingRight: space.md + suffixWidth + space.xs },
             {
               // A non-editable field (disabled OR read-only) gets the calmer `surface` fill; an editable
               // field sits on `surfaceAlt` so it reads as a place to type.
@@ -339,6 +351,18 @@ export function TextInput({
           >
             <Text style={[styles.prefixText, disabled ? { color: color.textDisabled } : null]}>
               {prefix}
+            </Text>
+          </View>
+        )}
+        {suffix === undefined ? null : (
+          <View
+            style={styles.suffix}
+            pointerEvents="none"
+            onLayout={(event) => setSuffixWidth(Math.ceil(event.nativeEvent.layout.width))}
+            testID={`${testID}.suffix`}
+          >
+            <Text style={[styles.prefixText, disabled ? { color: color.textDisabled } : null]}>
+              {suffix}
             </Text>
           </View>
         )}

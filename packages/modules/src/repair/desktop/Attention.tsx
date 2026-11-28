@@ -27,7 +27,10 @@ import {
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
+import { ApprovalDialog } from '../../approvals/desktop/ApprovalViews.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
+import type { ApprovalRow } from '../../approvals/queries.js';
+import { isPayApproval } from '../../pay/approval-copy.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { refusedMessage, useTick } from '../../screen-kit/index.js';
 import { describeRepairApproval } from '../approval-copy.js';
@@ -50,7 +53,7 @@ import {
 import { wrongGradeLines, wrongPartText } from '../part-grade-notice.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { tn } from '../i18n.js';
-import { useRepairQuery } from '../runtime.js';
+import { useRepairQuery, useRepairRuntime } from '../runtime.js';
 import type { IntakeDraft } from '../flows.js';
 import { TwoLines } from './parts.js';
 import { TicketPane } from './TicketPane.js';
@@ -93,7 +96,10 @@ export function AttentionPage({
     (rt) => readAttention(rt, now()),
     `desk.attention:${String(reloadNonce)}:${String(hour)}`,
   );
+  const runtime = useRepairRuntime();
   const [open, setOpen] = useState<Open | null>(null);
+  // A request about a person (a kasbon) has no servisan to open: it is answered in a dialog here.
+  const [deciding, setDeciding] = useState<ApprovalRow | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const loaded = query.status === 'ready' ? query.data : null;
   const readAt = now();
@@ -208,9 +214,10 @@ export function AttentionPage({
                       columns={columns}
                       getRowId={(row) => row.request.id}
                       selectedId={open?.requestId ?? null}
-                      onSelect={(row) =>
-                        setOpen({ ticketId: row.request.targetId, requestId: row.request.id })
-                      }
+                      onSelect={(row) => {
+                        if (isPayApproval(row.request)) setDeciding(row.request);
+                        else setOpen({ ticketId: row.request.targetId, requestId: row.request.id });
+                      }}
                       bodyRef={tableRef}
                       sortable={false}
                       label={tn('repair.attention.title')}
@@ -238,6 +245,18 @@ export function AttentionPage({
               </>
             )}
           </div>
+          {deciding === null ? null : (
+            <ApprovalDialog
+              port={runtime.approvals}
+              request={deciding}
+              description={describeRepairApproval(deciding)}
+              onDone={() => setDeciding(null)}
+              onClose={() => {
+                setDeciding(null);
+                tableRef.current?.focus();
+              }}
+            />
+          )}
           {open === null ? null : (
             <div className="absolute inset-0 z-10 flex animate-pane-in flex-col @[960px]:static">
               <TicketPane
@@ -389,7 +408,7 @@ function requestColumns(readAt: number): ColumnDef<AttentionRequest, unknown>[] 
         <TwoLines
           first={
             row.ticket === null
-              ? t('core.errors.NOT_ON_DEVICE')
+              ? (row.request.targetName ?? t('core.errors.NOT_ON_DEVICE'))
               : `${row.ticket.ticketNumber} · ${row.ticket.customerName}`
           }
           second={

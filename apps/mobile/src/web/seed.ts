@@ -76,6 +76,14 @@ export const DEMO_USERS: readonly SwitcherUser[] = [
     roleKeys: ['staff'],
   },
   {
+    id: 'u-maria',
+    name: 'Maria Kogoya',
+    photoMediaId: null,
+    lastActiveAt: HARNESS_NOW - 90 * MINUTE,
+    needsFirstPin: false,
+    roleKeys: ['manager'],
+  },
+  {
     id: 'u-yosua',
     name: 'Yosua Wonda',
     photoMediaId: null,
