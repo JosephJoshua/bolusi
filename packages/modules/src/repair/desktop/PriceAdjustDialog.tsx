@@ -1,6 +1,6 @@
-// The PC sheet's "Ubah harga": every price the sheet shows now (narrowed by search and repair type)
-// set to one amount, or raised or lowered by rupiah or by a percentage. It changes the sheet's cells,
-// not the list: the owner sees the new prices, and saves them with the sheet's own Simpan.
+// The PC's "Ubah harga": every price shown now (narrowed by search and repair type) set to one
+// amount, or raised or lowered by rupiah or by a percentage. On the owner's sheet it changes the
+// cells, saved with the sheet's Simpan; for a store owner it saves this store's prices at once.
 import { formatNumber, t } from '@bolusi/i18n';
 import { Button, Dialog, Segmented, TextField } from '@bolusi/ui-web';
 import { useState } from 'react';
@@ -17,12 +17,20 @@ import { MoneyField } from './parts.js';
 
 export function PriceAdjustDialog({
   count,
+  hint,
+  busy = false,
+  banner,
   onApply,
   onClose,
   testId,
 }: {
-  /** The prices the sheet shows now, which the change applies to. */
-  readonly count: number;
+  /** The prices shown now, which the change applies to; null when not counted here. */
+  readonly count: number | null;
+  /** What applying does: fills the sheet, or saves at once. */
+  readonly hint: string;
+  readonly busy?: boolean | undefined;
+  /** Why the last apply was refused. */
+  readonly banner?: React.ReactNode;
   readonly onApply: (adjust: PriceAdjust) => void;
   readonly onClose: () => void;
   readonly testId: string;
@@ -37,8 +45,13 @@ export function PriceAdjustDialog({
     <Dialog
       open
       onRequestClose={onClose}
-      title={tn('repair.prices.adjust.title', { count: formatNumber(count) })}
-      description={tn('repair.prices.adjust.hint')}
+      title={
+        count === null
+          ? tn('repair.prices.adjust.action')
+          : tn('repair.prices.adjust.title', { count: formatNumber(count) })
+      }
+      banner={banner}
+      description={hint}
       closeLabel={t('core.action.close')}
       size="sm"
       footer={
@@ -48,6 +61,7 @@ export function PriceAdjustDialog({
             label={tn('repair.prices.adjust.apply')}
             variant="primary"
             disabled={!ready}
+            busy={busy}
             onClick={() => onApply(adjust)}
             data-testid={`${testId}.apply`}
           />
@@ -68,7 +82,6 @@ export function PriceAdjustDialog({
             setValue(null);
           }}
           label={tn('repair.prices.adjust.how')}
-          wrap
           testId={`${testId}.mode`}
         />
         {mode === 'set' ? null : (

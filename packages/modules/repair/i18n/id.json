@@ -1189,7 +1189,8 @@
       "done": "{count} harga diubah. Periksa, lalu simpan.",
       "skipped": "{count} harga tidak diubah karena akan jadi Rp 0 atau kurang.",
       "hintList": "Berlaku untuk harga yang tampil di daftar sekarang, dan langsung disimpan.",
-      "saved": "{count} harga diubah."
+      "saved": "{count} harga diubah.",
+      "hintStore": "Berlaku untuk harga toko ini yang tampil sekarang, dan langsung disimpan."
     }
   }
 }

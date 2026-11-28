@@ -231,7 +231,9 @@ export function PriceList({
           />
         </View>
       )}
-      {onAdjust === undefined || !can.edit || (loaded?.rows.length ?? 0) === 0 ? null : (
+      {onAdjust === undefined ||
+      !(can.edit || can.store) ||
+      (loaded?.rows.length ?? 0) === 0 ? null : (
         <View style={styles.adjust}>
           <TextButton
             label={tn('repair.prices.adjust.action')}

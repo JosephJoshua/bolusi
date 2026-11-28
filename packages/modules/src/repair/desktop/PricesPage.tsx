@@ -24,7 +24,7 @@ import { Percent, ReceiptText, SearchX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
-import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { tn } from '../i18n.js';
 import {
   priceAbilities,
@@ -42,6 +42,7 @@ import type { PriceRow } from '../prices.queries.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
 import { MoneyField } from './parts.js';
 import { PriceAdjustDialog } from './PriceAdjustDialog.js';
+import { usePriceAdjust } from '../price-adjust.js';
 import { newSheetRow, usePriceSheet } from '../price-sheet-form.js';
 
 const ALL = 'all';
@@ -126,18 +127,101 @@ export function PricesPage({ trail, onRegisterLeaveGuard }: PricesPageProps): Re
     );
   }
   return (
+    <StorePricesPage
+      types={types}
+      grades={grades}
+      text={searchText}
+      repairType={repairType}
+      storeOwner={can.store}
+      trail={trail}
+      search={search}
+      testId={testId}
+    />
+  );
+}
+
+/** The list as a store reads it; a store owner may change many of its own prices at once. */
+function StorePricesPage({
+  types,
+  grades,
+  text,
+  repairType,
+  storeOwner,
+  trail,
+  search,
+  testId,
+}: {
+  readonly types: readonly PriceType[] | null;
+  readonly grades: readonly PriceType[];
+  readonly text: string;
+  readonly repairType: string | null;
+  readonly storeOwner: boolean;
+  readonly trail: readonly Crumb[] | undefined;
+  readonly search: React.ReactNode;
+  readonly testId: string;
+}): React.JSX.Element {
+  const adjuster = usePriceAdjust();
+  const [adjusting, setAdjusting] = useState(false);
+  const [skipped, setSkipped] = useState(0);
+  return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
-      <PageHeader title={tn('repair.prices.title')} trail={trail} trailLabel={t('core.nav.trail')}>
+      <PageHeader
+        title={tn('repair.prices.title')}
+        trail={trail}
+        trailLabel={t('core.nav.trail')}
+        actions={
+          storeOwner ? (
+            <Button
+              label={tn('repair.prices.adjust.action')}
+              icon={Percent}
+              onClick={() => setAdjusting(true)}
+              data-testid={`${testId}.adjust`}
+            />
+          ) : undefined
+        }
+      >
         {search}
       </PageHeader>
+      {skipped === 0 ? null : (
+        <div className="px-6 pb-3" data-testid={`${testId}.adjust.skipped`}>
+          <Banner
+            tone="warning"
+            message={tn('repair.prices.adjust.skipped', { count: formatNumber(skipped) })}
+            onDismiss={() => setSkipped(0)}
+            dismissLabel={t('core.action.close')}
+          />
+        </div>
+      )}
       <PriceTable
         types={types}
         grades={grades}
-        text={searchText}
+        text={text}
         repairType={repairType}
-        storeOwner={can.store}
+        storeOwner={storeOwner}
         testId={testId}
       />
+      {adjusting ? (
+        <PriceAdjustDialog
+          count={null}
+          hint={tn('repair.prices.adjust.hintStore')}
+          busy={adjuster.runner.busy}
+          banner={
+            <ActionError
+              errorCode={adjuster.runner.errorCode}
+              onDismiss={adjuster.runner.clearError}
+            />
+          }
+          onApply={(change) =>
+            void adjuster.apply({ text, repairType }, change).then((left) => {
+              if (left === undefined) return;
+              setSkipped(left);
+              setAdjusting(false);
+            })
+          }
+          onClose={() => setAdjusting(false)}
+          testId={`${testId}.adjust`}
+        />
+      ) : null}
     </div>
   );
 }
@@ -562,6 +646,7 @@ function PriceSheetPage({
       {adjusting ? (
         <PriceAdjustDialog
           count={priced}
+          hint={tn('repair.prices.adjust.hint')}
           onApply={(change) => {
             setAdjusting(false);
             setSkipped(sheet.adjust(change).outOfRange);

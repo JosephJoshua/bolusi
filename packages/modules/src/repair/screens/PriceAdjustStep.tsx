@@ -62,7 +62,13 @@ export function PriceAdjustStep({
       onClearNotice={() => setSkipped(0)}
       testID={testID}
     >
-      <Text style={styles.hint}>{tn('repair.prices.adjust.hintList')}</Text>
+      <Text style={styles.hint}>
+        {tn(
+          adjuster.target === 'list'
+            ? 'repair.prices.adjust.hintList'
+            : 'repair.prices.adjust.hintStore',
+        )}
+      </Text>
       <View style={styles.group}>
         <SegmentedControl
           options={[

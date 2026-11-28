@@ -1189,7 +1189,8 @@
       "done": "{count} prices changed. Check, then save.",
       "skipped": "{count} prices were left as they were because they would go to Rp 0 or below.",
       "hintList": "Applies to the prices the list shows now, and saves them at once.",
-      "saved": "{count} prices changed."
+      "saved": "{count} prices changed.",
+      "hintStore": "Applies to this store’s prices shown now, and saves them at once."
     }
   }
 }
