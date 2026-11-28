@@ -1,7 +1,12 @@
 // "Berubah setelah dihitung": the counter's cash records the server got after a count of their
 // drawer that they predate (server sync/money-conflicts.ts). Each moved what that count showed, so
 // an owner looks at it and marks it checked. Shared by Perlu dicek on the phone and the PC.
-import { PLATFORM_PERMISSION, type ModulePort, type platformModule } from '@bolusi/core';
+import {
+  PLATFORM_PERMISSION,
+  mayCheckConflict,
+  type ModulePort,
+  type platformModule,
+} from '@bolusi/core';
 
 import { MONEY_CONFLICT_KEY, MONEY_PERMISSION } from './constants.js';
 import { BUILT_IN_CATEGORY_LISTS, historyLine, type HistoryLine } from './kas.js';
@@ -21,8 +26,9 @@ export interface CountChange {
 const SHOWN_MAX = 50;
 
 /**
- * The flagged records still to be checked, newest first. Null for someone who cannot check them:
- * their Perlu dicek leaves the section out.
+ * The flagged records still to be checked, newest first, but for one about this person's own
+ * change, which someone else checks. Null for someone who cannot check them: their Perlu dicek
+ * leaves the section out.
  */
 export async function readCountChanges(
   money: ModulePort<MoneyModule>,
@@ -41,7 +47,7 @@ export async function readCountChanges(
       status: 'surfaced',
       limit: SHOWN_MAX,
     })
-  ).rows;
+  ).rows.filter((row) => mayCheckConflict(row, conflicts));
   if (flagged.length === 0) return [];
   const [entries, accounts, drawers, categories] = await Promise.all([
     money.query('moneyEntries', {

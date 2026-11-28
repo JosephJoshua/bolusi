@@ -22,8 +22,8 @@ import { userLocaleChangedApplier } from './projections/user-prefs.js';
 import { conflictAcknowledgedRule, userLocaleChangedRule } from './rules.js';
 import type { PlatformDatabase } from './schema.js';
 
-/** `platform.conflict_detected` payload (01 §6). `.strict()` per 04 §3. */
-export const conflictDetectedPayload = z
+/** `platform.conflict_detected` v1, before it named who made the flagged changes. */
+export const conflictDetectedPayloadV1 = z
   .object({
     entityType: z.string().min(1),
     entityId: z.string().min(1),
@@ -33,6 +33,14 @@ export const conflictDetectedPayload = z
     opAId: z.string().min(1),
     opBId: z.string().min(1),
   })
+  .strict();
+
+/**
+ * `platform.conflict_detected` payload (01 §6). `.strict()` per 04 §3. `authors` are who made the
+ * changes it is about: none of them may mark it checked, but the main owner (rules.ts).
+ */
+export const conflictDetectedPayload = conflictDetectedPayloadV1
+  .extend({ authors: z.array(z.string().min(1)).min(1).max(2) })
   .strict();
 
 /** `platform.conflict_acknowledged` payload (01 §6): `note | null`. */
@@ -55,8 +63,9 @@ export const userLocaleChangedPayload = z.object({ locale: z.enum(SELECTABLE_LOC
 export const platformOperations: Readonly<Record<string, OperationDeclaration<PlatformDatabase>>> =
   {
     [PLATFORM_OP.conflictDetected]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: conflictDetectedPayload,
+      payloadByVersion: { 1: conflictDetectedPayloadV1 },
       // 01 §5.4 / I-7: "Conflict records are never deleted; `acknowledged` and `auto_resolved` are
       // terminal; an owner decision is expressed only as a new operation." There is no undo.
       reversal:

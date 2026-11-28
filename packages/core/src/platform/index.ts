@@ -7,3 +7,4 @@ export * from './projections/user-prefs.js';
 export * from './commands.js';
 export * from './queries.js';
 export * from './module.js';
+export { PLATFORM_REFUSALS } from './rules.js';
