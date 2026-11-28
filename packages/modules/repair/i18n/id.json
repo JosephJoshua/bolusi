@@ -584,7 +584,7 @@
     },
     "terms": {
       "intake": "Nota ini wajib dibawa saat pengambilan perangkat.\nBiaya merupakan estimasi. Penambahan biaya akan dikonfirmasi terlebih dahulu.\nToko tidak bertanggung jawab atas kehilangan data.\nPerangkat yang tidak diambil dalam 30 hari setelah pemberitahuan bukan tanggung jawab toko.",
-      "handover": "Pelanggan wajib memeriksa perangkat sebelum meninggalkan toko.\nGaransi hanya berlaku untuk kerusakan dan suku cadang yang sama, dengan menunjukkan nota ini.\nGaransi tidak berlaku apabila segel rusak, perangkat terkena air atau terjatuh, atau dibongkar pihak lain."
+      "handover": "Pelanggan wajib memeriksa perangkat sebelum meninggalkan toko.\nGaransi hanya berlaku untuk kerusakan dan sparepart yang sama, dengan menunjukkan nota ini.\nGaransi tidak berlaku apabila segel rusak, perangkat terkena air atau terjatuh, atau dibongkar pihak lain."
     },
     "refund": "Perlu dikembalikan",
     "refundVia": "Dikembalikan melalui {method}",
