@@ -1,11 +1,11 @@
-// Client migration 39 — nota photos on purchase orders (docs/ai.md).
+// Client migration 40 — nota photos on purchase orders (docs/ai.md).
 //
 // Mirrors server migration 0045. A photo of the supplier's nota taken while receiving an order:
 // evidence of what arrived, and what AI reads the order's lines from.
 import type { ClientMigration } from './types.js';
 
 export const notaPhotosMigration: ClientMigration = {
-  version: 39,
+  version: 40,
   name: 'nota_photos',
   statements: [
     `CREATE TABLE purchasing_nota_photos (

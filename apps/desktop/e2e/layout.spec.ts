@@ -228,5 +228,25 @@ for (const [width, height] of [
     await page.getByTestId('inventory.desk.opname.history.open').click();
     await expect(page.getByTestId('inventory.desk.opname.history')).toBeVisible();
     await check(`opname-history-${size}`);
+
+    // A part with a damaged piece in Rusak, and the owner setting another aside.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Stok', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('inventory.desk.search').fill('A14 KW');
+    await page
+      .getByTestId('inventory.desk.parts')
+      .getByRole('row', { name: /A14 KW/ })
+      .first()
+      .click();
+    await expect(page.getByTestId('inventory.desk.part.rusak')).toBeVisible();
+    await check(`part-rusak-${size}`);
+    await page.getByTestId('inventory.desk.part.toRusak').click();
+    await expect(page.getByTestId('inventory.desk.toRusak')).toBeVisible();
+    await check(`to-rusak-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('inventory.desk.toRusak')).toHaveCount(0);
   });
 }

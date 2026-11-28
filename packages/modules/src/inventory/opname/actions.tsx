@@ -3,12 +3,17 @@
 // The screens only draw them.
 import { useState } from 'react';
 
-import { useActionRunner, type ActionRunner } from '../../screen-kit/index.js';
+import {
+  useActionRunner,
+  type ActionRunner,
+  type DocumentPrinter,
+} from '../../screen-kit/index.js';
 
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import type { CategoryRow } from '../queries.js';
-import type { OpnameReview, OpnameRow } from './queries.js';
+import { opnameSheetDocument } from './print.js';
+import type { OpnameReview, OpnameRow, OpnameSheetLine } from './queries.js';
 import {
   EMPTY_START,
   approveProblem,
@@ -16,7 +21,10 @@ import {
   startChanged,
   startInput,
   startableCategories,
+  sheetFilterCount,
+  sheetLinesShown,
   type ApproveProblem,
+  type SheetFilter,
   type StartDraft,
 } from './view.js';
 
@@ -192,6 +200,65 @@ export function useApproveOpname(opname: OpnameRow, onDone: () => void): Approve
         .run(() => runtime.run('approveOpname', { opnameId: opname.id, missingAsZero, note }))
         .then((result) => {
           if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+// ── a paper sheet ──────────────────────────────────────────────────────────────────────────────
+
+export interface PrintSheetForm {
+  readonly runner: ActionRunner;
+  /** Which parts go on the paper: all, the ones not counted yet, or those sent back. */
+  readonly which: SheetFilter;
+  readonly setWhich: (which: SheetFilter) => void;
+  readonly countOf: (which: SheetFilter) => number;
+  /** Why the printer did not print, said for the reader; null when it did or nothing was tried. */
+  readonly problem: string | null;
+  readonly print: () => void;
+}
+
+/**
+ * Records a paper sheet, so counts typed from it are judged as of now, then prints it. A sheet
+ * whose print is cancelled stays on record; nothing is counted from it unless someone types it in.
+ */
+export function usePrintOpnameSheet(
+  opname: OpnameRow,
+  lines: readonly OpnameSheetLine[],
+  categories: readonly Pick<CategoryRow, 'id' | 'name'>[],
+  printer: DocumentPrinter,
+  onDone: () => void,
+): PrintSheetForm {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  const [which, setWhich] = useState<SheetFilter>(
+    opname.countedCount > 0 && sheetFilterCount(lines, 'uncounted') > 0 ? 'uncounted' : 'all',
+  );
+  const [problem, setProblem] = useState<string | null>(null);
+  return {
+    runner,
+    which,
+    setWhich,
+    countOf: (filter) => sheetFilterCount(lines, filter),
+    problem,
+    print: () => {
+      setProblem(null);
+      void runner
+        .run(async () => {
+          const { sheetId } = await runtime.run('printOpnameSheet', { opnameId: opname.id });
+          const sheet = (await runtime.query('opnameSheetPrint', { sheetId })).rows[0];
+          const chosen = sheetLinesShown(lines, which, '');
+          return printer.print((header) =>
+            opnameSheetDocument(header, opname, chosen, categories, {
+              at: sheet?.printedAt ?? Date.now(),
+              by: sheet?.printedByName ?? '',
+            }),
+          );
+        })
+        .then((result) => {
+          if (result === undefined || result.kind === 'cancelled') return;
+          if (result.kind === 'problem') setProblem(result.message);
+          else onDone();
         });
     },
   };

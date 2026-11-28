@@ -21,7 +21,9 @@
     "opnameRecountAsked": "Hitung ulang diminta",
     "opnameApproved": "Stock opname disetujui",
     "opnameRejected": "Stock opname dibatalkan",
-    "opnameStockAdjusted": "Stok disesuaikan dari stock opname"
+    "opnameStockAdjusted": "Stok disesuaikan dari stock opname",
+    "stockDamaged": "Sparepart dipindah ke Rusak",
+    "rusakRestored": "Sparepart dikembalikan dari Rusak"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -150,7 +152,8 @@
     "title": "Detail barang",
     "category": "Kategori",
     "barcode": "Barcode",
-    "tags": "Label"
+    "tags": "Label",
+    "rusak": "Rusak: {count}"
   },
   "movement": {
     "counted": "Dikoreksi menjadi {count}",
@@ -161,7 +164,11 @@
     "transferIn": "Diterima dari {transfer}",
     "transferBack": "Kembali dari {transfer}",
     "transferArrivedLate": "Akhirnya sampai, {transfer}",
-    "opname": "Stock opname {opname}: {count}"
+    "opname": "Stock opname {opname}: {count}",
+    "toRusak": "Dipindah ke Rusak",
+    "fromRusak": "Dikembalikan dari Rusak ke stok",
+    "putBackRusak": "Dikembalikan rusak dari {use}",
+    "rusakChange": "{change} Rusak"
   },
   "stepper": {
     "decrease": "Kurangi",
@@ -179,18 +186,22 @@
     "qty": "Jumlah",
     "out": "{count} diambil",
     "putBack": "Kembalikan",
-    "putBackTitle": "Kembalikan ke stok?",
+    "putBackTitle": "Kembalikan sparepart",
     "putBackMessage": "{name} kembali ke stok toko.",
     "notReturned": "Sparepart ini belum kembali ke stok.",
     "pickFirst": "Pilih sparepart terlebih dahulu.",
     "none": "Belum ada sparepart.",
-    "putBackAction": "Kembalikan ke stok",
+    "putBackAction": "Kembalikan",
     "searchHint": "Cari sparepart",
     "picked": "Dipilih",
     "fitsDevice": "Cocok untuk {model}",
     "otherParts": "Sparepart lain",
     "overStock": "Lebih {extra} dari stok.",
-    "searchMore": "Cari untuk melihat sparepart lain."
+    "searchMore": "Cari untuk melihat sparepart lain.",
+    "putBackRusakMessage": "{name} masuk ke Rusak dan tidak dapat dipakai lagi.",
+    "condition": "Kondisi",
+    "good": "Bagus",
+    "rusak": "Rusak"
   },
   "done": {
     "added": "Barang ditambahkan.",
@@ -603,7 +614,51 @@
       "submitted": "Penghitungan selesai.",
       "recount": "Hitung ulang diminta.",
       "approved": "Stock opname disetujui. Stok sudah disesuaikan.",
-      "rejected": "Stock opname dibatalkan."
+      "rejected": "Stock opname dibatalkan.",
+      "printed": "Lembar hitung dicetak"
+    },
+    "paper": {
+      "print": "Cetak lembar",
+      "title": "Cetak lembar hitung",
+      "which": "Barang yang dicetak",
+      "submit": "Cetak",
+      "hint": "Jumlah yang ditulis di lembar dibandingkan dengan stok saat lembar dicetak.",
+      "docTitle": "LEMBAR HITUNG STOK",
+      "job": "Lembar hitung {number}",
+      "printed": "Dicetak {date} oleh {name}",
+      "scope": "Yang dihitung: {scope}",
+      "col": {
+        "no": "No",
+        "code": "Kode",
+        "name": "Nama barang",
+        "count": "Jumlah"
+      },
+      "instruction": "Tulis jumlah yang ada di toko. Tulis 0 bila barangnya tidak ada.",
+      "countedBy": "Dihitung oleh",
+      "typedBy": "Diketik oleh",
+      "type": "Ketik dari lembar",
+      "sheetLabel": "Lembar {date} oleh {name}",
+      "typing": "Lembar {date}",
+      "live": "Hitung langsung",
+      "menu": "Lembar kertas"
+    }
+  },
+  "rusak": {
+    "after": "Setelah ini: stok {stock}, rusak {rusak}",
+    "qty": "Jumlah",
+    "reason": "Alasan",
+    "reasonMissing": "Tulis alasannya.",
+    "toRusak": {
+      "title": "Pindah ke Rusak",
+      "save": "Pindahkan",
+      "action": "Pindah ke Rusak",
+      "done": "Sparepart dipindah ke Rusak."
+    },
+    "fromRusak": {
+      "title": "Kembalikan ke stok",
+      "save": "Kembalikan",
+      "action": "Kembalikan dari Rusak",
+      "done": "Sparepart dikembalikan ke stok."
     }
   },
   "many": {

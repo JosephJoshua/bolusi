@@ -194,6 +194,13 @@ export const stockCountedRule: Rule = async (op, { db }) => {
   }
 };
 
+/** Parts moved between stock and Rusak: a part of this business, in a fresh movement. */
+export const stockMovedRule: Rule = async (op, { db }) => {
+  await requireFreshMovement(db, op);
+  // An archived part can still be set aside or brought back: it is still on the shelf.
+  await requirePart(db, op, payloadOf<{ itemId: string }>(op).itemId);
+};
+
 async function checkUse(
   targets: PartUseTargets,
   op: SignedOperation,

@@ -655,6 +655,35 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
     sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
   ).toContainText(String(left - 2));
 
+  // A paper sheet: printing records it (this PC has no printer, so it says so), and a printed sheet
+  // is typed in from the same menu, its counts judged as of its printing.
+  const paper = page.getByTestId('inventory.desk.opname.work.paper');
+  await paper.click();
+  await page.getByRole('menuitem', { name: 'Cetak lembar' }).click();
+  const print = page.getByTestId('inventory.desk.opname.print');
+  await print.getByTestId('inventory.desk.opname.print.submit').click();
+  await expect(print.getByRole('alert')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(print).toBeHidden();
+  await paper.click();
+  // The seeded sheet and the one just recorded.
+  await expect(page.getByRole('menuitem', { name: /^Lembar / })).toHaveCount(2);
+  await page
+    .getByRole('menuitem', { name: /^Lembar / })
+    .first()
+    .click();
+  await expect(paper).not.toContainText('kertas');
+  await expect(paper).toContainText('Lembar');
+  await boxes.first().click();
+  await page.keyboard.type('1');
+  await page.keyboard.press('Enter');
+  await expect(
+    sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
+  ).toContainText(String(left - 3));
+  await paper.click();
+  await page.getByRole('menuitem', { name: 'Hitung langsung' }).click();
+  await expect(paper).toContainText('Lembar kertas');
+
   await page.getByTestId('inventory.desk.opname.work.submit').click();
   await page.getByTestId('inventory.desk.opname.submit.submit').click();
   await expect(page.getByTestId('inventory.desk.opname.work.stage')).toHaveText(

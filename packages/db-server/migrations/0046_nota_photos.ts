@@ -1,5 +1,5 @@
 // Nota photos on purchase orders (docs/ai.md): a photo of the supplier's nota taken while receiving
-// an order, kept as evidence and read by AI into the order's lines. Mirrors client migration 39.
+// an order, kept as evidence and read by AI into the order's lines. Mirrors client migration 40.
 import { sql, type Kysely } from 'kysely';
 
 import { secureTenantTable } from '../src/schema/security.js';

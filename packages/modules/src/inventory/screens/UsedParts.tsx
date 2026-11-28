@@ -14,6 +14,7 @@ import {
   numeric,
   QuantityStepper,
   radius,
+  SegmentedControl,
   SearchField,
   size,
   space,
@@ -41,6 +42,7 @@ import { useInventoryRuntime } from '../runtime.js';
 import {
   moreHint,
   overStockHint,
+  PUT_BACK_CONDITIONS,
   usePutBack,
   useTakePart,
   useUseCost,
@@ -391,7 +393,11 @@ export function PutBackStep({
   onCancel,
   testID = 'inventory.putBack',
 }: PutBackStepProps): React.JSX.Element {
-  const { qty, setQty, putBack, runner } = usePutBack(use, part, onDone);
+  const { qty, setQty, condition, setCondition, message, putBack, runner } = usePutBack(
+    use,
+    part,
+    onDone,
+  );
   return (
     <FlowScreen
       chrome={chrome}
@@ -405,8 +411,20 @@ export function PutBackStep({
       testID={testID}
     >
       <Text style={styles.pickedName}>{part.name}</Text>
-      <Text style={[styles.muted, styles.message]}>
-        {ti('inventory.use.putBackMessage', { name: part.name })}
+      <View style={styles.condition}>
+        <Text style={styles.conditionLabel}>{ti('inventory.use.condition')}</Text>
+        <SegmentedControl
+          options={PUT_BACK_CONDITIONS.map((value) => ({
+            value,
+            label: ti(`inventory.use.${value}`),
+          }))}
+          value={condition}
+          onChange={setCondition}
+          testID={`${testID}.condition`}
+        />
+      </View>
+      <Text style={[styles.muted, styles.message]} testID={`${testID}.message`}>
+        {message}
       </Text>
       {part.out > 1 ? (
         <QuantityStepper
@@ -429,6 +447,8 @@ const styles = StyleSheet.create({
   // A text button lines its text up with the search field's edge, not its hit box.
   scan: { flexDirection: 'row', marginTop: space.xs, marginLeft: -space.sm },
   muted: { ...type.bodySm, color: color.textMuted },
+  condition: { gap: space.sm, marginTop: space.lg },
+  conditionLabel: { ...type.caption, color: color.textMuted },
   costWarning: { ...type.bodySm, color: color.warning, marginTop: space.sm },
   empty: { marginTop: space.lg },
   name: { ...type.bodySm, fontWeight: '600', color: color.text },

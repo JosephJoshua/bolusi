@@ -301,6 +301,19 @@ function journey(world: ChainWorld): OpSpec[] {
         entityId: id(0x604),
         payload: { itemId: part, unitCost: 185_000 },
       },
+      // One of them set aside as damaged, and an owner bringing it back.
+      {
+        type: 'inventory.stock_damaged',
+        entityType: 'inventory_movement',
+        entityId: id(0x605),
+        payload: { itemId: part, qty: 1, note: 'Layar bergaris' },
+      },
+      {
+        type: 'inventory.rusak_restored',
+        entityType: 'inventory_movement',
+        entityId: id(0x606),
+        payload: { itemId: part, qty: 1, note: 'Masih bagus' },
+      },
       orderOp('purchasing.order_drafted', dropped, {
         orderNumber: `PO-${formatTicketNumber(world.deviceId, 2)}`,
         supplierId: supplier,
