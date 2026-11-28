@@ -27,7 +27,7 @@ import {
   lineProgress,
   lineStatus,
   sentLine,
-  summaryHint,
+  overWarning,
   transferHistory,
   transferLead,
 } from '../transfers/view.js';
@@ -178,28 +178,19 @@ export function TransferPane({
 
   function renderBody(row: TransferDetailRow): React.JSX.Element {
     const { steps, settleQuietly } = transferLead(row, runtime);
-    const hint = summaryHint(row);
+    const warning = overWarning(row);
     const history = transferHistory(row);
     return (
       <>
-        {row.note === null && hint === null ? null : (
-          <div className="flex flex-col gap-2">
-            {row.note === null ? null : (
-              <p className="text-body text-text" data-testid={`${testId}.note`}>
-                {row.note}
-              </p>
-            )}
-            {hint === null ? null : (
-              <p
-                className={
-                  hint.tone === 'danger' ? 'text-body text-danger' : 'text-body text-text-muted'
-                }
-                data-testid={`${testId}.hint`}
-              >
-                {ti(hint.key)}
-              </p>
-            )}
+        {warning === null ? null : (
+          <div data-testid={`${testId}.hint`}>
+            <Banner tone="warning" message={ti(warning)} />
           </div>
+        )}
+        {row.note === null ? null : (
+          <p className="text-body text-text" data-testid={`${testId}.note`}>
+            {row.note}
+          </p>
         )}
 
         <Section
@@ -221,27 +212,30 @@ export function TransferPane({
         >
           <ul>
             {row.lines.map((line) => {
-              const status = lineStatus(line);
+              const status = lineStatus(line, row.stage);
               return (
                 <li
                   key={line.itemId}
-                  className="flex items-baseline gap-4 border-b border-border py-2 last:border-b-0"
+                  className="flex flex-col gap-0.5 border-b border-border py-2 last:border-b-0"
                   data-testid={`${testId}.line.${line.itemId}`}
                 >
-                  <span className="min-w-0 flex-1 text-body text-text">{line.name}</span>
-                  <span className="flex shrink-0 flex-col items-end">
-                    <span className="tabular text-body text-text-muted">{lineProgress(line)}</span>
+                  <span className="text-body text-text">{line.name}</span>
+                  <span className="tabular text-small text-text-muted">
+                    {lineProgress(line)}
                     {status === null ? null : (
-                      <span
-                        className={
-                          status.tone === 'danger'
-                            ? 'tabular text-body font-semibold text-danger'
-                            : 'tabular text-body font-semibold text-warning'
-                        }
-                        data-testid={`${testId}.line.${line.itemId}.status`}
-                      >
-                        {status.text}
-                      </span>
+                      <>
+                        {' · '}
+                        <span
+                          className={
+                            status.tone === 'danger'
+                              ? 'font-semibold text-danger'
+                              : 'font-semibold text-warning'
+                          }
+                          data-testid={`${testId}.line.${line.itemId}.status`}
+                        >
+                          {status.text}
+                        </span>
+                      </>
                     )}
                   </span>
                 </li>

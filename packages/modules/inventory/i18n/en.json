@@ -357,7 +357,7 @@
     "section": "Transfers",
     "list": {
       "new": "Send to another store",
-      "open": "Open",
+      "open": "Ongoing",
       "all": "All",
       "emptyOpen": "No open transfers.",
       "emptyAll": "No transfers between stores yet.",
@@ -385,11 +385,13 @@
       "missing": "{count} not arrived",
       "extra": "{count} extra",
       "notSent": "Never left",
-      "overHint": "More is recorded as arrived than was sent. The sending store’s owner needs to settle it.",
-      "missingHint": "The sending store’s owner can put what has not arrived back into stock or write it off.",
+      "overHint": "More arrived than was sent.",
       "history": "History",
       "arrival": "Received",
-      "line": "{name} × {qty}"
+      "line": "{name} × {qty}",
+      "backCount": "{count} back in stock",
+      "lostCount": "{count} lost",
+      "entry": "{label}: {count} parts"
     },
     "outcome": {
       "back": "Back in stock",
@@ -422,16 +424,15 @@
     },
     "receive": {
       "title": "Receive transfer",
-      "hint": "Enter what actually arrived.",
       "arrived": "Arrived",
       "save": "Add to stock",
       "nothing": "Enter what arrived first.",
-      "note": "Note (optional)"
+      "note": "Note (optional)",
+      "sent": "Sent {count}",
+      "waiting": "Still to come {count}"
     },
     "settle": {
       "title": "Settle transfer",
-      "hintMissing": "For what has not arrived: put it back into this store’s stock or write it off.",
-      "hintOver": "What the other store recorded as arrived comes off this store’s stock.",
       "back": "Back to stock",
       "lost": "Lost",
       "arrived": "Arrived after all",
@@ -441,7 +442,8 @@
       "save": "Save",
       "nothing": "Enter a quantity first.",
       "tooMany": "More than has not arrived.",
-      "needReason": "Write the reason first."
+      "needReason": "Write the reason first.",
+      "overCaption": "Taken off this store’s stock"
     },
     "done": {
       "sent": "Parts sent.",

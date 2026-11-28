@@ -18,7 +18,12 @@ import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
 import { inventoryModule } from '../src/index.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { movementTitle } from '../src/inventory/labels.js';
-import { transferHistory } from '../src/inventory/transfers/view.js';
+import {
+  lineProgress,
+  lineStatus,
+  receiveCaption,
+  transferHistory,
+} from '../src/inventory/transfers/view.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -412,13 +417,18 @@ describe('settling what did not arrive', () => {
       expect(row.stage).toBe('done');
       expect(row.settlements[0]?.reason).toBe('Satu pecah di jalan');
     }
-    // The reason is the write-off's: the part back on the shelf reads without it.
+    // Each entry names its parts under a short title; the reason is the write-off's alone, so the
+    // part back on the shelf reads without it.
     const settledRow = await transfer(a, transferId);
     const settled = transferHistory(settledRow).filter((entry) =>
       entry.key.startsWith(`${settledRow.settlements[0]!.id}:`),
     );
-    expect(settled.map((entry) => entry.detail ?? null)).toEqual(
-      settled.map((entry) => (entry.key.endsWith(':lost') ? 'Satu pecah di jalan' : null)),
+    expect(settled.map((entry) => [entry.title, entry.detail])).toEqual(
+      settled.map((entry) =>
+        entry.key.endsWith(':lost')
+          ? ['Dicatat hilang: 1 sparepart', 'LCD Redmi Note 10 + frame × 1\nSatu pecah di jalan']
+          : ['Kembali ke stok: 1 sparepart', 'LCD Redmi Note 10 + frame × 1'],
+      ),
     );
     expect(settled).toHaveLength(2);
   });
@@ -631,5 +641,42 @@ describe('cancelling', () => {
       'INVALID_TRANSITION',
       'inventory.refusal.transferCancelled',
     );
+  });
+});
+
+describe('how a part on a transfer reads', () => {
+  const line = (change: Partial<TransferDetailRow['lines'][number]>) => ({
+    itemId: 'i',
+    name: 'LCD',
+    listed: 3,
+    sent: 3,
+    arrived: 0,
+    back: 0,
+    lost: 0,
+    found: 0,
+    arrivedLate: 0,
+    missing: 3,
+    ...change,
+  });
+
+  test('parts on their way are not short: nothing warns until something arrives', () => {
+    expect(lineStatus(line({}), 'sent')).toBeNull();
+    expect(lineStatus(line({ arrived: 2, missing: 1 }), 'partial')).toEqual({
+      text: 'Belum sampai 1',
+      tone: 'warning',
+    });
+    expect(lineStatus(line({ arrived: 5, missing: -2 }), 'over')?.tone).toBe('warning');
+  });
+
+  test('a settled part says what came of it, not only what arrived', () => {
+    expect(lineProgress(line({ arrived: 1, back: 1, lost: 1, missing: 0 }))).toBe(
+      '1 dari 3 sampai · 1 kembali ke stok · 1 hilang',
+    );
+  });
+
+  test('receiving counts against what was sent, then what is still to come', () => {
+    expect(receiveCaption(line({}), 3)).toBe('Dikirim 3');
+    expect(receiveCaption(line({}), 2)).toBe('Dikirim 3 · Belum sampai 1');
+    expect(receiveCaption(line({ arrived: 1, missing: 2 }), 2)).toBe('Masih ditunggu 2');
   });
 });

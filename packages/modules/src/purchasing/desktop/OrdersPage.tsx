@@ -184,7 +184,7 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
           className={
             selectedId === null
               ? 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
-              : 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @[1080px]:grid-cols-[minmax(0,1fr)_clamp(400px,38%,560px)]'
+              : 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @[960px]:grid-cols-[minmax(0,1fr)_clamp(400px,38%,560px)]'
           }
         >
           <div className="flex min-h-0 min-w-0 flex-col">
@@ -281,7 +281,7 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
           {selectedId === null ? null : (
             <div
               ref={paneRef}
-              className="absolute inset-y-0 right-0 z-10 flex w-[min(440px,100%)] animate-pane-in flex-col shadow-2xl @[1080px]:static @[1080px]:w-auto @[1080px]:shadow-none"
+              className="absolute inset-y-0 right-0 z-10 flex w-[min(440px,100%)] animate-pane-in flex-col shadow-2xl @[960px]:static @[960px]:w-auto @[960px]:shadow-none"
             >
               {bills ? (
                 <BillPane
