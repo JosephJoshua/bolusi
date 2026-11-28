@@ -38,3 +38,13 @@ changes on a known date is listed with that date. A model that fails three times
 a row is skipped for a minute. Providers are switched on by setting their keys
 (`AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY`, `AI_DEEPSEEK_API_KEY`) with
 `AI_RP_PER_USD`; with no key, AI is off.
+
+## Reading paper
+
+`POST /v1/ai/read/nota` reads a supplier's nota from a photo the store already
+uploaded. It needs the role switch "Baca kertas dengan AI" (`platform.ai_scan`),
+on for owners and Manajer. The model only copies lines and numbers as written and
+marks lines it could not read clearly; the server then checks each line's
+quantity times price and the lines against the total. Matching lines to the
+store's items happens on the device. A photo is read once: the reading is kept in
+`ai_reads`, so asking again costs nothing.
