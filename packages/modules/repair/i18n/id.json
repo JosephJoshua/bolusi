@@ -1075,7 +1075,8 @@
       "checkAllBody": "Semua catatan ini tidak muncul lagi di Perlu dicek.",
       "checkedAll": "{count} catatan ditandai sudah dicek."
     },
-    "missing": "HP tidak ditemukan"
+    "missing": "HP tidak ditemukan",
+    "opnameUnapplied": "Stock opname belum diterapkan"
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",

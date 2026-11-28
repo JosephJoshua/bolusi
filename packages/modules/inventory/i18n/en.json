@@ -629,7 +629,8 @@
       "recount": "Recount asked.",
       "approved": "Stock take approved. Stock is updated.",
       "rejected": "Stock take cancelled.",
-      "printed": "Count sheet printed"
+      "printed": "Count sheet printed",
+      "applied": "Stock changes applied."
     },
     "paper": {
       "print": "Print sheet",
@@ -670,6 +671,11 @@
       "rusak": "Damaged pieces",
       "rusakAdd": "Count damaged pieces",
       "rusakHint": "Damaged parts kept apart."
+    },
+    "unapplied": {
+      "mine": "{count} stock changes not applied yet.",
+      "other": "{count} stock changes not yet in from {name}'s device.",
+      "apply": "Apply"
     }
   },
   "rusak": {

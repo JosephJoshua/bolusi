@@ -629,7 +629,8 @@
       "recount": "Hitung ulang diminta.",
       "approved": "Stock opname disetujui. Stok sudah disesuaikan.",
       "rejected": "Stock opname dibatalkan.",
-      "printed": "Lembar hitung dicetak"
+      "printed": "Lembar hitung dicetak",
+      "applied": "Perubahan stok diterapkan."
     },
     "paper": {
       "print": "Cetak lembar",
@@ -670,6 +671,11 @@
       "rusak": "Jumlah rusak",
       "rusakAdd": "Hitung yang rusak",
       "rusakHint": "Sparepart rusak yang disimpan terpisah."
+    },
+    "unapplied": {
+      "mine": "{count} perubahan stok belum diterapkan.",
+      "other": "{count} perubahan stok belum masuk dari perangkat {name}.",
+      "apply": "Terapkan"
     }
   },
   "rusak": {
