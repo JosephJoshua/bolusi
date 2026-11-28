@@ -7,7 +7,7 @@
  *
  * Photos resolve to a labelled grey placeholder image, never anything that looks like a real photo.
  */
-import { FuzzyIndex, type PaperSettings } from '@bolusi/core';
+import { FuzzyIndex, PLATFORM_PERMISSION, type PaperSettings } from '@bolusi/core';
 import type { AnyMediaRef, MediaRef, ThumbnailRef, VideoRef } from '@bolusi/schemas';
 import { markFresh } from '@bolusi/ui/fresh';
 
@@ -16,7 +16,7 @@ import { demoApprovals } from '../approvals/demo.js';
 import { demoInventoryRuntime } from '../inventory/demo.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { CASH_ACCOUNT, HANDOVER_REFUND_REASON, MONEY_PERMISSION } from '../money/constants.js';
-import { demoMoneyLedger, demoQris } from '../money/demo.js';
+import { demoCountConflicts, demoMoneyLedger, demoQris } from '../money/demo.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import {
   DEFAULT_UNCOLLECTED_DAYS,
@@ -41,7 +41,13 @@ import {
   type IntakeOption,
   type IntakeOptionSettings,
 } from './intake-options.js';
-import type { PrintSettings, QuoteLineRow, TicketDetailRow, TicketPhotoRow } from './queries.js';
+import type {
+  PhoneCheckRow,
+  PrintSettings,
+  QuoteLineRow,
+  TicketDetailRow,
+  TicketPhotoRow,
+} from './queries.js';
 import { standardCancelFee } from './queries.js';
 import type { RepairPrinting, RepairRuntime } from './runtime.js';
 import { refundsFor } from './commands.js';
@@ -83,6 +89,8 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(I),
       ...Object.values(M),
       ...Object.values(PURCHASING_PERMISSION),
+      PLATFORM_PERMISSION.conflictView,
+      PLATFORM_PERMISSION.conflictAcknowledge,
     ],
   },
   counter: {
@@ -127,6 +135,8 @@ export const DEMO_REPAIR_ROLES = {
       I.useParts,
       I.correctUse,
       I.count,
+      I.manageOpname,
+      I.approveOpname,
       M.read,
       M.receive,
       M.moveCash,
@@ -365,6 +375,7 @@ function ticket(spec: {
         : spec.outcome === 'repaired'
           ? HARNESS_NOW - (spec.readyHoursAgo ?? Math.min(spec.hoursAgo, 20)) * HOUR
           : null,
+    missingSince: null,
     // Every seeded ticket past "received" has had work started on it.
     workStarted: spec.outcome !== 'received' && (spec.extraPhotos ?? []).length > 0,
     devicePasscode: null,
@@ -754,6 +765,9 @@ function storeTickets(): TicketDetailRow[] {
  * `?tickets=N` on a repair entry fills the store to N tickets, so the board can be timed at a busy
  * store's volume: the seeded six, then older history, nearly all of it already handed back.
  */
+/** What the demo's scanner reads: a box QR code listing both IMEIs (the first is taken). */
+export const DEMO_IMEI_CODE = 'IMEI1:356789104455660;IMEI2:351234567890124';
+
 export function demoTicketCount(search: string): number {
   const count = Number(new URLSearchParams(search).get('tickets'));
   return Number.isInteger(count) && count > 0 ? count : 0;
@@ -888,6 +902,8 @@ export function demoRepairRuntime(
   let optionIds = 0;
   let cancelFees = { beforeWork: 0, afterWork: 50_000 };
   let uncollectedLimit = DEFAULT_UNCOLLECTED_DAYS;
+  let lastCheck: PhoneCheckRow | null = null;
+  let checks = 0;
   let printSettings: PrintSettings = {
     name: null,
     address: 'Jl. Trikora No. 12, Wamena',
@@ -1043,6 +1059,7 @@ export function demoRepairRuntime(
     const before = f['receivedBefore'] as number | undefined;
     const readyBefore = f['readyBefore'] as number | undefined;
     const ids = f['ids'] as string[] | undefined;
+    const missing = f['missing'] === true;
     return tickets.filter(
       (t) =>
         (outcomes === undefined || outcomes.includes(t.outcome)) &&
@@ -1059,6 +1076,7 @@ export function demoRepairRuntime(
         (before === undefined || t.createdAt < before) &&
         (readyBefore === undefined || (t.readyAt !== null && t.readyAt < readyBefore)) &&
         (brands === undefined || brands.includes(t.deviceBrand.trim().toLowerCase())) &&
+        (!missing || t.missingSince !== null) &&
         (!cancelledOnly || t.cancelledAt !== null),
     );
   };
@@ -1169,6 +1187,7 @@ export function demoRepairRuntime(
     cancelFees: () => page([cancelFees]),
     printSettings: () => page([printSettings]),
     uncollectedDays: () => page([{ days: uncollectedLimit }]),
+    lastPhoneCheck: () => page(lastCheck === null ? [] : [lastCheck]),
   };
 
   const commands: Record<string, (input: Input) => unknown> = {
@@ -1344,6 +1363,34 @@ export function demoRepairRuntime(
         { cancelFee: fee },
         { fee, reason: String(input['reason']) },
       );
+    },
+    // As the device records it: one check, and the latest word on each phone it names.
+    checkPhones: (input) => {
+      const found = (input['found'] as string[] | undefined) ?? [];
+      const missing = (input['missing'] as string[] | undefined) ?? [];
+      const shelf = input['shelf'] === true;
+      if (found.length + missing.length === 0) throw REPAIR_REFUSALS.refuse('checkEmpty');
+      checks += 1;
+      const checkId = `check-${String(checks)}`;
+      if (shelf) {
+        lastCheck = {
+          id: checkId,
+          checkedAt: HARNESS_NOW,
+          checkedBy: actor.userId,
+          checkedByName: actor.name,
+          found: found.length,
+          missing: missing.length,
+        };
+      }
+      tickets = tickets.map((t) =>
+        found.includes(t.id)
+          ? { ...t, missingSince: null }
+          : missing.includes(t.id)
+            ? { ...t, missingSince: HARNESS_NOW }
+            : t,
+      );
+      notify();
+      return { checkId };
     },
     setUncollectedDays: (input) => {
       uncollectedLimit = Number(input['days']);
@@ -1796,6 +1843,13 @@ export function demoRepairRuntime(
   }
   // Everyone asks for and answers approvals; the decision's own permission says what.
   let permitted = new Set<string>([...actor.permissions, APPROVAL_PERMISSION.use]);
+  // Last night's float came in after the count it is dated before: Perlu dicek asks an owner to look.
+  const conflicts = demoCountConflicts({
+    flagged: [{ entryId: 'm-1', detectedAt: now - 13 * 60 * 60 * 1000 }],
+    actor: () => actor.userId,
+    hasPermission: (id) => permitted.has(id),
+    notify,
+  });
   const approvals = demoApprovals({
     kinds: {
       'repair.discount': {
@@ -2028,6 +2082,7 @@ export function demoRepairRuntime(
         return actor.userId;
       },
     },
+    conflicts,
     approvals: {
       query: approvals.query,
       run: approvals.run,
@@ -2045,6 +2100,8 @@ export function demoRepairRuntime(
     captureSignature: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     pickPhoto: () => Promise.resolve({ mediaRef: demoMedia('image/png') }),
     recordVideo: () => Promise.resolve({ videoRef: demoVideo() }),
+    // The demo's camera reads a dual-SIM box's QR code.
+    scanCode: () => Promise.resolve(DEMO_IMEI_CODE),
     // The demo has no clip to show; the player closes at once.
     playVideo: () => Promise.resolve(),
     printing,

@@ -1184,6 +1184,7 @@ export default function App(props: AppProps): React.JSX.Element {
     ) : scanning !== null ? (
       <ScanScreen
         state={scanning.state}
+        hint={scanning.hint}
         preview={scanning.preview}
         syncChip={modalSyncChip}
         avatar={<View testID="scan-no-avatar" />}

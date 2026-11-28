@@ -422,6 +422,7 @@ export function demoApprovalPinFor(person: DemoPerson): DemoApproval | undefined
         return Promise.resolve('opened');
       },
       set: () => Promise.resolve(),
+      isSet: () => Promise.resolve(true),
     },
     proofKinds: person.role === 'owner' ? ['current', 'password'] : ['current', 'owner'],
     owners: DEMO_PEOPLE.filter(

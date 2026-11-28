@@ -11,6 +11,7 @@ import {
   createUuidV7Generator,
   DomainError,
   finishDeviceSetup,
+  platformModule,
   readDeviceId,
   readDeviceSetupFor,
   readSyncState,
@@ -490,6 +491,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     return inventory;
   }
 
+  function conflictsFor(userId: string): NonNullable<RepairRuntime['conflicts']> {
+    const conflicts = repairFor(userId).conflicts;
+    if (conflicts === undefined) throw new Error('conflicts are not read on this PC');
+    return conflicts;
+  }
+
   function purchasingFor(userId: string): PurchasingRuntime {
     const purchasing = repairFor(userId).purchasing;
     if (purchasing === undefined) throw new Error('buying is not running on this PC');
@@ -948,6 +955,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       sessionFor(userId).openDecision(approvalPin),
     'approvalPin.set': (userId: string, pin: string, proof?: ApprovalPinProof) =>
       approvalPinFor(userId).set(pin, proof),
+    'approvalPin.isSet': (userId: string) => approvalPinFor(userId).isSet(),
     'approvalPin.clear': (userId: string, targetUserId: string, ownPin: string) =>
       approvalPinFor(userId).clear(targetUserId, ownPin),
     // The screen locks even when `session_ended` cannot be written; the lost record is logged.
@@ -1075,6 +1083,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       untyped(repairFor(userId).approvals.query)(knownName(approvalsModule.queries, name), input),
     'approvals.run': (userId: string, name: string, input: unknown) =>
       untyped(repairFor(userId).approvals.run)(knownName(approvalsModule.commands, name), input),
+    // Conflicts the server flagged (a cash record dated before a count), for an owner to check.
+    'conflicts.query': (userId: string, name: string, input: unknown) =>
+      untyped(conflictsFor(userId).query)(knownName(platformModule.queries, name), input),
+    'conflicts.run': (userId: string, name: string, input: unknown) =>
+      untyped(conflictsFor(userId).run)(knownName(platformModule.commands, name), input),
     // The parts list and each servisan's parts, for the same person.
     'inventory.query': (userId: string, name: string, input: unknown) =>
       untyped(inventoryFor(userId).query)(knownName(inventoryModule.queries, name), input),

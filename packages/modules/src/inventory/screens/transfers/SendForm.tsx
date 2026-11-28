@@ -3,6 +3,7 @@
  * "Kirim" takes them out of this store's stock at once. The draft is held by the surface, so picking
  * a part and coming back keeps it.
  */
+import { useSendTransfer } from '../../transfers/actions.js';
 import {
   ListRow,
   QuantityStepper,
@@ -16,20 +17,13 @@ import {
 } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
-import { useActionRunner, type DiscardGuard } from '../../../screen-kit/index.js';
+import { type DiscardGuard } from '../../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../../screen-kit/screens/discard.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { MAX_MOVEMENT_QTY } from '../../constants.js';
 import { ti } from '../../i18n.js';
-import { useInventoryRuntime } from '../../runtime.js';
 import { overStockHint } from '../../take-part.js';
-import {
-  canSend,
-  removeSendLine,
-  sendInput,
-  setSendQty,
-  type SendDraft,
-} from '../../transfers/form.js';
+import { canSend, removeSendLine, setSendQty, type SendDraft } from '../../transfers/form.js';
 import { MAX_TRANSFER_NOTE } from '../../transfers/operations.js';
 import { useStores } from '../../transfers/stores.js';
 
@@ -57,8 +51,7 @@ export function SendForm({
   onRegisterDiscardGuard,
   testID = 'inventory.send',
 }: SendFormProps): React.JSX.Element {
-  const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
+  const { runner, send: sendDraft } = useSendTransfer(onDone);
   const stores = useStores();
   const discard = useDiscardConfirm({
     dirty,
@@ -72,13 +65,7 @@ export function SendForm({
     testID,
   });
 
-  const send = (): void => {
-    void runner
-      .run(async () => (await runtime.run('sendTransfer', sendInput(draft))).transferId)
-      .then((transferId) => {
-        if (transferId !== undefined) onDone(transferId);
-      });
-  };
+  const send = (): void => sendDraft(draft);
 
   return (
     <FlowScreen

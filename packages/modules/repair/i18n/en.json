@@ -28,7 +28,8 @@
     "handoverReversed": "Handover undone",
     "ticketDetailsCorrected": "Details corrected",
     "cancelFeeChanged": "Cancellation bill changed",
-    "changeReverted": "Change undone"
+    "changeReverted": "Change undone",
+    "phonesChecked": "Phones in the store checked"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -82,7 +83,9 @@
       "returned": "Returned",
       "unassigned": "Unassigned",
       "cancelled": "Cancelled",
-      "uncollected": "Not collected"
+      "uncollected": "Not collected",
+      "inStore": "In store",
+      "missing": "Not found"
     },
     "clearSearch": "Clear search",
     "checkSync": "Check sync status",
@@ -98,8 +101,11 @@
       "pickup": "No phones are ready for pickup.",
       "uncollected": "No phones left uncollected.",
       "returned": "No phones picked up yet.",
-      "cancelled": "No cancelled repairs."
-    }
+      "cancelled": "No cancelled repairs.",
+      "inStore": "No customer phones are in the store.",
+      "missing": "Every phone was found at the last check."
+    },
+    "missing": "Not found at the check"
   },
   "cancel": {
     "refundsDp": "At pickup, the customer gets {amount} of the DP back.",
@@ -127,7 +133,31 @@
     "screen": "Screen",
     "signal": "Signal and SIM",
     "speaker": "Speaker",
-    "touch": "Touch"
+    "touch": "Touch",
+    "title": "Check phones in the store",
+    "start": "Check phones",
+    "intro": "Tick every phone you find on the shelves.",
+    "searchHint": "Search servisan number or name",
+    "noMatches": "No phone has that number or name.",
+    "progress": "{found} of {total} phones found",
+    "save": "Save check",
+    "confirmTitle": "{count} phones not found",
+    "confirmMessage": "Phones not ticked go to Perlu dicek until they are found.",
+    "keepChecking": "Keep checking",
+    "discardTitle": "Leave this check?",
+    "discardMessage": "The ticks so far are not saved.",
+    "discard": "Leave",
+    "saved": "Check saved",
+    "allFound": "Every phone was found.",
+    "savedMissing": "{count} phones were not found and went to Perlu dicek.",
+    "close": "Done",
+    "last": "Checked {time} by {name}",
+    "lastNoName": "Checked {time}",
+    "never": "Never checked",
+    "missingSince": "Not found at the check on {time}",
+    "foundIt": "Found it",
+    "foundSaved": "Phone marked as found.",
+    "found": "Found"
   },
   "condition": {
     "checks": "Condition check",
@@ -158,6 +188,10 @@
     "passcode": "Screen lock code (optional)",
     "colorField": "Colour (optional)",
     "imeiField": "IMEI (optional)",
+    "scanImei": "Scan IMEI",
+    "scanImeiHint": "Point the camera at the IMEI barcode on the box or on the *#06# screen.",
+    "scanNoImei": "That code isn’t an IMEI. Scan the IMEI barcode on the box or on the *#06# screen.",
+    "scanFailed": "The camera couldn’t open. Type the IMEI.",
     "passcodeLabel": "Screen lock",
     "modelHint": "e.g. Galaxy A55, Redmi Note 13",
     "released": "Released {year}",
@@ -763,7 +797,9 @@
     "notCancelled": "This repair isn’t cancelled.",
     "undoChangedSince": "This servisan has changed since, so it can’t be undone.",
     "undoNotYours": "Only the person who made this change can undo it.",
-    "undoExpired": "This change was too long ago to undo."
+    "undoExpired": "This change was too long ago to undo.",
+    "checkEmpty": "Tick the phones you found first.",
+    "checkTwice": "A phone was listed twice. Check again."
   },
   "paper": {
     "title": "Slip paper",
@@ -1026,7 +1062,15 @@
       "asked": "Asked",
       "taken": "Taken"
     },
-    "wrongGrades": "Part grade differs ({count})"
+    "wrongGrades": "Part grade differs ({count})",
+    "countChanges": {
+      "title": "Cash changed after a count ({count})",
+      "hint": "Dated before the drawer was counted, but it came in after.",
+      "check": "Mark as checked",
+      "confirm": "Mark as checked?",
+      "confirmBody": "This record no longer shows in To check."
+    },
+    "missing": "Phones not found"
   },
   "partGrade": {
     "title": "Part grade differs",

@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
 
 import {
+  imeiInput,
   imeiInvalid,
+  imeisIn,
   normalizeImei,
   normalizePhone,
   phoneInvalid,
@@ -54,6 +56,38 @@ describe('IMEI', () => {
     expect(imeiInvalid('356789104455606')).toBe(true);
     expect(imeiInvalid('35678910445566')).toBe(true);
     expect(normalizeImei('35678910 4455660')).toBe('356789104455660');
+  });
+
+  test('is found in a scanned code with words, labels and other numbers around it', () => {
+    expect(imeisIn('356789104455660')).toEqual(['356789104455660']);
+    // A dual-SIM box's QR code, the label's own digit right beside the number.
+    expect(imeisIn('IMEI1:356789104455660;IMEI2:351234567890124')).toEqual([
+      '356789104455660',
+      '351234567890124',
+    ]);
+    expect(imeisIn('IMEI1 356789104455660 IMEI2 351234567890124')).toEqual([
+      '356789104455660',
+      '351234567890124',
+    ]);
+    expect(imeisIn('IMEI 35 678910 445566 0')).toEqual(['356789104455660']);
+    // A serial number, a price and a 15-digit run that fails the check are not IMEIs.
+    expect(imeisIn('S/N R58M12ABCDE Rp 2.499.000 356789104455661')).toEqual([]);
+    // The same IMEI twice (barcode and text) is one.
+    expect(imeisIn('356789104455660 356789104455660')).toEqual(['356789104455660']);
+  });
+
+  test('the field keeps the IMEI pasted with words around it', () => {
+    expect(imeiInput('IMEI:356789104455660')).toBe('356789104455660');
+    expect(imeiInput('IMEI1 356789104455660')).toBe('356789104455660');
+    expect(imeiInput('IMEI: 356789104455660')).toBe('356789104455660');
+    // Typing by hand keeps what was typed, grouping included, and drops letters.
+    expect(imeiInput('3567 8910')).toBe('3567 8910');
+    expect(imeiInput('35678910-445566-0')).toBe('35678910-445566-0');
+    expect(imeiInput('35a6')).toBe('356');
+    // A digit too many is shown as typed, to be fixed by the person, never trimmed to fit.
+    expect(imeiInput('3567891044556601')).toBe('3567891044556601');
+    // Two IMEIs leave the choice to the person: nothing is picked for them.
+    expect(imeiInput('356789104455660 351234567890124')).toBe('356789104455660 351234567890124');
   });
 });
 

@@ -1,17 +1,19 @@
 // Perlu dicek: what waits on an owner or Manajer across the store's places, read in one go. The
 // requests they may answer come first, one row each, then the servisans holding a part in another
 // Kualitas than agreed; the rest are counts that open the list where
-// they are worked off (phones not collected, stock below zero, orders partly in). Every part is read
+// they are worked off (phones a check did not find, phones not collected, stock below zero, orders partly in). Every part is read
 // only for whoever may act on it, so nobody is shown a number they cannot do anything about.
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import type { TakenFieldValueRow } from '../inventory/queries.js';
 import { opensPurchasing } from '../purchasing/constants.js';
 import type { OrderRow } from '../purchasing/queries.js';
 import {
   APPROVALS_VIEW_MAX,
   boardFilter,
+  flagsMissing,
   flagsUncollected,
   repairAbilities,
   uncollectedBefore,
@@ -26,7 +28,8 @@ import {
 } from './part-grade-check.js';
 import type { RecordedRepairType } from './intake-options.js';
 import { TICKET_GRADES_MAX, type TicketSummaryRow } from './queries.js';
-import type { RepairRuntime } from './runtime.js';
+import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import { useRepairRuntime, type RepairRuntime } from './runtime.js';
 
 /**
  * The approval requests a screen shows: a servisan's (`targetId`), or the ones waiting on this
@@ -61,8 +64,12 @@ export interface Attention {
   readonly wrongGrades: readonly WrongGradeTicket[] | null;
   /** Null where this person is not told: they could not act on it. */
   readonly uncollected: number | null;
+  /** Phones still in the store that the latest check of them did not find. */
+  readonly missing: number | null;
   readonly belowZero: number | null;
   readonly partlyReceived: number | null;
+  /** Cash records the server got after a count they predate; null for whoever cannot check them. */
+  readonly countChanges: readonly CountChange[] | null;
 }
 
 /** The pages of open orders read to count the partly received ones; enough for any real store. */
@@ -100,6 +107,14 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       ).rows[0]?.count ?? 0;
   }
 
+  const missing = flagsMissing(can)
+    ? ((
+        await rt.query('countTickets', {
+          filter: boardFilter('missing', rt.userId, 0),
+        })
+      ).rows[0]?.count ?? 0)
+    : null;
+
   const inventory = rt.inventory;
   const belowZero =
     inventory?.hasPermission(INVENTORY_PERMISSION.manageItems) === true
@@ -125,8 +140,9 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
   }
 
   const wrongGrades = can.warrantyException ? await readWrongGrades(rt, now) : null;
+  const countChanges = await readCountChanges(rt.money, rt.conflicts);
 
-  return { requests, wrongGrades, uncollected, belowZero, partlyReceived };
+  return { requests, wrongGrades, uncollected, missing, belowZero, partlyReceived, countChanges };
 }
 
 /**
@@ -168,10 +184,17 @@ export async function readWrongGrades(rt: RepairRuntime, now: number): Promise<W
 }
 
 /** The other things Perlu dicek counts, each opening where it is worked off. */
-export const ATTENTION_COUNTS = ['uncollected', 'belowZero', 'partlyReceived', 'refused'] as const;
+export const ATTENTION_COUNTS = [
+  'missing',
+  'uncollected',
+  'belowZero',
+  'partlyReceived',
+  'refused',
+] as const;
 export type AttentionCount = (typeof ATTENTION_COUNTS)[number];
 
 export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = {
+  missing: 'repair.attention.missing',
   uncollected: 'repair.attention.uncollected',
   belowZero: 'repair.attention.belowZero',
   partlyReceived: 'repair.attention.partlyReceived',
@@ -181,6 +204,8 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
 /** How many of `key` wait; `refused` is this person's own refused changes, which the shell knows. */
 export function attentionCount(key: AttentionCount, attention: Attention, refused: number): number {
   switch (key) {
+    case 'missing':
+      return attention.missing ?? 0;
     case 'uncollected':
       return attention.uncollected ?? 0;
     case 'belowZero':
@@ -196,7 +221,29 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
 export function attentionEmpty(attention: Attention, refused: number): boolean {
   return (
     attention.requests.length === 0 &&
+    (attention.countChanges?.length ?? 0) === 0 &&
     (attention.wrongGrades ?? []).length === 0 &&
     ATTENTION_COUNTS.every((key) => attentionCount(key, attention, refused) === 0)
   );
+}
+
+/**
+ * Marking a flagged cash record checked, for Perlu dicek on the phone and the PC: one at a time,
+ * refused where the server would refuse it, and `onDone` once it is recorded so the list reads again.
+ */
+export function useMarkCountChecked(onDone: () => void): {
+  readonly runner: ActionRunner;
+  readonly mark: (change: CountChange) => Promise<void>;
+} {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const mark = async (change: CountChange): Promise<void> => {
+    const conflicts = runtime.conflicts;
+    if (conflicts === undefined) return;
+    const done = await runner.run(() =>
+      conflicts.run('acknowledgeConflict', { conflictId: change.conflictId, note: null }),
+    );
+    if (done !== undefined) onDone();
+  };
+  return { runner, mark };
 }

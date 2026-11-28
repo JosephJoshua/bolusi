@@ -6,9 +6,10 @@ export {
   type InventoryRuntime,
   type PhoneModelOption,
 } from '../runtime.js';
-export { INVENTORY_PERMISSION, opensParts, opensTransfers } from '../constants.js';
+export { INVENTORY_PERMISSION, opensOpname, opensParts, opensTransfers } from '../constants.js';
 export { NO_FILTER, type ListFilter } from '../list-filter.js';
 export type { PartUse } from '../take-part.js';
+export { OpnamePage, type OpnamePageProps } from './OpnamePage.js';
 export { PartsPage, type PartsPageProps } from './PartsPage.js';
 export { PartsSection, type PartsSectionProps } from './PartsSection.js';
 export { TransfersPage, type TransfersPageProps } from './TransfersPage.js';

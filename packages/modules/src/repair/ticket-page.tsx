@@ -83,6 +83,16 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
       });
   };
 
+  /** The phone a check did not find is in hand after all: one check of it alone. */
+  const markFound = (): void => {
+    setDone(null);
+    void runner
+      .run(() => runtime.run('checkPhones', { found: [ticketId], missing: [], shelf: false }))
+      .then((result) => {
+        if (result !== undefined) setDone(tn('repair.check.foundSaved'));
+      });
+  };
+
   return {
     runtime,
     can,
@@ -95,5 +105,6 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
     setDone,
     changed,
     runInPlace,
+    markFound,
   };
 }

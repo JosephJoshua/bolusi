@@ -471,6 +471,68 @@ test('a phone back under warranty starts a claim from its servisan, with no type
   await expect(page.getByTestId('repair.desk.intake.repairTypes')).toHaveCount(0);
 });
 
+test('a check of the phones ticks by click and by number, and flags the rest', async () => {
+  const shots = `${import.meta.dirname}/artifacts/check`;
+  await page.getByTestId('repair.desk.board.views.inStore').click();
+  await page.getByTestId('repair.desk.board.check.start').click();
+  const rows = page.getByTestId('repair.desk.check.table').getByRole('row');
+  await expect(rows.nth(1)).toBeVisible();
+  // The table draws only the rows in view; the footer counts them all.
+  const progress = page.getByTestId('repair.desk.check.progress');
+  const total = Number((/dari (\d+)/.exec((await progress.textContent()) ?? '') ?? [])[1]);
+  expect(total).toBeGreaterThan(3);
+  const drawn = await rows.count();
+
+  // A click ticks the phone in hand; the next is typed by number, and Enter ticks the one left.
+  await rows.nth(1).click();
+  await rows.nth(2).click();
+  const number = (await rows.nth(3).getByRole('gridcell').nth(1).textContent()) ?? '';
+  await page.keyboard.press('/');
+  await page.keyboard.type(number.replace(/\D/g, ''));
+  await expect(rows).toHaveCount(2);
+  await page.screenshot({ path: `${shots}/typed-number.png` });
+  await page.keyboard.press('Enter');
+  await expect(rows).toHaveCount(drawn);
+  await expect(progress).toHaveText(`3 dari ${String(total)} HP ditemukan`);
+  await page.screenshot({ path: `${shots}/ticked.png` });
+
+  // Leaving with ticks asks first; staying keeps them.
+  await page.getByTestId('repair.desk.check').getByRole('button', { name: 'Kembali' }).click();
+  await expect(page.getByTestId('repair.desk.check.discard')).toBeVisible();
+  await page.screenshot({ path: `${shots}/leave-asks.png` });
+  await page.getByRole('button', { name: 'Lanjut cek' }).click();
+
+  await page.getByTestId('repair.desk.check.save').click();
+  await expect(page.getByTestId('repair.desk.check.confirm')).toBeVisible();
+  await page.screenshot({ path: `${shots}/confirm.png` });
+  await page
+    .getByTestId('repair.desk.check.confirm')
+    .getByRole('button', { name: 'Simpan hasil cek' })
+    .click();
+  await expect(page.getByTestId('repair.desk.check.done')).toBeVisible();
+  await page.screenshot({ path: `${shots}/saved.png` });
+  await page.getByTestId('repair.desk.check.close').click();
+
+  // The board opens on the phones not found, each flagged, and the ticket says what to do.
+  await expect(page.getByTestId('repair.desk.board.views.missing')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const flagged = page.getByTestId('repair.desk.board.table').getByRole('row');
+  const range = page.getByTestId('repair.desk.board.pagination');
+  await expect(range).toContainText(`dari ${String(total - 3)}`);
+  await expect(flagged.nth(1)).toContainText('Tidak ditemukan saat cek');
+  await page.screenshot({ path: `${shots}/board-missing.png` });
+  await flagged.nth(1).click();
+  await expect(page.getByTestId('repair.desk.ticket.missing')).toBeVisible();
+  // The pane slides in and the tabs' underline glides after it.
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${shots}/ticket-missing.png` });
+  await page.getByTestId('repair.desk.ticket.foundIt').click();
+  await expect(page.getByTestId('repair.desk.ticket.missing')).toBeHidden();
+  await expect(range).toContainText(`dari ${String(total - 4)}`);
+});
+
 test('the title bar is ours, but minimise, maximise, close and snapping stay Windows’ own', async () => {
   const bar = page.getByTestId('desktop.titlebar');
   await expect(bar).toBeVisible();
@@ -533,4 +595,49 @@ test('closing the window with nothing open closes it at once', async () => {
   const closed = page.waitForEvent('close');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
   await closed;
+});
+
+test('a stock opname counts from the keyboard, ends its counting, and is approved', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page
+    .getByRole('navigation')
+    .getByRole('button', { name: 'Stock opname', exact: true })
+    .first()
+    .click();
+  const sheet = page.getByTestId('inventory.desk.opname.work.sheet');
+  await expect(sheet).toBeVisible();
+
+  // Typed in paper order: a count and Enter saves it and moves to the next part's box.
+  await sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted').click();
+  const boxes = sheet.locator('input[data-count-item]');
+  const left = await boxes.count();
+  await boxes.first().click();
+  await page.keyboard.type('2');
+  await page.keyboard.press('Enter');
+  // A counted part leaves "Belum dihitung"; the box after it keeps the keyboard.
+  await expect(boxes).toHaveCount(left - 1);
+  await page.keyboard.type('0');
+  await page.keyboard.press('Enter');
+  await expect(
+    sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
+  ).toContainText(String(left - 2));
+
+  await page.getByTestId('inventory.desk.opname.work.submit').click();
+  await page.getByTestId('inventory.desk.opname.submit.submit').click();
+  await expect(page.getByTestId('inventory.desk.opname.work.stage')).toHaveText(
+    'Menunggu persetujuan',
+  );
+
+  await page.getByTestId('inventory.desk.opname.work.approve').click();
+  const approve = page.getByTestId('inventory.desk.opname.approve');
+  await expect(approve.getByTestId('inventory.desk.opname.approve.adjust')).toContainText(
+    'disesuaikan',
+  );
+  await approve.getByTestId('inventory.desk.opname.approve.submit').click();
+  await expect(approve).toBeHidden();
+  // Approved, it leaves the page for the history, and another can be started.
+  await expect(page.getByTestId('inventory.desk.opname.start')).toBeVisible();
+  await expect(page.getByTestId('inventory.desk.opname.history')).toContainText('Disetujui');
 });

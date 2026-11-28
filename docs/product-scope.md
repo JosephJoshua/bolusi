@@ -221,6 +221,14 @@ silent edits, and each one names who did it and what it was before.
   out more than the drawer holds is not refused for them, since the refusal
   would reveal the figure a try at a time; the next count shows the gap.
   Riwayat still lists each amount.
+- **Cash dated before a count is flagged** (2026-11-28): a payment, refund or
+  cash move that reaches the server after a count of its drawer, yet carries a
+  time before that count, changed what the count should have shown. The server
+  accepts it (offline work is real) and flags it; owners see it in Perlu dicek
+  as "Kas berubah setelah dihitung" until they tap "Tandai sudah dicek". An
+  owner's void is a PIN-proven decision, so it is not flagged.
+- **A count that lowers stock needs a reason** (2026-11-28), refused on the
+  server without one.
 
 ## Printing repair slips (2026-10-26)
 
@@ -602,6 +610,11 @@ Designed so a later warehouse is just another place stock moves between.
   only what really left can arrive. Other stock records stay with their store.
   The server checks every step, including that the other store is one of the
   business's.
+- **Buy price from the bill:** an order's open bills price its deliveries: the
+  nota's price plus the part's share of the ongkir, spread by value (by pieces
+  when every part is free), weighted across several bills. Recording, editing or
+  voiding a bill reprices the deliveries; a part no open bill names keeps its
+  price. A price typed at a delivery stands until a bill for it changes.
 - **Next:** parts carry the sender's average buy price; until then an arrival
   counts as a delivery with no price yet.
   Then supplier bills ("Tagihan supplier": prepay, on delivery and tempo, its own
@@ -788,6 +801,27 @@ with BPJS and PPh 21 comes later and builds on these records.
   stay as they are.
 - Uploads left unfinished for 48 hours are deleted on the server; the device
   starts that upload again.
+
+## Where each phone is (2026-11-28)
+
+Agreed with the owner, who compared a sticker printer (about Rp 750.000 per store)
+with the stores' habit of wrapping the phone in its slip and kept the slip.
+
+- **No phone labels.** Phones stay wrapped in their slip; no label printer and no
+  tear-off strip. Shelves and drawers follow the servisan number, so the app records
+  no shelf.
+- **Di toko:** a board view of every phone still in the store, finished and
+  cancelled ones too, in servisan number order (the shelf order), with its status
+  and technician. Everyone who reads servisan sees it.
+- **Cek HP:** whoever hands phones back (`repair.handover`, so no new permission)
+  walks the shelves and ticks each phone found; saving names the rest as not found.
+  A phone the latest check of it did not find, still in the store, is flagged ("Tidak
+  ditemukan" view, Perlu dicek, the servisan) for the counter and owners, never the
+  technician. A later check that finds it, a single "Sudah ketemu" on the servisan, or
+  its handover ends the flag. Other work on the phone does not.
+- **Offline:** a check is the shelf at the moment it was made by the checking phone's
+  clock. The server checks only that it names this store's servisan, each once; a
+  phone handed over on another device meanwhile simply leaves the list.
 
 ## Open product choices
 

@@ -1,0 +1,276 @@
+// Stock opname on the counter PC (Barang › Stock opname): the store's open opname, counted and
+// reviewed here, or the past ones with a button to start the next. Starting is F2, for whoever runs
+// opnames; only one can be open in a store.
+import { formatDate, t } from '@bolusi/i18n';
+import {
+  Button,
+  Chip,
+  DataTable,
+  OverflowText,
+  PageHeader,
+  StatePanel,
+  type ColumnDef,
+  type Crumb,
+} from '@bolusi/ui-web';
+import { ClipboardCheck, History, Play } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+import { useDoneNote } from '../../screen-kit/index.js';
+import { QueryPanel, overlayOpen } from '../../screen-kit/desktop/index.js';
+import { INVENTORY_PERMISSION } from '../constants.js';
+import { ti, type InventoryKey } from '../i18n.js';
+import type { OpnameRow } from '../opname/queries.js';
+import { OPNAME_STAGE_CHIP, opnameProgressText, opnameScopeText } from '../opname/view.js';
+import type { CategoryRow } from '../queries.js';
+import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { StartOpnameDialog } from './opname-dialogs.js';
+import { OpnameWork } from './OpnameWork.js';
+import { STAGE_ICON } from './stage.js';
+
+export interface OpnamePageProps {
+  /** Where the page sits in its place (Barang › Stock opname). */
+  readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
+}
+
+type View = 'current' | 'history';
+
+export function OpnamePage({ place }: OpnamePageProps): React.JSX.Element {
+  const runtime = useInventoryRuntime();
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [view, setView] = useState<View>('current');
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const { say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
+  const runs = runtime.hasPermission(INVENTORY_PERMISSION.manageOpname);
+  const testId = 'inventory.desk.opname';
+
+  const query = useInventoryQuery(
+    async (rt) => {
+      const [current, history, categories] = await Promise.all([
+        rt.query('currentOpname', {}),
+        rt.query('listOpnames', {}),
+        rt.query('listCategories', { includeArchived: true }),
+      ]);
+      return {
+        current: current.rows[0] ?? null,
+        history: history.rows,
+        categories: categories.rows,
+      };
+    },
+    `desk.opname:${String(reloadNonce)}`,
+  );
+  const loaded = query.status === 'ready' ? query.data : null;
+  const current = loaded?.current ?? null;
+  const mayStart = runs && loaded !== null && current === null;
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (overlayOpen()) return;
+      if (event.key === 'F2' && mayStart) {
+        event.preventDefault();
+        setStarting(true);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [mayStart]);
+
+  const opened =
+    openedId === null
+      ? null
+      : (loaded?.history.find((row) => row.id === openedId) ??
+        (current?.id === openedId ? current : null));
+  // The open opname, unless the history was asked for; with none open, the history is the page.
+  const showsCurrent = current !== null && view === 'current' && opened === null;
+  const backToList: Crumb = {
+    key: 'opname',
+    label: place.title,
+    onSelect: () => {
+      setOpenedId(null);
+      setView('current');
+    },
+  };
+  const historyCrumb: Crumb = {
+    key: 'history',
+    label: ti('inventory.opname.list.history'),
+    onSelect: () => setOpenedId(null),
+  };
+  const trail: readonly Crumb[] =
+    opened !== null
+      ? [...place.trail, backToList, ...(current === null ? [] : [historyCrumb])]
+      : current !== null && view === 'history'
+        ? [...place.trail, backToList]
+        : place.trail;
+  const title =
+    opened !== null
+      ? opened.opnameNumber
+      : current !== null && view === 'history'
+        ? ti('inventory.opname.list.history')
+        : place.title;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
+      <PageHeader
+        title={title}
+        trail={trail}
+        trailLabel={t('core.nav.trail')}
+        actions={
+          mayStart ? (
+            <Button
+              label={ti('inventory.opname.list.start')}
+              variant="primary"
+              icon={Play}
+              shortcut="F2"
+              onClick={() => setStarting(true)}
+              data-testid={`${testId}.start`}
+            />
+          ) : showsCurrent ? (
+            <Button
+              label={ti('inventory.opname.list.history')}
+              icon={History}
+              onClick={() => setView('history')}
+              data-testid={`${testId}.history.open`}
+            />
+          ) : undefined
+        }
+      />
+      {loaded === null ? (
+        <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
+          {() => null}
+        </QueryPanel>
+      ) : opened !== null ? (
+        <OpnameWork
+          key={opened.id}
+          opname={opened}
+          categories={loaded.categories}
+          onNotice={setNotice}
+          testId={`${testId}.work`}
+        />
+      ) : showsCurrent ? (
+        <OpnameWork
+          key={current.id}
+          opname={current}
+          categories={loaded.categories}
+          onNotice={setNotice}
+          testId={`${testId}.work`}
+        />
+      ) : (
+        <PastOpnames
+          rows={loaded.history.filter((row) => row.id !== current?.id)}
+          categories={loaded.categories}
+          onOpen={setOpenedId}
+          onStart={mayStart ? () => setStarting(true) : null}
+          testId={`${testId}.history`}
+        />
+      )}
+      {starting ? (
+        <StartOpnameDialog
+          onClose={() => setStarting(false)}
+          onDone={() => {
+            setStarting(false);
+            setOpenedId(null);
+            setView('current');
+            setNotice('inventory.opname.done.started');
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function PastOpnames({
+  rows,
+  categories,
+  onOpen,
+  onStart,
+  testId,
+}: {
+  readonly rows: readonly OpnameRow[];
+  readonly categories: readonly CategoryRow[];
+  readonly onOpen: (opnameId: string) => void;
+  readonly onStart: (() => void) | null;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <DataTable
+      rows={rows}
+      columns={historyColumns(categories)}
+      getRowId={(row) => row.id}
+      selectedId={null}
+      onSelect={(row) => onOpen(row.id)}
+      empty={
+        <StatePanel
+          icon={ClipboardCheck}
+          title={ti('inventory.opname.list.empty')}
+          action={
+            onStart === null ? undefined : (
+              <Button
+                label={ti('inventory.opname.list.start')}
+                variant="primary"
+                icon={Play}
+                onClick={onStart}
+              />
+            )
+          }
+        />
+      }
+      label={ti('inventory.opname.list.history')}
+      testId={testId}
+    />
+  );
+}
+
+type Column = ColumnDef<OpnameRow, unknown>;
+
+function historyColumns(categories: readonly CategoryRow[]): Column[] {
+  return [
+    {
+      id: 'number',
+      accessorFn: (row) => row.startedAt,
+      header: ti('inventory.opname.list.col.number'),
+      meta: { track: 'minmax(160px, 1fr)' },
+      cell: ({ row: { original: row } }) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+            {row.opnameNumber}
+          </span>
+          <span className="tabular text-small text-text-muted">{formatDate(row.startedAt)}</span>
+        </span>
+      ),
+    },
+    {
+      id: 'scope',
+      accessorFn: (row) => opnameScopeText(row, categories),
+      header: ti('inventory.opname.list.col.scope'),
+      meta: { track: 'minmax(220px, 3fr)', fold: 2 },
+      cell: ({ row: { original: row } }) => (
+        <OverflowText text={opnameScopeText(row, categories)} className="text-body text-text" />
+      ),
+    },
+    {
+      id: 'progress',
+      accessorFn: (row) => row.countedCount,
+      header: ti('inventory.opname.list.col.progress'),
+      meta: { track: 'minmax(180px, 2fr)', fold: 1 },
+      cell: ({ row: { original: row } }) => (
+        <span className="text-body text-text">{opnameProgressText(row)}</span>
+      ),
+    },
+    {
+      id: 'stage',
+      accessorFn: (row) => row.stage,
+      header: ti('inventory.opname.list.col.stage'),
+      meta: { track: 'minmax(190px, auto)' },
+      cell: ({ row: { original: row } }) => {
+        const chip = OPNAME_STAGE_CHIP[row.stage];
+        return (
+          <Chip
+            label={ti(`inventory.opname.stage.${row.stage}`)}
+            icon={STAGE_ICON[chip.icon]}
+            tone={chip.tone}
+          />
+        );
+      },
+    },
+  ];
+}

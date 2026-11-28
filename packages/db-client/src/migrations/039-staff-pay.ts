@@ -1,4 +1,4 @@
-// Client migration 38 — staff pay (salaries, commission, kasbon, payouts; `pay` module).
+// Client migration 39 — staff pay (salaries, commission, kasbon, payouts; `pay` module).
 //
 // Mirrors server migration 0039. A device holds kasbon only when everyone it syncs for keeps
 // kasbon, and salaries and payouts only when everyone may read them; an owner on a shared store
@@ -10,7 +10,7 @@ const VOID = `voided_by   TEXT,
   void_reason TEXT`;
 
 export const staffPayMigration: ClientMigration = {
-  version: 38,
+  version: 39,
   name: 'staff_pay',
   statements: [
     `CREATE TABLE pay_terms (

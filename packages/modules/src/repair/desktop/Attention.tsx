@@ -1,14 +1,26 @@
 // Perlu dicek on the counter PC: the requests an owner or Manajer may answer, oldest first, as a
 // table with the servisan open beside it on its answer; the servisans holding a part in another
 // Kualitas than agreed; and what else waits on them across the store, as buttons that open the page
-// where it is worked off. Only what has something in it shows.
-import { formatRelative, t } from '@bolusi/i18n';
+// where it is worked off; and cash records that changed a count. Only what has something in it
+// shows.
+import { formatDateTime, formatRelative, t } from '@bolusi/i18n';
 import { Button, DataTable, PageHeader, StatePanel, type ColumnDef } from '@bolusi/ui-web';
-import { Ban, Clock, ClipboardCheck, Package, ShoppingCart, type LucideIcon } from 'lucide-react';
+import {
+  Ban,
+  Check,
+  Clock,
+  ClipboardCheck,
+  Package,
+  ShoppingCart,
+  Smartphone,
+  type LucideIcon,
+} from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
-import { QueryPanel } from '../../screen-kit/desktop/index.js';
+import type { CountChange } from '../../money/count-changes.js';
+import { tm } from '../../money/i18n.js';
+import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { useTick } from '../../screen-kit/index.js';
 import { describeRepairApproval } from '../approval-copy.js';
 import {
@@ -17,6 +29,7 @@ import {
   attentionCount,
   attentionEmpty,
   readAttention,
+  useMarkCountChecked,
   type AttentionCount,
   type AttentionRequest,
   type WrongGradeTicket,
@@ -30,6 +43,7 @@ import { TwoLines } from './parts.js';
 import { TicketPane } from './TicketPane.js';
 
 const ICON: Readonly<Record<AttentionCount, LucideIcon>> = {
+  missing: Smartphone,
   uncollected: Clock,
   belowZero: Package,
   partlyReceived: ShoppingCart,
@@ -69,6 +83,7 @@ export function AttentionPage({
   const loaded = query.status === 'ready' ? query.data : null;
   const readAt = now();
   const columns = useMemo(() => requestColumns(readAt), [readAt]);
+  const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
   const gradeColumns = useMemo(() => wrongGradeColumns(), []);
   const wrongGrades = loaded?.wrongGrades ?? [];
 
@@ -122,6 +137,17 @@ export function AttentionPage({
                     ))}
                   </nav>
                 )}
+                <div className="px-6 empty:hidden">
+                  <ActionError
+                    errorCode={check.runner.errorCode}
+                    onDismiss={check.runner.clearError}
+                  />
+                </div>
+                <CountChanges
+                  changes={query.data.countChanges ?? []}
+                  busy={check.runner.busy}
+                  onCheck={(change) => void check.mark(change)}
+                />
                 {query.data.requests.length === 0 ? null : (
                   <section className="flex min-h-0 flex-1 flex-col gap-2">
                     <h2 className="px-6 text-heading font-semibold text-text">
@@ -182,6 +208,63 @@ export function AttentionPage({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Cash records dated before a count of their drawer that came in after it: what each was, when it
+ * says it happened, and a button to mark it checked once the owner has looked.
+ */
+function CountChanges({
+  changes,
+  busy,
+  onCheck,
+}: {
+  readonly changes: readonly CountChange[];
+  readonly busy: boolean;
+  readonly onCheck: (change: CountChange) => void;
+}): React.JSX.Element | null {
+  if (changes.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-1 px-6" data-testid="repair.desk.attention.countChanges">
+      <h2 className="text-heading font-semibold text-text">
+        {tn('repair.attention.countChanges.title', { count: changes.length })}
+      </h2>
+      <p className="text-small text-text-muted">{tn('repair.attention.countChanges.hint')}</p>
+      <ul className="flex flex-col">
+        {changes.map((change) => (
+          <li
+            key={change.conflictId}
+            className="flex items-center gap-4 border-b border-border py-2 last:border-b-0"
+            data-testid={`repair.desk.attention.countChange.${change.entry.id}`}
+          >
+            <div className="min-w-0 flex-1">
+              <p
+                className={
+                  change.line.voided
+                    ? 'text-body text-text-muted'
+                    : 'text-body font-semibold text-text'
+                }
+              >
+                {tm(change.line.label)}
+              </p>
+              <p className="break-words text-small text-text-muted">
+                {[formatDateTime(change.entry.createdAt), ...change.line.details].join(' · ')}
+              </p>
+            </div>
+            <span className="tabular text-body font-semibold text-text">{change.line.amount}</span>
+            <Button
+              label={tn('repair.attention.countChanges.check')}
+              icon={Check}
+              size="sm"
+              disabled={busy}
+              onClick={() => onCheck(change)}
+              data-testid={`repair.desk.attention.countChange.${change.entry.id}.check`}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

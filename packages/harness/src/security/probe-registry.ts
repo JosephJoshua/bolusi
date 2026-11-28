@@ -670,6 +670,24 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       (ctx) => `/v1/users/${ctx.tenantBUserId}/approval-pin`,
     ),
   },
+  'GET /v1/users/:userId/approval-pin': {
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/users/${ctx.tenantBUserId}/approval-pin`,
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    unassignedStoreRequest: (ctx) => ({
+      path: `/v1/users/${ctx.tenantAStore2UserId}/approval-pin`,
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+    }),
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      (ctx) => `/v1/users/${ctx.tenantBUserId}/approval-pin`,
+    ),
+  },
   'POST /v1/users/:userId/approval-pin/clear': {
     crossTenant: { kind: 'denied', verdict: NOT_FOUND, rule: RULE_CROSS_TENANT },
     crossTenantRequest: (ctx) => ({

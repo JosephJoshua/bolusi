@@ -16,6 +16,8 @@ import {
   type BillRow,
 } from '../src/purchasing/bills/queries.js';
 import { billCheckKey, billDraftOf } from '../src/purchasing/bills/bill-form.js';
+import { landedCosts } from '../src/purchasing/bills/landed.js';
+import type { ReceiptCostRow } from '../src/purchasing/queries.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -29,8 +31,11 @@ afterEach(async () => {
   for (const h of open.splice(0)) await h.close();
 });
 
-async function harness(seed: number): Promise<RepairHarness> {
-  const h = await openRepairHarness(seed);
+async function harness(
+  seed: number,
+  readHere?: (permissionId: string) => boolean,
+): Promise<RepairHarness> {
+  const h = await openRepairHarness(seed, undefined, readHere === undefined ? {} : { readHere });
   open.push(h);
   return h;
 }
@@ -499,5 +504,237 @@ describe('the check a bill asks for', () => {
     expect(billCheckKey([line(3, 3, 1)])).toBe('purchasing.bill.checkArrived');
     expect(billCheckKey([line(1, null, 0), line(2, 2, 2)])).toBe('purchasing.bill.checkOrdered');
     expect(billCheckKey([line(3, 3, 1), line(1, null, 0)])).toBe('purchasing.bill.checkBoth');
+  });
+});
+
+describe('what a part cost, by its bills', () => {
+  test('the charges go by value, or by pieces on a bill of free parts', () => {
+    expect(
+      landedCosts([
+        {
+          charges: 40_000,
+          lines: [
+            { itemId: 'lcd', qty: 3, unitPrice: 100_000 },
+            { itemId: 'battery', qty: 2, unitPrice: 50_000 },
+          ],
+        },
+      ]),
+    ).toEqual(
+      new Map([
+        ['lcd', 110_000],
+        ['battery', 55_000],
+      ]),
+    );
+    expect(
+      landedCosts([
+        {
+          charges: 9_000,
+          lines: [
+            { itemId: 'glass', qty: 2, unitPrice: 0 },
+            { itemId: 'lens', qty: 1, unitPrice: 0 },
+          ],
+        },
+      ]),
+    ).toEqual(
+      new Map([
+        ['glass', 3_000],
+        ['lens', 3_000],
+      ]),
+    );
+  });
+
+  test('two bills for one part count by how many each billed, rounded half up', () => {
+    expect(
+      landedCosts([
+        { charges: 0, lines: [{ itemId: 'lcd', qty: 3, unitPrice: 110_000 }] },
+        { charges: 1, lines: [{ itemId: 'lcd', qty: 1, unitPrice: 130_000 }] },
+      ]),
+    ).toEqual(new Map([['lcd', 115_000]]));
+    expect(landedCosts([{ charges: 0, lines: [{ itemId: 'lcd', qty: 2, unitPrice: 0 }] }])).toEqual(
+      new Map([['lcd', 0]]),
+    );
+    expect(landedCosts([{ charges: 1, lines: [{ itemId: 'lcd', qty: 2, unitPrice: 0 }] }])).toEqual(
+      new Map([['lcd', 1]]),
+    );
+  });
+});
+
+describe('the bill prices what arrived', () => {
+  /** Each delivery as [part, pieces, price], sorted: deliveries in one moment have no order. */
+  async function receipts(
+    h: RepairHarness,
+    orderId: string,
+  ): Promise<[string, number, number | null][]> {
+    const rows = (await h.purchasingQuery('orderCosts', { orderId }, h.storeOwnerId))
+      .rows as ReceiptCostRow[];
+    return rows
+      .map((row): [string, number, number | null] => [row.name, row.qty, row.unitCost])
+      .sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]);
+  }
+  const lines = (lcd: string, battery: string) => [
+    { itemId: lcd, qty: 3, unitPrice: 100_000 },
+    { itemId: battery, qty: 2, unitPrice: 50_000 },
+  ];
+
+  test('recorded, edited, joined by another bill and voided, the price follows', async () => {
+    const h = await harness(7331);
+    const { supplierId, lcd, battery, orderId } = await partlyArrived(h);
+    const details = { supplierId, orderId, billedOn: BILLED_ON, charges: 40_000 };
+    const { billId } = (await h.purchasing(
+      'recordBill',
+      { ...details, lines: lines(lcd, battery) },
+      h.ownerId,
+    )) as { billId: string };
+    // The 2 LCDs that came before the bill: the nota's price plus their share of the ongkir.
+    expect(await receipts(h, orderId)).toEqual([['LCD Redmi Note 10', 2, 110_000]]);
+    const average = async (itemId: string) =>
+      (
+        (await h.queryInventory('itemCost', { itemId }, h.storeOwnerId)).rows[0] as {
+          average: number | null;
+        }
+      ).average;
+    expect(await average(lcd)).toBe(110_000);
+
+    // Arriving after the bill, the batteries take its price; a price typed at receipt stands.
+    await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: battery, qty: 2 }] },
+      h.storeOwnerId,
+    );
+    await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: lcd, qty: 1, unitCost: 120_000 }] },
+      h.storeOwnerId,
+    );
+    expect(await receipts(h, orderId)).toEqual([
+      ['Baterai Redmi Note 10', 2, 55_000],
+      ['LCD Redmi Note 10', 1, 120_000],
+      ['LCD Redmi Note 10', 2, 110_000],
+    ]);
+
+    // The ongkir corrected away: every delivery comes back to the nota's price.
+    await h.purchasing(
+      'editBill',
+      { ...details, billId, charges: 0, lines: lines(lcd, battery) },
+      h.ownerId,
+    );
+    expect(await receipts(h, orderId)).toEqual([
+      ['Baterai Redmi Note 10', 2, 50_000],
+      ['LCD Redmi Note 10', 1, 100_000],
+      ['LCD Redmi Note 10', 2, 100_000],
+    ]);
+
+    // A second nota for one more LCD weighs in by how many it billed.
+    const second = (await h.purchasing(
+      'recordBill',
+      {
+        supplierId,
+        orderId,
+        billedOn: BILLED_ON,
+        lines: [{ itemId: lcd, qty: 1, unitPrice: 140_000 }],
+      },
+      h.ownerId,
+    )) as { billId: string };
+    expect(await receipts(h, orderId)).toEqual([
+      ['Baterai Redmi Note 10', 2, 50_000],
+      ['LCD Redmi Note 10', 1, 110_000],
+      ['LCD Redmi Note 10', 2, 110_000],
+    ]);
+
+    // Voided, the first bill leaves the second; voiding that too keeps the prices they set.
+    await h.purchasing('voidBill', { billId, reason: 'Dobel' }, h.ownerId);
+    expect(await receipts(h, orderId)).toEqual([
+      ['Baterai Redmi Note 10', 2, 50_000],
+      ['LCD Redmi Note 10', 1, 140_000],
+      ['LCD Redmi Note 10', 2, 140_000],
+    ]);
+    await h.purchasing('voidBill', { billId: second.billId, reason: 'Salah' }, h.ownerId);
+    expect(await receipts(h, orderId)).toEqual([
+      ['Baterai Redmi Note 10', 2, 50_000],
+      ['LCD Redmi Note 10', 1, 140_000],
+      ['LCD Redmi Note 10', 2, 140_000],
+    ]);
+  });
+
+  test('moved to another order, the bill stops pricing the first one', async () => {
+    const h = await harness(7332);
+    const { supplierId, lcd, battery, orderId } = await partlyArrived(h);
+    const { orderId: otherId } = (await h.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines: [{ itemId: lcd, qty: 1 }], place: true },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    const details = {
+      supplierId,
+      billedOn: BILLED_ON,
+      charges: 40_000,
+      lines: lines(lcd, battery),
+    };
+    const { billId } = (await h.purchasing('recordBill', { ...details, orderId }, h.ownerId)) as {
+      billId: string;
+    };
+    await h.purchasing(
+      'receiveOrder',
+      { orderId: otherId, lines: [{ itemId: lcd, qty: 1 }] },
+      h.storeOwnerId,
+    );
+    await h.purchasing('editBill', { ...details, billId, orderId: otherId }, h.ownerId);
+    // The first order's LCDs keep the price they had; the other order's take the bill's.
+    expect(await receipts(h, orderId)).toEqual([['LCD Redmi Note 10', 2, 110_000]]);
+    expect(await receipts(h, otherId)).toEqual([['LCD Redmi Note 10', 1, 110_000]]);
+  });
+
+  test('a bill whose ongkir would lift a part past any stock price is refused', async () => {
+    const h = await harness(7334);
+    const { supplierId, lcd, orderId } = await partlyArrived(h);
+    const details = { supplierId, orderId, billedOn: BILLED_ON };
+    await expectRefused(
+      h.purchasing(
+        'recordBill',
+        {
+          ...details,
+          charges: 1_000_000_000,
+          lines: [{ itemId: lcd, qty: 1, unitPrice: 1_000_000_000 }],
+        },
+        h.ownerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+    await h.purchasing(
+      'recordBill',
+      { ...details, charges: 1, lines: [{ itemId: lcd, qty: 1, unitPrice: 999_999_999 }] },
+      h.ownerId,
+    );
+    expect(await receipts(h, orderId)).toEqual([['LCD Redmi Note 10', 2, 1_000_000_000]]);
+  });
+
+  test('on a device without bills or costs, a receipt and a bill still go through', async () => {
+    let billsHere = true;
+    let costsHere = true;
+    const h = await harness(
+      7333,
+      (read) =>
+        (read !== 'purchasing.bills' || billsHere) && (read !== 'inventory.read_cost' || costsHere),
+    );
+    const { supplierId, lcd, battery, orderId } = await partlyArrived(h);
+    // Bills here, costs not: the bill is recorded and leaves the prices to a device that has them.
+    costsHere = false;
+    await h.purchasing(
+      'recordBill',
+      { supplierId, orderId, billedOn: BILLED_ON, charges: 40_000, lines: lines(lcd, battery) },
+      h.ownerId,
+    );
+    // Neither here: the batteries come in, unpriced.
+    billsHere = false;
+    await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: battery, qty: 2 }] },
+      h.storeOwnerId,
+    );
+    costsHere = true;
+    expect(await receipts(h, orderId)).toEqual([
+      ['Baterai Redmi Note 10', 2, null],
+      ['LCD Redmi Note 10', 2, null],
+    ]);
   });
 });
