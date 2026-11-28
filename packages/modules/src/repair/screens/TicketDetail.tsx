@@ -9,6 +9,7 @@ import {
   AppShell,
   Banner,
   border,
+  BottomActions,
   Button,
   Card,
   Chip,
@@ -533,9 +534,9 @@ export function TicketDetail({
     else setStep({ kind: next.kind });
   };
 
-  // The next step is the bottom action, in the thumb zone like every other flow; its one real
-  // alternative sits under the summary with the rarer moves behind "Lainnya", and cancelling is kept
-  // apart at the end so it is never hit by habit.
+  // The next step is the bottom action, in the thumb zone like every other flow, with "Lainnya"
+  // beside it for its one real alternative and the rarer moves; cancelling is also kept apart at the
+  // end of the page so it is never hit by habit.
   const { actions, layout, messageKind, claimAction } = ticketPageActions(ticket, can, {
     userId: runtime.userId,
     now: now(),
@@ -623,7 +624,7 @@ export function TicketDetail({
             testID={`${testID}.more`}
           >
             <Rows>
-              {moreActions(ticket).map((item) => (
+              {[...secondaryActions(ticket), ...moreActions(ticket)].map((item) => (
                 <ListRow
                   key={item.key}
                   primaryText={item.label}
@@ -654,13 +655,30 @@ export function TicketDetail({
         )
       }
       bottomAction={
-        ticket === undefined || primary === undefined ? undefined : (
-          <Button
-            label={label(primary)}
-            onPress={() => perform(primary, ticket)}
-            busy={runner.busy}
-            disabled={runner.busy}
-            testID={`${testID}.action.${primary}`}
+        ticket === undefined || (primary === undefined && !hasOthers(ticket)) ? undefined : (
+          <BottomActions
+            primary={
+              primary === undefined ? undefined : (
+                <Button
+                  label={label(primary)}
+                  onPress={() => perform(primary, ticket)}
+                  busy={runner.busy}
+                  disabled={runner.busy}
+                  testID={`${testID}.action.${primary}`}
+                />
+              )
+            }
+            more={
+              !hasOthers(ticket) ? undefined : (
+                <Button
+                  label={tn('repair.action.more')}
+                  variant="secondary"
+                  onPress={() => setMoreOpen(true)}
+                  disabled={runner.busy}
+                  testID={`${testID}.more.open`}
+                />
+              )
+            }
           />
         )
       }
@@ -677,6 +695,55 @@ export function TicketDetail({
    * correction to a servisan that went home (money back, a part taken late) is always behind
    * "Lainnya", never a button of its own that reads as the next step.
    */
+  function hasOthers(row: TicketDetailRow): boolean {
+    return secondaryActions(row).length + moreActions(row).length + finals.length > 0;
+  }
+
+  /**
+   * The other moves a person makes often from here (the one real alternative to the next step,
+   * messaging the customer, a warranty claim): first in "Lainnya", beside the next step at the
+   * bottom, so they cost no row of the page.
+   */
+  function secondaryActions(
+    row: TicketDetailRow,
+  ): readonly { key: string; label: string; onPress: () => void }[] {
+    const alternative = layout.alternative;
+    // The phone the last check missed is in hand: whoever hands phones back clears the flag.
+    const foundIt = flagsMissing(can) && flaggedMissing(row) && checksPhones(can);
+    return [
+      ...(foundIt
+        ? [{ key: 'foundIt', label: tn('repair.check.foundIt'), onPress: markFound }]
+        : []),
+      ...(claimAction === null
+        ? []
+        : [
+            {
+              key: 'warrantyClaim',
+              label: tn('repair.warrantyClaim.action'),
+              onPress: () => onStartClaim?.(claimIntakeDraft(row, tn('repair.warrantyClaim.line'))),
+            },
+          ]),
+      ...(messageKind === null
+        ? []
+        : [
+            {
+              key: 'message',
+              label: tn(MESSAGE_ACTION_KEY[messageKind]),
+              onPress: () => sendMessage(messageKind, row),
+            },
+          ]),
+      ...(alternative === null
+        ? []
+        : [
+            {
+              key: alternative,
+              label: label(alternative),
+              onPress: () => perform(alternative, row),
+            },
+          ]),
+    ];
+  }
+
   function moreActions(row: TicketDetailRow): readonly {
     readonly key: string;
     readonly label: string;
@@ -753,7 +820,6 @@ export function TicketDetail({
           testID={`${testID}.action.${action}`}
         />
       ) : null;
-    const more = moreActions(row);
     // The counter and owners call the customer about a phone left too long; technicians need not.
     const waited =
       flagsUncollected(can) && uncollectedLimit.status === 'ready'
@@ -761,7 +827,6 @@ export function TicketDetail({
         : null;
     // The last check of the phones did not find it; whoever hands phones back may clear that.
     const missing = flagsMissing(can) && flaggedMissing(row);
-    const foundIt = missing && checksPhones(can);
     return (
       <View testID={`${testID}.content`}>
         {/* On a tablet the photos and history sit beside the record instead of under it. */}
@@ -912,82 +977,6 @@ export function TicketDetail({
                   </View>
                 )}
               </View>
-
-              {layout.alternative === null &&
-              !foundIt &&
-              more.length === 0 &&
-              finals.length === 0 &&
-              messageKind === null &&
-              claimAction === null ? null : (
-                <View style={styles.actions}>
-                  {foundIt ? (
-                    // The phone the last check missed is in hand: one tap clears the flag.
-                    <Button
-                      label={tn('repair.check.foundIt')}
-                      variant="secondary"
-                      size="compact"
-                      onPress={markFound}
-                      disabled={runner.busy}
-                      testID={`${testID}.foundIt`}
-                    />
-                  ) : null}
-                  {claimAction === null ? null : (
-                    <Button
-                      label={tn('repair.warrantyClaim.action')}
-                      variant="secondary"
-                      size="compact"
-                      onPress={() =>
-                        onStartClaim?.(claimIntakeDraft(row, tn('repair.warrantyClaim.line')))
-                      }
-                      disabled={runner.busy}
-                      testID={`${testID}.action.warrantyClaim`}
-                    />
-                  )}
-                  {messageKind === null ? null : (
-                    <Button
-                      label={tn(MESSAGE_ACTION_KEY[messageKind])}
-                      variant="secondary"
-                      size="compact"
-                      onPress={() => sendMessage(messageKind, row)}
-                      disabled={runner.busy}
-                      testID={`${testID}.action.message`}
-                    />
-                  )}
-                  {layout.alternative === null ? null : (
-                    <Button
-                      label={label(layout.alternative)}
-                      variant="secondary"
-                      size="compact"
-                      onPress={() => perform(layout.alternative!, row)}
-                      disabled={runner.busy}
-                      testID={`${testID}.action.${layout.alternative}`}
-                    />
-                  )}
-                  {/* One rare move needs no sheet; several wait behind "Lainnya". Same level as the
-                alternative, so the two never read as a choice between a button and a link. */}
-                  {more.length === 0 && finals.length === 0 ? null : more.length === 1 &&
-                    finals.length === 0 &&
-                    more[0]!.correction !== true ? (
-                    <Button
-                      label={more[0]!.label}
-                      variant="secondary"
-                      size="compact"
-                      onPress={more[0]!.onPress}
-                      disabled={runner.busy}
-                      testID={`${testID}.action.${more[0]!.key}`}
-                    />
-                  ) : (
-                    <Button
-                      label={tn('repair.action.more')}
-                      variant="secondary"
-                      size="compact"
-                      onPress={() => setMoreOpen(true)}
-                      disabled={runner.busy}
-                      testID={`${testID}.more.open`}
-                    />
-                  )}
-                </View>
-              )}
 
               {renderPrice(
                 row,
@@ -1151,14 +1140,6 @@ export function TicketDetail({
             </Text>
           </>
         ) : null}
-        {!deciding || pending.length === 0 ? null : (
-          // The total is what the customer agreed to; what a decision would add is said, not summed.
-          <Text style={styles.lineWarning} testID={`${testID}.pendingTotal`}>
-            {tn('repair.price.pendingTotal', {
-              amount: formatMoney(pending.reduce((sum, line) => sum + line.amount, 0)),
-            })}
-          </Text>
-        )}
         <DownPaymentRows
           total={amountOwed(row)}
           reduced={row.reduced}
@@ -1189,6 +1170,14 @@ export function TicketDetail({
             />
           </View>
         ) : null}
+        {!deciding || pending.length === 0 ? null : (
+          // The total is what the customer agreed to; what a decision would add is said, not summed.
+          <Text style={styles.lineWarning} testID={`${testID}.pendingTotal`}>
+            {tn('repair.price.pendingTotal', {
+              amount: formatMoney(pending.reduce((sum, line) => sum + line.amount, 0)),
+            })}
+          </Text>
+        )}
         {moneyActions.refund === 'due' || moneyActions.reduce ? (
           <View style={styles.moneyActions}>
             {moneyActions.refund === 'due' ? (
@@ -1346,14 +1335,14 @@ export function TicketDetail({
 }
 
 const styles = StyleSheet.create({
+  // The name wraps and "Ubah data" keeps the row's end: it never drops to a line of its own.
   customerRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     columnGap: space.sm,
     marginTop: space.md,
   },
-  customer: { ...type.title, color: color.text, flexShrink: 1 },
+  customer: { ...type.title, color: color.text, flex: 1, minWidth: 0 },
   phone: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
@@ -1377,8 +1366,9 @@ const styles = StyleSheet.create({
   complaint: { ...type.bodySm, color: color.text },
   facts: { marginTop: space.lg },
   note: { marginTop: space.xs },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, marginTop: space.lg },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
+  // At the end of the chips' line, or of a line of its own at a large font, never at its start; as
+  // tall as a chip, so it adds no height to the row.
   cancel: { marginTop: space['2xl'], alignItems: 'center' },
   line: { paddingVertical: space.sm },
   lineRow: { alignItems: 'flex-start' },

@@ -271,11 +271,11 @@ export function BillPane({
                     </p>
                   ) : null}
                   {row.status === 'open' ? (
-                    <div>
+                    // Kept apart and centred at the end, as on the phone.
+                    <div className="flex justify-center pt-4">
                       <Button
                         label={tp('purchasing.bill.voidTitle')}
                         variant="dangerText"
-                        className="-ml-3"
                         onClick={() => setTask({ kind: 'void' })}
                         data-testid={`${testId}.void`}
                       />

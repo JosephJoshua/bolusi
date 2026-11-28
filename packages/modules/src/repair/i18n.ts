@@ -146,6 +146,7 @@ export const REPAIR_KEYS = [
   'repair.condition.peripherals',
   'repair.condition.restOk',
   'repair.customer.change',
+  'repair.customer.changeShort',
   'repair.customer.existing',
   'repair.customer.name',
   'repair.customer.phone',

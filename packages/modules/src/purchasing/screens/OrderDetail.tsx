@@ -8,6 +8,7 @@ import {
   AppShell,
   Banner,
   Button,
+  InlineAction,
   Card,
   Chip,
   color,
@@ -243,27 +244,32 @@ export function OrderDetail({
                     testID={`${testID}.stage`}
                   />
                 </View>
-                <Text style={styles.meta}>
-                  {row.orderedAt === null
-                    ? tp('purchasing.order.created', { date: formatDate(row.createdAt) })
-                    : tp('purchasing.order.ordered', { date: formatDate(row.orderedAt) })}
-                </Text>
+                {/* Sending it to the supplier sits beside when it was ordered: one row, not two. */}
+                <InlineAction
+                  action={
+                    actions.includes('send') ? (
+                      <Button
+                        label={tp('purchasing.action.send')}
+                        variant="secondary"
+                        size="compact"
+                        onPress={() => send(row)}
+                        testID={`${testID}.send`}
+                      />
+                    ) : null
+                  }
+                >
+                  <Text style={styles.meta}>
+                    {row.orderedAt === null
+                      ? tp('purchasing.order.created', { date: formatDate(row.createdAt) })
+                      : tp('purchasing.order.ordered', { date: formatDate(row.orderedAt) })}
+                  </Text>
+                </InlineAction>
                 {row.note === null ? null : <Text style={styles.note}>{row.note}</Text>}
                 {row.stage === 'over' ? (
                   <Text style={styles.warning}>{tp('purchasing.order.overHint')}</Text>
                 ) : null}
                 {row.stage === 'cancelled' && row.cancelReason !== null ? (
                   <Text style={styles.meta}>{row.cancelReason}</Text>
-                ) : null}
-                {actions.includes('send') ? (
-                  <View style={styles.send}>
-                    <Button
-                      label={tp('purchasing.action.send')}
-                      variant="secondary"
-                      onPress={() => send(row)}
-                      testID={`${testID}.send`}
-                    />
-                  </View>
                 ) : null}
               </Card>
 
@@ -379,7 +385,6 @@ const styles = StyleSheet.create({
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   note: { ...type.body, color: color.text, marginTop: space.sm },
   warning: { ...type.bodySm, color: color.warning, marginTop: space.sm },
-  send: { marginTop: space.md },
   line: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -389,5 +394,6 @@ const styles = StyleSheet.create({
   lineName: { ...type.body, color: color.text, flex: 1 },
   lineQty: { ...type.bodySm, color: color.textMuted, ...numeric },
   over: { color: color.warning },
-  cancel: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
+  // Kept apart and centred at the end, like cancelling a servisan: never read as the next step.
+  cancel: { marginTop: space['2xl'], alignItems: 'center' },
 });

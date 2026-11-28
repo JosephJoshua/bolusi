@@ -141,6 +141,7 @@ export function TransferList({
       {place.sections}
       <View style={styles.chips}>
         <SegmentedControl<TransferFilter>
+          layout="scroll"
           options={[
             { value: 'open', label: ti('inventory.transfer.list.open') },
             { value: 'all', label: ti('inventory.transfer.list.all') },

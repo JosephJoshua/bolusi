@@ -20,13 +20,13 @@ async function openBills(page: Page): Promise<void> {
   await toServisan(page);
   await tap(page, 'shell-tabs.items');
   await tap(page, 'items.sections.orders');
-  await tap(page, 'purchasing.orders.filter.bills');
+  await tap(page, 'purchasing.orders.filter.bills:unpaid');
   await expect(billWith(page, /SJ.0912/)).toBeVisible();
 }
 
 /** One of the bill list's views: Belum lunas (the default), Jatuh tempo, Semua. */
 const showBills = (page: Page, view: 'unpaid' | 'overdue' | 'all') =>
-  tap(page, `purchasing.orders.billFilter.${view}`);
+  tap(page, `purchasing.orders.filter.bills:${view}`);
 
 const billWith = (page: Page, text: string | RegExp) =>
   page.locator('[data-testid^="purchasing.orders.bill."]').filter({ hasText: text }).first();

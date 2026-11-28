@@ -436,7 +436,7 @@ const styles = StyleSheet.create({
   paymentAction: { alignItems: 'flex-start', marginLeft: -space.sm },
   totals: { marginTop: space.sm },
   recorded: { ...type.caption, color: color.textMuted, marginTop: space.lg },
-  voidAction: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
+  voidAction: { marginTop: space['2xl'], alignItems: 'center' },
   voidHint: { marginTop: space.md },
   reason: { marginTop: space.lg },
 });

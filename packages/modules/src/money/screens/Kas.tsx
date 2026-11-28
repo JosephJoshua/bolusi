@@ -10,6 +10,7 @@ import {
   AppShell,
   Banner,
   Button,
+  ButtonRow,
   color,
   Columns,
   LoadingState,
@@ -165,24 +166,26 @@ export function KasBoard({
                 )}
                 {may.move || (onHistory !== undefined && mayRead) ? (
                   <View style={styles.drawerAction}>
-                    {may.move ? (
-                      <Button
-                        label={tm('money.kas.move')}
-                        variant="secondary"
-                        size="compact"
-                        onPress={onMove}
-                        testID={`${testID}.move`}
-                      />
-                    ) : null}
-                    {onHistory !== undefined && mayRead ? (
-                      <Button
-                        label={tm('money.history.open')}
-                        variant="secondary"
-                        size="compact"
-                        onPress={onHistory}
-                        testID={`${testID}.history`}
-                      />
-                    ) : null}
+                    <ButtonRow testID={`${testID}.drawerActions`}>
+                      {may.move ? (
+                        <Button
+                          label={tm('money.kas.move')}
+                          variant="secondary"
+                          size="compact"
+                          onPress={onMove}
+                          testID={`${testID}.move`}
+                        />
+                      ) : null}
+                      {onHistory !== undefined && mayRead ? (
+                        <Button
+                          label={tm('money.history.open')}
+                          variant="secondary"
+                          size="compact"
+                          onPress={onHistory}
+                          testID={`${testID}.history`}
+                        />
+                      ) : null}
+                    </ButtonRow>
                   </View>
                 ) : null}
               </View>
@@ -341,5 +344,5 @@ const styles = StyleSheet.create({
   },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   drawers: { marginBottom: space.md },
-  drawerAction: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
+  drawerAction: { marginTop: space.md },
 });

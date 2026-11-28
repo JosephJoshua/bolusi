@@ -24,18 +24,13 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { opensBills } from '../constants.js';
-import { tp } from '../i18n.js';
+import { tp, type PurchasingKey } from '../i18n.js';
 import { STAGE_CHIP } from '../order-form.js';
 import type { OrderRow } from '../queries.js';
 import { dueText, notaText, type BelanjaTab } from '../bills/bill-form.js';
 import type { BillListFilter, BillRow } from '../bills/queries.js';
 import { dayStart } from '../../money/kas.js';
-import {
-  BILL_FILTER_EMPTY,
-  BILL_FILTER_LABEL,
-  BILL_LIST_FILTERS,
-  billStanding,
-} from '../payments/pay-form.js';
+import { BILL_FILTER_EMPTY, BILL_LIST_FILTERS, billStanding } from '../payments/pay-form.js';
 import {
   loadBillPages,
   loadOrderPages,
@@ -44,6 +39,15 @@ import {
 } from '../runtime.js';
 
 const PAGE = 50;
+
+/** A view of the Belanja list: its orders, or its bills by how far they are paid. */
+type BelanjaView = 'open' | 'done' | `bills:${BillListFilter}`;
+
+const BILL_VIEW_LABEL: Readonly<Record<BillListFilter, PurchasingKey>> = {
+  unpaid: 'purchasing.bill.view.unpaid',
+  overdue: 'purchasing.bill.view.overdue',
+  all: 'purchasing.bill.view.all',
+};
 
 export interface OrderListProps {
   readonly chrome: ScreenChrome;
@@ -199,20 +203,36 @@ export function OrderList({
       testID={testID}
     >
       {place.sections}
+      {/* One line: the orders' views and the bills' views side by side, never a second row of
+          filters under the first, and the suppliers beside them. */}
       <View style={styles.chips}>
-        <SegmentedControl<BelanjaTab>
-          options={[
-            { value: 'open', label: tp('purchasing.list.open') },
-            { value: 'done', label: tp('purchasing.list.done') },
-            ...(opensBills(runtime)
-              ? [{ value: 'bills' as const, label: tp('purchasing.bill.tab') }]
-              : []),
-          ]}
-          value={bills ? 'bills' : filter === 'done' ? 'done' : 'open'}
-          onChange={pick}
-          size="compact"
-          testID={`${testID}.filter`}
-        />
+        <View style={styles.views}>
+          <SegmentedControl<BelanjaView>
+            layout="scroll"
+            size="compact"
+            options={[
+              { value: 'open', label: tp('purchasing.list.open') },
+              { value: 'done', label: tp('purchasing.list.done') },
+              ...(opensBills(runtime)
+                ? BILL_LIST_FILTERS.map((value) => ({
+                    value: `bills:${value}` as const,
+                    label: tp(BILL_VIEW_LABEL[value]),
+                  }))
+                : []),
+            ]}
+            value={bills ? `bills:${billFilter}` : filter === 'done' ? 'done' : 'open'}
+            onChange={(next) => {
+              if (next === 'open' || next === 'done') {
+                pick(next);
+                return;
+              }
+              setPages(1);
+              onBillFilter(next.slice('bills:'.length) as BillListFilter);
+              if (!bills) onFilter('bills');
+            }}
+            testID={`${testID}.filter`}
+          />
+        </View>
         <ActionChip
           label={tp('purchasing.supplier.listTitle')}
           icon="store"
@@ -220,23 +240,6 @@ export function OrderList({
           testID={`${testID}.suppliers`}
         />
       </View>
-      {bills ? (
-        <View style={styles.chips}>
-          <SegmentedControl
-            size="compact"
-            options={BILL_LIST_FILTERS.map((value) => ({
-              value,
-              label: tp(BILL_FILTER_LABEL[value]),
-            }))}
-            value={billFilter}
-            onChange={(next) => {
-              setPages(1);
-              onBillFilter(next);
-            }}
-            testID={`${testID}.billFilter`}
-          />
-        </View>
-      ) : null}
       <List
         key={bills ? `bills:${billFilter}` : filter}
         state={listState}
@@ -381,7 +384,8 @@ const BillListRow = memo(function BillListRow({
 const styles = StyleSheet.create({
   chipLine: { flexDirection: 'row' },
   // The filters across the width, the suppliers' list under them at the start.
-  chips: { marginBottom: space.xs, gap: space.sm },
+  chips: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  views: { flex: 1, minWidth: 0 },
   row: {
     minHeight: touch.rowMin,
     marginHorizontal: -space.lg,

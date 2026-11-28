@@ -100,6 +100,34 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   as many to a row as keep every label on one line, never a few pills sized to
   their text with half the row empty. A short checklist is a `CheckGrid`. Lint
   `bolusi/single-choice-control` refuses `ToggleChip`s used as radios.
+- Height is the scarce thing on a phone. Every row must carry something:
+  - One level of tabs. A place's sections are the tabs; a list's views and
+    filters are one compact line under them (`SegmentedControl`
+    `layout="scroll"` `size="compact"`, with a filter or link chip at its end),
+    never a second full row of choices or a second tab bar.
+  - No hint rows. A line of help sits beside the control it explains (beside
+    the tabs, in the field's label or placeholder) or is left out; never a row
+    of its own above a list or a button.
+  - Text and its one action share a row: the text wraps, the button stays at
+    the end (`InlineAction`). A fact's action sits at the end of its label
+    (`Fact`), a section's at the end of its title (`Section` `action`). A short
+    button never drops to a line of its own at the left.
+  - A record page's other moves live in "Lainnya" beside the next step at the
+    bottom (`BottomActions`), not in a row of pills on the page. Cancelling
+    stays apart, centred at the end of the page.
+  - A few equal actions share the full width (`ButtonRow`); a lone full-width
+    outlined button inside a card is a row wasted.
+  - Over the bottom buttons, one line at most: what still blocks the primary,
+    else the question the buttons answer.
+- Things side by side line up: values beside each other start on the same line,
+  and nothing a button adds (its 36 dp, its hit area) pushes its neighbour down.
+- Every button has room: `space.sm` at least from the edge of its card, bar or
+  panel and from the button under it, and the dock's buttons from the screen's
+  bottom edge.
+- The layout check (`packages/test-support/src/layout-audit.ts`, run on every
+  screenshot of both apps) refuses `stranded-action`, `row-misaligned`,
+  `stacked-tabs`, `nested-scroll` and `cramped-edge`, so these come back as a
+  failing test instead of a screenshot review.
 - Group with background (`surfaceAlt` box, card) or spacing before reaching for
   borders. Dividers are hairlines.
 - Rows in a list are edge to edge, with no chevrons when the whole row is
@@ -320,7 +348,8 @@ Run the app, take screenshots of every changed screen and state (the layout chec
 
 1. Squint test: does the right thing lead? Is there exactly one primary?
 2. Is every size on the type ladder, every gap on the spacing scale?
-3. Do edges line up? Any control wrapped under its label?
+3. Do edges line up? Any control wrapped under its label? Any row that carries
+   nothing (a hint line, a lone button, a second tab bar, a big gap)?
 4. At 360 dp and at the system font at 1.3×: any label cut off, clipped or
    ellipsized? Anything touching with no space between?
 5. Any redundant label, chevron, title, or full-width secondary button?

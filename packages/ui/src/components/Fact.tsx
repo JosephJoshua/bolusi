@@ -1,15 +1,23 @@
 /**
  * A key fact on a detail screen: a small label over its value, laid out two to a row by `FactGrid`
- * (the servisan's technician and due date, this phone's name and store). The value can carry the
- * one action that changes it ("Ganti" beside the technician). A `wide` fact takes the whole row, for
- * a value too long to share it (a device ID, a list one per line); its action sits at the end of the
- * label's line, so it stays put however many lines the value takes. Values wrap, never truncate.
+ * (the servisan's technician and due date, this phone's name and store). A fact can carry the one
+ * action that changes it ("Ganti" for the technician): at the end of its label's line, so it never
+ * wraps under the value onto a line of its own and the values side by side stay level. A `wide` fact
+ * takes the whole row, for a value too long to share it (a device ID, a list one per line). Values
+ * wrap, never truncate.
  */
 import type { ReactNode } from 'react';
 import { Text } from '../text.js';
 import { StyleSheet, View } from 'react-native';
 
 import { color, size, space, type } from '../tokens.js';
+
+/**
+ * How far a TextButton (drawn `size.control` tall) reaches past a line of text it sits on: it takes
+ * only the line's height in the layout, so a fact with an action is as tall as one without and the
+ * values beside each other line up. Its touch area still reaches the floor through its own slop.
+ */
+const onLine = (lineHeight: number): number => -(size.control - lineHeight) / 2;
 
 export interface FactProps {
   /** Already-localized. */
@@ -33,15 +41,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: space.sm,
   },
-  labelAction: { marginRight: -space.sm },
-  // The action wraps under the value when both don't fit, so a name never breaks around it.
-  valueRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: space.sm,
-    minHeight: size.control,
-  },
+  labelAction: { marginVertical: onLine(type.caption.lineHeight) },
+  // A wide fact has no column gap to keep: the TextButton's padding hangs past the edge instead.
+  labelActionWide: { marginRight: -space.sm },
   value: { ...type.bodySm, fontWeight: '600', color: color.text, flexShrink: 1 },
 });
 
@@ -55,28 +57,18 @@ export function Fact({
 }: FactProps): React.JSX.Element {
   return (
     <View style={[styles.fact, wide ? styles.wide : null]}>
-      {wide && action !== undefined && action !== null ? (
-        <>
-          <View style={styles.labelRow}>
-            <Text style={styles.label}>{label}</Text>
-            {/* A TextButton's padding is hit area: its text lines up with the value's right edge. */}
-            <View style={styles.labelAction}>{action}</View>
-          </View>
-          <Text style={styles.value} testID={testID} selectable>
-            {value}
-          </Text>
-        </>
+      {action === undefined || action === null ? (
+        <Text style={styles.label}>{label}</Text>
       ) : (
-        <>
+        <View style={styles.labelRow}>
           <Text style={styles.label}>{label}</Text>
-          <View style={styles.valueRow}>
-            <Text style={styles.value} testID={testID} selectable>
-              {value}
-            </Text>
-            {action}
-          </View>
-        </>
+          {/* A TextButton's padding is hit area: its text lines up with the value's right edge. */}
+          <View style={[styles.labelAction, wide ? styles.labelActionWide : null]}>{action}</View>
+        </View>
       )}
+      <Text style={styles.value} testID={testID} selectable>
+        {value}
+      </Text>
       {children}
     </View>
   );

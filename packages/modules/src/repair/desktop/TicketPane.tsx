@@ -638,13 +638,12 @@ export function TicketPane({
         {[...FINAL_ACTIONS]
           .filter((action) => actions.includes(action))
           .map((action) => (
-            <div key={action} className="border-t border-border pt-6">
-              {/* Kept apart at the end: final for the repair, or taking a handover back, so it
-                  never reads as the next step. */}
+            <div key={action} className="flex justify-center border-t border-border pt-6">
+              {/* Kept apart and centred at the end, as on the phone: final for the repair, or
+                  taking a handover back, so it never reads as the next step. */}
               <Button
                 label={label(action)}
                 variant="dangerText"
-                className="-ml-2"
                 onClick={() => perform(action, row)}
                 disabled={runner.busy}
                 data-testid={`repair.desk.ticket.action.${action}`}

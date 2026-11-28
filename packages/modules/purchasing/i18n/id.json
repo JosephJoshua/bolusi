@@ -247,6 +247,11 @@
       "balance": "Sisa"
     },
     "linePrice": "{qty} × {price}",
+    "view": {
+      "unpaid": "Tagihan belum lunas",
+      "overdue": "Tagihan jatuh tempo",
+      "all": "Semua tagihan"
+    },
     "filter": {
       "unpaid": "Belum lunas",
       "overdue": "Jatuh tempo",

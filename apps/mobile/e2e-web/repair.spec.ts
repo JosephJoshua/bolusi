@@ -796,6 +796,7 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   await fill(page, 'repair.board.search', 'K7Q-0005');
   await tap(page, 'repair.board.row.t-8');
   await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText('· garansi s/d');
+  await tap(page, 'repair.ticket.more.open');
   await tap(page, 'repair.ticket.action.warrantyClaim');
   // The same customer and phone, and the claim says where its warranty comes from.
   await expect(page.getByTestId('repair.intake.claim')).toContainText('Dari K7Q-0005');
@@ -1160,6 +1161,9 @@ async function openedWhatsApp(page: Page): Promise<URL> {
   const request = page
     .context()
     .waitForEvent('request', (r) => r.url().startsWith('https://wa.me/'));
+  if (!(await page.getByTestId('repair.ticket.action.message').isVisible())) {
+    await tap(page, 'repair.ticket.more.open');
+  }
   await tap(page, 'repair.ticket.action.message');
   return new URL((await request).url());
 }
@@ -1190,6 +1194,7 @@ test('the counter sees a phone nobody collected and messages the customer on Wha
 test('the counter asks the customer about a price change on WhatsApp', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.row.t-2');
+  await tap(page, 'repair.ticket.more.open');
   await expect(page.getByTestId('repair.ticket.action.message')).toHaveText('Tanya pelanggan');
   await shoot(page, 'message-price-change');
   const text = (await openedWhatsApp(page)).searchParams.get('text') ?? '';
@@ -1330,9 +1335,12 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   await expect(page.getByText('Tidak ditemukan saat cek').first()).toBeVisible();
   await shoot(page, 'board-missing');
   await page.getByText('Tidak ditemukan saat cek').first().click();
-  await expect(page.getByText('Sudah ketemu', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('repair.ticket.missing')).toBeVisible();
   await shoot(page, 'ticket-missing');
-  await page.getByText('Sudah ketemu', { exact: true }).click();
-  await expect(page.getByText('Sudah ketemu', { exact: true })).toBeHidden();
+  // Clearing the flag is first in "Lainnya", beside the next step.
+  await tap(page, 'repair.ticket.more.open');
+  await shoot(page, 'ticket-missing-more');
+  await tap(page, 'repair.ticket.action.foundIt');
+  await expect(page.getByTestId('repair.ticket.missing')).toBeHidden();
   await expect(page.getByText('HP ditandai sudah ketemu.')).toBeVisible();
 });
