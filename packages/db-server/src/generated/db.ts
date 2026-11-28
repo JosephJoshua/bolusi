@@ -441,8 +441,8 @@ export interface MoneyEntries {
   drawer: string | null;
   id: string;
   kind: string;
-  receiptJson: string | null;
   reason: string | null;
+  receiptJson: string | null;
   reference: string | null;
   relatedEntryId: string | null;
   storeId: string;
