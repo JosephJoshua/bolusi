@@ -102,7 +102,7 @@
     "costs": "Harga beli",
     "costLine": "{qty} × {price}",
     "costMissing": "Belum diisi",
-    "costTotal": "Total",
+    "costTotal": "Total harga beli yang datang",
     "costUnpriced": "{count} barang belum memiliki harga"
   },
   "cancel": {
@@ -135,7 +135,6 @@
   },
   "receive": {
     "title": "Terima barang",
-    "hint": "Isi jumlah yang datang. Harga beli dapat diisi nanti.",
     "arrived": "Datang",
     "ordered": "Dipesan {qty}",
     "orderedSoFar": "Dipesan {qty}, sudah datang {received}",
@@ -146,7 +145,6 @@
     "price": "Harga beli per pcs",
     "nota": {
       "take": "Isi dari foto nota",
-      "takeHint": "Jumlah dan harga terisi dari nota supplier. Periksa sebelum menyimpan.",
       "camera": "Foto nota supplier",
       "reading": "Membaca nota…",
       "readingHint": "Foto dikirim saat perangkat tersambung internet.",
@@ -163,7 +161,8 @@
       "missing": "Tidak ada di nota. Isi jika barangnya datang.",
       "extra": "Di nota, tetapi tidak ada di pesanan",
       "totalOff": "Jumlah baris tidak sama dengan total nota. Cek lagi."
-    }
+    },
+    "complete": "Sudah lengkap: {names}"
   },
   "supplier": {
     "listTitle": "Supplier",

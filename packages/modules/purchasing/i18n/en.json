@@ -102,7 +102,7 @@
     "costs": "Buy prices",
     "costLine": "{qty} × {price}",
     "costMissing": "Not filled in",
-    "costTotal": "Total",
+    "costTotal": "Total cost of what arrived",
     "costUnpriced": "{count} parts have no price yet"
   },
   "cancel": {
@@ -135,7 +135,6 @@
   },
   "receive": {
     "title": "Receive parts",
-    "hint": "Set how many came. The buy price can wait.",
     "arrived": "Arrived",
     "ordered": "Ordered {qty}",
     "orderedSoFar": "Ordered {qty}, {received} arrived",
@@ -146,7 +145,6 @@
     "price": "Buy price each",
     "nota": {
       "take": "Fill from nota photo",
-      "takeHint": "Counts and prices are filled from the supplier’s nota. Check them before saving.",
       "camera": "Supplier nota photo",
       "reading": "Reading the nota…",
       "readingHint": "The photo is sent when the device is online.",
@@ -163,7 +161,8 @@
       "missing": "Not on the nota. Fill it in if it came.",
       "extra": "On the nota, but not on the order",
       "totalOff": "The lines do not add up to the nota’s total. Check them."
-    }
+    },
+    "complete": "Already in full: {names}"
   },
   "supplier": {
     "listTitle": "Suppliers",

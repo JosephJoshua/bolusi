@@ -164,6 +164,25 @@ export const STAGE_CHIP: Readonly<
  * What a line's count says under it while receiving: what was ordered and has come, or, once the
  * count goes past what was ordered, by how much, so the buyer sees it before saving.
  */
+/**
+ * The lines a receive asks about: those still owed, or already counted (a nota can fill one that
+ * came over). Lines that came in full read as one muted line, not as a stepper waiting at 0.
+ */
+export function receiveLines<L extends Pick<OrderLineRow, 'itemId' | 'name' | 'qty' | 'received'>>(
+  lines: readonly L[],
+  counts: Readonly<Record<string, number>>,
+): { readonly shown: readonly L[]; readonly complete: string | null } {
+  const shown = lines.filter((line) => line.received < line.qty || (counts[line.itemId] ?? 0) > 0);
+  const done = lines.filter((line) => !shown.includes(line));
+  return {
+    shown,
+    complete:
+      done.length === 0
+        ? null
+        : tp('purchasing.receive.complete', { names: done.map((line) => line.name).join(', ') }),
+  };
+}
+
 export function receiveHint(line: Pick<OrderLineRow, 'qty' | 'received'>, count: number): string {
   const extra = line.received + count - line.qty;
   if (extra > 0) return tp('purchasing.receive.over', { extra });
