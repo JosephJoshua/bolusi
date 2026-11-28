@@ -8,6 +8,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
+import { toServisan } from './shell.js';
 
 const shoot = (page: Page, name: string) => check(page, 'purchasing', name);
 
@@ -15,7 +16,7 @@ const tap = (page: Page, testID: string) => page.getByTestId(testID).first().cli
 
 async function openItems(page: Page, role: 'owner' | 'technician'): Promise<void> {
   await page.goto(`/?screen=repair&state=${role}`);
-  await expect(page.getByTestId('repair.board')).toBeVisible();
+  await toServisan(page);
   await tap(page, 'shell-tabs.items');
 }
 
@@ -43,7 +44,9 @@ test('an owner orders a part from a supplier and places it', async ({ page }) =>
   await shoot(page, '01-form');
   await page.getByText('Pesan', { exact: true }).last().click();
 
-  await expect(page.getByTestId('purchasing.order.notice')).toContainText('Pesanan dipesan.');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Pesanan dipesan.',
+  );
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Dipesan');
   await expect(page.getByTestId('purchasing.order.send')).toBeVisible();
   await shoot(page, '02-placed');
@@ -58,7 +61,9 @@ test('receiving what came moves the order on and says the stock grew', async ({ 
   await shoot(page, '03-receive');
   await page.getByText('Simpan', { exact: true }).last().click();
 
-  await expect(page.getByTestId('purchasing.order.notice')).toContainText('stok bertambah.');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'stok bertambah.',
+  );
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Diterima');
   await expect(page.getByTestId('purchasing.order.receive')).toHaveCount(0);
   await shoot(page, '04-received');

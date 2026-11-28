@@ -22,23 +22,23 @@ import {
   type,
   Rows,
 } from '@bolusi/ui';
-import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { WORK_PHOTOS_MAX, type WorkPhotoStage } from '../constants.js';
 import { useChangeCancelFee, type CancelFeeTicket } from '../cancel-fee-ask.js';
 import { useDownPaymentForm } from '../down-payment-form.js';
-import { repairTypeChoices, storeIntakeOptions } from '../intake-options.js';
 import { type QuoteLineRow, type TicketDetailRow } from '../queries.js';
-import { useActionRunner, type DiscardGuard } from '../../screen-kit/index.js';
+import { type DiscardGuard } from '../../screen-kit/index.js';
 import { groupedRupiah } from '../../shared/rupiah.js';
 
 import { useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
+import { useUndoHandover, useWaitForParts, useWorkPhotos } from '../work-steps.js';
 import { useRepairTypesPick } from '../repair-types-pick.js';
+import { GradePicker } from './GradePicker.js';
 import { useDecideProposal, usePriceChange } from '../price-change.js';
-import { tn, type RepairKey } from '../i18n.js';
+import { tn } from '../i18n.js';
 import { PRICE_KIND_KEY, optionLabel } from '../labels.js';
 import {
   acceptsRupiahText,
@@ -51,7 +51,7 @@ import {
 } from '../flows.js';
 import { FlowScreen, PhotoThumb, QueryView, repairStyles, type RepairChrome } from './parts.js';
 import { useDiscardConfirm } from './discard.js';
-import { useIntakeOptionSettings, useRepairRuntime } from '../runtime.js';
+import { useRepairRuntime } from '../runtime.js';
 import { PaymentMethodField } from '../../money/screens/PaymentMethodField.js';
 
 export interface StepProps {
@@ -66,23 +66,6 @@ export interface StepProps {
 }
 
 // ── work photos ───────────────────────────────────────────────────────────────────────────────
-
-const STAGE_COPY: Readonly<
-  Record<WorkPhotoStage, { title: RepairKey; hint: RepairKey; shot: RepairKey; submit: RepairKey }>
-> = {
-  before: {
-    title: 'repair.work.beforeTitle',
-    hint: 'repair.work.beforeHint',
-    shot: 'repair.work.beforeShot',
-    submit: 'repair.action.start',
-  },
-  after: {
-    title: 'repair.work.afterTitle',
-    hint: 'repair.work.afterHint',
-    shot: 'repair.work.afterShot',
-    submit: 'repair.action.markRepaired',
-  },
-};
 
 /**
  * Before photos to start work, or after photos (and a note) to mark it repaired. At least one photo
@@ -102,13 +85,14 @@ export function WorkPhotosStep({
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const runner = useActionRunner();
-  const [photos, setPhotos] = useState<readonly MediaRef[]>([]);
-  const [note, setNote] = useState('');
-  const copy = STAGE_COPY[stage];
+  const { runner, photos, setPhotos, note, setNote, copy, dirty, submit } = useWorkPhotos(
+    ticketId,
+    stage,
+    onDone,
+  );
   const discard = useDiscardConfirm({
     // Nothing to keep once the step cannot finish: leaving it goes straight back.
-    dirty: stale === null && (photos.length > 0 || note.trim() !== ''),
+    dirty: stale === null && dirty,
     onRegisterDiscardGuard,
     testID,
   });
@@ -119,18 +103,6 @@ export function WorkPhotosStep({
       .then((captured) => {
         if (captured !== undefined && captured !== null)
           setPhotos((current) => [...current, captured.mediaRef]);
-      });
-  };
-
-  const submit = (): void => {
-    void runner
-      .run(() =>
-        stage === 'before'
-          ? runtime.run('startWork', { ticketId, beforePhotos: [...photos] })
-          : runtime.run('markRepaired', { ticketId, afterPhotos: [...photos], note }),
-      )
-      .then((result) => {
-        if (result !== undefined) onDone();
       });
   };
 
@@ -199,22 +171,12 @@ export function WaitForPartsStep({
   onRegisterDiscardGuard,
   testID = 'repair.note.waitForParts',
 }: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
-  const runtime = useRepairRuntime();
-  const runner = useActionRunner();
-  const [text, setText] = useState('');
+  const { runner, note: text, setNote: setText, submit } = useWaitForParts(ticketId, onDone);
   const discard = useDiscardConfirm({
     dirty: stale === null && text.trim() !== '',
     onRegisterDiscardGuard,
     testID,
   });
-
-  const submit = (): void => {
-    void runner
-      .run(() => runtime.run('markWaitingForParts', { ticketId, note: text }))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
 
   return (
     <FlowScreen
@@ -394,23 +356,13 @@ export function UndoHandoverStep({
   onRegisterDiscardGuard,
   testID = 'repair.undoHandover',
 }: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
-  const runtime = useRepairRuntime();
-  const runner = useActionRunner();
-  const [reason, setReason] = useState('');
-  const complete = reason.trim() !== '';
+  const { runner, reason, setReason, complete, submit } = useUndoHandover(ticketId, onDone);
   const discard = useDiscardConfirm({
     dirty: stale === null && complete,
     onRegisterDiscardGuard,
     testID,
   });
-  const submit = (): void => {
-    if (!complete) return;
-    void runner
-      .run(() => runtime.run('undoHandover', { ticketId, reason }))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
+
   return (
     <FlowScreen
       chrome={chrome}
@@ -674,11 +626,18 @@ export function RepairTypesStep({
   readonly current: TicketDetailRow['repairTypes'];
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const settings = useIntakeOptionSettings();
-  const { runner, picked, setPicked, submit } = useRepairTypesPick(
-    { ticketId, current },
-    { onDone, onUnchanged: onCancel },
-  );
+  const {
+    runner,
+    settings,
+    choices,
+    picked,
+    setPicked,
+    questions,
+    grades,
+    pickGrade,
+    gradeError,
+    submit,
+  } = useRepairTypesPick({ ticketId, current }, { onDone, onUnchanged: onCancel });
   return (
     <FlowScreen
       chrome={chrome}
@@ -698,27 +657,31 @@ export function RepairTypesStep({
         onRetry={() => undefined}
         testID={`${testID}.options`}
       >
-        {(data) => {
-          const choices = repairTypeChoices(storeIntakeOptions(data).repairTypes, current);
-          return (
-            <View>
-              <View style={repairStyles.chips} testID={`${testID}.chips`}>
-                {choices.map((option) => (
-                  <ToggleChip
-                    key={option.id}
-                    label={optionLabel('repairTypes', option)}
-                    selected={picked.includes(option.id)}
-                    onToggle={() => setPicked((ids) => toggled(ids, option.id))}
-                    testID={`${testID}.type.${option.id}`}
-                  />
-                ))}
-              </View>
-              <Text style={[repairStyles.caption, repairStyles.gap]}>
-                {tn('repair.warranty.fromPickup')}
-              </Text>
+        {() => (
+          <View>
+            <View style={repairStyles.chips} testID={`${testID}.chips`}>
+              {choices.map((option) => (
+                <ToggleChip
+                  key={option.id}
+                  label={optionLabel('repairTypes', option)}
+                  selected={picked.includes(option.id)}
+                  onToggle={() => setPicked((ids) => toggled(ids, option.id))}
+                  testID={`${testID}.type.${option.id}`}
+                />
+              ))}
             </View>
-          );
-        }}
+            <GradePicker
+              questions={questions}
+              picks={grades}
+              onPick={pickGrade}
+              error={gradeError ? tn('repair.problem.grade') : undefined}
+              testID={`${testID}.grade`}
+            />
+            <Text style={[repairStyles.caption, repairStyles.gap]}>
+              {tn('repair.warranty.fromPickup')}
+            </Text>
+          </View>
+        )}
       </QueryView>
     </FlowScreen>
   );

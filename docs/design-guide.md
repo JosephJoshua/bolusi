@@ -113,7 +113,7 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
 - `AppShell` keeps content and the bottom action in one centred column of at
   most `size.contentMax`; sheets rise at the same width. Never stretch a form,
   a button or a line of text across a tablet.
-- The place tabs (Servisan, Kas, Barang) show only on a place's top level, inside its
+- The place tabs (Perlu dicek, Servisan, Kas, Barang) show only on a place's top level, inside its
   screen's bottom dock under the action, so a sheet covers them. A screen with
   a back arrow (a servisan, intake, Serah terima, a Kas step) owns the bottom
   for its action alone. Expanded, the tabs stand down the left edge as a rail.
@@ -138,16 +138,27 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
 The app is organised by the job a person does, not by table (agreed with the owner
 2026-11-25). Each place is one job: Servisan (intake to pickup), Kas (the drawer),
 Barang (Stok, and Belanja for whoever buys; transfers, supplier bills and returns
-join it). A person sees only the places they work in. Settings stay in the account
-menu. An owner's action list across places (Perlu dicek) is next.
+join it). Whoever answers requests (owners, Manajer) opens on Perlu dicek: each
+request waiting on them, opening straight on its answer, and counts of what else waits
+(phones not collected, stock below zero, orders partly in, their refused changes), each
+opening the list where it is worked off. Requests have no queue on the board. A person
+sees only the places they work in. Settings stay in the account menu.
 
 - A place with several sections shows them as a `SegmentedControl` under the title
   on the phone (`PlaceHeader.sections`) and as a sidebar group on the PC (`NavGroup`).
-- Back goes one level up the way the person came, on both apps. On the phone the
+- Back goes one level up the way the person came, on both apps. A record another
+  place opened (a servisan from Perlu dicek) goes back to that place. On the phone the
   header arrow and Android back do the same thing. On the PC, every page below a
   place has a trail in its `PageHeader` (`trail`: "Servisan › Terima HP") and a
   back arrow (`onBack`), which the mouse's back button and Alt+Left also press.
 - A record open beside its list is not a new level; a full-page task is.
+- **Batalkan** takes back a small slip right after it: a status change or a
+  technician change says what it did in a toast with "Batalkan" for 8 seconds
+  (`useDoneNote` with an undo), over the dock on the phone and at the bottom of the window on
+  the PC. Pressing it records the reverse change, which the server checks (only
+  the person who made it, within 2 minutes, nothing changed since). Money, stock
+  leaving, a cancel and anything the customer signed keep a confirm and a formal
+  reversal instead.
 
 ## 5. No redundancy
 
@@ -193,8 +204,23 @@ setting).
 
 Every screen ships loading (skeleton for lists, not spinners), empty, error and
 offline or stale states. A new device still on its first sync shows loading rows,
-never "Belum ada …" (`List` and `DataTable` read `setDataArriving`). Every
-action shows its success feedback ("Servisan mulai dikerjakan."). A refused action shows a banner in the fixed slot, never
+never "Belum ada …" (`List` and `DataTable` read `setDataArriving`).
+
+Feedback has four forms, the same on the phone and the PC:
+
+- **Toast** says a step is done ("Servisan mulai dikerjakan."): one short line at
+  the bottom of the window that goes by itself after 5 seconds, with "Batalkan"
+  (8 seconds) when the step can be taken back. Quick steps in a row stack, newest at
+  the bottom, at most three, each with its own timer. Every done message goes through
+  `useDoneNote`; a screen never draws its own success box.
+- **Inline** says what went wrong: an error or a refusal sits beside the field or
+  button it is about, or in the fixed banner slot of the page, never only in a
+  toast that goes away.
+- **Dialog** asks first, only before a destructive or money-heavy step.
+- **Banner** holds a lasting state that is still true while you look at it
+  ("Menunggu persetujuan pemilik", offline, a refused change).
+
+A refused action shows a banner in the fixed slot, never
 only at the top of a scrolled page. Refused changes on the record you are looking
 at show the same strip at the top of the page (`AppShell` `pageBanner`), so it
 scrolls away instead of covering rows at a large font. Sync state is a quiet chip, not an alarm.

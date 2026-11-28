@@ -41,6 +41,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { rejectedCount } from '../../screen-kit/index.js';
 import { TicketVideoSection } from './video.js';
+import { PastRepairs } from './PastRepairs.js';
 import {
   MESSAGE_ACTION_KEY,
   customerMessageUrl,
@@ -154,6 +155,8 @@ export interface TicketPaneProps {
   readonly printFirst?: boolean | undefined;
   /** The slip was offered, so coming back to this servisan later does not offer it again. */
   readonly onPrintOffered?: (() => void) | undefined;
+  /** Opened from Perlu dicek on one of its requests: the answer opens with it. Read once. */
+  readonly answerRequestId?: string | undefined;
 }
 
 export function TicketPane({
@@ -166,11 +169,16 @@ export function TicketPane({
   onOpenSyncStatus,
   onStartClaim,
   onOpenTicket,
+  answerRequestId,
 }: TicketPaneProps): React.JSX.Element {
-  const { runtime, can, money, runner, query, ticket, reload, done, setDone, runInPlace } =
+  const { runtime, can, money, runner, query, ticket, reload, done, setDone, changed, runInPlace } =
     useTicketPage(ticketId, 'desk.ticket');
   const printing = runtime.printing;
-  const [step, setStep] = useState<Step>({ kind: 'none' });
+  const [step, setStep] = useState<Step>(() =>
+    answerRequestId === undefined
+      ? { kind: 'none' }
+      : { kind: 'approval', requestId: answerRequestId },
+  );
   const say = (key: RepairKey | undefined): void => setDone(key === undefined ? null : tn(key));
   // An open step outlives a failed re-read: it keeps the last good ticket, so photos taken and
   // text typed in a dialog are not thrown away by a hiccup in the background.
@@ -278,7 +286,7 @@ export function TicketPane({
       />
     ) : done !== null ? (
       <Banner
-        tone="success"
+        tone="info"
         message={done}
         onDismiss={() => setDone(null)}
         dismissLabel={t('core.action.close')}
@@ -571,6 +579,13 @@ export function TicketPane({
         <TicketVideoSection ticket={row} runner={runner} testId="repair.desk.ticket.video" />
         {renderCondition(row)}
         <DeviceSpecs brand={row.deviceBrand} model={row.deviceModel} repairs={can.work} />
+
+        <PastRepairs
+          customerId={row.customerId}
+          ticketId={row.id}
+          onOpenTicket={onOpenTicket}
+          testId="repair.desk.ticket.pastRepairs"
+        />
 
         <Section title={tn('repair.ticket.history')} testId="repair.desk.ticket.history">
           <Timeline entries={[...row.events].reverse().map(historyEntry)} />
@@ -936,13 +951,24 @@ export function TicketPane({
           <WorkPhotosDialog
             {...common}
             stage={step.kind}
-            onDone={() =>
-              finishStep(step.kind === 'after' ? repairedDoneKey(row) : TICKET_DONE_KEY[step.kind])
-            }
+            onDone={() => {
+              closeStep();
+              if (step.kind === 'after')
+                changed(tn(repairedDoneKey(row)), 'repair.marked_repaired');
+              else changed(tn('repair.done.start'), 'repair.work_started');
+            }}
           />
         );
       case 'waitForParts':
-        return <WaitForPartsDialog {...common} onDone={() => finishStep(undefined)} />;
+        return (
+          <WaitForPartsDialog
+            {...common}
+            onDone={() => {
+              closeStep();
+              changed(tn('repair.done.waitForParts'), 'repair.work_paused');
+            }}
+          />
+        );
       case 'cancel':
         return (
           <CancelDialog
@@ -985,7 +1011,10 @@ export function TicketPane({
           <AssignDialog
             {...common}
             currentTechnicianId={row.technicianId}
-            onDone={() => finishStep(undefined)}
+            onDone={() => {
+              closeStep();
+              changed(tn('repair.done.assigned'), 'repair.technician_assigned');
+            }}
           />
         );
       case 'changePrice':

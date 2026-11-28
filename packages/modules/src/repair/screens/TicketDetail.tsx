@@ -44,6 +44,7 @@ import {
   type CustomerMessageKind,
 } from '../customer-message.js';
 import { decodeScreenLock, patternSteps } from '../screen-lock.js';
+import { PastRepairs } from './PastRepairs.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import type { QuoteLineRow, TicketDetailRow } from '../queries.js';
 import { rejectedCount, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
@@ -153,6 +154,8 @@ export interface TicketDetailProps {
    * counter. Read once, when the screen opens.
    */
   readonly printFirst?: boolean | undefined;
+  /** Opened from Perlu dicek on one of its requests: opens on that request's answer. Read once. */
+  readonly answerRequestId?: string | undefined;
   readonly chrome: RepairChrome;
   /** The clock a phone's wait is counted against (phones not collected). */
   readonly now: () => number;
@@ -177,6 +180,7 @@ export interface TicketDetailProps {
 export function TicketDetail({
   ticketId,
   printFirst = false,
+  answerRequestId,
   chrome,
   now,
   onBack,
@@ -190,10 +194,14 @@ export function TicketDetail({
   onRegisterDiscardGuard,
   testID = 'repair.ticket',
 }: TicketDetailProps): React.JSX.Element {
-  const { runtime, can, money, runner, query, ticket, reload, done, setDone, runInPlace } =
+  const { runtime, can, money, runner, query, ticket, reload, done, setDone, changed, runInPlace } =
     useTicketPage(ticketId, 'ticket');
   const [step, setStep] = useState<Step>(() =>
-    printFirst && runtime.printing !== undefined ? { kind: 'print' } : { kind: 'none' },
+    answerRequestId !== undefined
+      ? { kind: 'approval', requestId: answerRequestId }
+      : printFirst && runtime.printing !== undefined
+        ? { kind: 'print' }
+        : { kind: 'none' },
   );
   const [passcodeShown, setPasscodeShown] = useState(false);
   const [messageFailed, setMessageFailed] = useState(false);
@@ -275,12 +283,21 @@ export function TicketDetail({
           stage={step.kind}
           onDone={() => {
             closeStep();
-            setDone(tn(step.kind === 'before' ? 'repair.done.start' : repairedDoneKey(ticket)));
+            if (step.kind === 'before') changed(tn('repair.done.start'), 'repair.work_started');
+            else changed(tn(repairedDoneKey(ticket)), 'repair.marked_repaired');
           }}
         />
       );
     case 'waitForParts':
-      return <WaitForPartsStep {...stepProps} />;
+      return (
+        <WaitForPartsStep
+          {...stepProps}
+          onDone={() => {
+            closeStep();
+            changed(tn('repair.done.waitForParts'), 'repair.work_paused');
+          }}
+        />
+      );
     case 'undoHandover':
       return (
         <UndoHandoverStep
@@ -330,7 +347,16 @@ export function TicketDetail({
         />
       );
     case 'assign':
-      return <AssignStep {...stepProps} currentTechnicianId={ticket?.technicianId ?? null} />;
+      return (
+        <AssignStep
+          {...stepProps}
+          currentTechnicianId={ticket?.technicianId ?? null}
+          onDone={() => {
+            closeStep();
+            changed(tn('repair.done.assigned'), 'repair.technician_assigned');
+          }}
+        />
+      );
     case 'changePrice':
       return (
         <PriceChangeStep
@@ -959,6 +985,13 @@ export function TicketDetail({
                 model={row.deviceModel}
                 repairs={can.work}
                 testID={`${testID}.specs`}
+              />
+
+              <PastRepairs
+                customerId={row.customerId}
+                ticketId={row.id}
+                onOpenTicket={onOpenTicket}
+                testID={`${testID}.pastRepairs`}
               />
 
               <Section title={tn('repair.ticket.history')} testID={`${testID}.history`}>

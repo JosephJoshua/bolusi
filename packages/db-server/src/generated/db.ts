@@ -320,6 +320,7 @@ export interface MoneyAccounts {
   id: string;
   kind: string;
   name: string;
+  roleIdsJson: string | null;
   storeId: string | null;
   storeIdsJson: string | null;
   tenantId: string;
@@ -335,6 +336,7 @@ export interface MoneyEntries {
   documentId: string | null;
   documentKind: string | null;
   documentLabel: string | null;
+  drawer: string | null;
   id: string;
   kind: string;
   reason: string | null;
@@ -533,6 +535,23 @@ export interface PurchasingOrders {
   supplierId: string;
   tenantId: string;
   updatedAt: Int8;
+}
+
+export interface PurchasingPayments {
+  amount: Int8;
+  billId: string | null;
+  createdAt: Int8;
+  createdBy: string;
+  id: string;
+  note: string | null;
+  reference: string | null;
+  source: string;
+  storeId: string;
+  supplierId: string;
+  tenantId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 export interface PurchasingReceiptLines {
@@ -919,6 +938,7 @@ export interface DB {
   purchasingBills: PurchasingBills;
   purchasingOrderLines: PurchasingOrderLines;
   purchasingOrders: PurchasingOrders;
+  purchasingPayments: PurchasingPayments;
   purchasingReceiptLines: PurchasingReceiptLines;
   purchasingReceipts: PurchasingReceipts;
   purchasingSuppliers: PurchasingSuppliers;

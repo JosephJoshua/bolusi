@@ -10,6 +10,8 @@ import path from 'node:path';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { toServisan } from './shell.js';
+
 const ARTIFACTS = path.join(__dirname, 'artifacts', 'categories');
 
 async function shoot(page: Page, name: string): Promise<void> {
@@ -20,9 +22,11 @@ const tap = (page: Page, testID: string) => page.getByTestId(testID).first().cli
 
 async function openCategories(page: Page): Promise<void> {
   await page.goto('/?screen=repair&state=owner');
-  await expect(page.getByTestId('repair.board')).toBeVisible();
+  await toServisan(page);
   await tap(page, 'shell-tabs.items');
-  await tap(page, 'inventory.list.categories');
+  // Category setup is with the filters, not in the chip row.
+  await tap(page, 'inventory.list.filter');
+  await tap(page, 'inventory.filterStep.categories');
   await expect(page.getByTestId('inventory.categories.row.cat-lcd').first()).toBeVisible();
 }
 
@@ -37,7 +41,12 @@ test('renaming a field carries its place in the name format', async ({ page }) =
   );
   await shoot(page, 'edit-field');
   await tap(page, 'inventory.categoryForm.primary');
-  await expect(page.getByText(/^Kategori disimpan\./).first()).toBeVisible();
+  await expect(
+    page
+      .getByText(/^Kategori disimpan\./)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
 });
 
 test('a new category needs a format that names only its fields', async ({ page }) => {
@@ -71,7 +80,9 @@ test('a new category needs a format that names only its fields', async ({ page }
   await shoot(page, 'format-problem');
   await page.getByTestId('inventory.categoryForm.format.field').first().fill('Speaker {Posisi}');
   await tap(page, 'inventory.categoryForm.primary');
-  await expect(page.getByText('Kategori disimpan.').first()).toBeVisible();
+  await expect(
+    page.getByText('Kategori disimpan.').filter({ visible: true }).first(),
+  ).toBeVisible();
   await expect(page.getByText('Speaker').first()).toBeVisible();
 });
 
@@ -80,8 +91,12 @@ test('archiving and restoring a category say so', async ({ page }) => {
   await tap(page, 'inventory.categories.row.cat-bat');
   await tap(page, 'inventory.categoryForm.archive');
   await tap(page, 'inventory.categoryForm.archiveSheet.confirm');
-  await expect(page.getByText('Kategori diarsipkan.').first()).toBeVisible();
+  await expect(
+    page.getByText('Kategori diarsipkan.').filter({ visible: true }).first(),
+  ).toBeVisible();
   await tap(page, 'inventory.categories.row.cat-bat');
   await tap(page, 'inventory.categoryForm.restore');
-  await expect(page.getByText('Kategori aktif kembali.').first()).toBeVisible();
+  await expect(
+    page.getByText('Kategori aktif kembali.').filter({ visible: true }).first(),
+  ).toBeVisible();
 });
