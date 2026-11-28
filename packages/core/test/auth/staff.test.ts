@@ -181,6 +181,7 @@ describe('limited roles', () => {
       priceDrop: 50_000,
       refund: 0,
       credit: 100_000,
+      advance: 0,
     });
     expect(roles.find((role) => role.key === 'cashier')?.limits).toBeNull();
   });
