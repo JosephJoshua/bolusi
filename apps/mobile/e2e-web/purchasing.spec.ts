@@ -117,6 +117,8 @@ test('a photo of the nota fills what came and marks what to check', async ({ pag
   await pick.click();
   await expect(page.getByText('Di nota: kd-7781 ori').first()).toBeVisible();
   await expect(page.locator('[data-testid$=".nota.pick.0"]')).toHaveCount(0);
+  await page.getByText('Di nota: kd-7781 ori').first().scrollIntoViewIfNeeded();
+  await shoot(page, '08-nota-picked');
 
   await page.getByText('Simpan', { exact: true }).last().click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(

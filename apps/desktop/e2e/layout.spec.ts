@@ -168,6 +168,8 @@ for (const [width, height] of [
     await check(`receive-nota-pick-${size}`);
     await page.locator('[data-testid$=".nota.pick.0"]').first().click();
     await expect(page.getByText('Di nota: kd-7781 ori').first()).toBeVisible();
+    await page.getByText('Di nota: kd-7781 ori').first().scrollIntoViewIfNeeded();
+    await check(`receive-nota-picked-${size}`);
     await page.keyboard.press('Escape');
     // Leaving the filled form asks first.
     await page.getByRole('button', { name: 'Buang', exact: true }).click();
