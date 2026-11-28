@@ -149,6 +149,15 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.attention.countChanges').waitFor();
     await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
     await check(`perlu-dicek-${size}`);
+    // Posisi kas: every drawer and account, as an owner reads it.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Kas', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('money.desk.kas.tabs.positions').click();
+    await page.getByTestId('money.desk.positions.drawers').waitFor();
+    await check(`positions-${size}`);
     // The owner's price list is a sheet to type or paste into.
     await page
       .getByRole('navigation')
