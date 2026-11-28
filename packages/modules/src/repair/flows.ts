@@ -148,6 +148,14 @@ export function boardViews(can: RepairAbilities): readonly BoardView[] {
   });
 }
 
+/** The lists whose servisan can still go to a technician, so many may be ticked and given at once. */
+const BULK_ASSIGN_VIEWS: ReadonlySet<BoardView> = new Set(['active', 'mine', 'unassigned']);
+
+/** Whether the board offers ticking servisan to give them to a technician together. */
+export function assignsInBulk(can: RepairAbilities, view: BoardView, searching: boolean): boolean {
+  return can.assign && !searching && BULK_ASSIGN_VIEWS.has(view);
+}
+
 /**
  * The cancelled view lists the latest cancel first, phones not collected the longest waiting
  * first; every queue lists the newest ticket first.

@@ -371,7 +371,6 @@ export const repairStyles = StyleSheet.create({
   rowValue: { flexShrink: 0 },
   warning: { ...type.bodySm, color: color.warning },
   /** Choice chips that wrap, where a whole screen holds them (not a strip in a long form). */
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
 });
 
 const styles = StyleSheet.create({

@@ -18,7 +18,7 @@ import {
   repairAbilities,
   uncollectedBefore,
 } from './flows.js';
-import type { RepairKey } from './i18n.js';
+import { tn, type RepairKey } from './i18n.js';
 import {
   GRADE_FIELD_LABEL,
   agreedTypes,
@@ -28,7 +28,14 @@ import {
 } from './part-grade-check.js';
 import type { RecordedRepairType } from './intake-options.js';
 import { TICKET_GRADES_MAX, type TicketSummaryRow } from './queries.js';
-import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import {
+  useActionRunner,
+  useBulkRunner,
+  useDoneNote,
+  type ActionRunner,
+  type BulkRunner,
+} from '../screen-kit/index.js';
+import { tm } from '../money/i18n.js';
 import { useRepairRuntime, type RepairRuntime } from './runtime.js';
 
 /**
@@ -246,4 +253,35 @@ export function useMarkCountChecked(onDone: () => void): {
     if (done !== undefined) onDone();
   };
   return { runner, mark };
+}
+
+/**
+ * Every flagged cash record marked checked at once, after the owner has looked down the list: each
+ * its own acknowledgement the server checks, said in one toast. There is no Batalkan (a checked
+ * record cannot be unchecked), so the screens ask first.
+ */
+export function useMarkAllCountsChecked(onDone: () => void): {
+  readonly bulk: BulkRunner;
+  readonly markAll: (changes: readonly CountChange[]) => void;
+} {
+  const runtime = useRepairRuntime();
+  const bulk = useBulkRunner();
+  const { say } = useDoneNote();
+  const markAll = (changes: readonly CountChange[]): void => {
+    const conflicts = runtime.conflicts;
+    if (conflicts === undefined) return;
+    void bulk
+      .run(
+        changes.map((change) => ({ id: change.conflictId, name: tm(change.line.label) })),
+        (conflictId) => conflicts.run('acknowledgeConflict', { conflictId, note: null }),
+      )
+      .then((outcome) => {
+        if (outcome === null) return;
+        if (outcome.done.length > 0) {
+          say(tn('repair.attention.countChanges.checkedAll', { count: outcome.done.length }));
+        }
+        onDone();
+      });
+  };
+  return { bulk, markAll };
 }

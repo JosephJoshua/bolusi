@@ -194,6 +194,13 @@ const source = {
         confirm: 'Tutup',
         keep: 'Lanjutkan mengisi',
       },
+      bulk: {
+        selected: '{count} dipilih',
+        clear: 'Batal pilih',
+        checkAll: 'Pilih semua',
+        checkRow: 'Pilih {name}',
+        refused: '{count} tidak bisa diubah:',
+      },
     },
     auth: {
       switcher: {
@@ -1125,6 +1132,13 @@ export const resources = {
           message: 'What you are filling in is not saved yet and will be lost.',
           confirm: 'Close',
           keep: 'Keep editing',
+        },
+        bulk: {
+          selected: '{count} selected',
+          clear: 'Clear selection',
+          checkAll: 'Select all',
+          checkRow: 'Select {name}',
+          refused: '{count} could not be changed:',
         },
       },
       auth: {
