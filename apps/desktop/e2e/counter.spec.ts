@@ -751,7 +751,7 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
     .click();
   await page
     .getByTestId('repair.desk.intake.grade.screen')
-    .getByRole('button', { name: 'Original' })
+    .getByRole('radio', { name: 'Original' })
     .click();
   await page.getByTestId('repair.desk.intake.restOk').click();
   await expect(input('repair.desk.intake.line.0.description')).toHaveValue(
