@@ -80,8 +80,10 @@ export function useAssignMany(tickets: readonly BulkRow[], onDone: (outcome: Bul
         if (outcome === null) return;
         const { done } = outcome;
         if (done.length > 0) {
-          say(tn('repair.bulk.assigned', { count: done.length, name: technician.name }), () =>
-            undoEach(done),
+          say(
+            tn('repair.bulk.assigned', { count: done.length, name: technician.name }),
+            () => undoEach(done),
+            done,
           );
         }
         onDone(outcome);

@@ -90,13 +90,15 @@ test('a wrong Tunggu sparepart is taken back from the Batalkan toast, over the o
   await expect(toast).toBeHidden();
   await expect(page.getByTestId('repair.desk.ticket.action.waitForParts')).toBeVisible();
 
-  // Quick steps in a row stack, newest at the bottom, each with its own Batalkan.
+  // Quick steps in a row stack, newest at the bottom. Only the newest step on the servisan can be
+  // taken back: the earlier note loses its Batalkan.
   await page.getByTestId('repair.desk.ticket.action.waitForParts').click();
   await page.getByTestId('repair.desk.waitForParts.note').fill('Baterai');
   await page.getByTestId('repair.desk.waitForParts.submit').click();
   await page.getByTestId('repair.desk.ticket.action.resume').click();
   await expect(toast).toHaveCount(2);
   await expect(toast.last()).toContainText('Servisan mulai dikerjakan.');
+  await expect(toast.first().getByTestId('toast.action')).toHaveCount(0);
   await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'undo', 'stacked.png') });
   await toast.last().getByTestId('toast.action').click();
   await expect(toast).toHaveCount(1);

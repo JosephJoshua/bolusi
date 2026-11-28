@@ -97,10 +97,13 @@ export function usePriceAdjust(): PriceAdjuster {
           ),
         );
       }
-      say(tn('repair.prices.adjust.saved', { count: outcome.changed.size }), () =>
-        target === 'list'
-          ? saveAmounts(rows, new Map(changedIds.map((id) => [id, byId.get(id)!.listAmount])))
-          : saveStore(new Map(changedIds.map((id) => [id, byId.get(id)!.storeAmount]))),
+      say(
+        tn('repair.prices.adjust.saved', { count: outcome.changed.size }),
+        () =>
+          target === 'list'
+            ? saveAmounts(rows, new Map(changedIds.map((id) => [id, byId.get(id)!.listAmount])))
+            : saveStore(new Map(changedIds.map((id) => [id, byId.get(id)!.storeAmount]))),
+        changedIds,
       );
       return outcome.outOfRange;
     });
