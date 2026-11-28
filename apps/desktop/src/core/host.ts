@@ -11,6 +11,7 @@ import {
   createUuidV7Generator,
   DomainError,
   finishDeviceSetup,
+  platformModule,
   readDeviceId,
   readDeviceSetupFor,
   readSyncState,
@@ -488,6 +489,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     const inventory = repairFor(userId).inventory;
     if (inventory === undefined) throw new Error('stock is not running on this PC');
     return inventory;
+  }
+
+  function conflictsFor(userId: string): NonNullable<RepairRuntime['conflicts']> {
+    const conflicts = repairFor(userId).conflicts;
+    if (conflicts === undefined) throw new Error('conflicts are not read on this PC');
+    return conflicts;
   }
 
   function purchasingFor(userId: string): PurchasingRuntime {
@@ -1075,6 +1082,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       untyped(repairFor(userId).approvals.query)(knownName(approvalsModule.queries, name), input),
     'approvals.run': (userId: string, name: string, input: unknown) =>
       untyped(repairFor(userId).approvals.run)(knownName(approvalsModule.commands, name), input),
+    // Conflicts the server flagged (a cash record dated before a count), for an owner to check.
+    'conflicts.query': (userId: string, name: string, input: unknown) =>
+      untyped(conflictsFor(userId).query)(knownName(platformModule.queries, name), input),
+    'conflicts.run': (userId: string, name: string, input: unknown) =>
+      untyped(conflictsFor(userId).run)(knownName(platformModule.commands, name), input),
     // The parts list and each servisan's parts, for the same person.
     'inventory.query': (userId: string, name: string, input: unknown) =>
       untyped(inventoryFor(userId).query)(knownName(inventoryModule.queries, name), input),

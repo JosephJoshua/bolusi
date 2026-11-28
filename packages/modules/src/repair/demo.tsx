@@ -7,7 +7,7 @@
  *
  * Photos resolve to a labelled grey placeholder image, never anything that looks like a real photo.
  */
-import { FuzzyIndex, type PaperSettings } from '@bolusi/core';
+import { FuzzyIndex, PLATFORM_PERMISSION, type PaperSettings } from '@bolusi/core';
 import type { AnyMediaRef, MediaRef, ThumbnailRef, VideoRef } from '@bolusi/schemas';
 import { markFresh } from '@bolusi/ui/fresh';
 
@@ -16,7 +16,7 @@ import { demoApprovals } from '../approvals/demo.js';
 import { demoInventoryRuntime } from '../inventory/demo.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { CASH_ACCOUNT, HANDOVER_REFUND_REASON, MONEY_PERMISSION } from '../money/constants.js';
-import { demoMoneyLedger, demoQris } from '../money/demo.js';
+import { demoCountConflicts, demoMoneyLedger, demoQris } from '../money/demo.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import {
   DEFAULT_UNCOLLECTED_DAYS,
@@ -83,6 +83,8 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(I),
       ...Object.values(M),
       ...Object.values(PURCHASING_PERMISSION),
+      PLATFORM_PERMISSION.conflictView,
+      PLATFORM_PERMISSION.conflictAcknowledge,
     ],
   },
   counter: {
@@ -1796,6 +1798,13 @@ export function demoRepairRuntime(
   }
   // Everyone asks for and answers approvals; the decision's own permission says what.
   let permitted = new Set<string>([...actor.permissions, APPROVAL_PERMISSION.use]);
+  // Last night's float came in after the count it is dated before: Perlu dicek asks an owner to look.
+  const conflicts = demoCountConflicts({
+    flagged: [{ entryId: 'm-1', detectedAt: now - 13 * 60 * 60 * 1000 }],
+    actor: () => actor.userId,
+    hasPermission: (id) => permitted.has(id),
+    notify,
+  });
   const approvals = demoApprovals({
     kinds: {
       'repair.discount': {
@@ -2028,6 +2037,7 @@ export function demoRepairRuntime(
         return actor.userId;
       },
     },
+    conflicts,
     approvals: {
       query: approvals.query,
       run: approvals.run,
