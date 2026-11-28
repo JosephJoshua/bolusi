@@ -177,5 +177,21 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Kualitas sparepart', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.options.grades.rows')).toBeVisible();
     await check(`grades-${size}`);
+
+    // The owner's stock opname: the open one's count sheet, then its review.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Stock opname', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('inventory.desk.opname.work.sheet')).toBeVisible();
+    await check(`opname-sheet-${size}`);
+    await page.getByTestId('inventory.desk.opname.work.tabs.review').click();
+    await page.getByTestId('inventory.desk.opname.work.review.filter.all').click();
+    await expect(page.getByTestId('inventory.desk.opname.work.review.table')).toBeVisible();
+    await check(`opname-review-${size}`);
+    await page.getByTestId('inventory.desk.opname.history.open').click();
+    await expect(page.getByTestId('inventory.desk.opname.history')).toBeVisible();
+    await check(`opname-history-${size}`);
   });
 }

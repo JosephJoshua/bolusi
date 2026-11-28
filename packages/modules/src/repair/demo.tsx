@@ -127,6 +127,8 @@ export const DEMO_REPAIR_ROLES = {
       I.useParts,
       I.correctUse,
       I.count,
+      I.manageOpname,
+      I.approveOpname,
       M.read,
       M.receive,
       M.moveCash,
