@@ -307,6 +307,7 @@ export interface Migrations {
 
 export interface MoneyAccounts {
   active: number;
+  cashOutLimit: number | null;
   createdAt: number;
   id: string | null;
   kind: string;
@@ -340,6 +341,7 @@ export interface MoneyEntries {
   id: string | null;
   kind: string;
   reason: string | null;
+  receiptJson: string | null;
   reference: string | null;
   relatedEntryId: string | null;
   storeId: string;
