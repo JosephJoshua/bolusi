@@ -1053,6 +1053,7 @@
     "uncollected": "Phones not collected",
     "belowZero": "Stock below zero",
     "partlyReceived": "Orders partly received",
+    "opnameWaiting": "Stock opname waiting for approval",
     "refused": "Your changes refused",
     "empty": "Nothing to check.",
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",

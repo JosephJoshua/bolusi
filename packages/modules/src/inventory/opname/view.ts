@@ -239,6 +239,23 @@ export function recountable(lines: readonly OpnameReviewLine[]): readonly Opname
   return lines.filter((line) => line.counted !== null && !line.recountPending);
 }
 
+/**
+ * Whether the opname waits on this approver: its counting ended, no part waits for a recount, and
+ * they may approve it. A limited approver (a Manajer) never approves an opname they counted in, nor
+ * one losing more than their limit; a loss they cannot read (no costs) is theirs to try, and the
+ * rules judge it.
+ */
+export function waitsOnApprover(
+  opname: Pick<OpnameRow, 'stage' | 'recountCount' | 'counters'>,
+  approver: { readonly userId: string; readonly limit: number | null },
+  loss: number | null,
+): boolean {
+  if (opname.stage !== 'submitted' || opname.recountCount > 0) return false;
+  if (approver.limit === null) return true;
+  if (opname.counters.some((counter) => counter.userId === approver.userId)) return false;
+  return loss === null || loss <= approver.limit;
+}
+
 /** Why the approval cannot go ahead yet, or null when it can. */
 export type ApproveProblem = 'counting' | 'recountPending' | 'nothingCounted';
 

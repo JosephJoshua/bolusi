@@ -10,14 +10,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   useDoneNote,
+  usePlaceOpen,
   type DiscardGuard,
   type DocumentPrinter,
+  type PlaceOpen,
   type PlaceStep,
 } from '../../../screen-kit/index.js';
 import type { PlaceHeader, ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti, type InventoryKey } from '../../i18n.js';
 import type { OpnameRow, OpnameSheetLine, OpnameSheetPrintRow } from '../../opname/queries.js';
 import type { SheetFilter } from '../../opname/view.js';
+import { useInventoryRuntime } from '../../runtime.js';
 import { CountList } from './CountList.js';
 import { CountStep } from './CountStep.js';
 import { OpnameDetail } from './OpnameDetail.js';
@@ -63,6 +66,8 @@ export interface OpnameSurfaceProps {
   readonly printer: DocumentPrinter | null;
   readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
+  /** Another place asks to show the store's open opname (Perlu dicek: one waits on its approver). */
+  readonly showCurrent?: PlaceOpen<null> | null | undefined;
 }
 
 export function OpnameSurface({
@@ -71,7 +76,9 @@ export function OpnameSurface({
   printer,
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
+  showCurrent,
 }: OpnameSurfaceProps): React.JSX.Element {
+  const runtime = useInventoryRuntime();
   const [view, setView] = useState<View>({ kind: 'list' });
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   // The paper sheet being typed in, for the opname it belongs to; null while counting directly.
@@ -101,6 +108,17 @@ export function OpnameSurface({
     },
     [setNotice],
   );
+
+  usePlaceOpen(showCurrent, () => {
+    void runtime.query('currentOpname', {}).then((page) => {
+      const current = page.rows[0];
+      const show = (): void =>
+        current === undefined ? setView({ kind: 'list' }) : openOpname(current.id);
+      const guard = guardRef.current;
+      if (guard === null) show();
+      else guard(show);
+    });
+  });
 
   useEffect(() => {
     if (view.kind === 'list') {

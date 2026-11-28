@@ -281,6 +281,10 @@ export function Counter({
         setOrdersFilter('open');
         go({ kind: 'purchasing' });
         return;
+      case 'opnameWaiting':
+        // The page opens on the store's open opname.
+        go({ kind: 'opname' });
+        return;
       case 'refused':
         onOpenSyncStatus?.();
         return;
