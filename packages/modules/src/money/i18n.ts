@@ -125,6 +125,7 @@ export const MONEY_KEYS = [
   'money.history.col.record',
   'money.history.filter.kind',
   'money.history.filter.staff',
+  'money.history.searchHint',
   'money.methods.thisStore',
   'money.kas.title',
   'money.kas.expected',

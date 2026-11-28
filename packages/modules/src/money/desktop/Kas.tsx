@@ -19,6 +19,7 @@ import {
   OverflowText,
   PageHeader,
   RollingText,
+  SearchField,
   Section,
   StatePanel,
   Tabs,
@@ -737,6 +738,16 @@ function History({
             data-testid={`${testId}.today`}
           />
         )}
+        <SearchField
+          value={view.text}
+          onChange={(text) => setView(changeView(view, { text }))}
+          placeholder={tm('money.history.searchHint')}
+          label={t('core.action.search')}
+          clearLabel={t('core.table.clearSearch')}
+          shortcut="/"
+          className="ml-auto w-full max-w-[360px]"
+          testId={`${testId}.search`}
+        />
       </div>
       <TableFrame
         view={view}

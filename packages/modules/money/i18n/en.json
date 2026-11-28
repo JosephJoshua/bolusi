@@ -179,7 +179,8 @@
     "filter": {
       "kind": "Type",
       "staff": "Recorded by"
-    }
+    },
+    "searchHint": "Search ticket number, note or name"
   },
   "void": {
     "title": "Payment cancellation",

@@ -179,7 +179,8 @@
     "filter": {
       "kind": "Jenis",
       "staff": "Dicatat oleh"
-    }
+    },
+    "searchHint": "Cari nomor servisan, catatan, atau nama"
   },
   "void": {
     "title": "Pembatalan pembayaran",
