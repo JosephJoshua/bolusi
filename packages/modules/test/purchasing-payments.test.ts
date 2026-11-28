@@ -16,7 +16,7 @@ import type { MoneyEntryRow, PaymentAccountRow } from '../src/money/queries.js';
 import { billOverdue, type BillDetailRow, type BillRow } from '../src/purchasing/bills/queries.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import { allocate } from '../src/purchasing/payments/balances.js';
-import { sourceLabel } from '../src/purchasing/payments/pay-form.js';
+import { paymentLine, severalDrawers, sourceLabel } from '../src/purchasing/payments/pay-form.js';
 import type { PaymentSourceRow } from '../src/purchasing/payments/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -401,7 +401,7 @@ describe('paying from another drawer', () => {
       { source: ref, kind: 'cash', name: 'Laci aksesoris', balance: 200_000 },
     ]);
     // Among other drawers the main one reads as Kas names it.
-    expect(sources.map((row) => sourceLabel(row, sources))).toEqual([
+    expect(sources.map((row) => sourceLabel(row, severalDrawers(sources)))).toEqual([
       'Laci utama',
       'Laci aksesoris',
       'Uang pribadi pemilik',
@@ -438,6 +438,11 @@ describe('paying from another drawer', () => {
     await h.purchasing('voidSupplierPayment', { paymentId, reason: 'Salah laci' }, h.ownerId);
     expect(await drawerOf(h, ref)).toBe(200_000);
     await expectBalancedBooks(h);
+
+    // Paid from the main drawer, the payment names it as the picker did: "Laci utama".
+    await pay(h, { supplierId, billId, amount: 10_000, source: 'cash' });
+    const fromMain = (await bill(h, billId)).payments.find((row) => row.source === 'cash')!;
+    expect(paymentLine(fromMain)).toContain('Laci utama');
   });
 
   test('a drawer the payer does not use is refused, on both sides of the payment', async () => {

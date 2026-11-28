@@ -16,7 +16,7 @@ import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../cons
 import { tp } from '../i18n.js';
 import type { BillDetailRow } from '../bills/queries.js';
 import { usePayForm, useVoidPayment } from '../pay.js';
-import { sourceLabel } from '../payments/pay-form.js';
+import { severalDrawers, sourceLabel } from '../payments/pay-form.js';
 import type { PaymentRow } from '../payments/queries.js';
 
 export interface PayStepProps {
@@ -115,7 +115,7 @@ export function PayStep({
           <SegmentedControl
             options={sources.map((source) => ({
               value: source.source,
-              label: sourceLabel(source, sources),
+              label: sourceLabel(source, severalDrawers(sources)),
             }))}
             value={draft.source}
             onChange={(source) => setDraft({ ...draft, source })}
@@ -182,7 +182,10 @@ export function VoidPaymentStep({
       <Text style={styles.meta}>
         {[
           formatDate(payment.createdAt),
-          sourceLabel({ kind: payment.sourceKind, name: payment.accountName }),
+          sourceLabel(
+            { kind: payment.sourceKind, name: payment.accountName },
+            payment.severalDrawers,
+          ),
           keepCodeWhole(bill.billNumber),
         ].join(' · ')}
       </Text>

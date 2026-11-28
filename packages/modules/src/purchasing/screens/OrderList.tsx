@@ -27,14 +27,15 @@ import { opensBills } from '../constants.js';
 import { tp } from '../i18n.js';
 import { STAGE_CHIP } from '../order-form.js';
 import type { OrderRow } from '../queries.js';
-import { dueText, notaText, type BelanjaTab } from '../bills/bill-form.js';
+import { notaText, type BelanjaTab } from '../bills/bill-form.js';
 import type { BillListFilter, BillRow } from '../bills/queries.js';
 import { dayStart } from '../../money/kas.js';
 import {
   BILL_FILTER_EMPTY,
   BILL_FILTER_LABEL,
   BILL_LIST_FILTERS,
-  billStanding,
+  billChip,
+  owedLine,
 } from '../payments/pay-form.js';
 import {
   loadBillPages,
@@ -213,12 +214,15 @@ export function OrderList({
           size="compact"
           testID={`${testID}.filter`}
         />
-        <ActionChip
-          label={tp('purchasing.supplier.listTitle')}
-          icon="store"
-          onPress={onOpenSuppliers}
-          testID={`${testID}.suppliers`}
-        />
+        {/* On Tagihan its own filters take that row: two rows of choices, never three. */}
+        {bills ? null : (
+          <ActionChip
+            label={tp('purchasing.supplier.listTitle')}
+            icon="store"
+            onPress={onOpenSuppliers}
+            testID={`${testID}.suppliers`}
+          />
+        )}
       </View>
       {bills ? (
         <View style={styles.chips}>
@@ -328,24 +332,16 @@ const BillListRow = memo(function BillListRow({
 }: BillListRowProps): React.JSX.Element {
   const voided = row.status === 'void';
   const meta = `${row.billNumber} · ${notaText(row)}`;
-  const standing = billStanding(row, today);
-  const owedLine = [standing.owed, standing.late ?? dueText(row)]
-    .filter((part) => part !== null)
-    .join(' · ');
+  const chip = billChip(row, today);
+  const owed = owedLine(row, today);
+  // One layout for every bill: the supplier and total, where it stands, what is owed, the nota.
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={[
-        row.supplierName,
-        formatMoney(row.total),
-        voided
-          ? tp('purchasing.bill.statusVoid')
-          : standing.settled
-            ? tp('purchasing.bill.settled')
-            : owedLine,
-        meta,
-      ].join(', ')}
+      accessibilityLabel={[row.supplierName, formatMoney(row.total), tp(chip.key), owed, meta]
+        .filter((part) => part !== null)
+        .join(', ')}
       accessibilityState={{ selected }}
       onPress={() => onOpen(row.id)}
       android_ripple={{ color: color.surfaceAlt }}
@@ -360,19 +356,10 @@ const BillListRow = memo(function BillListRow({
         </ValueText>
         <Amount value={row.total} tone={voided ? 'struck' : 'text'} />
       </View>
-      {voided ? (
-        <View style={styles.chipLine}>
-          <Chip label={tp('purchasing.bill.statusVoid')} icon="remove" tone="neutral" />
-        </View>
-      ) : standing.settled ? (
-        <View style={styles.chipLine}>
-          <Chip label={tp('purchasing.bill.settled')} icon="check" tone="success" />
-        </View>
-      ) : (
-        <Text style={[styles.details, standing.late === null ? null : styles.late]}>
-          {owedLine}
-        </Text>
-      )}
+      <View style={styles.chipLine}>
+        <Chip label={tp(chip.key)} icon={chip.icon} tone={chip.tone} />
+      </View>
+      {owed === null ? null : <Text style={styles.details}>{owed}</Text>}
       <Text style={styles.meta}>{meta}</Text>
     </Pressable>
   );
@@ -392,6 +379,5 @@ const styles = StyleSheet.create({
   rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   name: { ...type.bodyBold, color: color.text, flex: 1 },
   details: { ...type.bodySm, color: color.text },
-  late: { color: color.warning },
   meta: { ...type.caption, color: color.textMuted },
 });

@@ -293,7 +293,10 @@
     "fromCredit": "Dari kredit supplier",
     "credit": "Kredit supplier {amount} dipakai untuk tagihan berikutnya.",
     "listEmptyUnpaid": "Semua tagihan sudah lunas.",
-    "listEmptyOverdue": "Tidak ada tagihan yang lewat jatuh tempo."
+    "listEmptyOverdue": "Tidak ada tagihan yang lewat jatuh tempo.",
+    "statusLate": "Lewat jatuh tempo",
+    "statusOpen": "Belum lunas",
+    "paidToCredit": "Pembayaran tagihan ini menjadi kredit supplier."
   },
   "pay": {
     "title": "Bayar supplier",

@@ -293,7 +293,10 @@
     "fromCredit": "From supplier credit",
     "credit": "Supplier credit of {amount} goes to the next bill.",
     "listEmptyUnpaid": "Every bill is paid.",
-    "listEmptyOverdue": "No bill is overdue."
+    "listEmptyOverdue": "No bill is overdue.",
+    "statusLate": "Overdue",
+    "statusOpen": "Unpaid",
+    "paidToCredit": "The payments on this bill became supplier credit."
   },
   "pay": {
     "title": "Pay supplier",

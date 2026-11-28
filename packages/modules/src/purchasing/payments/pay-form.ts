@@ -44,25 +44,73 @@ export function billStanding(
   };
 }
 
+/** Where a bill stands, as the chip on its row and its page says it: every bill has one. */
+export function billChip(
+  bill: Pick<BillRow, 'balance' | 'dueOn' | 'status'>,
+  today: number,
+): {
+  readonly key: PurchasingKey;
+  readonly icon: 'pending' | 'check' | 'warning' | 'remove';
+  readonly tone: 'neutral' | 'warning' | 'success';
+} {
+  if (bill.status === 'void') {
+    return { key: 'purchasing.bill.statusVoid', icon: 'remove', tone: 'neutral' };
+  }
+  if (bill.balance === 0) return { key: 'purchasing.bill.settled', icon: 'check', tone: 'success' };
+  return billOverdue(bill, today)
+    ? { key: 'purchasing.bill.statusLate', icon: 'warning', tone: 'warning' }
+    : { key: 'purchasing.bill.statusOpen', icon: 'pending', tone: 'neutral' };
+}
+
+/** A phrase that only breaks between its parts, never inside one ("Jatuh tempo 19/07/2026"). */
+const whole = (phrase: string): string => phrase.replace(/ /g, '\u00a0');
+
+/**
+ * Under a standing bill on its row: "Sisa Rp 540.000 · Jatuh tempo 19/07/2026", each part kept
+ * whole so a line breaks only between them. Null for a settled or void bill (its chip says so).
+ */
+export function owedLine(
+  bill: Pick<BillRow, 'balance' | 'dueOn' | 'status'>,
+  today: number,
+): string | null {
+  const standing = billStanding(bill, today);
+  if (standing.owed === null) return null;
+  return [standing.owed, bill.dueOn === null ? null : dueTextOf(bill.dueOn)]
+    .filter((part): part is string => part !== null)
+    .map(whole)
+    .join(' · ');
+}
+
+function dueTextOf(dueOn: number): string {
+  return tp('purchasing.bill.due', { date: formatDate(dueOn) });
+}
+
 /**
  * Where a payment came from, as a person reads it: the drawer's name, the bank's name, the owner.
- * The main drawer is "Laci kas" until it is named, or "Laci utama" among other drawers (`among`, the
- * sources offered), as Kas names it.
+ * The main drawer is "Laci kas" until it is named, or "Laci utama" when the store has other
+ * drawers, as Kas names it: the same words in the picker and on the payment afterwards.
  */
 export function sourceLabel(
   source: Pick<PaymentSourceRow, 'kind' | 'name'>,
-  among: readonly Pick<PaymentSourceRow, 'kind'>[] = [],
+  severalDrawers = false,
 ): string {
   if (source.kind === 'owner') return tp('purchasing.pay.owner');
   if (source.kind === 'bank') return source.name ?? tp('purchasing.pay.source');
   if (source.name !== null) return source.name;
-  const drawers = among.filter((row) => row.kind === 'cash').length;
-  return tp(drawers > 1 ? 'purchasing.pay.mainDrawer' : 'purchasing.pay.cash');
+  return tp(severalDrawers ? 'purchasing.pay.mainDrawer' : 'purchasing.pay.cash');
+}
+
+/** Whether the sources offered hold more than one drawer. */
+export function severalDrawers(sources: readonly Pick<PaymentSourceRow, 'kind'>[]): boolean {
+  return sources.filter((row) => row.kind === 'cash').length > 1;
 }
 
 /** "28/11/2026 · BCA Toko · TRF 0912": when a payment was made and from where, for the screen. */
 export function paymentLine(payment: PaymentRow): string {
-  const source = sourceLabel({ kind: payment.sourceKind, name: payment.accountName });
+  const source = sourceLabel(
+    { kind: payment.sourceKind, name: payment.accountName },
+    payment.severalDrawers,
+  );
   return [
     tp('purchasing.pay.line', { date: formatDate(payment.createdAt), source }),
     payment.reference === null ? null : keepNumbersWhole(payment.reference),
