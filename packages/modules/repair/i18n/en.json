@@ -1076,6 +1076,12 @@
       "checkAllBody": "None of these records show in To check again.",
       "checkedAll": "{count} records marked as checked."
     },
+    "loweredCounts": {
+      "title": "Stock lowered by a count ({count})",
+      "hint": "Fewer were counted than recorded. Check the reason.",
+      "counted": "Counted {counted} of {expected}",
+      "value": "−{count}"
+    },
     "missing": "Phones not found"
   },
   "bulk": {

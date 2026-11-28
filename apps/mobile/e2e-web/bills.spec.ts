@@ -126,6 +126,10 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
   await page.getByTestId('purchasing.pay.source').getByText('BCA Toko').click();
   await expect(page.getByTestId('purchasing.pay.reference').first()).toBeVisible();
   await shoot(page, '11-pay-above-bank');
+  // A store with two drawers pays from either: the accessories drawer takes no reference.
+  await page.getByTestId('purchasing.pay.source').getByText('Laci aksesoris').click();
+  await expect(page.getByTestId('purchasing.pay.reference')).toHaveCount(0);
+  await shoot(page, '11-pay-other-drawer');
   await amount.fill('540000');
   await tap(page, 'purchasing.pay.source.cash');
   await expect(page.getByTestId('purchasing.pay.reference')).toHaveCount(0);

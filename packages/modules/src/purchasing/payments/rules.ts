@@ -4,8 +4,9 @@
 // - A payment names a supplier of this business. When it names a bill, that bill is this store's,
 //   standing, and the same supplier's. Paying more than a bill still owes is allowed: the rest is
 //   the supplier's credit (balances.ts), as money paid ahead of any bill is.
-// - It comes from the drawer, one of the store's bank (transfer) accounts, or the owner's own money.
-// - A cancelled payment stays as history and is never cancelled again. One paid from the drawer is
+// - It comes from one of the store's drawers that the payer uses, one of its bank (transfer)
+//   accounts, or the owner's own money.
+// - A cancelled payment stays as history and is never cancelled again. One paid from a drawer is
 //   not cancelled once a later count of that drawer was settled: the owner already put that book
 //   right, and the drawer's side (money.supplier_payment_voided) would be refused.
 import type { Kysely } from 'kysely';
@@ -13,8 +14,14 @@ import type { Kysely } from 'kysely';
 import type { OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { CASH_ACCOUNT, paymentAccountIdOf } from '../../money/constants.js';
-import { settledCountAfter, usableAccount } from '../../money/rules.js';
+import { CASH_ACCOUNT, DRAWER_KIND, paymentAccountIdOf } from '../../money/constants.js';
+import {
+  isDrawerAccount,
+  requireDrawerUse,
+  settledCountAfter,
+  usableAccount,
+  type DrawerCtx,
+} from '../../money/rules.js';
 import type { MoneyDatabase } from '../../money/schema.js';
 import { PURCHASING_BILL_ENTITY, PURCHASING_PAYMENT_ENTITY, OWNER_FUNDS } from '../constants.js';
 import { PURCHASING_REFUSALS, alreadyRecorded, requireSupplier } from '../rules.js';
@@ -22,7 +29,8 @@ import type { PurchasingDatabase } from '../schema.js';
 import type { PaymentDetails } from './applier.js';
 
 type Rule = OpRule<PurchasingDatabase>;
-type Db = Parameters<Rule>[1]['db'];
+type Ctx = Parameters<Rule>[1];
+type Db = Ctx['db'];
 
 const { refuse } = PURCHASING_REFUSALS;
 
@@ -58,28 +66,32 @@ async function requireBill(db: Db, op: SignedOperation, billId: string, supplier
   }
 }
 
-/** The drawer, the owner's money, or a bank account this store uses. */
-async function requireSource(db: Db, op: SignedOperation, source: string): Promise<void> {
-  if (source === CASH_ACCOUNT || source === OWNER_FUNDS) return;
+/**
+ * The owner's money, a bank (transfer) account this store uses, or one of its active drawers that
+ * the payer may use (money rules.ts `requireDrawerUse`).
+ */
+async function requireSource(ctx: Ctx, op: SignedOperation, source: string): Promise<void> {
+  if (source === OWNER_FUNDS) return;
+  const db = ctx.db as unknown as Kysely<MoneyDatabase>;
   const accountId = paymentAccountIdOf(source);
   const account =
-    accountId === null
-      ? null
-      : await usableAccount(
-          db as unknown as Kysely<MoneyDatabase>,
-          op.tenantId,
-          op.storeId ?? '',
-          accountId,
-        );
-  if (account?.kind !== 'transfer') {
+    source === CASH_ACCOUNT
+      ? { kind: DRAWER_KIND }
+      : accountId === null
+        ? null
+        : await usableAccount(db, op.tenantId, op.storeId ?? '', accountId);
+  if (account?.kind === 'transfer') return;
+  if (account?.kind !== DRAWER_KIND) {
     throw refuse('sourceNotUsable', {
       code: 'VALIDATION_FAILED',
-      details: { field: 'source', issue: 'not a bank account this store uses' },
+      details: { field: 'source', issue: 'not a drawer or bank account this store uses' },
     });
   }
+  await requireDrawerUse(ctx as unknown as DrawerCtx, op, source);
 }
 
-export const supplierPaidRule: Rule = async (op, { db }) => {
+export const supplierPaidRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
   const taken = await db
     .selectFrom('purchasingPayments')
     .select('id')
@@ -89,7 +101,7 @@ export const supplierPaidRule: Rule = async (op, { db }) => {
   const payload = payloadOf<PaymentDetails>(op);
   await requireSupplier(db, op, payload.supplierId);
   if (payload.billId !== null) await requireBill(db, op, payload.billId, payload.supplierId);
-  await requireSource(db, op, payload.source);
+  await requireSource(ctx, op, payload.source);
 };
 
 export const supplierPaymentVoidedRule: Rule = async (op, { db }) => {
@@ -111,14 +123,10 @@ export const supplierPaymentVoidedRule: Rule = async (op, { db }) => {
       details: { entityType: PURCHASING_PAYMENT_ENTITY, entityId: op.entityId },
     });
   }
+  const moneyDb = db as unknown as Kysely<MoneyDatabase>;
   if (
-    payment.source === CASH_ACCOUNT &&
-    (await settledCountAfter(
-      db as unknown as Kysely<MoneyDatabase>,
-      op.storeId ?? '',
-      CASH_ACCOUNT,
-      Number(payment.createdAt),
-    ))
+    (await isDrawerAccount(moneyDb, op, payment.source)) &&
+    (await settledCountAfter(moneyDb, op.storeId ?? '', payment.source, Number(payment.createdAt)))
   ) {
     throw refuse('drawerSettled', {
       code: 'INVALID_TRANSITION',

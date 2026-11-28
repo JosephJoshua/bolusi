@@ -86,6 +86,27 @@ test('an owner marks every flagged cash record checked at once, after a yes', as
   );
 });
 
+test('an owner sees a count that lowered stock, with who counted and why, and marks it checked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.loweredCounts');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toBeVisible();
+  await expect(section).toContainText('Stok berkurang saat dihitung (1)');
+  const row = section.locator('[data-testid^="attention.loweredCount."]').first();
+  await expect(row).toContainText('Dihitung 2 dari 3');
+  await expect(row).toContainText('Pecah 1 saat dipasang');
+  await shoot(page, 'phone-lowered-count');
+  await row.click();
+  await expect(page.getByTestId('attention.loweredCounts.confirm')).toBeVisible();
+  await page.getByTestId('attention.loweredCounts.confirm.confirm').click();
+  await expect(page.getByTestId('attention.loweredCounts')).toHaveCount(0);
+  // The flagged cash is its own: still waiting.
+  await expect(page.getByTestId('attention.countChanges')).toBeVisible();
+});
+
 test('a part in another Kualitas shows on its servisan and in Perlu dicek until it is checked', async ({
   page,
 }) => {

@@ -127,6 +127,7 @@ export function Tabs<T extends string>({
         onKeyDown={onKeyDown}
         onScroll={updateEdges}
         data-testid={testId}
+        data-scroll-x="row"
         ref={list}
         className="relative flex min-w-0 gap-x-6 overflow-x-auto pe-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >

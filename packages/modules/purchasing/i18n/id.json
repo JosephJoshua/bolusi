@@ -295,6 +295,7 @@
     "amount": "Jumlah dibayar",
     "source": "Dibayar dari",
     "cash": "Laci kas",
+    "mainDrawer": "Laci utama",
     "owner": "Uang pribadi pemilik",
     "reference": "No. referensi transfer",
     "amountFirst": "Isi jumlah yang dibayar terlebih dahulu.",

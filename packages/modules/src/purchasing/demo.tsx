@@ -87,6 +87,11 @@ interface DemoPayment {
 
 /** The preview store's one bank account, as money's demo would list it. */
 const DEMO_BANK = { source: 'account:00000000-0000-4000-8000-00000000b4c1', name: 'BCA Toko' };
+/** A second drawer, for the accessories counter. */
+const DEMO_DRAWER = {
+  source: 'account:00000000-0000-4000-8000-00000000d4a1',
+  name: 'Laci aksesoris',
+};
 
 type Input = Record<string, unknown>;
 type Line = { itemId: string; qty: number; unitCost?: number | null };
@@ -201,8 +206,13 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     );
   const paymentRow = (payment: DemoPayment): PaymentRow => ({
     ...payment,
-    sourceKind: sourceKindOf(payment.source),
-    accountName: payment.source === DEMO_BANK.source ? DEMO_BANK.name : null,
+    sourceKind: payment.source === DEMO_DRAWER.source ? 'cash' : sourceKindOf(payment.source),
+    accountName:
+      payment.source === DEMO_BANK.source
+        ? DEMO_BANK.name
+        : payment.source === DEMO_DRAWER.source
+          ? DEMO_DRAWER.name
+          : null,
     createdBy: actor().userId,
     createdByName: actor().name,
     voidedByName: payment.voidedAt === null ? null : actor().name,
@@ -375,6 +385,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       Promise.resolve({
         rows: [
           { source: 'cash', kind: 'cash', name: null },
+          { source: DEMO_DRAWER.source, kind: 'cash', name: DEMO_DRAWER.name },
           { source: DEMO_BANK.source, kind: 'bank', name: DEMO_BANK.name },
           { source: 'owner', kind: 'owner', name: null },
         ] satisfies PaymentSourceRow[],
