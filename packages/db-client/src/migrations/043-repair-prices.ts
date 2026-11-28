@@ -1,11 +1,11 @@
 // Client migration 36 — the repair price list (product-scope.md, "Repair price list").
 //
-// Mirrors server migration 0043. The business's rows, the phone spellings each row covers (so a
+// Mirrors server migration 0049. The business's rows, the phone spellings each row covers (so a
 // servisan's phone finds its prices by index), and what each store charges instead.
 import type { ClientMigration } from './types.js';
 
 export const repairPricesMigration: ClientMigration = {
-  version: 38,
+  version: 43,
   name: 'repair_prices',
   statements: [
     `CREATE TABLE repair_prices (

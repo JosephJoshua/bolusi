@@ -29,6 +29,7 @@ export const PURCHASING_TABLE = {
   bills: 'purchasing_bills',
   billLines: 'purchasing_bill_lines',
   payments: 'purchasing_payments',
+  notaPhotos: 'purchasing_nota_photos',
 } as const;
 
 export const PURCHASING_OP = {
@@ -39,6 +40,7 @@ export const PURCHASING_OP = {
   orderPlaced: 'purchasing.order_placed',
   orderCancelled: 'purchasing.order_cancelled',
   orderReceived: 'purchasing.order_received',
+  notaPhotographed: 'purchasing.nota_photographed',
   billRecorded: 'purchasing.bill_recorded',
   billEdited: 'purchasing.bill_edited',
   billVoided: 'purchasing.bill_voided',

@@ -42,6 +42,10 @@ export interface InventoryMovementsTable {
   kind: string;
   /** Signed change to the store's stock: a take is negative, a put-back positive. */
   qty: number;
+  /** The place in the store it changed (constants.ts `STOCK_PLACES`): 'stock' or 'rusak'. */
+  place: string;
+  /** For a move between places: the place the parts left (`qty` came off it). Null otherwise. */
+  fromPlace: string | null;
   /** For a count: how many were counted. Null otherwise. */
   counted: number | null;
   /** What the part was taken for (`PartUseKind`), or null. */
@@ -248,6 +252,8 @@ export interface InventoryOpnameCountsTable {
   storeId: string;
   opnameId: string;
   itemId: string;
+  /** 'stock' or 'rusak': which of the part's places was counted. */
+  place: string;
   counted: number;
   countedAt: number;
   sheetId: string | null;

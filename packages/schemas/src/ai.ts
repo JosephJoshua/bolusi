@@ -69,3 +69,53 @@ export const AiUsageRes = z.object({
   users: z.array(zSpend.extend({ userId: z.string().uuid() })).optional(),
 });
 export type AiUsageRes = z.infer<typeof AiUsageRes>;
+
+// ============ POST /v1/ai/read/nota ============
+/** Read a supplier's nota from a photo already uploaded from this store (`/v1/media`). */
+export const ReadNotaReq = z.object({ mediaId: z.string().uuid() }).strict();
+
+/** The highest amount a nota line or total may carry, in rupiah. */
+export const NOTA_MAX_RP = 10_000_000_000;
+
+/**
+ * One line of the nota as printed, the supplier's own words kept (`ip11 lcd inc`), with what the
+ * model could read of its numbers. `sure: false` marks a line the model could not read clearly.
+ */
+export const NotaLine = z
+  .object({
+    text: z.string().min(1).max(200),
+    qty: z.number().int().min(1).max(100_000).nullable(),
+    unitRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
+    lineRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
+    sure: z.boolean(),
+  })
+  .strict();
+export type NotaLine = z.infer<typeof NotaLine>;
+
+/** What the photo says, as the model read it. Every field may be missing from the paper. */
+export const NotaReading = z
+  .object({
+    supplier: z.string().max(200).nullable(),
+    number: z.string().max(100).nullable(),
+    /** `YYYY-MM-DD`. */
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable(),
+    lines: z.array(NotaLine).max(200),
+    totalRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
+  })
+  .strict();
+export type NotaReading = z.infer<typeof NotaReading>;
+
+/**
+ * The reading with the server's own arithmetic beside it: for each line whether quantity times
+ * price makes its amount, and whether the lines make the total. `null` where a number is missing.
+ * A false check is a line to look at before anything is saved.
+ */
+export const ReadNotaRes = z.object({
+  reading: NotaReading,
+  lineChecks: z.array(z.boolean().nullable()),
+  totalCheck: z.boolean().nullable(),
+});
+export type ReadNotaRes = z.infer<typeof ReadNotaRes>;

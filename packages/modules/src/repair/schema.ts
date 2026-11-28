@@ -192,6 +192,32 @@ export interface RepairStoreUncollectedTable {
   updatedAt: number;
 }
 
+/** One check of the phones in the store: who walked the shelves, when, and what they found. */
+export interface RepairPhoneChecksTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  checkedBy: string;
+  checkedAt: number;
+  found: number;
+  missing: number;
+  /** 1 for a walk along the shelves, 0 for a lone "found it". */
+  shelf: number;
+}
+
+/**
+ * One phone a check named: found on the shelf (1) or not (0). `checkedAt` is the check's, so the
+ * latest word on a phone is read without a join.
+ */
+export interface RepairPhoneCheckItemsTable {
+  checkId: string;
+  ticketId: string;
+  tenantId: string;
+  storeId: string;
+  found: number;
+  checkedAt: number;
+}
+
 /**
  * One row of the business's price list: what a repair type costs on the phones it names, in one
  * part grade. A removed row stays (removed = 1) so a row saved again keeps its id.
@@ -271,4 +297,6 @@ export interface RepairDatabase {
   repairPrices: RepairPricesTable;
   repairPriceModels: RepairPriceModelsTable;
   repairStorePrices: RepairStorePricesTable;
+  repairPhoneChecks: RepairPhoneChecksTable;
+  repairPhoneCheckItems: RepairPhoneCheckItemsTable;
 }

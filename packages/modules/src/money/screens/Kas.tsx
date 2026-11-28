@@ -16,11 +16,11 @@ import {
   numeric,
   radius,
   RollingText,
+  Rows,
+  SegmentedControl,
   space,
   Text,
   type,
-  Rows,
-  ToggleChip,
 } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
@@ -126,15 +126,12 @@ export function KasBoard({
             {/* The drawer this phone takes cash into; switched here when this person uses several. */}
             {cash.several ? (
               <View style={styles.drawers} testID={`${testID}.drawers`}>
-                {cash.drawers.map((row) => (
-                  <ToggleChip
-                    key={row.ref}
-                    label={drawerLabel(row)}
-                    selected={cash.current?.ref === row.ref}
-                    onToggle={() => cash.choose(row.ref)}
-                    testID={`${testID}.drawer.${row.ref}`}
-                  />
-                ))}
+                <SegmentedControl
+                  options={cash.drawers.map((row) => ({ value: row.ref, label: drawerLabel(row) }))}
+                  value={cash.current?.ref ?? ''}
+                  onChange={cash.choose}
+                  testID={`${testID}.drawerPick`}
+                />
               </View>
             ) : null}
             {drawer.status === 'loading' ? (
@@ -266,11 +263,11 @@ export function KasBoard({
               {moves.length === 0 ? null : (
                 <Section title={tm('money.kas.movesToday')} testID={`${testID}.moves`}>
                   <Rows>
-                    {moves.map(({ entry, label, delta }) => (
+                    {moves.map(({ entry, label, category, delta }) => (
                       <AmountRow
                         key={entry.id}
                         label={tm(label)}
-                        detail={[formatTime(entry.createdAt), entry.reason]
+                        detail={[formatTime(entry.createdAt), category, entry.reason]
                           .filter(Boolean)
                           .join(' · ')}
                         value={delta}
@@ -343,6 +340,6 @@ const styles = StyleSheet.create({
     marginTop: space.xs,
   },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  drawers: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.md },
+  drawers: { marginBottom: space.md },
   drawerAction: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
 });

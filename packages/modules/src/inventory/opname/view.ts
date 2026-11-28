@@ -2,6 +2,7 @@
 // stage's chip, the count sheet's search and filters, a typed count, and the review's filters and
 // totals. The commands and rules judge everything again; these only keep the screens honest.
 import { FuzzyIndex } from '@bolusi/core';
+import { formatDateTime, formatTime } from '@bolusi/i18n';
 
 import { MAX_COUNTED_QTY, type OpnameStage } from '../constants.js';
 import { ti } from '../i18n.js';
@@ -157,9 +158,47 @@ export function sheetGroups<T extends Pick<OpnameSheetLine, 'categoryId'>>(
   return groups;
 }
 
+/** A row of a count sheet: a category's title, or a part to count under it (`group`). */
+export type SheetEntry =
+  | { readonly kind: 'group'; readonly key: string; readonly title: string }
+  | { readonly kind: 'line'; readonly line: OpnameSheetLine; readonly group: string };
+
+/**
+ * The sheet's rows, as the phone and the PC list them: under category titles in paper order, or,
+ * for typed text, the found parts best first in one run with no titles in between.
+ */
+export function sheetEntries(
+  shown: readonly OpnameSheetLine[],
+  categories: readonly Pick<CategoryRow, 'id' | 'name'>[],
+  searching: boolean,
+): readonly SheetEntry[] {
+  if (searching) return shown.map((line) => ({ kind: 'line', line, group: '' }));
+  return sheetGroups(shown, categories).flatMap((group): SheetEntry[] => [
+    { kind: 'group', key: group.key, title: group.title },
+    ...group.lines.map((line): SheetEntry => ({ kind: 'line', line, group: group.title })),
+  ]);
+}
+
+/** When a paper sheet was printed, short: its time today, else its date and time. */
+export function sheetPrintedText(printedAt: number, now: number): string {
+  return new Date(printedAt).toDateString() === new Date(now).toDateString()
+    ? formatTime(printedAt)
+    : formatDateTime(printedAt);
+}
+
 /** Who may count this line now: a part sent back is counted again by someone else. */
 export function countBlocked(line: OpnameSheetLine, userId: string): boolean {
   return line.recount && line.recountFrom === userId;
+}
+
+/** The next part after `itemId` in `lines` this person may count, or null at the end. */
+export function nextCountable(
+  lines: readonly OpnameSheetLine[],
+  itemId: string,
+  userId: string,
+): OpnameSheetLine | null {
+  const at = lines.findIndex((line) => line.itemId === itemId);
+  return lines.slice(at + 1).find((line) => !countBlocked(line, userId)) ?? null;
 }
 
 // ── review ─────────────────────────────────────────────────────────────────────────────────────
@@ -195,9 +234,31 @@ export function signedDifference(difference: number): string {
   return '0';
 }
 
+/** A review line's own key: a part with Rusak pieces has a line for each place. */
+export function reviewLineKey(line: Pick<OpnameReviewLine, 'itemId' | 'place'>): string {
+  return line.place === 'stock' ? line.itemId : `${line.itemId}:${line.place}`;
+}
+
 /** Lines the approver may send back: counted ones not already waiting for a recount. */
 export function recountable(lines: readonly OpnameReviewLine[]): readonly OpnameReviewLine[] {
   return lines.filter((line) => line.counted !== null && !line.recountPending);
+}
+
+/**
+ * Whether the opname waits on this approver: its counting ended, no part waits for a recount, and
+ * they may approve it. A limited approver (a Manajer) never approves an opname they counted in, nor
+ * one losing more than their limit; a loss they cannot read (no costs) is theirs to try, and the
+ * rules judge it.
+ */
+export function waitsOnApprover(
+  opname: Pick<OpnameRow, 'stage' | 'recountCount' | 'counters'>,
+  approver: { readonly userId: string; readonly limit: number | null },
+  loss: number | null,
+): boolean {
+  if (opname.stage !== 'submitted' || opname.recountCount > 0) return false;
+  if (approver.limit === null) return true;
+  if (opname.counters.some((counter) => counter.userId === approver.userId)) return false;
+  return loss === null || loss <= approver.limit;
 }
 
 /** Why the approval cannot go ahead yet, or null when it can. */

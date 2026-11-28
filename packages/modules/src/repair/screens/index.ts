@@ -1,11 +1,13 @@
 // The `repair` module's phone screens, importable only from apps (08 §3.2): the board, ticket detail
 // with its action steps, the intake wizard, the handover and the owner's settings, over a `RepairRuntime` the app binds.
-export { NoTicketOpen, RepairBoard, type RepairBoardProps } from './RepairBoard.js';
+export { NoTicketOpen, RepairBoard, type BoardBulk, type RepairBoardProps } from './RepairBoard.js';
+export { AssignManyStep } from './TicketSteps.js';
 export { PricesSurface, type PricesSurfaceProps } from './PricesSurface.js';
 export { TicketDetail, type TicketDetailProps } from './TicketDetail.js';
 export { IntakeWizard, type IntakeWizardProps } from './IntakeWizard.js';
 export type { DiscardGuard, StepBack } from '../../screen-kit/index.js';
 export { Handover, type HandoverProps } from './Handover.js';
+export { PhoneCheck, type PhoneCheckProps } from './PhoneCheck.js';
 export { IntakeOptionsScreen, type IntakeOptionsScreenProps } from './IntakeOptionsScreen.js';
 export { CancelFeesScreen, type CancelFeesScreenProps } from './CancelFeesScreen.js';
 export { PrintSettingsScreen, type PrintSettingsScreenProps } from './PrintSettingsScreen.js';
@@ -13,6 +15,7 @@ export { PaperScreen, type PaperScreenProps } from './PaperScreen.js';
 export { PaperChoice } from './PaperChoice.js';
 export { StoreBasicsList } from './StoreBasicsList.js';
 export { PAPER_KEY, PHONE_PAPERS, paperLabel, useDevicePaper } from '../paper.js';
+export { phoneDocumentPrinter } from '../document-printer.js';
 export { UncollectedDaysScreen, type UncollectedDaysScreenProps } from './UncollectedDaysScreen.js';
 export type { RepairChrome } from './parts.js';
 export { catalogModelSearch } from '../model-picker.js';

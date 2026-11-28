@@ -1,16 +1,17 @@
 // The opname's review on the counter PC: each part's count beside what the store should have, the
 // difference, and what it is worth for whoever may see costs. Paper counts of parts that moved while
 // counting are flagged, and picked lines can go back for a recount by someone else.
-import { formatMoney, formatNumber, formatSignedMoney } from '@bolusi/i18n';
+import { formatNumber, formatSignedMoney } from '@bolusi/i18n';
 import { Button, Chip, DataTable, OverflowText, Tabs, type ColumnDef } from '@bolusi/ui-web';
-import { Check, CircleDashed, RotateCcw, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { Check, CircleDashed, PackageX, RotateCcw, TriangleAlert } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
 import { ti } from '../i18n.js';
 import type { OpnameReview as Review, OpnameReviewLine } from '../opname/queries.js';
 import {
   REVIEW_FILTERS,
   recountable,
+  reviewLineKey,
   reviewFilterCount,
   reviewLinesShown,
   signedDifference,
@@ -22,6 +23,8 @@ export interface OpnameReviewProps {
   /** Lines can be sent back for a recount (an open opname, by someone who runs it). */
   readonly canRecount: boolean;
   readonly onRecount: (itemIds: readonly string[]) => void;
+  /** Drawn first in the toolbar row, such as the switch to the sheet. */
+  readonly lead?: ReactNode;
   readonly testId: string;
 }
 
@@ -29,6 +32,7 @@ export function OpnameReview({
   review,
   canRecount,
   onRecount,
+  lead,
   testId,
 }: OpnameReviewProps): React.JSX.Element {
   const [filter, setFilter] = useState<ReviewFilter>('differs');
@@ -48,7 +52,8 @@ export function OpnameReview({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-3 px-6 pt-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3">
+        {lead}
         <Tabs<ReviewFilter>
           items={REVIEW_FILTERS.map((value) => ({
             value,
@@ -60,49 +65,28 @@ export function OpnameReview({
           label={ti('inventory.opname.tab.review')}
           testId={`${testId}.filter`}
         />
-        <dl
-          className="ml-auto flex flex-wrap gap-x-6 gap-y-1 text-body"
-          data-testid={`${testId}.totals`}
-        >
-          <div className="flex gap-2">
-            <dt className="text-text-muted">
-              {ti('inventory.opname.review.missing', { count: review.missingQty })}
-            </dt>
-            {review.lossValue === null || review.lossValue === 0 ? null : (
-              <dd className="tabular font-semibold text-danger">{formatMoney(review.lossValue)}</dd>
-            )}
+        {canRecount && chosen.length > 0 ? (
+          <div className="ml-auto flex items-center gap-3" data-testid={`${testId}.picked`}>
+            <span className="whitespace-nowrap text-body text-text">
+              {ti('inventory.opname.review.selected', { count: chosen.length })}
+            </span>
+            <Button
+              label={ti('inventory.opname.review.recount')}
+              icon={RotateCcw}
+              onClick={() => {
+                onRecount(chosen);
+                setPicked(new Set());
+              }}
+              data-testid={`${testId}.recount`}
+            />
           </div>
-          <div className="flex gap-2">
-            <dt className="text-text-muted">
-              {ti('inventory.opname.review.found', { count: review.foundQty })}
-            </dt>
-            {review.gainValue === null || review.gainValue === 0 ? null : (
-              <dd className="tabular font-semibold text-text">{formatMoney(review.gainValue)}</dd>
-            )}
-          </div>
-        </dl>
+        ) : null}
       </div>
-      {canRecount && chosen.length > 0 ? (
-        <div className="flex items-center gap-3 px-6 pt-3" data-testid={`${testId}.picked`}>
-          <span className="text-body text-text">
-            {ti('inventory.opname.review.selected', { count: chosen.length })}
-          </span>
-          <Button
-            label={ti('inventory.opname.review.recount')}
-            icon={RotateCcw}
-            onClick={() => {
-              onRecount(chosen);
-              setPicked(new Set());
-            }}
-            data-testid={`${testId}.recount`}
-          />
-        </div>
-      ) : null}
       <DataTable
         rows={shown}
         rowHeight={76}
         columns={columns}
-        getRowId={(row) => row.itemId}
+        getRowId={reviewLineKey}
         selectedId={null}
         onSelect={(row) => {
           if (canRecount) toggle(row.itemId);
@@ -144,7 +128,8 @@ function reviewColumns({
       header: '',
       meta: { track: '44px' },
       cell: ({ row: { original: line } }) =>
-        pickable.has(line.itemId) ? (
+        // A part is sent back whole; its box sits on the lines that were counted.
+        pickable.has(line.itemId) && line.counted !== null ? (
           <button
             type="button"
             role="checkbox"
@@ -155,7 +140,7 @@ function reviewColumns({
               toggle(line.itemId);
             }}
             className="flex size-8 items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-primary"
-            data-testid={`${testId}.pick.${line.itemId}`}
+            data-testid={`${testId}.pick.${reviewLineKey(line)}`}
           >
             <span
               aria-hidden
@@ -184,6 +169,9 @@ function reviewColumns({
             {line.code === null ? null : (
               <span className="tabular whitespace-nowrap">{line.code}</span>
             )}
+            {line.place === 'rusak' ? (
+              <Chip label={ti('inventory.opname.review.rusak')} icon={PackageX} tone="neutral" />
+            ) : null}
             {line.recountPending ? (
               <Chip
                 label={ti('inventory.opname.review.recountPending')}
@@ -196,7 +184,7 @@ function reviewColumns({
                 title={ti('inventory.opname.review.changedHint', {
                   count: signedDifference(line.movedWhileCounted),
                 })}
-                data-testid={`${testId}.changed.${line.itemId}`}
+                data-testid={`${testId}.changed.${reviewLineKey(line)}`}
               >
                 <Chip
                   label={ti('inventory.opname.review.changed')}
@@ -255,7 +243,7 @@ function reviewColumns({
             className={`tabular text-body font-semibold ${
               line.difference < 0 ? 'text-danger' : 'text-text'
             }`}
-            data-testid={`${testId}.difference.${line.itemId}`}
+            data-testid={`${testId}.difference.${reviewLineKey(line)}`}
           >
             {signedDifference(line.difference)}
           </span>

@@ -1,18 +1,23 @@
 // The opname screens' shared helpers: what a count box accepts, how the sheet finds and groups
 // parts, and when an approval may go ahead.
+import { initI18n } from '@bolusi/i18n';
 import { describe, expect, test } from 'vitest';
 
 import { MAX_COUNTED_QTY } from '../src/inventory/constants.js';
 import type { OpnameReviewLine, OpnameSheetLine } from '../src/inventory/opname/queries.js';
 import {
   approveProblem,
+  waitsOnApprover,
   countBlocked,
   lineByCode,
+  nextCountable,
   parseCount,
   recountable,
   reviewLinesShown,
+  sheetEntries,
   sheetGroups,
   sheetLinesShown,
+  sheetPrintedText,
   signedDifference,
   startInput,
 } from '../src/inventory/opname/view.js';
@@ -24,6 +29,7 @@ function sheetLine(over: Partial<OpnameSheetLine> & { itemId: string; name: stri
     categoryId: null,
     archived: false,
     counted: null,
+    countedRusak: null,
     countedBy: null,
     countedByName: null,
     countedAt: null,
@@ -35,6 +41,7 @@ function sheetLine(over: Partial<OpnameSheetLine> & { itemId: string; name: stri
 
 function reviewLine(over: Partial<OpnameReviewLine> & { itemId: string }) {
   return {
+    place: 'stock',
     name: over.itemId,
     code: null,
     categoryId: null,
@@ -107,6 +114,28 @@ describe('the sheet', () => {
       ['LCD', 2],
     ]);
   });
+
+  test('lists titles over their parts, but found parts in one run', () => {
+    const categories = [
+      { id: 'bat', name: 'Baterai' },
+      { id: 'lcd', name: 'LCD' },
+    ];
+    const rows = (searching: boolean) =>
+      sheetEntries(LINES, categories, searching).map((e) =>
+        e.kind === 'group' ? `# ${e.title}` : `${e.line.itemId} (${e.group})`,
+      );
+    expect(rows(false)).toEqual(['# Baterai', 'b1 (Baterai)', '# LCD', 'l1 (LCD)', 'l2 (LCD)']);
+    expect(rows(true)).toEqual(['b1 ()', 'l1 ()', 'l2 ()']);
+  });
+
+  test('the next part to count follows the list and skips one sent back from this person', () => {
+    const lines = [...LINES.slice(0, 2), { ...LINES[2]!, recountFrom: 'u-1' }];
+    expect(nextCountable(lines, 'b1', 'u-2')?.itemId).toBe('l1');
+    expect(nextCountable(lines, 'l1', 'u-2')?.itemId).toBe('l2');
+    // Sent back from u-1: someone else counts it, so u-1 has nothing after l1.
+    expect(nextCountable(lines, 'l1', 'u-1')).toBeNull();
+    expect(nextCountable(lines, 'l2', 'u-2')).toBeNull();
+  });
 });
 
 describe('the review', () => {
@@ -150,5 +179,39 @@ test('starting for the whole store sends no categories; picked ones are sent as 
   expect(startInput({ whole: false, categoryIds: ['a', 'b'], note: 'x' })).toEqual({
     categoryIds: ['a', 'b'],
     note: 'x',
+  });
+});
+
+test('a paper sheet printed today reads by its time; an older one by its date too', () => {
+  initI18n({ locale: 'id' });
+  const now = new Date(2026, 10, 28, 16, 0).getTime();
+  expect(sheetPrintedText(new Date(2026, 10, 28, 14, 5).getTime(), now)).not.toMatch(/2026/);
+  expect(sheetPrintedText(new Date(2026, 10, 27, 14, 5).getTime(), now)).toMatch(/2026/);
+});
+
+describe('an opname waiting on its approver', () => {
+  const opname = {
+    stage: 'submitted' as const,
+    recountCount: 0,
+    counters: [{ userId: 'u-counter', name: 'Maria' }],
+  };
+  const owner = { userId: 'u-owner', limit: null };
+  const manager = { userId: 'u-manager', limit: 500_000 };
+
+  test('waits once its counting ended and nothing waits for a recount', () => {
+    expect(waitsOnApprover(opname, owner, 900_000)).toBe(true);
+    expect(waitsOnApprover({ ...opname, stage: 'counting' }, owner, 0)).toBe(false);
+    expect(waitsOnApprover({ ...opname, recountCount: 1 }, owner, 0)).toBe(false);
+    expect(waitsOnApprover({ ...opname, stage: 'approved' }, owner, 0)).toBe(false);
+  });
+
+  test('a Manajer is told only within their limit and never about an opname they counted in', () => {
+    expect(waitsOnApprover(opname, manager, 500_000)).toBe(true);
+    expect(waitsOnApprover(opname, manager, 500_001)).toBe(false);
+    // A loss they cannot read is theirs to try; the rules judge it.
+    expect(waitsOnApprover(opname, manager, null)).toBe(true);
+    expect(waitsOnApprover(opname, { ...manager, userId: 'u-counter' }, 0)).toBe(false);
+    // An owner approves even an opname they counted in.
+    expect(waitsOnApprover(opname, { ...owner, userId: 'u-counter' }, 0)).toBe(true);
   });
 });

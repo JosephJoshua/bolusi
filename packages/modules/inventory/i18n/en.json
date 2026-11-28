@@ -21,7 +21,9 @@
     "opnameRecountAsked": "Recount asked",
     "opnameApproved": "Stock opname approved",
     "opnameRejected": "Stock opname cancelled",
-    "opnameStockAdjusted": "Stock set by stock opname"
+    "opnameStockAdjusted": "Stock set by stock opname",
+    "stockDamaged": "Parts moved to Rusak",
+    "rusakRestored": "Parts moved back from Rusak"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -150,7 +152,8 @@
     "title": "Item details",
     "category": "Category",
     "barcode": "Barcode",
-    "tags": "Tags"
+    "tags": "Tags",
+    "rusak": "Rusak: {count}"
   },
   "movement": {
     "counted": "Corrected to {count}",
@@ -161,7 +164,11 @@
     "transferIn": "Received from {transfer}",
     "transferBack": "Back from {transfer}",
     "transferArrivedLate": "Arrived after all, {transfer}",
-    "opname": "Stock opname {opname}: {count}"
+    "opname": "Stock opname {opname}: {count}",
+    "toRusak": "Moved to Rusak",
+    "fromRusak": "Moved from Rusak back to stock",
+    "putBackRusak": "Put back damaged from {use}",
+    "rusakChange": "{change} Rusak"
   },
   "stepper": {
     "decrease": "Fewer",
@@ -179,18 +186,22 @@
     "qty": "Quantity",
     "out": "{count} taken",
     "putBack": "Put back",
-    "putBackTitle": "Put back in stock?",
+    "putBackTitle": "Put the part back",
     "putBackMessage": "{name} goes back into the store’s stock.",
     "notReturned": "This part has not gone back to stock.",
     "pickFirst": "Pick the part first.",
     "none": "No parts yet.",
-    "putBackAction": "Put back in stock",
+    "putBackAction": "Put back",
     "searchHint": "Search parts",
     "picked": "Selected",
     "fitsDevice": "Fits {model}",
     "otherParts": "Other parts",
     "overStock": "{extra} more than in stock.",
-    "searchMore": "Search to see more parts."
+    "searchMore": "Search to see more parts.",
+    "putBackRusakMessage": "{name} goes to Rusak and can no longer be used.",
+    "condition": "Condition",
+    "good": "Good",
+    "rusak": "Damaged"
   },
   "done": {
     "added": "Item added.",
@@ -488,7 +499,8 @@
         "scope": "Counted",
         "progress": "Progress",
         "stage": "Status"
-      }
+      },
+      "pick": "Pick a stock opname to see it."
     },
     "start": {
       "title": "Start stock take",
@@ -508,10 +520,16 @@
     "detail": {
       "started": "Started {date} by {name}",
       "closed": "{stage} {date} by {name}",
-      "counters": "Counted by: {names}"
+      "counters": "Counted by: {names}",
+      "work": "Counting",
+      "sheet": "Count sheet",
+      "sheetHint": "Scan or search for an item, then enter how many.",
+      "sheetDone": "See what was counted.",
+      "review": "Review differences",
+      "reviewHint": "Compare the counts with stock on record."
     },
     "sheet": {
-      "search": "Search name, code or barcode",
+      "search": "Search name or code",
       "filter": {
         "all": "All",
         "uncounted": "Not counted",
@@ -524,8 +542,11 @@
       "notYou": "Recounted by someone else",
       "empty": "No items match.",
       "nothing": "Nothing to count.",
-      "hint": "Type the count, then press Enter for the next item.",
-      "closed": "Counting has ended."
+      "hint": "Enter saves and moves on",
+      "closed": "Counting has ended.",
+      "countRusak": "Damaged count of {name}",
+      "rusak": "Damaged",
+      "countedRusak": "Damaged {count}"
     },
     "submit": {
       "action": "Finish counting",
@@ -560,7 +581,11 @@
       "select": "Select {name}",
       "selectAll": "Select all",
       "selected": "{count} selected",
-      "recount": "Ask for recount"
+      "recount": "Ask for recount",
+      "expectedShort": "Stock {count}",
+      "countedShort": "Counted {count}",
+      "pickHint": "Tap items to ask for a recount.",
+      "rusak": "Damaged"
     },
     "recount": {
       "title": "Ask for recount",
@@ -602,7 +627,77 @@
       "submitted": "Counting finished.",
       "recount": "Recount asked.",
       "approved": "Stock take approved. Stock is updated.",
-      "rejected": "Stock take cancelled."
+      "rejected": "Stock take cancelled.",
+      "printed": "Count sheet printed"
+    },
+    "paper": {
+      "print": "Print sheet",
+      "title": "Print count sheet",
+      "which": "Items to print",
+      "submit": "Print",
+      "hint": "Counts written on the sheet are compared with stock at the time it was printed.",
+      "docTitle": "STOCK COUNT SHEET",
+      "job": "Count sheet {number}",
+      "printed": "Printed {date} by {name}",
+      "scope": "Counting: {scope}",
+      "col": {
+        "no": "No",
+        "code": "Code",
+        "name": "Item",
+        "count": "Count",
+        "rusak": "Damaged"
+      },
+      "instruction": "Write how many are in the store, 0 if none. Damaged parts go in the Damaged column.",
+      "countedBy": "Counted by",
+      "typedBy": "Typed in by",
+      "type": "Type from a sheet",
+      "sheetLabel": "Sheet {date} by {name}",
+      "typing": "Sheet {date}",
+      "live": "Count directly",
+      "menu": "Paper sheets",
+      "typeHint": "{count} sheets printed"
+    },
+    "count": {
+      "title": "Count item",
+      "qty": "How many in the store",
+      "zeroHint": "Enter 0 when there are none.",
+      "save": "Save",
+      "nextIs": "Next: {name}",
+      "typing": "Typing the sheet printed {date}",
+      "unknownCode": "No item with code {code} in this stock opname.",
+      "goOn": "Go on to the next item",
+      "rusak": "Damaged pieces",
+      "rusakAdd": "Count damaged pieces",
+      "rusakHint": "Damaged parts kept apart."
     }
+  },
+  "rusak": {
+    "after": "After this: stock {stock}, damaged {rusak}",
+    "qty": "Quantity",
+    "reason": "Reason",
+    "reasonMissing": "Write the reason.",
+    "toRusak": {
+      "title": "Move to Rusak",
+      "save": "Move",
+      "action": "Move to Rusak",
+      "done": "Parts moved to Rusak."
+    },
+    "fromRusak": {
+      "title": "Back to stock",
+      "save": "Move back",
+      "action": "Back from Rusak",
+      "done": "Parts moved back to stock."
+    }
+  },
+  "many": {
+    "move": "Move category",
+    "moveTitle": "Choose a category for {count} items",
+    "moveAsk": "Move {count} items to {name}?",
+    "moved": "{count} items moved to {name}.",
+    "losing": "Details of {count} items have no field in {name} and will be removed.",
+    "moveConfirm": "Move",
+    "archiveTitle": "Archive {count} items?",
+    "archived": "{count} items archived.",
+    "restored": "{count} items active again."
   }
 }

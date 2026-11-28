@@ -4,8 +4,13 @@ import { z } from 'zod';
 
 import type { QueryContext, QueryPage } from '@bolusi/core';
 
-import { CASH_ACCOUNT, MONEY_PERMISSION, paymentAccountIdOf } from '../../money/constants.js';
-import { paymentAccountsHandler } from '../../money/queries.js';
+import {
+  CASH_ACCOUNT,
+  DRAWER_KIND,
+  MONEY_PERMISSION,
+  paymentAccountIdOf,
+} from '../../money/constants.js';
+import { drawersHandler, paymentAccountsHandler } from '../../money/queries.js';
 import type { MoneyDatabase } from '../../money/schema.js';
 import { userNames } from '../../shared/user-names.js';
 import { OWNER_FUNDS, PURCHASING_PERMISSION } from '../constants.js';
@@ -14,7 +19,7 @@ import { storeBalances } from './balances.js';
 
 type Qctx = QueryContext<PurchasingDatabase>;
 
-/** Where a payment came from, as the screens name it. */
+/** Where a payment came from, as the screens name it: `cash` is any of the store's drawers. */
 export type PaymentSourceKind = 'cash' | 'bank' | 'owner';
 
 export interface PaymentRow {
@@ -24,7 +29,10 @@ export interface PaymentRow {
   readonly amount: number;
   readonly source: string;
   readonly sourceKind: PaymentSourceKind;
-  /** The bank account's name; null for the drawer, the owner's money or an account not known here. */
+  /**
+   * The drawer's or bank account's name; null for the main drawer until it is named, the owner's
+   * money, or an account not known here.
+   */
   readonly accountName: string | null;
   readonly reference: string | null;
   readonly note: string | null;
@@ -41,19 +49,40 @@ export function sourceKindOf(source: string): PaymentSourceKind {
   return source === OWNER_FUNDS ? 'owner' : 'bank';
 }
 
-/** The names of the store's bank accounts, where this person may read them. */
-async function accountNames(qctx: Qctx, sources: readonly string[]): Promise<Map<string, string>> {
-  const ids = [
-    ...new Set(sources.map(paymentAccountIdOf).filter((id): id is string => id !== null)),
-  ];
-  if (ids.length === 0 || !qctx.hasPermission(MONEY_PERMISSION.read)) return new Map();
+interface SourceAccount {
+  readonly name: string;
+  readonly drawer: boolean;
+}
+
+/**
+ * The store's drawers and bank accounts that payments came from. A drawer's name is read by anyone
+ * who sees the payment, as they pay from it; a bank account's only where this person may read money.
+ */
+async function sourceAccounts(
+  qctx: Qctx,
+  sources: readonly string[],
+): Promise<Map<string, SourceAccount>> {
+  const idOf = (source: string): string | null =>
+    source === CASH_ACCOUNT ? qctx.storeId : paymentAccountIdOf(source);
+  const ids = [...new Set(sources.map(idOf).filter((id): id is string => id !== null))];
+  if (ids.length === 0) return new Map();
   const rows = await (qctx.db as unknown as Qctx['db'] & QueryContext<MoneyDatabase>['db'])
     .selectFrom('moneyAccounts')
-    .select(['id', 'name'])
+    .select(['id', 'name', 'kind'])
     .where('tenantId', '=', qctx.tenantId)
     .where('id', 'in', ids)
     .execute();
-  return new Map(rows.map((row) => [`account:${row.id}`, row.name]));
+  const readsMoney = qctx.hasPermission(MONEY_PERMISSION.read);
+  const found = new Map<string, SourceAccount>();
+  for (const row of rows) {
+    const drawer = row.kind === DRAWER_KIND;
+    if (!drawer && !readsMoney) continue;
+    found.set(row.id === qctx.storeId ? CASH_ACCOUNT : `account:${row.id}`, {
+      name: row.name,
+      drawer,
+    });
+  }
+  return found;
 }
 
 /** A store's payments, oldest first, as the screens read them. */
@@ -74,7 +103,7 @@ export async function paymentRows(
       qctx.db,
       rows.flatMap((row) => [row.createdBy, row.voidedBy]),
     ),
-    accountNames(
+    sourceAccounts(
       qctx,
       rows.map((row) => row.source),
     ),
@@ -85,8 +114,8 @@ export async function paymentRows(
     billId: row.billId,
     amount: Number(row.amount),
     source: row.source,
-    sourceKind: sourceKindOf(row.source),
-    accountName: accounts.get(row.source) ?? null,
+    sourceKind: accounts.get(row.source)?.drawer === true ? 'cash' : sourceKindOf(row.source),
+    accountName: accounts.get(row.source)?.name ?? null,
     reference: row.reference,
     note: row.note,
     createdBy: row.createdBy,
@@ -139,14 +168,14 @@ export const supplierCreditQuery = {
 export interface PaymentSourceRow {
   readonly source: string;
   readonly kind: PaymentSourceKind;
-  /** The bank account's name, for `bank`. */
+  /** The drawer's or bank account's name; null for the main drawer until an owner names it. */
   readonly name: string | null;
 }
 
 /**
- * Where this store may pay a supplier from: the drawer, each of its active bank (transfer)
- * accounts, and the owner's own money. The accounts are money's; whoever may not read money sees
- * only the drawer and their own money.
+ * Where this person may pay a supplier from: each active drawer of the store they use (the main
+ * one first), each of its active bank (transfer) accounts, and the owner's own money. The bank
+ * accounts are money's; whoever may not read money sees only the drawers and the owner's money.
  */
 export const paymentSourcesQuery = {
   name: 'paymentSources',
@@ -156,17 +185,22 @@ export const paymentSourcesQuery = {
     _input: Record<string, never>,
     qctx: Qctx,
   ): Promise<QueryPage<PaymentSourceRow>> => {
+    const moneyCtx = qctx as unknown as QueryContext<MoneyDatabase>;
+    const drawers = (await drawersHandler({ includeInactive: false }, moneyCtx)).rows.filter(
+      (drawer) => drawer.usable && drawer.active,
+    );
     const banks = qctx.hasPermission(MONEY_PERMISSION.read)
       ? (
-          await paymentAccountsHandler(
-            { includeInactive: false, everyStore: false },
-            qctx as unknown as QueryContext<MoneyDatabase>,
-          )
+          await paymentAccountsHandler({ includeInactive: false, everyStore: false }, moneyCtx)
         ).rows.filter((account) => account.kind === 'transfer')
       : [];
     return {
       rows: [
-        { source: CASH_ACCOUNT, kind: 'cash', name: null },
+        ...drawers.map((drawer) => ({
+          source: drawer.ref,
+          kind: 'cash' as const,
+          name: drawer.name,
+        })),
         ...banks.map((account) => ({
           source: `account:${account.id}`,
           kind: 'bank' as const,

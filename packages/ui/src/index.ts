@@ -122,7 +122,7 @@ export type { QrCodeProps } from './components/QrCode.js';
 export type { QuantityStepperProps } from './components/QuantityStepper.js';
 export type { SearchFieldProps } from './components/SearchField.js';
 export type { SegmentedControlProps, SegmentedOption } from './components/SegmentedControl.js';
-export type { PlaceSectionsProps } from './components/PlaceSections.js';
+export type { CheckGridProps, GridOption } from './components/OptionGrid.js';
 export type { ReorderableListProps } from './components/ReorderableList.js';
 export type { SheetProps } from './components/Sheet.js';
 export type { SwitchRowProps } from './components/SwitchRow.js';
@@ -133,6 +133,7 @@ export type {
   SyncStatusChipProps,
 } from './components/SyncStatusChip.js';
 export type { TextButtonProps } from './components/TextButton.js';
+export type { BulkBarProps } from './components/BulkBar.js';
 export type { TextInputProps } from './components/TextInput.js';
 export type { TimelineEntry, TimelineProps } from './components/Timeline.js';
 export type { ToastProps, ToastTone } from './components/Toast.js';

@@ -57,6 +57,40 @@ export function imeiInvalid(text: string): boolean {
   return sum % 10 !== 0;
 }
 
+/**
+ * Every IMEI a scanned code or pasted text holds, in order, each once. A phone box's barcode is the
+ * 15 digits alone; a QR code or pasted text can bring words around them (`IMEI1:356…;IMEI2:356…`). Only runs that pass the Luhn check count, so a serial number or
+ * a price on the same box is never taken for one.
+ */
+export function imeisIn(text: string): string[] {
+  const found: string[] = [];
+  // Digits grouped by spaces or dashes (`35 678910 445566 0`) are one IMEI, and a label's own digit
+  // can sit next to it (`IMEI1 356…`): every stretch of whole groups that makes 15 digits is tried.
+  for (const run of text.match(/\d[\d\s-]*\d/g) ?? []) {
+    const groups = run.split(/[\s-]+/);
+    for (let start = 0; start < groups.length; start += 1) {
+      let digits = '';
+      for (let end = start; end < groups.length && digits.length < 15; end += 1) {
+        digits += groups[end];
+        if (digits.length === 15 && !imeiInvalid(digits) && !found.includes(digits)) {
+          found.push(digits);
+        }
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * What the IMEI field keeps of what was typed or pasted: the IMEI itself when pasted text holds
+ * exactly one among other words (`IMEI: 356…` copied from a chat), otherwise its digits, spaces and
+ * dashes, so a half-typed IMEI stays as typed. Extra digits are never cut away to make one fit.
+ */
+export function imeiInput(text: string): string {
+  const found = imeisIn(text);
+  return found.length === 1 && /[^\d\s-]/.test(text) ? found[0]! : text.replace(/[^\d\s-]/g, '');
+}
+
 /** The IMEI as it is stored: its digits, or null when none was typed. */
 export function normalizeImei(text: string): string | null {
   const digits = text.replace(/[\s-]/g, '');

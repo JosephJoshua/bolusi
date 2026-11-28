@@ -38,6 +38,8 @@ export interface ApprovalPinPort {
   readonly open: (approvalPin: string) => Promise<DecisionOpening>;
   /** Set their own; REJECTS with a `StaffAdminError`. */
   readonly set: (pin: string, proof: ApprovalPinProof | undefined) => Promise<void>;
+  /** Whether they have one; REJECTS when it cannot be told (offline, say). */
+  readonly isSet: () => Promise<boolean>;
 }
 
 interface Person {
@@ -197,7 +199,20 @@ export function ApprovalPinCard({
   readonly proofKinds: readonly ProofKind[];
   readonly owners: readonly ConfirmingOwner[];
 }): React.JSX.Element {
-  const [setting, setSetting] = useState(false);
+  // The ways offered once it is known whether they have one: "the current one" only when they do.
+  const [setting, setSetting] = useState<readonly ProofKind[] | null>(null);
+  const [checking, setChecking] = useState(false);
+  const start = (): void => {
+    setChecking(true);
+    void port
+      .isSet()
+      // Unknown (offline): offered, and the server says if it is wrong.
+      .catch(() => true)
+      .then((set) => {
+        setChecking(false);
+        setSetting(set ? proofKinds : proofKinds.filter((kind) => kind !== 'current'));
+      });
+  };
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -212,17 +227,18 @@ export function ApprovalPinCard({
         </div>
         <Button
           label={t('auth.approval.set')}
-          onClick={() => setSetting(true)}
+          onClick={start}
+          busy={checking}
           data-testid="desktop.settings.approvalPin"
         />
       </div>
-      {setting ? (
+      {setting !== null ? (
         <ApprovalPinSetupDialog
           person={person}
           port={port}
-          proofKinds={proofKinds}
+          proofKinds={setting}
           owners={owners}
-          onClose={() => setSetting(false)}
+          onClose={() => setSetting(null)}
         />
       ) : null}
     </Card>

@@ -29,6 +29,7 @@
     "ticketDetailsCorrected": "Details corrected",
     "cancelFeeChanged": "Cancellation bill changed",
     "changeReverted": "Change undone",
+    "phonesChecked": "Phones in the store checked",
     "priceSaved": "Repair price saved",
     "priceRemoved": "Repair price removed",
     "storePricesSet": "Store prices changed"
@@ -85,7 +86,9 @@
       "returned": "Returned",
       "unassigned": "Unassigned",
       "cancelled": "Cancelled",
-      "uncollected": "Not collected"
+      "uncollected": "Not collected",
+      "inStore": "In store",
+      "missing": "Not found"
     },
     "clearSearch": "Clear search",
     "checkSync": "Check sync status",
@@ -101,8 +104,11 @@
       "pickup": "No phones are ready for pickup.",
       "uncollected": "No phones left uncollected.",
       "returned": "No phones picked up yet.",
-      "cancelled": "No cancelled repairs."
-    }
+      "cancelled": "No cancelled repairs.",
+      "inStore": "No customer phones are in the store.",
+      "missing": "Every phone was found at the last check."
+    },
+    "missing": "Not found at the check"
   },
   "cancel": {
     "refundsDp": "At pickup, the customer gets {amount} of the DP back.",
@@ -130,7 +136,31 @@
     "screen": "Screen",
     "signal": "Signal and SIM",
     "speaker": "Speaker",
-    "touch": "Touch"
+    "touch": "Touch",
+    "title": "Check phones in the store",
+    "start": "Check phones",
+    "intro": "Tick every phone you find on the shelves.",
+    "searchHint": "Search servisan number or name",
+    "noMatches": "No phone has that number or name.",
+    "progress": "{found} of {total} phones found",
+    "save": "Save check",
+    "confirmTitle": "{count} phones not found",
+    "confirmMessage": "Phones not ticked go to Perlu dicek until they are found.",
+    "keepChecking": "Keep checking",
+    "discardTitle": "Leave this check?",
+    "discardMessage": "The ticks so far are not saved.",
+    "discard": "Leave",
+    "saved": "Check saved",
+    "allFound": "Every phone was found.",
+    "savedMissing": "{count} phones were not found and went to Perlu dicek.",
+    "close": "Done",
+    "last": "Checked {time} by {name}",
+    "lastNoName": "Checked {time}",
+    "never": "Never checked",
+    "missingSince": "Not found at the check on {time}",
+    "foundIt": "Found it",
+    "foundSaved": "Phone marked as found.",
+    "found": "Found"
   },
   "condition": {
     "checks": "Condition check",
@@ -161,6 +191,10 @@
     "passcode": "Screen lock code (optional)",
     "colorField": "Colour (optional)",
     "imeiField": "IMEI (optional)",
+    "scanImei": "Scan IMEI",
+    "scanImeiHint": "Point the camera at the IMEI barcode on the box or on the *#06# screen.",
+    "scanNoImei": "That code isn’t an IMEI. Scan the IMEI barcode on the box or on the *#06# screen.",
+    "scanFailed": "The camera couldn’t open. Type the IMEI.",
     "passcodeLabel": "Screen lock",
     "modelHint": "e.g. Galaxy A55, Redmi Note 13",
     "released": "Released {year}",
@@ -767,6 +801,8 @@
     "undoChangedSince": "This servisan has changed since, so it can’t be undone.",
     "undoNotYours": "Only the person who made this change can undo it.",
     "undoExpired": "This change was too long ago to undo.",
+    "checkEmpty": "Tick the phones you found first.",
+    "checkTwice": "A phone was listed twice. Check again.",
     "priceNotFound": "This price is not in the price list.",
     "priceRepairType": "This repair type is not in the repair settings.",
     "priceGrade": "This part grade is not in the repair settings."
@@ -1023,6 +1059,7 @@
     "uncollected": "Phones not collected",
     "belowZero": "Stock below zero",
     "partlyReceived": "Orders partly received",
+    "opnameWaiting": "Stock opname waiting for approval",
     "refused": "Your changes refused",
     "empty": "Nothing to check.",
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
@@ -1038,8 +1075,23 @@
       "hint": "Dated before the drawer was counted, but it came in after.",
       "check": "Mark as checked",
       "confirm": "Mark as checked?",
-      "confirmBody": "This record no longer shows in To check."
-    }
+      "confirmBody": "This record no longer shows in To check.",
+      "checkAll": "Mark all as checked",
+      "checkAllAsk": "Mark {count} records as checked?",
+      "checkAllBody": "None of these records show in To check again.",
+      "checkedAll": "{count} records marked as checked."
+    },
+    "loweredCounts": {
+      "title": "Stock lowered by a count ({count})",
+      "hint": "Fewer were counted than recorded. Check the reason.",
+      "counted": "Counted {counted} of {expected}",
+      "value": "−{count}"
+    },
+    "missing": "Phones not found"
+  },
+  "bulk": {
+    "assignTitle": "Choose a technician for {count} repairs",
+    "assigned": "{count} repairs given to {name}."
   },
   "partGrade": {
     "title": "Part grade differs",
@@ -1062,7 +1114,7 @@
     "copyTitle": "Copy price",
     "copy": "Copy to other phones",
     "save": "Save",
-    "saveAnother": "Save & add another",
+    "saveAnother": "Add another",
     "saved": "{price} price saved.",
     "savedAnother": "{price} price saved. Fill in the next one.",
     "removed": "Price removed.",
@@ -1072,7 +1124,7 @@
     "listAmount": "List price",
     "storeAmount": "Store price",
     "storeOwn": "This store charges its own price",
-    "storeOwnCaption": "Only for this store. Other stores keep the list price.",
+    "storeOwnCaption": "Other stores keep the list price.",
     "storePriced": "Store price",
     "remove": {
       "action": "Remove price",
@@ -1090,7 +1142,7 @@
       "repairType": "Pick a repair type.",
       "models": "Name at least one phone.",
       "amount": "Enter a price.",
-      "repeated": "{models} already has a price for this repair and grade."
+      "repeated": "{models} already has a {price} price."
     },
     "sheet": {
       "unknownType": "\"{type}\" is not a repair type. Add it in the repair settings first.",
@@ -1116,6 +1168,6 @@
       "unknownGrade": "\"{grade}\" is not on the part grade list."
     },
     "grade": "Grade",
-    "noGrade": "Any grade"
+    "noGrade": "All"
   }
 }

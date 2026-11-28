@@ -31,6 +31,7 @@ import {
   slipPrintedApplier,
   partGradesCheckedApplier,
   statusLinkMadeApplier,
+  phonesCheckedApplier,
   storePrintSettingsChangedApplier,
   technicianAssignedApplier,
   ticketCancelledApplier,
@@ -60,6 +61,8 @@ import {
   REPAIR_STORE_PRICES_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
+  REPAIR_PHONE_CHECK_ENTITY,
+  MAX_CHECKED_PHONES,
   REPAIR_TICKET_ENTITY,
   SLIP_KINDS,
   WORK_PHOTO_STAGES,
@@ -93,6 +96,7 @@ import {
   partGradesCheckedRule,
   statusLinkMadeRule,
   storePricesSetRule,
+  phonesCheckedRule,
   technicianAssignedRule,
   ticketCancelledRule,
   ticketClaimedRule,
@@ -498,6 +502,17 @@ export const statusLinkMadePayload = z
     code: z.string().regex(STATUS_CODE_PATTERN),
     nonce: z.string().regex(STATUS_NONCE_PATTERN),
   })
+  .strict();
+
+const zCheckedPhones = z.array(zUuid).max(MAX_CHECKED_PHONES);
+
+/**
+ * A check of the phones in the store: the servisan whose phone was found on the shelf, and those
+ * the check looked for and did not find. `shelf` says it was a walk along the shelves; a single
+ * "found it" after a check is not one, and names that phone alone.
+ */
+export const phonesCheckedPayload = z
+  .object({ found: zCheckedPhones, missing: zCheckedPhones, shelf: z.boolean() })
   .strict();
 
 /** Longest terms a slip prints, all lines together. */
@@ -943,5 +958,16 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     permission: REPAIR_PERMISSION.setStorePrices,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_STORE_PRICES_ENTITY,
+  },
+  [REPAIR_OP.phonesChecked]: {
+    schemaVersion: 1,
+    payload: phonesCheckedPayload,
+    reversal: 'Corrected by a later check, which is the word on each phone it names.',
+    apply: phonesCheckedApplier,
+    rule: phonesCheckedRule,
+    // Whoever hands phones back answers for the phones in the store.
+    permission: REPAIR_PERMISSION.handover,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_PHONE_CHECK_ENTITY,
   },
 };

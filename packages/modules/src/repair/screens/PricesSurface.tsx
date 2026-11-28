@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { DiscardGuard, PlaceStep } from '../../screen-kit/index.js';
+import { useDoneNote, type DiscardGuard, type PlaceStep } from '../../screen-kit/index.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tn } from '../i18n.js';
 import type { PriceStart } from '../price-list.js';
@@ -30,7 +30,8 @@ export function PricesSurface({
   const [view, setView] = useState<View>({ kind: 'list' });
   // A new form for each start: a copy is a new row, not the one it came from.
   const [formKey, setFormKey] = useState(0);
-  const [notice, setNotice] = useState<string | null>(null);
+  // Said in a toast; kept on the list only where no toast host is drawn.
+  const { note: notice, say: setNotice } = useDoneNote();
   const guardRef = useRef<DiscardGuard | null>(null);
   const registerGuard = useCallback(
     (guard: DiscardGuard | null): void => {

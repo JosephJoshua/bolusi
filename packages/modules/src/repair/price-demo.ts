@@ -71,11 +71,14 @@ export function demoPrices({
   now,
   notify,
   typeOrder,
+  gradeOrder,
 }: {
   readonly now: number;
   readonly notify: () => void;
   /** The business's repair types in its list's order, which the device's query sorts by. */
   readonly typeOrder: () => readonly string[];
+  /** The business's part grades in its list's order; a row with no grade comes after them. */
+  readonly gradeOrder: () => readonly string[];
 }): {
   readonly queries: Record<string, (input: Input) => Page<unknown>>;
   readonly commands: Record<string, (input: Input) => unknown>;
@@ -110,9 +113,14 @@ export function demoPrices({
   };
   const sorted = (rows: readonly StoredPrice[]): StoredPrice[] => {
     const order = typeOrder();
+    const grades = gradeOrder();
     const at = (type: string): number => {
       const i = order.indexOf(type);
       return i === -1 ? order.length : i;
+    };
+    const gradeAt = (grade: string | null): number => {
+      const i = grade === null ? -1 : grades.indexOf(grade);
+      return i === -1 ? grades.length : i;
     };
     return [...rows].sort(
       (a, b) =>
@@ -121,7 +129,7 @@ export function demoPrices({
         JSON.stringify(a.models)
           .toLowerCase()
           .localeCompare(JSON.stringify(b.models).toLowerCase()) ||
-        (a.grade ?? '').localeCompare(b.grade ?? ''),
+        gradeAt(a.grade) - gradeAt(b.grade),
     );
   };
 

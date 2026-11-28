@@ -5,7 +5,7 @@
 // Whether the user may take or put back now is the owning module's call (the servisan pane knows
 // its state); the stock rules check it again on save and on the server.
 import { formatMoney, t } from '@bolusi/i18n';
-import { Button, SearchField, Section, OverflowText } from '@bolusi/ui-web';
+import { Button, SearchField, Section, Segmented, OverflowText } from '@bolusi/ui-web';
 import { Check, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
@@ -17,6 +17,7 @@ import type { ItemRow, UsedPartRow } from '../queries.js';
 import {
   moreHint,
   overStockHint,
+  PUT_BACK_CONDITIONS,
   usePutBack,
   useTakePart,
   useUseCost,
@@ -399,11 +400,15 @@ function PutBackDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const { qty, setQty, putBack, runner } = usePutBack(use, part, onDone);
+  const { qty, setQty, condition, setCondition, message, putBack, runner } = usePutBack(
+    use,
+    part,
+    onDone,
+  );
   return (
     <TaskDialog
       title={ti('inventory.use.putBackTitle')}
-      description={ti('inventory.use.putBackMessage', { name: part.name })}
+      description={message}
       runner={runner}
       dirty={false}
       discard={discardCopy()}
@@ -412,6 +417,16 @@ function PutBackDialog({
       onSubmit={putBack}
       testId="inventory.desk.putBack"
     >
+      <Segmented
+        label={ti('inventory.use.condition')}
+        options={PUT_BACK_CONDITIONS.map((value) => ({
+          value,
+          label: ti(`inventory.use.${value}`),
+        }))}
+        value={condition}
+        onChange={setCondition}
+        testId="inventory.desk.putBack.condition"
+      />
       {part.out > 1 ? (
         <QtyField
           label={ti('inventory.use.qty')}

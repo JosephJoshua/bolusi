@@ -105,6 +105,59 @@ describe('parts on the PC', () => {
     expect(stocks.every((value) => value!.startsWith('−'))).toBe(true);
   });
 
+  it('archives several ticked items after a yes, and Batalkan brings them back', async () => {
+    await renderApp(OWNER);
+    await openParts();
+    await search('Konektor cas');
+    const table = byTestId('inventory.desk.table');
+    const names = within(table)
+      .getAllByRole('checkbox')
+      .filter((box) => box.dataset.testid?.includes('.check.') === true);
+    expect(names.length).toBeGreaterThan(1);
+    fireEvent.click(byTestId('inventory.desk.table.checkAll'));
+    const count = names.length;
+    expect(byTestId('inventory.desk.many').textContent).toContain(`${String(count)} dipilih`);
+
+    fireEvent.click(byTestId('inventory.desk.many.archiveOpen'));
+    const confirm = await screen.findByTestId('inventory.desk.many.archive');
+    expect(confirm.textContent).toContain(`Arsipkan ${String(count)} barang?`);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Arsipkan' }));
+    const toast = await screen.findByTestId('toast');
+    expect(toast.textContent).toContain(`${String(count)} barang diarsipkan.`);
+    // Archived items leave the active list.
+    await waitFor(() =>
+      expect(within(table).queryAllByTestId(/^inventory\.desk\.table\.check\./)).toHaveLength(0),
+    );
+
+    fireEvent.click(within(toast).getByTestId('toast.action'));
+    await waitFor(() =>
+      expect(
+        within(table)
+          .queryAllByRole('checkbox')
+          .filter((box) => box.dataset.testid?.includes('.check.') === true),
+      ).toHaveLength(count),
+    );
+  });
+
+  it('moves ticked items to another category, asking first when details would be dropped', async () => {
+    await renderApp(OWNER);
+    await openParts();
+    await search('Konektor cas');
+    const table = byTestId('inventory.desk.table');
+    fireEvent.click(byTestId('inventory.desk.table.checkAll'));
+    fireEvent.click(byTestId('inventory.desk.many.moveOpen'));
+    const dialog = await screen.findByTestId('inventory.desk.many.move');
+    // Baterai has no Jenis field, so the Type-C and Micro USB details would go.
+    fireEvent.click(within(dialog).getByText('Baterai'));
+    const losing = await screen.findByTestId('inventory.desk.many.losing');
+    expect(losing.textContent).toMatch(/Isian \d+ barang tidak ada di kategori Baterai/);
+    fireEvent.click(within(losing).getByRole('button', { name: 'Pindahkan' }));
+    const toast = await screen.findByTestId('toast');
+    expect(toast.textContent).toMatch(/\d+ barang dipindahkan ke Baterai\./);
+    await waitFor(() => expect(within(table).queryAllByText('Konektor cas')).toHaveLength(0));
+    expect(within(table).getAllByText('Baterai').length).toBeGreaterThan(0);
+  });
+
   it('opens the item a scanner types and corrects its stock', async () => {
     await renderApp(OWNER);
     await openParts();

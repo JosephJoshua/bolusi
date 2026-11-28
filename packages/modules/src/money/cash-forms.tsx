@@ -12,7 +12,8 @@ import {
   settleState,
   type CashCountForm,
 } from './kas.js';
-import { CASH_MOVE_KINDS, type CashMoveKind } from './constants.js';
+import { categoryChoices, useMoneyCategories } from './category-settings.js';
+import { CASH_MOVE_KINDS, MONEY_PERMISSION, hasCategory, type CashMoveKind } from './constants.js';
 import { useCashDrawer } from './drawers.js';
 import { rupiah } from './payment-entry.js';
 import type { CashCountRow } from './queries.js';
@@ -92,7 +93,15 @@ export function useCashMove(onDone: () => void) {
   const [account, setAccount] = useState<string | null>(null);
   // Pindah kas, to another drawer this person uses: offered only where there is one.
   const targets = cash.drawers.filter((row) => row.ref !== cash.ref);
-  const kinds = CASH_MOVE_KINDS.filter((option) => option !== 'transfer' || targets.length > 0);
+  // Other money in is the owners' and the Manajer's (`money.record_income`).
+  const kinds = CASH_MOVE_KINDS.filter(
+    (option) =>
+      (option !== 'transfer' || targets.length > 0) &&
+      (option !== 'income' || runtime.hasPermission(MONEY_PERMISSION.recordIncome)),
+  );
+  const lists = useMoneyCategories();
+  // The category picked for each kind: undefined until one is, null for "Lainnya".
+  const [picked, setPicked] = useState<Readonly<Partial<Record<CashMoveKind, string | null>>>>({});
   const to =
     kind === 'transfer'
       ? (targets.find((row) => row.ref === account) ?? (targets.length === 1 ? targets[0]! : null))
@@ -100,6 +109,8 @@ export function useCashMove(onDone: () => void) {
   const [digits, setDigits] = useState('');
   const [reason, setReason] = useState('');
   const amount = rupiah(digits);
+  const categories = hasCategory(kind) ? categoryChoices(kind, lists) : [];
+  const category = hasCategory(kind) ? picked[kind] : null;
   const check = cashMoveCheck({
     kind,
     account,
@@ -109,6 +120,7 @@ export function useCashMove(onDone: () => void) {
     drawer: drawer.status === 'ready' ? drawer.data.expected : null,
     blind: countsBlind(runtime),
     to: to?.ref ?? null,
+    category,
   });
   const { depositAccount, missing } = check;
   const submit = (): void => {
@@ -126,6 +138,7 @@ export function useCashMove(onDone: () => void) {
                 ? null
                 : `account:${depositAccount.id}`,
           drawer: cash.ref,
+          category: category ?? null,
         }),
       )
       .then((result) => {
@@ -135,6 +148,10 @@ export function useCashMove(onDone: () => void) {
   return {
     runner,
     accounts,
+    /** The kind's category choices; empty for a move that names none. */
+    categories,
+    category,
+    setCategory: (id: string | null) => setPicked((current) => ({ ...current, [kind]: id })),
     cash,
     drawer,
     kinds,

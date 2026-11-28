@@ -304,6 +304,8 @@ export function useStorePriceForm(row: PriceRow): StorePriceForm {
 export function priceProblemText(
   problem: PriceProblem,
   repeated: readonly PriceModel[] = [],
+  /** The row's title ("Ganti layar (Original)"), named by a repeated phone's message. */
+  title = '',
 ): string {
   switch (problem) {
     case 'repairType':
@@ -314,6 +316,9 @@ export function priceProblemText(
     case 'storeAmount':
       return tn('repair.prices.problem.amount');
     case 'repeated':
-      return tn('repair.prices.problem.repeated', { models: priceModelsText(repeated) });
+      return tn('repair.prices.problem.repeated', {
+        models: priceModelsText(repeated),
+        price: title,
+      });
   }
 }

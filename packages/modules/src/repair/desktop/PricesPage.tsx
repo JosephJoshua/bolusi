@@ -23,7 +23,7 @@ import {
 import { ReceiptText, SearchX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { useSettledValue } from '../../screen-kit/index.js';
+import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { tn } from '../i18n.js';
 import {
@@ -161,7 +161,7 @@ function PriceTable({
   const [pages, setPages] = useState(1);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [open, setOpen] = useState<PriceRow | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { say: setNotice } = useDoneNote();
   useEffect(() => setPages(1), [text, repairType]);
   const query = useRepairQuery(
     async (rt) => {
@@ -181,13 +181,20 @@ function PriceTable({
       {
         id: 'type',
         header: tn('repair.prices.repairType'),
-        meta: { track: 'minmax(180px, 1.2fr)' },
+        meta: { track: 'minmax(160px, 1fr)' },
         cell: ({ row }) => (
           <span className="font-semibold text-text">
-            {priceTitle(
-              priceTypeLabel(types, row.original.repairType),
-              priceGradeLabel(grades, row.original.grade),
-            )}
+            {priceTypeLabel(types, row.original.repairType)}
+          </span>
+        ),
+      },
+      {
+        id: 'grade',
+        header: tn('repair.prices.grade'),
+        meta: { track: 'minmax(110px, auto)' },
+        cell: ({ row }) => (
+          <span className="text-text">
+            {priceGradeLabel(grades, row.original.grade) ?? tn('repair.prices.noGrade')}
           </span>
         ),
       },
@@ -205,17 +212,17 @@ function PriceTable({
         meta: { track: 'minmax(140px, auto)', align: 'end' },
         cell: ({ row }) => (
           <span className="tabular whitespace-nowrap text-right">
-            {formatMoney(row.original.amount)}
             {storeOwner && row.original.storeAmount !== null ? (
-              <span className="block text-small text-text-muted">
+              <span className="mr-2 text-small text-text-muted">
                 {tn('repair.prices.storePriced')}
               </span>
             ) : null}
+            {formatMoney(row.original.amount)}
           </span>
         ),
       },
     ],
-    [types, storeOwner],
+    [types, grades, storeOwner],
   );
   const narrowed = text !== '' || repairType !== null;
   const empty =
@@ -234,16 +241,6 @@ function PriceTable({
     );
   return (
     <>
-      {notice === null ? null : (
-        <div className="px-6 pb-3">
-          <Banner
-            tone="success"
-            message={notice}
-            onDismiss={() => setNotice(null)}
-            dismissLabel={t('core.action.close')}
-          />
-        </div>
-      )}
       <DataTable
         rows={loaded?.rows ?? []}
         columns={columns}
@@ -253,6 +250,8 @@ function PriceTable({
           if (storeOwner) setOpen(row);
         }}
         sortable={false}
+        // One line a row: a list of prices is read down, many at a glance.
+        rowHeight={44}
         onEndReached={() => {
           if (loaded?.hasMore === true) setPages((n) => n + 1);
         }}
@@ -354,12 +353,13 @@ function StorePriceDialog({
 
 // ── the business owner's sheet ─────────────────────────────────────────────────────────────────
 
+// Sized so the whole sheet fits beside the sidebar at 1024 px; the phones' cell wraps its text.
 const WIDTH: Readonly<Record<PriceColumn, number>> = {
-  type: 200,
-  models: 380,
-  grade: 140,
-  amount: 140,
-  store: 150,
+  type: 170,
+  models: 300,
+  grade: 120,
+  amount: 120,
+  store: 120,
 };
 
 function PriceSheetPage({
@@ -419,6 +419,9 @@ function PriceSheetPage({
       aliases: ['Kualitas', 'Grade', 'Kualitas sparepart'],
       width: WIDTH.grade,
       suggestions: grades.map((grade) => grade.label),
+      // Left empty, the price is for every grade: said in grey, so empty reads as a choice.
+      placeholder: (row: { id: string; cells: Readonly<Record<string, string>> }) =>
+        row.cells['type'] === '' ? undefined : tn('repair.prices.noGrade'),
     },
     {
       id: 'amount',
@@ -438,8 +441,6 @@ function PriceSheetPage({
             align: 'end' as const,
             numeric: true,
             hint: tn('repair.prices.sheet.storeHint'),
-            placeholder: (row: { id: string; cells: Readonly<Record<string, string>> }) =>
-              row.cells['amount'] === '' ? undefined : row.cells['amount'],
           },
         ]
       : []),
@@ -497,7 +498,7 @@ function PriceSheetPage({
       {sheet.notice === null ? null : (
         <div className="px-6 pb-3">
           <Banner
-            tone={sheet.blocked > 0 || sheet.refused.size > 0 ? 'warning' : 'success'}
+            tone="warning"
             message={sheet.notice}
             onDismiss={sheet.clearNotice}
             dismissLabel={t('core.action.close')}

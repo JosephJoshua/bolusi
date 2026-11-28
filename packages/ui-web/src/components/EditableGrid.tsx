@@ -551,7 +551,7 @@ export function EditableGrid({
                 <div
                   role="columnheader"
                   className={clsx(
-                    'flex min-w-0 items-center border-l border-border px-3 text-small font-semibold',
+                    'flex min-w-0 flex-1 items-center border-l border-border px-3 text-small font-semibold',
                     column.readOnly === true ? 'text-text-muted' : 'text-text',
                     column.align === 'end' && 'justify-end',
                   )}

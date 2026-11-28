@@ -1,8 +1,8 @@
 /**
  * AttentionHome — Perlu dicek at the shell's first tab, for whoever may answer requests. Each row
  * opens where the work is done: a request on its servisan's answer, phones not collected on the
- * board's queue, stock below zero and orders partly in under Barang, refused changes in Sync
- * Status. The shell takes the person there, and back brings them here again.
+ * board's queue, stock below zero, orders partly in and an opname to approve under Barang, refused
+ * changes in Sync Status. The shell takes the person there, and back brings them here again.
  */
 import type { ItemsOpenTarget } from '../inventory/ItemsHome.js';
 import type { RepairOpenTarget } from './RepairHome.js';
@@ -21,9 +21,11 @@ export type AttentionTarget =
   | { readonly place: 'syncStatus' };
 
 const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
+  missing: { place: 'repair', open: { kind: 'board', view: 'missing' } },
   uncollected: { place: 'repair', open: { kind: 'board', view: 'uncollected' } },
   belowZero: { place: 'items', open: { section: 'stock', stock: 'belowZero' } },
   partlyReceived: { place: 'items', open: { section: 'orders', orders: 'open' } },
+  opnameWaiting: { place: 'items', open: { section: 'opname' } },
   refused: { place: 'syncStatus' },
 };
 

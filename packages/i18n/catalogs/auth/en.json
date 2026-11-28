@@ -412,6 +412,8 @@
       "moneyReceiveHint": "Cash, transfer and QRIS",
       "moneyCash": "Move and count cash",
       "moneyCashHint": "Move money and count the drawer",
+      "moneyIncome": "Other money in",
+      "moneyIncomeHint": "Record money in that no customer paid",
       "moneyRefund": "Refunds",
       "moneyRefundHint": "Give money back to customers",
       "moneyVoid": "Cancel payments",
@@ -447,7 +449,9 @@
       "notes": "Notes",
       "notesHint": "Write and archive store notes",
       "syncProblems": "Sync problems",
-      "syncProblemsHint": "See and settle clashing changes"
+      "syncProblemsHint": "See and settle clashing changes",
+      "aiScan": "Read paper with AI",
+      "aiScanHint": "Supplier notas and count sheets, using the AI budget"
     },
     "risky": "Risky · {hint}"
   },

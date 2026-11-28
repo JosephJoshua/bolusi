@@ -1,18 +1,19 @@
 /**
  * ItemsHome — the Barang place at the shell's Barang tab: the store's stock and, as further
- * sections, Belanja for whoever buys from suppliers and Kiriman for whoever sends or receives parts
- * between stores. Every section stays mounted, so a filter or a half-written order or send is still
+ * sections, Belanja for whoever buys from suppliers, Kiriman for whoever sends or receives parts
+ * between stores, and Stock opname for whoever counts the stock or runs and approves its counts. Every section stays mounted, so a filter or a half-written order or send is still
  * there after a look at another one. While a section has something
  * open it publishes its back to the shell, so hardware back closes it and the tabs step aside.
  */
 import {
   InventoryRuntimeProvider,
+  OpnameSurface,
   PartsSurface,
   TransfersSurface,
   ti,
   type InventoryRuntime,
 } from '@bolusi/modules/inventory/screens';
-import { opensTransfers } from '@bolusi/modules/inventory';
+import { opensOpname, opensTransfers } from '@bolusi/modules/inventory';
 import { opensPurchasing } from '@bolusi/modules/purchasing';
 import {
   PurchasingRuntimeProvider,
@@ -25,26 +26,30 @@ import type { OrderFilter } from '@bolusi/modules/purchasing';
 import {
   usePlaceOpen,
   type DiscardGuard,
+  type DocumentPrinter,
   type PlaceOpen,
   type PlaceStep,
 } from '@bolusi/modules/screen-kit';
-import { PlaceSections, space } from '@bolusi/ui';
+import { SegmentedControl, space } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 
-type Section = 'stock' | 'orders' | 'transfers';
+type Section = 'stock' | 'orders' | 'transfers' | 'opname';
 
 /** What another place may open here: one stock view, or the orders. */
 export type ItemsOpenTarget =
   | { readonly section: 'stock'; readonly stock: PartFilter }
-  | { readonly section: 'orders'; readonly orders: OrderFilter };
+  | { readonly section: 'orders'; readonly orders: OrderFilter }
+  | { readonly section: 'opname' };
 
 export interface ItemsHomeProps {
   readonly inventory: InventoryRuntime;
   /** Belanja's runtime; its section shows only for whoever may buy. */
   readonly purchasing?: PurchasingRuntime | undefined;
+  /** Prints a stock opname's paper count sheet from this phone; null where it cannot print. */
+  readonly printer: DocumentPrinter | null;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   readonly onOpenSyncStatus: () => void;
@@ -57,6 +62,7 @@ export interface ItemsHomeProps {
 export function ItemsHome({
   inventory,
   purchasing,
+  printer,
   syncChip,
   avatar,
   onOpenSyncStatus,
@@ -65,19 +71,26 @@ export function ItemsHome({
 }: ItemsHomeProps): React.JSX.Element {
   const buys = opensPurchasing(inventory, purchasing);
   const moves = opensTransfers(inventory);
+  const counts = opensOpname(inventory);
   const [picked, setPicked] = useState<Section>('stock');
   // A section taken away (a grant changed) falls back to the stock.
   const section: Section =
-    (picked === 'orders' && !buys) || (picked === 'transfers' && !moves) ? 'stock' : picked;
+    (picked === 'orders' && !buys) ||
+    (picked === 'transfers' && !moves) ||
+    (picked === 'opname' && !counts)
+      ? 'stock'
+      : picked;
   const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>({
     stock: null,
     orders: null,
     transfers: null,
+    opname: null,
   });
   const guards = useRef<Record<Section, DiscardGuard | null>>({
     stock: null,
     orders: null,
     transfers: null,
+    opname: null,
   });
   const registerStockStep = useCallback(
     (step: PlaceStep | null) => setSteps((all) => ({ ...all, stock: step })),
@@ -94,6 +107,13 @@ export function ItemsHome({
   const registerTransfersGuard = useCallback((guard: DiscardGuard | null) => {
     guards.current.transfers = guard;
   }, []);
+  const registerOpnameStep = useCallback(
+    (step: PlaceStep | null) => setSteps((all) => ({ ...all, opname: step })),
+    [],
+  );
+  const registerOpnameGuard = useCallback((guard: DiscardGuard | null) => {
+    guards.current.opname = guard;
+  }, []);
   const registerStockGuard = useCallback((guard: DiscardGuard | null) => {
     guards.current.stock = guard;
   }, []);
@@ -107,6 +127,13 @@ export function ItemsHome({
     () =>
       open !== null && open.target.section === 'stock'
         ? { nonce: open.nonce, target: open.target.stock }
+        : null,
+    [open],
+  );
+  const showOpname = useMemo(
+    () =>
+      open !== null && open.target.section === 'opname'
+        ? { nonce: open.nonce, target: null }
         : null,
     [open],
   );
@@ -143,14 +170,21 @@ export function ItemsHome({
     { value: 'stock' as const, label: ti('inventory.place.stock') },
     ...(buys ? [{ value: 'orders' as const, label: tp('purchasing.list.title') }] : []),
     ...(moves ? [{ value: 'transfers' as const, label: ti('inventory.transfer.section') }] : []),
+    ...(counts ? [{ value: 'opname' as const, label: ti('inventory.opname.section') }] : []),
   ];
   const sections =
     options.length > 1 ? (
-      <View style={styles.sections}>
-        <PlaceSections<Section>
+      // Drawn by every section, shown by one: built afresh for the one shown, so a scrolling row
+      // lays out where it is seen and brings the picked section into sight.
+      <View key={section} style={styles.sections}>
+        <SegmentedControl<Section>
           options={options}
           value={section}
           onChange={setPicked}
+          // Up to three share the width; a fourth would stack them a row each, so they scroll in
+          // one row instead.
+          layout={options.length > 3 ? 'scroll' : 'fill'}
+          bleed={options.length > 3}
           testID="items.sections"
         />
       </View>
@@ -193,6 +227,18 @@ export function ItemsHome({
             place={place}
             onRegisterPlaceStep={registerTransfersStep}
             onRegisterDiscardGuard={registerTransfersGuard}
+          />
+        </View>
+      ) : null}
+      {counts ? (
+        <View style={section === 'opname' ? styles.fill : styles.hidden}>
+          <OpnameSurface
+            chrome={chrome}
+            place={place}
+            printer={printer}
+            onRegisterPlaceStep={registerOpnameStep}
+            onRegisterDiscardGuard={registerOpnameGuard}
+            showCurrent={showOpname}
           />
         </View>
       ) : null}

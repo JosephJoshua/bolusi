@@ -67,6 +67,8 @@ export const ROLE_ABILITY_GROUPS = [
       { id: 'moneyView', permissionIds: [M.read] },
       { id: 'moneyReceive', permissionIds: [M.receive], requires: ['moneyView'] },
       { id: 'moneyCash', permissionIds: [M.moveCash, M.countCash], requires: ['moneyView'] },
+      // "Uang masuk lain": money in that no customer paid (owner decision 2026-11-28).
+      { id: 'moneyIncome', permissionIds: [M.recordIncome], requires: ['moneyCash'] },
       { id: 'moneyRefund', permissionIds: [M.refund], requires: ['moneyView'] },
       { id: 'moneyVoid', permissionIds: [M.voidPayment], requires: ['moneyView'] },
       { id: 'moneyCredit', permissionIds: [M.extendCredit], requires: ['moneyView'] },
@@ -109,6 +111,9 @@ export const ROLE_ABILITY_GROUPS = [
         id: 'syncProblems',
         permissionIds: [PLATFORM_PERMISSION.conflictView, PLATFORM_PERMISSION.conflictAcknowledge],
       },
+      // Reading paper with AI spends the business's AI budget: on for managers, off for the
+      // counter and technicians (Joseph 2026-11-28).
+      { id: 'aiScan', permissionIds: [PLATFORM_PERMISSION.aiScan] },
     ],
   },
 ] as const satisfies readonly RoleAbilityGroup[];
@@ -161,9 +166,11 @@ export const PRESET_ROLE_ABILITIES = {
     'moneyView',
     'moneyReceive',
     'moneyCash',
+    'moneyIncome',
     'moneyRefund',
     'moneyVoid',
     'moneyCredit',
+    'aiScan',
   ],
   staff: ['notes'],
 } as const satisfies Record<string, readonly RoleAbilityId[]>;
@@ -210,6 +217,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   AUTH_PERMISSION.auditView,
   // Writing off parts a transfer never delivered closes a shortfall (owner decision 2026-11-25).
   INVENTORY_PERMISSION.settleTransfer,
+  // Damaged parts back into usable stock could hide a loss (owner decision 2026-11-28).
+  INVENTORY_PERMISSION.restoreRusak,
   // What parts cost to buy and what the store owes its suppliers (owner decision 2026-11-25).
   PURCHASING_PERMISSION.bills,
   // Money leaving the business to suppliers (owner decision 2026-11-25).

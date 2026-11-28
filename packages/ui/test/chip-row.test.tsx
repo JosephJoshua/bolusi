@@ -1,12 +1,13 @@
 // The sideways chip row: an edge with more to swipe to fades, and a picked option past the edge is
 // brought into sight. QA at the largest font saw "Belum ada tek" at the screen edge with two more
 // views behind it and nothing saying so.
+import { StyleSheet } from 'react-native';
 import { describe, expect, test, vi } from 'vitest';
 
-import { ChipRow } from '../src/components/ChipRow.js';
+import { ChipRow, ChipWrap } from '../src/components/ChipRow.js';
 import { SegmentedControl } from '../src/components/SegmentedControl.js';
 import { ToggleChip } from '../src/components/ToggleChip.js';
-import { space } from '../src/tokens.js';
+import { size, space, touch } from '../src/tokens.js';
 import { scrollXCalls } from './doubles/react-native.js';
 import { fire, render } from './render.js';
 
@@ -60,6 +61,7 @@ describe('SegmentedControl in a scrolling row', () => {
   const views = (value: string) => (
     <SegmentedControl
       testID="views"
+      layout="scroll"
       bleed
       size="compact"
       options={[
@@ -111,4 +113,19 @@ test('a chip in a wrapped list may narrow to the row and wrap its label', () => 
   expect(r.styleOf('c')).toMatchObject({ flexShrink: 1 });
   const label = r.get('c').queryAll((node) => node.type === 'Text')[0]!;
   expect(label.props['numberOfLines']).toBeUndefined();
+});
+
+// Review of #183: a 36 dp chip's slop past a wrapped group's edge is lost on Android, so the group
+// keeps that room inside itself and its rows two slops apart.
+test('wrapped chips keep their 48 dp target on every line', () => {
+  const r = render(
+    <ChipWrap testID="wrap">
+      <ToggleChip label="Ganti LCD" selected={false} onToggle={vi.fn()} />
+    </ChipWrap>,
+  );
+  const slop = (touch.min - size.control) / 2;
+  expect(StyleSheet.flatten(r.get('wrap').props['style'])).toMatchObject({
+    paddingVertical: slop,
+    rowGap: 2 * slop,
+  });
 });

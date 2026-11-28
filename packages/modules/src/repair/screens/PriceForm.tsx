@@ -1,9 +1,9 @@
 /**
  * PriceForm — add a row to the price list, change one, or copy one to more phones. A row is a repair
  * type, the phones it covers (picked from the intake's phone catalog), the part grade when the type
- * is done in grades (Original, OEM, KW: the intake's list), and the price. "Simpan & tambah lagi"
- * keeps the repair and the phones and moves on to the next grade. A store owner also sets what their store charges instead; one who cannot change
- * the list sees its row as facts and sets only that.
+ * is done in grades (Original, OEM, KW: the intake's list), and the price. "Tambah lagi" saves and
+ * keeps the repair and the phones for the next grade. A store owner also sets what their store
+ * charges instead; one who cannot change the list sees its row as facts and sets only that.
  */
 import { formatMoney } from '@bolusi/i18n';
 import {
@@ -21,7 +21,7 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import type { DiscardGuard } from '../../screen-kit/index.js';
+import { useDoneNote, type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { ModelsField } from '../../inventory/screens/ModelsField.js';
@@ -75,7 +75,7 @@ export function PriceForm({
   const form = usePriceForm(start, types, grades);
   const { draft, set, row, abilities, problems, runner } = form;
   const catalog = useRepairCatalog();
-  const [notice, setNotice] = useState<string | null>(null);
+  const { note: notice, say: setNotice } = useDoneNote();
   const [removing, setRemoving] = useState(false);
   const adding = row === null;
   const listEditable = abilities.edit;
@@ -101,10 +101,13 @@ export function PriceForm({
     });
   };
 
-  const problem = (key: Parameters<typeof priceProblemText>[0]): string | undefined =>
-    problems.has(key) ? priceProblemText(key, form.repeated) : undefined;
   const gradeChoices = grades?.forType(draft.repairType) ?? [];
   const typeLabel = priceTypeLabel(types, draft.repairType);
+  const draftTitle = priceTitle(typeLabel, priceGradeLabel(grades?.all ?? null, draft.grade));
+  const problem = (key: Parameters<typeof priceProblemText>[0]): string | undefined =>
+    problems.has(key) ? priceProblemText(key, form.repeated, draftTitle) : undefined;
+  // A phone already priced for this repair and grade is said under the grade when there is one.
+  const repeatedAtGrade = gradeChoices.length > 0;
 
   return (
     <FlowScreen
@@ -165,7 +168,9 @@ export function PriceForm({
                 options={(types ?? []).map((type) => ({ value: type.id, label: type.label }))}
                 value={draft.repairType}
                 onChange={(repairType) => set({ repairType })}
-                wrap
+                // The business's whole list, which grows: one row that scrolls, the pick in sight.
+                layout="scroll"
+                bleed
                 testID={`${testID}.type`}
               />
               {problem('repairType') === undefined ? null : (
@@ -180,7 +185,8 @@ export function PriceForm({
                 catalog={catalog}
                 testID={`${testID}.models`}
               />
-              {(problem('models') ?? problem('repeated')) === undefined ? null : (
+              {(problem('models') ?? (repeatedAtGrade ? undefined : problem('repeated'))) ===
+              undefined ? null : (
                 <Text style={styles.error} testID={`${testID}.modelsProblem`}>
                   {problem('models') ?? problem('repeated')}
                 </Text>
@@ -196,9 +202,13 @@ export function PriceForm({
                   ]}
                   value={draft.grade ?? NO_GRADE}
                   onChange={(grade) => set({ grade: grade === NO_GRADE ? null : grade })}
-                  wrap
                   testID={`${testID}.grade`}
                 />
+                {problem('repeated') === undefined ? null : (
+                  <Text style={styles.error} testID={`${testID}.modelsProblem`}>
+                    {problem('repeated')}
+                  </Text>
+                )}
               </View>
             )}
             <TextInput

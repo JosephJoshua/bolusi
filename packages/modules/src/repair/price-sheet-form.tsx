@@ -11,6 +11,7 @@ import { lookUpFit } from '../inventory/bulk-form.js';
 import type { FitMatch } from '../inventory/bulk-entry.js';
 import { splitList } from '../inventory/bulk-entry.js';
 import { compactModel } from '../shared/model-key.js';
+import { useDoneNote } from '../screen-kit/index.js';
 import { tn } from './i18n.js';
 import { catalogModelSearch } from './model-search.js';
 import { MAX_PRICES_PER_SAVE } from './prices.commands.js';
@@ -100,6 +101,7 @@ export function usePriceSheet({
   const [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
   const [progress, setProgress] = useState<SheetProgress | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const { say } = useDoneNote();
   const [saves, setSaves] = useState(0);
   const [fits, setFits] = useState<ReadonlyMap<string, FitMatch>>(new Map());
   const asked = useRef(new Map<string, Promise<FitMatch>>());
@@ -395,13 +397,10 @@ export function usePriceSheet({
     setSaves((n) => n + 1);
     setProgress(null);
     setStrict(failed.size > 0 || left > 0);
+    // What was saved goes by in a toast; rows still not saved stay said above the sheet.
+    if (done.size > 0) say(tn('repair.prices.sheet.saved', { count: done.size }));
     setNotice(
-      [
-        done.size > 0 ? tn('repair.prices.sheet.saved', { count: done.size }) : '',
-        left + failed.size > 0 ? tn('repair.prices.sheet.left', { count: left + failed.size }) : '',
-      ]
-        .filter((s) => s !== '')
-        .join(' '),
+      left + failed.size > 0 ? tn('repair.prices.sheet.left', { count: left + failed.size }) : null,
     );
   };
 

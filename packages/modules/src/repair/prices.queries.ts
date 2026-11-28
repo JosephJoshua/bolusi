@@ -83,7 +83,12 @@ export function priceDocument(row: {
   return {
     id: row.id,
     text: row.models.map(priceModelLabel),
-    codes: [],
+    // A phone's model and its codes ("Galaxy A15", "A15"): a search that is exactly one lists only
+    // the rows that carry it, not the A12 or C15 a typo away.
+    codes: row.models.flatMap(({ model }) => [
+      model,
+      ...model.split(/\s+/).filter((word) => /\d/.test(word) && /[a-z]/i.test(word)),
+    ]),
     rank: 1,
   };
 }

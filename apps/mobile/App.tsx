@@ -130,8 +130,13 @@ import {
   startedByOther,
   type RepairDraft,
 } from '@bolusi/modules/repair';
-import { moneyRuntimeOf, tn, type RepairRuntime } from '@bolusi/modules/repair/screens';
-import { managesPaymentMethods, opensKas } from '@bolusi/modules/money';
+import {
+  moneyRuntimeOf,
+  phoneDocumentPrinter,
+  tn,
+  type RepairRuntime,
+} from '@bolusi/modules/repair/screens';
+import { managesCategories, managesPaymentMethods, opensKas } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { opensParts } from '@bolusi/modules/inventory';
 import { ti } from '@bolusi/modules/inventory/screens';
@@ -911,6 +916,7 @@ export default function App(props: AppProps): React.JSX.Element {
   // Kas is a tab for whoever counts the drawer or reads the store's money; others see no tabs.
   const showsKas = moneyRuntime !== null && opensKas(moneyRuntime);
   const canManageAccounts = moneyRuntime !== null && managesPaymentMethods(moneyRuntime);
+  const canManageCategories = moneyRuntime !== null && managesCategories(moneyRuntime);
   const currentUser = useMemo(() => {
     if (props.session === null) return null;
     const found = (props.users ?? []).find((user) => user.id === props.session?.userId);
@@ -927,6 +933,11 @@ export default function App(props: AppProps): React.JSX.Element {
   // Barang is a tab for whoever may read the store's items; Belanja sits inside it for buyers.
   const itemsRuntime = props.repair?.inventory;
   const showsItems = itemsRuntime !== undefined && opensParts(itemsRuntime);
+  // A stock opname's paper sheet prints through the same system dialog as the slips.
+  const documentPrinter = useMemo(
+    () => (props.repair === undefined ? null : phoneDocumentPrinter(props.repair)),
+    [props.repair],
+  );
   // Perlu dicek leads for whoever answers requests: it is where their day starts.
   const showsAttention = props.repair !== undefined && opensAttention(props.repair);
   const homeTabs: readonly HomeTab[] = [
@@ -1184,6 +1195,7 @@ export default function App(props: AppProps): React.JSX.Element {
     ) : scanning !== null ? (
       <ScanScreen
         state={scanning.state}
+        hint={scanning.hint}
         preview={scanning.preview}
         syncChip={modalSyncChip}
         avatar={<View testID="scan-no-avatar" />}
@@ -1527,17 +1539,30 @@ export default function App(props: AppProps): React.JSX.Element {
                         {
                           section: tm('money.kas.title'),
                           testID: 'settings-section-money',
-                          rows: canManageAccounts
-                            ? [
-                                {
-                                  icon: 'paymentMethods' as const,
-                                  title: tm('money.methods.title'),
-                                  summary: tm('money.methods.summary'),
-                                  onOpen: () => setRoute('paymentMethods'),
-                                  testID: 'settings-payment-methods',
-                                },
-                              ]
-                            : [],
+                          rows: [
+                            ...(canManageAccounts
+                              ? [
+                                  {
+                                    icon: 'paymentMethods' as const,
+                                    title: tm('money.methods.title'),
+                                    summary: tm('money.methods.summary'),
+                                    onOpen: () => setRoute('paymentMethods'),
+                                    testID: 'settings-payment-methods',
+                                  },
+                                ]
+                              : []),
+                            ...(canManageCategories
+                              ? [
+                                  {
+                                    icon: 'list' as const,
+                                    title: tm('money.categories.title'),
+                                    summary: tm('money.categories.summary'),
+                                    onOpen: () => setRoute('moneyCategories'),
+                                    testID: 'settings-money-categories',
+                                  },
+                                ]
+                              : []),
+                          ],
                         },
                       ]}
                       syncChip={chip}
@@ -1564,9 +1589,13 @@ export default function App(props: AppProps): React.JSX.Element {
                     />
                   );
                 }
-                if (shellZone.route === 'paymentMethods' && moneyRuntime !== null) {
+                if (
+                  (shellZone.route === 'paymentMethods' || shellZone.route === 'moneyCategories') &&
+                  moneyRuntime !== null
+                ) {
                   return (
                     <PaymentMethodsRoute
+                      page={shellZone.route}
                       runtime={moneyRuntime}
                       syncChip={routeSyncChip}
                       onClose={backToSettings}
@@ -1843,6 +1872,7 @@ export default function App(props: AppProps): React.JSX.Element {
                               <ItemsHome
                                 inventory={itemsRuntime}
                                 purchasing={props.repair.purchasing}
+                                printer={documentPrinter}
                                 syncChip={homeSyncChip}
                                 avatar={homeAvatar}
                                 onOpenSyncStatus={openSyncStatus}
@@ -2044,6 +2074,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'printSettings',
   'printPaper',
   'paymentMethods',
+  'moneyCategories',
   'deviceSetup',
 ]);
 

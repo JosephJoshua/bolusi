@@ -228,7 +228,10 @@ silent edits, and each one names who did it and what it was before.
   as "Kas berubah setelah dihitung" until they tap "Tandai sudah dicek". An
   owner's void is a PIN-proven decision, so it is not flagged.
 - **A count that lowers stock needs a reason** (2026-11-28), refused on the
-  server without one.
+  server without one. The server also flags every such single count, whoever
+  made it, so the business owner sees each write-off in Perlu dicek as "Stok
+  berkurang saat dihitung" (part, counted against recorded, who, reason) until
+  they tap "Tandai sudah dicek". An approved stock opname is not flagged.
 
 ## Printing repair slips (2026-10-26)
 
@@ -449,6 +452,12 @@ book for repairs and starts the store's money ledger.
   each drawer's difference on its own.
 - **Money out by category** (owner-editable: Listrik, Makan, Transport...), and a
   "Uang masuk lain" with its own categories for owners and Manajer only.
+  As built: the business keeps one list of each, which the main owner edits in
+  "Kategori kas"; a business starts with built-in categories. A category is
+  switched off, never deleted, so past records keep its name, and "Lainnya" is
+  always offered. Uang masuk lain is a role switch, on for the owners and the
+  Manajer preset. Both land in the device's drawer; costs paid from and income
+  received into a bank account come with the overview of every account.
 - **One view of where money sits:** every drawer and every bank, QRIS and EDC
   account, with one history filterable by source and method. Staff see only
   their own drawer, blind.
@@ -639,6 +648,9 @@ fixing one part on the spot (lowering still needs a reason).
 - **Paper:** a printed count sheet (blind, by category) is typed in later. Its
   counts are judged against stock when the sheet was printed, and a part that
   moved between printing and typing is marked "Berubah saat dihitung".
+- **Rusak:** a part's damaged pieces, kept apart, are counted in their own box
+  (phone, PC and paper) against what Rusak held, and set on approval apart from
+  its stock. An empty Rusak box leaves them uncounted. A recount is of the part.
 - **Uncounted parts** stay unchanged unless the approver picks "Anggap 0".
 - **Approval:** nothing moves until approved. The approver sees each difference
   and, for owners, its value at average cost; approves, sends parts back for a
@@ -787,6 +799,27 @@ Agreed with Joseph:
   stay as they are.
 - Uploads left unfinished for 48 hours are deleted on the server; the device
   starts that upload again.
+
+## Where each phone is (2026-11-28)
+
+Agreed with the owner, who compared a sticker printer (about Rp 750.000 per store)
+with the stores' habit of wrapping the phone in its slip and kept the slip.
+
+- **No phone labels.** Phones stay wrapped in their slip; no label printer and no
+  tear-off strip. Shelves and drawers follow the servisan number, so the app records
+  no shelf.
+- **Di toko:** a board view of every phone still in the store, finished and
+  cancelled ones too, in servisan number order (the shelf order), with its status
+  and technician. Everyone who reads servisan sees it.
+- **Cek HP:** whoever hands phones back (`repair.handover`, so no new permission)
+  walks the shelves and ticks each phone found; saving names the rest as not found.
+  A phone the latest check of it did not find, still in the store, is flagged ("Tidak
+  ditemukan" view, Perlu dicek, the servisan) for the counter and owners, never the
+  technician. A later check that finds it, a single "Sudah ketemu" on the servisan, or
+  its handover ends the flag. Other work on the phone does not.
+- **Offline:** a check is the shelf at the moment it was made by the checking phone's
+  clock. The server checks only that it names this store's servisan, each once; a
+  phone handed over on another device meanwhile simply leaves the list.
 
 ## Open product choices
 

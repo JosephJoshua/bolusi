@@ -18,6 +18,12 @@ const tap = (page: Page, testID: string) => page.getByTestId(testID).first().cli
 const fill = (page: Page, testID: string, text: string) =>
   page.getByTestId(`${testID}.field`).first().fill(text);
 const shoot = (page: Page, name: string) => check(page, 'prices', name);
+const toast = (page: Page) => page.getByTestId('toast').filter({ visible: true }).last();
+/** The list's rows, not the price or store-price parts inside them. */
+const rowsOf = (page: Page) =>
+  page.locator(
+    '[data-testid^="repair.prices.row."]:not([data-testid$=".amount"]):not([data-testid$=".storePrice"])',
+  );
 
 test('the counter finds a price by a phone typed loosely, and narrows to one repair', async ({
   page,
@@ -33,11 +39,10 @@ test('the counter finds a price by a phone typed loosely, and narrows to one rep
 
   await fill(page, 'repair.prices.search', '');
   await tap(page, 'repair.prices.type.battery');
-  const rows = page.locator(
-    '[data-testid^="repair.prices.row."]:not([data-testid$=".amount"]):not([data-testid$=".storePrice"])',
-  );
-  await expect(rows.first()).toContainText('Ganti baterai');
-  for (const row of await rows.all()) await expect(row).toContainText('Ganti baterai');
+  // Narrowed to one repair, the rows name only their grade, and only battery phones are left.
+  const rows = rowsOf(page);
+  await expect(rows.first()).toContainText('iPhone 11');
+  for (const row of await rows.all()) await expect(row).not.toContainText('Ganti baterai');
   await shoot(page, 'list-battery');
 });
 
@@ -45,6 +50,7 @@ test('the owner adds a price, then the next one for the same phones', async ({ p
   await openPrices(page, 'owner');
   await tap(page, 'repair.prices.add');
   await expect(page.getByTestId('repair.priceForm')).toBeVisible();
+  await shoot(page, 'form-top');
   await tap(page, 'repair.priceForm.type.screen');
   await fill(page, 'repair.priceForm.models.search', 'Galaxy A15');
   await tap(page, 'repair.priceForm.models.typed');
@@ -53,6 +59,7 @@ test('the owner adds a price, then the next one for the same phones', async ({ p
   await shoot(page, 'form-new');
 
   await tap(page, 'repair.priceForm.another');
+  await expect(toast(page)).toContainText('(Original)');
   // The type and phones stay, the next grade is picked, and the price is empty again.
   await expect(page.getByTestId('repair.priceForm.models.picked.0')).toContainText('Galaxy A15');
   await expect(page.getByTestId('repair.priceForm.amount.field')).toHaveValue('');
@@ -60,12 +67,12 @@ test('the owner adds a price, then the next one for the same phones', async ({ p
   await shoot(page, 'form-another');
   await tap(page, 'repair.priceForm.primary');
 
-  // Saved in the grade after the first one: the notice names it.
-  await expect(page.getByTestId('repair.prices.notice')).toContainText('(OEM)');
+  // Saved in the grade after the first one: the toast names it.
+  await expect(toast(page)).toContainText('(OEM)');
+  // Exactly one phone's code lists only that phone's rows, not the A12 or C15 a typo away.
   await fill(page, 'repair.prices.search', 'a15');
-  await expect(page.locator('[data-testid^="repair.prices.row."]').first()).toContainText(
-    'Galaxy A15',
-  );
+  await expect(rowsOf(page)).toHaveCount(2);
+  for (const row of await rowsOf(page).all()) await expect(row).toContainText('Galaxy A15');
   await shoot(page, 'list-added');
 });
 
@@ -94,7 +101,7 @@ test('a store owner prices this store apart from the list', async ({ page }) => 
   await fill(page, 'repair.priceForm.storeAmount', '275000');
   await shoot(page, 'form-store');
   await tap(page, 'repair.priceForm.primary');
-  await expect(page.getByTestId('repair.prices.notice')).toBeVisible();
+  await expect(toast(page)).toBeVisible();
   await expect(
     page.locator('[data-testid^="repair.prices.row."][data-testid$=".storePrice"]').first(),
   ).toBeVisible();
@@ -102,6 +109,9 @@ test('a store owner prices this store apart from the list', async ({ page }) => 
 });
 
 test('on a tablet the price list has room for every phone', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 1280 });
   await openPrices(page, 'owner', true);
   await shoot(page, 'list-tablet');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await shoot(page, 'list-tablet-landscape');
 });

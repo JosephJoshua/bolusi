@@ -156,11 +156,12 @@ export function PriceList({
         types={types}
         grades={grades?.all ?? null}
         showsStore={can.store}
+        typeShown={repairType !== null}
         onOpen={opens ? open : undefined}
         testID={`${testID}.row.${row.id}`}
       />
     ),
-    [types, grades, can.store, opens, open, testID],
+    [types, grades, can.store, repairType, opens, open, testID],
   );
 
   const pick = (id: string | null): void => {
@@ -215,6 +216,7 @@ export function PriceList({
             value={repairType ?? ALL}
             onChange={(value) => pick(value === ALL ? null : value)}
             // One compact row that scrolls sideways to the screen edges, as the board's queues do.
+            layout="scroll"
             size="compact"
             bleed
             testID={`${testID}.type`}
@@ -240,6 +242,8 @@ interface PriceListRowProps {
   readonly grades: readonly PriceType[] | null;
   /** The person sets this store's prices: a row priced apart says so. */
   readonly showsStore: boolean;
+  /** The list is narrowed to this row's repair type, so the row names only the grade. */
+  readonly typeShown: boolean;
   /** Absent for whoever only reads the list: the row is then not a button. */
   readonly onOpen: ((row: PriceRow) => void) | undefined;
   readonly testID: string;
@@ -251,34 +255,37 @@ const PriceListRow = memo(function PriceListRow({
   types,
   grades,
   showsStore,
+  typeShown,
   onOpen,
   testID,
 }: PriceListRowProps): React.JSX.Element {
-  const title = priceTitle(
-    priceTypeLabel(types, row.repairType),
-    priceGradeLabel(grades, row.grade),
-  );
+  const gradeLabel = priceGradeLabel(grades, row.grade);
+  const title = priceTitle(priceTypeLabel(types, row.repairType), gradeLabel);
+  // Narrowed to one repair, its name on every row is noise: the grade is what tells rows apart.
+  const what = typeShown ? (gradeLabel ?? '') : title;
   const models = priceModelsText(row.models);
   const storePriced = showsStore && row.storeAmount !== null;
+  // The phones the counter looks for get the row's whole width; the repair and its price share
+  // the line under them, so a long list of phones never squeezes the price.
   const body = (
     <>
-      <View style={styles.rowText}>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.models}>{models}</Text>
-      </View>
-      <View style={styles.amount}>
-        <Text style={styles.price} testID={`${testID}.amount`}>
-          {formatMoney(row.amount)}
-        </Text>
-        {storePriced ? (
-          <Text style={styles.priceNote} testID={`${testID}.storePrice`}>
-            {tn('repair.prices.storePriced')}
+      <Text style={styles.models}>{models}</Text>
+      <View style={styles.priceLine}>
+        <Text style={styles.what}>{what}</Text>
+        <View style={styles.amount}>
+          <Text style={styles.price} testID={`${testID}.amount`}>
+            {formatMoney(row.amount)}
           </Text>
-        ) : null}
+          {storePriced ? (
+            <Text style={styles.priceNote} testID={`${testID}.storePrice`}>
+              {tn('repair.prices.storePriced')}
+            </Text>
+          ) : null}
+        </View>
       </View>
     </>
   );
-  const label = [title, models, formatMoney(row.amount)].join(', ');
+  const label = [models, title, formatMoney(row.amount)].join(', ');
   if (onOpen === undefined) {
     return (
       <View style={styles.row} accessible accessibilityLabel={label} testID={testID}>
@@ -308,17 +315,15 @@ const styles = StyleSheet.create({
   chips: { marginBottom: space.xs },
   row: {
     minHeight: touch.rowMin,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: space.md,
+    gap: space.xs,
     marginHorizontal: -space.lg,
     paddingVertical: space.md,
     paddingHorizontal: space.lg,
     backgroundColor: color.surface,
   },
-  rowText: { flex: 1 },
-  title: { ...type.bodyBold, color: color.text },
-  models: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  models: { ...type.bodyBold, color: color.text },
+  priceLine: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  what: { ...type.bodySm, color: color.textMuted, flex: 1 },
   amount: { alignItems: 'flex-end', flexShrink: 0 },
   price: { ...type.bodyBold, color: color.text, ...numeric },
   priceNote: { ...type.caption, color: color.textMuted, marginTop: space.xs },

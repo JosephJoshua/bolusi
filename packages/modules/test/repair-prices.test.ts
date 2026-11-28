@@ -148,6 +148,17 @@ describe('finding a price', () => {
     ).toStrictEqual([lcd]);
   });
 
+  test('a search that is exactly one phone code lists only that phone, not its near misses', async () => {
+    const h = await harness(17);
+    const [a15] = await saveRows(h, [
+      { ...LCD_A12, models: [{ brand: 'Samsung', model: 'Galaxy A15' }] },
+    ]);
+    await saveRows(h, [LCD_A12, { ...LCD_A12, models: [{ brand: 'Realme', model: 'C15' }] }]);
+    expect((await list(h, { text: 'a15' })).map((r: { id: string }) => r.id)).toStrictEqual([a15]);
+    // A typo is still found loosely.
+    expect((await list(h, { text: 'galaxy a1' })).length).toBeGreaterThan(1);
+  });
+
   test('a phone written another way still finds its exact rows', async () => {
     const h = await harness(7);
     const [lcd] = await saveRows(h, [LCD_A12, BATTERY_NOTE10]);

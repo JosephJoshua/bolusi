@@ -20,6 +20,8 @@ export const REPAIR_STORE_UNCOLLECTED_ENTITY = 'repair_store_uncollected' as con
 export const REPAIR_PRICE_ENTITY = 'repair_price' as const;
 /** The prices one store charges apart from the business's list: one entity per store. */
 export const REPAIR_STORE_PRICES_ENTITY = 'repair_store_prices' as const;
+/** One walk along the shelves ticking off the phones found there: one entity per check. */
+export const REPAIR_PHONE_CHECK_ENTITY = 'repair_phone_check' as const;
 
 export const REPAIR_TABLE = {
   customers: 'repair_customers',
@@ -35,6 +37,8 @@ export const REPAIR_TABLE = {
   prices: 'repair_prices',
   priceModels: 'repair_price_models',
   storePrices: 'repair_store_prices',
+  phoneChecks: 'repair_phone_checks',
+  phoneCheckItems: 'repair_phone_check_items',
 } as const;
 
 export const REPAIR_OP = {
@@ -84,10 +88,15 @@ export const REPAIR_OP = {
   priceSaved: 'repair.price_saved',
   priceRemoved: 'repair.price_removed',
   storePricesSet: 'repair.store_prices_set',
+  /** Staff walked the shelves and ticked off which phones in the store they found. */
+  phonesChecked: 'repair.phones_checked',
 } as const;
 
 /** How long after a slip it may still be taken back; the toast offers it for less. */
 export const REPAIR_UNDO_GRACE_MS = 2 * 60_000;
+
+/** The most phones one check names, found and not found together; far above any store's shelves. */
+export const MAX_CHECKED_PHONES = 1000;
 
 /**
  * Store-scoped permissions. The split follows the agreed roles: the cashier does intake, quotes,

@@ -29,10 +29,12 @@ import {
   AttentionPage,
   IntakePage,
   PricesPage,
+  PhoneCheckPage,
   RepairBoardPage,
   boardFilters,
   moneyRuntimeOf,
   opensAttention,
+  deskDocumentPrinter,
   repairAbilities,
   tn,
   useRepairRuntime,
@@ -75,6 +77,8 @@ import { UpdateNotice } from './updates.js';
 type Page =
   | { readonly kind: 'attention' }
   | { readonly kind: 'board' }
+  // Checking the phones in the store, from the board's Di toko view.
+  | { readonly kind: 'check' }
   // A warranty claim's intake starts from a draft made from the servisan it claims on.
   | { readonly kind: 'intake'; readonly claim?: IntakeDraft }
   | { readonly kind: 'parts' }
@@ -217,6 +221,8 @@ export function Counter({
   const money = useMemo(() => moneyRuntimeOf(repair, nameOf), [repair, nameOf]);
   // Parts, for whoever may read the list; their filter is still there when they come back.
   const inventory = repair.inventory;
+  // Other modules' pages (a stock count sheet) print as the slips do: this PC's printer and paper.
+  const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const showsParts = inventory !== undefined && opensParts(inventory);
   const [partsFilter, setPartsFilter] = useState<ListFilter>(NO_FILTER);
   // Belanja, for whoever orders from suppliers; it picks parts from the same list.
@@ -267,8 +273,9 @@ export function Counter({
   // A count on Perlu dicek opens the page where it is worked off, narrowed to it.
   const openFromAttention = (list: AttentionCount): void => {
     switch (list) {
+      case 'missing':
       case 'uncollected':
-        setFilters(boardFilters(repairAbilities(repair.hasPermission), 'uncollected'));
+        setFilters(boardFilters(repairAbilities(repair.hasPermission), list));
         go({ kind: 'board' });
         return;
       case 'belowZero':
@@ -278,6 +285,10 @@ export function Counter({
       case 'partlyReceived':
         setOrdersFilter('open');
         go({ kind: 'purchasing' });
+        return;
+      case 'opnameWaiting':
+        // The page opens on the store's open opname.
+        go({ kind: 'opname' });
         return;
       case 'refused':
         onOpenSyncStatus?.();
@@ -358,6 +369,7 @@ export function Counter({
                   icon: Wrench,
                   active:
                     page.kind === 'board' ||
+                    page.kind === 'check' ||
                     page.kind === 'intake' ||
                     (page.kind === 'attention' && !showsAttention) ||
                     (page.kind === 'kas' && !showsKas) ||
@@ -512,7 +524,10 @@ export function Counter({
         </InventoryRuntimeProvider>
       ) : page.kind === 'opname' && showsOpname && inventory !== undefined ? (
         <InventoryRuntimeProvider runtime={inventory}>
-          <OpnamePage place={{ title: ti('inventory.opname.section'), trail: itemsTrail }} />
+          <OpnamePage
+            place={{ title: ti('inventory.opname.section'), trail: itemsTrail }}
+            printer={documentPrinter}
+          />
         </InventoryRuntimeProvider>
       ) : page.kind === 'attention' && showsAttention ? (
         <AttentionPage
@@ -526,6 +541,21 @@ export function Counter({
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} />
       ) : page.kind === 'kas' && showsKas ? (
         <KasPage now={Date.now} />
+      ) : page.kind === 'check' ? (
+        <PhoneCheckPage
+          onCancel={() => setPage({ kind: 'board' })}
+          onDone={(missing) => {
+            // Back on the board, on the phones the check did not find, or on all of them.
+            setFilters(
+              boardFilters(
+                repairAbilities(repair.hasPermission),
+                missing > 0 ? 'missing' : 'inStore',
+              ),
+            );
+            setPage({ kind: 'board' });
+          }}
+          onRegisterLeaveGuard={registerLeaveGuard}
+        />
       ) : page.kind === 'intake' ? (
         <IntakePage
           // A claim starts from its servisan; kept like any intake, it survives a lock or a visit to
@@ -560,6 +590,7 @@ export function Counter({
           }
           onStartClaim={startClaim}
           onOpenSyncStatus={onOpenSyncStatus}
+          onCheckPhones={() => setPage({ kind: 'check' })}
         />
       )}
       <ConfirmDialog

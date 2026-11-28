@@ -49,6 +49,7 @@ async function mount(
   registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
   const screen = render(
     <PaymentMethodsRoute
+      page="paymentMethods"
       runtime={moneyRuntimeFor(harness, userId)}
       syncChip={null}
       onClose={() => undefined}

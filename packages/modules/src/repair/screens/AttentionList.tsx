@@ -5,10 +5,11 @@
  * the store, as counts that open the list where it is worked off. Only what has something in it
  * shows; with nothing waiting the screen says so.
  */
-import { formatDateTime, formatRelative, t } from '@bolusi/i18n';
+import { formatRelative, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
+  Banner,
   ConfirmSheet,
   EmptyState,
   FreshGlow,
@@ -16,6 +17,7 @@ import {
   ListRow,
   Rows,
   Text,
+  TextButton,
   bleedMargins,
   bleedPadding,
   color,
@@ -28,9 +30,7 @@ import {
   type IconName,
 } from '@bolusi/ui';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
-import { useTick } from '../../screen-kit/index.js';
-import type { CountChange } from '../../money/count-changes.js';
-import { tm } from '../../money/i18n.js';
+import { refusedMessage, useTick } from '../../screen-kit/index.js';
 import {
   ActionErrorBanner,
   QueryView,
@@ -41,12 +41,15 @@ import { describeRepairApproval } from '../approval-copy.js';
 import {
   ATTENTION_COUNTS,
   ATTENTION_COUNT_KEY,
+  FLAGGED_COPY,
   attentionCount,
   attentionEmpty,
   readAttention,
+  useMarkAllCountsChecked,
   useMarkCountChecked,
   type AttentionCount,
   type AttentionRequest,
+  type FlaggedRow,
   type WrongGradeTicket,
 } from '../attention.js';
 import { wrongGradeLines } from '../part-grade-notice.js';
@@ -72,9 +75,11 @@ export interface AttentionListProps {
 }
 
 const ICON: Readonly<Record<AttentionCount, IconName>> = {
+  missing: 'phoneDevice',
   uncollected: 'clock',
   belowZero: 'parts',
   partlyReceived: 'buy',
+  opnameWaiting: 'count',
   refused: 'rejected',
 };
 
@@ -97,8 +102,15 @@ export function AttentionList({
   );
   const bleed = useBleed();
   const readAt = now();
-  const [checking, setChecking] = useState<CountChange | null>(null);
+  // Which section a sheet was opened from names the sheet, so each kind's tests find their own.
+  const [checking, setChecking] = useState<{ section: string; row: FlaggedRow } | null>(null);
   const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
+  const checkAll = useMarkAllCountsChecked(() => setReloadNonce((n) => n + 1));
+  const [askingAll, setAskingAll] = useState<{
+    section: string;
+    rows: readonly FlaggedRow[];
+  } | null>(null);
+  const [refusedIn, setRefusedIn] = useState<string | null>(null);
 
   return (
     <AppShell
@@ -109,20 +121,38 @@ export function AttentionList({
       // Requests, flagged cash and the counts can outgrow the screen at a large font.
       scrollable
       overlay={
-        checking === null ? null : (
+        askingAll !== null ? (
+          <ConfirmSheet
+            title={tn('repair.attention.countChanges.checkAllAsk', {
+              count: askingAll.rows.length,
+            })}
+            message={tn('repair.attention.countChanges.checkAllBody')}
+            confirmLabel={tn('repair.attention.countChanges.checkAll')}
+            tone="primary"
+            onConfirm={() => {
+              const asked = askingAll;
+              setAskingAll(null);
+              setRefusedIn(asked.section);
+              checkAll.markAll(asked.rows);
+            }}
+            cancelLabel={t('core.action.cancel')}
+            onCancel={() => setAskingAll(null)}
+            testID={`${askingAll.section}.checkAllAsk`}
+          />
+        ) : checking === null ? null : (
           <ConfirmSheet
             title={tn('repair.attention.countChanges.confirm')}
             message={tn('repair.attention.countChanges.confirmBody')}
             confirmLabel={tn('repair.attention.countChanges.check')}
             tone="primary"
             onConfirm={() => {
-              const change = checking;
+              const asked = checking;
               setChecking(null);
-              void check.mark(change);
+              void check.mark(asked.row);
             }}
             cancelLabel={t('core.action.cancel')}
             onCancel={() => setChecking(null)}
-            testID={`${testID}.countChanges.confirm`}
+            testID={`${checking.section}.confirm`}
           />
         )
       }
@@ -149,7 +179,6 @@ export function AttentionList({
             key,
             count: attentionCount(key, attention, refused),
           })).filter((list) => list.count > 0);
-          const countChanges = attention.countChanges ?? [];
           return (
             <>
               <ActionErrorBanner
@@ -194,38 +223,61 @@ export function AttentionList({
                   </Rows>
                 </Section>
               )}
-              {countChanges.length === 0 ? null : (
-                <Section
-                  first={attention.requests.length === 0 && wrongGrades.length === 0}
-                  title={tn('repair.attention.countChanges.title', { count: countChanges.length })}
-                  testID={`${testID}.countChanges`}
-                >
-                  <Text style={styles.hint}>{tn('repair.attention.countChanges.hint')}</Text>
-                  <Rows>
-                    {countChanges.map((change) => (
-                      <AmountRow
-                        key={change.conflictId}
-                        label={tm(change.line.label)}
-                        detail={[
-                          formatDateTime(change.entry.createdAt),
-                          ...change.line.details,
-                        ].join(' · ')}
-                        value={change.line.amount}
-                        tone={change.line.voided ? 'struck' : 'text'}
-                        onPress={check.runner.busy ? undefined : () => setChecking(change)}
-                        freshId={change.conflictId}
-                        testID={`${testID}.countChange.${change.entry.id}`}
+              {attention.flagged.map((group, n) => {
+                const copy = FLAGGED_COPY[group.kind];
+                const section = `${testID}.${copy.id}s`;
+                return (
+                  <Section
+                    key={group.kind}
+                    first={n === 0 && attention.requests.length === 0 && wrongGrades.length === 0}
+                    title={tn(copy.title, { count: group.rows.length })}
+                    action={
+                      group.rows.length < 2 ? undefined : (
+                        <TextButton
+                          label={tn('repair.attention.countChanges.checkAll')}
+                          onPress={() => setAskingAll({ section, rows: group.rows })}
+                          disabled={check.runner.busy || checkAll.bulk.busy}
+                          testID={`${section}.checkAll`}
+                        />
+                      )
+                    }
+                    testID={section}
+                  >
+                    {checkAll.bulk.refused.length === 0 || refusedIn !== section ? null : (
+                      <Banner
+                        variant="danger"
+                        message={refusedMessage(checkAll.bulk.refused)}
+                        actionLabel={t('core.action.close')}
+                        onAction={checkAll.bulk.clear}
+                        testID={`${section}.refused`}
                       />
-                    ))}
-                  </Rows>
-                </Section>
-              )}
+                    )}
+                    <Text style={styles.hint}>{tn(copy.hint)}</Text>
+                    <Rows>
+                      {group.rows.map((row) => (
+                        <AmountRow
+                          key={row.conflictId}
+                          label={row.label}
+                          detail={row.detail}
+                          value={row.value}
+                          tone={row.struck ? 'struck' : 'text'}
+                          onPress={
+                            check.runner.busy ? undefined : () => setChecking({ section, row })
+                          }
+                          freshId={row.conflictId}
+                          testID={`${testID}.${copy.id}.${row.entityId}`}
+                        />
+                      ))}
+                    </Rows>
+                  </Section>
+                );
+              })}
               {lists.length === 0 ? null : (
                 <Section
                   first={
                     attention.requests.length === 0 &&
                     wrongGrades.length === 0 &&
-                    countChanges.length === 0
+                    attention.flagged.length === 0
                   }
                   title={tn('repair.attention.elsewhere')}
                   testID={`${testID}.lists`}

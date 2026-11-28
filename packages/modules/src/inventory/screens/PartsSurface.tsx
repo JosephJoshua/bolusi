@@ -9,12 +9,17 @@ import { EmptyState, ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
+  type BulkRefusal,
+  type BulkRow,
   type DiscardGuard,
   type PlaceOpen,
   type PlaceStep,
   useDoneNote,
   usePlaceOpen,
+  useTicked,
 } from '../../screen-kit/index.js';
+import { useItemsBulk } from '../item-bulk.js';
+import { MoveItemsStep } from './MoveItemsStep.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
@@ -28,11 +33,13 @@ import {
 import { useInventoryRuntime } from '../runtime.js';
 import { CategoryForm, CategoryList } from './CategoryScreens.js';
 import { CountStep } from './CountStep.js';
+import { RusakStep } from './RusakStep.js';
+import type { RusakMove } from '../item-actions.js';
 import { FilterStep } from './FilterStep.js';
 import { PartDetail } from './PartDetail.js';
 import { PartForm } from './PartForm.js';
 import { NO_FILTER, type ListFilter } from '../list-filter.js';
-import { PartList } from './PartList.js';
+import { PartList, type ItemTicks } from './PartList.js';
 
 type View =
   | { readonly kind: 'list' }
@@ -40,9 +47,12 @@ type View =
   | { readonly kind: 'add' }
   | { readonly kind: 'edit'; readonly part: ItemDetailRow }
   | { readonly kind: 'count'; readonly part: ItemRow }
+  | { readonly kind: 'rusak'; readonly part: ItemRow; readonly move: RusakMove }
   | { readonly kind: 'filter' }
   | { readonly kind: 'categories' }
-  | { readonly kind: 'category'; readonly category?: CategoryRow | undefined };
+  | { readonly kind: 'category'; readonly category?: CategoryRow | undefined }
+  /** The items ticked on the list, going to one category together. */
+  | { readonly kind: 'move' };
 
 export interface PartsSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -85,6 +95,32 @@ export function PartsSurface({
     else guard(show);
   });
 
+  // Items ticked on the list, kept here so they outlive the step that acts on them, with what that
+  // step could not change. `acting` is what the move step acts on.
+  const ticked = useTicked();
+  const [refused, setRefused] = useState<readonly BulkRefusal[]>([]);
+  const [acting, setActing] = useState<readonly BulkRow[]>([]);
+  const many = useItemsBulk((outcome) => {
+    // What the server refused stays ticked, said on the list, to look at or try again.
+    ticked.set(new Set(outcome.refused.map((row) => row.id)));
+    setRefused(outcome.refused);
+    setView({ kind: 'list' });
+  });
+  const ticks: ItemTicks = {
+    ticked: ticked.ids,
+    onTickedChange: ticked.set,
+    refused,
+    onClearRefused: () => setRefused([]),
+    busy: many.bulk.busy,
+    onMove: (items) => {
+      setActing(items);
+      setView({ kind: 'move' });
+    },
+    onArchive: (items, archived) => many.setArchived(items, archived),
+  };
+  const anyTicked = ticked.ids.size > 0;
+  const clearTicks = ticked.clear;
+
   // On a wide screen the list stays beside the open part. Changing a part (adding, editing, counting)
   // and the filters and categories are tasks of their own and keep the whole screen, so a tap on
   // the list never throws away a half-done one.
@@ -93,8 +129,13 @@ export function PartsSurface({
 
   useEffect(() => {
     if (view.kind === 'list') {
-      onRegisterPlaceStep?.(null);
-      return;
+      // Back while items are ticked clears the ticks first; the place's tabs stay.
+      if (!anyTicked) {
+        onRegisterPlaceStep?.(null);
+        return;
+      }
+      onRegisterPlaceStep?.({ back: clearTicks, listBeside: true });
+      return () => onRegisterPlaceStep?.(null);
     }
     const leave = (to: View): void => {
       const guard = guardRef.current;
@@ -106,6 +147,7 @@ export function PartsSurface({
         case 'part':
         case 'add':
         case 'filter':
+        case 'move':
           leave({ kind: 'list' });
           return;
         case 'categories':
@@ -117,13 +159,14 @@ export function PartsSurface({
           return;
         case 'edit':
         case 'count':
+        case 'rusak':
           leave({ kind: 'part', itemId: view.part.id });
           return;
       }
     };
     onRegisterPlaceStep?.({ back, listBeside: split });
     return () => onRegisterPlaceStep?.(null);
-  }, [view, split, onRegisterPlaceStep]);
+  }, [view, split, anyTicked, clearTicks, onRegisterPlaceStep]);
 
   const openPart = (itemId: string, done: InventoryKey | null = null): void => {
     setNotice(done);
@@ -146,6 +189,7 @@ export function PartsSurface({
       }}
       onAddPart={() => setView({ kind: 'add' })}
       selectedId={split ? openId : null}
+      ticks={ticks}
     />
   );
 
@@ -159,6 +203,7 @@ export function PartsSurface({
         onBack={() => setView({ kind: 'list' })}
         onEdit={(part) => setView({ kind: 'edit', part })}
         onCount={(part) => setView({ kind: 'count', part })}
+        onRusak={(part, move) => setView({ kind: 'rusak', part, move })}
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
@@ -183,6 +228,18 @@ export function PartsSurface({
       case 'list':
       case 'part':
         return null;
+      case 'move':
+        return (
+          <MoveItemsStep
+            chrome={chrome}
+            many={many}
+            items={acting}
+            onCancel={() => {
+              many.cancelMove();
+              setView({ kind: 'list' });
+            }}
+          />
+        );
       case 'edit':
         return (
           <PartForm
@@ -199,6 +256,17 @@ export function PartsSurface({
             chrome={chrome}
             part={view.part}
             onDone={() => openPart(view.part.id, 'inventory.done.counted')}
+            onCancel={() => openPart(view.part.id)}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'rusak':
+        return (
+          <RusakStep
+            chrome={chrome}
+            part={view.part}
+            move={view.move}
+            onDone={() => openPart(view.part.id, `inventory.rusak.${view.move}.done`)}
             onCancel={() => openPart(view.part.id)}
             onRegisterDiscardGuard={registerGuard}
           />
