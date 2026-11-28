@@ -180,6 +180,32 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
           testId={`${testId}.kind`}
         />
       </div>
+      {move.throughChoices.length === 0 ? null : (
+        <div className="flex flex-col gap-2">
+          <span className="text-small font-semibold text-text">{move.throughLabel}</span>
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label={move.throughLabel}
+            data-testid={`${testId}.through`}
+          >
+            {move.throughChoices.map((choice) => (
+              <ToggleChip
+                key={choice.value}
+                label={choice.label}
+                selected={move.through === choice.value}
+                onToggle={() => move.setThrough(choice.value)}
+                testId={`${testId}.through.${choice.value}`}
+              />
+            ))}
+          </div>
+          {move.throughNote === null ? null : (
+            <span className="text-small text-text-muted" data-testid={`${testId}.throughNote`}>
+              {move.throughNote}
+            </span>
+          )}
+        </div>
+      )}
       {categories.length === 0 ? null : (
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold text-text">{tm('money.move.category')}</span>

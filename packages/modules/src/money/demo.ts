@@ -329,7 +329,12 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             out: inPeriod.reduce((sum, e) => sum - Math.min(0, effect(e)), 0),
           });
           const accountEffect = (e: Stored, ref: string): number => {
-            if (e.account !== ref || e.voidedAt !== null) return 0;
+            if (e.voidedAt !== null) return 0;
+            // A cost paid from, or other income into, the account itself.
+            if (e.kind === 'cash_moved' && e.drawer === ref) {
+              return e.subKind === 'income' ? e.amount : e.subKind === 'expense' ? -e.amount : 0;
+            }
+            if (e.account !== ref) return 0;
             if (e.kind === 'payment_received') return e.amount;
             if (e.kind === 'refund_paid') return -e.amount;
             if (e.kind === 'cash_moved' && e.subKind === 'deposit') return e.amount;
