@@ -15,12 +15,13 @@ import {
   checkCollision,
   checkErrorCodeCoverage,
   checkExtraction,
+  checkGlossary,
   checkIcuSubset,
   checkKeyGrammar,
   checkModuleCatalogCoverage,
   checkParity,
 } from '../scripts/gates.mjs';
-import { loadReservedCatalogs } from '../scripts/catalog.mjs';
+import { loadModuleCatalogs, loadReservedCatalogs } from '../scripts/catalog.mjs';
 
 type Tree = Record<string, unknown>;
 
@@ -397,5 +398,31 @@ describe('module catalog coverage (task 195)', () => {
     // A reserved catalog that happens to share the name must not discharge a module's obligation.
     const reserved = source('notes', 'id', { a: 'b' }, { isModule: false });
     expect(checkModuleCatalogCoverage(['notes'], 15, 1, [reserved])).toHaveLength(1);
+  });
+});
+
+describe('glossary gate (design guide §8)', () => {
+  it('flags a banned word in an id value and names the word to use', () => {
+    const errors = checkGlossary([
+      source('auth', 'id', { switcher: { title: 'Pilih pengguna' } }),
+      source('platform', 'id', { refusal: { pin: 'Diperiksa secara online.' } }),
+    ]);
+    expect(errors).toEqual([
+      expect.stringContaining('key \'auth.switcher.title\' says "pengguna"; use karyawan'),
+      expect.stringContaining('key \'platform.refusal.pin\' says "online"'),
+    ]);
+  });
+
+  it('matches whole words only and ignores placeholders and English catalogs', () => {
+    expect(
+      checkGlossary([
+        source('repair', 'id', { msg: 'HP {device} sudah dipakai pelanggan.' }),
+        source('auth', 'en', { switcher: { title: 'Switch user' } }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('passes on every shipping catalog', () => {
+    expect(checkGlossary([...loadReservedCatalogs(), ...loadModuleCatalogs()])).toEqual([]);
   });
 });

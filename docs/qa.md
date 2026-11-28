@@ -1,7 +1,7 @@
 # QA
 
-A UI change is done when its flow has been run, every changed screen looked at, and the layout
-check is green. Run the fast lanes yourself; ask for the Android run before merging phone UI.
+A UI change is done when its flow has been run, the layout check is green, and every screenshot has
+passed the visual critique below. Run the fast lanes yourself; ask for the Android run before merging phone UI.
 
 ## Fast lanes (any machine, including cloud containers)
 
@@ -54,7 +54,21 @@ Drive the app with `adb` (`input tap|text`, `uiautomator dump`, `screencap`) and
 with `adb shell settings put system font_scale 1.3`. The emulator camera returns a black frame with
 a yellow date stamp by design; photo content needs a real phone.
 
+## Visual critique (Joseph, 2026-11-28)
+
+A check that the flow works is not a check that it looks right. Before a UI PR is shown or merged,
+and at the end of every Android or iOS run, give the screenshots to a fresh subagent that has not
+seen the change or the functional results. It reviews each image at full resolution against
+[the design guide](design-guide.md) (§10 is its checklist) and the PR #19 bar, and lists findings
+with file, rule broken, severity and a concrete fix, plus the screens that look right. Fix every
+finding or say why it stays, then re-shoot. The 2026-11-28 critique of Android runs F to M is in
+the project files under `qa/visual-critique/`.
+
+Copy is also checked by machine: `pnpm i18n:check` refuses glossary words (online, kalau,
+pengguna, PO, and the rest of the table in design guide §8) in the `id` catalogs.
+
 ## Report
 
-Commit, platforms and sizes, what was tried, screenshots of each changed state, findings marked
-**blocks merge**, **fix soon** or **note**, and what was not covered.
+Commit, platforms and sizes, what was tried, screenshots of each changed state, the visual
+critique's findings, all findings marked **blocks merge**, **fix soon** or **note**, and what was
+not covered.
