@@ -954,6 +954,7 @@ export function demoRepairRuntime(
     kind: string,
     patch: Partial<TicketDetailRow>,
     detail: Readonly<Record<string, unknown>> = {},
+    at = HARNESS_NOW,
   ) => {
     // The one rule every step but the handover shares (repair rules.ts): a change that raced a
     // cancel or a handover on another device is refused with its own reason, as on a phone.
@@ -963,7 +964,8 @@ export function demoRepairRuntime(
     beforeChange.set(ticketId, current);
     // Changing a cancelled servisan's fee is about the cancel itself, before or after pickup.
     const lifecycle = kind === 'repair.device_returned' || kind === 'repair.handover_reversed';
-    if (!lifecycle && kind !== 'repair.cancel_fee_changed') {
+    const anyStage = kind === 'repair.cancel_fee_changed' || kind === 'repair.part_grades_checked';
+    if (!lifecycle && !anyStage) {
       if (current.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
       if (current.outcome === 'cancelled' && kind !== 'repair.ticket_details_corrected') {
         throw REPAIR_REFUSALS.refuse('cancelled');
@@ -984,7 +986,7 @@ export function demoRepairRuntime(
                 actorName: actor.name,
                 technicianName:
                   kind === 'repair.technician_assigned' ? (patch.technicianName ?? null) : null,
-                at: HARNESS_NOW,
+                at,
                 detail,
               },
             ],
@@ -1155,6 +1157,14 @@ export function demoRepairRuntime(
       );
     },
     getTicket: (input) => page([withClaims(find(String(input['ticketId'])))]),
+    ticketGrades: (input) => {
+      const ids = new Set(input['ids'] as string[]);
+      return page(
+        tickets
+          .filter((t) => ids.has(t.id))
+          .map((t) => ({ id: t.id, repairTypes: t.repairTypes, events: t.events })),
+      );
+    },
     intakeOptionSettings: () => page([options]),
     cancelFees: () => page([cancelFees]),
     printSettings: () => page([printSettings]),
@@ -1394,6 +1404,9 @@ export function demoRepairRuntime(
       update(String(input['ticketId']), 'repair.down_payment_corrected', {
         downPayment: Number(input['amount']) > 0 ? Number(input['amount']) : null,
       }),
+    // Parts taken in the demo are stamped just after its clock, so the check lands after them.
+    markPartGradesChecked: (input) =>
+      update(String(input['ticketId']), 'repair.part_grades_checked', {}, {}, HARNESS_NOW + 60_000),
     recordSlipPrinted: (input) => {
       const t = find(String(input['ticketId']));
       const slip = input['slip'] as keyof TicketDetailRow['slipPrints'];

@@ -1,7 +1,8 @@
 // Perlu dicek on the counter PC: the requests an owner or Manajer may answer, oldest first, as a
-// table with the servisan open beside it on its answer; and what else waits on them across the
-// store, as buttons that open the page where it is worked off. Only what has something in it shows.
-// The requests search, filter, sort and page in the shared table, over what the device read.
+// table with the servisan open beside it on its answer; the servisans holding a part in another
+// Kualitas than agreed; and what else waits on them across the store, as buttons that open the page
+// where it is worked off. Only what has something in it shows. Both tables search (one field), the
+// requests filter and sort too, in the shared table over what the device read.
 import { formatRelative, t } from '@bolusi/i18n';
 import { Button, PageHeader, SearchField, StatePanel, type ColumnDef } from '@bolusi/ui-web';
 import { Ban, Clock, ClipboardCheck, Package, ShoppingCart, type LucideIcon } from 'lucide-react';
@@ -21,7 +22,9 @@ import {
   readAttention,
   type AttentionCount,
   type AttentionRequest,
+  type WrongGradeTicket,
 } from '../attention.js';
+import { wrongGradeLines, wrongPartText } from '../part-grade-notice.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { tn } from '../i18n.js';
 import { useRepairQuery } from '../runtime.js';
@@ -37,6 +40,7 @@ const ICON: Readonly<Record<AttentionCount, LucideIcon>> = {
 };
 
 const NO_KINDS: { readonly kinds: readonly string[] } = { kinds: [] };
+const NO_FACETS: Readonly<Record<string, never>> = {};
 const REQUEST_SORTABLE = ['asked'] as const;
 
 export interface AttentionPageProps {
@@ -48,10 +52,10 @@ export interface AttentionPageProps {
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
 }
 
-/** The servisan open beside the table, and the request it was opened on. */
+/** The servisan open beside the table, and the request it was opened on (none from a part). */
 interface Open {
   readonly ticketId: string;
-  readonly requestId: string;
+  readonly requestId: string | null;
 }
 
 export function AttentionPage({
@@ -102,6 +106,32 @@ export function AttentionPage({
     value: kind,
     label: ta(approvalKindKey(kind)),
   }));
+  const gradeColumns = useMemo(() => wrongGradeColumns(), []);
+  const wrongGrades = useMemo(() => loaded?.wrongGrades ?? [], [loaded]);
+  const [gradeView, setGradeView] = useTableView('repair.attention.grades', () =>
+    tableView<typeof NO_FACETS>(NO_FACETS),
+  );
+  const gradesShown = useMemo(
+    () =>
+      viewRows(
+        wrongGrades,
+        { ...gradeView, text: view.text },
+        {
+          id: (row) => row.ticket.id,
+          document: (row) => ({
+            text: [
+              row.ticket.customerName,
+              row.ticket.deviceBrand,
+              row.ticket.deviceModel,
+              row.parts.map(wrongPartText).join(' '),
+            ],
+            codes: [row.ticket.ticketNumber],
+          }),
+          value: () => null,
+        },
+      ),
+    [wrongGrades, gradeView, view.text],
+  );
 
   const lists =
     loaded === null
@@ -114,7 +144,7 @@ export function AttentionPage({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="repair.desk.attention">
       <PageHeader title={tn('repair.attention.title')}>
-        {requests === undefined || requests.length === 0 ? null : (
+        {(requests ?? []).length === 0 && wrongGrades.length === 0 ? null : (
           <SearchField
             value={view.text}
             onChange={(text) => setView(changeView(view, { text }))}
@@ -202,6 +232,30 @@ export function AttentionPage({
                     />
                   </section>
                 )}
+                {wrongGrades.length === 0 ? null : (
+                  <section className="flex min-h-0 flex-1 flex-col gap-2">
+                    <h2 className="px-6 text-heading font-semibold text-text">
+                      {tn('repair.attention.wrongGrades', { count: wrongGrades.length })}
+                    </h2>
+                    <TableFrame
+                      view={gradeView}
+                      onViewChange={setGradeView}
+                      rows={gradesShown.rows}
+                      total={gradesShown.total}
+                      loading={false}
+                      columns={gradeColumns}
+                      lockedColumns={['ticket']}
+                      getRowId={(row) => row.ticket.id}
+                      filtered={false}
+                      onResetFilters={() => undefined}
+                      selectedId={open?.requestId === null ? open.ticketId : null}
+                      onSelect={(row) => setOpen({ ticketId: row.ticket.id, requestId: null })}
+                      empty={null}
+                      label={tn('repair.partGrade.title')}
+                      testId="repair.desk.attention.wrongGrades"
+                    />
+                  </section>
+                )}
               </>
             )}
           </div>
@@ -209,9 +263,9 @@ export function AttentionPage({
             <div className="absolute inset-0 z-10 flex animate-pane-in flex-col @[960px]:static">
               <TicketPane
                 // A fresh pane per request: it opens on that request's answer.
-                key={open.requestId}
+                key={open.requestId ?? open.ticketId}
                 ticketId={open.ticketId}
-                answerRequestId={open.requestId}
+                answerRequestId={open.requestId ?? undefined}
                 now={now}
                 onClose={() => {
                   setOpen(null);
@@ -226,6 +280,39 @@ export function AttentionPage({
       </div>
     </div>
   );
+}
+
+/** The servisan, and the parts taken in another Kualitas over what the customer agreed to. */
+function wrongGradeColumns(): ColumnDef<WrongGradeTicket, unknown>[] {
+  return [
+    {
+      id: 'ticket',
+      header: tn('repair.attention.col.ticket'),
+      enableSorting: false,
+      meta: { track: 'minmax(180px, 1fr)' },
+      cell: ({ row: { original: row } }) => (
+        <TwoLines
+          first={`${row.ticket.ticketNumber} · ${row.ticket.customerName}`}
+          second={[row.ticket.deviceBrand, row.ticket.deviceModel]
+            .filter((s) => s !== '')
+            .join(' ')}
+          strong
+        />
+      ),
+    },
+    {
+      id: 'taken',
+      header: tn('repair.attention.col.taken'),
+      enableSorting: false,
+      meta: { track: 'minmax(220px, 2fr)' },
+      cell: ({ row: { original: row } }) => (
+        <TwoLines
+          first={row.parts.map(wrongPartText).join(', ')}
+          second={wrongGradeLines(row.parts, row.agreed).agreed}
+        />
+      ),
+    },
+  ];
 }
 
 function requestColumns(readAt: number): ColumnDef<AttentionRequest, unknown>[] {

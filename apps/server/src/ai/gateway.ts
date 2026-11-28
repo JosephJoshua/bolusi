@@ -1,0 +1,225 @@
+// The one way the server calls a model (docs/ai.md). For each call it picks the feature's usual or
+// cheaper models by what the business has left this month, skips models whose breaker is open or
+// whose provider has no key, reserves the worst-case cost, calls with the feature's timeout, and
+// settles the real cost. A reply the caller cannot use is sent back once with the reason; a failed
+// model hands over to the next. It only reads and writes AI tables: what a reply may change in the
+// business is the caller's business, and goes through the same commands and checks as a person's.
+import type { ForTenant } from '@bolusi/db-server';
+import type { AiFeature } from '@bolusi/schemas';
+
+import { CircuitBreakers } from './breaker.js';
+import { chooseTier, reserveCall, settleCall, type AiCaller } from './budget.js';
+import { AI_MODELS, AI_ROUTES, costMilliRp, type AiModel, type AiTokens } from './models.js';
+import {
+  AiProviderError,
+  AiReplyError,
+  schemaInstruction,
+  type AiCall,
+  type AiMessage,
+  type AiProviders,
+} from './providers.js';
+
+export interface AiRequest<T> {
+  readonly system: string;
+  readonly messages: readonly AiMessage[];
+  readonly jsonSchema?: Record<string, unknown>;
+  readonly maxOutputTokens: number;
+  /** Turn the reply into what the caller needs, or throw saying why it cannot be used. */
+  readonly parse: (text: string) => T;
+}
+
+export interface AiResult<T> {
+  readonly value: T;
+  readonly model: string;
+  /** Thousandths of a Rupiah, every attempt included. */
+  readonly costMilliRp: number;
+}
+
+/** No model could answer: none configured, all failing, or every reply unusable. */
+export class AiUnavailableError extends Error {
+  constructor(readonly lastError: string | undefined) {
+    super(`AI unavailable${lastError === undefined ? '' : `: ${lastError}`}`);
+    this.name = 'AiUnavailableError';
+  }
+}
+
+export interface AiGatewayDeps {
+  readonly forTenant: ForTenant;
+  readonly providers: AiProviders;
+  readonly rpPerUsd: number;
+  readonly now: () => number;
+  readonly newId: () => string;
+  readonly breakers?: CircuitBreakers;
+}
+
+export interface AiGateway {
+  run<T>(caller: AiCaller, feature: AiFeature, request: AiRequest<T>): Promise<AiResult<T>>;
+}
+
+/** Tokens a prompt may take, rounded up: about three characters a token, and a page photo at most. */
+const IMAGE_TOKENS = 2_000;
+function estimateInputTokens(
+  system: string,
+  messages: readonly AiMessage[],
+  schema?: object,
+): number {
+  let chars =
+    system.length +
+    (schema === undefined ? 0 : schemaInstruction(schema as Record<string, unknown>).length);
+  let images = 0;
+  for (const message of messages) {
+    for (const part of message.parts) {
+      if (part.kind === 'text') chars += part.text.length;
+      else images += 1;
+    }
+  }
+  return Math.ceil(chars / 3) + images * IMAGE_TOKENS;
+}
+
+const NO_TOKENS: AiTokens = { input: 0, cachedInput: 0, output: 0 };
+
+export function createAiGateway(deps: AiGatewayDeps): AiGateway {
+  const breakers = deps.breakers ?? new CircuitBreakers(deps.now);
+
+  return {
+    async run<T>(
+      caller: AiCaller,
+      feature: AiFeature,
+      request: AiRequest<T>,
+    ): Promise<AiResult<T>> {
+      const route = AI_ROUTES[feature];
+      const tier = await deps.forTenant(caller.tenantId, (db) =>
+        chooseTier(db, caller, feature, deps.now()),
+      );
+      const needsImages = request.messages.some((m) => m.parts.some((p) => p.kind === 'image'));
+      let spent = 0;
+      let lastError: string | undefined;
+
+      for (const modelId of tier === 'usual' ? route.models : route.economy) {
+        const model: AiModel = AI_MODELS[modelId];
+        const provider = deps.providers[model.provider];
+        if (provider === undefined || (needsImages && !model.images)) continue;
+        let messages = request.messages;
+        if (
+          estimateInputTokens(request.system, messages, request.jsonSchema) > model.maxInputTokens
+        ) {
+          continue;
+        }
+        if (!breakers.allow(model.id)) continue;
+
+        let verdict: 'proved' | 'failed' | 'unproved' = 'unproved';
+        try {
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            const call: AiCall = {
+              system: request.system,
+              messages,
+              maxOutputTokens: request.maxOutputTokens,
+              ...(request.jsonSchema === undefined ? {} : { jsonSchema: request.jsonSchema }),
+            };
+            const id = deps.newId();
+            const at = deps.now();
+            const worst = costMilliRp(
+              model,
+              {
+                input: estimateInputTokens(request.system, messages, request.jsonSchema),
+                cachedInput: 0,
+                output: request.maxOutputTokens,
+              },
+              deps.rpPerUsd,
+              at,
+            );
+            await deps.forTenant(caller.tenantId, (db) =>
+              reserveCall(db, {
+                id,
+                caller,
+                feature,
+                model: model.id,
+                worstMilliRp: worst,
+                now: at,
+              }),
+            );
+
+            let text: string;
+            let tokens: AiTokens;
+            try {
+              const reply = await provider.complete(
+                model,
+                call,
+                AbortSignal.timeout(route.timeoutMs),
+              );
+              text = reply.text;
+              tokens = reply.tokens;
+            } catch (error) {
+              const failedTokens = error instanceof AiReplyError ? error.tokens : NO_TOKENS;
+              const cost = costMilliRp(model, failedTokens, deps.rpPerUsd, at);
+              spent += cost;
+              const failure = `${model.id}: ${(error as Error).message}`;
+              lastError = failure;
+              await deps.forTenant(caller.tenantId, (db) =>
+                settleCall(db, id, {
+                  costMilliRp: cost,
+                  tokens: failedTokens,
+                  latencyMs: deps.now() - at,
+                  error: failure,
+                  now: deps.now(),
+                }),
+              );
+              // A timeout or a refused connection says the model is down; a bad request does not.
+              const down = !(error instanceof AiProviderError) || error.retryable;
+              if (down) verdict = 'failed';
+              break;
+            }
+
+            const cost = costMilliRp(model, tokens, deps.rpPerUsd, at);
+            spent += cost;
+            let value: T;
+            try {
+              value = request.parse(text);
+            } catch (error) {
+              const failure = `${model.id}: unusable reply: ${(error as Error).message}`;
+              lastError = failure;
+              await deps.forTenant(caller.tenantId, (db) =>
+                settleCall(db, id, {
+                  costMilliRp: cost,
+                  tokens,
+                  latencyMs: deps.now() - at,
+                  error: failure,
+                  now: deps.now(),
+                }),
+              );
+              messages = [
+                ...request.messages,
+                { role: 'model', parts: [{ kind: 'text', text }] },
+                {
+                  role: 'user',
+                  parts: [
+                    {
+                      kind: 'text',
+                      text: `That reply cannot be used: ${(error as Error).message}. Answer again, following the rules exactly.`,
+                    },
+                  ],
+                },
+              ];
+              continue;
+            }
+            await deps.forTenant(caller.tenantId, (db) =>
+              settleCall(db, id, {
+                costMilliRp: cost,
+                tokens,
+                latencyMs: deps.now() - at,
+                now: deps.now(),
+              }),
+            );
+            verdict = 'proved';
+            return { value, model: model.id, costMilliRp: spent };
+          }
+        } finally {
+          if (verdict === 'proved') breakers.success(model.id);
+          else if (verdict === 'failed') breakers.failure(model.id);
+          else breakers.release(model.id);
+        }
+      }
+      throw new AiUnavailableError(lastError);
+    },
+  };
+}

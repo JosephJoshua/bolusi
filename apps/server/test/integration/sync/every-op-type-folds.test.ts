@@ -744,6 +744,7 @@ function journey(world: ChainWorld): OpSpec[] {
     onTicket('repair.down_payment_received', { amount: 100_000 }),
     onTicket('repair.down_payment_corrected', { amount: 150_000, reason: 'Salah ketik' }),
     onTicket('repair.slip_printed', { slip: 'intake' }),
+    onTicket('repair.part_grades_checked', {}),
     onTicket('repair.status_link_made', statusLink(world, ticket)),
     onTicket('repair.ticket_claimed', {}),
     onTicket('repair.work_photos_added', { stage: 'before', photos: [photo(7)] }),

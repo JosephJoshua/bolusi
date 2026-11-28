@@ -232,6 +232,50 @@ test('an owner sees every queue beside an open servisan on a 1366×768 screen', 
   expect(price.x + price.width).toBeLessThanOrEqual(toolbar.x + toolbar.width);
 });
 
+test('a part in another Kualitas shows on its servisan and in Perlu dicek until it is checked', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
+  await expect(page.getByTestId('repair.desk.attention')).toBeVisible();
+  await page.getByTestId('nav.repair').click();
+  // Maria's charging port was agreed at Original; a KW screen is taken for it.
+  await page.getByText('Maria Kogoya').click();
+  await page.getByTestId('repair.desk.ticket.parts.take').click();
+  await page.getByTestId('inventory.desk.take.search').fill('LCD KW');
+  await page
+    .locator('[data-testid^="inventory.desk.take.choice."]', { hasText: 'KW' })
+    .first()
+    .click();
+  await page.getByTestId('inventory.desk.take.submit').click();
+  const notice = page.getByTestId('repair.desk.ticket.wrongGrade');
+  await expect(notice).toContainText('Disepakati: Ganti konektor cas (Original)');
+  await notice.scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: join(import.meta.dirname, 'artifacts', 'grades-wrong-ticket.png'),
+  });
+
+  await page.getByTestId('nav.attention').click();
+  const table = page.getByTestId('repair.desk.attention.wrongGrades');
+  await expect(table).toContainText('K7Q-0011');
+  await table.getByText('K7Q-0011').click();
+  await expect(page.getByTestId('repair.desk.ticket.wrongGrade.check')).toBeVisible();
+  // The pane slides in: shoot it once it has settled.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== 'running'),
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: join(import.meta.dirname, 'artifacts', 'grades-wrong-attention.png'),
+  });
+  await page.getByTestId('repair.desk.ticket.wrongGrade.check').click();
+  await expect(page.getByTestId('repair.desk.ticket.wrongGrade')).toHaveCount(0);
+  await expect(page.getByTestId('repair.desk.attention.wrongGrades')).toHaveCount(0);
+});
+
 test('a phone nobody collected shows in its own list, and the message opens WhatsApp outside the app', async () => {
   // Stands in for the OS: records what the app asked to open instead of starting a browser.
   await app.evaluate(({ shell }) => {

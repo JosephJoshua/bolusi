@@ -48,6 +48,7 @@ import {
   listCategoriesQuery,
   listItemsQuery,
   partsForUseQuery,
+  takenFieldValuesQuery,
   receivedStockQuery,
 } from './queries.js';
 import { INVENTORY_REFUSALS } from './rules.js';
@@ -329,6 +330,7 @@ export function inventoryModuleManifest(targets: PartUseTargets, sources: StockS
       countItems: countItemsQuery,
       getItem: getItemQuery,
       partsForUse: partsForUseQuery,
+      takenFieldValues: takenFieldValuesQuery,
       itemsFitting: itemsFittingQuery,
       listCategories: listCategoriesQuery,
       facetValues: facetValuesQuery,

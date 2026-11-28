@@ -318,7 +318,10 @@ Agreed with the owner after reviewing what the repair release still lacks.
   Original, OEM and KW, matching the Kualitas values of parts), at intake and when
   the types change. Each type sets its warranty per grade, and the nota prints
   "Ganti layar (KW)". A part taken in another Kualitas is allowed but puts the
-  servisan in Perlu dicek. Customers bringing their own part are not handled.
+  servisan in Perlu dicek (takes of the last 30 days, parts whose category has a
+  Kualitas field) until the part goes back, the grade is changed to match, or an
+  owner or Manajer marks it "Tandai sudah dicek"; a later take flags it again.
+  Customers bringing their own part are not handled.
 - **WhatsApp messages:** "Kabari pelanggan" on a phone ready to collect and "Tanya
   pelanggan" on a price change waiting for the customer open WhatsApp on the
   customer's number with the message written (number, what is owed, the DP). The

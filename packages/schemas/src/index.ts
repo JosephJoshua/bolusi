@@ -15,3 +15,4 @@ export * from './catalog.js';
 export * from './handoff.js';
 export * from './repair-status.js';
 export * from './qris.js';
+export * from './ai.js';
