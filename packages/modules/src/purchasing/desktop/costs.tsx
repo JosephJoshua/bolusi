@@ -7,10 +7,9 @@ import { Button, Section } from '@bolusi/ui-web';
 import { useState } from 'react';
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
-import { useInventoryRuntime } from '../../inventory/runtime.js';
-import { useActionRunner } from '../../screen-kit/index.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
+import { usePriceStock } from '../actions.js';
 import { tp } from '../i18n.js';
 import { pricedTotal } from '../order-form.js';
 import type { ReceiptCostRow } from '../queries.js';
@@ -120,17 +119,9 @@ export function PriceDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const inventory = useInventoryRuntime();
-  const runner = useActionRunner();
+  const { runner, save: saveCost } = usePriceStock(line, onDone);
   const [unitCost, setUnitCost] = useState<number | null>(line.unitCost);
-  const save = (): void => {
-    if (unitCost === null) return;
-    void runner
-      .run(() => inventory.run('priceStock', { movementId: line.movementId, unitCost }))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
+  const save = (): void => saveCost(unitCost);
   return (
     <TaskDialog
       title={tp('purchasing.price.title')}

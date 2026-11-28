@@ -62,7 +62,8 @@ async function toRow(qctx: Qctx, head: OpnameHead): Promise<OpnameRow> {
     ...head,
     startedByName: names.get(head.startedBy) ?? null,
     closedByName: head.closedBy === null ? null : (names.get(head.closedBy) ?? null),
-    partCount: items.length,
+    // As the sheet lists them: archived parts only once counted.
+    partCount: items.filter((item) => !item.archived || latest.has(item.id)).length,
     countedCount: latest.size,
     recountCount: pendingRecounts(recounts, latest).length,
     counters: counterIds.map((userId) => ({ userId, name: names.get(userId) ?? null })),
@@ -414,8 +415,9 @@ export async function opnameReviewHandler(
       {
         opname: await toRow(qctx, head),
         lines: reviewLines,
-        missingQty: lines.reduce((sum, line) => sum + Math.max(0, -(line.difference ?? 0)), 0),
-        foundQty: lines.reduce((sum, line) => sum + Math.max(0, line.difference ?? 0), 0),
+        // What the approval would write: with "Anggap 0", uncounted stock goes missing too.
+        missingQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.expected - a.counted), 0),
+        foundQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.counted - a.expected), 0),
         uncountedWithStock: lines.filter((line) => line.count === null && line.expected !== 0)
           .length,
         lossValue: seesCost ? lossValue(adjustments, averages) : null,

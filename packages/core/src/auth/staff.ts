@@ -417,6 +417,8 @@ export interface StaffAdminPort {
     readonly pin: string;
     readonly proof?: ApprovalPinProof | undefined;
   }): Promise<void>;
+  /** Whether the person's own approval PIN is set, so "the current one" is offered only then. */
+  approvalPinSet(input: { readonly actingUserId: string }): Promise<boolean>;
   /** Clear someone's forgotten approval PIN, confirmed with the acting owner's own (same errors). */
   clearApprovalPin(input: {
     readonly actingUserId: string;

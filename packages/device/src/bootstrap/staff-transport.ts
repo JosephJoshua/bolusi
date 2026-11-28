@@ -156,6 +156,13 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
       );
     },
 
+    async approvalPinSet({ actingUserId }) {
+      const json = (await call(actingUserId, 'GET', `/v1/users/${actingUserId}/approval-pin`)) as {
+        set?: unknown;
+      };
+      return json.set === true;
+    },
+
     async clearApprovalPin({ actingUserId, targetUserId, pin }) {
       await call(
         actingUserId,

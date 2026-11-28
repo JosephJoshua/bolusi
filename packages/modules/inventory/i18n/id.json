@@ -466,5 +466,144 @@
     "missing": "Belum ada harga",
     "total": "Total modal",
     "unpriced": "{count} sparepart belum memiliki harga beli"
+  },
+  "opname": {
+    "section": "Stock opname",
+    "scope": {
+      "all": "Semua barang",
+      "unknown": "Kategori lain"
+    },
+    "progress": "{counted} dari {total} dihitung",
+    "stage": {
+      "counting": "Sedang dihitung",
+      "submitted": "Menunggu persetujuan",
+      "approved": "Disetujui",
+      "rejected": "Dibatalkan"
+    },
+    "list": {
+      "start": "Mulai stock opname",
+      "empty": "Belum ada stock opname di toko ini.",
+      "history": "Riwayat",
+      "col": {
+        "number": "Nomor",
+        "scope": "Yang dihitung",
+        "progress": "Penghitungan",
+        "stage": "Status"
+      }
+    },
+    "start": {
+      "title": "Mulai stock opname",
+      "what": "Yang dihitung",
+      "whole": "Semua barang",
+      "pick": "Pilih kategori",
+      "categories": "Kategori",
+      "note": "Catatan (opsional)",
+      "submit": "Mulai",
+      "pickFirst": "Pilih minimal satu kategori.",
+      "hint": "Stok tidak dikunci. Penjualan dan pemakaian sparepart tetap berjalan."
+    },
+    "tab": {
+      "count": "Hitung",
+      "review": "Periksa"
+    },
+    "detail": {
+      "started": "Dimulai {date} oleh {name}",
+      "closed": "{stage} {date} oleh {name}",
+      "counters": "Penghitung: {names}"
+    },
+    "sheet": {
+      "search": "Cari nama, kode, atau barcode",
+      "filter": {
+        "all": "Semua",
+        "uncounted": "Belum dihitung",
+        "recount": "Hitung ulang"
+      },
+      "noCategory": "Tanpa kategori",
+      "count": "Jumlah {name}",
+      "countedBy": "Dihitung {name}",
+      "recount": "Hitung ulang",
+      "notYou": "Dihitung ulang oleh orang lain",
+      "empty": "Tidak ada barang yang cocok.",
+      "nothing": "Tidak ada barang untuk dihitung.",
+      "hint": "Ketik jumlah, lalu tekan Enter untuk lanjut ke barang berikutnya.",
+      "closed": "Penghitungan sudah selesai."
+    },
+    "submit": {
+      "action": "Selesai hitung",
+      "title": "Selesai menghitung?",
+      "message": "Stock opname menunggu persetujuan. {count} barang belum dihitung.",
+      "messageAll": "Stock opname menunggu persetujuan."
+    },
+    "review": {
+      "col": {
+        "part": "Barang",
+        "expected": "Stok sistem",
+        "counted": "Dihitung",
+        "difference": "Selisih",
+        "value": "Nilai",
+        "counter": "Penghitung"
+      },
+      "filter": {
+        "differs": "Ada selisih",
+        "uncounted": "Belum dihitung",
+        "changed": "Perlu dicek",
+        "all": "Semua"
+      },
+      "uncounted": "Belum dihitung",
+      "changed": "Berubah saat dihitung",
+      "changedHint": "Stok bergerak {count} setelah lembar dicetak.",
+      "recountPending": "Menunggu hitung ulang",
+      "missing": "Kurang {count}",
+      "found": "Lebih {count}",
+      "loss": "Nilai kurang",
+      "gain": "Nilai lebih",
+      "empty": "Tidak ada barang di sini.",
+      "select": "Pilih {name}",
+      "selectAll": "Pilih semua",
+      "selected": "{count} dipilih",
+      "recount": "Minta hitung ulang"
+    },
+    "recount": {
+      "title": "Minta hitung ulang",
+      "message": "{count} barang dihitung ulang oleh orang lain sebelum bisa disetujui.",
+      "note": "Catatan (opsional)",
+      "submit": "Minta hitung ulang"
+    },
+    "approve": {
+      "action": "Setujui",
+      "title": "Setujui stock opname",
+      "missingAsZero": "Anggap 0",
+      "missingAsZeroCaption": "{count} barang yang belum dihitung masih punya stok. Tanpa ini, stoknya tidak berubah.",
+      "adjust": "{count} barang disesuaikan ke jumlah yang dihitung.",
+      "adjustNone": "Tidak ada selisih. Stok tetap.",
+      "note": "Catatan (opsional)",
+      "submit": "Setujui",
+      "limit": "Batas Anda {amount}",
+      "overLimit": "Nilai kurang di atas batas Anda. Pemilik toko perlu menyetujui.",
+      "ownCount": "Anda ikut menghitung. Pemilik toko perlu menyetujui.",
+      "problem": {
+        "counting": "Selesaikan penghitungan terlebih dahulu.",
+        "recountPending": "Tunggu hitung ulang selesai.",
+        "nothingCounted": "Belum ada barang yang dihitung."
+      }
+    },
+    "reject": {
+      "action": "Batalkan opname",
+      "title": "Batalkan stock opname ini?",
+      "message": "Stok tidak berubah. Hasil hitung tetap tersimpan di riwayat.",
+      "note": "Alasan (opsional)",
+      "submit": "Batalkan opname"
+    },
+    "discard": {
+      "title": "Keluar tanpa memulai?",
+      "message": "Pilihan ini akan hilang."
+    },
+    "done": {
+      "started": "Stock opname dimulai.",
+      "submitted": "Penghitungan selesai.",
+      "recount": "Hitung ulang diminta.",
+      "approved": "Stock opname disetujui. Stok sudah disesuaikan.",
+      "rejected": "Stock opname dibatalkan."
+    }
   }
 }
