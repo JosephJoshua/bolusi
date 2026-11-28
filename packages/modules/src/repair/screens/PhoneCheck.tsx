@@ -102,6 +102,7 @@ export function PhoneCheck({
       chrome={chrome}
       title={tn('repair.check.title')}
       onBack={() => (dirty ? setPendingLeave(() => onCancel) : onCancel())}
+      help={tn('repair.check.intro')}
       {...(check.total === 0
         ? {}
         : {
@@ -156,8 +157,7 @@ export function PhoneCheck({
             </Text>
           ) : (
             <>
-              <Text style={repairStyles.muted}>{tn('repair.check.intro')}</Text>
-              <View style={styles.search}>
+              <View>
                 <SearchField
                   placeholder={tn('repair.check.searchHint')}
                   accessibilityLabel={t('core.action.search')}
@@ -214,7 +214,6 @@ export function PhoneCheck({
 }
 
 const styles = StyleSheet.create({
-  search: { marginTop: space.md },
   rows: { marginTop: space.md },
   none: { marginTop: space.lg },
 });

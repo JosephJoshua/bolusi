@@ -216,6 +216,7 @@ function EditNoteLoader({
         <ErrorState
           title={translateErrorCode(query.code)}
           errorCode={query.code}
+          detailsLabel={t('core.status.supportDetails')}
           retryLabel={t('core.action.retry')}
           onRetry={() => setReloadNonce((current) => current + 1)}
           testID={`${testID}.error`}

@@ -66,6 +66,7 @@ export function CountStep({
       chrome={chrome}
       title={ti('inventory.opname.count.title')}
       onBack={onDone}
+      help={ti('inventory.opname.count.zeroHint')}
       primaryLabel={ti('inventory.opname.count.save')}
       onPrimary={() =>
         save(
@@ -99,7 +100,6 @@ export function CountStep({
           max={MAX_COUNTED_QTY}
           decreaseLabel={ti('inventory.stepper.decrease')}
           increaseLabel={ti('inventory.stepper.increase')}
-          caption={ti('inventory.opname.count.zeroHint')}
           testID={`${testID}.qty`}
         />
       </View>
@@ -147,6 +147,7 @@ const styles = StyleSheet.create({
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   chip: { flexDirection: 'row', marginTop: space.sm },
   stepper: { marginTop: space.xl },
-  rusakAdd: { flexDirection: 'row', marginTop: space.lg },
+  // The link's own padding hangs into the gutter, so its text lines up with the rows above.
+  rusakAdd: { flexDirection: 'row', marginTop: space.lg, marginLeft: -space.sm },
   next: { marginTop: space.xl },
 });

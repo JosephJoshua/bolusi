@@ -228,7 +228,11 @@ test('Enrollment back over typed input opens the real discard ConfirmSheet', asy
   await expect(page.getByTestId('enroll-discard-sheet')).toHaveCount(0);
 
   await page.getByTestId('enroll-identifier.field').fill('owner@maju');
-  await page.getByTestId('harness-enroll-back').click();
+  // Escape is the harness's stand-in for Android back (sent to the document, as a focused field
+  // keeps the key to itself).
+  await page.evaluate(() =>
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
+  );
 
   await expect(page.getByTestId('enroll-discard-sheet')).toBeVisible();
   await shoot(page, 'enrollment-discard-sheet');

@@ -509,7 +509,7 @@ test('a phone back under warranty starts a claim from its servisan, with no type
   );
   await page.getByTestId('repair.desk.ticket.action.warrantyClaim').click();
   await expect(page.getByTestId('repair.desk.intake')).toBeVisible();
-  await expect(page.getByTestId('repair.desk.intake.claim')).toContainText('Dari K7Q-0005');
+  await expect(page.getByTestId('repair.desk.intake.claim')).toContainText('mengikuti K7Q-0005');
   await expect(page.getByTestId('repair.desk.intake')).toContainText('Yakob Tabuni');
   await expect(page.getByTestId('repair.desk.intake.repairTypes')).toHaveCount(0);
 });

@@ -522,7 +522,7 @@
     "pattern": "Pola",
     "pinField": "PIN",
     "passwordField": "Kata sandi",
-    "patternHint": "Gambar pola seperti di HP pelanggan.",
+    "patternHint": "Gambar pola HP pelanggan",
     "patternShort": "Hubungkan minimal 4 titik, lalu gambar kembali.",
     "patternRedo": "Gambar ulang",
     "patternLabel": "Pola kunci layar"
@@ -802,7 +802,7 @@
     "title": "HP belum diambil",
     "summary": "Tandai HP yang lama tidak diambil",
     "intro": "HP yang selesai atau dibatalkan tetapi belum diambil akan ditandai setelah jumlah hari ini.",
-    "days": "Jumlah hari",
+    "days": "Tandai setelah (hari)",
     "save": "Simpan",
     "saved": "Batas hari disimpan.",
     "hint": "Isi 1 sampai 365 hari."
@@ -883,7 +883,7 @@
     "of": "Klaim garansi dari",
     "claims": "Klaim garansi",
     "open": "Buka",
-    "intakeNote": "Dari {number}. Jenis servisan dan garansi mengikuti servisan tersebut.",
+    "intakeNote": "Jenis servisan dan garansi mengikuti {number}.",
     "ended": "Garansi sudah habis. Hanya pemilik yang dapat membuka klaim ini.",
     "replaceTitle": "Mulai klaim garansi?",
     "replaceMessage": "Data yang belum disimpan akan dihapus.",

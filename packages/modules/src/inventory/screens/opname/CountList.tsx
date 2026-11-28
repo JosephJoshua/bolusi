@@ -109,6 +109,7 @@ export function CountList({
         error: {
           title: t('core.errors.UNEXPECTED'),
           errorCode: query.status === 'error' ? query.code : 'PERMISSION_DENIED',
+          detailsLabel: t('core.status.supportDetails'),
           retryLabel: t('core.action.retry'),
           onRetry: () => setReloadNonce((n) => n + 1),
         },
