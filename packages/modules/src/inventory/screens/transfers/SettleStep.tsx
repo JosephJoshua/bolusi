@@ -55,9 +55,6 @@ export function SettleStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={styles.hint}>
-        {ti(over ? 'inventory.transfer.settle.hintOver' : 'inventory.transfer.settle.hintMissing')}
-      </Text>
       <Rows>
         {settleLines(transfer).map((line) => {
           const open = over ? -line.missing : line.missing;
@@ -82,10 +79,12 @@ export function SettleStep({
                   max={open}
                   decreaseLabel={ti('inventory.stepper.decrease')}
                   increaseLabel={ti('inventory.stepper.increase')}
+                  caption={ti('inventory.transfer.settle.overCaption')}
                   testID={`${testID}.line.${line.itemId}.arrived`}
                 />
               ) : (
-                <>
+                // Two steppers are two questions: more room between them than inside one.
+                <View style={styles.steppers}>
                   <QuantityStepper
                     label={ti('inventory.transfer.settle.back')}
                     value={back}
@@ -106,7 +105,7 @@ export function SettleStep({
                     increaseLabel={ti('inventory.stepper.increase')}
                     testID={`${testID}.line.${line.itemId}.lost`}
                   />
-                </>
+                </View>
               )}
             </View>
           );
@@ -131,18 +130,13 @@ export function SettleStep({
 
 const styles = StyleSheet.create({
   noteField: { marginTop: space.xl },
-  hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
+  steppers: { gap: space.md },
   line: {
     paddingVertical: space.md,
     gap: space.sm,
   },
-  lineTop: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: space.sm,
-  },
-  name: { ...type.bodyBold, color: color.text, flexShrink: 1 },
+  // The count under the name, always: beside it, a short "Lebih 1" fitted and a longer one wrapped.
+  lineTop: { gap: space.xs },
+  name: { ...type.bodyBold, color: color.text },
   open: { ...type.bodySm, color: color.warning, ...numeric },
 });

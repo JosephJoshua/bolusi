@@ -91,6 +91,7 @@
     "pickOrder": "Pilih pesanan untuk melihat detailnya."
   },
   "order": {
+    "title": "Pesanan",
     "lines": "Barang",
     "receipts": "Riwayat terima",
     "created": "Dibuat {date}",
@@ -98,11 +99,12 @@
     "overHint": "Ada barang yang diterima melebihi pesanan. Periksa, lalu koreksi stoknya.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} dari {qty}",
-    "receiptLine": "{name} ({qty})",
+    "receiptTitle": "Diterima: {count} barang",
+    "receiptLine": "{name}\u00a0({qty})",
     "costs": "Harga beli",
     "costLine": "{qty} × {price}",
     "costMissing": "Belum diisi",
-    "costTotal": "Total",
+    "costTotal": "Total harga beli yang datang",
     "costUnpriced": "{count} barang belum memiliki harga"
   },
   "cancel": {
@@ -135,7 +137,6 @@
   },
   "receive": {
     "title": "Terima barang",
-    "hint": "Isi jumlah yang datang. Harga beli dapat diisi nanti.",
     "arrived": "Datang",
     "ordered": "Dipesan {qty}",
     "orderedSoFar": "Dipesan {qty}, sudah datang {received}",
@@ -146,7 +147,6 @@
     "price": "Harga beli per pcs",
     "nota": {
       "take": "Isi dari foto nota",
-      "takeHint": "Jumlah dan harga terisi dari nota supplier. Periksa sebelum menyimpan.",
       "camera": "Foto nota supplier",
       "reading": "Membaca nota…",
       "readingHint": "Foto dikirim saat perangkat tersambung internet.",
@@ -163,7 +163,8 @@
       "missing": "Tidak ada di nota. Isi jika barangnya datang.",
       "extra": "Di nota, tetapi tidak ada di pesanan",
       "totalOff": "Jumlah baris tidak sama dengan total nota. Cek lagi."
-    }
+    },
+    "complete": "Sudah lengkap: {names}"
   },
   "supplier": {
     "listTitle": "Supplier",
@@ -254,6 +255,8 @@
     "subtotal": "Harga barang",
     "total": "Total",
     "note": "Catatan",
+    "totalLine": "Total {amount}",
+    "noteLine": "Catatan: {note}",
     "notOrdered": "Tidak ada di pesanan",
     "notArrived": "{count} belum datang",
     "checkArrived": "Ada barang yang belum datang. Cocokkan dengan supplier.",
@@ -287,9 +290,14 @@
       "balance": "Sisa"
     },
     "linePrice": "{qty} × {price}",
+    "view": {
+      "unpaid": "Tagihan belum lunas",
+      "overdue": "Lewat jatuh tempo",
+      "all": "Semua tagihan"
+    },
     "filter": {
       "unpaid": "Belum lunas",
-      "overdue": "Jatuh tempo",
+      "overdue": "Lewat jatuh tempo",
       "all": "Semua"
     },
     "paid": "Dibayar",
@@ -300,7 +308,10 @@
     "fromCredit": "Dari kredit supplier",
     "credit": "Kredit supplier {amount} dipakai untuk tagihan berikutnya.",
     "listEmptyUnpaid": "Semua tagihan sudah lunas.",
-    "listEmptyOverdue": "Tidak ada tagihan yang lewat jatuh tempo."
+    "listEmptyOverdue": "Tidak ada tagihan yang lewat jatuh tempo.",
+    "statusLate": "Lewat jatuh tempo",
+    "statusOpen": "Belum lunas",
+    "paidToCredit": "Pembayaran tagihan ini menjadi kredit supplier."
   },
   "pay": {
     "title": "Bayar supplier",
@@ -321,7 +332,8 @@
     "void": "Batalkan",
     "voidLabel": "Batalkan pembayaran {amount}, {date}",
     "voidTitle": "Batalkan pembayaran",
-    "voidHint": "Tagihan kembali belum lunas sebesar jumlah ini. Uang dari laci kas dihitung kembali di laci.",
+    "voidHint": "Tagihan kembali belum lunas sebesar jumlah ini, dan uangnya kembali ke {source}.",
+    "voidHintOwner": "Tagihan kembali belum lunas sebesar jumlah ini, dan uangnya kembali ke pemilik.",
     "voidConfirm": "Batalkan pembayaran"
   }
 }

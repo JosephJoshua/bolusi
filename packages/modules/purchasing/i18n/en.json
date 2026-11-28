@@ -91,6 +91,7 @@
     "pickOrder": "Pick an order to see its details."
   },
   "order": {
+    "title": "Order",
     "lines": "Parts",
     "receipts": "Received",
     "created": "Created {date}",
@@ -98,11 +99,12 @@
     "overHint": "Some parts arrived beyond the order. Check them and correct the stock.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} of {qty}",
-    "receiptLine": "{name} ({qty})",
+    "receiptTitle": "Received: {count} items",
+    "receiptLine": "{name}\u00a0({qty})",
     "costs": "Buy prices",
     "costLine": "{qty} × {price}",
     "costMissing": "Not filled in",
-    "costTotal": "Total",
+    "costTotal": "Total cost of what arrived",
     "costUnpriced": "{count} parts have no price yet"
   },
   "cancel": {
@@ -135,7 +137,6 @@
   },
   "receive": {
     "title": "Receive parts",
-    "hint": "Set how many came. The buy price can wait.",
     "arrived": "Arrived",
     "ordered": "Ordered {qty}",
     "orderedSoFar": "Ordered {qty}, {received} arrived",
@@ -146,7 +147,6 @@
     "price": "Buy price each",
     "nota": {
       "take": "Fill from nota photo",
-      "takeHint": "Counts and prices are filled from the supplier’s nota. Check them before saving.",
       "camera": "Supplier nota photo",
       "reading": "Reading the nota…",
       "readingHint": "The photo is sent when the device is online.",
@@ -163,7 +163,8 @@
       "missing": "Not on the nota. Fill it in if it came.",
       "extra": "On the nota, but not on the order",
       "totalOff": "The lines do not add up to the nota’s total. Check them."
-    }
+    },
+    "complete": "Already in full: {names}"
   },
   "supplier": {
     "listTitle": "Suppliers",
@@ -254,6 +255,8 @@
     "subtotal": "Parts",
     "total": "Total",
     "note": "Note",
+    "totalLine": "Total {amount}",
+    "noteLine": "Note: {note}",
     "notOrdered": "Not on the order",
     "notArrived": "{count} not arrived",
     "checkArrived": "Some parts have not arrived. Check with the supplier.",
@@ -287,6 +290,11 @@
       "balance": "Left to pay"
     },
     "linePrice": "{qty} × {price}",
+    "view": {
+      "unpaid": "Unpaid bills",
+      "overdue": "Overdue bills",
+      "all": "All bills"
+    },
     "filter": {
       "unpaid": "Unpaid",
       "overdue": "Overdue",
@@ -300,7 +308,10 @@
     "fromCredit": "From supplier credit",
     "credit": "Supplier credit of {amount} goes to the next bill.",
     "listEmptyUnpaid": "Every bill is paid.",
-    "listEmptyOverdue": "No bill is overdue."
+    "listEmptyOverdue": "No bill is overdue.",
+    "statusLate": "Overdue",
+    "statusOpen": "Unpaid",
+    "paidToCredit": "The payments on this bill became supplier credit."
   },
   "pay": {
     "title": "Pay supplier",
@@ -321,7 +332,8 @@
     "void": "Cancel",
     "voidLabel": "Cancel payment of {amount}, {date}",
     "voidTitle": "Cancel payment",
-    "voidHint": "The bill owes this amount again. Cash from the drawer counts in the drawer again.",
+    "voidHint": "The bill is owed this amount again, and the money goes back to {source}.",
+    "voidHintOwner": "The bill is owed this amount again, and the money goes back to the owner.",
     "voidConfirm": "Cancel payment"
   }
 }

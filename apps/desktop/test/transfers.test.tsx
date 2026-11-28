@@ -167,7 +167,7 @@ describe('Kiriman on the PC', () => {
     await openRow('Sebagian sampai');
     fireEvent.click(byTestId('inventory.desk.transfer.settle'));
     const dialog = await screen.findByTestId('inventory.desk.settle');
-    expect(within(dialog).getByText('Belum sampai 1')).toBeTruthy();
+    expect(within(dialog).getByText('1 belum sampai')).toBeTruthy();
 
     const back = within(dialog).getByLabelText('Kembali ke stok');
     const lost = within(dialog).getByLabelText('Hilang');

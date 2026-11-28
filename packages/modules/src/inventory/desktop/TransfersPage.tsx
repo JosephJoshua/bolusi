@@ -25,12 +25,7 @@ import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/
 import { INVENTORY_PERMISSION, type TransferStage } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
-import {
-  TRANSFER_STAGE_CHIP,
-  otherStoreText,
-  transferProgress,
-  type StoreChoice,
-} from '../transfers/form.js';
+import { TRANSFER_STAGE_CHIP, otherStoreText, type StoreChoice } from '../transfers/form.js';
 import { TRANSFER_FILTERS, type TransferFilter, type TransferRow } from '../transfers/queries.js';
 import { useStores } from '../transfers/stores.js';
 import { STAGE_ICON } from './stage.js';
@@ -250,7 +245,7 @@ export function TransfersPage({
           className={
             selectedId === null
               ? 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
-              : 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @[1080px]:grid-cols-[minmax(0,1fr)_clamp(400px,38%,560px)]'
+              : 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @[960px]:grid-cols-[minmax(0,1fr)_clamp(400px,38%,560px)]'
           }
         >
           <div className="flex min-h-0 min-w-0 flex-col">
@@ -303,7 +298,7 @@ export function TransfersPage({
           {selectedId === null ? null : (
             <div
               ref={paneRef}
-              className="absolute inset-y-0 right-0 z-10 flex w-[min(440px,100%)] animate-pane-in flex-col shadow-2xl @[1080px]:static @[1080px]:w-auto @[1080px]:shadow-none"
+              className="absolute inset-y-0 right-0 z-10 flex w-[min(440px,100%)] animate-pane-in flex-col shadow-2xl @[960px]:static @[960px]:w-auto @[960px]:shadow-none"
             >
               <TransferPane
                 // A fresh pane per transfer: nothing said about the last one carries over.
@@ -341,7 +336,7 @@ function transferColumns(stores: readonly StoreChoice[]): Column[] {
       id: 'store',
       accessorFn: (row) => otherStoreText(row, stores),
       header: ti('inventory.transfer.desk.col.store'),
-      meta: { track: 'minmax(220px, 3fr)' },
+      meta: { track: 'minmax(160px, 3fr)' },
       cell: ({ row: { original: row } }) => (
         <OverflowText
           text={otherStoreText(row, stores)}
@@ -353,7 +348,7 @@ function transferColumns(stores: readonly StoreChoice[]): Column[] {
       id: 'number',
       accessorFn: (row) => row.sentAt,
       header: ti('inventory.transfer.desk.col.number'),
-      meta: { track: 'minmax(150px, 1fr)', fold: 1 },
+      meta: { track: 'minmax(130px, 1fr)', fold: 2 },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           <span className="tabular whitespace-nowrap text-body text-text">
@@ -367,9 +362,12 @@ function transferColumns(stores: readonly StoreChoice[]): Column[] {
       id: 'progress',
       accessorFn: (row) => row.arrivedQty,
       header: ti('inventory.transfer.desk.col.progress'),
-      meta: { track: 'minmax(200px, 2fr)', fold: 2 },
+      // The count alone, on one line: the parts' number is in the pane.
+      meta: { track: 'minmax(150px, 2fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
-        <span className="text-body text-text">{transferProgress(row)}</span>
+        <span className="tabular whitespace-nowrap text-body text-text">
+          {ti('inventory.transfer.list.progress', { arrived: row.arrivedQty, sent: row.sentQty })}
+        </span>
       ),
     },
     {
@@ -377,7 +375,7 @@ function transferColumns(stores: readonly StoreChoice[]): Column[] {
       accessorFn: (row) => row.stage,
       enableSorting: false,
       header: ti('inventory.transfer.desk.col.stage'),
-      meta: { track: 'minmax(170px, auto)' },
+      meta: { track: 'minmax(160px, auto)' },
       cell: ({ row: { original: row } }) => {
         const chip = TRANSFER_STAGE_CHIP[row.stage];
         return (

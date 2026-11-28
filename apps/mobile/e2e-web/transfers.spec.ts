@@ -85,7 +85,7 @@ test('what never arrived is settled, and a write-off asks for its reason', async
   await rowWith(page, 'Sebagian sampai').click();
   await tap(page, 'inventory.transfer.settle');
   await expect(page.getByTestId('inventory.settle')).toBeVisible();
-  await expect(page.getByText('Belum sampai 1')).toBeVisible();
+  await expect(page.getByText('1 belum sampai')).toBeVisible();
   // Writing it off instead of taking it back asks why.
   const line = page.locator('[data-testid^="inventory.settle.line."]').first();
   await line.locator('[data-testid$=".back"] [aria-label="Kurangi"]').first().click();
