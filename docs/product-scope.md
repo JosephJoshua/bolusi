@@ -313,11 +313,37 @@ Agreed with the owner after reviewing what the repair release still lacks.
   another, 1 to 365). The counter and owners see it on the board ("Belum diambil",
   longest waiting first) and on the servisan. A flag only: nothing happens to the
   phone. The days count from when it was last marked repaired, or cancelled.
+- **Part grade (Joseph, 2026-11-28):** a repair type that fits a part asks which
+  grade the customer agrees to (the owner's "Kualitas sparepart" list, default
+  Original, OEM and KW, matching the Kualitas values of parts), at intake and when
+  the types change. Each type sets its warranty per grade, and the nota prints
+  "Ganti layar (KW)". A part taken in another Kualitas is allowed but puts the
+  servisan in Perlu dicek. Customers bringing their own part are not handled.
 - **WhatsApp messages:** "Kabari pelanggan" on a phone ready to collect and "Tanya
   pelanggan" on a price change waiting for the customer open WhatsApp on the
   customer's number with the message written (number, what is owed, the DP). The
   person checks it and presses send; there is no WhatsApp API. The counter PC opens
   `wa.me` links outside the app and no other link.
+
+## Reminders and a customer's past repairs (2026-11-28)
+
+Agreed with the owner. Nothing is ever sent automatically: the app writes the
+WhatsApp message and a person presses send. All of it works offline.
+
+- **Pickup reminders:** a finished or cancelled phone still in the store is due
+  a reminder at 3, 14 and 30 days after it was ready (the owner can change the
+  days), then falls to the "Belum diambil" flag. The board lists the phones due
+  ("Perlu dikabari").
+- **A tap records the reminder:** pressing the WhatsApp button records who
+  reminded and when, with no extra step. It cannot know whether send was
+  pressed, which the owner accepted. The servisan says how often and when the
+  customer was told, and the phone leaves the list until its next reminder.
+- **After pickup, only a review ask:** a store can ask customers for a review a
+  few days after pickup, with a check that the phone works. Off until the owner
+  sets the review link. No "warranty ends soon" message.
+- **Past repairs:** each servisan lists the customer's other servisan in the
+  store (when, phone, number, status, complaint and amount), each a tap away.
+  Full customer records wait for the customer module.
 
 ## Approval PIN (2026-11-25)
 
@@ -393,6 +419,28 @@ book for repairs and starts the store's money ledger.
   in one ledger the stock and purchasing work also posts to. Owners see plain
   views for now (money in by method, the drawer, the unpaid list); accountant
   screens come later. POS and accounting record and read money the same way.
+
+## Kas as the shared money ledger (2026-11-28)
+
+- **All money is money.** Kas records every movement whatever its source: repair
+  payments, POS sales, pulsa, supplier payments, commission payouts, expenses.
+  Each module posts into the money ledger and declares its own income and cost
+  accounts; nothing in Kas is repair-specific. There is no stopgap "Penjualan
+  lain": every module ships before release, so selling goods is POS.
+- **Several drawers per store** ("Laci servis", "Laci aksesoris"). Each drawer
+  lists the roles that use it, checked by the server on every payment, refund,
+  count and cash move; owners use every drawer. A store with one drawer works as
+  before. Each device remembers its drawer and the person can switch it.
+- **Pindah kas** moves cash between two drawers of the store and needs access to
+  both, so a POS cashier cannot push money into the repair drawer. Cash between
+  stores stays an owner's.
+- **Tutup kas per drawer**, daily, with the same blind count; an owner settles
+  each drawer's difference on its own.
+- **Money out by category** (owner-editable: Listrik, Makan, Transport...), and a
+  "Uang masuk lain" with its own categories for owners and Manajer only.
+- **One view of where money sits:** every drawer and every bank, QRIS and EDC
+  account, with one history filterable by source and method. Staff see only
+  their own drawer, blind.
 
 ## Decision
 
