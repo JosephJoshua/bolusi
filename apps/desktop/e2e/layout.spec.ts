@@ -160,6 +160,23 @@ for (const [width, height] of [
       .click();
     await expect(page.getByTestId('purchasing.desk.bill.check')).toBeVisible();
     await check(`bill-${size}`);
+    // An overdue bill, partly paid, and the dialog that pays the rest.
+    await page.getByTestId('purchasing.desk.billFilter.overdue').click();
+    await page
+      .getByTestId('purchasing.desk.bills')
+      .getByText(/INV\/MP\/2611(?!-)/)
+      .first()
+      .click();
+    await expect(page.getByTestId('purchasing.desk.bill.payments')).toBeVisible();
+    await check(`bill-paid-part-${size}`);
+    await page.getByTestId('purchasing.desk.bill.pay').click();
+    await expect(page.getByTestId('purchasing.desk.pay')).toBeVisible();
+    await page.getByTestId('purchasing.desk.pay').getByText('BCA Toko').click();
+    await check(`pay-${size}`);
+    // Back to the drawer, as it opened, so the dialog closes without asking to discard.
+    await page.getByTestId('purchasing.desk.pay').getByText('Laci kas').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('purchasing.desk.pay')).toHaveCount(0);
 
     // The owner's repair types, each part repair with its grades and each grade's warranty.
     await page

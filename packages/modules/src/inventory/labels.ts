@@ -1,4 +1,5 @@
 // How stock movements read in a history: what happened, and the signed change.
+import { OPNAME_USE_KIND } from './constants.js';
 import { ti } from './i18n.js';
 import type { MovementRow } from './queries.js';
 
@@ -6,7 +7,12 @@ import type { MovementRow } from './queries.js';
 export function movementTitle(movement: MovementRow): string {
   switch (movement.kind) {
     case 'counted':
-      return ti('inventory.movement.counted', { count: movement.counted ?? 0 });
+      return movement.useKind === OPNAME_USE_KIND
+        ? ti('inventory.movement.opname', {
+            opname: movement.useLabel ?? '',
+            count: movement.counted ?? 0,
+          })
+        : ti('inventory.movement.counted', { count: movement.counted ?? 0 });
     case 'taken':
       return ti('inventory.movement.taken', { use: movement.useLabel ?? '' });
     case 'put_back':

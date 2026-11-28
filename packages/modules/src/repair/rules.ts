@@ -1791,6 +1791,11 @@ export const slipPrintedRule: Rule = async (op, { db }) => {
   }
 };
 
+/** Any servisan of this store, at any stage: a part may be found wrong after the handover too. */
+export const partGradesCheckedRule: Rule = async (op, { db }) => {
+  await loadTicket(db, op);
+};
+
 /**
  * One status link per servisan, made with it: a second would leave a printed link dead. Its code
  * must be the one its nonce gives this servisan, so a code copied off another store's slip is

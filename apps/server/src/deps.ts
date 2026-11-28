@@ -25,6 +25,7 @@ import type { Context } from 'hono';
 
 import { dbAuthDirectory, type AuthDirectory } from './auth/directory.js';
 import type { UpdateSource } from './app-updates/releases.js';
+import type { AiGateway } from './ai/gateway.js';
 import type { QrisConfig } from './qris/service.js';
 import { HandoffRelay } from './handoff/relay.js';
 import { createDbVerifyToken } from './auth/verify-token.js';
@@ -329,6 +330,8 @@ export interface ServerDeps {
   /** Start the server's own check of unpaid QRs (qris/service.ts sweep); production only, since
    *  tests run the sweep by hand. */
   readonly qrisSweep?: boolean;
+  /** The AI gateway (ai/gateway.ts). Absent ⇒ no provider key is set and AI features are off. */
+  readonly ai?: AiGateway;
   /** TEST-ONLY observability: called with a route key when a stub handler executes. */
   readonly onStub?: (routeKey: string) => void;
   /** TEST-ONLY observability: cumulative decompressed bytes per gzip request (bound witness). */
@@ -466,6 +469,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.appUpdates === undefined ? {} : { appUpdates: overrides.appUpdates }),
     ...(overrides.qris === undefined ? {} : { qris: overrides.qris }),
     ...(overrides.qrisSweep === true ? { qrisSweep: true } : {}),
+    ...(overrides.ai === undefined ? {} : { ai: overrides.ai }),
     ...(overrides.onStub !== undefined ? { onStub: overrides.onStub } : {}),
     ...(overrides.webDir !== undefined ? { webDir: overrides.webDir } : {}),
     ...(overrides.gzipOnProgress !== undefined ? { gzipOnProgress: overrides.gzipOnProgress } : {}),

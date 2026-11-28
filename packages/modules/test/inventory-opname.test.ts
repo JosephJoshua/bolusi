@@ -1,0 +1,391 @@
+// Stock opname through the real runtime (agreed with the owner 2026-11-28): counting is blind and
+// shared, the store keeps working while it is counted, a paper sheet is judged as of its printing,
+// nothing moves until approval, a recount goes to someone else, and a Manajer approves only within
+// their stock loss limit and never an opname they counted in.
+import { afterEach, describe, expect, test } from 'vitest';
+
+import { DomainError, refusalKeyOf } from '@bolusi/core';
+
+import type { OpnameReview, OpnameSheet } from '../src/inventory/opname/queries.js';
+import { lossValue, stockAt, type StoreMovement } from '../src/inventory/opname/state.js';
+import { MANAGER_LIMITS, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+const open: RepairHarness[] = [];
+afterEach(async () => {
+  for (const h of open.splice(0)) await h.close();
+});
+
+async function harness(seed: number): Promise<RepairHarness> {
+  const h = await openRepairHarness(seed);
+  open.push(h);
+  return h;
+}
+
+async function expectRefused(p: Promise<unknown>, code: string, refusal?: string): Promise<void> {
+  const err = await p.then(
+    () => new Error(`expected ${code}, but the call resolved`),
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(DomainError);
+  expect((err as DomainError).code).toBe(code);
+  if (refusal !== undefined) expect(refusalKeyOf(err)).toBe(refusal);
+}
+
+const OTHER_STORE = '01920000-0000-7000-8000-00000000b0b0';
+
+async function addItem(h: RepairHarness, name: string, stock: number): Promise<string> {
+  const { itemId } = (await h.runInventory(
+    'addItem',
+    { name, code: null, fits: [] },
+    h.storeOwnerId,
+  )) as { itemId: string };
+  if (stock > 0) {
+    await h.runInventory('countStock', { counts: [{ itemId, counted: stock }] }, h.storeOwnerId);
+  }
+  return itemId;
+}
+
+async function onHand(h: RepairHarness, itemId: string): Promise<number> {
+  return (await h.queryInventory('getItem', { itemId }, h.storeOwnerId)).rows[0].onHand as number;
+}
+
+/** One piece leaves the shelf while the store is being counted. */
+async function sendOne(h: RepairHarness, itemId: string): Promise<void> {
+  await h.runInventory(
+    'sendTransfer',
+    { toStoreId: OTHER_STORE, note: null, lines: [{ itemId, qty: 1 }] },
+    h.storeOwnerId,
+  );
+}
+
+async function start(h: RepairHarness, by = h.managerId) {
+  return (await h.runInventory('startOpname', { categoryIds: null, note: null }, by)) as {
+    opnameId: string;
+    opnameNumber: string;
+  };
+}
+
+async function count(
+  h: RepairHarness,
+  opnameId: string,
+  counts: { itemId: string; counted: number }[],
+  by: string,
+  sheetId: string | null = null,
+) {
+  await h.runInventory('countOpname', { opnameId, sheetId, counts }, by);
+}
+
+async function review(h: RepairHarness, opnameId: string, missingAsZero = false) {
+  return (await h.queryInventory('opnameReview', { opnameId, missingAsZero }, h.ownerId))
+    .rows[0] as OpnameReview;
+}
+
+async function sheet(h: RepairHarness, opnameId: string) {
+  return (await h.queryInventory('opnameSheet', { opnameId }, h.cashierId)).rows[0] as OpnameSheet;
+}
+
+describe('stock opname', () => {
+  test('counts merge, the store keeps working, and stock moves only on approval', async () => {
+    const h = await harness(8101);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 10);
+    const battery = await addItem(h, 'Baterai Redmi Note 10', 4);
+    const { opnameId, opnameNumber } = await start(h);
+    expect(opnameNumber).toMatch(/^SO-[0-9A-Z]{3}-0001$/);
+
+    // Two people count different parts; the manager counts the LCDs twice and the later stands.
+    h.advance(1_000);
+    await count(h, opnameId, [{ itemId: lcd, counted: 9 }], h.managerId);
+    h.advance(1_000);
+    await count(h, opnameId, [{ itemId: lcd, counted: 8 }], h.managerId);
+    await count(h, opnameId, [{ itemId: battery, counted: 4 }], h.storeOwnerId);
+    // The shop keeps going: one LCD leaves after it was counted.
+    h.advance(1_000);
+    await sendOne(h, lcd);
+
+    // Counting is blind: the sheet never says what the store should have.
+    const blind = await sheet(h, opnameId);
+    const lcdLine = blind.lines.find((line) => line.itemId === lcd)!;
+    expect(lcdLine.counted).toBe(8);
+    expect(lcdLine.countedBy).toBe(h.managerId);
+    expect(Object.keys(lcdLine)).not.toContain('expected');
+    expect(blind.opname.countedCount).toBe(2);
+
+    // Nothing has moved yet.
+    expect(await onHand(h, lcd)).toBe(9);
+
+    await h.runInventory('submitOpname', { opnameId }, h.managerId);
+    const before = await review(h, opnameId);
+    const lcdReview = before.lines.find((line) => line.itemId === lcd)!;
+    // Judged against what the store had when it was counted (10), not now (9).
+    expect([lcdReview.expected, lcdReview.difference]).toEqual([10, -2]);
+    expect(before.lines.find((line) => line.itemId === battery)!.difference).toBe(0);
+    expect(before.missingQty).toBe(2);
+
+    await h.runInventory(
+      'approveOpname',
+      { opnameId, missingAsZero: false, note: null },
+      h.ownerId,
+    );
+    // 8 counted, then the one sent after the count still comes off.
+    expect(await onHand(h, lcd)).toBe(7);
+    expect(await onHand(h, battery)).toBe(4);
+    // Only the part that differed moved.
+    const adjusted = (await h.ownOps()).filter(
+      (op) => op.type === 'inventory.opname_stock_adjusted',
+    );
+    expect(adjusted.map((op) => (op.payload as { itemId: string }).itemId)).toEqual([lcd]);
+    // The review reads the same after approval.
+    expect((await review(h, opnameId)).lines.find((line) => line.itemId === lcd)!.difference).toBe(
+      -2,
+    );
+    // A closed opname takes no more counts, and the store may start the next.
+    await expectRefused(
+      count(h, opnameId, [{ itemId: lcd, counted: 1 }], h.managerId),
+      'INVALID_TRANSITION',
+      'inventory.refusal.opnameNotCounting',
+    );
+    await start(h);
+  });
+
+  test('one open opname per store; counts only for its parts', async () => {
+    const h = await harness(8102);
+    const { categoryId } = (await h.runInventory(
+      'addCategory',
+      {
+        name: 'LCD',
+        isPart: true,
+        fields: [{ id: 'hp', label: 'HP', kind: 'phones', options: [] }],
+        nameFormat: 'LCD {HP}',
+      },
+      h.ownerId,
+    )) as { categoryId: string };
+    const loose = await addItem(h, 'Obeng', 3);
+    const { opnameId } = (await h.runInventory(
+      'startOpname',
+      { categoryIds: [categoryId], note: null },
+      h.managerId,
+    )) as { opnameId: string };
+    await expectRefused(start(h), 'INVALID_TRANSITION', 'inventory.refusal.opnameAlreadyOpen');
+    await expectRefused(
+      count(h, opnameId, [{ itemId: loose, counted: 3 }], h.managerId),
+      'VALIDATION_FAILED',
+      'inventory.refusal.notInOpname',
+    );
+    await h.runInventory('rejectOpname', { opnameId, note: 'Salah pilih' }, h.managerId);
+    await start(h);
+  });
+
+  test('a paper sheet is judged as of its printing and marks parts that moved since', async () => {
+    const h = await harness(8103);
+    const battery = await addItem(h, 'Baterai Redmi Note 10', 4);
+    const { opnameId } = await start(h);
+    const { sheetId } = (await h.runInventory('printOpnameSheet', { opnameId }, h.managerId)) as {
+      sheetId: string;
+    };
+    h.advance(60_000);
+    await sendOne(h, battery);
+    h.advance(60_000);
+    // Typed in later from the paper: 3 on the shelf.
+    await count(h, opnameId, [{ itemId: battery, counted: 3 }], h.storeOwnerId, sheetId);
+    const line = (await review(h, opnameId)).lines.find((l) => l.itemId === battery)!;
+    expect(line.fromSheet).toBe(true);
+    expect(line.expected).toBe(4);
+    expect(line.difference).toBe(-1);
+    expect(line.movedWhileCounted).toBe(1);
+
+    // A sheet count must carry its sheet's printing time, never one picked by the device.
+    const [op] = (await h.ownOps()).filter((o) => o.type === 'inventory.opname_counted');
+    const forged = {
+      ...op!,
+      id: '0193aaaa-0000-7000-8000-000000000001',
+      entityId: '0193aaaa-0000-7000-8000-000000000002',
+      payload: { ...op!.payload, countedAt: h.now() },
+    };
+    await expectRefused(
+      h.checkRule(forged),
+      'VALIDATION_FAILED',
+      'inventory.refusal.countedAtWrong',
+    );
+  });
+
+  test('a recount goes to someone else, and approval waits for it', async () => {
+    const h = await harness(8104);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 10);
+    const { opnameId } = await start(h, h.storeOwnerId);
+    await count(h, opnameId, [{ itemId: lcd, counted: 6 }], h.managerId);
+    await h.runInventory('submitOpname', { opnameId }, h.managerId);
+    h.advance(1_000);
+    await h.runInventory(
+      'askOpnameRecount',
+      { opnameId, itemIds: [lcd], note: 'Cek rak belakang' },
+      h.storeOwnerId,
+    );
+    expect((await sheet(h, opnameId)).lines.find((l) => l.itemId === lcd)!.recount).toBe(true);
+    // Back to counting; the one who counted it may not count it again.
+    h.advance(1_000);
+    await expectRefused(
+      count(h, opnameId, [{ itemId: lcd, counted: 6 }], h.managerId),
+      'INVALID_TRANSITION',
+      'inventory.refusal.recountByOther',
+    );
+    await h.runInventory('submitOpname', { opnameId }, h.storeOwnerId);
+    await expectRefused(
+      h.runInventory('approveOpname', { opnameId, missingAsZero: false, note: null }, h.ownerId),
+      'INVALID_TRANSITION',
+      'inventory.refusal.recountPending',
+    );
+    await h.runInventory('rejectOpname', { opnameId, note: null }, h.storeOwnerId);
+  });
+
+  test('parts nobody counted stay unless the approver sets them to 0', async () => {
+    const h = await harness(8105);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 10);
+    const battery = await addItem(h, 'Baterai Redmi Note 10', 4);
+    const { opnameId } = await start(h);
+    await count(h, opnameId, [{ itemId: lcd, counted: 10 }], h.managerId);
+    await h.runInventory('submitOpname', { opnameId }, h.managerId);
+    const asIs = await review(h, opnameId);
+    expect(asIs.uncountedWithStock).toBe(1);
+    expect(asIs.lines.find((l) => l.itemId === battery)!.counted).toBeNull();
+    await h.runInventory('approveOpname', { opnameId, missingAsZero: true, note: null }, h.ownerId);
+    expect(await onHand(h, battery)).toBe(0);
+    expect(await onHand(h, lcd)).toBe(10);
+  });
+
+  test('a Manajer approves within the stock loss limit, never an opname they counted in', async () => {
+    const h = await harness(8106);
+    const { supplierId } = (await h.purchasing(
+      'addSupplier',
+      { name: 'Sumber Jaya', phone: null, note: null },
+      h.storeOwnerId,
+    )) as { supplierId: string };
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 0);
+    const { orderId } = (await h.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines: [{ itemId: lcd, qty: 5 }], place: true },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: lcd, qty: 5, unitCost: 150_000 }] },
+      h.storeOwnerId,
+    );
+
+    // The manager counted: only an owner may approve it.
+    const first = await start(h);
+    await count(h, first.opnameId, [{ itemId: lcd, counted: 5 }], h.managerId);
+    await h.runInventory('submitOpname', { opnameId: first.opnameId }, h.managerId);
+    await expectRefused(
+      h.runInventory(
+        'approveOpname',
+        { opnameId: first.opnameId, missingAsZero: false, note: null },
+        h.managerId,
+      ),
+      'INVALID_TRANSITION',
+      'inventory.refusal.countedInOpname',
+    );
+    await h.runInventory(
+      'approveOpname',
+      { opnameId: first.opnameId, missingAsZero: false, note: null },
+      h.ownerId,
+    );
+
+    // Two LCDs missing at Rp 150.000 is Rp 300.000, past the manager's Rp 200.000.
+    const second = await start(h);
+    h.advance(1_000);
+    await count(h, second.opnameId, [{ itemId: lcd, counted: 3 }], h.storeOwnerId);
+    await h.runInventory('submitOpname', { opnameId: second.opnameId }, h.storeOwnerId);
+    expect((await review(h, second.opnameId)).lossValue).toBe(300_000);
+    expect(MANAGER_LIMITS.stockLoss).toBeLessThan(300_000);
+    await expectRefused(
+      h.runInventory(
+        'approveOpname',
+        { opnameId: second.opnameId, missingAsZero: false, note: null },
+        h.managerId,
+      ),
+      'PERMISSION_DENIED',
+      'inventory.refusal.overStockLossLimit',
+    );
+    // One missing (Rp 150.000) is within it.
+    h.advance(1_000);
+    await h.runInventory(
+      'askOpnameRecount',
+      { opnameId: second.opnameId, itemIds: [lcd], note: null },
+      h.managerId,
+    );
+    h.advance(1_000);
+    await count(h, second.opnameId, [{ itemId: lcd, counted: 4 }], h.ownerId);
+    await h.runInventory('submitOpname', { opnameId: second.opnameId }, h.storeOwnerId);
+    await h.runInventory(
+      'approveOpname',
+      { opnameId: second.opnameId, missingAsZero: false, note: null },
+      h.managerId,
+    );
+    expect(await onHand(h, lcd)).toBe(4);
+  });
+
+  test('only the approver posts adjustments, each matching its count', async () => {
+    const h = await harness(8107);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 10);
+    const { opnameId } = await start(h);
+    await count(h, opnameId, [{ itemId: lcd, counted: 7 }], h.managerId);
+    await h.runInventory('submitOpname', { opnameId }, h.managerId);
+    await h.runInventory(
+      'approveOpname',
+      { opnameId, missingAsZero: false, note: null },
+      h.ownerId,
+    );
+    const adjusted = (await h.ownOps()).find((o) => o.type === 'inventory.opname_stock_adjusted')!;
+    const again = {
+      ...adjusted,
+      id: '0193bbbb-0000-7000-8000-000000000001',
+      entityId: '0193bbbb-0000-7000-8000-000000000002',
+    };
+    // A second adjustment of the same part, or one by someone else, is refused.
+    await expectRefused(
+      h.checkRule(again),
+      'VALIDATION_FAILED',
+      'inventory.refusal.adjustmentMismatch',
+    );
+    await expectRefused(
+      h.checkRule({ ...again, userId: h.managerId }),
+      'INVALID_TRANSITION',
+      'inventory.refusal.opnameNotSubmitted',
+    );
+  });
+});
+
+describe('opname arithmetic', () => {
+  const m = (
+    id: string,
+    at: number,
+    kind: StoreMovement['kind'],
+    qty: number,
+    counted: number | null = null,
+  ): StoreMovement => ({ id, itemId: 'p', kind, qty, counted, useKind: null, useId: null, at });
+
+  test('stock at a moment is the latest count by then plus later moves up to it', () => {
+    const moves = [m('a', 1, 'counted', 10, 10), m('b', 2, 'taken', -1), m('c', 5, 'taken', -2)];
+    expect(stockAt(moves, 0, 'x')).toBe(0);
+    expect(stockAt(moves, 3, 'x')).toBe(9);
+    expect(stockAt(moves, 9, 'x')).toBe(7);
+  });
+
+  test('a gain never hides a loss', () => {
+    const averages = new Map([
+      ['a', 100],
+      ['b', 50],
+      ['c', null],
+    ]);
+    expect(
+      lossValue(
+        [
+          { itemId: 'a', counted: 8, expected: 10 },
+          { itemId: 'b', counted: 9, expected: 5 },
+          { itemId: 'c', counted: 0, expected: 3 },
+        ],
+        averages,
+      ),
+    ).toBe(200);
+  });
+});

@@ -81,14 +81,26 @@ test('a wrong Tunggu sparepart is taken back from the Batalkan toast, over the o
   await page.getByTestId('repair.desk.ticket.action.waitForParts').click();
   await page.getByTestId('repair.desk.waitForParts.note').fill('Baterai');
   await page.getByTestId('repair.desk.waitForParts.submit').click();
-  const toast = page.getByTestId('undo.toast');
+  const toast = page.getByTestId('toast');
   await expect(toast).toContainText('Ditandai tunggu sparepart.');
   // It sits over the page without covering the servisan's next step.
   await expect(page.getByTestId('repair.desk.ticket.action.resume')).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'undo', 'offered.png') });
-  await page.getByTestId('undo.toast.action').click();
+  await page.getByTestId('toast.action').click();
   await expect(toast).toBeHidden();
   await expect(page.getByTestId('repair.desk.ticket.action.waitForParts')).toBeVisible();
+
+  // Quick steps in a row stack, newest at the bottom, each with its own Batalkan.
+  await page.getByTestId('repair.desk.ticket.action.waitForParts').click();
+  await page.getByTestId('repair.desk.waitForParts.note').fill('Baterai');
+  await page.getByTestId('repair.desk.waitForParts.submit').click();
+  await page.getByTestId('repair.desk.ticket.action.resume').click();
+  await expect(toast).toHaveCount(2);
+  await expect(toast.last()).toContainText('Servisan mulai dikerjakan.');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'undo', 'stacked.png') });
+  await toast.last().getByTestId('toast.action').click();
+  await expect(toast).toHaveCount(1);
+  await expect(page.getByTestId('repair.desk.ticket.action.resume')).toBeVisible();
 });
 
 test('F2 does not start an intake while a dialog is open', async () => {
@@ -216,6 +228,50 @@ test('an owner sees every queue beside an open servisan on a 1366×768 screen', 
   const toolbar = (await page.getByTestId('repair.desk.board.filters').boundingBox())!;
   const price = (await page.getByTestId('repair.desk.filter.priceWaiting').boundingBox())!;
   expect(price.x + price.width).toBeLessThanOrEqual(toolbar.x + toolbar.width);
+});
+
+test('a part in another Kualitas shows on its servisan and in Perlu dicek until it is checked', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
+  await expect(page.getByTestId('repair.desk.attention')).toBeVisible();
+  await page.getByTestId('nav.repair').click();
+  // Maria's charging port was agreed at Original; a KW screen is taken for it.
+  await page.getByText('Maria Kogoya').click();
+  await page.getByTestId('repair.desk.ticket.parts.take').click();
+  await page.getByTestId('inventory.desk.take.search').fill('LCD KW');
+  await page
+    .locator('[data-testid^="inventory.desk.take.choice."]', { hasText: 'KW' })
+    .first()
+    .click();
+  await page.getByTestId('inventory.desk.take.submit').click();
+  const notice = page.getByTestId('repair.desk.ticket.wrongGrade');
+  await expect(notice).toContainText('Disepakati: Ganti konektor cas (Original)');
+  await notice.scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: join(import.meta.dirname, 'artifacts', 'grades-wrong-ticket.png'),
+  });
+
+  await page.getByTestId('nav.attention').click();
+  const table = page.getByTestId('repair.desk.attention.wrongGrades');
+  await expect(table).toContainText('K7Q-0011');
+  await table.getByText('K7Q-0011').click();
+  await expect(page.getByTestId('repair.desk.ticket.wrongGrade.check')).toBeVisible();
+  // The pane slides in: shoot it once it has settled.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== 'running'),
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: join(import.meta.dirname, 'artifacts', 'grades-wrong-attention.png'),
+  });
+  await page.getByTestId('repair.desk.ticket.wrongGrade.check').click();
+  await expect(page.getByTestId('repair.desk.ticket.wrongGrade')).toHaveCount(0);
+  await expect(page.getByTestId('repair.desk.attention.wrongGrades')).toHaveCount(0);
 });
 
 test('a phone nobody collected shows in its own list, and the message opens WhatsApp outside the app', async () => {

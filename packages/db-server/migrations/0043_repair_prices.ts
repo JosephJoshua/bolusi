@@ -1,9 +1,9 @@
-// The repair price list (product-scope.md, "Repair price list"). Mirrors client migration 36.
+// The repair price list (product-scope.md, "Repair price list"). Mirrors client migration 38.
 //
 // The business's rows, the phone spellings each row covers (so a servisan's phone finds its prices
 // by index), and what each store charges instead. The two permissions are seeded here and granted
 // to the existing default owner roles: the main owner edits the list for every store, and a store
-// owner sets their own store's prices. Merge after 0037: the migrator refuses an earlier number later.
+// owner sets their own store's prices. The migrator refuses an earlier number later.
 import { sql, type Kysely } from 'kysely';
 
 import { secureTenantTable } from '../src/schema/security.js';
