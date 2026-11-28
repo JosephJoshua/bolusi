@@ -7,13 +7,13 @@ import { errorCodeOrUnexpected, refusalKeyOf } from '@bolusi/core';
 import { translateFailure } from '@bolusi/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { lookUpFit } from '../../inventory/bulk-form.js';
-import type { FitMatch } from '../../inventory/bulk-entry.js';
-import { splitList } from '../../inventory/bulk-entry.js';
-import { compactModel } from '../../shared/model-key.js';
-import { tn } from '../i18n.js';
-import { catalogModelSearch } from '../model-search.js';
-import { MAX_PRICES_PER_SAVE } from '../prices.commands.js';
+import { lookUpFit } from '../inventory/bulk-form.js';
+import type { FitMatch } from '../inventory/bulk-entry.js';
+import { splitList } from '../inventory/bulk-entry.js';
+import { compactModel } from '../shared/model-key.js';
+import { tn } from './i18n.js';
+import { catalogModelSearch } from './model-search.js';
+import { MAX_PRICES_PER_SAVE } from './prices.commands.js';
 import {
   PRICE_COLUMNS,
   priceCells,
@@ -21,10 +21,10 @@ import {
   repeatedRows,
   type ReadPriceRow,
   type SheetProblem,
-} from '../price-sheet.js';
-import type { PriceType } from '../price-terms.js';
-import { MAX_PRICE_PAGE, type PriceRow } from '../prices.queries.js';
-import { useRepairQuery, useRepairRuntime } from '../runtime.js';
+} from './price-sheet.js';
+import type { PriceType } from './price-terms.js';
+import { MAX_PRICE_PAGE, type PriceRow } from './prices.queries.js';
+import { useRepairQuery, useRepairRuntime } from './runtime.js';
 
 export interface SheetRow {
   readonly id: string;

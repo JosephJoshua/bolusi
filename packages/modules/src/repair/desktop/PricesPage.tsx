@@ -23,7 +23,7 @@ import {
 import { ReceiptText, SearchX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { useActionRunner, useSettledValue } from '../../screen-kit/index.js';
+import { useSettledValue } from '../../screen-kit/index.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { tn } from '../i18n.js';
 import {
@@ -34,13 +34,14 @@ import {
   priceTypeLabel,
   usePriceGrades,
   usePriceTypes,
+  useStorePriceForm,
   type PriceType,
 } from '../price-list.js';
 import type { PriceColumn } from '../price-sheet.js';
 import type { PriceRow } from '../prices.queries.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
 import { MoneyField } from './parts.js';
-import { newSheetRow, usePriceSheet } from './price-sheet.js';
+import { newSheetRow, usePriceSheet } from '../price-sheet-form.js';
 
 const ALL = 'all';
 const NO_GRADES: readonly PriceType[] = [];
@@ -292,28 +293,20 @@ function StorePriceDialog({
   readonly onDone: (saved: string) => void;
   readonly testId: string;
 }): React.JSX.Element {
-  const runtime = useRepairRuntime();
-  const runner = useActionRunner();
-  const [own, setOwn] = useState(row.storeAmount !== null);
-  const [amount, setAmount] = useState<number | null>(row.storeAmount ?? row.listAmount);
-  const next = own ? amount : null;
-  const dirty = next !== row.storeAmount;
+  const { own, setOwn, amount, setAmount, missing, dirty, runner, save } = useStorePriceForm(row);
   const title = priceTitle(
     priceTypeLabel(types, row.repairType),
     priceGradeLabel(grades, row.grade),
   );
-  const missing = own && (amount === null || amount <= 0);
   const submit = (): void => {
     if (missing) return;
     if (!dirty) {
       onClose();
       return;
     }
-    void runner
-      .run(() => runtime.run('setStorePrices', { prices: [{ priceId: row.id, amount: next }] }))
-      .then((done) => {
-        if (done !== undefined) onDone(title);
-      });
+    void save().then((done) => {
+      if (done) onDone(title);
+    });
   };
   return (
     <TaskDialog

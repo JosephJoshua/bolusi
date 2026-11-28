@@ -267,6 +267,39 @@ export function usePriceForm(
   };
 }
 
+/** A store owner's own price for one row of the list: on, its amount, and saving it. */
+export interface StorePriceForm {
+  readonly own: boolean;
+  readonly setOwn: (own: boolean) => void;
+  readonly amount: number | null;
+  readonly setAmount: (amount: number | null) => void;
+  /** Turned on with no amount yet: nothing to save. */
+  readonly missing: boolean;
+  readonly dirty: boolean;
+  readonly runner: ActionRunner;
+  /** True once saved, or when there was nothing to change. */
+  readonly save: () => Promise<boolean>;
+}
+
+export function useStorePriceForm(row: PriceRow): StorePriceForm {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const [own, setOwn] = useState(row.storeAmount !== null);
+  const [amount, setAmount] = useState<number | null>(row.storeAmount ?? row.listAmount);
+  const next = own ? amount : null;
+  const dirty = next !== row.storeAmount;
+  const missing = own && (amount === null || amount <= 0);
+  const save = async (): Promise<boolean> => {
+    if (missing) return false;
+    if (!dirty) return true;
+    const done = await runner.run(() =>
+      runtime.run('setStorePrices', { prices: [{ priceId: row.id, amount: next }] }),
+    );
+    return done !== undefined;
+  };
+  return { own, setOwn, amount, setAmount, missing, dirty, runner, save };
+}
+
 /** What a price problem says, under its field. */
 export function priceProblemText(
   problem: PriceProblem,
