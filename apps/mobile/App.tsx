@@ -136,7 +136,7 @@ import {
   tn,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
-import { managesPaymentMethods, opensKas } from '@bolusi/modules/money';
+import { managesCategories, managesPaymentMethods, opensKas } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { opensParts } from '@bolusi/modules/inventory';
 import { ti } from '@bolusi/modules/inventory/screens';
@@ -916,6 +916,7 @@ export default function App(props: AppProps): React.JSX.Element {
   // Kas is a tab for whoever counts the drawer or reads the store's money; others see no tabs.
   const showsKas = moneyRuntime !== null && opensKas(moneyRuntime);
   const canManageAccounts = moneyRuntime !== null && managesPaymentMethods(moneyRuntime);
+  const canManageCategories = moneyRuntime !== null && managesCategories(moneyRuntime);
   const currentUser = useMemo(() => {
     if (props.session === null) return null;
     const found = (props.users ?? []).find((user) => user.id === props.session?.userId);
@@ -1538,17 +1539,30 @@ export default function App(props: AppProps): React.JSX.Element {
                         {
                           section: tm('money.kas.title'),
                           testID: 'settings-section-money',
-                          rows: canManageAccounts
-                            ? [
-                                {
-                                  icon: 'paymentMethods' as const,
-                                  title: tm('money.methods.title'),
-                                  summary: tm('money.methods.summary'),
-                                  onOpen: () => setRoute('paymentMethods'),
-                                  testID: 'settings-payment-methods',
-                                },
-                              ]
-                            : [],
+                          rows: [
+                            ...(canManageAccounts
+                              ? [
+                                  {
+                                    icon: 'paymentMethods' as const,
+                                    title: tm('money.methods.title'),
+                                    summary: tm('money.methods.summary'),
+                                    onOpen: () => setRoute('paymentMethods'),
+                                    testID: 'settings-payment-methods',
+                                  },
+                                ]
+                              : []),
+                            ...(canManageCategories
+                              ? [
+                                  {
+                                    icon: 'list' as const,
+                                    title: tm('money.categories.title'),
+                                    summary: tm('money.categories.summary'),
+                                    onOpen: () => setRoute('moneyCategories'),
+                                    testID: 'settings-money-categories',
+                                  },
+                                ]
+                              : []),
+                          ],
                         },
                       ]}
                       syncChip={chip}
@@ -1575,9 +1589,13 @@ export default function App(props: AppProps): React.JSX.Element {
                     />
                   );
                 }
-                if (shellZone.route === 'paymentMethods' && moneyRuntime !== null) {
+                if (
+                  (shellZone.route === 'paymentMethods' || shellZone.route === 'moneyCategories') &&
+                  moneyRuntime !== null
+                ) {
                   return (
                     <PaymentMethodsRoute
+                      page={shellZone.route}
                       runtime={moneyRuntime}
                       syncChip={routeSyncChip}
                       onClose={backToSettings}
@@ -2056,6 +2074,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'printSettings',
   'printPaper',
   'paymentMethods',
+  'moneyCategories',
   'deviceSetup',
 ]);
 

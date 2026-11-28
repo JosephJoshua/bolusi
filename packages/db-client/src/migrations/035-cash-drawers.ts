@@ -1,6 +1,6 @@
 // Client migration 35 — several cash drawers per store (Kas as the shared money ledger).
 //
-// Mirrors server migration 0037. The money projection rebuild this upgrade triggers (its tables'
+// Mirrors server migration 0039. The money projection rebuild this upgrade triggers (its tables'
 // projectionVersion changed) fills `drawer` from the ops: every earlier record is of the main drawer.
 import type { ClientMigration } from './types.js';
 

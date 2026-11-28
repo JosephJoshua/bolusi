@@ -449,6 +449,12 @@ book for repairs and starts the store's money ledger.
   each drawer's difference on its own.
 - **Money out by category** (owner-editable: Listrik, Makan, Transport...), and a
   "Uang masuk lain" with its own categories for owners and Manajer only.
+  As built: the business keeps one list of each, which the main owner edits in
+  "Kategori kas"; a business starts with built-in categories. A category is
+  switched off, never deleted, so past records keep its name, and "Lainnya" is
+  always offered. Uang masuk lain is a role switch, on for the owners and the
+  Manajer preset. Both land in the device's drawer; costs paid from and income
+  received into a bank account come with the overview of every account.
 - **One view of where money sits:** every drawer and every bank, QRIS and EDC
   account, with one history filterable by source and method. Staff see only
   their own drawer, blind.

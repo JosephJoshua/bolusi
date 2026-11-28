@@ -9,27 +9,32 @@ import { zUuid } from '@bolusi/schemas';
 import {
   CASH_ACCOUNT,
   CASH_MOVE_KINDS,
+  CATEGORY_KINDS,
   DRAWER_KIND,
   MAX_ACCOUNT_NAME,
+  MAX_CATEGORY_NAME,
   MAX_AMOUNT,
   MAX_DRAWER_ROLES,
   MAX_REASON,
   MAX_REFERENCE,
   MONEY_ACCOUNT_ENTITY,
   MONEY_ACCOUNT_KINDS,
+  MONEY_CATEGORIES_ENTITY,
   MONEY_ENTRY_ENTITY,
   MONEY_OP,
   MONEY_PERMISSION,
   PAYMENT_ACCOUNT_KINDS,
   drawerAccountId,
   drawerRef,
+  hasCategory,
   movesOut,
   type CashMoveKind,
   type RevenueAccount,
 } from './constants.js';
+import { zCategoryId } from './categories.js';
 import { zDocument, type MoneyDocument } from './documents.js';
 import { zAccountRef, zAmount, zReason, zRoleId } from './operations.js';
-import { documentMoneyQuery, drawerForMoveQuery } from './queries.js';
+import { documentMoneyQuery, drawerForMoveQuery, moneyCategoriesQuery } from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
 import { seesExpected } from './kas.js';
 
@@ -329,6 +334,8 @@ export const moveCashInput = z
     account: zAccountRef.nullable().default(null),
     /** The drawer the cash leaves or enters. */
     drawer: zAccountRef.default(CASH_ACCOUNT),
+    /** A cost's or other income's category; null for "Lainnya". */
+    category: zCategoryId.nullable().default(null),
   })
   .strict();
 export type MoveCashInput = z.input<typeof moveCashInput>;
@@ -362,8 +369,49 @@ export async function moveCashHandler(
     reason: input.reason,
     account: kind === 'deposit' || kind === 'transfer' ? input.account : null,
     ...(input.drawer === CASH_ACCOUNT ? {} : { drawer: input.drawer }),
+    category: hasCategory(kind) ? input.category : null,
   });
   return { ops: [op], result: { entryId: op.entityId } };
+}
+
+export const saveCategoryInput = z
+  .object({
+    kind: z.enum(CATEGORY_KINDS),
+    /** The category: absent for a new one. */
+    category: zCategoryId.optional(),
+    /** What the owner typed; null keeps a built-in's app name. */
+    name: z.string().trim().min(1).max(MAX_CATEGORY_NAME).nullable(),
+    active: z.boolean().default(true),
+  })
+  .strict();
+export type SaveCategoryInput = z.input<typeof saveCategoryInput>;
+
+/**
+ * Add a category to the business's list, or rename or switch one off: the whole list is saved
+ * with that one change, onto the list as this device has it.
+ */
+export async function saveCategoryHandler(
+  input: z.output<typeof saveCategoryInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ category: string }>> {
+  const lists = (await ctx.query(moneyCategoriesQuery, {})).rows[0]!;
+  const id = input.category ?? ctx.newId();
+  const item = { id, name: input.name, active: input.active };
+  const before = lists[input.kind];
+  const items = before.some((row) => row.id === id)
+    ? before.map((row) => (row.id === id ? item : row))
+    : [...before, item];
+  return {
+    ops: [
+      ctx.op({
+        type: MONEY_OP.categoriesChanged,
+        entityType: MONEY_CATEGORIES_ENTITY,
+        entityId: ctx.tenantId,
+        payload: { kind: input.kind, items },
+      }),
+    ],
+    result: { category: id },
+  };
 }
 
 export const countCashInput = z

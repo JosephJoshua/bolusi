@@ -11,7 +11,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 
 import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
-import { drawerMoves, historyLine } from '../src/money/kas.js';
+import { BUILT_IN_CATEGORY_LISTS, drawerMoves, historyLine } from '../src/money/kas.js';
 import type { MoneyEntryRow, PaymentAccountRow } from '../src/money/queries.js';
 import { billOverdue, type BillDetailRow, type BillRow } from '../src/purchasing/bills/queries.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
@@ -147,7 +147,7 @@ describe('paying a bill', () => {
     ).rows as MoneyEntryRow[];
     const payout = entries.find((entry) => entry.id === paymentId)!;
     expect(payout).toMatchObject({ kind: 'supplier_paid', documentId: null, reason: null });
-    expect(drawerMoves([payout], 'cash')).toMatchObject([
+    expect(drawerMoves([payout], 'cash', BUILT_IN_CATEGORY_LISTS)).toMatchObject([
       { label: 'money.kas.supplierPaid', delta: -300_000 },
     ]);
     // The rest, from a bank account: the bank is credited, the drawer untouched.
@@ -171,11 +171,11 @@ describe('paying a bill', () => {
         .rows as MoneyEntryRow[]
     ).find((entry) => entry.id === bankPayment)!;
     expect(bankEntry).toMatchObject({ kind: 'supplier_paid', account: `account:${accountId}` });
-    expect(drawerMoves([bankEntry], 'cash')).toEqual([]);
+    expect(drawerMoves([bankEntry], 'cash', BUILT_IN_CATEGORY_LISTS)).toEqual([]);
     // Kas history reads it as money out, from the bank.
     const accounts = (await h.moneyQuery('paymentAccounts', {}, h.storeOwnerId))
       .rows as PaymentAccountRow[];
-    const line = historyLine(bankEntry, accounts, []);
+    const line = historyLine(bankEntry, accounts, [], BUILT_IN_CATEGORY_LISTS);
     expect(line.label).toBe('money.kas.supplierPaid');
     expect(line.amount).toMatch(/^[-−]/);
     expect(line.details).toContain('BCA Toko');
