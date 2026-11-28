@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
+import { losingValues, movedDetails } from '../src/inventory/item-bulk.js';
 import { itemDetails, type ItemDetailRow } from '../src/inventory/queries.js';
 import {
   categoryProblem,
@@ -311,5 +312,76 @@ describe('finding items', () => {
       (row) => row['facet'] === 'tag',
     );
     expect(tags).toStrictEqual([{ facet: 'tag', value: 'Laris', count: 2 }]);
+  });
+});
+
+describe('moving ticked items to another category', () => {
+  const BATTERY = {
+    name: 'Baterai',
+    isPart: true,
+    fields: [
+      { id: 'hp', label: 'HP', kind: 'phones', options: [] },
+      { id: 'q', label: 'Kualitas', kind: 'one', options: ['Original', 'Double power'] },
+    ],
+    nameFormat: 'Baterai {HP} {Kualitas}',
+  };
+
+  test('counts the items whose details the new category has no field for', async () => {
+    const h = await harness(7120);
+    const lcd = await addCategory(h);
+    const battery = await addCategory(h, BATTERY);
+    const framed = await item(
+      h,
+      await addItem(h, { nameAuto: true, categoryId: lcd, values: { x: ['+ frame'] }, fits: A14 }),
+    );
+    const plain = await item(
+      h,
+      await addItem(h, { nameAuto: true, categoryId: lcd, values: { q: ['OEM'] }, fits: A14 }),
+    );
+    const target = (await h.queryInventory('listCategories', {}, h.ownerId)).rows.find(
+      (row) => row['id'] === battery,
+    ) as unknown as Parameters<typeof losingValues>[1];
+    // Baterai has Kualitas but no Tambahan: only the framed one loses a detail.
+    expect(losingValues([framed, plain], target)).toBe(1);
+    // Without a category every detail goes.
+    expect(losingValues([framed, plain], null)).toBe(2);
+    // Items already there lose nothing.
+    expect(losingValues([framed], { ...target!, id: lcd })).toBe(0);
+  });
+
+  test('a moved item takes the new name format, or keeps its name when it leaves every category', async () => {
+    const h = await harness(7121);
+    const lcd = await addCategory(h);
+    const battery = await addCategory(h, BATTERY);
+    const itemId = await addItem(h, {
+      nameAuto: true,
+      categoryId: lcd,
+      values: { q: ['OEM'] },
+      fits: A14,
+    });
+    const before = await item(h, itemId);
+    const target = (await h.queryInventory('listCategories', {}, h.ownerId)).rows.find(
+      (row) => row['id'] === battery,
+    ) as unknown as Parameters<typeof movedDetails>[1];
+
+    await h.runInventory(
+      'editItem',
+      { itemId, archived: false, ...movedDetails(before, target) },
+      h.storeOwnerId,
+    );
+    const moved = await item(h, itemId);
+    expect(moved).toMatchObject({ categoryId: battery, nameAuto: true });
+    expect(moved.name).toBe('Baterai Samsung Galaxy A14/A14 5G OEM');
+
+    await h.runInventory(
+      'editItem',
+      { itemId, archived: false, ...movedDetails(moved, null) },
+      h.storeOwnerId,
+    );
+    expect(await item(h, itemId)).toMatchObject({
+      categoryId: null,
+      nameAuto: false,
+      name: 'Baterai Samsung Galaxy A14/A14 5G OEM',
+    });
   });
 });

@@ -605,5 +605,16 @@
       "approved": "Stock opname disetujui. Stok sudah disesuaikan.",
       "rejected": "Stock opname dibatalkan."
     }
+  },
+  "many": {
+    "move": "Pindahkan kategori",
+    "moveTitle": "Pilih kategori untuk {count} barang",
+    "moveAsk": "Pindahkan {count} barang ke {name}?",
+    "moved": "{count} barang dipindahkan ke {name}.",
+    "losing": "Isian {count} barang tidak ada di kategori {name} dan akan dihapus.",
+    "moveConfirm": "Pindahkan",
+    "archiveTitle": "Arsipkan {count} barang?",
+    "archived": "{count} barang diarsipkan.",
+    "restored": "{count} barang aktif kembali."
   }
 }
