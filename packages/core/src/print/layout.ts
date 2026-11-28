@@ -6,7 +6,7 @@
 // amounts all wrap inside their own cell. On landscape paper the secondary sections sit in a column
 // beside the body; the layout that needs the fewest forms wins.
 import { BIT_IMAGE_DPI, qrBitmap, type MonoBitmap } from './bitmap.js';
-import type { PrintBlock, PrintDocument, PrintField, PrintLink } from './document.js';
+import type { PrintBlock, PrintColumn, PrintDocument, PrintField, PrintLink } from './document.js';
 import {
   isLandscape,
   textGeometry,
@@ -280,6 +280,113 @@ function amountRows(block: Extract<PrintBlock, { kind: 'amounts' }>, width: numb
   return rows;
 }
 
+type TableBlock = Extract<PrintBlock, { kind: 'table' }>;
+
+/** Characters between a table's columns. */
+const TABLE_GAP = 2;
+/** A box to write a number in by hand. */
+const WRITE_WIDTH = 10;
+/** The narrowest a `fill` column gets before the `fit` columns give way. */
+const MIN_FILL_WIDTH = 12;
+
+/** Each column's width in characters on a line of `width`. */
+function tableWidths(block: TableBlock, width: number): number[] {
+  const gaps = TABLE_GAP * (block.columns.length - 1);
+  const fitCap = Math.max(4, Math.floor(width / 3));
+  const widths = block.columns.map((column, i) => {
+    if (column.size === 'write') return WRITE_WIDTH;
+    if (column.size === 'fill') return 0;
+    const longest = block.sections
+      .flatMap((section) => section.rows)
+      .reduce((max, row) => Math.max(max, (row[i] ?? '').length), 0);
+    return Math.min(fitCap, Math.max(column.label.length, longest, 1));
+  });
+  const fill = block.columns.findIndex((column) => column.size === 'fill');
+  const left = width - gaps - widths.reduce((sum, w) => sum + w, 0);
+  if (fill >= 0) widths[fill] = Math.max(MIN_FILL_WIDTH, left);
+  return widths;
+}
+
+/** One table row's lines: each cell wrapped in its column, `fill` cells led by dots to a box. */
+function tableRowLines(
+  cells: readonly string[],
+  columns: readonly PrintColumn[],
+  widths: readonly number[],
+  header: boolean,
+): string[] {
+  const writes = columns.some((column) => column.size === 'write');
+  const wrapped = columns.map((column, i) =>
+    column.size === 'write'
+      ? [header ? column.label : '']
+      : wrapText(header ? column.label : (cells[i] ?? ''), widths[i] ?? 1),
+  );
+  const height = Math.max(...wrapped.map((lines) => lines.length));
+  // A box sits on a row's last line, where the dots from its name lead.
+  columns.forEach((column, i) => {
+    if (column.size === 'write' && !header) {
+      wrapped[i] = [...Array.from({ length: height - 1 }, () => ''), '_'.repeat(widths[i] ?? 0)];
+    }
+  });
+  return Array.from({ length: height }, (_, line) =>
+    columns
+      .map((column, i) => {
+        const w = widths[i] ?? 0;
+        const value = wrapped[i]?.[line] ?? '';
+        if (column.align === 'end') return padLeft(value, w);
+        // The eye follows the dots from a name to its box.
+        const leader =
+          !header &&
+          writes &&
+          column.size === 'fill' &&
+          line === height - 1 &&
+          value.length < w - 1;
+        return leader ? `${value} ${'.'.repeat(w - value.length - 1)}` : padRight(value, w);
+      })
+      .join(' '.repeat(TABLE_GAP)),
+  );
+}
+
+/**
+ * A table as groups: its labels, each section's title and its first row kept together (never a
+ * label or title alone at a page's foot), then each row kept whole, with a blank line under it
+ * when there is room to write.
+ */
+function tableGroups(block: TableBlock, width: number): Group[] {
+  const widths = tableWidths(block, width);
+  const rowsOf = (cells: readonly string[]): TextRow[] => [
+    ...tableRowLines(cells, block.columns, widths, false).map((line) => text(line)),
+    ...(block.writeRoom === true ? [blank()] : []),
+  ];
+  const lineWidth = Math.min(
+    width,
+    widths.reduce((sum, w) => sum + w, 0) + TABLE_GAP * (widths.length - 1),
+  );
+  const head: TextRow[] = [
+    ...tableRowLines([], block.columns, widths, true).map((line) => text(line, true)),
+    text('-'.repeat(lineWidth)),
+  ];
+  const groups: Group[] = [];
+  block.sections.forEach((section, i) => {
+    const [first, ...rest] = section.rows;
+    const title =
+      section.title === null
+        ? []
+        : [
+            ...(i > 0 ? [blank()] : []),
+            ...wrapText(section.title.toUpperCase(), lineWidth).map((line) => text(line, true)),
+          ];
+    groups.push({
+      rows: [...(i === 0 ? head : []), ...title, ...(first === undefined ? [] : rowsOf(first))],
+      keepTogether: true,
+      keepWithNext: false,
+    });
+    for (const cells of rest) {
+      groups.push({ rows: rowsOf(cells), keepTogether: true, keepWithNext: false });
+    }
+  });
+  return groups;
+}
+
 /** Each cell's lines centred in its slot, slots side by side. */
 function centredCells(cells: readonly string[], slotWidth: number, gap: number): TextRow[] {
   const wrapped = cells.map((cell) => (cell === '' ? [] : wrapText(cell, slotWidth)));
@@ -428,7 +535,16 @@ function rulerRows(caption: string, width: number): TextRow[] {
   ];
 }
 
-function blockGroup(block: PrintBlock, width: number, spacing: Spacing): Group {
+function blockGroup(block: PrintBlock, width: number, spacing: Spacing): Group[] {
+  if (block.kind === 'table') return tableGroups(block, width);
+  return [singleGroup(block, width, spacing)];
+}
+
+function singleGroup(
+  block: Exclude<PrintBlock, TableBlock>,
+  width: number,
+  spacing: Spacing,
+): Group {
   const flowing = (rows: GridRow[]): Group => ({ rows, keepTogether: false, keepWithNext: false });
   switch (block.kind) {
     case 'heading':
@@ -460,11 +576,12 @@ function blockGroup(block: PrintBlock, width: number, spacing: Spacing): Group {
 
 /** A run of blocks, with a blank line between them, and under a heading when roomy. */
 function blockGroups(blocks: readonly PrintBlock[], width: number, spacing: Spacing): Group[] {
-  return blocks.map((block, i) => {
-    const group = blockGroup(block, width, spacing);
+  return blocks.flatMap((block, i) => {
+    const [group, ...rest] = blockGroup(block, width, spacing);
+    if (group === undefined) return [];
     const underHeading = blocks[i - 1]?.kind === 'heading';
     const gap = i > 0 && (underHeading ? spacing === 'roomy' : spacing !== 'compact');
-    return gap ? { ...group, rows: [blank(), ...group.rows] } : group;
+    return [gap ? { ...group, rows: [blank(), ...group.rows] } : group, ...rest];
   });
 }
 
@@ -505,6 +622,15 @@ function asciiBlock(block: PrintBlock): PrintBlock {
           ...s,
           role: a(s.role),
           name: s.name === null ? null : a(s.name),
+        })),
+      };
+    case 'table':
+      return {
+        ...block,
+        columns: block.columns.map((column) => ({ ...column, label: a(column.label) })),
+        sections: block.sections.map((section) => ({
+          title: section.title === null ? null : a(section.title),
+          rows: section.rows.map((row) => row.map((cell) => a(cell))),
         })),
       };
     case 'ruler':

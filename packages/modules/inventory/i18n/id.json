@@ -603,7 +603,33 @@
       "submitted": "Penghitungan selesai.",
       "recount": "Hitung ulang diminta.",
       "approved": "Stock opname disetujui. Stok sudah disesuaikan.",
-      "rejected": "Stock opname dibatalkan."
+      "rejected": "Stock opname dibatalkan.",
+      "printed": "Lembar hitung dicetak"
+    },
+    "paper": {
+      "print": "Cetak lembar",
+      "title": "Cetak lembar hitung",
+      "which": "Barang yang dicetak",
+      "submit": "Cetak",
+      "hint": "Jumlah yang ditulis di lembar dibandingkan dengan stok saat lembar dicetak.",
+      "docTitle": "LEMBAR HITUNG STOK",
+      "job": "Lembar hitung {number}",
+      "printed": "Dicetak {date} oleh {name}",
+      "scope": "Yang dihitung: {scope}",
+      "col": {
+        "no": "No",
+        "code": "Kode",
+        "name": "Nama barang",
+        "count": "Jumlah"
+      },
+      "instruction": "Tulis jumlah yang ada di toko. Tulis 0 bila barangnya tidak ada.",
+      "countedBy": "Dihitung oleh",
+      "typedBy": "Diketik oleh",
+      "type": "Ketik dari lembar",
+      "sheetLabel": "Lembar {date} oleh {name}",
+      "typing": "Lembar {date}",
+      "live": "Hitung langsung",
+      "menu": "Lembar kertas"
     }
   }
 }
