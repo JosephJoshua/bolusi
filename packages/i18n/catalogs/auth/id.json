@@ -1,7 +1,7 @@
 {
   "switcher": {
-    "title": "Pilih pengguna",
-    "addUser": "Tambah pengguna",
+    "title": "Pilih karyawan",
+    "addUser": "Tambah karyawan",
     "reenroll": "Daftarkan ulang",
     "emptyUsers": "Belum ada karyawan yang dapat masuk di HP ini. Minta bantuan pemilik toko.",
     "idleLocked": "Terkunci karena lama tidak digunakan. Pekerjaan Anda tetap aman.",
@@ -125,7 +125,7 @@
   },
   "opType": {
     "deviceEnrolled": "Perangkat didaftarkan",
-    "userSwitched": "Pengguna diganti",
+    "userSwitched": "Karyawan diganti",
     "sessionEnded": "Sesi berakhir",
     "pinChanged": "PIN diganti",
     "pinReset": "PIN diatur ulang",
@@ -510,7 +510,7 @@
       },
       "proofHint": {
         "current": "Untuk mengganti PIN persetujuan Anda.",
-        "password": "Kalau belum punya atau lupa PIN persetujuan.",
+        "password": "Jika belum punya atau lupa PIN persetujuan.",
         "owner": "Pemilik mengonfirmasi di sini dengan PIN persetujuannya."
       },
       "currentPrompt": "Masukkan PIN persetujuan lama",
