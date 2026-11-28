@@ -306,6 +306,7 @@
     "owner": "Uang pribadi pemilik",
     "reference": "No. referensi transfer",
     "amountFirst": "Isi jumlah yang dibayar terlebih dahulu.",
+    "aboveDrawer": "{drawer} hanya berisi {amount}.",
     "aboveBalance": "Lebih dari sisa tagihan. Kelebihannya menjadi kredit supplier.",
     "payments": "Pembayaran",
     "line": "{date} · {source}",

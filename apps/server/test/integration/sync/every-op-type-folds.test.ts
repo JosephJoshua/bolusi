@@ -1138,6 +1138,52 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(0x800),
       payload: { reason: 'Batal' },
     },
+    // the business's price list, with one store's own price; one row is then removed
+    {
+      type: 'repair.price_saved',
+      entityType: 'repair_price',
+      entityId: id(0x810),
+      storeId: null,
+      payload: {
+        repairType: 'screen',
+        models: [
+          { brand: 'Samsung', model: 'Galaxy A12' },
+          { brand: '', model: 'A12s' },
+        ],
+        grade: 'original',
+        amount: 450_000,
+      },
+    },
+    {
+      type: 'repair.price_saved',
+      entityType: 'repair_price',
+      entityId: id(0x811),
+      storeId: null,
+      payload: {
+        repairType: 'battery',
+        models: [{ brand: 'Xiaomi', model: 'Redmi Note 10' }],
+        grade: null,
+        amount: 150_000,
+      },
+    },
+    {
+      type: 'repair.store_prices_set',
+      entityType: 'repair_store_prices',
+      entityId: world.storeId,
+      payload: {
+        prices: [
+          { priceId: id(0x810), amount: 475_000 },
+          { priceId: id(0x811), amount: null },
+        ],
+      },
+    },
+    {
+      type: 'repair.price_removed',
+      entityType: 'repair_price',
+      entityId: id(0x811),
+      storeId: null,
+      payload: {},
+    },
     opened(cancelledTicket, formatTicketNumber(world.deviceId, 2), id(0x210)),
     // A check of the shelves: the first phone found, the second not.
     {

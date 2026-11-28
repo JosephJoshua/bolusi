@@ -10,7 +10,8 @@ import {
   MONEY_PERMISSION,
   paymentAccountIdOf,
 } from '../../money/constants.js';
-import { drawersHandler, paymentAccountsHandler } from '../../money/queries.js';
+import { seesExpected } from '../../money/kas.js';
+import { cashBalance, drawersHandler, paymentAccountsHandler } from '../../money/queries.js';
 import type { MoneyDatabase } from '../../money/schema.js';
 import { userNames } from '../../shared/user-names.js';
 import { OWNER_FUNDS, PURCHASING_PERMISSION } from '../constants.js';
@@ -170,6 +171,8 @@ export interface PaymentSourceRow {
   readonly kind: PaymentSourceKind;
   /** The drawer's or bank account's name; null for the main drawer until an owner names it. */
   readonly name: string | null;
+  /** A drawer's cash by its book, for whoever sees it (`seesExpected`); null otherwise. */
+  readonly balance: number | null;
 }
 
 /**
@@ -186,6 +189,7 @@ export const paymentSourcesQuery = {
     qctx: Qctx,
   ): Promise<QueryPage<PaymentSourceRow>> => {
     const moneyCtx = qctx as unknown as QueryContext<MoneyDatabase>;
+    const seesCash = seesExpected((permission) => qctx.hasPermission(permission));
     const drawers = (await drawersHandler({ includeInactive: false }, moneyCtx)).rows.filter(
       (drawer) => drawer.usable && drawer.active,
     );
@@ -196,17 +200,21 @@ export const paymentSourcesQuery = {
       : [];
     return {
       rows: [
-        ...drawers.map((drawer) => ({
-          source: drawer.ref,
-          kind: 'cash' as const,
-          name: drawer.name,
-        })),
+        ...(await Promise.all(
+          drawers.map(async (drawer) => ({
+            source: drawer.ref,
+            kind: 'cash' as const,
+            name: drawer.name,
+            balance: seesCash ? await cashBalance(moneyCtx, drawer.ref) : null,
+          })),
+        )),
         ...banks.map((account) => ({
           source: `account:${account.id}`,
           kind: 'bank' as const,
           name: account.name,
+          balance: null,
         })),
-        { source: OWNER_FUNDS, kind: 'owner', name: null },
+        { source: OWNER_FUNDS, kind: 'owner', name: null, balance: null },
       ],
       nextCursor: null,
     };

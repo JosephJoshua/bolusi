@@ -14,7 +14,8 @@ import {
 } from './kas.js';
 import { categoryChoices, useMoneyCategories } from './category-settings.js';
 import { CASH_MOVE_KINDS, MONEY_PERMISSION, hasCategory, type CashMoveKind } from './constants.js';
-import { useCashDrawer } from './drawers.js';
+import { drawerLabel, useCashDrawer } from './drawers.js';
+import { tm } from './i18n.js';
 import { rupiah } from './payment-entry.js';
 import type { CashCountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
@@ -123,6 +124,12 @@ export function useCashMove(onDone: () => void) {
     category,
   });
   const { depositAccount, missing } = check;
+  // Where several drawers are kept, the form says which one the money moves in or out of: it was
+  // picked on the board behind it.
+  const fromDrawer =
+    cash.several && cash.current !== null
+      ? tm('money.move.inDrawer', { drawer: drawerLabel(cash.current) })
+      : null;
   const submit = (): void => {
     if (missing !== null || amount === null) return;
     void runner
@@ -154,6 +161,8 @@ export function useCashMove(onDone: () => void) {
     setCategory: (id: string | null) => setPicked((current) => ({ ...current, [kind]: id })),
     cash,
     drawer,
+    /** The line naming the drawer ("Laci: Laci utama") where the store keeps several; else null. */
+    fromDrawer,
     kinds,
     targets,
     to,
