@@ -24,6 +24,7 @@ import {
   nextBillNumberQuery,
   type BillDetailRow,
 } from './queries.js';
+import { orderBillsQuery, priceDeliveriesOps, type LandedBill } from './landed.js';
 import { zBillDay } from './operations.js';
 
 function invalid(field: string, issue: string): DomainError {
@@ -116,6 +117,21 @@ async function requireNewNota(
   }
 }
 
+/**
+ * The deliveries' prices once this bill stands as `next` (or is withdrawn, for null): every bill
+ * for its order counts, the one being changed as it will be.
+ */
+async function repriceOps(
+  ctx: CommandContext,
+  orderId: string | null,
+  billId: string | null,
+  next: LandedBill | null,
+) {
+  if (orderId === null) return [];
+  const others = (await ctx.query(orderBillsQuery, { orderId, except: billId })).rows;
+  return priceDeliveriesOps(ctx, orderId, next === null ? others : [...others, next]);
+}
+
 async function loadBill(ctx: CommandContext, billId: string): Promise<BillDetailRow> {
   const bill = (await ctx.query(getBillQuery, { billId })).rows[0];
   if (bill === undefined) {
@@ -148,6 +164,7 @@ export async function recordBillHandler(
         entityId: billId,
         payload: { ...payload, billNumber },
       }),
+      ...(await repriceOps(ctx, payload.orderId, null, payload)),
     ],
     result: { billId, billNumber },
   };
@@ -179,6 +196,11 @@ export async function editBillHandler(
     });
   if (unchanged) throw invalid('lines', 'nothing changed');
   await requireNewNota(ctx, input, bill.id);
+  // Moved to another order, the old order's deliveries go back to what its other bills say.
+  const left =
+    bill.orderId !== null && bill.orderId !== payload.orderId
+      ? await repriceOps(ctx, bill.orderId, bill.id, null)
+      : [];
   return {
     ops: [
       ctx.op({
@@ -187,6 +209,8 @@ export async function editBillHandler(
         entityId: bill.id,
         payload,
       }),
+      ...left,
+      ...(await repriceOps(ctx, payload.orderId, bill.id, payload)),
     ],
     result: { billId: bill.id },
   };
@@ -214,6 +238,7 @@ export async function voidBillHandler(
         entityId: bill.id,
         payload: { reason: input.reason },
       }),
+      ...(await repriceOps(ctx, bill.orderId, bill.id, null)),
     ],
     result: { billId: bill.id },
   };
