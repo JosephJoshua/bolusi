@@ -12,7 +12,7 @@ import {
 } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { clsx } from 'clsx';
-import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronsUpDown, Minus } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -148,7 +148,8 @@ function Box({
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   return (
-    <span className="-m-2 flex size-8 items-center justify-center">
+    // The input fills the whole cell so the click target meets the floor; the box is drawn under it.
+    <span className="relative -m-2 flex size-8 items-center justify-center">
       <input
         type="checkbox"
         aria-label={label}
@@ -162,8 +163,22 @@ function Box({
           onToggle(event);
         }}
         data-testid={testId}
-        className="size-4 cursor-pointer accent-primary"
+        className="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0"
       />
+      <span
+        aria-hidden
+        className={`pointer-events-none flex size-4 items-center justify-center rounded-xs border peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-1 ${
+          checked || mixed
+            ? 'border-primary bg-primary text-on-primary'
+            : 'border-text-muted bg-surface'
+        }`}
+      >
+        {mixed ? (
+          <Minus className="size-3" strokeWidth={3} />
+        ) : checked ? (
+          <Check className="size-3" strokeWidth={3} />
+        ) : null}
+      </span>
     </span>
   );
 }

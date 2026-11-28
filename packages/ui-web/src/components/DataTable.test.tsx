@@ -167,6 +167,8 @@ describe('DataTable ticks', () => {
         getRowId={(row) => row.id}
         label="Rows"
         testId="t"
+        selectedId={null}
+        onSelect={() => undefined}
         checks={{
           ids,
           onChange: (next) => {
