@@ -20,6 +20,7 @@ import {
   opnameApprovalPlanQuery,
   opnameSheetPrintQuery,
   opnameSheetQuery,
+  type OpnameApprovalPlan,
 } from './queries.js';
 
 /** The most counts one save sends: a long sheet saves in runs of these. */
@@ -255,25 +256,56 @@ export async function approveOpnameHandler(
         type: INVENTORY_OP.opnameApproved,
         entityType: INVENTORY_OPNAME_ENTITY,
         entityId: input.opnameId,
-        payload: { missingAsZero: input.missingAsZero, note: input.note },
+        payload: {
+          missingAsZero: input.missingAsZero,
+          note: input.note,
+          adjusted: plan.adjustments.length,
+        },
       }),
-      ...plan.adjustments.map((adjustment) =>
-        ctx.op({
-          type: INVENTORY_OP.opnameStockAdjusted,
-          entityType: INVENTORY_MOVEMENT_ENTITY,
-          entityId: ctx.newId(),
-          payload: {
-            itemId: adjustment.itemId,
-            opnameId: input.opnameId,
-            label: plan.opnameNumber,
-            counted: adjustment.counted,
-            expected: adjustment.expected,
-            countedAt: adjustment.countedAt,
-            ...(adjustment.place === 'rusak' ? { rusak: true } : {}),
-          },
-        }),
-      ),
+      ...adjustmentOps(ctx, input.opnameId, plan),
     ],
+    result: { opnameId: input.opnameId, adjusted: plan.adjustments.length },
+  };
+}
+
+/** The stock changes of an approval plan, each as of when its part was counted. */
+function adjustmentOps(ctx: CommandContext, opnameId: string, plan: OpnameApprovalPlan) {
+  return plan.adjustments.map((adjustment) =>
+    ctx.op({
+      type: INVENTORY_OP.opnameStockAdjusted,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+      entityId: ctx.newId(),
+      payload: {
+        itemId: adjustment.itemId,
+        opnameId,
+        label: plan.opnameNumber,
+        counted: adjustment.counted,
+        expected: adjustment.expected,
+        countedAt: adjustment.countedAt,
+        ...(adjustment.place === 'rusak' ? { rusak: true } : {}),
+      },
+    }),
+  );
+}
+
+export const applyOpnameInput = z.object({ opnameId: z.string().min(1) }).strict();
+export type ApplyOpnameInput = z.input<typeof applyOpnameInput>;
+
+/**
+ * Make the stock changes an approved opname named that never arrived ("belum diterapkan"). The
+ * rules take them only from its approver, each matching its count.
+ */
+export async function applyOpnameHandler(
+  input: z.output<typeof applyOpnameInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ opnameId: string; adjusted: number }>> {
+  const plan = (
+    await ctx.query(opnameApprovalPlanQuery, { opnameId: input.opnameId, missingAsZero: false })
+  ).rows[0];
+  if (plan === undefined) throw notFound(input.opnameId);
+  if (plan.stage !== 'approved') throw invalid('opnameId', 'not approved');
+  return {
+    ops: adjustmentOps(ctx, input.opnameId, plan),
     result: { opnameId: input.opnameId, adjusted: plan.adjustments.length },
   };
 }

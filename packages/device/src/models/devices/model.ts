@@ -10,6 +10,9 @@ export interface DeviceRow {
   readonly name: string;
   /** "Perangkat ini", "HP pribadi Ani" or "Perangkat toko", and when it last synced or was blocked. */
   readonly detail: string;
+  /** The two parts of `detail`, for a row that gives each its own line. */
+  readonly whose: string;
+  readonly when: string | null;
   /** The device this list is open on: it cannot block itself from here. */
   readonly isThis: boolean;
   readonly blocked: boolean;
@@ -62,18 +65,29 @@ function toRow(device: RegisteredDevice, context: DeviceListContext): DeviceRow 
         : owner === null
           ? t('auth.devices.personalUnknown')
           : t('auth.devices.personal', { name: owner });
-  const when = device.blocked
-    ? device.blockedAt === null
-      ? null
-      : t('auth.devices.blockedAt', { time: formatDateTime(device.blockedAt) })
-    : device.lastSyncAt === null
-      ? t('auth.devices.neverSynced')
-      : t('auth.devices.lastSync', { time: formatRelative(context.now - device.lastSyncAt) });
+  // `whole` keeps the time in one piece ("2 hari lalu") where the line wraps on its own.
+  const whenOf = (whole: boolean): string | null => {
+    const keep = (time: string) => (whole ? time.replace(/ /g, '\u00A0') : time);
+    return device.blocked
+      ? device.blockedAt === null
+        ? null
+        : t('auth.devices.blockedAt', { time: keep(formatDateTime(device.blockedAt)) })
+      : device.lastSyncAt === null
+        ? t('auth.devices.neverSynced')
+        : t('auth.devices.lastSync', {
+            time: keep(formatRelative(context.now - device.lastSyncAt)),
+          });
+  };
+  const when = whenOf(false);
+  const ownLine = whenOf(true);
   return {
     id: device.id,
     name:
       device.name === null || device.name.trim() === '' ? t('auth.devices.unnamed') : device.name,
     detail: when === null ? whose : `${whose} · ${when}`,
+    whose,
+    // On a line of its own it starts the sentence.
+    when: ownLine === null ? null : ownLine.charAt(0).toUpperCase() + ownLine.slice(1),
     isThis: device.id === context.thisDeviceId,
     blocked: device.blocked,
     lastSyncAt: device.lastSyncAt,

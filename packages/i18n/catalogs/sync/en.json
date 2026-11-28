@@ -4,8 +4,8 @@
     "rejected": "Rejected"
   },
   "status": {
-    "upToDate": "Your data is safe on the server.",
-    "syncing": "Saving your data to the server.",
+    "upToDate": "Other devices in the store can now see your changes.",
+    "syncing": "You can keep working as usual.",
     "pending": "{count, plural, one {# change not synced yet} other {# changes not synced yet}}",
     "pendingMedia": "{count, plural, one {# photo or video not synced yet} other {# photos and videos not synced yet}}",
     "photosPending": "Changes are synced. Photos and videos will follow.",

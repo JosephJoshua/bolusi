@@ -917,7 +917,7 @@ describe('counter app over demo data', () => {
     for (const name of ['Sudah dicoba pelanggan', 'Charger dikembalikan']) {
       fireEvent.click(checks.getByRole('button', { name }));
     }
-    expect(await screen.findByText('Centang semua, atau tulis alasan yang belum.')).toBeTruthy();
+    expect(await screen.findByText('Centang semua pemeriksaan atau tulis alasannya.')).toBeTruthy();
     expect(byTestId('repair.desk.handover.submit')).toHaveProperty('disabled', true);
     fireEvent.change(byTestId('repair.desk.handover.note'), {
       target: { value: 'Casing diambil besok' },

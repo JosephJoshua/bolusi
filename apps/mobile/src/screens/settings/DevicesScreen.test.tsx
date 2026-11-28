@@ -20,6 +20,8 @@ function row(overrides: Partial<DeviceRow> & { id: string }): DeviceRow {
   return {
     name: overrides.id,
     detail: 'Perangkat toko · disinkronkan 5 menit lalu',
+    whose: 'Perangkat toko',
+    when: 'Disinkronkan 5 menit lalu',
     isThis: false,
     blocked: false,
     lastSyncAt: Date.UTC(2026, 10, 25, 9, 0),
@@ -101,7 +103,7 @@ describe('DevicesScreen', () => {
       .mockRejectedValueOnce(new StaffAdminError('offline'))
       .mockResolvedValue(LIST);
     const { screen } = await mount(load);
-    expect(textsIn(screen.get('devices-screen'))).toContain(t('auth.devices.failure.offline'));
+    expect(textsIn(screen.get('devices-screen'))).toContain(t('auth.devices.offlineTitle'));
     fire(screen.all('ui.errorState.retry')[0]!, 'onPress');
     await flush();
     expect(load).toHaveBeenCalledTimes(2);

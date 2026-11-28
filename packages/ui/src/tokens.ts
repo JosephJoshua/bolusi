@@ -25,8 +25,11 @@ export const color = Object.freeze({
   border: '#D4D4D8',
   text: '#18181B',
   textMuted: '#52525B',
-  /** Disabled labels ONLY — the sole exemption from the §6.1 contrast floor. */
-  textDisabled: '#A1A1AA',
+  /**
+   * Disabled labels ONLY — the sole exemption from the §6.1 contrast floor. Still about 3.3:1 on
+   * `surfaceAlt`, so a disabled "Serahkan HP" reads as waiting, not as missing.
+   */
+  textDisabled: '#85858E',
   /** Scrim behind ConfirmSheet only (§1.3); `#18181B` @ 40% per §1.1. */
   overlay: '#18181B',
   /** Text/initials on any `identityPalette` hue (§1.5). */
@@ -68,7 +71,7 @@ export const identityPalette = Object.freeze([
   '#7C2D12',
   '#831843',
   '#115E59',
-  '#713F12',
+  '#3F6212',
   '#3F3F46',
 ] as const);
 

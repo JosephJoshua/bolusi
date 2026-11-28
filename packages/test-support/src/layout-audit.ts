@@ -32,6 +32,7 @@
  * - `uneven-choice`: one choice among options (radio buttons side by side) that wrapped onto more
  *   lines with options of different widths. It stays on one line, or its options stand as equal
  *   cells or as a list of rows.
+ * - `column-misaligned`: a table column's title not ending where its right-aligned values end.
  */
 
 export type LayoutRule =
@@ -49,7 +50,8 @@ export type LayoutRule =
   | 'stacked-tabs'
   | 'nested-scroll'
   | 'cramped-edge'
-  | 'uneven-choice';
+  | 'uneven-choice'
+  | 'column-misaligned';
 
 export interface LayoutIssue {
   readonly rule: LayoutRule;
@@ -554,6 +556,33 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
     });
     if (below !== undefined)
       report('cramped-edge', `${name(el)} / ${name(below)}`, 'no room under it');
+  }
+
+  for (const grid of document.querySelectorAll('[role=grid]')) {
+    const rows = [...grid.querySelectorAll('[role=row]')];
+    const head = rows.find((row) => row.querySelector(':scope > [role=columnheader]') !== null);
+    const body = rows.find(
+      (row) => shown(row) && row.querySelector(':scope > [role=gridcell]') !== null,
+    );
+    if (head === undefined || body === undefined) continue;
+    const titles = [...head.children];
+    const cells = [...body.children];
+    if (titles.length !== cells.length) continue;
+    titles.forEach((title, i) => {
+      if (getComputedStyle(title).justifyContent !== 'flex-end') return;
+      const label = title.firstElementChild ?? title;
+      const cell = cells[i]!;
+      if (!shown(label) || !shown(cell)) return;
+      // Its drawn content, not the box: a sort button's padding is not part of the title.
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const gap = Math.abs(
+        range.getBoundingClientRect().right - cell.getBoundingClientRect().right,
+      );
+      if (gap > 2) {
+        report('column-misaligned', name(title), `${String(Math.round(gap))}px off its values`);
+      }
+    });
   }
 
   return issues;

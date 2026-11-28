@@ -1304,7 +1304,9 @@ test('the counter checks the phones on the shelves, and the ones not found are f
 }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.views.inStore');
-  await expect(page.getByTestId('repair.board.check.last')).toHaveText('Belum pernah dicek');
+  await expect(page.getByTestId('repair.board.check.last')).toHaveText(
+    'HP di rak belum pernah dicek',
+  );
   await shoot(page, 'in-store');
   await tap(page, 'repair.board.check.start');
 

@@ -130,6 +130,7 @@ export function RepairHome({
 
   // Held here: on a phone the board unmounts while a servisan is open, and its queue must survive.
   const [boardView, setBoardView] = useState<BoardView | null>(null);
+  const [boardEmpty, setBoardEmpty] = useState(false);
   // So do its ticks, across the step that acts on them, with what that step could not change.
   const ticked = useTicked();
   const [refused, setRefused] = useState<readonly BulkRefusal[]>([]);
@@ -299,6 +300,7 @@ export function RepairHome({
             : 'claim'
       }
       onOpenSyncStatus={onOpenSyncStatus}
+      onEmptyChange={setBoardEmpty}
       sections={sections}
       bulk={bulk}
     />
@@ -369,7 +371,7 @@ export function RepairHome({
         list={split || view.kind === 'board' ? board : null}
         detail={
           split || view.kind === 'ticket' || view.kind === 'handover' || view.kind === 'assignMany'
-            ? (detail ?? <NoTicketOpen />)
+            ? (detail ?? <NoTicketOpen boardEmpty={boardEmpty} />)
             : null
         }
         testID="repair.split"

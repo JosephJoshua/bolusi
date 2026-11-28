@@ -74,6 +74,7 @@
   "board": {
     "emptyHint": "Repairs you take in or work on appear here.",
     "noMatches": "No repair matches that search.",
+    "noMatchesHint": "Try other words.",
     "priceChangeWaiting": "Price needs confirming",
     "approvalWaiting": "Awaiting approval",
     "searchHint": "Name, phone, ticket, IMEI, model",
@@ -1088,7 +1089,8 @@
       "counted": "Counted {counted} of {expected}",
       "value": "−{count}"
     },
-    "missing": "Phones not found"
+    "missing": "Phones not found",
+    "opnameUnapplied": "Stock opname not fully applied"
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",
