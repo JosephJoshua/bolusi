@@ -16,9 +16,11 @@ import {
   IntakeWizard,
   NoTicketOpen,
   PhoneCheck,
+  PricesSurface,
   RepairBoard,
   RepairRuntimeProvider,
   TicketDetail,
+  tn,
   type BoardBulk,
   type DiscardGuard,
   type RepairRuntime,
@@ -30,10 +32,12 @@ import {
   type BulkRefusal,
   type BulkRow,
   type PlaceOpen,
+  type PlaceStep,
 } from '@bolusi/modules/screen-kit';
-import { ListDetail, useListDetailSplit } from '@bolusi/ui';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ListDetail, SegmentedControl, space, useListDetailSplit } from '@bolusi/ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 
@@ -155,9 +159,18 @@ export function RepairHome({
     else proceed();
   }, []);
 
+  // The place's two sections: the servisan, and the price list everyone quotes from.
+  const [section, setSection] = useState<'board' | 'prices'>('board');
+  const [priceStep, setPriceStep] = useState<PlaceStep | null>(null);
+  const priceGuard = useRef<DiscardGuard | null>(null);
+  const registerPriceGuard = useCallback((guard: DiscardGuard | null): void => {
+    priceGuard.current = guard;
+  }, []);
+
   // An ask from another place. A half-done step here asks before it is replaced.
   usePlaceOpen(open, (target) =>
     runLeave(() => {
+      setSection('board');
       if (target.kind === 'board') {
         setBoardView(target.view);
         setView({ kind: 'board' });
@@ -180,6 +193,25 @@ export function RepairHome({
   }, []);
 
   useEffect(() => {
+    if (section === 'prices') {
+      if (priceStep === null) {
+        onRegisterSurfaceNav?.(null);
+        return;
+      }
+      onRegisterSurfaceNav?.({
+        handleBack: () => {
+          priceStep.back();
+          return true;
+        },
+        requestLeave: (proceed) => {
+          const guard = priceGuard.current;
+          if (guard === null) proceed();
+          else guard(proceed);
+        },
+        listBeside: false,
+      });
+      return () => onRegisterSurfaceNav?.(null);
+    }
     if (view.kind === 'board') {
       // Back while servisan are ticked clears the ticks first, as everywhere else on the phone.
       if (!anyTicked) {
@@ -211,7 +243,35 @@ export function RepairHome({
       listBeside: split,
     });
     return () => onRegisterSurfaceNav?.(null);
-  }, [view, split, anyTicked, clearTicks, onRegisterSurfaceNav, runLeave, closeTicket]);
+  }, [
+    view,
+    split,
+    section,
+    priceStep,
+    anyTicked,
+    clearTicks,
+    onRegisterSurfaceNav,
+    runLeave,
+    closeTicket,
+  ]);
+
+  const sections = (
+    <View style={styles.sections}>
+      <SegmentedControl<'board' | 'prices'>
+        options={[
+          { value: 'board', label: tn('repair.board.title') },
+          { value: 'prices', label: tn('repair.prices.section') },
+        ]}
+        value={section}
+        onChange={setSection}
+        testID="repair.sections"
+      />
+    </View>
+  );
+  const place = useMemo(
+    () => ({ title: tn('repair.board.title'), sections, onOpenSyncStatus }),
+    [section, onOpenSyncStatus],
+  );
 
   const board = (
     <RepairBoard
@@ -239,6 +299,7 @@ export function RepairHome({
             : 'claim'
       }
       onOpenSyncStatus={onOpenSyncStatus}
+      sections={sections}
       bulk={bulk}
     />
   );
@@ -288,6 +349,19 @@ export function RepairHome({
       />
     ) : null;
 
+  if (section === 'prices') {
+    return (
+      <RepairRuntimeProvider runtime={runtime}>
+        <PricesSurface
+          chrome={priceStep === null ? { syncChip, avatar } : { syncChip, avatar: null }}
+          place={place}
+          onRegisterPlaceStep={setPriceStep}
+          onRegisterDiscardGuard={registerPriceGuard}
+        />
+      </RepairRuntimeProvider>
+    );
+  }
+
   return (
     <RepairRuntimeProvider runtime={runtime}>
       <ListDetail
@@ -330,3 +404,7 @@ export function RepairHome({
     </RepairRuntimeProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  sections: { marginBottom: space.md },
+});
