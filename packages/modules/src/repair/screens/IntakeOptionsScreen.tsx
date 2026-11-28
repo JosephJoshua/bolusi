@@ -571,23 +571,27 @@ function termsSummary(row: EditorRow, grades: readonly IntakeOption[]): string {
             const name = optionLabel('grades', grade);
             const count = gradeDays[index] ?? 0;
             // One grade's terms never break inside, and the dot stays with the pair before it.
-            return (
+            return whole(
               count === 0
                 ? tn('repair.options.gradeNoWarranty', { grade: name })
-                : tn('repair.options.gradeTerms', { grade: name, count })
-            ).replace(/ /g, '\u00a0');
+                : tn('repair.options.gradeTerms', { grade: name, count }),
+            );
           })
           .join('\u00a0· ')
       : sameForAll && (gradeDays[0] ?? 0) > 0
         ? // Every grade on the same terms: the grades once, then the warranty once.
-          `${shown.map(({ grade }) => optionLabel('grades', grade)).join(', ')} · ${tn(
-            'repair.options.warranty',
-            { count: gradeDays[0] ?? 0 },
+          `${shown.map(({ grade }) => optionLabel('grades', grade)).join(', ')} · ${whole(
+            tn('repair.options.warranty', { count: gradeDays[0] ?? 0 }),
           )}`
         : row.warranty.trim() === '' || days === 0
           ? tn('repair.options.noWarranty')
-          : tn('repair.options.warranty', { count: days });
-  return row.needsVideo ? `${warranty} · ${tn('repair.options.videoShort')}` : warranty;
+          : whole(tn('repair.options.warranty', { count: days }));
+  return row.needsVideo ? `${warranty} · ${whole(tn('repair.options.videoShort'))}` : warranty;
+}
+
+/** One term ("Garansi 30 hari") never breaks inside: a row wraps between terms, not within one. */
+function whole(term: string): string {
+  return term.replace(/ /g, '\u00a0');
 }
 
 const styles = StyleSheet.create({

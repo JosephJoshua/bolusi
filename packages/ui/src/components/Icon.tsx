@@ -91,6 +91,8 @@ export const ICON_GLYPHS = Object.freeze({
   camera: 'camera-outline',
   /** ToggleChip / PhotoSlot: selected or done — always beside a label. */
   check: 'check',
+  radioOn: 'radiobox-marked',
+  radioOff: 'radiobox-blank',
   /** A row ticked for a bulk step, and one that can be ticked; the row says what it is. */
   ticked: 'checkbox-marked',
   tickable: 'checkbox-blank-outline',

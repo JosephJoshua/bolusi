@@ -257,6 +257,11 @@ function content(
               </Text>
             </View>
           )}
+          {/* The line people sign on, like the one on a paper form: it stays under the ink. */}
+          <View style={styles.baseline} pointerEvents="none" testID="signature-baseline">
+            <Text style={styles.baselineMark}>×</Text>
+            <View style={styles.baselineRule} />
+          </View>
           <View
             style={styles.surface}
             testID="signature-surface"
@@ -357,5 +362,21 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
   },
   clear: { position: 'absolute', top: space.xs, right: space.xs },
+  baseline: {
+    position: 'absolute',
+    left: space.xl,
+    right: space.xl,
+    bottom: '25%',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    columnGap: space.sm,
+  },
+  baselineMark: { ...type.heading, color: color.textMuted },
+  baselineRule: {
+    flex: 1,
+    height: border.hairline,
+    backgroundColor: color.border,
+    marginBottom: space.xs,
+  },
   promptText: { ...type.bodySm, color: color.textMuted, textAlign: 'center', padding: space.lg },
 });
