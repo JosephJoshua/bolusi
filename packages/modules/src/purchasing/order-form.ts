@@ -1,12 +1,19 @@
 // What the order and receive forms hold, on the phone and the PC alike: the same lines, the same
 // checks before saving, the same input to the commands. Platform-free and pure.
-import { formatDateTime } from '@bolusi/i18n';
+import { formatDateTime, formatPhone } from '@bolusi/i18n';
 
 import { MAX_UNIT_COST } from '../inventory/constants.js';
+import type { PickOption } from '../screen-kit/pick-options.js';
 import { parseRupiah } from '../shared/rupiah.js';
 import { MAX_LINE_QTY, MAX_ORDER_LINES, type OrderStage } from './constants.js';
 import { tp } from './i18n.js';
-import { stillToCome, type OrderDetailRow, type OrderLineRow, type ReceiptRow } from './queries.js';
+import {
+  stillToCome,
+  type OrderDetailRow,
+  type OrderLineRow,
+  type ReceiptRow,
+  type SupplierRow,
+} from './queries.js';
 
 export interface DraftLine {
   readonly itemId: string;
@@ -217,4 +224,13 @@ export function receiptEntry(receipt: ReceiptRow): {
       ...(receipt.note === null ? [] : [receipt.note]),
     ].join('\n'),
   };
+}
+
+/** Suppliers as a form offers them: the name, and the number orders go to. */
+export function supplierOptions(rows: readonly SupplierRow[]): readonly PickOption[] {
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.name,
+    detail: row.phone === null ? null : formatPhone(row.phone),
+  }));
 }

@@ -167,6 +167,8 @@
     "complete": "Sudah lengkap: {names}"
   },
   "supplier": {
+    "pick": "Pilih supplier",
+    "searchHint": "Cari nama atau nomor HP",
     "listTitle": "Supplier",
     "add": "Tambah supplier",
     "editTitle": "Ubah supplier",
