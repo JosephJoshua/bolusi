@@ -260,7 +260,6 @@ const CountRow = memo(function CountRow({
   onCount,
   testID,
 }: CountRowProps): React.JSX.Element {
-  const counted = line.counted === null ? '–' : String(line.counted);
   const who =
     line.countedByName === null || line.recount
       ? null
@@ -284,12 +283,12 @@ const CountRow = memo(function CountRow({
           </View>
         ) : null}
       </View>
-      <Text
-        style={[styles.count, line.counted === null ? styles.uncounted : null]}
-        testID={`${testID}.count`}
-      >
-        {counted}
-      </Text>
+      {/* Nothing until counted: a dash would read as a minus. */}
+      {line.counted === null ? null : (
+        <Text style={styles.count} testID={`${testID}.count`}>
+          {String(line.counted)}
+        </Text>
+      )}
     </>
   );
   if (!editable) {
@@ -303,7 +302,7 @@ const CountRow = memo(function CountRow({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={`${line.name}, ${counted}`}
+      accessibilityLabel={`${line.name}, ${line.counted === null ? ti('inventory.opname.sheet.filter.uncounted') : String(line.counted)}`}
       onPress={() => onCount(line)}
       android_ripple={{ color: color.surfaceAlt }}
       style={({ pressed }) => [
@@ -330,7 +329,8 @@ const styles = StyleSheet.create({
   row: {
     minHeight: touch.rowMin,
     flexDirection: 'row',
-    alignItems: 'center',
+    // The count sits level with the name, as amounts do.
+    alignItems: 'flex-start',
     gap: space.md,
     marginHorizontal: -space.lg,
     paddingVertical: space.md,
@@ -347,5 +347,4 @@ const styles = StyleSheet.create({
     minWidth: space['2xl'],
     textAlign: 'right',
   },
-  uncounted: { color: color.textMuted },
 });

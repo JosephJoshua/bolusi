@@ -220,9 +220,11 @@ never "Belum ada …" (`List` and `DataTable` read `setDataArriving`).
 Feedback has four forms, the same on the phone and the PC:
 
 - **Toast** says a step is done ("Servisan mulai dikerjakan."): one short line at
-  the bottom of the window that goes by itself after 5 seconds, with "Batalkan"
-  (8 seconds) when the step can be taken back. Quick steps in a row stack, newest at
-  the bottom, at most three, each with its own timer. Every done message goes through
+  the bottom (on the PC, the bottom left of the page, clear of a side pane) that goes
+  by itself after 5 seconds, with "Batalkan" (8 seconds) when the step can be taken
+  back. Quick steps in a row stack, newest at the bottom, at most two, each with its
+  own timer. A toast stays with the screen its step lands on and goes when the person
+  moves to another. Every done message goes through
   `useDoneNote`; a screen never draws its own success box.
 - **Inline** says what went wrong: an error or a refusal sits beside the field or
   button it is about, or in the fixed banner slot of the page, never only in a

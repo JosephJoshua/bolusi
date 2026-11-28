@@ -550,7 +550,10 @@
       "closed": "Counting has ended.",
       "countRusak": "Damaged count of {name}",
       "rusak": "Damaged",
-      "countedRusak": "Damaged {count}"
+      "countedRusak": "Damaged {count}",
+      "col": {
+        "count": "Count"
+      }
     },
     "submit": {
       "action": "Finish counting",
@@ -588,7 +591,6 @@
       "recount": "Ask for recount",
       "expectedShort": "Stock {count}",
       "countedShort": "Counted {count}",
-      "pickHint": "Tap items to ask for a recount.",
       "rusak": "Damaged"
     },
     "recount": {
@@ -632,7 +634,8 @@
       "recount": "Recount asked.",
       "approved": "Stock take approved. Stock is updated.",
       "rejected": "Stock take cancelled.",
-      "printed": "Count sheet printed"
+      "printed": "Count sheet printed",
+      "applied": "Stock changes applied."
     },
     "paper": {
       "print": "Print sheet",
@@ -673,6 +676,11 @@
       "rusak": "Damaged pieces",
       "rusakAdd": "Count damaged pieces",
       "rusakHint": "Damaged parts kept apart."
+    },
+    "unapplied": {
+      "mine": "{count} stock changes not applied yet.",
+      "other": "{count} stock changes not yet in from {name}’s device.",
+      "apply": "Apply"
     }
   },
   "rusak": {
