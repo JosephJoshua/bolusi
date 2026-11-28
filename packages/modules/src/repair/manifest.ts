@@ -8,6 +8,8 @@ import {
   repairStoreIntakeOptionsTable,
   repairStorePrintSettingsTable,
   repairStoreUncollectedTable,
+  repairPhoneCheckItemsTable,
+  repairPhoneChecksTable,
   repairQuoteLinesTable,
   repairTicketEventsTable,
   repairTicketPhotosTable,
@@ -21,6 +23,8 @@ import {
   cancelTicketHandler,
   cancelTicketInput,
   changeCancelFeeHandler,
+  checkPhonesHandler,
+  checkPhonesInput,
   changeCancelFeeInput,
   changeIntakeOptionsHandler,
   changeIntakeOptionsInput,
@@ -82,6 +86,7 @@ import {
   getTicketQuery,
   ticketGradesQuery,
   intakeOptionSettingsQuery,
+  lastPhoneCheckQuery,
   listTicketsQuery,
   technicianLoadsQuery,
   nextTicketCounterQuery,
@@ -112,6 +117,8 @@ export const repairModuleManifest = {
       [REPAIR_TABLE.storeCancelFees]: repairStoreCancelFeesTable,
       [REPAIR_TABLE.storePrintSettings]: repairStorePrintSettingsTable,
       [REPAIR_TABLE.storeUncollected]: repairStoreUncollectedTable,
+      [REPAIR_TABLE.phoneChecks]: repairPhoneChecksTable,
+      [REPAIR_TABLE.phoneCheckItems]: repairPhoneCheckItemsTable,
     },
   },
 
@@ -257,6 +264,11 @@ export const repairModuleManifest = {
       input: undoChangeInput,
       handler: undoChangeHandler,
     },
+    checkPhones: {
+      permission: REPAIR_PERMISSION.handover,
+      input: checkPhonesInput,
+      handler: checkPhonesHandler,
+    },
     cancelTicket: {
       permission: REPAIR_PERMISSION.cancel,
       input: cancelTicketInput,
@@ -372,6 +384,7 @@ export const repairModuleManifest = {
     cancelFees: cancelFeesQuery,
     printSettings: printSettingsQuery,
     uncollectedDays: uncollectedDaysQuery,
+    lastPhoneCheck: lastPhoneCheckQuery,
   },
 } as const satisfies ModuleManifest<RepairDatabase>;
 

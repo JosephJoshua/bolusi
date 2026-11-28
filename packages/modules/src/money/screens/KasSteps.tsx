@@ -8,15 +8,14 @@ import { useReceiveDebt } from '../receive-debt.js';
 import { useCashCount, useCashMove, useSettleCount } from '../cash-forms.js';
 import { formatDateTime, formatMoney } from '@bolusi/i18n';
 import {
-  ChipRow,
   color,
   EmptyState,
   numeric,
+  SegmentedControl,
   space,
   Text,
   TextButton,
   TextInput,
-  ToggleChip,
   type,
 } from '@bolusi/ui';
 import { type ReactNode } from 'react';
@@ -221,6 +220,9 @@ export function CountCashStep({
 // ── cash out or in ─────────────────────────────────────────────────────────────────────────────
 
 /** Cash taken out of the drawer or put in, with a reason; a bank deposit names its account. */
+/** "Lainnya" on the category choices: a record with no category. Never a category's id. */
+const OTHER_CATEGORY = 'other';
+
 export function MoveCashStep({
   chrome,
   onDone,
@@ -254,65 +256,50 @@ export function MoveCashStep({
       testID={testID}
     >
       <Text style={styles.fieldLabel}>{tm('money.move.kind')}</Text>
-      {/* A few fixed choices: wrapped, so every one stays in view. */}
-      <View style={styles.wrap} testID={`${testID}.kinds`}>
-        {kinds.map((option) => (
-          <ToggleChip
-            key={option}
-            label={tm(CASH_MOVE_LABEL[option])}
-            selected={kind === option}
-            onToggle={() => setKind(option)}
-            testID={`${testID}.kind.${option}`}
-          />
-        ))}
-      </View>
+      <SegmentedControl
+        options={kinds.map((option) => ({
+          value: option,
+          label: tm(CASH_MOVE_LABEL[option]),
+        }))}
+        value={kind}
+        onChange={setKind}
+        testID={`${testID}.kind`}
+      />
       {categories.length === 0 ? null : (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.category')}</Text>
-          {/* The owner's list: wrapped, so every name reads in full. */}
-          <View style={styles.wrap} testID={`${testID}.categories`}>
-            {categories.map((choice) => (
-              <ToggleChip
-                key={choice.id ?? ''}
-                label={choice.name}
-                selected={category === choice.id}
-                onToggle={() => setCategory(choice.id)}
-                testID={`${testID}.category.${choice.id ?? 'other'}`}
-              />
-            ))}
-          </View>
+          {/* The owner's list, then "Lainnya", which has no id. */}
+          <SegmentedControl
+            options={categories.map((choice) => ({
+              value: choice.id ?? OTHER_CATEGORY,
+              label: choice.name,
+            }))}
+            value={category === undefined ? '' : (category ?? OTHER_CATEGORY)}
+            onChange={(value) => setCategory(value === OTHER_CATEGORY ? null : value)}
+            testID={`${testID}.category`}
+          />
         </View>
       )}
       {kind === 'deposit' && banks.length > 1 ? (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.account')}</Text>
-          <ChipRow testID={`${testID}.accounts`}>
-            {banks.map((row) => (
-              <ToggleChip
-                key={row.id}
-                label={row.name}
-                selected={depositAccount?.id === row.id}
-                onToggle={() => setAccount(`account:${row.id}`)}
-                testID={`${testID}.account.${row.id}`}
-              />
-            ))}
-          </ChipRow>
+          <SegmentedControl
+            options={banks.map((row) => ({ value: row.id, label: row.name }))}
+            value={depositAccount?.id ?? ''}
+            onChange={(id) => setAccount(`account:${id}`)}
+            testID={`${testID}.account`}
+          />
         </View>
       ) : null}
       {kind === 'transfer' ? (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.to')}</Text>
-          <ChipRow testID={`${testID}.targets`}>
-            {targets.map((row) => (
-              <ToggleChip
-                key={row.ref}
-                label={drawerLabel(row)}
-                selected={to?.ref === row.ref}
-                onToggle={() => setAccount(row.ref)}
-                testID={`${testID}.target.${row.ref}`}
-              />
-            ))}
-          </ChipRow>
+          <SegmentedControl
+            options={targets.map((row) => ({ value: row.ref, label: drawerLabel(row) }))}
+            value={to?.ref ?? ''}
+            onChange={setAccount}
+            testID={`${testID}.target`}
+          />
         </View>
       ) : null}
       <View style={styles.gap}>
@@ -589,17 +576,15 @@ export function RefundStep({
         <>
           <View style={styles.gap}>
             <Text style={styles.fieldLabel}>{tm('money.refund.method')}</Text>
-            <ChipRow testID={`${testID}.methods`}>
-              {form.methods.map((method) => (
-                <ToggleChip
-                  key={method.account}
-                  label={method.label}
-                  selected={form.account === method.account}
-                  onToggle={() => form.setAccount(method.account)}
-                  testID={`${testID}.method.${method.account}`}
-                />
-              ))}
-            </ChipRow>
+            <SegmentedControl
+              options={form.methods.map((method) => ({
+                value: method.account,
+                label: method.label,
+              }))}
+              value={form.account}
+              onChange={form.setAccount}
+              testID={`${testID}.method`}
+            />
           </View>
           <View style={styles.gap}>
             <AmountField
@@ -759,7 +744,6 @@ const styles = StyleSheet.create({
     ...numeric,
     flexShrink: 0,
   },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   heading: { ...type.heading, color: color.text },

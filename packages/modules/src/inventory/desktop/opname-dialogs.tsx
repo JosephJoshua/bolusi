@@ -1,18 +1,22 @@
 // Stock opname's tasks on the counter PC, each a dialog: start one, end the counting, send parts back
 // for a recount, approve, or cancel. Their rules and commands live in the shared opname/actions.
 import { formatMoney } from '@bolusi/i18n';
-import { ChoiceList, Switch, TextArea, ToggleChip } from '@bolusi/ui-web';
+import { Banner, ChoiceList, Switch, TextArea, ToggleChip } from '@bolusi/ui-web';
+import type { DocumentPrinter } from '../../screen-kit/index.js';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { ti } from '../i18n.js';
 import {
   useApproveOpname,
   useAskOpnameRecount,
+  usePrintOpnameSheet,
   useRejectOpname,
   useStartOpname,
   useSubmitOpname,
 } from '../opname/actions.js';
 import { MAX_OPNAME_NOTE } from '../opname/operations.js';
-import type { OpnameRow } from '../opname/queries.js';
+import type { OpnameRow, OpnameSheetLine } from '../opname/queries.js';
+import { SHEET_FILTERS } from '../opname/view.js';
+import type { CategoryRow } from '../queries.js';
 
 function discardCopy(): DiscardCopy {
   return {
@@ -115,6 +119,61 @@ export function StartOpnameDialog({
   );
 }
 
+// ── print a sheet ──────────────────────────────────────────────────────────────────────────────
+
+export function PrintSheetDialog({
+  opname,
+  lines,
+  categories,
+  printer,
+  onClose,
+  onDone,
+}: {
+  readonly opname: OpnameRow;
+  readonly lines: readonly OpnameSheetLine[];
+  readonly categories: readonly Pick<CategoryRow, 'id' | 'name'>[];
+  readonly printer: DocumentPrinter;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = usePrintOpnameSheet(opname, lines, categories, printer, onDone);
+  const testId = 'inventory.desk.opname.print';
+  return (
+    <TaskDialog
+      title={ti('inventory.opname.paper.title')}
+      runner={form.runner}
+      dirty={false}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={ti('inventory.opname.paper.submit')}
+      onSubmit={form.print}
+      submitDisabled={form.countOf(form.which) === 0}
+      hint={ti('inventory.opname.paper.hint')}
+      size="md"
+      testId={testId}
+    >
+      {form.problem === null ? null : <Banner tone="danger" message={form.problem} />}
+      <div>
+        <p className="mb-2 text-small font-semibold text-text">
+          {ti('inventory.opname.paper.which')}
+        </p>
+        <ChoiceList
+          options={SHEET_FILTERS.filter((value) => value === 'all' || form.countOf(value) > 0).map(
+            (value) => ({
+              value,
+              label: `${ti(`inventory.opname.sheet.filter.${value}`)} (${String(form.countOf(value))})`,
+            }),
+          )}
+          value={form.which}
+          onChange={form.setWhich}
+          label={ti('inventory.opname.paper.which')}
+          testId={`${testId}.which`}
+        />
+      </div>
+    </TaskDialog>
+  );
+}
+
 // ── end counting ───────────────────────────────────────────────────────────────────────────────
 
 export function SubmitOpnameDialog({
@@ -126,7 +185,7 @@ export function SubmitOpnameDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const { runner, submit } = useSubmitOpname(opname, onDone);
+  const { runner, submit } = useSubmitOpname(opname.id, onDone);
   const left = opname.partCount - opname.countedCount;
   return (
     <TaskDialog

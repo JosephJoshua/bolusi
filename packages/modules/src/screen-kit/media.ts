@@ -19,6 +19,20 @@ export interface CaptureRequest {
 /** Open the in-app camera (06 §2.1). */
 export type PhotoCapture = (request?: CaptureRequest) => Promise<CapturedMedia | null>;
 
+/** What a code scan is for: which codes end it, and the line that says what to aim at. */
+export interface ScanRequest {
+  /** A code this returns false for is passed over and the camera keeps looking. */
+  readonly accept?: (code: string) => boolean;
+  /** Already-localized. */
+  readonly hint?: string;
+}
+
+/**
+ * Open the in-app code scanner: the first code read (and accepted) ends it, `null` is a cancel.
+ * Nothing is stored, so no media ref comes back.
+ */
+export type ScanCode = (request?: ScanRequest) => Promise<string | null>;
+
 /** Open the in-app signature pad (06 §2.3). */
 export type SignatureCapture = (request: CaptureRequest) => Promise<CapturedMedia | null>;
 

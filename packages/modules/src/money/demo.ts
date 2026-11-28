@@ -385,24 +385,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             amount: Number(input['counted']),
             reason: String(input['note'] ?? ''),
             drawer: String(input['drawer'] ?? CASH_ACCOUNT),
-            category: (input['category'] as string | null | undefined) ?? null,
           });
           return Promise.resolve({ entryId });
-        }
-        case 'saveCategory': {
-          const kind = input['kind'] as CategoryKind;
-          const id = (input['category'] as string | undefined) ?? `c-${String((ids += 1))}`;
-          const item = {
-            id,
-            name: (input['name'] as string | null) ?? null,
-            active: input['active'] !== false,
-          };
-          const list = categories[kind];
-          categories[kind] = list.some((row) => row.id === id)
-            ? list.map((row) => (row.id === id ? item : row))
-            : [...list, item];
-          notify();
-          return Promise.resolve({ category: id });
         }
         case 'adjustCash': {
           const countId = (input['countId'] as string | null) ?? null;

@@ -19,6 +19,8 @@ import {
   REPAIR_STORE_INTAKE_OPTIONS_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
+  REPAIR_PHONE_CHECK_ENTITY,
+  MAX_CHECKED_PHONES,
   REPAIR_TICKET_ENTITY,
   SLIP_KINDS,
   WORK_PHOTOS_MAX,
@@ -739,6 +741,35 @@ export async function setCancelFeesHandler(
     ],
     result: fees,
   };
+}
+
+const zCheckedIds = z.array(z.string().min(1)).max(MAX_CHECKED_PHONES);
+
+export const checkPhonesInput = z
+  .object({ found: zCheckedIds, missing: zCheckedIds, shelf: z.boolean() })
+  .strict();
+export type CheckPhonesInput = z.input<typeof checkPhonesInput>;
+
+/**
+ * Record a check of the phones in the store: which servisan's phone was found on the shelf and
+ * which was not. One phone found after a check is a check of its own, with that phone alone.
+ */
+export function checkPhonesHandler(
+  input: z.output<typeof checkPhonesInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ checkId: string }>> {
+  const checkId = ctx.newId();
+  return Promise.resolve({
+    ops: [
+      ctx.op({
+        type: REPAIR_OP.phonesChecked,
+        entityType: REPAIR_PHONE_CHECK_ENTITY,
+        entityId: checkId,
+        payload: { found: input.found, missing: input.missing, shelf: input.shelf },
+      }),
+    ],
+    result: { checkId },
+  });
 }
 
 export const setUncollectedDaysInput = z

@@ -40,7 +40,7 @@ test('an owner adds a cost category, then files a cost and other money in from K
 
   await tap(page, 'money.kas.move');
   await tap(page, 'money.move.kind.expense');
-  await expect(page.getByTestId('money.move.categories')).toContainText('Sewa tempat');
+  await expect(page.getByTestId('money.move.category')).toContainText('Sewa tempat');
   await fill(page, 'money.move.amount', '20000');
   await fill(page, 'money.move.reason', 'Token listrik');
   await expect(page.getByTestId('money.move.primaryHint')).toContainText('Pilih kategori.');

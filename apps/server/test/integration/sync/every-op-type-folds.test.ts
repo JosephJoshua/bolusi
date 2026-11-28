@@ -299,6 +299,19 @@ function journey(world: ChainWorld): OpSpec[] {
         entityId: id(0x604),
         payload: { itemId: part, unitCost: 185_000 },
       },
+      // One of them set aside as damaged, and an owner bringing it back.
+      {
+        type: 'inventory.stock_damaged',
+        entityType: 'inventory_movement',
+        entityId: id(0x605),
+        payload: { itemId: part, qty: 1, note: 'Layar bergaris' },
+      },
+      {
+        type: 'inventory.rusak_restored',
+        entityType: 'inventory_movement',
+        entityId: id(0x606),
+        payload: { itemId: part, qty: 1, note: 'Masih bagus' },
+      },
       orderOp('purchasing.order_drafted', dropped, {
         orderNumber: `PO-${formatTicketNumber(world.deviceId, 2)}`,
         supplierId: supplier,
@@ -955,6 +968,13 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 3,
     },
     opened(cancelledTicket, formatTicketNumber(world.deviceId, 2), id(0x210)),
+    // A check of the shelves: the first phone found, the second not.
+    {
+      type: 'repair.phones_checked',
+      entityType: 'repair_phone_check',
+      entityId: id(0x2a0),
+      payload: { found: [ticket], missing: [cancelledTicket], shelf: true },
+    },
     {
       type: 'repair.technician_assigned',
       entityType: 'repair_ticket',

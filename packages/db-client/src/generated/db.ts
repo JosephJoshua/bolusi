@@ -142,10 +142,12 @@ export interface InventoryItems {
 export interface InventoryMovements {
   at: number;
   counted: number | null;
+  fromPlace: string | null;
   id: string | null;
   itemId: string;
   kind: string;
   note: string | null;
+  place: Generated<string>;
   qty: number;
   storeId: string;
   tenantId: string;
@@ -593,6 +595,26 @@ export interface RepairIntakeOptions {
   updatedBy: string;
 }
 
+export interface RepairPhoneCheckItems {
+  checkedAt: number;
+  checkId: string;
+  found: number;
+  storeId: string;
+  tenantId: string;
+  ticketId: string;
+}
+
+export interface RepairPhoneChecks {
+  checkedAt: number;
+  checkedBy: string;
+  found: number;
+  id: string | null;
+  missing: number;
+  shelf: number;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface RepairQuoteLines {
   amount: number;
   createdAt: number;
@@ -830,6 +852,8 @@ export interface DB {
   quarantinedOps: QuarantinedOps;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
+  repairPhoneCheckItems: RepairPhoneCheckItems;
+  repairPhoneChecks: RepairPhoneChecks;
   repairQuoteLines: RepairQuoteLines;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;

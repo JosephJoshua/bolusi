@@ -4,14 +4,24 @@
 // where it is worked off; and cash records that changed a count. Only what has something in it
 // shows.
 import { formatDateTime, formatRelative, t } from '@bolusi/i18n';
-import { Button, DataTable, PageHeader, StatePanel, type ColumnDef } from '@bolusi/ui-web';
+import {
+  Banner,
+  Button,
+  ConfirmDialog,
+  DataTable,
+  PageHeader,
+  StatePanel,
+  type ColumnDef,
+} from '@bolusi/ui-web';
 import {
   Ban,
   Check,
+  CheckCheck,
   Clock,
   ClipboardCheck,
   Package,
   ShoppingCart,
+  Smartphone,
   type LucideIcon,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -20,7 +30,7 @@ import { approvalKindKey, ta } from '../../approvals/i18n.js';
 import type { CountChange } from '../../money/count-changes.js';
 import { tm } from '../../money/i18n.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
-import { useTick } from '../../screen-kit/index.js';
+import { refusedMessage, useTick } from '../../screen-kit/index.js';
 import { describeRepairApproval } from '../approval-copy.js';
 import {
   ATTENTION_COUNTS,
@@ -28,6 +38,7 @@ import {
   attentionCount,
   attentionEmpty,
   readAttention,
+  useMarkAllCountsChecked,
   useMarkCountChecked,
   type AttentionCount,
   type AttentionRequest,
@@ -42,6 +53,7 @@ import { TwoLines } from './parts.js';
 import { TicketPane } from './TicketPane.js';
 
 const ICON: Readonly<Record<AttentionCount, LucideIcon>> = {
+  missing: Smartphone,
   uncollected: Clock,
   belowZero: Package,
   partlyReceived: ShoppingCart,
@@ -82,6 +94,8 @@ export function AttentionPage({
   const readAt = now();
   const columns = useMemo(() => requestColumns(readAt), [readAt]);
   const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
+  const checkAll = useMarkAllCountsChecked(() => setReloadNonce((n) => n + 1));
+  const [askingAll, setAskingAll] = useState<readonly CountChange[] | null>(null);
   const gradeColumns = useMemo(() => wrongGradeColumns(), []);
   const wrongGrades = loaded?.wrongGrades ?? [];
 
@@ -141,10 +155,37 @@ export function AttentionPage({
                     onDismiss={check.runner.clearError}
                   />
                 </div>
+                {checkAll.bulk.refused.length === 0 ? null : (
+                  <Banner
+                    tone="danger"
+                    message={refusedMessage(checkAll.bulk.refused)}
+                    onDismiss={checkAll.bulk.clear}
+                    dismissLabel={t('core.action.close')}
+                    className="mx-6"
+                  />
+                )}
                 <CountChanges
                   changes={query.data.countChanges ?? []}
-                  busy={check.runner.busy}
+                  busy={check.runner.busy || checkAll.bulk.busy}
                   onCheck={(change) => void check.mark(change)}
+                  onCheckAll={() => setAskingAll(query.data.countChanges ?? [])}
+                />
+                <ConfirmDialog
+                  open={askingAll !== null}
+                  title={tn('repair.attention.countChanges.checkAllAsk', {
+                    count: askingAll?.length ?? 0,
+                  })}
+                  message={tn('repair.attention.countChanges.checkAllBody')}
+                  confirmLabel={tn('repair.attention.countChanges.checkAll')}
+                  cancelLabel={t('core.action.back')}
+                  closeLabel={t('core.action.close')}
+                  onConfirm={() => {
+                    const changes = askingAll ?? [];
+                    setAskingAll(null);
+                    checkAll.markAll(changes);
+                  }}
+                  onCancel={() => setAskingAll(null)}
+                  testId="repair.desk.attention.countChanges.checkAllAsk"
                 />
                 {query.data.requests.length === 0 ? null : (
                   <section className="flex min-h-0 flex-1 flex-col gap-2">
@@ -217,17 +258,33 @@ function CountChanges({
   changes,
   busy,
   onCheck,
+  onCheckAll,
 }: {
   readonly changes: readonly CountChange[];
   readonly busy: boolean;
   readonly onCheck: (change: CountChange) => void;
+  /** Marks every record listed checked, after a yes. */
+  readonly onCheckAll: () => void;
 }): React.JSX.Element | null {
   if (changes.length === 0) return null;
   return (
     <section className="flex flex-col gap-1 px-6" data-testid="repair.desk.attention.countChanges">
-      <h2 className="text-heading font-semibold text-text">
-        {tn('repair.attention.countChanges.title', { count: changes.length })}
-      </h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="flex-1 text-heading font-semibold text-text">
+          {tn('repair.attention.countChanges.title', { count: changes.length })}
+        </h2>
+        {changes.length < 2 ? null : (
+          <Button
+            label={tn('repair.attention.countChanges.checkAll')}
+            icon={CheckCheck}
+            size="sm"
+            variant="text"
+            disabled={busy}
+            onClick={onCheckAll}
+            data-testid="repair.desk.attention.countChanges.checkAll"
+          />
+        )}
+      </div>
       <p className="text-small text-text-muted">{tn('repair.attention.countChanges.hint')}</p>
       <ul className="flex flex-col">
         {changes.map((change) => (

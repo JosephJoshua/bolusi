@@ -51,6 +51,17 @@ export interface AiLimits {
   updatedBy: string;
 }
 
+export interface AiReads {
+  costMrp: Int8;
+  createdAt: Int8;
+  kind: string;
+  mediaId: string;
+  model: string;
+  readBy: string;
+  result: Json;
+  tenantId: string;
+}
+
 export interface ApprovalRequests {
   amount: Int8;
   basis: string;
@@ -237,10 +248,12 @@ export interface InventoryItems {
 export interface InventoryMovements {
   at: Int8;
   counted: number | null;
+  fromPlace: string | null;
   id: string;
   itemId: string;
   kind: string;
   note: string | null;
+  place: Generated<string>;
   qty: number;
   storeId: string;
   tenantId: string;
@@ -751,6 +764,26 @@ export interface RepairIntakeOptions {
   updatedBy: string;
 }
 
+export interface RepairPhoneCheckItems {
+  checkedAt: Int8;
+  checkId: string;
+  found: number;
+  storeId: string;
+  tenantId: string;
+  ticketId: string;
+}
+
+export interface RepairPhoneChecks {
+  checkedAt: Int8;
+  checkedBy: string;
+  found: number;
+  id: string;
+  missing: number;
+  shelf: number;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface RepairQuoteLines {
   amount: Int8;
   createdAt: Int8;
@@ -987,6 +1020,7 @@ export interface UserStores {
 export interface DB {
   aiCalls: AiCalls;
   aiLimits: AiLimits;
+  aiReads: AiReads;
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;
@@ -1041,6 +1075,8 @@ export interface DB {
   refusedOperations: RefusedOperations;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
+  repairPhoneCheckItems: RepairPhoneCheckItems;
+  repairPhoneChecks: RepairPhoneChecks;
   repairQuoteLines: RepairQuoteLines;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;

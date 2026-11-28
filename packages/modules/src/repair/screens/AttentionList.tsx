@@ -9,6 +9,7 @@ import { formatDateTime, formatRelative, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
+  Banner,
   ConfirmSheet,
   EmptyState,
   FreshGlow,
@@ -16,6 +17,7 @@ import {
   ListRow,
   Rows,
   Text,
+  TextButton,
   bleedMargins,
   bleedPadding,
   color,
@@ -28,7 +30,7 @@ import {
   type IconName,
 } from '@bolusi/ui';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
-import { useTick } from '../../screen-kit/index.js';
+import { refusedMessage, useTick } from '../../screen-kit/index.js';
 import type { CountChange } from '../../money/count-changes.js';
 import { tm } from '../../money/i18n.js';
 import {
@@ -44,6 +46,7 @@ import {
   attentionCount,
   attentionEmpty,
   readAttention,
+  useMarkAllCountsChecked,
   useMarkCountChecked,
   type AttentionCount,
   type AttentionRequest,
@@ -72,6 +75,7 @@ export interface AttentionListProps {
 }
 
 const ICON: Readonly<Record<AttentionCount, IconName>> = {
+  missing: 'phoneDevice',
   uncollected: 'clock',
   belowZero: 'parts',
   partlyReceived: 'buy',
@@ -99,6 +103,8 @@ export function AttentionList({
   const readAt = now();
   const [checking, setChecking] = useState<CountChange | null>(null);
   const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
+  const checkAll = useMarkAllCountsChecked(() => setReloadNonce((n) => n + 1));
+  const [askingAll, setAskingAll] = useState<readonly CountChange[] | null>(null);
 
   return (
     <AppShell
@@ -109,7 +115,22 @@ export function AttentionList({
       // Requests, flagged cash and the counts can outgrow the screen at a large font.
       scrollable
       overlay={
-        checking === null ? null : (
+        askingAll !== null ? (
+          <ConfirmSheet
+            title={tn('repair.attention.countChanges.checkAllAsk', { count: askingAll.length })}
+            message={tn('repair.attention.countChanges.checkAllBody')}
+            confirmLabel={tn('repair.attention.countChanges.checkAll')}
+            tone="primary"
+            onConfirm={() => {
+              const changes = askingAll;
+              setAskingAll(null);
+              checkAll.markAll(changes);
+            }}
+            cancelLabel={t('core.action.cancel')}
+            onCancel={() => setAskingAll(null)}
+            testID={`${testID}.countChanges.checkAllAsk`}
+          />
+        ) : checking === null ? null : (
           <ConfirmSheet
             title={tn('repair.attention.countChanges.confirm')}
             message={tn('repair.attention.countChanges.confirmBody')}
@@ -198,8 +219,27 @@ export function AttentionList({
                 <Section
                   first={attention.requests.length === 0 && wrongGrades.length === 0}
                   title={tn('repair.attention.countChanges.title', { count: countChanges.length })}
+                  action={
+                    countChanges.length < 2 ? undefined : (
+                      <TextButton
+                        label={tn('repair.attention.countChanges.checkAll')}
+                        onPress={() => setAskingAll(countChanges)}
+                        disabled={check.runner.busy || checkAll.bulk.busy}
+                        testID={`${testID}.countChanges.checkAll`}
+                      />
+                    )
+                  }
                   testID={`${testID}.countChanges`}
                 >
+                  {checkAll.bulk.refused.length === 0 ? null : (
+                    <Banner
+                      variant="danger"
+                      message={refusedMessage(checkAll.bulk.refused)}
+                      actionLabel={t('core.action.close')}
+                      onAction={checkAll.bulk.clear}
+                      testID={`${testID}.countChanges.refused`}
+                    />
+                  )}
                   <Text style={styles.hint}>{tn('repair.attention.countChanges.hint')}</Text>
                   <Rows>
                     {countChanges.map((change) => (

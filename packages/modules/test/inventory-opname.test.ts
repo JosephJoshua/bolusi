@@ -365,7 +365,18 @@ describe('opname arithmetic', () => {
     kind: StoreMovement['kind'],
     qty: number,
     counted: number | null = null,
-  ): StoreMovement => ({ id, itemId: 'p', kind, qty, counted, useKind: null, useId: null, at });
+  ): StoreMovement => ({
+    id,
+    itemId: 'p',
+    kind,
+    qty,
+    place: 'stock',
+    fromPlace: null,
+    counted,
+    useKind: null,
+    useId: null,
+    at,
+  });
 
   test('stock at a moment is the latest count by then plus later moves up to it', () => {
     const moves = [m('a', 1, 'counted', 10, 10), m('b', 2, 'taken', -1), m('c', 5, 'taken', -2)];

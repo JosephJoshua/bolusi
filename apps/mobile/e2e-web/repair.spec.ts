@@ -169,6 +169,20 @@ test('the counter takes a repair in and lands on the new ticket', async ({ page 
 /** About what a phone shows above its on-screen keyboard; the browser has no keyboard to open. */
 const KEYBOARD_UP = { width: 390, height: 520 };
 
+test('the IMEI is scanned from the box instead of typed', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.newIntake');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandowen');
+  await tap(page, 'repair.intake.primary');
+  // The demo camera reads a dual-SIM box's QR code: the field takes IMEI 1 from it.
+  await tap(page, 'repair.intake.device.scanImei');
+  await expect(page.getByTestId('repair.intake.device.imei.field')).toHaveValue('356789104455660');
+  await shoot(page, 'imei-scanned');
+  // Pasting the IMEI with its label keeps the IMEI alone.
+  await fill(page, 'repair.intake.device.imei', 'IMEI: 351234567890124');
+  await expect(page.getByTestId('repair.intake.device.imei.field')).toHaveValue('351234567890124');
+});
+
 test('typing a model suggests catalog phones with their picture', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.newIntake');
@@ -688,8 +702,8 @@ test('intake picks the repair types and the ticket shows each warranty', async (
   );
   await page.getByTestId('repair.intake.condition.grade.screen').scrollIntoViewIfNeeded();
   await shoot(page, 'grades-intake-missing');
-  await tap(page, 'repair.intake.condition.grade.screen.original');
-  await tap(page, 'repair.intake.condition.grade.battery.kw');
+  await tap(page, 'repair.intake.condition.grade.screen.pick.original');
+  await tap(page, 'repair.intake.condition.grade.battery.pick.kw');
   await expect(page.getByTestId('repair.intake.condition.grade.screen')).toContainText(
     'Garansi 30 hari',
   );
@@ -717,7 +731,7 @@ test('intake picks the repair types and the ticket shows each warranty', async (
   // The diagnosis shows the battery is fine, and the customer takes an OEM screen instead.
   await tap(page, 'repair.ticket.action.repairTypes');
   await tap(page, 'repair.repairTypes.type.battery');
-  await tap(page, 'repair.repairTypes.grade.screen.oem');
+  await tap(page, 'repair.repairTypes.grade.screen.pick.oem');
   await shoot(page, 'types-change');
   await tap(page, 'repair.repairTypes.primary');
   await expect(page.getByTestId('repair.ticket.repairTypes')).not.toContainText('Ganti baterai');
@@ -1279,4 +1293,46 @@ test('Tutup kas asks why when the drawer is off', async ({ page }) => {
   await shoot(page, 'count-reason');
   await fill(page, 'money.count.note', 'Uang kembalian kurang');
   await expect(page.getByTestId('money.count.primary')).toBeEnabled();
+});
+
+test('the counter checks the phones on the shelves, and the ones not found are flagged', async ({
+  page,
+}) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.views.inStore');
+  await expect(page.getByTestId('repair.board.check.last')).toHaveText('Belum pernah dicek');
+  await shoot(page, 'in-store');
+  await tap(page, 'repair.board.check.start');
+
+  const rows = page.locator('[data-testid^="repair.check.row."][data-testid$=".primary"]');
+  await expect(rows.first()).toBeVisible();
+  // Two taps tick two phones; the third is typed by number and tapped from what is left.
+  await rows.nth(0).click();
+  await rows.nth(1).click();
+  const number = (await rows.nth(2).textContent()) ?? '';
+  await page.getByTestId('repair.check.search').locator('input').fill(number.replace(/\D/g, ''));
+  await expect(rows).toHaveCount(1);
+  await shoot(page, 'check-typed');
+  await rows.first().click();
+  await expect(page.getByTestId('repair.check.search').locator('input')).toHaveValue('');
+  await expect(page.getByText(/^3 dari \d+ HP ditemukan$/)).toBeVisible();
+  await shoot(page, 'check-ticked');
+
+  await page.getByText('Simpan hasil cek').first().click();
+  await expect(page.getByTestId('repair.check.confirm')).toBeVisible();
+  await shoot(page, 'check-confirm');
+  await page.getByTestId('repair.check.confirm').getByText('Simpan hasil cek').click();
+  await expect(page.getByTestId('repair.check.outcome')).toBeVisible();
+  await shoot(page, 'check-saved');
+  await tap(page, 'repair.check.close');
+
+  // Back on the board's Tidak ditemukan view, each phone flagged; one turns up after all.
+  await expect(page.getByText('Tidak ditemukan saat cek').first()).toBeVisible();
+  await shoot(page, 'board-missing');
+  await page.getByText('Tidak ditemukan saat cek').first().click();
+  await expect(page.getByText('Sudah ketemu', { exact: true })).toBeVisible();
+  await shoot(page, 'ticket-missing');
+  await page.getByText('Sudah ketemu', { exact: true }).click();
+  await expect(page.getByText('Sudah ketemu', { exact: true })).toBeHidden();
+  await expect(page.getByText('HP ditandai sudah ketemu.')).toBeVisible();
 });

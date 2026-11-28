@@ -115,6 +115,7 @@ import type { RepairRuntime } from '@bolusi/modules/repair/screens';
 import {
   useTick,
   type PhotoCapture,
+  type ScanCode,
   type SignatureCapture,
   type VideoCapture,
   type VideoPlayback,
@@ -252,8 +253,8 @@ export interface RootProps {
       /** The ownership video recorder and player; absent without a camera. */
       readonly recordVideo: VideoCapture | undefined;
       readonly playVideo: VideoPlayback | undefined;
-      /** Reads a barcode or QR code for the items screens; absent without a camera. */
-      readonly scanCode: (() => Promise<string | null>) | undefined;
+      /** Reads a barcode or QR code for the items screens and the IMEI; absent without a camera. */
+      readonly scanCode: ScanCode | undefined;
     },
   ) => RepairRuntime;
   /**

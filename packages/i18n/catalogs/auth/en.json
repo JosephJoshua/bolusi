@@ -449,7 +449,9 @@
       "notes": "Notes",
       "notesHint": "Write and archive store notes",
       "syncProblems": "Sync problems",
-      "syncProblemsHint": "See and settle clashing changes"
+      "syncProblemsHint": "See and settle clashing changes",
+      "aiScan": "Read paper with AI",
+      "aiScanHint": "Supplier notas and count sheets, using the AI budget"
     },
     "risky": "Risky · {hint}"
   },
