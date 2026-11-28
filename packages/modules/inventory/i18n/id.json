@@ -547,7 +547,10 @@
       "closed": "Penghitungan sudah selesai.",
       "countRusak": "Jumlah rusak {name}",
       "rusak": "Rusak",
-      "countedRusak": "Rusak {count}"
+      "countedRusak": "Rusak {count}",
+      "col": {
+        "count": "Jumlah"
+      }
     },
     "submit": {
       "action": "Selesai hitung",

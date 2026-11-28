@@ -4,7 +4,7 @@
  * sheet that moved while it was out are flagged, and a part's Rusak pieces have a line of their own. While the opname is open, a tap picks counted parts
  * to send back for a recount by someone else.
  */
-import { formatNumber, formatSignedMoney, t } from '@bolusi/i18n';
+import { formatNumber, formatSignedMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   AppShell,
   BulkBar,
@@ -30,6 +30,7 @@ import { ti } from '../../i18n.js';
 import type { OpnameReviewLine, OpnameRow } from '../../opname/queries.js';
 import {
   REVIEW_FILTERS,
+  openingReviewFilter,
   recountable,
   reviewLineKey,
   reviewFilterCount,
@@ -56,7 +57,8 @@ export function ReviewList({
 }: ReviewListProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [filter, setFilter] = useState<ReviewFilter>('differs');
+  // Null until someone picks: then the review opens on what differs, or on every part.
+  const [picking, setFilter] = useState<ReviewFilter | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const query = useInventoryQuery(
     async (rt) => (await rt.query('opnameReview', { opnameId: initial.id })).rows[0] ?? null,
@@ -72,6 +74,7 @@ export function ReviewList({
     () => new Set(canRecount ? recountable(lines).map((line) => line.itemId) : []),
     [lines, canRecount],
   );
+  const filter = picking ?? openingReviewFilter(lines);
   const shown = useMemo(() => reviewLinesShown(lines, filter), [lines, filter]);
   const chosen = [...picked].filter((itemId) => pickable.has(itemId));
   const costs = review?.lossValue !== null && review?.lossValue !== undefined;
@@ -109,7 +112,9 @@ export function ReviewList({
   const tickOf = useCallback(
     (line: OpnameReviewLine): RowTick =>
       !pickable.has(line.itemId) || line.counted === null
-        ? null
+        ? anyPicked
+          ? 'none'
+          : null
         : picked.has(line.itemId)
           ? 'on'
           : anyPicked
@@ -216,14 +221,23 @@ const ReviewRow = memo(function ReviewRow({
       ? ti('inventory.opname.review.uncounted')
       : ti('inventory.opname.review.countedShort', { count: formatNumber(line.counted) }),
   ].join(' · ');
-  const details = [line.code, line.countedByName].filter((part): part is string => part !== null);
+  // Each part wraps whole: a code never splits at its hyphen, nor a name between its words.
+  const details = [
+    line.code === null ? null : keepCodeWhole(line.code),
+    line.countedByName === null ? null : line.countedByName.replace(/ /g, ' '),
+  ].filter((part): part is string => part !== null);
   const body = (
     <>
       <TickMark tick={tick} testID={`${testID}.tick`} />
       <View style={styles.rowText}>
         <Text style={styles.name}>{line.name}</Text>
-        {details.length === 0 ? null : <Text style={styles.meta}>{details.join(' · ')}</Text>}
-        <Text style={styles.figures}>{figures}</Text>
+        {/* The figures, then the code and who counted: one line where it fits. */}
+        <Text style={styles.figures}>
+          {figures}
+          {details.length === 0 ? null : (
+            <Text style={styles.meta}>{` · ${details.join(' · ')}`}</Text>
+          )}
+        </Text>
         {line.recountPending || line.movedWhileCounted !== 0 ? (
           <View style={styles.chips}>
             {line.recountPending ? (
@@ -267,7 +281,7 @@ const ReviewRow = memo(function ReviewRow({
       </View>
     </>
   );
-  if (tick === null) {
+  if (tick === null || tick === 'none') {
     return (
       <View style={styles.row} testID={testID}>
         {body}

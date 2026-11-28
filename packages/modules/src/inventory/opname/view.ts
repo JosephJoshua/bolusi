@@ -273,3 +273,8 @@ export function approveProblem(
   if (opname.countedCount === 0 && !missingAsZero) return 'nothingCounted';
   return null;
 }
+
+/** The filter a review opens on: what differs, or every part when nothing does. */
+export function openingReviewFilter(lines: readonly OpnameReviewLine[]): ReviewFilter {
+  return reviewFilterCount(lines, 'differs') > 0 ? 'differs' : 'all';
+}

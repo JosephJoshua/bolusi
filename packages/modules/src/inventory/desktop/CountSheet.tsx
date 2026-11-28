@@ -101,7 +101,8 @@ export function CountSheet({
 
   return (
     <div ref={frameRef} className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3 @container">
+      {/* As wide as the list below, so its tools end where the count boxes end. */}
+      <div className="flex max-w-[calc(64rem+3rem)] flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3 @container">
         <SearchField
           value={text}
           onChange={setText}
@@ -130,9 +131,11 @@ export function CountSheet({
         />
         <div className="ml-auto flex items-center gap-4">
           {/* Only where the row has room for it: never a line of its own. */}
-          <p className="hidden whitespace-nowrap text-small text-text-muted @[80rem]:block">
-            {editable ? ti('inventory.opname.sheet.hint') : ti('inventory.opname.sheet.closed')}
-          </p>
+          {editable ? null : (
+            <p className="hidden whitespace-nowrap text-small text-text-muted @[56rem]:block">
+              {ti('inventory.opname.sheet.closed')}
+            </p>
+          )}
           {tools}
         </div>
       </div>
@@ -199,12 +202,16 @@ function GroupTitle({
   readonly pinned?: boolean;
 }): React.JSX.Element {
   return (
-    <h3
+    <div
       aria-hidden={pinned || undefined}
-      className={`max-w-4xl border-b border-border bg-surface pb-2 text-small font-semibold text-text-muted ${pinned ? 'pt-2' : 'pt-4'}`}
+      className={`flex max-w-5xl items-end gap-4 border-b border-border bg-surface pb-2 text-small font-semibold text-text-muted ${pinned ? 'pt-2' : 'pt-4'}`}
     >
-      {title}
-    </h3>
+      <h3 className="min-w-0 flex-1 break-words">{title}</h3>
+      {/* The count boxes' titles, over them: the state mark's room, then each box. */}
+      <span className="w-5" />
+      <span className="w-24 text-right">{ti('inventory.opname.sheet.col.count')}</span>
+      <span className="w-20 text-right">{ti('inventory.opname.sheet.rusak')}</span>
+    </div>
   );
 }
 
@@ -232,7 +239,7 @@ function CountRow({
         : ti('inventory.opname.sheet.countedBy', { name: line.countedByName });
   return (
     <div
-      className="flex max-w-4xl items-center gap-4 border-b border-border py-2.5"
+      className="flex max-w-5xl items-center gap-4 border-b border-border py-2.5"
       data-testid={testId}
     >
       <div className="min-w-0 flex-1">
@@ -274,7 +281,6 @@ function CountRow({
         editable={editable}
         failed={states.get(countBoxKey(line.itemId, true)) === 'failed'}
         label={ti('inventory.opname.sheet.countRusak', { name: line.name })}
-        placeholder={ti('inventory.opname.sheet.rusak')}
         rusak
         onSave={(counted) => onSave(counted, true)}
         onNext={onNext}
@@ -291,7 +297,6 @@ function CountBox({
   editable,
   failed,
   label,
-  placeholder,
   rusak = false,
   onSave,
   onNext,
@@ -302,7 +307,6 @@ function CountBox({
   readonly editable: boolean;
   readonly failed: boolean;
   readonly label: string;
-  readonly placeholder?: string;
   readonly rusak?: boolean;
   readonly onSave: (counted: number) => Promise<boolean>;
   readonly onNext: () => void;
@@ -358,7 +362,7 @@ function CountBox({
       <input
         inputMode="numeric"
         aria-label={label}
-        placeholder={placeholder}
+        title={ti('inventory.opname.sheet.hint')}
         value={typed}
         onChange={(event) => {
           editing.current = true;

@@ -547,7 +547,10 @@
       "closed": "Counting has ended.",
       "countRusak": "Damaged count of {name}",
       "rusak": "Damaged",
-      "countedRusak": "Damaged {count}"
+      "countedRusak": "Damaged {count}",
+      "col": {
+        "count": "Count"
+      }
     },
     "submit": {
       "action": "Finish counting",

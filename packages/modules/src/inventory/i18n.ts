@@ -456,6 +456,7 @@ export const INVENTORY_KEYS = [
   'inventory.opname.sheet.closed',
   'inventory.opname.sheet.countRusak',
   'inventory.opname.sheet.rusak',
+  'inventory.opname.sheet.col.count',
   'inventory.opname.sheet.countedRusak',
   'inventory.opname.submit.action',
   'inventory.opname.submit.title',

@@ -10,6 +10,7 @@ import { ti } from '../i18n.js';
 import type { OpnameReview as Review, OpnameReviewLine } from '../opname/queries.js';
 import {
   REVIEW_FILTERS,
+  openingReviewFilter,
   recountable,
   reviewLineKey,
   reviewFilterCount,
@@ -32,11 +33,16 @@ export function OpnameReview({
   onRecount,
   testId,
 }: OpnameReviewProps): React.JSX.Element {
-  const [filter, setFilter] = useState<ReviewFilter>('differs');
+  const [filter, setFilter] = useState<ReviewFilter>(() => openingReviewFilter(review.lines));
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const shown = reviewLinesShown(review.lines, filter);
   const pickable = new Set(recountable(review.lines).map((line) => line.itemId));
-  const costs = review.lossValue !== null;
+  // The worth column only when costs may be seen and some difference has a price.
+  const costs =
+    review.lossValue !== null &&
+    review.lines.some(
+      (line) => line.difference !== null && line.difference !== 0 && line.unitCost !== null,
+    );
   const toggle = (itemId: string): void => {
     if (!pickable.has(itemId)) return;
     const next = new Set(picked);
@@ -236,8 +242,12 @@ function reviewColumns({
       cell: ({ row: { original: line } }) =>
         line.difference === null ? null : (
           <span
-            className={`tabular text-body font-semibold ${
-              line.difference < 0 ? 'text-danger' : 'text-text'
+            className={`tabular text-body ${
+              line.difference < 0
+                ? 'font-semibold text-danger'
+                : line.difference > 0
+                  ? 'font-semibold text-text'
+                  : 'text-text-muted'
             }`}
             data-testid={`${testId}.difference.${reviewLineKey(line)}`}
           >
