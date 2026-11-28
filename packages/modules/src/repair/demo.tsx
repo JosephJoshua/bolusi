@@ -17,6 +17,7 @@ import { demoInventoryRuntime } from '../inventory/demo.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { CASH_ACCOUNT, HANDOVER_REFUND_REASON, MONEY_PERMISSION } from '../money/constants.js';
 import { demoMoneyLedger, demoQris } from '../money/demo.js';
+import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import {
   DEFAULT_UNCOLLECTED_DAYS,
   IN_PROGRESS_OUTCOMES,
@@ -213,6 +214,13 @@ const DEMO_STORES = [
   { id: '01920000-0000-7000-8000-0000000005a1', name: 'Bolusi Jayapura' },
   { id: '01920000-0000-7000-8000-0000000005a2', name: 'Bolusi Sorong' },
   { id: '01920000-0000-7000-8000-0000000005a3', name: 'Bolusi Manokwari' },
+];
+
+/** The roles a drawer can be limited to, as the staff list names them. */
+const DEMO_ROLES = [
+  { id: 'role-kasir', name: 'Kasir' },
+  { id: 'role-teknisi', name: 'Teknisi' },
+  { id: 'role-manajer', name: 'Manajer' },
 ];
 
 /** The `window` key of the colleague hook `demoRepairRuntime` installs (browser tests only). */
@@ -915,6 +923,8 @@ export function demoRepairRuntime(
         .reverse(),
     };
   };
+  // What each servisan was before its latest change, so the demo can take that change back.
+  const beforeChange = new Map<string, TicketDetailRow>();
   const update = (
     ticketId: string,
     kind: string,
@@ -926,6 +936,7 @@ export function demoRepairRuntime(
     // Taking a handover back, correcting a cancelled servisan's details and changing its fee check
     // their own.
     const current = find(ticketId);
+    beforeChange.set(ticketId, current);
     // Changing a cancelled servisan's fee is about the cancel itself, before or after pickup.
     const lifecycle = kind === 'repair.device_returned' || kind === 'repair.handover_reversed';
     if (!lifecycle && kind !== 'repair.cancel_fee_changed') {
@@ -1247,6 +1258,22 @@ export function demoRepairRuntime(
         outcome: 'waiting_for_parts',
         outcomeNote: String(input['note'] ?? ''),
       }),
+    undoChange: (input) => {
+      const t = find(String(input['ticketId']));
+      const before = beforeChange.get(t.id);
+      if (before === undefined || t.events.at(-1)?.kind !== input['change']) {
+        throw REPAIR_REFUSALS.refuse('undoChangedSince');
+      }
+      const { outcome, outcomeNote, readyAt, technicianId, technicianName, workStarted } = before;
+      return update(t.id, 'repair.change_reverted', {
+        outcome,
+        outcomeNote,
+        readyAt,
+        technicianId,
+        technicianName,
+        workStarted,
+      });
+    },
     markRepaired: (input) => {
       const t = find(String(input['ticketId']));
       return update(t.id, 'repair.marked_repaired', {
@@ -1628,6 +1655,7 @@ export function demoRepairRuntime(
 
   // A repaired phone that went home unpaid: the Kas unpaid list names its customer.
   const unpaid = tickets.find((t) => t.id === 't-9');
+  const drawerChoice = memoryDrawerChoice();
   const ledger = demoMoneyLedger(
     {
       now,
@@ -1956,6 +1984,8 @@ export function demoRepairRuntime(
       limitOf: (id: string) => demoLimitOf(actor, permitted, id),
       newId: () => `m-new-${String(Math.random()).slice(2, 10)}`,
       stores: () => Promise.resolve(DEMO_STORES),
+      roles: () => Promise.resolve(DEMO_ROLES),
+      drawerChoice,
       get userId() {
         return actor.userId;
       },
