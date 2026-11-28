@@ -6,6 +6,7 @@
   },
   "refusal": {
     "conflictNotFound": "This conflict wasn’t found.",
+    "ownConflict": "Another owner must check your own change.",
     "notYourPreference": "Only the account’s owner can change its language.",
     "idTaken": "This couldn’t be saved. Create it again.",
     "decisionNeedsPin": "Not approved. This needs your approval PIN, checked online, or approve it on your own phone."
