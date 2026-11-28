@@ -14,6 +14,7 @@ export { PaperScreen, type PaperScreenProps } from './PaperScreen.js';
 export { PaperChoice } from './PaperChoice.js';
 export { StoreBasicsList } from './StoreBasicsList.js';
 export { PAPER_KEY, PHONE_PAPERS, paperLabel, useDevicePaper } from '../paper.js';
+export { phoneDocumentPrinter } from '../document-printer.js';
 export { UncollectedDaysScreen, type UncollectedDaysScreenProps } from './UncollectedDaysScreen.js';
 export type { RepairChrome } from './parts.js';
 export { catalogModelSearch } from '../model-picker.js';
