@@ -66,6 +66,8 @@ export const BOARD_VIEWS = [
   'unassigned',
   'pickup',
   'uncollected',
+  'inStore',
+  'missing',
   'returned',
   'cancelled',
 ] as const;
@@ -78,6 +80,8 @@ export const BOARD_EMPTY_KEY = {
   unassigned: 'repair.board.empty.unassigned',
   pickup: 'repair.board.empty.pickup',
   uncollected: 'repair.board.empty.uncollected',
+  inStore: 'repair.board.empty.inStore',
+  missing: 'repair.board.empty.missing',
   returned: 'repair.board.empty.returned',
   cancelled: 'repair.board.empty.cancelled',
 } as const satisfies Record<BoardView, RepairKey>;
@@ -88,6 +92,8 @@ const BOARD_VIEW_KEY = {
   unassigned: 'repair.board.view.unassigned',
   pickup: 'repair.board.view.pickup',
   uncollected: 'repair.board.view.uncollected',
+  inStore: 'repair.board.view.inStore',
+  missing: 'repair.board.view.missing',
   returned: 'repair.board.view.returned',
   cancelled: 'repair.board.view.cancelled',
 } as const satisfies Record<BoardView, RepairKey>;
@@ -137,6 +143,7 @@ export function boardViews(can: RepairAbilities): readonly BoardView[] {
   return BOARD_VIEWS.filter((view) => {
     if (view === 'cancelled') return can.cancel;
     if (view === 'uncollected') return flagsUncollected(can);
+    if (view === 'missing') return flagsMissing(can);
     return true;
   });
 }
@@ -156,6 +163,8 @@ export function assignsInBulk(can: RepairAbilities, view: BoardView, searching: 
 export function boardSort(view: BoardView): ListTicketsInput['sort'] {
   if (view === 'cancelled') return 'cancelledAt.desc';
   if (view === 'uncollected') return 'readyAt.asc';
+  // In the order they sit on the shelves.
+  if (view === 'inStore' || view === 'missing') return 'number.asc';
   return 'createdAt.desc';
 }
 
@@ -184,6 +193,19 @@ export function opensAttention(reader: { hasPermission(permissionId: string): bo
 /** Phones nobody collected are flagged to the counter and owners, who call the customer. */
 export function flagsUncollected(can: Pick<RepairAbilities, 'intake' | 'cancel'>): boolean {
   return can.intake || can.cancel;
+}
+
+/**
+ * Whoever hands phones back checks the shelves and answers for what is not there; owners are told
+ * too. A technician is neither, so a phone they hold never waits on their own check.
+ */
+export function flagsMissing(can: Pick<RepairAbilities, 'handover' | 'cancel'>): boolean {
+  return can.handover || can.cancel;
+}
+
+/** Who walks the shelves and ticks off the phones: whoever hands them back. */
+export function checksPhones(can: Pick<RepairAbilities, 'handover'>): boolean {
+  return can.handover;
 }
 
 /** Phones ready to collect before this time are not collected: `days` (the store's) before `now`. */
@@ -228,6 +250,10 @@ export function boardFilter(
       return { outcomes: ['repaired', 'cancelled'], location: 'in_store' };
     case 'uncollected':
       return { outcomes: ['repaired', 'cancelled'], location: 'in_store', readyBefore };
+    case 'inStore':
+      return { location: 'in_store' };
+    case 'missing':
+      return { location: 'in_store', missing: true };
     case 'returned':
       return { location: 'returned' };
     case 'cancelled':

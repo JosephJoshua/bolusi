@@ -28,7 +28,8 @@
     "handoverReversed": "Penyerahan dibatalkan",
     "ticketDetailsCorrected": "Data servisan diubah",
     "cancelFeeChanged": "Tagihan pembatalan diubah",
-    "changeReverted": "Perubahan dibatalkan"
+    "changeReverted": "Perubahan dibatalkan",
+    "phonesChecked": "HP di toko dicek"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -82,7 +83,9 @@
       "returned": "Sudah diambil",
       "unassigned": "Belum ada teknisi",
       "cancelled": "Dibatalkan",
-      "uncollected": "Belum diambil"
+      "uncollected": "Belum diambil",
+      "inStore": "Di toko",
+      "missing": "Tidak ditemukan"
     },
     "clearSearch": "Hapus pencarian",
     "checkSync": "Periksa status sinkronisasi",
@@ -98,8 +101,11 @@
       "pickup": "Belum ada HP yang siap diambil.",
       "uncollected": "Tidak ada HP yang lama belum diambil.",
       "returned": "Belum ada HP yang diambil.",
-      "cancelled": "Tidak ada servisan yang dibatalkan."
-    }
+      "cancelled": "Tidak ada servisan yang dibatalkan.",
+      "inStore": "Tidak ada HP pelanggan di toko.",
+      "missing": "Semua HP ditemukan saat cek terakhir."
+    },
+    "missing": "Tidak ditemukan saat cek"
   },
   "cancel": {
     "refundsDp": "Saat mengambil HP, pelanggan menerima kembali {amount} dari DP.",
@@ -127,7 +133,31 @@
     "screen": "Layar",
     "signal": "Sinyal & SIM",
     "speaker": "Speaker",
-    "touch": "Layar sentuh"
+    "touch": "Layar sentuh",
+    "title": "Cek HP di toko",
+    "start": "Cek HP",
+    "intro": "Centang setiap HP yang ada di rak.",
+    "searchHint": "Cari no. servisan atau nama",
+    "noMatches": "Tidak ada HP dengan nomor atau nama itu.",
+    "progress": "{found} dari {total} HP ditemukan",
+    "save": "Simpan hasil cek",
+    "confirmTitle": "{count} HP tidak ditemukan",
+    "confirmMessage": "HP yang belum dicentang masuk ke Perlu dicek sampai ditemukan.",
+    "keepChecking": "Lanjut cek",
+    "discardTitle": "Tinggalkan cek ini?",
+    "discardMessage": "Centang yang sudah dibuat tidak disimpan.",
+    "discard": "Tinggalkan",
+    "saved": "Hasil cek disimpan",
+    "allFound": "Semua HP ditemukan.",
+    "savedMissing": "{count} HP tidak ditemukan dan masuk ke Perlu dicek.",
+    "close": "Selesai",
+    "last": "Dicek {time} oleh {name}",
+    "lastNoName": "Dicek {time}",
+    "never": "Belum pernah dicek",
+    "missingSince": "Tidak ditemukan saat cek {time}",
+    "foundIt": "Sudah ketemu",
+    "foundSaved": "HP ditandai sudah ketemu.",
+    "found": "Ada"
   },
   "condition": {
     "checks": "Cek fungsi",
@@ -763,7 +793,9 @@
     "feeBelowCharged": "Tagihan sudah dicatat di perangkat lain. Ubah tagihan kembali.",
     "undoChangedSince": "Servisan ini sudah berubah sejak itu, jadi tidak dapat dibatalkan.",
     "undoNotYours": "Hanya yang membuat perubahan ini yang dapat membatalkannya.",
-    "undoExpired": "Perubahan ini sudah terlalu lama, jadi tidak dapat dibatalkan."
+    "undoExpired": "Perubahan ini sudah terlalu lama, jadi tidak dapat dibatalkan.",
+    "checkEmpty": "Centang HP yang ditemukan terlebih dahulu.",
+    "checkTwice": "Ada HP yang tercatat dua kali. Ulangi cek."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1037,7 +1069,8 @@
       "checkAllAsk": "Tandai {count} catatan sudah dicek?",
       "checkAllBody": "Semua catatan ini tidak muncul lagi di Perlu dicek.",
       "checkedAll": "{count} catatan ditandai sudah dicek."
-    }
+    },
+    "missing": "HP tidak ditemukan"
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",

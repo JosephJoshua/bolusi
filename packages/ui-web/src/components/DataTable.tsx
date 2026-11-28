@@ -92,6 +92,8 @@ export interface DataTableProps<T> {
   readonly onSelect: (row: T) => void;
   /** Enter or a double click on a row. */
   readonly onActivate?: ((row: T) => void) | undefined;
+  /** A single click (and Space) activates the row too, as in a list ticked off one row at a time. */
+  readonly activateOnClick?: boolean | undefined;
   /**
    * Whether headers sort the rows. Off for a list loaded page by page: sorting here would order
    * only the pages loaded so far.
@@ -194,6 +196,7 @@ export function DataTable<T>({
   selectedId,
   onSelect,
   onActivate,
+  activateOnClick = false,
   sortable = true,
   sorting: sortingProp,
   onSortingChange,
@@ -347,7 +350,10 @@ export function DataTable<T>({
     } else if (event.key === ' ' && checks !== undefined && selectedIndex >= 0) {
       event.preventDefault();
       tick(selectedIndex, event.shiftKey);
-    } else if (event.key === 'Enter' && selectedIndex >= 0) {
+    } else if (
+      (event.key === 'Enter' || (activateOnClick && event.key === ' ')) &&
+      selectedIndex >= 0
+    ) {
       event.preventDefault();
       onActivate?.(modelRows[selectedIndex]!.original);
     }
@@ -479,8 +485,12 @@ export function DataTable<T>({
                   aria-rowindex={item.index + 2}
                   aria-selected={selected}
                   data-testid={testId === undefined ? undefined : `${testId}.row.${row.id}`}
-                  onClick={() => onSelect(row.original)}
-                  onDoubleClick={() => onActivate?.(row.original)}
+                  onClick={(event) => {
+                    onSelect(row.original);
+                    // A double click sends a second click (detail 2): one activation, not two.
+                    if (activateOnClick && event.detail <= 1) onActivate?.(row.original);
+                  }}
+                  onDoubleClick={activateOnClick ? undefined : () => onActivate?.(row.original)}
                   className={clsx(
                     'absolute inset-x-0 grid cursor-pointer items-center gap-x-3 border-b border-border px-6 transition-colors',
                     selected || ticked ? 'bg-info-bg' : 'hover:bg-surface-alt',

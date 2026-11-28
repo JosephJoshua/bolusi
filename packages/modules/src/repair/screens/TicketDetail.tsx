@@ -77,6 +77,8 @@ import {
   ticketMoneyTarget,
   ticketStatus,
   flagsUncollected,
+  flagsMissing,
+  checksPhones,
   uncollectedDays,
   type IntakeDraft,
   type TicketAction,
@@ -84,6 +86,7 @@ import {
   repairedDoneKey,
 } from '../flows.js';
 import { useTicketPage } from '../ticket-page.js';
+import { flaggedMissing } from '../phone-check.js';
 import {
   lineCaption,
   openStepStale,
@@ -195,8 +198,20 @@ export function TicketDetail({
   onRegisterDiscardGuard,
   testID = 'repair.ticket',
 }: TicketDetailProps): React.JSX.Element {
-  const { runtime, can, money, runner, query, ticket, reload, done, setDone, changed, runInPlace } =
-    useTicketPage(ticketId, 'ticket');
+  const {
+    runtime,
+    can,
+    money,
+    runner,
+    query,
+    ticket,
+    reload,
+    done,
+    setDone,
+    changed,
+    runInPlace,
+    markFound,
+  } = useTicketPage(ticketId, 'ticket');
   const [step, setStep] = useState<Step>(() =>
     answerRequestId !== undefined
       ? { kind: 'approval', requestId: answerRequestId }
@@ -744,6 +759,9 @@ export function TicketDetail({
       flagsUncollected(can) && uncollectedLimit.status === 'ready'
         ? uncollectedDays(row, uncollectedLimit.data.days, now())
         : null;
+    // The last check of the phones did not find it; whoever hands phones back may clear that.
+    const missing = flagsMissing(can) && flaggedMissing(row);
+    const foundIt = missing && checksPhones(can);
     return (
       <View testID={`${testID}.content`}>
         {/* On a tablet the photos and history sit beside the record instead of under it. */}
@@ -769,6 +787,14 @@ export function TicketDetail({
                       testID={`${testID}.uncollected`}
                     />
                   )}
+                  {missing ? (
+                    <Chip
+                      label={tn('repair.board.missing')}
+                      icon="warning"
+                      tone="danger"
+                      testID={`${testID}.missing`}
+                    />
+                  ) : null}
                 </View>
                 <View style={styles.customerRow}>
                   <Text style={styles.customer} testID={`${testID}.customer`}>
@@ -888,11 +914,23 @@ export function TicketDetail({
               </View>
 
               {layout.alternative === null &&
+              !foundIt &&
               more.length === 0 &&
               finals.length === 0 &&
               messageKind === null &&
               claimAction === null ? null : (
                 <View style={styles.actions}>
+                  {foundIt ? (
+                    // The phone the last check missed is in hand: one tap clears the flag.
+                    <Button
+                      label={tn('repair.check.foundIt')}
+                      variant="secondary"
+                      size="compact"
+                      onPress={markFound}
+                      disabled={runner.busy}
+                      testID={`${testID}.foundIt`}
+                    />
+                  ) : null}
                   {claimAction === null ? null : (
                     <Button
                       label={tn('repair.warrantyClaim.action')}

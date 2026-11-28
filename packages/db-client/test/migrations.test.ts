@@ -56,6 +56,8 @@ const SPEC_TABLES = [
   'quarantined_ops',
   'repair_customers',
   'repair_intake_options',
+  'repair_phone_check_items',
+  'repair_phone_checks',
   'repair_quote_lines',
   'repair_store_cancel_fees',
   'repair_store_intake_options',
@@ -115,6 +117,8 @@ const SPEC_INDEXES = [
   'idx_purchasing_payments_supplier',
   'idx_purchasing_receipt_lines_order',
   'idx_purchasing_receipts_order',
+  'idx_repair_phone_check_items_ticket',
+  'idx_repair_phone_checks_store',
   'idx_repair_quote_lines_ticket',
   'idx_repair_ticket_events_ticket',
   'idx_repair_tickets_claim_of',
@@ -204,7 +208,7 @@ describe('runClientMigrations against a fresh database', () => {
     const result = await runClientMigrations(driver, { now: () => 1_700_000_000_000 });
     expect(result.applied).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 28, 29, 31, 32, 33,
-      34, 35, 36, 37,
+      34, 35, 36, 37, 38,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -241,6 +245,7 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 35, name: 'cash_drawers', applied_at: 1_700_000_000_000 },
       { version: 36, name: 'supplier_payments', applied_at: 1_700_000_000_000 },
       { version: 37, name: 'stock-opname', applied_at: 1_700_000_000_000 },
+      { version: 38, name: 'repair_phone_checks', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -252,12 +257,12 @@ describe('runner is idempotent', () => {
 
     expect(first.applied).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 28, 29, 31, 32, 33,
-      34, 35, 36, 37,
+      34, 35, 36, 37, 38,
     ]);
     expect(second.applied).toEqual([]);
 
     const rows = await driver.execute(`SELECT COUNT(*) AS c FROM migrations`);
-    expect(rows.rows).toEqual([{ c: 30 }]);
+    expect(rows.rows).toEqual([{ c: 31 }]);
     // Re-running must not re-seed the singleton either.
     const state = await driver.execute(`SELECT COUNT(*) AS c FROM sync_state`);
     expect(state.rows).toEqual([{ c: 1 }]);

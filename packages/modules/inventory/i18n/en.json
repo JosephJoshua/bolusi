@@ -512,7 +512,7 @@
       "counters": "Counted by: {names}"
     },
     "sheet": {
-      "search": "Search name, code or barcode",
+      "search": "Search name or code",
       "filter": {
         "all": "All",
         "uncounted": "Not counted",
@@ -525,7 +525,7 @@
       "notYou": "Recounted by someone else",
       "empty": "No items match.",
       "nothing": "Nothing to count.",
-      "hint": "Type the count, then press Enter for the next item.",
+      "hint": "Enter saves and moves on",
       "closed": "Counting has ended."
     },
     "submit": {

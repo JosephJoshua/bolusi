@@ -512,7 +512,7 @@
       "counters": "Penghitung: {names}"
     },
     "sheet": {
-      "search": "Cari nama, kode, atau barcode",
+      "search": "Cari nama atau kode",
       "filter": {
         "all": "Semua",
         "uncounted": "Belum dihitung",
@@ -525,7 +525,7 @@
       "notYou": "Dihitung ulang oleh orang lain",
       "empty": "Tidak ada barang yang cocok.",
       "nothing": "Tidak ada barang untuk dihitung.",
-      "hint": "Ketik jumlah, lalu tekan Enter untuk lanjut ke barang berikutnya.",
+      "hint": "Enter untuk simpan dan lanjut",
       "closed": "Penghitungan sudah selesai."
     },
     "submit": {

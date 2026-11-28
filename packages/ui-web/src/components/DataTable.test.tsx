@@ -104,6 +104,54 @@ describe('DataTable keyboard', () => {
     expect(onActivate).toHaveBeenCalledWith(ROWS[2]);
   });
 
+  it('activates on a single click and on Space when asked, never twice for a double click', () => {
+    const onSelect = vi.fn();
+    const onActivate = vi.fn();
+    render(
+      <DataTable
+        rows={ROWS}
+        columns={COLUMNS}
+        getRowId={(row) => row.id}
+        selectedId="a"
+        onSelect={onSelect}
+        onActivate={onActivate}
+        activateOnClick
+        label="Rows"
+        testId="t"
+      />,
+    );
+    fireEvent.click(screen.getByTestId('t.row.b'));
+    expect(onSelect).toHaveBeenLastCalledWith(ROWS[1]);
+    expect(onActivate).toHaveBeenLastCalledWith(ROWS[1]);
+    // A real double click: two clicks, the second counted as such, then the double click.
+    fireEvent.click(screen.getByTestId('t.row.c'), { detail: 1 });
+    fireEvent.click(screen.getByTestId('t.row.c'), { detail: 2 });
+    fireEvent.doubleClick(screen.getByTestId('t.row.c'), { detail: 2 });
+    expect(onActivate).toHaveBeenCalledTimes(2);
+    expect(onActivate).toHaveBeenLastCalledWith(ROWS[2]);
+    fireEvent.keyDown(screen.getAllByRole('rowgroup')[1]!, { key: ' ' });
+    expect(onActivate).toHaveBeenLastCalledWith(ROWS[0]);
+  });
+
+  it('only selects on a click otherwise, and Space does nothing', () => {
+    const onActivate = vi.fn();
+    render(
+      <DataTable
+        rows={ROWS}
+        columns={COLUMNS}
+        getRowId={(row) => row.id}
+        selectedId="a"
+        onSelect={() => undefined}
+        onActivate={onActivate}
+        label="Rows"
+        testId="t"
+      />,
+    );
+    fireEvent.click(screen.getByTestId('t.row.b'));
+    fireEvent.keyDown(screen.getAllByRole('rowgroup')[1]!, { key: ' ' });
+    expect(onActivate).not.toHaveBeenCalled();
+  });
+
   it('lets a row another device just changed glow, and only that row', () => {
     render(
       <DataTable

@@ -75,6 +75,7 @@ export interface AttentionListProps {
 }
 
 const ICON: Readonly<Record<AttentionCount, IconName>> = {
+  missing: 'phoneDevice',
   uncollected: 'clock',
   belowZero: 'parts',
   partlyReceived: 'buy',
