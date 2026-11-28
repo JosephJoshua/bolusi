@@ -46,7 +46,7 @@ interface Row {
 
 const MATRIX: readonly Row[] = [
   // Switcher — the four §5 states + the data-backed happy path + the idle lock.
-  { screen: 'switcher', state: 'loading', testId: 'switcher-screen', text: 'Pilih pengguna' },
+  { screen: 'switcher', state: 'loading', testId: 'switcher-screen', text: 'Pilih karyawan' },
   { screen: 'switcher', state: 'empty', testId: 'switcher-empty' },
   { screen: 'switcher', state: 'error', testId: 'switcher-error' },
   { screen: 'switcher', state: 'unauthorized', testId: 'switcher-unauthorized' },

@@ -875,7 +875,7 @@ describe('repair settings on the PC', () => {
     expect(screen.queryByTestId('desktop.settings.discard')).toBeNull();
 
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Ganti pengguna' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Ganti karyawan' }));
     await screen.findByTestId('desktop.settings.discard');
     fireEvent.click(byTestId('desktop.settings.discard.cancel'));
     expect((byTestId('repair.desk.fees.beforeWork') as HTMLInputElement).value).toBe('35.000');
