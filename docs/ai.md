@@ -16,7 +16,10 @@ is the Claude Doc "AI assistant and AI features: design proposal".
 - Owners and Manajer use the assistant. AI scanning of paper is a per-role switch,
   on for owners and Manajer, off for Kasir and technicians.
 - IMEI and KTP are read on the device (barcode, then on-device text recognition,
-  then Luhn and NIK checks), never by a cloud model.
+  then Luhn and NIK checks), never by a cloud model. The intake's IMEI field scans
+  the box or *#06# barcode with the phone camera; the counter PC takes a USB
+  scanner or a paste. No screen asks for a KTP yet, so KTP reading waits for the
+  screen that will.
 - Findings about a specific staff member go to owners only.
 - Every store job works without AI and without internet; scans taken offline wait
   in the media queue.

@@ -5,12 +5,12 @@ import { Button, ChoiceList, Dialog, IconButton, Tabs, TextArea, TextField } fro
 import { ChevronRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
-import { useActionRunner } from '../../screen-kit/index.js';
 import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
+import { useReceiveOrder, useSaveOrder, useSupplierForm } from '../actions.js';
 import {
   MAX_LINE_QTY,
   MAX_PURCHASING_NOTE,
@@ -24,9 +24,7 @@ import {
   canSave,
   draftChanged,
   draftOf,
-  orderInput,
   receiveHint,
-  receiveInput,
   receiveStart,
   receivedTotal,
   removeLine,
@@ -34,7 +32,7 @@ import {
   type OrderDraft,
 } from '../order-form.js';
 import type { OrderDetailRow, SupplierRow } from '../queries.js';
-import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
+import { usePurchasingQuery } from '../runtime.js';
 
 export function discardCopy(): DiscardCopy {
   return {
@@ -58,8 +56,7 @@ export interface OrderDialogProps {
  * the supplier. "Pesan" places it; "Simpan draf" keeps it to finish later.
  */
 export function OrderDialog({ order, onClose, onDone }: OrderDialogProps): React.JSX.Element {
-  const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
+  const { runner, save: saveOrder } = useSaveOrder(order?.id, onDone);
   const start = order === undefined ? EMPTY_ORDER : draftOf(order);
   const [draft, setDraft] = useState<OrderDraft>(start);
   const [addingSupplier, setAddingSupplier] = useState(false);
@@ -70,18 +67,7 @@ export function OrderDialog({ order, onClose, onDone }: OrderDialogProps): React
     `desk.form.suppliers:${String(reloadNonce)}`,
   );
 
-  const save = (place: boolean): void => {
-    void runner
-      .run(async () =>
-        order === undefined
-          ? (await runtime.run('draftOrder', orderInput(draft, place))).orderId
-          : (await runtime.run('editOrder', { orderId: order.id, ...orderInput(draft, place) }))
-              .orderId,
-      )
-      .then((orderId) => {
-        if (orderId !== undefined) onDone(orderId, place);
-      });
-  };
+  const save = (place: boolean): void => saveOrder(draft, place);
   const ready = canSave(draft);
 
   return (
@@ -210,8 +196,7 @@ export interface ReceiveDialogProps {
 
 /** Terima barang: how many of each part came, starting at what is still to come. */
 export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): React.JSX.Element {
-  const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
+  const { runner, save: saveReceipt } = useReceiveOrder(order, onDone);
   const start = receiveStart(order);
   const [counts, setCounts] = useState(start);
   const [note, setNote] = useState('');
@@ -224,11 +209,7 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
         price === null ? '' : String(price),
       ]),
     );
-    void runner
-      .run(() => runtime.run('receiveOrder', receiveInput(order, counts, note, typed)))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
+    saveReceipt(counts, note, typed);
   };
   return (
     <TaskDialog
@@ -298,33 +279,9 @@ export function SupplierDialog({
   onClose,
   onDone,
 }: SupplierDialogProps): React.JSX.Element {
-  const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
-  const [name, setName] = useState(supplier?.name ?? '');
-  const [phone, setPhone] = useState(supplier?.phone ?? '');
-  const [note, setNote] = useState(supplier?.note ?? '');
-  const details = { name: name.trim(), phone: phone.trim() || null, note: note.trim() || null };
-  const from = {
-    name: supplier?.name ?? '',
-    phone: supplier?.phone ?? null,
-    note: supplier?.note ?? null,
-  };
-  const changed =
-    details.name !== from.name || details.phone !== from.phone || details.note !== from.note;
+  const { runner, name, setName, phone, setPhone, note, setNote, details, changed, save } =
+    useSupplierForm(supplier, onDone);
   const testId = 'purchasing.desk.supplierForm';
-
-  const save = (archived: boolean): void => {
-    void runner
-      .run(async () =>
-        supplier === undefined
-          ? (await runtime.run('addSupplier', details)).supplierId
-          : (await runtime.run('editSupplier', { supplierId: supplier.id, archived, ...details }))
-              .supplierId,
-      )
-      .then((supplierId) => {
-        if (supplierId !== undefined) onDone(supplierId);
-      });
-  };
 
   return (
     <TaskDialog

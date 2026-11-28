@@ -26,6 +26,8 @@ import { useState } from 'react';
 import { Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { CHECKLIST_STATES } from '../constants.js';
+import { imeiInput } from '../contact.js';
+import { useImeiScan } from '../imei-scan.js';
 import { modelCaption, useModelPicker } from '../model-picker.js';
 import { PATTERN_MIN_DOTS, SCREEN_LOCK_KINDS } from '../screen-lock.js';
 
@@ -219,6 +221,7 @@ export function DeviceStep({
   const { matched, suggestions, memory, colours, pick, tidyModel } = useModelPicker(device, set);
   const claim = draft.claimOf !== null;
   const fixedImei = draft.claimOf?.imei ?? '';
+  const imeiScan = useImeiScan((imei) => set({ imei }));
 
   return (
     <View>
@@ -308,7 +311,7 @@ export function DeviceStep({
                       key={option.id}
                       label={choice}
                       selected={device.brand === choice}
-                      onToggle={() => set({ brand: choice })}
+                      onToggle={() => set({ brand: device.brand === choice ? '' : choice })}
                       testID={`${testID}.brandChoice.${choice}`}
                     />
                   );
@@ -348,14 +351,27 @@ export function DeviceStep({
           <TextInput
             label={tn('repair.device.imeiField')}
             value={device.imei}
-            onChangeText={(imei) => set({ imei: imei.replace(/[^\d\s-]/g, '') })}
+            onChangeText={(imei) => {
+              imeiScan.clearProblem();
+              set({ imei: imeiInput(imei) });
+            }}
             keyboardType="number-pad"
-            errorMessage={imeiError}
+            errorMessage={imeiScan.problem ?? imeiError}
             testID={`${testID}.imei`}
           />
         ) : (
           <Field label={tn('repair.device.imei')} value={fixedImei} testID={`${testID}.imei`} />
         )}
+        {fixedImei === '' && imeiScan.scan !== undefined ? (
+          <View style={styles.inlineAction}>
+            <TextButton
+              label={tn('repair.device.scanImei')}
+              icon="scan"
+              onPress={imeiScan.scan}
+              testID={`${testID}.scanImei`}
+            />
+          </View>
+        ) : null}
       </View>
       <ScreenLockField
         kind={device.lockKind}
@@ -556,7 +572,7 @@ export function ConditionStep({
                 value={draft.checks[option.id] ?? 'not_checked'}
                 onChange={(state) => update({ checks: { ...draft.checks, [option.id]: state } })}
                 size="compact"
-                inline
+                layout="inline"
                 testID={`${testID}.check.${option.id}`}
               />
             </View>
@@ -809,7 +825,6 @@ export function PriceStep({
           value={chosenReady(draft, options.readyBy)}
           onChange={(ready) => update({ ready })}
           size="compact"
-          wrap
           testID={`${testID}.ready`}
         />
       </Section>
@@ -981,6 +996,8 @@ const CHECK_ROW_TEXT = 340;
 const CHECK_ROW_CHROME = 2 * space.lg + space.md;
 
 const styles = StyleSheet.create({
+  // A text action sits flush with the field's label above it.
+  inlineAction: { flexDirection: 'row', marginTop: space.xs, marginLeft: -space.sm },
   // The divider gets real room on both sides: tight against the pills it read as cramped.
   check: {
     flexDirection: 'row',
@@ -994,7 +1011,6 @@ const styles = StyleSheet.create({
   sectionTitle: { ...type.bodyBold, color: color.text },
   videoSection: { marginTop: space.lg, gap: space.sm },
   checkLabelBeside: { flex: 1 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   suggestions: { marginTop: space.sm },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   patternProblem: { ...type.bodySm, color: color.danger },

@@ -24,7 +24,7 @@ import {
 import { Defs, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
 
 import { bleedMargins, bleedPadding, useBleed } from '../layout.js';
-import { color, space } from '../tokens.js';
+import { color, size, space, touch } from '../tokens.js';
 
 export interface ChipRowProps {
   /** ToggleChip, ActionChip or Chip elements, in order. */
@@ -49,7 +49,14 @@ const styles = StyleSheet.create({
   frame: { flexGrow: 0 },
   // A ScrollView grows by default; inside a scrolling screen that stretched the row to fill it.
   scroller: { flexGrow: 0 },
-  row: { flexDirection: 'row', gap: space.sm, alignItems: 'center' },
+  // Chips are drawn at 36 dp with their touch padded to 48: Android delivers no touch outside a
+  // ScrollView's bounds, so that padding lives inside the row.
+  row: {
+    flexDirection: 'row',
+    gap: space.sm,
+    alignItems: 'center',
+    paddingVertical: (touch.min - size.control) / 2,
+  },
   fade: { position: 'absolute', top: 0, bottom: 0, width: FADE },
   fadeStart: { left: 0 },
   fadeEnd: { right: 0 },
@@ -181,6 +188,39 @@ export function ChipRow({
       {more.end ? (
         <EdgeFade side="end" background={background} testID={`${testID}.fade.end`} />
       ) : null}
+    </View>
+  );
+}
+
+/** The touch room a 36 dp chip reaches past what it draws, up to the 48 dp floor. */
+const CHIP_SLOP = (touch.min - size.control) / 2;
+
+const wrapStyles = StyleSheet.create({
+  // Android delivers no touch outside a parent's bounds: the outer rows' slop lives inside the
+  // group, and rows sit two slops apart so neighbouring targets never overlap.
+  wrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: space.sm,
+    rowGap: 2 * CHIP_SLOP,
+    paddingVertical: CHIP_SLOP,
+  },
+});
+
+/**
+ * ChipWrap — chips on as many lines as they need, for a set that must all be in sight at once (a
+ * servisan's repair types). Each chip keeps its full 48 dp target on every line.
+ */
+export function ChipWrap({
+  children,
+  testID,
+}: {
+  readonly children: ReactNode;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  return (
+    <View style={wrapStyles.wrap} testID={testID}>
+      {children}
     </View>
   );
 }

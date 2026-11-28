@@ -744,6 +744,26 @@ export interface RepairIntakeOptions {
   updatedBy: string;
 }
 
+export interface RepairPhoneCheckItems {
+  checkedAt: Int8;
+  checkId: string;
+  found: number;
+  storeId: string;
+  tenantId: string;
+  ticketId: string;
+}
+
+export interface RepairPhoneChecks {
+  checkedAt: Int8;
+  checkedBy: string;
+  found: number;
+  id: string;
+  missing: number;
+  shelf: number;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface RepairQuoteLines {
   amount: Int8;
   createdAt: Int8;
@@ -1033,6 +1053,8 @@ export interface DB {
   refusedOperations: RefusedOperations;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
+  repairPhoneCheckItems: RepairPhoneCheckItems;
+  repairPhoneChecks: RepairPhoneChecks;
   repairQuoteLines: RepairQuoteLines;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;

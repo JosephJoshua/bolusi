@@ -1,25 +1,18 @@
 // Stock opname's tasks on the counter PC, each a dialog: start one, end the counting, send parts back
-// for a recount, approve, or cancel. The drafts and checks are the phone's (opname/view).
+// for a recount, approve, or cancel. Their rules and commands live in the shared opname/actions.
 import { formatMoney } from '@bolusi/i18n';
 import { ChoiceList, Switch, TextArea, ToggleChip } from '@bolusi/ui-web';
-import { useState } from 'react';
-
-import { useActionRunner } from '../../screen-kit/index.js';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
-import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti } from '../i18n.js';
+import {
+  useApproveOpname,
+  useAskOpnameRecount,
+  useRejectOpname,
+  useStartOpname,
+  useSubmitOpname,
+} from '../opname/actions.js';
 import { MAX_OPNAME_NOTE } from '../opname/operations.js';
 import type { OpnameRow } from '../opname/queries.js';
-import {
-  EMPTY_START,
-  approveProblem,
-  canStart,
-  startChanged,
-  startInput,
-  startableCategories,
-  type StartDraft,
-} from '../opname/view.js';
-import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 
 function discardCopy(): DiscardCopy {
   return {
@@ -62,34 +55,14 @@ export function StartOpnameDialog({
   readonly onClose: () => void;
   readonly onDone: (opnameId: string) => void;
 }): React.JSX.Element {
-  const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
-  const [draft, setDraft] = useState<StartDraft>(EMPTY_START);
-  const categories = useInventoryQuery(
-    async (rt) => startableCategories((await rt.query('listCategories', {})).rows),
-    'desk.opname.start.categories',
-  );
+  const { runner, draft, setDraft, toggleCategory, categories, ready, dirty, start } =
+    useStartOpname(onDone);
   const testId = 'inventory.desk.opname.start';
-  const ready = canStart(draft);
-  const start = (): void => {
-    void runner
-      .run(async () => (await runtime.run('startOpname', startInput(draft))).opnameId)
-      .then((opnameId) => {
-        if (opnameId !== undefined) onDone(opnameId);
-      });
-  };
-  const toggle = (categoryId: string): void =>
-    setDraft({
-      ...draft,
-      categoryIds: draft.categoryIds.includes(categoryId)
-        ? draft.categoryIds.filter((id) => id !== categoryId)
-        : [...draft.categoryIds, categoryId],
-    });
   return (
     <TaskDialog
       title={ti('inventory.opname.start.title')}
       runner={runner}
-      dirty={startChanged(draft)}
+      dirty={dirty}
       discard={discardCopy()}
       onClose={onClose}
       submitLabel={ti('inventory.opname.start.submit')}
@@ -120,12 +93,12 @@ export function StartOpnameDialog({
             {ti('inventory.opname.start.categories')}
           </p>
           <div className="flex flex-wrap gap-2" data-testid={`${testId}.categories`}>
-            {(categories.status === 'ready' ? categories.data : []).map((category) => (
+            {categories.map((category) => (
               <ToggleChip
                 key={category.id}
                 label={category.name}
                 selected={draft.categoryIds.includes(category.id)}
-                onToggle={() => toggle(category.id)}
+                onToggle={() => toggleCategory(category.id)}
                 testId={`${testId}.category.${category.id}`}
               />
             ))}
@@ -153,16 +126,8 @@ export function SubmitOpnameDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
+  const { runner, submit } = useSubmitOpname(opname, onDone);
   const left = opname.partCount - opname.countedCount;
-  const submit = (): void => {
-    void runner
-      .run(async () => runtime.run('submitOpname', { opnameId: opname.id }))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
   return (
     <TaskDialog
       title={ti('inventory.opname.submit.title')}
@@ -196,26 +161,17 @@ export function RecountDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
-  const [note, setNote] = useState('');
+  const { runner, note, setNote, dirty, save } = useAskOpnameRecount(opnameId, itemIds, onDone);
   const testId = 'inventory.desk.opname.recount';
-  const ask = (): void => {
-    void runner
-      .run(async () => runtime.run('askOpnameRecount', { opnameId, itemIds: [...itemIds], note }))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
   return (
     <TaskDialog
       title={ti('inventory.opname.recount.title')}
       runner={runner}
-      dirty={note.trim() !== ''}
+      dirty={dirty}
       discard={discardCopy()}
       onClose={onClose}
       submitLabel={ti('inventory.opname.recount.submit')}
-      onSubmit={ask}
+      onSubmit={save}
       testId={testId}
     >
       <p className="text-body text-text">
@@ -242,52 +198,26 @@ export function ApproveOpnameDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
-  const [missingAsZero, setMissingAsZero] = useState(false);
-  const [note, setNote] = useState('');
+  const form = useApproveOpname(opname, onDone);
+  const { runner, missingAsZero, setMissingAsZero, note, setNote, limit } = form;
   const testId = 'inventory.desk.opname.approve';
-  const outlook = useInventoryQuery(
-    async (rt) => {
-      const [review, plan] = await Promise.all([
-        rt.query('opnameReview', { opnameId: opname.id, missingAsZero }),
-        rt.query('opnameApprovalPlan', { opnameId: opname.id, missingAsZero }),
-      ]);
-      return { review: review.rows[0] ?? null, adjusted: plan.rows[0]?.adjustments.length ?? 0 };
-    },
-    `desk.opname.approve:${opname.id}:${String(missingAsZero)}`,
-  );
-  const ready = outlook.status === 'ready' ? outlook.data : null;
-  // An owner has no limit; a Manajer approves within theirs, and never an opname they counted in.
-  const limit = runtime.limitOf(INVENTORY_PERMISSION.approveOpname);
-  const countedHere = opname.counters.some((counter) => counter.userId === runtime.userId);
-  const loss = ready?.review?.lossValue ?? null;
-  const problem = approveProblem(opname, missingAsZero);
+  const ready = form.outlook;
   const blocked =
-    problem !== null
-      ? ti(`inventory.opname.approve.problem.${problem}`)
-      : limit !== null && countedHere
-        ? ti('inventory.opname.approve.ownCount')
-        : limit !== null && loss !== null && loss > limit
-          ? ti('inventory.opname.approve.overLimit')
-          : null;
-  const approve = (): void => {
-    void runner
-      .run(async () => runtime.run('approveOpname', { opnameId: opname.id, missingAsZero, note }))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
+    form.blocked === null
+      ? null
+      : form.blocked === 'ownCount' || form.blocked === 'overLimit'
+        ? ti(`inventory.opname.approve.${form.blocked}`)
+        : ti(`inventory.opname.approve.problem.${form.blocked}`);
   const uncounted = ready?.review?.uncountedWithStock ?? 0;
   return (
     <TaskDialog
       title={ti('inventory.opname.approve.title')}
       runner={runner}
-      dirty={note.trim() !== '' || missingAsZero}
+      dirty={form.dirty}
       discard={discardCopy()}
       onClose={onClose}
       submitLabel={ti('inventory.opname.approve.submit')}
-      onSubmit={approve}
+      onSubmit={form.save}
       submitDisabled={blocked !== null || ready === null}
       hint={
         blocked ??
@@ -355,26 +285,17 @@ export function RejectOpnameDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const runtime = useInventoryRuntime();
-  const runner = useActionRunner();
-  const [note, setNote] = useState('');
+  const { runner, note, setNote, dirty, save } = useRejectOpname(opnameId, onDone);
   const testId = 'inventory.desk.opname.reject';
-  const reject = (): void => {
-    void runner
-      .run(async () => runtime.run('rejectOpname', { opnameId, note }))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
   return (
     <TaskDialog
       title={ti('inventory.opname.reject.title')}
       runner={runner}
-      dirty={note.trim() !== ''}
+      dirty={dirty}
       discard={discardCopy()}
       onClose={onClose}
       submitLabel={ti('inventory.opname.reject.submit')}
-      onSubmit={reject}
+      onSubmit={save}
       destructive
       testId={testId}
     >

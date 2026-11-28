@@ -27,6 +27,7 @@ import {
   type EntitySyncStatuses,
   type LiveSource,
   type PhotoCapture,
+  type ScanCode,
   type QueryState,
   type SignatureCapture,
   type ThumbnailLoader,
@@ -151,6 +152,11 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
    * web). Absent ⇒ this build cannot, and the photo viewer shows no share button.
    */
   readonly sharePhoto?: ((ref: ThumbnailRef) => Promise<'done' | 'failed'>) | undefined;
+  /**
+   * Read a barcode or QR code with the camera (`imei-scan.tsx`): the code read, or null when the
+   * person backed out. Absent ⇒ this device has no camera scanner, and the IMEI field offers none.
+   */
+  readonly scanCode?: ScanCode | undefined;
   /** Record the customer's ownership video. Absent ⇒ this device cannot (a PC with no webcam). */
   readonly recordVideo?: VideoCapture | undefined;
   /** Play a stored clip. Absent ⇒ this build cannot, and the clip shows without a play button. */

@@ -6,6 +6,7 @@ export {
   type BoardFilters,
   type RepairBoardPageProps,
 } from './Board.js';
+export { PhoneCheckPage, type PhoneCheckPageProps } from './PhoneCheck.js';
 export { AttentionPage, type AttentionPageProps } from './Attention.js';
 export type { AttentionCount } from '../attention.js';
 export { IntakePage, type IntakePageProps } from './Intake.js';

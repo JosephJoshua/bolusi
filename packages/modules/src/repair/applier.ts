@@ -37,6 +37,7 @@ import {
   REPAIR_STORE_INTAKE_OPTIONS_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
+  REPAIR_PHONE_CHECK_ENTITY,
   REPAIR_TICKET_ENTITY,
   ownershipVideoSlot,
   workPhotoSlot,
@@ -256,6 +257,37 @@ export const repairStoreUncollectedTable: ProjectionTableManifest = {
   primaryKey: ['store_id'],
   entityType: REPAIR_STORE_UNCOLLECTED_ENTITY,
   entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
+export const repairPhoneChecksTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    checked_by: 'text',
+    checked_at: 'integer',
+    found: 'integer',
+    missing: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: REPAIR_PHONE_CHECK_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+export const repairPhoneCheckItemsTable: ProjectionTableManifest = {
+  columns: {
+    check_id: 'text',
+    ticket_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    found: 'integer',
+    checked_at: 'integer',
+  },
+  primaryKey: ['check_id', 'ticket_id'],
+  entityType: REPAIR_PHONE_CHECK_ENTITY,
+  entityIdColumn: 'check_id',
   projectionVersion: 1,
 };
 
@@ -1531,4 +1563,44 @@ export const storeUncollectedDaysChangedApplier: ProjectionApplier<RepairDatabas
     .values({ storeId, tenantId: op.tenantId, ...values })
     .onConflict((oc) => oc.column('storeId').doUpdateSet(values))
     .execute();
+};
+
+/** Rows written per statement, well under SQLite's bound-variable limit. */
+const CHECK_ITEMS_PER_INSERT = 100;
+
+/**
+ * A check of the phones in the store: one row, and one per phone it named. A check is its own
+ * entity, never a ticket's, so a ticket's re-fold leaves what checks said about it alone.
+ */
+export const phonesCheckedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const storeId = storeIdOf(op);
+  const { found, missing, shelf } = payloadOf<{
+    found: readonly string[];
+    missing: readonly string[];
+    shelf: boolean;
+  }>(op);
+  const base = { tenantId: op.tenantId, storeId, checkedAt: op.timestamp };
+  await db
+    .insertInto('repairPhoneChecks')
+    .values({
+      id: op.entityId,
+      ...base,
+      checkedBy: op.userId,
+      found: found.length,
+      missing: missing.length,
+      shelf: shelf ? 1 : 0,
+    })
+    .onConflict((oc) => oc.column('id').doNothing())
+    .execute();
+  const items = [
+    ...found.map((ticketId) => ({ checkId: op.entityId, ticketId, ...base, found: 1 })),
+    ...missing.map((ticketId) => ({ checkId: op.entityId, ticketId, ...base, found: 0 })),
+  ];
+  for (let at = 0; at < items.length; at += CHECK_ITEMS_PER_INSERT) {
+    await db
+      .insertInto('repairPhoneCheckItems')
+      .values(items.slice(at, at + CHECK_ITEMS_PER_INSERT))
+      .onConflict((oc) => oc.columns(['checkId', 'ticketId']).doNothing())
+      .execute();
+  }
 };

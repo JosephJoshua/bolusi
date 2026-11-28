@@ -523,7 +523,7 @@
       "counters": "Counted by: {names}"
     },
     "sheet": {
-      "search": "Search name, code or barcode",
+      "search": "Search name or code",
       "filter": {
         "all": "All",
         "uncounted": "Not counted",
@@ -536,7 +536,7 @@
       "notYou": "Recounted by someone else",
       "empty": "No items match.",
       "nothing": "Nothing to count.",
-      "hint": "Type the count, then press Enter for the next item.",
+      "hint": "Enter saves and moves on",
       "closed": "Counting has ended."
     },
     "submit": {
@@ -634,5 +634,16 @@
       "action": "Back from Rusak",
       "done": "Parts moved back to stock."
     }
+  },
+  "many": {
+    "move": "Move category",
+    "moveTitle": "Choose a category for {count} items",
+    "moveAsk": "Move {count} items to {name}?",
+    "moved": "{count} items moved to {name}.",
+    "losing": "Details of {count} items have no field in {name} and will be removed.",
+    "moveConfirm": "Move",
+    "archiveTitle": "Archive {count} items?",
+    "archived": "{count} items archived.",
+    "restored": "{count} items active again."
   }
 }

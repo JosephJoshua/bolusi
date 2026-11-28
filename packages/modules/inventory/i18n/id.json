@@ -523,7 +523,7 @@
       "counters": "Penghitung: {names}"
     },
     "sheet": {
-      "search": "Cari nama, kode, atau barcode",
+      "search": "Cari nama atau kode",
       "filter": {
         "all": "Semua",
         "uncounted": "Belum dihitung",
@@ -536,7 +536,7 @@
       "notYou": "Dihitung ulang oleh orang lain",
       "empty": "Tidak ada barang yang cocok.",
       "nothing": "Tidak ada barang untuk dihitung.",
-      "hint": "Ketik jumlah, lalu tekan Enter untuk lanjut ke barang berikutnya.",
+      "hint": "Enter untuk simpan dan lanjut",
       "closed": "Penghitungan sudah selesai."
     },
     "submit": {
@@ -634,5 +634,16 @@
       "action": "Kembalikan dari Rusak",
       "done": "Sparepart dikembalikan ke stok."
     }
+  },
+  "many": {
+    "move": "Pindahkan kategori",
+    "moveTitle": "Pilih kategori untuk {count} barang",
+    "moveAsk": "Pindahkan {count} barang ke {name}?",
+    "moved": "{count} barang dipindahkan ke {name}.",
+    "losing": "Isian {count} barang tidak ada di kategori {name} dan akan dihapus.",
+    "moveConfirm": "Pindahkan",
+    "archiveTitle": "Arsipkan {count} barang?",
+    "archived": "{count} barang diarsipkan.",
+    "restored": "{count} barang aktif kembali."
   }
 }

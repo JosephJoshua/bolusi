@@ -24,6 +24,8 @@ export type {
   CapturedMedia,
   CapturedVideo,
   PhotoCapture,
+  ScanCode,
+  ScanRequest,
   SignatureCapture,
   VideoCapture,
   VideoMediaRef,
@@ -32,6 +34,15 @@ export type {
 export { useLiveQuery, type LiveSource, type QueryState } from './live.js';
 export { FRESH_ACTION_MS, TYPING_PAUSE_MS, useJustReplaced, useSettledValue } from './settled.js';
 export { useTick } from './tick.js';
+export {
+  refusedMessage,
+  useBulkRunner,
+  useTicked,
+  type BulkOutcome,
+  type BulkRefusal,
+  type BulkRow,
+  type BulkRunner,
+} from './bulk.js';
 export {
   TOAST_MS,
   TOAST_STACK,

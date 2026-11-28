@@ -38,6 +38,7 @@ import { EnrollmentScreen } from '../screens/enrollment/EnrollmentScreen.js';
 import { ChangePinScreen } from '../screens/pin/ChangePinScreen.js';
 import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import type { SwitcherUser } from '@bolusi/device/models/switcher/model';
+import { ApprovalPinScreen } from '../screens/pin/ApprovalPinScreen.js';
 import { PinScreen } from '../screens/pin/PinScreen.js';
 import { PinSetupScreen } from '../screens/pin/PinSetupScreen.js';
 import { StaffPinScreen } from '../screens/pin/StaffPinScreen.js';
@@ -51,6 +52,7 @@ import {
   DEMO_REPAIR_ROLES,
   demoRepairRuntime,
   demoRoleOf,
+  demoFlaggedCash,
   demoTicketCount,
   type DemoRepairRole,
 } from '@bolusi/modules/repair/demo';
@@ -392,6 +394,7 @@ function AppMode({
       ? undefined
       : demoRepairRuntime(repairRole, {
           tickets: demoTicketCount(typeof window === 'undefined' ? '' : window.location.search),
+          flaggedCash: demoFlaggedCash(typeof window === 'undefined' ? '' : window.location.search),
         }),
   );
   // "Switch user" works: any PIN opens the chosen person, who acts on the same demo tickets.
@@ -477,6 +480,22 @@ const PIN_WRONG_ROW: PinAttemptRow = {
   windowStartedAt: HARNESS_NOW - 60_000,
   notBefore: null,
 };
+
+/** The approval PIN over a decision (`ask`) or from Settings (`setup`); the server is never reached. */
+function approvalPinScreen(mode: 'ask' | 'setup'): React.JSX.Element {
+  return (
+    <ApproxFrame screen="approvalPin" state={mode}>
+      <ApprovalPinScreen
+        mode={mode}
+        person={{ id: 'u-andi', name: 'Andi Pratama', roleKeys: ['main_owner'] }}
+        port={{ open: () => Promise.resolve('wrong'), set: () => Promise.resolve() }}
+        proofKinds={['current', 'password', 'owner']}
+        owners={[]}
+        onDone={noop}
+      />
+    </ApproxFrame>
+  );
+}
 
 function pinScreen(
   state: string,
@@ -723,6 +742,8 @@ export const ENTRIES: readonly HarnessEntry[] = [
     state: 'lockedOut',
     render: () => pinScreen('lockedOut', DEMO_PIN_ROWS.lockedOut, 'none'),
   },
+  { screen: 'approvalPin', state: 'ask', render: () => approvalPinScreen('ask') },
+  { screen: 'approvalPin', state: 'setup', render: () => approvalPinScreen('setup') },
   {
     screen: 'pin',
     state: 'interactive',
