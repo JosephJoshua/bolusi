@@ -13,7 +13,7 @@ function Grab(): null {
 }
 
 beforeEach(() => {
-  initI18n('id');
+  initI18n({ locale: 'id' });
   vi.useFakeTimers();
   render(
     <TooltipProvider>
