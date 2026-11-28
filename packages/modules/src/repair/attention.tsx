@@ -1,9 +1,9 @@
 // Perlu dicek: what waits on an owner or Manajer across the store's places, read in one go. The
 // requests they may answer come first, one row each, then the servisans holding a part in another
 // Kualitas than agreed; then the cash records and stock counts the server flagged; the rest are
-// counts that open the list where they are worked off (phones a check did not find, phones not collected, stock below zero, orders
-// partly in, a stock opname waiting on this approver). Every part is read
-// only for whoever may act on it, so nobody is shown a number they cannot do anything about.
+// counts that open the list where they are worked off (phones a check did not find, phones not
+// collected, stock below zero, orders partly in, a stock opname waiting on this approver). Every
+// part is read only for whoever may act on it, so nobody is shown a number they cannot act on.
 import { formatDateTime } from '@bolusi/i18n';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
