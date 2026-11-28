@@ -47,6 +47,7 @@ import {
   type RecordedRepairType,
 } from './intake-options.js';
 import { sameModelAnySpelling } from './device-models.js';
+import { belowList, listedRow } from './listed-quote.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
 import {
   cancelDrop,
@@ -74,6 +75,7 @@ import type {
   ticketOpenedPayload,
   workPhotosAddedPayload,
 } from './operations.js';
+import { pricesForModels } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
 import { statusCodeFor } from './status-link.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
@@ -116,6 +118,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'invalidOptions',
     'notThisStore',
     'discountOwnerOnly',
+    'belowList',
     'customerAgreementMismatch',
     'downPaymentAboveTotal',
     'downPaymentRecorded',
@@ -193,6 +196,42 @@ async function requireDiscountPermission(
   }
   const earlier = lineId === undefined ? 0 : await discountsStanding(ctx.db, op, lineId);
   await requireWithinLimit(op, ctx, REPAIR_PERMISSION.discount, earlier + drop);
+}
+
+/**
+ * What the price list asked for these repairs on this phone when the servisan was priced (`at`). A
+ * row changed after that (an owner's edit synced in while the counter priced offline) is not held
+ * against it: the counter priced from what the row said then.
+ */
+async function listFloorAt(
+  db: Db,
+  op: SignedOperation,
+  device: { readonly brand: string; readonly model: string },
+  types: readonly Pick<RecordedRepairType, 'item' | 'grade'>[],
+  at: number,
+): Promise<number> {
+  if (types.length === 0) return 0;
+  const rows = await pricesForModels({ db, tenantId: op.tenantId, storeId: storeOf(op) }, [
+    { brand: device.brand, model: device.model },
+  ]);
+  return types.reduce((sum, type) => {
+    const row = listedRow(rows, type.item, type.grade?.item ?? null);
+    return row === null || row.changedAt > at ? sum : sum + row.amount;
+  }, 0);
+}
+
+/**
+ * A priced servisan's parts and labour never come to less than the list asks for its repairs: a
+ * price comes down only by a discount line, which the discount permission and limit govern. A
+ * servisan at Rp 0 waits for its price, and a warranty claim is free.
+ */
+function requireListFloor(amounts: readonly number[], floor: number): void {
+  if (!belowList(amounts, floor)) return;
+  throw refuse('belowList', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'quoteLines', issue: `parts and labour below the list's ${floor}` },
+    message: `the price is below the list's ${floor}`,
+  });
 }
 
 /**
@@ -1001,6 +1040,13 @@ export const ticketOpenedRule: Rule = async (op, ctx) => {
         total,
       },
       ctx,
+    );
+  }
+  // From v3 a servisan names its repairs, which the price list prices.
+  if (op.schemaVersion >= 3 && claimOf === null) {
+    requireListFloor(
+      payload.quoteLines.map((line) => line.amount),
+      await listFloorAt(db, op, payload.device, payload.repairTypes, op.timestamp),
     );
   }
   for (const line of payload.quoteLines) {

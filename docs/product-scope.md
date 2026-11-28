@@ -778,11 +778,18 @@ Agreed with Joseph:
   One business-wide list that the main owner edits; a store owner may set this store's own price.
 - Everyone who sees servisan looks prices up in Servisan › Harga (phone) or Daftar harga (PC),
   found by phone with the fuzzy search. The PC edits the list as a sheet that takes paste from
-  Excel; the phone adds one row at a time with "Simpan & tambah lagi" and copies a row to other
+  Excel; the phone adds one row at a time with "Tambah lagi" and copies a row to other
   phones.
 - At intake the price fills in by itself. The counter may raise it; anything lower is a discount
   under the usual limits, checked on the server. Phones with no price are typed by hand, and
   check-first jobs keep the proposal flow. No "mulai dari" ranges.
+  As built: each picked repair the list prices gets its own line (the grade's row, else the row
+  for any grade, the store's price over the list's). The server refuses a priced intake whose parts
+  and labour come to less than the list for its repairs; going lower takes a discount line
+  ("Jadikan diskon" does it in one tap). A Rp 0 intake is allowed, and its later price change
+  offers the list's lines to pick from; a first price there below the list is flagged in Perlu
+  dicek with the margin flag (step three), not refused. A row changed after an offline intake was priced is not
+  held against it.
 - Prices stay fixed. When a part's buy price rises and the margin falls under the owner's minimum,
   the row goes to Perlu dicek with a suggested price to accept in one tap. Nothing is priced from
   cost automatically, since staff could work the cost back out. Suggestions from past servisan

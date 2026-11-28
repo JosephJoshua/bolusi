@@ -6,6 +6,7 @@
  */
 
 import { useIntakeDraft, useOpenTicket } from '../intake-draft.js';
+import { useListedQuote } from '../intake-prices.js';
 import {
   ConfirmSheet,
   StepHeader,
@@ -122,7 +123,8 @@ export function IntakeWizard({
   // Null while loading: a restored draft's DP method waits for them rather than becoming cash.
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? [];
-  const problems = stepProblems(draft, step, options, accounts);
+  const quote = useListedQuote(draft, setDraft, options);
+  const problems = stepProblems(draft, step, options, accounts, quote.floor);
   const dirty = intakeDirty(draft);
   const update = (patch: Partial<IntakeDraft>): void => setDraft((d) => ({ ...d, ...patch }));
   // The review shows the photos as a strip that opens full screen, like a saved ticket.
@@ -411,6 +413,7 @@ export function IntakeWizard({
             draft={draft}
             update={update}
             options={options}
+            listed={quote.listed}
             lineError={problemText('incompleteLine')}
             accounts={accounts}
             referenceError={problemText('downPaymentReference')}

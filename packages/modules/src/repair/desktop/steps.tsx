@@ -1003,6 +1003,39 @@ export function PriceChangeDialog({
         }
       >
         <div className="flex flex-col gap-4">
+          {form.listed.length === 0 ? null : (
+            // Checked at Rp 0, its first price comes from the list: one click fills the line.
+            <div role="group" aria-labelledby={`${testId}.listed.title`}>
+              <p
+                id={`${testId}.listed.title`}
+                className="mb-1 text-small font-semibold text-text-muted"
+              >
+                {tn('repair.price.fromList')}
+              </p>
+              <div className="divide-y divide-border rounded-sm border border-border">
+                {form.listed.map((line) => {
+                  const picked = description === line.description && amount === line.amount;
+                  return (
+                    <button
+                      key={line.key}
+                      type="button"
+                      aria-pressed={picked}
+                      onClick={() => {
+                        setKind(line.kind);
+                        setDescription(line.description);
+                        setAmount(line.amount);
+                      }}
+                      data-testid={`${testId}.listed.${line.key}`}
+                      className={`flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-body hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary ${picked ? 'font-semibold text-primary' : 'text-text'}`}
+                    >
+                      <span className="min-w-0">{line.description}</span>
+                      <span className="tabular shrink-0">{formatMoney(line.amount)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <Segmented
             label={tn('repair.desk.priceKind')}
             options={form.kinds.map((value) => ({ value, label: tn(PRICE_KIND_KEY[value]) }))}
