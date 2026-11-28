@@ -41,7 +41,7 @@ export interface ListRowProps {
   readonly checked?: boolean | undefined;
   /** The primary text is the thing to find (a person's name), so it is bold. */
   readonly emphasis?: boolean | undefined;
-  /** A row that undoes or ends something (cancel a servisan): its text in the danger colour. */
+  /** The row starts something destructive (cancelling a ticket), so its text is red. */
   readonly danger?: boolean | undefined;
   /** A status under the text (a chip), so it never squeezes a long name the way a trailing chip does. */
   readonly below?: ReactNode;

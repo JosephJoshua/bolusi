@@ -31,9 +31,11 @@ export interface ButtonProps {
    * drawn 36 dp tall with its hit area padded to the 48 dp floor. The bottom action stays `regular`.
    */
   readonly size?: 'regular' | 'compact' | undefined;
-  /** Grow to the height of the row it shares (`ButtonRow`): a wrapped label never leaves its
-   * neighbour shorter. */
-  readonly stretch?: boolean | undefined;
+  /**
+   * Grow to the height of the row it sits in, so a pair whose other label wraps to two lines keeps
+   * both buttons the same height.
+   */
+  readonly fill?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -75,14 +77,14 @@ const styles = StyleSheet.create({
     ...type.bodyBold,
     textAlign: 'center',
   },
-  compactLabel: { ...type.bodySm, fontWeight: '600', textAlign: 'center' },
+  compactLabel: { ...type.bodySm, fontWeight: '600' },
 });
 
 const COMPACT_SLOP = (touch.min - sizes.control) / 2;
 
 const wrapStyles = StyleSheet.create({
   compactWrap: { paddingVertical: COMPACT_SLOP, marginVertical: -COMPACT_SLOP },
-  grow: { flexGrow: 1 },
+  fill: { flexGrow: 1 },
 });
 
 export function Button({
@@ -92,7 +94,7 @@ export function Button({
   disabled = false,
   busy = false,
   size = 'regular',
-  stretch = false,
+  fill = false,
   testID,
 }: ButtonProps): React.JSX.Element {
   const inert = disabled || busy;
@@ -104,11 +106,7 @@ export function Button({
     // A compact button's wrapper reaches out over its hit slop (and gives the room back as margin):
     // Android drops touches outside a parent's bounds, which would cut the 48 dp target to 36.
     <Animated.View
-      style={[
-        compact ? wrapStyles.compactWrap : null,
-        stretch ? wrapStyles.grow : null,
-        press.style,
-      ]}
+      style={[compact ? wrapStyles.compactWrap : null, fill ? wrapStyles.fill : null, press.style]}
     >
       <Pressable
         testID={testID}
@@ -128,7 +126,7 @@ export function Button({
         style={({ pressed }) => [
           styles.base,
           compact ? styles.compact : null,
-          stretch ? wrapStyles.grow : null,
+          fill ? wrapStyles.fill : null,
           variant === 'secondary' ? styles.secondaryOutline : null,
           // `disabled` wins over `busy` for fill: a disabled button is inert-looking, a busy one
           // keeps its identity while it works.

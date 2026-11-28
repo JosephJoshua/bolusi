@@ -26,9 +26,7 @@ export function ButtonRow({ children, testID }: ButtonRowProps): React.JSX.Eleme
       {Children.toArray(children).map((child, index) => (
         <View key={index} style={styles.cell}>
           {/* Every button as tall as the tallest: one wrapped label does not make the row uneven. */}
-          {isValidElement<{ stretch?: boolean }>(child)
-            ? cloneElement(child, { stretch: true })
-            : child}
+          {isValidElement<{ fill?: boolean }>(child) ? cloneElement(child, { fill: true }) : child}
         </View>
       ))}
     </View>

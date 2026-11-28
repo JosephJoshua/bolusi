@@ -40,8 +40,8 @@ import type { TransferLineState } from '../../transfers/state.js';
 import {
   lineProgress,
   lineStatus,
+  overWarning,
   sentLine,
-  summaryHint,
   transferHistory,
   transferLead,
 } from '../../transfers/view.js';
@@ -128,6 +128,15 @@ export function TransferDetail({
           />
         ) : undefined
       }
+      pageBanner={
+        transfer === undefined || overWarning(transfer) === null ? undefined : (
+          <Banner
+            variant="warning"
+            message={ti(overWarning(transfer)!)}
+            testID={`${testID}.overHint`}
+          />
+        )
+      }
       bottomAction={
         transfer === undefined || primary === null ? undefined : (
           <Button
@@ -176,7 +185,6 @@ export function TransferDetail({
   function renderTransfer(row: TransferDetailRow): React.JSX.Element {
     const stage = TRANSFER_STAGE_CHIP[row.stage];
     const history = transferHistory(row);
-    const hint = summaryHint(row);
     return (
       <View testID={`${testID}.content`}>
         <Columns
@@ -195,14 +203,6 @@ export function TransferDetail({
                 </View>
                 <Text style={styles.meta}>{sentLine(row)}</Text>
                 {row.note === null ? null : <Text style={styles.note}>{row.note}</Text>}
-                {hint === null ? null : (
-                  <Text
-                    style={hint.tone === 'danger' ? styles.warning : styles.hint}
-                    testID={hint.tone === 'danger' ? `${testID}.overHint` : undefined}
-                  >
-                    {ti(hint.key)}
-                  </Text>
-                )}
               </Card>
 
               <Section
@@ -224,6 +224,7 @@ export function TransferDetail({
                     <TransferLine
                       key={line.itemId}
                       line={line}
+                      stage={row.stage}
                       testID={`${testID}.line.${line.itemId}`}
                     />
                   ))}
@@ -256,55 +257,47 @@ export function TransferDetail({
   }
 }
 
+// The name takes the whole width and what came of it reads under it, so a long name never wraps
+// into a narrow column beside the counts.
 function TransferLine({
   line,
+  stage,
   testID,
 }: {
   readonly line: TransferLineState;
+  readonly stage: TransferDetailRow['stage'];
   readonly testID: string;
 }): React.JSX.Element {
-  const status = lineStatus(line);
+  const status = lineStatus(line, stage);
   return (
     <View style={styles.line} testID={testID}>
       <Text style={styles.lineName}>{line.name}</Text>
-      <View style={styles.lineQty}>
-        <Text style={styles.qty} testID={`${testID}.qty`}>
-          {lineProgress(line)}
-        </Text>
+      <Text style={styles.qty}>
+        <Text testID={`${testID}.qty`}>{lineProgress(line)}</Text>
         {status === null ? null : (
-          <Text
-            style={[styles.qty, status.tone === 'danger' ? styles.over : styles.short]}
-            testID={`${testID}.status`}
-          >
-            {status.text}
-          </Text>
+          <>
+            {' · '}
+            <Text
+              style={status.tone === 'danger' ? styles.over : styles.short}
+              testID={`${testID}.status`}
+            >
+              {status.text}
+            </Text>
+          </>
         )}
-      </View>
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  summaryTop: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.sm,
-  },
-  number: { ...type.heading, color: color.text, ...numeric, flexShrink: 0 },
+  // The number, then its status under it: the same place on every transfer at every width.
+  summaryTop: { alignItems: 'flex-start', gap: space.sm },
+  number: { ...type.heading, color: color.text, ...numeric },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   note: { ...type.body, color: color.text, marginTop: space.sm },
-  hint: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
-  warning: { ...type.bodySm, color: color.danger, marginTop: space.sm },
-  line: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: space.md,
-    paddingVertical: space.sm,
-  },
-  lineName: { ...type.body, color: color.text, flex: 1 },
-  lineQty: { alignItems: 'flex-end', gap: space.xs },
+  line: { gap: space.xs, paddingVertical: space.sm },
+  lineName: { ...type.body, color: color.text },
   qty: { ...type.bodySm, color: color.textMuted, ...numeric },
   short: { color: color.warning },
   over: { color: color.danger },

@@ -12,10 +12,11 @@ import {
   StatePanel,
   TextArea,
   TextField,
+  OverflowText,
   Segmented,
   type ColumnDef,
 } from '@bolusi/ui-web';
-import { Ban, Check, SearchX, X } from 'lucide-react';
+import { Ban, Check, Clock, SearchX, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { useDoneNote } from '../../screen-kit/index.js';
@@ -54,7 +55,14 @@ import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { discardCopy } from './dialogs.js';
 import { dayStart } from '../../money/kas.js';
-import { billStanding } from '../payments/pay-form.js';
+import { billChip, billStanding } from '../payments/pay-form.js';
+
+const BILL_CHIP_ICON = {
+  pending: Clock,
+  check: Check,
+  warning: TriangleAlert,
+  remove: Ban,
+} as const;
 import type { PaymentRow } from '../payments/queries.js';
 import { PayDialog, PaymentsSection, VoidPaymentDialog } from './payments.js';
 
@@ -67,11 +75,12 @@ export function billColumns(today: number): ColumnDef<BillRow, unknown>[] {
       id: 'supplier',
       accessorFn: (row) => row.supplierName,
       header: tp('purchasing.bill.col.supplier'),
-      meta: { track: 'minmax(220px, 3fr)' },
+      meta: { track: 'minmax(180px, 3fr)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="text-body font-semibold text-text">{row.supplierName}</span>
-          <span className="tabular text-small text-text-muted">{notaText(row)}</span>
+          {/* One line each: a table row keeps its height, so a long one ends in "…" with a tooltip. */}
+          <OverflowText text={row.supplierName} className="text-body font-semibold text-text" />
+          <OverflowText text={notaText(row)} className="tabular text-small text-text-muted" />
         </span>
       ),
     },
@@ -93,18 +102,23 @@ export function billColumns(today: number): ColumnDef<BillRow, unknown>[] {
       id: 'due',
       accessorFn: (row) => row.dueOn,
       header: tp('purchasing.bill.col.due'),
-      meta: { track: 'minmax(170px, 1fr)', fold: 2 },
+      meta: { track: 'minmax(140px, 1fr)', fold: 3 },
       cell: ({ row: { original: row } }) => {
         if (row.status === 'void') {
           return <Chip label={tp('purchasing.bill.statusVoid')} icon={Ban} tone="neutral" />;
         }
         const late = billStanding(row, today).late !== null;
-        return (
+        // Late reads by its icon and words too, never by colour alone.
+        return late ? (
           <span
-            className={
-              late ? 'tabular text-body font-semibold text-warning' : 'tabular text-body text-text'
-            }
+            className="tabular inline-flex items-center gap-1 whitespace-nowrap text-body font-semibold text-warning"
+            title={tp('purchasing.bill.statusLate')}
           >
+            <TriangleAlert size={16} role="img" aria-label={tp('purchasing.bill.statusLate')} />
+            {formatDate(row.dueOn!)}
+          </span>
+        ) : (
+          <span className="tabular whitespace-nowrap text-body text-text">
             {row.dueOn === null ? tp('purchasing.bill.noDue') : formatDate(row.dueOn)}
           </span>
         );
@@ -114,7 +128,7 @@ export function billColumns(today: number): ColumnDef<BillRow, unknown>[] {
       id: 'total',
       accessorFn: (row) => row.total,
       header: tp('purchasing.bill.col.total'),
-      meta: { track: 'minmax(140px, auto)', align: 'end' },
+      meta: { track: 'minmax(140px, auto)', align: 'end', fold: 2 },
       cell: ({ row: { original: row } }) => (
         <span
           className={
@@ -131,7 +145,8 @@ export function billColumns(today: number): ColumnDef<BillRow, unknown>[] {
       id: 'balance',
       accessorFn: (row) => row.balance,
       header: tp('purchasing.bill.col.balance'),
-      meta: { track: 'minmax(140px, auto)', align: 'end', fold: 3 },
+      // Kept at every width: what is owed, or that it is paid.
+      meta: { track: 'minmax(140px, auto)', align: 'end' },
       cell: ({ row: { original: row } }) =>
         row.status === 'void' ? null : row.balance === 0 ? (
           <Chip label={tp('purchasing.bill.settled')} icon={Check} tone="success" />
@@ -202,6 +217,14 @@ export function BillPane({
                   <div className="min-w-0 flex-1">
                     <h2 className="text-title font-bold text-text">{row.supplierName}</h2>
                     <p className="tabular text-body text-text-muted">{row.billNumber}</p>
+                    {row.status === 'open' && row.balance > 0 ? (
+                      <p
+                        className="tabular mt-2 text-title font-bold text-text"
+                        data-testid={`${testId}.headBalance`}
+                      >
+                        {tp('purchasing.bill.balanceDue', { amount: formatMoney(row.balance) })}
+                      </p>
+                    ) : null}
                   </div>
                   <IconButton
                     icon={X}
@@ -213,23 +236,25 @@ export function BillPane({
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    {row.status === 'void' ? (
-                      <Chip label={tp('purchasing.bill.statusVoid')} icon={Ban} tone="neutral" />
-                    ) : row.balance === 0 ? (
-                      <Chip label={tp('purchasing.bill.settled')} icon={Check} tone="success" />
+                    <BillStatus bill={row} />
+                    {row.status === 'open' ? (
+                      <span className="text-small text-text-muted" data-testid={`${testId}.due`}>
+                        {dueText(row)}
+                      </span>
                     ) : null}
-                    <DueLine bill={row} testId={`${testId}.due`} />
                   </div>
                   {row.status === 'open' ? (
                     <div className="flex flex-wrap gap-2">
-                      <Button
-                        label={tp('purchasing.action.edit')}
-                        onClick={() => {
-                          say(null);
-                          setTask({ kind: 'edit' });
-                        }}
-                        data-testid={`${testId}.edit`}
-                      />
+                      {row.balance > 0 ? (
+                        <Button
+                          label={tp('purchasing.action.edit')}
+                          onClick={() => {
+                            say(null);
+                            setTask({ kind: 'edit' });
+                          }}
+                          data-testid={`${testId}.edit`}
+                        />
+                      ) : null}
                       {pays && row.balance > 0 ? (
                         <Button
                           label={tp('purchasing.pay.action')}
@@ -270,9 +295,26 @@ export function BillPane({
                       {tp('purchasing.bill.credit', { amount: formatMoney(row.supplierCredit) })}
                     </p>
                   ) : null}
+                  {row.status !== 'open' && row.payments.some((p) => p.voidedAt === null) ? (
+                    <p className="text-body text-text-muted" data-testid={`${testId}.paidToCredit`}>
+                      {tp('purchasing.bill.paidToCredit')}
+                    </p>
+                  ) : null}
                   {row.status === 'open' ? (
-                    // Kept apart and centred at the end, as on the phone.
-                    <div className="flex justify-center pt-4">
+                    // Apart and centred at the end, as every pane's final moves.
+                    <div className="flex flex-col items-center gap-1 pt-4">
+                      {/* A paid bill is finished: correcting it waits down here. */}
+                      {row.balance === 0 ? (
+                        <Button
+                          label={tp('purchasing.bill.editTitle')}
+                          variant="text"
+                          onClick={() => {
+                            say(null);
+                            setTask({ kind: 'edit' });
+                          }}
+                          data-testid={`${testId}.edit`}
+                        />
+                      ) : null}
                       <Button
                         label={tp('purchasing.bill.voidTitle')}
                         variant="dangerText"
@@ -343,6 +385,11 @@ function BillBody({
   const check = open ? billCheckKey(bill.lines) : null;
   return (
     <>
+      {check === null ? null : (
+        <div data-testid={`${testId}.check`}>
+          <Banner tone="warning" message={tp(check)} />
+        </div>
+      )}
       <div className="flex flex-col gap-1">
         <p className="text-body text-text">{notaText(bill)}</p>
         {bill.orderNumber === null ? null : (
@@ -350,28 +397,27 @@ function BillBody({
             {tp('purchasing.bill.order', { number: bill.orderNumber })}
           </p>
         )}
-        {bill.note === null ? null : <p className="text-body text-text">{bill.note}</p>}
+        {bill.note === null ? null : (
+          <p className="text-body text-text">
+            {tp('purchasing.bill.noteLine', { note: bill.note })}
+          </p>
+        )}
         {open ? null : (
-          <p className="text-body text-text-muted" data-testid={`${testId}.voided`}>
-            {[
-              bill.voidedAt === null
-                ? null
-                : bill.voidedByName === null
+          <div data-testid={`${testId}.voided`}>
+            {bill.voidReason === null ? null : (
+              <p className="text-body text-text">{bill.voidReason}</p>
+            )}
+            {bill.voidedAt === null ? null : (
+              <p className="text-small text-text-muted">
+                {bill.voidedByName === null
                   ? tp('purchasing.bill.voided', { date: formatDateTime(bill.voidedAt) })
                   : tp('purchasing.bill.voidedBy', {
                       name: bill.voidedByName,
                       date: formatDateTime(bill.voidedAt),
-                    }),
-              bill.voidReason,
-            ]
-              .filter((part) => part !== null)
-              .join(' · ')}
-          </p>
-        )}
-        {check === null ? null : (
-          <p className="text-body text-warning" data-testid={`${testId}.check`}>
-            {tp(check)}
-          </p>
+                    })}
+              </p>
+            )}
+          </div>
         )}
       </div>
       <Section title={tp('purchasing.bill.lines')} testId={`${testId}.lines`}>
@@ -401,19 +447,22 @@ function BillBody({
           ))}
         </ul>
         <dl className="mt-2 flex flex-col gap-1">
-          {bill.charges === 0 ? null : (
-            <>
-              <TotalLine label={tp('purchasing.bill.subtotal')} value={bill.total - bill.charges} />
-              <TotalLine label={tp('purchasing.bill.charges')} value={bill.charges} />
-            </>
+          {bill.charges === 0 || bill.lines.length < 2 ? null : (
+            <TotalLine label={tp('purchasing.bill.subtotal')} value={bill.total - bill.charges} />
           )}
-          <TotalLine
-            label={tp('purchasing.bill.total')}
-            value={bill.total}
-            strong={!open || bill.paid === 0}
-            struck={!open}
-            testId={`${testId}.total`}
-          />
+          {bill.charges === 0 ? null : (
+            <TotalLine label={tp('purchasing.bill.charges')} value={bill.charges} />
+          )}
+          {/* The total gets the line above it, as on the phone. */}
+          <div className="mt-1 border-t border-border pt-2">
+            <TotalLine
+              label={tp('purchasing.bill.total')}
+              value={bill.total}
+              strong
+              struck={!open}
+              testId={`${testId}.total`}
+            />
+          </div>
           {open && bill.paid > 0 ? (
             <>
               <TotalLine
@@ -443,25 +492,10 @@ function BillBody({
   );
 }
 
-/** When the bill falls due, as a warning once that day has passed and it is still owed. */
-function DueLine({
-  bill,
-  testId,
-}: {
-  readonly bill: BillDetailRow;
-  readonly testId: string;
-}): React.JSX.Element {
-  const late = billStanding(bill, dayStart(Date.now())).late;
-  return (
-    <span
-      className={
-        late === null ? 'text-small text-text-muted' : 'text-small font-semibold text-warning'
-      }
-      data-testid={testId}
-    >
-      {late ?? dueText(bill)}
-    </span>
-  );
+/** Where the bill stands, as a chip with its icon: every bill has one. */
+function BillStatus({ bill }: { readonly bill: BillDetailRow }): React.JSX.Element {
+  const chip = billChip(bill, dayStart(Date.now()));
+  return <Chip label={tp(chip.key)} icon={BILL_CHIP_ICON[chip.icon]} tone={chip.tone} />;
 }
 
 function TotalLine({
@@ -485,7 +519,7 @@ function TotalLine({
       <dd
         className={[
           'tabular whitespace-nowrap text-body',
-          strong ? 'font-semibold text-text' : 'text-text',
+          strong ? 'font-semibold text-text' : 'text-text-muted',
           struck ? 'text-text-muted line-through' : '',
         ].join(' ')}
       >
@@ -523,6 +557,7 @@ export function OrderBillsSection({
           label={tp('purchasing.bill.new')}
           variant="text"
           size="sm"
+          edge="end"
           className="-my-1"
           onClick={onNewBill}
           data-testid={`${testId}.new`}

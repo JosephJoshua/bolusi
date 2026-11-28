@@ -286,7 +286,7 @@ export function PartPane({
     ];
     if (moves.length === 0) return null;
     return (
-      <div className="-ml-3 flex flex-wrap gap-2" data-testid="inventory.desk.part.rusakActions">
+      <div className="-ml-2 flex flex-wrap gap-2" data-testid="inventory.desk.part.rusakActions">
         {moves.map((move) => (
           <Button
             key={move}

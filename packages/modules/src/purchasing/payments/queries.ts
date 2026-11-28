@@ -35,6 +35,8 @@ export interface PaymentRow {
    * money, or an account not known here.
    */
   readonly accountName: string | null;
+  /** The store has more than one drawer, so its unnamed main one reads "Laci utama", as Kas says. */
+  readonly severalDrawers: boolean;
   readonly reference: string | null;
   readonly note: string | null;
   readonly createdBy: string;
@@ -99,7 +101,7 @@ export async function paymentRows(
   if (where.billId !== undefined) query = query.where('billId', '=', where.billId);
   if (where.paymentId !== undefined) query = query.where('id', '=', where.paymentId);
   const rows = await query.orderBy('createdAt').orderBy('id').execute();
-  const [names, accounts] = await Promise.all([
+  const [names, accounts, drawers] = await Promise.all([
     userNames(
       qctx.db,
       rows.flatMap((row) => [row.createdBy, row.voidedBy]),
@@ -108,6 +110,12 @@ export async function paymentRows(
       qctx,
       rows.map((row) => row.source),
     ),
+    rows.length === 0
+      ? Promise.resolve(0)
+      : drawersHandler(
+          { includeInactive: false },
+          qctx as unknown as QueryContext<MoneyDatabase>,
+        ).then((page) => page.rows.length),
   ]);
   return rows.map((row) => ({
     id: row.id,
@@ -117,6 +125,7 @@ export async function paymentRows(
     source: row.source,
     sourceKind: accounts.get(row.source)?.drawer === true ? 'cash' : sourceKindOf(row.source),
     accountName: accounts.get(row.source)?.name ?? null,
+    severalDrawers: drawers > 1,
     reference: row.reference,
     note: row.note,
     createdBy: row.createdBy,

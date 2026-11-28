@@ -22,12 +22,7 @@ import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
-import {
-  TRANSFER_STAGE_CHIP,
-  otherStoreText,
-  transferProgress,
-  type StoreChoice,
-} from '../transfers/form.js';
+import { TRANSFER_STAGE_CHIP, otherStoreText, type StoreChoice } from '../transfers/form.js';
 import { TRANSFER_FILTERS, type TransferFilter, type TransferRow } from '../transfers/queries.js';
 import { useStores } from '../transfers/stores.js';
 import { STAGE_ICON } from './stage.js';
@@ -208,7 +203,7 @@ function transferColumns(stores: readonly StoreChoice[]): Column[] {
       id: 'store',
       accessorFn: (row) => otherStoreText(row, stores),
       header: ti('inventory.transfer.desk.col.store'),
-      meta: { track: 'minmax(220px, 3fr)' },
+      meta: { track: 'minmax(160px, 3fr)' },
       cell: ({ row: { original: row } }) => (
         <OverflowText
           text={otherStoreText(row, stores)}
@@ -220,7 +215,7 @@ function transferColumns(stores: readonly StoreChoice[]): Column[] {
       id: 'number',
       accessorFn: (row) => row.sentAt,
       header: ti('inventory.transfer.desk.col.number'),
-      meta: { track: 'minmax(150px, 1fr)', fold: 1 },
+      meta: { track: 'minmax(130px, 1fr)', fold: 2 },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           <span className="tabular whitespace-nowrap text-body text-text">
@@ -234,16 +229,19 @@ function transferColumns(stores: readonly StoreChoice[]): Column[] {
       id: 'progress',
       accessorFn: (row) => row.arrivedQty,
       header: ti('inventory.transfer.desk.col.progress'),
-      meta: { track: 'minmax(200px, 2fr)', fold: 2 },
+      // The count alone, on one line: the parts' number is in the pane.
+      meta: { track: 'minmax(150px, 2fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
-        <span className="text-body text-text">{transferProgress(row)}</span>
+        <span className="tabular whitespace-nowrap text-body text-text">
+          {ti('inventory.transfer.list.progress', { arrived: row.arrivedQty, sent: row.sentQty })}
+        </span>
       ),
     },
     {
       id: 'stage',
       accessorFn: (row) => row.stage,
       header: ti('inventory.transfer.desk.col.stage'),
-      meta: { track: 'minmax(170px, auto)' },
+      meta: { track: 'minmax(160px, auto)' },
       cell: ({ row: { original: row } }) => {
         const chip = TRANSFER_STAGE_CHIP[row.stage];
         return (

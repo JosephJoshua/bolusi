@@ -38,7 +38,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  disabled: { opacity: 0.4 },
+  // At its limit the button keeps its outline and only its sign goes grey, so it reads as "can't go
+  // further" rather than as a broken control.
+  disabled: { backgroundColor: color.surfaceAlt },
   input: {
     ...type.heading,
     minWidth: size.stepperValue,
@@ -87,7 +89,11 @@ export function QuantityStepper({
           style={[styles.button, canDecrease ? null : styles.disabled]}
           testID={`${testID}.decrease`}
         >
-          <Icon name="decrease" size={size.iconInline} color={color.text} />
+          <Icon
+            name="decrease"
+            size={size.iconInline}
+            color={canDecrease ? color.text : color.textDisabled}
+          />
         </Pressable>
         <RNTextInput
           accessibilityLabel={label}
@@ -125,7 +131,11 @@ export function QuantityStepper({
           style={[styles.button, canIncrease ? null : styles.disabled]}
           testID={`${testID}.increase`}
         >
-          <Icon name="add" size={size.iconInline} color={color.text} />
+          <Icon
+            name="add"
+            size={size.iconInline}
+            color={canIncrease ? color.text : color.textDisabled}
+          />
         </Pressable>
       </View>
       {caption === undefined ? null : (

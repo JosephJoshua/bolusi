@@ -91,6 +91,11 @@ type Page =
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
 
+/** The screen a toast belongs to: the page, and on the board the servisan open beside it. */
+function toastPlace(page: Page, ticketId: string | null): string {
+  return page.kind === 'board' ? `board:${ticketId ?? ''}` : page.kind;
+}
+
 const SIDEBAR_KEY = 'bolusi.sidebar';
 const NARROW_PX = 1280;
 
@@ -616,7 +621,13 @@ export function Counter({
   );
   return (
     <MoneyRuntimeProvider runtime={money}>
-      <ToastHost key={person.userId}>{shell}</ToastHost>
+      <ToastHost
+        key={person.userId}
+        place={toastPlace(page, selectedTicketId)}
+        collapsed={collapsed}
+      >
+        {shell}
+      </ToastHost>
     </MoneyRuntimeProvider>
   );
 }
