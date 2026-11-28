@@ -1,7 +1,7 @@
 // The tablet layout primitives size themselves to their own box, so a screen reads right on a phone,
 // beside a list in a tablet's pane, and full screen on a big tablet.
 import { useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { ChipRow } from '../src/components/ChipRow.js';
@@ -9,10 +9,13 @@ import {
   Columns,
   ListDetail,
   TileGrid,
+  listDetailMin,
   listPaneWidth,
+  useListDetailSplit,
   tileColumns,
   twoColumnsMin,
 } from '../src/layout.js';
+import { RAIL_WIDTH, RailFrame, TabBar, useTabsAsRail } from '../src/shell/TabBar.js';
 import { size, space } from '../src/tokens.js';
 import { __windowMetrics } from './doubles/react-native.js';
 import { fire, render, type RenderResult } from './render.js';
@@ -131,7 +134,8 @@ describe('TileGrid', () => {
 
 describe('ListDetail', () => {
   test('gives the list a phone width and the record the rest', () => {
-    expect(listPaneWidth(840)).toBe(340);
+    expect(listPaneWidth(720)).toBe(360);
+    expect(listPaneWidth(840)).toBe(360);
     expect(listPaneWidth(960)).toBe(384);
     expect(listPaneWidth(1280)).toBe(420);
   });
@@ -177,4 +181,88 @@ describe('ListDetail', () => {
     expect(one.query('x.split')).toBeNull();
     expect(one.query('detail')).not.toBeNull();
   });
+});
+
+describe('tablets use their width', () => {
+  /** What the app does: the rail when it is wide enough, and each place sized to the room left. */
+  function Place(): React.JSX.Element {
+    const rail = useTabsAsRail();
+    return (
+      <RailFrame
+        rail={
+          rail ? (
+            <TabBar
+              variant="rail"
+              tabs={[{ key: 'a', label: 'A', icon: 'repair' }]}
+              selected="a"
+              onSelect={() => {}}
+            />
+          ) : null
+        }
+      >
+        <Split rail={rail} />
+      </RailFrame>
+    );
+  }
+  function Split({ rail }: { readonly rail: boolean }): React.JSX.Element {
+    const split = useListDetailSplit();
+    return <Text testID="probe">{`${rail ? 'rail' : 'bar'} ${split ? 'split' : 'one'}`}</Text>;
+  }
+
+  test.each([
+    [360, 740, 'bar one'],
+    [412, 915, 'bar one'],
+    // An upright 800 dp tablet: the rail, and both panes a phone wide beside it.
+    [800, 1280, 'rail split'],
+    [960, 600, 'rail split'],
+    [1280, 800, 'rail split'],
+  ] as const)('%d x %d dp: %s', (width, height, expected) => {
+    Object.assign(__windowMetrics, { width, height });
+    expect(render(<Place />).get('probe').props['children']).toBe(expected);
+  });
+
+  test('a list beside its record needs the room the rail leaves', () => {
+    // 600 dp in split screen: the rail leaves 520, less than two phones.
+    Object.assign(__windowMetrics, { width: 600, height: 900 });
+    expect(render(<Place />).get('probe').props['children']).toBe('rail one');
+  });
+
+  test('both panes beside the rail are at least a phone wide', () => {
+    expect(800 - RAIL_WIDTH).toBeGreaterThanOrEqual(listDetailMin);
+    expect(listDetailMin).toBe((size.columnMin + space.lg * 2) * 2);
+    // A record alone beside the rail still takes its two columns.
+    expect(800 - RAIL_WIDTH - space.lg * 2).toBeGreaterThanOrEqual(twoColumnsMin);
+  });
+});
+
+test('the place under the rail stays mounted when a task hides the rail', () => {
+  Object.assign(__windowMetrics, { width: 800, height: 1280 });
+  function Counter(): React.JSX.Element {
+    const [n, setN] = useState(0);
+    return (
+      <Pressable testID="bump" onPress={() => setN(n + 1)}>
+        <Text testID="count">{String(n)}</Text>
+      </Pressable>
+    );
+  }
+  const rail = (
+    <TabBar
+      variant="rail"
+      tabs={[{ key: 'a', label: 'A', icon: 'repair' }]}
+      selected="a"
+      onSelect={() => {}}
+    />
+  );
+  const screen = render(
+    <RailFrame rail={rail}>
+      <Counter />
+    </RailFrame>,
+  );
+  fire(screen.get('bump'), 'onPress');
+  screen.rerender(
+    <RailFrame rail={null}>
+      <Counter />
+    </RailFrame>,
+  );
+  expect(screen.get('count').props['children']).toBe('1');
 });

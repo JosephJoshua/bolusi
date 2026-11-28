@@ -161,18 +161,24 @@ export function TileGrid({
 }
 
 /**
- * The list's share of a wide screen: wide enough for a row's name, amount and chips (a phone's
- * width), and no wider, so the open record gets the rest.
+ * The list's share of a wide screen: at least a 360 dp phone, so its rows, search and chips read as
+ * on a phone, and no wider than a big phone, so the open record gets the rest.
  */
-const LIST_PANE = { share: 0.4, min: 340, max: 420 } as const;
+const LIST_PANE = { share: 0.4, min: size.columnMin + space.lg * 2, max: 420 } as const;
 
 export function listPaneWidth(width: number): number {
   return Math.min(LIST_PANE.max, Math.max(LIST_PANE.min, Math.round(width * LIST_PANE.share)));
 }
 
-/** A list and its open record share the screen once there is room for both (`expanded`). */
+/**
+ * The narrowest box that holds a list beside its open record, both at least a 360 dp phone wide. An
+ * upright 800 dp tablet has it beside the rail; a phone and a tablet in split screen do not.
+ */
+export const listDetailMin = LIST_PANE.min + size.columnMin + space.lg * 2;
+
+/** A list and its open record share the box once there is room for both. */
 export function useListDetailSplit(): boolean {
-  return useViewport().widthClass === 'expanded';
+  return useViewport().width >= listDetailMin;
 }
 
 /**

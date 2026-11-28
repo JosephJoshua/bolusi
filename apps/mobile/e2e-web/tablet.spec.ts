@@ -1,7 +1,8 @@
 /**
- * The phone screens on a tablet, in a browser over the demo runtime: upright a record's halves sit
- * side by side and capture tiles stay thumbnail-sized; turned sideways a list stays beside the record
- * open from it. A phone keeps one column. Screenshots go to `artifacts/tablet/`.
+ * The phone screens on a tablet, in a browser over the demo runtime: upright or sideways the place
+ * tabs stand down the left edge and a list stays beside the record open from it, each a phone wide;
+ * a record alone (Kas) puts its halves side by side and capture tiles stay thumbnail-sized. A phone
+ * keeps the tabs along the bottom and one column. Screenshots go to `artifacts/tablet/`.
  *
  * HONEST CEILING: a browser approximation. Rotation, the status bar and the real font scale still
  * need the Android tablet run.
@@ -20,8 +21,8 @@ const SIDEWAYS = { width: 1280, height: 800 };
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 const shoot = (page: Page, name: string) => check(page, 'tablet', name);
 
-async function open(page: Page, role: 'owner' | 'counter', phone = false): Promise<void> {
-  await page.goto(`/?screen=repair&state=${role}${phone ? '' : '&frame=tablet'}`);
+async function open(page: Page, role: 'owner' | 'counter'): Promise<void> {
+  await page.goto(`/?screen=repair&state=${role}`);
   await toServisan(page);
 }
 
@@ -41,28 +42,31 @@ async function width(page: Page, testID: string): Promise<number> {
   return (await page.getByTestId(testID).first().boundingBox())!.width;
 }
 
-test('upright, the servisan page puts its photos and history beside the record', async ({
+test('upright, an open servisan sits beside the board, the tabs down the left edge', async ({
   page,
 }) => {
   await page.setViewportSize(UPRIGHT);
-  await open(page, 'counter');
+  await open(page, 'owner');
   await tap(page, 'repair.board.row.t-1');
-  await expect(page.getByTestId('repair.ticket.columns.two')).toBeVisible();
+  await expect(page.getByTestId('repair.split')).toBeVisible();
+  const rail = (await page.getByTestId('shell-tabs').boundingBox())!;
+  const board = (await page.getByTestId('repair.board').boundingBox())!;
   const summary = (await page.getByTestId('repair.ticket.summary').boundingBox())!;
-  const history = (await page.getByTestId('repair.ticket.history').boundingBox())!;
-  expect(history.x).toBeGreaterThan(summary.x + summary.width);
+  expect(rail.x + rail.width).toBeLessThanOrEqual(board.x + 1);
+  expect(summary.x).toBeGreaterThanOrEqual(board.x + board.width - 1);
+  // Both panes are at least a phone wide, so each reads exactly as on a phone.
+  expect(board.width).toBeGreaterThanOrEqual(360 - 1);
+  expect(UPRIGHT.width - (board.x + board.width)).toBeGreaterThanOrEqual(360 - 1);
   await shoot(page, 'ticket-upright');
 });
 
-test('upright, the handover keeps the photo and signature thumbnail-sized beside the bill', async ({
-  page,
-}) => {
+test('upright, the handover keeps the photo and signature thumbnail-sized', async ({ page }) => {
   await page.setViewportSize(UPRIGHT);
   await open(page, 'counter');
   await tap(page, 'repair.board.views.pickup');
   await tap(page, 'repair.board.row.t-4');
   await tap(page, 'repair.ticket.action.handover');
-  await expect(page.getByTestId('repair.handover.columns.two')).toBeVisible();
+  await expect(page.getByTestId('repair.handover.columns')).toBeVisible();
   expect(await width(page, 'repair.handover.photo')).toBeLessThanOrEqual(
     tokens.size.tileTarget * 1.3,
   );
@@ -108,7 +112,7 @@ test('sideways, an order opens beside the orders list', async ({ page }) => {
 });
 
 test('a phone keeps one column', async ({ page }) => {
-  await open(page, 'counter', true);
+  await open(page, 'counter');
   await tap(page, 'repair.board.row.t-1');
   await expect(page.getByTestId('repair.ticket.columns')).toBeVisible();
   await expect(page.getByTestId('repair.ticket.columns.two')).toHaveCount(0);

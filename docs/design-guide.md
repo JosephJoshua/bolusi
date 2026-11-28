@@ -126,11 +126,14 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
 - The place tabs (Perlu dicek, Servisan, Kas, Barang) show only on a place's top level, inside its
   screen's bottom dock under the action, so a sheet covers them. A screen with
   a back arrow (a servisan, intake, Serah terima, a Kas step) owns the bottom
-  for its action alone. Expanded, the tabs stand down the left edge as a rail.
-- A list with a detail (the servisan board, parts, Belanja) shows both side by
-  side when expanded, through `ListDetail`; a task from start to finish
-  (intake, a new order) keeps the whole screen. Exactly one filled primary
-  across both panes.
+  for its action alone. On any tablet, upright or turned (wider than a phone,
+  `useTabsAsRail`), the tabs stand down the left edge as a rail and `RailFrame`
+  sizes the places to the room beside it.
+- A list with a detail (the servisan board, parts, Belanja, opname, Kiriman)
+  shows both side by side once its box fits two 360 dp panes (`listDetailMin`,
+  so an upright 800 dp tablet does), through `ListDetail`; a task from start to
+  finish (intake, a new order) keeps the whole screen. Exactly one filled
+  primary across both panes.
 - A record's page (servisan, Serah terima, Kas, a part, an order) splits into
   `Columns` with `AppShell` `wide`: the record and its next step on the start
   side, photos, history and reference on the end side. They sit side by side
@@ -140,7 +143,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   than letting each grow far past `size.tileTarget`. Strips and edge-to-edge rows bleed
   through `useBleed()`, so beside another column they never run into the gap.
 - Check every changed screen at 360 x 640, 800 x 1280, 960 x 600 and
-  1280 x 800, and at 1.3x font. A short landscape tablet is the tightest case:
+  1280 x 800, and at 1.3x font. The web preview has no phone frame: a browser
+  window at a tablet's size shows that tablet's layout. A short landscape tablet is the tightest case:
   put things side by side rather than making the person scroll to a key.
 
 ### Places and the way back

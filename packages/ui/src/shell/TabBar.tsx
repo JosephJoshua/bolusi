@@ -4,15 +4,18 @@
  * has more than one place to go, and only on a place's top level: a screen with a back arrow owns
  * the bottom for its own action.
  *
- * `bar` sits along the bottom, inside the screen's `AppShell` dock (`ShellTabsProvider`), which
- * draws the rule above it. `rail` stands down the left edge of a wide tablet, so the bottom is left
- * to the open servisan's action beside the board.
+ * `bar` sits along the bottom of a phone, inside the screen's `AppShell` dock (`ShellTabsProvider`),
+ * which draws the rule above it. On a tablet, upright or turned, the tabs are a `rail` down the left
+ * edge (`useTabsAsRail`, `RailFrame`): the bottom is left to each pane's own action, and a list and
+ * the record beside it never both draw the tabs.
  */
+import type { ReactNode } from 'react';
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from '../components/Icon.js';
 import { border, color, size, space, type } from '../tokens.js';
+import { ViewportProvider, useViewport } from '../viewport.js';
 
 export interface TabBarTab<K extends string> {
   readonly key: K;
@@ -29,10 +32,56 @@ export interface TabBarProps<K extends string> {
   readonly testID?: string | undefined;
 }
 
-/** Wide enough for "Servisan" at 1.3x on one line; a longer label wraps rather than clipping. */
-const RAIL_WIDTH = 96;
+/**
+ * Material's rail width. No wider, so an upright 800 dp tablet keeps two phone-wide panes (a list
+ * beside its record, a record's two columns) beside it. A long label wraps rather than clipping.
+ */
+export const RAIL_WIDTH = 80;
+
+/** The place tabs stand down the left edge whenever the screen is wider than a phone's. */
+export function useTabsAsRail(): boolean {
+  return useViewport().widthClass !== 'compact';
+}
+
+/**
+ * The rail beside the places it switches between. The places size themselves to the room the rail
+ * leaves, not the window, so a list beside its record and a record's columns split by what is
+ * really there. Without a rail, the places alone.
+ */
+export function RailFrame({
+  rail,
+  children,
+}: {
+  /**
+   * The `rail` `TabBar`, or null on a phone (its tabs then go into the screen's dock) and on a
+   * screen below a place's top level.
+   */
+  readonly rail: ReactNode;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  const viewport = useViewport();
+  const shown = rail !== null && rail !== undefined && rail !== false;
+  // One tree whether the rail shows or not: a task that hides the rail must not remount the place
+  // under it and lose its section, filter or half-typed step.
+  return (
+    <View style={[styles.frame, styles.frameRow]}>
+      {shown ? rail : null}
+      <ViewportProvider
+        style={styles.frame}
+        estimate={{
+          width: viewport.width - (shown ? RAIL_WIDTH : 0),
+          height: viewport.height,
+        }}
+      >
+        {children}
+      </ViewportProvider>
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
+  frame: { flex: 1 },
+  frameRow: { flexDirection: 'row' },
   bar: { backgroundColor: color.surface },
   rail: {
     width: RAIL_WIDTH,
