@@ -52,7 +52,21 @@ test('an owner records a bill on its own, with terms and ongkir', async ({ page 
   await openBills(page);
   await tap(page, 'purchasing.orders.newBill');
   await expect(page.getByText('Pilih supplier terlebih dahulu.')).toBeVisible();
-  await tap(page, 'purchasing.billForm.supplier.sup-3');
+  // Seven suppliers: the form shows only the pick, and the step finds one by name, typos and all.
+  await shoot(page, '03a-supplier-unpicked');
+  await tap(page, 'purchasing.billForm.supplier.open');
+  await expect(page.getByTestId('purchasing.supplierPick.sup-7').first()).toBeVisible();
+  await shoot(page, '03b-supplier-step');
+  await page.getByTestId('purchasing.supplierPick.search.field').first().fill('zzqx');
+  await expect(page.getByTestId('purchasing.supplierPick.noMatches').first()).toBeVisible();
+  await shoot(page, '03c-supplier-none');
+  await page.getByTestId('purchasing.supplierPick.search.field').first().fill('toko abdi');
+  await expect(page.getByTestId('purchasing.supplierPick.sup-3').first()).toBeVisible();
+  await expect(page.getByTestId('purchasing.supplierPick.sup-1')).toHaveCount(0);
+  await shoot(page, '03d-supplier-found');
+  await tap(page, 'purchasing.supplierPick.sup-3');
+  await expect(page.getByTestId('purchasing.billForm.supplier.picked')).toContainText('Toko Abadi');
+  await shoot(page, '03e-supplier-picked');
   await tap(page, 'purchasing.billForm.addPart');
   await page.locator('[data-testid^="purchasing.pick.choice."]').first().click();
   await expect(page.getByText('Isi harga setiap barang.')).toBeVisible();

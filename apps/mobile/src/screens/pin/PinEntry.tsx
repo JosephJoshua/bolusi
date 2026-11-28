@@ -36,6 +36,8 @@ export interface PinEntryProps {
   readonly person?: PinEntryPerson | undefined;
   /** Already-localized: the one thing asked of the person right now. */
   readonly prompt: string;
+  /** Already-localized: what the PIN is for ("Untuk mencatat: Servisan dibatalkan"), above the question. */
+  readonly context?: string | undefined;
   /** Already-localized feedback under the dots, or nothing. */
   readonly message?: string | undefined;
   readonly state: PinPadState;
@@ -60,6 +62,7 @@ export interface PinEntryProps {
 export function PinEntry({
   person,
   prompt,
+  context,
   message,
   state,
   onComplete,
@@ -95,13 +98,20 @@ export function PinEntry({
     );
   }
   const question = (
-    <Text
-      style={person === undefined ? styles.promptAlone : styles.prompt}
-      accessibilityRole="header"
-      testID={`${testID}-prompt`}
-    >
-      {prompt}
-    </Text>
+    <>
+      {context === undefined ? null : (
+        <Text style={styles.context} testID={`${testID}-context`}>
+          {context}
+        </Text>
+      )}
+      <Text
+        style={person === undefined ? styles.promptAlone : styles.prompt}
+        accessibilityRole="header"
+        testID={`${testID}-prompt`}
+      >
+        {prompt}
+      </Text>
+    </>
   );
   const pad = (
     <PinPad
@@ -187,6 +197,13 @@ const styles = StyleSheet.create({
   name: { ...type.title, color: color.text, marginTop: space.md, textAlign: 'center' },
   role: { ...type.bodySm, color: color.textMuted, textAlign: 'center' },
   prompt: { ...type.body, color: color.text, marginBottom: space.md, textAlign: 'center' },
+  // What the PIN approves is the fact to check before typing, so it reads louder than the prompt.
+  context: {
+    ...type.bodyBold,
+    color: color.text,
+    marginBottom: space.xs,
+    textAlign: 'center',
+  },
   promptAlone: {
     ...type.heading,
     color: color.text,

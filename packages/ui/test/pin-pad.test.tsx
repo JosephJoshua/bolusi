@@ -67,7 +67,7 @@ describe('backspace (§3.3)', () => {
     expect(r.styleOf('ui.pinpad.dot.2')['backgroundColor']).toBe(color.text);
 
     fire(r.get('ui.pinpad.key.backspace'), 'onPress');
-    expect(r.styleOf('ui.pinpad.dot.2')['backgroundColor']).toBe(color.surfaceAlt);
+    expect(r.styleOf('ui.pinpad.dot.2')['backgroundColor']).toBe(color.surface);
     expect(r.styleOf('ui.pinpad.dot.1')['backgroundColor']).toBe(color.text);
   });
 
@@ -84,7 +84,7 @@ describe('backspace (§3.3)', () => {
     const onComplete = vi.fn();
     const r = render(<PinPad onComplete={onComplete} {...labels} />);
     fire(r.get('ui.pinpad.key.backspace'), 'onPress');
-    expect(r.styleOf('ui.pinpad.dot.0')['backgroundColor']).toBe(color.surfaceAlt);
+    expect(r.styleOf('ui.pinpad.dot.0')['backgroundColor']).toBe(color.surface);
     for (const digit of '159374') press(r, digit);
     expect(onComplete).toHaveBeenCalledExactlyOnceWith('159374');
   });
@@ -151,7 +151,7 @@ describe('error state (§3.3)', () => {
     const r = render(<PinPad onComplete={vi.fn()} {...labels} />);
     for (const digit of '482') press(r, digit);
     r.rerender(<PinPad onComplete={vi.fn()} state="error" message="PIN salah" {...labels} />);
-    expect(r.styleOf('ui.pinpad.dot.0')['backgroundColor']).toBe(color.surfaceAlt);
+    expect(r.styleOf('ui.pinpad.dot.0')['backgroundColor']).toBe(color.surface);
   });
 
   test('error renders the message slot', () => {
@@ -194,7 +194,7 @@ describe('locked state (§3.3 — rendered here, owned by api/02-auth)', () => {
     const r = render(<PinPad onComplete={vi.fn()} {...labels} />);
     for (const digit of 'four'.length ? '4821' : '') press(r, digit);
     r.rerender(<PinPad onComplete={vi.fn()} {...lockedProps} {...labels} />);
-    expect(r.styleOf('ui.pinpad.dot.0')['backgroundColor']).toBe(color.surfaceAlt);
+    expect(r.styleOf('ui.pinpad.dot.0')['backgroundColor']).toBe(color.surface);
   });
 });
 

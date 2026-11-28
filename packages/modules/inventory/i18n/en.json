@@ -412,6 +412,8 @@
       "title": "Send parts",
       "store": "To store",
       "noStores": "This business has no other store yet.",
+      "pickStore": "Pick a store",
+      "storeSearchHint": "Search store name",
       "lines": "Parts",
       "addPart": "Add part",
       "noParts": "No parts yet.",

@@ -14,12 +14,14 @@
     "yes": "Ya",
     "no": "Tidak",
     "undo": "Batalkan",
-    "clearSearch": "Hapus pencarian"
+    "clearSearch": "Hapus pencarian",
+    "change": "Ganti"
   },
   "status": {
     "loading": "Memuat…",
     "empty": "Belum ada data",
-    "saved": "Tersimpan"
+    "saved": "Tersimpan",
+    "noMatches": "Tidak ada yang cocok. Coba kata lain."
   },
   "time": {
     "justNow": "baru saja",

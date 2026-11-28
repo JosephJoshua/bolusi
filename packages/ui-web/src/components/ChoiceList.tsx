@@ -15,6 +15,7 @@ export function ChoiceList<T extends string>({
   value,
   onChange,
   label,
+  visibleRows,
   testId,
 }: {
   readonly options: readonly ChoiceOption<T>[];
@@ -22,6 +23,11 @@ export function ChoiceList<T extends string>({
   readonly onChange: (value: T) => void;
   /** The question the rows answer, read aloud. */
   readonly label: string;
+  /**
+   * How many one-line rows show before the list scrolls in its frame (a long list in a dialog);
+   * half of the next row peeks out so the scroll shows. Absent: up to the frame's own height.
+   */
+  readonly visibleRows?: number | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   return (
@@ -36,6 +42,11 @@ export function ChoiceList<T extends string>({
       aria-label={label}
       data-testid={testId}
       className="flex max-h-72 flex-col overflow-y-auto rounded-sm border border-border bg-surface"
+      style={
+        visibleRows === undefined
+          ? undefined
+          : { maxHeight: `calc(${String(visibleRows + 0.5)} * (2.5rem + 1px))` }
+      }
     >
       {options.map((option) => (
         <ToggleGroup.Item

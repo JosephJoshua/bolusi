@@ -15,6 +15,7 @@ import { allowanceCovers } from '../authz/limits.js';
 import { CommandRuntime, type CommandRuntimeOptions } from '../runtime/execute.js';
 import type { CommandIdentity, QueryExecutorPort, QueryHandle } from '../runtime/ctx.js';
 import { QueryRuntime, type DataHerePort } from '../query/execute.js';
+import type { DecisionPrompt } from './port.js';
 import { projectionTableReads } from '../sync/person-store.js';
 import type { ProjectionDb } from '../projection/manifest.js';
 import type { SearchIndexCache } from '../search/live-index.js';
@@ -48,7 +49,7 @@ export type ModuleRuntimeOptions = Omit<
    * call time, since the app's prompt mounts after the runtime is built. Absent or null: the
    * refusal reaches the caller.
    */
-  readonly askDecision?: () => ((userId: string) => Promise<boolean>) | null;
+  readonly askDecision?: () => DecisionPrompt | null;
 };
 
 /** A wired build: the registries plus the two runtimes, sharing one enforcement point. */
@@ -57,7 +58,7 @@ export interface ModuleRuntime<DB> {
   readonly commands: CommandRuntime;
   readonly queries: QueryRuntime<DB>;
   /** `ModuleRuntimeOptions.askDecision`, for the ports bound over this runtime. */
-  readonly askDecision?: () => ((userId: string) => Promise<boolean>) | null;
+  readonly askDecision?: () => DecisionPrompt | null;
 }
 
 /**
@@ -157,7 +158,11 @@ export function createModuleRuntime<DB>(
           ),
       });
       if (usedDecision && decisionProven !== undefined && !decisionProven(op.userId)) {
-        throw PLATFORM_REFUSALS.refuse('decisionNeedsPin', { code: 'PERMISSION_DENIED' });
+        // The op type rides along, so the PIN prompt can say what is being approved.
+        throw PLATFORM_REFUSALS.refuse('decisionNeedsPin', {
+          code: 'PERMISSION_DENIED',
+          details: { opType: op.type },
+        });
       }
     },
   });
