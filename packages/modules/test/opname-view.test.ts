@@ -29,6 +29,7 @@ function sheetLine(over: Partial<OpnameSheetLine> & { itemId: string; name: stri
     categoryId: null,
     archived: false,
     counted: null,
+    countedRusak: null,
     countedBy: null,
     countedByName: null,
     countedAt: null,
@@ -40,6 +41,7 @@ function sheetLine(over: Partial<OpnameSheetLine> & { itemId: string; name: stri
 
 function reviewLine(over: Partial<OpnameReviewLine> & { itemId: string }) {
   return {
+    place: 'stock',
     name: over.itemId,
     code: null,
     categoryId: null,

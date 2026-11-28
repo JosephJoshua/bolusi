@@ -1,7 +1,7 @@
 /**
  * ReviewList — the opname's review on the phone: each part's count beside what the store should
  * have, the difference, and what it is worth for whoever may see costs. Parts typed from a paper
- * sheet that moved while it was out are flagged. While the opname is open, a tap picks counted parts
+ * sheet that moved while it was out are flagged, and a part's Rusak pieces have a line of their own. While the opname is open, a tap picks counted parts
  * to send back for a recount by someone else.
  */
 import { formatNumber, formatSignedMoney, t } from '@bolusi/i18n';
@@ -31,6 +31,7 @@ import type { OpnameReviewLine, OpnameRow } from '../../opname/queries.js';
 import {
   REVIEW_FILTERS,
   recountable,
+  reviewLineKey,
   reviewFilterCount,
   reviewLinesShown,
   signedDifference,
@@ -104,9 +105,16 @@ export function ReviewList({
     [],
   );
   const anyPicked = chosen.length > 0;
+  // A part is sent back whole; its tick sits on the lines that were counted.
   const tickOf = useCallback(
-    (itemId: string): RowTick =>
-      !pickable.has(itemId) ? null : picked.has(itemId) ? 'on' : anyPicked ? 'off' : 'offered',
+    (line: OpnameReviewLine): RowTick =>
+      !pickable.has(line.itemId) || line.counted === null
+        ? null
+        : picked.has(line.itemId)
+          ? 'on'
+          : anyPicked
+            ? 'off'
+            : 'offered',
     [pickable, picked, anyPicked],
   );
   const renderRow = useCallback(
@@ -114,9 +122,9 @@ export function ReviewList({
       <ReviewRow
         line={line}
         costs={costs}
-        tick={tickOf(line.itemId)}
+        tick={tickOf(line)}
         onToggle={toggle}
-        testID={`${testID}.line.${line.itemId}`}
+        testID={`${testID}.line.${reviewLineKey(line)}`}
       />
     ),
     [costs, tickOf, toggle, testID],
@@ -171,7 +179,7 @@ export function ReviewList({
       <List
         key={filter}
         state={listState}
-        keyExtractor={(line) => line.itemId}
+        keyExtractor={reviewLineKey}
         renderRow={renderRow}
         edgeToEdge
         testID={`${testID}.list`}
@@ -200,7 +208,10 @@ const ReviewRow = memo(function ReviewRow({
       ? formatSignedMoney(line.difference * line.unitCost)
       : null;
   const figures = [
-    ti('inventory.opname.review.expectedShort', { count: formatNumber(line.expected) }),
+    // A Rusak line says so where a stock line gives its stock.
+    line.place === 'rusak'
+      ? ti('inventory.opname.sheet.countedRusak', { count: formatNumber(line.expected) })
+      : ti('inventory.opname.review.expectedShort', { count: formatNumber(line.expected) }),
     line.counted === null
       ? ti('inventory.opname.review.uncounted')
       : ti('inventory.opname.review.countedShort', { count: formatNumber(line.counted) }),

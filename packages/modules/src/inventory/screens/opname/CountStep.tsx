@@ -2,10 +2,11 @@
  * CountStep — one part's count on the phone: how many are on the shelf, by the buttons or typed.
  * Saving goes back to the sheet, or, while "next" is on, straight on to the next part in the list's
  * order, so a run of parts (a paper sheet typed in top to bottom) never goes back to the list in
- * between. A part opened by a scan goes back to the sheet, where the next scan starts. Blind: it
- * never shows what the store should have.
+ * between. A part opened by a scan goes back to the sheet, where the next scan starts. Its Rusak
+ * pieces, kept apart, have a box of their own once opened. Blind: it never shows what the store
+ * should have.
  */
-import { Chip, QuantityStepper, SwitchRow, Text, color, space, type } from '@bolusi/ui';
+import { Chip, QuantityStepper, SwitchRow, Text, TextButton, color, space, type } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -51,6 +52,8 @@ export function CountStep({
   const runtime = useInventoryRuntime();
   const { runner, save } = useCountPart(opname.id, sheetId);
   const [counted, setCounted] = useState(line.counted ?? 0);
+  // Rusak pieces are kept apart: counted only when someone opens their box.
+  const [rusak, setRusak] = useState<number | null>(line.countedRusak);
   const next = scanned ? null : nextCountable(lines, line.itemId, runtime.userId);
   const who =
     line.countedByName === null || line.recount
@@ -65,7 +68,7 @@ export function CountStep({
       onBack={onDone}
       primaryLabel={ti('inventory.opname.count.save')}
       onPrimary={() =>
-        save(line.itemId, counted, next !== null && goOn ? () => onNext(next) : onDone)
+        save(line.itemId, counted, rusak, next !== null && goOn ? () => onNext(next) : onDone)
       }
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -94,6 +97,30 @@ export function CountStep({
           testID={`${testID}.qty`}
         />
       </View>
+      {rusak === null ? (
+        <View style={styles.rusakAdd}>
+          <TextButton
+            label={ti('inventory.opname.count.rusakAdd')}
+            icon="add"
+            onPress={() => setRusak(0)}
+            testID={`${testID}.rusakAdd`}
+          />
+        </View>
+      ) : (
+        <View style={styles.stepper}>
+          <QuantityStepper
+            label={ti('inventory.opname.count.rusak')}
+            value={rusak}
+            onChange={setRusak}
+            min={0}
+            max={MAX_COUNTED_QTY}
+            decreaseLabel={ti('inventory.stepper.decrease')}
+            increaseLabel={ti('inventory.stepper.increase')}
+            caption={ti('inventory.opname.count.rusakHint')}
+            testID={`${testID}.rusak`}
+          />
+        </View>
+      )}
       {next === null ? null : (
         <View style={styles.next}>
           <SwitchRow
@@ -114,5 +141,6 @@ const styles = StyleSheet.create({
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   chip: { flexDirection: 'row', marginTop: space.sm },
   stepper: { marginTop: space.xl },
+  rusakAdd: { flexDirection: 'row', marginTop: space.lg },
   next: { marginTop: space.xl },
 });

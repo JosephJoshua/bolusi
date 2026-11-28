@@ -265,7 +265,11 @@ const CountRow = memo(function CountRow({
     line.countedByName === null || line.recount
       ? null
       : ti('inventory.opname.sheet.countedBy', { name: line.countedByName });
-  const details = [line.code, who].filter((part): part is string => part !== null);
+  const rusak =
+    line.countedRusak === null
+      ? null
+      : ti('inventory.opname.sheet.countedRusak', { count: line.countedRusak });
+  const details = [line.code, who, rusak].filter((part): part is string => part !== null);
   const body = (
     <>
       <View style={styles.rowText}>

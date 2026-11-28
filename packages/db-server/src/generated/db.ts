@@ -270,6 +270,7 @@ export interface InventoryOpnameCounts {
   id: string;
   itemId: string;
   opnameId: string;
+  place: Generated<string>;
   sheetId: string | null;
   storeId: string;
   tenantId: string;
