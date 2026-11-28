@@ -8,8 +8,10 @@
 // server-checked changes. Money, stock leaving and what the customer sees keep their confirms and
 // formal reversals instead (flow-navigation.md).
 //
-// One toast shows at a time, app-wide, so it survives the step closing behind it. Each app draws
-// it (`ToastHost` on the phone and on the PC) from `useShownToast`.
+// Toasts live app-wide, so they survive the step closing behind them. Quick steps in a row stack
+// (newest nearest the bottom, at most `TOAST_STACK`), each going after its own window, so a later
+// note never swallows an earlier Batalkan. Each app draws them (`ToastHost` on the phone and on
+// the PC) from `useShownToasts`.
 import {
   createContext,
   useCallback,
@@ -24,6 +26,8 @@ import {
 export const TOAST_MS = 5_000;
 /** How long Batalkan stays offered: a little longer, so it can be reached. */
 export const UNDO_WINDOW_MS = 8_000;
+/** At most this many show at once; a newer one pushes the oldest out. */
+export const TOAST_STACK = 3;
 
 export interface ToastOffer {
   /** What was just done, already localized ("Ditandai tunggu sparepart."). */
@@ -47,73 +51,92 @@ export interface ShownToast {
 
 interface ToastContextValue {
   readonly show: ((offer: ToastOffer) => void) | null;
-  readonly shown: ShownToast | null;
+  readonly shown: readonly ShownToast[];
 }
 
-const ToastContext = createContext<ToastContextValue>({ show: null, shown: null });
+const ToastContext = createContext<ToastContextValue>({ show: null, shown: [] });
+
+interface Held {
+  readonly key: number;
+  readonly offer: ToastOffer;
+  readonly undoing: boolean;
+  readonly failed: unknown;
+}
+
+/** Each toast goes after its own window; while its reverse is being recorded it waits for that. */
+function Expiry({
+  held,
+  drop,
+}: {
+  readonly held: Held;
+  readonly drop: (key: number) => void;
+}): null {
+  const { key, undoing, failed } = held;
+  const lasts = held.offer.undo === undefined ? TOAST_MS : UNDO_WINDOW_MS;
+  useEffect(() => {
+    if (undoing) return;
+    const timer = setTimeout(() => drop(key), lasts);
+    return () => clearTimeout(timer);
+  }, [key, undoing, failed, lasts, drop]);
+  return null;
+}
 
 export function ToastProvider({
   children,
 }: {
   readonly children: React.ReactNode;
 }): React.JSX.Element {
-  const [state, setState] = useState<{
-    readonly key: number;
-    readonly offer: ToastOffer;
-    readonly undoing: boolean;
-    readonly failed: unknown;
-  } | null>(null);
+  const [held, setHeld] = useState<readonly Held[]>([]);
   const keyRef = useRef(0);
 
-  const show = useCallback((next: ToastOffer) => {
+  const show = useCallback((offer: ToastOffer) => {
     keyRef.current += 1;
-    setState({ key: keyRef.current, offer: next, undoing: false, failed: undefined });
+    const next: Held = { key: keyRef.current, offer, undoing: false, failed: undefined };
+    setHeld((current) => [...current, next].slice(-TOAST_STACK));
   }, []);
 
-  // The toast goes after its window; while the reverse is being recorded it waits for that.
-  const key = state?.key;
-  const undoing = state?.undoing === true;
-  const failed = state?.failed;
-  const lasts = state?.offer.undo === undefined ? TOAST_MS : UNDO_WINDOW_MS;
-  useEffect(() => {
-    if (key === undefined || undoing) return;
-    const timer = setTimeout(
-      () => setState((current) => (current?.key === key ? null : current)),
-      lasts,
-    );
-    return () => clearTimeout(timer);
-  }, [key, undoing, failed, lasts]);
+  const drop = useCallback((key: number) => {
+    setHeld((current) => current.filter((toast) => toast.key !== key));
+  }, []);
 
-  const shown = useMemo((): ShownToast | null => {
-    if (state === null) return null;
-    const { key, offer } = state;
-    const dismiss = (): void => setState((current) => (current?.key === key ? null : current));
-    const reverse = offer.undo;
-    return {
-      key,
-      message: offer.message,
-      undoing: state.undoing,
-      failed: state.failed,
-      dismiss,
-      undo:
-        reverse === undefined
-          ? undefined
-          : () => {
-              if (state.undoing) return;
-              setState((current) =>
-                current?.key === key ? { ...current, undoing: true } : current,
-              );
-              reverse().then(dismiss, (error: unknown) =>
-                setState((current) =>
-                  current?.key === key ? { ...current, undoing: false, failed: error } : current,
-                ),
-              );
-            },
-    };
-  }, [state]);
+  const shown = useMemo(
+    (): readonly ShownToast[] =>
+      held.map((toast): ShownToast => {
+        const { key, offer } = toast;
+        const reverse = offer.undo;
+        const patch = (change: Partial<Held>): void =>
+          setHeld((current) => current.map((t) => (t.key === key ? { ...t, ...change } : t)));
+        return {
+          key,
+          message: offer.message,
+          undoing: toast.undoing,
+          failed: toast.failed,
+          dismiss: () => drop(key),
+          undo:
+            reverse === undefined
+              ? undefined
+              : () => {
+                  if (toast.undoing) return;
+                  patch({ undoing: true });
+                  reverse().then(
+                    () => drop(key),
+                    (error: unknown) => patch({ undoing: false, failed: error }),
+                  );
+                },
+        };
+      }),
+    [held, drop],
+  );
 
   const value = useMemo(() => ({ show, shown }), [show, shown]);
-  return <ToastContext.Provider value={value}>{children}</ToastContext.Provider>;
+  return (
+    <ToastContext.Provider value={value}>
+      {children}
+      {held.map((toast) => (
+        <Expiry key={toast.key} held={toast} drop={drop} />
+      ))}
+    </ToastContext.Provider>
+  );
 }
 
 /**
@@ -124,8 +147,8 @@ export function useToast(): ((offer: ToastOffer) => void) | null {
   return useContext(ToastContext).show;
 }
 
-/** For the host that draws it: the toast showing now, or null. */
-export function useShownToast(): ShownToast | null {
+/** For the host that draws them: the toasts showing now, oldest first. */
+export function useShownToasts(): readonly ShownToast[] {
   return useContext(ToastContext).shown;
 }
 

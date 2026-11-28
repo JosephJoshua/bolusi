@@ -34,11 +34,12 @@ export { FRESH_ACTION_MS, TYPING_PAUSE_MS, useJustReplaced, useSettledValue } fr
 export { useTick } from './tick.js';
 export {
   TOAST_MS,
+  TOAST_STACK,
   UNDO_WINDOW_MS,
   ToastProvider,
   useDoneNote,
   type DoneNote,
-  useShownToast,
+  useShownToasts,
   useToast,
   type ShownToast,
   type ToastOffer,
