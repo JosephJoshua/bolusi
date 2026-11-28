@@ -91,6 +91,7 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(PURCHASING_PERMISSION),
       PLATFORM_PERMISSION.conflictView,
       PLATFORM_PERMISSION.conflictAcknowledge,
+      PLATFORM_PERMISSION.aiScan,
     ],
   },
   counter: {
@@ -2012,6 +2013,7 @@ export function demoRepairRuntime(
     actor: () => actor,
     inventory,
     storeName: 'Bolusi Wamena',
+    capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

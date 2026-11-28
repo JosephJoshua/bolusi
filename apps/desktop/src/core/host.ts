@@ -56,6 +56,7 @@ import {
   type RoleChange,
   type StaffControls,
 } from '@bolusi/device/bootstrap/staff';
+import { createFetchNotaReader } from '@bolusi/device/bootstrap/ai-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
@@ -241,6 +242,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
   });
   const staffAdmin = createFetchStaffAdmin({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const notaReaderFor = createFetchNotaReader({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -463,6 +470,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         readBase64: (uri) => Promise.resolve(uri.slice(uri.indexOf(',') + 1)),
       },
       qris: qrisFor,
+      readNota: notaReaderFor,
       statusSite: deps.apiBaseUrl,
     });
   }
@@ -1100,6 +1108,10 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       untyped(purchasingFor(userId).run)(knownName(purchasingModule.commands, name), input),
     'purchasing.storeName': (userId: string) =>
       purchasingFor(userId).storeName?.() ?? Promise.resolve(null),
+    'purchasing.readNota': (userId: string, mediaId: string) => {
+      const read = purchasingFor(userId).readNota;
+      return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
+    },
     'repair.ticketSyncStatuses': (userId: string, ticketIds: readonly string[]) =>
       repairFor(userId).ticketSyncStatuses(ticketIds),
     'repair.technicians': (userId: string) => repairFor(userId).technicians(),

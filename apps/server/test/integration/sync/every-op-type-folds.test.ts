@@ -272,6 +272,8 @@ function journey(world: ChainWorld): OpSpec[] {
       }),
       orderOp('purchasing.order_edited', order, { supplierId: supplier, note: 'Original', lines }),
       orderOp('purchasing.order_placed', order, {}),
+      // The supplier's nota, photographed while receiving.
+      orderOp('purchasing.nota_photographed', order, { photo: photo(30) }),
       {
         type: 'purchasing.order_received',
         entityType: 'purchasing_receipt',

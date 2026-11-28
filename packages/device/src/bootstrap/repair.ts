@@ -15,6 +15,7 @@ import {
   catalogModelSearch,
   tn,
 } from '@bolusi/modules/repair';
+import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
 import type { PhotoCapture } from '@bolusi/modules/screen-kit';
 import type { Kysely } from 'kysely';
@@ -91,6 +92,9 @@ export function createSessionRepairRuntime(deps: {
   readonly scanCode?: RepairRuntime['scanCode'];
   /** QRIS through Xendit for a user (`qris-transport.ts`); absent ⇒ QRIS is only taken by hand. */
   readonly qris?: ((userId: string) => QrisPort) | undefined;
+  /** The server's nota reader for a user (`ai-transport.ts`); absent ⇒ receiving reads no nota. */
+  readonly readNota?:
+    ((userId: string) => (mediaId: string) => Promise<NotaReadOutcome>) | undefined;
   /** The server this device syncs with, which serves customers' status pages. */
   readonly statusSite?: string | null;
 }): RepairRuntime {
@@ -131,6 +135,8 @@ export function createSessionRepairRuntime(deps: {
         : null) ??
       (await printing?.storeName()) ??
       null,
+    capturePhoto: deps.media.capturePhoto,
+    readNota: deps.readNota?.(identity.userId),
   });
   repair = createRepairRuntime({
     runtime,
