@@ -18,10 +18,10 @@ import {
 import { Ban, Check, SearchX, X } from 'lucide-react';
 import { useState } from 'react';
 
-import { useActionRunner } from '../../screen-kit/index.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { groupedRupiah, acceptsRupiahText } from '../../shared/rupiah.js';
+import { useSaveBill, useVoidBill } from '../actions.js';
 import {
   MAX_BILL_CHARGES,
   MAX_LINE_QTY,
@@ -36,12 +36,9 @@ import {
   addBillLine,
   billDraftChanged,
   billDraftOf,
-  billGap,
-  billInput,
   billCheckKey,
   billLineHint,
   draftTotal,
-  dueOnOf,
   dueText,
   linePrice,
   notaText,
@@ -616,8 +613,6 @@ export interface BillDialogProps {
 
 /** Catat tagihan, or a bill corrected: the supplier's nota, its parts and prices, and its terms. */
 export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): React.JSX.Element {
-  const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
   const [from] = useState(() => start ?? billDraftOfBill(bill));
   const [draft, setDraft] = useState<BillDraft>(from);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -627,22 +622,7 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
     `desk.billForm.suppliers:${String(reloadNonce)}`,
   );
   const at = Date.now();
-  const gap = billGap(draft, at);
-  const due = dueOnOf(draft, at);
-
-  const save = (): void => {
-    if (gap !== null) return;
-    const input = billInput(draft, at);
-    void runner
-      .run(async () =>
-        bill === undefined
-          ? (await runtime.run('recordBill', input)).billId
-          : (await runtime.run('editBill', { billId: bill.id, ...input })).billId,
-      )
-      .then((billId) => {
-        if (billId !== undefined) onDone(billId);
-      });
-  };
+  const { runner, gap, due, save } = useSaveBill(draft, at, bill?.id, onDone);
 
   return (
     <TaskDialog
@@ -868,9 +848,7 @@ export function VoidBillDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
-  const [reason, setReason] = useState('');
+  const { runner, reason, setReason, save } = useVoidBill(bill, onDone);
   const testId = 'purchasing.desk.voidBill';
   return (
     <TaskDialog
@@ -882,13 +860,7 @@ export function VoidBillDialog({
       onClose={onClose}
       submitLabel={tp('purchasing.bill.voidConfirm')}
       destructive
-      onSubmit={() => {
-        void runner
-          .run(() => runtime.run('voidBill', { billId: bill.id, reason }))
-          .then((result) => {
-            if (result !== undefined) onDone();
-          });
-      }}
+      onSubmit={save}
       submitDisabled={reason.trim() === ''}
       hint={reason.trim() === '' ? tp('purchasing.bill.voidReasonFirst') : null}
       size="sm"

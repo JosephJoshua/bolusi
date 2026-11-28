@@ -26,13 +26,13 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useActionRunner } from '../../screen-kit/index.js';
 import {
   FlowScreen,
   QueryView,
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
+import { useVoidBill } from '../actions.js';
 import { MAX_PURCHASING_NOTE, PURCHASING_PERMISSION } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { billCheckKey, billLineHint, dueText, notaText } from '../bills/bill-form.js';
@@ -356,16 +356,7 @@ export function VoidBillStep({
   onCancel,
   testID = 'purchasing.voidBill',
 }: VoidBillStepProps): React.JSX.Element {
-  const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
-  const [reason, setReason] = useState('');
-  const save = (): void => {
-    void runner
-      .run(() => runtime.run('voidBill', { billId: bill.id, reason }))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
+  const { runner, reason, setReason, save } = useVoidBill(bill, onDone);
   return (
     <FlowScreen
       chrome={chrome}
