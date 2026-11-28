@@ -395,6 +395,17 @@ function journey(world: ChainWorld): OpSpec[] {
         },
       },
       {
+        type: 'purchasing.return_settled',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x634),
+        payload: {
+          returnId: id(0x630),
+          outcome: 'credited',
+          note: null,
+          lines: [{ itemId: part, qty: 1 }],
+        },
+      },
+      {
         type: 'purchasing.supplier_credited',
         entityType: 'purchasing_credit',
         entityId: id(0x634),
@@ -405,17 +416,6 @@ function journey(world: ChainWorld): OpSpec[] {
           amount: 350_000,
           reference: 'CN-7',
           note: null,
-        },
-      },
-      {
-        type: 'purchasing.return_settled',
-        entityType: 'purchasing_return_settlement',
-        entityId: id(0x634),
-        payload: {
-          returnId: id(0x630),
-          outcome: 'credited',
-          note: null,
-          lines: [{ itemId: part, qty: 1 }],
         },
       },
     ];

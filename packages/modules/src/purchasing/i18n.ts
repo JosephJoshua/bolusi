@@ -223,7 +223,7 @@ export const PURCHASING_KEYS = [
   'purchasing.refusal.returnOtherSupplier',
   'purchasing.refusal.notOnReturn',
   'purchasing.refusal.moreThanOut',
-  'purchasing.refusal.nothingOut',
+  'purchasing.refusal.creditNotAllowed',
   'purchasing.refusal.creditMissing',
   'purchasing.done.paid',
   'purchasing.done.paymentVoided',

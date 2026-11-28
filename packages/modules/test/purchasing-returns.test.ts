@@ -291,7 +291,7 @@ describe('settling a return', () => {
     expect(rows[0]).toEqual({ credit: 150_000, owed: 0 });
   });
 
-  test('parts are closed as credited only with the credit note, by the same person', async () => {
+  test('parts are credited only by whoever records bills, and a credit note needs its settlement', async () => {
     const h = await harness(7607);
     const { supplierId, itemId } = await setUp(h);
     const { returnId } = await send(h, supplierId, [{ itemId, qty: 2 }]);
@@ -307,10 +307,11 @@ describe('settling a return', () => {
       payload: { ...(settled.payload as object), outcome: 'credited' },
     } as SignedOperation;
     await expectRefused(
-      h.checkRule(forged),
-      'VALIDATION_FAILED',
-      'purchasing.refusal.creditMissing',
+      h.checkRule(forged, undefined, { holdsPermission: () => Promise.resolve(false) }),
+      'PERMISSION_DENIED',
+      'purchasing.refusal.creditNotAllowed',
     );
+    await expect(h.checkRule(forged)).resolves.toBeUndefined();
     // More than is still out: refused, as two owners settling offline would be.
     await expectRefused(
       h.checkRule({
@@ -320,6 +321,30 @@ describe('settling a return', () => {
       'VALIDATION_FAILED',
       'purchasing.refusal.moreThanOut',
     );
+    // A credit note for a return follows its credited settlement: the later of two owners
+    // crediting offline has its settlement refused, so its credit finds none and is refused too.
+    const credit = (entityId: string) =>
+      ({
+        ...settled,
+        type: 'purchasing.supplier_credited',
+        entityType: 'purchasing_credit',
+        entityId,
+        payload: {
+          supplierId,
+          billId: null,
+          returnId,
+          amount: 50_000,
+          reference: null,
+          note: null,
+        },
+      }) as SignedOperation;
+    for (const entityId of [forged.entityId, settled.entityId]) {
+      await expectRefused(
+        h.checkRule(credit(entityId)),
+        'VALIDATION_FAILED',
+        'purchasing.refusal.creditMissing',
+      );
+    }
   });
 
   test('a refused part comes back to Rusak only from a return; a replacement never does', async () => {

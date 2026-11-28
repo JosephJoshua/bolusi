@@ -65,7 +65,7 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'returnOtherSupplier',
     'notOnReturn',
     'moreThanOut',
-    'nothingOut',
+    'creditNotAllowed',
     'creditMissing',
   ] as const,
   // A draft names a part archived since it was written. The order itself stays valid.

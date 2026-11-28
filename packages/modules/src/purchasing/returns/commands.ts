@@ -192,8 +192,21 @@ export async function settleReturnHandler(
   }
   const settlementId = ctx.newId();
   const ops: OpDraft[] = [];
+  ops.push(
+    ctx.op({
+      type: PURCHASING_OP.returnSettled,
+      entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY,
+      entityId: settlementId,
+      payload: {
+        returnId: found.id,
+        outcome: input.outcome,
+        note: input.note,
+        lines: lines.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+      },
+    }),
+  );
   if (input.credit !== null) {
-    // First, so the settlement's rule finds the credit it closes the parts with.
+    // After the settlement, whose check of what is still out the credit's rule rides on.
     ops.push(
       ctx.op({
         type: PURCHASING_OP.supplierCredited,
@@ -210,19 +223,6 @@ export async function settleReturnHandler(
       }),
     );
   }
-  ops.push(
-    ctx.op({
-      type: PURCHASING_OP.returnSettled,
-      entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY,
-      entityId: settlementId,
-      payload: {
-        returnId: found.id,
-        outcome: input.outcome,
-        note: input.note,
-        lines: lines.map((line) => ({ itemId: line.itemId, qty: line.qty })),
-      },
-    }),
-  );
   if (!credited) {
     const kind = input.outcome === 'replaced' ? 'return_replacement' : 'return_refused';
     for (const line of lines) {

@@ -49,8 +49,8 @@
     "returnOtherSupplier": "This return belongs to another supplier.",
     "notOnReturn": "This part is not on this return.",
     "moreThanOut": "That is more than is still with the supplier.",
-    "nothingOut": "Every part on this return is already settled.",
-    "creditMissing": "Credited parts need the supplier’s credit note."
+    "creditNotAllowed": "Only whoever records supplier bills can credit returned parts.",
+    "creditMissing": "This credit note does not match a credited settlement of this return."
   },
   "stage": {
     "draft": "Draft",

@@ -7,17 +7,20 @@
 //   same save (`inventory.stock_returned`, checked against it by stock.ts).
 // - A settlement settles only parts still out on a return of this store, never more than are out:
 //   two owners settling the same parts offline, the later one is refused.
-// - Parts settled as credited need the credit note for them, recorded first in the same save under
-//   the settlement's id, by the same person: credit is money, read and written by whoever records
-//   the store's bills, so a return's parts are never closed with no money behind them.
+// - Parts are settled as credited only by whoever records the store's bills: credit is money. The
+//   credit note follows in the same save under the settlement's id.
 // - A credit note names a supplier, and a standing bill of theirs when it lowers one. For a return
-//   it names that return, which is this store's and the same supplier's.
+//   it names that return, which is this store's and the same supplier's, and follows the credited
+//   settlement it shares an id with, by the same person. So the credit rides on the settlement's
+//   check of what is still out: two owners crediting the same parts offline, the later settlement
+//   is refused and so is its credit.
 import type { SignedOperation } from '@bolusi/schemas';
 
 import type { OpRule } from '@bolusi/core';
 import {
   PURCHASING_CREDIT_ENTITY,
   PURCHASING_ORDER_ENTITY,
+  PURCHASING_PERMISSION,
   PURCHASING_RETURN_ENTITY,
 } from '../constants.js';
 import { requireBill } from '../payments/rules.js';
@@ -113,7 +116,7 @@ export const returnSentRule: Rule = async (op, { db }) => {
   });
 };
 
-export const returnSettledRule: Rule = async (op, { db }) => {
+export const returnSettledRule: Rule = async (op, { db, holdsPermission }) => {
   const taken = await db
     .selectFrom('purchasingReturnSettlements')
     .select('id')
@@ -138,16 +141,10 @@ export const returnSettledRule: Rule = async (op, { db }) => {
     }
   }
   if (payload.outcome !== 'credited') return;
-  const credit = await db
-    .selectFrom('purchasingCredits')
-    .select(['returnId', 'createdBy'])
-    .where('id', '=', op.entityId)
-    .where('tenantId', '=', op.tenantId)
-    .executeTakeFirst();
-  if (credit?.returnId !== payload.returnId || credit.createdBy !== op.userId) {
-    throw refuse('creditMissing', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'outcome', issue: 'credited without its credit note' },
+  if (!(await holdsPermission(op.userId, PURCHASING_PERMISSION.bills))) {
+    throw refuse('creditNotAllowed', {
+      code: 'PERMISSION_DENIED',
+      details: { permissionId: PURCHASING_PERMISSION.bills, issue: 'credit is money' },
     });
   }
 };
@@ -170,10 +167,21 @@ export const supplierCreditedRule: Rule = async (op, { db }) => {
       details: { field: 'returnId', issue: "another supplier's return" },
     });
   }
-  if (state.settled) {
-    throw refuse('nothingOut', {
+  const settlement = await db
+    .selectFrom('purchasingReturnSettlements')
+    .select(['returnId', 'outcome', 'userId'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (
+    settlement?.returnId !== payload.returnId ||
+    settlement.outcome !== 'credited' ||
+    settlement.userId !== op.userId
+  ) {
+    throw refuse('creditMissing', {
+      code: 'VALIDATION_FAILED',
       details: { entityType: PURCHASING_CREDIT_ENTITY, entityId: op.entityId },
-      message: `return ${state.returnNumber} has nothing still out`,
+      message: `return ${state.returnNumber} has no credited settlement for this credit note`,
     });
   }
 };

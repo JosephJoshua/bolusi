@@ -49,8 +49,8 @@
     "returnOtherSupplier": "Retur ini milik supplier lain.",
     "notOnReturn": "Sparepart ini tidak ada di retur ini.",
     "moreThanOut": "Jumlahnya melebihi sparepart yang masih di supplier.",
-    "nothingOut": "Semua sparepart di retur ini sudah selesai.",
-    "creditMissing": "Sparepart yang dikreditkan perlu nota kredit dari supplier."
+    "creditNotAllowed": "Hanya yang mencatat tagihan supplier yang bisa mengkreditkan sparepart retur.",
+    "creditMissing": "Nota kredit ini tidak cocok dengan penyelesaian kredit di retur ini."
   },
   "stage": {
     "draft": "Draf",
