@@ -18,6 +18,7 @@ import { approvedPermit } from '../approvals/permits.js';
 import {
   REPAIR_APPROVAL_KIND,
   HANDOVER_UNDO_WINDOW_MS,
+  REPAIR_UNDO_GRACE_MS,
   REPAIR_CUSTOMER_ENTITY,
   REPAIR_OP,
   REPAIR_PERMISSION,
@@ -35,6 +36,7 @@ import {
   intakeListProblems,
   needsOwnershipVideo,
   DEFAULT_INTAKE_OPTIONS,
+  gradeOf,
   recordedOption,
   storeIntakeOptions,
   warrantyUntil,
@@ -54,6 +56,7 @@ import {
 } from './queries.js';
 import type {
   cancelFeeChangedPayload,
+  changeRevertedPayload,
   deviceReturnedPayload,
   ticketClaimedPayload,
   downPaymentCorrectedPayload,
@@ -147,13 +150,17 @@ export const REPAIR_REFUSALS = defineRefusals(
     'cancelFeeChanged',
     'repairTypeTerms',
     'intakePhotoMissing',
+    'undoChangedSince',
+    'undoNotYours',
+    'undoExpired',
     'checkEmpty',
     'checkTwice',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
-  // entries such a correction writes by money's own rules.
-  ['nothingChanged', 'returned', 'downPaymentRefunded'] as const,
+  // entries such a correction writes by money's own rules. Batalkan takes back only the change its
+  // toast named, so a later one on the servisan refuses it before anything is sent.
+  ['nothingChanged', 'returned', 'downPaymentRefunded', 'undoChangedSince'] as const,
 );
 type RepairRefusal = Parameters<typeof REPAIR_REFUSALS.refuse>[0];
 const { refuse } = REPAIR_REFUSALS;
@@ -645,44 +652,74 @@ async function listVersions(
   ];
 }
 
+/** Every version of the franchise lists a repair type's terms are judged against. */
+interface TermVersions {
+  readonly repairTypes: readonly (readonly IntakeOption[])[];
+  readonly grades: readonly (readonly IntakeOption[])[];
+}
+
+async function termVersions(
+  db: Db,
+  op: SignedOperation,
+  lists: IntakeOptionSettings['lists'],
+): Promise<TermVersions> {
+  return {
+    repairTypes: await listVersions(db, op, 'repairTypes', lists.repairTypes),
+    grades: await listVersions(db, op, 'grades', lists.grades),
+  };
+}
+
 /**
  * Whether a repair type newly put on a servisan carries terms the owner gave it: some version of
  * the franchise list had it under that name with at least as much warranty, and no more need for
- * the ownership video, than recorded. Any version counts, since the counter may have picked it
- * offline before the owner changed the list; terms no version ever gave (more warranty days, or
- * no video for a type that always needed one) were not the owner's.
+ * the ownership video, than recorded. A type with a grade takes its warranty from that grade on
+ * the type, and the grade's name from some version of the grades list. Any version counts, since
+ * the counter may have picked it offline before the owner changed the list; terms no version ever
+ * gave (more warranty days, or no video for a type that always needed one) were not the owner's.
  */
-function hasListTerms(
-  type: RecordedRepairType,
-  versions: readonly (readonly IntakeOption[])[],
-): boolean {
-  return versions.some((offered) => {
+function hasListTerms(type: RecordedRepairType, versions: TermVersions): boolean {
+  const grade = type.grade ?? null;
+  if (
+    grade !== null &&
+    !versions.grades.some((offered) =>
+      offered.some((item) => item.id === grade.item && item.label === grade.label),
+    )
+  ) {
+    return false;
+  }
+  return versions.repairTypes.some((offered) => {
     const option = offered.find((item) => item.id === type.item);
-    return (
-      option !== undefined &&
-      option.label === type.label &&
-      type.warrantyDays <= (option.warrantyDays ?? 0) &&
-      (type.needsVideo || option.needsVideo !== true)
-    );
+    if (option === undefined || option.label !== type.label) return false;
+    if (!type.needsVideo && option.needsVideo === true) return false;
+    const days =
+      grade === null
+        ? option.warrantyDays
+        : option.grades?.find((terms) => terms.id === grade.item)?.warrantyDays;
+    return days !== undefined && type.warrantyDays <= days;
   });
 }
 
 /**
  * The repair types an op records take their terms from the owner's list, never from the device that
- * signed it: one already on the servisan (`kept`) keeps exactly the terms it was given, so a promise
- * already made never changes, and a new one has terms some version of the list gave it.
+ * signed it: one already on the servisan in the same grade (`kept`) keeps exactly the terms it was
+ * given, so a promise already made never changes, and a new one, or one in another grade, has terms
+ * some version of the list gave it.
  */
 function requireRepairTypeTerms(
   types: readonly RecordedRepairType[],
-  versions: readonly (readonly IntakeOption[])[],
+  versions: TermVersions,
   kept: readonly RecordedRepairType[] = [],
 ): void {
   for (const type of types) {
-    const recorded = kept.find((other) => other.item === type.item);
+    const recorded = kept.find(
+      (other) => other.item === type.item && gradeOf(other) === gradeOf(type),
+    );
     const ok =
       recorded === undefined
         ? hasListTerms(type, versions)
-        : type.warrantyDays === recorded.warrantyDays && type.needsVideo === recorded.needsVideo;
+        : type.warrantyDays === recorded.warrantyDays &&
+          type.needsVideo === recorded.needsVideo &&
+          (type.grade?.label ?? null) === (recorded.grade?.label ?? null);
     if (!ok) {
       throw refuse('repairTypeTerms', {
         code: 'VALIDATION_FAILED',
@@ -765,7 +802,7 @@ export const ticketRepairTypesChangedRule: Rule = async (op, { db, holdsPermissi
   const { lists } = await readIntakeOptionSettings(db, op.tenantId, storeOf(op));
   requireRepairTypeTerms(
     repairTypes,
-    await listVersions(db, op, 'repairTypes', lists.repairTypes),
+    await termVersions(db, op, lists),
     JSON.parse(row.repairTypesJson) as RecordedRepairType[],
   );
 };
@@ -933,10 +970,7 @@ export const ticketOpenedRule: Rule = async (op, ctx) => {
       payload.photos.map((photo) => photo.slot),
     );
     if (op.schemaVersion >= 3 && payload.repairTypes.length > 0) {
-      requireRepairTypeTerms(
-        payload.repairTypes,
-        await listVersions(db, op, 'repairTypes', settings.lists.repairTypes),
-      );
+      requireRepairTypeTerms(payload.repairTypes, await termVersions(db, op, settings.lists));
     }
   }
   // From v4 the customer's ownership video comes with the intake that needs one.
@@ -1365,6 +1399,74 @@ export const handoverReversedRule: Rule = async (op, ctx) => {
     .executeTakeFirst();
   if (claim !== undefined) {
     throw invalidTransition(ticket, op.type, 'handoverHasClaim', 'a warranty claim names it');
+  }
+};
+
+/**
+ * The status and technician changes Batalkan takes back, each with the permission it was made
+ * under: taking one back needs that permission still, so it never lets anyone do what they may not.
+ */
+export const UNDOABLE_CHANGES: Readonly<Record<string, string>> = {
+  [REPAIR_OP.ticketClaimed]: REPAIR_PERMISSION.work,
+  [REPAIR_OP.technicianAssigned]: REPAIR_PERMISSION.assign,
+  [REPAIR_OP.workPhotosAdded]: REPAIR_PERMISSION.work,
+  [REPAIR_OP.workStarted]: REPAIR_PERMISSION.work,
+  [REPAIR_OP.workPaused]: REPAIR_PERMISSION.work,
+  [REPAIR_OP.markedRepaired]: REPAIR_PERMISSION.work,
+};
+
+/**
+ * Batalkan takes back the person's own last change on a servisan (one command's ops): only theirs,
+ * only status and technician changes, only while nothing else has happened to the servisan since,
+ * and only right after it. Judged against the server's record, so a phone that missed a colleague's
+ * change in between is refused rather than undoing over it.
+ */
+export const changeRevertedRule: Rule = async (op, { db, holdsPermission }) => {
+  const { undoes } = payloadOf<Payload<typeof changeRevertedPayload>>(op);
+  const ticket = await loadTicket(db, op);
+  requireOpen(ticket, op.type);
+  const events = await db
+    .selectFrom('repairTicketEvents')
+    .select(['id', 'kind', 'actorId', 'at'])
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeOf(op))
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  const taken = new Set(undoes);
+  const targets = events.filter((event) => taken.has(event.id));
+  if (targets.length !== taken.size) {
+    throw invalidTransition(ticket, op.type, 'undoChangedSince', 'a change to undo is not here');
+  }
+  // Nothing else since the first of them: the slip is still the servisan's latest change.
+  const first = events.findIndex((event) => taken.has(event.id));
+  if (events.slice(first).some((event) => !taken.has(event.id))) {
+    throw invalidTransition(ticket, op.type, 'undoChangedSince', 'the servisan changed since');
+  }
+  if (targets.some((event) => event.actorId !== op.userId)) {
+    throw invalidTransition(ticket, op.type, 'undoNotYours', 'someone else made the change');
+  }
+  const latestAt = Math.max(...targets.map((event) => Number(event.at)));
+  // A clock set back would date the undo before its change and fold it first, undoing nothing.
+  if (op.timestamp <= latestAt) {
+    throw invalidTransition(
+      ticket,
+      op.type,
+      'undoChangedSince',
+      'the undo is dated before the change',
+    );
+  }
+  if (op.timestamp - latestAt > REPAIR_UNDO_GRACE_MS) {
+    throw invalidTransition(ticket, op.type, 'undoExpired', 'the change was too long ago');
+  }
+  for (const event of targets) {
+    const permission = UNDOABLE_CHANGES[event.kind];
+    if (permission === undefined || !(await holdsPermission(op.userId, permission))) {
+      throw invalidTransition(ticket, op.type, 'undoChangedSince', `${event.kind} is not undone`);
+    }
+  }
+  if (targets.every((event) => event.kind === REPAIR_OP.workPhotosAdded)) {
+    throw invalidTransition(ticket, op.type, 'undoChangedSince', 'only photos to undo');
   }
 };
 

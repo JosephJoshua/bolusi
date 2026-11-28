@@ -41,6 +41,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { rejectedCount } from '../../screen-kit/index.js';
 import { TicketVideoSection } from './video.js';
+import { PastRepairs } from './PastRepairs.js';
 import {
   MESSAGE_ACTION_KEY,
   customerMessageUrl,
@@ -183,6 +184,7 @@ export function TicketPane({
     reload,
     done,
     setDone,
+    changed,
     runInPlace,
     markFound,
   } = useTicketPage(ticketId, 'desk.ticket');
@@ -614,6 +616,13 @@ export function TicketPane({
         {renderCondition(row)}
         <DeviceSpecs brand={row.deviceBrand} model={row.deviceModel} repairs={can.work} />
 
+        <PastRepairs
+          customerId={row.customerId}
+          ticketId={row.id}
+          onOpenTicket={onOpenTicket}
+          testId="repair.desk.ticket.pastRepairs"
+        />
+
         <Section title={tn('repair.ticket.history')} testId="repair.desk.ticket.history">
           <Timeline entries={[...row.events].reverse().map(historyEntry)} />
         </Section>
@@ -978,13 +987,24 @@ export function TicketPane({
           <WorkPhotosDialog
             {...common}
             stage={step.kind}
-            onDone={() =>
-              finishStep(step.kind === 'after' ? repairedDoneKey(row) : TICKET_DONE_KEY[step.kind])
-            }
+            onDone={() => {
+              closeStep();
+              if (step.kind === 'after')
+                changed(tn(repairedDoneKey(row)), 'repair.marked_repaired');
+              else changed(tn('repair.done.start'), 'repair.work_started');
+            }}
           />
         );
       case 'waitForParts':
-        return <WaitForPartsDialog {...common} onDone={() => finishStep(undefined)} />;
+        return (
+          <WaitForPartsDialog
+            {...common}
+            onDone={() => {
+              closeStep();
+              changed(tn('repair.done.waitForParts'), 'repair.work_paused');
+            }}
+          />
+        );
       case 'cancel':
         return (
           <CancelDialog
@@ -1027,7 +1047,10 @@ export function TicketPane({
           <AssignDialog
             {...common}
             currentTechnicianId={row.technicianId}
-            onDone={() => finishStep(undefined)}
+            onDone={() => {
+              closeStep();
+              changed(tn('repair.done.assigned'), 'repair.technician_assigned');
+            }}
           />
         );
       case 'changePrice':

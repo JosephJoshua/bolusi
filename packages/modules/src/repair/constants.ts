@@ -68,9 +68,17 @@ export const REPAIR_OP = {
   statusLinkMade: 'repair.status_link_made',
   storePrintSettingsChanged: 'repair.store_print_settings_changed',
   storeUncollectedDaysChanged: 'repair.store_uncollected_days_changed',
+  /**
+   * Batalkan, right after a slip: the person takes back their own last status or technician change
+   * on a servisan, while nothing else has happened to it since.
+   */
+  changeReverted: 'repair.change_reverted',
   /** Staff walked the shelves and ticked off which phones in the store they found. */
   phonesChecked: 'repair.phones_checked',
 } as const;
+
+/** How long after a slip it may still be taken back; the toast offers it for less. */
+export const REPAIR_UNDO_GRACE_MS = 2 * 60_000;
 
 /** The most phones one check names, found and not found together; far above any store's shelves. */
 export const MAX_CHECKED_PHONES = 1000;

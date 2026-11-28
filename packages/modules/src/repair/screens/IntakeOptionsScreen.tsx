@@ -7,12 +7,14 @@
  */
 import { t } from '@bolusi/i18n';
 import {
+  ChipRow,
   ConfirmSheet,
   ListRow,
   ReorderableList,
   SwitchRow,
   TextButton,
   TextInput,
+  ToggleChip,
   color,
   space,
   touch,
@@ -24,33 +26,33 @@ import {
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { useActionRunner, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
+import { type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
 
 import { repairAbilities, type RepairAbilities } from '../flows.js';
 import {
   INTAKE_OPTION_LISTS,
   READY_UNKNOWN,
+  type IntakeOption,
   type IntakeOptionList,
   type IntakeOptionSettings,
 } from '../intake-options.js';
 import {
   addRow,
-  changedHidden,
-  changedItems,
-  editorFor,
-  editorProblems,
-  hasProblems,
   moveRow,
+  gradeWarrantyOk,
   removeRow,
+  setGradeWarranty,
+  toggleGrade,
   updateRow,
-  type BuiltInName,
+  type EditorGrade,
   type EditorRow,
   type ListProblem,
   type RowProblem,
 } from '../options-editor.js';
 
 import { tn, type RepairKey } from '../i18n.js';
-import { INTAKE_HINT_KEY, INTAKE_LIST_KEY, builtInLabel, optionLabel } from '../labels.js';
+import { INTAKE_HINT_KEY, INTAKE_LIST_KEY, optionLabel } from '../labels.js';
+import { useOptionsEditor } from '../options-editor-form.js';
 import { FlowScreen, QueryView, repairStyles, type RepairChrome } from './parts.js';
 import { useIntakeOptionSettings, useRepairRuntime } from '../runtime.js';
 
@@ -182,22 +184,10 @@ function ListEditor({
   readonly onRegisterGuard: (guard: DiscardGuard | null) => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const runtime = useRepairRuntime();
-  const runner = useActionRunner();
-  const builtInName: BuiltInName = (option) => builtInLabel(list, option.id);
-  // Started from the lists as they were on opening; a change that syncs in meanwhile is compared
-  // against on save, so saving never silently undoes it unless this list was edited too.
-  const [state, setState] = useState(() => editorFor(list, settings, builtInName));
+  const editor = useOptionsEditor(list, settings, can);
+  const { runner, state, setState, showProblems, problems, dirty, manage, hide } = editor;
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [showProblems, setShowProblems] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
-
-  const manage = can.manageIntakeOptions;
-  const hide = can.hideIntakeOptions;
-  const items = manage ? changedItems(state, settings.lists[list], builtInName) : null;
-  const hidden = hide ? changedHidden(state, settings.hidden[list]) : null;
-  const dirty = items !== null || hidden !== null;
-  const problems = editorProblems(state, builtInName, (option) => optionLabel(list, option));
 
   useEffect(() => {
     onRegisterGuard(dirty ? (proceed) => setPendingLeave(() => proceed) : null);
@@ -206,28 +196,14 @@ function ListEditor({
 
   const leave = (): void => (dirty ? setPendingLeave(() => onDone) : onDone());
 
-  const save = (): void => {
-    if (hasProblems(problems)) {
-      setShowProblems(true);
-      const first = state.rows.find((row) => problems.rows.has(row.key));
-      if (first !== undefined) setExpanded(first.key);
-      return;
-    }
-    if (!dirty) {
-      onDone();
-      return;
-    }
-    void runner
-      .run(async () => {
-        // The list first: hiding then applies to the list as saved.
-        if (items !== null) await runtime.run('changeIntakeOptions', { list, items });
-        if (hidden !== null) await runtime.run('hideIntakeOptions', { list, hidden });
-        return true;
-      })
-      .then((saved) => {
-        if (saved === true) onDone();
-      });
-  };
+  const save = (): void =>
+    editor.save({
+      onSaved: onDone,
+      onProblems: () => {
+        const first = state.rows.find((row) => problems.rows.has(row.key));
+        if (first !== undefined) setExpanded(first.key);
+      },
+    });
 
   const add = (): void => {
     const added = addRow(state);
@@ -287,7 +263,12 @@ function ListEditor({
               handle={reorderable && expanded !== row.key ? handle : null}
               problem={showProblems ? problems.rows.get(row.key) : undefined}
               onToggleExpanded={() => setExpanded((key) => (key === row.key ? null : row.key))}
+              grades={settings.lists.grades}
               onChange={(patch) => setState((s) => updateRow(s, row.key, patch))}
+              onToggleGrade={(gradeId) => setState((s) => toggleGrade(s, row.key, gradeId))}
+              onGradeWarranty={(gradeId, warranty) =>
+                setState((s) => setGradeWarranty(s, row.key, gradeId, warranty))
+              }
               onRemove={() => {
                 setState((s) => removeRow(s, row.key));
                 setExpanded(null);
@@ -342,8 +323,11 @@ function OptionRow({
   hide,
   handle,
   problem,
+  grades,
   onToggleExpanded,
   onChange,
+  onToggleGrade,
+  onGradeWarranty,
   onRemove,
   testID,
 }: {
@@ -354,8 +338,12 @@ function OptionRow({
   readonly hide: boolean;
   readonly handle: ReactNode;
   readonly problem: RowProblem | undefined;
+  /** The franchise's part grades, which a repair type may be done with. */
+  readonly grades: readonly IntakeOption[];
   readonly onToggleExpanded: () => void;
   readonly onChange: (patch: Partial<EditorRow>) => void;
+  readonly onToggleGrade: (gradeId: string) => void;
+  readonly onGradeWarranty: (gradeId: string, warranty: string) => void;
   readonly onRemove: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -404,17 +392,57 @@ function OptionRow({
         )}
         {list === 'repairTypes' ? (
           <View style={styles.terms}>
-            <TextInput
-              label={tn('repair.options.warrantyDays')}
-              value={row.warranty}
-              onChangeText={(warranty) => onChange({ warranty: warranty.replace(/\D/g, '') })}
-              keyboardType="number-pad"
-              maxLength={3}
-              errorMessage={
-                problem === 'badWarranty' ? tn('repair.options.problem.badWarranty') : undefined
-              }
-              testID={`${testID}.warranty`}
-            />
+            {grades.length === 0 ? null : (
+              <View>
+                <Text style={styles.termsLabel}>{tn('repair.options.grades')}</Text>
+                <ChipRow testID={`${testID}.grades`}>
+                  {grades.map((grade) => (
+                    <ToggleChip
+                      key={grade.id}
+                      label={optionLabel('grades', grade)}
+                      selected={row.grades.some((offered) => offered.id === grade.id)}
+                      onToggle={() => onToggleGrade(grade.id)}
+                      testID={`${testID}.grade.${grade.id}`}
+                    />
+                  ))}
+                </ChipRow>
+              </View>
+            )}
+            {/* A graded type's warranty is each grade's; one without grades has its own. */}
+            {gradesShown(row, grades).length === 0 ? (
+              <TextInput
+                label={tn('repair.options.warrantyDays')}
+                value={row.warranty}
+                onChangeText={(warranty) => onChange({ warranty: warranty.replace(/\D/g, '') })}
+                keyboardType="number-pad"
+                maxLength={3}
+                errorMessage={
+                  problem === 'badWarranty' ? tn('repair.options.problem.badWarranty') : undefined
+                }
+                testID={`${testID}.warranty`}
+              />
+            ) : (
+              gradesShown(row, grades).map(({ grade, terms }) => (
+                <TextInput
+                  key={grade.id}
+                  label={tn('repair.options.gradeWarranty', {
+                    grade: optionLabel('grades', grade),
+                  })}
+                  value={terms.warranty}
+                  onChangeText={(warranty) =>
+                    onGradeWarranty(grade.id, warranty.replace(/\D/g, ''))
+                  }
+                  keyboardType="number-pad"
+                  maxLength={3}
+                  errorMessage={
+                    problem === 'badWarranty' && !gradeWarrantyOk(terms)
+                      ? tn('repair.options.problem.badWarranty')
+                      : undefined
+                  }
+                  testID={`${testID}.gradeWarranty.${grade.id}`}
+                />
+              ))
+            )}
             <SwitchRow
               label={tn('repair.options.needsVideo')}
               caption={tn('repair.options.needsVideoCaption')}
@@ -459,7 +487,7 @@ function OptionRow({
     );
   }
 
-  const terms = list === 'repairTypes' ? termsSummary(row) : null;
+  const terms = list === 'repairTypes' ? termsSummary(row, grades) : null;
   const caption =
     problem !== undefined ? (
       <Text style={styles.rowProblem}>{tn(PROBLEM_KEY[problem])}</Text>
@@ -516,13 +544,38 @@ function OptionRow({
   );
 }
 
-/** "Garansi 30 hari · Perlu video": a repair type's terms under its name. */
-function termsSummary(row: EditorRow): string {
+/** The grades on the list this repair type is offered in, in the list's order, with their terms. */
+function gradesShown(
+  row: EditorRow,
+  grades: readonly IntakeOption[],
+): { grade: IntakeOption; terms: EditorGrade }[] {
+  return grades.flatMap((grade) => {
+    const terms = row.grades.find((offered) => offered.id === grade.id);
+    return terms === undefined ? [] : [{ grade, terms }];
+  });
+}
+
+/**
+ * A repair type's terms under its name: "Garansi 30 hari · Perlu video", or each grade's warranty
+ * for one done in grades, "Original 30 hari · KW 7 hari".
+ */
+function termsSummary(row: EditorRow, grades: readonly IntakeOption[]): string {
+  const shown = gradesShown(row, grades);
   const days = Number(row.warranty);
   const warranty =
-    row.warranty.trim() === '' || days === 0
-      ? tn('repair.options.noWarranty')
-      : tn('repair.options.warranty', { count: days });
+    shown.length > 0
+      ? shown
+          .map(({ grade, terms }) => {
+            const name = optionLabel('grades', grade);
+            const count = Number(terms.warranty);
+            return terms.warranty.trim() === '' || count === 0
+              ? tn('repair.options.gradeNoWarranty', { grade: name })
+              : tn('repair.options.gradeTerms', { grade: name, count });
+          })
+          .join(' · ')
+      : row.warranty.trim() === '' || days === 0
+        ? tn('repair.options.noWarranty')
+        : tn('repair.options.warranty', { count: days });
   return row.needsVideo ? `${warranty} · ${tn('repair.options.videoShort')}` : warranty;
 }
 
@@ -563,6 +616,7 @@ const styles = StyleSheet.create({
   editLabel: { ...type.bodySm, fontWeight: '600', color: color.primary },
   useHere: { marginTop: space.sm },
   terms: { marginTop: space.md, gap: space.sm },
+  termsLabel: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   notSaved: { marginTop: space.md },
   actions: {
     flexDirection: 'row',

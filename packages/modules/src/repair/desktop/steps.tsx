@@ -35,26 +35,21 @@ import { useDownPaymentForm } from '../down-payment-form.js';
 import {
   amountOwed,
   balanceLabelKey,
-  INTAKE_PROBLEM_KEY,
   capturedThumbnailRef,
-  correctionDraft,
-  correctionOptions,
-  correctionProblems,
-  toCorrectionInput,
-  type IntakeDraft,
-  type IntakeProblem,
   printableSlips,
   signedAmount,
   toggled,
   type PriceKind,
   type StaleStep,
 } from '../flows.js';
-import { repairTypeChoices, storeIntakeOptions } from '../intake-options.js';
 import { ta } from '../../approvals/i18n.js';
 import { type QuoteLineRow, type TicketDetailRow } from '../queries.js';
 import { useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
+import { useCorrectDetails } from '../correct-details.js';
+import { useUndoHandover, useWaitForParts, useWorkPhotos } from '../work-steps.js';
 import { useRepairTypesPick } from '../repair-types-pick.js';
+import { GradePicker } from './GradePicker.js';
 import { useDecideProposal, usePriceChange } from '../price-change.js';
 import { tn, type RepairKey } from '../i18n.js';
 import {
@@ -64,7 +59,7 @@ import {
   optionLabel,
   refundLabel,
 } from '../labels.js';
-import { useIntakeOptionSettings, useRepairRuntime, type RepairPrinting } from '../runtime.js';
+import { useRepairRuntime, type RepairPrinting } from '../runtime.js';
 import { DESK_PAPERS, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
 import { logSlipPrinted, outputSlip } from '../slip-output.js';
 
@@ -167,23 +162,6 @@ function useLeaveGuard(dirty: boolean, onClose: () => void) {
 
 // ── work photos ─────────────────────────────────────────────────────────────────────────────
 
-const STAGE_COPY: Readonly<
-  Record<WorkPhotoStage, { title: RepairKey; hint: RepairKey; shot: RepairKey; submit: RepairKey }>
-> = {
-  before: {
-    title: 'repair.work.beforeTitle',
-    hint: 'repair.work.beforeHint',
-    shot: 'repair.work.beforeShot',
-    submit: 'repair.action.start',
-  },
-  after: {
-    title: 'repair.work.afterTitle',
-    hint: 'repair.work.afterHint',
-    shot: 'repair.work.afterShot',
-    submit: 'repair.action.markRepaired',
-  },
-};
-
 function CapturedTile({
   label,
   photo,
@@ -217,11 +195,12 @@ export function WorkPhotosDialog({
   onClose,
 }: StepDialogProps & { readonly stage: WorkPhotoStage }): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const runner = useActionRunner();
-  const [photos, setPhotos] = useState<readonly MediaRef[]>([]);
-  const [note, setNote] = useState('');
-  const copy = STAGE_COPY[stage];
-  const leave = useLeaveGuard(stale === null && (photos.length > 0 || note.trim() !== ''), onClose);
+  const { runner, photos, setPhotos, note, setNote, copy, dirty, submit } = useWorkPhotos(
+    ticketId,
+    stage,
+    onDone,
+  );
+  const leave = useLeaveGuard(stale === null && dirty, onClose);
   const testId = `repair.desk.work.${stage}`;
 
   const media = useCapture(runner);
@@ -235,17 +214,6 @@ export function WorkPhotosDialog({
             ? current.map((photo, i) => (i === index ? captured.mediaRef : photo))
             : [...current, captured.mediaRef],
         );
-      });
-  };
-  const submit = (): void => {
-    void runner
-      .run(() =>
-        stage === 'before'
-          ? runtime.run('startWork', { ticketId, beforePhotos: [...photos] })
-          : runtime.run('markRepaired', { ticketId, afterPhotos: [...photos], note }),
-      )
-      .then((result) => {
-        if (result !== undefined) onDone();
       });
   };
 
@@ -320,16 +288,7 @@ export function WaitForPartsDialog({
   onDone,
   onClose,
 }: StepDialogProps): React.JSX.Element {
-  const runtime = useRepairRuntime();
-  const runner = useActionRunner();
-  const [note, setNote] = useState('');
-  const submit = (): void => {
-    void runner
-      .run(() => runtime.run('markWaitingForParts', { ticketId, note }))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
+  const { runner, note, setNote, submit } = useWaitForParts(ticketId, onDone);
   const leave = useLeaveGuard(stale === null && note.trim() !== '', onClose);
   return (
     <>
@@ -377,11 +336,18 @@ export function RepairTypesDialog({
   onDone,
   onClose,
 }: StepDialogProps & { readonly current: TicketDetailRow['repairTypes'] }): React.JSX.Element {
-  const settings = useIntakeOptionSettings();
-  const { runner, picked, setPicked, submit } = useRepairTypesPick(
-    { ticketId, current },
-    { onDone, onUnchanged: onClose },
-  );
+  const {
+    runner,
+    settings,
+    choices,
+    picked,
+    setPicked,
+    questions,
+    grades,
+    pickGrade,
+    gradeError,
+    submit,
+  } = useRepairTypesPick({ ticketId, current }, { onDone, onUnchanged: onClose });
   return (
     <StepDialog
       title={tn('repair.repairTypes.title')}
@@ -405,10 +371,10 @@ export function RepairTypesDialog({
       }
     >
       <QueryPanel query={settings} onRetry={() => undefined}>
-        {(data) => (
+        {() => (
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap gap-2" data-testid="repair.desk.repairTypes.chips">
-              {repairTypeChoices(storeIntakeOptions(data).repairTypes, current).map((option) => (
+              {choices.map((option) => (
                 <ToggleChip
                   key={option.id}
                   label={optionLabel('repairTypes', option)}
@@ -417,6 +383,13 @@ export function RepairTypesDialog({
                 />
               ))}
             </div>
+            <GradePicker
+              questions={questions}
+              picks={grades}
+              onPick={pickGrade}
+              error={gradeError ? tn('repair.problem.grade') : undefined}
+              testId="repair.desk.repairTypes.grade"
+            />
             <p className="text-small text-text-muted">{tn('repair.warranty.fromPickup')}</p>
           </div>
         )}
@@ -569,18 +542,7 @@ export function UndoHandoverDialog({
   onDone,
   onClose,
 }: StepDialogProps): React.JSX.Element {
-  const runtime = useRepairRuntime();
-  const runner = useActionRunner();
-  const [reason, setReason] = useState('');
-  const complete = reason.trim() !== '';
-  const submit = (): void => {
-    if (!complete) return;
-    void runner
-      .run(() => runtime.run('undoHandover', { ticketId, reason }))
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
+  const { runner, reason, setReason, complete, submit } = useUndoHandover(ticketId, onDone);
   const leave = useLeaveGuard(stale === null && complete, onClose);
   return (
     <>
@@ -710,49 +672,20 @@ export function CorrectDetailsDialog({
   onDone,
   onClose,
 }: Omit<StepDialogProps, 'ticketId'> & { readonly ticket: TicketDetailRow }): React.JSX.Element {
-  const runtime = useRepairRuntime();
-  const runner = useActionRunner();
-  const settings = useIntakeOptionSettings();
-  const [initial] = useState(() => correctionDraft(ticket));
-  const [draft, setDraft] = useState(initial);
-  const [reason, setReason] = useState('');
-  const [showProblems, setShowProblems] = useState(false);
-  const update = (patch: Partial<IntakeDraft>): void => setDraft((d) => ({ ...d, ...patch }));
-  const options =
-    settings.status === 'ready'
-      ? correctionOptions(storeIntakeOptions(settings.data), ticket)
-      : null;
-  const problems = options === null ? [] : correctionProblems(draft, options);
-  const problemText = (problem: IntakeProblem): string | undefined =>
-    showProblems && problems.includes(problem) ? tn(INTAKE_PROBLEM_KEY[problem]) : undefined;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || reason.trim() !== '';
-  const handedOver = ticket.returnedAt !== null;
-
-  const submit = (): void => {
-    if (options === null) return;
-    if (problems.length > 0) {
-      setShowProblems(true);
-      // The first field to fix may be below the fold of the dialog: take the counter to it.
+  const form = useCorrectDetails(ticket, {
+    onDone,
+    onUnchanged: onClose,
+    // The first field to fix may be below the fold of the dialog: take the counter to it.
+    onProblems: () =>
       requestAnimationFrame(() =>
         document
           .querySelector<HTMLElement>('[data-testid="repair.desk.correct"] [aria-invalid="true"]')
           ?.focus(),
-      );
-      return;
-    }
-    if (JSON.stringify(draft) === JSON.stringify(initial)) {
-      onClose();
-      return;
-    }
-    void runner
-      .run(() =>
-        runtime.run('correctTicketDetails', toCorrectionInput(ticket, draft, options, reason)),
-      )
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
-  };
-  const leave = useLeaveGuard(stale === null && dirty, onClose);
+      ),
+  });
+  const { runner, settings, draft, update, reason, setReason, options, problemText, submit } = form;
+  const handedOver = ticket.returnedAt !== null;
+  const leave = useLeaveGuard(stale === null && form.dirty, onClose);
   return (
     <>
       <StepDialog

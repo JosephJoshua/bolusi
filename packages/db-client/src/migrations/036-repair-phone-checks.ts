@@ -1,10 +1,10 @@
-// Client migration 35 — checking the phones in the store (product-scope.md, "Where each phone is").
+// Client migration 36 — checking the phones in the store (product-scope.md, "Where each phone is").
 //
-// Mirrors server migration 0039. A check is one row, and each phone it named one more.
+// Mirrors server migration 0040. A check is one row, and each phone it named one more.
 import type { ClientMigration } from './types.js';
 
 export const repairPhoneChecksMigration: ClientMigration = {
-  version: 35,
+  version: 36,
   name: 'repair_phone_checks',
   statements: [
     `CREATE TABLE repair_phone_checks (

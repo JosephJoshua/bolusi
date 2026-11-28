@@ -44,6 +44,7 @@ import {
   type CustomerMessageKind,
 } from '../customer-message.js';
 import { decodeScreenLock, patternSteps } from '../screen-lock.js';
+import { PastRepairs } from './PastRepairs.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import type { QuoteLineRow, TicketDetailRow } from '../queries.js';
 import { rejectedCount, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
@@ -206,6 +207,7 @@ export function TicketDetail({
     reload,
     done,
     setDone,
+    changed,
     runInPlace,
     markFound,
   } = useTicketPage(ticketId, 'ticket');
@@ -296,12 +298,21 @@ export function TicketDetail({
           stage={step.kind}
           onDone={() => {
             closeStep();
-            setDone(tn(step.kind === 'before' ? 'repair.done.start' : repairedDoneKey(ticket)));
+            if (step.kind === 'before') changed(tn('repair.done.start'), 'repair.work_started');
+            else changed(tn(repairedDoneKey(ticket)), 'repair.marked_repaired');
           }}
         />
       );
     case 'waitForParts':
-      return <WaitForPartsStep {...stepProps} />;
+      return (
+        <WaitForPartsStep
+          {...stepProps}
+          onDone={() => {
+            closeStep();
+            changed(tn('repair.done.waitForParts'), 'repair.work_paused');
+          }}
+        />
+      );
     case 'undoHandover':
       return (
         <UndoHandoverStep
@@ -351,7 +362,16 @@ export function TicketDetail({
         />
       );
     case 'assign':
-      return <AssignStep {...stepProps} currentTechnicianId={ticket?.technicianId ?? null} />;
+      return (
+        <AssignStep
+          {...stepProps}
+          currentTechnicianId={ticket?.technicianId ?? null}
+          onDone={() => {
+            closeStep();
+            changed(tn('repair.done.assigned'), 'repair.technician_assigned');
+          }}
+        />
+      );
     case 'changePrice':
       return (
         <PriceChangeStep
@@ -995,6 +1015,13 @@ export function TicketDetail({
                 model={row.deviceModel}
                 repairs={can.work}
                 testID={`${testID}.specs`}
+              />
+
+              <PastRepairs
+                customerId={row.customerId}
+                ticketId={row.id}
+                onOpenTicket={onOpenTicket}
+                testID={`${testID}.pastRepairs`}
               />
 
               <Section title={tn('repair.ticket.history')} testID={`${testID}.history`}>
