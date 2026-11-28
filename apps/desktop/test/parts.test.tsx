@@ -70,6 +70,18 @@ async function search(text: string): Promise<void> {
   fireEvent.change(byTestId('inventory.desk.search'), { target: { value: text } });
 }
 
+/** Searches, then waits out the search's short pause until only rows matching `shown` are listed. */
+async function searchFor(text: string, shown: RegExp): Promise<void> {
+  await search(text);
+  await waitFor(() => {
+    const labels = within(byTestId('inventory.desk.table'))
+      .queryAllByTestId(/^inventory\.desk\.table\.check\./)
+      .map((box) => box.getAttribute('aria-label') ?? '');
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels.every((label) => shown.test(label))).toBe(true);
+  });
+}
+
 describe('parts on the PC', () => {
   it('lists the shelf for owners and staff; only owners see Stok minus and can add', async () => {
     await renderApp(OWNER);
@@ -107,16 +119,11 @@ describe('parts on the PC', () => {
   it('archives several ticked items after a yes, and Batalkan brings them back', async () => {
     await renderApp(OWNER);
     await openParts();
-    await search('Konektor cas');
+    await searchFor('Konektor cas', /Konektor cas/i);
     const table = byTestId('inventory.desk.table');
     const boxes = (): HTMLElement[] =>
       within(table).queryAllByTestId(/^inventory\.desk\.table\.check\./);
-    // The search runs after a short pause: wait until only connectors are listed.
-    await waitFor(() => {
-      const labels = boxes().map((box) => box.getAttribute('aria-label') ?? '');
-      expect(labels.length).toBeGreaterThan(2);
-      expect(labels.every((label) => /Konektor cas/i.test(label))).toBe(true);
-    });
+    expect(boxes().length).toBeGreaterThan(2);
     const picked = boxes()
       .slice(0, 2)
       .map((box) => box.dataset.testid!);
@@ -144,7 +151,7 @@ describe('parts on the PC', () => {
   it('moves ticked items to another category, asking first when details would be dropped', async () => {
     await renderApp(OWNER);
     await openParts();
-    await search('Konektor cas');
+    await searchFor('Konektor cas', /Konektor cas/i);
     const table = byTestId('inventory.desk.table');
     fireEvent.click(byTestId('inventory.desk.table.checkAll'));
     fireEvent.click(byTestId('inventory.desk.many.moveOpen'));
