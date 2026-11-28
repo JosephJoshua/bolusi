@@ -71,6 +71,8 @@ export interface RepairRuntimeDeps {
   readonly qris?: QrisPort | undefined;
   /** `RepairRuntime.statusSite`; absent, no status links (tests). */
   readonly statusSite?: string | null;
+  /** `RepairRuntime.scanCode`; absent, the IMEI field offers no scan. */
+  readonly scanCode?: RepairRuntime['scanCode'];
 }
 
 /** Every repair table, the op log for each ticket's sync status, the phone catalog (a
@@ -147,6 +149,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
         .map(({ id, name }) => ({ id, name })),
     ...deps.media,
     statusSite: deps.statusSite ?? null,
+    scanCode: deps.scanCode,
     diagnostics: consoleDiagnostics,
     ...(deps.printing === undefined ? {} : { printing: deps.printing }),
     ...(deps.inventory === undefined ? {} : { inventory: deps.inventory }),

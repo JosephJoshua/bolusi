@@ -24,6 +24,8 @@ export type {
   CapturedMedia,
   CapturedVideo,
   PhotoCapture,
+  ScanCode,
+  ScanRequest,
   SignatureCapture,
   VideoCapture,
   VideoMediaRef,
