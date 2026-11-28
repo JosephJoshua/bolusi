@@ -10,6 +10,7 @@ import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views
 import { ti } from '../../i18n.js';
 import { useReceiveTransfer } from '../../transfers/actions.js';
 import { receivableLines, stillToCome } from '../../transfers/form.js';
+import { receiveCaption } from '../../transfers/view.js';
 import { MAX_TRANSFER_NOTE } from '../../transfers/operations.js';
 import type { TransferDetailRow } from '../../transfers/queries.js';
 
@@ -47,7 +48,6 @@ export function ReceiveTransferStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={styles.hint}>{ti('inventory.transfer.receive.hint')}</Text>
       <Rows>
         {receivableLines(transfer).map((line) => {
           const toCome = stillToCome(line);
@@ -63,11 +63,7 @@ export function ReceiveTransferStep({
                 max={toCome}
                 decreaseLabel={ti('inventory.stepper.decrease')}
                 increaseLabel={ti('inventory.stepper.increase')}
-                caption={
-                  count < toCome
-                    ? ti('inventory.transfer.detail.missing', { count: toCome - count })
-                    : undefined
-                }
+                caption={receiveCaption(line, count)}
                 testID={`${testID}.line.${line.itemId}.qty`}
               />
             </View>
@@ -90,7 +86,6 @@ export function ReceiveTransferStep({
 
 const styles = StyleSheet.create({
   noteField: { marginTop: space.xl },
-  hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   line: {
     paddingVertical: space.md,
     gap: space.sm,

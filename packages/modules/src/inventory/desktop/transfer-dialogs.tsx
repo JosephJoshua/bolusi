@@ -25,6 +25,7 @@ import { MAX_TRANSFER_NOTE } from '../transfers/operations.js';
 import type { TransferDetailRow } from '../transfers/queries.js';
 import { useStores } from '../transfers/stores.js';
 import { QtyField } from './fields.js';
+import { receiveCaption } from '../transfers/view.js';
 import { PartSearch } from './PartSearch.js';
 
 function discardCopy(): DiscardCopy {
@@ -170,7 +171,6 @@ export function ReceiveTransferDialog({
       size="md"
       testId={testId}
     >
-      <p className="text-body text-text-muted">{ti('inventory.transfer.receive.hint')}</p>
       {receivableLines(transfer).map((line, index) => {
         const toCome = stillToCome(line);
         const count = counts[line.itemId] ?? 0;
@@ -182,11 +182,7 @@ export function ReceiveTransferDialog({
             onChange={(qty) => setCount(line.itemId, qty)}
             max={toCome}
             autoFocus={index === 0}
-            hint={
-              count < toCome
-                ? ti('inventory.transfer.detail.missing', { count: toCome - count })
-                : undefined
-            }
+            hint={receiveCaption(line, count)}
             testId={`${testId}.line.${line.itemId}`}
           />
         );
@@ -236,9 +232,6 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
       size="md"
       testId={testId}
     >
-      <p className="text-body text-text-muted">
-        {ti(over ? 'inventory.transfer.settle.hintOver' : 'inventory.transfer.settle.hintMissing')}
-      </p>
       {settleLines(transfer).map((line) => {
         const open = over ? -line.missing : line.missing;
         const back = counts.back[line.itemId] ?? 0;
@@ -265,6 +258,7 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
                 value={counts.arrived[line.itemId] ?? 0}
                 onChange={(qty) => set('arrived', line.itemId, qty)}
                 max={open}
+                hint={ti('inventory.transfer.settle.overCaption')}
                 testId={`${testId}.line.${line.itemId}.arrived`}
               />
             ) : (

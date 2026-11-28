@@ -12,6 +12,7 @@ import {
   payGap,
   payInput,
   paysByBank,
+  severalDrawers,
   sourceLabel,
   type PayDraft,
 } from './payments/pay-form.js';
@@ -67,7 +68,7 @@ export function usePayForm(bill: BillDetailRow, onDone: () => void): PayForm {
     amount !== null &&
     amount > paidFrom.balance
       ? tp('purchasing.pay.aboveDrawer', {
-          drawer: sourceLabel(paidFrom, offered ?? []),
+          drawer: sourceLabel(paidFrom, severalDrawers(offered ?? [])),
           amount: formatMoney(Math.max(0, paidFrom.balance)),
         })
       : null;
