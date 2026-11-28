@@ -51,6 +51,8 @@ export function categoryRows(kind: CategoryKind, lists: MoneyCategoryLists): Cat
 }
 
 export interface CategoryForm {
+  /** The form's title, naming the list it adds to or edits in. */
+  readonly title: string;
   readonly runner: ActionRunner;
   readonly name: string;
   readonly setName: (name: string) => void;
@@ -64,6 +66,11 @@ export interface CategoryForm {
   /** Saves it; `onDone` gets the notice to show. Nothing changed on an edit just closes it. */
   readonly save: (onDone: (notice: string) => void, onUnchanged: () => void) => void;
 }
+
+const FORM_TITLE = {
+  expense: { add: 'money.categories.addExpense', edit: 'money.categories.editExpense' },
+  income: { add: 'money.categories.addIncome', edit: 'money.categories.editIncome' },
+} as const satisfies Record<CategoryKind, Record<'add' | 'edit', string>>;
 
 /** The add or edit form for one category of `kind`; `item` absent to add one. */
 export function useCategoryForm(
@@ -116,6 +123,7 @@ export function useCategoryForm(
   };
 
   return {
+    title: tm(FORM_TITLE[kind][item === undefined ? 'add' : 'edit']),
     runner,
     name,
     setName,

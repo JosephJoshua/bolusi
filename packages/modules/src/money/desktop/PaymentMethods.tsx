@@ -76,22 +76,7 @@ export function PaymentMethodsSettings(): React.JSX.Element {
   const testId = 'money.desk.methods';
 
   return (
-    <SettingsPanel
-      title={tm('money.methods.title')}
-      actions={
-        <Button
-          label={tm('money.methods.add')}
-          icon={Plus}
-          variant="primary"
-          onClick={() => {
-            setNotice(null);
-            setEditing({ kind: 'add' });
-          }}
-          data-testid={`${testId}.add`}
-        />
-      }
-      testId={testId}
-    >
+    <SettingsPanel title={tm('money.methods.title')} testId={testId}>
       {notice === null ? null : (
         <Banner
           tone="success"
@@ -124,7 +109,7 @@ export function PaymentMethodsSettings(): React.JSX.Element {
                 className="grid grid-cols-[minmax(180px,2fr)_minmax(120px,1fr)_minmax(160px,2fr)_minmax(104px,auto)] gap-x-4 border-b border-border px-4 py-2 text-small font-semibold text-text-muted"
               >
                 <span>{tm('money.methods.name')}</span>
-                <span />
+                <span>{tm('money.methods.kind')}</span>
                 <span>{tm('money.drawers.usedBy')}</span>
                 <span />
               </div>
@@ -152,55 +137,71 @@ export function PaymentMethodsSettings(): React.JSX.Element {
           )}
         </QueryPanel>
       </section>
-      <h2 className="text-heading font-semibold text-text">{tm('money.methods.title')}</h2>
-      <QueryPanel query={query} onRetry={() => setNonce((n) => n + 1)}>
-        {(rows) => (
-          <div
-            className="rounded-md border border-border bg-surface"
-            data-testid={`${testId}.list`}
-          >
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-heading font-semibold text-text">{tm('money.methods.listTitle')}</h2>
+          <Button
+            label={tm('money.methods.add')}
+            icon={Plus}
+            variant="secondary"
+            onClick={() => {
+              setNotice(null);
+              setEditing({ kind: 'add' });
+            }}
+            data-testid={`${testId}.add`}
+          />
+        </div>
+        <QueryPanel query={query} onRetry={() => setNonce((n) => n + 1)}>
+          {(rows) => (
             <div
-              aria-hidden
-              className="grid grid-cols-[minmax(180px,2fr)_minmax(120px,1fr)_minmax(160px,2fr)_minmax(104px,auto)] gap-x-4 border-b border-border px-4 py-2 text-small font-semibold text-text-muted"
+              className="rounded-md border border-border bg-surface"
+              data-testid={`${testId}.list`}
             >
-              <span>{tm('money.methods.name')}</span>
-              <span>{tm('money.methods.kind')}</span>
-              <span>{tm('money.methods.usedAt')}</span>
-              <span />
-            </div>
-            <ul aria-label={tm('money.methods.title')}>
-              {methodsInOrder(rows).map((account) => (
-                <MethodRow
-                  key={account.id}
-                  name={account.name}
-                  kind={tm(KIND_KEY[account.kind])}
-                  active={account.active}
-                  usedAt={
-                    account.central ? methodStores(account, stores) : tm('money.methods.thisStore')
-                  }
-                  onOpen={
-                    access.mayEdit(account)
-                      ? () => {
-                          setNotice(null);
-                          setEditing({ kind: 'edit', account });
-                        }
-                      : undefined
-                  }
-                  testId={`${testId}.row.${account.id}`}
+              <div
+                aria-hidden
+                className="grid grid-cols-[minmax(180px,2fr)_minmax(120px,1fr)_minmax(160px,2fr)_minmax(104px,auto)] gap-x-4 border-b border-border px-4 py-2 text-small font-semibold text-text-muted"
+              >
+                <span>{tm('money.methods.name')}</span>
+                <span>{tm('money.methods.kind')}</span>
+                <span>{tm('money.methods.usedAt')}</span>
+                <span />
+              </div>
+              <ul aria-label={tm('money.methods.title')}>
+                {methodsInOrder(rows).map((account) => (
+                  <MethodRow
+                    key={account.id}
+                    name={account.name}
+                    kind={tm(KIND_KEY[account.kind])}
+                    active={account.active}
+                    usedAt={
+                      account.central
+                        ? methodStores(account, stores)
+                        : tm('money.methods.thisStore')
+                    }
+                    onOpen={
+                      access.mayEdit(account)
+                        ? () => {
+                            setNotice(null);
+                            setEditing({ kind: 'edit', account });
+                          }
+                        : undefined
+                    }
+                    testId={`${testId}.row.${account.id}`}
+                  />
+                ))}
+              </ul>
+              {rows.length === 0 ? (
+                <StatePanel
+                  icon={CreditCard}
+                  title={tm('money.methods.none')}
+                  hint={tm('money.methods.noneHint')}
+                  testId={`${testId}.empty`}
                 />
-              ))}
-            </ul>
-            {rows.length === 0 ? (
-              <StatePanel
-                icon={CreditCard}
-                title={tm('money.methods.none')}
-                hint={tm('money.methods.noneHint')}
-                testId={`${testId}.empty`}
-              />
-            ) : null}
-          </div>
-        )}
-      </QueryPanel>
+              ) : null}
+            </div>
+          )}
+        </QueryPanel>
+      </section>
       {editing?.kind === 'drawer' ? (
         <DrawerDialog
           key={editing.drawer?.ref ?? 'new'}
@@ -470,7 +471,6 @@ function DrawerDialog({
             ) : null}
           </>
         )}
-        <p className="text-small text-text-muted">{tm('money.drawers.ownersHint')}</p>
       </div>
       {drawer === undefined || !form.switchable ? null : (
         <Switch

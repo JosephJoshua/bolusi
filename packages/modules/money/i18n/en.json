@@ -117,9 +117,9 @@
     "withdrawal": "To the owner",
     "expense": "Store expense",
     "deposit": "Bank deposit",
-    "float": "Add change money",
-    "transfer": "Move to another drawer",
-    "transferIn": "Moved in from another drawer",
+    "float": "Add change",
+    "transfer": "Move drawer",
+    "transferIn": "In from drawer",
     "income": "Other money in"
   },
   "count": {
@@ -215,6 +215,7 @@
   },
   "methods": {
     "title": "Payment methods",
+    "listTitle": "QRIS, EDC and transfer",
     "summary": "QRIS, EDC and transfer accounts",
     "add": "Add method",
     "addTitle": "Add method",
@@ -352,8 +353,7 @@
     "namePlaceholder": "E.g. Accessories drawer",
     "usedBy": "Used by",
     "everyone": "Every role",
-    "someRoles": "Pick roles",
-    "ownersHint": "Owners can always use every drawer.",
+    "someRoles": "Some roles",
     "roleRequired": "Pick at least one role.",
     "activeCaption": "When switched off, the drawer can’t be picked. Past records stay."
   },
@@ -375,11 +375,12 @@
     "expense": "Store costs",
     "income": "Other money in",
     "add": "Add",
-    "addTitle": "Add category",
-    "editTitle": "Edit category",
+    "addExpense": "Add store cost category",
+    "addIncome": "Add other income category",
+    "editExpense": "Edit store cost category",
+    "editIncome": "Edit other income category",
     "namePlaceholder": "E.g. Shop rent",
     "nameTaken": "A category with this name already exists.",
-    "activeCaption": "When switched off, the category can’t be picked. Past records keep its name.",
-    "otherHint": "Other is always offered too."
+    "activeCaption": "When switched off, the category can’t be picked. Past records keep its name."
   }
 }

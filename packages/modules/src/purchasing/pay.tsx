@@ -1,5 +1,6 @@
 // Paying a supplier and cancelling a payment, the same on the phone and the PC: the form's state,
 // where the money may come from, and the commands. The screens only lay it out.
+import { formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
@@ -11,10 +12,11 @@ import {
   payGap,
   payInput,
   paysByBank,
+  sourceLabel,
   type PayDraft,
 } from './payments/pay-form.js';
 import type { PaymentRow, PaymentSourceRow } from './payments/queries.js';
-import type { PurchasingKey } from './i18n.js';
+import { tp } from './i18n.js';
 import { usePurchasingQuery, usePurchasingRuntime } from './runtime.js';
 
 export interface PayForm {
@@ -24,8 +26,8 @@ export interface PayForm {
   readonly dirty: boolean;
   readonly sources: QueryState<readonly PaymentSourceRow[]>;
   readonly retrySources: () => void;
-  /** What still keeps it from being saved. */
-  readonly gap: PurchasingKey | null;
+  /** What still keeps it from being saved, as the screen says it. */
+  readonly gap: string | null;
   /** The amount typed, or null while there is none. */
   readonly amount: number | null;
   /** More than is left on the bill: the rest becomes the supplier's credit. */
@@ -52,8 +54,23 @@ export function usePayForm(bill: BillDetailRow, onDone: () => void): PayForm {
     offered === null || offered.length === 0 || offered.some((row) => row.source === typed.source)
       ? typed
       : { ...typed, source: offered[0]!.source };
-  const gap = payGap(draft);
+  const amount = payAmount(draft);
   const bank = paysByBank(draft, offered ?? []);
+  // Out of a drawer, no more than its book says is in it, as the command checks again.
+  const paidFrom = offered?.find((row) => row.source === draft.source);
+  const missing = payGap(draft);
+  const gap =
+    missing !== null
+      ? tp(missing)
+      : paidFrom?.balance !== null &&
+          paidFrom?.balance !== undefined &&
+          amount !== null &&
+          amount > paidFrom.balance
+        ? tp('purchasing.pay.aboveDrawer', {
+            drawer: sourceLabel(paidFrom, offered ?? []),
+            amount: formatMoney(Math.max(0, paidFrom.balance)),
+          })
+        : null;
   return {
     draft,
     setDraft,
@@ -61,7 +78,7 @@ export function usePayForm(bill: BillDetailRow, onDone: () => void): PayForm {
     sources,
     retrySources: () => setNonce((n) => n + 1),
     gap,
-    amount: payAmount(draft),
+    amount,
     above: payAboveBalance(draft, bill),
     bank,
     runner,

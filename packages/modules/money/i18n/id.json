@@ -117,9 +117,9 @@
     "withdrawal": "Setor ke pemilik",
     "expense": "Biaya toko",
     "deposit": "Setor ke bank",
-    "float": "Tambah uang kembalian",
-    "transfer": "Pindah ke laci lain",
-    "transferIn": "Pindahan dari laci lain",
+    "float": "Tambah kembalian",
+    "transfer": "Pindah laci",
+    "transferIn": "Masuk dari laci",
     "income": "Uang masuk lain"
   },
   "count": {
@@ -215,6 +215,7 @@
   },
   "methods": {
     "title": "Metode pembayaran",
+    "listTitle": "QRIS, EDC, dan transfer",
     "summary": "QRIS, EDC, dan rekening transfer",
     "add": "Tambah metode",
     "addTitle": "Tambah metode",
@@ -352,8 +353,7 @@
     "namePlaceholder": "Contoh: Laci aksesoris",
     "usedBy": "Dipakai oleh",
     "everyone": "Semua jabatan",
-    "someRoles": "Pilih jabatan",
-    "ownersHint": "Pemilik selalu dapat memakai semua laci.",
+    "someRoles": "Jabatan tertentu",
     "roleRequired": "Pilih minimal satu jabatan.",
     "activeCaption": "Jika dinonaktifkan, laci tidak dapat dipilih. Catatan lama tetap ada."
   },
@@ -375,11 +375,12 @@
     "expense": "Biaya toko",
     "income": "Uang masuk lain",
     "add": "Tambah",
-    "addTitle": "Tambah kategori",
-    "editTitle": "Ubah kategori",
+    "addExpense": "Tambah kategori biaya toko",
+    "addIncome": "Tambah kategori uang masuk",
+    "editExpense": "Ubah kategori biaya toko",
+    "editIncome": "Ubah kategori uang masuk",
     "namePlaceholder": "Contoh: Sewa tempat",
     "nameTaken": "Kategori dengan nama ini sudah ada.",
-    "activeCaption": "Jika dinonaktifkan, kategori tidak dapat dipilih. Catatan lama tetap memakai namanya.",
-    "otherHint": "Pilihan Lainnya selalu tersedia."
+    "activeCaption": "Jika dinonaktifkan, kategori tidak dapat dipilih. Catatan lama tetap memakai namanya."
   }
 }

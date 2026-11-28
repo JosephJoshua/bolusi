@@ -4,7 +4,7 @@
  * The board is one screen; each task on it (Tutup kas, cash out or in, settling a difference,
  * a customer paying a debt) is its own step, which the app's Kas surface opens and closes.
  */
-import { formatDate, formatDateTime, formatMoney, formatTime } from '@bolusi/i18n';
+import { formatDate, formatMoney, formatTime, keepNumbersWhole } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -102,7 +102,13 @@ export function KasBoard({
       avatar={chrome.avatar}
       bottomAction={
         mayCount ? (
-          <Button label={tm('money.kas.count')} onPress={onCount} testID={`${testID}.count`} />
+          // Once today's count is in, Tutup kas is a recount: still there, no longer the lead.
+          <Button
+            label={tm('money.kas.count')}
+            variant={counted === null ? 'primary' : 'secondary'}
+            onPress={onCount}
+            testID={`${testID}.count`}
+          />
         ) : undefined
       }
       banner={
@@ -149,10 +155,12 @@ export function KasBoard({
                       {formatMoney(drawerData.expected)}
                     </RollingText>
                   </>
-                ) : (
-                  <Text style={styles.label}>{tm('money.kas.drawer')}</Text>
-                )}
-                <Text style={styles.muted} testID={`${testID}.lastCount`}>
+                ) : null}
+                {/* A blind count shows no figure: whether the drawer is counted leads instead. */}
+                <Text
+                  style={may.seeExpected ? styles.muted : styles.lead}
+                  testID={`${testID}.lastCount`}
+                >
                   {counted === null
                     ? tm('money.kas.notCounted')
                     : tm('money.kas.counted', { time: formatTime(counted.countedAt) })}
@@ -209,13 +217,15 @@ export function KasBoard({
 
             {difference === null ? null : (
               <Section title={tm('money.kas.difference')} testID={`${testID}.differences`}>
+                {/* Who counted leads and when sits under it, so the date never shares a line with
+                    the words for the difference. */}
                 <AmountRow
-                  label={formatDateTime(difference.countedAt)}
-                  detail={
+                  label={
                     maySettle
-                      ? (runtime.nameOf(difference.countedBy) ?? undefined)
+                      ? (runtime.nameOf(difference.countedBy) ?? tm('money.kas.difference'))
                       : tm('money.kas.waitingOwner')
                   }
+                  detail={`${keepNumbersWhole(formatDate(difference.countedAt))} ${formatTime(difference.countedAt)}`}
                   value={differenceText(difference.difference)}
                   tone={difference.difference < 0 ? 'danger' : 'text'}
                   onPress={maySettle ? () => onSettle(difference) : undefined}
@@ -263,11 +273,11 @@ export function KasBoard({
               {moves.length === 0 ? null : (
                 <Section title={tm('money.kas.movesToday')} testID={`${testID}.moves`}>
                   <Rows>
-                    {moves.map(({ entry, label, category, delta }) => (
+                    {moves.map(({ entry, label, about, delta }) => (
                       <AmountRow
                         key={entry.id}
-                        label={tm(label)}
-                        detail={[formatTime(entry.createdAt), category, entry.reason]
+                        label={about === null ? tm(label) : `${tm(label)} · ${about}`}
+                        detail={[formatTime(entry.createdAt), entry.reason]
                           .filter(Boolean)
                           .join(' · ')}
                         value={delta}
@@ -340,6 +350,7 @@ const styles = StyleSheet.create({
     marginTop: space.xs,
   },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  lead: { ...type.heading, color: color.text },
   drawers: { marginBottom: space.md },
   drawerAction: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
 });

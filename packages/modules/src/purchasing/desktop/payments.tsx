@@ -2,7 +2,7 @@
 // bill or cancel a payment made by mistake. The form's state and checks are the phone's
 // (`pay.tsx`).
 import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
-import { Button, Section, Segmented, TextArea, TextField } from '@bolusi/ui-web';
+import { Button, Section, TextArea, TextField, ToggleChip } from '@bolusi/ui-web';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
@@ -116,7 +116,7 @@ export function PayDialog({
       }
       onSubmit={form.save}
       submitDisabled={form.gap !== null}
-      hint={form.gap === null ? null : tp(form.gap)}
+      hint={form.gap}
       size="sm"
       testId={testId}
     >
@@ -141,17 +141,22 @@ export function PayDialog({
         <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.pay.source')}</p>
         <QueryPanel query={form.sources} onRetry={form.retrySources}>
           {(rows) => (
-            <Segmented
-              label={tp('purchasing.pay.source')}
-              options={rows.map((source) => ({
-                value: source.source,
-                label: sourceLabel(source, rows),
-              }))}
-              value={draft.source}
-              onChange={(source) => setDraft({ ...draft, source })}
-              wrap
-              testId={`${testId}.source`}
-            />
+            <div
+              className="flex flex-wrap gap-2"
+              role="group"
+              aria-label={tp('purchasing.pay.source')}
+              data-testid={`${testId}.source`}
+            >
+              {rows.map((source) => (
+                <ToggleChip
+                  key={source.source}
+                  label={sourceLabel(source, rows)}
+                  selected={draft.source === source.source}
+                  onToggle={() => setDraft({ ...draft, source: source.source })}
+                  testId={`${testId}.source.${source.source}`}
+                />
+              ))}
+            </div>
           )}
         </QueryPanel>
       </div>

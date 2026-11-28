@@ -4,17 +4,7 @@
  * rather than deleted, so past records keep its name; "Lainnya" is always offered besides the list.
  * The list and form state are shared with the PC (category-settings.tsx).
  */
-import {
-  ListRow,
-  Rows,
-  SwitchRow,
-  Text,
-  TextButton,
-  TextInput,
-  color,
-  space,
-  type,
-} from '@bolusi/ui';
+import { ListRow, Rows, SwitchRow, TextButton, TextInput, space } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -130,7 +120,6 @@ export function MoneyCategoriesSurface({
                   key={item.id}
                   primaryText={name}
                   secondaryText={item.active ? undefined : tm('money.methods.inactive')}
-                  showChevron
                   onPress={() => open(kind, item)}
                   testID={`${testID}.${kind}.row.${item.id}`}
                 />
@@ -139,7 +128,6 @@ export function MoneyCategoriesSurface({
           </View>
         </Section>
       ))}
-      <Text style={styles.hint}>{tm('money.categories.otherHint')}</Text>
     </FlowScreen>
   );
 }
@@ -180,7 +168,7 @@ function CategoryForm({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tm(item === undefined ? 'money.categories.addTitle' : 'money.categories.editTitle')}
+      title={form.title}
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tm('money.methods.save')}
@@ -191,7 +179,6 @@ function CategoryForm({
       testID={testID}
     >
       <View style={styles.groups}>
-        <Text style={styles.kind}>{tm(KIND_TITLE[kind])}</Text>
         <TextInput
           label={tm('money.methods.name')}
           placeholder={tm('money.categories.namePlaceholder')}
@@ -218,6 +205,4 @@ function CategoryForm({
 const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg },
   groups: { gap: space.lg },
-  kind: { ...type.caption, color: color.textMuted },
-  hint: { ...type.bodySm, color: color.textMuted, marginTop: space.lg },
 });

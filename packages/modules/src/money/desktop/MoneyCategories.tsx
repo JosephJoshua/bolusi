@@ -91,7 +91,6 @@ export function MoneyCategoriesSettings(): React.JSX.Element {
           </ul>
         </section>
       ))}
-      <p className="text-small text-text-muted">{tm('money.categories.otherHint')}</p>
       {editing === null ? null : (
         <CategoryDialog
           key={`${editing.kind}:${editing.item?.id ?? 'new'}`}
@@ -126,7 +125,7 @@ function CategoryDialog({
   const testId = 'money.desk.categoryForm';
   return (
     <MoneyDialog
-      title={tm(item === undefined ? 'money.categories.addTitle' : 'money.categories.editTitle')}
+      title={form.title}
       runner={form.runner}
       dirty={form.dirty}
       onClose={onClose}

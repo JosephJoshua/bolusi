@@ -185,7 +185,7 @@ describe('Kas on the PC', () => {
       .getByText(/Beli lakban/)
       .closest('[data-testid^="money.desk.kas.moves."]')!;
     expect(move.textContent!.replace(/\s/g, '')).toMatch(
-      /^Biayatoko.*ATK&kebersihan·Belilakban\u2212Rp25\.000$/,
+      /^Biayatoko·ATK&kebersihan\d{2}\.\d{2}·Belilakban\u2212Rp25\.000$/,
     );
   });
 

@@ -233,7 +233,6 @@ export function PaymentMethodList({
                       key={drawer.ref}
                       primaryText={drawerLabel(drawer)}
                       secondaryText={drawerSummary(drawer, roles)}
-                      showChevron={managesDrawers}
                       onPress={managesDrawers ? () => onDrawer(drawer) : undefined}
                       testID={`${testID}.drawer.${drawer.ref}`}
                     />
@@ -241,7 +240,7 @@ export function PaymentMethodList({
                 </Rows>
               </View>
             </Section>
-            <Section title={tm('money.methods.title')} testID={`${testID}.methods`}>
+            <Section title={tm('money.methods.listTitle')} testID={`${testID}.methods`}>
               <View style={styles.list}>
                 <Rows>
                   {methodsInOrder(rows).map((account) => {
@@ -251,7 +250,6 @@ export function PaymentMethodList({
                         key={account.id}
                         primaryText={account.name}
                         secondaryText={methodSummary(account, stores)}
-                        showChevron={editable}
                         onPress={editable ? () => onOpen(account) : undefined}
                         testID={`${testID}.row.${account.id}`}
                       />
@@ -532,7 +530,6 @@ export function DrawerForm({
               ) : null}
             </View>
           )}
-          <Text style={styles.hint}>{tm('money.drawers.ownersHint')}</Text>
         </View>
         {drawer === undefined || !form.switchable ? null : (
           <SwitchRow
@@ -553,7 +550,6 @@ const styles = StyleSheet.create({
   groups: { gap: space.lg },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   value: { ...type.body, color: color.text },
-  hint: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   storeRows: { marginTop: space.sm, marginHorizontal: -space.lg },
   // As a field's own error reads (TextInput).
   errorRow: {

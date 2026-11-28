@@ -268,7 +268,8 @@ export function MoveCashStep({
       {categories.length === 0 ? null : (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.category')}</Text>
-          {/* The owner's list, then "Lainnya", which has no id. */}
+          {/* The owner's list, then "Lainnya", which has no id: one row that scrolls, however long
+              the list grows, so the amount stays in sight. */}
           <SegmentedControl
             options={categories.map((choice) => ({
               value: choice.id ?? OTHER_CATEGORY,
@@ -276,6 +277,7 @@ export function MoveCashStep({
             }))}
             value={category === undefined ? '' : (category ?? OTHER_CATEGORY)}
             onChange={(value) => setCategory(value === OTHER_CATEGORY ? null : value)}
+            layout="scroll"
             testID={`${testID}.category`}
           />
         </View>

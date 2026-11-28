@@ -20,6 +20,7 @@ import {
   countToday,
   dayStart,
   moneyIn,
+  takenInto,
   differenceToSettle,
   drawerMoves,
   cashCountView,
@@ -254,6 +255,26 @@ describe('several drawers', () => {
         ['move', 'money.moveKind.transferIn', 20_000],
       ],
     );
+    // On the board each side names the other drawer.
+    const drawers = [main, accessories];
+    const about = (drawer: string) =>
+      drawerMoves(entries, drawer, C, drawers).find((m) => m.entry.id === 'move')?.about;
+    expect(about('cash')).toBe('Laci aksesoris');
+    expect(about('account:a')).toBe('Laci utama');
+  });
+
+  test("a drawer's board counts only the cash taken into it where the store keeps several", () => {
+    const today = [
+      entry({ account: 'cash', amount: 100_000 }),
+      entry({ account: 'account:a', amount: 40_000 }),
+      entry({ account: 'account:qris', amount: 300_000 }),
+    ];
+    expect(moneyIn(today, takenInto('account:a', [main, accessories])).methods).toEqual([
+      { account: 'account:a', amount: 40_000 },
+    ]);
+    expect(moneyIn(today, takenInto('cash', [main, accessories])).total).toBe(100_000);
+    // One drawer: its board is the whole store's takings, QRIS too.
+    expect(moneyIn(today, takenInto('cash', [main])).total).toBe(440_000);
   });
 
   test('cash names its drawer only where the store keeps more than one', () => {
