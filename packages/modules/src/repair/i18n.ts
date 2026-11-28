@@ -26,6 +26,7 @@ export const REPAIR_KEYS = [
   'repair.attention.uncollected',
   'repair.attention.belowZero',
   'repair.attention.partlyReceived',
+  'repair.attention.opnameWaiting',
   'repair.attention.refused',
   'repair.attention.countChanges.title',
   'repair.attention.countChanges.hint',
