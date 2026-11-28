@@ -602,6 +602,11 @@ Designed so a later warehouse is just another place stock moves between.
   only what really left can arrive. Other stock records stay with their store.
   The server checks every step, including that the other store is one of the
   business's.
+- **Buy price from the bill:** an order's open bills price its deliveries: the
+  nota's price plus the part's share of the ongkir, spread by value (by pieces
+  when every part is free), weighted across several bills. Recording, editing or
+  voiding a bill reprices the deliveries; a part no open bill names keeps its
+  price. A price typed at a delivery stands until a bill for it changes.
 - **Next:** parts carry the sender's average buy price; until then an arrival
   counts as a delivery with no price yet.
   Then supplier bills ("Tagihan supplier": prepay, on delivery and tempo, its own
