@@ -615,7 +615,7 @@ describe('the approval PIN on the PC', () => {
     await screen.findByTestId('desktop.approvalAsk');
     typePin('730264');
     await waitFor(() =>
-      expect(byTestId('desktop.approvalAsk.message').textContent).toBe('PIN persetujuan salah.'),
+      expect(byTestId('desktop.approvalAsk.message').textContent).toBe('PIN salah. Coba lagi.'),
     );
     typePin('730265');
     await screen.findByTestId('toast');
