@@ -1232,7 +1232,11 @@ export default function App(props: AppProps): React.JSX.Element {
         importantForAccessibility={modal === null ? 'auto' : 'no-hide-descendants'}
       >
         {/* Batalkan belongs to whoever made the slip: a new person signing in starts with none. */}
-        <ToastProvider key={currentUser?.id ?? 'nobody'}>
+        <ToastProvider
+          key={currentUser?.id ?? 'nobody'}
+          // A note stays with the place that raised it: another tab or Pengaturan drops it.
+          place={route === 'home' ? tab : route}
+        >
           <ToastHost>
             {renderZone(zone, {
               enrollment: (revoked) => (
