@@ -15,6 +15,7 @@ import {
   stockCostedApplier,
   stockCountedApplier,
   stockReceivedApplier,
+  stockReturnedApplier,
   stockSentApplier,
   movedFromRusakApplier,
   movedToRusakApplier,
@@ -32,7 +33,9 @@ import {
   MAX_ITEM_TAGS,
   MAX_MOVEMENT_QTY,
   MAX_UNIT_COST,
+  OUTSIDE_STOCK_SINK_KINDS,
   PART_USE_KINDS,
+  STOCK_PLACES,
   STOCK_SOURCE_KINDS,
 } from './constants.js';
 import type { PartUseTargets } from './part-use.js';
@@ -46,11 +49,12 @@ import {
   stockCostedRule,
   stockCountedRule,
   stockReceivedRule,
+  stockReturnedRule,
   stockSentRule,
   stockMovedRule,
 } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
-import type { StockSourceTargets } from './stock-source.js';
+import type { StockSinkTargets, StockSourceTargets } from './stock-source.js';
 import { OPNAME_OPERATIONS } from './opname/operations.js';
 import { TRANSFER_OPERATIONS } from './transfers/operations.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
@@ -126,9 +130,17 @@ export const zStockSource = z
   .object({ kind: z.enum(STOCK_SOURCE_KINDS), id: zUuidV7, label: z.string().min(1).max(60) })
   .strict();
 
-/** Parts that arrived, and the receipt or transfer that brought them. */
+/**
+ * Parts that arrived, and the receipt or transfer that brought them. Parts a supplier refused on a
+ * return go back to Rusak when they left from there (`place`); everything else comes into stock.
+ */
 export const stockReceivedPayload = z
-  .object({ itemId: zUuidV7, qty: zQty, source: zStockSource })
+  .object({
+    itemId: zUuidV7,
+    qty: zQty,
+    source: zStockSource,
+    place: z.literal('rusak').optional(),
+  })
   .strict();
 
 const zSinkLabel = z.string().min(1).max(60);
@@ -146,6 +158,18 @@ export const zStockSink = z.discriminatedUnion('kind', [
 
 /** Parts that left the store, and the transfer (or settlement) that took them. */
 export const stockSentPayload = z.object({ itemId: zUuidV7, qty: zQty, sink: zStockSink }).strict();
+/** Parts sent back to a supplier, from stock or Rusak, and the return that took them. */
+export const stockReturnedPayload = z
+  .object({
+    itemId: zUuidV7,
+    qty: zQty,
+    place: z.enum(STOCK_PLACES),
+    sink: z
+      .object({ kind: z.enum(OUTSIDE_STOCK_SINK_KINDS), id: zUuidV7, label: zSinkLabel })
+      .strict(),
+  })
+  .strict();
+
 /** What a piece of a received movement cost to buy; the movement is the op's entity id. */
 export const stockCostedPayload = z
   .object({ itemId: zUuidV7, unitCost: z.number().int().min(0).max(MAX_UNIT_COST) })
@@ -158,6 +182,7 @@ export const stockCostedPayload = z
 export function inventoryOperations(
   targets: PartUseTargets,
   sources: StockSourceTargets,
+  sinks: StockSinkTargets,
 ): Readonly<Record<string, OperationDeclaration<InventoryDatabase>>> {
   return {
     [INVENTORY_OP.categoryAdded]: {
@@ -280,6 +305,16 @@ export function inventoryOperations(
       apply: movedFromRusakApplier,
       rule: stockMovedRule,
       permission: INVENTORY_PERMISSION.restoreRusak,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+    },
+    [INVENTORY_OP.stockReturned]: {
+      schemaVersion: 1,
+      payload: stockReturnedPayload,
+      reversal: 'Brought back by inventory.stock_received from the return (refused or replaced).',
+      apply: stockReturnedApplier,
+      rule: stockReturnedRule(sinks),
+      permission: INVENTORY_PERMISSION.returnParts,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
     },
