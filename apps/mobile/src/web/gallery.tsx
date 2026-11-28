@@ -51,6 +51,7 @@ import {
   DEMO_REPAIR_ROLES,
   demoRepairRuntime,
   demoRoleOf,
+  demoFlaggedCash,
   demoTicketCount,
   type DemoRepairRole,
 } from '@bolusi/modules/repair/demo';
@@ -392,6 +393,7 @@ function AppMode({
       ? undefined
       : demoRepairRuntime(repairRole, {
           tickets: demoTicketCount(typeof window === 'undefined' ? '' : window.location.search),
+          flaggedCash: demoFlaggedCash(typeof window === 'undefined' ? '' : window.location.search),
         }),
   );
   // "Switch user" works: any PIN opens the chosen person, who acts on the same demo tickets.
