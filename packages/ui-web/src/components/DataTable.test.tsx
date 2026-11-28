@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { markFresh } from '@bolusi/ui/fresh';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -187,5 +188,60 @@ describe('DataTable keyboard', () => {
     );
     fireEvent.click(screen.getByTestId('t.row.b'));
     expect(onSelect).toHaveBeenCalledWith(ROWS[1]);
+  });
+});
+
+describe('DataTable ticks', () => {
+  beforeAll(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(800);
+  });
+  afterEach(cleanup);
+
+  const Ticking = ({ onChange }: { readonly onChange: (ids: ReadonlySet<string>) => void }) => {
+    const [ids, setIds] = useState<ReadonlySet<string>>(new Set());
+    return (
+      <DataTable
+        rows={ROWS}
+        columns={COLUMNS}
+        getRowId={(row) => row.id}
+        label="Rows"
+        testId="t"
+        selectedId={null}
+        onSelect={() => undefined}
+        checks={{
+          ids,
+          onChange: (next) => {
+            setIds(next);
+            onChange(next);
+          },
+          rowLabel: (row) => `Pick ${row.name}`,
+          allLabel: 'Pick all',
+        }}
+      />
+    );
+  };
+
+  it('ticks a range with Shift, and every row from the header box', () => {
+    const onChange = vi.fn<(ids: ReadonlySet<string>) => void>();
+    render(<Ticking onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('t.check.a'));
+    fireEvent.click(screen.getByTestId('t.check.c'), { shiftKey: true });
+    expect([...onChange.mock.lastCall![0]].sort()).toEqual(['a', 'b', 'c']);
+    // A Shift-click on a ticked row unticks the range back to it.
+    fireEvent.click(screen.getByTestId('t.check.b'), { shiftKey: true });
+    expect([...onChange.mock.lastCall![0]]).toEqual(['a']);
+    fireEvent.click(screen.getByTestId('t.checkAll'));
+    expect(onChange.mock.lastCall![0].size).toBe(3);
+    fireEvent.click(screen.getByTestId('t.checkAll'));
+    expect(onChange.mock.lastCall![0].size).toBe(0);
   });
 });

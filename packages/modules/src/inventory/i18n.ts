@@ -488,6 +488,15 @@ export const INVENTORY_KEYS = [
   'inventory.opname.done.recount',
   'inventory.opname.done.approved',
   'inventory.opname.done.rejected',
+  'inventory.many.move',
+  'inventory.many.moveTitle',
+  'inventory.many.moveAsk',
+  'inventory.many.moved',
+  'inventory.many.losing',
+  'inventory.many.moveConfirm',
+  'inventory.many.archiveTitle',
+  'inventory.many.archived',
+  'inventory.many.restored',
 ] as const;
 
 export type InventoryKey = (typeof INVENTORY_KEYS)[number];

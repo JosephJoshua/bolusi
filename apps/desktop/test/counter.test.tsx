@@ -547,6 +547,35 @@ describe('counter app over demo data', () => {
     expect(byTestId('repair.desk.ticket.history').textContent).toContain('Perubahan dibatalkan');
   });
 
+  it('gives several ticked servisan to one technician, each its own change', async () => {
+    renderApp();
+    await showView('unassigned');
+    const table = await screen.findByTestId('repair.desk.board.table');
+    await waitFor(() => expect(within(table).getAllByRole('checkbox').length).toBeGreaterThan(2));
+    const [first, second] = within(table)
+      .getAllByRole('checkbox')
+      .filter((box) => box.dataset.testid?.includes('.check.') === true);
+    fireEvent.click(first!);
+    fireEvent.click(second!);
+    expect(byTestId('repair.desk.board.bulk').textContent).toContain('2 dipilih');
+
+    fireEvent.click(byTestId('repair.desk.board.bulk.assign'));
+    const dialog = await screen.findByTestId('repair.desk.assignMany');
+    expect(dialog.textContent).toContain('Pilih teknisi untuk 2 servisan');
+    const [technician] = await within(dialog).findAllByRole('button', { name: /servisan aktif/ });
+    expect(technician!.textContent).toContain('Budi Santoso');
+    fireEvent.click(technician!);
+
+    const toast = await screen.findByTestId('toast');
+    expect(toast.textContent).toContain('2 servisan diberikan ke Budi Santoso.');
+    await waitFor(() => expect(screen.queryByTestId('repair.desk.board.bulk')).toBeNull());
+    const listed = within(table).getAllByRole('checkbox').length;
+
+    // Batalkan puts both back without a technician.
+    fireEvent.click(within(toast).getByTestId('toast.action'));
+    await waitFor(() => expect(within(table).getAllByRole('checkbox')).toHaveLength(listed + 2));
+  });
+
   it('shows a manager their discount limit, and asks an owner for more', async () => {
     renderApp();
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });

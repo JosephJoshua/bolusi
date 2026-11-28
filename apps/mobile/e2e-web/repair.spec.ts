@@ -702,8 +702,8 @@ test('intake picks the repair types and the ticket shows each warranty', async (
   );
   await page.getByTestId('repair.intake.condition.grade.screen').scrollIntoViewIfNeeded();
   await shoot(page, 'grades-intake-missing');
-  await tap(page, 'repair.intake.condition.grade.screen.original');
-  await tap(page, 'repair.intake.condition.grade.battery.kw');
+  await tap(page, 'repair.intake.condition.grade.screen.pick.original');
+  await tap(page, 'repair.intake.condition.grade.battery.pick.kw');
   await expect(page.getByTestId('repair.intake.condition.grade.screen')).toContainText(
     'Garansi 30 hari',
   );
@@ -731,7 +731,7 @@ test('intake picks the repair types and the ticket shows each warranty', async (
   // The diagnosis shows the battery is fine, and the customer takes an OEM screen instead.
   await tap(page, 'repair.ticket.action.repairTypes');
   await tap(page, 'repair.repairTypes.type.battery');
-  await tap(page, 'repair.repairTypes.grade.screen.oem');
+  await tap(page, 'repair.repairTypes.grade.screen.pick.oem');
   await shoot(page, 'types-change');
   await tap(page, 'repair.repairTypes.primary');
   await expect(page.getByTestId('repair.ticket.repairTypes')).not.toContainText('Ganti baterai');

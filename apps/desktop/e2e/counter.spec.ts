@@ -103,6 +103,33 @@ test('a wrong Tunggu sparepart is taken back from the Batalkan toast, over the o
   await expect(page.getByTestId('repair.desk.ticket.action.resume')).toBeVisible();
 });
 
+test('several ticked servisan go to one technician from the bulk bar', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  // A manager hands out the morning's work.
+  await page.getByRole('menuitem', { name: 'Maria Kogoya' }).click();
+  await page.getByTestId('nav.repair').click();
+  await page.getByTestId('repair.desk.board.views.unassigned').click();
+  const boxes = page.locator('[data-testid^="repair.desk.board.table.check."]');
+  await boxes.nth(0).click();
+  await boxes.nth(2).click({ modifiers: ['Shift'] });
+  const bar = page.getByTestId('repair.desk.board.bulk');
+  await expect(bar).toContainText('3 dipilih');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'bulk', 'ticked.png') });
+  await page.getByTestId('repair.desk.board.bulk.assign').click();
+  const dialog = page.getByTestId('repair.desk.assignMany');
+  await expect(dialog).toContainText('Pilih teknisi untuk 3 servisan');
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'bulk', 'assign.png') });
+  await dialog.getByRole('button', { name: /Budi Santoso/ }).click();
+  await expect(page.getByTestId('toast')).toContainText('3 servisan diberikan ke Budi Santoso.');
+  await expect(bar).toBeHidden();
+  await expect(boxes).toHaveCount(2);
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'bulk', 'done.png') });
+  // Batalkan takes all three back to no technician.
+  await page.getByTestId('toast').getByTestId('toast.action').click();
+  await expect(boxes).toHaveCount(5);
+});
+
 test('F2 does not start an intake while a dialog is open', async () => {
   await page.getByText('Maria Kogoya').click();
   await page.getByTestId('repair.desk.ticket.action.decidePrice').click();
@@ -140,9 +167,14 @@ for (const [width, height] of [
           .map((name) => name!.textContent);
       });
       expect(cutNames).toEqual([]);
-      // Every queue is in sight: the tabs wrap rather than scroll sideways.
+      // The queues stay on one line: past the edge they scroll, and that edge fades.
       const views = page.getByTestId('repair.desk.board.views');
-      expect(await views.evaluate((tabs) => tabs.scrollWidth <= tabs.clientWidth + 1)).toBe(true);
+      const tabsBox = (await views.boundingBox())!;
+      expect(tabsBox.height).toBeLessThan(48);
+      const scrolls = await views.evaluate((tabs) => tabs.scrollWidth > tabs.clientWidth + 1);
+      await expect(page.getByTestId('repair.desk.board.views.fade.end')).toHaveCount(
+        scrolls ? 1 : 0,
+      );
       await expect(page.getByTestId('repair.desk.board.views.active')).toBeInViewport({ ratio: 1 });
       // Every filter shows whole: none runs under the toolbar's faded edge.
       const filters = page.getByTestId('repair.desk.board.filters').locator('> div').first();
@@ -205,7 +237,7 @@ for (const [width, height, sidebar] of [
   });
 }
 
-test('an owner sees every queue beside an open servisan on a 1366×768 screen', async () => {
+test('an owner reaches every queue beside an open servisan on a 1366×768 screen', async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
@@ -216,13 +248,12 @@ test('an owner sees every queue beside an open servisan on a 1366×768 screen', 
   await page.getByText('Lince Wakerkwa').click();
   await expect(page.getByTestId('repair.desk.ticket.customer')).toBeVisible();
   const views = page.getByTestId('repair.desk.board.views');
-  // Measured once the pane and the approvals count have settled, not mid-layout.
-  await expect
-    .poll(() => views.evaluate((tabs) => tabs.scrollWidth <= tabs.clientWidth + 1))
-    .toBe(true);
-  for (const view of ['active', 'cancelled']) {
-    await expect(page.getByTestId(`repair.desk.board.views.${view}`)).toBeInViewport({ ratio: 1 });
-  }
+  // One line of queues; the picked one is scrolled into sight, the others a scroll away.
+  expect((await views.boundingBox())!.height).toBeLessThan(48);
+  await expect(page.getByTestId('repair.desk.board.views.cancelled')).toBeInViewport({ ratio: 1 });
+  await page.getByTestId('repair.desk.board.views.active').click();
+  await expect(page.getByTestId('repair.desk.board.views.active')).toBeInViewport({ ratio: 1 });
+  await page.getByTestId('repair.desk.board.views.cancelled').click();
   // Nor is a filter cut off at the toolbar's edge.
   await expect(page.getByTestId('repair.desk.filter.priceWaiting')).toBeInViewport({ ratio: 1 });
   const toolbar = (await page.getByTestId('repair.desk.board.filters').boundingBox())!;
