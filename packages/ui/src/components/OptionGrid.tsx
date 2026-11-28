@@ -14,7 +14,13 @@
  * `SegmentedControl` (one answer, radios) and `CheckGrid` (several, checkboxes) draw with it.
  */
 import { useState } from 'react';
-import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 
 import { Text } from '../text.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
@@ -95,7 +101,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, alignSelf: 'stretch' },
   // Until every label is measured each cell takes its label's own width, never squeezed, so its
   // text reports its one-line width.
-  natural: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+  natural: { flexGrow: 0, flexShrink: 0 },
   cell: {
     // Once measured, each cell takes the same fixed width (below), so a short last row keeps the
     // columns.
@@ -147,7 +153,13 @@ export function OptionGrid<V extends string>({
   const [width, setWidth] = useState(0);
   // Each label's one-line width, read from its own cell while the cells sit at their natural size
   // (a hidden measuring copy never reported a layout on Android, and the cells collapsed).
-  const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
+  const [measuredAt, setMeasured] = useState<{
+    readonly fontScale: number;
+    readonly widths: Readonly<Record<string, number>>;
+  }>({ fontScale: 0, widths: {} });
+  // A font size change remeasures every label (the text nodes remount at the new size).
+  const { fontScale } = useWindowDimensions();
+  const measured = measuredAt.fontScale === fontScale ? measuredAt.widths : {};
   const labels = options.map((option) => option.label);
   const ready = width > 0 && labels.every((label) => measured[label] !== undefined);
   const widestLabel = Math.max(...labels.map((label) => measured[label] ?? 0));
@@ -197,7 +209,9 @@ export function OptionGrid<V extends string>({
               compact ? styles.compactCell : null,
               role === 'checkbox' ? styles.checkCell : null,
               role === 'radio' && selected ? styles.pickedRadio : null,
-              basis === undefined ? styles.natural : { flexBasis: basis, flexGrow: 0 },
+              // A width, not a flex basis: on Android a basis set after the first layout never
+              // reached the native cells, which stayed at their natural width.
+              basis === undefined ? styles.natural : { width: basis, flexGrow: 0, flexShrink: 0 },
               {
                 backgroundColor: selected ? color.infoBg : color.surface,
                 borderColor: selected ? color.primary : color.border,
@@ -223,9 +237,12 @@ export function OptionGrid<V extends string>({
                   : (event: LayoutChangeEvent) => {
                       const w = Math.ceil(event.nativeEvent.layout.width);
                       const label = option.label;
-                      setMeasured((prev) =>
-                        prev[label] === undefined ? { ...prev, [label]: w } : prev,
-                      );
+                      setMeasured((prev) => {
+                        const widths = prev.fontScale === fontScale ? prev.widths : {};
+                        return widths[label] === undefined
+                          ? { fontScale, widths: { ...widths, [label]: w } }
+                          : prev;
+                      });
                     }
               }
               style={[

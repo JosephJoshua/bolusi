@@ -86,7 +86,7 @@ describe('SegmentedControl', () => {
     // The long label fits neither three nor two across on one line, but its words fit three across
     // in two lines: three equal fixed cells rather than a stack.
     const basis = (value: string): unknown =>
-      StyleSheet.flatten(r.get(`seg.${value}`).props['style']).flexBasis;
+      StyleSheet.flatten(r.get(`seg.${value}`).props['style']).width;
     expect(basis('cash')).toBe(104);
     expect(basis('owner')).toBe(104);
     expect(StyleSheet.flatten(r.get('seg.owner').props['style'])).toMatchObject({ flexGrow: 0 });
@@ -117,9 +117,10 @@ describe('SegmentedControl', () => {
       />,
     );
     expect(StyleSheet.flatten(r.get('seg.shared').props['style'])).toMatchObject({
-      flexBasis: 'auto',
+      flexGrow: 0,
       flexShrink: 0,
     });
+    expect(StyleSheet.flatten(r.get('seg.shared').props['style']).width).toBeUndefined();
     const label = r.container.queryAll((n) => n.type === 'Text' && n.props['children'] === 'Toko');
     expect(label).toHaveLength(1);
     expect(label[0]!.props['onLayout']).toBeTypeOf('function');
