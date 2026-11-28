@@ -1298,6 +1298,11 @@ test('taking a part asks how many right under the part picked', async ({ page })
   await expect(page.getByTestId('inventory.take.picked')).toHaveCount(0);
   await page.getByText('Ambil sparepart', { exact: true }).last().click();
   await expect(page.getByTestId('repair.ticket.parts')).toContainText('2 diambil');
+  // The owner sees what it cost on the same row: one list of the parts, not two.
+  await expect(page.getByTestId('repair.ticket.parts')).toContainText('Belum ada harga');
+  await expect(page.getByTestId('repair.ticket.parts.cost')).toHaveCount(0);
+  await page.getByTestId('repair.ticket.parts').scrollIntoViewIfNeeded();
+  await shoot(page, 'parts-with-cost');
 });
 
 // QA round F: cancelling is found under "Lainnya" too, and a count that is off says why.
