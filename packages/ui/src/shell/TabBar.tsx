@@ -42,13 +42,21 @@ const styles = StyleSheet.create({
     paddingTop: space.sm,
   },
   // On a tablet the tabs sit under the content's column, not at the far edges of the screen.
-  tabs: { flexDirection: 'row', width: '100%', maxWidth: size.contentMax, alignSelf: 'center' },
+  // A gutter on each side, so a label that wraps at a large font never runs to the screen's edge.
+  tabs: {
+    flexDirection: 'row',
+    width: '100%',
+    maxWidth: size.contentMax,
+    alignSelf: 'center',
+    paddingHorizontal: space.xs,
+  },
   railTabs: { gap: space.xs },
   railTab: { minHeight: size.header + space.lg, paddingHorizontal: space.xs },
   tab: {
     flex: 1,
     minHeight: size.header,
     paddingVertical: space.xs,
+    paddingHorizontal: space.xs,
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.xs,
