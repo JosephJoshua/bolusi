@@ -231,7 +231,8 @@ Feedback has four forms, the same on the phone and the PC:
   by itself after 5 seconds, with "Batalkan" (8 seconds) when the step can be taken
   back. Quick steps in a row stack, newest at the bottom, at most two, each with its
   own timer. A toast stays with the screen its step lands on and goes when the person
-  moves to another. Every done message goes through
+  moves to another. Once a newer step changes the same record, an earlier toast loses
+  its "Batalkan" (pass the record ids as `subjects`). Every done message goes through
   `useDoneNote`; a screen never draws its own success box.
 - **Inline** says what went wrong: an error or a refusal sits beside the field or
   button it is about, or in the fixed banner slot of the page, never only in a

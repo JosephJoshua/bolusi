@@ -19,11 +19,11 @@ import {
   type Crumb,
   type GridColumn,
 } from '@bolusi/ui-web';
-import { ReceiptText } from 'lucide-react';
+import { Percent, ReceiptText } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
-import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { changeView, pageWindow, tableView, useTableView } from '../../screen-kit/table-view.js';
 import { tn } from '../i18n.js';
@@ -42,6 +42,8 @@ import type { PriceColumn } from '../price-sheet.js';
 import { MAX_PRICE_PAGE, type PriceRow } from '../prices.queries.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
 import { MoneyField } from './parts.js';
+import { PriceAdjustDialog } from './PriceAdjustDialog.js';
+import { usePriceAdjust } from '../price-adjust.js';
 import { newSheetRow, usePriceSheet } from '../price-sheet-form.js';
 
 const ALL = 'all';
@@ -128,20 +130,109 @@ export function PricesPage({ trail, onRegisterLeaveGuard }: PricesPageProps): Re
     );
   }
   return (
+    <StorePricesPage
+      types={types}
+      grades={grades}
+      text={searchText}
+      repairType={repairType}
+      storeOwner={can.store}
+      trail={trail}
+      searchField={searchField}
+      filters={filters}
+      onClearType={() => setRepairType(null)}
+      testId={testId}
+    />
+  );
+}
+
+/** The list as a store reads it; a store owner may change many of its own prices at once. */
+function StorePricesPage({
+  types,
+  grades,
+  text,
+  repairType,
+  storeOwner,
+  trail,
+  searchField,
+  filters,
+  onClearType,
+  testId,
+}: {
+  readonly types: readonly PriceType[] | null;
+  readonly grades: readonly PriceType[];
+  readonly text: string;
+  readonly repairType: string | null;
+  readonly storeOwner: boolean;
+  readonly trail: readonly Crumb[] | undefined;
+  readonly searchField: React.ReactNode;
+  readonly filters: React.ReactNode;
+  readonly onClearType: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  const adjuster = usePriceAdjust();
+  const [adjusting, setAdjusting] = useState(false);
+  const [skipped, setSkipped] = useState(0);
+  return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
-      <PageHeader title={tn('repair.prices.title')} trail={trail} trailLabel={t('core.nav.trail')}>
+      <PageHeader
+        title={tn('repair.prices.title')}
+        trail={trail}
+        trailLabel={t('core.nav.trail')}
+        actions={
+          storeOwner ? (
+            <Button
+              label={tn('repair.prices.adjust.action')}
+              icon={Percent}
+              onClick={() => setAdjusting(true)}
+              data-testid={`${testId}.adjust`}
+            />
+          ) : undefined
+        }
+      >
         <div className="w-full max-w-[560px]">{searchField}</div>
       </PageHeader>
+      {skipped === 0 ? null : (
+        <div className="px-6 pb-3" data-testid={`${testId}.adjust.skipped`}>
+          <Banner
+            tone="warning"
+            message={tn('repair.prices.adjust.skipped', { count: formatNumber(skipped) })}
+            onDismiss={() => setSkipped(0)}
+            dismissLabel={t('core.action.close')}
+          />
+        </div>
+      )}
       <PriceTable
         types={types}
         grades={grades}
-        text={searchText}
+        text={text}
         repairType={repairType}
         filters={filters}
-        onClearType={() => setRepairType(null)}
-        storeOwner={can.store}
+        onClearType={onClearType}
+        storeOwner={storeOwner}
         testId={testId}
       />
+      {adjusting ? (
+        <PriceAdjustDialog
+          count={null}
+          hint={tn('repair.prices.adjust.hintStore')}
+          busy={adjuster.runner.busy}
+          banner={
+            <ActionError
+              errorCode={adjuster.runner.errorCode}
+              onDismiss={adjuster.runner.clearError}
+            />
+          }
+          onApply={(change) =>
+            void adjuster.apply({ text, repairType }, change).then((left) => {
+              if (left === undefined) return;
+              setSkipped(left);
+              setAdjusting(false);
+            })
+          }
+          onClose={() => setAdjusting(false)}
+          testId={`${testId}.adjust`}
+        />
+      ) : null}
     </div>
   );
 }
@@ -412,6 +503,10 @@ function PriceSheetPage({
   readonly testId: string;
 }): React.JSX.Element {
   const sheet = usePriceSheet({ types, grades, text, repairType, storeColumn });
+  const [adjusting, setAdjusting] = useState(false);
+  // Prices a change would have taken to nothing or past the limit, left as they were.
+  const [skipped, setSkipped] = useState(0);
+  const priced = sheet.rows.filter((row) => (sheet.read.get(row.id)?.amount ?? 0) > 0).length;
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const dirty = sheet.changes > 0;
@@ -491,6 +586,13 @@ function PriceSheetPage({
         trailLabel={t('core.nav.trail')}
         actions={
           <>
+            <Button
+              label={tn('repair.prices.adjust.action')}
+              icon={Percent}
+              disabled={saving || priced === 0}
+              onClick={() => setAdjusting(true)}
+              data-testid={`${testId}.adjust`}
+            />
             {dirty ? (
               <Button
                 label={tn('repair.prices.sheet.discard')}
@@ -522,6 +624,16 @@ function PriceSheetPage({
       >
         {search}
       </PageHeader>
+      {skipped === 0 ? null : (
+        <div className="px-6 pb-3" data-testid={`${testId}.adjust.skipped`}>
+          <Banner
+            tone="warning"
+            message={tn('repair.prices.adjust.skipped', { count: formatNumber(skipped) })}
+            onDismiss={() => setSkipped(0)}
+            dismissLabel={t('core.action.close')}
+          />
+        </div>
+      )}
       {sheet.notice === null ? null : (
         <div className="px-6 pb-3">
           <Banner
@@ -562,6 +674,18 @@ function PriceSheetPage({
           testId={`${testId}.grid`}
         />
       )}
+      {adjusting ? (
+        <PriceAdjustDialog
+          count={priced}
+          hint={tn('repair.prices.adjust.hint')}
+          onApply={(change) => {
+            setAdjusting(false);
+            setSkipped(sheet.adjust(change).outOfRange);
+          }}
+          onClose={() => setAdjusting(false)}
+          testId={`${testId}.adjust`}
+        />
+      ) : null}
       <ConfirmDialog
         open={discarding}
         title={tn('repair.prices.discard.title')}

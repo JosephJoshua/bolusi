@@ -256,6 +256,7 @@ export const DeviceBundleSchema = z
               refund: zLimitAmount,
               credit: zLimitAmount,
               stockLoss: zLimitAmount.default(0),
+              advance: zLimitAmount.default(0),
             })
             .strict()
             .nullable()
@@ -341,6 +342,7 @@ export const PutRoleLimitsReq = z
     refund: zRoleLimit,
     credit: zRoleLimit,
     stockLoss: zRoleLimit,
+    advance: zRoleLimit,
   })
   .strict();
 export type PutRoleLimitsReq = z.infer<typeof PutRoleLimitsReq>;
