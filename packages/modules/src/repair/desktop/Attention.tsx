@@ -57,6 +57,7 @@ const ICON: Readonly<Record<AttentionCount, LucideIcon>> = {
   uncollected: Clock,
   belowZero: Package,
   partlyReceived: ShoppingCart,
+  opnameWaiting: ClipboardCheck,
   refused: Ban,
 };
 

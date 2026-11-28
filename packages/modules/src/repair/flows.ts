@@ -175,7 +175,8 @@ export const UNCOLLECTED_REFRESH_MS = 3_600_000;
 
 /**
  * Who has Perlu dicek: whoever may answer a request, since those are what it is first for. These
- * are the decision permissions of every request kind (repair's and the ledger's).
+ * are the decision permissions of every request kind (repair's and the ledger's), and approving a
+ * stock opname, which waits there for its approver.
  */
 export function opensAttention(reader: { hasPermission(permissionId: string): boolean }): boolean {
   // Every request is on a servisan, answered from its page: no reading servisan, no page.
@@ -187,6 +188,7 @@ export function opensAttention(reader: { hasPermission(permissionId: string): bo
     MONEY_PERMISSION.refund,
     MONEY_PERMISSION.voidPayment,
     MONEY_PERMISSION.extendCredit,
+    INVENTORY_PERMISSION.approveOpname,
   ].some((id) => reader.hasPermission(id));
 }
 
