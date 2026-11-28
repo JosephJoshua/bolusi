@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatPhone, keepCodeWhole, keepNumbersWhole } from '../src/index.js';
+import { formatPhone, keepCodeWhole, joinFactsWhole, keepNumbersWhole } from '../src/index.js';
 
 describe('formatPhone', () => {
   it('groups Indonesian mobile numbers in fours', () => {
@@ -47,5 +47,13 @@ describe('keepNumbersWhole', () => {
 describe('keepCodeWhole', () => {
   it('makes every hyphen in a code non-breaking', () => {
     expect(keepCodeWhole('PO-W4M-0002')).toBe('PO‑W4M‑0002');
+  });
+});
+
+describe('joinFactsWhole', () => {
+  it('wraps only between facts, keeping the separator with the fact before it', () => {
+    expect(joinFactsWhole(['Xiaomi Redmi Note 12', '', 'Yosua Wonda'])).toBe(
+      'Xiaomi Redmi Note 12 · Yosua Wonda',
+    );
   });
 });

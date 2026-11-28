@@ -685,6 +685,8 @@ const source = {
         blocked: '{name} sudah diblokir.',
         empty: 'Belum ada perangkat lain',
         emptyBody: 'Perangkat yang didaftarkan ke toko ini akan muncul di sini.',
+        offlineTitle: 'Belum terhubung internet',
+        offlineHint: 'Daftar perangkat muncul setelah HP ini terhubung internet.',
         failure: {
           offline:
             'Perlu internet untuk membuka daftar perangkat. Hubungkan perangkat ini, lalu ulangi.',
@@ -763,8 +765,8 @@ const source = {
     sync: {
       chip: { pending: 'Belum disinkronkan', rejected: 'Ditolak' },
       status: {
-        upToDate: 'Semua data aman di server.',
-        syncing: 'Data sedang disimpan ke server.',
+        upToDate: 'Perangkat lain di toko sudah dapat melihat perubahan Anda.',
+        syncing: 'Anda tetap dapat bekerja seperti biasa.',
         pending: '{count} perubahan belum disinkronkan',
         pendingMedia: '{count} foto & video belum disinkronkan',
         photosPending: 'Perubahan sudah disinkronkan. Foto & video menyusul.',
@@ -789,14 +791,14 @@ const source = {
         stale: 'Sudah lama tidak terhubung. Data di layar ini mungkin jauh tertinggal.',
       },
       rejected: {
-        banner: '{count} perubahan ditolak server. Ketuk untuk melihat.',
-        title: 'Ditolak server ({count})',
+        banner: '{count} perubahan ditolak. Ketuk untuk melihat.',
+        title: 'Ditolak ({count})',
         explain: 'Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.',
         opMeta: '{opType} · {time}',
         opMetaSubject: '{opType} · {subject} · {time}',
         technicalDetails: 'Lihat detail untuk laporan',
         technicalHide: 'Tutup detail',
-        noReason: 'Server tidak memberikan alasan.',
+        noReason: 'Tidak ada alasan yang diberikan.',
         more: 'Tampilkan {count} lainnya',
         handled: 'Tandai sudah diperiksa',
       },
@@ -823,7 +825,7 @@ const source = {
         offline: 'Perubahan disimpan di komputer ini dan disinkronkan saat ada internet.',
         mediaFailed: '{count} foto belum dapat dikirim. Foto tetap aman di komputer ini.',
         rejectedExplain: 'Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.',
-        rejectedBanner: '{count} perubahan ditolak server.',
+        rejectedBanner: '{count} perubahan ditolak.',
       },
       updateNeeded: {
         title: 'Perbarui aplikasi',
@@ -1625,6 +1627,8 @@ export const resources = {
           blocked: '{name} is blocked.',
           empty: 'No other devices yet',
           emptyBody: 'Devices registered to this store will appear here.',
+          offlineTitle: 'Not connected to the internet',
+          offlineHint: 'The device list opens once this phone is online.',
           failure: {
             offline: 'The device list needs the internet. Connect this device, then try again.',
             denied: 'Only the store owner can block devices.',
@@ -1702,8 +1706,8 @@ export const resources = {
       sync: {
         chip: { pending: 'Not synced yet', rejected: 'Rejected' },
         status: {
-          upToDate: 'Your data is safe on the server.',
-          syncing: 'Saving your data to the server.',
+          upToDate: 'Other devices in the store can now see your changes.',
+          syncing: 'You can keep working as usual.',
           pending:
             '{count, plural, one {# change not synced yet} other {# changes not synced yet}}',
           pendingMedia:

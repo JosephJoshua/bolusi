@@ -80,6 +80,7 @@ const ICON: Readonly<Record<AttentionCount, IconName>> = {
   belowZero: 'parts',
   partlyReceived: 'buy',
   opnameWaiting: 'count',
+  opnameUnapplied: 'warning',
   refused: 'rejected',
 };
 
