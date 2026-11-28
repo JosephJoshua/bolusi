@@ -20,6 +20,8 @@ function row(overrides: Partial<DeviceRow> & { id: string }): DeviceRow {
   return {
     name: overrides.id,
     detail: 'Perangkat toko · disinkronkan 5 menit lalu',
+    whose: 'Perangkat toko',
+    when: 'Disinkronkan 5 menit lalu',
     isThis: false,
     blocked: false,
     lastSyncAt: Date.UTC(2026, 10, 25, 9, 0),
