@@ -10,6 +10,9 @@ export interface DeviceRow {
   readonly name: string;
   /** "Perangkat ini", "HP pribadi Ani" or "Perangkat toko", and when it last synced or was blocked. */
   readonly detail: string;
+  /** The two parts of `detail`, for a row that gives each its own line. */
+  readonly whose: string;
+  readonly when: string | null;
   /** The device this list is open on: it cannot block itself from here. */
   readonly isThis: boolean;
   readonly blocked: boolean;
@@ -74,6 +77,9 @@ function toRow(device: RegisteredDevice, context: DeviceListContext): DeviceRow 
     name:
       device.name === null || device.name.trim() === '' ? t('auth.devices.unnamed') : device.name,
     detail: when === null ? whose : `${whose} · ${when}`,
+    whose,
+    // On a line of its own it starts the sentence.
+    when: when === null ? null : when.charAt(0).toUpperCase() + when.slice(1),
     isThis: device.id === context.thisDeviceId,
     blocked: device.blocked,
     lastSyncAt: device.lastSyncAt,

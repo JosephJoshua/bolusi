@@ -101,7 +101,7 @@ describe('DevicesScreen', () => {
       .mockRejectedValueOnce(new StaffAdminError('offline'))
       .mockResolvedValue(LIST);
     const { screen } = await mount(load);
-    expect(textsIn(screen.get('devices-screen'))).toContain(t('auth.devices.failure.offline'));
+    expect(textsIn(screen.get('devices-screen'))).toContain(t('auth.devices.offlineTitle'));
     fire(screen.all('ui.errorState.retry')[0]!, 'onPress');
     await flush();
     expect(load).toHaveBeenCalledTimes(2);

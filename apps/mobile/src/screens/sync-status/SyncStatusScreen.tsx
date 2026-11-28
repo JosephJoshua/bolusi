@@ -537,7 +537,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   heroText: { flex: 1 },
-  headline: { ...type.title, color: color.text },
+  // `heading`, not `title`: beside the disc a title-size line wrapped "Semua sudah / disinkronkan".
+  headline: { ...type.heading, color: color.text },
   answer: { ...type.body, color: color.text, marginTop: space.xs },
   meta: { ...type.caption, color: color.textMuted, marginTop: space.xs },
   box: {

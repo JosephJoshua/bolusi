@@ -4,7 +4,7 @@
  * text the board shows one view of the queue. Technicians open on their own queue, everyone else on
  * all active repairs. A denied read is the Unauthorized state, never an empty board (FR-1036).
  */
-import { formatDateTime, formatMoney, t, translateErrorCode } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, joinFactsWhole, t, translateErrorCode } from '@bolusi/i18n';
 import {
   Amount,
   AppShell,
@@ -27,7 +27,7 @@ import {
   type,
   ValueText,
 } from '@bolusi/ui';
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -109,6 +109,8 @@ export interface RepairBoardProps {
    * above, so the ticks outlive the step that gives them. Left out, the board ticks nothing.
    */
   readonly bulk?: BoardBulk | undefined;
+  /** Told whether the list shows its empty state, so a tablet leaves the pane beside it blank. */
+  readonly onEmptyChange?: ((empty: boolean) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -145,6 +147,7 @@ export function RepairBoard({
   view: heldView,
   onViewChange,
   bulk,
+  onEmptyChange,
   testID = 'repair.board',
 }: RepairBoardProps): React.JSX.Element {
   const runtime = useRepairRuntime();
@@ -286,6 +289,10 @@ export function RepairBoard({
 
   const loaded = query.status === 'ready' ? query.data : null;
   const statuses = loaded?.statuses;
+  const empty = listState.kind === 'empty';
+  useEffect(() => {
+    onEmptyChange?.(empty);
+  }, [empty, onEmptyChange]);
 
   // Ticks only in the lists of work still in the store, never off screen.
   const ticking = useListTicking(bulk, {
@@ -298,6 +305,8 @@ export function RepairBoard({
   const { tickedRows, selecting, tickOf, toggle: toggleTick } = ticking;
   const approvalWaiting = loaded?.approvalWaiting;
   const showCancel = !searching && view === 'cancelled';
+  // "Punya saya" and "Belum ada teknisi" already say whose each row is.
+  const viewNamesTechnician = !searching && (view === 'mine' || view === 'unassigned');
   // The counter and owners call the customer about a phone left too long; technicians need not.
   const flagUncollected = flagsUncollected(can);
   const flagMissing = flagsMissing(can);
@@ -312,6 +321,7 @@ export function RepairBoard({
         row={row}
         selected={row.id === selectedTicketId}
         showCancel={showCancel}
+        showTechnician={!viewNamesTechnician}
         waitedDays={
           flagUncollected && loaded !== null
             ? uncollectedDays(row, loaded.uncollectedLimit, loaded.readAt)
@@ -331,6 +341,7 @@ export function RepairBoard({
     [
       selectedTicketId,
       showCancel,
+      viewNamesTechnician,
       flagUncollected,
       flagMissing,
       loaded,
@@ -453,9 +464,16 @@ export function RepairBoard({
   );
 }
 
-/** The space beside the board on a tablet before a ticket is picked. */
-export function NoTicketOpen(): React.JSX.Element {
-  return <EmptyState title={tn('repair.board.pickTicket')} testID="repair.board.noTicketOpen" />;
+/**
+ * The space beside the board on a tablet before a ticket is picked. Blank while the board itself
+ * says it is empty: one empty state on screen, not two side by side.
+ */
+export function NoTicketOpen({ boardEmpty }: { readonly boardEmpty: boolean }): React.JSX.Element {
+  return boardEmpty ? (
+    <View testID="repair.board.noTicketOpen" />
+  ) : (
+    <EmptyState title={tn('repair.board.pickTicket')} testID="repair.board.noTicketOpen" />
+  );
 }
 
 interface TicketRowProps {
@@ -464,6 +482,8 @@ interface TicketRowProps {
   readonly selected: boolean;
   /** The owners' cancelled view: who cancelled, why, and a fee that differs from the store's. */
   readonly showCancel: boolean;
+  /** False in a view whose name already says whose the rows are. */
+  readonly showTechnician: boolean;
   /** Days a finished phone has waited past the store's limit; null when it is not flagged. */
   readonly waitedDays: number | null;
   readonly syncStatuses: readonly OperationSyncStatus[];
@@ -488,6 +508,7 @@ function sameRow(prev: TicketRowProps, next: TicketRowProps): boolean {
   return (
     prev.selected === next.selected &&
     prev.showCancel === next.showCancel &&
+    prev.showTechnician === next.showTechnician &&
     prev.waitedDays === next.waitedDays &&
     prev.approvalWaiting === next.approvalWaiting &&
     prev.tick === next.tick &&
@@ -513,6 +534,7 @@ const TicketRow = memo(function TicketRow({
   row,
   selected,
   showCancel,
+  showTechnician,
   waitedDays,
   syncStatuses,
   approvalWaiting,
@@ -529,8 +551,11 @@ const TicketRow = memo(function TicketRow({
     ? row.cancelledByName === null
       ? null
       : tn('repair.board.cancelledBy', { name: row.cancelledByName })
-    : (row.technicianName ?? tn('repair.ticket.unassigned'));
-  const details = [device, who].filter((s) => s !== null && s !== '').join(' · ');
+    : showTechnician
+      ? (row.technicianName ?? tn('repair.ticket.unassigned'))
+      : null;
+  // Wraps between the phone and the technician, never inside a name ("Yosua / Wonda").
+  const details = joinFactsWhole([device, who ?? '']);
   const reason = showCancel ? row.outcomeNote : null;
   // A cancelled servisan costs the customer its fee, never the repair price (none before fees).
   const amount = amountOwed(row);
@@ -589,7 +614,15 @@ const TicketRow = memo(function TicketRow({
           </Text>
           <Amount value={amount} testID={`${testID}.amount`} />
         </View>
-        <Text style={styles.details}>{details}</Text>
+        {/* The number sits under the amount, so chips below never push it onto a line of its own. */}
+        <View style={styles.detailsRow}>
+          <Text style={[styles.details, repairStyles.rowText]}>{details}</Text>
+          <Text style={styles.number} testID={`${testID}.number`}>
+            {showCancel && row.cancelledAt !== null
+              ? `${formatDateTime(row.cancelledAt)} · ${row.ticketNumber}`
+              : row.ticketNumber}
+          </Text>
+        </View>
         {reason === null || reason === '' ? null : (
           <ValueText lines={2} style={styles.reason} testID={`${testID}.reason`}>
             {reason}
@@ -644,11 +677,6 @@ const TicketRow = memo(function TicketRow({
             onPressRejected={onOpenSyncStatus}
             testID={syncTestID}
           />
-          <Text style={styles.number}>
-            {showCancel && row.cancelledAt !== null
-              ? `${formatDateTime(row.cancelledAt)} · ${row.ticketNumber}`
-              : row.ticketNumber}
-          </Text>
         </View>
       </View>
     </Pressable>
@@ -721,5 +749,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     marginTop: space.sm,
   },
-  number: { ...type.caption, color: color.textMuted, marginLeft: 'auto' },
+  detailsRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
+  number: { ...type.caption, color: color.textMuted, marginLeft: 'auto', flexShrink: 0 },
 });
