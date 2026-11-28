@@ -26,7 +26,8 @@
     "ticketRepairTypesChanged": "Repair type changed",
     "handoverReversed": "Handover undone",
     "ticketDetailsCorrected": "Details corrected",
-    "cancelFeeChanged": "Cancellation bill changed"
+    "cancelFeeChanged": "Cancellation bill changed",
+    "changeReverted": "Change undone"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -138,7 +139,8 @@
     "peripherals": "Left with the phone",
     "restOk": "Mark the rest OK",
     "notesLabel": "Notes",
-    "repairTypes": "Repair type"
+    "repairTypes": "Repair type",
+    "grade": "Grade for {name}"
   },
   "customer": {
     "change": "Choose another customer",
@@ -297,7 +299,8 @@
     "screenLock": "Enter the screen lock, or choose None.",
     "ownershipVideo": "The ownership video isn’t recorded yet.",
     "customerPhone": "This phone number doesn’t look right. Check the digits.",
-    "deviceImei": "This IMEI isn’t right. Check it against the 15 digits *#06# shows."
+    "deviceImei": "This IMEI isn’t right. Check it against the 15 digits *#06# shows.",
+    "grade": "Pick the part grade first."
   },
   "ready": {
     "today": "Today",
@@ -346,7 +349,9 @@
     "refund": "Money given back.",
     "reduce": "Bill lowered.",
     "repairedPriceWaiting": "Repair done. The customer still needs to confirm the new price.",
-    "cancelFeeChanged": "Cancellation bill changed."
+    "cancelFeeChanged": "Cancellation bill changed.",
+    "waitForParts": "Marked as waiting for parts.",
+    "assigned": "Technician assigned."
   },
   "passcode": {
     "show": "Show",
@@ -395,7 +400,8 @@
       "brands": "Quick brand choices",
       "readyBy": "Ready-by choices",
       "repairTypes": "Repair types",
-      "handoverChecks": "Handover checks"
+      "handoverChecks": "Handover checks",
+      "grades": "Part grades"
     },
     "hint": {
       "checks": "Checked at the counter in front of the customer, top to bottom.",
@@ -404,7 +410,8 @@
       "brands": "Shown as one-tap choices. Other brands can still be typed.",
       "readyBy": "When the repair can be ready, offered at intake.",
       "repairTypes": "Warranty counts from pickup.",
-      "handoverChecks": "Checked with the customer before the phone goes home. Accessories left with it are checked too."
+      "handoverChecks": "Checked with the customer before the phone goes home. Accessories left with it are checked too.",
+      "grades": "Agreed with the customer at intake and printed on the nota."
     },
     "add": "Add",
     "addUnknown": "Add “Not sure yet”",
@@ -440,7 +447,13 @@
     "needsVideoCaption": "The customer says on video the phone is theirs.",
     "warranty": "{count}-day warranty",
     "noWarranty": "No warranty",
-    "videoShort": "Needs video"
+    "videoShort": "Needs video",
+    "grades": "Part grades",
+    "gradeWarranty": "{grade} warranty (days)",
+    "gradeTerms": "{grade} {count} days",
+    "gradeNoWarranty": "{grade} no warranty",
+    "perGrade": "Per grade",
+    "daysUnit": "days"
   },
   "spec": {
     "battery": "Battery",
@@ -745,7 +758,10 @@
     "repairTypeTerms": "The owner changed this repair type. Pick the repair types again.",
     "intakePhotoMissing": "Take photos of the phone from every angle the store asks for first.",
     "feeBelowCharged": "The bill was already recorded on another device. Change the bill again.",
-    "notCancelled": "This repair isn’t cancelled."
+    "notCancelled": "This repair isn’t cancelled.",
+    "undoChangedSince": "This servisan has changed since, so it can’t be undone.",
+    "undoNotYours": "Only the person who made this change can undo it.",
+    "undoExpired": "This change was too long ago to undo."
   },
   "paper": {
     "title": "Slip paper",
@@ -811,7 +827,8 @@
     "noPower": "Won’t power on",
     "software": "Software or reinstall",
     "waterDamage": "Water damage",
-    "unlock": "Unlock or account removal"
+    "unlock": "Unlock or account removal",
+    "withGrade": "{name} ({grade})"
   },
   "warranty": {
     "title": "Warranty",
@@ -842,6 +859,10 @@
     "replaceMessage": "What you have not saved yet will be discarded.",
     "replaceConfirm": "Start claim",
     "sameDevice": "A claim is only for this phone."
+  },
+  "pastRepairs": {
+    "title": "This customer’s other servisan",
+    "showAll": "Show all ({count})"
   },
   "handoverCheck": {
     "customerTried": "Customer tried it",
@@ -981,6 +1002,11 @@
     "save": "Save bill",
     "same": "Change the bill first.",
     "short": "Change bill"
+  },
+  "grade": {
+    "original": "Original",
+    "oem": "OEM",
+    "kw": "KW"
   },
   "attention": {
     "title": "To check",
