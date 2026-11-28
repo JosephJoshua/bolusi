@@ -248,10 +248,12 @@ export interface InventoryItems {
 export interface InventoryMovements {
   at: Int8;
   counted: number | null;
+  fromPlace: string | null;
   id: string;
   itemId: string;
   kind: string;
   note: string | null;
+  place: Generated<string>;
   qty: number;
   storeId: string;
   tenantId: string;

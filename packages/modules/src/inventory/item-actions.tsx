@@ -1,5 +1,5 @@
-// One item's actions on the phone and the PC: counting what is on the shelf (Koreksi stok), and
-// archiving or restoring the item. The screens only draw them.
+// One item's actions on the phone and the PC: counting what is on the shelf (Koreksi stok), moving
+// damaged parts to Rusak and back, and archiving or restoring the item. The screens only draw them.
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -79,6 +79,73 @@ export function useCountStock(part: ItemRow, onDone: () => void): CountStockForm
     dirty: counted !== start || note !== '',
     needsReason,
     reasonMissing: needsReason && noReason,
+    save,
+  };
+}
+
+/** Which way parts move: set aside into Rusak, or (owners) back from Rusak into stock. */
+export type RusakMove = 'toRusak' | 'fromRusak';
+
+export interface MoveRusakForm {
+  readonly runner: ActionRunner;
+  readonly qty: number;
+  readonly setQty: (qty: number) => void;
+  /** The most that can move: what is on the shelf, or what is in Rusak. */
+  readonly max: number;
+  readonly note: string;
+  readonly setNote: (note: string) => void;
+  /** Stock and Rusak once the move is saved, said under the number as it changes. */
+  readonly caption: string;
+  readonly dirty: boolean;
+  /** A save was tried without the reason every move needs. */
+  readonly noteMissing: boolean;
+  readonly save: () => void;
+}
+
+/** Moving parts to Rusak or back starts at one piece; every move says why. */
+export function useMoveRusak(part: ItemRow, move: RusakMove, onDone: () => void): MoveRusakForm {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  const [qty, setQty] = useState(1);
+  const [note, setNote] = useState('');
+  const [noNote, setNoNote] = useState(false);
+  const max = Math.max(1, move === 'toRusak' ? part.onHand : part.rusak);
+  const sign = move === 'toRusak' ? 1 : -1;
+
+  const save = (): void => {
+    if (note.trim() === '') {
+      setNoNote(true);
+      return;
+    }
+    void runner
+      .run(() =>
+        runtime.run(move === 'toRusak' ? 'moveToRusak' : 'moveFromRusak', {
+          itemId: part.id,
+          qty,
+          note,
+        }),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+
+  return {
+    runner,
+    qty,
+    setQty,
+    max,
+    note,
+    setNote: (next) => {
+      setNote(next);
+      setNoNote(false);
+    },
+    caption: ti('inventory.rusak.after', {
+      stock: part.onHand - sign * qty,
+      rusak: part.rusak + sign * qty,
+    }),
+    dirty: qty !== 1 || note !== '',
+    noteMissing: noNote,
     save,
   };
 }

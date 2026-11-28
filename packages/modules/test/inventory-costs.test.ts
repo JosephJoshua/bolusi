@@ -86,7 +86,17 @@ describe('the average cost fold', () => {
     kind: CostMovement['kind'],
     qty: number,
     extra: Partial<CostMovement> = {},
-  ): CostMovement => ({ id, at, kind, qty, counted: null, unitCost: null, ...extra });
+  ): CostMovement => ({
+    id,
+    at,
+    kind,
+    qty,
+    place: 'stock',
+    fromPlace: null,
+    counted: null,
+    unitCost: null,
+    ...extra,
+  });
 
   test('matches a hand-worked table', () => {
     // at | what                        | on hand | average

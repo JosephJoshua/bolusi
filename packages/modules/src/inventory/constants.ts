@@ -82,6 +82,10 @@ export const INVENTORY_OP = {
   transferCancelled: 'inventory.transfer_cancelled',
   transferSettled: 'inventory.transfer_settled',
   stockCosted: 'inventory.stock_costed',
+  /** Parts set aside from the store's stock as damaged ("Rusak"). */
+  movedToRusak: 'inventory.stock_damaged',
+  /** Parts taken out of Rusak back into the store's stock (owners). */
+  movedFromRusak: 'inventory.rusak_restored',
   opnameStarted: 'inventory.opname_started',
   opnameSheetPrinted: 'inventory.opname_sheet_printed',
   opnameCounted: 'inventory.opname_counted',
@@ -116,6 +120,11 @@ export const INVENTORY_PERMISSION = {
    * only where everyone they sync for may read them (least-privilege sync).
    */
   readCost: 'inventory.read_cost',
+  /**
+   * "Kembalikan sparepart rusak ke stok": take parts out of Rusak and back into stock (owners).
+   * Moving parts to Rusak is a count's power: whoever counts the stock may set damaged parts aside.
+   */
+  restoreRusak: 'inventory.restore_rusak',
   /** "Atur stock opname": start an opname, end its counting, ask for a recount, or cancel it. */
   manageOpname: 'inventory.manage_opname',
   /**
@@ -126,8 +135,35 @@ export const INVENTORY_PERMISSION = {
 } as const;
 
 /** What a movement was. */
-export const MOVEMENT_KINDS = ['counted', 'taken', 'put_back', 'received', 'sent'] as const;
+export const MOVEMENT_KINDS = [
+  'counted',
+  'taken',
+  'put_back',
+  'received',
+  'sent',
+  'moved',
+] as const;
 export type MovementKind = (typeof MOVEMENT_KINDS)[number];
+
+/**
+ * Where in a store a movement's parts are: its usable stock, or "Rusak" (damaged parts kept apart,
+ * to return to a supplier or write off). Each place has its own count and its own on hand. A move
+ * between places is one movement: `qty` into `place`, the same out of `fromPlace`. The store's
+ * average cost spans both: a damaged part cost what it cost.
+ */
+export const STOCK_PLACES = ['stock', 'rusak'] as const;
+export type StockPlace = (typeof STOCK_PLACES)[number];
+
+/** What one movement changed `place` by: every reader of a place's stock sums this. */
+export function placeQty(
+  movement: { readonly qty: number; readonly place: string; readonly fromPlace: string | null },
+  place: StockPlace,
+): number {
+  return (
+    (movement.place === place ? movement.qty : 0) -
+    (movement.fromPlace === place ? movement.qty : 0)
+  );
+}
 
 /**
  * What parts can be taken for. Each kind is checked by the module that owns it (part-use.ts), so
