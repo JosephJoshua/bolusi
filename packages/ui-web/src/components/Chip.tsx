@@ -37,12 +37,17 @@ export function Chip({
   );
 }
 
+/** A chip's box and text; `ChipGrid` measures its labels with it. */
+export const CHIP =
+  'inline-flex h-8 items-center whitespace-nowrap rounded-full border px-3 text-small';
+
 /** An on/off choice among several, such as an accessory left with the phone. */
 export function ToggleChip({
   label,
   selected,
   onToggle,
   skipTab = false,
+  fill = false,
   testId,
 }: {
   readonly label: string;
@@ -50,6 +55,8 @@ export function ToggleChip({
   readonly onToggle: () => void;
   /** A mouse shortcut for a field beside it: Tab passes it by instead of stopping at each chip. */
   readonly skipTab?: boolean;
+  /** Takes its cell's whole width, its label centred (`ChipGrid`). */
+  readonly fill?: boolean;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   return (
@@ -60,7 +67,9 @@ export function ToggleChip({
       aria-pressed={selected}
       onClick={onToggle}
       className={clsx(
-        'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border px-3 text-small font-medium transition-colors',
+        CHIP,
+        'cursor-pointer gap-1 font-medium transition-colors',
+        fill ? 'w-full min-w-0 justify-center' : 'shrink-0',
         selected
           ? 'border-primary bg-info-bg text-info'
           : 'border-border bg-surface text-text hover:bg-surface-alt',

@@ -34,6 +34,7 @@ export {
   type VideoRecorderLabels,
 } from './components/Video.js';
 export { Chip, ToggleChip, type ChipTone } from './components/Chip.js';
+export { ChipGrid, type ChipGridOption } from './components/ChipGrid.js';
 export { ChoiceList, type ChoiceOption } from './components/ChoiceList.js';
 export { ConfirmDialog } from './components/ConfirmDialog.js';
 export {

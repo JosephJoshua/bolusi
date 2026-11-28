@@ -74,6 +74,11 @@ export default tseslint.config(
     rules: { 'bolusi/single-choice-control': 'error' },
   },
   {
+    name: 'bolusi/even-chips',
+    files: ['packages/modules/src/**/desktop/**/*.tsx'],
+    rules: { 'bolusi/even-chips': 'error' },
+  },
+  {
     name: 'bolusi/commands-in-hooks',
     files: [
       'packages/modules/src/**/screens/**/*.{ts,tsx}',

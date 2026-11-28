@@ -1,7 +1,7 @@
 // The parts list's tasks on the counter PC: add or edit an item, and correct its stock. Each is a
 // dialog over the list, with the same rules as the phone's screens (`useItemForm`).
 import { useDoneNote } from '../../screen-kit/index.js';
-import { TextArea, TextField, ToggleChip } from '@bolusi/ui-web';
+import { ChipGrid, TextArea, TextField } from '@bolusi/ui-web';
 
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { MAX_FIELD_VALUE, type CategoryField } from '../categories.js';
@@ -91,19 +91,16 @@ export function PartDialog({
       testId={testId}
     >
       {categories.length === 0 ? null : (
-        <div role="group" aria-label={ti('inventory.form.category')}>
+        <div>
           <p className="mb-2 text-small font-semibold text-text">{ti('inventory.form.category')}</p>
-          <div className="flex flex-wrap gap-2" data-testid={`${testId}.category`}>
-            {categories.map((c) => (
-              <ToggleChip
-                key={c.id}
-                label={c.name}
-                selected={c.id === draft.categoryId}
-                onToggle={() => form.pickCategory(c.id === draft.categoryId ? null : c.id)}
-                testId={`${testId}.category.${c.id}`}
-              />
-            ))}
-          </div>
+          <ChipGrid
+            label={ti('inventory.form.category')}
+            options={categories.map((c) => ({ value: c.id, label: c.name }))}
+            isSelected={(id) => id === draft.categoryId}
+            onToggle={(id) => form.pickCategory(id === draft.categoryId ? null : id)}
+            testId={`${testId}.category`}
+            testIdOf={(id) => `${testId}.category.${id}`}
+          />
         </div>
       )}
       {fields.map((field) => (
