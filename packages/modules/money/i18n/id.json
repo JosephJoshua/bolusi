@@ -197,7 +197,8 @@
     "voidCashLabel": "Batalkan catatan kas {amount} pukul {time}",
     "filter": {
       "kind": "Jenis",
-      "staff": "Dicatat oleh"
+      "staff": "Dicatat oleh",
+      "method": "Metode"
     },
     "searchHint": "Cari servisan, catatan, atau nama"
   },
