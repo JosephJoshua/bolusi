@@ -231,3 +231,13 @@ export function opensTransfers(reader: { hasPermission(permissionId: string): bo
 export function countNeedsReason(counted: number, expected: number): boolean {
   return counted < expected;
 }
+
+/** Whether Stock opname opens for this reader: someone who counts, or who runs or approves one. */
+export function opensOpname(reader: { hasPermission(permissionId: string): boolean }): boolean {
+  return (
+    reader.hasPermission(INVENTORY_PERMISSION.read) &&
+    (reader.hasPermission(INVENTORY_PERMISSION.count) ||
+      reader.hasPermission(INVENTORY_PERMISSION.manageOpname) ||
+      reader.hasPermission(INVENTORY_PERMISSION.approveOpname))
+  );
+}

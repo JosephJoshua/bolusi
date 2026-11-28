@@ -534,3 +534,48 @@ test('closing the window with nothing open closes it at once', async () => {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
   await closed;
 });
+
+test('a stock opname counts from the keyboard, ends its counting, and is approved', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page
+    .getByRole('navigation')
+    .getByRole('button', { name: 'Stock opname', exact: true })
+    .first()
+    .click();
+  const sheet = page.getByTestId('inventory.desk.opname.work.sheet');
+  await expect(sheet).toBeVisible();
+
+  // Typed in paper order: a count and Enter saves it and moves to the next part's box.
+  await sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted').click();
+  const boxes = sheet.locator('input[data-count-item]');
+  const left = await boxes.count();
+  await boxes.first().click();
+  await page.keyboard.type('2');
+  await page.keyboard.press('Enter');
+  // A counted part leaves "Belum dihitung"; the box after it keeps the keyboard.
+  await expect(boxes).toHaveCount(left - 1);
+  await page.keyboard.type('0');
+  await page.keyboard.press('Enter');
+  await expect(
+    sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
+  ).toContainText(String(left - 2));
+
+  await page.getByTestId('inventory.desk.opname.work.submit').click();
+  await page.getByTestId('inventory.desk.opname.submit.submit').click();
+  await expect(page.getByTestId('inventory.desk.opname.work.stage')).toHaveText(
+    'Menunggu persetujuan',
+  );
+
+  await page.getByTestId('inventory.desk.opname.work.approve').click();
+  const approve = page.getByTestId('inventory.desk.opname.approve');
+  await expect(approve.getByTestId('inventory.desk.opname.approve.adjust')).toContainText(
+    'disesuaikan',
+  );
+  await approve.getByTestId('inventory.desk.opname.approve.submit').click();
+  await expect(approve).toBeHidden();
+  // Approved, it leaves the page for the history, and another can be started.
+  await expect(page.getByTestId('inventory.desk.opname.start')).toBeVisible();
+  await expect(page.getByTestId('inventory.desk.opname.history')).toContainText('Disetujui');
+});

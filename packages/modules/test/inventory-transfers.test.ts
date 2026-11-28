@@ -18,6 +18,7 @@ import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
 import { inventoryModule } from '../src/index.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { movementTitle } from '../src/inventory/labels.js';
+import { transferHistory } from '../src/inventory/transfers/view.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -411,6 +412,15 @@ describe('settling what did not arrive', () => {
       expect(row.stage).toBe('done');
       expect(row.settlements[0]?.reason).toBe('Satu pecah di jalan');
     }
+    // The reason is the write-off's: the part back on the shelf reads without it.
+    const settledRow = await transfer(a, transferId);
+    const settled = transferHistory(settledRow).filter((entry) =>
+      entry.key.startsWith(`${settledRow.settlements[0]!.id}:`),
+    );
+    expect(settled.map((entry) => entry.detail ?? null)).toEqual(
+      settled.map((entry) => (entry.key.endsWith(':lost') ? 'Satu pecah di jalan' : null)),
+    );
+    expect(settled).toHaveLength(2);
   });
 
   test('only an owner settles; a manager with sending rights cannot write parts off', async () => {
@@ -476,6 +486,49 @@ describe('settling what did not arrive', () => {
     expect(row.settlements[0]?.lines).toEqual([
       expect.objectContaining({ itemId: lcd, outcome: 'found', qty: 1 }),
     ]);
+  });
+
+  test('parts over a write-off and a take-back read as one row that they arrived', async () => {
+    const { a, b, sync, lcd, battery, transferId } = await sent(7334);
+    const receive = async (qty: number) => {
+      await b.runInventory(
+        'receiveTransfer',
+        { transferId, lines: [{ itemId: lcd, qty }], note: null },
+        b.storeOwnerId,
+      );
+      await sync(b, a);
+    };
+    await b.runInventory(
+      'receiveTransfer',
+      { transferId, lines: [{ itemId: battery, qty: 2 }], note: null },
+      b.storeOwnerId,
+    );
+    await receive(3);
+    await a.runInventory(
+      'settleTransfer',
+      {
+        transferId,
+        reason: 'Tidak ada di paket',
+        lines: [
+          { itemId: lcd, outcome: 'back', qty: 1 },
+          { itemId: lcd, outcome: 'lost', qty: 1 },
+        ],
+      },
+      a.storeOwnerId,
+    );
+    await sync(a, b);
+    await receive(2);
+    await a.runInventory(
+      'settleTransfer',
+      { transferId, reason: null, lines: [{ itemId: lcd, outcome: 'arrived', qty: 2 }] },
+      a.storeOwnerId,
+    );
+    const row = await transfer(a, transferId);
+    const last = row.settlements.find((one) => one.reason === null)!;
+    expect(last.lines.map((line) => line.outcome).sort()).toEqual(['arrived', 'found']);
+    const rows = transferHistory(row).filter((entry) => entry.key.startsWith(`${last.id}:`));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.title).toMatch(/^Ternyata sampai: .*2/);
   });
 });
 
