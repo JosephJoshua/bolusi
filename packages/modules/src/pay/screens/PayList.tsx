@@ -82,6 +82,7 @@ export function PayList({
           error: {
             title: translateErrorCode(board.code),
             errorCode: board.code,
+            detailsLabel: t('core.status.supportDetails'),
             retryLabel: t('core.action.retry'),
             onRetry: () => setReload((n) => n + 1),
           },
