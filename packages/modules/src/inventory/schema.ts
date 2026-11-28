@@ -191,7 +191,75 @@ export interface InventoryTransferSettlementLinesTable {
   qty: number;
 }
 
+/** One stock opname of a store (opname/). */
+export interface InventoryOpnamesTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** `SO-K7Q-0001`: the starting device's code and its own counter. */
+  opnameNumber: string;
+  /** The categories counted, as a JSON array of ids; null for the whole store. */
+  categoryIds: string | null;
+  note: string | null;
+  /** `OpnameStage`. */
+  stage: string;
+  startedBy: string;
+  startedAt: number;
+  /** Who ended the counting, and when (the latest time, after a recount). */
+  submittedBy: string | null;
+  submittedAt: number | null;
+  /** Who approved or cancelled it, and when. */
+  closedBy: string | null;
+  closedAt: number | null;
+  closeNote: string | null;
+  /** 1 when the approver set parts nobody counted to 0. */
+  missingAsZero: number;
+}
+
+/** A part an approver sent back to be counted again, by someone other than who counted it. */
+export interface InventoryOpnameRecountsTable {
+  opnameId: string;
+  itemId: string;
+  tenantId: string;
+  askedBy: string;
+  askedAt: number;
+  /** Who made the count sent back; they may not count it again. */
+  fromUser: string | null;
+}
+
+/** A count sheet printed for an opname. */
+export interface InventoryOpnameSheetsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  opnameId: string;
+  printedBy: string;
+  printedAt: number;
+}
+
+/**
+ * One count of one part in an opname. The latest per part (by `at`) is the part's count. A count
+ * typed in from a sheet is judged against stock when the sheet was printed (`countedAt`); one
+ * counted on a device, when it was saved.
+ */
+export interface InventoryOpnameCountsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  opnameId: string;
+  itemId: string;
+  counted: number;
+  countedAt: number;
+  sheetId: string | null;
+  userId: string;
+  at: number;
+}
+
 export interface InventoryDatabase {
+  inventoryOpnames: InventoryOpnamesTable;
+  inventoryOpnameRecounts: InventoryOpnameRecountsTable;
+  inventoryOpnameSheets: InventoryOpnameSheetsTable;
+  inventoryOpnameCounts: InventoryOpnameCountsTable;
   inventoryTransfers: InventoryTransfersTable;
   inventoryTransferLines: InventoryTransferLinesTable;
   inventoryTransferArrivals: InventoryTransferArrivalsTable;

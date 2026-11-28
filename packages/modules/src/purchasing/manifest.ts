@@ -9,6 +9,7 @@ import {
   purchasingSuppliersTable,
 } from './applier.js';
 import { purchasingBillLinesTable, purchasingBillsTable } from './bills/applier.js';
+import { orderBillsQuery } from './bills/landed.js';
 import {
   editBillHandler,
   editBillInput,
@@ -18,6 +19,19 @@ import {
   voidBillInput,
 } from './bills/commands.js';
 import { BILL_OPERATIONS } from './bills/operations.js';
+import { purchasingPaymentsTable } from './payments/applier.js';
+import {
+  paySupplierHandler,
+  paySupplierInput,
+  voidSupplierPaymentHandler,
+  voidSupplierPaymentInput,
+} from './payments/commands.js';
+import { PAYMENT_OPERATIONS } from './payments/operations.js';
+import {
+  paymentSourcesQuery,
+  supplierCreditQuery,
+  supplierPaymentQuery,
+} from './payments/queries.js';
 import {
   billItemsQuery,
   billsWithRefQuery,
@@ -65,6 +79,14 @@ export const PURCHASING_PERMISSIONS = {
     description:
       "Can record and read the suppliers' bills for the store, with what each part cost to buy.",
   },
+  [PURCHASING_PERMISSION.paySuppliers]: {
+    scope: 'store',
+    // Paying a supplier is money leaving the business, from the drawer or a bank account.
+    isDangerous: true,
+    decision: true,
+    description:
+      "Can pay the store's suppliers from the cash drawer, a store bank account or the owner's own money, and cancel a payment.",
+  },
 } as const;
 
 const P = PURCHASING_PERMISSION;
@@ -72,7 +94,7 @@ const P = PURCHASING_PERMISSION;
 export const purchasingModuleManifest = {
   id: PURCHASING_MODULE_ID,
 
-  operations: { ...PURCHASING_OPERATIONS, ...BILL_OPERATIONS },
+  operations: { ...PURCHASING_OPERATIONS, ...BILL_OPERATIONS, ...PAYMENT_OPERATIONS },
   refusals: PURCHASING_REFUSALS.reasons,
 
   // DDL lives in the client and server migrations, as for inventory.
@@ -85,6 +107,7 @@ export const purchasingModuleManifest = {
       [PURCHASING_TABLE.receiptLines]: purchasingReceiptLinesTable,
       [PURCHASING_TABLE.bills]: purchasingBillsTable,
       [PURCHASING_TABLE.billLines]: purchasingBillLinesTable,
+      [PURCHASING_TABLE.payments]: purchasingPaymentsTable,
     },
   },
 
@@ -100,6 +123,16 @@ export const purchasingModuleManifest = {
     recordBill: { permission: P.bills, input: recordBillInput, handler: recordBillHandler },
     editBill: { permission: P.bills, input: editBillInput, handler: editBillHandler },
     voidBill: { permission: P.bills, input: voidBillInput, handler: voidBillHandler },
+    paySupplier: {
+      permission: P.paySuppliers,
+      input: paySupplierInput,
+      handler: paySupplierHandler,
+    },
+    voidSupplierPayment: {
+      permission: P.paySuppliers,
+      input: voidSupplierPaymentInput,
+      handler: voidSupplierPaymentHandler,
+    },
   },
 
   queries: {
@@ -114,6 +147,10 @@ export const purchasingModuleManifest = {
     nextBillNumber: nextBillNumberQuery,
     billsWithRef: billsWithRefQuery,
     billItems: billItemsQuery,
+    orderBills: orderBillsQuery,
+    supplierPayment: supplierPaymentQuery,
+    supplierCredit: supplierCreditQuery,
+    paymentSources: paymentSourcesQuery,
   },
 } as const satisfies ModuleManifest<PurchasingDatabase>;
 

@@ -221,6 +221,14 @@ silent edits, and each one names who did it and what it was before.
   out more than the drawer holds is not refused for them, since the refusal
   would reveal the figure a try at a time; the next count shows the gap.
   Riwayat still lists each amount.
+- **Cash dated before a count is flagged** (2026-11-28): a payment, refund or
+  cash move that reaches the server after a count of its drawer, yet carries a
+  time before that count, changed what the count should have shown. The server
+  accepts it (offline work is real) and flags it; owners see it in Perlu dicek
+  as "Kas berubah setelah dihitung" until they tap "Tandai sudah dicek". An
+  owner's void is a PIN-proven decision, so it is not flagged.
+- **A count that lowers stock needs a reason** (2026-11-28), refused on the
+  server without one.
 
 ## Printing repair slips (2026-10-26)
 
@@ -318,7 +326,10 @@ Agreed with the owner after reviewing what the repair release still lacks.
   Original, OEM and KW, matching the Kualitas values of parts), at intake and when
   the types change. Each type sets its warranty per grade, and the nota prints
   "Ganti layar (KW)". A part taken in another Kualitas is allowed but puts the
-  servisan in Perlu dicek. Customers bringing their own part are not handled.
+  servisan in Perlu dicek (takes of the last 30 days, parts whose category has a
+  Kualitas field) until the part goes back, the grade is changed to match, or an
+  owner or Manajer marks it "Tandai sudah dicek"; a later take flags it again.
+  Customers bringing their own part are not handled.
 - **WhatsApp messages:** "Kabari pelanggan" on a phone ready to collect and "Tanya
   pelanggan" on a price change waiting for the customer open WhatsApp on the
   customer's number with the message written (number, what is owed, the DP). The
@@ -599,6 +610,11 @@ Designed so a later warehouse is just another place stock moves between.
   only what really left can arrive. Other stock records stay with their store.
   The server checks every step, including that the other store is one of the
   business's.
+- **Buy price from the bill:** an order's open bills price its deliveries: the
+  nota's price plus the part's share of the ongkir, spread by value (by pieces
+  when every part is free), weighted across several bills. Recording, editing or
+  voiding a bill reprices the deliveries; a part no open bill names keeps its
+  price. A price typed at a delivery stands until a bill for it changes.
 - **Next:** parts carry the sender's average buy price; until then an arrival
   counts as a delivery with no price yet.
   Then supplier bills ("Tagihan supplier": prepay, on delivery and tempo, its own
@@ -606,6 +622,35 @@ Designed so a later warehouse is just another place stock moves between.
   as supplier credit, ongkir spread into the buy price) and supplier returns (a
   "Rusak" place per store, one owner step, closed by a replacement, a credit or
   refund note, or a refusal).
+
+## Stock opname (2026-11-28)
+
+Agreed with the owner on 2026-11-28. The single-part "Koreksi stok" stays for
+fixing one part on the spot (lowering still needs a reason).
+
+- **What:** an owner or Manajer starts an opname for the whole store or picked
+  categories. One open opname per store.
+- **Counting is blind and shared:** counters never see what the store should
+  have. Several people count at once, on the PC sheet or phones, offline too. A
+  part has one count; counting it again replaces it and shows who.
+- **No freeze:** the store keeps selling and repairing. Each count is judged
+  against the stock at the moment it was saved, so a part taken before or after
+  it is handled right.
+- **Paper:** a printed count sheet (blind, by category) is typed in later. Its
+  counts are judged against stock when the sheet was printed, and a part that
+  moved between printing and typing is marked "Berubah saat dihitung".
+- **Uncounted parts** stay unchanged unless the approver picks "Anggap 0".
+- **Approval:** nothing moves until approved. The approver sees each difference
+  and, for owners, its value at average cost; approves, sends parts back for a
+  recount by someone else, or cancels. A Manajer approves up to the role's
+  stock loss limit ("Selisih stok" in Batas wewenang, Rp 0 until set) and never
+  an opname they counted in; above that an owner approves. A gain never offsets
+  a loss in that limit. Approved differences do not also go to Perlu dicek.
+- **Money:** no cash moves, so nothing posts to Kas. The opname keeps its loss
+  and gain value for bookkeeping to post later.
+- **Server checks:** every step, including that a count's moment is its own or
+  its sheet's, that a recount is by someone else, and that each adjustment
+  matches its count.
 
 ## Managers, limits, approvals and roles (2026-10-28)
 

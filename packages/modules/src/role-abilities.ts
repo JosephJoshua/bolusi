@@ -94,6 +94,10 @@ export const ROLE_ABILITY_GROUPS = [
       // "Lihat harga beli": buy prices and average costs. Off for every staff preset, so store
       // devices hold no costs until an owner gives it to someone who works there.
       { id: 'stockCost', permissionIds: [I.readCost], requires: ['stockView'] },
+      // Stock opname: start one, end its counting, ask for recounts, cancel it; and approve it,
+      // within the role's stock loss limit.
+      { id: 'stockOpname', permissionIds: [I.manageOpname], requires: ['stockCount'] },
+      { id: 'stockOpnameApprove', permissionIds: [I.approveOpname], requires: ['stockOpname'] },
     ],
   },
   {
@@ -151,6 +155,8 @@ export const PRESET_ROLE_ABILITIES = {
     'stockCorrect',
     'stockReceive',
     'stockTransfer',
+    'stockOpname',
+    'stockOpnameApprove',
     'moneyView',
     'moneyReceive',
     'moneyCash',
@@ -172,6 +178,7 @@ export const LIMITED_ABILITIES = [
   'moneyRefund',
   'moneyVoid',
   'moneyCredit',
+  'stockOpnameApprove',
 ] as const satisfies readonly RoleAbilityId[];
 
 /**
@@ -204,6 +211,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   INVENTORY_PERMISSION.settleTransfer,
   // What parts cost to buy and what the store owes its suppliers (owner decision 2026-11-25).
   PURCHASING_PERMISSION.bills,
+  // Money leaving the business to suppliers (owner decision 2026-11-25).
+  PURCHASING_PERMISSION.paySuppliers,
 ];
 
 const BY_ID = new Map(ROLE_ABILITIES.map((ability) => [ability.id, ability]));
@@ -306,6 +315,7 @@ export const RISKY_ABILITIES: ReadonlySet<string> = new Set<RoleAbilityId>([
   'moneyAccounts',
   'stockCount',
   'stockCorrect',
+  'stockOpnameApprove',
 ]);
 
 /** The switches behind which some module declares a dangerous permission. */

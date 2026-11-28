@@ -4,10 +4,11 @@
 // @hono/node-server.
 import { resolve } from 'node:path';
 
-import { assertRowSecurityRole } from '@bolusi/db-server';
+import { assertRowSecurityRole, forTenant as dbForTenant } from '@bolusi/db-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context } from 'hono';
 
+import { aiGatewayFromConfig } from './ai/config.js';
 import { createApp } from './app.js';
 import { gitHubReleaseSource } from './app-updates/releases.js';
 import { loadConfig } from './config.js';
@@ -48,6 +49,9 @@ const systemKeyStore = systemKeyStoreFromConfig(config, serverCryptoPort);
 // Integrated QRIS (qris/service.ts): on when PAYMENT_SECRETS_KEY and PUBLIC_URL are both set.
 const qris = qrisFromConfig(config);
 
+// The AI gateway (docs/ai.md): on when at least one AI provider key is set.
+const ai = aiGatewayFromConfig(config, { forTenant: dbForTenant, now: () => Date.now() });
+
 function productionClientIp(c: Context<AppEnv>): string {
   try {
     const address = getConnInfo(c).remote.address;
@@ -70,6 +74,7 @@ const app = createApp({
     ? {}
     : { appUpdates: gitHubReleaseSource({ repo: config.appUpdatesRepo }) }),
   ...(qris === undefined ? {} : { qris, qrisSweep: true }),
+  ...(ai === undefined ? {} : { ai }),
 });
 
 // Attaches the `ws` server for the GET /v1/realtime upgrade (api/00 §12.1).

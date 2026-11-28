@@ -51,9 +51,10 @@ type RepairView =
   /** Walking the shelves, ticking off the phones in the store. */
   | { readonly kind: 'check' };
 
-/** What another place may open here: a servisan on one of its requests, or a board queue. */
+/** What another place may open here: a servisan (on one of its requests), or a board queue. */
 export type RepairOpenTarget =
   | { readonly kind: 'request'; readonly ticketId: string; readonly requestId: string }
+  | { readonly kind: 'ticket'; readonly ticketId: string }
   | { readonly kind: 'board'; readonly view: BoardView };
 
 export interface RepairHomeProps {
@@ -142,7 +143,7 @@ export function RepairHome({
         setView({
           kind: 'ticket',
           ticketId: target.ticketId,
-          answer: target.requestId,
+          ...(target.kind === 'request' ? { answer: target.requestId } : {}),
           returns: true,
         });
       }

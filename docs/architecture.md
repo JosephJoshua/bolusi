@@ -341,3 +341,7 @@ Signers are cached, so restart after changing keys. See
 through Xendit (production: `PUBLIC_URL=https://api.bolusi.id`, or wherever the
 server is reachable under bolusi.id); it also needs `SYSTEM_KEY_DIR`. Losing the secrets key means
 reconnecting every Xendit account.
+
+`AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY` and `AI_DEEPSEEK_API_KEY` turn on AI through
+those providers (each optional); any of them needs `AI_RP_PER_USD`, the rupiah per
+dollar used for owners' budgets. See [AI features](ai.md).

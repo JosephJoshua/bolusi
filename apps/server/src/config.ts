@@ -47,6 +47,12 @@ const zConfig = z.object({
   // server. Unset, X-Forwarded-For is ignored and the socket peer is the client. Set, a request
   // whose peer is one of them is keyed by the rightmost forwarded address that is not.
   TRUSTED_PROXY_CIDRS: z.string().optional(),
+  // OPTIONAL. AI providers' API keys (docs/ai.md); each unset one is skipped, all unset = AI off.
+  // With any key set, AI_RP_PER_USD (rupiah per US dollar, for budgets) must be set too.
+  AI_GEMINI_API_KEY: z.string().min(1).optional(),
+  AI_QWEN_API_KEY: z.string().min(1).optional(),
+  AI_DEEPSEEK_API_KEY: z.string().min(1).optional(),
+  AI_RP_PER_USD: z.coerce.number().positive().optional(),
 });
 
 export type ServerConfig = {
@@ -68,6 +74,13 @@ export type ServerConfig = {
   /** Both set ⇒ integrated QRIS is on. */
   readonly paymentSecretsKey?: string;
   readonly publicUrl?: string;
+  /** Present when at least one AI provider key is set. */
+  readonly ai?: {
+    readonly geminiApiKey?: string;
+    readonly qwenApiKey?: string;
+    readonly deepseekApiKey?: string;
+    readonly rpPerUsd: number;
+  };
 };
 
 /** Validate and normalize the environment. Throws a readable error if a required var is missing. */
@@ -87,6 +100,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
         `Invalid server configuration (security-guide §10): TRUSTED_PROXY_CIDRS: ${(error as Error).message}`,
       );
     }
+  }
+  const { AI_GEMINI_API_KEY, AI_QWEN_API_KEY, AI_DEEPSEEK_API_KEY, AI_RP_PER_USD } = parsed.data;
+  const anyAiKey = [AI_GEMINI_API_KEY, AI_QWEN_API_KEY, AI_DEEPSEEK_API_KEY].some(
+    (key) => key !== undefined,
+  );
+  if (anyAiKey && AI_RP_PER_USD === undefined) {
+    throw new Error(
+      'Invalid server configuration (security-guide §10): AI_RP_PER_USD: required with an AI provider key',
+    );
   }
   return {
     databaseUrl: parsed.data.DATABASE_URL,
@@ -110,5 +132,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     ...(parsed.data.PUBLIC_URL === undefined
       ? {}
       : { publicUrl: parsed.data.PUBLIC_URL.replace(/\/+$/, '') }),
+    ...(anyAiKey && AI_RP_PER_USD !== undefined
+      ? {
+          ai: {
+            rpPerUsd: AI_RP_PER_USD,
+            ...(AI_GEMINI_API_KEY === undefined ? {} : { geminiApiKey: AI_GEMINI_API_KEY }),
+            ...(AI_QWEN_API_KEY === undefined ? {} : { qwenApiKey: AI_QWEN_API_KEY }),
+            ...(AI_DEEPSEEK_API_KEY === undefined ? {} : { deepseekApiKey: AI_DEEPSEEK_API_KEY }),
+          },
+        }
+      : {}),
   };
 }

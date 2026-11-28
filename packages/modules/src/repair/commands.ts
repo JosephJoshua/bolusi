@@ -1336,6 +1336,21 @@ export async function recordSlipPrintedHandler(
   };
 }
 
+export const markPartGradesCheckedInput = z.object({ ticketId: z.string().min(1) }).strict();
+export type MarkPartGradesCheckedInput = z.input<typeof markPartGradesCheckedInput>;
+
+/** Parts taken in another Kualitas than agreed were looked at: the servisan leaves Perlu dicek. */
+export async function markPartGradesCheckedHandler(
+  input: z.output<typeof markPartGradesCheckedInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.partGradesChecked, {})],
+    result: { ticketId: ticket.id },
+  };
+}
+
 const zOptionalTerms = z
   .string()
   .max(MAX_TERMS)

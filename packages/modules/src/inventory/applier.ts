@@ -315,9 +315,11 @@ interface Movement {
   readonly counted: number | null;
   readonly use: { readonly kind: string; readonly id: string; readonly label: string } | null;
   readonly note: string | null;
+  /** When it happened, if not when the op was made: an opname's count, as of when it was counted. */
+  readonly at?: number;
 }
 
-async function insertMovement(
+export async function insertMovement(
   db: Parameters<Applier>[0],
   op: ProjectionOperation,
   movement: Movement,
@@ -338,7 +340,7 @@ async function insertMovement(
       useLabel: movement.use?.label ?? null,
       note: movement.note,
       userId: op.userId,
-      at: op.timestamp,
+      at: movement.at ?? op.timestamp,
     })
     .execute();
 }

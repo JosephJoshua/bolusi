@@ -248,12 +248,14 @@ export const DeviceBundleSchema = z
           isSystemDefault: z.boolean(),
           permissionIds: z.array(zPermissionId),
           // A limited role's amounts at this bundle's store, in rupiah; null for a role free of
-          // limits. Absent from an older server, which knows no limits.
+          // limits. Absent from an older server, which knows no limits; one from before stock
+          // opname has no `stockLoss`, which then reads as Rp 0 (an owner approves).
           limits: z
             .object({
               priceDrop: zLimitAmount,
               refund: zLimitAmount,
               credit: zLimitAmount,
+              stockLoss: zLimitAmount.default(0),
             })
             .strict()
             .nullable()
@@ -330,7 +332,7 @@ export type PutPinVerifierReq = z.infer<typeof PutPinVerifierReq>;
 /** The highest limit a store can set, in rupiah: the largest price line a servisan takes. */
 export const ROLE_LIMIT_MAX = 1_000_000_000_000;
 const zRoleLimit = z.number().int().min(0).max(ROLE_LIMIT_MAX);
-/** A limited role's three amounts at one store, replacing what was there. */
+/** A limited role's amounts at one store, replacing what was there. */
 export const PutRoleLimitsReq = z
   .object({
     storeId: z.string().uuid(),
@@ -338,6 +340,7 @@ export const PutRoleLimitsReq = z
     priceDrop: zRoleLimit,
     refund: zRoleLimit,
     credit: zRoleLimit,
+    stockLoss: zRoleLimit,
   })
   .strict();
 export type PutRoleLimitsReq = z.infer<typeof PutRoleLimitsReq>;

@@ -1,5 +1,5 @@
 // Checking the phones in the store (product-scope.md, "Where each phone is"). Mirrors client
-// migration 36.
+// migration 38.
 //
 // Staff walk the shelves and tick off each servisan's phone they find. A check is one row, and each
 // phone it named one more: a phone the latest check of it did not find, still in the store, is

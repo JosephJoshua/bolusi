@@ -713,6 +713,9 @@ export const getCustomerQuery = {
 
 // ── getTicket ──────────────────────────────────────────────────────────────────────────────────
 
+/** The most servisans `ticketGrades` reads at once. */
+export const TICKET_GRADES_MAX = 100;
+
 export const getTicketInput = z.object({ ticketId: z.string().min(1) }).strict();
 export type GetTicketInput = z.infer<typeof getTicketInput>;
 
@@ -945,6 +948,60 @@ export const getTicketQuery = {
   permission: REPAIR_PERMISSION.read,
   input: getTicketInput,
   handler: getTicketHandler,
+} as const;
+
+// ── ticketGrades ───────────────────────────────────────────────────────────────────────────────
+
+export const ticketGradesInput = z
+  .object({ ids: z.array(z.string().min(1)).min(1).max(TICKET_GRADES_MAX) })
+  .strict();
+export type TicketGradesInput = z.infer<typeof ticketGradesInput>;
+
+/** What a servisan's parts are judged against: its repair types and their agreed grades. */
+export interface TicketGradesRow {
+  readonly id: string;
+  readonly repairTypes: readonly RecordedRepairType[];
+  /** Its "Kualitas sparepart sudah dicek" events, as part-grade-check.ts reads them. */
+  readonly events: readonly Pick<TicketEventRow, 'kind' | 'at'>[];
+}
+
+/** The agreed grades of these servisans of this store, and when their parts were last checked. */
+export async function ticketGradesHandler(
+  input: TicketGradesInput,
+  qctx: Qctx,
+): Promise<QueryPage<TicketGradesRow>> {
+  const tickets = await qctx.db
+    .selectFrom('repairTickets')
+    .select(['id', 'repairTypesJson'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .where('id', 'in', input.ids)
+    .execute();
+  const checks = await qctx.db
+    .selectFrom('repairTicketEvents')
+    .select(['ticketId', 'kind', 'at'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .where('ticketId', 'in', input.ids)
+    .where('kind', '=', REPAIR_OP.partGradesChecked)
+    .execute();
+  return {
+    rows: tickets.map((ticket) => ({
+      id: ticket.id,
+      repairTypes: parseJson<RecordedRepairType[]>(ticket.repairTypesJson, []),
+      events: checks
+        .filter((check) => check.ticketId === ticket.id)
+        .map((check) => ({ kind: check.kind, at: Number(check.at) })),
+    })),
+    nextCursor: null,
+  };
+}
+
+export const ticketGradesQuery = {
+  name: 'ticketGrades',
+  permission: REPAIR_PERMISSION.read,
+  input: ticketGradesInput,
+  handler: ticketGradesHandler,
 } as const;
 
 // ── technicianLoads ────────────────────────────────────────────────────────────────────────────

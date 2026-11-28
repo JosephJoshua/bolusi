@@ -38,8 +38,33 @@ export const MONEY_OP = {
   cashCounted: 'money.cash_counted',
   /** An owner settles a counted difference, so the drawer's book matches the cash again. */
   cashAdjusted: 'money.cash_adjusted',
+  /**
+   * Money paid to a supplier from the drawer, a bank account or the owner's own money. Recorded
+   * only with the owner's supplier payment it pays out (purchasing), under the same id: the payment
+   * says what it was for, this takes it off the account it was paid from.
+   */
+  supplierPaid: 'money.supplier_paid',
+  /** That payment cancelled with its supplier payment. */
+  supplierPaymentVoided: 'money.supplier_payment_voided',
 } as const;
 export type MoneyOpType = (typeof MONEY_OP)[keyof typeof MONEY_OP];
+
+/**
+ * The conflict the server records when a change to a drawer reaches it after a count of that drawer
+ * that it predates: the count's expected cash moves after it was made ("berubah setelah dihitung").
+ */
+export const MONEY_CONFLICT_KEY = { beforeCount: 'money.before_count' } as const;
+
+/**
+ * The counter's changes that put cash into or take it out of a drawer, so can move a count's
+ * expected. An owner's void or supplier payment is a decision proven by their approval PIN, so it
+ * is not flagged.
+ */
+export const DRAWER_CHANGING_OPS = [
+  MONEY_OP.paymentReceived,
+  MONEY_OP.refundPaid,
+  MONEY_OP.cashMoved,
+] as const;
 
 /**
  * The split follows the cash-fraud rules (product-scope.md): the counter takes payments, moves and
@@ -102,6 +127,9 @@ export function paymentAccountIdOf(ref: string): string | null {
  * is a sum: positive while the customer owes, negative while they have paid ahead (a DP).
  * The stock and purchasing accounts are reserved for that module, which posts through here too.
  */
+/** Entry kinds that pay money out for another module's record (payouts.ts). */
+export const PAYOUT_KINDS = ['supplier_paid'] as const;
+
 export const SYSTEM_ACCOUNT = {
   receivable: 'receivable',
   serviceRevenue: 'service_revenue',
@@ -180,6 +208,7 @@ export const ENTRY_KINDS = [
   'cash_moved',
   'cash_counted',
   'cash_adjusted',
+  'supplier_paid',
 ] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 
