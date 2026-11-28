@@ -853,6 +853,25 @@ export interface RepairPhoneChecks {
   tenantId: string;
 }
 
+export interface RepairPriceModels {
+  modelKey: string;
+  priceId: string;
+  tenantId: string;
+}
+
+export interface RepairPrices {
+  amount: Int8;
+  createdAt: Int8;
+  grade: string | null;
+  id: string;
+  modelsJson: string;
+  removed: number;
+  repairType: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface RepairQuoteLines {
   amount: Int8;
   createdAt: Int8;
@@ -883,6 +902,15 @@ export interface RepairStoreCancelFees {
 export interface RepairStoreIntakeOptions {
   hiddenJson: string;
   list: string;
+  storeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
+export interface RepairStorePrices {
+  amount: Int8;
+  priceId: string;
   storeId: string;
   tenantId: string;
   updatedAt: Int8;
@@ -1152,9 +1180,12 @@ export interface DB {
   repairIntakeOptions: RepairIntakeOptions;
   repairPhoneCheckItems: RepairPhoneCheckItems;
   repairPhoneChecks: RepairPhoneChecks;
+  repairPriceModels: RepairPriceModels;
+  repairPrices: RepairPrices;
   repairQuoteLines: RepairQuoteLines;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;
+  repairStorePrices: RepairStorePrices;
   repairStorePrintSettings: RepairStorePrintSettings;
   repairStoreUncollected: RepairStoreUncollected;
   repairTicketEvents: RepairTicketEvents;
