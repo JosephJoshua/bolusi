@@ -409,12 +409,13 @@ export const stockReceivedApplier: Applier = async (db, op) => {
     itemId: string;
     qty: number;
     source: { kind: string; id: string; label: string };
+    place?: 'rusak';
   }>(op);
   // The source is filed where a use is: one movement names what it was for or where it came from.
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'received',
-    place: 'stock',
+    place: payload.place ?? 'stock',
     qty: payload.qty,
     counted: null,
     use: payload.source,
@@ -455,6 +456,25 @@ export const stockSentApplier: Applier = async (db, op) => {
     itemId: payload.itemId,
     kind: 'sent',
     place: 'stock',
+    qty: -payload.qty,
+    counted: null,
+    use: payload.sink,
+    note: null,
+  });
+};
+
+/** Parts sent back to a supplier: they leave the place they were kept in, as a send does. */
+export const stockReturnedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{
+    itemId: string;
+    qty: number;
+    place: StockPlace;
+    sink: { kind: string; id: string; label: string };
+  }>(op);
+  await insertMovement(db, op, {
+    itemId: payload.itemId,
+    kind: 'sent',
+    place: payload.place,
     qty: -payload.qty,
     counted: null,
     use: payload.sink,
