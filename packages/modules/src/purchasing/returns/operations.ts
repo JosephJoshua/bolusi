@@ -1,0 +1,125 @@
+// The supplier return op types, store-scoped. A return and its settlements carry parts and counts,
+// read by whoever buys for the store; a credit note carries money, read only with "Tagihan
+// supplier", as bills and payments are. The parts move in the same save as stock's own ops
+// (`inventory.stock_returned` out, `inventory.stock_received` back in).
+import { z } from 'zod';
+
+import type { OperationDeclaration } from '@bolusi/core';
+import { zUuidV7 } from '@bolusi/schemas';
+
+import { INVENTORY_PERMISSION, STOCK_PLACES } from '../../inventory/constants.js';
+import {
+  MAX_LINE_NAME,
+  MAX_LINE_QTY,
+  MAX_ORDER_LINES,
+  MAX_PAYMENT,
+  MAX_PAYMENT_REFERENCE,
+  MAX_PURCHASING_NOTE,
+  MAX_RETURN_REASON,
+  PURCHASING_CREDIT_ENTITY,
+  PURCHASING_OP,
+  PURCHASING_PERMISSION,
+  PURCHASING_RETURN_ENTITY,
+  PURCHASING_RETURN_SETTLEMENT_ENTITY,
+  RETURN_OUTCOMES,
+} from '../constants.js';
+import type { PurchasingDatabase } from '../schema.js';
+import { zOptionalPayloadText } from '../../shared/optional-text.js';
+import { returnSentApplier, returnSettledApplier, supplierCreditedApplier } from './applier.js';
+import { returnSentRule, returnSettledRule, supplierCreditedRule } from './rules.js';
+
+/** `RT-K7Q-0001`: the recording device's code and its own counter. */
+export const RETURN_NUMBER_PATTERN = /^RT-[0-9A-Z]{3}-\d{4,9}$/;
+
+const zQty = z.number().int().min(1).max(MAX_LINE_QTY);
+
+/** Each part once. */
+function onceEach<T extends { readonly itemId: string }>(lines: readonly T[]): boolean {
+  return new Set(lines.map((line) => line.itemId)).size === lines.length;
+}
+
+export const returnSentPayload = z
+  .object({
+    returnNumber: z.string().regex(RETURN_NUMBER_PATTERN),
+    supplierId: zUuidV7,
+    orderId: zUuidV7.nullable(),
+    reason: z.string().trim().min(1).max(MAX_RETURN_REASON),
+    lines: z
+      .array(
+        z
+          .object({
+            itemId: zUuidV7,
+            name: z.string().trim().min(1).max(MAX_LINE_NAME),
+            qty: zQty,
+            place: z.enum(STOCK_PLACES),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_ORDER_LINES)
+      .refine(onceEach, { message: 'a part twice' }),
+  })
+  .strict();
+
+export const returnSettledPayload = z
+  .object({
+    returnId: zUuidV7,
+    outcome: z.enum(RETURN_OUTCOMES),
+    note: zOptionalPayloadText(MAX_PURCHASING_NOTE),
+    lines: z
+      .array(z.object({ itemId: zUuidV7, qty: zQty }).strict())
+      .min(1)
+      .max(MAX_ORDER_LINES)
+      .refine(onceEach, { message: 'a part twice' }),
+  })
+  .strict();
+
+export const supplierCreditedPayload = z
+  .object({
+    supplierId: zUuidV7,
+    /** The bill it lowers; null to hold it as the supplier's credit. */
+    billId: zUuidV7.nullable(),
+    /** The return it is for; null for a credit note on its own. */
+    returnId: zUuidV7.nullable(),
+    amount: z.number().int().min(1).max(MAX_PAYMENT),
+    reference: zOptionalPayloadText(MAX_PAYMENT_REFERENCE),
+    note: zOptionalPayloadText(MAX_PURCHASING_NOTE),
+  })
+  .strict();
+
+const P = PURCHASING_PERMISSION;
+
+export const RETURN_OPERATIONS: Readonly<Record<string, OperationDeclaration<PurchasingDatabase>>> =
+  {
+    [PURCHASING_OP.returnSent]: {
+      schemaVersion: 1,
+      payload: returnSentPayload,
+      reversal: 'Closed by purchasing.return_settled: parts the supplier refused come back.',
+      apply: returnSentApplier,
+      rule: returnSentRule,
+      permission: INVENTORY_PERMISSION.returnParts,
+      read: P.buy,
+      entityType: PURCHASING_RETURN_ENTITY,
+    },
+    [PURCHASING_OP.returnSettled]: {
+      schemaVersion: 1,
+      payload: returnSettledPayload,
+      reversal: 'Final: what the supplier did with the parts is what happened.',
+      apply: returnSettledApplier,
+      rule: returnSettledRule,
+      permission: INVENTORY_PERMISSION.returnParts,
+      read: P.buy,
+      entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY,
+    },
+    [PURCHASING_OP.supplierCredited]: {
+      schemaVersion: 1,
+      payload: supplierCreditedPayload,
+      reversal: 'Final: a credit note entered wrong is balanced by the next bill or payment.',
+      apply: supplierCreditedApplier,
+      rule: supplierCreditedRule,
+      // Credit lowers what the store owes: whoever records the store's bills.
+      permission: P.bills,
+      read: P.bills,
+      entityType: PURCHASING_CREDIT_ENTITY,
+    },
+  };

@@ -160,6 +160,7 @@ describe('what Rusak costs', () => {
     fromPlace: null,
     counted: null,
     unitCost: null,
+    useKind: null,
     ...extra,
   });
 
