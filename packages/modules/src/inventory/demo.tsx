@@ -35,7 +35,8 @@ import {
 import type { InventoryRuntime } from './runtime.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import { itemDocument } from './search.js';
-import { demoTransfers } from './transfers/demo.js';
+import { demoOpnames } from './opname/demo.js';
+import { DEMO_STORE_ID, demoTransfers } from './transfers/demo.js';
 
 const I = INVENTORY_PERMISSION;
 
@@ -742,6 +743,32 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   });
   Object.assign(queries, transfers.queries);
   Object.assign(commands, transfers.commands);
+
+  // The store's stock opnames: one open, partly counted, and last month's approved one.
+  let ticks = 0;
+  const opnames = demoOpnames({
+    now,
+    storeId: DEMO_STORE_ID,
+    actor,
+    require,
+    permissions: {
+      count: I.count,
+      manage: I.manageOpname,
+      approve: I.approveOpname,
+      readCost: I.readCost,
+    },
+    items: () => items,
+    movements: () => movements,
+    costOf: (movementId) => costs.get(movementId) ?? null,
+    record: (itemId, kind, qty, extra) => record(itemId, kind, qty, extra),
+    owner: { userId: 'u-andi', name: 'Andi Pratama' },
+    colleague: { userId: 'u-maria', name: 'Maria Kogoya' },
+    newId,
+    // After every movement so far and before the next, and later than the clock's last reading.
+    clock: () => now + movements.length + (ticks += 1) / 10_000,
+  });
+  Object.assign(queries, opnames.queries);
+  Object.assign(commands, opnames.commands);
 
   const runtime = {
     get userId() {
