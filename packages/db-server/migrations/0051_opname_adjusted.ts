@@ -1,5 +1,5 @@
 // An approved opname records how many stock changes it makes, so one whose changes did not all
-// arrive shows in Perlu dicek. Mirrors client migration 43. Opnames approved before it have none.
+// arrive shows in Perlu dicek. Mirrors client migration 45. Opnames approved before it have none.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

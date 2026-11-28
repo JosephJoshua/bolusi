@@ -57,7 +57,7 @@ import {
 } from './queries.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
-import type { StockSourceTargets } from './stock-source.js';
+import type { StockSinkTargets, StockSourceTargets } from './stock-source.js';
 import {
   inventoryOpnameCountsTable,
   inventoryOpnameRecountsTable,
@@ -180,6 +180,14 @@ export const INVENTORY_PERMISSIONS = {
     decision: true,
     description: "Can move damaged parts out of Rusak and back into the store's stock.",
   },
+  [INVENTORY_PERMISSION.returnParts]: {
+    scope: 'store',
+    // Parts leave the business, and a credit lowers what the store owes: both could hide a loss.
+    isDangerous: true,
+    decision: true,
+    description:
+      'Can send parts back to a supplier from stock or Rusak, and settle the return: a replacement in, parts the supplier refused back, or credit.',
+  },
   [INVENTORY_PERMISSION.manageOpname]: {
     scope: 'store',
     isDangerous: false,
@@ -203,11 +211,15 @@ export const INVENTORY_PERMISSIONS = {
   },
 } as const;
 
-export function inventoryModuleManifest(targets: PartUseTargets, sources: StockSourceTargets) {
+export function inventoryModuleManifest(
+  targets: PartUseTargets,
+  sources: StockSourceTargets,
+  sinks: StockSinkTargets,
+) {
   return {
     id: INVENTORY_MODULE_ID,
 
-    operations: inventoryOperations(targets, sources),
+    operations: inventoryOperations(targets, sources, sinks),
     refusals: INVENTORY_REFUSALS.reasons,
 
     // DDL lives in the client and server migrations, as for repair.
@@ -388,8 +400,9 @@ export type InventoryModule = ModuleDefinition<InventoryDatabase, InventoryModul
 export function defineInventoryModule(
   targets: PartUseTargets,
   sources: StockSourceTargets,
+  sinks: StockSinkTargets,
 ): InventoryModule {
   return defineModule<InventoryDatabase, InventoryModuleManifest>(
-    inventoryModuleManifest(targets, sources),
+    inventoryModuleManifest(targets, sources, sinks),
   );
 }

@@ -145,10 +145,11 @@ export function PayDialog({
               label={tp('purchasing.pay.source')}
               options={rows.map((source) => ({
                 value: source.source,
-                label: sourceLabel(source),
+                label: sourceLabel(source, rows),
               }))}
               value={draft.source}
               onChange={(source) => setDraft({ ...draft, source })}
+              wrap
               testId={`${testId}.source`}
             />
           )}

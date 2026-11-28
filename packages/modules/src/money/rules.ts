@@ -470,10 +470,10 @@ function isDrawerKind(kind: MoneyAccountKind | 'cash'): boolean {
   return kind === 'cash' || kind === DRAWER_KIND;
 }
 
-type DrawerCtx = Pick<Parameters<Rule>[1], 'db' | 'holdsPermission' | 'rolesOf'>;
+export type DrawerCtx = Pick<Parameters<Rule>[1], 'db' | 'holdsPermission' | 'rolesOf'>;
 
 /** The op's author may use this drawer (`drawerOpenTo`), by the judging side's directory. */
-async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, drawer: string) {
+export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, drawer: string) {
   const roleIds = await drawerRoles(ctx.db, storeOf(op), drawer);
   if (roleIds.length === 0) return;
   const manages = await ctx.holdsPermission(op.userId, MONEY_PERMISSION.manageAccounts, {
@@ -499,7 +499,11 @@ async function requireDrawer(ctx: DrawerCtx, op: SignedOperation, drawer: string
 }
 
 /** Whether money through `account` is drawer cash, without asking whether it is usable. */
-async function isDrawerAccount(db: Db, op: SignedOperation, account: string): Promise<boolean> {
+export async function isDrawerAccount(
+  db: Db,
+  op: SignedOperation,
+  account: string,
+): Promise<boolean> {
   if (account === CASH_ACCOUNT) return true;
   const id = paymentAccountIdOf(account);
   if (id === null) return false;
@@ -1058,10 +1062,12 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
 
   /**
    * Money out for a supplier payment: only exactly as the owner's payment says (the account, the
-   * amount), by the same person, once. The drawer may go below zero here: the server records cash
-   * as it really moved, and the paying command stops it on a device that sees the drawer.
+   * amount), by the same person, once, from a drawer only they may use. The drawer may go below
+   * zero here: the server records cash as it really moved, and the paying command stops it on a
+   * device that sees the drawer.
    */
-  const supplierPaidRule: Rule = async (op, { db }) => {
+  const supplierPaidRule: Rule = async (op, ctx) => {
+    const { db } = ctx;
     const { amount, account } = payloadOf<{ amount: number; account: string }>(op);
     await requireFreshEntry(db, op);
     const record = await payoutOf(db, op);
@@ -1076,6 +1082,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { field: 'amount', issue: 'not as the supplier payment says' },
       });
     }
+    if (await isDrawerAccount(db, op, account)) await requireDrawerUse(ctx, op, account);
   };
 
   /**
@@ -1104,9 +1111,14 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
       });
     }
-    // Only the drawer is counted: a payment from a bank or the owner is cancelled any time.
-    if (entry.account === CASH_ACCOUNT) {
-      await requireNoLaterSettledCount(db, op, CASH_ACCOUNT, Number(entry.createdAt));
+    // Only a drawer is counted: a payment from a bank or the owner is cancelled any time.
+    if (await isDrawerAccount(db, op, entry.account ?? CASH_ACCOUNT)) {
+      await requireNoLaterSettledCount(
+        db,
+        op,
+        entry.account ?? CASH_ACCOUNT,
+        Number(entry.createdAt),
+      );
     }
   };
 
