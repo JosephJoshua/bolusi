@@ -581,6 +581,8 @@ export function TicketPane({
             label={tn('repair.ticket.technician')}
             value={row.technicianName ?? tn('repair.ticket.unassigned')}
             action={contextual('assign', row)}
+            // Its action ends at the pane's right edge, with every other "Ubah".
+            wide
             testId="repair.desk.ticket.technician"
           />
           {row.estimatedReadyAt === null ? null : (
@@ -595,6 +597,7 @@ export function TicketPane({
               label={tn(row.reduced > 0 ? 'repair.price.billed' : 'repair.cancelFee.title')}
               value={cancelFeeText((row.cancelFee ?? 0) - row.reduced)}
               action={contextual('changeCancelFee', row)}
+              wide
               testId="repair.desk.ticket.cancelFeeFact"
             />
           ) : null}

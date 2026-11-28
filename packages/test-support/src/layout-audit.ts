@@ -29,6 +29,9 @@
  *   scrollbars. One list scrolls; what is around it stays put or scrolls with the page.
  * - `cramped-edge`: a button touching the edge of the panel, card or bar it sits in, or the
  *   control right under it: everything gets at least `space.sm` of room.
+ * - `uneven-choice`: one choice among options (radio buttons side by side) that wrapped onto more
+ *   lines with options of different widths. It stays on one line, or its options stand as equal
+ *   cells or as a list of rows.
  */
 
 export type LayoutRule =
@@ -45,7 +48,8 @@ export type LayoutRule =
   | 'row-misaligned'
   | 'stacked-tabs'
   | 'nested-scroll'
-  | 'cramped-edge';
+  | 'cramped-edge'
+  | 'uneven-choice';
 
 export interface LayoutIssue {
   readonly rule: LayoutRule;
@@ -423,6 +427,34 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
           }
         }
       }
+    }
+  }
+
+  // A single choice never wraps into ragged lines: side-by-side options that spill onto another
+  // line must at least be equal cells (the phone's option grid) or rows of one (a radio list).
+  const choiceGroups = new Set<Element>();
+  for (const radio of document.body.querySelectorAll('[role=radio]')) {
+    if (radio.parentElement !== null && shown(radio)) choiceGroups.add(radio.parentElement);
+  }
+  for (const group of choiceGroups) {
+    if (group.closest('[data-qa-ignore], [aria-hidden=true]') !== null) continue;
+    const boxes = [...group.children]
+      .filter((el) => el.matches('[role=radio]') && shown(el))
+      .map((el) => el.getBoundingClientRect());
+    const lines: DOMRect[][] = [];
+    for (const box of boxes) {
+      const line = lines.find((l) => Math.abs((l[0]?.top ?? 0) - box.top) <= 2);
+      if (line === undefined) lines.push([box]);
+      else line.push(box);
+    }
+    if (lines.length < 2) continue;
+    const ragged = lines.some(
+      (line) =>
+        line.length > 1 &&
+        Math.max(...line.map((b) => b.width)) - Math.min(...line.map((b) => b.width)) > 2,
+    );
+    if (ragged) {
+      report('uneven-choice', name(group), `${String(lines.length)} lines of unequal options`);
     }
   }
 

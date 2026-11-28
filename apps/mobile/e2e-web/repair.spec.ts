@@ -796,7 +796,6 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   await fill(page, 'repair.board.search', 'K7Q-0005');
   await tap(page, 'repair.board.row.t-8');
   await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText('· garansi s/d');
-  await tap(page, 'repair.ticket.more.open');
   await tap(page, 'repair.ticket.action.warrantyClaim');
   // The same customer and phone, and the claim says where its warranty comes from.
   await expect(page.getByTestId('repair.intake.claim')).toContainText('Dari K7Q-0005');
@@ -1337,9 +1336,10 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   await page.getByText('Tidak ditemukan saat cek').first().click();
   await expect(page.getByTestId('repair.ticket.missing')).toBeVisible();
   await shoot(page, 'ticket-missing');
-  // Clearing the flag is first in "Lainnya", beside the next step.
+  // With no next step waiting, clearing the flag stands in the bar itself, beside "Lainnya".
   await tap(page, 'repair.ticket.more.open');
   await shoot(page, 'ticket-missing-more');
+  await tap(page, 'repair.ticket.more.close');
   await tap(page, 'repair.ticket.action.foundIt');
   await expect(page.getByTestId('repair.ticket.missing')).toBeHidden();
   await expect(page.getByText('HP ditandai sudah ketemu.')).toBeVisible();

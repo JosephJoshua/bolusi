@@ -1,7 +1,11 @@
 // One choice among a few equals, as a row of joined buttons (a condition check's state, the kind
-// of a price line). Arrow keys move between options, as in any radio group.
+// of a price line). Arrow keys move between options, as in any radio group. The row never wraps:
+// when the options do not fit on one line beside each other, they stand as a `ChoiceList`.
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import { clsx } from 'clsx';
+import { useLayoutEffect, useRef, useState } from 'react';
+
+import { ChoiceList } from './ChoiceList.js';
 
 export interface SegmentedOption<T extends string> {
   readonly value: T;
@@ -18,13 +22,23 @@ const CHOSEN = {
   danger: 'data-[state=on]:bg-danger data-[state=on]:text-white',
 };
 
+const ROW = 'inline-flex rounded-sm border border-border bg-surface p-0.5';
+const ITEM = 'whitespace-nowrap rounded-xs font-medium';
+
+/** The width the parent gives its content: what the row has to fit in. */
+function roomIn(el: HTMLElement | null): number {
+  const parent = el?.parentElement;
+  if (parent === null || parent === undefined) return Number.POSITIVE_INFINITY;
+  const style = getComputedStyle(parent);
+  return parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+}
+
 export function Segmented<T extends string>({
   options,
   value,
   onChange,
   label,
   size = 'md',
-  wrap = false,
   testId,
 }: {
   readonly options: readonly SegmentedOption<T>[];
@@ -33,41 +47,87 @@ export function Segmented<T extends string>({
   /** The question the options answer, read aloud. */
   readonly label: string;
   readonly size?: 'sm' | 'md';
-  /** Options flow onto more rows when the space is narrow, and long labels wrap, never cut. */
-  readonly wrap?: boolean;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  const probe = useRef<HTMLDivElement>(null);
+  const [stacked, setStacked] = useState(false);
+  const pad = size === 'sm' ? 'px-2 text-small' : 'px-3 text-small';
+
+  useLayoutEffect(() => {
+    const measure = (): void => {
+      const width = probe.current?.scrollWidth ?? 0;
+      setStacked(width > roomIn(box.current) + 0.5);
+    };
+    measure();
+    const parent = box.current?.parentElement;
+    if (parent === null || parent === undefined || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(parent);
+    return () => observer.disconnect();
+  }, [options, size]);
+
+  const onValueChange = (next: string): void => {
+    // Re-clicking the chosen option keeps it: one of these is always the answer.
+    if (next !== '') onChange(next as T);
+  };
   return (
-    <ToggleGroup.Root
-      type="single"
-      value={value ?? ''}
-      onValueChange={(next) => {
-        // Re-clicking the chosen option keeps it: one of these is always the answer.
-        if (next !== '') onChange(next as T);
-      }}
-      aria-label={label}
-      data-testid={testId}
-      className={clsx(
-        'self-start rounded-sm border border-border bg-surface p-0.5',
-        wrap ? 'flex max-w-full flex-wrap' : 'inline-flex shrink-0',
-      )}
-    >
-      {options.map((option) => (
-        <ToggleGroup.Item
-          key={option.value}
-          value={option.value}
-          data-testid={testId === undefined ? undefined : `${testId}.${option.value}`}
-          className={clsx(
-            'cursor-pointer rounded-xs font-medium text-text-muted transition-colors hover:text-text',
-            wrap ? 'min-w-0 py-1.5 text-left' : 'whitespace-nowrap',
-            size === 'sm' ? 'px-2 text-small' : 'px-3 text-small',
-            wrap ? (size === 'sm' ? 'min-h-7' : 'min-h-8') : size === 'sm' ? 'h-7' : 'h-8',
-            CHOSEN[option.tone ?? 'neutral'],
-          )}
+    <div ref={box} className={clsx('relative min-w-0', stacked ? 'w-full' : 'self-start')}>
+      {/* The row at its natural width, unseen, so a narrower space can be told from a wider one. */}
+      {/* A box of no size around it, so the unseen row never widens what scrolls around it. */}
+      <div
+        aria-hidden
+        className="pointer-events-none invisible absolute left-0 top-0 size-0 overflow-hidden"
+      >
+        <div ref={probe} className={clsx(ROW, 'w-max')}>
+          {options.map((option) => (
+            // The label as drawn text only (no text node), so finding an option by its words finds one.
+            <span
+              key={option.value}
+              data-label={option.label}
+              className={clsx(ITEM, pad, 'font-semibold before:content-[attr(data-label)]')}
+            />
+          ))}
+        </div>
+      </div>
+      {stacked ? (
+        // Too many or too long to stand side by side: the same answer as the shared list of radio
+        // rows every many-option choice on the PC uses.
+        <ChoiceList
+          options={options}
+          value={value}
+          onChange={onChange}
+          label={label}
+          testId={testId}
+          testIdPerOption
+        />
+      ) : (
+        <ToggleGroup.Root
+          type="single"
+          value={value ?? ''}
+          onValueChange={onValueChange}
+          aria-label={label}
+          data-testid={testId}
+          className={ROW}
         >
-          {option.label}
-        </ToggleGroup.Item>
-      ))}
-    </ToggleGroup.Root>
+          {options.map((option) => (
+            <ToggleGroup.Item
+              key={option.value}
+              value={option.value}
+              data-testid={testId === undefined ? undefined : `${testId}.${option.value}`}
+              className={clsx(
+                ITEM,
+                pad,
+                'cursor-pointer text-text-muted transition-colors hover:text-text',
+                size === 'sm' ? 'h-7' : 'h-8',
+                CHOSEN[option.tone ?? 'neutral'],
+              )}
+            >
+              {option.label}
+            </ToggleGroup.Item>
+          ))}
+        </ToggleGroup.Root>
+      )}
+    </div>
   );
 }

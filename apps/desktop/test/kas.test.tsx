@@ -40,7 +40,7 @@ afterEach(() => {
 const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
 /** Where the store takes more than cash, the counter picks each payment's method itself. */
 function pick(line: string, method = 'Tunai'): void {
-  fireEvent.click(within(byTestId(`${line}.methods`)).getByRole('button', { name: method }));
+  fireEvent.click(within(byTestId(`${line}.methods`)).getByRole('radio', { name: method }));
 }
 /** An element's text without spaces: amounts print "Rp" and the figure apart. */
 const text = (id: string): string => byTestId(id).textContent!.replace(/\s/g, '');
@@ -318,7 +318,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     const methods = within(byTestId('money.desk.receive.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('button', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
     fireEvent.click(await screen.findByTestId('money.desk.receive.pay.line0.showQr'));
     expect(text('money.desk.receive.qris.amount')).toBe('Rp450.000');
     fireEvent.click(await screen.findByTestId('money.desk.receive.qris.simulate'));
@@ -354,7 +354,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     const methods = within(byTestId('money.desk.receive.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('button', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '1000' },
     });
@@ -567,7 +567,7 @@ describe('Kas categories in PC Settings', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Kas' }));
     fireEvent.click(await screen.findByTestId('money.desk.kas.move'));
     fireEvent.click(await screen.findByTestId('money.desk.move.kind.expense'));
-    const offered = byTestId('money.desk.move.categories').textContent;
+    const offered = byTestId('money.desk.move.category').textContent;
     expect(offered).toContain('Sewa tempat');
     expect(offered).toContain('Lainnya');
   });

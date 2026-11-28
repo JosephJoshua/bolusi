@@ -8,6 +8,7 @@ import { formatDateTime, formatMoney, formatPhone, keepNumbersWhole, t } from '@
 import {
   AppShell,
   Banner,
+  bleedMargins,
   border,
   BottomActions,
   Button,
@@ -602,6 +603,7 @@ export function TicketDetail({
       />
     ) : undefined;
 
+  const leading = ticket === undefined ? undefined : lead(ticket);
   return (
     <AppShell
       scrollable
@@ -623,8 +625,9 @@ export function TicketDetail({
             onClose={() => setMoreOpen(false)}
             testID={`${testID}.more`}
           >
-            <Rows>
-              {[...secondaryActions(ticket), ...moreActions(ticket)].map((item) => (
+            {/* Rows reach the sheet's edges; their text lines up with the title. */}
+            <Rows style={bleedMargins(SHEET_BLEED)}>
+              {sheetActions(ticket).map((item) => (
                 <ListRow
                   key={item.key}
                   primaryText={item.label}
@@ -632,11 +635,12 @@ export function TicketDetail({
                     setMoreOpen(false);
                     item.onPress();
                   }}
+                  bleed={SHEET_BLEED}
                   testID={`${testID}.action.${item.key}`}
                 />
               ))}
-              {/* Cancelling and taking a handover back are looked for here too; they also stay at
-                the end of the page, apart from the next step. */}
+              {/* Cancelling and taking a handover back are looked for here too, last and in red;
+                they also stay at the end of the page, apart from the next step. */}
               {finals.map((action) => (
                 <ListRow
                   key={action}
@@ -645,6 +649,8 @@ export function TicketDetail({
                     setMoreOpen(false);
                     perform(action, ticket);
                   }}
+                  danger
+                  bleed={SHEET_BLEED}
                   testID={`${testID}.more.${action}`}
                 />
               ))}
@@ -658,7 +664,7 @@ export function TicketDetail({
         ticket === undefined || (primary === undefined && !hasOthers(ticket)) ? undefined : (
           <BottomActions
             primary={
-              primary === undefined ? undefined : (
+              primary !== undefined ? (
                 <Button
                   label={label(primary)}
                   onPress={() => perform(primary, ticket)}
@@ -666,10 +672,20 @@ export function TicketDetail({
                   disabled={runner.busy}
                   testID={`${testID}.action.${primary}`}
                 />
+              ) : leading === undefined ? undefined : (
+                // No next step: the likeliest other move stands in the bar itself, not one
+                // "Lainnya" alone across it.
+                <Button
+                  label={leading.label}
+                  variant="secondary"
+                  onPress={leading.onPress}
+                  disabled={runner.busy}
+                  testID={`${testID}.action.${leading.key}`}
+                />
               )
             }
             more={
-              !hasOthers(ticket) ? undefined : (
+              sheetActions(ticket).length + finals.length === 0 ? undefined : (
                 <Button
                   label={tn('repair.action.more')}
                   variant="secondary"
@@ -697,6 +713,26 @@ export function TicketDetail({
    */
   function hasOthers(row: TicketDetailRow): boolean {
     return secondaryActions(row).length + moreActions(row).length + finals.length > 0;
+  }
+
+  /** With no next step, the first other move takes the bar's place for one. */
+  function lead(
+    row: TicketDetailRow,
+  ): { key: string; label: string; onPress: () => void } | undefined {
+    // A correction (money back, a part taken late) never stands alone where a next step would.
+    return primary !== undefined
+      ? undefined
+      : [...secondaryActions(row), ...moreActions(row)].find((item) => !('correction' in item));
+  }
+
+  /** What "Lainnya" lists: every other move but the one already standing in the bar. */
+  function sheetActions(
+    row: TicketDetailRow,
+  ): readonly { key: string; label: string; onPress: () => void }[] {
+    const first = lead(row);
+    return [...secondaryActions(row), ...moreActions(row)].filter(
+      (item) => item.key !== first?.key,
+    );
   }
 
   /**
@@ -911,16 +947,20 @@ export function TicketDetail({
                 <FactGrid>
                   {renderRepairTypes(row)}
                   {renderClaimLinks(row)}
+                  {/* Each on its own line: "Ganti" ends the line on the page's right edge like every
+                    other action, and a date never breaks in half a row at a large font. */}
                   <Fact
                     label={tn('repair.ticket.technician')}
                     value={row.technicianName ?? tn('repair.ticket.unassigned')}
                     action={contextual('assign')}
                     testID={`${testID}.technician`}
+                    wide
                   />
                   {row.estimatedReadyAt === null ? null : (
                     <Fact
                       label={tn('repair.ticket.readyBy')}
                       value={formatDateTime(row.estimatedReadyAt)}
+                      wide
                     />
                   )}
                   {row.deviceImei === null ? null : (
@@ -1333,6 +1373,9 @@ export function TicketDetail({
     );
   }
 }
+
+/** The sheet's own padding: its rows reach past it to the edges. */
+const SHEET_BLEED = { left: space.lg, right: space.lg };
 
 const styles = StyleSheet.create({
   // The name wraps and "Ubah data" keeps the row's end: it never drops to a line of its own.

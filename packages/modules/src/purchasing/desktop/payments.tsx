@@ -149,7 +149,6 @@ export function PayDialog({
               }))}
               value={draft.source}
               onChange={(source) => setDraft({ ...draft, source })}
-              wrap
               testId={`${testId}.source`}
             />
           )}

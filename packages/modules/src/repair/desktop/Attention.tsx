@@ -12,6 +12,8 @@ import {
   PageHeader,
   StatePanel,
   type ColumnDef,
+  LIST_PANE,
+  listPaneGrid,
 } from '@bolusi/ui-web';
 import {
   Ban,
@@ -117,13 +119,7 @@ export function AttentionPage({
     <div className="flex min-h-0 flex-1 flex-col" data-testid="repair.desk.attention">
       <PageHeader title={tn('repair.attention.title')} />
       <div className="flex min-h-0 flex-1 flex-col @container">
-        <div
-          className={
-            open === null
-              ? 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
-              : 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @[960px]:grid-cols-[minmax(0,1fr)_clamp(400px,38%,600px)]'
-          }
-        >
+        <div className={listPaneGrid(open !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col gap-4">
             {query.status !== 'ready' ? (
               <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
@@ -237,7 +233,7 @@ export function AttentionPage({
             )}
           </div>
           {open === null ? null : (
-            <div className="absolute inset-0 z-10 flex animate-pane-in flex-col @[960px]:static">
+            <div className={LIST_PANE}>
               <TicketPane
                 // A fresh pane per request: it opens on that request's answer.
                 key={open.requestId ?? open.ticketId}

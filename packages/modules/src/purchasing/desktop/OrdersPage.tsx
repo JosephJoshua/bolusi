@@ -11,9 +11,11 @@ import {
   PageHeader,
   StatePanel,
   Tabs,
-  ToggleChip,
+  Segmented,
   type ColumnDef,
   type Crumb,
+  LIST_PANE,
+  listPaneGrid,
 } from '@bolusi/ui-web';
 import { Plus, ShoppingCart, Store } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -180,55 +182,49 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
       />
 
       <div className="flex min-h-0 flex-1 flex-col @container">
-        <div
-          className={
-            selectedId === null
-              ? 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
-              : 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @[1080px]:grid-cols-[minmax(0,1fr)_clamp(400px,38%,560px)]'
-          }
-        >
+        <div className={listPaneGrid(selectedId !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
-            <div className="px-6">
-              <Tabs<BelanjaTab>
-                items={[
-                  ...ORDER_FILTERS.map((value) => ({
-                    value,
-                    label: tp(value === 'open' ? 'purchasing.list.open' : 'purchasing.list.done'),
-                  })),
-                  ...(readsBills
-                    ? [{ value: 'bills' as const, label: tp('purchasing.bill.tab') }]
-                    : []),
-                ]}
-                value={bills ? 'bills' : filter === 'bills' ? 'open' : filter}
-                onChange={(next) => {
-                  setPages(1);
-                  setSelectedId(null);
-                  onFilterChange(next);
-                }}
-                label={tp('purchasing.list.title')}
-                testId={`${testId}.views`}
-              />
-            </div>
-            {bills ? (
-              <div
-                role="group"
-                aria-label={tp('purchasing.bill.tab')}
-                className="flex flex-wrap gap-2 px-6 pb-2 pt-3"
-              >
-                {BILL_LIST_FILTERS.map((value) => (
-                  <ToggleChip
-                    key={value}
-                    label={tp(BILL_FILTER_LABEL[value])}
-                    selected={billFilter === value}
-                    onToggle={() => {
-                      setPages(1);
-                      setBillFilter(value);
-                    }}
-                    testId={`${testId}.billFilter.${value}`}
-                  />
-                ))}
+            {/* One line: the views, and for bills which of them right beside the tabs (no second bar),
+              where a servisan pane laid over the list's right side never hides it. */}
+            <div className="flex items-center gap-6 px-6 shadow-[inset_0_-1px_0_var(--b-border)]">
+              <div className="min-w-0">
+                <Tabs<BelanjaTab>
+                  items={[
+                    ...ORDER_FILTERS.map((value) => ({
+                      value,
+                      label: tp(value === 'open' ? 'purchasing.list.open' : 'purchasing.list.done'),
+                    })),
+                    ...(readsBills
+                      ? [{ value: 'bills' as const, label: tp('purchasing.bill.tab') }]
+                      : []),
+                  ]}
+                  value={bills ? 'bills' : filter === 'bills' ? 'open' : filter}
+                  onChange={(next) => {
+                    setPages(1);
+                    setSelectedId(null);
+                    onFilterChange(next);
+                  }}
+                  label={tp('purchasing.list.title')}
+                  testId={`${testId}.views`}
+                />
               </div>
-            ) : null}
+              {bills ? (
+                <Segmented
+                  label={tp('purchasing.bill.tab')}
+                  size="sm"
+                  options={BILL_LIST_FILTERS.map((value) => ({
+                    value,
+                    label: tp(BILL_FILTER_LABEL[value]),
+                  }))}
+                  value={billFilter}
+                  onChange={(value) => {
+                    setPages(1);
+                    setBillFilter(value);
+                  }}
+                  testId={`${testId}.billFilter`}
+                />
+              ) : null}
+            </div>
             {bills ? (
               <DataTable
                 rows={loadedBills?.rows ?? []}
@@ -279,10 +275,7 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
             )}
           </div>
           {selectedId === null ? null : (
-            <div
-              ref={paneRef}
-              className="absolute inset-y-0 right-0 z-10 flex w-[min(440px,100%)] animate-pane-in flex-col shadow-2xl @[1080px]:static @[1080px]:w-auto @[1080px]:shadow-none"
-            >
+            <div ref={paneRef} className={LIST_PANE}>
               {bills ? (
                 <BillPane
                   key={selectedId}

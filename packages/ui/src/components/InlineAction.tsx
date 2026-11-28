@@ -3,9 +3,11 @@
  * oleh Siti [Cek HP]", "Tidak ditemukan saat cek [Sudah ketemu]". The text takes the room left and
  * wraps; the action stays at the row's end, centred on the text. A button never drops onto a line
  * of its own under its text with the rest of that line empty: on a phone that costs a whole row of
- * height for nothing (layout check `stranded-action`).
+ * height for nothing (layout check `stranded-action`). Only when the action would take more than half
+ * the row (a long label at a large font) does it go under the text, at the end, so the text keeps the
+ * full width instead of a narrow column of short lines.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { space } from '../tokens.js';
@@ -24,13 +26,34 @@ const styles = StyleSheet.create({
   // Never squeezed: its label stays whole and the text beside it wraps instead. Capped so that at
   // a large font the text still keeps a readable share of the row.
   action: { flexShrink: 0, maxWidth: '60%' },
+  stacked: { gap: space.xs },
+  under: { alignSelf: 'flex-end', maxWidth: '100%' },
 });
 
+/** Past this share of the row, the action goes under the text instead of beside it. */
+const BESIDE_MAX = 0.55;
+
 export function InlineAction({ children, action, testID }: InlineActionProps): React.JSX.Element {
+  const [rowWidth, setRowWidth] = useState(0);
+  const [actionWidth, setActionWidth] = useState(0);
+  const none = action === null || action === undefined;
+  // The action's own width is the same beside or under the text, so the choice never flips back.
+  const under = !none && rowWidth > 0 && actionWidth > rowWidth * BESIDE_MAX;
   return (
-    <View style={styles.row} testID={testID}>
-      <View style={styles.text}>{children}</View>
-      {action === null || action === undefined ? null : <View style={styles.action}>{action}</View>}
+    <View
+      style={under ? styles.stacked : styles.row}
+      onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}
+      testID={testID}
+    >
+      <View style={under ? null : styles.text}>{children}</View>
+      {none ? null : (
+        <View
+          style={under ? styles.under : styles.action}
+          onLayout={(event) => setActionWidth(event.nativeEvent.layout.width)}
+        >
+          {action}
+        </View>
+      )}
     </View>
   );
 }

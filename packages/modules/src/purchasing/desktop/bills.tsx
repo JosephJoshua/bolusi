@@ -12,7 +12,7 @@ import {
   StatePanel,
   TextArea,
   TextField,
-  ToggleChip,
+  Segmented,
   type ColumnDef,
 } from '@bolusi/ui-web';
 import { Ban, Check, SearchX, X } from 'lucide-react';
@@ -678,17 +678,13 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
           <p className="mb-2 text-small font-semibold text-text">
             {tp('purchasing.bill.billedOn')}
           </p>
-          <div className="flex flex-wrap gap-2">
-            {DAYS.map((day) => (
-              <ToggleChip
-                key={day}
-                label={tp(DAY_KEY[day])}
-                selected={draft.billedDay === day}
-                onToggle={() => setDraft({ ...draft, billedDay: day })}
-                testId={`${testId}.day.${day}`}
-              />
-            ))}
-          </div>
+          <Segmented
+            label={tp('purchasing.bill.billedOn')}
+            options={DAYS.map((day) => ({ value: day, label: tp(DAY_KEY[day]) }))}
+            value={draft.billedDay}
+            onChange={(day) => setDraft({ ...draft, billedDay: day })}
+            testId={`${testId}.day`}
+          />
           {draft.billedDay === 'other' ? (
             <div className="mt-2">
               <TextField
@@ -705,23 +701,27 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
 
       <div role="group" aria-label={tp('purchasing.bill.terms')}>
         <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.bill.terms')}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          {[...BILL_TERMS, 'other' as const].map((term) => (
-            <ToggleChip
-              key={String(term)}
-              label={
-                term === 0
-                  ? tp('purchasing.bill.termNone')
-                  : term === 'other'
-                    ? tp('purchasing.bill.termOther')
-                    : tp('purchasing.bill.termDays', { count: term })
-              }
-              selected={draft.term === term}
-              onToggle={() => setDraft({ ...draft, term })}
-              testId={`${testId}.term.${String(term)}`}
-            />
-          ))}
-        </div>
+        <Segmented
+          label={tp('purchasing.bill.terms')}
+          options={[...BILL_TERMS, 'other' as const].map((term) => ({
+            value: String(term),
+            label:
+              term === 0
+                ? tp('purchasing.bill.termNone')
+                : term === 'other'
+                  ? tp('purchasing.bill.termOther')
+                  : tp('purchasing.bill.termDays', { count: term }),
+          }))}
+          value={draft.term === null ? null : String(draft.term)}
+          onChange={(value) =>
+            setDraft({
+              ...draft,
+              term:
+                [...BILL_TERMS, 'other' as const].find((term) => String(term) === value) ?? 'other',
+            })
+          }
+          testId={`${testId}.term`}
+        />
         {draft.term === 'other' ? (
           <div className="mt-2 max-w-48">
             <TextField

@@ -102,7 +102,7 @@ for (const [width, height] of [
       .click();
     await page
       .getByTestId('repair.desk.intake.grade.screen')
-      .getByRole('button', { name: 'Original' })
+      .getByRole('radio', { name: 'Original' })
       .click();
     await page.getByTestId('repair.desk.intake.grade').scrollIntoViewIfNeeded();
     await check(`intake-grade-${size}`);

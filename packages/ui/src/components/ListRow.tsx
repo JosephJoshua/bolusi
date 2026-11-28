@@ -41,6 +41,8 @@ export interface ListRowProps {
   readonly checked?: boolean | undefined;
   /** The primary text is the thing to find (a person's name), so it is bold. */
   readonly emphasis?: boolean | undefined;
+  /** A row that undoes or ends something (cancel a servisan): its text in the danger colour. */
+  readonly danger?: boolean | undefined;
   /** A status under the text (a chip), so it never squeezes a long name the way a trailing chip does. */
   readonly below?: ReactNode;
   /** The record the row shows: it glows once when another device changes it (`FreshGlow`). */
@@ -72,6 +74,7 @@ const styles = StyleSheet.create({
   texts: { flex: 1, justifyContent: 'center' },
   primary: { ...type.body, color: color.text },
   primarySelected: { fontWeight: '600' },
+  primaryDanger: { color: color.danger },
   secondary: { ...type.bodySm, color: color.textMuted },
   below: { flexDirection: 'row', marginTop: space.xs },
   trailing: { flexDirection: 'row', alignItems: 'center', marginLeft: space.sm },
@@ -97,6 +100,7 @@ export function ListRow({
   selected,
   checked,
   emphasis = false,
+  danger = false,
   below,
   freshId,
   bleed,
@@ -114,7 +118,11 @@ export function ListRow({
       <View style={styles.texts}>
         <Text
           testID={`${testID}.primary`}
-          style={[styles.primary, selected === true || emphasis ? styles.primarySelected : null]}
+          style={[
+            styles.primary,
+            selected === true || emphasis ? styles.primarySelected : null,
+            danger ? styles.primaryDanger : null,
+          ]}
         >
           {primaryText}
         </Text>

@@ -701,7 +701,8 @@ export function DeviceFields({
                       key={option.id}
                       label={brand}
                       selected={device.brand === brand}
-                      onToggle={() => set({ brand })}
+                      // A shortcut into the field above: tapping the picked one again empties it.
+                      onToggle={() => set({ brand: device.brand === brand ? '' : brand })}
                       skipTab
                     />
                   );

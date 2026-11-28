@@ -23,7 +23,7 @@ import {
   Section,
   StatePanel,
   Tabs,
-  ToggleChip,
+  Segmented,
   type ColumnDef,
 } from '@bolusi/ui-web';
 import { ArrowDownUp, ChevronLeft, ChevronRight, Inbox, ReceiptText } from 'lucide-react';
@@ -242,22 +242,13 @@ function Today({
         <div className="flex min-w-0 flex-col gap-6">
           {/* The drawer this PC takes cash into; switched here when this person uses several. */}
           {day.cash.several ? (
-            <div
-              className="flex flex-wrap gap-2"
-              role="group"
-              aria-label={tm('money.drawer.pick')}
-              data-testid={`${testId}.drawers`}
-            >
-              {day.cash.drawers.map((row) => (
-                <ToggleChip
-                  key={row.ref}
-                  label={drawerLabel(row)}
-                  selected={day.cash.current?.ref === row.ref}
-                  onToggle={() => day.cash.choose(row.ref)}
-                  testId={`${testId}.drawer.${row.ref}`}
-                />
-              ))}
-            </div>
+            <Segmented
+              label={tm('money.drawer.pick')}
+              options={day.cash.drawers.map((row) => ({ value: row.ref, label: drawerLabel(row) }))}
+              value={day.cash.current?.ref ?? null}
+              onChange={(ref) => day.cash.choose(ref)}
+              testId={`${testId}.drawers`}
+            />
           ) : null}
           <QueryPanel query={drawerQuery} onRetry={day.retry}>
             {() =>
