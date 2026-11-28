@@ -24,8 +24,6 @@ import { Icon } from './Icon.js';
 const GAP = touch.gap;
 /** A radio cell's room either side of its label, inside its heaviest (picked) outline. */
 const PAD = space.md;
-/** Wider than any label on one line at the largest font. */
-const MEASURE_ROOM = 4096;
 /** Between the check (or tick box) and its label: room enough that they read as mark then words. */
 const ICON_GAP = space.sm;
 /** What a cell adds around its label: side padding, the outline, and a checkbox's tick box. */
@@ -93,18 +91,14 @@ export function pickColumns(
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
-  // Laid out out of sight, so the grid knows each label's one-line width before it picks columns.
-  // A zero-size clip around a row far wider than any screen: the labels lay out on one line at their
-  // natural width whatever the grid's own width, and nothing spills into the page.
-  measure: { position: 'absolute', top: 0, left: 0, width: 0, height: 0, overflow: 'hidden' },
-  measureRow: { width: MEASURE_ROOM, opacity: 0 },
-  measureText: { alignSelf: 'flex-start' },
+  // Always the full content width, whatever its parent aligns: the columns are shares of it.
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, alignSelf: 'stretch' },
+  // Until every label is measured each cell takes its label's own width, never squeezed, so its
+  // text reports its one-line width.
+  natural: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   cell: {
-    // Equal shares from the first frame: before the labels are measured the cells split one row
-    // evenly; afterwards each takes the same fixed width, so a short last row keeps the columns.
-    flexGrow: 1,
-    flexBasis: 0,
+    // Once measured, each cell takes the same fixed width (below), so a short last row keeps the
+    // columns.
     minHeight: sizes.option,
     paddingHorizontal: radioPad(border.hairline),
     paddingVertical: space.xs,
@@ -151,23 +145,29 @@ export function OptionGrid<V extends string>({
   const labelStyle = compact ? styles.compactLabel : styles.label;
   const slop = (touch.min - (compact ? sizes.control : sizes.option)) / 2;
   const [width, setWidth] = useState(0);
+  // Each label's one-line width, read from its own cell while the cells sit at their natural size
+  // (a hidden measuring copy never reported a layout on Android, and the cells collapsed).
   const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
-  // Each label, and for answers each of its words: a set that would stack can keep sharing a row
-  // with its labels on two lines ("Tanggal / lain") when every word still fits.
-  const words =
-    role === 'radio' ? options.flatMap((option) => option.label.split(' ')) : ([] as string[]);
-  const texts = [...new Set([...options.map((option) => option.label), ...words])];
-  const unmeasured = texts.filter((text) => measured[text] === undefined);
-  const ready = width > 0 && unmeasured.length === 0;
-  const widest = (of: readonly string[]) => Math.max(...of.map((text) => measured[text] ?? 0));
+  const labels = options.map((option) => option.label);
+  const ready = width > 0 && labels.every((label) => measured[label] !== undefined);
+  const widestLabel = Math.max(...labels.map((label) => measured[label] ?? 0));
+  // For answers, the widest word, scaled from its label by its share of the characters (a little
+  // over, as words differ in width): a set that would stack can keep sharing a row with its labels
+  // on two lines ("Tanggal / lain") when every word still fits.
+  const widestWord =
+    role === 'radio'
+      ? Math.max(
+          ...labels.flatMap((label) =>
+            label
+              .split(' ')
+              .map((word) =>
+                Math.ceil((1.15 * (measured[label] ?? 0) * word.length) / label.length),
+              ),
+          ),
+        )
+      : null;
   const columns = ready
-    ? pickColumns(
-        width,
-        widest(options.map((option) => option.label)),
-        words.length === 0 ? null : widest(words),
-        CELL_EXTRA[role],
-        options.length,
-      )
+    ? pickColumns(width, widestLabel, widestWord, CELL_EXTRA[role], options.length)
     : 0;
   // Whole pixels: a fractional basis can push the last cell of a full row onto the next line.
   const basis = columns > 0 ? Math.floor((width - (columns - 1) * GAP) / columns) : undefined;
@@ -179,30 +179,6 @@ export function OptionGrid<V extends string>({
       testID={testID}
       onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
     >
-      {/* Gone once every label is measured, so a label is never in the page twice. */}
-      {unmeasured.length === 0 ? null : (
-        <View
-          style={styles.measure}
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <View style={styles.measureRow}>
-            {unmeasured.map((text) => (
-              <Text
-                key={text}
-                style={[labelStyle, styles.measureText]}
-                onLayout={(event: LayoutChangeEvent) => {
-                  const w = Math.ceil(event.nativeEvent.layout.width);
-                  setMeasured((prev) => (prev[text] === w ? prev : { ...prev, [text]: w }));
-                }}
-              >
-                {text}
-              </Text>
-            ))}
-          </View>
-        </View>
-      )}
       {options.map((option) => {
         const selected = isSelected(option.value);
         return (
@@ -221,7 +197,7 @@ export function OptionGrid<V extends string>({
               compact ? styles.compactCell : null,
               role === 'checkbox' ? styles.checkCell : null,
               role === 'radio' && selected ? styles.pickedRadio : null,
-              basis === undefined ? null : { flexBasis: basis, flexGrow: 0 },
+              basis === undefined ? styles.natural : { flexBasis: basis, flexGrow: 0 },
               {
                 backgroundColor: selected ? color.infoBg : color.surface,
                 borderColor: selected ? color.primary : color.border,
@@ -241,6 +217,17 @@ export function OptionGrid<V extends string>({
               </View>
             ) : null}
             <Text
+              onLayout={
+                measured[option.label] !== undefined
+                  ? undefined
+                  : (event: LayoutChangeEvent) => {
+                      const w = Math.ceil(event.nativeEvent.layout.width);
+                      const label = option.label;
+                      setMeasured((prev) =>
+                        prev[label] === undefined ? { ...prev, [label]: w } : prev,
+                      );
+                    }
+              }
               style={[
                 labelStyle,
                 styles.cellLabel,

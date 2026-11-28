@@ -75,13 +75,8 @@ describe('SegmentedControl', () => {
     fire(r.get('seg'), 'onLayout', {
       nativeEvent: { layout: { x: 0, y: 0, width: 328, height: 0 } },
     });
-    // Whole labels, then each word (answers may take two lines rather than stack).
-    const labels = {
-      'Laci kas': 60,
-      'BCA Toko': 70,
-      'Uang pribadi pemilik': 130,
-      ...{ Laci: 30, kas: 25, BCA: 30, Toko: 35, Uang: 35, pribadi: 60, pemilik: 62 },
-    };
+    // Each label reports its one-line width from its own cell.
+    const labels = { 'Laci kas': 60, 'BCA Toko': 70, 'Uang pribadi pemilik': 130 };
     for (const [label, width] of Object.entries(labels)) {
       const measured = r.container.queryAll(
         (n) => n.props['children'] === label && n.props['onLayout'] !== undefined,
@@ -106,6 +101,30 @@ describe('SegmentedControl', () => {
     ).toHaveLength(1);
   });
 
+  // On Android a hidden measuring copy never reported its layout, and cells with a zero basis
+  // collapsed to their padding with no text shown. Until measured, each cell keeps its label's
+  // natural width and the label measures itself.
+  test('before its labels are measured, each cell is as wide as its label', () => {
+    const r = render(
+      <SegmentedControl
+        testID="seg"
+        options={[
+          { value: 'shared', label: 'Toko' },
+          { value: 'personal', label: 'Pribadi' },
+        ]}
+        value="shared"
+        onChange={vi.fn()}
+      />,
+    );
+    expect(StyleSheet.flatten(r.get('seg.shared').props['style'])).toMatchObject({
+      flexBasis: 'auto',
+      flexShrink: 0,
+    });
+    const label = r.container.queryAll((n) => n.type === 'Text' && n.props['children'] === 'Toko');
+    expect(label).toHaveLength(1);
+    expect(label[0]!.props['onLayout']).toBeTypeOf('function');
+  });
+
   test('picking never changes the label: same weight, same room', () => {
     const draw = (value: string) =>
       render(
@@ -122,8 +141,7 @@ describe('SegmentedControl', () => {
     const look = (value: string) => {
       const r = draw(value);
       const label = r.container.queryAll(
-        (n) =>
-          n.type === 'Text' && n.props['children'] === 'Saya' && n.props['onLayout'] === undefined,
+        (n) => n.type === 'Text' && n.props['children'] === 'Saya',
       )[0]!;
       // Everything but the colour: the picked label is tinted, nothing else may differ.
       const shape: Record<string, unknown> = { ...StyleSheet.flatten(label.props['style']) };
