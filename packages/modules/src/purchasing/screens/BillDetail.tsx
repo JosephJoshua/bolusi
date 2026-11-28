@@ -21,6 +21,7 @@ import {
   TextButton,
   TextInput,
   type,
+  RowDivider,
   Rows,
 } from '@bolusi/ui';
 import { useState } from 'react';
@@ -217,49 +218,50 @@ export function BillDetail({
                 <Text style={styles.lineAmount}>{formatMoney(line.amount)}</Text>
               </View>
             ))}
-            <Rows style={styles.totals}>
-              {row.charges === 0
-                ? null
-                : [
-                    <AmountRow
-                      label={tp('purchasing.bill.subtotal')}
-                      value={parts}
-                      testID={`${testID}.parts`}
-                      key="parts"
-                    />,
-                    <AmountRow
-                      key="charges"
-                      label={tp('purchasing.bill.charges')}
-                      value={row.charges}
-                      testID={`${testID}.charges`}
-                    />,
-                  ]}
-              <AmountRow
-                label={tp('purchasing.bill.total')}
-                value={row.total}
-                strong={!open || row.paid === 0}
-                tone={open ? 'text' : 'struck'}
-                testID={`${testID}.total`}
-              />
-              {open && row.paid > 0
-                ? [
-                    <AmountRow
-                      key="paid"
-                      label={tp('purchasing.bill.paid')}
-                      value={row.paid}
-                      testID={`${testID}.paid`}
-                    />,
-                    <AmountRow
-                      key="balance"
-                      label={tp('purchasing.bill.balance')}
-                      value={row.balance}
-                      strong
-                      testID={`${testID}.balance`}
-                    />,
-                  ]
-                : null}
-            </Rows>
           </Rows>
+          <RowDivider />
+          <View style={styles.totals}>
+            {row.charges === 0
+              ? null
+              : [
+                  <AmountRow
+                    label={tp('purchasing.bill.subtotal')}
+                    value={parts}
+                    testID={`${testID}.parts`}
+                    key="parts"
+                  />,
+                  <AmountRow
+                    key="charges"
+                    label={tp('purchasing.bill.charges')}
+                    value={row.charges}
+                    testID={`${testID}.charges`}
+                  />,
+                ]}
+            <AmountRow
+              label={tp('purchasing.bill.total')}
+              value={row.total}
+              strong={!open || row.paid === 0}
+              tone={open ? 'text' : 'struck'}
+              testID={`${testID}.total`}
+            />
+            {open && row.paid > 0
+              ? [
+                  <AmountRow
+                    key="paid"
+                    label={tp('purchasing.bill.paid')}
+                    value={row.paid}
+                    testID={`${testID}.paid`}
+                  />,
+                  <AmountRow
+                    key="balance"
+                    label={tp('purchasing.bill.balance')}
+                    value={row.balance}
+                    strong
+                    testID={`${testID}.balance`}
+                  />,
+                ]
+              : null}
+          </View>
         </Section>
 
         {row.payments.length === 0 && row.fromCredit === 0 ? null : (
@@ -434,7 +436,7 @@ const styles = StyleSheet.create({
   lineAmount: { ...type.body, color: color.text, ...numeric },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
   paymentAction: { alignItems: 'flex-start', marginLeft: -space.sm },
-  totals: { marginTop: space.sm },
+  totals: { paddingTop: space.sm },
   recorded: { ...type.caption, color: color.textMuted, marginTop: space.lg },
   voidAction: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
   voidHint: { marginTop: space.md },
