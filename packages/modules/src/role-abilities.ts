@@ -209,6 +209,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   AUTH_PERMISSION.auditView,
   // Writing off parts a transfer never delivered closes a shortfall (owner decision 2026-11-25).
   INVENTORY_PERMISSION.settleTransfer,
+  // Damaged parts back into usable stock could hide a loss (owner decision 2026-11-28).
+  INVENTORY_PERMISSION.restoreRusak,
   // What parts cost to buy and what the store owes its suppliers (owner decision 2026-11-25).
   PURCHASING_PERMISSION.bills,
   // Money leaving the business to suppliers (owner decision 2026-11-25).

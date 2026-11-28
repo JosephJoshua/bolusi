@@ -10,7 +10,13 @@
 import type { ReadonlyProjectionDb } from '@bolusi/core';
 
 import { chunks } from '../../shared/chunks.js';
-import { OPNAME_USE_KIND, type MovementKind, type OpnameStage } from '../constants.js';
+import {
+  OPNAME_USE_KIND,
+  placeQty,
+  type MovementKind,
+  type OpnameStage,
+  type StockPlace,
+} from '../constants.js';
 import { foldCost, type CostMovement } from '../cost.js';
 import type { InventoryDatabase } from '../schema.js';
 
@@ -242,13 +248,15 @@ export interface StoreMovement {
   readonly itemId: string;
   readonly kind: MovementKind;
   readonly qty: number;
+  readonly place: StockPlace;
+  readonly fromPlace: StockPlace | null;
   readonly counted: number | null;
   readonly useKind: string | null;
   readonly useId: string | null;
   readonly at: number;
 }
 
-/** The store's movements of these parts, by part. */
+/** The store's movements of these parts, in every place, by part. */
 export async function storeMovements(
   db: Db,
   scope: { readonly tenantId: string; readonly storeId: string },
@@ -258,7 +266,18 @@ export async function storeMovements(
   for (const ids of chunks([...new Set(itemIds)])) {
     const rows = await db
       .selectFrom('inventoryMovements')
-      .select(['id', 'itemId', 'kind', 'qty', 'counted', 'useKind', 'useId', 'at'])
+      .select([
+        'id',
+        'itemId',
+        'kind',
+        'qty',
+        'place',
+        'fromPlace',
+        'counted',
+        'useKind',
+        'useId',
+        'at',
+      ])
       .where('tenantId', '=', scope.tenantId)
       .where('storeId', '=', scope.storeId)
       .where('itemId', 'in', ids)
@@ -270,6 +289,8 @@ export async function storeMovements(
         itemId: row.itemId,
         kind: row.kind as MovementKind,
         qty: Number(row.qty),
+        place: row.place as StockPlace,
+        fromPlace: row.fromPlace as StockPlace | null,
         counted: row.counted === null ? null : Number(row.counted),
         useKind: row.useKind,
         useId: row.useId,
@@ -286,32 +307,47 @@ function after(a: StoreMovement, b: StoreMovement): boolean {
 }
 
 /**
- * What the store had of a part at `at`: its latest count by then, plus every other move after that
- * count up to `at`. The opname's own adjustments are left out, so its differences read the same
- * before and after it is approved.
+ * What the store had of a part in `place` at `at`: its latest count of that place by then, plus
+ * every other move in or out of it after that count up to `at`. The opname's own adjustments are
+ * left out, so its differences read the same before and after it is approved.
  */
-export function stockAt(movements: readonly StoreMovement[], at: number, opnameId: string): number {
+export function stockAt(
+  movements: readonly StoreMovement[],
+  at: number,
+  opnameId: string,
+  place: StockPlace = 'stock',
+): number {
   const until = movements.filter(
     (m) => m.at <= at && !(m.useKind === OPNAME_USE_KIND && m.useId === opnameId),
   );
   let latest: StoreMovement | undefined;
   for (const m of until) {
-    if (m.kind === 'counted' && (latest === undefined || after(m, latest))) latest = m;
+    if (m.kind === 'counted' && m.place === place && (latest === undefined || after(m, latest))) {
+      latest = m;
+    }
   }
   let stock = latest?.counted ?? 0;
   for (const m of until) {
-    if (m.kind !== 'counted' && (latest === undefined || after(m, latest))) stock += m.qty;
+    if (m.kind !== 'counted' && (latest === undefined || after(m, latest))) {
+      stock += placeQty(m, place);
+    }
   }
   return stock;
 }
 
-/** The moves (other than counts) between `from` and `to`: a sheet's part that moved before entry. */
+/**
+ * The moves (other than counts) in or out of `place` between `from` and `to`: a sheet's part that
+ * moved before entry.
+ */
 export function movedBetween(
   movements: readonly StoreMovement[],
   from: number,
   to: number,
+  place: StockPlace = 'stock',
 ): number {
-  return movements.filter((m) => m.kind !== 'counted' && m.at > from && m.at <= to).length;
+  return movements.filter(
+    (m) => m.kind !== 'counted' && m.at > from && m.at <= to && placeQty(m, place) !== 0,
+  ).length;
 }
 
 export interface OpnameLine {
@@ -411,6 +447,8 @@ export async function averageCosts(
       at: m.at,
       kind: m.kind,
       qty: m.qty,
+      place: m.place,
+      fromPlace: m.fromPlace,
       counted: m.counted,
       unitCost: prices.get(m.id) ?? null,
     }));

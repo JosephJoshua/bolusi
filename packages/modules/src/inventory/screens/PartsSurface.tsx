@@ -28,6 +28,8 @@ import {
 import { useInventoryRuntime } from '../runtime.js';
 import { CategoryForm, CategoryList } from './CategoryScreens.js';
 import { CountStep } from './CountStep.js';
+import { RusakStep } from './RusakStep.js';
+import type { RusakMove } from '../item-actions.js';
 import { FilterStep } from './FilterStep.js';
 import { PartDetail } from './PartDetail.js';
 import { PartForm } from './PartForm.js';
@@ -40,6 +42,7 @@ type View =
   | { readonly kind: 'add' }
   | { readonly kind: 'edit'; readonly part: ItemDetailRow }
   | { readonly kind: 'count'; readonly part: ItemRow }
+  | { readonly kind: 'rusak'; readonly part: ItemRow; readonly move: RusakMove }
   | { readonly kind: 'filter' }
   | { readonly kind: 'categories' }
   | { readonly kind: 'category'; readonly category?: CategoryRow | undefined };
@@ -117,6 +120,7 @@ export function PartsSurface({
           return;
         case 'edit':
         case 'count':
+        case 'rusak':
           leave({ kind: 'part', itemId: view.part.id });
           return;
       }
@@ -159,6 +163,7 @@ export function PartsSurface({
         onBack={() => setView({ kind: 'list' })}
         onEdit={(part) => setView({ kind: 'edit', part })}
         onCount={(part) => setView({ kind: 'count', part })}
+        onRusak={(part, move) => setView({ kind: 'rusak', part, move })}
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
@@ -199,6 +204,17 @@ export function PartsSurface({
             chrome={chrome}
             part={view.part}
             onDone={() => openPart(view.part.id, 'inventory.done.counted')}
+            onCancel={() => openPart(view.part.id)}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'rusak':
+        return (
+          <RusakStep
+            chrome={chrome}
+            part={view.part}
+            move={view.move}
+            onDone={() => openPart(view.part.id, `inventory.rusak.${view.move}.done`)}
             onCancel={() => openPart(view.part.id)}
             onRegisterDiscardGuard={registerGuard}
           />

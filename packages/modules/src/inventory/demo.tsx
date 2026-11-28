@@ -15,7 +15,13 @@ import {
   type CategoryField,
   type FieldValues,
 } from './categories.js';
-import { INVENTORY_PERMISSION, TAG_FACET, type MovementKind } from './constants.js';
+import {
+  INVENTORY_PERMISSION,
+  placeQty,
+  TAG_FACET,
+  type MovementKind,
+  type StockPlace,
+} from './constants.js';
 import { compactModel } from '../shared/model-key.js';
 import { fitsLine } from './applier.js';
 import { costOnUse, foldCost } from './cost.js';
@@ -293,6 +299,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       itemId,
       kind,
       qty,
+      place: 'stock',
+      fromPlace: null,
       counted: null,
       useKind: null,
       useId: null,
@@ -332,6 +340,13 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       record(id, 'counted', seed.stock, { counted: seed.stock, at: now - 86_400_000 });
     }
   }
+  // One part with a damaged piece set aside, so Rusak shows on the first LCD.
+  record(items[1]!.id, 'moved', 1, {
+    place: 'rusak',
+    fromPlace: 'stock',
+    note: 'Layar bergaris',
+    at: now - 3_600_000,
+  });
   items.push({
     id: newId('item'),
     name: 'LCD Nokia 2.3',
@@ -345,14 +360,17 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     archived: true,
   });
 
-  // As queries.ts: the latest count, plus what moved after it.
-  const onHand = (itemId: string): number => {
+  // As queries.ts: the latest count of the place, plus what moved in or out of it after.
+  const inPlace = (itemId: string, place: StockPlace): number => {
     const own = movements.filter((m) => m.itemId === itemId);
-    const counts = own.filter((m) => m.kind === 'counted').sort((a, b) => b.at - a.at);
+    const counts = own
+      .filter((m) => m.kind === 'counted' && m.place === place)
+      .sort((a, b) => b.at - a.at);
     const last = counts[0];
     const after = own.filter((m) => m.kind !== 'counted' && (last === undefined || m.at > last.at));
-    return (last?.counted ?? 0) + after.reduce((sum, m) => sum + m.qty, 0);
+    return (last?.counted ?? 0) + after.reduce((sum, m) => sum + placeQty(m, place), 0);
   };
+  const onHand = (itemId: string): number => inPlace(itemId, 'stock');
   const row = (item: DemoItem): ItemRow => ({
     id: item.id,
     name: item.name,
@@ -361,6 +379,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     fits: fitsLine(item.models),
     archived: item.archived,
     onHand: onHand(item.id),
+    rusak: inPlace(item.id, 'rusak'),
   });
   const find = (itemId: string): DemoItem => {
     const item = items.find((p) => p.id === itemId);
@@ -725,6 +744,32 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           useKind: 'repair_ticket',
           useId: target.id,
           useLabel: target.label,
+          ...(input['rusak'] === true ? { place: 'rusak' as const } : {}),
+        }),
+      };
+    },
+    moveToRusak: (input) => {
+      require(I.count);
+      const item = find(String(input['itemId']));
+      return {
+        movementId: record(item.id, 'moved', Number(input['qty']), {
+          place: 'rusak',
+          fromPlace: 'stock',
+          note: String(input['note']),
+        }),
+      };
+    },
+    moveFromRusak: (input) => {
+      require(I.restoreRusak);
+      const item = find(String(input['itemId']));
+      if (Number(input['qty']) > inPlace(item.id, 'rusak')) {
+        throw new DomainError('VALIDATION_FAILED', { field: 'qty' });
+      }
+      return {
+        movementId: record(item.id, 'moved', Number(input['qty']), {
+          place: 'stock',
+          fromPlace: 'rusak',
+          note: String(input['note']),
         }),
       };
     },
