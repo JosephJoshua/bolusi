@@ -569,9 +569,10 @@ export function TicketDetail({
     statusSite: runtime.statusSite,
     offersClaim: onStartClaim !== undefined,
   });
-  const primary = layout.next ?? undefined;
-  // An owner who may answer a waiting cancel gets the answer as the bottom action.
+  // A cancel asked of an owner holds the work: no next step is pushed until it is answered, and an
+  // owner who may answer gets the answer as the bottom action.
   const cancelAsked = query.status === 'ready' ? waitingCancel(query.data.approvals) : undefined;
+  const primary = cancelAsked === undefined ? (layout.next ?? undefined) : undefined;
   const answer = cancelAsked?.canDecide === true ? cancelAsked : undefined;
   // Cancelling the servisan or taking its handover back: at the end of the page and in "Lainnya".
   const finals = [...FINAL_ACTIONS].filter((action) => actions.includes(action));
@@ -877,7 +878,7 @@ export function TicketDetail({
     const shortAssignKey: RepairKey =
       row.technicianId === null ? 'repair.action.assignShort' : 'repair.action.reassignShort';
     const contextual = (action: TicketAction): ReactNode =>
-      besideFact(action, row) && actions.includes(action) && layout.next !== action ? (
+      besideFact(action, row) && actions.includes(action) && primary !== action ? (
         <TextButton
           label={
             action === 'assign'
@@ -1333,7 +1334,7 @@ export function TicketDetail({
         value={
           row.repairTypes.length === 0
             ? tn('repair.repairTypes.none')
-            : row.repairTypes.map((type) => warrantyLine(type, row.returnedAt)).join('\n')
+            : row.repairTypes.map((type) => warrantyLine(type, row.returnedAt, true)).join('\n')
         }
         wide
         action={
@@ -1373,7 +1374,7 @@ export function TicketDetail({
               id: claimOf.id,
               value: [
                 claimOf.ticketNumber,
-                ...claimOf.repairTypes.map((type) => warrantyLine(type, claimOf.returnedAt)),
+                ...claimOf.repairTypes.map((type) => warrantyLine(type, claimOf.returnedAt, true)),
               ].join('\n'),
               number: claimOf.ticketNumber,
               key: 'of' as const,

@@ -255,12 +255,14 @@ export function TicketPane({
   // An owner who may answer a waiting cancel gets the answer as the next step.
   const cancelAsked = query.status === 'ready' ? waitingCancel(query.data.approvals) : undefined;
   const answer = cancelAsked?.canDecide === true ? cancelAsked : undefined;
+  // A waiting cancel holds the work: no next step is pushed until it is answered.
+  const next = cancelAsked === undefined ? layout.next : null;
 
   const label = (action: TicketAction): string =>
     ticketActionLabel(action, can, ticket?.technicianId ?? null);
 
   const contextual = (action: TicketAction, row: TicketDetailRow): ReactNode =>
-    besideFact(action, row) && actions.includes(action) && layout.next !== action ? (
+    besideFact(action, row) && actions.includes(action) && next !== action ? (
       // The short word beside a fact ("Ubah"), named in full on hover.
       <Tooltip label={label(action)}>
         <Button
@@ -512,7 +514,7 @@ export function TicketPane({
           </div>
         ) : null}
         {answer === undefined &&
-        layout.next === null &&
+        next === null &&
         layout.alternative === null &&
         messageKind === null &&
         claimAction === null ? null : (
@@ -528,13 +530,13 @@ export function TicketPane({
                 data-testid="repair.desk.ticket.action.answerCancel"
               />
             )}
-            {layout.next === null ? null : (
+            {next === null ? null : (
               <Button
-                label={label(layout.next)}
-                variant={answer === undefined ? 'primary' : 'secondary'}
-                onClick={() => perform(layout.next!, row)}
+                label={label(next)}
+                variant="primary"
+                onClick={() => perform(next, row)}
                 busy={runner.busy}
-                data-testid={`repair.desk.ticket.action.${layout.next}`}
+                data-testid={`repair.desk.ticket.action.${next}`}
               />
             )}
             {layout.alternative === null ? null : (
@@ -909,7 +911,7 @@ export function TicketPane({
             ? tn('repair.repairTypes.none')
             : row.repairTypes.map((type) => (
                 <span key={type.item} className="block">
-                  {warrantyLine(type, row.returnedAt)}
+                  {warrantyLine(type, row.returnedAt, true)}
                 </span>
               ))
         }
@@ -952,7 +954,9 @@ export function TicketPane({
             {
               id: claimOf.id,
               number: claimOf.ticketNumber,
-              lines: claimOf.repairTypes.map((type) => warrantyLine(type, claimOf.returnedAt)),
+              lines: claimOf.repairTypes.map((type) =>
+                warrantyLine(type, claimOf.returnedAt, true),
+              ),
               key: 'of' as const,
             },
           ]),

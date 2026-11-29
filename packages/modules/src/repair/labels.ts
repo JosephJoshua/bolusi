@@ -7,6 +7,7 @@ import {
   formatMoney,
   formatPhone,
   formatSignedMoney,
+  keepNumbersWhole,
   translateOpType,
 } from '@bolusi/i18n';
 
@@ -242,11 +243,20 @@ export function warrantyTerms(type: RecordedRepairType, returnedAt: number | nul
  * A type and its warranty on one line, as the ticket lists them: "Ganti layar · garansi 30 hari",
  * "Ganti layar · garansi s/d 27/11/2026", "Kena air · tanpa garansi".
  */
-export function warrantyLine(type: RecordedRepairType, returnedAt: number | null): string {
+export function warrantyLine(
+  type: RecordedRepairType,
+  returnedAt: number | null,
+  /** On a screen the terms ("garansi 30 hari") wrap whole, never leaving "30 hari" alone. */
+  screen = false,
+): string {
   const name = repairTypeLabel(type);
+  const terms = warrantyTerms(type, returnedAt);
   return type.warrantyDays === 0
     ? tn('repair.warranty.lineNone', { name })
-    : tn('repair.warranty.line', { name, terms: warrantyTerms(type, returnedAt) });
+    : tn('repair.warranty.line', {
+        name,
+        terms: screen ? keepNumbersWhole(terms).replace(/ /g, '\u00A0') : terms,
+      });
 }
 
 /** What an open step says once the ticket changed under it and the step can no longer finish. */

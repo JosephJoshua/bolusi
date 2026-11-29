@@ -493,6 +493,8 @@ test('the counter asks to cancel: the fee in Rupiah with its reason, then the wa
   await expect(page.getByTestId('repair.ticket.cancelWaiting')).toContainText(
     'Menunggu pembatalan',
   );
+  // The work waits too: no "Pilih teknisi" pushed at the bottom while the owner decides.
+  await expect(page.getByText('Pilih teknisi', { exact: true })).toHaveCount(0);
   await shoot(page, 'cancel-waiting');
 });
 
@@ -830,7 +832,7 @@ test('once the phone goes home, the warranty shows its last day', async ({ page 
   await open(page, 'counter');
   await tap(page, 'repair.board.views.pickup');
   await tap(page, 'repair.board.row.t-4');
-  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText('· garansi 30 hari');
+  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(/·\sgaransi\s30\shari/);
   await tap(page, 'repair.ticket.action.handover');
   await payCash(page);
   await tickHandoverChecks(page);
@@ -839,7 +841,7 @@ test('once the phone goes home, the warranty shows its last day', async ({ page 
   await tap(page, 'repair.handover.primary');
   await skipSlip(page);
   await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(
-    /· garansi s\/d \d{2}\/\d{2}\/\d{4}/,
+    /·\sgaransi\ss\/d\s\d{2}\/\u2060?\d{2}\/\u2060?\d{4}/,
   );
   // A phone that went home keeps the types it was repaired for.
   await expect(page.getByTestId('repair.ticket.action.repairTypes')).toHaveCount(0);
@@ -850,7 +852,7 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   await open(page, 'counter');
   await fill(page, 'repair.board.search', 'K7Q-0005');
   await tap(page, 'repair.board.row.t-8');
-  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText('· garansi s/d');
+  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(/·\sgaransi\ss\/d/);
   await tap(page, 'repair.ticket.action.warrantyClaim');
   // The same customer and phone, and the claim says where its warranty comes from.
   await expect(page.getByTestId('repair.intake.claim')).toContainText('K7Q-0005');
@@ -892,7 +894,9 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
 
   const link = page.getByTestId('repair.ticket.claimLink');
   await expect(link).toContainText('K7Q-0005');
-  await expect(link).toContainText(/Ganti layar \(Original\) · garansi s\/d \d{2}\/\d{2}\/\d{4}/);
+  await expect(link).toContainText(
+    /Ganti layar \(Original\) ·\sgaransi\ss\/d\s\d{2}\/\u2060?\d{2}\/\u2060?\d{4}/,
+  );
   await expect(page.getByTestId('repair.ticket.repairTypes')).toHaveCount(0);
   await shoot(page, 'claim-ticket');
   // Each servisan links to the other.
