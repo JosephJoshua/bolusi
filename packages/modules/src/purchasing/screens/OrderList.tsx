@@ -2,7 +2,7 @@
  * OrderList — this store's orders to suppliers: the ones still running (drafts, and orders waiting
  * on parts) or the ones done. Each row says who it is from, how far it has arrived and its stage.
  */
-import { formatDate, formatMoney, t, translateErrorCode } from '@bolusi/i18n';
+import { formatDate, t, translateErrorCode } from '@bolusi/i18n';
 import {
   Amount,
   AppShell,
@@ -18,6 +18,7 @@ import {
   touch,
   type,
   ValueText,
+  numeric,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -377,13 +378,13 @@ const BillListRow = memo(function BillListRow({
 }: BillListRowProps): React.JSX.Element {
   const voided = row.status === 'void';
   const chip = billChip(row, today);
-  const { owed, meta } = billRowLines(row, notaText(row), today);
-  // One layout for every bill: the supplier and total, where it stands, what is owed, the nota.
+  const { amount, spoken, total, meta } = billRowLines(row, notaText(row), today);
+  // One layout for every bill: the supplier and what is left, where it stands, the total, the nota.
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={[row.supplierName, formatMoney(row.total), tp(chip.key), owed, meta]
+      accessibilityLabel={[row.supplierName, spoken, tp(chip.key), total, meta]
         .filter((part) => part !== null)
         .join(', ')}
       accessibilityState={{ selected }}
@@ -398,12 +399,12 @@ const BillListRow = memo(function BillListRow({
         <ValueText lines={2} style={styles.name}>
           {row.supplierName}
         </ValueText>
-        <Amount value={row.total} tone={voided ? 'struck' : 'text'} />
+        <Amount value={amount} tone={voided ? 'struck' : 'text'} />
       </View>
       <View style={styles.chipLine}>
         <Chip label={tp(chip.key)} icon={chip.icon} tone={chip.tone} />
       </View>
-      {owed === null ? null : <Text style={[styles.details, styles.owed]}>{owed}</Text>}
+      {total === null ? null : <Text style={styles.total}>{total}</Text>}
       <Text style={styles.meta}>{meta}</Text>
     </Pressable>
   );
@@ -467,6 +468,6 @@ const styles = StyleSheet.create({
   rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   name: { ...type.bodyBold, color: color.text, flex: 1 },
   details: { ...type.bodySm, color: color.text },
-  owed: { fontWeight: '600' },
   meta: { ...type.caption, color: color.textMuted },
+  total: { ...type.bodySm, color: color.textMuted, ...numeric },
 });

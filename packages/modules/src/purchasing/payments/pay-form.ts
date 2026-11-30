@@ -79,20 +79,31 @@ export function wholeParts(parts: readonly (string | null)[]): string {
 }
 
 /**
- * A bill's row under its chip: what is still owed ("Sisa Rp 540.000") when part of it is paid
- * (unpaid, it is the total on the row already; settled or void, the chip says so), then the line
- * that finds it: when it falls due while owed, its number and the nota. Each part is kept whole,
- * so the line breaks only between them.
+ * A bill's row, as the PC's Sisa column reads it: the amount on the row is what is still owed
+ * while any is (settled or void, the total, with the chip saying which). Part paid, the total
+ * follows under the chip ("Total Rp 1.500.000"). Then the line that finds it: when it falls due
+ * while owed, its number and the nota. Each part is kept whole, so the line breaks only between them.
  */
 export function billRowLines(
   bill: Pick<BillRow, 'balance' | 'dueOn' | 'status' | 'billNumber' | 'total'>,
   nota: string,
   today: number,
-): { readonly owed: string | null; readonly meta: string } {
+): {
+  readonly amount: number;
+  /** Read aloud with the amount: "Sisa Rp 540.000" while owed. */
+  readonly spoken: string;
+  readonly total: string | null;
+  readonly meta: string;
+} {
   const { owed } = billStanding(bill, today);
   const due = owed === null || bill.dueOn === null ? null : dueTextOf(bill.dueOn);
   return {
-    owed: bill.balance === bill.total ? null : owed,
+    amount: owed === null ? bill.total : bill.balance,
+    spoken: owed ?? formatMoney(bill.total),
+    total:
+      owed === null || bill.balance === bill.total
+        ? null
+        : tp('purchasing.bill.totalLine', { amount: formatMoney(bill.total) }),
     meta: wholeParts([due, bill.billNumber, nota]),
   };
 }

@@ -48,7 +48,7 @@ export function Segmented<T extends string>({
   /** The question the options answer, read aloud. */
   readonly label: string;
   readonly size?: 'sm' | 'md';
-  /** In a row that scrolls sideways: keep the options' full width rather than shrink with the row. */
+  /** In a row that scrolls sideways: keep the options on one line at full width, never stacked. */
   readonly keepWidth?: boolean | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
@@ -60,7 +60,8 @@ export function Segmented<T extends string>({
   useLayoutEffect(() => {
     const measure = (): void => {
       const width = probe.current?.scrollWidth ?? 0;
-      setStacked(width > roomIn(box.current) + 0.5);
+      // In a row that scrolls sideways the options keep one line, however narrow the row.
+      setStacked(!keepWidth && width > roomIn(box.current) + 0.5);
     };
     measure();
     const parent = box.current?.parentElement;
@@ -68,7 +69,7 @@ export function Segmented<T extends string>({
     const observer = new ResizeObserver(measure);
     observer.observe(parent);
     return () => observer.disconnect();
-  }, [options, size]);
+  }, [options, size, keepWidth]);
 
   const onValueChange = (next: string): void => {
     // Re-clicking the chosen option keeps it: one of these is always the answer.
