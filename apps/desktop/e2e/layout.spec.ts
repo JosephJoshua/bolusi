@@ -415,6 +415,23 @@ for (const [width, height] of [
       .click();
     await expect(page.getByTestId('inventory.desk.opname.work.sheet')).toBeVisible();
     await check(`opname-sheet-${size}`);
+    // Typing in the printed sheet from a photo of it: the page beside every row read.
+    await page.getByTestId('inventory.desk.opname.work.paper').click();
+    await page
+      .getByRole('menuitem', { name: /^Lembar / })
+      .first()
+      .click();
+    await page.getByTestId('inventory.desk.opname.work.scan').click();
+    await expect(page.getByTestId('inventory.desk.scan.review.row.10')).toBeVisible();
+    // The row read unclearly, picked: banded on its page, with why it is marked.
+    await page
+      .getByTestId('inventory.desk.scan.review.row.5')
+      .getByText('LCD Oppo A16/A16s KW')
+      .click();
+    await check(`opname-scan-${size}`);
+    await page.getByTestId('inventory.desk.scan.review.row.5.confirm').click();
+    await page.getByTestId('inventory.desk.scan.submit').click();
+    await expect(page.getByTestId('inventory.desk.scan')).toBeHidden();
     await page.getByTestId('inventory.desk.opname.work.tabs.review').click();
     await page.getByTestId('inventory.desk.opname.work.review.filter.all').click();
     await expect(page.getByTestId('inventory.desk.opname.work.review.table')).toBeVisible();

@@ -18,6 +18,7 @@ import {
   SegmentedControl,
   space,
   Text,
+  TextButton,
   touch,
   type,
 } from '@bolusi/ui';
@@ -60,6 +61,8 @@ export interface CountListProps {
   ) => void;
   /** Back to counting directly from typing a paper sheet. */
   readonly onLive: () => void;
+  /** Fill the sheet being typed in from a photo of it; absent while counting directly. */
+  readonly onScan?: (() => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -74,6 +77,7 @@ export function CountList({
   onBack,
   onCount,
   onLive,
+  onScan,
   testID = 'inventory.opname.count',
 }: CountListProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
@@ -224,6 +228,17 @@ export function CountList({
           }
           testID={`${testID}.search`}
         />
+        {onScan === undefined || !editable ? null : (
+          <View style={styles.fromPhoto}>
+            <TextButton
+              label={ti('inventory.opname.scan.action')}
+              icon="camera"
+              edge="start"
+              onPress={onScan}
+              testID={`${testID}.fromPhoto`}
+            />
+          </View>
+        )}
       </View>
       <View style={styles.filters}>
         <SegmentedControl<SheetFilter>
@@ -321,6 +336,7 @@ const CountRow = memo(function CountRow({
 
 const styles = StyleSheet.create({
   search: { marginBottom: space.sm },
+  fromPhoto: { alignSelf: 'flex-start', marginTop: space.xs },
   filters: { marginBottom: space.xs },
   group: {
     ...type.caption,

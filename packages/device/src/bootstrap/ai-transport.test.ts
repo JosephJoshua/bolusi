@@ -2,7 +2,11 @@
 // server can give turned into the outcome the receive form explains. `fetch` is injected.
 import { describe, expect, test, vi } from 'vitest';
 
-import { createFetchAiLimits, createFetchNotaReader } from './ai-transport.js';
+import {
+  createFetchAiLimits,
+  createFetchCountSheetReader,
+  createFetchNotaReader,
+} from './ai-transport.js';
 
 const MEDIA = '01920000-0000-7000-8000-0000000000f1';
 const RESULT = {
@@ -70,6 +74,29 @@ describe('reading a nota photo', () => {
       kind: 'denied',
     });
     expect(unused).not.toHaveBeenCalled();
+  });
+});
+
+describe('reading a count sheet photo', () => {
+  test('asks its own route the same way, and a nota reply is no sheet', async () => {
+    const sheet = {
+      reading: {
+        reference: 'OP-W4M-0003',
+        lines: [{ row: 1, name: 'LCD iPhone 11', count: 4, damaged: null, sure: true, top: 210 }],
+      },
+      repeatedRows: [],
+    };
+    const doFetch = vi.fn(async () => jsonResponse(200, sheet));
+    const read = createFetchCountSheetReader({
+      baseUrl: 'https://api.example.com',
+      deviceToken: () => Promise.resolve('bdt_secret'),
+      fetchImpl: doFetch as unknown as typeof fetch,
+    })('u-manager');
+    expect(await read(MEDIA)).toEqual({ kind: 'read', result: sheet });
+    const [url] = doFetch.mock.calls[0] as unknown as [string];
+    expect(url).toBe('https://api.example.com/v1/ai/read/count-sheet');
+    doFetch.mockImplementation(async () => jsonResponse(200, RESULT));
+    expect(await read(MEDIA)).toEqual({ kind: 'unavailable' });
   });
 });
 

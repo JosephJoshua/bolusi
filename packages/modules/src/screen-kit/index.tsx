@@ -34,6 +34,15 @@ export type {
 export { notHere, useLiveQuery, type LiveSource, type QueryState } from './live.js';
 // The app provides it around every screen (a read the server refused the PIN for offers it).
 export { SignInAgainContext, type SignInAgain } from '@bolusi/ui/sign-in-again';
+export {
+  PAPER_POLL_MS,
+  PAPER_POLLS,
+  usePaperPages,
+  type PaperPage,
+  type PaperPageStage,
+  type PaperPages,
+  type PaperReadOutcome,
+} from './paper-pages.js';
 export { FRESH_ACTION_MS, TYPING_PAUSE_MS, useJustReplaced, useSettledValue } from './settled.js';
 export {
   changeView,

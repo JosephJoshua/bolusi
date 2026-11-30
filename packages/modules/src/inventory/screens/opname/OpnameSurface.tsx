@@ -27,6 +27,7 @@ import { CountStep } from './CountStep.js';
 import { OpnameDetail } from './OpnameDetail.js';
 import { OpnameList } from './OpnameList.js';
 import { ReviewList } from './ReviewList.js';
+import { SheetScanStep } from './SheetScanStep.js';
 import {
   ApproveStep,
   PaperStep,
@@ -50,6 +51,7 @@ type View =
       readonly scanned: boolean;
     }
   | { readonly kind: 'paper'; readonly opname: OpnameRow }
+  | { readonly kind: 'scan'; readonly opname: OpnameRow; readonly typing: OpnameSheetPrintRow }
   | {
       readonly kind: 'print';
       readonly opname: OpnameRow;
@@ -159,6 +161,9 @@ export function OpnameSurface({
         case 'part':
           setView({ kind: 'count', opname: view.opname });
           return;
+        case 'scan':
+          leave(() => setView({ kind: 'count', opname: view.opname }));
+          return;
         case 'recount':
           leave(() => setView({ kind: 'review', opname: view.opname }));
           return;
@@ -260,6 +265,27 @@ export function OpnameSurface({
               setView({ kind: 'part', opname: view.opname, line, lines, scanned })
             }
             onLive={() => setTyping(null)}
+            onScan={
+              typing?.opnameId === view.opname.id
+                ? () => setView({ kind: 'scan', opname: view.opname, typing })
+                : undefined
+            }
+          />
+        );
+      case 'scan':
+        return (
+          <SheetScanStep
+            chrome={chrome}
+            opname={view.opname}
+            typing={view.typing}
+            onDone={(saved) => {
+              // What was not saved is still to count: the list shows those.
+              if (saved.left > 0) setFilter('uncounted');
+              setNotice('inventory.opname.scan.done');
+              setView({ kind: 'count', opname: view.opname });
+            }}
+            onCancel={() => setView({ kind: 'count', opname: view.opname })}
+            onRegisterDiscardGuard={registerGuard}
           />
         );
       case 'part':

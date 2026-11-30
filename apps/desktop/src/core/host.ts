@@ -58,7 +58,11 @@ import {
   type StaffControls,
 } from '@bolusi/device/bootstrap/staff';
 import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
-import { createFetchAiLimits, createFetchNotaReader } from '@bolusi/device/bootstrap/ai-transport';
+import {
+  createFetchAiLimits,
+  createFetchCountSheetReader,
+  createFetchNotaReader,
+} from '@bolusi/device/bootstrap/ai-transport';
 import { createAiLimitControls, type AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
@@ -269,6 +273,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const notaReaderFor = createFetchNotaReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const countSheetReaderFor = createFetchCountSheetReader({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -499,6 +509,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       qris: qrisFor,
       ownPay: ownPayFor,
       readNota: notaReaderFor,
+      readCountSheet: countSheetReaderFor,
       statusSite: deps.apiBaseUrl,
     });
   }
@@ -1166,6 +1177,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       untyped(inventoryFor(userId).query)(knownName(inventoryModule.queries, name), input),
     'inventory.run': (userId: string, name: string, input: unknown) =>
       untyped(inventoryFor(userId).run)(knownName(inventoryModule.commands, name), input),
+    'inventory.readCountSheet': (userId: string, mediaId: string) => {
+      const read = inventoryFor(userId).readCountSheet;
+      return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
+    },
+    'inventory.loadPhoto': (userId: string, ref: ThumbnailRef) => {
+      const load = inventoryFor(userId).loadPhoto;
+      return load === undefined ? Promise.resolve({ kind: 'unavailable' }) : load(ref);
+    },
     // Orders to suppliers and their deliveries, for the same person.
     'purchasing.query': (userId: string, name: string, input: unknown) =>
       untyped(purchasingFor(userId).query)(knownName(purchasingModule.queries, name), input),
