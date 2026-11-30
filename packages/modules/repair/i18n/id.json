@@ -118,14 +118,14 @@
     "consequenceFree": "HP dikembalikan tanpa biaya.",
     "noFee": "Tanpa biaya",
     "fee": "Biaya pembatalan",
-    "beforeWork": "Belum mulai dikerjakan",
-    "afterWork": "Sudah mulai dikerjakan",
+    "beforeWork": "Biaya toko sebelum servisan mulai dikerjakan.",
+    "afterWork": "Biaya toko setelah servisan mulai dikerjakan.",
     "changeFee": "Ubah",
     "changeFeeLabel": "Ubah biaya pembatalan",
     "feeInput": "Biaya yang dibayar pelanggan",
-    "storeFee": "Biaya biasa di toko ini: {amount}",
+    "storeFee": "Biaya biasa di toko ini {amount}.",
     "feeChangedHint": "Tulis juga alasan biaya diubah.",
-    "claimFree": "Klaim garansi, tanpa biaya",
+    "claimFree": "Klaim garansi tidak dikenai biaya.",
     "title": "Pembatalan servisan"
   },
   "check": {
@@ -987,7 +987,10 @@
     "voidPayment": "Pembayaran yang dibatalkan",
     "refund": "Uang yang dikembalikan",
     "refundThrough": "Dikembalikan melalui {method}.",
-    "reduceCharge": "Potongan tagihan"
+    "reduceCharge": "Potongan tagihan",
+    "cancelWaiting": "Menunggu pembatalan",
+    "answer": "Jawab permintaan",
+    "overDiscountLimit": "Melebihi batas diskon Anda ({amount}), perlu persetujuan pemilik toko."
   },
   "basics": {
     "title": "Lengkapi data toko",

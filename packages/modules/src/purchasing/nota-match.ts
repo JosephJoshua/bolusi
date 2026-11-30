@@ -8,6 +8,17 @@ import type { NotaLine, ReadNotaRes } from '@bolusi/schemas';
 
 import type { OrderLineRow } from './queries.js';
 
+/** The longest nota line kept as a supplier's word for a part, as the reading allows. */
+export const MAX_NOTA_WORD = 200;
+
+/**
+ * A nota line folded so the same words match however they were spaced or cased: the key a
+ * supplier's words are kept and looked up by.
+ */
+export function notaWord(text: string): string {
+  return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
 /** Below this, a match fills the form but is marked to check. */
 export const SURE_MATCH = 0.75;
 
@@ -24,8 +35,8 @@ export interface NotaFill {
 export interface NotaMatch {
   /** Per part on the order, the nota line taken as it. */
   readonly fills: Readonly<Record<string, NotaFill>>;
-  /** Nota lines that are no part on this order, as written. */
-  readonly extra: readonly string[];
+  /** Nota lines that are no part on this order, as read. */
+  readonly extra: readonly NotaFill[];
   /** The nota's lines do not make its total. */
   readonly totalOff: boolean;
 }
@@ -38,6 +49,17 @@ function similarity(a: string, b: string): number {
   return Math.max(one(a, b), one(b, a));
 }
 
+/** One nota line as it fills a part: doubtful when unclear, off in its sums, or a loose match. */
+function fillOf(read: ReadNotaRes, index: number, loose: boolean): NotaFill {
+  const line = read.reading.lines[index]!;
+  return {
+    text: line.text,
+    qty: line.qty,
+    unitRp: unitOf(line),
+    doubtful: !line.sure || read.lineChecks[index] === false || loose,
+  };
+}
+
 function unitOf(line: NotaLine): number | null {
   if (line.unitRp !== null) return line.unitRp;
   if (line.lineRp !== null && line.qty !== null && line.qty > 0) {
@@ -47,11 +69,21 @@ function unitOf(line: NotaLine): number | null {
   return null;
 }
 
-export function matchNota(lines: readonly OrderLineRow[], read: ReadNotaRes): NotaMatch {
+/**
+ * `words` are the supplier's own words for parts, kept from earlier receipts: a line written so is
+ * that part outright.
+ */
+export function matchNota(
+  lines: readonly OrderLineRow[],
+  read: ReadNotaRes,
+  words: readonly { readonly word: string; readonly itemId: string }[] = [],
+): NotaMatch {
+  const known = new Map(words.map(({ word, itemId }) => [word, itemId]));
   const pairs: { readonly part: number; readonly line: number; readonly score: number }[] = [];
   lines.forEach((part, p) => {
     read.reading.lines.forEach((line, l) => {
-      const score = similarity(line.text, part.name);
+      const score =
+        known.get(notaWord(line.text)) === part.itemId ? 1 : similarity(line.text, part.name);
       if (score >= MIN_SCORE) pairs.push({ part: p, line: l, score });
     });
   });
@@ -64,17 +96,11 @@ export function matchNota(lines: readonly OrderLineRow[], read: ReadNotaRes): No
     if (usedParts.has(pair.part) || usedLines.has(pair.line)) continue;
     usedParts.add(pair.part);
     usedLines.add(pair.line);
-    const line = read.reading.lines[pair.line]!;
-    fills[lines[pair.part]!.itemId] = {
-      text: line.text,
-      qty: line.qty,
-      unitRp: unitOf(line),
-      doubtful: !line.sure || read.lineChecks[pair.line] === false || pair.score < SURE_MATCH,
-    };
+    fills[lines[pair.part]!.itemId] = fillOf(read, pair.line, pair.score < SURE_MATCH);
   }
   return {
     fills,
-    extra: read.reading.lines.filter((_, l) => !usedLines.has(l)).map((line) => line.text),
+    extra: read.reading.lines.flatMap((_, l) => (usedLines.has(l) ? [] : [fillOf(read, l, false)])),
     totalOff: read.totalCheck === false,
   };
 }

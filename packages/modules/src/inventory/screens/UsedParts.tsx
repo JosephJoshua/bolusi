@@ -6,11 +6,12 @@
  * Whether the user may take or put back now is the owning module's call (the servisan screen knows
  * its state); the stock rules check it again on save and on the server.
  */
-import { t } from '@bolusi/i18n';
+import { formatMoney, t } from '@bolusi/i18n';
 import {
   AmountRow,
   color,
   Icon,
+  InlineAction,
   numeric,
   QuantityStepper,
   SegmentedControl,
@@ -77,31 +78,39 @@ export function UsedPartsSection({
   testID = 'inventory.used',
 }: UsedPartsSectionProps): React.JSX.Element | null {
   const { query, parts, hidden, retry } = useUsedParts(use, takeable);
+  // What each part cost the store, for people who may see buy prices: on the same row, never a
+  // second list of the same parts.
+  const cost = useUseCost(use);
+  const costs =
+    cost.shown && cost.query.status === 'ready'
+      ? new Map(cost.query.data.map((row) => [row.itemId, row.cost]))
+      : null;
   if (hidden) return null;
   return (
-    <>
-      <Section
-        title={ti('inventory.use.title')}
-        action={
-          takeable ? (
-            <TextButton
-              label={ti('inventory.use.take')}
-              accessibilityLabel={ti('inventory.use.takeTitle')}
-              onPress={onTake}
-              testID={`${testID}.take`}
-            />
-          ) : undefined
-        }
-        testID={testID}
-      >
-        <QueryView query={query} onBack={() => undefined} onRetry={retry} testID={testID}>
-          {() =>
-            parts.length === 0 ? (
-              <Text style={styles.muted}>{ti('inventory.use.none')}</Text>
-            ) : (
-              <View>
-                <Rows>
-                  {parts.map((part) => (
+    <Section
+      title={ti('inventory.use.title')}
+      action={
+        takeable ? (
+          <TextButton
+            label={ti('inventory.use.take')}
+            accessibilityLabel={ti('inventory.use.takeTitle')}
+            onPress={onTake}
+            testID={`${testID}.take`}
+          />
+        ) : undefined
+      }
+      testID={testID}
+    >
+      <QueryView query={query} onBack={() => undefined} onRetry={retry} testID={testID}>
+        {() =>
+          parts.length === 0 ? (
+            <Text style={styles.muted}>{ti('inventory.use.none')}</Text>
+          ) : (
+            <View>
+              <Rows>
+                {parts.map((part) => {
+                  const partCost = costs?.get(part.itemId);
+                  return (
                     <View
                       key={part.itemId}
                       style={styles.usedRow}
@@ -112,6 +121,17 @@ export function UsedPartsSection({
                         <Text style={styles.muted}>
                           {ti('inventory.use.out', { count: part.out })}
                         </Text>
+                        {/* Its own line: on a narrow row a joined "· modal …" would wrap at the dot. */}
+                        {partCost === undefined ? null : (
+                          <Text
+                            style={[styles.muted, numeric]}
+                            testID={`${testID}.part.${part.itemId}.cost`}
+                          >
+                            {partCost === null
+                              ? ti('inventory.useCost.missing')
+                              : ti('inventory.useCost.each', { amount: formatMoney(partCost) })}
+                          </Text>
+                        )}
                         {flagUnreturned ? (
                           <View style={styles.flag}>
                             <Icon name="warning" size={size.iconChip} color={color.warning} />
@@ -128,63 +148,59 @@ export function UsedPartsSection({
                         />
                       ) : null}
                     </View>
-                  ))}
-                </Rows>
-              </View>
-            )
-          }
-        </QueryView>
-      </Section>
-      {parts.length === 0 ? null : <UseCostSection use={use} testID={`${testID}.cost`} />}
-    </>
-  );
-}
-
-/** What the parts on a use cost the store, for people who may see buy prices. */
-function UseCostSection({
-  use,
-  testID,
-}: {
-  readonly use: PartUse;
-  readonly testID: string;
-}): React.JSX.Element | null {
-  const { shown, query, total, unpriced, retry } = useUseCost(use);
-  if (!shown) return null;
-  return (
-    <Section title={ti('inventory.useCost.title')} testID={testID}>
-      <QueryView query={query} onBack={() => undefined} onRetry={retry} testID={testID}>
-        {(rows) => (
-          <View>
-            <Rows>
-              {rows.map((row) => (
-                <AmountRow
-                  key={row.itemId}
-                  label={row.name}
-                  detail={ti('inventory.useCost.line', { count: row.out })}
-                  value={row.cost ?? ti('inventory.useCost.missing')}
-                  tone={row.cost === null ? 'muted' : 'text'}
-                  testID={`${testID}.${row.itemId}`}
-                />
-              ))}
-              {rows.length > 1 && unpriced === 0 ? (
-                <AmountRow
-                  label={ti('inventory.useCost.total')}
-                  value={total}
-                  strong
-                  testID={`${testID}.total`}
-                />
-              ) : null}
-            </Rows>
-            {unpriced === 0 ? null : (
-              <Text style={styles.costWarning} testID={`${testID}.unpriced`}>
-                {ti('inventory.useCost.unpriced', { count: unpriced })}
-              </Text>
-            )}
-          </View>
-        )}
+                  );
+                })}
+                {costs !== null && parts.length > 1 && cost.unpriced === 0 ? (
+                  <AmountRow
+                    label={ti('inventory.useCost.total')}
+                    value={cost.total}
+                    strong
+                    testID={`${testID}.cost.total`}
+                  />
+                ) : null}
+              </Rows>
+              {renderCostNote()}
+            </View>
+          )
+        }
       </QueryView>
     </Section>
   );
+
+  /** What stands in for the costs when they are not all there: one line, never a section. */
+  function renderCostNote(): React.JSX.Element | null {
+    if (!cost.shown) return null;
+    const read = cost.query;
+    if (read.status === 'ready') {
+      // One part says it on its own row; the line explains a missing total for several.
+      return cost.unpriced === 0 || parts.length < 2 ? null : (
+        <Text style={styles.costWarning} testID={`${testID}.cost.unpriced`}>
+          {ti('inventory.useCost.unpriced', { count: cost.unpriced })}
+        </Text>
+      );
+    }
+    if (read.status !== 'error') return null;
+    // Buy prices are read live: on a store device without internet they wait for it.
+    return read.code === 'NOT_ON_DEVICE' ? (
+      <Text style={[styles.muted, styles.costNote]} testID={`${testID}.cost.offline`}>
+        {ti('inventory.useCost.offline')}
+      </Text>
+    ) : (
+      <InlineAction
+        action={
+          <TextButton
+            label={t('core.action.retry')}
+            onPress={cost.retry}
+            testID={`${testID}.cost.retry`}
+          />
+        }
+      >
+        <Text style={styles.muted} testID={`${testID}.cost.error`}>
+          {ti('inventory.useCost.failed')}
+        </Text>
+      </InlineAction>
+    );
+  }
 }
 
 export interface TakePartStepProps {
@@ -457,6 +473,7 @@ const styles = StyleSheet.create({
   condition: { gap: space.sm, marginTop: space.lg },
   conditionLabel: { ...type.caption, color: color.textMuted },
   costWarning: { ...type.bodySm, color: color.warning, marginTop: space.sm },
+  costNote: { marginTop: space.sm },
   empty: { marginTop: space.lg },
   name: { ...type.bodySm, fontWeight: '600', color: color.text },
   usedRow: {

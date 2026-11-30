@@ -608,17 +608,21 @@ export function PriceField({
   value,
   onChange,
   max,
+  hint,
   testId,
 }: {
   readonly label: string;
   readonly value: string;
   readonly onChange: (text: string) => void;
   readonly max: number;
+  /** Said under the field ("Sisa Rp 540.000"). */
+  readonly hint?: string | undefined;
   readonly testId: string;
 }): React.JSX.Element {
   return (
     <TextField
       label={label}
+      hint={hint}
       prefix={tp('purchasing.desk.currency')}
       inputMode="numeric"
       selectOnFocus

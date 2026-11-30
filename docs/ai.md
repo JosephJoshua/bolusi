@@ -58,3 +58,11 @@ directions. The form is only filled: a part on no nota line drops to 0, and a
 loose match, an unsure line, a line whose sums are off or a total that does not
 add up is marked "Cek lagi". Lines on no part of the order are listed apart.
 Nothing is saved until the person saves the receipt.
+
+Each supplier's own words are learned from receiving. When a receipt is saved from
+a nota, each part's nota line is kept, folded by `notaWord`, as that supplier's word
+for the part (`purchasing.supplier_words_kept`, table `purchasing_supplier_words`);
+a later receipt that takes the same words as another part moves them. A nota line
+written so is that part outright on the next nota. A part the nota seems to miss
+offers the nota lines no part took, so the person can put one on it, and that pick
+is kept the same way.
