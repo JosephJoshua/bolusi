@@ -73,6 +73,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       voidReason: null,
     },
   ];
+  // Last month's payday: four weeks back, or further while that is still this month (the 29th to 31st).
+  let paidAt = now - 28 * DAY;
+  while (monthOf(paidAt) === monthOf(now)) paidAt -= DAY;
   const repayments: Mutable<RepaymentRow & { userId: string }>[] = [
     {
       id: 'kr-1',
@@ -82,12 +85,12 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       payoutId: 'po-1',
       note: null,
       createdBy: 'u-andi',
-      createdAt: now - 28 * DAY,
+      createdAt: paidAt,
       voidedAt: null,
       voidReason: null,
     },
   ];
-  const lastMonth = monthOf(now - 28 * DAY);
+  const lastMonth = monthOf(paidAt);
   const payouts: Mutable<PayoutRow & { userId: string }>[] = [
     {
       id: 'po-1',
@@ -100,7 +103,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       account: 'cash',
       note: null,
       createdBy: 'u-andi',
-      createdAt: now - 28 * DAY,
+      createdAt: paidAt,
       voidedAt: null,
       voidReason: null,
     },
@@ -115,7 +118,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       account: 'cash',
       note: null,
       createdBy: 'u-andi',
-      createdAt: now - 28 * DAY,
+      createdAt: paidAt,
       voidedAt: null,
       voidReason: null,
     },
