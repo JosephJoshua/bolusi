@@ -67,6 +67,7 @@ export function marginDetail(row: PriceMarginRow): string {
     part: row.partName,
     cost: formatMoney(row.cost),
     margin: row.margin,
+    minimum: row.minimum,
   });
 }
 

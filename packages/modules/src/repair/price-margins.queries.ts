@@ -39,6 +39,8 @@ export interface PriceMarginRow {
   readonly margin: number;
   /** The lowest price that keeps the owner's margin, rounded up. */
   readonly suggested: number;
+  /** The owner's minimum margin it was checked against, whole percent. */
+  readonly minimum: number;
 }
 
 /** The owner's minimum margin, whole percent; null while none is set. */
@@ -226,6 +228,7 @@ export async function priceMarginsHandler(
       uses: part.uses,
       margin,
       suggested: priceForMargin(cost, percent),
+      minimum: percent,
     });
   }
   // The thinnest margins first: the prices losing the most.

@@ -147,6 +147,9 @@ export function AttentionList({
           >
             <View style={styles.sheet}>
               <Text style={styles.sheetDetail}>{marginDetail(pricing)}</Text>
+              <Text style={styles.sheetAsk}>
+                {tn('repair.prices.margin.ask', { minimum: pricing.minimum })}
+              </Text>
               <Button
                 label={tn('repair.prices.margin.use', { amount: formatMoney(pricing.suggested) })}
                 onPress={() => {
@@ -493,8 +496,9 @@ function RequestRow({
 }
 
 const styles = StyleSheet.create({
-  sheet: { gap: space.md },
-  sheetDetail: { ...type.body, color: color.text },
+  sheet: { gap: space.md, paddingBottom: space.lg },
+  sheetDetail: { ...type.body, color: color.textMuted },
+  sheetAsk: { ...type.bodyBold, color: color.text },
   row: {
     minHeight: touch.rowMin,
     paddingVertical: space.md,

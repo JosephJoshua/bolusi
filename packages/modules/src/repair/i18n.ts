@@ -978,6 +978,8 @@ export const REPAIR_KEYS = [
   'repair.attention.margins.title',
   'repair.attention.margins.hint',
   'repair.prices.margin.title',
+  'repair.prices.margin.ask',
+  'repair.prices.margin.field',
   'repair.prices.margin.label',
   'repair.prices.margin.hint',
   'repair.prices.margin.invalid',

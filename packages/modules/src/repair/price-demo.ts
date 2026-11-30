@@ -187,6 +187,7 @@ export function demoPrices({
               uses: part.uses,
               margin,
               suggested: priceForMargin(part.cost, percent),
+              minimum: percent,
             },
           ];
         });

@@ -508,7 +508,6 @@ function MarginSection({
               <Button
                 label={tn('repair.prices.margin.use', { amount: formatMoney(row.suggested) })}
                 size="sm"
-                variant="primary"
                 disabled={busy}
                 onClick={() => answers.apply(row)}
                 data-testid={`${section}.${row.id}.use`}

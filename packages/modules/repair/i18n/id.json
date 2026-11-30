@@ -1091,7 +1091,7 @@
     },
     "margins": {
       "title": "Margin di bawah minimum ({count})",
-      "hint": "Harga sparepart naik. Gunakan harga baru atau biarkan harga sekarang."
+      "hint": "Harga sparepart naik."
     }
   },
   "bulk": {
@@ -1208,19 +1208,21 @@
     },
     "margin": {
       "title": "Margin minimum",
-      "label": "Margin minimum (%)",
-      "hint": "Saat sparepart naik, harga yang marginnya di bawah ini masuk Perlu dicek. Kosongkan untuk mematikan.",
+      "label": "Batas margin (%)",
+      "hint": "Saat sparepart naik dan margin harga turun di bawah batas ini, harga masuk Perlu dicek.",
       "invalid": "Isi 1 sampai 90, atau kosongkan.",
-      "off": "Tidak dicek",
+      "off": "Kosongkan untuk mematikan",
       "value": "{percent}%",
       "save": "Simpan",
       "saved": "Margin minimum disimpan.",
-      "detail": "{part} kini {cost} · margin {margin}%",
+      "detail": "{part} kini {cost} · margin {margin}% (minimum {minimum}%)",
       "now": "Harga sekarang {amount}",
       "use": "Gunakan {amount}",
       "keep": "Biarkan harga",
       "applied": "Harga diubah ke {amount}.",
-      "kept": "Harga sekarang tetap dipakai."
+      "kept": "Harga sekarang tetap dipakai.",
+      "ask": "Naikkan harga agar margin tetap {minimum}%?",
+      "field": "Batas margin"
     }
   }
 }

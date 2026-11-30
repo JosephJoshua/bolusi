@@ -72,7 +72,7 @@ function MarginForm({
     >
       <View>
         <TextInput
-          label={tn('repair.prices.margin.label')}
+          label={tn('repair.prices.margin.field')}
           placeholder={tn('repair.prices.margin.off')}
           value={form.text}
           onChangeText={form.setText}

@@ -904,7 +904,7 @@ test('the owner answers a price whose part now costs too much for the margin', a
   const section = page.getByTestId('repair.desk.attention.margins');
   await expect(section).toContainText('Margin di bawah minimum (2)');
   await expect(page.getByTestId('repair.desk.attention.margins.p-3')).toContainText(
-    'LCD Samsung A14 Original kini Rp 430.000 · margin 17%',
+    'LCD Samsung A14 Original kini Rp 430.000 · margin\u00a017%',
   );
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'e2e/artifacts/attention-margins.png' });

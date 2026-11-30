@@ -1091,7 +1091,7 @@
     },
     "margins": {
       "title": "Below the minimum margin ({count})",
-      "hint": "The part costs more now. Use the new price or keep this one."
+      "hint": "The part costs more now."
     }
   },
   "bulk": {
@@ -1208,19 +1208,21 @@
     },
     "margin": {
       "title": "Minimum margin",
-      "label": "Minimum margin (%)",
-      "hint": "When a part costs more, prices whose margin falls under this go to Perlu dicek. Leave empty to turn it off.",
+      "label": "Margin limit (%)",
+      "hint": "When a part costs more and a price’s margin falls under this limit, the price goes to Perlu dicek.",
       "invalid": "Enter 1 to 90, or leave it empty.",
-      "off": "Off",
+      "off": "Leave empty to turn off",
       "value": "{percent}%",
       "save": "Save",
       "saved": "Minimum margin saved.",
-      "detail": "{part} now {cost} · {margin}% margin",
+      "detail": "{part} now {cost} · {margin}% margin (minimum {minimum}%)",
       "now": "Price now {amount}",
       "use": "Use {amount}",
       "keep": "Keep price",
       "applied": "Price changed to {amount}.",
-      "kept": "The price stays as it is."
+      "kept": "The price stays as it is.",
+      "ask": "Raise the price to keep a {minimum}% margin?",
+      "field": "Margin limit"
     }
   }
 }

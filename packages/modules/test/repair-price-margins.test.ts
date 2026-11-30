@@ -132,6 +132,7 @@ describe('the margin check', () => {
       uses: 1,
       margin: 23,
       suggested: 835_000,
+      minimum: 40,
     });
 
     // Kept at this cost: not asked again until the part costs more.
