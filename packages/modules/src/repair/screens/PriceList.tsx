@@ -38,6 +38,7 @@ import {
   type PriceType,
 } from '../price-list.js';
 import type { PriceRow } from '../prices.queries.js';
+import { usePriceGaps } from '../price-gaps.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
 
 const PAGE = 50;
@@ -53,6 +54,8 @@ export interface PriceListProps {
   readonly onClearNotice?: (() => void) | undefined;
   readonly onOpenPrice: (row: PriceRow) => void;
   readonly onAddPrice: () => void;
+  /** Opens "Belum ada harga", for whoever changes the list. */
+  readonly onGaps?: (() => void) | undefined;
   /** Changes every price the list shows now at once (whoever may change the list). */
   readonly onAdjust?: ((filter: { text: string; repairType: string | null }) => void) | undefined;
   /** The search and repair type to open on: the ones left behind for a step that came back. */
@@ -73,6 +76,7 @@ export function PriceList({
   onClearNotice,
   onOpenPrice,
   onAddPrice,
+  onGaps,
   onAdjust,
   initialFilter,
   testID = 'repair.prices',
@@ -81,6 +85,7 @@ export function PriceList({
   const can = useMemo(() => priceAbilities(runtime.hasPermission), [runtime]);
   const types = usePriceTypes(can.edit ? 'business' : 'store');
   const grades = usePriceGrades();
+  const gaps = usePriceGaps(types);
   const [text, setText] = useState(initialFilter?.text ?? '');
   const [repairType, setRepairType] = useState<string | null>(initialFilter?.repairType ?? null);
   const [pages, setPages] = useState(1);
@@ -202,6 +207,17 @@ export function PriceList({
       testID={testID}
     >
       {place.sections}
+      {onGaps === undefined || gaps === null || gaps.length === 0 || narrowed ? null : (
+        <View style={styles.gaps}>
+          <Banner
+            variant="info"
+            message={tn('repair.prices.gaps.banner', { count: gaps.length })}
+            actionLabel={tn('repair.prices.gaps.view')}
+            onAction={onGaps}
+            testID={`${testID}.gaps`}
+          />
+        </View>
+      )}
       <View style={styles.search}>
         <SearchField
           placeholder={tn('repair.prices.searchHint')}
@@ -343,6 +359,7 @@ const PriceListRow = memo(function PriceListRow({
 const styles = StyleSheet.create({
   search: { marginBottom: space.sm },
   chips: { marginBottom: space.xs },
+  gaps: { marginBottom: space.sm },
   adjust: { alignItems: 'flex-end', marginBottom: space.xs },
   row: {
     minHeight: touch.rowMin,
