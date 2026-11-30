@@ -79,7 +79,7 @@ export function ErrorState({
   return (
     <View testID={testID} style={styles.root}>
       <Icon
-        name={refused !== null ? 'lock' : notHere ? 'syncOffline' : 'error'}
+        name={refused !== null ? 'key' : notHere ? 'syncOffline' : 'error'}
         size={size.iconState}
         color={quiet ? color.textMuted : color.danger}
       />

@@ -174,8 +174,12 @@ interface Leaving {
   readonly decides: boolean;
 }
 
-/** A read missing its data asks the server again at most this often (each try sends the PIN). */
-const RETRY_GAP_MS = 3000;
+/**
+ * A read missing its data asks the server again (each try may send the PIN, and the server limits
+ * PIN checks per device): first after this long, then twice as long each time, up to the max.
+ */
+const RETRY_FIRST_MS = 3000;
+const RETRY_MAX_MS = 5 * 60 * 1000;
 
 /** Opened again this long before the server's expiry, so a device clock a little behind still works. */
 const SESSION_EXPIRY_MARGIN_MS = 5 * 60 * 1000;
@@ -211,8 +215,9 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     }
   };
   let running: Promise<void> | null = null;
-  /** When the last sync of the person's extra ended: a read asking again soon after waits. */
-  let lastRunEnded = Number.NEGATIVE_INFINITY;
+  /** When a read missing its data may next ask the server, and the gap after that. */
+  let retryAt = 0;
+  let retryGap = RETRY_FIRST_MS;
   let again = false;
   /** Bumped by every sign-in, so a slower earlier one never overwrites a later one. */
   let generation = 0;
@@ -223,6 +228,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
   const setStatus = (target: Person, status: PersonAccessStatus): void => {
     if (target.status === status) return;
     target.status = status;
+    if (status === 'open') retryGap = RETRY_FIRST_MS;
     if (person === target) notify();
   };
 
@@ -427,6 +433,8 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
         reopen: null,
         status: 'waiting',
       };
+      retryAt = 0;
+      retryGap = RETRY_FIRST_MS;
       notify();
       void access.sync();
     },
@@ -549,7 +557,6 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
           } while (again);
         } finally {
           running = null;
-          lastRunEnded = deps.clock.now();
         }
       })();
       return running;
@@ -562,17 +569,23 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     },
 
     async whenHere(permissionId) {
-      // Asked while nothing runs (a screen's "Coba lagi" after a check that failed): try the server
-      // again now rather than at the next sync cycle. It does nothing for a refused PIN or a person
-      // with nothing beyond the device, and fails fast offline.
-      if (
-        running === null &&
-        person !== null &&
-        !deps.db.inTransaction &&
-        deps.clock.now() - lastRunEnded >= RETRY_GAP_MS &&
-        !access.readHere(permissionId)
-      ) {
-        void access.sync();
+      // Asked while nothing runs, after a check that failed (a timeout, the server busy): try the
+      // server again now rather than at the next sync cycle, backing off while it keeps failing.
+      // Not waited for, so a slow network never holds the screen: the store's tables changing runs
+      // the read again once the data is here. Never for a refused PIN (signing in again does it).
+      if (running === null) {
+        const now = deps.clock.now();
+        if (
+          person?.status === 'waiting' &&
+          !deps.db.inTransaction &&
+          now >= retryAt &&
+          !access.readHere(permissionId)
+        ) {
+          retryAt = now + retryGap;
+          retryGap = Math.min(retryGap * 2, RETRY_MAX_MS);
+          void access.sync();
+        }
+        return access.readHere(permissionId);
       }
       // A sync pulls to the end or fails (offline), so at most two rounds: the one running when
       // asked, and the one it started again for a request that came in meanwhile. Never from

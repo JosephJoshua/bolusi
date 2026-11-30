@@ -3,7 +3,7 @@
 import { t, translateErrorCode, translateFailure } from '@bolusi/i18n';
 import { PIN_REFUSED, useSignInAgain } from '@bolusi/ui/sign-in-again';
 import { Banner, Button, ConfirmDialog, Dialog, StatePanel } from '@bolusi/ui-web';
-import { CloudOff, FileQuestion, LoaderCircle, Lock } from 'lucide-react';
+import { CloudOff, FileQuestion, KeyRound, LoaderCircle, Lock } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import type { ActionRunner } from '../action.js';
@@ -59,7 +59,7 @@ export function QueryPanel<TData>({
       if (query.code === PIN_REFUSED && signInAgain !== null) {
         return (
           <StatePanel
-            icon={Lock}
+            icon={KeyRound}
             title={translateErrorCode(query.code)}
             hint={signInAgain.hint}
             action={<Button label={signInAgain.label} onClick={signInAgain.onPress} />}

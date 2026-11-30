@@ -515,10 +515,10 @@ describe('setting up a newly registered PC', () => {
     await onBoard();
     fireEvent.click(await screen.findByRole('button', { name: 'Belanja' }));
     const panel = await screen.findByTestId('query.pinRefused');
-    expect(panel.textContent).toContain('Server tidak menerima PIN Anda');
+    expect(panel.textContent).toContain('PIN Anda tidak diterima server');
     expect(panel.textContent).not.toContain('Perlu internet');
     fireEvent.click(within(panel).getByRole('button', { name: 'Masuk lagi' }));
-    expect(core.methods()).toContain('session.lock');
+    expect(core.methods()).toEqual(expect.arrayContaining(['sync.requestManual', 'session.lock']));
   });
 
   it('does not stop anyone else with it', async () => {

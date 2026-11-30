@@ -389,7 +389,11 @@ function LiveCounter({
     () => ({
       label: t('core.action.signInAgain'),
       hint: t('core.pinRefused.hint'),
-      onPress: () => void client.call('session.lock').catch(() => undefined),
+      // A PIN changed on another device comes down with the next sync, so the lock screen knows it.
+      onPress: () => {
+        void client.call('sync.requestManual').catch(() => undefined);
+        void client.call('session.lock').catch(() => undefined);
+      },
     }),
     [client],
   );

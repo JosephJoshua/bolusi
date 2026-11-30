@@ -31,6 +31,14 @@ export const DOMAIN_ERROR_CODES = [
 
 export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number];
 
+/**
+ * A read whose data is not on this device (least-privilege sync): offline before it came
+ * down (`NOT_ON_DEVICE`), or the server did not take the person's PIN (`PIN_REFUSED`). Never "none".
+ */
+export function isNotHereCode(code: string): boolean {
+  return code === 'NOT_ON_DEVICE' || code === 'PIN_REFUSED';
+}
+
 /** Membership set — derived FROM the registry above, so it can never disagree with it. */
 const DOMAIN_ERROR_CODE_SET: ReadonlySet<string> = new Set(DOMAIN_ERROR_CODES);
 
