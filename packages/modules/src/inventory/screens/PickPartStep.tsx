@@ -33,6 +33,8 @@ export interface PickPartStepProps {
   readonly title: string;
   readonly onPick: (item: ItemRow) => void;
   readonly onCancel: () => void;
+  /** Also shows the pieces kept in Rusak, for steps that can take them (a supplier return). */
+  readonly withRusak?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -42,6 +44,7 @@ export function PickPartStep({
   title,
   onPick,
   onCancel,
+  withRusak = false,
   testID = 'inventory.pick',
 }: PickPartStepProps): React.JSX.Element {
   const inventory = useInventoryRuntime();
@@ -110,28 +113,38 @@ export function PickPartStep({
             </Text>
           ) : (
             <View style={styles.choices}>
-              {rows.map((row) => (
-                <Pressable
-                  key={row.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${row.name}, ${ti('inventory.pick.stock', { count: stockText(row.onHand) })}`}
-                  onPress={() => onPick(row)}
-                  style={({ pressed }) => [styles.choice, pressed ? styles.pressed : null]}
-                  testID={`${testID}.choice.${row.id}`}
-                >
-                  <View style={styles.choiceText}>
-                    <Text style={styles.choiceName}>{row.name}</Text>
-                    {picked.has(row.id) ? (
-                      <Text style={styles.muted}>{ti('inventory.pick.onList')}</Text>
-                    ) : row.code === null ? null : (
-                      <Text style={styles.muted}>{row.code}</Text>
-                    )}
-                  </View>
-                  <Text style={[styles.stock, row.onHand < 0 ? styles.stockOut : null]}>
-                    {ti('inventory.pick.stock', { count: stockText(row.onHand) })}
-                  </Text>
-                </Pressable>
-              ))}
+              {rows.map((row) => {
+                const rusak =
+                  withRusak && row.rusak > 0
+                    ? ti('inventory.pick.rusak', { count: stockText(row.rusak) })
+                    : null;
+                const stock = ti('inventory.pick.stock', { count: stockText(row.onHand) });
+                return (
+                  <Pressable
+                    key={row.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={[row.name, stock, rusak].filter(Boolean).join(', ')}
+                    onPress={() => onPick(row)}
+                    style={({ pressed }) => [styles.choice, pressed ? styles.pressed : null]}
+                    testID={`${testID}.choice.${row.id}`}
+                  >
+                    <View style={styles.choiceText}>
+                      <Text style={styles.choiceName}>{row.name}</Text>
+                      {picked.has(row.id) ? (
+                        <Text style={styles.muted}>{ti('inventory.pick.onList')}</Text>
+                      ) : row.code === null ? null : (
+                        <Text style={styles.muted}>{row.code}</Text>
+                      )}
+                    </View>
+                    <View style={styles.counts}>
+                      <Text style={[styles.stock, row.onHand < 0 ? styles.stockOut : null]}>
+                        {stock}
+                      </Text>
+                      {rusak === null ? null : <Text style={styles.stock}>{rusak}</Text>}
+                    </View>
+                  </Pressable>
+                );
+              })}
             </View>
           )
         }
@@ -157,6 +170,7 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: color.surfaceAlt },
   choiceText: { flex: 1 },
+  counts: { alignItems: 'flex-end' },
   choiceName: { ...type.bodySm, fontWeight: '600', color: color.text },
   stock: { ...type.bodySm, color: color.textMuted, ...numeric },
   stockOut: { color: color.danger },

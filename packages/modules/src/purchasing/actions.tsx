@@ -1,17 +1,29 @@
 // Purchasing's commands on the phone and the PC: saving and placing an order, cancelling it,
-// receiving what came, pricing a delivered part, saving or voiding a supplier bill and saving a
-// supplier. Paying a supplier lives in `pay.tsx`. The screens only lay the forms out.
+// receiving what came, pricing a delivered part, saving or voiding a supplier bill, saving a
+// supplier, and sending and settling a return. Paying a supplier lives in `pay.tsx`. The screens only lay the forms out.
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import { useInventoryRuntime } from '../inventory/runtime.js';
 import { billGap, billInput, dueOnOf, type BillDraft } from './bills/bill-form.js';
-import type { BillDetailRow } from './bills/queries.js';
+import type { BillDetailRow, BillRow } from './bills/queries.js';
+import { PURCHASING_PERMISSION } from './constants.js';
 import type { PurchasingKey } from './i18n.js';
 import { draftOf, orderInput, receiveInput, type OrderDraft } from './order-form.js';
 import type { OrderDetailRow, ReceiptCostRow, SupplierRow } from './queries.js';
-import { usePurchasingRuntime } from './runtime.js';
+import {
+  returnInput,
+  returnProblem,
+  settleReturnInput,
+  settleReturnProblem,
+  settleReturnStart,
+  type ReturnDraft,
+  type SettleReturnDraft,
+  type SettleReturnProblem,
+} from './returns/return-form.js';
+import type { ReturnDetailRow } from './returns/queries.js';
+import { usePurchasingQuery, usePurchasingRuntime } from './runtime.js';
 
 /** Saves a new or changed order, placing it at once when `place`. */
 export function useSaveOrder(
@@ -76,15 +88,21 @@ export function useReceiveOrder(
     counts: Readonly<Record<string, number>>,
     note: string,
     prices: Readonly<Record<string, string>>,
+    notaWords?: readonly { readonly itemId: string; readonly text: string }[],
   ) => void;
 } {
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
   return {
     runner,
-    save: (counts, note, prices) => {
+    save: (counts, note, prices, notaWords = []) => {
       void runner
-        .run(() => runtime.run('receiveOrder', receiveInput(order, counts, note, prices)))
+        .run(() =>
+          runtime.run('receiveOrder', {
+            ...receiveInput(order, counts, note, prices),
+            notaWords: notaWords.map(({ itemId, text }) => ({ itemId, text })),
+          }),
+        )
         .then((result) => {
           if (result !== undefined) onDone();
         });
@@ -230,6 +248,79 @@ export function useSupplierForm(
         )
         .then((supplierId) => {
           if (supplierId !== undefined) onDone(supplierId);
+        });
+    },
+  };
+}
+
+// ── supplier returns ───────────────────────────────────────────────────────────────────────────
+
+/** Sends parts back to a supplier; they leave stock (or Rusak) at once. */
+export function useSendReturn(onDone: (returnId: string) => void): {
+  readonly runner: ActionRunner;
+  readonly send: (draft: ReturnDraft) => void;
+} {
+  const runtime = usePurchasingRuntime();
+  const runner = useActionRunner();
+  return {
+    runner,
+    send: (draft) => {
+      if (returnProblem(draft) !== null) return;
+      void runner
+        .run(async () => (await runtime.run('sendReturn', returnInput(draft))).returnId)
+        .then((returnId) => {
+          if (returnId !== undefined) onDone(returnId);
+        });
+    },
+  };
+}
+
+export interface SettleReturnForm {
+  readonly runner: ActionRunner;
+  readonly draft: SettleReturnDraft;
+  readonly set: (change: Partial<SettleReturnDraft>) => void;
+  readonly setCount: (itemId: string, qty: number) => void;
+  /** Only whoever records the store's bills may close parts with a credit note. */
+  readonly canCredit: boolean;
+  /** The supplier's bills still owed, which a credit can lower; empty until read. */
+  readonly bills: readonly BillRow[];
+  readonly problem: SettleReturnProblem | null;
+  readonly dirty: boolean;
+  readonly save: () => void;
+}
+
+/** What came of some of a return's parts: replaced, refused, or credited against a bill. */
+export function useSettleReturn(row: ReturnDetailRow, onDone: () => void): SettleReturnForm {
+  const runtime = usePurchasingRuntime();
+  const runner = useActionRunner();
+  const [start] = useState(() => settleReturnStart(row));
+  const [draft, setDraft] = useState<SettleReturnDraft>(start);
+  const canCredit = runtime.hasPermission(PURCHASING_PERMISSION.bills);
+  const owed = usePurchasingQuery(
+    async (rt) =>
+      canCredit
+        ? (await rt.query('listBills', { filter: 'unpaid', limit: 500, offset: 0 })).rows.filter(
+            (bill) => bill.supplierId === row.supplierId,
+          )
+        : [],
+    `returnBills:${row.supplierId}:${String(canCredit)}`,
+  );
+  return {
+    runner,
+    draft,
+    set: (change) => setDraft((now) => ({ ...now, ...change })),
+    setCount: (itemId, qty) =>
+      setDraft((now) => ({ ...now, counts: { ...now.counts, [itemId]: qty } })),
+    canCredit,
+    bills: owed.status === 'ready' ? owed.data : [],
+    problem: settleReturnProblem(row, draft),
+    dirty: JSON.stringify(draft) !== JSON.stringify(start),
+    save: () => {
+      if (settleReturnProblem(row, draft) !== null) return;
+      void runner
+        .run(() => runtime.run('settleReturn', settleReturnInput(row, draft)))
+        .then((result) => {
+          if (result !== undefined) onDone();
         });
     },
   };
