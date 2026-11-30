@@ -838,6 +838,15 @@ export interface PurchasingSuppliers {
   updatedBy: string;
 }
 
+export interface PurchasingSupplierWords {
+  itemId: string;
+  keptAt: Int8;
+  keptBy: string;
+  supplierId: string;
+  tenantId: string;
+  word: string;
+}
+
 export interface PushTokens {
   deviceId: string;
   expoPushToken: string;
@@ -1262,6 +1271,7 @@ export interface DB {
   purchasingReturnSettlementLines: PurchasingReturnSettlementLines;
   purchasingReturnSettlements: PurchasingReturnSettlements;
   purchasingSuppliers: PurchasingSuppliers;
+  purchasingSupplierWords: PurchasingSupplierWords;
   pushTokens: PushTokens;
   qrisCharges: QrisCharges;
   qrisConnections: QrisConnections;

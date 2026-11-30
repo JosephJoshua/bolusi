@@ -10,6 +10,7 @@ import { zMediaRef, zUuidV7 } from '@bolusi/schemas';
 
 import {
   notaPhotographedApplier,
+  supplierWordsKeptApplier,
   orderCancelledApplier,
   orderDraftedApplier,
   orderEditedApplier,
@@ -33,6 +34,7 @@ import {
 } from './constants.js';
 import {
   notaPhotographedRule,
+  supplierWordsKeptRule,
   orderCancelledRule,
   orderDraftedRule,
   orderEditedRule,
@@ -42,6 +44,7 @@ import {
   supplierEditedRule,
 } from './rules.js';
 import type { PurchasingDatabase } from './schema.js';
+import { MAX_NOTA_WORD, notaWord } from './nota-match.js';
 import { zOptionalPayloadText } from '../shared/optional-text.js';
 
 const zQty = z.number().int().min(1).max(MAX_LINE_QTY);
@@ -111,6 +114,28 @@ export const orderReceivedPayload = z
   .strict();
 
 export const notaPhotographedPayload = z.object({ photo: zMediaRef }).strict();
+
+/** Each nota line, folded by `notaWord`, and the part a person received it as. */
+export const supplierWordsKeptPayload = z
+  .object({
+    words: z
+      .array(
+        z
+          .object({
+            word: z
+              .string()
+              .min(1)
+              .max(MAX_NOTA_WORD)
+              .refine((word) => word === notaWord(word), 'not folded'),
+            itemId: z.string().min(1),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_ORDER_LINES)
+      .refine((words) => new Set(words.map((w) => w.word)).size === words.length, 'a word twice'),
+  })
+  .strict();
 
 const P = PURCHASING_PERMISSION;
 
@@ -200,5 +225,16 @@ export const PURCHASING_OPERATIONS: Readonly<
     permission: P.buy,
     read: P.buy,
     entityType: PURCHASING_ORDER_ENTITY,
+  },
+  [PURCHASING_OP.supplierWordsKept]: {
+    schemaVersion: 1,
+    payload: supplierWordsKeptPayload,
+    scope: 'tenant',
+    reversal: 'Replaced by the next receipt that takes the same words as another part.',
+    apply: supplierWordsKeptApplier,
+    rule: supplierWordsKeptRule,
+    permission: P.buy,
+    read: P.buy,
+    entityType: PURCHASING_SUPPLIER_ENTITY,
   },
 };
