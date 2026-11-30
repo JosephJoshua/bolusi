@@ -17,9 +17,12 @@ import { sql, type Kysely } from 'kysely';
 import { defineRefusals, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import { approvedPermitInputs } from '../approvals/permits.js';
 import {
   CASH_ACCOUNT,
+  DEFAULT_CASH_OUT_LIMIT,
   DRAWER_KIND,
+  MONEY_APPROVAL_KIND,
   MONEY_ENTRY_ENTITY,
   MONEY_PERMISSION,
   SYSTEM_ACCOUNT,
@@ -27,6 +30,7 @@ import {
   hasCategory,
   type CashMoveKind,
   type CategoryKind,
+  isCashOut,
   paymentAccountIdOf,
   referenceRequired,
   type MoneyAccountKind,
@@ -77,6 +81,8 @@ export const MONEY_REFUSALS = defineRefusals(
     'categoryNotUsable',
     'categoryListInvalid',
     'incomeNotAllowed',
+    'cashOutNeedsApproval',
+    'receiptRequired',
     'accountMoneyNotAllowed',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
@@ -164,6 +170,26 @@ export async function drawerRoles(db: Db, storeId: string, drawer: string): Prom
     .where('kind', '=', DRAWER_KIND)
     .executeTakeFirst();
   return JSON.parse(row?.roleIdsJson ?? '[]') as string[];
+}
+
+/** A drawer's cash-out limit: the owner's amount, or the default when none is set. */
+export function cashOutLimitOf(row: { cashOutLimit: number | string | null } | undefined): number {
+  const set = row?.cashOutLimit;
+  return set === null || set === undefined ? DEFAULT_CASH_OUT_LIMIT : Number(set);
+}
+
+/** The cash-out limit of one of a store's drawers. */
+export async function drawerCashOutLimit(db: Db, storeId: string, drawer: string): Promise<number> {
+  const id = drawerAccountId(drawer, storeId);
+  if (id === null) return DEFAULT_CASH_OUT_LIMIT;
+  const row = await db
+    .selectFrom('moneyAccounts')
+    .select('cashOutLimit')
+    .where('id', '=', id)
+    .where('storeId', '=', storeId)
+    .where('kind', '=', DRAWER_KIND)
+    .executeTakeFirst();
+  return cashOutLimitOf(row);
 }
 
 /**
@@ -484,6 +510,43 @@ export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, draw
   throw refuse('drawerNotYours', {
     code: 'PERMISSION_DENIED',
     details: { field: 'drawer', issue: 'not a drawer this person uses', account: drawer },
+  });
+}
+
+/**
+ * Cash out for the owner or a store cost above the drawer's limit is a store owner's: they record
+ * it themselves (proven by their approval PIN on a shared device), or approved the counter's
+ * request for exactly this record beforehand (`MONEY_APPROVAL_KIND.cashOut`, a permit on the entry
+ * id): the same kind, from the same drawer, and no more than they approved.
+ */
+async function requireCashOutAllowed(
+  ctx: Pick<Parameters<Rule>[1], 'db' | 'holdsPermission'>,
+  op: SignedOperation,
+  move: { readonly kind: string; readonly amount: number; readonly drawer: string },
+): Promise<void> {
+  if (!isCashOut(move.kind)) return;
+  const limit = await drawerCashOutLimit(ctx.db, storeOf(op), move.drawer);
+  if (move.amount <= limit) return;
+  const permits = await approvedPermitInputs(ctx.db as unknown as Kysely<never>, {
+    tenantId: op.tenantId,
+    storeId: storeOf(op),
+    kind: MONEY_APPROVAL_KIND.cashOut,
+    targetId: op.entityId,
+  });
+  const permitted = permits.some((input) => {
+    const asked = input as { kind?: unknown; amount?: unknown; drawer?: unknown };
+    return (
+      asked.kind === move.kind &&
+      (asked.drawer ?? CASH_ACCOUNT) === move.drawer &&
+      typeof asked.amount === 'number' &&
+      move.amount <= asked.amount
+    );
+  });
+  if (permitted) return;
+  if (await ctx.holdsPermission(op.userId, MONEY_PERMISSION.manageAccounts)) return;
+  throw refuse('cashOutNeedsApproval', {
+    code: 'PERMISSION_DENIED',
+    details: { field: 'amount', issue: `above the drawer's limit of ${limit}`, limit },
   });
 }
 
@@ -907,11 +970,13 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
    */
   const cashMovedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
-    const { kind, account, drawer, category } = payloadOf<{
+    const { kind, amount, account, drawer, category, receipt } = payloadOf<{
       kind: CashMoveKind;
+      amount: number;
       account: string | null;
       drawer?: string;
       category?: string | null;
+      receipt?: object | null;
     }>(op);
     await requireFreshEntry(db, op);
     const from = drawer ?? CASH_ACCOUNT;
@@ -943,6 +1008,14 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       });
     }
     await requireCategory(db, op, kind, category ?? null);
+    await requireCashOutAllowed(ctx, op, { kind, amount, drawer: from });
+    // A store cost shows what the money went on: a photo of its receipt, or of what was bought.
+    if (kind === 'expense' && (receipt ?? null) === null) {
+      throw refuse('receiptRequired', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'receipt', issue: 'a store cost carries a photo of its receipt' },
+      });
+    }
     if (kind === 'deposit') {
       if (account === null || isDrawerKind(await requireAccount(db, op, account))) {
         throw refuse('accountNotUsable', {

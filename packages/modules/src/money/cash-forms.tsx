@@ -1,8 +1,9 @@
 // The cash drawer's own steps, the same on the phone and the PC: counting it, moving money in or
 // out of it, and settling a count that came out different. Each app only draws the form.
+import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 
-import { useActionRunner } from '../screen-kit/index.js';
+import { useActionRunner, useToast } from '../screen-kit/index.js';
 
 import {
   cashCountView,
@@ -14,8 +15,9 @@ import {
 } from './kas.js';
 import { categoryChoices, useMoneyCategories } from './category-settings.js';
 import { CASH_MOVE_KINDS, MONEY_PERMISSION, hasCategory, type CashMoveKind } from './constants.js';
+import { cashOutAsk, cashOutRequest } from './cash-out.js';
 import { drawerLabel, useCashDrawer } from './drawers.js';
-import { tm } from './i18n.js';
+import { tm, type MoneyKey } from './i18n.js';
 import { rupiah } from './payment-entry.js';
 import type { CashCountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
@@ -83,9 +85,14 @@ export function useCashCount(onDone: () => void) {
 /** The drawer itself, among the accounts a cost or other income may go through. */
 export const DRAWER_CHOICE = 'drawer';
 
-/** Taking money out of the drawer or putting it in, to a bank account where it goes to one. */
+/**
+ * Taking money out of the drawer or putting it in, to a bank account where it goes to one. A
+ * cash-out above the drawer's limit is asked of a store owner instead: a toast says so, and the
+ * request waits on the board, so `onDone` runs either way.
+ */
 export function useCashMove(onDone: () => void) {
   const runtime = useMoneyRuntime();
+  const toast = useToast();
   const runner = useActionRunner();
   const accounts = useMoneyQuery(
     async (rt) => (await rt.query('paymentAccounts', {})).rows,
@@ -137,7 +144,21 @@ export function useCashMove(onDone: () => void) {
     to: to?.ref ?? null,
     category,
   });
-  const { depositAccount, missing } = check;
+  const ask = cashOutAsk(runtime, { kind, amount }, cash.current);
+  const blocked = ask.asking && !ask.mayAsk;
+  // A store cost carries its receipt photo; one asked of the owner is photographed once approved.
+  const [receipt, setReceipt] = useState<MediaRef | null>(null);
+  const needsReceipt = kind === 'expense' && !ask.asking;
+  const { depositAccount } = check;
+  const missing: MoneyKey | null =
+    check.missing ?? (needsReceipt && receipt === null ? 'money.move.hintReceipt' : null);
+  const takeReceipt = (): void => {
+    void runner
+      .run(() => runtime.capturePhoto({ title: tm('money.move.receipt') }))
+      .then((captured) => {
+        if (captured !== undefined && captured !== null) setReceipt(captured.mediaRef);
+      });
+  };
   // Where several drawers are kept, the form says which one the money moves in or out of: it was
   // picked on the board behind it.
   const fromDrawer =
@@ -145,7 +166,28 @@ export function useCashMove(onDone: () => void) {
       ? tm('money.move.inDrawer', { drawer: drawerLabel(cash.current) })
       : null;
   const submit = (): void => {
-    if (missing !== null || amount === null) return;
+    if (missing !== null || amount === null || blocked) return;
+    if (ask.asking) {
+      void runner
+        .run(() =>
+          runtime.approvals.run(
+            'requestApproval',
+            cashOutRequest(runtime, {
+              kind,
+              amount,
+              reason,
+              drawer: cash.ref,
+              category: category ?? null,
+            }),
+          ),
+        )
+        .then((result) => {
+          if (result === undefined) return;
+          toast?.({ message: tm('money.cashOut.asked') });
+          onDone();
+        });
+      return;
+    }
     void runner
       .run(() =>
         runtime.run('moveCash', {
@@ -160,6 +202,7 @@ export function useCashMove(onDone: () => void) {
                 : `account:${depositAccount.id}`,
           drawer: via ?? cash.ref,
           category: category ?? null,
+          receipt: needsReceipt ? receipt : null,
         }),
       )
       .then((result) => {
@@ -216,7 +259,15 @@ export function useCashMove(onDone: () => void) {
     setReason,
     amount,
     ...check,
-    dirty: digits !== '' || reason.trim() !== '',
+    missing,
+    /** The receipt photo a store cost saves with; `takeReceipt` opens the camera. */
+    needsReceipt,
+    receipt,
+    takeReceipt,
+    /** Above the drawer's limit: saving asks a store owner (`blocked` when this person cannot). */
+    ask,
+    blocked,
+    dirty: digits !== '' || reason.trim() !== '' || receipt !== null,
     submit,
   };
 }

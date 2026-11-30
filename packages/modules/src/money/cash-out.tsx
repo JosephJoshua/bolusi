@@ -1,0 +1,250 @@
+// Cash out for the owner or a store cost above the drawer's limit, the same on the phone and the
+// PC. Whoever is not a store owner asks first; once the owner approves, the asker records exactly
+// that cash-out from Kas, under the id the owner approved (rules.ts `requireCashOutAllowed`). The
+// screens ask exactly when saving would be refused, by the same limit the rule reads.
+import { formatDateTime, formatMoney, formatTime, keepNumbersWhole } from '@bolusi/i18n';
+import type { MediaRef } from '@bolusi/schemas';
+import { useMemo, useState } from 'react';
+
+import { APPROVAL_PERMISSION } from '../approvals/constants.js';
+import type { ApprovalRow } from '../approvals/queries.js';
+import { useActionRunner } from '../screen-kit/index.js';
+
+import { CASH_ACCOUNT, isCashOut, MONEY_APPROVAL_KIND, MONEY_PERMISSION } from './constants.js';
+import type { CashMoveKind } from './constants.js';
+import { tm, type MoneyKey } from './i18n.js';
+import { CASH_MOVE_LABEL } from './kas.js';
+import type { DrawerRow } from './queries.js';
+import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
+
+/** Whether this cash-out goes to a store owner first, and the drawer limit that decides it. */
+export interface CashOutAsk {
+  readonly asking: boolean;
+  /** Asking is open to this person (they use approvals). */
+  readonly mayAsk: boolean;
+  readonly limit: number | null;
+}
+
+/** A store owner takes any amount (proven by their approval PIN); everyone else up to the limit. */
+export function cashOutAsk(
+  runtime: Pick<MoneyRuntime, 'hasPermission'> & {
+    readonly approvals: Pick<MoneyRuntime['approvals'], 'hasPermission'>;
+  },
+  move: { readonly kind: CashMoveKind; readonly amount: number | null },
+  drawer: DrawerRow | null,
+): CashOutAsk {
+  if (!isCashOut(move.kind) || drawer === null)
+    return { asking: false, mayAsk: false, limit: null };
+  const limit = drawer.cashOutLimit;
+  const owner = runtime.hasPermission(MONEY_PERMISSION.manageAccounts);
+  return {
+    asking: !owner && move.amount !== null && move.amount > limit,
+    mayAsk: runtime.approvals.hasPermission(APPROVAL_PERMISSION.use),
+    limit,
+  };
+}
+
+/** What still stops a cash move, or that it goes to a store owner: one line under its button. */
+export function cashMoveHint(move: {
+  readonly missing: MoneyKey | null;
+  readonly missingValues?: { readonly amount: string } | undefined;
+  readonly ask: CashOutAsk;
+  readonly blocked: boolean;
+}): string | undefined {
+  // A missing receipt is said by the empty photo tile itself, not again under the button.
+  if (move.missing === 'money.move.hintReceipt') return undefined;
+  if (move.missing !== null) return tm(move.missing, move.missingValues);
+  if (!move.ask.asking) return undefined;
+  return tm(move.blocked ? 'money.move.askBlocked' : 'money.move.askHint', {
+    amount: formatMoney(move.ask.limit ?? 0),
+  });
+}
+
+/** What a cash-out request asks for, as its approval names it. */
+export interface CashOutRequest {
+  readonly id: string;
+  readonly entryId: string;
+  readonly kind: CashMoveKind;
+  readonly amount: number;
+  readonly reason: string;
+  readonly drawer: string;
+  readonly category: string | null;
+  readonly status: ApprovalRow['status'];
+  readonly decidedByName: string | null;
+  readonly requestedAt: number;
+}
+
+function requestOf(row: ApprovalRow): CashOutRequest | null {
+  const input = row.input as {
+    entryId?: unknown;
+    kind?: unknown;
+    amount?: unknown;
+    reason?: unknown;
+    drawer?: unknown;
+    category?: unknown;
+  };
+  if (
+    typeof input.entryId !== 'string' ||
+    (input.kind !== 'withdrawal' && input.kind !== 'expense') ||
+    typeof input.amount !== 'number' ||
+    typeof input.reason !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    id: row.id,
+    entryId: input.entryId,
+    kind: input.kind,
+    amount: input.amount,
+    reason: input.reason,
+    drawer: typeof input.drawer === 'string' ? input.drawer : CASH_ACCOUNT,
+    category: typeof input.category === 'string' ? input.category : null,
+    status: row.status,
+    decidedByName: row.decidedByName,
+    requestedAt: row.requestedAt,
+  };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * This person's cash-out requests still to act on: the approved ones not yet recorded, and the
+ * ones waiting for the owner. Turned-down ones are told on the board with the other money asks.
+ */
+export function useOpenCashOuts(): {
+  readonly approved: readonly CashOutRequest[];
+  readonly waiting: readonly CashOutRequest[];
+} {
+  const runtime = useMoneyRuntime();
+  const mayAsk = runtime.approvals.hasPermission(APPROVAL_PERMISSION.use);
+  const read = useMoneyQuery(
+    async (rt) => {
+      if (!mayAsk) return [];
+      const mine = await rt.approvals.query('approvalRequests', { mine: true });
+      const asked = mine.rows
+        .filter((row) => row.kind === MONEY_APPROVAL_KIND.cashOut)
+        .map(requestOf)
+        .filter((row): row is CashOutRequest => row !== null)
+        .filter((row) => row.status === 'approved' || row.status === 'waiting');
+      const approved = asked.filter((row) => row.status === 'approved');
+      if (approved.length === 0) return asked;
+      // An approved one is done once recorded under its id.
+      const recorded = await rt.query('moneyEntries', {
+        from: Math.min(...approved.map((row) => row.requestedAt)),
+        to: Date.now() + DAY_MS,
+        ids: approved.map((row) => row.entryId).slice(0, 100),
+      });
+      const done = new Set(recorded.rows.map((row) => row.id));
+      return asked.filter((row) => !done.has(row.entryId));
+    },
+    `cashOuts:${String(mayAsk)}`,
+  );
+  const rows = read.status === 'ready' ? read.data : [];
+  return useMemo(
+    () => ({
+      approved: rows.filter((row) => row.status === 'approved'),
+      waiting: rows.filter((row) => row.status === 'waiting'),
+    }),
+    [rows],
+  );
+}
+
+/** The approval request a cash-out above the limit asks for: the record it will be. */
+export function cashOutRequest(
+  runtime: Pick<MoneyRuntime, 'newId'>,
+  move: {
+    readonly kind: CashMoveKind;
+    readonly amount: number;
+    readonly reason: string;
+    readonly drawer: string;
+    readonly category: string | null;
+  },
+) {
+  return {
+    kind: MONEY_APPROVAL_KIND.cashOut,
+    input: {
+      entryId: runtime.newId(),
+      kind: move.kind,
+      amount: move.amount,
+      reason: move.reason,
+      drawer: move.drawer,
+      category: move.category,
+    },
+    reason: move.reason,
+  };
+}
+
+/**
+ * Recording approved cash-outs as approved, once the cash is out: `confirming` is the one asked
+ * about, recorded on `confirm`. A store cost is photographed first, its receipt saved with it.
+ */
+export function useRecordCashOut() {
+  const runtime = useMoneyRuntime();
+  const runner = useActionRunner();
+  const [confirming, setConfirming] = useState<CashOutRequest | null>(null);
+  const confirm = (): void => {
+    const request = confirming;
+    if (request === null) return;
+    setConfirming(null);
+    void runner.run(async () => {
+      let receipt: MediaRef | null = null;
+      if (request.kind === 'expense') {
+        const captured = await runtime.capturePhoto({ title: tm('money.move.receipt') });
+        // Backed out of the camera: nothing is recorded, and the request stays to record.
+        if (captured === null) return null;
+        receipt = captured.mediaRef;
+      }
+      return runtime.run('moveCash', {
+        kind: request.kind,
+        amount: request.amount,
+        reason: request.reason,
+        account: null,
+        drawer: request.drawer,
+        category: request.category,
+        entryId: request.entryId,
+        receipt,
+      });
+    });
+  };
+  /** What the confirmation says: the amount, and that a store cost is photographed to record it. */
+  const title = tm('money.cashOut.recordTitle', { amount: formatMoney(confirming?.amount ?? 0) });
+  const copy =
+    confirming?.kind === 'expense'
+      ? {
+          title,
+          body: tm('money.cashOut.recordReceiptBody'),
+          confirm: tm('money.cashOut.recordReceipt'),
+        }
+      : { title, body: tm('money.cashOut.recordBody'), confirm: tm('money.cashOut.record') };
+  return {
+    runner,
+    confirming,
+    copy,
+    ask: setConfirming,
+    cancel: () => setConfirming(null),
+    confirm,
+  };
+}
+
+/** How a cash-out request reads in a list: what it is, and its reason. */
+export function cashOutLine(request: CashOutRequest): { label: MoneyKey; detail: string } {
+  // An approved one names who approved it; a waiting one says since when it has waited.
+  const status =
+    request.status === 'approved'
+      ? request.decidedByName === null
+        ? null
+        : // A name never splits across lines.
+          tm('money.cashOut.approvedBy', { name: request.decidedByName.replace(/ /g, '\u00A0') })
+      : sameDay(request.requestedAt, Date.now())
+        ? formatTime(request.requestedAt)
+        : keepNumbersWhole(formatDateTime(request.requestedAt));
+  return {
+    label: CASH_MOVE_LABEL[request.kind],
+    detail: [request.reason, status].filter((part) => part !== null).join(' · '),
+  };
+}
+
+/** Whether two moments fall on the same day on this device's calendar. */
+function sameDay(a: number, b: number): boolean {
+  return new Date(a).toDateString() === new Date(b).toDateString();
+}

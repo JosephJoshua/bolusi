@@ -4,7 +4,7 @@
 import { z } from 'zod';
 
 import type { CommandContext, CommandHandlerResult } from '@bolusi/core';
-import { zUuid } from '@bolusi/schemas';
+import { zMediaRef, zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import {
   CASH_ACCOUNT,
@@ -131,6 +131,8 @@ export type PaymentInput = z.input<typeof zPaymentInput>;
 
 // ── accounts ───────────────────────────────────────────────────────────────────────────────────
 
+const zCashOutLimit = z.number().int().min(0).max(MAX_AMOUNT).nullable().default(null);
+
 const accountFields = {
   /** Absent for a new account. */
   accountId: zUuid.optional(),
@@ -145,6 +147,8 @@ export const saveAccountInput = z
     kind: z.enum(MONEY_ACCOUNT_KINDS),
     /** Drawers only: the roles that use it; empty for every role. */
     roleIds: z.array(zRoleId).max(MAX_DRAWER_ROLES).default([]),
+    /** Drawers only: the most one cash-out takes without a store owner; null for the default. */
+    cashOutLimit: zCashOutLimit,
   })
   .strict();
 export type SaveAccountInput = z.input<typeof saveAccountInput>;
@@ -164,7 +168,9 @@ export function saveAccountHandler(
           kind: input.kind,
           name: input.name,
           active: input.active,
-          ...(input.kind === DRAWER_KIND ? { roleIds: [...new Set(input.roleIds)].sort() } : {}),
+          ...(input.kind === DRAWER_KIND
+            ? { roleIds: [...new Set(input.roleIds)].sort(), cashOutLimit: input.cashOutLimit }
+            : {}),
         },
       }),
     ],
@@ -179,6 +185,7 @@ export const saveDrawerInput = z
     name: z.string().trim().min(1).max(MAX_ACCOUNT_NAME),
     active: z.boolean().default(true),
     roleIds: z.array(zRoleId).max(MAX_DRAWER_ROLES).default([]),
+    cashOutLimit: zCashOutLimit,
   })
   .strict();
 export type SaveDrawerInput = z.input<typeof saveDrawerInput>;
@@ -198,6 +205,7 @@ export function saveDrawerHandler(
       name: input.name,
       active: input.active,
       roleIds: input.roleIds,
+      cashOutLimit: input.cashOutLimit,
     },
     ctx,
   );
@@ -341,6 +349,10 @@ export const moveCashInput = z
     drawer: zAccountRef.default(CASH_ACCOUNT),
     /** A cost's or other income's category; null for "Lainnya". */
     category: zCategoryId.nullable().default(null),
+    /** The id a store owner approved this cash-out under (`MONEY_APPROVAL_KIND.cashOut`). */
+    entryId: zUuidV7.optional(),
+    /** A store cost's receipt photo; ignored for every other kind. */
+    receipt: zMediaRef.nullable().default(null),
   })
   .strict();
 export type MoveCashInput = z.input<typeof moveCashInput>;
@@ -375,14 +387,20 @@ export async function moveCashHandler(
       });
     }
   }
-  const op = entryOp(ctx, MONEY_OP.cashMoved, {
-    kind,
-    amount: input.amount,
-    reason: input.reason,
-    account: kind === 'deposit' || kind === 'transfer' ? input.account : null,
-    ...(input.drawer === CASH_ACCOUNT ? {} : { drawer: input.drawer }),
-    category: hasCategory(kind) ? input.category : null,
-  });
+  const op = entryOp(
+    ctx,
+    MONEY_OP.cashMoved,
+    {
+      kind,
+      amount: input.amount,
+      reason: input.reason,
+      account: kind === 'deposit' || kind === 'transfer' ? input.account : null,
+      ...(input.drawer === CASH_ACCOUNT ? {} : { drawer: input.drawer }),
+      category: hasCategory(kind) ? input.category : null,
+      receipt: kind === 'expense' ? input.receipt : null,
+    },
+    input.entryId,
+  );
   return { ops: [op], result: { entryId: op.entityId } };
 }
 

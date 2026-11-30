@@ -798,7 +798,7 @@ describe('the drawer', () => {
     );
     const { entryId: move } = (await h.money(
       'moveCash',
-      { kind: 'expense', amount: 20_000, reason: 'Bensin' },
+      { kind: 'expense', amount: 20_000, reason: 'Bensin', receipt: h.photo(1) },
       h.cashierId,
     )) as { entryId: string };
     const { entryId: countId } = (await h.money(
@@ -822,7 +822,11 @@ describe('the drawer', () => {
       { document, payments: [{ account: 'cash', amount: 100_000 }] },
       h.cashierId,
     );
-    await h.money('moveCash', { kind: 'expense', amount: 20_000, reason: 'Bensin' }, h.cashierId);
+    await h.money(
+      'moveCash',
+      { kind: 'expense', amount: 20_000, reason: 'Bensin', receipt: h.photo(1) },
+      h.cashierId,
+    );
     await h.money(
       'moveCash',
       { kind: 'float', amount: 50_000, reason: 'Uang kembalian' },
@@ -1024,7 +1028,11 @@ describe('the drawer', () => {
     h = await openRepairHarness(515);
     await h.money('moveCash', { kind: 'float', amount: 50_000, reason: 'Modal' }, h.cashierId);
     // Just above what is there is taken like any other amount; a wrong record shows at the count.
-    await h.money('moveCash', { kind: 'expense', amount: 50_001, reason: 'Bensin' }, h.cashierId);
+    await h.money(
+      'moveCash',
+      { kind: 'expense', amount: 50_001, reason: 'Bensin', receipt: h.photo(1) },
+      h.cashierId,
+    );
     const { entryId: countId } = (await h.money(
       'countCash',
       { counted: 0, note: '' },

@@ -1,0 +1,218 @@
+// Cash out for the owner or a store cost above the drawer's limit is a store owner's: the counter
+// asks first, and records the move only under the id the owner approved, as asked. The rules judge
+// every step, so a cashier can neither take a large sum alone nor stretch an approval.
+import { randomBytes } from 'node:crypto';
+
+import { afterEach, describe, expect, test } from 'vitest';
+
+import { createUuidV7Generator, DomainError, refusalKeyOf } from '@bolusi/core';
+
+import { DEFAULT_CASH_OUT_LIMIT, MONEY_APPROVAL_KIND } from '../src/money/index.js';
+import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+const newId = createUuidV7Generator({ now: () => Date.now(), randomBytes: (n) => randomBytes(n) });
+
+let h: RepairHarness | null = null;
+afterEach(async () => {
+  await h?.close();
+  h = null;
+});
+
+async function refused(p: Promise<unknown>, key: string): Promise<void> {
+  const err = await p.then(
+    () => new Error(`expected ${key}, but the call resolved`),
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(DomainError);
+  expect(refusalKeyOf(err)).toBe(key);
+}
+
+/** Put change money in the main drawer, so cash can come out of it. */
+async function float(harness: RepairHarness, amount: number): Promise<void> {
+  await harness.money(
+    'moveCash',
+    { kind: 'float', amount, reason: 'Modal', account: null },
+    harness.cashierId,
+  );
+}
+
+/** A cash-out as recorded; a store cost carries its receipt photo. */
+function take(kind: string, amount: number, extra: Record<string, unknown> = {}) {
+  const receipt = kind === 'expense' ? h!.photo(1) : null;
+  return { kind, amount, reason: 'Bayar listrik', account: null, receipt, ...extra };
+}
+
+/** What the counter asks the owner for: the cash-out it will record, under its id. */
+function asked(kind: string, amount: number) {
+  return { entryId: newId(), kind, amount, reason: 'Bayar listrik' };
+}
+
+async function ask(harness: RepairHarness, input: Record<string, unknown>): Promise<string> {
+  const { requestId } = (await harness.approvals(
+    'requestApproval',
+    { kind: MONEY_APPROVAL_KIND.cashOut, input, reason: 'Tagihan bulan ini' },
+    harness.cashierId,
+  )) as { requestId: string };
+  return requestId;
+}
+
+describe('cash out above the drawer limit', () => {
+  test('a cashier takes up to the limit alone, and no more', async () => {
+    h = await openRepairHarness(9601);
+    await float(h, 2_000_000);
+    await h.money('moveCash', take('expense', DEFAULT_CASH_OUT_LIMIT), h.cashierId);
+    await refused(
+      h.money('moveCash', take('expense', DEFAULT_CASH_OUT_LIMIT + 1), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
+    await refused(
+      h.money('moveCash', take('withdrawal', 600_000), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
+    // Moving cash within the business is no cash-out: a bank deposit or another drawer.
+    const { accountId } = (await h.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BRI toko' },
+      h.ownerId,
+    )) as { accountId: string };
+    await h.money(
+      'moveCash',
+      take('deposit', 900_000, { account: `account:${accountId}` }),
+      h.cashierId,
+    );
+  });
+
+  test('a store owner takes any amount themselves', async () => {
+    h = await openRepairHarness(9602);
+    await float(h, 2_000_000);
+    await h.money('moveCash', take('withdrawal', 1_500_000), h.storeOwnerId);
+  });
+
+  test('the owner approves the request, and the cashier records exactly that cash-out', async () => {
+    h = await openRepairHarness(9603);
+    await float(h, 2_000_000);
+    const request = asked('expense', 800_000);
+    const { entryId } = request;
+    const requestId = await ask(h, request);
+
+    // Asked is not approved: the cashier still cannot record it.
+    await refused(
+      h.money('moveCash', take('expense', 800_000, { entryId }), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+
+    // The approval is for this record only: not more, not another kind, not under another id.
+    await refused(
+      h.money('moveCash', take('expense', 800_001, { entryId }), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
+    await refused(
+      h.money('moveCash', take('withdrawal', 800_000, { entryId }), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
+    await refused(
+      h.money('moveCash', take('expense', 800_000), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
+    const { entryId: recorded } = (await h.money(
+      'moveCash',
+      take('expense', 800_000, { entryId }),
+      h.cashierId,
+    )) as { entryId: string };
+    expect(recorded).toBe(entryId);
+    // Used once: the same approval records nothing a second time.
+    await refused(
+      h.money('moveCash', take('expense', 800_000, { entryId }), h.cashierId),
+      'money.refusal.alreadyRecorded',
+    );
+  });
+
+  test('only a store owner approves a cash-out', async () => {
+    h = await openRepairHarness(9604);
+    await float(h, 2_000_000);
+    const requestId = await ask(h, asked('withdrawal', 700_000));
+    await refused(
+      h.approvals('approveRequest', { requestId }, h.managerId),
+      'approvals.refusal.cannotDecide',
+    );
+  });
+
+  test("the owner sets each drawer's limit, down to asking for every cash-out", async () => {
+    h = await openRepairHarness(9605);
+    await float(h, 2_000_000);
+    await h.money('saveDrawer', { drawer: 'cash', name: 'Laci utama', cashOutLimit: 0 }, h.ownerId);
+    const drawers = (await h.moneyQuery('drawers', {}, h.cashierId)).rows as {
+      cashOutLimit: number;
+      cashOutLimitSet: boolean;
+    }[];
+    expect(drawers[0]).toMatchObject({ cashOutLimit: 0, cashOutLimitSet: true });
+    await refused(
+      h.money('moveCash', take('expense', 1_000), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
+    await h.money(
+      'saveDrawer',
+      { drawer: 'cash', name: 'Laci utama', cashOutLimit: 1_500_000 },
+      h.ownerId,
+    );
+    await h.money('moveCash', take('expense', 1_200_000), h.cashierId);
+  });
+});
+
+describe('a store cost carries its receipt photo', () => {
+  async function recorded(harness: RepairHarness, entryId: string) {
+    const rows = (
+      await harness.moneyQuery(
+        'moneyEntries',
+        { from: 0, to: Date.now() + 60_000, ids: [entryId] },
+        harness.ownerId,
+      )
+    ).rows as { id: string; receipt: unknown }[];
+    return rows[0];
+  }
+
+  test('nobody records a store cost without one, the store owner included', async () => {
+    h = await openRepairHarness(9606);
+    await float(h, 500_000);
+    for (const userId of [h.cashierId, h.storeOwnerId]) {
+      await refused(
+        h.money('moveCash', take('expense', 10_000, { receipt: null }), userId),
+        'money.refusal.receiptRequired',
+      );
+    }
+    const photo = h.photo(2);
+    const { entryId } = (await h.money(
+      'moveCash',
+      take('expense', 10_000, { receipt: photo }),
+      h.cashierId,
+    )) as { entryId: string };
+    expect((await recorded(h, entryId))?.receipt).toEqual(photo);
+  });
+
+  test('cash for the owner needs none, and a photo sent with it is not kept', async () => {
+    h = await openRepairHarness(9607);
+    await float(h, 500_000);
+    const { entryId } = (await h.money(
+      'moveCash',
+      take('withdrawal', 10_000, { receipt: h.photo(3) }),
+      h.cashierId,
+    )) as { entryId: string };
+    expect((await recorded(h, entryId))?.receipt).toBeNull();
+  });
+
+  test('an approved store cost is recorded with its photo, and refused without one', async () => {
+    h = await openRepairHarness(9608);
+    await float(h, 1_000_000);
+    const request = asked('expense', 800_000);
+    const requestId = await ask(h, request);
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    const entryId = request.entryId;
+    await refused(
+      h.money('moveCash', take('expense', 800_000, { entryId, receipt: null }), h.cashierId),
+      'money.refusal.receiptRequired',
+    );
+    await h.money('moveCash', take('expense', 800_000, { entryId }), h.cashierId);
+    expect((await recorded(h, entryId))?.receipt).not.toBeNull();
+  });
+});

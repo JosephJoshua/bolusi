@@ -1,0 +1,105 @@
+/**
+ * Cash out above the drawer's limit on the phone: the counter records the store cost the owner
+ * approved, then asks for a larger one instead of saving it. The owner sets each drawer's limit.
+ */
+import type { Page } from '@playwright/test';
+
+import { expect, shoot as check, test } from './qa';
+import { toServisan } from './shell';
+
+const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
+const fill = (page: Page, testID: string, text: string) =>
+  page.getByTestId(`${testID}.field`).fill(text);
+const shoot = (page: Page, name: string) => check(page, 'cash-out', name);
+
+const APPROVED = '01920000-0000-7000-8000-00000000ca01';
+
+test('the counter records an approved cash-out, then asks for one above the limit', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.kas');
+  const approved = page.getByTestId('money.kas.cashOuts');
+  await expect(approved).toContainText('Servis AC toko');
+  await approved.scrollIntoViewIfNeeded();
+  await shoot(page, 'kas-approved');
+
+  await tap(page, `money.kas.cashOut.${APPROVED}.record`);
+  await expect(page.getByTestId('money.kas.cashOut.confirm.sheet')).toBeVisible();
+  await expect(page.getByTestId('money.kas.cashOut.confirm.sheet')).toContainText('Rp\u00a0');
+  await shoot(page, 'record-confirm');
+  await tap(page, 'money.kas.cashOut.confirm.confirm');
+  await expect(approved).toBeHidden();
+  await expect(page.getByTestId('money.kas.moves')).toContainText('Servis AC toko');
+
+  // A small store cost is saved with its receipt photo.
+  await tap(page, 'money.kas.move');
+  await tap(page, 'money.move.kind.expense');
+  await fill(page, 'money.move.amount', '35000');
+  await fill(page, 'money.move.reason', 'Lakban dan plastik');
+  await tap(page, 'money.move.category.supplies');
+  // The empty photo tile says what is missing; no second hint under the button.
+  await expect(page.getByTestId('money.move.primaryHint')).toHaveCount(0);
+  await page.getByTestId('money.move.receipt').scrollIntoViewIfNeeded();
+  await shoot(page, 'move-receipt-empty');
+  await tap(page, 'money.move.receipt.press');
+  await expect(page.getByTestId('money.move.receiptThumb.image')).toBeVisible();
+  await shoot(page, 'move-receipt-taken');
+  await tap(page, 'money.move.primary');
+  await expect(page.getByTestId('money.kas.moves')).toContainText('Lakban dan plastik');
+
+  // Riwayat shows the receipt.
+  await tap(page, 'money.kas.history');
+  await page.getByTestId('money.history').getByText('Lakban dan plastik').first().click();
+  await expect(page.getByTestId('money.history.receiptSheet')).toBeVisible();
+  await shoot(page, 'history-receipt');
+  // The photo opens full screen, to zoom into the receipt's figures.
+  await tap(page, 'money.history.receiptOpen');
+  await expect(page.getByTestId('money.history.receiptViewer')).toBeVisible();
+  await shoot(page, 'history-receipt-zoom');
+  await tap(page, 'money.history.receiptViewer.close');
+  await expect(page.getByTestId('money.history.receiptViewer')).toBeHidden();
+  await page
+    .getByTestId('money.history.receiptSheet')
+    .getByRole('button', { name: 'Tutup', exact: true })
+    .last()
+    .click();
+  await expect(page.getByTestId('money.history.receiptSheet')).toBeHidden();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+
+  await tap(page, 'money.kas.move');
+  await tap(page, 'money.move.kind.expense');
+  await fill(page, 'money.move.amount', '800000');
+  await fill(page, 'money.move.reason', 'Ganti kaca etalase');
+  await tap(page, 'money.move.category.upkeep');
+  await expect(page.getByTestId('money.move.askHint')).toContainText('Rp\u00a0500.000');
+  await expect(page.getByTestId('money.move.primary')).toContainText('Minta persetujuan');
+  await shoot(page, 'move-ask');
+  await tap(page, 'money.move.primary');
+  await expect(page.getByTestId('money.kas.toast')).toContainText(
+    'Permintaan dikirim ke pemilik toko.',
+  );
+  await expect(page.getByTestId('money.kas.notice')).toHaveCount(0);
+
+  const waiting = page.getByTestId('money.kas.cashOutsWaiting');
+  await expect(waiting).toContainText('Ganti kaca etalase');
+  await waiting.scrollIntoViewIfNeeded();
+  await shoot(page, 'kas-waiting');
+});
+
+test('the owner sets the limit of a drawer', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-payment-methods');
+  await tap(page, 'money.methods.drawer.cash');
+  const limit = page.getByTestId('money.drawerForm.cashOutLimit.field');
+  await expect(limit).toHaveValue(/500\.000/);
+  await limit.fill('1000000');
+  await expect(limit).toHaveValue(/1\.000\.000/);
+  await shoot(page, 'drawer-limit');
+  await tap(page, 'money.drawerForm.primary');
+  await expect(page.getByText('disimpan.').first()).toBeVisible();
+});

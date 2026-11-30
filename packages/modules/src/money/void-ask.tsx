@@ -184,6 +184,7 @@ const REJECTED_COPY: Readonly<Record<string, readonly [MoneyKey, MoneyKey]>> = {
   [MONEY_APPROVAL_KIND.voidPayment]: ['money.void.rejected', 'money.void.rejectedNote'],
   [MONEY_APPROVAL_KIND.refund]: ['money.refund.rejected', 'money.refund.rejectedNote'],
   [MONEY_APPROVAL_KIND.reduceCharge]: ['money.reduce.rejected', 'money.reduce.rejectedNote'],
+  [MONEY_APPROVAL_KIND.cashOut]: ['money.cashOut.rejected', 'money.cashOut.rejectedNote'],
 };
 
 /** What the asker is told on the board: each money ask an owner turned down since `since`. */
