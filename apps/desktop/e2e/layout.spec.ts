@@ -496,5 +496,19 @@ for (const [width, height] of [
     }
     await expect(page.getByTestId('repair.desk.attention.countChanges.checkTicked')).toBeVisible();
     await check(`perlu-dicek-busy-ticked-${size}`);
+
+    // Cocokkan mutasi: the hand-taken transfer, QRIS and EDC payments, one flagged as missing.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Kas', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('money.desk.kas.tabs.checks').click();
+    await expect(page.getByTestId('money.desk.checks.table')).toBeVisible();
+    await check(`payment-checks-${size}`);
+    // Found: it moves down with today's finds, still open to a "Tidak ada di mutasi".
+    await page.getByRole('button', { name: /^Cocok: EDC Mandiri/ }).click();
+    await expect(page.getByText(/^Dicocokkan\soleh/)).toBeVisible();
+    await check(`payment-checks-found-${size}`);
   });
 }

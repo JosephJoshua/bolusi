@@ -533,6 +533,46 @@ describe('Kas on the PC', () => {
     expect(byTestId('money.desk.void.submit').textContent).toBe('Minta persetujuan');
   });
 
+  it('lets an owner tick payments taken by hand off against the statement', async () => {
+    await openKas('Andi Pratama');
+    fireEvent.mouseDown(byTestId('money.desk.kas.tabs.checks'), { button: 0 });
+    fireEvent.click(byTestId('money.desk.kas.tabs.checks'));
+    const table = await screen.findByTestId('money.desk.checks.table');
+    // Transfers, EDC and QRIS taken by hand; cash is counted in the drawer, not here.
+    await within(table).findAllByText(/^Transfer BRI\s·/);
+    expect(within(table).getByText(/^EDC Mandiri\s·/)).toBeTruthy();
+    expect(within(table).queryByText(/Tunai/)).toBeNull();
+    // One already flagged stays, with who flagged it, and can only be found now.
+    expect(within(table).getAllByText(/^Ditandai\soleh/)).toHaveLength(1);
+    expect(within(table).getByText(/Ditandai\soleh\sAndi\sPratama/)).toBeTruthy();
+    // The day's cash tasks stay on their own tabs.
+    expect(screen.queryByTestId('money.desk.kas.count')).toBeNull();
+
+    fireEvent.click(within(table).getByRole('button', { name: /^Cocok: EDC Mandiri/ }));
+    // Found: it moves down with today's finds, and can still be flagged if that was a slip.
+    expect(await within(table).findByText(/^Dicocokkan\soleh\sAndi\sPratama/)).toBeTruthy();
+    expect(within(table).queryByRole('button', { name: /^Cocok: EDC Mandiri/ })).toBeNull();
+    expect(
+      within(table).getByRole('button', { name: /^Tidak ada di mutasi: EDC Mandiri/ }),
+    ).toBeTruthy();
+    // The note names the payment by its nota, as its row leads with it.
+    expect(await screen.findByText(/^K7Q-\u2060?0101: cocok\.$/)).toBeTruthy();
+    // The answers wait a moment while the list closes up under the pointer.
+    const flag = () =>
+      within(table).getByRole('button', {
+        name: /^Tidak ada di mutasi: Transfer BRI Rp\s?480\.000/,
+      });
+    expect(flag().hasAttribute('disabled')).toBe(true);
+    await waitFor(() => expect(flag().hasAttribute('disabled')).toBe(false));
+    fireEvent.click(flag());
+    await waitFor(() => expect(within(table).getAllByText(/^Ditandai\soleh/)).toHaveLength(2));
+  });
+
+  it('keeps the statement check from the counter', async () => {
+    await openKas();
+    expect(screen.queryByTestId('money.desk.kas.tabs.checks')).toBeNull();
+  });
+
   it('moves between days in Riwayat', async () => {
     await openKas();
     fireEvent.mouseDown(byTestId('money.desk.kas.tabs.history'), { button: 0 });

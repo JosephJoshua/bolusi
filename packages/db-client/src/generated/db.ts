@@ -333,6 +333,9 @@ export interface MoneyEntries {
   account: string | null;
   amount: number;
   category: string | null;
+  checkedAt: number | null;
+  checkedBy: string | null;
+  checkedOutcome: string | null;
   createdAt: number;
   createdBy: string;
   documentId: string | null;
@@ -341,6 +344,7 @@ export interface MoneyEntries {
   drawer: string | null;
   id: string | null;
   kind: string;
+  provider: string | null;
   reason: string | null;
   receiptJson: string | null;
   reference: string | null;

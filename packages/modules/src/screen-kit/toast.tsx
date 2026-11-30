@@ -44,12 +44,17 @@ export interface ToastOffer {
    * off this one: once something newer happened to the record, this step is no longer the last.
    */
   readonly subjects?: readonly string[] | undefined;
+  /** `neutral` for a step that is no good news (a payment flagged missing): no success tick. */
+  readonly tone?: ToastNoteTone | undefined;
 }
+
+export type ToastNoteTone = 'success' | 'neutral';
 
 /** The toast on screen, with what a press of Batalkan, its close and its timing out do. */
 export interface ShownToast {
   readonly key: number;
   readonly message: string;
+  readonly tone: ToastNoteTone;
   /** Batalkan, when the step can be taken back. */
   readonly undo: (() => void) | undefined;
   /** Whether the reverse is being recorded right now. */
@@ -128,8 +133,9 @@ export function ToastProvider({
     const touched = new Set(offer.subjects ?? []);
     // Only a toast with Batalkan still to offer, or a failed one still to read, stays under a new
     // one: three counts in a row leave one "Stok dikoreksi.", never three.
-    setHeld((current) =>
-      [
+    // One whose reverse is being recorded stays whatever comes: it still has to say how that went.
+    setHeld((current) => {
+      const kept = [
         ...current
           .map((toast) =>
             toast.offer.undo !== undefined &&
@@ -138,14 +144,23 @@ export function ToastProvider({
               ? { ...toast, offer: { ...toast.offer, undo: undefined } }
               : toast,
           )
-          .filter((toast) => toast.offer.undo !== undefined || toast.failed !== undefined),
+          .filter(
+            (toast) =>
+              toast.offer.undo !== undefined || toast.failed !== undefined || toast.undoing,
+          ),
         next,
-      ].slice(-TOAST_STACK),
-    );
+      ];
+      while (kept.length > TOAST_STACK) {
+        const oldest = kept.findIndex((toast) => !toast.undoing);
+        kept.splice(oldest === -1 ? 0 : oldest, 1);
+      }
+      return kept;
+    });
   }, []);
 
   // A new toast takes the place on screen once its step has landed, so a step that closes as it
-  // says it is done (back to the list) leaves its note, and Batalkan, on the list. Moving on drops it.
+  // says it is done (back to the list) leaves its note, and Batalkan, on the list. Moving on drops
+  // it, unless its reverse is being recorded: whether that went through is said wherever they are.
   useEffect(() => {
     const where = [
       place,
@@ -154,7 +169,9 @@ export function ToastProvider({
     if (held.every((toast) => toast.place === where)) return;
     setHeld((current) =>
       current
-        .map((toast) => (toast.place === null ? { ...toast, place: where } : toast))
+        .map((toast) =>
+          toast.place === null || toast.undoing ? { ...toast, place: where } : toast,
+        )
         .filter((toast) => toast.place === where),
     );
   }, [held, place, scopeVersion]);
@@ -173,6 +190,7 @@ export function ToastProvider({
         return {
           key,
           message: offer.message,
+          tone: offer.tone ?? 'success',
           undoing: toast.undoing,
           failed: toast.failed,
           dismiss: () => drop(key),
@@ -246,14 +264,19 @@ export function useDoneNote<T>(words?: (note: T) => string): DoneNote<T> {
   const wordsRef = useRef(words);
   wordsRef.current = words;
   const say = useCallback(
-    (message: T | null, undo?: () => Promise<void>, subjects?: readonly string[]) => {
+    (
+      message: T | null,
+      undo?: () => Promise<void>,
+      subjects?: readonly string[],
+      tone?: ToastNoteTone,
+    ) => {
       if (show === null || message === null) {
         setNote(message);
         return;
       }
       setNote(null);
       const put = wordsRef.current;
-      show({ message: put === undefined ? String(message) : put(message), undo, subjects });
+      show({ message: put === undefined ? String(message) : put(message), undo, subjects, tone });
     },
     [show],
   );
@@ -267,5 +290,6 @@ export interface DoneNote<T> {
     message: T | null,
     undo?: () => Promise<void>,
     subjects?: readonly string[],
+    tone?: ToastNoteTone,
   ) => void;
 }

@@ -54,10 +54,10 @@ describe('Button (§3.1)', () => {
     expect(onPress).toHaveBeenCalledOnce();
   });
 
-  test('busy replaces the label with a spinner', () => {
+  test('busy shows a spinner over the label, which keeps its place so the button never shrinks', () => {
     const r = render(<Button testID="b" label="Simpan" onPress={vi.fn()} busy />);
     expect(r.query('b.spinner')).not.toBeNull();
-    expect(r.query('b.label')).toBeNull();
+    expect(r.styleOf('b.label')['opacity']).toBe(0);
   });
 
   test('busy keeps the button width-stable: same height and padding as default', () => {

@@ -11,6 +11,7 @@ import {
   KasPositions,
   MoneyRuntimeProvider,
   MoveCashStep,
+  PaymentChecksStep,
   ReceiveDebtStep,
   ReduceChargeStep,
   RefundStep,
@@ -52,6 +53,7 @@ type KasView =
   | { readonly kind: 'reduce'; readonly target: MoneyTarget }
   | { readonly kind: 'refund'; readonly target: MoneyTarget }
   | { readonly kind: 'history' }
+  | { readonly kind: 'checks' }
   | { readonly kind: 'positions' }
   | { readonly kind: 'void'; readonly entry: MoneyEntryRow };
 
@@ -199,12 +201,15 @@ export function KasHome({
               setHistoryDay(null);
               toHistory();
             }}
+            onChecks={() => setView({ kind: 'checks' })}
             onPositions={() => setView({ kind: 'positions' })}
             notice={boardNotice}
             onClearNotice={() => setBoardNotice(null)}
             sections={sections}
           />
         );
+      case 'checks':
+        return <PaymentChecksStep chrome={stepChrome} now={now} onBack={toBoard} />;
       case 'positions':
         return <KasPositions chrome={stepChrome} now={now} onBack={toBoard} />;
       case 'count':

@@ -10,6 +10,7 @@ import {
   AppShell,
   Banner,
   Button,
+  Chip,
   color,
   ConfirmSheet,
   Columns,
@@ -39,6 +40,7 @@ import { useKasDay } from '../kas-day.js';
 import type { CashCountRow } from '../queries.js';
 import { useMoneyRuntime } from '../runtime.js';
 import { useAskedAbout, useVoidRequests } from '../void-ask.js';
+import { checksCount, usePaymentChecks, type PaymentChecksCount } from '../payment-checks.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
 
 export interface KasBoardProps {
@@ -52,6 +54,8 @@ export interface KasBoardProps {
   readonly onRefund: (balance: NamedBalance) => void;
   /** The day's records; absent for someone who cannot read the store's money. */
   readonly onHistory?: (() => void) | undefined;
+  /** Non-cash payments to tick off against the statement (owners). */
+  readonly onChecks?: (() => void) | undefined;
   /** Posisi kas: every drawer and account. */
   readonly onPositions?: (() => void) | undefined;
   /** Said at the top once something was asked of an owner from here; pressing it clears it. */
@@ -72,6 +76,7 @@ export function KasBoard({
   onReceive,
   onRefund,
   onHistory,
+  onChecks,
   onPositions,
   notice,
   onClearNotice,
@@ -99,6 +104,10 @@ export function KasBoard({
   const since = dayStart(now());
   const turnedDown = useVoidRequests().turnedDown.filter((row) => (row.decidedAt ?? 0) >= since);
   const about = useAskedAbout(turnedDown);
+  // Payments an owner still has to find on the statement: said only while some wait.
+  const checks = usePaymentChecks(1, 0);
+  const toCheck = checks.status === 'ready' ? checksCount(checks.data) : null;
+  const showChecks = onChecks !== undefined && toCheck !== null && toCheck.open > 0;
   // Cash-outs this person asked an owner for: recorded here once approved.
   const cashOuts = useOpenCashOuts();
   const record = useRecordCashOut();
@@ -317,6 +326,8 @@ export function KasBoard({
               onMove={may.move ? onMove : undefined}
               onHistory={mayRead ? onHistory : undefined}
               onPositions={mayRead ? onPositions : undefined}
+              checks={showChecks && toCheck !== null ? toCheck : null}
+              onChecks={onChecks}
               testID={testID}
             />
           </>
@@ -420,6 +431,7 @@ export function KasBoard({
 }
 
 const styles = StyleSheet.create({
+  checksOpen: { ...type.bodySm, color: color.textMuted },
   drawer: {
     padding: space.lg,
     borderRadius: radius.md,
@@ -438,23 +450,63 @@ const styles = StyleSheet.create({
   links: { marginTop: space.md },
 });
 
-/** The board's rows that open something: moving cash, Riwayat, Posisi kas. */
+/** The board's rows that open something: Cocokkan mutasi, moving cash, Riwayat, Posisi kas. */
 function KasLinks({
   onMove,
   onHistory,
   onPositions,
+  checks,
+  onChecks,
   testID,
 }: {
   readonly onMove: (() => void) | undefined;
   readonly onHistory: (() => void) | undefined;
   readonly onPositions: (() => void) | undefined;
+  /** Payments an owner still has to find on the statement: listed only while some wait. */
+  readonly checks: PaymentChecksCount | null;
+  readonly onChecks: (() => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element | null {
   const bleed = useBleed();
-  if (onMove === undefined && onHistory === undefined && onPositions === undefined) return null;
+  if (
+    onMove === undefined &&
+    onHistory === undefined &&
+    onPositions === undefined &&
+    checks === null
+  ) {
+    return null;
+  }
   return (
     <View style={styles.links}>
       <Rows style={bleedMargins(bleed)}>
+        {checks === null ? null : (
+          <ListRow
+            bleed={bleed}
+            primaryText={tm('money.checks.title')}
+            // What is missing leads, in red: money that may never have come in.
+            secondaryAside={
+              <>
+                {checks.missing === 0 ? null : (
+                  <Chip
+                    icon="rejected"
+                    tone="danger"
+                    label={tm('money.checks.missingCount', { count: String(checks.missing) })}
+                    testID={`${testID}.checks.missing`}
+                  />
+                )}
+                {checks.unchecked === 0 ? null : (
+                  <Text style={styles.checksOpen} testID={`${testID}.checks.unchecked`}>
+                    {tm('money.checks.summary', {
+                      count: `${String(checks.unchecked)}${checks.more ? '+' : ''}`,
+                    })}
+                  </Text>
+                )}
+              </>
+            }
+            onPress={onChecks}
+            testID={`${testID}.checks.open`}
+          />
+        )}
         {onMove === undefined ? null : (
           <ListRow
             bleed={bleed}

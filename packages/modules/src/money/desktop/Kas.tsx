@@ -69,6 +69,7 @@ import { approvalByLine } from '../../approvals/copy.js';
 import type { CashCountRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import { BUILT_IN_CATEGORY_LISTS, owedDetail, targetOf, type MoneyTarget } from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
+import { checksCount, useMayCheckPayments, usePaymentChecks } from '../payment-checks.js';
 
 import {
   CountCashDialog,
@@ -79,8 +80,9 @@ import {
   VoidPaymentDialog,
 } from './KasDialogs.js';
 import { KasPositions } from './KasPositions.js';
+import { PaymentChecks } from './PaymentChecks.js';
 
-type KasTab = 'today' | 'history' | 'positions';
+type KasTab = 'today' | 'history' | 'positions' | 'checks';
 
 type Task =
   | { readonly kind: 'count' }
@@ -124,16 +126,21 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
   const turnedDown = turnedDownLines(asks, dayStart(now()), about).filter(
     (line) => !seen.has(line.id),
   );
+  // An owner's Cocokkan mutasi, with how many still wait on its tab.
+  const mayCheck = useMayCheckPayments();
+  const checks = usePaymentChecks(1, 0);
+  const toCheck = checks.status === 'ready' ? checksCount(checks.data) : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="money.desk.kas">
       <PageHeader
         title={tm('money.kas.title')}
+        // The day's cash tasks belong to Hari ini and Riwayat, not beside the statement check.
         actions={
           <>
             {/* Once today's count is in, the count is a recount and nothing on the page leads. */}
-            {/* Posisi kas spans every drawer, so one drawer's actions stay on its own tabs. */}
-            {may.move && tab !== 'positions' ? (
+            {/* Posisi kas spans every drawer, and Cocokkan mutasi is the statement: one drawer's actions stay on its own tabs. */}
+            {may.move && tab !== 'positions' && tab !== 'checks' ? (
               <Button
                 label={tm('money.kas.move')}
                 icon={ArrowDownUp}
@@ -141,7 +148,7 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
                 data-testid="money.desk.kas.move"
               />
             ) : null}
-            {may.count && tab !== 'positions' ? (
+            {may.count && tab !== 'positions' && tab !== 'checks' ? (
               <Button
                 label={tm(day.counted === null ? 'money.kas.count' : 'money.count.recount')}
                 variant={day.counted === null ? 'primary' : 'secondary'}
@@ -183,6 +190,15 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
               { value: 'today', label: tm('money.history.today') },
               { value: 'history', label: tm('money.history.open') },
               { value: 'positions', label: tm('money.positions.open') },
+              ...(mayCheck
+                ? [
+                    {
+                      value: 'checks' as const,
+                      label: tm('money.checks.title'),
+                      ...(toCheck === null || toCheck.open === 0 ? {} : { count: toCheck.open }),
+                    },
+                  ]
+                : []),
             ]}
             value={tab}
             onChange={setTab}
@@ -191,7 +207,9 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
           />
         </div>
       ) : null}
-      {tab === 'positions' && may.read ? (
+      {tab === 'checks' && mayCheck ? (
+        <PaymentChecks now={now} />
+      ) : tab === 'positions' && may.read ? (
         <KasPositions now={now} />
       ) : tab === 'history' && may.read ? (
         <History

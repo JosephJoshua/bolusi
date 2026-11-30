@@ -12,7 +12,7 @@ function OneToast({ shown }: { readonly shown: ShownToast }): React.JSX.Element 
   return (
     <Toast
       key={failed ? 'failed' : 'shown'}
-      tone={failed ? 'danger' : 'success'}
+      tone={failed ? 'danger' : shown.tone}
       message={
         failed
           ? translateFailure(refusalKeyOf(shown.failed) ?? errorCodeOrUnexpected(shown.failed))
