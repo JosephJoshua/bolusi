@@ -1982,10 +1982,13 @@ describe('on a tablet', () => {
     return StyleSheet.flatten(screen.get('repair.board.newIntake.label').props['style'])['color'];
   }
 
-  test('in landscape the board stays beside the open ticket', async () => {
+  test.each([
+    [1280, 800],
+    [800, 1280],
+  ] as const)('at %d x %d dp the board stays beside the open ticket', async (width, height) => {
     h = await openRepairScreenHarness(5801);
     const ticketId = await openTicket(h);
-    await asTablet({ width: 1280, height: 800 }, async () => {
+    await asTablet({ width, height }, async () => {
       const screen = await mount(h!, h!.cashierId);
       expect(screen.query('repair.split')).not.toBeNull();
       expect(screen.query('repair.board.noTicketOpen')).not.toBeNull();
@@ -2025,10 +2028,10 @@ describe('on a tablet', () => {
     });
   });
 
-  test('upright, a tablet shows one screen at a time like a phone', async () => {
+  test('too narrow for two phone-wide panes (a tablet in split screen), one screen at a time', async () => {
     h = await openRepairScreenHarness(5803);
     const ticketId = await openTicket(h);
-    await asTablet({ width: 800, height: 1280 }, async () => {
+    await asTablet({ width: 700, height: 1000 }, async () => {
       const screen = await mount(h!, h!.cashierId);
       expect(screen.query('repair.split')).toBeNull();
       expect(screen.query('repair.board.noTicketOpen')).toBeNull();

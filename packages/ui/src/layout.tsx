@@ -46,19 +46,20 @@ export function bleedPadding(bleed: Bleed): { paddingLeft: number; paddingRight:
 /** The gap between two columns: the same as between two sections, so both read as one page. */
 const COLUMN_GAP = space.xl;
 
-/** The narrowest box that takes two columns, each no narrower than a phone's content. */
+/** The narrowest box that takes two columns, each no narrower than a phone's content (at 1x text). */
 export const twoColumnsMin = size.columnMin * 2 + COLUMN_GAP;
 
 /**
  * The width a box will have, until it reports its own: the room the screen has, less the shell's
  * gutters, no wider than the column a wide screen allows.
  */
-function useBoxWidth(): [number, (event: LayoutChangeEvent) => void] {
+function useBoxWidth(): [number, number, (event: LayoutChangeEvent) => void] {
   const viewport = useViewport();
   const [measured, setMeasured] = useState<number | null>(null);
   const guess = Math.min(viewport.width, size.wideMax) - space.lg * 2;
   return [
     measured ?? guess,
+    viewport.textScale,
     (event) => {
       const width = event.nativeEvent.layout.width;
       setMeasured((current) => (current === width ? current : width));
@@ -82,9 +83,10 @@ export function Columns({
   readonly end: ReactNode;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const [width, onLayout] = useBoxWidth();
+  const [width, textScale, onLayout] = useBoxWidth();
   const outer = useBleed();
-  const two = width >= twoColumnsMin && end !== null && end !== undefined && end !== false;
+  const two =
+    width >= twoColumnsMin * textScale && end !== null && end !== undefined && end !== false;
   return (
     <View
       onLayout={onLayout}
@@ -161,18 +163,28 @@ export function TileGrid({
 }
 
 /**
- * The list's share of a wide screen: wide enough for a row's name, amount and chips (a phone's
- * width), and no wider, so the open record gets the rest.
+ * The list's share of a wide screen: at least a 360 dp phone, so its rows, search and chips read as
+ * on a phone, and no wider than a big phone, so the open record gets the rest.
  */
-const LIST_PANE = { share: 0.4, min: 340, max: 420 } as const;
+const LIST_PANE = { share: 0.4, min: size.columnMin + space.lg * 2, max: 420 } as const;
 
-export function listPaneWidth(width: number): number {
-  return Math.min(LIST_PANE.max, Math.max(LIST_PANE.min, Math.round(width * LIST_PANE.share)));
+export function listPaneWidth(width: number, textScale = 1): number {
+  return Math.min(
+    LIST_PANE.max * textScale,
+    Math.max(LIST_PANE.min * textScale, Math.round(width * LIST_PANE.share)),
+  );
 }
 
-/** A list and its open record share the screen once there is room for both (`expanded`). */
+/**
+ * The narrowest box that holds a list beside its open record, both at least a 360 dp phone wide. An
+ * upright 800 dp tablet has it beside the rail; a phone and a tablet in split screen do not.
+ */
+export const listDetailMin = LIST_PANE.min + size.columnMin + space.lg * 2;
+
+/** A list and its open record share the box once there is room for both at the person's text size. */
 export function useListDetailSplit(): boolean {
-  return useViewport().widthClass === 'expanded';
+  const viewport = useViewport();
+  return viewport.width >= listDetailMin * viewport.textScale;
 }
 
 /**
@@ -211,7 +223,7 @@ export function ListDetail({
           style={
             split
               ? {
-                  width: listPaneWidth(viewport.width),
+                  width: listPaneWidth(viewport.width, viewport.textScale),
                   borderRightWidth: border.hairline,
                   borderRightColor: color.border,
                 }
@@ -229,7 +241,10 @@ export function ListDetail({
           style={{ flex: 1 }}
           estimate={
             split
-              ? { width: viewport.width - listPaneWidth(viewport.width), height: viewport.height }
+              ? {
+                  width: viewport.width - listPaneWidth(viewport.width, viewport.textScale),
+                  height: viewport.height,
+                }
               : undefined
           }
           testID={split ? `${testID}.detail` : undefined}
