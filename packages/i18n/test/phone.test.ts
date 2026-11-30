@@ -25,16 +25,16 @@ describe('formatPhone', () => {
 
 describe('keepNumbersWhole', () => {
   it('joins the digit groups of a number so it never wraps inside', () => {
-    expect(keepNumbersWhole('0812-3456-7890')).toBe('0812\u20113456\u20117890');
+    expect(keepNumbersWhole('0812-3456-7890')).toBe('0812-\u20603456-\u20607890');
     expect(keepNumbersWhole('0813 1111 2222')).toBe('0813\u00A01111\u00A02222');
   });
 
   it('keeps a servisan code whole but lets the words before it wrap', () => {
     expect(keepNumbersWhole('Harga diubah · Servisan K7Q-0039')).toBe(
-      'Harga diubah · Servisan K7Q\u20110039',
+      'Harga diubah · Servisan K7Q-\u20600039',
     );
     expect(keepNumbersWhole('Diterima dari PO-W4M-0002')).toBe(
-      'Diterima dari PO\u2011W4M\u20110002',
+      'Diterima dari PO-\u2060W4M-\u20600002',
     );
     expect(keepNumbersWhole('Wi-Fi rusak')).toBe('Wi-Fi rusak');
     expect(keepNumbersWhole('COD-ABC')).toBe('COD-ABC');
@@ -42,7 +42,7 @@ describe('keepNumbersWhole', () => {
 
   it('still lets the words around and between numbers wrap', () => {
     expect(keepNumbersWhole('0812-3456-7890 / 0813 1111 (istri)')).toBe(
-      '0812\u20113456\u20117890 / 0813\u00A01111 (istri)',
+      '0812-\u20603456-\u20607890 / 0813\u00A01111 (istri)',
     );
     expect(keepNumbersWhole('Kantor - 0951')).toBe('Kantor - 0951');
   });
@@ -60,11 +60,16 @@ describe('keepNumbersWhole', () => {
 
 describe('keepCodeWhole', () => {
   it('makes every hyphen in a code non-breaking', () => {
-    expect(keepCodeWhole('PO-W4M-0002')).toBe('PO‑W4M‑0002');
+    expect(keepCodeWhole('PO-W4M-0002')).toBe('PO-\u2060W4M-\u20600002');
     // A slash is a break opportunity too; a word joiner after it holds the code together.
-    expect(keepCodeWhole('INV/TSJ-ABP/2026')).toBe('INV/\u2060TSJ‑ABP/\u20602026');
-    // Applied twice it changes nothing more.
+    expect(keepCodeWhole('INV/TSJ/2026')).toBe('INV/\u2060TSJ/\u20602026');
+  });
+
+  it('leaves a code that is already whole as it is', () => {
+    const once = keepCodeWhole('SJ-0912');
+    expect(keepCodeWhole(once)).toBe(once);
     expect(keepCodeWhole(keepCodeWhole('INV/2026'))).toBe('INV/\u20602026');
+    expect(keepCodeWhole(keepNumbersWhole('Nota SJ-0912'))).toBe('Nota SJ-\u20600912');
   });
 });
 

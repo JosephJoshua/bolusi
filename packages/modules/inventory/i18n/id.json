@@ -369,6 +369,7 @@
       "from": "Dari {store}",
       "parts": "{count} sparepart",
       "progress": "{arrived} dari {sent} sampai",
+      "progressUnit": "sampai",
       "pick": "Pilih kiriman untuk melihat detailnya.",
       "otherStore": "Toko lain"
     },
@@ -507,6 +508,7 @@
       "unknown": "Kategori lain"
     },
     "progress": "{counted} dari {total} dihitung",
+    "progressUnit": "dihitung",
     "stage": {
       "counting": "Sedang dihitung",
       "submitted": "Menunggu persetujuan",
@@ -520,7 +522,7 @@
       "col": {
         "number": "Nomor",
         "scope": "Yang dihitung",
-        "progress": "Penghitungan",
+        "progress": "Dihitung",
         "stage": "Status"
       },
       "pick": "Pilih stok opname untuk melihatnya."

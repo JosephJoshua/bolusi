@@ -427,7 +427,7 @@ export function RepairBoard({
               const label = boardViewLabel(value, {
                 pickup: loaded?.pickup ?? null,
               });
-              return { value, label: tn(label.key, { count: label.count }) };
+              return { value, label: tn(label.key), count: label.count };
             })}
             value={view}
             // One compact row that scrolls sideways and runs to the screen edges: the cut-off pill
