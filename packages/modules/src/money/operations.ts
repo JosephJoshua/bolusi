@@ -6,7 +6,7 @@
 import { z } from 'zod';
 
 import type { OperationConcerns, OperationDeclaration } from '@bolusi/core';
-import { zMoneyIdr, zUuid } from '@bolusi/schemas';
+import { zMediaRef, zMoneyIdr, zUuid } from '@bolusi/schemas';
 
 import {
   accountSavedApplier,
@@ -71,6 +71,11 @@ export const accountSavedPayload = z
     kind: z.enum(MONEY_ACCOUNT_KINDS),
     /** Drawers only: the roles that use it; empty for every role. */
     roleIds: z.array(zRoleId).max(MAX_DRAWER_ROLES).optional(),
+    /**
+     * Drawers only: the most one cash-out for the owner or a store cost may take without a store
+     * owner; null or absent for the default (`DEFAULT_CASH_OUT_LIMIT`).
+     */
+    cashOutLimit: zMoneyIdr.min(0).max(MAX_AMOUNT).nullable().optional(),
   })
   .strict();
 /** Central accounts are payment methods: a drawer is always one store's. */
@@ -129,13 +134,18 @@ export const cashMovedPayloadV1 = z
   .strict();
 
 /** v2: other money coming in (`income`), and the category a cost or income is filed under. */
+const cashMovedV2Fields = {
+  kind: z.enum(CASH_MOVE_KINDS),
+  ...cashMovedFields,
+  /** Costs and income only: one of the business's categories, or null for "Lainnya". */
+  category: zCategoryId.nullable(),
+};
+
+export const cashMovedPayloadV2 = z.object(cashMovedV2Fields).strict();
+
+/** v3: the photo of a store cost's receipt (or of what was bought); null for every other kind. */
 export const cashMovedPayload = z
-  .object({
-    kind: z.enum(CASH_MOVE_KINDS),
-    ...cashMovedFields,
-    /** Costs and income only: one of the business's categories, or null for "Lainnya". */
-    category: zCategoryId.nullable(),
-  })
+  .object({ ...cashMovedV2Fields, receipt: zMediaRef.nullable() })
   .strict();
 
 /** The whole of one of the business's category lists, replacing the previous one. */
@@ -315,9 +325,11 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashMoved]: {
       ...entry,
-      schemaVersion: 2,
+      schemaVersion: 3,
       payload: cashMovedPayload,
-      payloadByVersion: { 1: cashMovedPayloadV1 },
+      payloadByVersion: { 1: cashMovedPayloadV1, 2: cashMovedPayloadV2 },
+      // A store cost without its receipt photo is never accepted again, from any app version.
+      minPushVersion: 3,
       reversal: NOT_REVERSIBLE,
       rule: rules.cashMovedRule,
       permission: MONEY_PERMISSION.moveCash,

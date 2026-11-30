@@ -8,7 +8,6 @@ import {
   FactGrid,
   Icon,
   type IconName,
-  LoadingState,
   numeric,
   radius,
   RollingText,
@@ -22,6 +21,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { ThumbnailRef } from '../../screen-kit/index.js';
+import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import {
   ActionErrorBanner,
   FlowScreen as BaseFlowScreen,
@@ -110,37 +110,7 @@ export function PhotoThumb({
   readonly full?: boolean | undefined;
   readonly testID: string;
 }): React.JSX.Element {
-  const state = useRepairThumbnail(photo);
-  const frame = full ? styles.full : styles.placeholder;
-  switch (state.kind) {
-    case 'ready':
-      return (
-        <Image
-          source={{ uri: state.uri }}
-          contentFit={full ? 'contain' : 'cover'}
-          style={full ? styles.full : styles.thumb}
-          testID={`${testID}.image`}
-        />
-      );
-    case 'loading':
-      return (
-        <View style={frame} testID={`${testID}.loading`}>
-          <LoadingState variant="spinner" />
-        </View>
-      );
-    case 'unavailable':
-      return (
-        <View style={frame} testID={`${testID}.unavailable`}>
-          <Icon name="pending" size={size.iconInline} color={color.textMuted} />
-        </View>
-      );
-    case 'mismatch':
-      return (
-        <View style={frame} testID={`${testID}.mismatch`}>
-          <Icon name="rejected" size={size.iconInline} color={color.danger} />
-        </View>
-      );
-  }
+  return <ThumbnailView state={useRepairThumbnail(photo)} full={full} testID={testID} />;
 }
 
 /**
@@ -383,21 +353,6 @@ const styles = StyleSheet.create({
   balanceLabel: { ...type.bodyBold, color: color.text },
   balanceValue: { ...type.heading, color: color.text },
   amount: { ...numeric },
-  thumb: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: radius.md,
-    backgroundColor: color.surfaceAlt,
-  },
-  placeholder: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: radius.md,
-    backgroundColor: color.surfaceAlt,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  full: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
   // GSMArena's pictures are 160×212 portraits on white, so the frames keep that shape.
   modelSmall: { width: 30, height: 40 },
   modelLarge: { width: 60, height: 80 },
