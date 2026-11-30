@@ -8,21 +8,16 @@ import {
   AppShell,
   BottomActions,
   Button,
-  Chip,
-  color,
   List,
   type ListState,
   SegmentedControl,
   space,
-  Text,
-  touch,
-  type,
-  ValueText,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
+import { RecordRow } from '../../screen-kit/screens/record-row.js';
 import { opensBills } from '../constants.js';
 import { tp } from '../i18n.js';
 import { STAGE_CHIP } from '../order-form.js';
@@ -330,32 +325,15 @@ const OrderListRow = memo(function OrderListRow({
   const stage = STAGE_CHIP[row.stage];
   const meta = `${row.orderNumber} · ${formatDate(row.orderedAt ?? row.createdAt)}`;
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={[
-        row.supplierName,
-        tp(`purchasing.stage.${row.stage}`),
-        orderProgress(row),
-        meta,
-      ].join(', ')}
-      accessibilityState={{ selected }}
+    <RecordRow
+      title={row.supplierName}
+      chip={{ label: tp(`purchasing.stage.${row.stage}`), icon: stage.icon, tone: stage.tone }}
+      details={orderProgress(row)}
+      meta={meta}
+      selected={selected}
       onPress={() => onOpen(row.id)}
-      android_ripple={{ color: color.surfaceAlt }}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface },
-      ]}
-    >
-      <View style={styles.rowTop}>
-        <ValueText lines={2} style={styles.name}>
-          {row.supplierName}
-        </ValueText>
-        <Chip label={tp(`purchasing.stage.${row.stage}`)} icon={stage.icon} tone={stage.tone} />
-      </View>
-      <Text style={styles.details}>{orderProgress(row)}</Text>
-      <Text style={styles.meta}>{meta}</Text>
-    </Pressable>
+      testID={testID}
+    />
   );
 });
 
@@ -382,35 +360,19 @@ const BillListRow = memo(function BillListRow({
   const voided = row.status === 'void';
   const chip = billChipIn(row, today, view);
   const { amount, spoken, meta } = billRowLines(row, notaText(row), today);
-  // One layout for every bill: the supplier and what is left, where it stands, then its details.
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={[row.supplierName, spoken, chip === null ? null : tp(chip.key), meta]
-        .filter((part) => part !== null)
-        .join(', ')}
-      accessibilityState={{ selected }}
-      onPress={() => onOpen(row.id)}
-      android_ripple={{ color: color.surfaceAlt }}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface },
-      ]}
-    >
-      <View style={styles.rowTop}>
-        <ValueText lines={2} style={styles.name}>
-          {row.supplierName}
-        </ValueText>
+    <RecordRow
+      title={row.supplierName}
+      trailing={
         <Amount value={amount} tone={voided ? 'struck' : row.balance === 0 ? 'muted' : 'text'} />
-      </View>
-      {chip === null ? null : (
-        <View style={styles.chipLine}>
-          <Chip label={tp(chip.key)} icon={chip.icon} tone={chip.tone} />
-        </View>
-      )}
-      <Text style={styles.meta}>{meta}</Text>
-    </Pressable>
+      }
+      spoken={spoken}
+      chip={chip === null ? null : { label: tp(chip.key), icon: chip.icon, tone: chip.tone }}
+      meta={meta}
+      selected={selected}
+      onPress={() => onOpen(row.id)}
+      testID={testID}
+    />
   );
 });
 
@@ -434,43 +396,19 @@ const ReturnListRow = memo(function ReturnListRow({
     tp('purchasing.return.sent', { date: formatDate(row.sentAt) }),
   ]);
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={[row.supplierName, tp(chip.key), returnProgress(row), meta].join(', ')}
-      accessibilityState={{ selected }}
+    <RecordRow
+      title={row.supplierName}
+      chip={{ label: tp(chip.key), icon: chip.icon, tone: chip.tone }}
+      details={returnProgress(row)}
+      meta={meta}
+      selected={selected}
       onPress={() => onOpen(row.id)}
-      android_ripple={{ color: color.surfaceAlt }}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface },
-      ]}
-    >
-      <ValueText lines={2} style={styles.name}>
-        {row.supplierName}
-      </ValueText>
-      <View style={styles.chipLine}>
-        <Chip label={tp(chip.key)} icon={chip.icon} tone={chip.tone} />
-      </View>
-      <Text style={styles.details}>{returnProgress(row)}</Text>
-      <Text style={styles.meta}>{meta}</Text>
-    </Pressable>
+      testID={testID}
+    />
   );
 });
 
 const styles = StyleSheet.create({
-  chipLine: { flexDirection: 'row' },
   // The filters across the width, the suppliers' list under them at the start.
   views: { marginBottom: space.sm },
-  row: {
-    minHeight: touch.rowMin,
-    marginHorizontal: -space.lg,
-    paddingVertical: space.md,
-    paddingHorizontal: space.lg,
-    gap: space.xs,
-  },
-  rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  name: { ...type.bodyBold, color: color.text, flex: 1 },
-  details: { ...type.bodySm, color: color.text },
-  meta: { ...type.caption, color: color.textMuted },
 });

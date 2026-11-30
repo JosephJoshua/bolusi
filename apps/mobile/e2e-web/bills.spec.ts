@@ -22,6 +22,22 @@ async function openBills(page: Page): Promise<void> {
   await tap(page, 'items.sections.orders');
   await tap(page, 'purchasing.orders.filter.unpaid');
   await expect(billWith(page, /SJ.0912/)).toBeVisible();
+  await expectClearOfFades(page, 'purchasing.orders.filter', 'unpaid');
+}
+
+/** A picked view in a sideways row reads whole: no edge fade lies over it, at any font size. */
+async function expectClearOfFades(page: Page, row: string, value: string): Promise<void> {
+  const picked = await page.getByTestId(`${row}.${value}`).first().boundingBox();
+  expect(picked).not.toBeNull();
+  for (const side of ['start', 'end'] as const) {
+    const fade = page.getByTestId(`${row}.fade.${side}`);
+    if ((await fade.count()) === 0) continue;
+    const box = await fade.first().boundingBox();
+    if (box === null || picked === null) continue;
+    const overlap =
+      Math.min(box.x + box.width, picked.x + picked.width) - Math.max(box.x, picked.x);
+    expect(overlap, `the ${side} fade lies over the picked view`).toBeLessThanOrEqual(0.5);
+  }
 }
 
 /** One of the bill views: unpaid (the default), overdue, all. */

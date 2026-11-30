@@ -19,6 +19,7 @@
  */
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useRef } from 'react';
 
 import { ChipRow, useRevealInRow } from './ChipRow.js';
 import { OptionGrid, type GridOption } from './OptionGrid.js';
@@ -145,18 +146,27 @@ function PillRow<V extends string>({
   );
 }
 
-/** One option's pressable; inside a scrolling row the picked one asks to be in sight. */
+/**
+ * One option's pressable; inside a scrolling row the picked one asks to be in sight: when it is
+ * laid out, and when it becomes the picked one (a tap on a chip half under the fade).
+ */
 function Option({
   selected,
   ...props
 }: React.ComponentProps<typeof Pressable> & { readonly selected: boolean }): React.JSX.Element {
   const reveal = useRevealInRow();
+  const box = useRef<{ x: number; width: number } | null>(null);
+  useEffect(() => {
+    if (selected && reveal !== null && box.current !== null)
+      reveal(box.current.x, box.current.width);
+  }, [selected, reveal]);
   const onLayout =
-    selected && reveal !== null
-      ? (event: LayoutChangeEvent) => {
+    reveal === null
+      ? undefined
+      : (event: LayoutChangeEvent) => {
           const { x, width } = event.nativeEvent.layout;
-          reveal(x, width);
-        }
-      : undefined;
+          box.current = { x, width };
+          if (selected) reveal(x, width);
+        };
   return <Pressable {...props} onLayout={onLayout} />;
 }
