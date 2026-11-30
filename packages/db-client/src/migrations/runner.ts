@@ -41,6 +41,7 @@ import { repairPricesMigration } from './045-repair-prices.js';
 import { opnameAdjustedMigration } from './046-opname-adjusted.js';
 import { staffPayMigration } from './047-staff-pay.js';
 import { cashOutControlsMigration } from './048-cash-out-controls.js';
+import { supplierWordsMigration } from './049-supplier-words.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -86,6 +87,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   opnameAdjustedMigration,
   staffPayMigration,
   cashOutControlsMigration,
+  supplierWordsMigration,
 ];
 
 export interface RunMigrationsOptions {
