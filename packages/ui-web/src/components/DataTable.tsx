@@ -47,7 +47,7 @@ declare module '@tanstack/react-table' {
 }
 
 const ROW_PADDING = 48; // px-6 on both sides
-const COLUMN_GAP = 24; // gap-x-6 (space.xl)
+const COLUMN_GAP = 12; // gap-x-3
 const SCROLLBAR = 16; // the gutter both row groups reserve
 
 /** The smallest width a grid track can take: its fixed size, or the minimum of its `minmax`. */
@@ -438,7 +438,7 @@ export function DataTable<T>({
           <div
             key={group.id}
             role="row"
-            className="grid items-center justify-start gap-x-6 bg-surface-alt px-6"
+            className="grid items-center justify-start gap-x-3 bg-surface-alt px-6"
             style={{ gridTemplateColumns: template }}
           >
             {group.headers.map((header) => {
@@ -526,7 +526,7 @@ export function DataTable<T>({
             <div
               key={index}
               aria-hidden
-              className="grid items-center justify-start gap-x-6 border-b border-border px-6"
+              className="grid items-center justify-start gap-x-3 border-b border-border px-6"
               style={{ gridTemplateColumns: template, height: rowHeight }}
             >
               {visibleColumns.map((column) => (
@@ -557,7 +557,7 @@ export function DataTable<T>({
                   }}
                   onDoubleClick={activateOnClick ? undefined : () => onActivate?.(row.original)}
                   className={clsx(
-                    'absolute inset-x-0 grid cursor-pointer justify-start gap-x-6 border-b border-border px-6 transition-colors',
+                    'absolute inset-x-0 grid cursor-pointer justify-start gap-x-3 border-b border-border px-6 transition-colors',
                     rowAlign === 'start' ? 'items-start pt-3' : 'items-center',
                     selected || ticked ? 'bg-info-bg' : 'hover:bg-surface-alt',
                   )}
