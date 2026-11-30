@@ -7,9 +7,9 @@
  * preview HOME: sign in as a demo role, or open any single screen state. That page doubles as the
  * "the harness actually booted" smoke check.
  *
- * On a wide browser window everything renders in a phone-width column, because these are phone
- * screens; stretched across a laptop they read nothing like the app. `&frame=tablet` drops that
- * column so the window is the tablet, for checking the tablet layouts.
+ * The browser window is the device: a phone-sized window shows the phone layout, a tablet-sized one
+ * the tablet layout (rail, list beside record, columns). There is no phone-width frame on a wide
+ * window, so a screenshot at a tablet's size always shows what that tablet shows.
  *
  * i18n is booted by the entry (`index.web.tsx`) BEFORE this renders, because every screen resolves
  * labels through `t()` which throws if the instance is not up (07-i18n) — a device has the same rule.
@@ -44,13 +44,11 @@ import { ToastProvider } from '@bolusi/modules/screen-kit';
 export function readTarget(search: string): {
   screen: string | null;
   state: string | null;
-  tablet: boolean;
 } {
   const params = new URLSearchParams(search);
   return {
     screen: params.get('screen'),
     state: params.get('state'),
-    tablet: params.get('frame') === 'tablet',
   };
 }
 
@@ -63,7 +61,6 @@ function go(target: { screen: string; state: string } | null, locale: Locale = g
     params.set('state', target.state);
   }
   params.set('locale', locale);
-  if (readTarget(window.location.search).tablet) params.set('frame', 'tablet');
   window.location.search = `?${params.toString()}`;
 }
 
@@ -119,18 +116,12 @@ function initials(name: string): string {
     .slice(0, 2);
 }
 
-/** Centres a phone-width column on wide windows; a no-op at phone width. */
-function PhoneColumn({
-  tablet,
-  children,
-}: {
-  readonly tablet: boolean;
-  readonly children: ReactNode;
-}): React.JSX.Element {
+/** The screens with the app's toasts, sized to the window as on a device. */
+function Frame({ children }: { readonly children: ReactNode }): React.JSX.Element {
   return (
     <View style={styles.backdrop}>
       {/* The screens size themselves to this column, not to the browser window around it. */}
-      <ViewportProvider deferUntilMeasured style={[styles.column, tablet ? styles.tablet : null]}>
+      <ViewportProvider deferUntilMeasured style={styles.column}>
         {/* Batalkan offers, drawn in each screen's dock, as in the app. */}
         <ToastProvider>
           <ToastHost>{children}</ToastHost>
@@ -218,13 +209,11 @@ function PreviewHome(): React.JSX.Element {
 }
 
 export function WebHarnessRoot(): React.JSX.Element {
-  const { screen, state, tablet } = readTarget(
-    typeof window === 'undefined' ? '' : window.location.search,
-  );
+  const { screen, state } = readTarget(typeof window === 'undefined' ? '' : window.location.search);
 
   if (screen !== null && state !== null) {
     const entry = findEntry(screen, state);
-    if (entry !== undefined) return <PhoneColumn tablet={tablet}>{entry.render()}</PhoneColumn>;
+    if (entry !== undefined) return <Frame>{entry.render()}</Frame>;
     return (
       <View testID="web-harness-unknown" style={styles.pad}>
         <Text style={styles.title}>
@@ -235,26 +224,20 @@ export function WebHarnessRoot(): React.JSX.Element {
   }
 
   return (
-    <PhoneColumn tablet={tablet}>
+    <Frame>
       <PreviewHome />
-    </PhoneColumn>
+    </Frame>
   );
 }
-
-/** The widest a phone gets; beyond it the column stops growing and the backdrop shows. */
-const PHONE_MAX_WIDTH = 480;
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: color.surfaceAlt },
   column: {
     flex: 1,
     width: '100%',
-    maxWidth: PHONE_MAX_WIDTH,
-    alignSelf: 'center',
     backgroundColor: color.surface,
     overflow: 'hidden',
   },
-  tablet: { maxWidth: '100%' },
   home: { flex: 1, backgroundColor: color.surface },
   pad: { padding: space.lg, gap: space.xl },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },

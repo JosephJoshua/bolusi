@@ -16,8 +16,8 @@ const SIDEWAYS = { width: 1280, height: 800 };
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 const shoot = (page: Page, name: string) => check(page, 'tabs', name);
 
-async function open(page: Page, frame = ''): Promise<void> {
-  await page.goto(`/?screen=repair&state=owner${frame}`);
+async function open(page: Page): Promise<void> {
+  await page.goto(`/?screen=repair&state=owner`);
   await toServisan(page);
 }
 
@@ -47,7 +47,7 @@ test('on a wide tablet the tabs stand down the left edge, beside an open servisa
   page,
 }) => {
   await page.setViewportSize(SIDEWAYS);
-  await open(page, '&frame=tablet');
+  await open(page);
   await tap(page, 'repair.board.row.t-1');
   const rail = (await page.getByTestId('shell-tabs').boundingBox())!;
   const board = (await page.getByTestId('repair.board').boundingBox())!;
