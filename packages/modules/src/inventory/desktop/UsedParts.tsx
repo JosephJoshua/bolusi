@@ -58,6 +58,13 @@ export function UsedPartsSection({
 }: UsedPartsSectionProps): React.JSX.Element | null {
   const [task, setTask] = useState<Task>({ kind: 'none' });
   const { query, parts, hidden, retry } = useUsedParts(use, takeable);
+  // What each part cost the store, for people who may see buy prices: on the same row, never a
+  // second list of the same parts.
+  const cost = useUseCost(use);
+  const costs =
+    cost.shown && cost.query.status === 'ready'
+      ? new Map(cost.query.data.map((row) => [row.itemId, row.cost]))
+      : null;
   if (hidden) return null;
   const finish = (message: string): void => {
     setTask({ kind: 'none' });
@@ -87,38 +94,69 @@ export function UsedPartsSection({
             parts.length === 0 ? (
               <p className="text-body text-text-muted">{ti('inventory.use.none')}</p>
             ) : (
-              <ul className="flex flex-col divide-y divide-border">
-                {parts.map((part) => (
-                  <li
-                    key={part.itemId}
-                    className="flex items-center gap-4 py-2"
-                    data-testid={`${testId}.part.${part.itemId}`}
+              <div>
+                <ul className="flex flex-col divide-y divide-border">
+                  {parts.map((part) => {
+                    const partCost = costs?.get(part.itemId);
+                    return (
+                      <li
+                        key={part.itemId}
+                        className="flex items-center gap-4 py-2"
+                        data-testid={`${testId}.part.${part.itemId}`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="text-body font-semibold text-text">{part.name}</p>
+                          <p className="text-small text-text-muted">
+                            {ti('inventory.use.out', { count: part.out })}
+                          </p>
+                          {flagUnreturned ? (
+                            <p className="mt-1 flex items-center gap-1 text-small font-semibold text-warning">
+                              <TriangleAlert size={14} aria-hidden />
+                              {ti('inventory.use.notReturned')}
+                            </p>
+                          ) : null}
+                        </div>
+                        {partCost === undefined ? null : partCost === null ? (
+                          <span className="shrink-0 text-body text-text-muted">
+                            {ti('inventory.useCost.missing')}
+                          </span>
+                        ) : (
+                          <span
+                            className="tabular shrink-0 text-right text-body font-semibold text-text"
+                            data-testid={`${testId}.cost.${part.itemId}`}
+                          >
+                            {formatMoney(partCost)}
+                          </span>
+                        )}
+                        {editable ? (
+                          <Button
+                            label={ti('inventory.use.putBack')}
+                            aria-label={`${ti('inventory.use.putBack')} ${part.name}`}
+                            variant="text"
+                            size="sm"
+                            onClick={() => setTask({ kind: 'putBack', part })}
+                            data-testid={`${testId}.putBack.${part.itemId}`}
+                          />
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {costs !== null && parts.length > 1 && cost.unpriced === 0 ? (
+                  <div
+                    className="flex items-baseline justify-between gap-4 border-t border-border pt-3"
+                    data-testid={`${testId}.cost.total`}
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-body font-semibold text-text">{part.name}</p>
-                      <p className="text-small text-text-muted">
-                        {ti('inventory.use.out', { count: part.out })}
-                      </p>
-                      {flagUnreturned ? (
-                        <p className="mt-1 flex items-center gap-1 text-small font-semibold text-warning">
-                          <TriangleAlert size={14} aria-hidden />
-                          {ti('inventory.use.notReturned')}
-                        </p>
-                      ) : null}
-                    </div>
-                    {editable ? (
-                      <Button
-                        label={ti('inventory.use.putBack')}
-                        aria-label={`${ti('inventory.use.putBack')} ${part.name}`}
-                        variant="text"
-                        size="sm"
-                        onClick={() => setTask({ kind: 'putBack', part })}
-                        data-testid={`${testId}.putBack.${part.itemId}`}
-                      />
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
+                    <span className="text-body font-semibold text-text">
+                      {ti('inventory.useCost.total')}
+                    </span>
+                    <span className="tabular text-body font-semibold text-text">
+                      {formatMoney(cost.total)}
+                    </span>
+                  </div>
+                ) : null}
+                {costNote()}
+              </div>
             )
           }
         </QueryPanel>
@@ -138,74 +176,40 @@ export function UsedPartsSection({
           />
         ) : null}
       </Section>
-      {parts.length === 0 ? null : <UseCostSection use={use} testId={`${testId}.cost`} />}
     </>
   );
-}
 
-/** What the parts on a use cost the store, for people who may see buy prices. */
-function UseCostSection({
-  use,
-  testId,
-}: {
-  readonly use: PartUse;
-  readonly testId: string;
-}): React.JSX.Element | null {
-  const { shown, query, total, unpriced, retry } = useUseCost(use);
-  if (!shown) return null;
-  return (
-    <Section title={ti('inventory.useCost.title')} testId={testId}>
-      <QueryPanel query={query} onRetry={retry}>
-        {(rows) => (
-          <div>
-            <ul className="flex flex-col divide-y divide-border">
-              {rows.map((row) => (
-                <li
-                  key={row.itemId}
-                  className="flex items-center gap-4 py-2"
-                  data-testid={`${testId}.${row.itemId}`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-body text-text">{row.name}</p>
-                    <p className="tabular text-small text-text-muted">
-                      {ti('inventory.useCost.line', { count: row.out })}
-                    </p>
-                  </div>
-                  {row.cost === null ? (
-                    <span className="shrink-0 text-body text-text-muted">
-                      {ti('inventory.useCost.missing')}
-                    </span>
-                  ) : (
-                    <span className="tabular shrink-0 text-right text-body font-semibold text-text">
-                      {formatMoney(row.cost)}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {rows.length > 1 && unpriced === 0 ? (
-              <div
-                className="flex items-baseline justify-between gap-4 border-t border-border pt-3"
-                data-testid={`${testId}.total`}
-              >
-                <span className="text-body font-semibold text-text">
-                  {ti('inventory.useCost.total')}
-                </span>
-                <span className="tabular text-body font-semibold text-text">
-                  {formatMoney(total)}
-                </span>
-              </div>
-            ) : null}
-            {unpriced === 0 ? null : (
-              <p className="pt-2 text-small text-warning" data-testid={`${testId}.unpriced`}>
-                {ti('inventory.useCost.unpriced', { count: unpriced })}
-              </p>
-            )}
-          </div>
-        )}
-      </QueryPanel>
-    </Section>
-  );
+  /** What stands in for the costs when they are not all there: one line, never a section. */
+  function costNote(): React.JSX.Element | null {
+    if (!cost.shown) return null;
+    const read = cost.query;
+    if (read.status === 'ready') {
+      // One part says it on its own row; the line explains a missing total for several.
+      return cost.unpriced === 0 || parts.length < 2 ? null : (
+        <p className="pt-2 text-small text-warning" data-testid={`${testId}.cost.unpriced`}>
+          {ti('inventory.useCost.unpriced', { count: cost.unpriced })}
+        </p>
+      );
+    }
+    if (read.status !== 'error') return null;
+    // Buy prices are read live: on a store PC without internet they wait for it.
+    return read.code === 'NOT_ON_DEVICE' ? (
+      <p className="pt-2 text-small text-text-muted" data-testid={`${testId}.cost.offline`}>
+        {ti('inventory.useCost.offline')}
+      </p>
+    ) : (
+      <p className="flex items-center gap-2 pt-2 text-small text-text-muted">
+        <span data-testid={`${testId}.cost.error`}>{ti('inventory.useCost.failed')}</span>
+        <Button
+          label={t('core.action.retry')}
+          variant="text"
+          size="sm"
+          onClick={cost.retry}
+          data-testid={`${testId}.cost.retry`}
+        />
+      </p>
+    );
+  }
 }
 
 /**

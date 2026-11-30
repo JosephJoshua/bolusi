@@ -138,13 +138,17 @@ const money = (type: string, n: number, timestamp: number, payload: object): OpS
 
 const count = (n: number, at: number) =>
   money('money.cash_counted', n, at, { counted: 100_000, note: '' });
-const cashOut = (n: number, at: number) =>
-  money('money.cash_moved', n, at, {
+const cashOut = (n: number, at: number): OpSpec => ({
+  ...money('money.cash_moved', n, at, {
     kind: 'withdrawal',
     amount: 40_000,
     reason: 'Beli galon',
     account: null,
-  });
+    category: null,
+    receipt: null,
+  }),
+  schemaVersion: 3,
+});
 
 async function flagged(): Promise<string[]> {
   const rows = await db

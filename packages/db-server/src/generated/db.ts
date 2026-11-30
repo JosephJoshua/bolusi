@@ -409,6 +409,7 @@ export interface MediaChunks {
 
 export interface MoneyAccounts {
   active: number;
+  cashOutLimit: Int8 | null;
   createdAt: Int8;
   id: string;
   kind: string;
@@ -442,6 +443,7 @@ export interface MoneyEntries {
   id: string;
   kind: string;
   reason: string | null;
+  receiptJson: string | null;
   reference: string | null;
   relatedEntryId: string | null;
   storeId: string;
