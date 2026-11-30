@@ -6,22 +6,31 @@
  */
 import { useReceiveDebt } from '../receive-debt.js';
 import { useCashCount, useCashMove, useSettleCount } from '../cash-forms.js';
+import { cashMoveHint } from '../cash-out.js';
 import { formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 import {
   color,
   EmptyState,
   numeric,
+  PhotoSlot,
   SegmentedControl,
   space,
   Text,
   TextButton,
   TextInput,
+  TileGrid,
   type,
 } from '@bolusi/ui';
+import type { MediaRef } from '@bolusi/schemas';
 import { type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { type DiscardGuard } from '../../screen-kit/index.js';
+import {
+  capturedThumbnailRef,
+  useThumbnailState,
+  type DiscardGuard,
+} from '../../screen-kit/index.js';
+import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
@@ -230,11 +239,13 @@ export function MoveCashStep({
   onCancel,
   testID = 'money.move',
   onRegisterDiscardGuard,
-}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
+}: StepProps & {
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
   const move = useCashMove(onDone);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
-  const { reason, setReason, banks, depositAccount, missing, missingValues, submit } = move;
-  const { kinds, targets, to, categories, category, setCategory } = move;
+  const { reason, setReason, banks, depositAccount, missing, submit } = move;
+  const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
   const leave = useStepLeave(
     move.dirty,
     { chrome, onDone, onCancel, onRegisterDiscardGuard },
@@ -247,10 +258,10 @@ export function MoveCashStep({
       title={tm('money.kas.move')}
       onBack={leave.onBack}
       overlay={leave.overlay}
-      primaryLabel={tm('money.move.save')}
+      primaryLabel={ask.asking ? tm('money.move.ask') : tm('money.move.save')}
       onPrimary={submit}
-      primaryDisabled={missing !== null}
-      primaryHint={missing === null ? undefined : tm(missing, missingValues)}
+      primaryDisabled={missing !== null || blocked}
+      primaryHint={cashMoveHint(move)}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -269,6 +280,7 @@ export function MoveCashStep({
         }))}
         value={kind}
         onChange={setKind}
+        size="compact"
         testID={`${testID}.kind`}
       />
       {move.throughChoices.length === 0 ? null : (
@@ -299,7 +311,9 @@ export function MoveCashStep({
             }))}
             value={category === undefined ? '' : (category ?? OTHER_CATEGORY)}
             onChange={(value) => setCategory(value === OTHER_CATEGORY ? null : value)}
+            // The owner's list grows: one sideways row, the picked one scrolled into view.
             layout="scroll"
+            size="compact"
             testID={`${testID}.category`}
           />
         </View>
@@ -340,6 +354,12 @@ export function MoveCashStep({
           onChange={setDigits}
           testID={`${testID}.amount`}
         />
+        {/* Above the limit the amount says, under it, who decides and what comes after. */}
+        {missing === null && !blocked && ask.asking ? (
+          <Text style={styles.hint} testID={`${testID}.askHint`}>
+            {cashMoveHint(move)}
+          </Text>
+        ) : null}
       </View>
       <View style={styles.gap}>
         <TextInput
@@ -350,8 +370,44 @@ export function MoveCashStep({
           testID={`${testID}.reason`}
         />
       </View>
+      {move.needsReceipt ? (
+        <View style={styles.gap}>
+          {/* The tile and, in the half beside it, what to photograph without a receipt. */}
+          <TileGrid min={2} testID={`${testID}.receiptTiles`}>
+            <PhotoSlot
+              label={tm('money.move.receipt')}
+              actionLabel={tm(
+                move.receipt === null ? 'money.move.receiptTake' : 'money.move.receiptRetake',
+              )}
+              image={
+                move.receipt === null ? null : (
+                  <ReceiptThumb receipt={move.receipt} testID={`${testID}.receiptThumb`} />
+                )
+              }
+              onPress={move.takeReceipt}
+              testID={`${testID}.receipt`}
+            />
+            <Text style={[styles.hint, styles.besideTile]}>{tm('money.move.receiptHint')}</Text>
+          </TileGrid>
+        </View>
+      ) : null}
     </FlowScreen>
   );
+}
+
+/** A receipt photo, hash-checked before it shows; `full` shows all of it, uncropped. */
+export function ReceiptThumb({
+  receipt,
+  full = false,
+  testID,
+}: {
+  readonly receipt: MediaRef;
+  readonly full?: boolean | undefined;
+  readonly testID: string;
+}): React.JSX.Element {
+  const runtime = useMoneyRuntime();
+  const state = useThumbnailState(runtime.loadThumbnail, capturedThumbnailRef(receipt));
+  return <ThumbnailView state={state} full={full} testID={testID} />;
 }
 
 // ── an owner settles a difference ──────────────────────────────────────────────────────────────
@@ -779,6 +835,8 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
+  hint: { ...type.caption, color: color.textMuted, marginTop: space.sm },
+  besideTile: { marginTop: 0 },
   fromDrawer: { ...type.bodyBold, color: color.text, marginBottom: space.lg },
   throughNote: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   fact: { ...type.body, color: color.text },

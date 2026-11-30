@@ -137,6 +137,25 @@ for (const [width, height] of [
         .first()
         .click();
       await check(`${name}-${size}`);
+      if (place === 'Kas') {
+        // The counter's store cost above the drawer's limit goes to the owner instead of saving.
+        await page.getByTestId('money.desk.kas.move').click();
+        await page.getByTestId('money.desk.move.kind.expense').click();
+        await page.getByTestId('money.desk.move.category.upkeep').click();
+        await page.getByTestId('money.desk.move.reason').fill('Ganti kaca etalase');
+        // Within the limit, a store cost waits for its receipt photo.
+        await page.getByTestId('money.desk.move.amount').fill('35000');
+        await expect(page.getByTestId('money.desk.move.receipt')).toBeVisible();
+        await check(`kas-receipt-${size}`);
+        await page.getByTestId('money.desk.move.amount').fill('800000');
+        await expect(page.getByTestId('money.desk.move.receipt')).toBeHidden();
+        await expect(page.getByTestId('money.desk.move.askHint')).toContainText('500.000');
+        await check(`kas-ask-${size}`);
+        // Leaving it typed in asks first.
+        await page.getByRole('button', { name: 'Kembali', exact: true }).click();
+        await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+        await expect(page.getByTestId('money.desk.move')).toBeHidden();
+      }
     }
 
     // The owner's pages under Barang: Belanja and Kiriman, each with its first row open.

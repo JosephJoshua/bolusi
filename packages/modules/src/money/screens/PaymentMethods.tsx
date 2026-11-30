@@ -34,7 +34,8 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 
-import { MAX_ACCOUNT_NAME, PAYMENT_ACCOUNT_KINDS } from '../constants.js';
+import { MAX_ACCOUNT_NAME, MAX_AMOUNT, PAYMENT_ACCOUNT_KINDS } from '../constants.js';
+import { AmountField } from './KasSteps.js';
 import {
   drawerSummary,
   drawersInOrder,
@@ -539,6 +540,20 @@ export function DrawerForm({
             </View>
           )}
         </View>
+        <View>
+          <AmountField
+            label={tm('money.drawers.cashOutLimit')}
+            digits={form.cashOutLimit === null ? '' : String(form.cashOutLimit)}
+            onChange={(digits) =>
+              form.setCashOutLimit(digits === '' ? null : Math.min(Number(digits), MAX_AMOUNT))
+            }
+            errorMessage={
+              form.tried && form.limitMissing ? tm('money.drawers.limitRequired') : undefined
+            }
+            testID={`${testID}.cashOutLimit`}
+          />
+          <Text style={styles.hint}>{tm('money.drawers.cashOutLimitHint')}</Text>
+        </View>
         {drawer === undefined || !form.switchable ? null : (
           <SwitchRow
             label={tm('money.methods.active')}
@@ -556,6 +571,7 @@ export function DrawerForm({
 const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg },
   groups: { gap: space.lg },
+  hint: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   value: { ...type.body, color: color.text },
   storeRows: { marginTop: space.sm, marginHorizontal: -space.lg },

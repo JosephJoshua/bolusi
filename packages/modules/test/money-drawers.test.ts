@@ -350,7 +350,13 @@ describe('Posisi kas: where the store’s money sits', () => {
     );
     await h.money(
       'moveCash',
-      { kind: 'expense', amount: 5_000, reason: 'Lakban', drawer: accessories },
+      {
+        kind: 'expense',
+        amount: 5_000,
+        reason: 'Lakban',
+        drawer: accessories,
+        receipt: h.photo(1),
+      },
       h.managerId,
     );
 
@@ -418,7 +424,14 @@ describe('costs and other income through a QRIS, EDC or bank account', () => {
     await h.money('moveCash', { kind: 'float', amount: 50_000, reason: 'Modal' }, h.ownerId);
     await h.money(
       'moveCash',
-      { kind: 'expense', amount: 300_000, reason: 'Listrik', drawer: bca, category: null },
+      {
+        kind: 'expense',
+        amount: 300_000,
+        reason: 'Listrik',
+        drawer: bca,
+        category: null,
+        receipt: h.photo(1),
+      },
       h.ownerId,
     );
     await h.money(
@@ -454,7 +467,14 @@ describe('costs and other income through a QRIS, EDC or bank account', () => {
     }
     await h.money(
       'moveCash',
-      { kind: 'expense', amount: 300_000, reason: 'Gaji', drawer: bca, category: null },
+      {
+        kind: 'expense',
+        amount: 300_000,
+        reason: 'Gaji',
+        drawer: bca,
+        category: null,
+        receipt: h.photo(1),
+      },
       h.ownerId,
     );
     expect((await entries(h, h.ownerId)).some((row) => row.drawer === bca)).toBe(true);
