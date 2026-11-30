@@ -172,6 +172,16 @@ export function PhoneCheckPage({
                   setText(next.text);
                 }}
                 // Every phone on one list: a tick left on a later page would be saved as missing.
+                // How far the check is, in the row above the table that also holds the columns.
+                lead={
+                  <span
+                    role="status"
+                    className="whitespace-nowrap text-body font-semibold text-text"
+                    data-testid="repair.desk.check.progress"
+                  >
+                    {tn('repair.check.progress', { found, total: check.total })}
+                  </span>
+                }
                 rows={rows}
                 total={rows.length}
                 paged={false}
@@ -194,13 +204,6 @@ export function PhoneCheckPage({
                 className="flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-6 py-3"
                 data-testid="repair.desk.check.footer"
               >
-                <span
-                  role="status"
-                  className="mr-auto text-body text-text"
-                  data-testid="repair.desk.check.progress"
-                >
-                  {tn('repair.check.progress', { found, total: check.total })}
-                </span>
                 <Button
                   label={tn('repair.check.save')}
                   variant="primary"

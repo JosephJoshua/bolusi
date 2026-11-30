@@ -390,6 +390,8 @@ for (const [width, height] of [
     await check(`opname-review-${size}`);
     // Cancelling it waits behind "Lainnya", away from the next step, and asks first.
     await page.getByTestId('inventory.desk.opname.work.more').click();
+    await expect(page.getByRole('menuitem', { name: 'Batalkan opname' })).toBeVisible();
+    await check(`opname-more-${size}`);
     await page.getByRole('menuitem', { name: 'Batalkan opname' }).click();
     await expect(page.getByTestId('inventory.desk.opname.reject')).toBeVisible();
     await check(`opname-reject-${size}`);

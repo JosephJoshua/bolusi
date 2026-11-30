@@ -187,7 +187,7 @@ export function OpnameWork({
               {opnameScopeText(opname, categories)} · {opnameProgressText(opname)}
             </span>
             {review === null ? null : (
-              <span className="flex flex-wrap gap-x-3 text-body" data-testid={`${testId}.totals`}>
+              <span className="flex flex-wrap gap-x-1.5 text-body" data-testid={`${testId}.totals`}>
                 <span className="whitespace-nowrap text-text-muted">
                   {ti('inventory.opname.review.missing', { count: review.missingQty })}
                   {review.lossValue === null || review.lossValue === 0 ? null : (
@@ -195,6 +195,9 @@ export function OpnameWork({
                       {formatMoney(review.lossValue)}
                     </span>
                   )}
+                </span>
+                <span aria-hidden className="text-text-muted">
+                  ·
                 </span>
                 <span className="whitespace-nowrap text-text-muted">
                   {ti('inventory.opname.review.found', { count: review.foundQty })}
