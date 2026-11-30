@@ -301,8 +301,10 @@ test('the picked queue is still picked after opening a servisan and coming back'
   await open(page, 'counter');
   // A new one in Aktif, never in Siap diambil.
   await expect(page.getByTestId('repair.board.row.t-1')).toBeVisible();
+  await shoot(page, 'board-active');
   await tap(page, 'repair.board.views.pickup');
   await expect(page.getByTestId('repair.board.row.t-1')).toHaveCount(0);
+  await shoot(page, 'board-pickup');
   await tap(page, 'repair.board.row.t-4');
   await expect(page.getByTestId('repair.ticket')).toBeVisible();
   await page.getByLabel('Kembali').first().click();
@@ -394,8 +396,17 @@ test('a split payment needs every part, and an EDC payment its approval code', a
   await fill(page, 'repair.handover.pay.line0.amount', '5000');
   await expect(page.getByTestId('repair.handover.pay.remaining')).toHaveText('Kurang Rp 10.000');
   await tap(page, 'repair.handover.pay.add');
-  await expect(page.getByTestId('repair.handover.pay.line1.amount.field')).toHaveValue('10.000');
+  // The new line asks for its method first, once, in the bottom bar: no amount or other method yet.
+  await expect(page.getByTestId('repair.handover.pay.line1.amount')).toHaveCount(0);
+  await expect(page.getByTestId('repair.handover.pay.line1.pick')).toHaveCount(0);
+  await expect(page.getByTestId('repair.handover.pay.add')).toHaveCount(0);
+  await expect(page.getByTestId('repair.handover.primaryHint')).toHaveText(
+    'Pilih metode pembayaran.',
+  );
+  await page.getByTestId('repair.handover.pay.line1').scrollIntoViewIfNeeded();
+  await shoot(page, 'handover-split-unpicked');
   await tap(page, 'repair.handover.pay.line1.method.account:01920000-0000-7000-8000-00000000a002');
+  await expect(page.getByTestId('repair.handover.pay.line1.amount.field')).toHaveValue('10.000');
   await expect(page.getByTestId('repair.handover.primary')).toBeDisabled();
   await shoot(page, 'handover-split-edc');
   await fill(page, 'repair.handover.pay.line1.reference', '004512');
