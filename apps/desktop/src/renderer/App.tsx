@@ -369,7 +369,7 @@ function LiveCounter({
         storeName,
         capture,
         statusSite: state.statusSite,
-        askDecision: () => askDecision.current(),
+        askDecision: (about) => askDecision.current(about),
       }),
     [client, grants, userId, storeName, capture, state.statusSite],
   );
@@ -614,7 +614,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
           approval.guard(name);
           return demo.run(name as never, input as never);
         },
-        () => askDecision.current(),
+        (about) => askDecision.current(about),
       )) as RepairRuntime['run'];
     return { ...demo, run };
   }, [person, capture, approval]);

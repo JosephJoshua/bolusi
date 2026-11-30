@@ -896,7 +896,7 @@ export function PriceChangeStep({
           : undefined
       }
       primaryDisabled={!form.complete}
-      primaryHint={tn('repair.hint.priceLine')}
+      primaryHint={form.hint ?? undefined}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       stale={stale}
@@ -952,8 +952,8 @@ export function PriceChangeStep({
           selectTextOnFocus
           testID={`${testID}.amount`}
         />
-        {amount === null ? null : (
-          // The change as it lands on the bill, at the size of an amount, not a muted echo.
+        {amount === null || kind !== 'discount' ? null : (
+          // A discount comes off the bill: its sign is the one thing the field does not show.
           <Text style={styles.amountEcho} testID={`${testID}.amountPreview`}>
             {formatMoney(signedAmount(kind, amount))}
           </Text>
@@ -978,7 +978,7 @@ export function PriceChangeStep({
           {form.askedBecause}
         </Text>
       ) : mode === 'change' ? (
-        // Agreement often comes later, by phone; saying so keeps "Belum" from reading as a dead end.
+        // Agreement often comes later, by phone; saying so keeps "Belum setuju" from reading as a dead end.
         <Text style={[repairStyles.caption, repairStyles.gap]} testID={`${testID}.waitsHint`}>
           {tn('repair.price.waitsHint')}
         </Text>
@@ -1079,7 +1079,13 @@ const styles = StyleSheet.create({
     backgroundColor: color.surfaceAlt,
   },
   proposalDescription: { ...type.bodyBold, color: color.text, marginTop: space.xs },
-  amountEcho: { ...type.title, ...numeric, color: color.text, marginTop: space.xs },
+  amountEcho: {
+    ...type.body,
+    ...numeric,
+    color: color.text,
+    fontWeight: '600',
+    marginTop: space.xs,
+  },
   proposalAmount: {
     ...type.title,
     color: color.text,

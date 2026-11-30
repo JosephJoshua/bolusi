@@ -114,6 +114,7 @@
     "stock": "Stok sekarang",
     "nameRequired": "Tulis nama barang terlebih dahulu.",
     "fitsSearch": "Cari tipe HP",
+    "fitsSearchMore": "Tambah tipe HP lain",
     "removeFit": "Hapus",
     "addTyped": "Tambah “{model}”",
     "notInCatalog": "Belum ada di daftar HP",

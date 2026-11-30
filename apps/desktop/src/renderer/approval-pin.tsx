@@ -1,7 +1,8 @@
 // The approval PIN on the counter PC (owner decision 2026-11-25): asked when an owner's or
 // manager's decision needs it, and set or changed from Settings › Akun. Only the server checks it,
 // so every step here is online; the flows are the phone's (device models/approval-pin).
-import { approvalPinFailure, type ApprovalPinProof } from '@bolusi/core';
+import { approvalPinFailure, type ApprovalPinProof, type DecisionAbout } from '@bolusi/core';
+import { decisionAboutText } from '@bolusi/device/models/approval-pin/about';
 import type { DecisionOpening } from '@bolusi/device/bootstrap/person-access';
 import {
   ASK_START,
@@ -56,48 +57,57 @@ export function useDecisionPrompt(input: {
   readonly port: ApprovalPinPort;
   readonly proofKinds: readonly ProofKind[];
   readonly owners: readonly ConfirmingOwner[];
-}): { readonly ask: () => Promise<boolean>; readonly prompt: React.JSX.Element | null } {
-  const [open, setOpen] = useState(false);
+}): {
+  readonly ask: (about: DecisionAbout | null) => Promise<boolean>;
+  readonly prompt: React.JSX.Element | null;
+} {
+  // Open with what the waiting decision is (`decisionAboutText`), or '' when that is unknown.
+  const [open, setOpen] = useState<string | null>(null);
   const pending = useRef<{ promise: Promise<boolean>; resolve: (opened: boolean) => void } | null>(
     null,
   );
-  const ask = useCallback((): Promise<boolean> => {
+  const ask = useCallback((about: DecisionAbout | null): Promise<boolean> => {
     if (pending.current !== null) return pending.current.promise;
     let resolve: (opened: boolean) => void = () => undefined;
     const promise = new Promise<boolean>((done) => (resolve = done));
     pending.current = { promise, resolve };
-    setOpen(true);
+    setOpen(decisionAboutText(about) ?? '');
     return promise;
   }, []);
   const finish = useCallback((opened: boolean) => {
     const current = pending.current;
     pending.current = null;
-    setOpen(false);
+    setOpen(null);
     current?.resolve(opened);
   }, []);
   // Leaving the screen (a lock, a switch) answers "not approved".
   useEffect(() => () => pending.current?.resolve(false), []);
   return {
     ask,
-    prompt: open ? (
-      <ApprovalPinAskDialog
-        person={input.person}
-        port={input.port}
-        proofKinds={input.proofKinds}
-        owners={input.owners}
-        onDone={finish}
-      />
-    ) : null,
+    prompt:
+      open === null ? null : (
+        <ApprovalPinAskDialog
+          about={open === '' ? null : open}
+          person={input.person}
+          port={input.port}
+          proofKinds={input.proofKinds}
+          owners={input.owners}
+          onDone={finish}
+        />
+      ),
   };
 }
 
 function ApprovalPinAskDialog({
+  about,
   person,
   port,
   proofKinds,
   owners,
   onDone,
 }: {
+  /** What is being approved ("Untuk mencatat: Servisan diterima · Diskon Rp 50.000"). */
+  readonly about: string | null;
   readonly person: Person;
   readonly port: ApprovalPinPort;
   readonly proofKinds: readonly ProofKind[];
@@ -172,16 +182,26 @@ function ApprovalPinAskDialog({
           {t('auth.approval.ask.notSetBody')}
         </p>
       ) : (
-        <PinSteps
-          person={person}
-          prompt={t('auth.approval.ask.prompt')}
-          message={feedback === null ? undefined : t(feedback)}
-          danger={phase.kind === 'enter' && phase.feedback !== null}
-          padState={askPadState(phase)}
-          padKey={askPadKey(phase)}
-          onComplete={(pin) => dispatch({ kind: 'entered', pin })}
-          testId="desktop.approvalAsk"
-        />
+        <>
+          {about === null ? null : (
+            <p
+              className="mb-3 text-body font-semibold text-text"
+              data-testid="desktop.approvalAsk.about"
+            >
+              {about}
+            </p>
+          )}
+          <PinSteps
+            person={person}
+            prompt={t('auth.approval.ask.prompt')}
+            message={feedback === null ? undefined : t(feedback)}
+            danger={phase.kind === 'enter' && phase.feedback !== null}
+            padState={askPadState(phase)}
+            padKey={askPadKey(phase)}
+            onComplete={(pin) => dispatch({ kind: 'entered', pin })}
+            testId="desktop.approvalAsk"
+          />
+        </>
       )}
     </Dialog>
   );

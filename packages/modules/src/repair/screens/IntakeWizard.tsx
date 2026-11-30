@@ -64,6 +64,7 @@ import {
 /** Problems said on their own field rather than in the step's list. */
 const FIELD_PROBLEMS: ReadonlySet<IntakeProblem> = new Set([
   'incompleteLine',
+  'belowList',
   'downPaymentAboveTotal',
   'downPaymentReference',
 ]);
@@ -282,6 +283,9 @@ export function IntakeWizard({
               : tn('repair.action.next')
       }
       onPrimary={next}
+      // A price under the list waits on the line's own way back, so the button says why it waits.
+      primaryDisabled={problems.includes('belowList')}
+      primaryHint={tn(INTAKE_PROBLEM_KEY.belowList)}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}

@@ -115,9 +115,30 @@ export function createModuleRuntime<DB>(
     // A decision (a permission declared `decision`) the author uses, as the op's own permission or
     // through its rule, needs their proof on a shared device: the same test the server makes.
     checkOp: async (op) => {
-      let usedDecision = isDecision(registry.operations.permissionFor(op.type));
-      const used = (userId: string, permissionId: string | null, held: boolean): boolean => {
-        if (held && userId === op.userId && isDecision(permissionId)) usedDecision = true;
+      const own = registry.operations.permissionFor(op.type);
+      let usedDecision = isDecision(own);
+      // The decision the prompt names beside the op: one its rule used, with the amount a limit was
+      // checked for (a discount's size), so the owner sees what they approve. The op's own
+      // permission with no amount adds nothing to the op's name.
+      const decided: { used: { permissionId: string; amount: number | null } | null } = {
+        used: null,
+      };
+      const used = (
+        userId: string,
+        permissionId: string | null,
+        held: boolean,
+        amount: number | null = null,
+      ): boolean => {
+        if (held && userId === op.userId && permissionId !== null && isDecision(permissionId)) {
+          usedDecision = true;
+          // Nothing to name for a limit checked at Rp 0 (a cancel with no fee).
+          const size = amount !== null && amount > 0 ? amount : null;
+          const named = permissionId !== own || size !== null;
+          const prior = decided.used;
+          if (named && (prior === null || (prior.amount === null && size !== null))) {
+            decided.used = { permissionId, amount: size };
+          }
+        }
         return held;
       };
       await registry.checkOpRule(op, {
@@ -154,6 +175,7 @@ export function createModuleRuntime<DB>(
                 }),
                 amount,
               ),
+              amount,
             ),
           ),
       });
@@ -161,7 +183,15 @@ export function createModuleRuntime<DB>(
         // The op type rides along, so the PIN prompt can say what is being approved.
         throw PLATFORM_REFUSALS.refuse('decisionNeedsPin', {
           code: 'PERMISSION_DENIED',
-          details: { opType: op.type },
+          details: {
+            opType: op.type,
+            ...(decided.used === null
+              ? {}
+              : {
+                  decisionPermissionId: decided.used.permissionId,
+                  ...(decided.used.amount === null ? {} : { decisionAmount: decided.used.amount }),
+                }),
+          },
         });
       }
     },

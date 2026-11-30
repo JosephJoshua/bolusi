@@ -71,7 +71,10 @@ export interface ApprovalPinScreenProps {
   readonly owners: readonly ConfirmingOwner[];
   /** Leave: `true` once a decision session opened (ask) or the PIN was saved (setup). */
   readonly onDone: (ok: boolean) => void;
-  /** What the waiting decision is ("Servisan dibatalkan"), said above the pad; null when unknown. */
+  /**
+   * What the waiting decision is ("Untuk mencatat: Servisan diterima · Diskon Rp 50.000",
+   * `decisionAboutText`), said above the pad; null when unknown.
+   */
   readonly about?: string | null | undefined;
   /** No internet: only the server checks the PIN, so the pad waits and says why. */
   readonly offline?: boolean | undefined;
@@ -188,11 +191,7 @@ function ApprovalPinAsk({
       ) : (
         <PinEntry
           person={person}
-          context={
-            about === null || about === undefined
-              ? undefined
-              : t('auth.approval.ask.about', { action: about })
-          }
+          context={about ?? undefined}
           prompt={t('auth.approval.ask.prompt')}
           // While the server checks, the pad stays where it is with "Mengecek…" in its message
           // slot, never a blank page.

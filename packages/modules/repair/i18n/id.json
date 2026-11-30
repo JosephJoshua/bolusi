@@ -61,8 +61,8 @@
     "assignShort": "Pilih",
     "reassignShort": "Ganti",
     "backToTicket": "Kembali ke servisan",
-    "applyUnconfirmed": "Belum",
-    "agreedYes": "Sudah",
+    "applyUnconfirmed": "Belum setuju",
+    "agreedYes": "Sudah setuju",
     "takeOver": "Ambil alih",
     "more": "Lainnya",
     "correctDetails": "Ubah data",
@@ -329,7 +329,8 @@
     "toDiscount": "Jadikan diskon {amount}",
     "fromList": "Dari daftar harga",
     "belowListed": "Di bawah harga daftar ({amount})",
-    "discountByOwner": "Harga lebih rendah perlu diskon dari pemilik atau Manajer.",
+    "belowListedAsk": "Di bawah harga daftar ({amount}). Diskon hanya dari pemilik atau Manajer.",
+    "restore": "Kembalikan ke {amount}",
     "editLine": "Ubah"
   },
   "problem": {
@@ -412,6 +413,8 @@
     "photo": "Ambil minimal satu foto terlebih dahulu.",
     "reason": "Tulis alasan terlebih dahulu.",
     "priceLine": "Isi keterangan, harga, dan alasan terlebih dahulu.",
+    "priceDescription": "Isi keterangan terlebih dahulu.",
+    "priceAmount": "Isi harga terlebih dahulu.",
     "cancelFee": "Isi biaya pembatalan terlebih dahulu.",
     "discountOwner": "Diskon hanya dapat disetujui pemilik.",
     "downPayment": "Isi jumlah DP terlebih dahulu.",
@@ -1173,6 +1176,7 @@
     },
     "grade": "Kualitas",
     "noGrade": "Semua kualitas",
+    "anyGrade": "Semua",
     "adjust": {
       "action": "Ubah harga",
       "title": "Ubah {count} harga",

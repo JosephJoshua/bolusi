@@ -61,8 +61,8 @@
     "assignShort": "Choose",
     "reassignShort": "Change",
     "backToTicket": "Back to the repair",
-    "applyUnconfirmed": "Not yet",
-    "agreedYes": "Yes",
+    "applyUnconfirmed": "Not yet agreed",
+    "agreedYes": "Agreed",
     "takeOver": "Take over",
     "more": "More",
     "correctDetails": "Edit details",
@@ -329,7 +329,8 @@
     "toDiscount": "Make {amount} a discount",
     "fromList": "From the price list",
     "belowListed": "Below the price list ({amount})",
-    "discountByOwner": "A lower price needs a discount from an owner or Manajer.",
+    "belowListedAsk": "Below the price list ({amount}). Only an owner or Manajer gives discounts.",
+    "restore": "Back to {amount}",
     "editLine": "Edit"
   },
   "problem": {
@@ -412,6 +413,8 @@
     "photo": "Take at least one photo first.",
     "reason": "Write the reason first.",
     "priceLine": "Fill in the description, amount and reason.",
+    "priceDescription": "Fill in the description first.",
+    "priceAmount": "Fill in the price first.",
     "cancelFee": "Enter the cancellation fee first.",
     "discountOwner": "Only an owner can approve a discount.",
     "downPayment": "Enter the amount first.",
@@ -1173,6 +1176,7 @@
     },
     "grade": "Grade",
     "noGrade": "Any grade",
+    "anyGrade": "Any",
     "adjust": {
       "action": "Change prices",
       "title": "Change {count} prices",

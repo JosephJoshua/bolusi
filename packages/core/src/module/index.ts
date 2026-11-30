@@ -56,6 +56,7 @@ export { createModuleRuntime, type ModuleRuntime, type ModuleRuntimeOptions } fr
 export {
   bindModulePort,
   DECISION_NEEDS_PIN,
+  type DecisionAbout,
   type DecisionPrompt,
   retryAfterDecision,
   limitOfAllowance,

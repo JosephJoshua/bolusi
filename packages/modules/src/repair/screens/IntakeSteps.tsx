@@ -715,20 +715,23 @@ function amountText(amount: number): string {
 }
 
 /**
- * Under a line the list filled and the counter changed: the list's price in words, and the way
- * down, a discount, on its own line for those who may give one.
+ * Under a line the list filled and the counter changed: the list's price in words and, under it,
+ * the way back to it beside the words: a discount for those who may give one, else the list's
+ * price again.
  */
 function ListedPrice({
   line,
   listed,
   mayDiscount,
   onDiscount,
+  onRestore,
   testID,
 }: {
   readonly line: QuoteLineDraft;
   readonly listed: ListedLine | undefined;
   readonly mayDiscount: boolean;
   readonly onDiscount: (listAmount: number) => void;
+  readonly onRestore: (listAmount: number) => void;
   readonly testID: string;
 }): React.JSX.Element | null {
   if (listed === undefined || line.amount === listed.amount) return null;
@@ -737,22 +740,36 @@ function ListedPrice({
   const amount = formatMoney(listed.amount);
   return (
     <View style={styles.listed} testID={testID}>
-      <Text style={below ? styles.listedBelow : styles.listedNote}>
-        {tn(below ? 'repair.price.belowListed' : 'repair.price.listed', { amount })}
-      </Text>
-      {!below ? null : mayDiscount ? (
-        <View style={styles.inlineAction}>
-          <TextButton
-            label={tn('repair.price.toDiscount', {
-              amount: formatMoney(listed.amount - line.amount),
-            })}
-            onPress={() => onDiscount(listed.amount)}
-            testID={`${testID}.toDiscount`}
-          />
-        </View>
-      ) : (
-        <Text style={styles.listedNote}>{tn('repair.price.discountByOwner')}</Text>
-      )}
+      <InlineAction
+        action={
+          !below ? null : mayDiscount ? (
+            <TextButton
+              label={tn('repair.price.toDiscount', {
+                amount: formatMoney(listed.amount - line.amount),
+              })}
+              onPress={() => onDiscount(listed.amount)}
+              testID={`${testID}.toDiscount`}
+            />
+          ) : (
+            <TextButton
+              label={tn('repair.price.restore', { amount })}
+              onPress={() => onRestore(listed.amount)}
+              testID={`${testID}.restore`}
+            />
+          )
+        }
+      >
+        <Text style={below ? styles.listedBelow : styles.listedNote}>
+          {tn(
+            !below
+              ? 'repair.price.listed'
+              : mayDiscount
+                ? 'repair.price.belowListed'
+                : 'repair.price.belowListedAsk',
+            { amount },
+          )}
+        </Text>
+      </InlineAction>
     </View>
   );
 }
@@ -848,11 +865,17 @@ export function PriceStep({
       line={line}
       listed={line.listed === undefined ? undefined : listed.get(line.listed)}
       mayDiscount={kinds.includes('discount')}
-      onDiscount={(listAmount) =>
+      // Back at the list's price, the line folds to one row again, so the total comes into view.
+      onRestore={(amount) => {
+        setOpened(new Set());
+        setLine(index, { amount });
+      }}
+      onDiscount={(listAmount) => {
+        setOpened(new Set());
         update({
           lines: listedAsDiscount(lines, index, listAmount, tn(PRICE_KIND_KEY.discount)),
-        })
-      }
+        });
+      }}
       testID={`${testID}.listed.${index}`}
     />
   );

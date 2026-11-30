@@ -114,6 +114,7 @@
     "stock": "Stock now",
     "nameRequired": "Write the item’s name first.",
     "fitsSearch": "Search phone model",
+    "fitsSearchMore": "Add another phone model",
     "removeFit": "Remove",
     "addTyped": "Add “{model}”",
     "notInCatalog": "Not in the phone list",
