@@ -18,7 +18,6 @@ import {
   touch,
   type,
   ValueText,
-  numeric,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -378,13 +377,13 @@ const BillListRow = memo(function BillListRow({
 }: BillListRowProps): React.JSX.Element {
   const voided = row.status === 'void';
   const chip = billChip(row, today);
-  const { amount, spoken, total, meta } = billRowLines(row, notaText(row), today);
-  // One layout for every bill: the supplier and what is left, where it stands, the total, the nota.
+  const { amount, spoken, meta } = billRowLines(row, notaText(row), today);
+  // One layout for every bill: the supplier and what is left, where it stands, then its details.
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={[row.supplierName, spoken, tp(chip.key), total, meta]
+      accessibilityLabel={[row.supplierName, spoken, tp(chip.key), meta]
         .filter((part) => part !== null)
         .join(', ')}
       accessibilityState={{ selected }}
@@ -399,12 +398,11 @@ const BillListRow = memo(function BillListRow({
         <ValueText lines={2} style={styles.name}>
           {row.supplierName}
         </ValueText>
-        <Amount value={amount} tone={voided ? 'struck' : 'text'} />
+        <Amount value={amount} tone={voided ? 'struck' : row.balance === 0 ? 'muted' : 'text'} />
       </View>
       <View style={styles.chipLine}>
         <Chip label={tp(chip.key)} icon={chip.icon} tone={chip.tone} />
       </View>
-      {total === null ? null : <Text style={styles.total}>{total}</Text>}
       <Text style={styles.meta}>{meta}</Text>
     </Pressable>
   );
@@ -469,5 +467,4 @@ const styles = StyleSheet.create({
   name: { ...type.bodyBold, color: color.text, flex: 1 },
   details: { ...type.bodySm, color: color.text },
   meta: { ...type.caption, color: color.textMuted },
-  total: { ...type.bodySm, color: color.textMuted, ...numeric },
 });

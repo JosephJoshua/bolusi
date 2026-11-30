@@ -615,13 +615,13 @@ describe('how a bill reads in the list', () => {
     total: 1_500_000,
   };
 
-  test('a partly paid bill shows what is left, its total, when it falls due, its number and the nota', () => {
+  test('a partly paid bill shows what is left, then its total, when it falls due, its number and the nota', () => {
     const lines = billRowLines({ ...bill, dueOn: today - 8 * DAY }, 'Nota SJ-0912', today);
     expect(lines.amount).toBe(1_390_000);
     expect(lines.spoken).toBe('Sisa Rp 1.390.000');
-    expect(lines.total).toBe('Total Rp 1.500.000');
     // Each part is kept whole: no space or hyphen inside one can break the line.
     expect(lines.meta.split(' · ')).toEqual([
+      'Total\u00a0Rp\u00a01.500.000',
       expect.stringMatching(/^Jatuh tempo \d\d\/\d\d\/2026$/),
       'TG‑W4M‑0002',
       'Nota SJ‑0912',
@@ -634,14 +634,12 @@ describe('how a bill reads in the list', () => {
   test('an unpaid bill shows its total once, on the row, not again as what is left', () => {
     const lines = billRowLines({ ...bill, total: 1_390_000, dueOn: today }, 'Nota SJ-0912', today);
     expect(lines.amount).toBe(1_390_000);
-    expect(lines.total).toBeNull();
     expect(lines.meta).toMatch(/^Jatuh\u00a0tempo/);
   });
 
   test('a settled bill shows its total, and leaves the due date to its chip', () => {
     const lines = billRowLines({ ...bill, balance: 0, dueOn: today }, 'Nota SJ-0912', today);
     expect(lines.amount).toBe(1_500_000);
-    expect(lines.total).toBeNull();
     expect(lines.meta).toBe('TG‑W4M‑0002 · Nota SJ‑0912');
     expect(billChip({ ...bill, balance: 0, dueOn: today }, today).key).toBe(
       'purchasing.bill.settled',

@@ -72,7 +72,8 @@ export function ActionChip({
         {
           backgroundColor: active ? color.infoBg : color.surface,
           borderColor: active ? color.primary : color.border,
-          borderStyle: active ? 'solid' : 'dashed',
+          // Its icon alone reads as a button when drawn solid; dashed marks the chip among choices.
+          borderStyle: active || !labelShown ? 'solid' : 'dashed',
           opacity: pressed ? 0.6 : 1,
         },
       ]}
