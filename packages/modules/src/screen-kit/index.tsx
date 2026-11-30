@@ -32,6 +32,15 @@ export type {
   VideoPlayback,
 } from './media.js';
 export { useLiveQuery, type LiveSource, type QueryState } from './live.js';
+export {
+  PAPER_POLL_MS,
+  PAPER_POLLS,
+  usePaperPages,
+  type PaperPage,
+  type PaperPageStage,
+  type PaperPages,
+  type PaperReadOutcome,
+} from './paper-pages.js';
 export { FRESH_ACTION_MS, TYPING_PAUSE_MS, useJustReplaced, useSettledValue } from './settled.js';
 export {
   changeView,

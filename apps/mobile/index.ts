@@ -39,7 +39,11 @@ import { createFetchPushTransport } from './src/push/transport.js';
 import { MeasuredBottomInset } from './src/bottom-inset.js';
 import { createFetchPinVerifierUpload } from '@bolusi/device/bootstrap/pin-verifier-transport';
 import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
-import { createFetchAiLimits, createFetchNotaReader } from '@bolusi/device/bootstrap/ai-transport';
+import {
+  createFetchAiLimits,
+  createFetchCountSheetReader,
+  createFetchNotaReader,
+} from '@bolusi/device/bootstrap/ai-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import type { PushResponse, PushRouterPort } from './src/push/router.js';
@@ -549,6 +553,12 @@ function createRepair(
     }),
     // Reading a supplier's nota with AI: the photo rides its op, the server reads it.
     readNota: createFetchNotaReader({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // And a filled opname count sheet, from a photo uploaded through the media queue.
+    readCountSheet: createFetchCountSheetReader({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),
