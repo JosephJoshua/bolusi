@@ -46,6 +46,25 @@ export function otherStoreText(
     : ti('inventory.transfer.list.from', { store: storeName(stores, row.fromStoreId) });
 }
 
+/** The store a transfer went to or came from, from this one's side. */
+export const otherStoreId = (
+  row: Pick<TransferRow, 'direction' | 'fromStoreId' | 'toStoreId'>,
+): string => (row.direction === 'out' ? row.toStoreId : row.fromStoreId);
+
+/** How a transfer list searches: by the other store, who sent it and its number. */
+export function transferSearch(stores: readonly StoreChoice[]): {
+  readonly id: (row: TransferRow) => string;
+  readonly document: (row: TransferRow) => { readonly text: string[]; readonly codes: string[] };
+} {
+  return {
+    id: (row) => row.id,
+    document: (row) => ({
+      text: [otherStoreText(row, stores), row.sentByName ?? ''],
+      codes: [row.transferNumber],
+    }),
+  };
+}
+
 /** "2 sparepart · 3 dari 5 sampai". */
 export function transferProgress(
   row: Pick<TransferRow, 'lineCount' | 'arrivedQty' | 'sentQty'>,

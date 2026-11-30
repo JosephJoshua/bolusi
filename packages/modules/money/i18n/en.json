@@ -228,7 +228,14 @@
       "staff": "Recorded by",
       "method": "Method"
     },
-    "searchHint": "Search ticket number, note or name"
+    "searchHint": "Search ticket number, note or name",
+    "searchShort": "Search records",
+    "noMatches": "No matching records.",
+    "sort": {
+      "newest": "Newest",
+      "oldest": "Oldest",
+      "largest": "Largest"
+    }
   },
   "void": {
     "title": "Payment cancellation",

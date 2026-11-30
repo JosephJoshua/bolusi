@@ -229,5 +229,12 @@
     "checkAll": "Pilih semua",
     "checkRow": "Pilih {name}",
     "refused": "{count} tidak bisa diubah:"
+  },
+  "list": {
+    "sort": "Urutkan",
+    "filterTitle": "Filter",
+    "filter": "Filter",
+    "show": "Terapkan",
+    "clearFilters": "Hapus filter"
   }
 }

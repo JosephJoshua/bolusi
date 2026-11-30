@@ -23,7 +23,9 @@ import {
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { type DiscardGuard } from '../../screen-kit/index.js';
+import { useShopSynonyms, type DiscardGuard } from '../../screen-kit/index.js';
+import { ListFilterStep, ListSearchBar, pickedCount } from '../../screen-kit/screens/list-tools.js';
+import { tableView, viewRows } from '../../screen-kit/table-view.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
@@ -32,7 +34,15 @@ import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
 import { useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
 import { historyEmptyKey, shiftDay, useDayRecords } from '../day-records.js';
-import { accountLabel, dayStart, historyLine, voidAbilities, voidable } from '../kas.js';
+import {
+  accountLabel,
+  dayStart,
+  historyLine,
+  historyPlaceOptions,
+  historyPlaces,
+  voidAbilities,
+  voidable,
+} from '../kas.js';
 import type { MoneyEntryRow } from '../queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
 import { useOnVoidDecided, useVoidRequests } from '../void-ask.js';
@@ -88,6 +98,59 @@ export function KasHistory({
   useOnVoidDecided(notice === null || notice === undefined ? null : noticeEntryId, () =>
     onClearNotice?.(),
   );
+
+  // What the day's records are narrowed to: typed text, Jenis, Metode and who recorded them.
+  const [text, setText] = useState('');
+  const [picked, setPicked] = useState<Readonly<Record<string, readonly string[]>>>({});
+  const [order, setOrder] = useState<HistorySort>('newest');
+  const [filtering, setFiltering] = useState(false);
+  const synonyms = useShopSynonyms();
+  const data = records.status === 'ready' ? records.data : null;
+  const lineOf = (entry: MoneyEntryRow) =>
+    data === null
+      ? null
+      : historyLine(
+          entry,
+          data.accounts,
+          data.drawers,
+          data.categories,
+          entry.documentId === null ? null : (data.customers.get(entry.documentId) ?? null),
+        );
+
+  if (filtering && data !== null) {
+    const kinds = [...new Set(data.rows.map((entry) => lineOf(entry)?.label ?? ''))]
+      .filter((label) => label !== '')
+      .map((label) => ({ value: label, label: tm(label) }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'id'));
+    const staff = [
+      ...new Map(data.rows.map((entry) => [entry.createdBy, entry.createdByName ?? '–'])),
+    ].map(([value, label]) => ({ value, label }));
+    return (
+      <ListFilterStep
+        chrome={chrome}
+        groups={[
+          { key: 'kinds', label: tm('money.history.filter.kind'), options: kinds },
+          {
+            key: 'methods',
+            label: tm('money.history.filter.method'),
+            options: historyPlaceOptions(data.rows, data.accounts, data.drawers),
+          },
+          { key: 'staff', label: tm('money.history.filter.staff'), options: staff },
+        ]}
+        picked={picked}
+        sorts={HISTORY_SORTS.map((value) => ({ value, label: tm(`money.history.sort.${value}`) }))}
+        sort={order}
+        defaultSort="newest"
+        onApply={(next, sort) => {
+          setPicked(next);
+          setOrder(sort ?? 'newest');
+          setFiltering(false);
+        }}
+        onCancel={() => setFiltering(false)}
+        testID={`${testID}.filter`}
+      />
+    );
+  }
 
   const goTo = (next: number): void => {
     setPages(1);
@@ -160,6 +223,24 @@ export function KasHistory({
       }
       testID={testID}
     >
+      <View style={styles.tools}>
+        <ListSearchBar
+          value={text}
+          onChangeText={setText}
+          placeholder={tm('money.history.searchShort')}
+          clearLabel={t('core.action.clearSearch')}
+          actions={[
+            {
+              icon: 'filter',
+              label: t('core.list.filter'),
+              onPress: () => setFiltering(true),
+              badge: pickedCount(picked, order !== 'newest'),
+              testID: `${testID}.filterOpen`,
+            },
+          ]}
+          testID={testID}
+        />
+      </View>
       <View style={styles.days}>
         <TextButton
           label={tm('money.history.previousDay')}
@@ -182,9 +263,41 @@ export function KasHistory({
         onRetry={() => setNonce((n) => n + 1)}
         testID={testID}
       >
-        {({ rows, more, customers, accounts, drawers, categories }) =>
-          rows.length === 0 ? (
+        {({ rows: all, more, customers, accounts, drawers, categories }) => {
+          const rows = viewRows(
+            all,
+            tableView(picked, {
+              text,
+              sort: ORDER_SORT[order],
+              pageSize: Math.max(1, all.length),
+            }),
+            {
+              id: (entry) => entry.id,
+              document: (entry) => {
+                const line = lineOf(entry);
+                return {
+                  text: [line === null ? '' : tm(line.label), ...(line?.details ?? [])],
+                  numbers: [String(entry.amount)],
+                  codes: [entry.documentLabel, entry.reference],
+                };
+              },
+              matches: (entry, facets) =>
+                ((facets['kinds'] ?? []).length === 0 ||
+                  (facets['kinds'] ?? []).includes(lineOf(entry)?.label ?? '')) &&
+                ((facets['methods'] ?? []).length === 0 ||
+                  historyPlaces(entry).some((place) =>
+                    (facets['methods'] ?? []).includes(place),
+                  )) &&
+                ((facets['staff'] ?? []).length === 0 ||
+                  (facets['staff'] ?? []).includes(entry.createdBy)),
+              value: (entry, column) => (column === 'amount' ? entry.amount : entry.createdAt),
+            },
+            synonyms,
+          ).rows;
+          return all.length === 0 ? (
             <EmptyState title={tm(historyEmptyKey(day, today))} testID={`${testID}.empty`} />
+          ) : rows.length === 0 ? (
+            <EmptyState title={tm('money.history.noMatches')} testID={`${testID}.noMatches`} />
           ) : (
             <View>
               <Rows>
@@ -239,8 +352,8 @@ export function KasHistory({
                 </View>
               ) : null}
             </View>
-          )
-        }
+          );
+        }}
       </QueryView>
     </FlowScreen>
   );
@@ -349,7 +462,16 @@ export function VoidPaymentStep({
   );
 }
 
+type HistorySort = 'newest' | 'oldest' | 'largest';
+const HISTORY_SORTS: readonly HistorySort[] = ['newest', 'oldest', 'largest'];
+const ORDER_SORT = {
+  newest: null,
+  oldest: { column: 'time', descending: false },
+  largest: { column: 'amount', descending: true },
+} as const;
+
 const styles = StyleSheet.create({
+  tools: { marginBottom: space.sm },
   receipt: { height: 360, marginBottom: space.md },
   days: {
     flexDirection: 'row',

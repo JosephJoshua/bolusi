@@ -28,7 +28,13 @@ import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/
 import { INVENTORY_PERMISSION, type TransferStage } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
-import { TRANSFER_STAGE_CHIP, otherStoreText, type StoreChoice } from '../transfers/form.js';
+import {
+  TRANSFER_STAGE_CHIP,
+  otherStoreId,
+  otherStoreText,
+  transferSearch,
+  type StoreChoice,
+} from '../transfers/form.js';
 import { TRANSFER_FILTERS, type TransferFilter, type TransferRow } from '../transfers/queries.js';
 import { useStores } from '../transfers/stores.js';
 import { STAGE_ICON } from './stage.js';
@@ -54,9 +60,6 @@ const facetCount = (facets: TransferFacets): number =>
   facets.stores.length +
   facets.stages.length +
   (facets.sent === null ? 0 : 1);
-
-const otherStoreId = (row: TransferRow): string =>
-  row.direction === 'out' ? row.toStoreId : row.fromStoreId;
 
 export interface TransfersPageProps {
   /** Where the page sits in its place (Barang › Kiriman). */
@@ -107,11 +110,7 @@ export function TransfersPage({
       loaded?.rows ?? [],
       view,
       {
-        id: (row) => row.id,
-        document: (row) => ({
-          text: [otherStoreText(row, stores), row.sentByName ?? ''],
-          codes: [row.transferNumber],
-        }),
+        ...transferSearch(stores),
         matches: (row, facets) =>
           (facets.directions.length === 0 || facets.directions.includes(row.direction)) &&
           (facets.stores.length === 0 || facets.stores.includes(otherStoreId(row))) &&

@@ -87,6 +87,14 @@ export function viewRows<T, F, C extends string>(
   return tablePage(kept, { text: view.text, sort: view.sort, ...pageWindow(view) }, how, synonyms);
 }
 
+/** How many filters a list has on: each picked choice, and an order other than the list's own. */
+export function pickedCount(
+  picked: Readonly<Record<string, readonly string[]>>,
+  sortChanged = false,
+): number {
+  return Object.values(picked).reduce((sum, values) => sum + values.length, sortChanged ? 1 : 0);
+}
+
 /** Where the provider remembers a person's table setup on this device. Fails soft. */
 export interface TableViewStore {
   read(key: string): string | null;

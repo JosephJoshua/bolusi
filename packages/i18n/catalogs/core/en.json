@@ -229,5 +229,12 @@
     "checkAll": "Select all",
     "checkRow": "Select {name}",
     "refused": "{count} could not be changed:"
+  },
+  "list": {
+    "sort": "Sort by",
+    "filterTitle": "Filter",
+    "filter": "Filter",
+    "show": "Apply",
+    "clearFilters": "Clear filters"
   }
 }

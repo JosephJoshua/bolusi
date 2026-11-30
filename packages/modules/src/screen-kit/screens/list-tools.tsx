@@ -1,0 +1,295 @@
+// The tools every phone list shares: one row with the search and the list's icon actions (a filter
+// with how many filters are on, a scan), the filter step those open, and loading more rows as the
+// list scrolls. The phone has no column picker: a row says what matters on its own.
+import { t } from '@bolusi/i18n';
+import {
+  ChoiceChips,
+  Icon,
+  SearchField,
+  SegmentedControl,
+  Text,
+  color,
+  radius,
+  size,
+  space,
+  touch,
+  type,
+  type IconName,
+} from '@bolusi/ui';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { FlowScreen, type ScreenChrome } from './views.js';
+
+export { pickedCount } from '../table-view.js';
+
+export interface ListAction {
+  readonly icon: IconName;
+  /** Already-localized: what the button does, read out and shown nowhere else. */
+  readonly label: string;
+  readonly onPress: () => void;
+  /** How many filters it holds; shown on the button when above zero. */
+  readonly badge?: number | undefined;
+  readonly testID: string;
+}
+
+/** The search and the list's icon actions on one row, so the first row of the list sits high. */
+export function ListSearchBar({
+  value,
+  onChangeText,
+  placeholder,
+  clearLabel,
+  actions,
+  testID,
+}: {
+  readonly value: string;
+  readonly onChangeText: (text: string) => void;
+  /** Already-localized: what can be searched. */
+  readonly placeholder: string;
+  readonly clearLabel: string;
+  readonly actions: readonly ListAction[];
+  /** The list's own: the search is `${testID}.search`, the row `${testID}.tools`. */
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.bar} testID={`${testID}.tools`}>
+      <View style={styles.search}>
+        <SearchField
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          accessibilityLabel={t('core.action.search')}
+          clearLabel={clearLabel}
+          testID={`${testID}.search`}
+        />
+      </View>
+      {actions.map((action) => {
+        const on = (action.badge ?? 0) > 0;
+        return (
+          <Pressable
+            key={action.testID}
+            accessibilityRole="button"
+            accessibilityLabel={on ? `${action.label}, ${String(action.badge)}` : action.label}
+            onPress={action.onPress}
+            style={({ pressed }) => [
+              styles.action,
+              on ? styles.actionOn : null,
+              pressed ? styles.pressed : null,
+            ]}
+            hitSlop={space.xs}
+            testID={action.testID}
+          >
+            <Icon
+              name={action.icon}
+              size={size.iconInline}
+              color={on ? color.primary : color.text}
+            />
+            {on ? (
+              <View style={styles.badge} testID={`${action.testID}.badge`}>
+                <Text style={styles.badgeText} maxFontSizeMultiplier={1.3}>
+                  {String(action.badge)}
+                </Text>
+              </View>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export interface FacetOption {
+  readonly value: string;
+  /** Already-localized. */
+  readonly label: string;
+}
+
+/** One group of choices in a filter step; several may be picked, each finding more. */
+export function FacetChips({
+  label,
+  options,
+  value,
+  onChange,
+  testID,
+}: {
+  readonly label: string;
+  readonly options: readonly FacetOption[];
+  readonly value: readonly string[];
+  readonly onChange: (value: readonly string[]) => void;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (options.length === 0) return null;
+  const byLabel = new Map(options.map((option) => [option.label, option.value]));
+  const labelOf = new Map(options.map((option) => [option.value, option.label]));
+  return (
+    <ChoiceChips
+      label={label}
+      options={options.map((option) => option.label)}
+      value={value.flatMap((picked) => {
+        const shown = labelOf.get(picked);
+        return shown === undefined ? [] : [shown];
+      })}
+      onChange={(labels) => onChange(labels.flatMap((shown) => byLabel.get(shown) ?? []))}
+      multiple
+      wrap
+      testID={testID}
+    />
+  );
+}
+
+/** The order a list is shown in, as its filter step offers it. */
+export function SortChoice<S extends string>({
+  options,
+  value,
+  onChange,
+  testID,
+}: {
+  readonly options: readonly { readonly value: S; readonly label: string }[];
+  readonly value: S;
+  readonly onChange: (value: S) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <View>
+      <Text style={styles.label}>{t('core.list.sort')}</Text>
+      <SegmentedControl
+        options={options}
+        value={value}
+        onChange={onChange}
+        size="compact"
+        // One row of pills that scrolls sideways: a choice this small does not take a grid of rows.
+        layout="scroll"
+        testID={testID}
+      />
+    </View>
+  );
+}
+
+export interface FilterGroup {
+  readonly key: string;
+  readonly label: string;
+  readonly options: readonly FacetOption[];
+}
+
+/**
+ * The filter step of a list: its groups of choices and its order, applied together with
+ * "Tampilkan", or all cleared. What the list holds decides the choices, so none finds nothing.
+ */
+export function ListFilterStep<S extends string>({
+  chrome,
+  groups,
+  picked,
+  sorts,
+  sort,
+  defaultSort,
+  onApply,
+  onCancel,
+  children,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly groups: readonly FilterGroup[];
+  readonly picked: Readonly<Record<string, readonly string[]>>;
+  readonly sorts?: readonly { readonly value: S; readonly label: string }[] | undefined;
+  readonly sort?: S | undefined;
+  /** The order "Hapus filter" goes back to. */
+  readonly defaultSort?: S | undefined;
+  readonly onApply: (
+    picked: Readonly<Record<string, readonly string[]>>,
+    sort: S | undefined,
+  ) => void;
+  readonly onCancel: () => void;
+  /** More of the list's own choices, above its groups. */
+  readonly children?: ReactNode;
+  readonly testID: string;
+}): React.JSX.Element {
+  const [draft, setDraft] = useState(picked);
+  const [order, setOrder] = useState<S | undefined>(sort);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={t('core.list.filterTitle')}
+      onBack={onCancel}
+      primaryLabel={t('core.list.show')}
+      onPrimary={() => onApply(draft, order)}
+      secondary={{
+        label: t('core.list.clearFilters'),
+        onPress: () => onApply({}, defaultSort),
+        testID: `${testID}.clear`,
+      }}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <View style={styles.groups}>
+        {sorts === undefined || order === undefined ? null : (
+          <SortChoice options={sorts} value={order} onChange={setOrder} testID={`${testID}.sort`} />
+        )}
+        {children}
+        {groups.map((group) => (
+          <FacetChips
+            key={group.key}
+            label={group.label}
+            options={group.options}
+            value={draft[group.key] ?? []}
+            onChange={(value) => setDraft((current) => ({ ...current, [group.key]: value }))}
+            testID={`${testID}.${group.key}`}
+          />
+        ))}
+      </View>
+    </FlowScreen>
+  );
+}
+
+/** Rows shown at first, and added each time the list reaches its end. */
+export const ROWS_STEP = 50;
+
+/**
+ * How many of a list held whole to show: one step at first, one more each time it scrolls to the
+ * end, and back to one step when `resetKey` (the search and filters) changes.
+ */
+export function useRowsShown(resetKey: string): {
+  readonly limit: number;
+  readonly more: () => void;
+} {
+  const [shown, setShown] = useState({ key: resetKey, limit: ROWS_STEP });
+  useEffect(() => {
+    if (shown.key !== resetKey) setShown({ key: resetKey, limit: ROWS_STEP });
+  }, [resetKey, shown.key]);
+  const limit = shown.key === resetKey ? shown.limit : ROWS_STEP;
+  return {
+    limit,
+    more: () => setShown({ key: resetKey, limit: limit + ROWS_STEP }),
+  };
+}
+
+const styles = StyleSheet.create({
+  bar: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  search: { flex: 1, minWidth: 0 },
+  action: {
+    width: touch.min,
+    height: touch.min,
+    borderRadius: radius.full,
+    backgroundColor: color.surfaceAlt,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionOn: { backgroundColor: color.infoBg },
+  pressed: { opacity: 0.7 },
+  badge: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: space.xs,
+    borderRadius: radius.full,
+    backgroundColor: color.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { ...type.caption, lineHeight: 16, color: color.onPrimary, fontWeight: '600' },
+  label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
+  groups: { gap: space.lg },
+});

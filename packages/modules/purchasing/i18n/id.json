@@ -89,7 +89,8 @@
     "emptyDone": "Belum ada pesanan yang selesai.",
     "parts": "{count} barang",
     "progress": "{received} dari {ordered} diterima",
-    "pickOrder": "Pilih pesanan untuk melihat detailnya."
+    "pickOrder": "Pilih pesanan untuk melihat detailnya.",
+    "searchShort": "Cari supplier"
   },
   "order": {
     "title": "Pesanan",

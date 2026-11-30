@@ -197,7 +197,6 @@ export function PartsSurface({
     <PartList
       chrome={chrome}
       filter={filter}
-      onFilter={setFilter}
       onOpenFilters={() => setView({ kind: 'filter' })}
       place={place}
       onOpenPart={(itemId) => {
@@ -338,8 +337,8 @@ export function PartsSurface({
           <CategoryForm
             chrome={chrome}
             category={view.category}
-            onDone={(done) => {
-              setCategoryNotice(done);
+            onDone={(done, undo) => {
+              setCategoryNotice(done, undo);
               // Its fields may have changed, or it left the list: a filter on it starts over.
               if (view.category !== undefined && filter.categoryId === view.category.id) {
                 setFilter(NO_FILTER);
