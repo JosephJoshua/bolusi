@@ -1,4 +1,5 @@
-// The `platform` module's vocabulary (01-domain-model §6 — the authoritative platform op list).
+// The `platform` module's vocabulary (01-domain-model §6 — the authoritative platform op list, plus
+// the owner's search words, which every module's search reads).
 //
 // One home for the strings the module, the server's detection engine, and the tests all name. They
 // are spec-fixed (01 §6, 02 §11.3, 07-i18n §1.1); a literal retyped at a call site is how a fold
@@ -7,7 +8,7 @@
 /** Lowercase module id (04 §1) — prefixes every op type and permission below. */
 export const PLATFORM_MODULE_ID = 'platform';
 
-/** The complete `platform` op-type set (01 §6). No other module registers these. */
+/** The complete `platform` op-type set. No other module registers these. */
 export const PLATFORM_OP = {
   /** System-device only, server-built inside the push transaction (01 §3.6, 10-db §3). */
   conflictDetected: 'platform.conflict_detected',
@@ -15,6 +16,8 @@ export const PLATFORM_OP = {
   conflictAcknowledged: 'platform.conflict_acknowledged',
   /** Command `platform.setLocale`, tenant-scoped (01 §6; 07-i18n §1.1). */
   userLocaleChanged: 'platform.user_locale_changed',
+  /** Command `platform.changeSearchWords`: the main owner's own search words, tenant-wide. */
+  searchWordsChanged: 'platform.search_words_changed',
 } as const;
 
 /** The entity types the platform ops carry (01 §6). */
@@ -23,6 +26,8 @@ export const PLATFORM_ENTITY = {
   conflict: 'conflict',
   /** `user_locale_changed` — entityId is the acting user (07-i18n §1.1). */
   userPref: 'user_pref',
+  /** `search_words_changed` — entityId is the tenant: one set of words per business. */
+  searchWords: 'search_words',
 } as const;
 
 /** The permission ids the platform surfaces require (02-permissions §11.3). */
@@ -32,11 +37,15 @@ export const PLATFORM_PERMISSION = {
   setLocale: 'platform.set_locale',
   /** Read paper (a supplier's nota, a count sheet, a receipt) with an AI model (docs/ai.md). */
   aiScan: 'platform.ai_scan',
+  /** Every role: every search on every device uses the business's own words. */
+  readSearchWords: 'platform.read_search_words',
+  manageSearchWords: 'platform.manage_search_words',
 } as const;
 
 /** Physical projection table names (10-db §8 / §9.6 — identical on both engines). */
 export const CONFLICTS_TABLE = 'conflicts';
 export const USER_PREFS_TABLE = 'user_prefs';
+export const SEARCH_WORDS_TABLE = 'search_words';
 
 /**
  * Conflict severity (01 §8.3). Static per op type — declared, never derived from a payload.

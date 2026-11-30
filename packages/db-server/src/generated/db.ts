@@ -1113,6 +1113,13 @@ export interface Roles {
   tenantId: string;
 }
 
+export interface SearchWords {
+  groupsJson: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface Stores {
   createdAt: Int8;
   id: string;
@@ -1282,6 +1289,7 @@ export interface DB {
   roleLimits: RoleLimits;
   rolePermissions: RolePermissions;
   roles: Roles;
+  searchWords: SearchWords;
   stores: Stores;
   systemDeviceChainState: SystemDeviceChainState;
   tenantOpCounters: TenantOpCounters;

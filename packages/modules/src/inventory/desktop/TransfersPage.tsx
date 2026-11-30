@@ -23,6 +23,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, DayFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { dayRangeBounds, type DayRange } from '../../screen-kit/days.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 import { INVENTORY_PERMISSION, type TransferStage } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
@@ -77,6 +78,7 @@ export function TransfersPage({
     () => tableView<TransferFacets, TransferColumn>(NO_FACETS),
     { sortable: TRANSFER_SORTABLE },
   );
+  const synonyms = useShopSynonyms();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -100,26 +102,31 @@ export function TransfersPage({
       view.facets.sent === null
         ? { from: undefined, before: undefined }
         : dayRangeBounds(view.facets.sent);
-    return viewRows(loaded?.rows ?? [], view, {
-      id: (row) => row.id,
-      document: (row) => ({
-        text: [otherStoreText(row, stores), row.sentByName ?? ''],
-        codes: [row.transferNumber],
-      }),
-      matches: (row, facets) =>
-        (facets.directions.length === 0 || facets.directions.includes(row.direction)) &&
-        (facets.stores.length === 0 || facets.stores.includes(otherStoreId(row))) &&
-        (facets.stages.length === 0 || facets.stages.includes(row.stage)) &&
-        (from === undefined || row.sentAt >= from) &&
-        (before === undefined || row.sentAt < before),
-      value: (row, column) =>
-        column === 'store'
-          ? otherStoreText(row, stores)
-          : column === 'number'
-            ? row.sentAt
-            : row.sentQty,
-    });
-  }, [loaded, view, stores]);
+    return viewRows(
+      loaded?.rows ?? [],
+      view,
+      {
+        id: (row) => row.id,
+        document: (row) => ({
+          text: [otherStoreText(row, stores), row.sentByName ?? ''],
+          codes: [row.transferNumber],
+        }),
+        matches: (row, facets) =>
+          (facets.directions.length === 0 || facets.directions.includes(row.direction)) &&
+          (facets.stores.length === 0 || facets.stores.includes(otherStoreId(row))) &&
+          (facets.stages.length === 0 || facets.stages.includes(row.stage)) &&
+          (from === undefined || row.sentAt >= from) &&
+          (before === undefined || row.sentAt < before),
+        value: (row, column) =>
+          column === 'store'
+            ? otherStoreText(row, stores)
+            : column === 'number'
+              ? row.sentAt
+              : row.sentQty,
+      },
+      synonyms,
+    );
+  }, [loaded, view, stores, synonyms]);
   const setFacets = (patch: Partial<TransferFacets>): void =>
     setView(changeView(view, { facets: { ...view.facets, ...patch } }));
   const stageOptions = filter === 'open' ? OPEN_STAGES : ALL_STAGES;

@@ -16,7 +16,7 @@ import { Session } from 'node:inspector/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { runPullPhase } from '@bolusi/core';
+import { DEFAULT_SYNONYMS, runPullPhase } from '@bolusi/core';
 import { MAX_PULL_LIMIT } from '@bolusi/schemas';
 import { opensslPort } from '@bolusi/test-support';
 import { SILENT_SURFACE } from '@bolusi/test-support/chaos';
@@ -104,7 +104,7 @@ async function main(): Promise<void> {
     await device.search.index(customerSearchSource, device.conn.db, scope);
     const indexMs = performance.now() - started;
     started = performance.now();
-    const hits = ticketIndex.search('yohanis wnda a14', 20);
+    const hits = ticketIndex.search('yohanis wnda a14', 20, DEFAULT_SYNONYMS);
     const searchMs = performance.now() - started;
 
     await device.conn.driver.execute('PRAGMA wal_checkpoint(TRUNCATE)');

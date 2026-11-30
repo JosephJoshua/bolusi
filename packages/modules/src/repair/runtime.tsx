@@ -21,6 +21,7 @@ import type { PaymentAccountRow } from '../money/queries.js';
 import type { HandoverQris } from './handover-payment.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import type { repairModule } from './manifest.js';
+import { ShopWordsProvider, type SearchWordsPort } from '../screen-kit/shop-words.js';
 import {
   createRuntimeContext,
   useLiveQuery,
@@ -130,6 +131,8 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly approvals: ApprovalsPort;
   /** What the server flagged for an owner to check (a cash record that changed a count). */
   readonly conflicts?: ConflictsPort | undefined;
+  /** The owner's own search words, which every search on this device uses. */
+  readonly searchWords: SearchWordsPort;
   /** Op sync statuses per ticket id (design-system §3.5); an absent ticket is all-synced. */
   ticketSyncStatuses(ticketIds: readonly string[]): Promise<EntitySyncStatuses>;
   /** Active colleagues who hold `repair.work` in this store, by name. */
@@ -193,7 +196,9 @@ export function RepairRuntimeProvider({
   readonly children: ReactNode;
 }): React.JSX.Element {
   return (
-    <RepairRuntimeContext.Provider runtime={runtime}>{children}</RepairRuntimeContext.Provider>
+    <RepairRuntimeContext.Provider runtime={runtime}>
+      <ShopWordsProvider port={runtime.searchWords}>{children}</ShopWordsProvider>
+    </RepairRuntimeContext.Provider>
   );
 }
 

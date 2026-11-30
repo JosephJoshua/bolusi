@@ -77,3 +77,9 @@ export {
   type ThumbnailRef,
   type ThumbnailState,
 } from './thumbnail.js';
+export {
+  searchWordsOperations,
+  ShopWordsProvider,
+  useShopSynonyms,
+  type SearchWordsPort,
+} from './shop-words.js';

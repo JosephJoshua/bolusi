@@ -27,6 +27,7 @@ import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { StartOpnameDialog } from './opname-dialogs.js';
 import { OpnameWork } from './OpnameWork.js';
 import { STAGE_ICON } from './stage.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 
 export interface OpnamePageProps {
   /** Where the page sits in its place (Barang › Stock opname). */
@@ -216,22 +217,28 @@ function PastOpnames({
     { sortable: HISTORY_SORTABLE },
   );
   const columns = useMemo(() => historyColumns(categories), [categories]);
+  const synonyms = useShopSynonyms();
   const shown = useMemo(
     () =>
-      viewRows(rows, view, {
-        id: (row) => row.id,
-        document: (row) => ({
-          text: [
-            opnameScopeText(row, categories),
-            row.startedByName ?? '',
-            ...row.counters.map((counter) => counter.name ?? ''),
-          ],
-          codes: [row.opnameNumber],
-        }),
-        matches: (row, facets) => facets.stages.length === 0 || facets.stages.includes(row.stage),
-        value: (row, column) => (column === 'number' ? row.startedAt : row.countedCount),
-      }),
-    [rows, view, categories],
+      viewRows(
+        rows,
+        view,
+        {
+          id: (row) => row.id,
+          document: (row) => ({
+            text: [
+              opnameScopeText(row, categories),
+              row.startedByName ?? '',
+              ...row.counters.map((counter) => counter.name ?? ''),
+            ],
+            codes: [row.opnameNumber],
+          }),
+          matches: (row, facets) => facets.stages.length === 0 || facets.stages.includes(row.stage),
+          value: (row, column) => (column === 'number' ? row.startedAt : row.countedCount),
+        },
+        synonyms,
+      ),
+    [rows, view, categories, synonyms],
   );
   const stageOptions = [...new Set(rows.map((row) => row.stage))].map((stage) => ({
     value: stage,

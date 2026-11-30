@@ -2,13 +2,47 @@
   "opType": {
     "conflictDetected": "Data bentrok terdeteksi",
     "conflictAcknowledged": "Data bentrok diputuskan",
-    "userLocaleChanged": "Bahasa diubah"
+    "userLocaleChanged": "Bahasa diubah",
+    "searchWordsChanged": "Kata pencarian diubah"
   },
   "refusal": {
     "conflictNotFound": "Data bentrok ini tidak ditemukan.",
     "ownConflict": "Perubahan Anda sendiri harus dicek oleh pemilik lain.",
     "notYourPreference": "Bahasa hanya dapat diubah oleh pemilik akun.",
     "idTaken": "Data ini belum dapat disimpan. Silakan buat ulang.",
-    "decisionNeedsPin": "Belum disetujui. Masukkan PIN persetujuan saat terhubung internet, atau setujui di HP Anda sendiri."
+    "decisionNeedsPin": "Belum disetujui. Masukkan PIN persetujuan saat terhubung internet, atau setujui di HP Anda sendiri.",
+    "notThisBusiness": "Perubahan ini bukan untuk usaha Anda."
+  },
+  "searchWords": {
+    "title": "Kata pencarian",
+    "lead": "Kata yang dianggap sama saat mencari, misalnya aki dan baterai. Berlaku di semua HP dan komputer usaha ini.",
+    "builtIn": "Istilah servis HP yang umum sudah dikenali. Tambahkan kata khas toko Anda di sini.",
+    "summary": "Kata yang dianggap sama saat mencari",
+    "try": "Coba atau cari kata",
+    "tryHint": "Contoh: lcd",
+    "alsoBuiltIn": "Kata bawaan: {words}",
+    "alsoOwn": "Kata Anda: {words}",
+    "nothingElse": "Tidak ada kata lain untuk “{term}”.",
+    "count": "{count} kelompok",
+    "add": "Tambah kelompok",
+    "field": "Kata yang sama",
+    "placeholder": "aki, baterai",
+    "fieldHint": "Pisahkan dengan koma.",
+    "remove": "Hapus kelompok",
+    "empty": "Belum ada kata tambahan",
+    "emptyHint": "Tambahkan kelompok untuk kata yang dipakai pelanggan atau supplier Anda.",
+    "noMatch": "Tidak ada kelompok berisi “{term}”.",
+    "saved": "Kata pencarian disimpan.",
+    "problem": {
+      "tooFew": "Isi minimal 2 kata yang berbeda.",
+      "tooManyWords": "“{member}” lebih dari 2 kata.",
+      "tooLong": "“{member}” terlalu panjang.",
+      "tooManyMembers": "Paling banyak 20 kata per kelompok.",
+      "tooManyGroups": "Paling banyak 300 kelompok."
+    },
+    "discardTitle": "Buang perubahan?",
+    "discardMessage": "Perubahan yang belum disimpan akan hilang.",
+    "discard": "Buang",
+    "keepEditing": "Lanjutkan mengubah"
   }
 }

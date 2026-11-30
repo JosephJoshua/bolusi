@@ -36,6 +36,7 @@ import {
 import type { PurchasingRuntime } from './runtime.js';
 import type { NotaReadOutcome } from './nota-match.js';
 import type { PhotoCapture } from '../screen-kit/index.js';
+import { demoSynonyms } from '../shared/demo-search-words.js';
 
 export interface DemoPurchasingOptions {
   readonly now: number;
@@ -395,7 +396,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         .filter((o) => parsed.supplierIds.length === 0 || parsed.supplierIds.includes(o.supplierId))
         .filter((o) => orderKept(o, parsed))
         .sort((a, b) => b.createdAt - a.createdAt);
-      return Promise.resolve(tablePage(rows, parsed, ORDER_TABLE));
+      return Promise.resolve(tablePage(rows, parsed, ORDER_TABLE, demoSynonyms()));
     },
     listBills: (input) => {
       const filter = input['filter'] ?? 'open';
@@ -419,7 +420,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
             (filter !== 'unpaid' || row.balance > 0) &&
             (filter !== 'overdue' || billOverdue(row, today)),
         );
-      return Promise.resolve(tablePage(rows, listBillsInput.parse(input), BILL_TABLE));
+      return Promise.resolve(
+        tablePage(rows, listBillsInput.parse(input), BILL_TABLE, demoSynonyms()),
+      );
     },
     paymentSources: () =>
       Promise.resolve({

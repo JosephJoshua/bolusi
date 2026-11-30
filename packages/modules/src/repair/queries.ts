@@ -9,10 +9,12 @@ import {
   DomainError,
   fetchKeysetPage,
   keysetPredicate,
-  searchIndexFor,
+  NO_SYNONYMS,
   type QueryContext,
   type QueryPage,
   type ReadonlyProjectionDb,
+  searchIndexFor,
+  shopSynonyms,
 } from '@bolusi/core';
 
 import {
@@ -634,7 +636,7 @@ export async function searchTicketsHandler(
   qctx: Qctx,
 ): Promise<QueryPage<TicketSummaryRow>> {
   const index = await searchIndexFor(qctx, ticketSearchSource);
-  const ids = index.search(input.text, input.limit).map((hit) => hit.id);
+  const ids = index.search(input.text, input.limit, await shopSynonyms(qctx)).map((hit) => hit.id);
   if (ids.length === 0) return { rows: [], nextCursor: null };
   const found = new Map(
     (await summaryQuery(qctx).where('t.id', 'in', ids).execute()).map((row) => [row.id, row]),
@@ -660,7 +662,8 @@ export async function searchCustomersHandler(
   qctx: Qctx,
 ): Promise<QueryPage<CustomerRow>> {
   const index = await searchIndexFor(qctx, customerSearchSource);
-  const ids = index.search(input.text, input.limit).map((hit) => hit.id);
+  // People by name: no shop word stands in for a name.
+  const ids = index.search(input.text, input.limit, NO_SYNONYMS).map((hit) => hit.id);
   if (ids.length === 0) return { rows: [], nextCursor: null };
   const rows = await qctx.db
     .selectFrom('repairCustomers')

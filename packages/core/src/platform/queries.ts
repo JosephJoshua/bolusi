@@ -6,6 +6,7 @@ import { decodeCursor } from '../query/cursor.js';
 import { fetchKeysetPage, keysetPredicate } from '../query/paginate.js';
 import type { QueryContext, QueryPage } from '../query/qctx.js';
 import { PLATFORM_PERMISSION, type ConflictSeverity, type ConflictStatus } from './constants.js';
+import { readShopWords } from './projections/search-words.js';
 import type { PlatformDatabase } from './schema.js';
 
 /** Sort options (04 §6). The id tiebreaker is implicit — see `cursor.ts`. */
@@ -178,3 +179,26 @@ export function mayCheckConflict(
     !row.authors.includes(reader.userId) || reader.hasPermission(AUTH_PERMISSION.tenantConfigure)
   );
 }
+
+// ── searchWords ────────────────────────────────────────────────────────────────────────────────
+
+export const searchWordsInput = z.object({}).strict();
+
+export interface SearchWordsRow {
+  /** The main owner's own groups; empty until any are saved. */
+  readonly groups: readonly (readonly string[])[];
+}
+
+/** The business's own search words, as one row; every role reads them, as every search uses them. */
+export const searchWordsQuery = {
+  name: 'searchWords',
+  permission: PLATFORM_PERMISSION.readSearchWords,
+  input: searchWordsInput,
+  handler: async (
+    _input: z.infer<typeof searchWordsInput>,
+    qctx: QueryContext<PlatformDatabase>,
+  ): Promise<QueryPage<SearchWordsRow>> => ({
+    rows: [{ groups: await readShopWords(qctx.db, qctx.tenantId) }],
+    nextCursor: null,
+  }),
+} as const;

@@ -198,6 +198,18 @@ export function createCoreRepairRuntime(deps: {
       limitOf,
       newId,
     },
+    searchWords: {
+      userId,
+      query: ((name: string, input: unknown) =>
+        call('searchWords.query', name, input)) as RepairRuntime['searchWords']['query'],
+      run: runVia('searchWords.run') as RepairRuntime['searchWords']['run'],
+      hasPermission: (permission) => granted.has(permission),
+      colleagueHasPermission: (colleague, permission) =>
+        deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
+      limitOf,
+      newId,
+      subscribe: (listener) => client.on(CORE_EVENTS.repairChanged, listener),
+    },
     subscribe: (listener) => client.on(CORE_EVENTS.repairChanged, listener),
     inventory,
     purchasing,

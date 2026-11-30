@@ -95,7 +95,11 @@ import {
 } from '@bolusi/modules';
 import { QrisError, type QrisPort } from '@bolusi/modules/money';
 import { repairModule } from '@bolusi/modules/repair';
-import type { ThumbnailRef, VideoMediaRef } from '@bolusi/modules/screen-kit';
+import {
+  searchWordsOperations,
+  type ThumbnailRef,
+  type VideoMediaRef,
+} from '@bolusi/modules/screen-kit';
 import {
   MEDIA_EXTENSION,
   VIDEO_MAX_SIZE_BYTES,
@@ -1125,6 +1129,17 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       untyped(conflictsFor(userId).query)(knownName(platformModule.queries, name), input),
     'conflicts.run': (userId: string, name: string, input: unknown) =>
       untyped(conflictsFor(userId).run)(knownName(platformModule.commands, name), input),
+    // The owner's search words, which every search uses; the main owner saves them.
+    'searchWords.query': (userId: string, name: string, input: unknown) =>
+      untyped(repairFor(userId).searchWords.query)(
+        knownName(searchWordsOperations.queries, name),
+        input,
+      ),
+    'searchWords.run': (userId: string, name: string, input: unknown) =>
+      untyped(repairFor(userId).searchWords.run)(
+        knownName(searchWordsOperations.commands, name),
+        input,
+      ),
     // The parts list and each servisan's parts, for the same person.
     'inventory.query': (userId: string, name: string, input: unknown) =>
       untyped(inventoryFor(userId).query)(knownName(inventoryModule.queries, name), input),

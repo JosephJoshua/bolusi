@@ -94,3 +94,6 @@ export class Synonyms implements SynonymLookup {
 }
 
 export const DEFAULT_SYNONYMS = new Synonyms(SHOP_VOCABULARY);
+
+/** For searching people by name, where a shop word must never stand in ("Samsul" for Samsung). */
+export const NO_SYNONYMS = new Synonyms([]);

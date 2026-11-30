@@ -148,6 +148,7 @@ import {
 import { managesCategories, managesPaymentMethods, opensKas } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { opensParts } from '@bolusi/modules/inventory';
+import { managesSearchWords } from '@bolusi/modules/search-words';
 import { ti } from '@bolusi/modules/inventory/screens';
 import { parseNoteDraft, type NoteDraft, type NotesRuntime } from '@bolusi/modules/notes/screens';
 import { formatRelative, t, type Locale } from '@bolusi/i18n';
@@ -1578,6 +1579,23 @@ export default function App(props: AppProps): React.JSX.Element {
                           ],
                         },
                         {
+                          section: t('core.settings.business'),
+                          testID: 'settings-section-business',
+                          rows:
+                            props.repair !== undefined &&
+                            managesSearchWords(props.repair.searchWords)
+                              ? [
+                                  {
+                                    icon: 'search' as const,
+                                    title: t('platform.searchWords.title'),
+                                    summary: t('platform.searchWords.summary'),
+                                    onOpen: () => setRoute('searchWords'),
+                                    testID: 'settings-search-words',
+                                  },
+                                ]
+                              : [],
+                        },
+                        {
                           section: tm('money.kas.title'),
                           testID: 'settings-section-money',
                           rows: [
@@ -1617,7 +1635,8 @@ export default function App(props: AppProps): React.JSX.Element {
                     shellZone.route === 'cancelFees' ||
                     shellZone.route === 'uncollectedDays' ||
                     shellZone.route === 'printSettings' ||
-                    shellZone.route === 'printPaper') &&
+                    shellZone.route === 'printPaper' ||
+                    shellZone.route === 'searchWords') &&
                   props.repair !== undefined
                 ) {
                   return (
@@ -2130,6 +2149,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'printPaper',
   'paymentMethods',
   'moneyCategories',
+  'searchWords',
   'deviceSetup',
 ]);
 

@@ -10,6 +10,7 @@ import { z } from 'zod';
 
 import type { SearchDocument } from '../search/fuzzy.js';
 import { FuzzyIndex } from '../search/fuzzy-index.js';
+import type { Synonyms } from '../search/synonyms.js';
 import type { QueryPage } from './qctx.js';
 
 export interface ColumnSort<C extends string = string> {
@@ -81,13 +82,15 @@ export function searchRows<T>(
     readonly id: (row: T) => string;
     readonly document: (row: T) => Omit<SearchDocument, 'id' | 'rank'>;
   },
+  /** The business's synonyms: `shopSynonyms(qctx)` in a query. */
+  synonyms: Synonyms,
 ): readonly T[] {
   if (text.trim() === '') return rows;
   const byId = new Map(rows.map((row) => [how.id(row), row]));
   const index = new FuzzyIndex(
     rows.map((row, at) => ({ ...how.document(row), id: how.id(row), rank: -at })),
   );
-  return index.search(text, rows.length).map((hit) => byId.get(hit.id)!);
+  return index.search(text, rows.length, synonyms).map((hit) => byId.get(hit.id)!);
 }
 
 /** Search, sort and page rows the query has already narrowed by its facets. */
@@ -99,8 +102,9 @@ export function tablePage<T, C extends string>(
     readonly document: (row: T) => Omit<SearchDocument, 'id' | 'rank'>;
     readonly value: (row: T, column: C) => SortValue;
   },
+  synonyms: Synonyms,
 ): TablePage<T> {
-  const sorted = sortBy(searchRows(rows, input.text, how), input.sort, how.value);
+  const sorted = sortBy(searchRows(rows, input.text, how, synonyms), input.sort, how.value);
   const end = input.offset + input.limit;
   return {
     rows: sorted.slice(input.offset, end),
