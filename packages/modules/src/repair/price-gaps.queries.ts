@@ -122,7 +122,12 @@ export function priceGaps(
         lastAt: gap.lastAt,
       };
     })
-    .sort((a, b) => b.count - a.count || b.lastAt - a.lastAt || a.id.localeCompare(b.id))
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        `${a.brand} ${a.model}`.localeCompare(`${b.brand} ${b.model}`) ||
+        a.id.localeCompare(b.id),
+    )
     .slice(0, PRICE_GAPS_MAX);
 }
 

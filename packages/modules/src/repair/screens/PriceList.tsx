@@ -207,6 +207,17 @@ export function PriceList({
       testID={testID}
     >
       {place.sections}
+      {onGaps === undefined || gaps === null || gaps.length === 0 || narrowed ? null : (
+        <View style={styles.gaps}>
+          <Banner
+            variant="info"
+            message={tn('repair.prices.gaps.banner', { count: gaps.length })}
+            actionLabel={tn('repair.prices.gaps.view')}
+            onAction={onGaps}
+            testID={`${testID}.gaps`}
+          />
+        </View>
+      )}
       <View style={styles.search}>
         <SearchField
           placeholder={tn('repair.prices.searchHint')}
@@ -220,17 +231,6 @@ export function PriceList({
           testID={`${testID}.search`}
         />
       </View>
-      {onGaps === undefined || gaps === null || gaps.length === 0 || narrowed ? null : (
-        <View style={styles.gaps}>
-          <Banner
-            variant="info"
-            message={tn('repair.prices.gaps.banner', { count: gaps.length })}
-            actionLabel={tn('repair.prices.gaps.view')}
-            onAction={onGaps}
-            testID={`${testID}.gaps`}
-          />
-        </View>
-      )}
       {types === null || types.length === 0 ? null : (
         <View style={styles.chips}>
           <SegmentedControl

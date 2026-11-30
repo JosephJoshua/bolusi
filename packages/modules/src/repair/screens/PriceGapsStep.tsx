@@ -3,8 +3,8 @@
  * list does not price, the most common first. Tapping one opens a new row with its repair, phone and
  * the price usually charged filled in, for the owner to check and save.
  */
-import { ListRow, Text, color, space, type } from '@bolusi/ui';
-import { StyleSheet, View } from 'react-native';
+import { ListRow, Rows, Text, bleedMargins, color, space, type, useBleed } from '@bolusi/ui';
+import { StyleSheet } from 'react-native';
 
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tn } from '../i18n.js';
@@ -26,6 +26,7 @@ export function PriceGapsStep({
   const types = usePriceTypes('business');
   const grades = usePriceGrades();
   const gaps = usePriceGaps(types) ?? [];
+  const bleed = useBleed();
   return (
     <FlowScreen
       chrome={chrome}
@@ -37,18 +38,20 @@ export function PriceGapsStep({
       testID={testID}
     >
       <Text style={styles.hint}>{tn('repair.prices.gaps.hint', { days: PRICE_GAP_DAYS })}</Text>
-      <View>
+      <Rows style={bleedMargins(bleed)}>
         {gaps.map((gap) => (
           <ListRow
             key={gap.id}
-            primaryText={`${gapPhone(gap)} · ${gapTitle(gap, types, grades?.all ?? null)}`}
-            secondaryText={gapDetail(gap)}
+            primaryText={gapPhone(gap)}
+            emphasis
+            secondaryText={`${gapTitle(gap, types, grades?.all ?? null)} · ${gapDetail(gap)}`}
             onPress={() => onPick(gap)}
             showChevron
+            bleed={bleed}
             testID={`${testID}.row.${gap.id}`}
           />
         ))}
-      </View>
+      </Rows>
     </FlowScreen>
   );
 }

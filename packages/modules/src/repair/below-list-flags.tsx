@@ -9,6 +9,8 @@ import {
 } from '@bolusi/core';
 
 import { APPROVALS_VIEW_MAX } from './flows.js';
+import { repairTypeLabel } from './labels.js';
+import { listFloor, listedLines } from './listed-quote.js';
 import { REPAIR_CONFLICT_KEY, REPAIR_PERMISSION } from './constants.js';
 import type { TicketSummaryRow } from './queries.js';
 import type { RepairRuntime } from './runtime.js';
@@ -16,6 +18,10 @@ import type { RepairRuntime } from './runtime.js';
 export interface BelowListTicket {
   readonly conflictId: string;
   readonly ticket: TicketSummaryRow;
+  /** Its repairs, as the counter picked them. */
+  readonly repairs: string;
+  /** What the list asks for them now; null when it no longer prices them. */
+  readonly listed: number | null;
 }
 
 /**
@@ -47,8 +53,32 @@ export async function readBelowList(
     sort: 'createdAt.desc',
     limit: APPROVALS_VIEW_MAX,
   });
-  return page.rows.flatMap((ticket) => {
-    const conflictId = byTicket.get(ticket.id);
-    return conflictId === undefined ? [] : [{ conflictId, ticket }];
-  });
+  const rows = await Promise.all(
+    page.rows.map(async (ticket): Promise<BelowListTicket | null> => {
+      const conflictId = byTicket.get(ticket.id);
+      if (conflictId === undefined) return null;
+      // What it was for and what the list asks, so the owner judges the price without opening it.
+      const types =
+        (await rt.query('getTicket', { ticketId: ticket.id })).rows[0]?.repairTypes ?? [];
+      const prices = await rt.query('pricesForModels', {
+        models: [{ brand: ticket.deviceBrand, model: ticket.deviceModel }],
+      });
+      const lines = listedLines(
+        prices.rows,
+        types.map((type) => ({
+          repairType: type.item,
+          grade: type.grade?.item ?? null,
+          title: repairTypeLabel(type),
+          graded: type.grade !== null,
+        })),
+      );
+      return {
+        conflictId,
+        ticket,
+        repairs: types.map((type) => repairTypeLabel(type)).join(', '),
+        listed: lines.length === 0 ? null : listFloor(lines),
+      };
+    }),
+  );
+  return rows.filter((row): row is BelowListTicket => row !== null);
 }

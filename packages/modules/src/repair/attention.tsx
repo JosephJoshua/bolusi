@@ -165,12 +165,20 @@ function stockRow({ conflictId, movement }: LoweredCount): FlaggedRow {
   };
 }
 
-function priceRow({ conflictId, ticket }: BelowListTicket): FlaggedRow {
+function priceRow({ conflictId, ticket, repairs, listed }: BelowListTicket): FlaggedRow {
   return {
     conflictId,
     entityId: ticket.id,
-    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim()].join(' · '),
-    detail: [formatDateTime(ticket.updatedAt), ticket.customerName].join(' · '),
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim(), repairs]
+      .filter((part) => part !== '')
+      .join(' · '),
+    detail: [
+      ...(listed === null
+        ? []
+        : [tn('repair.attention.belowList.listed', { amount: formatMoney(listed) })]),
+      formatDateTime(ticket.updatedAt),
+      ticket.customerName,
+    ].join(' · '),
     value: formatMoney(ticket.quoteTotal),
     struck: false,
   };

@@ -1084,7 +1084,8 @@
     "opnameUnapplied": "Stock opname belum diterapkan",
     "belowList": {
       "title": "Harga di bawah daftar ({count})",
-      "hint": "Harga pertama servisan ini lebih rendah dari daftar harga. Cek alasannya."
+      "hint": "Harga awal lebih rendah dari daftar harga. Cek alasannya.",
+      "listed": "daftar {amount}"
     }
   },
   "bulk": {
@@ -1190,11 +1191,13 @@
     },
     "gaps": {
       "title": "Belum ada harga",
-      "hint": "Servis {days} hari terakhir di toko ini untuk HP yang belum ada di daftar. Harga yang terisi adalah yang biasanya ditagih; cek dulu sebelum disimpan.",
+      "hint": "Servis {days} hari terakhir yang belum ada di daftar harga.",
+      "added": "Ditambahkan",
+      "suggested": "Biasanya ditagih {amount} ({count} servisan). Cek dulu sebelum disimpan.",
       "count": "{count} servisan",
       "usually": "biasanya {amount}",
       "add": "Tambahkan",
-      "banner": "{count} servis yang dikerjakan toko ini belum ada di daftar harga.",
+      "banner": "{count} servis belum ada di daftar harga.",
       "view": "Lihat"
     }
   }

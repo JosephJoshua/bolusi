@@ -1084,7 +1084,8 @@
     "opnameUnapplied": "Stock opname not fully applied",
     "belowList": {
       "title": "Priced below the list ({count})",
-      "hint": "This servisan’s first price is below the price list. Check the reason."
+      "hint": "The first price is below the price list. Check the reason.",
+      "listed": "list {amount}"
     }
   },
   "bulk": {
@@ -1190,11 +1191,13 @@
     },
     "gaps": {
       "title": "Not priced yet",
-      "hint": "Repairs from the last {days} days at this store on phones the list does not price. The price filled in is what was usually charged; check it before saving.",
+      "hint": "Repairs from the last {days} days that are not on the price list.",
+      "added": "Added",
+      "suggested": "Usually charged {amount} ({count} servisan). Check it before saving.",
       "count": "{count} servisan",
       "usually": "usually {amount}",
       "add": "Add",
-      "banner": "{count} repairs this store did are not on the price list yet.",
+      "banner": "{count} repairs are not on the price list yet.",
       "view": "View"
     }
   }

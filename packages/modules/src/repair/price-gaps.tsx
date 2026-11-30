@@ -17,7 +17,11 @@ export type { PriceGapRow };
  * intake that the business does not list has no row to become); null while read, and for whoever
  * cannot change the list.
  */
-export function usePriceGaps(types: readonly PriceType[] | null): readonly PriceGapRow[] | null {
+export function usePriceGaps(
+  types: readonly PriceType[] | null,
+  /** Changes when the list was saved, so a gap it now prices leaves. */
+  reload = 0,
+): readonly PriceGapRow[] | null {
   const runtime = useRepairRuntime();
   const may = runtime.hasPermission(REPAIR_PERMISSION.managePrices);
   const query = useRepairQuery(
@@ -25,7 +29,7 @@ export function usePriceGaps(types: readonly PriceType[] | null): readonly Price
       may
         ? (await rt.query('priceGaps', { since: Date.now() - PRICE_GAP_DAYS * 86_400_000 })).rows
         : [],
-    `priceGaps:${String(may)}`,
+    `priceGaps:${String(may)}:${String(reload)}`,
   );
   if (!may || query.status !== 'ready' || types === null) return null;
   return query.data.filter((gap) => types.some((type) => type.id === gap.repairType));

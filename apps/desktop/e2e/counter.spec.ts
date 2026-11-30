@@ -912,6 +912,9 @@ test('the owner fills the list from repairs it has no price for yet', async () =
   const first = dialog.locator('li').first();
   const what = (await first.locator('p').first().textContent()) ?? '';
   await first.getByRole('button', { name: 'Tambahkan' }).click();
+  // The dialog stays open for the next one; the added one is marked until the sheet is saved.
+  await expect(first).toContainText('Ditambahkan');
+  await page.screenshot({ path: 'e2e/artifacts/prices-gaps-added-mark.png' });
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   // On the sheet as a new row, waiting for Simpan.

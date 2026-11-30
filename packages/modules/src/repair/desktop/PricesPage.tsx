@@ -21,7 +21,7 @@ import {
   type Crumb,
   type GridColumn,
 } from '@bolusi/ui-web';
-import { Percent, Plus, ReceiptText, Store } from 'lucide-react';
+import { Check, Percent, Plus, ReceiptText, Store } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
@@ -123,7 +123,7 @@ export function PricesPage({ trail, onRegisterLeaveGuard }: PricesPageProps): Re
   // can; the list has a toolbar of its own for it.
   const search = (
     <div className="flex w-full max-w-[680px] items-center gap-3">
-      <div className="min-w-0 flex-1">{searchField}</div>
+      <div className="min-w-[200px] flex-1">{searchField}</div>
       {filters}
     </div>
   );
@@ -538,9 +538,9 @@ function StorePriceDialog({
 
 // Sized so the whole sheet fits beside the sidebar at 1024 px; the phones' cell wraps its text.
 const WIDTH: Readonly<Record<PriceColumn, number>> = {
-  type: 170,
+  type: 190,
   models: 300,
-  grade: 120,
+  grade: 150,
   amount: 120,
   store: 120,
 };
@@ -567,9 +567,15 @@ function PriceSheetPage({
   readonly testId: string;
 }): React.JSX.Element {
   const sheet = usePriceSheet({ types, grades, text, repairType, storeColumn });
-  // The repairs done lately on phones the list has no price for; one added leaves the list here.
-  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
-  const gaps = (usePriceGaps(types) ?? []).filter((gap) => !added.has(gap.id));
+  // The repairs done lately that the list has no price for, read again once the sheet is saved. A
+  // gap put on the sheet is marked added while its new row is there, so a discard brings it back.
+  const gaps = usePriceGaps(types, sheet.saves) ?? [];
+  const [fromGap, setFromGap] = useState<ReadonlyMap<string, string>>(new Map());
+  const added = new Set(
+    [...fromGap]
+      .filter(([, rowId]) => sheet.rows.some((row) => row.id === rowId))
+      .map(([id]) => id),
+  );
   const [gapsOpen, setGapsOpen] = useState(false);
   const [gapsHidden, setGapsHidden] = useState(false);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
@@ -779,13 +785,14 @@ function PriceSheetPage({
       <PriceGapsDialog
         open={gapsOpen}
         gaps={gaps}
+        added={added}
         types={types}
         grades={grades}
         onAdd={(gap) => {
           const row = { ...newSheetRow(), cells: gapCells(gap, types, grades) };
           sheet.setRows([...sheet.rows, row]);
           setLastAdded(row.id);
-          setAdded((current) => new Set([...current, gap.id]));
+          setFromGap((current) => new Map([...current, [gap.id, row.id]]));
         }}
         onClose={() => setGapsOpen(false)}
         testId={`${testId}.gaps`}
@@ -829,6 +836,7 @@ function PriceSheetPage({
 function PriceGapsDialog({
   open,
   gaps,
+  added,
   types,
   grades,
   onAdd,
@@ -837,6 +845,8 @@ function PriceGapsDialog({
 }: {
   readonly open: boolean;
   readonly gaps: readonly PriceGapRow[];
+  /** The gaps on the sheet now, waiting for Simpan. */
+  readonly added: ReadonlySet<string>;
   readonly types: readonly PriceType[];
   readonly grades: readonly PriceType[];
   readonly onAdd: (gap: PriceGapRow) => void;
@@ -866,12 +876,22 @@ function PriceGapsDialog({
               </p>
               <p className="text-small text-text-muted">{gapDetail(gap)}</p>
             </div>
-            <Button
-              label={tn('repair.prices.gaps.add')}
-              icon={Plus}
-              onClick={() => onAdd(gap)}
-              data-testid={`${testId}.row.${gap.id}.add`}
-            />
+            {added.has(gap.id) ? (
+              <span
+                className="flex items-center gap-1.5 whitespace-nowrap text-small font-semibold text-success"
+                data-testid={`${testId}.row.${gap.id}.added`}
+              >
+                <Check size={16} aria-hidden />
+                {tn('repair.prices.gaps.added')}
+              </span>
+            ) : (
+              <Button
+                label={tn('repair.prices.gaps.add')}
+                icon={Plus}
+                onClick={() => onAdd(gap)}
+                data-testid={`${testId}.row.${gap.id}.add`}
+              />
+            )}
           </li>
         ))}
       </ul>

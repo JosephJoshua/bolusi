@@ -275,7 +275,10 @@ test('the owner prices a repair the list did not have, from what it was charged'
   // The repair, the phone and the price usually charged, for the owner to check.
   await expect(page.getByTestId('repair.priceForm.models.picked.0')).toContainText('A57');
   await expect(page.getByTestId('repair.priceForm.amount.field')).toHaveValue('300.000');
+  await expect(page.getByTestId('repair.priceForm.suggested')).toContainText('Biasanya ditagih');
   await shoot(page, 'gap-form');
   await tap(page, 'repair.priceForm.primary');
   await expect(toast(page)).toContainText('Ganti baterai');
+  // Back on the list of gaps for the next one, the one just priced gone from it.
+  await expect(page.getByTestId('repair.prices.gaps.row.battery|original|oppoa57')).toHaveCount(0);
 });

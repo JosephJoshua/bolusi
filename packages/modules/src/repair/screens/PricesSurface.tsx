@@ -97,7 +97,8 @@ export function PricesSurface({
         start={view.start}
         onDone={(saved) => {
           setNotice(tn('repair.prices.saved', { price: saved }));
-          setView({ kind: 'list' });
+          // A price added from "Belum ada harga" goes back there for the next one.
+          setView(view.start.kind === 'gap' ? { kind: 'gaps' } : { kind: 'list' });
         }}
         onRemoved={() => {
           setNotice(tn('repair.prices.removed'));
