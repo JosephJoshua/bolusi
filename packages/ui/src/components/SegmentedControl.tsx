@@ -6,8 +6,8 @@
  * Three layouts:
  * - `fill` (default), an answer in a form or a place's sections: the options share the full width in
  *   equal cells, as many to a row as fit every label on one line, so short answers sit in one row
- *   across the screen and long ones fall to two columns or a stack. A row the options do not fill
- *   stretches its cells, so the control always ends on the content's right edge (`OptionGrid`).
+ *   across the screen and long ones fall to two columns or a stack, never a lone cell under a full
+ *   row (`OptionGrid`).
  * - `scroll`, a list's views with counts ("Antrean (12)"): one compact row that scrolls sideways in
  *   a `ChipRow`, so a long set keeps one line's height; the edge with more fades, and the picked
  *   option is scrolled into sight.

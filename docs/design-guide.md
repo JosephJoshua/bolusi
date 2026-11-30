@@ -298,7 +298,7 @@ adding one, and use the glossary below for every term.
 
 - Address the user as "Anda", and leave the pronoun out when the sentence
   works without it ("Melebihi batas Anda", "PIN berhasil diganti").
-- Standard words, not chat words: jika (not kalau), agar (biar), gunakan
+- Standard words, not chat words: jika (not kalau or bila), agar (biar), gunakan
   (pakai), ingin (mau), belum dapat or tidak dapat (nggak bisa), saja (aja).
   Write "HP pelanggan" or "HP tersebut" rather than piling up "-nya".
 - Say what happened or what to do, in plain words: "Belum dikonfirmasi
@@ -328,6 +328,7 @@ words where staff really say them. Do not coin forms like "tersinkron".
 | Customer / owner / staff        | pelanggan / pemilik / karyawan                 | user, owner                                  |
 | Role (Kasir, Teknisi, Manajer)  | jabatan                                        | tugas, role                                  |
 | Parts                           | sparepart                                      | part, suku cadang                            |
+| Stock count                     | stok opname                                    | stock opname                                 |
 | Supplier                        | supplier                                       | pemasok                                      |
 | Purchase order                  | pesanan                                        | order, PO                                    |
 | Deposit / receipt slip          | DP / nota                                      | uang muka, struk                             |

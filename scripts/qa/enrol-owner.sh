@@ -9,10 +9,11 @@ bash $H/fill.sh "Nama akun" gudang-selatan
 bash $H/fill.sh "Kata sandi" harness-otp-password-201b
 bash $H/tapd.sh "Button.*Masuk" 8 >/dev/null
 bash $H/tapd.sh "RadioButton.*Toko Utama" 1 >/dev/null 2>&1   # only when the lane has 2 stores
-# QA_OWNER_CHIP=Saya registers the owner's personal phone ("HP siapa?" chip); default is the store.
-# The choices are radio buttons (once check boxes); a miss would silently enrol a store device.
+# QA_OWNER_CHIP=Saya registers the owner's personal phone ("HP siapa?": Pribadi, then the person);
+# default is the store. The choices are radio buttons; a miss would silently enrol a store device.
 if [ -n "$QA_OWNER_CHIP" ]; then
-  bash $H/tapd.sh "(RadioButton|CheckBox).*'$QA_OWNER_CHIP'" 2 >/dev/null ||
+  bash $H/tapd.sh "RadioButton.*'Pribadi'" 2 >/dev/null &&
+  bash $H/tapd.sh "RadioButton.*'$QA_OWNER_CHIP'" 2 >/dev/null ||
     { echo "ENROL: no '$QA_OWNER_CHIP' choice on the device screen"; exit 1; }
 fi
 bash $H/fill.sh "Nama HP" "$NAME"

@@ -625,7 +625,7 @@ describe('how a bill reads in the list', () => {
     // The dot holds to the part before it, so no line starts with one.
     expect(lines.details?.split('\u00a0· ')).toEqual([
       'Total\u00a0Rp\u00a01.500.000',
-      expect.stringMatching(/^Jatuh tempo \d\d\/\d\d\/2026$/),
+      expect.stringMatching(/^Jatuh tempo \d\d\/\u2060\d\d\/\u20602026$/),
     ]);
     expect(lines.meta.split('\u00a0· ')).toEqual([
       'TG-\u2060W4M-\u20600002',

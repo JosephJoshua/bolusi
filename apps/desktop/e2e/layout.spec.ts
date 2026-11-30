@@ -304,7 +304,7 @@ for (const [width, height] of [
     await page.getByTestId('purchasing.desk.billFilter.overdue').click();
     await page
       .getByTestId('purchasing.desk.bills')
-      .getByText(/INV\/MP\/2611(?!-)/)
+      .getByText(/INV\/\u2060?MP\/\u2060?2611(?!-)/)
       .first()
       .click();
     await expect(page.getByTestId('purchasing.desk.bill.payments')).toBeVisible();
@@ -410,7 +410,7 @@ for (const [width, height] of [
     // The owner's stock opname: the open one's count sheet, then its review.
     await page
       .getByRole('navigation')
-      .getByRole('button', { name: 'Stock opname', exact: true })
+      .getByRole('button', { name: 'Stok opname', exact: true })
       .first()
       .click();
     await expect(page.getByTestId('inventory.desk.opname.work.sheet')).toBeVisible();
