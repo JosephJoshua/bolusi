@@ -34,8 +34,13 @@ afterEach(async () => {
 async function harness(
   seed: number,
   readHere?: (permissionId: string) => boolean,
+  pinRefused = false,
 ): Promise<RepairHarness> {
-  const h = await openRepairHarness(seed, undefined, readHere === undefined ? {} : { readHere });
+  const h = await openRepairHarness(
+    seed,
+    undefined,
+    readHere === undefined ? {} : { readHere, pinRefused },
+  );
   open.push(h);
   return h;
 }
@@ -708,33 +713,41 @@ describe('the bill prices what arrived', () => {
     expect(await receipts(h, orderId)).toEqual([['LCD Redmi Note 10', 2, 1_000_000_000]]);
   });
 
-  test('on a device without bills or costs, a receipt and a bill still go through', async () => {
-    let billsHere = true;
-    let costsHere = true;
-    const h = await harness(
-      7333,
-      (read) =>
-        (read !== 'purchasing.bills' || billsHere) && (read !== 'inventory.read_cost' || costsHere),
-    );
-    const { supplierId, lcd, battery, orderId } = await partlyArrived(h);
-    // Bills here, costs not: the bill is recorded and leaves the prices to a device that has them.
-    costsHere = false;
-    await h.purchasing(
-      'recordBill',
-      { supplierId, orderId, billedOn: BILLED_ON, charges: 40_000, lines: lines(lcd, battery) },
-      h.ownerId,
-    );
-    // Neither here: the batteries come in, unpriced.
-    billsHere = false;
-    await h.purchasing(
-      'receiveOrder',
-      { orderId, lines: [{ itemId: battery, qty: 2 }] },
-      h.storeOwnerId,
-    );
-    costsHere = true;
-    expect(await receipts(h, orderId)).toEqual([
-      ['Baterai Redmi Note 10', 2, null],
-      ['LCD Redmi Note 10', 2, null],
-    ]);
-  });
+  test.each([
+    ['offline', false, 7333],
+    ['with the PIN refused by the server', true, 7334],
+  ])(
+    'on a device without bills or costs (%s), a receipt and a bill still go through',
+    async (_, pinRefused, seed) => {
+      let billsHere = true;
+      let costsHere = true;
+      const h = await harness(
+        seed,
+        (read) =>
+          (read !== 'purchasing.bills' || billsHere) &&
+          (read !== 'inventory.read_cost' || costsHere),
+        pinRefused,
+      );
+      const { supplierId, lcd, battery, orderId } = await partlyArrived(h);
+      // Bills here, costs not: the bill is recorded and leaves the prices to a device that has them.
+      costsHere = false;
+      await h.purchasing(
+        'recordBill',
+        { supplierId, orderId, billedOn: BILLED_ON, charges: 40_000, lines: lines(lcd, battery) },
+        h.ownerId,
+      );
+      // Neither here: the batteries come in, unpriced.
+      billsHere = false;
+      await h.purchasing(
+        'receiveOrder',
+        { orderId, lines: [{ itemId: battery, qty: 2 }] },
+        h.storeOwnerId,
+      );
+      costsHere = true;
+      expect(await receipts(h, orderId)).toEqual([
+        ['Baterai Redmi Note 10', 2, null],
+        ['LCD Redmi Note 10', 2, null],
+      ]);
+    },
+  );
 });

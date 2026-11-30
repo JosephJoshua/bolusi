@@ -222,6 +222,7 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
         dataHere: {
           readHere: (permissionId) => app.person.readHere(permissionId),
           whenHere: (permissionId) => app.person.whenHere(permissionId),
+          pinRefused: () => app.person.status() === 'refused',
         },
         // Task 40's liveness bound, ACTIVATED here (task 102). The mechanism (`#recordBounded` in
         // core's enforcement point) is OFF unless a `RuntimeTimerPort` is wired: a denied command's

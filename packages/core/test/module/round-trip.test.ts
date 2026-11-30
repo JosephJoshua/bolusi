@@ -549,6 +549,23 @@ describe('a read whose data is not on this device (least-privilege sync)', () =>
     }
   });
 
+  test('says PIN_REFUSED, not "Perlu internet", while the server has refused the person\'s PIN', async () => {
+    const harness = await openModuleHarness(4245, {
+      dataHere: {
+        ...holds((permissionId) => permissionId !== 'fixture.read'),
+        pinRefused: () => true,
+      },
+    });
+    try {
+      await expect(listItems(harness, harness.adminId)).rejects.toMatchObject({
+        code: 'PIN_REFUSED',
+        details: { permission: 'fixture.read' },
+      });
+    } finally {
+      await harness.close();
+    }
+  });
+
   test('runs once more when a pull under way brings the data', async () => {
     let here = false;
     const harness = await openModuleHarness(4244, {

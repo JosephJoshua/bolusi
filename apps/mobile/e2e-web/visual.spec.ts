@@ -45,6 +45,15 @@ interface Row {
 }
 
 const MATRIX: readonly Row[] = [
+  // A read the phone cannot answer: offline, or the server did not take the person's PIN.
+  {
+    screen: 'read',
+    state: 'notOnDevice',
+    testId: 'ui.errorState.retry',
+    text: 'Perlu internet untuk membuka ini.',
+  },
+  { screen: 'read', state: 'pinRefused', testId: 'ui.errorState.signInAgain', text: 'Masuk lagi' },
+
   // Switcher — the four §5 states + the data-backed happy path + the idle lock.
   { screen: 'switcher', state: 'loading', testId: 'switcher-screen', text: 'Pilih karyawan' },
   { screen: 'switcher', state: 'empty', testId: 'switcher-empty' },
