@@ -8,8 +8,8 @@ import { tp, type PurchasingKey } from '../i18n.js';
 import type { OrderDetailRow, OrderFilter } from '../queries.js';
 import { billLineCheck, billTotal, type BillDetailRow, type BillLineRow } from './queries.js';
 
-/** Belanja's lists: the running orders, the done ones, and (for whoever reads them) the bills. */
-export type BelanjaTab = OrderFilter | 'bills';
+/** Belanja's lists: the running orders, the done ones, the bills (for whoever reads them) and returns. */
+export type BelanjaTab = OrderFilter | 'bills' | 'returns';
 
 export interface BillDraftLine {
   readonly itemId: string;

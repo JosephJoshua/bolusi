@@ -490,6 +490,7 @@
     "empty": "No items on the list yet.",
     "noMatches": "No match. Try another word.",
     "stock": "Stock {count}",
+    "rusak": "Damaged {count}",
     "onList": "Already picked"
   },
   "useCost": {

@@ -11,6 +11,7 @@ import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import type { DemoInventoryRuntime } from '../inventory/demo.js';
 import { PURCHASING_PERMISSION, type BillStatus, type OrderStatus } from './constants.js';
 import { allocate } from './payments/balances.js';
+import { demoReturns } from './returns/demo.js';
 import { sourceKindOf, type PaymentRow, type PaymentSourceRow } from './payments/queries.js';
 import {
   BILL_TABLE,
@@ -174,6 +175,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   const itemName = async (itemId: string): Promise<string> =>
     (await inventory.query('getItem', { itemId })).rows[0]?.name ?? itemId;
 
+  const returns = demoReturns({
+    clock: () => clock(),
+    newId: (prefix) => newId(prefix),
+    userName: () => actor().name,
+    supplierName: (supplierId) => suppliers.find((s) => s.id === supplierId)?.name ?? '',
+    billNumber: (billId) => bills.find((b) => b.id === billId)?.billNumber ?? null,
+    itemName,
+  });
+
   const linesOf = (order: DemoOrder): OrderLineRow[] =>
     order.lines.map((line) => ({
       ...line,
@@ -248,7 +258,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       bills
         .filter((b) => b.status === 'open')
         .map((b) => ({ ...b, total: billTotal(b.lines, b.charges) })),
-      payments.filter((p) => p.voidedAt === null),
+      [...payments.filter((p) => p.voidedAt === null), ...returns.creditParts()],
     );
   const paymentRow = (payment: DemoPayment): PaymentRow => ({
     ...payment,
@@ -411,6 +421,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   };
 
   const queries: Record<string, (input: Input) => Promise<unknown>> = {
+    ...returns.queries,
     listSuppliers: (input) =>
       Promise.resolve({
         rows: suppliers
@@ -509,6 +520,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   };
 
   const commands: Record<string, (input: Input) => Promise<unknown>> = {
+    ...returns.commands,
     addSupplier: (input) => {
       const name = String(input['name']).trim();
       if (suppliers.some((s) => !s.archived && s.name.toLowerCase() === name.toLowerCase())) {
@@ -822,6 +834,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       'draft',
       0,
     );
+    // Returns: one the supplier refused last week, one still partly with the supplier.
+    await returns.seed(parts, ['sup-1', 'sup-2'], (days) => day(days) + 10 * 3_600_000);
     options.notify();
   })();
 
@@ -834,7 +848,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       const reads =
         name === 'paymentSources'
           ? PURCHASING_PERMISSION.paySuppliers
-          : ['listBills', 'getBill', 'supplierCredit'].includes(name)
+          : ['listBills', 'getBill', 'supplierCredit', 'returnCredits'].includes(name)
             ? PURCHASING_PERMISSION.bills
             : PURCHASING_PERMISSION.buy;
       if (!actor().permissions.includes(reads)) {

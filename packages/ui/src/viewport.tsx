@@ -23,6 +23,11 @@ export interface Viewport {
   readonly width: number;
   readonly height: number;
   readonly widthClass: WidthClass;
+  /**
+   * How much larger than a phone's room the person's text needs, never under 1. A pane "a phone
+   * wide" at 1.3x text is 1.3 phones wide, or names break one word to a line.
+   */
+  readonly textScale: number;
 }
 
 export function widthClassOf(width: number): WidthClass {
@@ -33,11 +38,22 @@ export function widthClassOf(width: number): WidthClass {
 
 const MeasuredContext = createContext<{ width: number; height: number } | null>(null);
 
+/**
+ * A browser always reports a font scale of 1, so the browser preview that draws text larger
+ * (test-support `fontScaleScript`) says here how much larger, and the layout follows as on a device.
+ */
+const previewFontScale = (globalThis as { bolusiFontScale?: number }).bolusiFontScale;
+
 export function useViewport(): Viewport {
   const window = useWindowDimensions();
   const measured = useContext(MeasuredContext);
   const { width, height } = measured ?? window;
-  return { width, height, widthClass: widthClassOf(width) };
+  return {
+    width,
+    height,
+    widthClass: widthClassOf(width),
+    textScale: Math.max(1, previewFontScale ?? window.fontScale),
+  };
 }
 
 /** Sizes everything inside to this view's own box rather than the window. */
@@ -45,6 +61,7 @@ export function ViewportProvider({
   style,
   deferUntilMeasured = false,
   estimate,
+  fixed,
   testID,
   children,
 }: {
@@ -57,6 +74,11 @@ export function ViewportProvider({
   readonly deferUntilMeasured?: boolean | undefined;
   /** The box's size until it is measured, when it is known to differ from the box around it. */
   readonly estimate?: { readonly width: number; readonly height: number } | undefined;
+  /**
+   * The size the screens inside lay out for, whatever the box measures. For a box whose size
+   * follows a choice made inside it, which would otherwise flip that choice back and forth.
+   */
+  readonly fixed?: { readonly width: number; readonly height: number } | undefined;
   readonly testID?: string | undefined;
   readonly children: ReactNode;
 }): React.JSX.Element {
@@ -75,7 +97,7 @@ export function ViewportProvider({
       }}
     >
       {box === null && deferUntilMeasured ? null : (
-        <MeasuredContext.Provider value={box ?? estimate ?? outer}>
+        <MeasuredContext.Provider value={fixed ?? box ?? estimate ?? outer}>
           {children}
         </MeasuredContext.Provider>
       )}

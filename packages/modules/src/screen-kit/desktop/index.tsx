@@ -170,31 +170,39 @@ export function TaskDialog({
         size={size}
         testId={testId}
         footer={
-          <>
+          // The hint takes the rest of the line beside the buttons, or a line of its own over them
+          // when that would leave it a narrow column.
+          <div className="flex w-full flex-wrap items-center justify-end gap-x-3 gap-y-2">
             {hint === null || hint === undefined ? null : (
-              <p className="mr-auto text-small text-text-muted" data-testid={`${testId}.hint`}>
+              <p
+                className="min-w-0 flex-[1_1_16rem] text-small text-text-muted"
+                data-testid={`${testId}.hint`}
+              >
                 {hint}
               </p>
             )}
-            {/* "Kembali", never "Batal": beside "Batalkan …" the two read alike. */}
-            <Button label={t('core.action.back')} onClick={requestClose} />
-            {secondary === undefined ? null : (
+            {/* The buttons stay one group at the end, so a wrap moves them together. */}
+            <div className="ml-auto flex shrink-0 items-center gap-3">
+              {/* "Kembali", never "Batal": beside "Batalkan …" the two read alike. */}
+              <Button label={t('core.action.back')} onClick={requestClose} />
+              {secondary === undefined ? null : (
+                <Button
+                  label={secondary.label}
+                  onClick={secondary.onClick}
+                  disabled={runner.busy || (secondary.disabled ?? submitDisabled)}
+                  data-testid={secondary.testId}
+                />
+              )}
               <Button
-                label={secondary.label}
-                onClick={secondary.onClick}
-                disabled={runner.busy || (secondary.disabled ?? submitDisabled)}
-                data-testid={secondary.testId}
+                label={submitLabel}
+                variant={destructive ? 'danger' : 'primary'}
+                onClick={onSubmit}
+                busy={runner.busy}
+                disabled={submitDisabled}
+                data-testid={`${testId}.submit`}
               />
-            )}
-            <Button
-              label={submitLabel}
-              variant={destructive ? 'danger' : 'primary'}
-              onClick={onSubmit}
-              busy={runner.busy}
-              disabled={submitDisabled}
-              data-testid={`${testId}.submit`}
-            />
-          </>
+            </div>
+          </div>
         }
       >
         <form

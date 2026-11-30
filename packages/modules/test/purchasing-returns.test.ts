@@ -110,6 +110,14 @@ describe('sending parts back', () => {
     expect([detail.sent, detail.open, detail.reason]).toEqual([2, 2, 'Layar bergaris dari pabrik']);
     const list = await h.purchasingQuery('listReturns', {}, h.ownerId);
     expect((list.rows as ReturnRow[]).map((r) => r.returnNumber)).toEqual([returnNumber]);
+    // The Retur table finds it by its number or reason, and a supplier facet keeps it to theirs.
+    const found = async (input: Record<string, unknown>) =>
+      ((await h.purchasingQuery('listReturns', input, h.ownerId)).rows as ReturnRow[]).length;
+    expect(await found({ text: returnNumber })).toBe(1);
+    expect(await found({ text: 'bergaris' })).toBe(1);
+    expect(await found({ text: 'baterai kembung' })).toBe(0);
+    expect(await found({ supplierIds: [supplierId] })).toBe(1);
+    expect(await found({ supplierIds: ['someone-else'] })).toBe(0);
   });
 
   test('never more than the place holds, never without a reason, and only with the permission', async () => {

@@ -1,7 +1,7 @@
 // The tablet layout primitives size themselves to their own box, so a screen reads right on a phone,
 // beside a list in a tablet's pane, and full screen on a big tablet.
 import { useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { ChipRow } from '../src/components/ChipRow.js';
@@ -9,10 +9,14 @@ import {
   Columns,
   ListDetail,
   TileGrid,
+  listDetailMin,
   listPaneWidth,
+  useListDetailSplit,
   tileColumns,
   twoColumnsMin,
 } from '../src/layout.js';
+import { RAIL_WIDTH, RailFrame, TabBar, railWidth, useTabsAsRail } from '../src/shell/TabBar.js';
+import { useViewport } from '../src/viewport.js';
 import { size, space } from '../src/tokens.js';
 import { __windowMetrics } from './doubles/react-native.js';
 import { fire, render, type RenderResult } from './render.js';
@@ -29,6 +33,15 @@ function layOut(screen: RenderResult, testID: string, width: number): void {
 describe('Columns', () => {
   const columns = (end: React.ReactNode = <Text testID="end">e</Text>) =>
     render(<Columns start={<Text testID="start">s</Text>} end={end} />);
+
+  test('at 1.3x text the halves stack until two columns fit at that size', () => {
+    Object.assign(__windowMetrics, { width: 1280, height: 800, fontScale: 1.3 });
+    const screen = columns();
+    layOut(screen, 'ui.columns.two', twoColumnsMin);
+    expect(screen.query('ui.columns.two')).toBeNull();
+    layOut(screen, 'ui.columns', Math.ceil(twoColumnsMin * 1.3));
+    expect(screen.query('ui.columns.two')).not.toBeNull();
+  });
 
   test('on a phone the halves stack, the record first', () => {
     Object.assign(__windowMetrics, { width: 360, height: 740 });
@@ -130,8 +143,14 @@ describe('TileGrid', () => {
 });
 
 describe('ListDetail', () => {
+  test('at a large font the list keeps a phone width at that font', () => {
+    expect(listPaneWidth(1176, 1.3)).toBe(470);
+    expect(listPaneWidth(900, 1.3)).toBe(468);
+  });
+
   test('gives the list a phone width and the record the rest', () => {
-    expect(listPaneWidth(840)).toBe(340);
+    expect(listPaneWidth(720)).toBe(360);
+    expect(listPaneWidth(840)).toBe(360);
     expect(listPaneWidth(960)).toBe(384);
     expect(listPaneWidth(1280)).toBe(420);
   });
@@ -177,4 +196,128 @@ describe('ListDetail', () => {
     expect(one.query('x.split')).toBeNull();
     expect(one.query('detail')).not.toBeNull();
   });
+});
+
+describe('tablets use their width', () => {
+  /** What the app does: the rail when it is wide enough, and each place sized to the room left. */
+  function Place(): React.JSX.Element {
+    const rail = useTabsAsRail();
+    return (
+      <RailFrame
+        rail={
+          rail ? (
+            <TabBar
+              variant="rail"
+              tabs={[{ key: 'a', label: 'A', icon: 'repair' }]}
+              selected="a"
+              onSelect={() => {}}
+            />
+          ) : null
+        }
+      >
+        <Split rail={rail} />
+      </RailFrame>
+    );
+  }
+  function Split({ rail }: { readonly rail: boolean }): React.JSX.Element {
+    const split = useListDetailSplit();
+    return <Text testID="probe">{`${rail ? 'rail' : 'bar'} ${split ? 'split' : 'one'}`}</Text>;
+  }
+
+  test.each([
+    [360, 740, 'bar one'],
+    [412, 915, 'bar one'],
+    // An upright 800 dp tablet: the rail, and both panes a phone wide beside it.
+    [800, 1280, 'rail split'],
+    [960, 600, 'rail split'],
+    [1280, 800, 'rail split'],
+  ] as const)('%d x %d dp: %s', (width, height, expected) => {
+    Object.assign(__windowMetrics, { width, height });
+    expect(render(<Place />).get('probe').props['children']).toBe(expected);
+  });
+
+  test.each([
+    // At 1.3x text a phone-wide pane is 1.3 phones wide: an upright tablet shows one at a time.
+    [800, 1280, 'rail one'],
+    [960, 600, 'rail one'],
+    [1280, 800, 'rail split'],
+  ] as const)('%d x %d dp at 1.3x text: %s', (width, height, expected) => {
+    Object.assign(__windowMetrics, { width, height, fontScale: 1.3 });
+    expect(render(<Place />).get('probe').props['children']).toBe(expected);
+  });
+
+  test('a list beside its record needs the room the rail leaves', () => {
+    // 600 dp in split screen: the rail leaves 520, less than two phones.
+    Object.assign(__windowMetrics, { width: 600, height: 900 });
+    expect(render(<Place />).get('probe').props['children']).toBe('rail one');
+  });
+
+  test('both panes beside the rail are at least a phone wide', () => {
+    expect(800 - RAIL_WIDTH).toBeGreaterThanOrEqual(listDetailMin);
+    expect(listDetailMin).toBe((size.columnMin + space.lg * 2) * 2);
+    // A record alone beside the rail still takes its two columns.
+    expect(800 - RAIL_WIDTH - space.lg * 2).toBeGreaterThanOrEqual(twoColumnsMin);
+  });
+});
+
+test('the place under the rail stays mounted when a task hides the rail', () => {
+  Object.assign(__windowMetrics, { width: 800, height: 1280 });
+  function Counter(): React.JSX.Element {
+    const [n, setN] = useState(0);
+    return (
+      <Pressable testID="bump" onPress={() => setN(n + 1)}>
+        <Text testID="count">{String(n)}</Text>
+      </Pressable>
+    );
+  }
+  const rail = (
+    <TabBar
+      variant="rail"
+      tabs={[{ key: 'a', label: 'A', icon: 'repair' }]}
+      selected="a"
+      onSelect={() => {}}
+    />
+  );
+  const screen = render(
+    <RailFrame rail={rail}>
+      <Counter />
+    </RailFrame>,
+  );
+  fire(screen.get('bump'), 'onPress');
+  screen.rerender(
+    <RailFrame rail={null}>
+      <Counter />
+    </RailFrame>,
+  );
+  expect(screen.get('count').props['children']).toBe('1');
+});
+
+test('the room a place lays out for does not change when a task hides the rail', () => {
+  // Whether the rail shows follows whether a list sits beside its record, so the room must not
+  // follow the rail, or that choice flips back and forth (960 x 600 at 1.3x text did).
+  Object.assign(__windowMetrics, { width: 960, height: 600, fontScale: 1.3 });
+  function Room(): React.JSX.Element {
+    return <Text testID="room">{String(useViewport().width)}</Text>;
+  }
+  const rail = (
+    <TabBar
+      variant="rail"
+      tabs={[{ key: 'a', label: 'A', icon: 'repair' }]}
+      selected="a"
+      onSelect={() => {}}
+    />
+  );
+  const screen = render(
+    <RailFrame rail={rail}>
+      <Room />
+    </RailFrame>,
+  );
+  const shown = screen.get('room').props['children'];
+  screen.rerender(
+    <RailFrame rail={null}>
+      <Room />
+    </RailFrame>,
+  );
+  expect(screen.get('room').props['children']).toBe(shown);
+  expect(shown).toBe(String(960 - railWidth(1.3)));
 });
