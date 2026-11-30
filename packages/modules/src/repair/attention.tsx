@@ -4,9 +4,20 @@
 // counts that open the list where they are worked off (phones a check did not find, phones not
 // collected, stock below zero, orders partly in, a stock opname waiting on this approver). Every
 // part is read only for whoever may act on it, so nobody is shown a number they cannot act on.
-import { formatDateTime } from '@bolusi/i18n';
+import { normalizeText } from '@bolusi/core';
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatTime,
+  keepNumbersWhole,
+  t,
+} from '@bolusi/i18n';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
+import { approvalKindKey, ta } from '../approvals/i18n.js';
+import { describeRepairApproval } from './approval-copy.js';
+import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
@@ -23,6 +34,7 @@ import {
   repairAbilities,
   uncollectedBefore,
 } from './flows.js';
+import { readBelowList, type BelowListTicket } from './below-list-flags.js';
 import { tn, type RepairKey } from './i18n.js';
 import {
   GRADE_FIELD_LABEL,
@@ -68,6 +80,8 @@ export interface WrongGradeTicket {
   /** Its repair types that agreed a grade: what the customer was promised. */
   readonly agreed: readonly RecordedRepairType[];
   readonly parts: readonly WrongGradePart[];
+  /** When the latest of its parts was taken. */
+  readonly takenAt: number;
 }
 
 export interface Attention {
@@ -90,21 +104,43 @@ export interface Attention {
 
 /**
  * The kinds of record the server flags for an owner: cash that came in after a count it predates,
- * and counts that lowered stock. Each is checked off the same way.
+ * counts that lowered stock, and servisan whose first price came in below the price list. Each is
+ * checked off the same way.
  */
-export const FLAGGED_KINDS = ['cash', 'stock'] as const;
+export const FLAGGED_KINDS = ['cash', 'stock', 'price'] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
+
+/**
+ * One row of Perlu dicek, drawn the same way in every section, on the phone and the PC: what happened
+ * in bold with its value beside it, what it is on under it, then who and when, muted.
+ */
+export interface AttentionLine {
+  readonly what: string;
+  /** An amount or a count's shortfall, right of `what`; null when there is none. */
+  readonly value: string | null;
+  /** The servisan, item or record it is on, in text colour; null when there is nothing to name. */
+  readonly on: string | null;
+  /** Why: the reason given or what was agreed, in text colour under `on`; null when none. */
+  readonly note: string | null;
+  /** Who and when, muted: "Siti Rahayu · 20 menit lalu". */
+  readonly meta: string;
+  /** `warning` marks what went wrong (a part in another Kualitas); `struck` a voided record. */
+  readonly tone: 'text' | 'warning' | 'struck';
+}
 
 /** One flagged record, as Perlu dicek lists it on the phone and the PC. */
 export interface FlaggedRow {
   readonly conflictId: string;
   /** The record's own id, which names its row. */
   readonly entityId: string;
+  /** Its name in a bulk result ("Biaya toko", a part). */
   readonly label: string;
-  readonly detail: string;
-  readonly value: string;
-  /** Voided since: shown struck through. */
-  readonly struck: boolean;
+  /** When the record was made, which its row shows and orders it by. */
+  readonly at: number;
+  readonly line: AttentionLine;
+  /** What the opened record shows beyond its row: when it was made and when it came in, or the
+   * count against what it should have been. */
+  readonly facts: readonly { readonly label: string; readonly value: string }[];
 }
 
 export interface FlaggedGroup {
@@ -112,62 +148,138 @@ export interface FlaggedGroup {
   readonly rows: readonly FlaggedRow[];
 }
 
-/** The copy and the testID segments of each kind; cash keeps the names it first shipped with. */
-export const FLAGGED_COPY: Readonly<
-  Record<FlaggedKind, { readonly title: RepairKey; readonly hint: RepairKey; readonly id: string }>
-> = {
-  cash: {
-    title: 'repair.attention.countChanges.title',
-    hint: 'repair.attention.countChanges.hint',
-    id: 'countChange',
-  },
-  stock: {
-    title: 'repair.attention.loweredCounts.title',
-    hint: 'repair.attention.loweredCounts.hint',
-    id: 'loweredCount',
-  },
-};
+/** A date and its time that a large font moves to the next line whole, never split between them. */
+function wholeDateTime(at: number): string {
+  return keepNumbersWhole(formatDateTime(at));
+}
 
-function cashRow(change: CountChange): FlaggedRow {
+/** Midnight of the device's day `at` falls on. */
+function dayStart(at: number): number {
+  const date = new Date(at);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+/**
+ * When something happened, one form across Perlu dicek so a column of them reads evenly: "Hari ini
+ * 14.30", "Kemarin 20.31", then "27/11 18.25", with the year only when it is not this one.
+ */
+export function attentionTime(at: number, readAt: number): string {
+  const time = formatTime(at);
+  const days = Math.round((dayStart(readAt) - dayStart(at)) / (24 * 60 * 60 * 1000));
+  if (days <= 0) return tn('repair.attention.today', { time });
+  if (days === 1) return tn('repair.attention.yesterday', { time });
+  if (new Date(at).getFullYear() !== new Date(readAt).getFullYear()) return wholeDateTime(at);
+  // The date without its year (`27/11`), joined to the time so the two never part.
+  return `${formatDate(at).slice(0, 5)}\u00A0${time}`;
+}
+
+/** Who and when, the same on every row; someone the device does not know is left out. */
+function metaLine(name: string | null, at: number, readAt: number): string {
+  return [...(name === null ? [] : [name]), attentionTime(at, readAt)].join(' · ');
+}
+
+function cashRow(change: CountChange, readAt: number): FlaggedRow {
+  const label = tm(change.line.label);
+  // A detail that only repeats the label in other words (a category named like the kind) goes, and
+  // who recorded it moves to the muted line, as on every row.
+  const by = change.entry.createdByName;
+  const on = change.line.details.filter(
+    (detail) => !normalizeText(label).includes(normalizeText(detail)) && detail !== by,
+  );
   return {
     conflictId: change.conflictId,
     entityId: change.entry.id,
-    label: tm(change.line.label),
-    detail: [formatDateTime(change.entry.createdAt), ...change.line.details].join(' · '),
-    value: change.line.amount,
-    struck: change.line.voided,
+    label,
+    at: change.entry.createdAt,
+    line: {
+      what: label,
+      value: change.line.amount,
+      on: on.length === 0 ? null : on.join(' · '),
+      note: null,
+      meta: metaLine(by, change.entry.createdAt, readAt),
+      tone: change.line.voided ? 'struck' : 'text',
+    },
+    facts: [
+      {
+        label: tn('repair.attention.fact.recordedAt'),
+        value: wholeDateTime(change.entry.createdAt),
+      },
+      { label: tn('repair.attention.fact.arrivedAt'), value: wholeDateTime(change.detectedAt) },
+      ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
+    ],
   };
 }
 
-function stockRow({ conflictId, movement }: LoweredCount): FlaggedRow {
+function stockRow({ conflictId, movement }: LoweredCount, readAt: number): FlaggedRow {
   const counted = movement.counted ?? 0;
   return {
     conflictId,
     entityId: movement.id,
     label: movement.itemName,
-    detail: [
-      formatDateTime(movement.at),
-      tn('repair.attention.loweredCounts.counted', {
+    at: movement.at,
+    line: {
+      what: movement.itemName,
+      value: tn('repair.attention.loweredCounts.value', { count: -movement.qty }),
+      on: tn('repair.attention.loweredCounts.counted', {
         counted,
         expected: counted - movement.qty,
       }),
-      ...(movement.userName === null ? [] : [movement.userName]),
-      ...(movement.note === null ? [] : [movement.note]),
-    ].join(' · '),
-    value: tn('repair.attention.loweredCounts.value', { count: -movement.qty }),
-    struck: false,
+      // The reason given is what the owner checks, so it reads in text colour.
+      note: movement.note,
+      meta: metaLine(movement.userName, movement.at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.countedAt'), value: wholeDateTime(movement.at) },
+      ...(movement.userName === null
+        ? []
+        : [{ label: tn('repair.attention.fact.by'), value: movement.userName }]),
+    ],
+  };
+}
+
+function priceRow(
+  { conflictId, ticket, repairs, listed }: BelowListTicket,
+  readAt: number,
+): FlaggedRow {
+  return {
+    conflictId,
+    entityId: ticket.id,
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim(), repairs]
+      .filter((part) => part !== '')
+      .join(' · '),
+    at: ticket.updatedAt,
+    line: {
+      what: repairs === '' ? ticket.ticketNumber : repairs,
+      value: formatMoney(ticket.quoteTotal),
+      on: ticketLine(ticket),
+      // What the list asks is what the owner weighs the price against, so it reads in text colour.
+      note:
+        listed === null
+          ? null
+          : tn('repair.attention.belowList.listed', { amount: formatMoney(listed) }),
+      meta: metaLine(null, ticket.updatedAt, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.recordedAt'), value: wholeDateTime(ticket.updatedAt) },
+    ],
   };
 }
 
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
-async function readFlagged(rt: RepairRuntime): Promise<readonly FlaggedGroup[]> {
-  const [cash, stock] = await Promise.all([
+async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
+  const [cash, stock, price] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts),
     readLoweredCounts(rt.inventory, rt.conflicts),
+    readBelowList(rt, rt.conflicts),
   ]);
+  // Oldest first by the time each row shows, as requests are.
+  const byTime = (rows: FlaggedRow[]): FlaggedRow[] => rows.sort((a, b) => a.at - b.at);
   const groups: FlaggedGroup[] = [
-    { kind: 'cash', rows: (cash ?? []).map(cashRow) },
-    { kind: 'stock', rows: (stock ?? []).map(stockRow) },
+    { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
+    { kind: 'stock', rows: byTime((stock ?? []).map((count) => stockRow(count, now))) },
+    { kind: 'price', rows: byTime((price ?? []).map((ticket) => priceRow(ticket, now))) },
   ];
   return groups.filter((group) => group.rows.length > 0);
 }
@@ -249,7 +361,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       : null;
 
   const wrongGrades = can.warrantyException ? await readWrongGrades(rt, now) : null;
-  const flagged = await readFlagged(rt);
+  const flagged = await readFlagged(rt, now);
 
   return {
     requests,
@@ -295,7 +407,7 @@ export async function readWrongGrades(rt: RepairRuntime, now: number): Promise<W
     })
   ).rows.filter((row) => row.values.length > 0);
   const ids = [...new Set(taken.map((row) => row.useId))];
-  const flagged = new Map<string, Omit<WrongGradeTicket, 'ticket'>>();
+  const flagged = new Map<string, Omit<WrongGradeTicket, 'ticket' | 'takenAt'>>();
   for (let at = 0; at < ids.length; at += TICKET_GRADES_MAX) {
     const page = await rt.query('ticketGrades', { ids: ids.slice(at, at + TICKET_GRADES_MAX) });
     for (const ticket of page.rows) {
@@ -313,7 +425,9 @@ export async function readWrongGrades(rt: RepairRuntime, now: number): Promise<W
       sort: 'createdAt.desc',
       limit: APPROVALS_VIEW_MAX,
     });
-    for (const ticket of page.rows) out.push({ ticket, ...flagged.get(ticket.id)! });
+    for (const ticket of page.rows) {
+      out.push({ ticket, takenAt: lastTaken(ticket.id), ...flagged.get(ticket.id)! });
+    }
   }
   return out.sort((a, b) => lastTaken(b.ticket.id) - lastTaken(a.ticket.id));
 }
@@ -380,13 +494,16 @@ export function useMarkCountChecked(onDone: () => void): {
 } {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
+  const { say } = useDoneNote();
   const mark = async (row: FlaggedRow): Promise<void> => {
     const conflicts = runtime.conflicts;
     if (conflicts === undefined) return;
     const done = await runner.run(() =>
       conflicts.run('acknowledgeConflict', { conflictId: row.conflictId, note: null }),
     );
-    if (done !== undefined) onDone();
+    if (done === undefined) return;
+    say(tn('repair.attention.countChanges.checked'));
+    onDone();
   };
   return { runner, mark };
 }
@@ -420,4 +537,126 @@ export function useMarkAllCountsChecked(onDone: () => void): {
       });
   };
   return { bulk, markAll };
+}
+
+/** `A-0012 · Budi · Samsung Galaxy A14`: which servisan a row is on. */
+export function ticketLine(
+  ticket: Pick<TicketSummaryRow, 'ticketNumber' | 'customerName' | 'deviceBrand' | 'deviceModel'>,
+): string {
+  return [
+    ticket.ticketNumber,
+    ticket.customerName,
+    [ticket.deviceBrand, ticket.deviceModel].filter((s) => s !== '').join(' '),
+  ]
+    .filter((s) => s !== '')
+    .join(' · ');
+}
+
+/**
+ * The sections of Perlu dicek, in the one order the phone and the PC both show: the requests waiting
+ * on an answer first, then a part in another Kualitas, then the cash records and counts flagged.
+ * The counts of what else waits come after all of them.
+ */
+export const ATTENTION_SECTIONS = ['requests', 'wrongGrades', 'cash', 'stock', 'price'] as const;
+export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
+
+/** Each section's title and the testID segment of its rows (its section adds an "s"). */
+export const ATTENTION_SECTION_COPY: Readonly<
+  Record<AttentionSection, { readonly title: RepairKey; readonly id: string }>
+> = {
+  requests: { title: 'repair.attention.requests', id: 'request' },
+  wrongGrades: { title: 'repair.attention.wrongGrades', id: 'wrongGrade' },
+  cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
+  stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
+  price: { title: 'repair.attention.belowList.title', id: 'belowList' },
+};
+
+/** One row of a section, with what it opens. */
+export type AttentionItem =
+  | {
+      readonly section: 'requests';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly request: AttentionRequest;
+    }
+  | {
+      readonly section: 'wrongGrades';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly ticket: WrongGradeTicket;
+    }
+  | {
+      readonly section: FlaggedKind;
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly flagged: FlaggedRow;
+    };
+
+export interface AttentionGroup {
+  readonly section: AttentionSection;
+  readonly items: readonly AttentionItem[];
+}
+
+/** A request as a row: what is asked and its amount, the servisan, why, then who asked and when. */
+function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
+  const { request, ticket } = row;
+  return {
+    what: ta(approvalKindKey(request.kind)),
+    value: describeRepairApproval(request).amount,
+    on:
+      ticket === null ? (request.targetName ?? t('core.errors.NOT_ON_DEVICE')) : ticketLine(ticket),
+    // The reason is what the owner decides on, so it reads in text colour, not with who and when.
+    note: request.reason,
+    meta: metaLine(request.requestedByName, request.requestedAt, readAt),
+    tone: 'text',
+  };
+}
+
+/** A part in another Kualitas: what was taken, warning-coloured, the servisan, what was agreed, then
+ * the technician and when. */
+function wrongGradeLine(row: WrongGradeTicket, readAt: number): AttentionLine {
+  return {
+    what: row.parts.map(wrongPartText).join(', '),
+    value: null,
+    on: ticketLine(row.ticket),
+    note: wrongGradeLines(row.parts, row.agreed).agreed,
+    meta: metaLine(row.ticket.technicianName, row.takenAt, readAt),
+    tone: 'warning',
+  };
+}
+
+/** The sections with something in them, in `ATTENTION_SECTIONS` order, each row ready to draw. */
+export function attentionGroups(attention: Attention, readAt: number): readonly AttentionGroup[] {
+  const groups: AttentionGroup[] = [
+    {
+      section: 'requests',
+      items: attention.requests.map((request) => ({
+        section: 'requests' as const,
+        id: request.request.id,
+        line: requestLine(request, readAt),
+        request,
+      })),
+    },
+    {
+      section: 'wrongGrades',
+      items: (attention.wrongGrades ?? []).map((ticket) => ({
+        section: 'wrongGrades' as const,
+        id: ticket.ticket.id,
+        line: wrongGradeLine(ticket, readAt),
+        ticket,
+      })),
+    },
+    ...attention.flagged.map((group) => ({
+      section: group.kind,
+      items: group.rows.map((flagged) => ({
+        section: group.kind,
+        id: flagged.entityId,
+        line: flagged.line,
+        flagged,
+      })),
+    })),
+  ];
+  return ATTENTION_SECTIONS.flatMap((section) =>
+    groups.filter((group) => group.section === section && group.items.length > 0),
+  );
 }

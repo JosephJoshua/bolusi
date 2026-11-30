@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "defineModule manifests (04-module-contract). Split exports: ./notes = platform-free manifest, ./notes/screens = RN (08 \u00a73.2)",
+  "description": "defineModule manifests (04-module-contract). Split exports: ./notes = platform-free manifest, ./notes/screens = RN (08 §3.2)",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -108,6 +108,18 @@
     "./screen-kit": {
       "types": "./dist/screen-kit/index.d.ts",
       "default": "./dist/screen-kit/index.js"
+    },
+    "./search-words": {
+      "types": "./dist/search-words/index.d.ts",
+      "default": "./dist/search-words/index.js"
+    },
+    "./search-words/desktop": {
+      "types": "./dist/search-words/desktop/index.d.ts",
+      "default": "./dist/search-words/desktop/index.js"
+    },
+    "./search-words/screens": {
+      "types": "./dist/search-words/screens/index.d.ts",
+      "default": "./dist/search-words/screens/index.js"
     },
     "./notes/i18n/id.json": "./notes/i18n/id.json",
     "./notes/i18n/en.json": "./notes/i18n/en.json",

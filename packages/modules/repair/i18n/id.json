@@ -1045,19 +1045,21 @@
   "attention": {
     "title": "Perlu dicek",
     "requests": "Persetujuan ({count})",
-    "elsewhere": "Lainnya",
+    "seeAll": "Lihat semua ({count})",
+    "today": "Hari ini {time}",
+    "yesterday": "Kemarin {time}",
+    "elsewhere": "Juga menunggu",
     "uncollected": "HP belum diambil",
-    "belowZero": "Stok minus",
+    "belowZero": "Stok di bawah nol",
     "partlyReceived": "Belanja diterima sebagian",
     "opnameWaiting": "Stock opname menunggu persetujuan",
     "refused": "Perubahan Anda ditolak",
     "empty": "Tidak ada yang perlu dicek.",
     "emptyHint": "Permintaan persetujuan dan hal lain yang perlu Anda tangani muncul di sini.",
     "col": {
-      "request": "Permintaan",
-      "ticket": "Servisan",
-      "asked": "Diminta",
-      "taken": "Diambil"
+      "what": "Apa",
+      "meta": "Siapa dan kapan",
+      "value": "Jumlah"
     },
     "searchHint": "Cari servisan, pelanggan, atau peminta",
     "filter": {
@@ -1065,24 +1067,34 @@
     },
     "wrongGrades": "Kualitas sparepart berbeda ({count})",
     "countChanges": {
-      "title": "Kas berubah setelah dihitung ({count})",
-      "hint": "Waktunya sebelum kas dihitung, tetapi baru masuk setelahnya.",
+      "title": "Catatan kas terlambat masuk ({count})",
       "check": "Tandai sudah dicek",
-      "confirm": "Tandai sudah dicek?",
-      "confirmBody": "Catatan ini tidak muncul lagi di Perlu dicek.",
-      "checkAll": "Tandai semua sudah dicek",
+      "checkAll": "Tandai semua",
       "checkAllAsk": "Tandai {count} catatan sudah dicek?",
       "checkAllBody": "Semua catatan ini tidak muncul lagi di Perlu dicek.",
-      "checkedAll": "{count} catatan ditandai sudah dicek."
+      "checkedAll": "{count} catatan ditandai sudah dicek.",
+      "checked": "Ditandai sudah dicek.",
+      "checkTicked": "Tandai sudah dicek ({count})"
+    },
+    "fact": {
+      "recordedAt": "Dicatat",
+      "arrivedAt": "Disinkronkan",
+      "by": "Oleh",
+      "expected": "Seharusnya",
+      "counted": "Dihitung",
+      "countedAt": "Waktu hitung"
     },
     "loweredCounts": {
       "title": "Stok berkurang saat dihitung ({count})",
-      "hint": "Jumlah yang dihitung lebih sedikit dari catatan. Cek alasannya.",
       "counted": "Dihitung {counted} dari {expected}",
-      "value": "−{count}"
+      "value": "Kurang {count}"
     },
     "missing": "HP tidak ditemukan",
-    "opnameUnapplied": "Stock opname belum diterapkan"
+    "opnameUnapplied": "Stock opname belum diterapkan",
+    "belowList": {
+      "title": "Harga di bawah daftar ({count})",
+      "listed": "daftar {amount}"
+    }
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",
@@ -1184,6 +1196,17 @@
       "hintList": "Berlaku untuk harga yang tampil di daftar sekarang, dan langsung disimpan.",
       "saved": "{count} harga diubah.",
       "hintStore": "Berlaku untuk harga toko ini yang tampil sekarang, dan langsung disimpan."
+    },
+    "gaps": {
+      "title": "Belum ada harga",
+      "hint": "Servis {days} hari terakhir yang belum ada di daftar harga.",
+      "added": "Ditambahkan",
+      "suggested": "Biasanya ditagih {amount} ({count} servisan). Cek dulu sebelum disimpan.",
+      "count": "{count} servisan",
+      "usually": "biasanya {amount}",
+      "add": "Tambahkan",
+      "banner": "{count} servis belum ada di daftar harga.",
+      "view": "Lihat"
     }
   }
 }

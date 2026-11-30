@@ -225,6 +225,15 @@ export function PriceForm({
               errorMessage={problem('amount')}
               testID={`${testID}.amount`}
             />
+            {start.kind !== 'gap' || start.gap.suggested === null ? null : (
+              // From "Belum ada harga": where the price came from, to check before it is saved.
+              <Text style={styles.suggested} testID={`${testID}.suggested`}>
+                {tn('repair.prices.gaps.suggested', {
+                  amount: formatMoney(start.gap.suggested),
+                  count: start.gap.count,
+                })}
+              </Text>
+            )}
           </>
         ) : row === null ? null : (
           <View style={styles.facts}>
@@ -291,6 +300,7 @@ const styles = StyleSheet.create({
   fields: { gap: space.xl },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   error: { ...type.caption, color: color.danger, marginTop: space.xs },
+  suggested: { ...type.caption, color: color.textMuted, marginTop: -space.lg },
   facts: { gap: space.md },
   storeAmount: { marginTop: space.md },
   rowActions: { alignItems: 'flex-start', gap: space.sm, marginLeft: -space.sm },

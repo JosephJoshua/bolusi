@@ -24,6 +24,8 @@ export interface PurchasingRuntimeDeps {
   readonly capturePhoto?: PurchasingRuntime['capturePhoto'];
   /** The server's nota reader for this person (`ai-transport.ts`); absent ⇒ no reading. */
   readonly readNota?: PurchasingRuntime['readNota'];
+  /** Shows a photo kept on an order, checked against its signed hash. */
+  readonly loadPhoto?: PurchasingRuntime['loadPhoto'];
 }
 
 export function createPurchasingRuntime(deps: PurchasingRuntimeDeps): PurchasingRuntime {
@@ -39,5 +41,6 @@ export function createPurchasingRuntime(deps: PurchasingRuntimeDeps): Purchasing
     storeName: deps.storeName,
     capturePhoto: deps.capturePhoto,
     readNota: deps.readNota,
+    loadPhoto: deps.loadPhoto,
   };
 }

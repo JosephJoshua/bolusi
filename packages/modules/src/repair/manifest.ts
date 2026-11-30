@@ -88,6 +88,7 @@ import {
   setStorePricesHandler,
   setStorePricesInput,
 } from './prices.commands.js';
+import { priceGapsQuery } from './price-gaps.queries.js';
 import { priceListQuery, pricesForModelsQuery } from './prices.queries.js';
 import { REPAIR_REFUSALS } from './rules.js';
 import { repairOperations } from './operations.js';
@@ -426,6 +427,7 @@ export const repairModuleManifest = {
     uncollectedDays: uncollectedDaysQuery,
     priceList: priceListQuery,
     pricesForModels: pricesForModelsQuery,
+    priceGaps: priceGapsQuery,
     lastPhoneCheck: lastPhoneCheckQuery,
   },
 } as const satisfies ModuleManifest<RepairDatabase>;

@@ -36,6 +36,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 
 import {
@@ -586,6 +587,7 @@ function History({
   const [view, setView] = useTableView('money.history', () => tableView(NO_HISTORY_FACETS), {
     sortable: HISTORY_SORTABLE,
   });
+  const synonyms = useShopSynonyms();
 
   const goTo = (next: number): void => {
     setSelected(null);
@@ -615,25 +617,30 @@ function History({
     lines.get(entry.id) ?? historyLine(entry, [], [], BUILT_IN_CATEGORY_LISTS);
   const shown = useMemo(
     () =>
-      viewRows(loaded?.rows ?? [], view, {
-        id: (entry) => entry.id,
-        document: (entry) => {
-          const line = lineOf(entry);
-          return {
-            text: [tm(line.label), ...line.details, entry.createdByName],
-            numbers: [String(entry.amount)],
-            codes: [entry.documentLabel, entry.reference],
-          };
+      viewRows(
+        loaded?.rows ?? [],
+        view,
+        {
+          id: (entry) => entry.id,
+          document: (entry) => {
+            const line = lineOf(entry);
+            return {
+              text: [tm(line.label), ...line.details, entry.createdByName],
+              numbers: [String(entry.amount)],
+              codes: [entry.documentLabel, entry.reference],
+            };
+          },
+          matches: (entry, facets) =>
+            (facets.kinds.length === 0 || facets.kinds.includes(lineOf(entry).label)) &&
+            (facets.staff.length === 0 || facets.staff.includes(entry.createdBy)) &&
+            (facets.methods.length === 0 ||
+              historyPlaces(entry).some((place) => facets.methods.includes(place))),
+          value: (entry, column) => (column === 'amount' ? entry.amount : entry.createdAt),
         },
-        matches: (entry, facets) =>
-          (facets.kinds.length === 0 || facets.kinds.includes(lineOf(entry).label)) &&
-          (facets.staff.length === 0 || facets.staff.includes(entry.createdBy)) &&
-          (facets.methods.length === 0 ||
-            historyPlaces(entry).some((place) => facets.methods.includes(place))),
-        value: (entry, column) => (column === 'amount' ? entry.amount : entry.createdAt),
-      }),
+        synonyms,
+      ),
     // `lineOf` reads `lines`.
-    [loaded, view, lines],
+    [loaded, view, lines, synonyms],
   );
   const kindOptions = [...new Set([...lines.values()].map((line) => line.label))]
     .map((label) => ({ value: label, label: tm(label) }))

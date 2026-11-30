@@ -27,25 +27,23 @@ export function WrongGradeSection({
   const { notice, canMark, mark } = useWrongGradeNotice(ticket, now, { runner, onChecked });
   if (notice === null) return null;
   return (
-    <Section
-      title={notice.title}
-      action={
-        canMark ? (
+    <Section title={notice.title} testID={testID}>
+      <View style={styles.line}>
+        <Icon name="warning" size={size.iconInline} color={color.warning} />
+        <Text style={styles.taken}>{notice.taken}</Text>
+      </View>
+      <Text style={styles.agreed}>{notice.agreed}</Text>
+      {/* Under what it marks, on the text's left edge, so the heading keeps its width. */}
+      {canMark ? (
+        <View style={styles.action}>
           <TextButton
             label={tn('repair.partGrade.check')}
             onPress={mark}
             disabled={runner.busy}
             testID={`${testID}.check`}
           />
-        ) : undefined
-      }
-      testID={testID}
-    >
-      <View style={styles.line}>
-        <Icon name="warning" size={size.iconInline} color={color.warning} />
-        <Text style={styles.taken}>{notice.taken}</Text>
-      </View>
-      <Text style={styles.agreed}>{notice.agreed}</Text>
+        </View>
+      ) : null}
     </Section>
   );
 }
@@ -60,4 +58,6 @@ const styles = StyleSheet.create({
     marginTop: space.xs,
     marginLeft: size.iconInline + space.sm,
   },
+  // On the text's left edge, past the button's own padding.
+  action: { marginTop: space.xs, marginLeft: size.iconInline, alignItems: 'flex-start' },
 });

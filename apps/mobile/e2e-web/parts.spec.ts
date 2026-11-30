@@ -15,6 +15,18 @@ test('counting a part three times records each, says a match as a match, and kee
   await page.goto('/?screen=repair&state=owner');
   await page.getByTestId('shell-tabs.items').first().click();
   await page.getByTestId('items.sections.stock').first().click();
+  // Pindai beside the search leaves its placeholder one line, at a large font too (icon alone).
+  await expect(page.getByTestId('inventory.list.scan').first()).toBeVisible();
+  const lines = await page
+    .getByTestId('inventory.list.search.placeholder')
+    .first()
+    .evaluate((el) => {
+      const style = getComputedStyle(el);
+      const text = el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      return Math.round(text / parseFloat(style.lineHeight));
+    });
+  expect(lines).toBe(1);
+  await shoot('stock-list');
   await page.locator('[data-testid^="inventory.list.row."]').first().click();
   await expect(page.getByTestId('inventory.part.summary')).toBeVisible();
   const recorded = Number(await page.getByTestId('inventory.part.stock').innerText());

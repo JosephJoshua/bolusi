@@ -9,6 +9,9 @@ import { beforeAll, expect, test } from 'vitest';
 import { CLIENT_SCREEN_MODULES } from '../src/bootstrap/module-catalogs.js';
 import { bootstrapI18n } from '../src/i18n.js';
 
+// Platform screens a module package ships, whose copy lives in the always-loaded platform catalog.
+const PLATFORM_SCREENS = new Set(['search-words']);
+
 test('every exported module screen has exactly one catalog registration', () => {
   const pkg = JSON.parse(
     readFileSync(
@@ -18,7 +21,8 @@ test('every exported module screen has exactly one catalog registration', () => 
   ) as { exports: Record<string, unknown> };
   const screenIds = Object.keys(pkg.exports)
     .filter((key) => key.startsWith('./') && key.endsWith('/screens'))
-    .map((key) => key.slice(2, -'/screens'.length));
+    .map((key) => key.slice(2, -'/screens'.length))
+    .filter((id) => !PLATFORM_SCREENS.has(id));
 
   expect(screenIds).toContain('notes');
   expect(CLIENT_SCREEN_MODULES.map((module) => module.moduleId).sort()).toEqual(screenIds.sort());

@@ -31,7 +31,7 @@ import {
   type NumberFields,
   type SearchDocument,
 } from './fuzzy.js';
-import { DEFAULT_SYNONYMS, type Synonyms } from './synonyms.js';
+import type { Synonyms } from './synonyms.js';
 
 export interface SearchHit {
   readonly id: string;
@@ -178,9 +178,10 @@ export class FuzzyIndex {
 
   /**
    * The best matches, highest score first, then highest rank, then id. Words also find their
-   * synonyms: the shop's everyday words unless others are given.
+   * synonyms: the business's (`shopSynonyms(qctx)` in a query, the screens' provider on a screen),
+   * passed every time so no search quietly misses the owner's own words.
    */
-  search(input: string, limit: number, synonyms: Synonyms = DEFAULT_SYNONYMS): SearchHit[] {
+  search(input: string, limit: number, synonyms: Synonyms): SearchHit[] {
     const query = compileQuery(input, synonyms);
     if (query === null) return [];
     const total = this.#slots.length;

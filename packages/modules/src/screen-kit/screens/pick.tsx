@@ -26,6 +26,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { matchingOptions, picksInStep, type PickOption } from '../pick-options.js';
 import { useSettledValue } from '../settled.js';
 import { FlowScreen, type ScreenChrome } from './views.js';
+import { useShopSynonyms } from '../shop-words.js';
 
 export type { PickOption } from '../pick-options.js';
 
@@ -112,6 +113,8 @@ export interface PickStepProps {
   readonly searchHint: string;
   /** A way to add a record that is not on the list yet ("Tambah supplier"). */
   readonly add?: { readonly label: string; readonly onPress: () => void } | undefined;
+  /** What the pick is for, above the search, such as the nota line a part is picked for. */
+  readonly header?: React.ReactNode;
   readonly testID: string;
 }
 
@@ -125,13 +128,15 @@ export function PickStep({
   onCancel,
   searchHint,
   add,
+  header,
   testID,
 }: PickStepProps): React.JSX.Element {
   const [text, setText] = useState('');
   const settled = useSettledValue(text);
+  const synonyms = useShopSynonyms();
   const shown = useMemo(
-    () => matchingOptions(options, text.trim() === '' ? '' : settled),
-    [options, text, settled],
+    () => matchingOptions(options, text.trim() === '' ? '' : settled, synonyms),
+    [options, text, settled, synonyms],
   );
   return (
     <FlowScreen
@@ -143,6 +148,7 @@ export function PickStep({
       onClearError={() => undefined}
       testID={testID}
     >
+      {header}
       <SearchField
         placeholder={searchHint}
         accessibilityLabel={t('core.action.search')}

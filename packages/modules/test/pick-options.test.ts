@@ -1,3 +1,4 @@
+import { DEFAULT_SYNONYMS } from '@bolusi/core';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -22,20 +23,22 @@ describe('a pick on a form', () => {
   });
 
   it('shows every option in order before anything is typed', () => {
-    expect(matchingOptions(suppliers, '')).toEqual(suppliers);
-    expect(matchingOptions(suppliers, '   ')).toEqual(suppliers);
+    expect(matchingOptions(suppliers, '', DEFAULT_SYNONYMS)).toEqual(suppliers);
+    expect(matchingOptions(suppliers, '   ', DEFAULT_SYNONYMS)).toEqual(suppliers);
   });
 
   it('finds a record by name despite a typo', () => {
-    expect(matchingOptions(suppliers, 'sinar jaya')[0]?.id).toBe('s2');
-    expect(matchingOptions(suppliers, 'makmr')[0]?.id).toBe('s1');
+    expect(matchingOptions(suppliers, 'sinar jaya', DEFAULT_SYNONYMS)[0]?.id).toBe('s2');
+    expect(matchingOptions(suppliers, 'makmr', DEFAULT_SYNONYMS)[0]?.id).toBe('s1');
   });
 
   it('finds a record by its phone number', () => {
-    expect(matchingOptions(suppliers, '081311112222').map((o) => o.id)).toContain('s2');
+    expect(matchingOptions(suppliers, '081311112222', DEFAULT_SYNONYMS).map((o) => o.id)).toContain(
+      's2',
+    );
   });
 
   it('finds nothing for words no record has', () => {
-    expect(matchingOptions(suppliers, 'zzqx')).toEqual([]);
+    expect(matchingOptions(suppliers, 'zzqx', DEFAULT_SYNONYMS)).toEqual([]);
   });
 });

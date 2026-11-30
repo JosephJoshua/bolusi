@@ -9,6 +9,10 @@
  * The placeholder is drawn by us, not the input, so it wraps: at a large font "Cari nama, no. HP,
  * no. servisan" does not fit one line, and an input's own placeholder was cut to "Cari nama, no.
  * HP, no. ser", which no longer says what can be searched. The input stays one line.
+ *
+ * A list that can be searched by scanning a code puts "Pindai" beside the field (`scan`), so it
+ * takes no row of its own. Where the phone's room at the person's text size is short, the chip
+ * draws its icon alone, so the placeholder keeps one line beside it.
  */
 import { NativeTextInput as RNTextInput, Text } from '../text.js';
 import { useState } from 'react';
@@ -16,6 +20,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useRevealOnFocus } from '../shell/keyboard.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
+import { useViewport } from '../viewport.js';
+import { ActionChip } from './ActionChip.js';
 import { Icon } from './Icon.js';
 
 export interface SearchFieldProps {
@@ -27,8 +33,18 @@ export interface SearchFieldProps {
   readonly accessibilityLabel: string;
   /** Already-localized: the clear button's announced name. */
   readonly clearLabel: string;
+  /** A scan beside the field ("Pindai"); its label is already localized. */
+  readonly scan?:
+    | { readonly label: string; readonly onPress: () => void; readonly testID?: string | undefined }
+    | undefined;
   readonly testID?: string | undefined;
 }
+
+/**
+ * Phone widths, in dp at the person's text size, below which "Pindai" beside the field would wrap
+ * the field's placeholder: a 360 dp phone at 1.15x text and narrower.
+ */
+const ROOM_FOR_SCAN_WORDS = 330;
 
 const styles = StyleSheet.create({
   box: {
@@ -70,6 +86,8 @@ const styles = StyleSheet.create({
   },
   // Keeps the text from running under the rounded end when there is no clear button.
   endPad: { width: space.lg },
+  withScan: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  fieldBeside: { flex: 1 },
 });
 
 export function SearchField({
@@ -78,8 +96,46 @@ export function SearchField({
   placeholder,
   accessibilityLabel,
   clearLabel,
+  scan,
   testID = 'ui.searchField',
 }: SearchFieldProps): React.JSX.Element {
+  const { width, textScale } = useViewport();
+  const field = (
+    <Field
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      accessibilityLabel={accessibilityLabel}
+      clearLabel={clearLabel}
+      testID={testID}
+    />
+  );
+  if (scan === undefined) return field;
+  return (
+    <View style={styles.withScan}>
+      <View style={styles.fieldBeside}>{field}</View>
+      {/* A chip holds to its row's top; this centres it on the field. */}
+      <View>
+        <ActionChip
+          label={scan.label}
+          icon="scan"
+          onPress={scan.onPress}
+          labelShown={width / textScale >= ROOM_FOR_SCAN_WORDS}
+          testID={scan.testID ?? `${testID}.scan`}
+        />
+      </View>
+    </View>
+  );
+}
+
+function Field({
+  value,
+  onChangeText,
+  placeholder,
+  accessibilityLabel,
+  clearLabel,
+  testID,
+}: Omit<SearchFieldProps, 'scan' | 'testID'> & { readonly testID: string }): React.JSX.Element {
   const reveal = useRevealOnFocus();
   const [focused, setFocused] = useState(false);
   return (

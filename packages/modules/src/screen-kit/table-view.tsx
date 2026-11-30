@@ -7,7 +7,13 @@
 // into a record or another place. How a person likes a table (its sort, page size and columns)
 // is remembered per person on this device through the provider's store; what they typed or
 // picked lasts for the session only.
-import { tablePage, type ColumnSort, type SearchDocument, type TablePage } from '@bolusi/core';
+import {
+  tablePage,
+  type ColumnSort,
+  type SearchDocument,
+  type Synonyms,
+  type TablePage,
+} from '@bolusi/core';
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -73,10 +79,12 @@ export function viewRows<T, F, C extends string>(
     readonly matches?: ((row: T, facets: F) => boolean) | undefined;
     readonly value: (row: T, column: C) => string | number | null;
   },
+  /** The business's synonyms: `useShopSynonyms()` on a screen. */
+  synonyms: Synonyms,
 ): TablePage<T> {
   const matches = how.matches;
   const kept = matches === undefined ? rows : rows.filter((row) => matches(row, view.facets));
-  return tablePage(kept, { text: view.text, sort: view.sort, ...pageWindow(view) }, how);
+  return tablePage(kept, { text: view.text, sort: view.sort, ...pageWindow(view) }, how, synonyms);
 }
 
 /** Where the provider remembers a person's table setup on this device. Fails soft. */

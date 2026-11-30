@@ -22,7 +22,7 @@
  * cannot work; absence is both kinder and correct. Their name still resolves on historical ops
  * (14's `resolveUserName`) — authentication is gated on status, name resolution is not.
  */
-import { FuzzyIndex } from '@bolusi/core';
+import { FuzzyIndex, NO_SYNONYMS } from '@bolusi/core';
 
 /** A switcher card. Shape mirrors 14's `listSwitcherUsers` plus the shell's ordering input. */
 export interface SwitcherUser {
@@ -113,10 +113,13 @@ export function filterUsers<T extends { readonly id: string; readonly name: stri
     users.map((user, position) => ({ id: user.id, text: [user.name], rank: -position })),
   );
   const byId = new Map(users.map((user) => [user.id, user]));
-  return index
-    .search(query, users.length)
-    .map((hit) => byId.get(hit.id))
-    .filter((user): user is T => user !== undefined);
+  return (
+    index
+      // People by name: no shop word stands in for a name.
+      .search(query, users.length, NO_SYNONYMS)
+      .map((hit) => byId.get(hit.id))
+      .filter((user): user is T => user !== undefined)
+  );
 }
 
 /** Initials for the Avatar (design-system §3.12) — 1–2 characters, uppercased. */

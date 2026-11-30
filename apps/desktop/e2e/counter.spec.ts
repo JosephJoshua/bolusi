@@ -296,6 +296,8 @@ test('a part in another Kualitas shows on its servisan and in Perlu dicek until 
   });
 
   await page.getByTestId('nav.attention').click();
+  // Each section is a tab; requests lead, so the part's own tab is picked.
+  await page.getByRole('tab', { name: /Kualitas sparepart berbeda/ }).click();
   const table = page.getByTestId('repair.desk.attention.wrongGrades');
   await expect(table).toContainText('K7Q-0011');
   await table.getByText('K7Q-0011').click();
@@ -879,4 +881,47 @@ test('the counter reads a price by phone, a repair type a tab, its grades side b
   // Past the dialog's entrance.
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'e2e/artifacts/prices-store-owner.png' });
+});
+
+test('an owner checks a servisan whose first price came in below the list', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  // Its own tab in Perlu dicek; the row opens beside the table, with marking it checked there.
+  await page.getByRole('tab', { name: 'Harga di bawah daftar (1)' }).click();
+  const flagged = page.getByTestId('repair.desk.attention.belowLists.row.t-3');
+  await expect(flagged).toContainText('K7Q-0010');
+  await flagged.click();
+  await expect(page.getByTestId('repair.desk.attention.flagged')).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/attention-below-list.png' });
+  await page.getByTestId('repair.desk.attention.flagged.check').click();
+  await expect(flagged).toHaveCount(0);
+});
+
+test('the owner fills the list from repairs it has no price for yet', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page.getByTestId('nav.prices').click();
+  await expect(page.getByTestId('repair.desk.prices.gaps.banner')).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/prices-gaps-banner.png' });
+  await page.getByTestId('repair.desk.prices.gaps.view').click();
+  const dialog = page.getByTestId('repair.desk.prices.gaps');
+  await expect(dialog.getByRole('heading', { name: 'Belum ada harga' })).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/prices-gaps.png' });
+  const first = dialog.locator('li').first();
+  const what = (await first.locator('p').first().textContent()) ?? '';
+  await first.getByRole('button', { name: 'Tambahkan' }).click();
+  // The dialog stays open for the next one; the added one is marked until the sheet is saved.
+  await expect(first).toContainText('Ditambahkan');
+  await page.screenshot({ path: 'e2e/artifacts/prices-gaps-added-mark.png' });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  // On the sheet as a new row, waiting for Simpan.
+  await expect(page.getByTestId('repair.desk.prices.save')).toBeEnabled();
+  await expect(page.getByTestId('repair.desk.prices.grid')).toContainText(what.split(' · ')[0]!);
+  await page.screenshot({ path: 'e2e/artifacts/prices-gap-added.png' });
 });

@@ -18,8 +18,14 @@ import { z } from 'zod';
 import type { OperationDeclaration } from '../module/define-module.js';
 import { PLATFORM_ENTITY, PLATFORM_OP, PLATFORM_PERMISSION } from './constants.js';
 import { conflictAcknowledgedApplier, conflictDetectedApplier } from './projections/conflicts.js';
+import { searchWordsChangedApplier } from './projections/search-words.js';
 import { userLocaleChangedApplier } from './projections/user-prefs.js';
-import { conflictAcknowledgedRule, userLocaleChangedRule } from './rules.js';
+import {
+  conflictAcknowledgedRule,
+  searchWordsChangedRule,
+  userLocaleChangedRule,
+} from './rules.js';
+import { shopWordsSchema } from '../search/shop-words.js';
 import type { PlatformDatabase } from './schema.js';
 
 /** `platform.conflict_detected` v1, before it named who made the flagged changes. */
@@ -59,7 +65,10 @@ export const conflictAcknowledgedPayload = z
  */
 export const userLocaleChangedPayload = z.object({ locale: z.enum(SELECTABLE_LOCALES) }).strict();
 
-/** The three platform op declarations (04 §3), keyed by op type. */
+/** `platform.search_words_changed` payload: the owner's whole set of groups, as saved. */
+export const searchWordsChangedPayload = z.object({ groups: shopWordsSchema }).strict();
+
+/** The platform op declarations (04 §3), keyed by op type. */
 export const platformOperations: Readonly<Record<string, OperationDeclaration<PlatformDatabase>>> =
   {
     [PLATFORM_OP.conflictDetected]: {
@@ -107,6 +116,19 @@ export const platformOperations: Readonly<Record<string, OperationDeclaration<Pl
       // TENANT-scoped (01 §6): "the preference follows the user to every device". Without this the
       // runtime would stamp the emitting device's store and the preference would reach only that
       // store's devices — the one op type in v0 that is not store-scoped.
+      scope: 'tenant',
+    },
+
+    [PLATFORM_OP.searchWordsChanged]: {
+      schemaVersion: 1,
+      payload: searchWordsChangedPayload,
+      reversal: 'Reversed by saving the previous words again (another search_words_changed).',
+      apply: searchWordsChangedApplier,
+      rule: searchWordsChangedRule,
+      permission: PLATFORM_PERMISSION.manageSearchWords,
+      read: null,
+      entityType: PLATFORM_ENTITY.searchWords,
+      // Every store of the business searches with the same words.
       scope: 'tenant',
     },
   };

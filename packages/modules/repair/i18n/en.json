@@ -1045,7 +1045,10 @@
   "attention": {
     "title": "To check",
     "requests": "Approvals ({count})",
-    "elsewhere": "Elsewhere",
+    "seeAll": "See all ({count})",
+    "today": "Today {time}",
+    "yesterday": "Yesterday {time}",
+    "elsewhere": "Also waiting",
     "uncollected": "Phones not collected",
     "belowZero": "Stock below zero",
     "partlyReceived": "Orders partly received",
@@ -1054,10 +1057,9 @@
     "empty": "Nothing to check.",
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
     "col": {
-      "request": "Request",
-      "ticket": "Repair",
-      "asked": "Asked",
-      "taken": "Taken"
+      "what": "What",
+      "meta": "Who and when",
+      "value": "Amount"
     },
     "searchHint": "Search ticket, customer or requester",
     "filter": {
@@ -1065,24 +1067,34 @@
     },
     "wrongGrades": "Part grade differs ({count})",
     "countChanges": {
-      "title": "Cash changed after a count ({count})",
-      "hint": "Dated before the drawer was counted, but it came in after.",
+      "title": "Cash records that arrived late ({count})",
       "check": "Mark as checked",
-      "confirm": "Mark as checked?",
-      "confirmBody": "This record no longer shows in To check.",
-      "checkAll": "Mark all as checked",
+      "checkAll": "Mark all",
       "checkAllAsk": "Mark {count} records as checked?",
       "checkAllBody": "None of these records show in To check again.",
-      "checkedAll": "{count} records marked as checked."
+      "checkedAll": "{count} records marked as checked.",
+      "checked": "Marked as checked.",
+      "checkTicked": "Mark as checked ({count})"
+    },
+    "fact": {
+      "recordedAt": "Recorded",
+      "arrivedAt": "Synced",
+      "by": "By",
+      "expected": "Expected",
+      "counted": "Counted",
+      "countedAt": "Counted at"
     },
     "loweredCounts": {
       "title": "Stock lowered by a count ({count})",
-      "hint": "Fewer were counted than recorded. Check the reason.",
       "counted": "Counted {counted} of {expected}",
-      "value": "−{count}"
+      "value": "Short {count}"
     },
     "missing": "Phones not found",
-    "opnameUnapplied": "Stock opname not fully applied"
+    "opnameUnapplied": "Stock opname not fully applied",
+    "belowList": {
+      "title": "Priced below the list ({count})",
+      "listed": "list {amount}"
+    }
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",
@@ -1184,6 +1196,17 @@
       "hintList": "Applies to the prices the list shows now, and saves them at once.",
       "saved": "{count} prices changed.",
       "hintStore": "Applies to this store’s prices shown now, and saves them at once."
+    },
+    "gaps": {
+      "title": "Not priced yet",
+      "hint": "Repairs from the last {days} days that are not on the price list.",
+      "added": "Added",
+      "suggested": "Usually charged {amount} ({count} servisan). Check it before saving.",
+      "count": "{count} servisan",
+      "usually": "usually {amount}",
+      "add": "Add",
+      "banner": "{count} repairs are not on the price list yet.",
+      "view": "View"
     }
   }
 }
