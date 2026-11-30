@@ -156,3 +156,17 @@ it('leaves the stock section out for someone who cannot check it', async () => {
   );
   expect(screen.queryByRole('tab', { name: /Stok berkurang/ })).toBeNull();
 });
+
+it('searches the section open and hides what does not match', async () => {
+  const runtime = demoRepairRuntime('owner', { now: Date.now() });
+  renderAttention(runtime);
+  const section = await openSection(/Catatan kas terlambat masuk \(1\)/, CASH);
+  expect(within(section).getByTestId(`${CASH}.row.m-1`)).toBeTruthy();
+  const search = screen.getByTestId('repair.desk.attention.search');
+  fireEvent.change(search, { target: { value: 'kembalian' } });
+  await waitFor(() => expect(screen.getByTestId(`${CASH}.row.m-1`)).toBeTruthy());
+  fireEvent.change(search, { target: { value: 'zzqx' } });
+  await waitFor(() => expect(screen.queryByTestId(`${CASH}.row.m-1`)).toBeNull());
+  // The tab still counts what waits, whatever the search hides.
+  expect(screen.getByRole('tab', { name: /Catatan kas terlambat masuk \(1\)/ })).toBeTruthy();
+});

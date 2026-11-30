@@ -106,18 +106,23 @@ export function AttentionPage({
   const kindFiltered = current?.section === 'requests' && view.facets.kinds.length > 0;
   const shown = useMemo(
     () =>
-      viewRows(items ?? [], view, {
-        id: (item) => item.id,
-        document: (item) => ({
-          text: [item.line.what, item.line.on ?? '', item.line.note ?? '', item.line.meta],
-          codes: [itemTicketNumber(item)],
-        }),
-        matches: (item, facets) =>
-          item.section !== 'requests' ||
-          facets.kinds.length === 0 ||
-          facets.kinds.includes(item.request.request.kind),
-        value: () => null,
-      }),
+      // A worklist read whole, so a tick is never left on a page out of sight.
+      viewRows(
+        items ?? [],
+        { ...view, page: 1, pageSize: Number.MAX_SAFE_INTEGER },
+        {
+          id: (item) => item.id,
+          document: (item) => ({
+            text: [item.line.what, item.line.on ?? '', item.line.note ?? '', item.line.meta],
+            codes: [itemTicketNumber(item)],
+          }),
+          matches: (item, facets) =>
+            item.section !== 'requests' ||
+            facets.kinds.length === 0 ||
+            facets.kinds.includes(item.request.request.kind),
+          value: () => null,
+        },
+      ),
     [items, view],
   );
   const kindOptions =
@@ -215,6 +220,7 @@ export function AttentionPage({
                         rows={shown.rows}
                         total={shown.total}
                         loading={false}
+                        paged={false}
                         columns={columns}
                         lockedColumns={['what']}
                         getRowId={(item) => item.id}
@@ -251,15 +257,18 @@ export function AttentionPage({
                             )}
                             {/* Ticked flagged rows are marked together, after a yes. */}
                             {tickedRows.length === 0 ? null : (
-                              <Button
-                                label={tn('repair.attention.countChanges.checkTicked', {
-                                  count: tickedRows.length,
-                                })}
-                                size="sm"
-                                disabled={check.runner.busy || checkAll.bulk.busy}
-                                onClick={() => setAskingAll(tickedRows)}
-                                data-testid={`${section}.checkTicked`}
-                              />
+                              <span className="ml-4 shrink-0">
+                                <Button
+                                  label={tn('repair.attention.countChanges.checkTicked', {
+                                    count: tickedRows.length,
+                                  })}
+                                  variant="primary"
+                                  size="sm"
+                                  disabled={check.runner.busy || checkAll.bulk.busy}
+                                  onClick={() => setAskingAll(tickedRows)}
+                                  data-testid={`${section}.checkTicked`}
+                                />
+                              </span>
                             )}
                           </>
                         }
@@ -304,10 +313,13 @@ export function AttentionPage({
                 {lists.length === 0 ? null : (
                   <nav
                     aria-label={tn('repair.attention.elsewhere')}
-                    className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border px-6 py-3"
+                    // One line beside an open pane, scrolling sideways like the table's toolbar, so it never
+                    // stands taller than the pane's action bar.
+                    data-scroll-x="row"
+                    className="flex items-center gap-6 overflow-x-auto whitespace-nowrap border-t border-border px-6 py-3 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]"
                     data-testid={`${TEST_ID}.lists`}
                   >
-                    <span className="text-small font-semibold text-text-muted">
+                    <span className="shrink-0 text-small font-semibold text-text-muted">
                       {tn('repair.attention.elsewhere')}
                     </span>
                     {lists.map((list) => (
@@ -315,7 +327,7 @@ export function AttentionPage({
                         key={list.key}
                         type="button"
                         onClick={() => onOpenList(list.key)}
-                        className="tabular flex min-h-8 items-center rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                        className="tabular flex min-h-8 shrink-0 items-center rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
                         data-testid={`${TEST_ID}.list.${list.key}`}
                       >
                         {`${tn(ATTENTION_COUNT_KEY[list.key])} (${String(list.count)})`}
