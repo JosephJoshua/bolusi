@@ -359,7 +359,7 @@ const BillListRow = memo(function BillListRow({
 }: BillListRowProps): React.JSX.Element {
   const voided = row.status === 'void';
   const chip = billChipIn(row, today, view);
-  const { amount, spoken, meta } = billRowLines(row, notaText(row), today);
+  const { amount, spoken, details, meta } = billRowLines(row, notaText(row), today);
   return (
     <RecordRow
       title={row.supplierName}
@@ -368,6 +368,7 @@ const BillListRow = memo(function BillListRow({
       }
       spoken={spoken}
       chip={chip === null ? null : { label: tp(chip.key), icon: chip.icon, tone: chip.tone }}
+      details={details}
       meta={meta}
       selected={selected}
       onPress={() => onOpen(row.id)}
