@@ -282,3 +282,15 @@ test('the owner prices a repair the list did not have, from what it was charged'
   // Back on the list of gaps for the next one, the one just priced gone from it.
   await expect(page.getByTestId('repair.prices.gaps.row.battery|original|oppoa57')).toHaveCount(0);
 });
+
+test('the owner sets the minimum margin on the price list', async ({ page }) => {
+  await openPrices(page, 'owner');
+  await expect(page.getByTestId('repair.prices.margin')).toContainText('Margin minimum 30%');
+  await tap(page, 'repair.prices.margin');
+  await expect(page.getByTestId('repair.prices.margin.percent.field')).toHaveValue('30');
+  await shoot(page, 'margin');
+  await page.getByTestId('repair.prices.margin.percent.field').fill('25');
+  await tap(page, 'repair.prices.margin.primary');
+  await expect(page.getByTestId('repair.prices.margin')).toContainText('Margin minimum 25%');
+  await shoot(page, 'margin-set');
+});

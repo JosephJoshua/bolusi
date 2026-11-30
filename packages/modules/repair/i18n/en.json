@@ -1088,6 +1088,10 @@
       "title": "Priced below the list ({count})",
       "hint": "The first price is below the price list. Check the reason.",
       "listed": "list {amount}"
+    },
+    "margins": {
+      "title": "Below the minimum margin ({count})",
+      "hint": "The part costs more now. Use the new price or keep this one."
     }
   },
   "bulk": {
@@ -1201,6 +1205,22 @@
       "add": "Add",
       "banner": "{count} repairs are not on the price list yet.",
       "view": "View"
+    },
+    "margin": {
+      "title": "Minimum margin",
+      "label": "Minimum margin (%)",
+      "hint": "When a part costs more, prices whose margin falls under this go to Perlu dicek. Leave empty to turn it off.",
+      "invalid": "Enter 1 to 90, or leave it empty.",
+      "off": "Off",
+      "value": "{percent}%",
+      "save": "Save",
+      "saved": "Minimum margin saved.",
+      "detail": "{part} now {cost} · {margin}% margin",
+      "now": "Price now {amount}",
+      "use": "Use {amount}",
+      "keep": "Keep price",
+      "applied": "Price changed to {amount}.",
+      "kept": "The price stays as it is."
     }
   }
 }

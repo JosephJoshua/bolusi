@@ -1088,6 +1088,10 @@
       "title": "Harga di bawah daftar ({count})",
       "hint": "Harga awal lebih rendah dari daftar harga. Cek alasannya.",
       "listed": "daftar {amount}"
+    },
+    "margins": {
+      "title": "Margin di bawah minimum ({count})",
+      "hint": "Harga sparepart naik. Gunakan harga baru atau biarkan harga sekarang."
     }
   },
   "bulk": {
@@ -1201,6 +1205,22 @@
       "add": "Tambahkan",
       "banner": "{count} servis belum ada di daftar harga.",
       "view": "Lihat"
+    },
+    "margin": {
+      "title": "Margin minimum",
+      "label": "Margin minimum (%)",
+      "hint": "Saat sparepart naik, harga yang marginnya di bawah ini masuk Perlu dicek. Kosongkan untuk mematikan.",
+      "invalid": "Isi 1 sampai 90, atau kosongkan.",
+      "off": "Tidak dicek",
+      "value": "{percent}%",
+      "save": "Simpan",
+      "saved": "Margin minimum disimpan.",
+      "detail": "{part} kini {cost} · margin {margin}%",
+      "now": "Harga sekarang {amount}",
+      "use": "Gunakan {amount}",
+      "keep": "Biarkan harga",
+      "applied": "Harga diubah ke {amount}.",
+      "kept": "Harga sekarang tetap dipakai."
     }
   }
 }

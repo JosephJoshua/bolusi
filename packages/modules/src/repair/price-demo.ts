@@ -2,6 +2,7 @@
 // fuzzy search, exact phone match and store prices the device's queries give, over seeded rows of
 // a real store's volume. Dev tooling only: no shipping screen imports it. Names here are seeded
 // data, not interface copy.
+import { marginOf, priceForMargin } from './price-margins.queries.js';
 import { FuzzyIndex } from '@bolusi/core';
 
 import { catalogKeys } from './device-models.js';
@@ -88,6 +89,15 @@ export function demoPrices({
   // This store charges more for the iPhone screen than the list.
   const store = new Map<string, number>([['p-10', 1_350_000]]);
   let minted = 0;
+  // The owner's minimum margin, and the parts the demo's servisan took for two rows, at their
+  // cost now: the A14 screen's LCD went up, so that row is under the margin.
+  let marginPercent: number | null = 30;
+  const parts = new Map<string, { name: string; cost: number; uses: number }>([
+    ['p-3', { name: 'LCD Samsung A14 Original', cost: 430_000, uses: 4 }],
+    ['p-14', { name: 'Baterai Samsung A12 Original', cost: 175_000, uses: 6 }],
+    ['p-5', { name: 'LCD Redmi Note 10 OEM', cost: 300_000, uses: 3 }],
+  ]);
+  const kept = new Map<string, number>();
   let index: { readonly of: readonly StoredPrice[]; readonly index: FuzzyIndex } | null = null;
   const search = (): FuzzyIndex => {
     if (index?.of !== prices)
@@ -157,6 +167,34 @@ export function demoPrices({
           nextCursor: offset + limit < rows.length ? String(offset + limit) : null,
         });
       },
+      priceMargin: () => Promise.resolve({ rows: [{ percent: marginPercent }], nextCursor: null }),
+      // The same check the device runs, over the demo's own parts.
+      priceMargins: () => {
+        const percent = marginPercent;
+        if (percent === null) return Promise.resolve({ rows: [], nextCursor: null });
+        const rows = prices.flatMap((p) => {
+          const part = parts.get(p.id);
+          if (part === undefined || part.cost <= (kept.get(p.id) ?? 0)) return [];
+          const priced = row(p);
+          const margin = marginOf(priced.amount, part.cost);
+          if (margin >= percent) return [];
+          return [
+            {
+              id: p.id,
+              row: priced,
+              partName: part.name,
+              cost: part.cost,
+              uses: part.uses,
+              margin,
+              suggested: priceForMargin(part.cost, percent),
+            },
+          ];
+        });
+        return Promise.resolve({
+          rows: rows.sort((a, b) => a.margin - b.margin),
+          nextCursor: null,
+        });
+      },
       pricesForModels: (input) => {
         const keysOf = (model: PriceModel) =>
           catalogKeys(model.brand, model.model).filter((k) => k !== '');
@@ -204,6 +242,18 @@ export function demoPrices({
         prices = prices.filter((p) => !ids.has(p.id));
         notify();
         return { priceIds: [...ids] };
+      },
+      setPriceMargin: (input) => {
+        marginPercent = (input['percent'] as number | null) ?? null;
+        notify();
+        return null;
+      },
+      keepPriceCost: (input) => {
+        const priceId = String(input['priceId']);
+        exists(priceId);
+        kept.set(priceId, Number(input['cost']));
+        notify();
+        return null;
       },
       setStorePrices: (input) => {
         for (const { priceId, amount } of input['prices'] as {

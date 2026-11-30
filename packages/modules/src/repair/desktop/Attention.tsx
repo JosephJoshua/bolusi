@@ -4,7 +4,7 @@
 // where it is worked off; and the cash records and stock counts the server flagged. Only what has
 // something in it shows. The two tables search (one field), the requests filter and sort too, in the
 // shared table over what the device read.
-import { formatRelative, t } from '@bolusi/i18n';
+import { formatMoney, formatRelative, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -56,6 +56,14 @@ import {
   type WrongGradeTicket,
 } from '../attention.js';
 import { wrongGradeLines, wrongPartText } from '../part-grade-notice.js';
+import { usePriceGrades, usePriceTypes } from '../price-list.js';
+import {
+  marginDetail,
+  marginPhones,
+  marginTitle,
+  useMarginAnswers,
+  type PriceMarginRow,
+} from '../price-margins.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { tn } from '../i18n.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
@@ -248,6 +256,12 @@ export function AttentionPage({
                     className="mx-6"
                   />
                 )}
+                {(query.data.margins ?? []).length === 0 ? null : (
+                  <MarginSection
+                    rows={query.data.margins ?? []}
+                    onDone={() => setReloadNonce((n) => n + 1)}
+                  />
+                )}
                 {query.data.flagged.map((group) => (
                   <FlaggedSection
                     key={group.kind}
@@ -436,6 +450,70 @@ function FlaggedSection({
               onClick={() => onCheck(row)}
               data-testid={`repair.desk.attention.${copy.id}.${row.entityId}.check`}
             />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Price rows whose part now costs too much for the owner's margin: the row, the part's cost now and
+ * the margin left, its price, and the two answers: take the price that keeps the margin, or keep it.
+ */
+function MarginSection({
+  rows,
+  onDone,
+}: {
+  readonly rows: readonly PriceMarginRow[];
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const answers = useMarginAnswers(onDone);
+  const types = usePriceTypes('business');
+  const grades = usePriceGrades();
+  const section = 'repair.desk.attention.margins';
+  const busy = answers.runner.busy;
+  return (
+    <section className="flex flex-col gap-1 px-6" data-testid={section}>
+      <h2 className="text-heading font-semibold text-text">
+        {tn('repair.attention.margins.title', { count: rows.length })}
+      </h2>
+      <p className="text-small text-text-muted">{tn('repair.attention.margins.hint')}</p>
+      <ActionError errorCode={answers.runner.errorCode} onDismiss={answers.runner.clearError} />
+      <ul className="flex flex-col">
+        {rows.map((row) => (
+          <li
+            key={row.id}
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-2 last:border-b-0"
+            data-testid={`${section}.${row.id}`}
+          >
+            <div className="min-w-[240px] flex-1">
+              <p className="break-words text-body font-semibold text-text">
+                {marginTitle(row, types, grades?.all ?? null)} · {marginPhones(row)}
+              </p>
+              <p className="break-words text-small text-text-muted">{marginDetail(row)}</p>
+            </div>
+            <span className="tabular text-body font-semibold text-text">
+              {formatMoney(row.row.amount)}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                label={tn('repair.prices.margin.keep')}
+                size="sm"
+                variant="text"
+                disabled={busy}
+                onClick={() => answers.keep(row)}
+                data-testid={`${section}.${row.id}.keep`}
+              />
+              <Button
+                label={tn('repair.prices.margin.use', { amount: formatMoney(row.suggested) })}
+                size="sm"
+                variant="primary"
+                disabled={busy}
+                onClick={() => answers.apply(row)}
+                data-testid={`${section}.${row.id}.use`}
+              />
+            </div>
           </li>
         ))}
       </ul>

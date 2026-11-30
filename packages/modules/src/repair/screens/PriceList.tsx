@@ -39,6 +39,7 @@ import {
 } from '../price-list.js';
 import type { PriceRow } from '../prices.queries.js';
 import { usePriceGaps } from '../price-gaps.js';
+import { checksMargins, usePriceMargin } from '../price-margins.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
 
 const PAGE = 50;
@@ -56,6 +57,8 @@ export interface PriceListProps {
   readonly onAddPrice: () => void;
   /** Opens "Belum ada harga", for whoever changes the list. */
   readonly onGaps?: (() => void) | undefined;
+  /** Opens the owner's minimum margin; shown only to whoever sets it. */
+  readonly onMargin?: (() => void) | undefined;
   /** Changes every price the list shows now at once (whoever may change the list). */
   readonly onAdjust?: ((filter: { text: string; repairType: string | null }) => void) | undefined;
   /** The search and repair type to open on: the ones left behind for a step that came back. */
@@ -77,6 +80,7 @@ export function PriceList({
   onOpenPrice,
   onAddPrice,
   onGaps,
+  onMargin,
   onAdjust,
   initialFilter,
   testID = 'repair.prices',
@@ -86,6 +90,8 @@ export function PriceList({
   const types = usePriceTypes(can.edit ? 'business' : 'store');
   const grades = usePriceGrades();
   const gaps = usePriceGaps(types);
+  const margin = usePriceMargin();
+  const setsMargin = checksMargins(runtime.hasPermission);
   const [text, setText] = useState(initialFilter?.text ?? '');
   const [repairType, setRepairType] = useState<string | null>(initialFilter?.repairType ?? null);
   const [pages, setPages] = useState(1);
@@ -248,15 +254,32 @@ export function PriceList({
           />
         </View>
       )}
-      {onAdjust === undefined ||
-      !(can.edit || can.store) ||
-      (loaded?.rows.length ?? 0) === 0 ? null : (
+      {(onAdjust === undefined || !(can.edit || can.store) || (loaded?.rows.length ?? 0) === 0) &&
+      (onMargin === undefined || !setsMargin || margin === undefined) ? null : (
         <View style={styles.adjust}>
-          <TextButton
-            label={tn('repair.prices.adjust.action')}
-            onPress={() => onAdjust({ text: searchText, repairType })}
-            testID={`${testID}.adjust`}
-          />
+          {onMargin === undefined || !setsMargin || margin === undefined ? null : (
+            // The owner's minimum margin, beside the other change to every price.
+            <TextButton
+              label={
+                margin === null
+                  ? tn('repair.prices.margin.title')
+                  : `${tn('repair.prices.margin.title')} ${tn('repair.prices.margin.value', { percent: margin })}`
+              }
+              onPress={onMargin}
+              testID={`${testID}.margin`}
+            />
+          )}
+          <View style={styles.adjustEnd}>
+            {onAdjust === undefined ||
+            !(can.edit || can.store) ||
+            (loaded?.rows.length ?? 0) === 0 ? null : (
+              <TextButton
+                label={tn('repair.prices.adjust.action')}
+                onPress={() => onAdjust({ text: searchText, repairType })}
+                testID={`${testID}.adjust`}
+              />
+            )}
+          </View>
         </View>
       )}
       <List
@@ -360,7 +383,14 @@ const styles = StyleSheet.create({
   search: { marginBottom: space.sm },
   chips: { marginBottom: space.xs },
   gaps: { marginBottom: space.sm },
-  adjust: { alignItems: 'flex-end', marginBottom: space.xs },
+  adjust: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    marginBottom: space.xs,
+    marginHorizontal: -space.sm,
+  },
+  adjustEnd: { flexGrow: 1, alignItems: 'flex-end' },
   row: {
     minHeight: touch.rowMin,
     gap: space.xs,

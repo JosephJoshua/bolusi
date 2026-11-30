@@ -5,12 +5,14 @@
  * the store, as counts that open the list where it is worked off. Only what has something in it
  * shows; with nothing waiting the screen says so.
  */
-import { formatRelative, t } from '@bolusi/i18n';
+import { formatMoney, formatRelative, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
   Banner,
+  Button,
   ConfirmSheet,
+  Sheet,
   EmptyState,
   FreshGlow,
   Icon,
@@ -57,6 +59,14 @@ import type { TicketSummaryRow } from '../queries.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { tn } from '../i18n.js';
 import { useRepairQuery } from '../runtime.js';
+import { usePriceGrades, usePriceTypes } from '../price-list.js';
+import {
+  marginDetail,
+  marginPhones,
+  marginTitle,
+  useMarginAnswers,
+  type PriceMarginRow,
+} from '../price-margins.js';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -112,6 +122,11 @@ export function AttentionList({
     rows: readonly FlaggedRow[];
   } | null>(null);
   const [refusedIn, setRefusedIn] = useState<string | null>(null);
+  // A price under the owner's margin, opened to take the new price or keep it.
+  const [pricing, setPricing] = useState<PriceMarginRow | null>(null);
+  const answers = useMarginAnswers(() => setReloadNonce((n) => n + 1));
+  const types = usePriceTypes('business');
+  const grades = usePriceGrades();
 
   return (
     <AppShell
@@ -122,7 +137,38 @@ export function AttentionList({
       // Requests, flagged cash and the counts can outgrow the screen at a large font.
       scrollable
       overlay={
-        askingAll !== null ? (
+        pricing !== null ? (
+          <Sheet
+            title={`${marginTitle(pricing, types, grades?.all ?? null)} · ${marginPhones(pricing)}`}
+            subtitle={tn('repair.prices.margin.now', { amount: formatMoney(pricing.row.amount) })}
+            closeLabel={t('core.action.close')}
+            onClose={() => setPricing(null)}
+            testID={`${testID}.margins.sheet`}
+          >
+            <View style={styles.sheet}>
+              <Text style={styles.sheetDetail}>{marginDetail(pricing)}</Text>
+              <Button
+                label={tn('repair.prices.margin.use', { amount: formatMoney(pricing.suggested) })}
+                onPress={() => {
+                  const row = pricing;
+                  setPricing(null);
+                  answers.apply(row);
+                }}
+                testID={`${testID}.margins.sheet.use`}
+              />
+              <Button
+                label={tn('repair.prices.margin.keep')}
+                variant="secondary"
+                onPress={() => {
+                  const row = pricing;
+                  setPricing(null);
+                  answers.keep(row);
+                }}
+                testID={`${testID}.margins.sheet.keep`}
+              />
+            </View>
+          </Sheet>
+        ) : askingAll !== null ? (
           <ConfirmSheet
             title={tn('repair.attention.countChanges.checkAllAsk', {
               count: askingAll.rows.length,
@@ -224,13 +270,47 @@ export function AttentionList({
                   </Rows>
                 </Section>
               )}
+              {(attention.margins ?? []).length === 0 ? null : (
+                <Section
+                  first={attention.requests.length === 0 && wrongGrades.length === 0}
+                  title={tn('repair.attention.margins.title', {
+                    count: (attention.margins ?? []).length,
+                  })}
+                  testID={`${testID}.margins`}
+                >
+                  <ActionErrorBanner
+                    errorCode={answers.runner.errorCode}
+                    onDismiss={answers.runner.clearError}
+                    testID={`${testID}.margins.error`}
+                  />
+                  <Text style={styles.hint}>{tn('repair.attention.margins.hint')}</Text>
+                  <Rows>
+                    {(attention.margins ?? []).map((row) => (
+                      <AmountRow
+                        key={row.id}
+                        label={`${marginTitle(row, types, grades?.all ?? null)} · ${marginPhones(row)}`}
+                        detail={marginDetail(row)}
+                        value={formatMoney(row.row.amount)}
+                        tone="text"
+                        onPress={answers.runner.busy ? undefined : () => setPricing(row)}
+                        testID={`${testID}.margin.${row.id}`}
+                      />
+                    ))}
+                  </Rows>
+                </Section>
+              )}
               {attention.flagged.map((group, n) => {
                 const copy = FLAGGED_COPY[group.kind];
                 const section = `${testID}.${copy.id}s`;
                 return (
                   <Section
                     key={group.kind}
-                    first={n === 0 && attention.requests.length === 0 && wrongGrades.length === 0}
+                    first={
+                      n === 0 &&
+                      attention.requests.length === 0 &&
+                      wrongGrades.length === 0 &&
+                      (attention.margins ?? []).length === 0
+                    }
                     title={tn(copy.title, { count: group.rows.length })}
                     action={
                       group.rows.length < 2 ? undefined : (
@@ -278,7 +358,8 @@ export function AttentionList({
                   first={
                     attention.requests.length === 0 &&
                     wrongGrades.length === 0 &&
-                    attention.flagged.length === 0
+                    attention.flagged.length === 0 &&
+                    (attention.margins ?? []).length === 0
                   }
                   title={tn('repair.attention.elsewhere')}
                   testID={`${testID}.lists`}
@@ -412,6 +493,8 @@ function RequestRow({
 }
 
 const styles = StyleSheet.create({
+  sheet: { gap: space.md },
+  sheetDetail: { ...type.body, color: color.text },
   row: {
     minHeight: touch.rowMin,
     paddingVertical: space.md,

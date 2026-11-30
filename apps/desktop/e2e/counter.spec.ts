@@ -896,6 +896,38 @@ test('an owner checks a servisan whose first price came in below the list', asyn
   await expect(flagged).toHaveCount(0);
 });
 
+test('the owner answers a price whose part now costs too much for the margin', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page.getByTestId('nav.attention').click();
+  const section = page.getByTestId('repair.desk.attention.margins');
+  await expect(section).toContainText('Margin di bawah minimum (2)');
+  await expect(page.getByTestId('repair.desk.attention.margins.p-3')).toContainText(
+    'LCD Samsung A14 Original kini Rp 430.000 · margin 17%',
+  );
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/attention-margins.png' });
+  // Take the price that keeps the margin: the list's row changes.
+  await page.getByTestId('repair.desk.attention.margins.p-3.use').click();
+  await expect(page.getByTestId('repair.desk.attention.margins.p-3')).toHaveCount(0);
+  // Keep the other as it is.
+  await page.getByTestId('repair.desk.attention.margins.p-14.keep').click();
+  await expect(section).toHaveCount(0);
+
+  // The minimum is set on the price list.
+  await page.getByTestId('nav.prices').click();
+  await expect(page.getByTestId('repair.desk.prices.margin')).toHaveText('Margin minimum 30%');
+  await page.getByTestId('repair.desk.prices.margin').click();
+  const dialog = page.getByTestId('repair.desk.prices.marginDialog');
+  await expect(dialog).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/prices-margin.png' });
+  await dialog.locator('input').fill('25');
+  await page.getByTestId('repair.desk.prices.marginDialog.submit').click();
+  await expect(page.getByTestId('repair.desk.prices.margin')).toHaveText('Margin minimum 25%');
+});
+
 test('the owner fills the list from repairs it has no price for yet', async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();

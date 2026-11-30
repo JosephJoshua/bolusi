@@ -24,6 +24,7 @@ import {
   uncollectedBefore,
 } from './flows.js';
 import { readBelowList, type BelowListTicket } from './below-list-flags.js';
+import { PRICE_PART_DAYS, readPriceMargins, type PriceMarginRow } from './price-margins.js';
 import { tn, type RepairKey } from './i18n.js';
 import {
   GRADE_FIELD_LABEL,
@@ -87,6 +88,8 @@ export interface Attention {
   readonly opnameUnapplied: number | null;
   /** What the server flagged for an owner to look at, by kind; only kinds with something in them. */
   readonly flagged: readonly FlaggedGroup[];
+  /** Price rows whose part now costs too much for the owner's margin; null for whoever does not check them. */
+  readonly margins: readonly PriceMarginRow[] | null;
 }
 
 /**
@@ -277,6 +280,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
 
   const wrongGrades = can.warrantyException ? await readWrongGrades(rt, now) : null;
   const flagged = await readFlagged(rt);
+  const margins = await readPriceMargins(rt, now, PRICE_PART_DAYS);
 
   return {
     requests,
@@ -288,6 +292,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     opnameWaiting,
     opnameUnapplied,
     flagged,
+    margins,
   };
 }
 
@@ -392,6 +397,7 @@ export function attentionEmpty(attention: Attention, refused: number): boolean {
   return (
     attention.requests.length === 0 &&
     attention.flagged.length === 0 &&
+    (attention.margins ?? []).length === 0 &&
     (attention.wrongGrades ?? []).length === 0 &&
     ATTENTION_COUNTS.every((key) => attentionCount(key, attention, refused) === 0)
   );

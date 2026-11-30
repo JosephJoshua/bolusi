@@ -139,3 +139,22 @@ test('a part in another Kualitas shows on its servisan and in Perlu dicek until 
   await page.getByTestId('repair.ticket.back').first().click();
   await expect(page.getByTestId('attention.wrongGrade.t-2')).toHaveCount(0);
 });
+
+test('an owner takes the price that keeps the margin for one row and keeps the other', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.margins');
+  await expect(section).toContainText('Margin di bawah minimum (2)');
+  await section.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-margins');
+  await page.getByTestId('attention.margin.p-3').click();
+  await expect(page.getByTestId('attention.margins.sheet')).toContainText('Gunakan Rp 615.000');
+  await shoot(page, 'phone-margin-sheet');
+  await page.getByTestId('attention.margins.sheet.use').click();
+  await expect(page.getByTestId('attention.margin.p-3')).toHaveCount(0);
+  await page.getByTestId('attention.margin.p-14').click();
+  await page.getByTestId('attention.margins.sheet.keep').click();
+  await expect(section).toHaveCount(0);
+});
