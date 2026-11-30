@@ -15,7 +15,8 @@ import {
   color,
   size,
   space,
-  useViewport,
+  RailFrame,
+  useTabsAsRail,
   type TabBarTab,
   Rows,
 } from '@bolusi/ui';
@@ -1092,7 +1093,7 @@ export default function App(props: AppProps): React.JSX.Element {
     [syncHomeNav],
   );
   // A wide tablet keeps the tabs down the left edge, so the bottom is the open servisan's alone.
-  const tabsAsRail = useViewport().widthClass === 'expanded';
+  const tabsAsRail = useTabsAsRail();
   useEffect(() => {
     tabRef.current = tab;
     syncHomeNav();
@@ -1883,8 +1884,7 @@ export default function App(props: AppProps): React.JSX.Element {
                     const bottomTabs = (place: HomeTab): React.ReactNode =>
                       !tabsAsRail && tab === place ? tabs : null;
                     return (
-                      <View style={tabsAsRail ? ROW : FILL}>
-                        {tabsAsRail ? tabs : null}
+                      <RailFrame rail={tabsAsRail ? tabs : null}>
                         {tab === 'attention' ? (
                           <View style={FILL}>
                             <ShellTabsProvider tabs={bottomTabs('attention')}>
@@ -1937,7 +1937,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             </ShellTabsProvider>
                           </View>
                         ) : null}
-                      </View>
+                      </RailFrame>
                     );
                   }
                   if (props.notes === undefined) return <View testID="shell-home" style={FILL} />;
@@ -2109,7 +2109,6 @@ function homeTabItem(key: HomeTab): TabBarTab<HomeTab> {
 }
 
 const FILL = { flex: 1 } as const;
-const ROW = { flex: 1, flexDirection: 'row' } as const;
 const HIDDEN = { display: 'none' } as const;
 
 /**
