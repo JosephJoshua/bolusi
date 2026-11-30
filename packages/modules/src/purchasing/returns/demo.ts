@@ -1,0 +1,278 @@
+// Supplier returns in the preview app: the same reads and commands as the real module, held in
+// memory, so the Retur screens can be walked through without a database. Like the rest of the
+// purchasing preview, it does not move the inventory preview's stock.
+import { DomainError, tablePage } from '@bolusi/core';
+
+import type { StockPlace } from '../../inventory/constants.js';
+import type { ReturnOutcome } from '../constants.js';
+import type { PaymentPart } from '../payments/balances.js';
+import {
+  RETURN_TABLE,
+  listReturnsInput,
+  type ReturnCreditRow,
+  type ReturnDetailRow,
+  type ReturnRow,
+  type ReturnSettlementRow,
+} from './queries.js';
+import type { ReturnLineState } from './state.js';
+
+type Input = Record<string, unknown>;
+
+interface DemoReturn {
+  readonly id: string;
+  readonly returnNumber: string;
+  readonly supplierId: string;
+  readonly reason: string;
+  readonly sentAt: number;
+  readonly lines: { itemId: string; name: string; qty: number; place: StockPlace }[];
+}
+
+interface DemoSettlement {
+  readonly id: string;
+  readonly returnId: string;
+  readonly outcome: ReturnOutcome;
+  readonly at: number;
+  readonly note: string | null;
+  readonly lines: { itemId: string; qty: number }[];
+}
+
+interface DemoCredit {
+  readonly id: string;
+  readonly returnId: string;
+  readonly supplierId: string;
+  readonly billId: string | null;
+  readonly amount: number;
+  readonly reference: string | null;
+}
+
+export interface DemoReturnsOptions {
+  readonly clock: () => number;
+  readonly newId: (prefix: string) => string;
+  readonly userName: () => string;
+  readonly supplierName: (supplierId: string) => string;
+  readonly billNumber: (billId: string) => string | null;
+  readonly itemName: (itemId: string) => Promise<string>;
+}
+
+export function demoReturns(options: DemoReturnsOptions) {
+  const returns: DemoReturn[] = [];
+  const settlements: DemoSettlement[] = [];
+  const credits: DemoCredit[] = [];
+  let counter = 0;
+
+  const linesOf = (ret: DemoReturn): ReturnLineState[] =>
+    ret.lines.map((line) => {
+      const count = (outcome: ReturnOutcome) =>
+        settlements
+          .filter((s) => s.returnId === ret.id && s.outcome === outcome)
+          .flatMap((s) => s.lines)
+          .filter((l) => l.itemId === line.itemId)
+          .reduce((sum, l) => sum + l.qty, 0);
+      const replaced = count('replaced');
+      const refused = count('refused');
+      const credited = count('credited');
+      return {
+        itemId: line.itemId,
+        name: line.name,
+        place: line.place,
+        sent: line.qty,
+        replaced,
+        refused,
+        credited,
+        open: line.qty - replaced - refused - credited,
+      };
+    });
+  const row = (ret: DemoReturn): ReturnRow => {
+    const lines = linesOf(ret);
+    return {
+      id: ret.id,
+      returnNumber: ret.returnNumber,
+      supplierId: ret.supplierId,
+      supplierName: options.supplierName(ret.supplierId),
+      orderId: null,
+      orderNumber: null,
+      reason: ret.reason,
+      sentAt: ret.sentAt,
+      sent: lines.reduce((sum, line) => sum + line.sent, 0),
+      open: lines.reduce((sum, line) => sum + line.open, 0),
+    };
+  };
+  const detail = (ret: DemoReturn): ReturnDetailRow => ({
+    ...row(ret),
+    sentBy: 'u-demo',
+    sentByName: options.userName(),
+    lines: linesOf(ret),
+    settlements: settlements
+      .filter((s) => s.returnId === ret.id)
+      .sort((a, b) => b.at - a.at)
+      .map((s): ReturnSettlementRow => ({
+        id: s.id,
+        outcome: s.outcome,
+        at: s.at,
+        userName: options.userName(),
+        note: s.note,
+        lines: s.lines.map((l) => ({
+          ...l,
+          name: ret.lines.find((line) => line.itemId === l.itemId)?.name ?? '',
+        })),
+      })),
+  });
+  const find = (returnId: unknown): DemoReturn => {
+    const found = returns.find((ret) => ret.id === returnId);
+    if (found === undefined)
+      throw new DomainError('ENTITY_NOT_FOUND', { entityId: String(returnId) });
+    return found;
+  };
+
+  const send = async (
+    input: Input,
+    at: number = options.clock(),
+  ): Promise<{ returnId: string; returnNumber: string }> => {
+    const lines = (input['lines'] as { itemId: string; qty: number; place?: StockPlace }[]).filter(
+      (line) => line.qty > 0,
+    );
+    if (lines.length === 0) throw new DomainError('VALIDATION_FAILED', { field: 'lines' });
+    const ret: DemoReturn = {
+      id: options.newId('rt'),
+      returnNumber: `RT-W4M-${String((counter += 1)).padStart(4, '0')}`,
+      supplierId: String(input['supplierId']),
+      reason: String(input['reason']).trim(),
+      sentAt: at,
+      lines: await Promise.all(
+        lines.map(async (line) => ({
+          itemId: line.itemId,
+          name: await options.itemName(line.itemId),
+          qty: line.qty,
+          place: line.place ?? 'rusak',
+        })),
+      ),
+    };
+    returns.push(ret);
+    return { returnId: ret.id, returnNumber: ret.returnNumber };
+  };
+
+  const settle = (input: Input, at: number = options.clock()): { settlementId: string } => {
+    const ret = find(input['returnId']);
+    const open = linesOf(ret);
+    const lines = (input['lines'] as { itemId: string; qty: number }[]).filter((l) => l.qty > 0);
+    for (const line of lines) {
+      const out = open.find((l) => l.itemId === line.itemId);
+      if (out === undefined || line.qty > out.open) {
+        throw new DomainError('VALIDATION_FAILED', { field: 'lines' });
+      }
+    }
+    const outcome = input['outcome'] as ReturnOutcome;
+    const id = options.newId('rs');
+    settlements.push({
+      id,
+      returnId: ret.id,
+      outcome,
+      at,
+      note: (input['note'] as string | null | undefined) ?? null,
+      lines,
+    });
+    const credit = input['credit'] as
+      { amount: number; billId?: string | null; reference?: string | null } | null | undefined;
+    if (outcome === 'credited' && credit != null) {
+      credits.push({
+        id,
+        returnId: ret.id,
+        supplierId: ret.supplierId,
+        billId: credit.billId ?? null,
+        amount: credit.amount,
+        reference: credit.reference ?? null,
+      });
+    }
+    return { settlementId: id };
+  };
+
+  return {
+    /** Credit notes, which lower what the store owes the supplier like a payment does. */
+    creditParts: (): readonly PaymentPart[] => credits,
+    queries: {
+      listReturns: (input: Input) => {
+        const query = listReturnsInput.parse(input);
+        const rows = [...returns]
+          .filter(
+            (ret) =>
+              (query.supplierIds.length === 0 || query.supplierIds.includes(ret.supplierId)) &&
+              (query.sentFrom === null || ret.sentAt >= query.sentFrom) &&
+              (query.sentBefore === null || ret.sentAt < query.sentBefore),
+          )
+          .sort((a, b) => b.sentAt - a.sentAt)
+          .map(row)
+          .filter((r) => query.filter === 'all' || r.open > 0);
+        return Promise.resolve(tablePage(rows, query, RETURN_TABLE));
+      },
+      getReturn: (input: Input) => {
+        const found = returns.find((ret) => ret.id === input['returnId']);
+        return Promise.resolve({
+          rows: found === undefined ? [] : [detail(found)],
+          nextCursor: null,
+        });
+      },
+      returnCredits: (input: Input) =>
+        Promise.resolve({
+          rows: credits
+            .filter((credit) => credit.returnId === input['returnId'])
+            .map((credit): ReturnCreditRow => ({
+              id: credit.id,
+              amount: credit.amount,
+              billId: credit.billId,
+              billNumber: credit.billId === null ? null : options.billNumber(credit.billId),
+              reference: credit.reference,
+            })),
+          nextCursor: null,
+        }),
+    },
+    commands: {
+      sendReturn: (input: Input) => send(input),
+      settleReturn: (input: Input) => Promise.resolve(settle(input)),
+    },
+    /** One return still with the supplier, and one the supplier refused, for the preview. */
+    seed: async (
+      parts: readonly { readonly id: string }[],
+      supplierIds: readonly [string, string],
+      daysAgo: (days: number) => number,
+    ): Promise<void> => {
+      if (parts.length < 3) return;
+      await send(
+        {
+          supplierId: supplierIds[1],
+          reason: 'Layar tidak menyala setelah dipasang',
+          lines: [{ itemId: parts[2]!.id, qty: 1, place: 'stock' }],
+        },
+        daysAgo(9),
+      );
+      settle(
+        {
+          returnId: returns[0]!.id,
+          outcome: 'refused',
+          note: 'Kerusakan karena pemasangan',
+          lines: [{ itemId: parts[2]!.id, qty: 1 }],
+        },
+        daysAgo(6),
+      );
+      const open = await send(
+        {
+          supplierId: supplierIds[0],
+          reason: 'Layar bergaris dari pabrik',
+          lines: [
+            { itemId: parts[1]!.id, qty: 1, place: 'rusak' },
+            { itemId: parts[0]!.id, qty: 2, place: 'stock' },
+          ],
+        },
+        daysAgo(2),
+      );
+      settle(
+        {
+          returnId: open.returnId,
+          outcome: 'replaced',
+          note: null,
+          lines: [{ itemId: parts[0]!.id, qty: 1 }],
+        },
+        daysAgo(1),
+      );
+    },
+  };
+}
