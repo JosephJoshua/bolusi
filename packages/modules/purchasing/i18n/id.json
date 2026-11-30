@@ -295,7 +295,7 @@
     "termDaysField": "Jumlah hari",
     "due": "Jatuh tempo {date}",
     "noDue": "Tanpa tempo",
-    "nota": "Nota {ref} · {date}",
+    "nota": "Nota {ref}, {date}",
     "notaDate": "Nota {date}",
     "lines": "Barang",
     "price": "Harga satuan",
@@ -343,11 +343,6 @@
       "unpaid": "Tagihan belum lunas",
       "overdue": "Lewat jatuh tempo",
       "all": "Semua tagihan"
-    },
-    "filter": {
-      "unpaid": "Belum lunas",
-      "overdue": "Lewat jatuh tempo",
-      "all": "Semua"
     },
     "paid": "Dibayar",
     "balance": "Sisa",

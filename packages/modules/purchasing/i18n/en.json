@@ -295,7 +295,7 @@
     "termDaysField": "Days",
     "due": "Due {date}",
     "noDue": "No terms",
-    "nota": "Invoice {ref} · {date}",
+    "nota": "Invoice {ref}, {date}",
     "notaDate": "Invoice {date}",
     "lines": "Parts",
     "price": "Unit price",
@@ -343,11 +343,6 @@
       "unpaid": "Unpaid bills",
       "overdue": "Overdue bills",
       "all": "All bills"
-    },
-    "filter": {
-      "unpaid": "Unpaid",
-      "overdue": "Overdue",
-      "all": "All"
     },
     "paid": "Paid",
     "balance": "Left to pay",

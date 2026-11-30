@@ -273,7 +273,7 @@ export function TakePartDialog({
                 : 'tabular shrink-0 text-small text-text-muted'
             }
           >
-            {ti('inventory.list.stockCount', { count: stockText(row.onHand) })}
+            {ti('inventory.pick.stock', { count: stockText(row.onHand) })}
           </span>
           <Check
             size={16}
@@ -314,7 +314,7 @@ export function TakePartDialog({
           autoFocus
           value={text}
           onChange={setText}
-          placeholder={ti('inventory.use.searchHint')}
+          placeholder={ti('inventory.pick.searchHint')}
           label={t('core.action.search')}
           clearLabel={ti('inventory.list.clearSearch')}
           testId={`${testId}.search`}
@@ -382,7 +382,7 @@ export function TakePartDialog({
             max={MAX_MOVEMENT_QTY}
             hint={
               overStockHint(picked, qty) ??
-              ti('inventory.list.stockCount', { count: stockText(picked.onHand) })
+              ti('inventory.pick.stock', { count: stockText(picked.onHand) })
             }
             testId={`${testId}.qty`}
           />
