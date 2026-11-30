@@ -4,33 +4,16 @@
  * arrived and its stage.
  */
 import { formatDate, t, translateErrorCode } from '@bolusi/i18n';
-import {
-  AppShell,
-  Button,
-  Chip,
-  color,
-  List,
-  type ListState,
-  SegmentedControl,
-  space,
-  Text,
-  touch,
-  type,
-  Progress,
-} from '@bolusi/ui';
+import { AppShell, Button, List, type ListState, SegmentedControl, space } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { PlaceHeader, ScreenChrome } from '../../../screen-kit/screens/views.js';
+import { RecordRow } from '../../../screen-kit/screens/record-row.js';
 import { INVENTORY_PERMISSION } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
-import {
-  TRANSFER_STAGE_CHIP,
-  otherStoreText,
-  transferProgress,
-  type StoreChoice,
-} from '../../transfers/form.js';
+import { TRANSFER_STAGE_CHIP, otherStoreText, type StoreChoice } from '../../transfers/form.js';
 import type { TransferFilter, TransferRow } from '../../transfers/queries.js';
 import { useStores } from '../../transfers/stores.js';
 
@@ -186,62 +169,27 @@ const TransferListRow = memo(function TransferListRow({
   const store = otherStoreText(row, stores);
   const meta = `${row.transferNumber} · ${formatDate(row.sentAt)}`;
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={[store, stageLabel, transferProgress(row), meta].join(', ')}
-      accessibilityState={{ selected }}
+    <RecordRow
+      title={store}
+      chip={{ label: stageLabel, icon: stage.icon, tone: stage.tone }}
+      details={ti('inventory.transfer.list.parts', { count: row.lineCount })}
+      progress={{
+        done: row.arrivedQty,
+        total: row.sentQty,
+        unit: ti('inventory.transfer.list.progressUnit'),
+        label: ti('inventory.transfer.list.progress', {
+          arrived: row.arrivedQty,
+          sent: row.sentQty,
+        }),
+      }}
+      meta={meta}
+      selected={selected}
       onPress={() => onOpen(row.id)}
-      android_ripple={{ color: color.surfaceAlt }}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface },
-      ]}
-    >
-      <View style={styles.rowTop}>
-        <Text style={styles.name}>{store}</Text>
-        <Chip label={stageLabel} icon={stage.icon} tone={stage.tone} />
-      </View>
-      <View style={styles.progressLine}>
-        <Text style={styles.details}>
-          {ti('inventory.transfer.list.parts', { count: row.lineCount })}
-        </Text>
-        <Progress
-          done={row.arrivedQty}
-          total={row.sentQty}
-          unit={ti('inventory.transfer.list.progressUnit')}
-          label={ti('inventory.transfer.list.progress', {
-            arrived: row.arrivedQty,
-            sent: row.sentQty,
-          })}
-          testID={`${testID}.progress`}
-        />
-      </View>
-      <Text style={styles.meta}>{meta}</Text>
-    </Pressable>
+      testID={testID}
+    />
   );
 });
 
 const styles = StyleSheet.create({
   chips: { marginBottom: space.xs },
-  row: {
-    minHeight: touch.rowMin,
-    marginHorizontal: -space.lg,
-    paddingVertical: space.md,
-    paddingHorizontal: space.lg,
-    gap: space.xs,
-  },
-  // The stage chip sits under the store on every row at every width, as on the transfer itself,
-  // so it never jumps between beside and under.
-  rowTop: { alignItems: 'flex-start', gap: space.xs },
-  name: { ...type.bodyBold, color: color.text },
-  progressLine: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: space.md,
-    rowGap: space.xs,
-  },
-  details: { ...type.bodySm, color: color.text },
-  meta: { ...type.caption, color: color.textMuted },
 });
