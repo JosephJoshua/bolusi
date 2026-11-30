@@ -208,7 +208,6 @@
       "settled": "Checked",
       "undo": "Undo",
       "suggest": "Maybe: {name}",
-      "suggestLabel": "Maybe this ordered part",
       "addShort": "Add"
     },
     "complete": "Already in full: {names}"

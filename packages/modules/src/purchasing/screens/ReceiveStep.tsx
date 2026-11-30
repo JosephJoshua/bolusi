@@ -823,7 +823,7 @@ function NotaLine({
   readonly testID: string;
 }) {
   const [opened, setOpened] = useState(false);
-  const open = opened || row.check || settled;
+  const open = opened || row.check;
   const count = row.itemId === null ? row.qty : (form.counts[row.itemId] ?? 0);
   const price =
     row.itemId === null
@@ -832,6 +832,15 @@ function NotaLine({
         ? null
         : Number(form.prices[row.itemId]);
   const summary = lineSummary(count, price);
+  // Saying the line is right: always the quiet text action, so it reads the same on every row.
+  const confirm = (
+    <TextButton
+      label={notaConfirmLabel(row)}
+      edge="start"
+      onPress={() => onSettle(() => nota.confirm(row.key))}
+      testID={`${testID}.confirm`}
+    />
+  );
   const page = nota.pages[row.page];
   const part = notaPartText(row);
   const head = (
@@ -896,24 +905,9 @@ function NotaLine({
       {open ? (
         <View style={styles.rowBody}>
           {row.check ? (
-            // Why it is marked, and, with no part to offer, the way to say it is right beside it.
-            <InlineAction
-              action={
-                row.suggest === null ? (
-                  <Button
-                    label={notaConfirmLabel(row)}
-                    variant="secondary"
-                    size="compact"
-                    onPress={() => onSettle(() => nota.confirm(row.key))}
-                    testID={`${testID}.confirm`}
-                  />
-                ) : null
-              }
-            >
-              <View style={styles.reason}>
-                <Chip label={notaRowReason(row)} icon="warning" tone="warning" />
-              </View>
-            </InlineAction>
+            <View style={styles.reason}>
+              <Chip label={notaRowReason(row)} icon="warning" tone="warning" />
+            </View>
           ) : settled ? (
             <SettledNote
               onUndo={row.confirmed ? () => nota.unconfirm(row.key) : null}
@@ -962,9 +956,10 @@ function NotaLine({
             <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
           </Pressable>
           {row.itemId === null ? (
-            summary === '' ? null : (
-              <Text style={styles.muted}>{summary}</Text>
-            )
+            // With no part, the line's amount; a marked line says it is right at its end.
+            <InlineAction action={row.check && row.suggest === null ? confirm : null}>
+              {summary === '' ? null : <Text style={styles.muted}>{summary}</Text>}
+            </InlineAction>
           ) : (
             <CountAndPrice
               form={form}
@@ -977,36 +972,36 @@ function NotaLine({
               testID={testID}
             />
           )}
-          {row.check && row.suggest !== null ? (
+          {row.check && (row.suggest !== null || row.itemId !== null) ? (
             // The part it most likely is, or that it is right as it is.
             <View style={styles.actions}>
-              {/* A box, not a button: a part's name is long and wraps. */}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={tp('purchasing.receive.nota.suggest', {
-                  name: row.suggest.name,
-                })}
-                onPress={() => {
-                  const itemId = row.suggest!.itemId;
-                  onSettle(() => nota.assign(row.key, itemId));
-                }}
-                style={({ pressed }) => [styles.suggest, pressed ? styles.partPressed : null]}
-                testID={`${testID}.suggest`}
-              >
-                <Icon name="add" size={size.iconInline} color={color.primary} />
-                <View style={styles.partText}>
-                  <Text style={styles.partLabel}>{tp('purchasing.receive.nota.suggestLabel')}</Text>
-                  <Text style={styles.suggestName}>{row.suggest.name}</Text>
-                </View>
-              </Pressable>
-              <TextButton
-                label={notaConfirmLabel(row)}
-                edge="start"
-                onPress={() => onSettle(() => nota.confirm(row.key))}
-                testID={`${testID}.confirm`}
-              />
+              {row.suggest === null ? null : (
+                // A box, not a button: a part's name is long and wraps.
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    const itemId = row.suggest!.itemId;
+                    onSettle(() => nota.assign(row.key, itemId));
+                  }}
+                  style={({ pressed }) => [styles.suggest, pressed ? styles.partPressed : null]}
+                  testID={`${testID}.suggest`}
+                >
+                  <Icon name="check" size={size.iconInline} color={color.primary} />
+                  <Text style={styles.suggestName}>
+                    {tp('purchasing.receive.nota.suggest', { name: row.suggest.name })}
+                  </Text>
+                </Pressable>
+              )}
+              {confirm}
             </View>
           ) : null}
+        </View>
+      ) : settled ? (
+        <View style={styles.rowBody}>
+          <SettledNote
+            onUndo={row.confirmed ? () => nota.unconfirm(row.key) : null}
+            testID={`${testID}.settled`}
+          />
         </View>
       ) : null}
     </View>
@@ -1200,18 +1195,18 @@ const styles = StyleSheet.create({
   toPickSmall: { ...type.body, color: color.warning, fontWeight: '600' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   suggest: {
-    flexBasis: '100%',
-    minHeight: 48,
+    maxWidth: '100%',
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.sm,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
     borderRadius: radius.sm,
     borderWidth: border.hairline,
     borderColor: color.primary,
   },
-  suggestName: { ...type.body, color: color.primary, fontWeight: '600' },
+  suggestName: { ...type.bodySm, color: color.primary, fontWeight: '600', flexShrink: 1 },
   notaTextUnclear: { ...type.bodySm, color: color.textMuted, fontStyle: 'italic' },
   notaTitleUnclear: { ...type.bodyBold, color: color.text, fontStyle: 'italic' },
   totals: {

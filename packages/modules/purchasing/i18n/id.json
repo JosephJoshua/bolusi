@@ -208,7 +208,6 @@
       "settled": "Sudah dicek",
       "undo": "Batalkan",
       "suggest": "Mungkin: {name}",
-      "suggestLabel": "Mungkin barang pesanan ini",
       "addShort": "Tambah"
     },
     "complete": "Sudah lengkap: {names}"

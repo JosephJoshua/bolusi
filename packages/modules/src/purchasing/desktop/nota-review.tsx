@@ -110,6 +110,14 @@ export function NotaReview({
       setPageAt(next.page);
     }
   };
+  // The line shown is in view whole, its actions too, however it came to be shown.
+  const selectedNumber = nota.rows.find((row) => row.key === selected)?.number ?? null;
+  useEffect(() => {
+    if (selectedNumber === null) return;
+    document
+      .querySelector(`[data-testid="${testId}.row.${String(selectedNumber)}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [selectedNumber, testId]);
   const toCheck = nota.summary?.toCheck ?? 0;
   const totals = notaTotals(nota.summary);
   const marked = nota.rows.find((row) => row.key === selected) ?? null;
@@ -181,9 +189,6 @@ export function NotaReview({
     if (near === undefined || near.off > NEAR) return false;
     setSelected(near.row.key);
     if (filter === 'check' && !near.row.check && !settled.has(near.row.key)) showFilter('all');
-    document
-      .querySelector(`[data-testid="${testId}.row.${near.row.number}"]`)
-      ?.scrollIntoView({ block: 'nearest' });
     return true;
   };
 
@@ -446,7 +451,8 @@ function NotaTableRow({
       data-testid={testId}
       className={clsx(
         GRID,
-        'group/row relative items-center gap-x-2 gap-y-1 border-b border-border px-3 py-1',
+        // Scrolled to, it stops under the sticky column titles, not behind them.
+        'group/row relative scroll-mt-10 items-center gap-x-2 gap-y-1 border-b border-border px-3 py-1',
         row.check ? 'bg-warning-bg/50' : 'hover:bg-surface-alt/60',
         // Picked: a ring, so a marked row keeps its colour while it is the one shown.
         selected ? 'shadow-[inset_0_0_0_2px_var(--b-primary)]' : null,
@@ -538,7 +544,7 @@ function NotaTableRow({
           <Button
             label={notaConfirmLabel(row)}
             icon={CircleCheck}
-            variant={row.suggest === null ? 'secondary' : 'text'}
+            variant="text"
             size="sm"
             onClick={(event) => {
               event.stopPropagation();
@@ -646,7 +652,7 @@ function MissingRow({
           <Button
             label={tp('purchasing.receive.nota.confirmMissing')}
             icon={CircleCheck}
-            variant="secondary"
+            variant="text"
             size="sm"
             onClick={() => onSettle(() => nota.confirm(missingKey(line.itemId)))}
             data-testid={`${testId}.confirm`}
