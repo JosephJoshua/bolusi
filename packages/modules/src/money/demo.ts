@@ -465,7 +465,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                   e.voidedAt === null &&
                   e.account?.startsWith('account:') === true &&
                   e.provider === null &&
-                  (input['open'] === false || e.checkedOutcome !== 'matched'),
+                  (typeof input['matchedSince'] === 'number'
+                    ? e.checkedOutcome === 'matched' && (e.checkedAt ?? 0) >= input['matchedSince']
+                    : input['open'] === false || e.checkedOutcome !== 'matched'),
               )
               .sort((a, b) => a.createdAt - b.createdAt),
           );

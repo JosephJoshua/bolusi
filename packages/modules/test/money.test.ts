@@ -1144,6 +1144,16 @@ describe('owners tick non-cash payments off against the statement', () => {
     expect(await open(h)).toEqual([]);
     const all = await h.moneyQuery('paymentChecks', { open: false }, h.storeOwnerId);
     expect(all.rows).toMatchObject([{ id: transferId, checkedOutcome: 'matched' }]);
+    // Found today: listed again to look over, until the day it was found has passed.
+    const [found] = all.rows as MoneyEntryRow[];
+    const since = async (at: number) =>
+      (await h.moneyQuery('paymentChecks', { matchedSince: at }, h.storeOwnerId)).rows;
+    expect(await since(found!.checkedAt!)).toMatchObject([{ id: transferId }]);
+    expect(await since(found!.checkedAt! + 1)).toEqual([]);
+    // And it can still be flagged missing, if it was a slip.
+    await h.money('checkPayment', { entryId: transferId, outcome: 'missing' }, h.storeOwnerId);
+    expect(await since(found!.checkedAt!)).toEqual([]);
+    expect(await open(h)).toMatchObject([{ id: transferId, checkedOutcome: 'missing' }]);
     await expectBalancedBooks(h);
   });
 

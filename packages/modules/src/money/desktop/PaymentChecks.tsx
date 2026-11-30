@@ -1,10 +1,11 @@
 /**
  * Cocokkan mutasi on the counter PC: the phone's list (money/screens/PaymentChecks.tsx) as a table
  * an owner works down beside the bank statement, oldest first, answering each payment in its row.
+ * Those flagged missing lead; those found today follow the open ones, so a slip can be put right.
  */
 import { formatDateTime, formatMoney, t } from '@bolusi/i18n';
 import { Banner, Button, OverflowText, StatePanel, type ColumnDef } from '@bolusi/ui-web';
-import { BadgeCheck, CircleAlert } from 'lucide-react';
+import { BadgeCheck, CircleAlert, CircleCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -12,6 +13,7 @@ import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { tableView, useTableView } from '../../screen-kit/table-view.js';
 
 import { tm } from '../i18n.js';
+import { dayStart } from '../kas.js';
 import {
   CHECK_ANSWER_KEY,
   checkLine,
@@ -21,23 +23,23 @@ import {
 } from '../payment-checks.js';
 import type { MoneyEntryRow } from '../queries.js';
 
-export function PaymentChecks(): React.JSX.Element {
+export function PaymentChecks({ now }: { readonly now: () => number }): React.JSX.Element {
   const { answering, answer, errorCode, clearError, note, clearNote } = useCheckAnswers();
   const [pages, setPages] = useState(1);
   const [nonce, setNonce] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
-  const checks = usePaymentChecks(pages, nonce);
+  const checks = usePaymentChecks(pages, nonce, dayStart(now()));
   const loaded = checks.status === 'ready' ? checks.data : null;
   const testId = 'money.desk.checks';
   // The whole list on one page, as a worklist: the search box only narrows it.
   const [view, setView] = useTableView('money.checks', () => tableView(NO_FACETS));
   const rows = useMemo(() => {
-    const all = flaggedFirst(loaded?.rows ?? []);
+    const all = [...flaggedFirst(loaded?.rows ?? []), ...(loaded?.matched ?? [])];
     const words = view.text.trim().toLowerCase();
     if (words === '' || loaded === null) return all;
     return all.filter((entry) => {
       const line = lineOf(loaded, entry);
-      const haystack = [line.title, ...line.lines, formatMoney(entry.amount)]
+      const haystack = [line.title, ...line.facts, line.takenBy ?? '', formatMoney(entry.amount)]
         .join(' ')
         .replace(/\u00a0/g, ' ')
         .toLowerCase();
@@ -63,23 +65,28 @@ export function PaymentChecks(): React.JSX.Element {
             <span className="block min-w-0">
               <span className="flex min-w-0 items-center gap-3 whitespace-nowrap">
                 <span className="text-body font-semibold text-text">{line.title}</span>
-                {line.missing ? (
+                {line.checkedBy === null ? null : (
                   <span
-                    className="inline-flex items-center gap-1 text-small font-semibold text-danger"
-                    data-testid={`${testId}.flag.${entry.id}`}
+                    className="inline-flex min-w-0 items-center gap-1 text-small text-text-muted"
+                    data-testid={`${testId}.checked.${entry.id}`}
                   >
-                    <CircleAlert size={14} aria-hidden />
-                    {line.flaggedBy}
+                    {line.state === 'missing' ? (
+                      <CircleAlert size={14} className="shrink-0 text-danger" aria-hidden />
+                    ) : (
+                      <CircleCheck size={14} className="shrink-0 text-success" aria-hidden />
+                    )}
+                    <OverflowText text={line.checkedBy} />
                   </span>
-                ) : null}
+                )}
               </span>
-              {line.lines.map((text) => (
-                <OverflowText
-                  key={text}
-                  text={text}
-                  className="tabular text-small text-text-muted"
-                />
-              ))}
+              {/* What the owner looks for on the statement at full strength; who took it quieter. */}
+              <OverflowText
+                text={line.facts.join(' \u00b7 ')}
+                className="tabular text-small text-text"
+              />
+              {line.takenBy === null ? null : (
+                <OverflowText text={line.takenBy} className="text-small text-text-muted" />
+              )}
             </span>
           );
         },
@@ -103,27 +110,31 @@ export function PaymentChecks(): React.JSX.Element {
           const line = lineFor(entry);
           return (
             <span className="grid w-full grid-cols-2 gap-2">
-              {line.answers.map((outcome) => (
-                <Button
-                  key={outcome}
-                  label={tm(CHECK_ANSWER_KEY[outcome])}
-                  aria-label={tm('money.checks.answerLabel', {
-                    answer: tm(CHECK_ANSWER_KEY[outcome]),
-                    method: line.method,
-                    amount: formatMoney(entry.amount),
-                    time: formatDateTime(entry.createdAt),
-                  })}
-                  size="sm"
-                  className="w-full"
-                  busy={answering === entry.id}
-                  disabled={answering !== null && answering !== entry.id}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    answer(entry, outcome, line.title);
-                  }}
-                  data-testid={`${testId}.${outcome}.${entry.id}`}
-                />
-              ))}
+              {(['matched', 'missing'] as const).map((outcome) =>
+                line.answers.includes(outcome) ? (
+                  <Button
+                    key={outcome}
+                    label={tm(CHECK_ANSWER_KEY[outcome])}
+                    aria-label={tm('money.checks.answerLabel', {
+                      answer: tm(CHECK_ANSWER_KEY[outcome]),
+                      method: line.method,
+                      amount: formatMoney(entry.amount),
+                      time: formatDateTime(entry.createdAt),
+                    })}
+                    size="sm"
+                    className="w-full"
+                    busy={answering === entry.id}
+                    disabled={answering !== null && answering !== entry.id}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      answer(entry, outcome, line.title);
+                    }}
+                    data-testid={`${testId}.${outcome}.${entry.id}`}
+                  />
+                ) : (
+                  <span key={outcome} />
+                ),
+              )}
             </span>
           );
         },

@@ -465,14 +465,13 @@
   },
   "checks": {
     "title": "Cocokkan mutasi",
-    "summary": "{count} pembayaran perlu dicek",
-    "missingCount": "{count} di antaranya tidak ada di mutasi",
+    "summary": "{count} belum dicek",
+    "missingCount": "{count} tidak ada di mutasi",
     "matched": "Cocok",
     "notFound": "Tidak ada di mutasi",
-    "missing": "Tidak ada di mutasi",
     "flaggedBy": "Ditandai oleh {name}",
-    "doneMatched": "{title} · {amount} ditandai cocok.",
-    "doneMissing": "{title} · {amount} ditandai tidak ada di mutasi.",
+    "doneMatched": "{title} ditandai cocok.",
+    "doneMissing": "{title} ditandai tidak ada di mutasi.",
     "takenBy": "Diterima oleh {name}",
     "none": "Semua pembayaran nontunai sudah dicocokkan.",
     "answerLabel": "{answer}: {method} {amount}, {time}",
@@ -483,6 +482,8 @@
     "open": "Perlu dicek",
     "missingTitle": "Tidak ada di mutasi",
     "openTitle": "Belum dicek",
-    "reference": "Ref. {value}"
+    "reference": "Ref. {value}",
+    "matchedBy": "Dicocokkan oleh {name}",
+    "matchedTitle": "Sudah cocok hari ini"
   }
 }

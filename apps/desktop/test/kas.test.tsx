@@ -540,23 +540,26 @@ describe('Kas on the PC', () => {
     expect(within(table).getByText(/^EDC Mandiri\s·/)).toBeTruthy();
     expect(within(table).queryByText(/Tunai/)).toBeNull();
     // One already flagged stays, with who flagged it, and can only be found now.
-    expect(within(table).getAllByTestId(/^money\.desk\.checks\.flag\./)).toHaveLength(1);
-    expect(within(table).getByText(/Ditandai oleh Andi\sPratama/)).toBeTruthy();
+    expect(within(table).getAllByText(/^Ditandai\soleh/)).toHaveLength(1);
+    expect(within(table).getByText(/Ditandai\soleh\sAndi\sPratama/)).toBeTruthy();
     // The day's cash tasks stay on their own tabs.
     expect(screen.queryByTestId('money.desk.kas.count')).toBeNull();
 
     fireEvent.click(within(table).getByRole('button', { name: /^Cocok: EDC Mandiri/ }));
-    await waitFor(() => expect(within(table).queryByText(/^EDC Mandiri\s·/)).toBeNull());
+    // Found: it moves down with today's finds, and can still be flagged if that was a slip.
+    expect(await within(table).findByText(/^Dicocokkan\soleh\sAndi\sPratama/)).toBeTruthy();
+    expect(within(table).queryByRole('button', { name: /^Cocok: EDC Mandiri/ })).toBeNull();
+    expect(
+      within(table).getByRole('button', { name: /^Tidak ada di mutasi: EDC Mandiri/ }),
+    ).toBeTruthy();
     // The note names the payment by its nota, as its row leads with it.
-    expect(await screen.findByText(/^K7Q-0101\s· Rp\s?1\.250\.000 ditandai cocok\.$/)).toBeTruthy();
+    expect(await screen.findByText(/^K7Q-\u2060?0101 ditandai cocok\.$/)).toBeTruthy();
     fireEvent.click(
       within(table).getByRole('button', {
         name: /^Tidak ada di mutasi: Transfer BRI Rp\s?480\.000/,
       }),
     );
-    await waitFor(() =>
-      expect(within(table).getAllByTestId(/^money\.desk\.checks\.flag\./)).toHaveLength(2),
-    );
+    await waitFor(() => expect(within(table).getAllByText(/^Ditandai\soleh/)).toHaveLength(2));
   });
 
   it('keeps the statement check from the counter', async () => {

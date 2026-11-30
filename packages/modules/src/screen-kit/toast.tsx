@@ -133,8 +133,9 @@ export function ToastProvider({
     const touched = new Set(offer.subjects ?? []);
     // Only a toast with Batalkan still to offer, or a failed one still to read, stays under a new
     // one: three counts in a row leave one "Stok dikoreksi.", never three.
-    setHeld((current) =>
-      [
+    // One whose reverse is being recorded stays whatever comes: it still has to say how that went.
+    setHeld((current) => {
+      const kept = [
         ...current
           .map((toast) =>
             toast.offer.undo !== undefined &&
@@ -143,14 +144,23 @@ export function ToastProvider({
               ? { ...toast, offer: { ...toast.offer, undo: undefined } }
               : toast,
           )
-          .filter((toast) => toast.offer.undo !== undefined || toast.failed !== undefined),
+          .filter(
+            (toast) =>
+              toast.offer.undo !== undefined || toast.failed !== undefined || toast.undoing,
+          ),
         next,
-      ].slice(-TOAST_STACK),
-    );
+      ];
+      while (kept.length > TOAST_STACK) {
+        const oldest = kept.findIndex((toast) => !toast.undoing);
+        kept.splice(oldest === -1 ? 0 : oldest, 1);
+      }
+      return kept;
+    });
   }, []);
 
   // A new toast takes the place on screen once its step has landed, so a step that closes as it
-  // says it is done (back to the list) leaves its note, and Batalkan, on the list. Moving on drops it.
+  // says it is done (back to the list) leaves its note, and Batalkan, on the list. Moving on drops
+  // it, unless its reverse is being recorded: whether that went through is said wherever they are.
   useEffect(() => {
     const where = [
       place,
@@ -159,7 +169,9 @@ export function ToastProvider({
     if (held.every((toast) => toast.place === where)) return;
     setHeld((current) =>
       current
-        .map((toast) => (toast.place === null ? { ...toast, place: where } : toast))
+        .map((toast) =>
+          toast.place === null || toast.undoing ? { ...toast, place: where } : toast,
+        )
         .filter((toast) => toast.place === where),
     );
   }, [held, place, scopeVersion]);

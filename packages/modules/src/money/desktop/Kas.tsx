@@ -208,7 +208,7 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
         </div>
       ) : null}
       {tab === 'checks' && mayCheck ? (
-        <PaymentChecks />
+        <PaymentChecks now={now} />
       ) : tab === 'positions' && may.read ? (
         <KasPositions now={now} />
       ) : tab === 'history' && may.read ? (

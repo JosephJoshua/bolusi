@@ -728,6 +728,8 @@ export const moneyEntriesQuery = {
 export const paymentChecksInput = z
   .object({
     open: z.boolean().default(true),
+    /** Instead of the open ones: those found on the statement since then (ms), to look over again. */
+    matchedSince: z.number().int().nonnegative().optional(),
     limit: z.number().int().min(1).max(500).default(200),
     cursor: z.string().optional(),
   })
@@ -764,7 +766,11 @@ async function paymentChecksHandler(
     .where('provider', 'is', null)
     .orderBy('createdAt', 'asc')
     .orderBy('id', 'asc');
-  if (input.open) {
+  if (input.matchedSince !== undefined) {
+    query = query
+      .where('checkedOutcome', '=', 'matched')
+      .where('checkedAt', '>=', input.matchedSince);
+  } else if (input.open) {
     query = query.where((eb) =>
       eb.or([eb('checkedOutcome', 'is', null), eb('checkedOutcome', '=', 'missing')]),
     );

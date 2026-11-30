@@ -2,7 +2,8 @@
  * Cocokkan mutasi on a phone: an owner goes down the transfer, QRIS and EDC payments the counter
  * took by hand, beside the bank statement, and answers each one: "Cocok", or "Tidak ada di mutasi",
  * which keeps it on the list, in its own group at the top with who flagged it, until it turns up
- * or is cancelled. Each answer can be taken back from its toast.
+ * or is cancelled. Each answer can be taken back from its toast, and those found today stay at the
+ * foot of the list, so a slip seen later can still be put right.
  */
 import { Amount, Button, EmptyState, Icon, Rows, color, space, type, Text } from '@bolusi/ui';
 import { useState } from 'react';
@@ -16,6 +17,7 @@ import {
 } from '../../screen-kit/screens/views.js';
 
 import { tm } from '../i18n.js';
+import { dayStart } from '../kas.js';
 import {
   CHECK_ANSWER_KEY,
   checkLine,
@@ -28,18 +30,21 @@ import type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 
 export interface PaymentChecksStepProps {
   readonly chrome: ScreenChrome;
+  /** The clock, for which finds are today's. */
+  readonly now: () => number;
   readonly onBack: () => void;
   readonly testID?: string | undefined;
 }
 
 export function PaymentChecksStep({
   chrome,
+  now,
   onBack,
   testID = 'money.checks',
 }: PaymentChecksStepProps): React.JSX.Element {
   const [pages, setPages] = useState(1);
   const [nonce, setNonce] = useState(0);
-  const checks = usePaymentChecks(pages, nonce);
+  const checks = usePaymentChecks(pages, nonce, dayStart(now()));
   // The payment being answered: its buttons wait, the others stay usable.
   const answers = useCheckAnswers();
 
@@ -61,8 +66,8 @@ export function PaymentChecksStep({
         onRetry={() => setNonce((n) => n + 1)}
         testID={testID}
       >
-        {({ rows, more, customers, accounts }) => {
-          if (rows.length === 0) {
+        {({ rows, matched, more, customers, accounts }) => {
+          if (rows.length === 0 && matched.length === 0) {
             return <EmptyState title={tm('money.checks.none')} testID={`${testID}.empty`} />;
           }
           // Flagged ones first, apart: they wait on a different question (has it turned up yet?).
@@ -106,6 +111,9 @@ export function PaymentChecksStep({
                   {group(open)}
                 </Section>
               )}
+              {rows.length === 0 ? (
+                <EmptyState title={tm('money.checks.none')} testID={`${testID}.empty`} />
+              ) : null}
               {more ? (
                 <View style={styles.more}>
                   <Button
@@ -116,6 +124,15 @@ export function PaymentChecksStep({
                   />
                 </View>
               ) : null}
+              {matched.length === 0 ? null : (
+                <Section
+                  title={tm('money.checks.matchedTitle')}
+                  count={matched.length}
+                  testID={`${testID}.matched`}
+                >
+                  {group(matched)}
+                </Section>
+              )}
             </View>
           );
         }}
@@ -157,23 +174,26 @@ function CheckRow({
         <Text style={styles.title}>{line.title}</Text>
         <Amount value={entry.amount} size="strong" testID={`${testID}.amount`} />
       </View>
-      {line.lines.map((text) => (
-        <Text key={text} style={styles.detail}>
+      {line.facts.map((text) => (
+        <Text key={text} style={styles.fact}>
           {text}
         </Text>
       ))}
-      {/* "Cocok" first on every row, so it sits in one column down the list. Both answers are sized
-          to their words: at 360 dp half a row is too narrow for "Tidak ada di mutasi" on one line.
-          A flagged payment has one way on, once it turns up: "Cocok", with who flagged it and when
-          beside it, where the second answer stands on the other rows. */}
+      {line.takenBy === null ? null : <Text style={styles.detail}>{line.takenBy}</Text>}
+      {/* "Cocok" first on every open row, so it sits in one column down the list. Both answers are
+          sized to their words: at 360 dp half a row is too narrow for "Tidak ada di mutasi" on one
+          line. An answered payment has one way on, with who answered it and when beside it, where
+          the second answer stands on the open rows. */}
       <View style={styles.answers}>
         {line.answers.map(answerButton)}
-        {line.flaggedBy === null ? null : (
-          <View style={styles.flag} testID={`${testID}.flag`}>
-            <View style={styles.flagIcon}>
-              <Icon name="rejected" size={16} color={color.danger} />
-            </View>
-            <Text style={styles.flagText}>{line.flaggedBy}</Text>
+        {line.checkedBy === null ? null : (
+          <View style={styles.checked} testID={`${testID}.checked`}>
+            <Icon
+              name={line.state === 'missing' ? 'rejected' : 'success'}
+              size={16}
+              color={line.state === 'missing' ? color.danger : color.success}
+            />
+            <Text style={styles.detail}>{line.checkedBy}</Text>
           </View>
         )}
       </View>
@@ -185,11 +205,19 @@ const styles = StyleSheet.create({
   item: { paddingVertical: space.md },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   title: { ...type.bodyBold, color: color.text, flex: 1 },
-  detail: { ...type.caption, color: color.textMuted, marginTop: space.xs },
-  flag: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xs, flex: 1, minWidth: 0 },
-  // Level with the first line of the text beside it, however far that wraps.
-  flagIcon: { paddingTop: 2 },
-  flagText: { ...type.bodySm, fontWeight: '600', color: color.danger, flexShrink: 1 },
+  // What the owner looks for on the statement reads at full strength; who took it is quieter.
+  fact: { ...type.bodySm, color: color.text, marginTop: space.xs },
+  detail: { ...type.caption, color: color.textMuted, marginTop: space.xs, flexShrink: 1 },
+  // Beside the answer while there is room for a name, else on its own line under it.
+  checked: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 160,
+    minWidth: 0,
+  },
   answers: {
     flexDirection: 'row',
     flexWrap: 'wrap',

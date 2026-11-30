@@ -471,5 +471,9 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.kas.tabs.checks').click();
     await expect(page.getByTestId('money.desk.checks.table')).toBeVisible();
     await check(`payment-checks-${size}`);
+    // Found: it moves down with today's finds, still open to a "Tidak ada di mutasi".
+    await page.getByRole('button', { name: /^Cocok: EDC Mandiri/ }).click();
+    await expect(page.getByText(/^Dicocokkan\soleh/)).toBeVisible();
+    await check(`payment-checks-found-${size}`);
   });
 }

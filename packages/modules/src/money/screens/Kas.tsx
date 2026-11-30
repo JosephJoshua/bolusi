@@ -238,19 +238,27 @@ export function KasBoard({
                     <ListRow
                       bleed={bleed}
                       primaryText={tm('money.checks.title')}
-                      secondaryText={tm('money.checks.summary', {
-                        count: `${String(toCheck.open)}${toCheck.more ? '+' : ''}`,
-                      })}
+                      // What is missing leads, in red: money that may never have come in.
                       secondaryAside={
-                        toCheck.missing === 0 ? null : (
-                          <Chip
-                            icon="rejected"
-                            tone="danger"
-                            label={tm('money.checks.missingCount', {
-                              count: String(toCheck.missing),
-                            })}
-                          />
-                        )
+                        <>
+                          {toCheck.missing === 0 ? null : (
+                            <Chip
+                              icon="rejected"
+                              tone="danger"
+                              label={tm('money.checks.missingCount', {
+                                count: String(toCheck.missing),
+                              })}
+                              testID={`${testID}.checks.missing`}
+                            />
+                          )}
+                          {toCheck.unchecked === 0 ? null : (
+                            <Text style={styles.checksOpen} testID={`${testID}.checks.unchecked`}>
+                              {tm('money.checks.summary', {
+                                count: `${String(toCheck.unchecked)}${toCheck.more ? '+' : ''}`,
+                              })}
+                            </Text>
+                          )}
+                        </>
                       }
                       onPress={onChecks}
                       showChevron
@@ -479,6 +487,7 @@ export function KasBoard({
 }
 
 const styles = StyleSheet.create({
+  checksOpen: { ...type.bodySm, color: color.textMuted },
   drawer: {
     padding: space.lg,
     borderRadius: radius.md,
