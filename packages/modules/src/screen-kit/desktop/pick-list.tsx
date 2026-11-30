@@ -7,6 +7,7 @@ import { Button, ChoiceList, SearchField } from '@bolusi/ui-web';
 import { useMemo, useState } from 'react';
 
 import { matchingOptions, picksInStep, type PickOption } from '../pick-options.js';
+import { useShopSynonyms } from '../shop-words.js';
 
 /** Rows a long list shows before it scrolls, so a short dialog keeps its other fields in view. */
 const LONG_LIST_ROWS = 3;
@@ -31,9 +32,10 @@ export function PickList({
   const [text, setText] = useState('');
   const [changing, setChanging] = useState(false);
   const searchable = picksInStep(options.length);
+  const synonyms = useShopSynonyms();
   const found = useMemo(
-    () => (searchable ? matchingOptions(options, text) : options),
-    [options, searchable, text],
+    () => (searchable ? matchingOptions(options, text, synonyms) : options),
+    [options, searchable, text, synonyms],
   );
   const picked = options.find((option) => option.id === value);
   const line = (option: PickOption): string =>

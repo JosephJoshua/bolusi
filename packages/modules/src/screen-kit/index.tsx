@@ -67,6 +67,7 @@ export {
   type DoneNote,
   useShownToasts,
   useToast,
+  useToastScope,
   type ShownToast,
   type ToastOffer,
 } from './toast.js';
@@ -78,3 +79,9 @@ export {
   type ThumbnailRef,
   type ThumbnailState,
 } from './thumbnail.js';
+export {
+  searchWordsOperations,
+  ShopWordsProvider,
+  useShopSynonyms,
+  type SearchWordsPort,
+} from './shop-words.js';

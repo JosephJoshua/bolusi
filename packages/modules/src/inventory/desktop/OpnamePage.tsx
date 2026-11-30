@@ -14,7 +14,7 @@ import {
 import { ClipboardCheck, History, Play } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { useDoneNote, type DocumentPrinter } from '../../screen-kit/index.js';
+import { useDoneNote, type DocumentPrinter, useToastScope } from '../../screen-kit/index.js';
 import { QueryPanel, overlayOpen } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
@@ -27,6 +27,7 @@ import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { StartOpnameDialog } from './opname-dialogs.js';
 import { OpnameWork } from './OpnameWork.js';
 import { STAGE_ICON } from './stage.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 
 export interface OpnamePageProps {
   /** Where the page sits in its place (Barang › Stock opname). */
@@ -48,6 +49,7 @@ export function OpnamePage({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [view, setView] = useState<View>('current');
   const [openedId, setOpenedId] = useState<string | null>(null);
+  useToastScope(openedId);
   const [starting, setStarting] = useState(false);
   const { say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const runs = runtime.hasPermission(INVENTORY_PERMISSION.manageOpname);
@@ -216,22 +218,28 @@ function PastOpnames({
     { sortable: HISTORY_SORTABLE },
   );
   const columns = useMemo(() => historyColumns(categories), [categories]);
+  const synonyms = useShopSynonyms();
   const shown = useMemo(
     () =>
-      viewRows(rows, view, {
-        id: (row) => row.id,
-        document: (row) => ({
-          text: [
-            opnameScopeText(row, categories),
-            row.startedByName ?? '',
-            ...row.counters.map((counter) => counter.name ?? ''),
-          ],
-          codes: [row.opnameNumber],
-        }),
-        matches: (row, facets) => facets.stages.length === 0 || facets.stages.includes(row.stage),
-        value: (row, column) => (column === 'number' ? row.startedAt : row.countedCount),
-      }),
-    [rows, view, categories],
+      viewRows(
+        rows,
+        view,
+        {
+          id: (row) => row.id,
+          document: (row) => ({
+            text: [
+              opnameScopeText(row, categories),
+              row.startedByName ?? '',
+              ...row.counters.map((counter) => counter.name ?? ''),
+            ],
+            codes: [row.opnameNumber],
+          }),
+          matches: (row, facets) => facets.stages.length === 0 || facets.stages.includes(row.stage),
+          value: (row, column) => (column === 'number' ? row.startedAt : row.countedCount),
+        },
+        synonyms,
+      ),
+    [rows, view, categories, synonyms],
   );
   const stageOptions = [...new Set(rows.map((row) => row.stage))].map((stage) => ({
     value: stage,

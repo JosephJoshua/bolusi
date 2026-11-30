@@ -1089,7 +1089,11 @@
       "value": "Short {count}"
     },
     "missing": "Phones not found",
-    "opnameUnapplied": "Stock opname not fully applied"
+    "opnameUnapplied": "Stock opname not fully applied",
+    "belowList": {
+      "title": "Priced below the list ({count})",
+      "listed": "list {amount}"
+    }
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",
@@ -1191,6 +1195,17 @@
       "hintList": "Applies to the prices the list shows now, and saves them at once.",
       "saved": "{count} prices changed.",
       "hintStore": "Applies to this store’s prices shown now, and saves them at once."
+    },
+    "gaps": {
+      "title": "Not priced yet",
+      "hint": "Repairs from the last {days} days that are not on the price list.",
+      "added": "Added",
+      "suggested": "Usually charged {amount} ({count} servisan). Check it before saving.",
+      "count": "{count} servisan",
+      "usually": "usually {amount}",
+      "add": "Add",
+      "banner": "{count} repairs are not on the price list yet.",
+      "view": "View"
     }
   }
 }

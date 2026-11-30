@@ -2,7 +2,7 @@
 // sorts with empty values last, the page cuts, and any change but a page turn starts on page 1.
 import { describe, expect, test } from 'vitest';
 
-import { sortBy } from '@bolusi/core';
+import { DEFAULT_SYNONYMS, sortBy } from '@bolusi/core';
 
 import { changeView, pageWindow, tableView, viewRows } from '../src/screen-kit/table-view.js';
 
@@ -36,27 +36,40 @@ describe('table view', () => {
   });
 
   test('search ranks every row, synonyms included', () => {
-    const found = viewRows(parts, { ...view, text: 'batre' }, how);
+    const found = viewRows(parts, { ...view, text: 'batre' }, how, DEFAULT_SYNONYMS);
     expect(found.total).toBe(2);
     expect(ids(found.rows)).toEqual(expect.arrayContaining(['a', 'c']));
   });
 
   test('facets narrow search results and the whole list alike', () => {
-    expect(ids(viewRows(parts, { ...view, facets: { categories: ['port'] } }, how).rows)).toEqual([
-      'd',
-    ]);
+    expect(
+      ids(
+        viewRows(parts, { ...view, facets: { categories: ['port'] } }, how, DEFAULT_SYNONYMS).rows,
+      ),
+    ).toEqual(['d']);
     const searched = viewRows(
       parts,
       { ...view, text: 'samsung', facets: { categories: ['battery'] } },
       how,
+      DEFAULT_SYNONYMS,
     );
     expect(searched.total).toBe(0);
   });
 
   test('a column sorts both ways, with empty values last either way', () => {
-    const up = viewRows(parts, { ...view, sort: { column: 'stock', descending: false } }, how);
+    const up = viewRows(
+      parts,
+      { ...view, sort: { column: 'stock', descending: false } },
+      how,
+      DEFAULT_SYNONYMS,
+    );
     expect(ids(up.rows)).toEqual(['b', 'a', 'd', 'c']);
-    const down = viewRows(parts, { ...view, sort: { column: 'stock', descending: true } }, how);
+    const down = viewRows(
+      parts,
+      { ...view, sort: { column: 'stock', descending: true } },
+      how,
+      DEFAULT_SYNONYMS,
+    );
     expect(ids(down.rows)).toEqual(['d', 'a', 'b', 'c']);
   });
 
@@ -68,7 +81,7 @@ describe('table view', () => {
   });
 
   test('the page cuts the rows and the total counts them all', () => {
-    const paged = viewRows(parts, { ...view, pageSize: 2, page: 2 }, how);
+    const paged = viewRows(parts, { ...view, pageSize: 2, page: 2 }, how, DEFAULT_SYNONYMS);
     expect(paged.total).toBe(4);
     expect(ids(paged.rows)).toEqual(['c', 'd']);
     expect(pageWindow({ page: 3, pageSize: 25 })).toEqual({ offset: 50, limit: 25 });

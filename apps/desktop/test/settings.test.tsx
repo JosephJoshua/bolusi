@@ -5,6 +5,7 @@ import {
   ApprovalPinError,
   DomainError,
   PIN_HARD_LOCK_THRESHOLD,
+  PLATFORM_PERMISSION,
   RuleRefusal,
   StaffAdminError,
   type StaffDirectory,
@@ -741,7 +742,49 @@ describe('the approval PIN on the PC', () => {
   });
 });
 
+// The main owner: the only one who may change the business's search words.
+const WORDS = [...ALL, PLATFORM_PERMISSION.manageSearchWords];
+
 describe('repair settings on the PC', () => {
+  it('points out a group to fix by the save, then saves the search words once fixed', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, WORDS)) }));
+    renderApp();
+    await openSettings('searchWords');
+    fireEvent.click(await screen.findByTestId('desktop.settings.searchWords.add'));
+    const field = document.activeElement as HTMLTextAreaElement;
+    fireEvent.change(field, { target: { value: 'lcd' } });
+    fireEvent.click(byTestId('desktop.settings.searchWords.save'));
+    expect(byTestId('desktop.settings.searchWords.toFix').textContent).toBe(
+      '1 kelompok perlu diperbaiki.',
+    );
+    expect(callsTo('searchWords.run')).toEqual([]);
+
+    fireEvent.change(field, { target: { value: 'lcd, layar' } });
+    expect(screen.queryByTestId('desktop.settings.searchWords.toFix')).toBeNull();
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await screen.findByTestId('toast');
+    const run = callsTo('searchWords.run').find((args) => args[1] === 'changeSearchWords');
+    expect(run?.[2]).toEqual({ groups: [['lcd', 'layar']] });
+  });
+
+  it('says how many groups a tried word shows of all of them', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, WORDS)) }));
+    renderApp();
+    await openSettings('searchWords');
+    const add = await screen.findByTestId('desktop.settings.searchWords.add');
+    fireEvent.click(add);
+    fireEvent.change(document.activeElement!, { target: { value: 'aki, batre' } });
+    fireEvent.click(add);
+    fireEvent.change(document.activeElement!, { target: { value: 'konektor, cas' } });
+    const total = byTestId('desktop.settings.searchWords.rows').querySelectorAll('li').length;
+    expect(total).toBeGreaterThanOrEqual(2);
+    expect(byTestId('desktop.settings.searchWords.count').textContent).toBe(`${total} kelompok`);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'konektor' } });
+    expect(byTestId('desktop.settings.searchWords.count').textContent).toBe(
+      `1 dari ${total} kelompok`,
+    );
+  });
+
   it('saves the cancellation fees through the command', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     renderApp();

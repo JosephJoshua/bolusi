@@ -7,7 +7,15 @@
  *
  * Photos resolve to a labelled grey placeholder image, never anything that looks like a real photo.
  */
-import { FuzzyIndex, PLATFORM_PERMISSION, type PaperSettings } from '@bolusi/core';
+import {
+  cleanShopWords,
+  DomainError,
+  FuzzyIndex,
+  NO_SYNONYMS,
+  PLATFORM_PERMISSION,
+  shopWordsSchema,
+  type PaperSettings,
+} from '@bolusi/core';
 import type { AnyMediaRef, MediaRef, ThumbnailRef, VideoRef } from '@bolusi/schemas';
 import { markFresh } from '@bolusi/ui/fresh';
 
@@ -26,7 +34,9 @@ import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import {
   DEFAULT_UNCOLLECTED_DAYS,
   IN_PROGRESS_OUTCOMES,
+  REPAIR_CONFLICT_KEY,
   REPAIR_PERMISSION,
+  REPAIR_TICKET_ENTITY,
   ownershipVideoSlot,
   type RepairOutcome,
 } from './constants.js';
@@ -34,6 +44,9 @@ import { normalizePhone } from './contact.js';
 import { partsInWork, ticketMoneyTarget, undoableHandover } from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoPrices } from './price-demo.js';
+import { priceGaps } from './price-gaps.queries.js';
+import type { PriceRow } from './price-rows.js';
+import { catalogKeys } from './device-models.js';
 import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import { demoPurchasingRuntime } from '../purchasing/demo.js';
 import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from '../pay/constants.js';
@@ -68,6 +81,7 @@ import {
   demoModelPhoto,
   demoSearchDeviceModels,
 } from './phone-catalog-demo.js';
+import { demoSearchWords, demoSynonyms, setDemoSearchWords } from '../shared/demo-search-words.js';
 
 /** The phone harness's fixed clock, so its screenshots never change. */
 export const DEMO_NOW = Date.UTC(2026, 6, 21, 3, 0, 0);
@@ -101,6 +115,7 @@ export const DEMO_REPAIR_ROLES = {
       PLATFORM_PERMISSION.conflictAcknowledge,
       PLATFORM_PERMISSION.aiScan,
       ...Object.values(PAY_PERMISSION),
+      PLATFORM_PERMISSION.manageSearchWords,
     ],
   },
   counter: {
@@ -1192,7 +1207,7 @@ export function demoRepairRuntime(
     searchTickets: (input) =>
       page(
         ticketSearch()
-          .search(String(input['text']), Number(input['limit'] ?? 20))
+          .search(String(input['text']), Number(input['limit'] ?? 20), demoSynonyms())
           .map((hit) => find(hit.id)),
       ),
     searchDeviceModels: (input) =>
@@ -1210,15 +1225,17 @@ export function demoRepairRuntime(
         })),
       );
       return page(
-        index.search(String(input['text']), Number(input['limit'] ?? 10)).map((hit) => {
-          const t = customers.get(hit.id)!;
-          return {
-            id: t.customerId,
-            name: t.customerName,
-            phone: t.customerPhone,
-            createdAt: t.createdAt,
-          };
-        }),
+        index
+          .search(String(input['text']), Number(input['limit'] ?? 10), NO_SYNONYMS)
+          .map((hit) => {
+            const t = customers.get(hit.id)!;
+            return {
+              id: t.customerId,
+              name: t.customerName,
+              phone: t.customerPhone,
+              createdAt: t.createdAt,
+            };
+          }),
       );
     },
     getTicket: (input) => page([withClaims(find(String(input['ticketId'])))]),
@@ -1235,6 +1252,37 @@ export function demoRepairRuntime(
     printSettings: () => page([printSettings]),
     uncollectedDays: () => page([{ days: uncollectedLimit }]),
     ...prices.queries,
+    // The demo's own month of servisan, against its list, as the device's query reads them.
+    priceGaps: async () => {
+      const listed = new Set<string>();
+      const all = (await prices.queries['priceList']!({ limit: 10_000 })).rows as PriceRow[];
+      for (const row of all)
+        for (const model of row.models)
+          for (const key of catalogKeys(model.brand, model.model))
+            listed.add(`${key}|${row.repairType}|${row.grade ?? ''}`);
+      return page(
+        priceGaps(
+          tickets
+            .filter((t) => t.claimOfTicketId === null && t.outcome !== 'cancelled')
+            .map((t) => ({
+              id: t.id,
+              brand: t.deviceBrand,
+              model: t.deviceModel,
+              types: t.repairTypes,
+              createdAt: t.createdAt,
+              charged: t.quoteLines
+                .filter((l) => (l.status === 'intake' || l.status === 'applied') && l.amount > 0)
+                .reduce((sum, l) => sum + l.amount, 0),
+            })),
+          (keys, type, grade) =>
+            keys.some(
+              (key) =>
+                listed.has(`${key}|${type}|`) ||
+                (grade !== null && listed.has(`${key}|${type}|${grade}`)),
+            ),
+        ),
+      );
+    },
     lastPhoneCheck: () => page(lastCheck === null ? [] : [lastCheck]),
   };
 
@@ -1910,6 +1958,14 @@ export function demoRepairRuntime(
         entityType: 'inventory_movement',
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       })),
+      // A servisan taken in to check first, priced afterwards below the list.
+      {
+        entryId: 't-3',
+        detectedAt: now - 5 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.belowList,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
     ],
     actor: () => actor.userId,
     hasPermission: (id) => permitted.has(id),
@@ -2207,6 +2263,33 @@ export function demoRepairRuntime(
       colleagueHasPermission: () => false,
       limitOf: (id: string) => demoLimitOf(actor, permitted, id),
       newId: () => `a-new-${String(Math.random()).slice(2, 10)}`,
+      get userId() {
+        return actor.userId;
+      },
+    },
+    // The owner's search words, kept for every demo module (shared/demo-search-words.ts).
+    searchWords: {
+      query: () => Promise.resolve({ rows: [{ groups: demoSearchWords() }], nextCursor: null }),
+      run: (_name: string, input: Input) => {
+        if (!permitted.has(PLATFORM_PERMISSION.manageSearchWords)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const parsed = shopWordsSchema.safeParse(
+          cleanShopWords(input['groups'] as readonly (readonly string[])[]),
+        );
+        if (!parsed.success) return Promise.reject(new DomainError('VALIDATION_FAILED'));
+        setDemoSearchWords(parsed.data);
+        notify();
+        return Promise.resolve({ groups: parsed.data.length });
+      },
+      hasPermission: (id: string) => permitted.has(id),
+      colleagueHasPermission: () => false,
+      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      newId: () => `w-new-${String(Math.random()).slice(2, 10)}`,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
       get userId() {
         return actor.userId;
       },

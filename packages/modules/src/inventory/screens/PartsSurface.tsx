@@ -17,6 +17,7 @@ import {
   useDoneNote,
   usePlaceOpen,
   useTicked,
+  useToastScope,
 } from '../../screen-kit/index.js';
 import { useItemsBulk } from '../item-bulk.js';
 import { MoveItemsStep } from './MoveItemsStep.js';
@@ -63,6 +64,20 @@ export interface PartsSurfaceProps {
   readonly showStock?: PlaceOpen<PartFilter> | null | undefined;
 }
 
+/** The part a view is about, which its toasts stay with. */
+function shownPart(view: View): string | null {
+  switch (view.kind) {
+    case 'part':
+      return view.itemId;
+    case 'edit':
+    case 'count':
+    case 'rusak':
+      return view.part.id;
+    default:
+      return null;
+  }
+}
+
 export function PartsSurface({
   chrome,
   place,
@@ -72,6 +87,7 @@ export function PartsSurface({
 }: PartsSurfaceProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [view, setView] = useState<View>({ kind: 'list' });
+  useToastScope(shownPart(view));
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const [filter, setFilter] = useState<ListFilter>(NO_FILTER);
   const { note: categoryNotice, say: setCategoryNotice } = useDoneNote();

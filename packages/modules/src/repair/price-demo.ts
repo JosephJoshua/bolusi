@@ -3,6 +3,7 @@
 // a real store's volume. Dev tooling only: no shipping screen imports it. Names here are seeded
 // data, not interface copy.
 import { FuzzyIndex } from '@bolusi/core';
+import { demoSynonyms } from '../shared/demo-search-words.js';
 
 import { catalogKeys } from './device-models.js';
 import { modelNumbersMatch } from './price-rows.js';
@@ -146,7 +147,7 @@ export function demoPrices({
           text === ''
             ? sorted(prices)
             : search()
-                .search(text, prices.length)
+                .search(text, prices.length, demoSynonyms())
                 .flatMap((hit) => {
                   const p = byId.get(hit.id);
                   return p !== undefined && modelNumbersMatch(p.models, text) ? [p] : [];

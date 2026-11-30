@@ -21,6 +21,7 @@ import {
   type PriceType,
 } from './price-terms.js';
 import { priceModelLabel, type PriceModel, type PriceRow } from './prices.queries.js';
+import type { PriceGapRow } from './price-gaps.queries.js';
 
 export {
   priceAbilities,
@@ -103,11 +104,23 @@ export type PriceProblem = 'repairType' | 'models' | 'amount' | 'storeAmount' | 
 export type PriceStart =
   | { readonly kind: 'new' }
   | { readonly kind: 'edit'; readonly row: PriceRow }
-  | { readonly kind: 'copy'; readonly row: PriceRow };
+  | { readonly kind: 'copy'; readonly row: PriceRow }
+  /** A repair the list has no price for yet ("Belum ada harga"), with what it was charged. */
+  | { readonly kind: 'gap'; readonly gap: PriceGapRow };
 
 function draftFrom(start: PriceStart): PriceDraft {
   if (start.kind === 'new') {
     return { repairType: '', models: [], grade: null, amount: 0, storeAmount: null };
+  }
+  if (start.kind === 'gap') {
+    const { gap } = start;
+    return {
+      repairType: gap.repairType,
+      models: [{ brand: gap.brand, model: gap.model }],
+      grade: gap.grade,
+      amount: gap.suggested ?? 0,
+      storeAmount: null,
+    };
   }
   const { row } = start;
   return {

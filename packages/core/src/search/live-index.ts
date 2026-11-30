@@ -18,6 +18,8 @@ import type { EntityChange, InvalidationBus } from '../projection/invalidation.j
 import type { QueryContext, ReadonlyProjectionDb } from '../query/qctx.js';
 import type { SearchDocument } from './fuzzy.js';
 import { FuzzyIndex } from './fuzzy-index.js';
+import { synonymsWith } from './shop-words.js';
+import type { SynonymGroups, Synonyms } from './synonyms.js';
 
 export interface SearchScope {
   readonly tenantId: string;
@@ -49,6 +51,20 @@ export interface SearchSource<DB> {
   }>;
 }
 
+/** Where a business's own synonym groups live, and what changes them (platform/search-words.ts). */
+export interface SynonymSource<DB> {
+  readonly name: string;
+  readonly tables: readonly string[];
+  readonly entityTypes: readonly string[];
+  load(db: ReadonlyProjectionDb<DB>, tenantId: string): Promise<SynonymGroups>;
+}
+
+interface SynonymEntry {
+  readonly source: SynonymSource<never>;
+  synonyms: Synonyms | null;
+  pending: Promise<Synonyms> | null;
+}
+
 interface CacheEntry {
   readonly source: SearchSource<never>;
   index: FuzzyIndex | null;
@@ -61,12 +77,24 @@ interface CacheEntry {
 
 export class SearchIndexCache {
   readonly #entries = new Map<string, CacheEntry>();
+  readonly #synonyms = new Map<string, SynonymEntry>();
 
   constructor(invalidation: InvalidationBus) {
     invalidation.subscribe((tables, change) => this.#noteChange(tables, change));
   }
 
   #noteChange(tables: ReadonlySet<string>, change: EntityChange | undefined): void {
+    for (const entry of this.#synonyms.values()) {
+      const touched =
+        change !== undefined
+          ? entry.source.entityTypes.includes(change.entityType)
+          : entry.source.tables.some((table) => tables.has(table));
+      if (touched) {
+        // Dropping the read in flight too: what it brings may predate this change.
+        entry.synonyms = null;
+        entry.pending = null;
+      }
+    }
     for (const entry of this.#entries.values()) {
       if (change !== undefined) {
         if (!entry.source.entityTypes.includes(change.entityType)) continue;
@@ -113,6 +141,36 @@ export class SearchIndexCache {
       return refresh;
     };
     return run();
+  }
+
+  /** The business's synonyms, read once and again only after a change to them. */
+  synonyms<DB>(
+    source: SynonymSource<DB>,
+    db: ReadonlyProjectionDb<DB>,
+    tenantId: string,
+  ): Promise<Synonyms> {
+    const key = `${source.name}\u0000${tenantId}`;
+    let entry = this.#synonyms.get(key);
+    if (entry === undefined) {
+      entry = { source: source as unknown as SynonymSource<never>, synonyms: null, pending: null };
+      this.#synonyms.set(key, entry);
+    }
+    const current = entry;
+    if (current.synonyms !== null) return Promise.resolve(current.synonyms);
+    if (current.pending !== null) return current.pending;
+    const read: Promise<Synonyms> = source
+      .load(db, tenantId)
+      .then((groups) => {
+        const synonyms = synonymsWith(groups);
+        // Kept only if no change arrived while reading (a change drops `pending`).
+        if (current.pending === read) current.synonyms = synonyms;
+        return synonyms;
+      })
+      .finally(() => {
+        if (current.pending === read) current.pending = null;
+      });
+    current.pending = read;
+    return read;
   }
 
   async #refresh<DB>(

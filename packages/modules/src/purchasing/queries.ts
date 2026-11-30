@@ -7,10 +7,11 @@ import { z } from 'zod';
 
 import {
   normalizeText,
-  tableInputShape,
-  tablePage,
   type QueryContext,
   type QueryPage,
+  shopSynonyms,
+  tableInputShape,
+  tablePage,
   type TablePage,
 } from '@bolusi/core';
 
@@ -299,7 +300,7 @@ export async function listOrdersHandler(
   const orders = raw
     .map((row) => toOrder(row, lines.get(row.id) ?? []))
     .filter((order) => orderKept(order, input));
-  return tablePage(orders, input, ORDER_TABLE);
+  return tablePage(orders, input, ORDER_TABLE, await shopSynonyms(qctx));
 }
 
 /** Whether an order is in the list's tab and its stage and date facets. */

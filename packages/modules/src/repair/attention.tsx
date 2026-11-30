@@ -5,7 +5,14 @@
 // collected, stock below zero, orders partly in, a stock opname waiting on this approver). Every
 // part is read only for whoever may act on it, so nobody is shown a number they cannot act on.
 import { normalizeText } from '@bolusi/core';
-import { formatDate, formatDateTime, formatTime, keepNumbersWhole, t } from '@bolusi/i18n';
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatTime,
+  keepNumbersWhole,
+  t,
+} from '@bolusi/i18n';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { approvalKindKey, ta } from '../approvals/i18n.js';
@@ -27,6 +34,7 @@ import {
   repairAbilities,
   uncollectedBefore,
 } from './flows.js';
+import { readBelowList, type BelowListTicket } from './below-list-flags.js';
 import { tn, type RepairKey } from './i18n.js';
 import {
   GRADE_FIELD_LABEL,
@@ -96,9 +104,10 @@ export interface Attention {
 
 /**
  * The kinds of record the server flags for an owner: cash that came in after a count it predates,
- * and counts that lowered stock. Each is checked off the same way.
+ * counts that lowered stock, and servisan whose first price came in below the price list. Each is
+ * checked off the same way.
  */
-export const FLAGGED_KINDS = ['cash', 'stock'] as const;
+export const FLAGGED_KINDS = ['cash', 'stock', 'price'] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
 /**
@@ -229,17 +238,48 @@ function stockRow({ conflictId, movement }: LoweredCount, readAt: number): Flagg
   };
 }
 
+function priceRow(
+  { conflictId, ticket, repairs, listed }: BelowListTicket,
+  readAt: number,
+): FlaggedRow {
+  return {
+    conflictId,
+    entityId: ticket.id,
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim(), repairs]
+      .filter((part) => part !== '')
+      .join(' · '),
+    at: ticket.updatedAt,
+    line: {
+      what: repairs === '' ? ticket.ticketNumber : repairs,
+      value: formatMoney(ticket.quoteTotal),
+      on: ticketLine(ticket),
+      // What the list asks is what the owner weighs the price against, so it reads in text colour.
+      note:
+        listed === null
+          ? null
+          : tn('repair.attention.belowList.listed', { amount: formatMoney(listed) }),
+      meta: metaLine(null, ticket.updatedAt, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.recordedAt'), value: wholeDateTime(ticket.updatedAt) },
+    ],
+  };
+}
+
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
-  const [cash, stock] = await Promise.all([
+  const [cash, stock, price] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts),
     readLoweredCounts(rt.inventory, rt.conflicts),
+    readBelowList(rt, rt.conflicts),
   ]);
   // Oldest first by the time each row shows, as requests are.
   const byTime = (rows: FlaggedRow[]): FlaggedRow[] => rows.sort((a, b) => a.at - b.at);
   const groups: FlaggedGroup[] = [
     { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
     { kind: 'stock', rows: byTime((stock ?? []).map((count) => stockRow(count, now))) },
+    { kind: 'price', rows: byTime((price ?? []).map((ticket) => priceRow(ticket, now))) },
   ];
   return groups.filter((group) => group.rows.length > 0);
 }
@@ -517,7 +557,7 @@ export function ticketLine(
  * on an answer first, then a part in another Kualitas, then the cash records and counts flagged.
  * The counts of what else waits come after all of them.
  */
-export const ATTENTION_SECTIONS = ['requests', 'wrongGrades', 'cash', 'stock'] as const;
+export const ATTENTION_SECTIONS = ['requests', 'wrongGrades', 'cash', 'stock', 'price'] as const;
 export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
 
 /** Each section's title and the testID segment of its rows (its section adds an "s"). */
@@ -528,6 +568,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   wrongGrades: { title: 'repair.attention.wrongGrades', id: 'wrongGrade' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
+  price: { title: 'repair.attention.belowList.title', id: 'belowList' },
 };
 
 /** One row of a section, with what it opens. */

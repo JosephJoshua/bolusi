@@ -30,6 +30,7 @@ import type { ApprovalRow } from '../../approvals/queries.js';
 import { isPayApproval } from '../../pay/approval-copy.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 import { refusedMessage, useTick } from '../../screen-kit/index.js';
 import {
@@ -98,6 +99,7 @@ export function AttentionPage({
   // The section picked, or the first with something in it once the picked one has emptied.
   const current = groups.find((group) => group.section === chosen) ?? groups[0] ?? null;
   const columns = useMemo(() => attentionColumns(), []);
+  const synonyms = useShopSynonyms();
   const [view, setView] = useTableView('repair.attention.items', () =>
     tableView<typeof NO_KINDS>(NO_KINDS),
   );
@@ -122,8 +124,9 @@ export function AttentionPage({
             facets.kinds.includes(item.request.request.kind),
           value: () => null,
         },
+        synonyms,
       ),
-    [items, view],
+    [items, view, synonyms],
   );
   const kindOptions =
     current?.section === 'requests'
