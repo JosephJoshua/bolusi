@@ -1,10 +1,16 @@
 // The `pay` commands. Whether each may be recorded is its op's rule, run here before saving and on
 // the server on push; the commands only work out what the screens leave to the app (the commission
-// a payout pays, the installment it can take) and record the ops that go together.
+// a payout pays, the installment it can take) and record the ops that go together. Money a record
+// moves goes into the money ledger with it, under the record's own id (money payouts.ts), so Kas
+// shows it and the drawer's book stays right.
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
+import { seesExpected } from '../money/kas.js';
+import { CASH_ACCOUNT, MONEY_ENTRY_ENTITY, MONEY_OP } from '../money/constants.js';
+import { drawerForMoveQuery } from '../money/queries.js';
+import { MONEY_REFUSALS } from '../money/rules.js';
 import { zOptionalText } from '../shared/optional-text.js';
 import {
   MAX_COMMISSION_PERCENT,
@@ -22,12 +28,48 @@ import {
   WRITTEN_OFF,
 } from './constants.js';
 import { zPayAccount } from './operations.js';
+import { repaymentAccountOf } from './payout.js';
 import { kasbonQuery, payPersonQuery } from './queries.js';
 
 const zUserId = z.string().min(1);
 const zAmount = z.number().int().min(1).max(MAX_PAY_AMOUNT);
 const zReason = z.string().trim().min(1).max(MAX_PAY_NOTE);
 const zPercent = z.number().int().min(1).max(MAX_COMMISSION_PERCENT);
+
+/**
+ * From the drawer, nobody who sees the drawer pays out more than its book says is in it (as a cash
+ * move, money commands.ts); the server records cash as it really moved.
+ */
+async function requireCashInDrawer(
+  ctx: CommandContext,
+  account: string,
+  amount: number,
+): Promise<void> {
+  if (
+    account !== CASH_ACCOUNT ||
+    !seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission))
+  ) {
+    return;
+  }
+  const drawer = (await ctx.query(drawerForMoveQuery, { counts: 0, drawer: CASH_ACCOUNT })).rows[0]!
+    .expected;
+  if (amount > drawer) {
+    throw MONEY_REFUSALS.refuseOnDevice('moveAboveDrawer', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'amount', issue: `at most ${Math.max(0, drawer)}` },
+    });
+  }
+}
+
+/** The ledger's side of a pay record, under the record's own id. */
+function moneyOp(
+  ctx: CommandContext,
+  type: string,
+  id: string,
+  payload: Readonly<Record<string, unknown>>,
+) {
+  return ctx.op({ type, entityType: MONEY_ENTRY_ENTITY, entityId: id, payload });
+}
 
 // ── terms ────────────────────────────────────────────────────────────────────────────────────
 
@@ -87,10 +129,11 @@ export const giveAdvanceInput = z
   .strict();
 export type GiveAdvanceInput = z.input<typeof giveAdvanceInput>;
 
-export function giveAdvanceHandler(
+export async function giveAdvanceHandler(
   input: z.output<typeof giveAdvanceInput>,
   ctx: CommandContext,
-): CommandHandlerResult<{ advanceId: string }> {
+): Promise<CommandHandlerResult<{ advanceId: string }>> {
+  await requireCashInDrawer(ctx, input.account, input.amount);
   const advanceId = ctx.newId();
   const op = ctx.op({
     type: PAY_OP.advanceGranted,
@@ -104,7 +147,11 @@ export function giveAdvanceHandler(
       installment: input.installment,
     },
   });
-  return { ops: [op], result: { advanceId } };
+  const money = moneyOp(ctx, MONEY_OP.kasbonGranted, advanceId, {
+    amount: input.amount,
+    account: input.account,
+  });
+  return { ops: [op, money], result: { advanceId } };
 }
 
 export const repayAdvanceInput = z
@@ -135,7 +182,11 @@ export function repayAdvanceHandler(
       note: input.note,
     },
   });
-  return { ops: [op], result: { repaymentId } };
+  const money = moneyOp(ctx, MONEY_OP.kasbonSettled, repaymentId, {
+    amount: input.amount,
+    account: input.account,
+  });
+  return { ops: [op, money], result: { repaymentId } };
 }
 
 export const writeOffAdvanceInput = z.object({ userId: zUserId, reason: zReason }).strict();
@@ -163,7 +214,11 @@ export async function writeOffAdvanceHandler(
       note: input.reason,
     },
   });
-  return { ops: [op], result: { repaymentId } };
+  const money = moneyOp(ctx, MONEY_OP.kasbonSettled, repaymentId, {
+    amount: balance,
+    account: repaymentAccountOf(WRITTEN_OFF),
+  });
+  return { ops: [op, money], result: { repaymentId } };
 }
 
 export const voidInput = z.object({ id: z.string().min(1), reason: zReason }).strict();
@@ -179,7 +234,8 @@ export function voidAdvanceHandler(
     entityId: input.id,
     payload: { reason: input.reason },
   });
-  return { ops: [op], result: null };
+  const money = moneyOp(ctx, MONEY_OP.kasbonGrantedVoided, input.id, { reason: input.reason });
+  return { ops: [op, money], result: null };
 }
 
 export function voidRepaymentHandler(
@@ -192,7 +248,8 @@ export function voidRepaymentHandler(
     entityId: input.id,
     payload: { reason: input.reason },
   });
-  return { ops: [op], result: null };
+  const money = moneyOp(ctx, MONEY_OP.kasbonSettledVoided, input.id, { reason: input.reason });
+  return { ops: [op, money], result: null };
 }
 
 // ── payouts ──────────────────────────────────────────────────────────────────────────────────
@@ -248,6 +305,7 @@ export async function payMonthHandler(
     deduction: input.deduction,
     kasbon,
   });
+  if (figures.paid > 0) await requireCashInDrawer(ctx, input.account, figures.paid);
   const payoutId = ctx.newId();
   const repaymentId = figures.deduction > 0 ? ctx.newId() : null;
   const ops = [
@@ -265,6 +323,15 @@ export async function payMonthHandler(
       },
     }),
   ];
+  // Nothing leaves the drawer for a month that pays nothing (all of it went to kasbon).
+  if (figures.paid > 0) {
+    ops.push(
+      moneyOp(ctx, MONEY_OP.salaryPaid, payoutId, {
+        amount: figures.paid,
+        account: input.account,
+      }),
+    );
+  }
   if (repaymentId !== null) {
     ops.push(
       ctx.op({
@@ -279,6 +346,10 @@ export async function payMonthHandler(
           note: null,
         },
       }),
+      moneyOp(ctx, MONEY_OP.kasbonSettled, repaymentId, {
+        amount: figures.deduction,
+        account: repaymentAccountOf(SALARY_REPAYMENT),
+      }),
     );
   }
   return { ops, result: { payoutId, ...figures } };
@@ -288,6 +359,8 @@ export const voidPayoutInput = z
   .object({
     payoutId: z.string().min(1),
     repaymentId: z.string().min(1).nullable(),
+    /** What the payout paid out: nothing left the drawer for a month that paid nothing. */
+    paid: z.number().int().min(0).max(MAX_PAY_AMOUNT),
     reason: zReason,
   })
   .strict();
@@ -307,6 +380,7 @@ export function voidPayoutHandler(
       payload,
     }),
   ];
+  if (input.paid > 0) ops.push(moneyOp(ctx, MONEY_OP.salaryPaidVoided, input.payoutId, payload));
   if (input.repaymentId !== null) {
     ops.push(
       ctx.op({
@@ -315,6 +389,7 @@ export function voidPayoutHandler(
         entityId: input.repaymentId,
         payload,
       }),
+      moneyOp(ctx, MONEY_OP.kasbonSettledVoided, input.repaymentId, payload),
     );
   }
   return { ops, result: null };

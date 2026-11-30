@@ -72,6 +72,8 @@ export interface GalleryLabels {
   readonly primaryText: string;
   readonly secondaryText: string;
   readonly errorCode: string;
+  /** `core.status.supportDetails`: the link that shows an error's code. */
+  readonly details: string;
   /** `sync.chip.pending` (07-i18n §3.1 key grammar; the KEY is the contract, this is its value). */
   readonly pendingChip: string;
   /** `sync.chip.rejected`. */
@@ -240,7 +242,13 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
         <componentInventory.List
           state={{
             kind: 'error',
-            error: { title: l.title, errorCode: l.errorCode, retryLabel: l.retry, onRetry: noop },
+            error: {
+              title: l.title,
+              errorCode: l.errorCode,
+              detailsLabel: l.details,
+              retryLabel: l.retry,
+              onRetry: noop,
+            },
           }}
           renderRow={() => <componentInventory.ListRow primaryText="" />}
           keyExtractor={() => ''}
@@ -1098,6 +1106,66 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
     },
   ],
 
+  BottomActions: [
+    {
+      id: 'default',
+      render: (l) => (
+        <componentInventory.BottomActions
+          primary={<componentInventory.Button label={l.title} onPress={() => undefined} />}
+          more={
+            <componentInventory.Button
+              label={l.action}
+              variant="secondary"
+              onPress={() => undefined}
+            />
+          }
+        />
+      ),
+    },
+  ],
+
+  ButtonRow: [
+    {
+      id: 'two',
+      render: (l) => (
+        <componentInventory.ButtonRow>
+          <componentInventory.Button
+            label={l.title}
+            variant="secondary"
+            size="compact"
+            onPress={() => undefined}
+          />
+          <componentInventory.Button
+            label={l.action}
+            variant="secondary"
+            size="compact"
+            onPress={() => undefined}
+          />
+        </componentInventory.ButtonRow>
+      ),
+    },
+  ],
+
+  InlineAction: [
+    {
+      id: 'default',
+      render: (l) => (
+        <componentInventory.InlineAction
+          action={
+            <componentInventory.Button
+              label={l.action}
+              size="compact"
+              variant="secondary"
+              onPress={() => undefined}
+            />
+          }
+        >
+          <Text>{l.hint}</Text>
+        </componentInventory.InlineAction>
+      ),
+    },
+  ],
+
   // Renders nothing until a colleague's change marks the id: the resting state is the only one.
   FreshGlow: [{ id: 'resting', render: () => <componentInventory.FreshGlow id="gallery" /> }],
 
@@ -1143,6 +1211,7 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
           title={l.title}
           hint={l.hint}
           errorCode={l.errorCode}
+          detailsLabel={l.details}
           retryLabel={l.retry}
           onRetry={noop}
         />

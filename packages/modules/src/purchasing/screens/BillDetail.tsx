@@ -454,8 +454,9 @@ const styles = StyleSheet.create({
   // Space, not a line, sets the sum apart from the items; one line sits above Total.
   totals: { marginTop: space.xl },
   recorded: { ...type.caption, color: color.textMuted, marginTop: space.lg },
-  voidAction: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
-  secondAction: { marginTop: space.sm, alignItems: 'flex-start', marginLeft: -space.sm },
+  // Apart and centred at the end, as every record's final moves.
+  voidAction: { marginTop: space['2xl'], alignItems: 'center' },
+  secondAction: { marginTop: space.sm, alignItems: 'center' },
   voidHint: { marginTop: space.md },
   reason: { marginTop: space.lg },
 });

@@ -41,7 +41,8 @@ competing hierarchy, not missing decoration.
   after pickup) also wait under "Lainnya".
 - Status data leads with "Tandai sudah dicek" when changes were refused and with
   "Kirim sekarang" only when work waits; otherwise sending is a quiet link (`syncLead`).
-  Refusal codes are for support, behind "Lihat detail untuk laporan".
+  Refusal and error codes are for support, behind "Lihat detail untuk laporan"
+  (`ErrorState` requires that link's label with any `errorCode`).
 - **Destructive actions** are danger `TextButton`s placed apart at the end
   ("Batalkan servisan"), then confirmed in `ConfirmSheet`. They are never a
   solid red block that looks like the next step.
@@ -91,6 +92,13 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   phone, large font), every row stacks the same way, label on top and the
   control under it. Never squeeze a control to make it fit.
 - Amounts are right-aligned and top-aligned with their description.
+- In every table, grid and list with columns, numbers (amounts, stock, counts,
+  quantities) are right-aligned with tabular figures, and their column heading
+  is right-aligned over them, so digits line up by place value. Never centre a
+  number: centred numbers of different lengths stagger their digits. Text,
+  names and codes stay left. Only a lone mark (a checkbox, an icon) is centred.
+  `meta.align: 'end'` in the shared table and `numeric` in the editable grid do
+  this.
 - Related things close, unrelated things far: a section's title sits `space.sm`
   over its own content and `space['2xl']` below the section before it (`Section`
   on the phone, `Section` in ui-web on the PC), so the eye groups each title with
@@ -99,7 +107,42 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   filter) is a `SegmentedControl`: equal cells across the whole content width,
   as many to a row as keep every label on one line, never a few pills sized to
   their text with half the row empty. A short checklist is a `CheckGrid`. Lint
-  `bolusi/single-choice-control` refuses `ToggleChip`s used as radios.
+  `bolusi/single-choice-control` refuses `ToggleChip`s used as radios, on the
+  phone and the PC. On the PC one choice is `Segmented`: one line, and a list
+  of radio rows when the options do not fit beside each other; it never wraps
+  into ragged lines (layout check `uneven-choice`).
+- Height is the scarce thing on a phone. Every row must carry something:
+  - One level of tabs. A place's sections are the tabs; a list's views and
+    filters are one compact line under them (`SegmentedControl`
+    `layout="scroll"` `size="compact"`, with a filter or link chip at its end),
+    never a second full row of choices or a second tab bar.
+  - No hint rows. A line of help sits beside the control it explains (beside
+    the tabs, in the field's label or placeholder), behind the header's info
+    button (`AppShell`/`FlowScreen` `help`, which opens it in a sheet), or is
+    left out; never a row of its own above a list or a button.
+  - Text and its one action share a row: the text wraps, the button stays at
+    the end (`InlineAction`). A fact's action sits at the end of its label
+    (`Fact`), a section's at the end of its title (`Section` `action`). A short
+    button never drops to a line of its own at the left.
+  - A record page's other moves live in "Lainnya" beside the next step at the
+    bottom (`BottomActions`), not in a row of pills on the page. With no next
+    step, the likeliest other move takes its place; never a lone "Lainnya"
+    across the bar. Cancelling stays apart, centred at the end of the page, and
+    last and in red in "Lainnya".
+  - A few equal actions share the full width (`ButtonRow`); a lone full-width
+    outlined button inside a card is a row wasted.
+  - Over the bottom buttons, one line at most: what still blocks the primary,
+    else the question the buttons answer.
+- Things side by side line up: values beside each other start on the same line,
+  and nothing a button adds (its 36 dp, its hit area) pushes its neighbour down.
+- Every button has room: `space.sm` at least from the edge of its card, bar or
+  panel and from the button under it, and the dock's buttons from the screen's
+  bottom edge.
+- The layout check (`packages/test-support/src/layout-audit.ts`, run on every
+  screenshot of both apps) refuses `stranded-action`, `row-misaligned`,
+  `stacked-tabs`, `nested-scroll`, `cramped-edge` and `uneven-choice`, so
+  these come back as a failing test. It does not judge hierarchy or
+  readability: §10's fresh-eyes review does.
 - Group with background (`surfaceAlt` box, card) or spacing before reaching for
   borders. Dividers are hairlines.
 - Rows in a list are edge to edge, with no chevrons when the whole row is
@@ -323,7 +366,8 @@ Run the app, take screenshots of every changed screen and state (the layout chec
 
 1. Squint test: does the right thing lead? Is there exactly one primary?
 2. Is every size on the type ladder, every gap on the spacing scale?
-3. Do edges line up? Any control wrapped under its label?
+3. Do edges line up? Any control wrapped under its label? Any row that carries
+   nothing (a hint line, a lone button, a second tab bar, a big gap)?
 4. At 360 dp and at the system font at 1.3×: any label cut off, clipped or
    ellipsized? Anything touching with no space between?
 5. Any redundant label, chevron, title, or full-width secondary button?
@@ -332,6 +376,16 @@ Run the app, take screenshots of every changed screen and state (the layout chec
    the glossary terms? Is it short, and is nothing on the screen said twice?
 8. Loading, empty, error, offline and success states all present?
 9. Would this look at home next to Tokopedia, Traveloka or a good banking app?
+
+Then the fresh-eyes review, before a UI change is shown to the owner or merged:
+a separate reviewer (a new agent that has not seen the work) reads every
+screenshot of the changed screens, phone at 1× and 1.3× font and PC, Android
+emulator shots where there are any, against this checklist and the repair
+screens' bar (PR #19). It reports hierarchy, alignment, density, readability,
+wasted height, wrapping, ragged choices and stacked bars, screen by screen.
+Every finding is fixed, or answered in the PR with why it stays or which
+thread owns it. The author's own glance does not count: a reviewer that did
+not write the screen sees what the author has stopped seeing.
 
 Share the screenshots with the owner along with what was verified on a real
 device vs only in the browser.

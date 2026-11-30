@@ -60,7 +60,8 @@ export function Fact({
       <div data-testid={testId} className="col-span-full min-w-0">
         <dt className="flex items-center justify-between gap-2 text-small text-text-muted">
           {label}
-          {action}
+          {/* A text button's own padding given back, so its word ends on the pane's edge. */}
+          {action === undefined || action === null ? null : <span className="-mr-2">{action}</span>}
         </dt>
         <dd className="break-words text-body font-semibold text-text">{value}</dd>
       </div>

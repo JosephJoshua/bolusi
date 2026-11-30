@@ -33,6 +33,20 @@ export type {
 } from './media.js';
 export { useLiveQuery, type LiveSource, type QueryState } from './live.js';
 export { FRESH_ACTION_MS, TYPING_PAUSE_MS, useJustReplaced, useSettledValue } from './settled.js';
+export {
+  changeView,
+  DEFAULT_PAGE_SIZE,
+  pageCount,
+  PAGE_SIZES,
+  pageWindow,
+  tableView,
+  TableViewProvider,
+  useTableView,
+  viewRows,
+  type ColumnSort,
+  type TableView,
+  type TableViewStore,
+} from './table-view.js';
 export { useTick } from './tick.js';
 export type { DocumentPrinter, PrintResult } from './print.js';
 export {

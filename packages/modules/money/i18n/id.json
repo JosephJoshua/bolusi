@@ -13,7 +13,13 @@
     "cashMoveVoided": "Catatan kas dibatalkan",
     "categoriesChanged": "Kategori kas diubah",
     "supplierPaid": "Bayar supplier",
-    "supplierPaymentVoided": "Pembayaran supplier dibatalkan"
+    "supplierPaymentVoided": "Pembayaran supplier dibatalkan",
+    "kasbonGranted": "Kasbon diberikan",
+    "kasbonGrantedVoided": "Kasbon dibatalkan",
+    "kasbonSettled": "Cicilan kasbon",
+    "kasbonSettledVoided": "Cicilan kasbon dibatalkan",
+    "salaryPaid": "Gaji dibayar",
+    "salaryPaidVoided": "Pembayaran gaji dibatalkan"
   },
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
@@ -51,7 +57,8 @@
     "incomeNotAllowed": "Anda tidak memiliki izin mencatat uang masuk lain.",
     "cashOutNeedsApproval": "Uang keluar di atas batas laci ini perlu persetujuan pemilik toko.",
     "payoutNotFound": "Kas hanya dapat dikeluarkan sesuai pembayaran supplier yang dicatat pemilik.",
-    "receiptRequired": "Biaya toko perlu foto nota."
+    "receiptRequired": "Biaya toko perlu foto nota.",
+    "accountMoneyNotAllowed": "Anda tidak memiliki izin mencatat uang lewat QRIS, EDC, atau bank."
   },
   "method": {
     "cash": "Tunai",
@@ -113,7 +120,10 @@
     "receive": "Terima bayaran",
     "settle": "Selesaikan",
     "nothingOwed": "Semua pelanggan sudah lunas.",
-    "supplierPaid": "Bayar supplier"
+    "supplierPaid": "Bayar supplier",
+    "kasbonGranted": "Kasbon",
+    "kasbonSettled": "Cicilan kasbon",
+    "salaryPaid": "Gaji"
   },
   "moveKind": {
     "withdrawal": "Setor ke pemilik",
@@ -138,6 +148,9 @@
     "reasonHint": "Tulis alasan selisih terlebih dahulu."
   },
   "move": {
+    "drawerUntouched": "Uang di laci tidak berubah.",
+    "paidFrom": "Dibayar dari",
+    "receivedIn": "Diterima di",
     "kind": "Jenis",
     "account": "Ke rekening",
     "reason": "Keterangan",
@@ -209,7 +222,12 @@
     "photoNext": "Foto berikutnya",
     "photoDownload": "Simpan foto",
     "photoPosition": "{index} dari {total}",
-    "hasReceipt": "Ada nota"
+    "hasReceipt": "Ada nota",
+    "filter": {
+      "kind": "Jenis",
+      "staff": "Dicatat oleh"
+    },
+    "searchHint": "Cari servisan, catatan, atau nama"
   },
   "void": {
     "title": "Pembatalan pembayaran",

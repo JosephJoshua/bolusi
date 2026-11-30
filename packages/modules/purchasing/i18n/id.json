@@ -167,6 +167,8 @@
     "complete": "Sudah lengkap: {names}"
   },
   "supplier": {
+    "pick": "Pilih supplier",
+    "searchHint": "Cari nama atau nomor HP",
     "listTitle": "Supplier",
     "add": "Tambah supplier",
     "editTitle": "Ubah supplier",
@@ -207,7 +209,14 @@
     "copyFailed": "Pesan tidak dapat disalin.",
     "emptyHint": "Pesanan ke supplier akan muncul di sini.",
     "suppliersHint": "Supplier dipakai di semua toko.",
-    "currency": "Rp"
+    "currency": "Rp",
+    "searchHint": "Cari supplier atau nomor",
+    "filter": {
+      "supplier": "Supplier",
+      "stage": "Status",
+      "ordered": "Tanggal pesan",
+      "billed": "Tanggal tagihan"
+    }
   },
   "price": {
     "title": "Harga beli",

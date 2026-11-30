@@ -15,7 +15,7 @@ import {
   StatePanel,
   Switch,
   TextField,
-  ToggleChip,
+  ChipGrid,
 } from '@bolusi/ui-web';
 import { CircleOff, CreditCard, Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -356,21 +356,13 @@ function MethodDialog({
           />
           {form.everyStore ? null : (
             <>
-              <div
-                className="flex flex-wrap gap-2"
-                role="group"
-                aria-label={tm('money.methods.someStores')}
-              >
-                {form.stores.map((store) => (
-                  <ToggleChip
-                    key={store.id}
-                    label={store.name}
-                    selected={form.picked.includes(store.id)}
-                    onToggle={() => form.togglePicked(store.id)}
-                    testId={`${testId}.store.${store.id}`}
-                  />
-                ))}
-              </div>
+              <ChipGrid
+                label={tm('money.methods.someStores')}
+                options={form.stores.map((store) => ({ value: store.id, label: store.name }))}
+                isSelected={(id) => form.picked.includes(id)}
+                onToggle={form.togglePicked}
+                testIdOf={(id) => `${testId}.store.${id}`}
+              />
               {form.tried && form.noStore ? (
                 // As a field's own error reads (TextField).
                 <p
@@ -447,21 +439,13 @@ function DrawerDialog({
         />
         {form.everyone ? null : (
           <>
-            <div
-              className="flex flex-wrap gap-2"
-              role="group"
-              aria-label={tm('money.drawers.someRoles')}
-            >
-              {form.roles.map((role) => (
-                <ToggleChip
-                  key={role.id}
-                  label={role.name}
-                  selected={form.picked.includes(role.id)}
-                  onToggle={() => form.togglePicked(role.id)}
-                  testId={`${testId}.role.${role.id}`}
-                />
-              ))}
-            </div>
+            <ChipGrid
+              label={tm('money.drawers.someRoles')}
+              options={form.roles.map((role) => ({ value: role.id, label: role.name }))}
+              isSelected={(id) => form.picked.includes(id)}
+              onToggle={form.togglePicked}
+              testIdOf={(id) => `${testId}.role.${id}`}
+            />
             {form.tried && form.noRole ? (
               // As a field's own error reads (TextField).
               <p

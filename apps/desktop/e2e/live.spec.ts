@@ -443,7 +443,12 @@ async function signInAs(name: string | null, pin: string): Promise<void> {
 test('the owner enters 300 parts at once from a pasted sheet, saved in the core and synced', async () => {
   await signInAs(null, '246802');
   await counter.getByTestId('nav.parts').click();
-  await counter.getByTestId('inventory.desk.bulk').click();
+  // A narrow window folds the setup buttons into "Lainnya".
+  const more = counter.getByTestId('inventory.desk.more');
+  if (await more.isVisible()) {
+    await more.click();
+    await counter.getByRole('menuitem', { name: 'Tambah banyak' }).click();
+  } else await counter.getByTestId('inventory.desk.bulk').click();
   const sheet = counter.getByTestId('inventory.desk.bulk.grid.body');
   await sheet.focus();
   const text = Array.from(

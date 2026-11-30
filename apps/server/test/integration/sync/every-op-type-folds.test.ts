@@ -1068,7 +1068,8 @@ function journey(world: ChainWorld): OpSpec[] {
       }),
       schemaVersion: 3,
     },
-    // pay: commission on at the store, a colleague's salary, a kasbon, a month's pay taken back
+    // pay: commission on at the store, a colleague's salary, a kasbon, a month's pay taken back,
+    // each with its money side in Kas
     {
       type: 'pay.store_commission_set',
       entityType: 'pay_store',
@@ -1094,14 +1095,32 @@ function journey(world: ChainWorld): OpSpec[] {
       },
     },
     {
+      type: 'money.kasbon_granted',
+      entityType: 'money_entry',
+      entityId: id(0x800),
+      payload: { amount: 500_000, account: 'cash' },
+    },
+    {
       type: 'pay.advance_settled',
       entityType: 'pay_repayment',
       entityId: id(0x801),
       payload: { userId: ASKER, amount: 50_000, via: 'cash', payoutId: null, note: null },
     },
     {
+      type: 'money.kasbon_settled',
+      entityType: 'money_entry',
+      entityId: id(0x801),
+      payload: { amount: 50_000, account: 'cash' },
+    },
+    {
       type: 'pay.repayment_voided',
       entityType: 'pay_repayment',
+      entityId: id(0x801),
+      payload: { reason: 'Salah catat' },
+    },
+    {
+      type: 'money.kasbon_settled_voided',
+      entityType: 'money_entry',
       entityId: id(0x801),
       payload: { reason: 'Salah catat' },
     },
@@ -1122,10 +1141,22 @@ function journey(world: ChainWorld): OpSpec[] {
       },
     },
     {
+      type: 'money.salary_paid',
+      entityType: 'money_entry',
+      entityId: id(0x802),
+      payload: { amount: 1_900_000, account: 'cash' },
+    },
+    {
       type: 'pay.advance_settled',
       entityType: 'pay_repayment',
       entityId: id(0x803),
       payload: { userId: ASKER, amount: 100_000, via: 'salary', payoutId: id(0x802), note: null },
+    },
+    {
+      type: 'money.kasbon_settled',
+      entityType: 'money_entry',
+      entityId: id(0x803),
+      payload: { amount: 100_000, account: 'salaries' },
     },
     {
       type: 'pay.payout_voided',
@@ -1134,8 +1165,20 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { reason: 'Salah orang' },
     },
     {
+      type: 'money.salary_paid_voided',
+      entityType: 'money_entry',
+      entityId: id(0x802),
+      payload: { reason: 'Salah orang' },
+    },
+    {
       type: 'pay.repayment_voided',
       entityType: 'pay_repayment',
+      entityId: id(0x803),
+      payload: { reason: 'Salah orang' },
+    },
+    {
+      type: 'money.kasbon_settled_voided',
+      entityType: 'money_entry',
       entityId: id(0x803),
       payload: { reason: 'Salah orang' },
     },
@@ -1148,6 +1191,12 @@ function journey(world: ChainWorld): OpSpec[] {
     {
       type: 'pay.advance_voided',
       entityType: 'pay_advance',
+      entityId: id(0x800),
+      payload: { reason: 'Batal' },
+    },
+    {
+      type: 'money.kasbon_granted_voided',
+      entityType: 'money_entry',
       entityId: id(0x800),
       payload: { reason: 'Batal' },
     },

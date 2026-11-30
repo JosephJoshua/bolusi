@@ -65,7 +65,7 @@ export const DEMO_USERS: readonly SwitcherUser[] = [
     photoMediaId: null,
     lastActiveAt: HARNESS_NOW - 45 * MINUTE,
     needsFirstPin: false,
-    roleKeys: ['staff'],
+    roleKeys: ['cashier'],
   },
   {
     id: 'u-budi',
@@ -73,7 +73,15 @@ export const DEMO_USERS: readonly SwitcherUser[] = [
     photoMediaId: null,
     lastActiveAt: null,
     needsFirstPin: true,
-    roleKeys: ['staff'],
+    roleKeys: ['technician'],
+  },
+  {
+    id: 'u-maria',
+    name: 'Maria Kogoya',
+    photoMediaId: null,
+    lastActiveAt: HARNESS_NOW - 90 * MINUTE,
+    needsFirstPin: false,
+    roleKeys: ['manager'],
   },
   {
     id: 'u-yosua',

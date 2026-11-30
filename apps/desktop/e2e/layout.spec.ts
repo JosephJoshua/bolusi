@@ -102,10 +102,22 @@ for (const [width, height] of [
       .click();
     await page
       .getByTestId('repair.desk.intake.grade.screen')
-      .getByRole('button', { name: 'Original' })
+      .getByRole('radio', { name: 'Original' })
       .click();
     await page.getByTestId('repair.desk.intake.grade').scrollIntoViewIfNeeded();
     await check(`intake-grade-${size}`);
+    // A phone the list prices: its line fills in; typed lower, the list's price shows under it.
+    const input = (id: string) =>
+      page.locator(`input[data-testid="${id}"], [data-testid="${id}"] input`).first();
+    await input('repair.desk.intake.brand').fill('Samsung');
+    await input('repair.desk.intake.model').fill('Galaxy A12');
+    await expect(input('repair.desk.intake.line.0.description')).toHaveValue(
+      'Ganti layar (Original)',
+    );
+    await input('repair.desk.intake.line.0.amount').fill('400000');
+    await expect(page.getByTestId('repair.desk.intake.line.0.listed')).toContainText('Rp 450.000');
+    await page.getByTestId('repair.desk.intake.lines').scrollIntoViewIfNeeded();
+    await check(`intake-listed-${size}`);
     await page.keyboard.press('Escape');
     // Leaving an intake with something typed asks first.
     const discard = page.getByRole('alertdialog');
@@ -165,6 +177,15 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.kas.tabs.positions').click();
     await page.getByTestId('money.desk.positions.drawers').waitFor();
     await check(`positions-${size}`);
+    // An owner's cost may be paid from a bank account instead of the drawer.
+    await page.getByTestId('money.desk.kas.tabs.today').click();
+    await page.getByTestId('money.desk.kas.move').click();
+    await page.getByTestId('money.desk.move.kind.expense').click();
+    await expect(page.getByTestId('money.desk.move.through')).toBeVisible();
+    await page.getByTestId('money.desk.move.through').getByText('Transfer BRI').click();
+    await check(`move-bank-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('money.desk.move')).toHaveCount(0);
     // The owner's price list is a sheet to type or paste into.
     await page
       .getByRole('navigation')
@@ -245,6 +266,62 @@ for (const [width, height] of [
     await page.getByTestId('purchasing.desk.pay').getByText('Laci utama').click();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('purchasing.desk.pay')).toHaveCount(0);
+
+    // A new bill: seven suppliers, so a search above them finds one, typos and all.
+    await page.getByTestId('purchasing.desk.newBill').click();
+    await expect(page.getByTestId('purchasing.desk.billForm.supplier.search')).toBeVisible();
+    await check(`bill-form-${size}`);
+    await page.getByTestId('purchasing.desk.billForm.supplier.search').fill('toko abdi');
+    await page.getByRole('radio', { name: /Toko Abadi/ }).click();
+    await check(`bill-form-search-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
+
+    // The owner's Gaji under Kas: the people, a technician's pay open beside them, and paying him.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Gaji', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('pay.desk.table')).toBeVisible();
+    await check(`gaji-${size}`);
+    await page.getByTestId('pay.desk.giveKasbon').click();
+    await expect(page.getByTestId('pay.desk.kasbon')).toBeVisible();
+    await check(`gaji-kasbon-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.kasbon')).toHaveCount(0);
+    await page.getByTestId('pay.desk.table').getByText('Budi Santoso').first().click();
+    await expect(page.getByTestId('pay.desk.person.servisan')).toBeVisible();
+    await check(`gaji-person-${size}`);
+    await page.getByTestId('pay.desk.person.more').click();
+    await expect(page.getByRole('menuitem').first()).toBeVisible();
+    await check(`gaji-more-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('pay.desk.person.pay').click();
+    await expect(page.getByTestId('pay.desk.payout')).toBeVisible();
+    await check(`gaji-payout-${size}`);
+    await page.getByTestId('pay.desk.payout.submit').click();
+    await expect(page.getByTestId('pay.desk.payout')).toHaveCount(0);
+    await expect(page.getByTestId('pay.desk.person.paidOn')).toBeVisible();
+    await check(`gaji-paid-${size}`);
+    await page.getByTestId('pay.desk.person.setTerms').click();
+    await expect(page.getByTestId('pay.desk.terms')).toBeVisible();
+    await check(`gaji-terms-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.terms')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('pay.desk.setCommission').click();
+    await expect(page.getByTestId('pay.desk.storeCommission')).toBeVisible();
+    await check(`gaji-store-commission-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.storeCommission')).toHaveCount(0);
+
+    // An owner reads their own pay in Gaji itself, so the person menu has no "Gaji saya".
+    await page.getByTestId('desktop.person').click();
+    await expect(page.getByRole('menuitem').first()).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Gaji saya' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
 
     // The owner's repair types, each part repair with its grades and each grade's warranty.
     await page

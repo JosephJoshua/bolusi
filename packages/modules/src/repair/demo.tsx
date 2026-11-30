@@ -36,6 +36,8 @@ import { catalogModelSearch } from './model-picker.js';
 import { demoPrices } from './price-demo.js';
 import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import { demoPurchasingRuntime } from '../purchasing/demo.js';
+import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from '../pay/constants.js';
+import { demoPayRuntime } from '../pay/demo.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
   NOTHING_HIDDEN,
@@ -98,6 +100,7 @@ export const DEMO_REPAIR_ROLES = {
       PLATFORM_PERMISSION.conflictView,
       PLATFORM_PERMISSION.conflictAcknowledge,
       PLATFORM_PERMISSION.aiScan,
+      ...Object.values(PAY_PERMISSION),
     ],
   },
   counter: {
@@ -116,12 +119,13 @@ export const DEMO_REPAIR_ROLES = {
       M.receive,
       M.moveCash,
       M.countCash,
+      PAY_PERMISSION.own,
     ],
   },
   technician: {
     userId: 'u-budi',
     name: 'Budi Santoso',
-    permissions: [P.read, P.work, I.read, I.useParts],
+    permissions: [P.read, P.work, I.read, I.useParts, PAY_PERMISSION.own],
   },
   /** A manager: counter and repair work, plus the owners' money decisions up to a limit. */
   manager: {
@@ -153,8 +157,10 @@ export const DEMO_REPAIR_ROLES = {
       M.refund,
       M.voidPayment,
       M.extendCredit,
+      PAY_PERMISSION.own,
+      PAY_PERMISSION.advances,
     ],
-    /** Per servisan, as the store owner set them in "Batas wewenang". */
+    /** Per servisan (kasbon: per kasbon), as the store owner set them in "Batas wewenang". */
     limits: {
       [P.discount]: 50_000,
       [P.cancel]: 50_000,
@@ -162,6 +168,7 @@ export const DEMO_REPAIR_ROLES = {
       [M.refund]: 30_000,
       [M.voidPayment]: 30_000,
       [M.extendCredit]: 100_000,
+      [PAY_PERMISSION.advances]: 1_000_000,
     },
   },
   /** A store owner: may choose what this store uses, not change the franchise's lists. */
@@ -186,6 +193,7 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(M).filter(
         (id) => id !== M.manageCentralAccounts && id !== M.manageCategories,
       ),
+      ...Object.values(PAY_PERMISSION),
     ],
   },
 } as const;
@@ -1067,7 +1075,7 @@ export function demoRepairRuntime(
         index: new FuzzyIndex(
           tickets.map((t) => ({
             id: t.id,
-            text: [t.customerName, t.deviceBrand, t.deviceModel],
+            text: [t.customerName, t.deviceBrand, t.deviceModel, t.complaint],
             phones: [t.customerPhone],
             numbers: [t.deviceImei],
             codes: [t.ticketNumber],
@@ -1876,6 +1884,8 @@ export function demoRepairRuntime(
   }
   // Everyone asks for and answers approvals; the decision's own permission says what.
   let permitted = new Set<string>([...actor.permissions, APPROVAL_PERMISSION.use]);
+  // Pay, beside the ledger: built below, asked for by a kasbon approved here.
+  let pay: ReturnType<typeof demoPayRuntime> | null = null;
   // Last night's float came in after the count it is dated before, and yesterday's count found a
   // screen fewer: Perlu dicek asks an owner to look at both.
   const conflicts = demoCountConflicts({
@@ -1899,6 +1909,16 @@ export function demoRepairRuntime(
   });
   const approvals = demoApprovals({
     kinds: {
+      // A kasbon above the Manajer's limit, asked of an owner.
+      [PAY_APPROVAL_KIND.advance]: {
+        permission: PAY_PERMISSION.advances,
+        commandPermission: PAY_PERMISSION.advances,
+        amount: (input) => Number(input['amount'] ?? 0),
+        targetId: (input) => String(input['userId']),
+        targetType: PAY_EMPLOYEE_ENTITY,
+        targetName: (input) => NAMES.get(String(input['userId'])) ?? null,
+        apply: (input) => pay?.run('giveAdvance', input as never),
+      },
       'repair.discount': {
         permission: P.discount,
         commandPermission: P.quoteChange,
@@ -2077,9 +2097,25 @@ export function demoRepairRuntime(
     },
     notify,
   });
+  pay = demoPayRuntime({
+    now: HARNESS_NOW,
+    actor: () => ({
+      userId: actor.userId,
+      permissions: [...permitted],
+      limits: (actor as { readonly limits?: Readonly<Record<string, number>> }).limits ?? {},
+    }),
+    staff: [...NAMES].map(([id, name]) => ({ id, name })),
+    owners: [DEMO_REPAIR_ROLES.owner.userId, DEMO_REPAIR_ROLES.storeOwner.userId],
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    notify,
+  });
   const runtime = {
     inventory,
     purchasing,
+    pay,
     // The demo keeps no log; the apps wire their diagnostics channel.
     diagnostics: { warn: () => {} },
     get userId() {

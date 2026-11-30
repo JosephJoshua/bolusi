@@ -51,6 +51,21 @@ export const MONEY_OP = {
   supplierPaid: 'money.supplier_paid',
   /** That payment cancelled with its supplier payment. */
   supplierPaymentVoided: 'money.supplier_payment_voided',
+  /** A kasbon given out, recorded only with pay's kasbon under the same id. */
+  kasbonGranted: 'money.kasbon_granted',
+  /** That kasbon cancelled with pay's. */
+  kasbonGrantedVoided: 'money.kasbon_granted_voided',
+  /**
+   * Kasbon paid back: into the drawer or a bank, held back from pay, or written off. Recorded only
+   * with pay's repayment under the same id.
+   */
+  kasbonSettled: 'money.kasbon_settled',
+  /** That repayment cancelled with pay's. */
+  kasbonSettledVoided: 'money.kasbon_settled_voided',
+  /** A month's pay paid out, recorded only with pay's payout under the same id. */
+  salaryPaid: 'money.salary_paid',
+  /** That payout cancelled with pay's. */
+  salaryPaidVoided: 'money.salary_paid_voided',
 } as const;
 export type MoneyOpType = (typeof MONEY_OP)[keyof typeof MONEY_OP];
 
@@ -100,6 +115,11 @@ export const MONEY_PERMISSION = {
   manageCategories: 'money.manage_categories',
   /** Record money coming into the drawer other than from a customer ("Uang masuk lain"). */
   recordIncome: 'money.record_income',
+  /**
+   * Record a store cost paid from, or other money received into, a QRIS, card machine or bank
+   * account rather than a drawer (owners: no count checks an account, only its bank statement).
+   */
+  recordAccountMoney: 'money.record_account_money',
 } as const;
 
 /**
@@ -131,14 +151,27 @@ export function paymentAccountIdOf(ref: string): string | null {
   return ref.startsWith(PAYMENT_ACCOUNT_PREFIX) ? ref.slice(PAYMENT_ACCOUNT_PREFIX.length) : null;
 }
 
+/** Entry kinds that move money for another module's record (payouts.ts). */
+export const PAYOUT_KINDS = [
+  'supplier_paid',
+  'kasbon_granted',
+  'kasbon_settled',
+  'salary_paid',
+] as const;
+
+/** Which way each such record moves the account it names: out of it, or into it. */
+export const PAYOUT_DIRECTION = {
+  supplier_paid: 'out',
+  kasbon_granted: 'out',
+  kasbon_settled: 'in',
+  salary_paid: 'out',
+} as const satisfies Readonly<Record<(typeof PAYOUT_KINDS)[number], 'in' | 'out'>>;
+
 /**
  * The ledger's own accounts. A line on `receivable` names its document, so one document's balance
  * is a sum: positive while the customer owes, negative while they have paid ahead (a DP).
  * The stock and purchasing accounts are reserved for that module, which posts through here too.
  */
-/** Entry kinds that pay money out for another module's record (payouts.ts). */
-export const PAYOUT_KINDS = ['supplier_paid'] as const;
-
 export const SYSTEM_ACCOUNT = {
   receivable: 'receivable',
   serviceRevenue: 'service_revenue',
@@ -149,6 +182,10 @@ export const SYSTEM_ACCOUNT = {
   ownerDraw: 'owner_draw',
   ownerCapital: 'owner_capital',
   expense: 'expense',
+  /** Kasbon out to staff, still owed back. */
+  staffAdvances: 'staff_advances',
+  /** Salaries and commission paid, with what was held back of them for kasbon. */
+  salaries: 'salaries',
   /** Money that came in other than from a customer: scrap sold, a supplier's cashback. */
   otherIncome: 'other_income',
   // Reserved for parts, stock and purchasing.
@@ -259,6 +296,9 @@ export const ENTRY_KINDS = [
   'cash_counted',
   'cash_adjusted',
   'supplier_paid',
+  'kasbon_granted',
+  'kasbon_settled',
+  'salary_paid',
 ] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 

@@ -46,6 +46,7 @@ export const APPROVALS_KEYS = [
   'approvals.row.withdrawn',
   'approvals.step.title',
   'approvals.step.askedBy',
+  'approvals.step.reason',
   'approvals.step.question',
   'approvals.step.note',
   'approvals.step.beyondLimit',

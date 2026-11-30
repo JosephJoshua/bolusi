@@ -1,0 +1,676 @@
+/**
+ * The pay tasks, each a full-screen step: giving a kasbon (or asking an owner for one above the
+ * limit), taking an installment back into Kas, paying the month, setting someone's salary and
+ * rate, the store's commission, changing commission by hand, and cancelling a mistake.
+ */
+import { formatMoney } from '@bolusi/i18n';
+import {
+  Banner,
+  color,
+  SegmentedControl,
+  space,
+  SwitchRow,
+  Text,
+  TextInput,
+  type,
+} from '@bolusi/ui';
+import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { AmountField, Line } from '../../money/screens/KasSteps.js';
+import { type DiscardGuard } from '../../screen-kit/index.js';
+import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
+
+import { MAX_PAY_NOTE } from '../constants.js';
+import {
+  useAdjustForm,
+  useKasbonForm,
+  usePayMonthForm,
+  useRepayForm,
+  useStoreCommissionForm,
+  useTermsForm,
+  useUndoForm,
+  type PayAccountChoice,
+  type PayUndo,
+} from '../forms.js';
+import { usePayRuntime } from '../runtime.js';
+import { monthText, nameWhole, undoCopy } from '../statement-view.js';
+import { tpay } from '../i18n.js';
+import type { PayStatement, PayTerms } from '../queries.js';
+
+interface StepProps {
+  readonly chrome: ScreenChrome;
+  readonly onCancel: () => void;
+  /** Hardware back asks through this while something typed would be lost. */
+  readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
+  readonly testID?: string | undefined;
+}
+
+/** Leaving a step with something typed asks first, from the header back and hardware back alike. */
+function useStepLeave(
+  dirty: boolean,
+  { onCancel, onRegisterDiscardGuard }: StepProps,
+  testID: string,
+): { readonly onBack: () => void; readonly overlay: ReactNode } {
+  const discard = useDiscardConfirm({
+    dirty,
+    copy: {
+      title: tpay('pay.discard.title'),
+      message: tpay('pay.discard.message'),
+      confirm: tpay('pay.discard.confirm'),
+      keep: tpay('pay.discard.keep'),
+    },
+    onRegisterDiscardGuard,
+    testID,
+  });
+  return { onBack: () => discard.requestLeave(onCancel), overlay: discard.overlay };
+}
+
+/** The drawer or a bank account, as chips; one choice is always picked. */
+function AccountChips({
+  label,
+  accounts,
+  value,
+  onChange,
+  testID,
+}: {
+  readonly label: string;
+  readonly accounts: readonly PayAccountChoice[];
+  readonly value: string;
+  readonly onChange: (ref: string) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.gap}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <SegmentedControl
+        options={accounts.map((account) => ({
+          value: account.ref,
+          label: account.name ?? tpay('pay.account.drawer'),
+        }))}
+        value={value}
+        onChange={onChange}
+        testID={testID}
+      />
+    </View>
+  );
+}
+
+/** A percent typed as digits, 0 to 100. */
+function PercentField({
+  label,
+  digits,
+  onChange,
+  testID,
+}: {
+  readonly label: string;
+  readonly digits: string;
+  readonly onChange: (digits: string) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <TextInput
+      label={label}
+      value={digits}
+      onChangeText={(text) => {
+        onChange(text.replace(/\D/g, '').slice(0, 3));
+      }}
+      keyboardType="number-pad"
+      selectTextOnFocus
+      suffix="%"
+      testID={testID}
+    />
+  );
+}
+
+// ── kasbon ─────────────────────────────────────────────────────────────────────────────────────
+
+export function KasbonStep({
+  chrome,
+  userId,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.kasbon',
+}: StepProps & {
+  /** The person it is for; null picks one in the step. */
+  readonly userId: string | null;
+  readonly onDone: (
+    outcome: 'given' | 'asked',
+    given: { readonly userId: string; readonly amount: number },
+  ) => void;
+}): React.JSX.Element {
+  const form = useKasbonForm(userId, onDone);
+  const runtime = usePayRuntime();
+  const chosen = form.userId === null ? null : (runtime.nameOf(form.userId) ?? null);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, amount, missing, overLimit, limit } = form;
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.kasbon.title')}
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={
+        overLimit
+          ? tpay('pay.kasbon.ask')
+          : amount === null || amount === 0
+            ? tpay('pay.kasbon.saveEmpty')
+            : tpay('pay.kasbon.save', { amount: formatMoney(amount) })
+      }
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing !== null ? tpay(missing) : undefined}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      {userId === null ? (
+        <View>
+          <Text style={styles.fieldLabel}>{tpay('pay.kasbon.person')}</Text>
+          <View testID={`${testID}.people`}>
+            <SegmentedControl
+              options={form.people.map((person) => ({ value: person.id, label: person.name }))}
+              value={form.userId ?? ''}
+              onChange={form.setUserId}
+              testID={`${testID}.person`}
+            />
+          </View>
+        </View>
+      ) : null}
+      {form.current === null || form.current === 0 || chosen === null ? null : (
+        <Text style={userId === null ? styles.hintGap : styles.hint} testID={`${testID}.current`}>
+          {tpay('pay.kasbon.current', { name: chosen, amount: formatMoney(form.current) })}
+        </Text>
+      )}
+      <View style={userId === null ? styles.gap : undefined}>
+        <AmountField
+          label={tpay('pay.kasbon.amount')}
+          digits={form.digits}
+          onChange={form.setDigits}
+          testID={`${testID}.amount`}
+        />
+        {limit === null ? null : overLimit ? (
+          <View style={styles.warn}>
+            <Banner
+              variant="warning"
+              message={tpay('pay.kasbon.overLimit', { limit: formatMoney(limit) })}
+              testID={`${testID}.limit`}
+            />
+          </View>
+        ) : (
+          <Text style={styles.hint} testID={`${testID}.limit`}>
+            {tpay('pay.kasbon.limit', { limit: formatMoney(limit) })}
+          </Text>
+        )}
+      </View>
+      <View style={styles.gap}>
+        <AmountField
+          label={tpay('pay.kasbon.installment')}
+          digits={form.installmentDigits}
+          onChange={form.setInstallmentDigits}
+          testID={`${testID}.installment`}
+        />
+        <Text style={styles.hint}>
+          {form.months === null
+            ? tpay('pay.kasbon.installmentHintEmpty')
+            : tpay('pay.kasbon.installmentHint', { months: form.months })}
+        </Text>
+      </View>
+      <AccountChips
+        label={tpay('pay.kasbon.from')}
+        accounts={form.accounts}
+        value={form.account}
+        onChange={form.setAccount}
+        testID={`${testID}.accounts`}
+      />
+      <View style={styles.gap}>
+        <TextInput
+          label={tpay('pay.kasbon.reason')}
+          value={form.reason}
+          onChangeText={form.setReason}
+          maxLength={MAX_PAY_NOTE}
+          testID={`${testID}.reason`}
+        />
+      </View>
+    </FlowScreen>
+  );
+}
+
+export function RepayStep({
+  chrome,
+  userId,
+  balance,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.repay',
+}: StepProps & {
+  readonly userId: string;
+  readonly balance: number;
+  readonly onDone: (amount: number) => void;
+}): React.JSX.Element {
+  const form = useRepayForm(userId, balance, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, amount, missing } = form;
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.repay.title')}
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={
+        amount === null || amount === 0
+          ? tpay('pay.repay.saveEmpty')
+          : tpay('pay.repay.save', { amount: formatMoney(amount) })
+      }
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing === null ? undefined : tpay(missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Line label={tpay('pay.repay.owed')} value={formatMoney(balance)} strong />
+      <View style={styles.gap}>
+        <AmountField
+          label={tpay('pay.repay.amount')}
+          digits={form.digits}
+          onChange={form.setDigits}
+          testID={`${testID}.amount`}
+        />
+      </View>
+      <AccountChips
+        label={tpay('pay.repay.into')}
+        accounts={form.accounts}
+        value={form.account}
+        onChange={form.setAccount}
+        testID={`${testID}.accounts`}
+      />
+      <View style={styles.gap}>
+        <TextInput
+          label={tpay('pay.repay.note')}
+          value={form.note}
+          onChangeText={form.setNote}
+          maxLength={MAX_PAY_NOTE}
+          testID={`${testID}.note`}
+        />
+      </View>
+    </FlowScreen>
+  );
+}
+
+// ── the monthly payout ─────────────────────────────────────────────────────────────────────────
+
+export function PayMonthStep({
+  chrome,
+  statement,
+  name,
+  at,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.payout',
+}: StepProps & {
+  readonly statement: PayStatement;
+  /** Who is paid, named in the title so the wrong person is never paid. */
+  readonly name: string;
+  /** When the figures were read: commission is counted up to then. */
+  readonly at: number;
+  readonly onDone: (paid: number) => void;
+}): React.JSX.Element {
+  const form = usePayMonthForm(statement, at, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, figures, kasbon, missing } = form;
+  const month = monthText(statement.month);
+  const carried = statement.commission.owed - figures.commission;
+  const pending = statement.commission.pending;
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.payout.title', { name: nameWhole(name) })}
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={tpay('pay.payout.save', { amount: formatMoney(figures.paid) })}
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing === null ? undefined : tpay(missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.heading}>{month}</Text>
+      <View style={[styles.sum, styles.gap]}>
+        <Line label={tpay('pay.payout.salary')} value={formatMoney(figures.salary)} />
+        <Line
+          label={tpay('pay.payout.commission')}
+          value={formatMoney(figures.commission)}
+          testID={`${testID}.commission`}
+        />
+        {kasbon.balance > 0 ? (
+          <Line
+            label={tpay('pay.payout.deduction')}
+            value={formatMoney(-figures.deduction)}
+            testID={`${testID}.deduction`}
+          />
+        ) : null}
+        <View style={styles.divider} />
+        <Line
+          label={tpay('pay.payout.total')}
+          value={formatMoney(figures.paid)}
+          strong
+          testID={`${testID}.paid`}
+        />
+      </View>
+      {carried < 0 ? (
+        <Text style={styles.hint}>
+          {tpay('pay.payout.carry', { amount: formatMoney(-carried) })}
+        </Text>
+      ) : null}
+      {pending > 0 ? (
+        <Text style={styles.hint}>{tpay('pay.payout.pending', { count: pending })}</Text>
+      ) : null}
+      {kasbon.balance > 0 ? (
+        <View style={styles.gap}>
+          <AmountField
+            label={tpay('pay.payout.deductionField')}
+            digits={form.deductionDigits}
+            onChange={form.setDeductionDigits}
+            testID={`${testID}.deductionField`}
+          />
+          <Text style={styles.hint}>
+            {tpay('pay.payout.deductionHint', {
+              balance: formatMoney(kasbon.balance),
+              usual: formatMoney(form.usual.deduction),
+            })}
+          </Text>
+        </View>
+      ) : null}
+      {form.changed ? (
+        <View style={styles.gap}>
+          <TextInput
+            label={tpay('pay.payout.note')}
+            value={form.note}
+            onChangeText={form.setNote}
+            maxLength={MAX_PAY_NOTE}
+            testID={`${testID}.note`}
+          />
+        </View>
+      ) : null}
+      <AccountChips
+        label={tpay('pay.payout.from')}
+        accounts={form.accounts}
+        value={form.account}
+        onChange={form.setAccount}
+        testID={`${testID}.accounts`}
+      />
+    </FlowScreen>
+  );
+}
+
+// ── terms and the store's rate ─────────────────────────────────────────────────────────────────
+
+export function TermsStep({
+  chrome,
+  userId,
+  name,
+  terms,
+  storePercent,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.terms',
+}: StepProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly terms: PayTerms | null;
+  /** The store's rate now; null while commission is off. */
+  readonly storePercent: number | null;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useTermsForm(userId, terms, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, missing } = form;
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.terms.title')}
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={tpay('pay.terms.save')}
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing === null ? undefined : tpay(missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.heading}>{name}</Text>
+      <View style={styles.gap}>
+        <AmountField
+          label={tpay('pay.terms.salary')}
+          digits={form.salaryDigits}
+          onChange={form.setSalaryDigits}
+          testID={`${testID}.salary`}
+        />
+        <Text style={styles.hint}>{tpay('pay.terms.salaryHint')}</Text>
+      </View>
+      <View style={styles.gap}>
+        <Text style={styles.fieldLabel}>{tpay('pay.terms.commission')}</Text>
+        <SegmentedControl<'store' | 'own'>
+          options={[
+            {
+              value: 'store',
+              label:
+                storePercent === null
+                  ? tpay('pay.terms.followStore')
+                  : tpay('pay.terms.followStoreValue', { percent: storePercent }),
+            },
+            { value: 'own', label: tpay('pay.terms.own') },
+          ]}
+          value={form.own ? 'own' : 'store'}
+          onChange={(value) => form.setOwn(value === 'own')}
+          testID={`${testID}.mode`}
+        />
+      </View>
+      {form.own ? (
+        <View style={styles.gap}>
+          <PercentField
+            label={tpay('pay.terms.percent')}
+            digits={form.percentDigits}
+            onChange={form.setPercentDigits}
+            testID={`${testID}.percent`}
+          />
+          <Text style={styles.hint}>{tpay('pay.terms.ownHint')}</Text>
+        </View>
+      ) : null}
+    </FlowScreen>
+  );
+}
+
+export function StoreCommissionStep({
+  chrome,
+  current,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.storeCommission',
+}: StepProps & {
+  readonly current: number | null;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useStoreCommissionForm(current, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, missing } = form;
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.storeCommission.title')}
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={tpay('pay.storeCommission.save')}
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing === null ? undefined : tpay(missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <SwitchRow
+        label={tpay('pay.storeCommission.on')}
+        caption={tpay('pay.storeCommission.hint')}
+        value={form.on}
+        onValueChange={form.setOn}
+        testID={`${testID}.on`}
+      />
+      {form.on ? (
+        <View style={styles.gap}>
+          <PercentField
+            label={tpay('pay.storeCommission.percent')}
+            digits={form.percentDigits}
+            onChange={form.setPercentDigits}
+            testID={`${testID}.percent`}
+          />
+        </View>
+      ) : null}
+    </FlowScreen>
+  );
+}
+
+// ── commission by hand ─────────────────────────────────────────────────────────────────────────
+
+export function AdjustStep({
+  chrome,
+  userId,
+  name,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.adjust',
+}: StepProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useAdjustForm(userId, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, missing } = form;
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.adjust.title')}
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={tpay('pay.adjust.save')}
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing === null ? undefined : tpay(missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.heading}>{name}</Text>
+      <View style={styles.gap}>
+        <SegmentedControl<'add' | 'deduct'>
+          options={[
+            { value: 'deduct', label: tpay('pay.adjust.deduct') },
+            { value: 'add', label: tpay('pay.adjust.add') },
+          ]}
+          value={form.direction}
+          onChange={form.setDirection}
+          testID={`${testID}.direction`}
+        />
+      </View>
+      <View style={styles.gap}>
+        <AmountField
+          label={tpay('pay.adjust.amount')}
+          digits={form.digits}
+          onChange={form.setDigits}
+          testID={`${testID}.amount`}
+        />
+      </View>
+      <View style={styles.gap}>
+        <TextInput
+          label={tpay('pay.adjust.reason')}
+          value={form.reason}
+          onChangeText={form.setReason}
+          maxLength={MAX_PAY_NOTE}
+          testID={`${testID}.reason`}
+        />
+      </View>
+    </FlowScreen>
+  );
+}
+
+// ── cancelling a mistake ───────────────────────────────────────────────────────────────────────
+
+/** A cancel or a write-off: what it undoes, said once, and a reason before the danger button. */
+export function UndoStep({
+  chrome,
+  undo,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.undo',
+}: StepProps & {
+  readonly undo: PayUndo;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useUndoForm(undo, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const copy = undoCopy(undo);
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={copy.title}
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={copy.confirm}
+      primaryVariant="destructive"
+      onPrimary={form.submit}
+      primaryDisabled={form.missing !== null}
+      primaryHint={form.missing === null ? undefined : tpay(form.missing)}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.body}>{copy.message}</Text>
+      <View style={styles.gap}>
+        <TextInput
+          label={tpay('pay.undo.reason')}
+          value={form.reason}
+          onChangeText={form.setReason}
+          maxLength={MAX_PAY_NOTE}
+          testID={`${testID}.reason`}
+        />
+      </View>
+    </FlowScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  gap: { marginTop: space.lg },
+  sum: { gap: space.sm },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.border },
+  fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
+  hint: { ...type.caption, color: color.textMuted, marginTop: space.xs },
+  hintGap: { ...type.caption, color: color.textMuted, marginTop: space.sm },
+  warn: { marginTop: space.sm },
+  heading: { ...type.heading, color: color.text },
+  body: { ...type.body, color: color.text },
+});

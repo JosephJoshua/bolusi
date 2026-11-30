@@ -13,6 +13,10 @@ export interface HandedOverRepair {
   readonly id: string;
   readonly ticketNumber: string;
   readonly technicianId: string;
+  /** The phone as the board names it: `Samsung Galaxy A55`. */
+  readonly device: string;
+  /** The customer's name, or null when the record is not on this reader. */
+  readonly customer: string | null;
   /** When the phone first went home. */
   readonly returnedAt: number;
 }
@@ -23,23 +27,36 @@ export async function handedOverRepairs(
   options: { readonly until: number; readonly technicianId: string | null },
 ): Promise<HandedOverRepair[]> {
   let query = db
-    .selectFrom('repairTickets')
-    .select(['id', 'ticketNumber', 'technicianId', 'returnedAt'])
-    .where('tenantId', '=', scope.tenantId)
-    .where('storeId', '=', scope.storeId)
-    .where('outcome', '=', 'repaired')
-    .where('location', '=', 'returned')
-    .where('claimOfTicketId', 'is', null)
-    .where('technicianId', 'is not', null)
-    .where('returnedAt', '<=', options.until);
+    .selectFrom('repairTickets as t')
+    .leftJoin('repairCustomers as c', (join) =>
+      join.onRef('c.id', '=', 't.customerId').onRef('c.tenantId', '=', 't.tenantId'),
+    )
+    .select([
+      't.id',
+      't.ticketNumber',
+      't.technicianId',
+      't.returnedAt',
+      't.deviceBrand',
+      't.deviceModel',
+      'c.name as customer',
+    ])
+    .where('t.tenantId', '=', scope.tenantId)
+    .where('t.storeId', '=', scope.storeId)
+    .where('t.outcome', '=', 'repaired')
+    .where('t.location', '=', 'returned')
+    .where('t.claimOfTicketId', 'is', null)
+    .where('t.technicianId', 'is not', null)
+    .where('t.returnedAt', '<=', options.until);
   if (options.technicianId !== null) {
-    query = query.where('technicianId', '=', options.technicianId);
+    query = query.where('t.technicianId', '=', options.technicianId);
   }
   const rows = await query.execute();
   return rows.map((row) => ({
     id: row.id,
     ticketNumber: row.ticketNumber,
     technicianId: row.technicianId!,
+    device: `${row.deviceBrand} ${row.deviceModel}`.trim(),
+    customer: row.customer,
     returnedAt: Number(row.returnedAt),
   }));
 }

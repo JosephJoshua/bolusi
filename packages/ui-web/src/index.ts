@@ -5,6 +5,7 @@ export { Avatar } from './components/Avatar.js';
 export { Banner, type BannerTone } from './components/Banner.js';
 export { Toast, type ToastTone } from './components/Toast.js';
 export { BulkBar } from './components/BulkBar.js';
+export { LIST_PANE, listPaneGrid } from './components/list-pane.js';
 export { BrandMark } from './components/BrandMark.js';
 export {
   Button,
@@ -33,6 +34,7 @@ export {
   type VideoRecorderLabels,
 } from './components/Video.js';
 export { Chip, ToggleChip, type ChipTone } from './components/Chip.js';
+export { ChipGrid, type ChipGridOption } from './components/ChipGrid.js';
 export { ChoiceList, type ChoiceOption } from './components/ChoiceList.js';
 export { ConfirmDialog } from './components/ConfirmDialog.js';
 export {

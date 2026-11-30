@@ -627,17 +627,13 @@ export const moneyEntriesInput = z
 
 const ENTRIES_SORT = 'createdAt.desc';
 
-/** The store's drawers the caller may not use: their records are not theirs to read. */
-async function closedDrawers(qctx: Qctx): Promise<string[]> {
-  const { rows } = await drawersHandler({ includeInactive: true }, qctx);
-  return rows.filter((row) => !row.usable).map((row) => row.ref);
-}
-
 async function moneyEntriesHandler(
   input: z.output<typeof moneyEntriesInput>,
   qctx: Qctx,
 ): Promise<QueryPage<MoneyEntryRow>> {
-  const closed = await closedDrawers(qctx);
+  const drawers = (await drawersHandler({ includeInactive: true }, qctx)).rows;
+  // The store's drawers the caller may not use: their records are not theirs to read.
+  const closed = drawers.filter((row) => !row.usable).map((row) => row.ref);
   let query = qctx.db
     .selectFrom('moneyEntries')
     .selectAll()
@@ -664,6 +660,21 @@ async function moneyEntriesHandler(
           eb('account', 'is', null),
           eb('account', 'not in', closed),
         ]),
+      ]),
+    );
+  }
+  // A cost or other income through a QRIS, EDC or bank account is the owners' own business: it
+  // stays with those who may record one.
+  if (!qctx.hasPermission(MONEY_PERMISSION.recordAccountMoney)) {
+    query = query.where((eb) =>
+      eb.or([
+        eb('kind', '!=', 'cash_moved'),
+        eb('drawer', 'is', null),
+        eb(
+          'drawer',
+          'in',
+          drawers.map((row) => row.ref),
+        ),
       ]),
     );
   }

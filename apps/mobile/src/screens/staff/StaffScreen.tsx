@@ -247,6 +247,7 @@ export function StaffScreen({
             error: {
               title: t('core.errors.UNEXPECTED'),
               errorCode: 'UNEXPECTED',
+              detailsLabel: t('core.status.supportDetails'),
               retryLabel: t('core.action.retry'),
               onRetry: () => void reload(),
             },

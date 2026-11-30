@@ -29,6 +29,7 @@ import { createDevicesRouter } from './routes/devices.js';
 import { createHandoffPageRouter, createHandoffRouter } from './routes/handoff.js';
 import { createMediaRouter } from './routes/media.js';
 import { createPushRouter } from './routes/push.js';
+import { createPayRouter } from './routes/pay.js';
 import { createQrisRouter, createXenditCallbackRouter } from './routes/qris.js';
 import { createRealtimeRouter } from './routes/realtime.js';
 import { createPublicStatusRouter } from './routes/public-status.js';
@@ -218,6 +219,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/v1/handoff', createHandoffRouter(deps))
       .route('/v1/public/status', createPublicStatusRouter(deps))
       .route('/v1/money/qris', createQrisRouter(deps))
+      .route('/v1/pay', createPayRouter(deps))
       // The store phone's page: no device token (the pairing key is its credential), so outside /v1.
       .route('/h', createHandoffPageRouter(deps))
       // Phones check for an over-the-air update before they hold a token, so also outside /v1.

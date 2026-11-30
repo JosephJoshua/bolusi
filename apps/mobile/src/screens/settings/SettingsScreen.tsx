@@ -346,15 +346,18 @@ export function SettingsScreen({
             <Fact
               label={t('core.settings.store')}
               value={device.storeName}
+              wide
               testID="settings-device-store"
             />
             <Fact
               label={t('core.settings.business')}
               value={device.tenantName}
+              wide
               testID="settings-device-tenant"
             />
             <Fact
               label={t('core.settings.appVersion')}
+              wide
               value={[device.appVersion, PLATFORM_NAME[device.platform]]
                 .filter((part) => part !== '')
                 .join(' · ')}
@@ -394,9 +397,15 @@ function Section({
       <Text style={styles.sectionTitle} accessibilityRole="header" testID={testID}>
         {title}
       </Text>
-      {above === undefined || above === null ? null : <Rows style={styles.rows}>{above}</Rows>}
+      {above === undefined || above === null ? null : (
+        <Rows style={styles.rows} inset>
+          {above}
+        </Rows>
+      )}
       {rows ? (
-        <Rows style={styles.rows}>{children}</Rows>
+        <Rows style={styles.rows} inset>
+          {children}
+        </Rows>
       ) : (
         <View style={styles.plain}>{children}</View>
       )}

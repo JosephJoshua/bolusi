@@ -13,7 +13,13 @@
     "cashMoveVoided": "Cash record cancelled",
     "categoriesChanged": "Kas categories changed",
     "supplierPaid": "Supplier payment",
-    "supplierPaymentVoided": "Supplier payment cancelled"
+    "supplierPaymentVoided": "Supplier payment cancelled",
+    "kasbonGranted": "Kasbon given",
+    "kasbonGrantedVoided": "Kasbon cancelled",
+    "kasbonSettled": "Kasbon installment",
+    "kasbonSettledVoided": "Kasbon installment cancelled",
+    "salaryPaid": "Pay paid",
+    "salaryPaidVoided": "Payout cancelled"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -51,7 +57,8 @@
     "incomeNotAllowed": "You may not record other money in.",
     "cashOutNeedsApproval": "Taking out more than this drawer’s limit needs the store owner’s approval.",
     "payoutNotFound": "Cash leaves the drawer only as the owner’s supplier payment records it.",
-    "receiptRequired": "A store cost needs a photo of its receipt."
+    "receiptRequired": "A store cost needs a photo of its receipt.",
+    "accountMoneyNotAllowed": "You may not record money through QRIS, EDC or a bank."
   },
   "method": {
     "cash": "Cash",
@@ -113,7 +120,10 @@
     "receive": "Take payment",
     "settle": "Settle",
     "nothingOwed": "Every customer has paid.",
-    "supplierPaid": "Supplier payment"
+    "supplierPaid": "Supplier payment",
+    "kasbonGranted": "Kasbon",
+    "kasbonSettled": "Kasbon installment",
+    "salaryPaid": "Pay"
   },
   "moveKind": {
     "withdrawal": "To the owner",
@@ -138,6 +148,9 @@
     "reasonHint": "Write why it is off first."
   },
   "move": {
+    "drawerUntouched": "The cash in the drawer does not change.",
+    "paidFrom": "Paid from",
+    "receivedIn": "Received in",
     "kind": "Type",
     "account": "Into account",
     "reason": "Description",
@@ -209,7 +222,12 @@
     "photoNext": "Next photo",
     "photoDownload": "Save photo",
     "photoPosition": "{index} of {total}",
-    "hasReceipt": "Has receipt"
+    "hasReceipt": "Has receipt",
+    "filter": {
+      "kind": "Type",
+      "staff": "Recorded by"
+    },
+    "searchHint": "Search ticket number, note or name"
   },
   "void": {
     "title": "Payment cancellation",

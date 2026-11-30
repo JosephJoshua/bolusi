@@ -1,4 +1,4 @@
-// Client migration 48 — Kas cash-out controls. Mirrors server 0054.
+// Client migration 48 — Kas cash-out controls. Mirrors server 0055.
 //
 // A drawer's cash-out limit: the most one cash-out for the owner or a store cost may take from it
 // without a store owner; null for the default every drawer starts with. A store cost's receipt

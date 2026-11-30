@@ -1,7 +1,8 @@
 // The approval PIN prompt's host on the phone: holds what a decision waits on while the prompt is
 // shown over the screen that asked, and opens it from Settings to set or change the PIN. A lock or
 // a switch answers "not approved", so a prompt never outlives its person.
-import type { ApprovalPinProof, StaffAdminPort } from '@bolusi/core';
+import type { ApprovalPinProof, DecisionPrompt, StaffAdminPort } from '@bolusi/core';
+import { translateOpType } from '@bolusi/i18n';
 import { createApprovalPinControls } from '@bolusi/device/bootstrap/approval-pin';
 import type { DecisionOpening } from '@bolusi/device/bootstrap/person-access';
 import type { AppSessionController } from '@bolusi/device/bootstrap/session';
@@ -12,7 +13,7 @@ import type { ApprovalPinScreenProps } from '../screens/pin/ApprovalPinScreen.js
 
 export interface ApprovalPinHost {
   /** Ask the signed-in `userId` for it; resolves whether a decision session opened. */
-  readonly ask: (userId: string) => Promise<boolean>;
+  readonly ask: DecisionPrompt;
   /** Settings: set or change it. Absent for someone who makes no decisions. */
   readonly openSetup: (() => void) | undefined;
   /** What the shell shows over the screen while it is open, else null. */
@@ -22,6 +23,8 @@ export interface ApprovalPinHost {
 export function useApprovalPinHost(deps: {
   readonly session: AppSessionController | null;
   readonly staffAdmin: StaffAdminPort | undefined;
+  /** No internet now: the server checks the PIN, so the prompt says so before anything is typed. */
+  readonly offline?: boolean | undefined;
 }): ApprovalPinHost {
   const snapshot = deps.session?.snapshot() ?? null;
   const userId = snapshot !== null && !snapshot.locked ? (snapshot.session?.userId ?? null) : null;
@@ -29,6 +32,8 @@ export function useApprovalPinHost(deps: {
   const tenantAdmin = snapshot?.tenantAdmin ?? false;
   const personalDevice = snapshot?.personalDevice ?? false;
   const [mode, setMode] = useState<'ask' | 'setup' | null>(null);
+  // What the waiting decision is (an op type), said on the prompt; null when unknown.
+  const [about, setAbout] = useState<string | null>(null);
   // Whether they may have one already: "the current one" is offered as a proof only then.
   const [mayHaveOne, setMayHaveOne] = useState(true);
   const pending = useRef<((ok: boolean) => void) | null>(null);
@@ -44,10 +49,11 @@ export function useApprovalPinHost(deps: {
   useEffect(() => finish(false), [userId, finish]);
 
   const ask = useCallback(
-    (asking: string): Promise<boolean> => {
+    (asking: string, decision: string | null): Promise<boolean> => {
       if (asking !== userId || pending.current !== null) return Promise.resolve(false);
       return new Promise<boolean>((resolve) => {
         pending.current = resolve;
+        setAbout(decision);
         setMode('ask');
       });
     },
@@ -83,10 +89,12 @@ export function useApprovalPinHost(deps: {
             void port.isSet().then(
               (set) => {
                 setMayHaveOne(set);
+                setAbout(null);
                 setMode('setup');
               },
               () => {
                 setMayHaveOne(true);
+                setAbout(null);
                 setMode('setup');
               },
             );
@@ -97,6 +105,8 @@ export function useApprovalPinHost(deps: {
         ? null
         : {
             mode,
+            offline: deps.offline === true,
+            about: mode === 'ask' && about !== null ? translateOpType(about) : null,
             person: { id: person.id, name: person.name, roleKeys: person.roleKeys },
             port,
             proofKinds: proofKindsFor({ personalDevice, tenantAdmin, mayHaveOne }),

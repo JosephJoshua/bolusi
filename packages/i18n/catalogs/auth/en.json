@@ -75,7 +75,7 @@
     "title": "Enroll this phone",
     "progress": "{step} of {total}",
     "credentialsTitle": "Sign in with the owner account",
-    "instruction": "Only needed once on this phone. Make sure you’re online.",
+    "instruction": "Make sure the phone is online.",
     "identifierField": "Account name",
     "passwordField": "Password",
     "passwordTooShort": "Passwords are at least {min} characters.",
@@ -417,6 +417,8 @@
       "moneyCashHint": "Move money and count the drawer",
       "moneyIncome": "Other money in",
       "moneyIncomeHint": "Record money in that no customer paid",
+      "moneyAccountMoney": "Money in and out through accounts",
+      "moneyAccountMoneyHint": "Record costs or money in through QRIS, EDC or a bank",
       "moneyRefund": "Refunds",
       "moneyRefundHint": "Give money back to customers",
       "moneyVoid": "Cancel payments",
@@ -503,7 +505,7 @@
     "ask": {
       "title": "Approval PIN",
       "prompt": "Enter your approval PIN",
-      "body": "Valid for 10 minutes on this device, or until you leave.",
+      "body": "You won’t be asked again for 10 minutes on this phone, or until you leave.",
       "wrong": "Wrong approval PIN.",
       "locked": "Too many wrong tries. Try again in 15 minutes.",
       "offline": "Checking the approval PIN needs internet.",
@@ -511,7 +513,11 @@
       "checking": "Checking…",
       "notSetTitle": "No approval PIN yet",
       "notSetBody": "Make your approval PIN first. It is different from your sign-in PIN.",
-      "create": "Make approval PIN"
+      "create": "Make approval PIN",
+      "about": "To record: {action}",
+      "forgot": "Forgot your approval PIN?",
+      "offlineNotice": "No internet yet. You can enter the PIN once connected.",
+      "notApproved": "New PIN saved, but the decision is not approved yet. Enter the new PIN."
     },
     "setup": {
       "title": "Set approval PIN",
@@ -522,9 +528,9 @@
         "owner": "Owner’s approval PIN"
       },
       "proofHint": {
-        "current": "To change your approval PIN.",
+        "current": "To change your PIN.",
         "password": "If you have none yet or forgot it.",
-        "owner": "An owner confirms here with their approval PIN."
+        "owner": "The owner enters their approval PIN on this phone."
       },
       "currentPrompt": "Enter your current approval PIN",
       "passwordLabel": "Account password",
@@ -547,7 +553,9 @@
       "failed": "The approval PIN was not saved. Try again.",
       "done": "Approval PIN saved",
       "doneBody": "Used when you approve cancellations, discounts and other decisions on shared devices.",
-      "doneNotApproved": "The decision was not approved yet. Try it again with the new approval PIN."
+      "doneNotApproved": "The decision was not approved yet. Try it again with the new approval PIN.",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password"
     },
     "clear": {
       "action": "Remove approval PIN",
