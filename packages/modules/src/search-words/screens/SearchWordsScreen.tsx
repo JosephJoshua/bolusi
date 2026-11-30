@@ -112,12 +112,11 @@ function WordsForm({
       onClearError={runner.clearError}
       notice={note}
       onClearNotice={() => say(null)}
-      help={t('platform.searchWords.help')}
+      help={`${t('platform.searchWords.lead')} ${t('platform.searchWords.help')}`}
       overlay={overlay}
       testID={testID}
     >
-      <Text style={styles.muted}>{t('platform.searchWords.lead')}</Text>
-      <View style={styles.gap}>
+      <View style={styles.tryBox}>
         <SearchField
           value={editor.term}
           onChangeText={editor.setTerm}
@@ -252,11 +251,11 @@ function groupsTitle(editor: SearchWordsEditor): string {
 }
 
 const styles = StyleSheet.create({
-  muted: { ...type.bodySm, color: color.textMuted },
   body: { ...type.bodySm, color: color.text },
   foundLead: { ...type.caption, color: color.textMuted },
   danger: { ...type.bodySm, color: color.danger },
   gap: { marginTop: space.md, gap: space.sm },
+  tryBox: { gap: space.sm },
   found: {
     gap: space.xs,
     backgroundColor: color.surfaceAlt,

@@ -43,7 +43,7 @@
     "discard": "Discard",
     "keepEditing": "Keep editing",
     "help": "They apply on every phone and computer in this business. Common phone-repair terms are already known, so only add your store’s own words.",
-    "foundLead": "“{term}” also finds:",
+    "foundLead": "Searching “{term}” also finds:",
     "groups": "Word groups",
     "countOf": "{shown} of {count} groups",
     "removeShort": "Remove",
