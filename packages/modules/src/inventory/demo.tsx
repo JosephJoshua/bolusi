@@ -41,7 +41,8 @@ import {
 import type { InventoryRuntime } from './runtime.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import { itemDocument } from './search.js';
-import { demoOpnames } from './opname/demo.js';
+import { demoOpnames, demoSheetPicture } from './opname/demo.js';
+import type { CountSheetReadOutcome } from './opname/sheet-scan.js';
 import { DEMO_STORE_ID, demoTransfers } from './transfers/demo.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 
@@ -63,6 +64,8 @@ export interface DemoInventoryOptions {
   readonly notify: () => void;
   /** The demo phone catalog, as the intake searches it. */
   readonly searchModels?: InventoryRuntime['searchModels'];
+  /** The preview's camera: a photo taken is read as the open opname's filled sheet. */
+  readonly capturePhoto?: InventoryRuntime['capturePhoto'];
 }
 
 const DEMO_SCANNED_CODE = '6941059648208';
@@ -879,6 +882,17 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     // The preview has no camera: a scan reads the Redmi 9 battery's barcode, so the flow can be tried.
     scanCode: () => Promise.resolve(DEMO_SCANNED_CODE),
     otherStores: transfers.otherStores,
+    capturePhoto: options.capturePhoto,
+    readCountSheet: async (): Promise<CountSheetReadOutcome> => {
+      const read = opnames.readSheet();
+      return read === null ? { kind: 'notYet' } : { kind: 'read', result: read };
+    },
+    loadPhoto: async () => {
+      const read = opnames.readSheet();
+      return read === null
+        ? { kind: 'unavailable' as const }
+        : { kind: 'ready' as const, uri: demoSheetPicture(read) };
+    },
     receiveDemoStock: (
       itemId: string,
       qty: number,

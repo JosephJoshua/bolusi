@@ -196,6 +196,21 @@ export function payDraftOf(bill: Pick<BillRow, 'balance'>): PayDraft {
   };
 }
 
+/**
+ * Where a payment starts from before the payer picks: the first source that can cover the amount
+ * (a drawer holding enough by its book, else a bank account or the owner's own money, whose
+ * balance is not known here), so the form never opens already blocked. With none, the first.
+ */
+export function startingSource(
+  sources: readonly PaymentSourceRow[],
+  amount: number | null,
+): string | null {
+  const covers = sources.find(
+    (row) => row.balance === null || amount === null || row.balance >= amount,
+  );
+  return (covers ?? sources[0])?.source ?? null;
+}
+
 export function payAmount(draft: PayDraft): number | null {
   const amount = parseRupiah(draft.amount, MAX_PAYMENT);
   return amount === null || amount === 0 ? null : amount;

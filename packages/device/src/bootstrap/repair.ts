@@ -17,6 +17,7 @@ import {
   tn,
 } from '@bolusi/modules/repair';
 import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
+import type { CountSheetReadOutcome } from '@bolusi/modules/inventory';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
 import type { PhotoCapture } from '@bolusi/modules/screen-kit';
 import type { Kysely } from 'kysely';
@@ -98,6 +99,9 @@ export function createSessionRepairRuntime(deps: {
   /** The server's nota reader for a user (`ai-transport.ts`); absent ⇒ receiving reads no nota. */
   readonly readNota?:
     ((userId: string) => (mediaId: string) => Promise<NotaReadOutcome>) | undefined;
+  /** The server's count-sheet reader for a user (`ai-transport.ts`); absent ⇒ no sheet is read. */
+  readonly readCountSheet?:
+    ((userId: string) => (mediaId: string) => Promise<CountSheetReadOutcome>) | undefined;
   /** The server this device syncs with, which serves customers' status pages. */
   readonly statusSite?: string | null;
 }): RepairRuntime {
@@ -125,6 +129,9 @@ export function createSessionRepairRuntime(deps: {
     identity,
     searchModels: (text, limit) => catalogModelSearch(repair!)(text, limit),
     scanCode: deps.scanCode,
+    capturePhoto: deps.media.capturePhoto,
+    readCountSheet: deps.readCountSheet?.(identity.userId),
+    loadPhoto: deps.media.loadThumbnail,
   });
   // Orders to suppliers ("Belanja"), signed with the name the slips print.
   const purchasing = createPurchasingRuntime({

@@ -1815,6 +1815,7 @@ export function demoRepairRuntime(
   const inventory = demoInventoryRuntime({
     now: HARNESS_NOW,
     actor: () => actor,
+    capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
     checkUse: (ticketId, who) => {
       const t = find(ticketId);
       if (t.outcome === 'received') throw REPAIR_REFUSALS.refuse('partsNotInWork');

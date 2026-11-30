@@ -18,7 +18,7 @@ import type { OpnameRow, OpnameSheetLine } from '../opname/queries.js';
 import { SHEET_FILTERS } from '../opname/view.js';
 import type { CategoryRow } from '../queries.js';
 
-function discardCopy(): DiscardCopy {
+export function discardCopy(): DiscardCopy {
   return {
     title: ti('inventory.opname.discard.title'),
     message: ti('inventory.opname.discard.message'),
