@@ -842,8 +842,8 @@ Agreed with Joseph:
   for any grade, the store's price over the list's). The server refuses a priced intake whose parts
   and labour come to less than the list for its repairs; going lower takes a discount line
   ("Jadikan diskon" does it in one tap). A Rp 0 intake is allowed, and its later price change
-  offers the list's lines to pick from; a first price there below the list is flagged in Perlu
-  dicek with the margin flag (step three), not refused. A row changed after an offline intake was priced is not
+  offers the list's lines to pick from; a first price there below the list is not refused: the
+  server flags it for an owner in Perlu dicek ("Harga di bawah daftar"). A row changed after an offline intake was priced is not
   held against it.
 - Prices stay fixed. When a part's buy price rises and the margin falls under the owner's minimum,
   the row goes to Perlu dicek with a suggested price to accept in one tap. Nothing is priced from

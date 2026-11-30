@@ -880,3 +880,18 @@ test('the counter reads a price by phone, a repair type a tab, its grades side b
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'e2e/artifacts/prices-store-owner.png' });
 });
+
+test('an owner checks a servisan whose first price came in below the list', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  const flagged = page.getByTestId('repair.desk.attention.belowList.t-3');
+  await expect(page.getByTestId('repair.desk.attention.belowLists')).toContainText(
+    'Harga di bawah daftar (1)',
+  );
+  await expect(flagged).toContainText('K7Q-0010');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/attention-below-list.png' });
+  await page.getByTestId('repair.desk.attention.belowList.t-3.check').click();
+  await expect(flagged).toHaveCount(0);
+});

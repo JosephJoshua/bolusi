@@ -26,7 +26,9 @@ import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import {
   DEFAULT_UNCOLLECTED_DAYS,
   IN_PROGRESS_OUTCOMES,
+  REPAIR_CONFLICT_KEY,
   REPAIR_PERMISSION,
+  REPAIR_TICKET_ENTITY,
   ownershipVideoSlot,
   type RepairOutcome,
 } from './constants.js';
@@ -1902,6 +1904,14 @@ export function demoRepairRuntime(
         entityType: 'inventory_movement',
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       })),
+      // A servisan taken in to check first, priced afterwards below the list.
+      {
+        entryId: 't-3',
+        detectedAt: now - 5 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.belowList,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
     ],
     actor: () => actor.userId,
     hasPermission: (id) => permitted.has(id),

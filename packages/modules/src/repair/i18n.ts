@@ -40,6 +40,8 @@ export const REPAIR_KEYS = [
   'repair.attention.countChanges.checkAllAsk',
   'repair.attention.countChanges.checkAllBody',
   'repair.attention.countChanges.checkedAll',
+  'repair.attention.belowList.title',
+  'repair.attention.belowList.hint',
   'repair.attention.loweredCounts.title',
   'repair.attention.loweredCounts.hint',
   'repair.attention.loweredCounts.counted',

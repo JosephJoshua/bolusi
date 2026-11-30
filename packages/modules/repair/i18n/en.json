@@ -1081,7 +1081,11 @@
       "value": "−{count}"
     },
     "missing": "Phones not found",
-    "opnameUnapplied": "Stock opname not fully applied"
+    "opnameUnapplied": "Stock opname not fully applied",
+    "belowList": {
+      "title": "Priced below the list ({count})",
+      "hint": "This servisan’s first price is below the price list. Check the reason."
+    }
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",
