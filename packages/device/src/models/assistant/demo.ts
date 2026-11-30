@@ -12,7 +12,7 @@ const STORE_2 = '01920000-0000-7000-8000-00000000d002';
 const ANSWER: AskRes = {
   answer:
     'Minggu ini (24–30 November 2026) Toko Sentani menerima 46 servisan dan Toko Abepura 31, ' +
-    'jumlahnya 77. Pembayaran yang masuk di kedua toko Rp 18.450.000.',
+    'jumlahnya 77. Pembayaran yang masuk di kedua toko sebesar Rp 18.450.000.',
   results: [
     {
       measure: 'repair.received',

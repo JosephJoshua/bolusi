@@ -895,7 +895,7 @@ const source = {
         total: 'Total',
         noStores: 'Belum ada toko',
         noAnswer: 'Belum ada jawaban untuk pertanyaan ini.',
-        checkHint: 'Dirangkum AI. Periksa angka di bawah.',
+        checkHint: 'Periksa angka di bawah.',
         measure: {
           repair: {
             received: 'Servisan masuk',
@@ -2029,7 +2029,7 @@ export const resources = {
           total: 'Total',
           noStores: 'No stores yet',
           noAnswer: 'No answer for this question yet.',
-          checkHint: 'Summarised by AI. Check the figures below.',
+          checkHint: 'Check the figures below.',
           measure: {
             repair: {
               received: 'Repairs received',

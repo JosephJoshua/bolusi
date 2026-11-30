@@ -42,22 +42,34 @@ export function AssistantPage({
               ask.submit();
             }}
           >
-            <TextArea
-              label={t('auth.assistant.field')}
-              placeholder={t('auth.assistant.placeholder')}
-              value={ask.question}
-              maxLength={ASSISTANT_QUESTION_MAX}
-              rows={2}
-              onChange={(event) => ask.setQuestion(event.target.value)}
-              onKeyDown={(event) => {
-                // Enter asks; Shift+Enter starts a new line.
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault();
-                  ask.submit();
-                }
-              }}
-              data-testid={`${TEST_ID}.question`}
-            />
+            <div className="flex items-end gap-3">
+              <TextArea
+                className="min-w-0 flex-1"
+                label={t('auth.assistant.field')}
+                placeholder={t('auth.assistant.placeholder')}
+                value={ask.question}
+                maxLength={ASSISTANT_QUESTION_MAX}
+                rows={1}
+                onChange={(event) => ask.setQuestion(event.target.value)}
+                onKeyDown={(event) => {
+                  // Enter asks; Shift+Enter starts a new line.
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    ask.submit();
+                  }
+                }}
+                data-testid={`${TEST_ID}.question`}
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                icon={Search}
+                label={ask.asking === null ? t('auth.assistant.ask') : t('auth.assistant.asking')}
+                busy={ask.asking !== null}
+                disabled={!ask.canAsk && ask.asking === null}
+                data-testid={`${TEST_ID}.ask`}
+              />
+            </div>
             {ask.asked !== null ? null : (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-small text-text-muted">{t('auth.assistant.intro')}</span>
@@ -69,22 +81,12 @@ export function AssistantPage({
                     onClick={() => ask.setQuestion(t(key))}
                     data-testid={`${TEST_ID}.example`}
                   >
+                    <Search className="mr-1.5 inline size-3.5 align-[-2px]" aria-hidden />
                     {t(key)}
                   </button>
                 ))}
               </div>
             )}
-            <div>
-              <Button
-                type="submit"
-                variant="primary"
-                icon={Search}
-                label={ask.asking === null ? t('auth.assistant.ask') : t('auth.assistant.asking')}
-                busy={ask.asking !== null}
-                disabled={!ask.canAsk && ask.asking === null}
-                data-testid={`${TEST_ID}.ask`}
-              />
-            </div>
           </form>
           {outcome === null || outcome.kind === 'answered' ? null : (
             <Banner
@@ -114,7 +116,7 @@ export function AssistantPage({
               </section>
               {outcome.answer.figures.length === 0 ? null : (
                 <section className="flex flex-col gap-2">
-                  <h2 className="text-body font-semibold text-text">
+                  <h2 className="text-heading font-semibold text-text">
                     {t('auth.assistant.figures')}
                   </h2>
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] items-start gap-3">

@@ -639,7 +639,7 @@
     "total": "Total",
     "noStores": "No stores yet",
     "noAnswer": "No answer for this question yet.",
-    "checkHint": "Summarised by AI. Check the figures below.",
+    "checkHint": "Check the figures below.",
     "measure": {
       "repair": {
         "received": "Repairs received",
