@@ -36,6 +36,7 @@ export const moneyAccountsTable: ProjectionTableManifest = {
     active: 'integer',
     store_ids_json: 'text',
     role_ids_json: 'text',
+    cash_out_limit: 'integer',
     created_at: 'integer',
     updated_by: 'text',
     updated_at: 'integer',
@@ -69,6 +70,7 @@ export const moneyEntriesTable: ProjectionTableManifest = {
     voided_at: 'integer',
     void_reason: 'text',
     category: 'text',
+    receipt_json: 'text',
   },
   primaryKey: ['id'],
   entityType: MONEY_ENTRY_ENTITY,
@@ -167,6 +169,7 @@ interface EntryPayload {
   readonly replaces?: string;
   readonly drawer?: string;
   readonly category?: string | null;
+  readonly receipt?: object | null;
 }
 
 /** The account an entry moved money through, as its payload names it. */
@@ -233,6 +236,8 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       voidedAt: null,
       voidReason: null,
       category: kind === 'cash_moved' ? (payload.category ?? null) : null,
+      receiptJson:
+        kind === 'cash_moved' && payload.receipt != null ? JSON.stringify(payload.receipt) : null,
     })
     .execute();
   await insertLines(
@@ -310,6 +315,7 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     active: boolean;
     storeIds?: readonly string[];
     roleIds?: readonly string[];
+    cashOutLimit?: number | null;
   }>(op);
   const values = {
     kind: payload.kind,
@@ -318,6 +324,7 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     storeIdsJson: op.storeId === null ? JSON.stringify([...(payload.storeIds ?? [])].sort()) : null,
     roleIdsJson:
       payload.kind === DRAWER_KIND ? JSON.stringify([...(payload.roleIds ?? [])].sort()) : null,
+    cashOutLimit: payload.kind === DRAWER_KIND ? (payload.cashOutLimit ?? null) : null,
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };
