@@ -26,7 +26,7 @@ const items = [
   item('fall', 'HP jatuh, layar pecah'),
 ];
 
-const ids = (index: FuzzyIndex, text: string, synonyms?: Synonyms): string[] =>
+const ids = (index: FuzzyIndex, text: string, synonyms: Synonyms = DEFAULT_SYNONYMS): string[] =>
   index.search(text, 10, synonyms).map((hit) => hit.id);
 
 describe('synonyms', () => {
@@ -104,7 +104,7 @@ describe('synonyms', () => {
         .map((doc) => ({ id: doc.id, score: scoreDocument(query, doc) }))
         .filter((hit) => hit.score > 0)
         .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
-      expect(index.search(text, 10)).toEqual(scanned);
+      expect(index.search(text, 10, DEFAULT_SYNONYMS)).toEqual(scanned);
     }
   });
 });

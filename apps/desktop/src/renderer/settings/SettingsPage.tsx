@@ -28,6 +28,8 @@ import {
   useRepairRuntime,
   type IntakeOptionList,
 } from '@bolusi/modules/repair/desktop';
+import { managesSearchWords } from '@bolusi/modules/search-words';
+import { SearchWordsSettings } from '@bolusi/modules/search-words/desktop';
 import {
   Button,
   Card,
@@ -70,6 +72,7 @@ type SettingsPageKey =
   | 'slip'
   | 'paymentMethods'
   | 'moneyCategories'
+  | 'searchWords'
   | `options.${IntakeOptionList}`
   | 'computer';
 
@@ -100,6 +103,7 @@ export function SettingsPage({
   const money = useMoneyRuntime();
   const methods = useMemo(() => managesPaymentMethods(money), [money]);
   const categories = useMemo(() => managesCategories(money), [money]);
+  const words = useMemo(() => managesSearchWords(runtime.searchWords), [runtime]);
   const { staff, staffPins, devices } = access;
   // Every label below follows a switch of this PC's language.
   const locale = getLocale();
@@ -179,12 +183,19 @@ export function SettingsPage({
           : [],
       },
       {
+        key: 'business',
+        title: t('core.settings.business'),
+        items: words
+          ? [{ value: 'searchWords' as const, label: t('platform.searchWords.title') }]
+          : [],
+      },
+      {
         key: 'computer',
         title: null,
         items: [{ value: 'computer', label: t('auth.pc.settings.thisPc') }],
       },
     ];
-  }, [staff, staffPins, devices, repair, methods, categories, locale]);
+  }, [staff, staffPins, devices, repair, methods, categories, words, locale]);
 
   const [page, setPage] = useState<SettingsPageKey>(initialPage);
   const [pending, setPending] = useState<(() => void) | null>(null);
@@ -310,6 +321,8 @@ function Page({
       return <PaymentMethodsSettings />;
     case 'moneyCategories':
       return <MoneyCategoriesSettings />;
+    case 'searchWords':
+      return <SearchWordsSettings onDirtyChange={onDirtyChange} />;
     case 'computer':
       return (
         <ComputerPanel

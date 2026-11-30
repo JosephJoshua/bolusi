@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'vitest';
 
 import {
+  DEFAULT_SYNONYMS,
   alignDistance,
   codeScore,
   compileQuery,
@@ -49,7 +50,7 @@ const ticketDoc = (t: Ticket): SearchDocument => ({
 
 /** Search through the index, and check it agrees with scoring every document. */
 function search(docs: readonly SearchDocument[], query: string): { id: string }[] {
-  const hits = new FuzzyIndex(docs).search(query, 20);
+  const hits = new FuzzyIndex(docs).search(query, 20, DEFAULT_SYNONYMS);
   const compiled = compileQuery(query);
   const exact =
     compiled === null ? [] : docs.filter((doc) => hasExactCode(compiled, prepareDocument(doc)));

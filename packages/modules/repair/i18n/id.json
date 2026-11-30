@@ -1081,7 +1081,12 @@
       "value": "−{count}"
     },
     "missing": "HP tidak ditemukan",
-    "opnameUnapplied": "Stock opname belum diterapkan"
+    "opnameUnapplied": "Stock opname belum diterapkan",
+    "belowList": {
+      "title": "Harga di bawah daftar ({count})",
+      "hint": "Harga awal lebih rendah dari daftar harga. Cek alasannya.",
+      "listed": "daftar {amount}"
+    }
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",
@@ -1183,6 +1188,17 @@
       "hintList": "Berlaku untuk harga yang tampil di daftar sekarang, dan langsung disimpan.",
       "saved": "{count} harga diubah.",
       "hintStore": "Berlaku untuk harga toko ini yang tampil sekarang, dan langsung disimpan."
+    },
+    "gaps": {
+      "title": "Belum ada harga",
+      "hint": "Servis {days} hari terakhir yang belum ada di daftar harga.",
+      "added": "Ditambahkan",
+      "suggested": "Biasanya ditagih {amount} ({count} servisan). Cek dulu sebelum disimpan.",
+      "count": "{count} servisan",
+      "usually": "biasanya {amount}",
+      "add": "Tambahkan",
+      "banner": "{count} servis belum ada di daftar harga.",
+      "view": "Lihat"
     }
   }
 }

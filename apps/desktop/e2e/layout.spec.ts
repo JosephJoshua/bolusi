@@ -167,6 +167,8 @@ for (const [width, height] of [
     // lowered stock.
     await page.getByTestId('repair.desk.attention.countChanges').waitFor();
     await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
+    // And a servisan whose first price came in below the price list.
+    await page.getByTestId('repair.desk.attention.belowLists').waitFor();
     await check(`perlu-dicek-${size}`);
     // Posisi kas: every drawer and account, as an owner reads it.
     await page

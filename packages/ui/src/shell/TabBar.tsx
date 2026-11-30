@@ -14,7 +14,7 @@ import { Text } from '../text.js';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from '../components/Icon.js';
-import { border, color, size, space, type } from '../tokens.js';
+import { border, color, size, space, touch, type } from '../tokens.js';
 import { ViewportProvider, useViewport } from '../viewport.js';
 
 export interface TabBarTab<K extends string> {
@@ -107,14 +107,21 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: space.xs,
   },
+  // Along the bottom each tab takes its label's width and an even share of what is left, so a
+  // long label ("Perlu dicek") borrows room from a short one ("Kas") and stays on one line at a
+  // large font; only when the labels together outgrow the bar does one wrap. Never under a
+  // touch target, however short the label.
+  barTab: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: touch.min },
+  // Each tab is as wide as its label in bold, chosen or not, so picking a tab moves nothing.
+  boldWidth: { height: 0, marginTop: -space.xs, opacity: 0, overflow: 'hidden' },
   railTabs: { gap: space.xs },
   railTab: {
+    flex: 1,
     minHeight: size.header + space.lg,
     paddingHorizontal: space.xs,
     justifyContent: 'center',
   },
   tab: {
-    flex: 1,
     minHeight: size.header,
     paddingVertical: space.xs,
     paddingHorizontal: space.xs,
@@ -154,13 +161,23 @@ export function TabBar<K extends string>({
               onPress={() => onSelect(tab.key)}
               style={({ pressed }) => [
                 styles.tab,
-                rail && styles.railTab,
+                rail ? styles.railTab : styles.barTab,
                 pressed && styles.pressed,
               ]}
               testID={`${testID}.${tab.key}`}
             >
               <Icon name={tab.icon} size={24} color={chosen ? color.primary : color.textMuted} />
               <Text style={[styles.label, chosen && styles.labelSelected]}>{tab.label}</Text>
+              {rail ? null : (
+                <Text
+                  style={[styles.label, styles.labelSelected, styles.boldWidth]}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  aria-hidden
+                >
+                  {tab.label}
+                </Text>
+              )}
             </Pressable>
           );
         })}

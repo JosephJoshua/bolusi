@@ -19,6 +19,8 @@ import {
   SearchIndexCache,
   createUuidV7Generator,
   PermissionEvaluator,
+  PLATFORM_PERMISSION,
+  platformModule,
   registerModules,
   type AnyModuleDefinition,
   type DirectoryGrant,
@@ -173,6 +175,12 @@ export interface RepairHarness {
     input: unknown,
     userId: string,
   ): Promise<{ rows: readonly QueryRow[]; nextCursor: string | null }>;
+  /** Run a platform command (the owner's search words) as `userId`. */
+  platform<K extends keyof typeof platformModule.commands>(
+    command: K,
+    input: Parameters<(typeof platformModule.commands)[K]['input']['parse']>[0],
+    userId: string,
+  ): Promise<unknown>;
   /** Run a repair query as `userId`. */
   query<K extends keyof typeof repairModule.queries>(
     query: K,
@@ -219,6 +227,7 @@ export async function openRepairHarness(
     moneyModule as unknown as AnyModuleDefinition<ClientDatabase>,
     approvalsModule as unknown as AnyModuleDefinition<ClientDatabase>,
     payModule as unknown as AnyModuleDefinition<ClientDatabase>,
+    platformModule as unknown as AnyModuleDefinition<ClientDatabase>,
   ]);
   const engine = createProjectionEngine(db, registry.projections);
 
@@ -247,6 +256,7 @@ export async function openRepairHarness(
       moneyModule as unknown as ModulePermissionManifest,
       approvalsModule as unknown as ModulePermissionManifest,
       payModule as unknown as ModulePermissionManifest,
+      platformModule as unknown as ModulePermissionManifest,
     ]),
     {
       load: () =>
@@ -290,6 +300,8 @@ export async function openRepairHarness(
                   ...Object.values(M),
                   ...Object.values(B),
                   ...Object.values(W),
+                  PLATFORM_PERMISSION.manageSearchWords,
+                  PLATFORM_PERMISSION.readSearchWords,
                 ],
                 'tenant',
               ),
@@ -525,6 +537,14 @@ export async function openRepairHarness(
         input as never,
         { tenantId, storeId, userId, deviceId },
       )) as { rows: readonly QueryRow[]; nextCursor: string | null };
+    },
+    platform: async (command, input, userId) => {
+      const outcome = await runtime.commands.execute(
+        platformModule.commands[command] as never,
+        input as never,
+        runtime.commands.createContext(userId),
+      );
+      return (outcome as { result?: unknown }).result;
     },
     query: async (query, input, userId) => {
       return (await runtime.queries.execute(repairModule.queries[query] as never, input as never, {

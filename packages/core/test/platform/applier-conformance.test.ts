@@ -2,7 +2,7 @@
 //
 // T-8: "Every module's appliers run through the shared applier conformance suite against BOTH
 // engines … A module without this suite passing does not merge." This is that suite for the
-// `conflicts` + `user_prefs` appliers.
+// `conflicts`, `user_prefs` and `search_words` appliers.
 //
 // WHY IT MATTERS HERE SPECIFICALLY. These two appliers run on the SERVER (Postgres, via the push
 // transaction) and on every DEVICE (SQLite) over the same signed ops. If they disagreed, a phone
@@ -113,6 +113,14 @@ async function createTables(db: Kysely<never>): Promise<void> {
     .addColumn('locale', 'text', (c) => c.notNull())
     .addColumn('updated_at', 'bigint', (c) => c.notNull())
     .execute();
+
+  await db.schema
+    .createTable('search_words')
+    .addColumn('tenant_id', 'text', (c) => c.primaryKey())
+    .addColumn('groups_json', 'text', (c) => c.notNull())
+    .addColumn('updated_by', 'text', (c) => c.notNull())
+    .addColumn('updated_at', 'bigint', (c) => c.notNull())
+    .execute();
 }
 
 async function insertOp(db: Kysely<never>, op: SignedOperation): Promise<void> {
@@ -128,7 +136,14 @@ async function countRows(db: Kysely<never>): Promise<number> {
     db,
   );
   const prefs = await sql<{ c: number | string }>`SELECT COUNT(*) AS c FROM user_prefs`.execute(db);
-  return Number(conflicts.rows[0]?.c ?? 0) + Number(prefs.rows[0]?.c ?? 0);
+  const words = await sql<{ c: number | string }>`SELECT COUNT(*) AS c FROM search_words`.execute(
+    db,
+  );
+  return (
+    Number(conflicts.rows[0]?.c ?? 0) +
+    Number(prefs.rows[0]?.c ?? 0) +
+    Number(words.rows[0]?.c ?? 0)
+  );
 }
 
 const TENANT = '00000000-0000-7000-8000-00000000t001';
@@ -257,6 +272,32 @@ function script(): SignedOperation[] {
       },
       7,
     ),
+    op(
+      {
+        type: 'platform.search_words_changed',
+        entityType: 'search_words',
+        entityId: TENANT,
+        storeId: null,
+        payload: { groups: [['aki', 'baterai']] },
+      },
+      8,
+    ),
+    // The whole set replaced: the delete-then-insert branch.
+    op(
+      {
+        type: 'platform.search_words_changed',
+        entityType: 'search_words',
+        entityId: TENANT,
+        storeId: null,
+        payload: {
+          groups: [
+            ['aki', 'baterai'],
+            ['kaca', 'lcd'],
+          ],
+        },
+      },
+      9,
+    ),
   ];
 }
 
@@ -304,12 +345,13 @@ describe('platform applier conformance: SQLite vs Postgres (T-8 / 04 §2)', () =
 
       // THE DENOMINATOR (T-14), pinned rather than assumed — two empty projections digest
       // identically, so equality alone would prove nothing.
-      expect(result.opsApplied).toBe(7);
-      // 2 conflicts + 1 user_pref = 3 rows on each engine. NOT 7: three acks fold into existing
-      // rows (one updates, two are no-ops) and the second locale change replaces the first. The
-      // number encodes the fold's semantics, which is why it is asserted rather than `> 0`.
-      expect(result.rowCounts.get('sqlite')).toBe(3);
-      expect(result.rowCounts.get('postgres')).toBe(3);
+      expect(result.opsApplied).toBe(9);
+      // 2 conflicts + 1 user_pref + 1 search_words = 4 rows on each engine. NOT 9: three acks fold
+      // into existing rows (one updates, two are no-ops), the second locale change replaces the
+      // first, and the second set of words the first. The number encodes the fold's semantics,
+      // which is why it is asserted rather than `> 0`.
+      expect(result.rowCounts.get('sqlite')).toBe(4);
+      expect(result.rowCounts.get('postgres')).toBe(4);
 
       expect(result.digests.get('sqlite')).toBe(result.digests.get('postgres'));
       expect(result.digests.get('sqlite')).toMatch(/^[0-9a-f]{16,}/);
@@ -365,6 +407,17 @@ describe('platform applier conformance: SQLite vs Postgres (T-8 / 04 §2)', () =
         engines.pgDb,
       );
       expect(prefs.rows[0]?.locale).toBe('id');
+
+      // The owner's words: the later set replaced the earlier one whole.
+      const words = await sql<{ groupsJson: string }>`SELECT groups_json FROM search_words`.execute(
+        engines.pgDb,
+      );
+      expect(words.rows.map((row) => JSON.parse(row.groupsJson))).toEqual([
+        [
+          ['aki', 'baterai'],
+          ['kaca', 'lcd'],
+        ],
+      ]);
     } finally {
       await engines.close();
     }

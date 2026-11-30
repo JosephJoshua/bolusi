@@ -1,4 +1,5 @@
-// The `platform` module manifest (04 §1; 01 §6/§7) — conflicts + user prefs.
+// The `platform` module manifest (04 §1; 01 §6/§7) — conflicts, user prefs and the owner's search
+// words.
 //
 // This is the module `SERVER_MODULES` (apps/server/src/deps.ts) must carry. Registering it lights
 // up BOTH the op-payload validators and the projection appliers from ONE list (task 49's seam), so
@@ -17,6 +18,8 @@ import {
 import {
   acknowledgeConflictHandler,
   acknowledgeConflictInput,
+  changeSearchWordsHandler,
+  changeSearchWordsInput,
   setLocaleHandler,
   setLocaleInput,
 } from './commands.js';
@@ -24,13 +27,15 @@ import {
   CONFLICTS_TABLE,
   PLATFORM_MODULE_ID,
   PLATFORM_PERMISSION,
+  SEARCH_WORDS_TABLE,
   USER_PREFS_TABLE,
 } from './constants.js';
 import { PLATFORM_REFUSALS } from './rules.js';
 import { platformOperations } from './operations.js';
 import { conflictsTable } from './projections/conflicts.js';
+import { searchWordsTable } from './projections/search-words.js';
 import { userPrefsTable } from './projections/user-prefs.js';
-import { listConflictsQuery } from './queries.js';
+import { listConflictsQuery, searchWordsQuery } from './queries.js';
 import type { PlatformDatabase } from './schema.js';
 
 /** The manifest as authored (04 §1). */
@@ -44,6 +49,7 @@ export const platformModuleManifest = {
     tables: {
       [CONFLICTS_TABLE]: conflictsTable,
       [USER_PREFS_TABLE]: userPrefsTable,
+      [SEARCH_WORDS_TABLE]: searchWordsTable,
     },
     // No `migrations` — see the file header.
   },
@@ -80,6 +86,17 @@ export const platformModuleManifest = {
       description:
         "Can have AI read a photo of paper, such as a supplier's nota, into a form to check. It spends the business's AI budget.",
     },
+    [PLATFORM_PERMISSION.readSearchWords]: {
+      scope: 'store',
+      isDangerous: false,
+      description: "Can search with the business's own words for the same thing.",
+    },
+    [PLATFORM_PERMISSION.manageSearchWords]: {
+      scope: 'tenant',
+      isDangerous: false,
+      description:
+        'Can add the words staff and customers use for the same part, fault or brand, for every store.',
+    },
   },
 
   commands: {
@@ -93,10 +110,16 @@ export const platformModuleManifest = {
       input: setLocaleInput,
       handler: setLocaleHandler,
     },
+    changeSearchWords: {
+      permission: PLATFORM_PERMISSION.manageSearchWords,
+      input: changeSearchWordsInput,
+      handler: changeSearchWordsHandler,
+    },
   },
 
   queries: {
     listConflicts: listConflictsQuery,
+    searchWords: searchWordsQuery,
   },
 } as const satisfies ModuleManifest<PlatformDatabase>;
 

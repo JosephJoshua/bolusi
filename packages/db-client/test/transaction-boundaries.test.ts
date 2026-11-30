@@ -4,6 +4,7 @@
 // connection a search inside an open transaction reads its uncommitted rows.
 import {
   InvalidationBus,
+  NO_SYNONYMS,
   SearchIndexCache,
   type ChangedEntities,
   type SearchSource,
@@ -122,7 +123,7 @@ describe('device search cache over the connection', () => {
     const cache = new SearchIndexCache(bus);
     const search = async (text: string) =>
       (await cache.index(source, {} as never, { tenantId: 't1', storeId: 's1' }))
-        .search(text, 10)
+        .search(text, 10, NO_SYNONYMS)
         .map((hit) => hit.id);
     // What the projection engine does after applying an op, inside the op's transaction.
     const write = async (id: string, name: string) => {

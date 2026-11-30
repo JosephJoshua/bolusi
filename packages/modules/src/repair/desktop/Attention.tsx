@@ -36,6 +36,7 @@ import type { ApprovalRow } from '../../approvals/queries.js';
 import { isPayApproval } from '../../pay/approval-copy.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 import { refusedMessage, useTick } from '../../screen-kit/index.js';
 import { describeRepairApproval } from '../approval-copy.js';
@@ -118,26 +119,32 @@ export function AttentionPage({
     () => tableView<typeof NO_KINDS, (typeof REQUEST_SORTABLE)[number]>(NO_KINDS),
     { sortable: REQUEST_SORTABLE },
   );
+  const synonyms = useShopSynonyms();
   const requests = loaded?.requests;
   const shown = useMemo(
     () =>
-      viewRows(requests ?? [], view, {
-        id: (row) => row.request.id,
-        document: (row) => ({
-          text: [
-            row.ticket?.customerName ?? '',
-            row.ticket?.deviceBrand ?? '',
-            row.ticket?.deviceModel ?? '',
-            row.request.requestedByName ?? '',
-            row.request.reason,
-          ],
-          codes: [row.ticket?.ticketNumber ?? ''],
-        }),
-        matches: (row, facets) =>
-          facets.kinds.length === 0 || facets.kinds.includes(row.request.kind),
-        value: (row) => row.request.requestedAt,
-      }),
-    [requests, view],
+      viewRows(
+        requests ?? [],
+        view,
+        {
+          id: (row) => row.request.id,
+          document: (row) => ({
+            text: [
+              row.ticket?.customerName ?? '',
+              row.ticket?.deviceBrand ?? '',
+              row.ticket?.deviceModel ?? '',
+              row.request.requestedByName ?? '',
+              row.request.reason,
+            ],
+            codes: [row.ticket?.ticketNumber ?? ''],
+          }),
+          matches: (row, facets) =>
+            facets.kinds.length === 0 || facets.kinds.includes(row.request.kind),
+          value: (row) => row.request.requestedAt,
+        },
+        synonyms,
+      ),
+    [requests, view, synonyms],
   );
   const kindOptions = [...new Set((requests ?? []).map((row) => row.request.kind))].map((kind) => ({
     value: kind,
@@ -172,8 +179,9 @@ export function AttentionPage({
           }),
           value: () => null,
         },
+        synonyms,
       ),
-    [wrongGrades, gradeView, view.text],
+    [wrongGrades, gradeView, view.text, synonyms],
   );
 
   const lists =

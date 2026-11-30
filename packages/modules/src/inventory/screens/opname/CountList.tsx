@@ -41,6 +41,7 @@ import {
   type SheetFilter,
 } from '../../opname/view.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
+import { useShopSynonyms } from '../../../screen-kit/shop-words.js';
 
 export interface CountListProps {
   readonly chrome: ScreenChrome;
@@ -95,7 +96,11 @@ export function CountList({
   const opname = loaded?.sheet?.opname ?? initial;
   const editable = opname.stage === 'counting' && runtime.hasPermission(INVENTORY_PERMISSION.count);
   const searching = text.trim() !== '';
-  const shown = useMemo(() => sheetLinesShown(lines, filter, text), [lines, filter, text]);
+  const synonyms = useShopSynonyms();
+  const shown = useMemo(
+    () => sheetLinesShown(lines, filter, text, synonyms),
+    [lines, filter, text, synonyms],
+  );
   const entries = useMemo(
     () => sheetEntries(shown, loaded?.categories ?? [], searching),
     [shown, loaded, searching],

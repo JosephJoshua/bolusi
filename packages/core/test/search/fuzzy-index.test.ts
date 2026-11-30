@@ -144,7 +144,7 @@ describe('FuzzyIndex', () => {
     for (const query of queries(docs, 300, 2)) {
       const expected = scan(docs, query, 100_000);
       expect(
-        index.search(query, 100_000).map((hit) => hit.id),
+        index.search(query, 100_000, DEFAULT_SYNONYMS).map((hit) => hit.id),
         query,
       ).toEqual(expected);
       if (expected.length > 0) matched += 1;
@@ -174,7 +174,7 @@ describe('FuzzyIndex', () => {
     expect(index.size).toBe(fresh.length);
     for (const query of queries(fresh, 100, 6)) {
       expect(
-        index.search(query, 50).map((hit) => hit.id),
+        index.search(query, 50, DEFAULT_SYNONYMS).map((hit) => hit.id),
         query,
       ).toEqual(scan(fresh, query, 50));
     }
@@ -186,7 +186,7 @@ describe('FuzzyIndex', () => {
     for (let i = 0; i < 2500; i += 1) index.remove(`d${i}`);
     expect(index.size).toBe(500);
     for (const query of queries(docs.slice(2500), 50, 8)) {
-      for (const hit of index.search(query, 100))
+      for (const hit of index.search(query, 100, DEFAULT_SYNONYMS))
         expect(Number(hit.id.slice(1))).toBeGreaterThanOrEqual(2500);
     }
   });
@@ -195,9 +195,9 @@ describe('FuzzyIndex', () => {
     const docs = corpus(50_000, 9);
     const index = new FuzzyIndex(docs);
     const list = queries(docs, 60, 10);
-    for (const query of list.slice(0, 5)) index.search(query, 20);
+    for (const query of list.slice(0, 5)) index.search(query, 20, DEFAULT_SYNONYMS);
     const started = performance.now();
-    for (const query of list) index.search(query, 20);
+    for (const query of list) index.search(query, 20, DEFAULT_SYNONYMS);
     const average = (performance.now() - started) / list.length;
     // About 5 ms on a laptop; the budget leaves room for a slow CI runner, while a regression to
     // scanning every document (about 200 ms here) fails.

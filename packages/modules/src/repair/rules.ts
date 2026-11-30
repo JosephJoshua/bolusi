@@ -221,6 +221,46 @@ async function listFloorAt(
 }
 
 /**
+ * Whether this price change gave a servisan taken in at Rp 0 its first price, below the list's for
+ * its repairs (product-scope.md, "Repair price list"). Not refused, since the counter may have
+ * agreed it with the customer before the list had the phone; the server flags it for an owner in
+ * Perlu dicek. Read after the push is folded, so lines sent together are judged together.
+ */
+export async function firstPriceBelowList(db: Db, op: SignedOperation): Promise<boolean> {
+  const change = op.payload as { readonly lineId: string; readonly amount: number };
+  if (change.amount <= 0) return false;
+  const ticket = await db
+    .selectFrom('repairTickets')
+    .select(['id', 'deviceBrand', 'deviceModel', 'repairTypesJson', 'claimOfTicketId'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (ticket === undefined || ticket.claimOfTicketId !== null) return false;
+  const lines = await db
+    .selectFrom('repairQuoteLines')
+    .select(['id', 'amount', 'status', 'createdAt'])
+    .where('ticketId', '=', ticket.id)
+    .where('tenantId', '=', op.tenantId)
+    .orderBy('createdAt')
+    .orderBy('id')
+    .execute();
+  const counting = lines.filter((line) => line.status === 'intake' || line.status === 'applied');
+  // Only the servisan's first price: one that already had a price kept to the list at intake.
+  if (counting.find((line) => line.amount > 0)?.id !== change.lineId) return false;
+  const floor = await listFloorAt(
+    db,
+    op,
+    { brand: ticket.deviceBrand, model: ticket.deviceModel },
+    JSON.parse(ticket.repairTypesJson) as RecordedRepairType[],
+    op.timestamp,
+  );
+  return belowList(
+    counting.map((line) => line.amount),
+    floor,
+  );
+}
+
+/**
  * A priced servisan's parts and labour never come to less than the list asks for its repairs: a
  * price comes down only by a discount line, which the discount permission and limit govern. A
  * servisan at Rp 0 waits for its price, and a warranty claim is free.

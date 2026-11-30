@@ -15,6 +15,7 @@ import {
 } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { pickedRepairs } from '../src/repair/intake-prices.js';
+import { firstPriceBelowList } from '../src/repair/rules.js';
 import { DEFAULT_INTAKE_OPTIONS } from '../src/repair/intake-options.js';
 import {
   belowList,
@@ -224,5 +225,48 @@ describe('the floor on the server', () => {
     // Priced at 650.000 before the owner's raise to 700.000, and synced after it.
     h.advance(-60_000);
     await h.run('openTicket', screen(h, lcd), h.cashierId);
+  });
+
+  test("a Rp 0 servisan's first price below the list is flagged for an owner, not refused", async () => {
+    const h = await harness(47);
+    await priced(h);
+    const open = async () =>
+      (
+        (await h.run(
+          'openTicket',
+          screen(h, [{ kind: 'part', description: 'Cek dulu', amount: 0 }]),
+          h.cashierId,
+        )) as { ticketId: string }
+      ).ticketId;
+    const price = async (ticketId: string, amount: number) => {
+      await h.run(
+        'changeQuote',
+        {
+          ticketId,
+          kind: 'part',
+          description: 'LCD',
+          amount,
+          reason: 'Sudah dicek',
+          customerAgreed: true,
+        },
+        h.cashierId,
+      );
+      const ops = await h.ownOps();
+      return firstPriceBelowList(h.db as never, ops[ops.length - 1]!);
+    };
+    const low = await open();
+    expect(await price(low, 600_000)).toBe(true);
+    // Only the first price: a second line on it is not flagged again.
+    expect(await price(low, 30_000)).toBe(false);
+    expect(await price(await open(), 650_000)).toBe(false);
+    // A servisan priced at intake already kept to the list.
+    const pricedAtIntake = (
+      (await h.run(
+        'openTicket',
+        screen(h, [{ kind: 'part', description: 'LCD', amount: 650_000 }]),
+        h.cashierId,
+      )) as { ticketId: string }
+    ).ticketId;
+    expect(await price(pricedAtIntake, 10_000)).toBe(false);
   });
 });
