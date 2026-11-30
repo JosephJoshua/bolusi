@@ -13,7 +13,8 @@ export interface DialogProps {
   readonly title: string;
   readonly description?: ReactNode;
   readonly closeLabel: string;
-  readonly size?: 'sm' | 'md' | 'lg' | undefined;
+  /** `xl` fills the window, for work beside a page, such as a nota's lines beside its photo. */
+  readonly size?: 'sm' | 'md' | 'lg' | 'xl' | undefined;
   /** Above the body, always visible: a refusal or a "changed elsewhere" notice. */
   readonly banner?: ReactNode;
   readonly footer?: ReactNode;
@@ -21,7 +22,12 @@ export interface DialogProps {
   readonly testId?: string | undefined;
 }
 
-const WIDTH = { sm: 'max-w-[420px]', md: 'max-w-[560px]', lg: 'max-w-[760px]' };
+const WIDTH = {
+  sm: 'max-h-[min(88vh,820px)] w-[calc(100vw-48px)] max-w-[420px]',
+  md: 'max-h-[min(88vh,820px)] w-[calc(100vw-48px)] max-w-[560px]',
+  lg: 'max-h-[min(88vh,820px)] w-[calc(100vw-48px)] max-w-[760px]',
+  xl: 'h-[calc(100vh-32px)] w-[calc(100vw-32px)] max-w-[1600px]',
+};
 
 export function Dialog({
   open,
@@ -52,7 +58,7 @@ export function Dialog({
           onPointerDownOutside={(event) => event.preventDefault()}
           aria-describedby={description === undefined ? undefined : `${testId ?? 'dialog'}-desc`}
           className={clsx(
-            'fixed left-1/2 top-1/2 z-50 flex max-h-[min(88vh,820px)] w-[calc(100vw-48px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-md bg-surface shadow-2xl focus:outline-none data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out',
+            'fixed left-1/2 top-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col rounded-md bg-surface shadow-2xl focus:outline-none data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out',
             WIDTH[size],
           )}
         >
@@ -80,7 +86,15 @@ export function Dialog({
           {banner === undefined || banner === null ? null : (
             <div className="px-6 pt-2">{banner}</div>
           )}
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">{children}</div>
+          {/* A window-filling dialog lays its body out itself, each pane scrolling on its own. */}
+          <div
+            className={clsx(
+              'min-h-0 flex-1 px-6 py-4',
+              size === 'xl' ? 'flex flex-col' : 'overflow-y-auto',
+            )}
+          >
+            {children}
+          </div>
           {footer === undefined ? null : (
             <div className="flex items-center justify-end gap-3 border-t border-border px-6 py-4">
               {footer}

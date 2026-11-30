@@ -20,6 +20,8 @@ export interface ActionChipProps {
   readonly accessibilityLabel?: string | undefined;
   /** Filled, for an action that stands for something in force ("Filter (2)"). */
   readonly active?: boolean | undefined;
+  /** False draws the icon alone, for a row too narrow for the words; they are still read aloud. */
+  readonly labelShown?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -44,6 +46,8 @@ const styles = StyleSheet.create({
     gap: space.xs,
   },
   label: { ...type.bodySm, flexShrink: 1 },
+  // A circle the chip's height, the icon in its middle.
+  iconOnly: { minWidth: size.control, paddingHorizontal: space.sm, justifyContent: 'center' },
 });
 
 export function ActionChip({
@@ -52,6 +56,7 @@ export function ActionChip({
   onPress,
   accessibilityLabel,
   active = false,
+  labelShown = true,
   testID = 'ui.actionChip',
 }: ActionChipProps): React.JSX.Element {
   return (
@@ -63,16 +68,20 @@ export function ActionChip({
       hitSlop={{ top: CHIP_SLOP, bottom: CHIP_SLOP }}
       style={({ pressed }) => [
         styles.chip,
+        labelShown ? null : styles.iconOnly,
         {
           backgroundColor: active ? color.infoBg : color.surface,
           borderColor: active ? color.primary : color.border,
-          borderStyle: active ? 'solid' : 'dashed',
+          // Its icon alone reads as a button when drawn solid; dashed marks the chip among choices.
+          borderStyle: active || !labelShown ? 'solid' : 'dashed',
           opacity: pressed ? 0.6 : 1,
         },
       ]}
     >
       <Icon name={icon} size={size.iconChip} color={active ? color.info : color.primary} />
-      <Text style={[styles.label, { color: active ? color.info : color.primary }]}>{label}</Text>
+      {labelShown ? (
+        <Text style={[styles.label, { color: active ? color.info : color.primary }]}>{label}</Text>
+      ) : null}
     </Pressable>
   );
 }

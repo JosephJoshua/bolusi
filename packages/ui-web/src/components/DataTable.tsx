@@ -453,8 +453,6 @@ export function DataTable<T>({
                       onClick={header.column.getToggleSortingHandler()}
                       className={clsx(
                         'group -mx-1 inline-flex h-8 cursor-pointer items-center gap-1 rounded-xs px-1 text-small font-semibold hover:bg-black/5',
-                        // A number column's title ends where its numbers end: the arrow goes first.
-                        end && 'flex-row-reverse',
                         direction === false ? 'text-text-muted' : 'text-text',
                       )}
                     >
