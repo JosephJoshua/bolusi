@@ -104,12 +104,16 @@ export function formatPhone(phone: string): string {
  * wrap before the code. Screen text only: the dot-matrix codepage has no non-breaking hyphen, so slips print
  * `formatPhone` as it is.
  */
+/** The space after a date's year ("20/07/2026 13.00") stays a break: the time may wrap. */
+const DATE_END = /(^|[^\d])\d{1,2}\/\u2060?\d{1,2}\/\u2060?\d{4}$/;
+function endsWithDate(text: string): boolean {
+  return DATE_END.test(text);
+}
+
 export function keepNumbersWhole(text: string): string {
   return text
     .replace(/(\d) (?=\d)/g, (match, digit: string, at: number, whole: string) =>
-      // The space after a date's year ("20/07/2026 13.00") stays a break: date and time each
-      // stay whole, but the time may move to the next line.
-      /\/\d{3}$/.test(whole.slice(Math.max(0, at - 4), at)) ? match : `${digit}\u00A0`,
+      endsWithDate(whole.slice(0, at + 1)) ? match : `${digit}\u00A0`,
     )
     .replace(/([A-Z0-9])-(?=[A-Z0-9]*\d)/g, '$1\u2011')
     .replace(/(\d)\/(?=\d)/g, '$1/\u2060');
@@ -126,13 +130,17 @@ export function keepCodeWhole(code: string): string {
 /**
  * Short facts written on one line ("Samsung Galaxy A54 · Budi Santoso") that may wrap only between
  * facts, never inside one: a large font moves "Budi Santoso" whole to the next line instead of
- * leaving "Budi" behind. The separator leads the fact after it, so no line ends on a dangling "·". Screen text only, as for
+ * leaving "Budi" behind. A date's time may still move to the next line. The separator leads the fact after it, so no line ends on a dangling "·". Screen text only, as for
  * `keepNumbersWhole`.
  */
 export function joinFactsWhole(facts: readonly string[]): string {
   return facts
     .filter((fact) => fact !== '')
-    .map((fact) => keepNumbersWhole(fact).replace(/ /g, '\u00A0'))
+    .map((fact) =>
+      keepNumbersWhole(fact).replace(/ /g, (space, at: number, whole: string) =>
+        endsWithDate(whole.slice(0, at)) ? space : '\u00A0',
+      ),
+    )
     .join(' ·\u00A0');
 }
 

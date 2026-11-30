@@ -10,7 +10,7 @@ import {
   formatMoney,
   formatSignedMoney,
   formatTime,
-  keepNumbersWhole,
+  joinFactsWhole,
   t,
 } from '@bolusi/i18n';
 import {
@@ -337,12 +337,10 @@ function Today({
                       {differenceText(difference.difference)}
                     </span>
                     <span className="break-words text-small text-text-muted">
-                      {[
-                        keepNumbersWhole(formatDateTime(difference.countedAt)),
-                        runtime.nameOf(difference.countedBy),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      {joinFactsWhole([
+                        formatDateTime(difference.countedAt),
+                        runtime.nameOf(difference.countedBy) ?? '',
+                      ])}
                     </span>
                   </div>
                   {may.settle ? (
