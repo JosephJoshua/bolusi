@@ -273,7 +273,7 @@ describe('the approval PIN prompt', () => {
     });
     const ticketId = await openTicket(h);
     await expect(
-      portOf(h.ownerId).run('changeQuote', discountLine(ticketId, 50_000)),
+      portOf(h.ownerId).run('changeQuote', { ...discountLine(ticketId, 50_000), kind: 'discount' }),
     ).rejects.toThrow();
     // A cancel is its own decision: the op names it, so nothing is added beside it.
     await expect(
