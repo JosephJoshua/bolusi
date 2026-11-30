@@ -10,8 +10,8 @@ function board(now: number): Promise<PayPeople> {
     now,
     actor: () => ({ userId: 'u-andi', permissions: Object.values(PAY_PERMISSION) }),
     staff: [
-      { userId: 'u-siti', name: 'Siti Rahayu' },
-      { userId: 'u-budi', name: 'Budi Santoso' },
+      { id: 'u-siti', name: 'Siti Rahayu' },
+      { id: 'u-budi', name: 'Budi Santoso' },
     ],
     owners: ['u-andi'],
     subscribe: () => () => undefined,
