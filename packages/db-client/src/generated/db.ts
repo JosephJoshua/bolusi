@@ -308,6 +308,7 @@ export interface Migrations {
 
 export interface MoneyAccounts {
   active: number;
+  cashOutLimit: number | null;
   createdAt: number;
   id: string | null;
   kind: string;
@@ -341,6 +342,7 @@ export interface MoneyEntries {
   id: string | null;
   kind: string;
   reason: string | null;
+  receiptJson: string | null;
   reference: string | null;
   relatedEntryId: string | null;
   storeId: string;
@@ -715,6 +717,15 @@ export interface PurchasingSuppliers {
   updatedBy: string;
 }
 
+export interface PurchasingSupplierWords {
+  itemId: string;
+  keptAt: number;
+  keptBy: string;
+  supplierId: string;
+  tenantId: string;
+  word: string;
+}
+
 export interface QuarantinedOps {
   deviceId: string;
   hash: string;
@@ -1040,6 +1051,7 @@ export interface DB {
   purchasingReturnSettlementLines: PurchasingReturnSettlementLines;
   purchasingReturnSettlements: PurchasingReturnSettlements;
   purchasingSuppliers: PurchasingSuppliers;
+  purchasingSupplierWords: PurchasingSupplierWords;
   quarantinedOps: QuarantinedOps;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;

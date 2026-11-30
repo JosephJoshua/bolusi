@@ -6,6 +6,8 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import { BUILT_IN_CATEGORY_LISTS, drawerMoves } from '../src/money/kas.js';
+import type { MoneyEntryRow } from '../src/money/queries.js';
 import { commissionOn, payableMonth, payoutFigures, monthOf } from '../src/pay/index.js';
 import {
   intake,
@@ -22,6 +24,8 @@ afterEach(async () => {
 async function harness(seed: number): Promise<RepairHarness> {
   const h = await openRepairHarness(seed);
   open.push(h);
+  // Kasbon and pay leave the drawer, which never pays out more than its book says is in it.
+  await h.money('moveCash', { kind: 'float', amount: 50_000_000, reason: 'Modal' }, h.cashierId);
   return h;
 }
 
@@ -496,7 +500,7 @@ describe('monthly pay', () => {
     const repaymentId = (await lastOp(h, 'pay.advance_settled')).entityId;
     await h.pay(
       'voidPayout',
-      { payoutId: payout.id, repaymentId, reason: 'Salah orang' },
+      { payoutId: payout.id, repaymentId, paid: payout.paid, reason: 'Salah orang' },
       h.storeOwnerId,
     );
     const s = await statement(h, h.technicianId);
@@ -526,6 +530,7 @@ describe('monthly pay', () => {
       {
         payoutId: op.entityId,
         repaymentId: (op.payload as { repaymentId: string }).repaymentId,
+        paid: (op.payload as { paid: number }).paid,
         reason: 'x',
       },
       h.storeOwnerId,
@@ -591,5 +596,105 @@ describe('monthly pay', () => {
     await expect(h.checkRule(forged(op, { amount: 900_000 }, fresh))).rejects.toSatisfy(
       (e: unknown) => refusalKeyOf(e) === 'pay.refusal.repaymentNotAsPayout',
     );
+  });
+});
+
+describe('in Kas', () => {
+  const DAY = 86_400_000;
+  const drawer = async (h: RepairHarness) =>
+    Number((await h.moneyQuery('cashDrawer', { counts: 0 }, h.ownerId)).rows[0].expected);
+  const entries = async (h: RepairHarness) =>
+    (await h.moneyQuery('moneyEntries', { from: 0, to: h.now() + DAY }, h.cashierId))
+      .rows as MoneyEntryRow[];
+  const kasbon = (h: RepairHarness, amount: number) =>
+    h.pay(
+      'giveAdvance',
+      { userId: h.technicianId, amount, account: 'cash', reason: 'x', installment: amount },
+      h.storeOwnerId,
+    ) as Promise<{ advanceId: string }>;
+
+  test('a kasbon leaves the drawer, an installment comes back, a write-off leaves it alone', async () => {
+    const h = await harness(9401);
+    const start = await drawer(h);
+    await kasbon(h, 600_000);
+    expect(await drawer(h)).toBe(start - 600_000);
+    await h.pay(
+      'repayAdvance',
+      { userId: h.technicianId, amount: 200_000, account: 'cash', note: null },
+      h.managerId,
+    );
+    expect(await drawer(h)).toBe(start - 400_000);
+    await h.pay('writeOffAdvance', { userId: h.technicianId, reason: 'Keluar' }, h.storeOwnerId);
+    expect(await drawer(h)).toBe(start - 400_000);
+
+    const rows = await entries(h);
+    expect(drawerMoves(rows, 'cash', BUILT_IN_CATEGORY_LISTS)).toMatchObject(
+      expect.arrayContaining([
+        expect.objectContaining({ label: 'money.kas.kasbonGranted', delta: -600_000 }),
+        expect.objectContaining({ label: 'money.kas.kasbonSettled', delta: 200_000 }),
+      ]),
+    );
+    // The write-off is the store's cost: staff advances down, expense up, no cash moved.
+    const writeOff = rows.find((r) => r.kind === 'kasbon_settled' && r.account === 'expense')!;
+    expect(writeOff.amount).toBe(400_000);
+  });
+
+  test('a month paid from the drawer leaves it; cancelled, the cash is back', async () => {
+    const h = await harness(9402);
+    await h.pay(
+      'setTerms',
+      { userId: h.technicianId, salary: 2_000_000, commissionPercent: null },
+      h.storeOwnerId,
+    );
+    await kasbon(h, 500_000);
+    const before = await drawer(h);
+    const { payoutId } = (await h.pay(
+      'payMonth',
+      {
+        userId: h.technicianId,
+        month: monthOf(h.now()),
+        salary: 2_000_000,
+        deduction: 500_000,
+        account: 'cash',
+        at: h.now(),
+      },
+      h.storeOwnerId,
+    )) as { payoutId: string };
+    // Only what was handed over leaves; the installment held back never touched the drawer.
+    expect(await drawer(h)).toBe(before - 1_500_000);
+    const repaymentId = (await lastOp(h, 'pay.advance_settled')).entityId;
+    await h.pay(
+      'voidPayout',
+      { payoutId, repaymentId, paid: 1_500_000, reason: 'Salah orang' },
+      h.storeOwnerId,
+    );
+    expect(await drawer(h)).toBe(before);
+  });
+
+  test('nobody hands out more than the drawer holds', async () => {
+    const h = await openRepairHarness(9403);
+    open.push(h);
+    await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
+    await expectRefused(kasbon(h, 150_000), 'VALIDATION_FAILED', 'money.refusal.moveAboveDrawer');
+  });
+
+  test('money moves for a kasbon only as the kasbon says', async () => {
+    const h = await harness(9404);
+    await kasbon(h, 300_000);
+    const op = await lastOp(h, 'money.kasbon_granted');
+    await expectRefused(h.checkRule(op), 'VALIDATION_FAILED', 'money.refusal.alreadyRecorded');
+    await expectRefused(
+      h.checkRule({ ...op, entityId: '0191e000-0000-7000-8000-0000000c0de2' }),
+      'ENTITY_NOT_FOUND',
+      'money.refusal.payoutNotFound',
+    );
+    await h.db.deleteFrom('moneyLines').where('entryId', '=', op.entityId).execute();
+    await h.db.deleteFrom('moneyEntries').where('id', '=', op.entityId).execute();
+    await expectRefused(
+      h.checkRule({ ...op, payload: { amount: 30_000, account: 'cash' } } as SignedOperation),
+      'VALIDATION_FAILED',
+      'money.refusal.payoutNotFound',
+    );
+    await expect(h.checkRule(op)).resolves.toBeUndefined();
   });
 });

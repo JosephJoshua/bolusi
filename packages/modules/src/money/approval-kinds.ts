@@ -7,7 +7,7 @@
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
 
-import { zUuid } from '@bolusi/schemas';
+import { zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import { approvalKind, type ApprovalKinds, type ApprovalScope } from '../approvals/kinds.js';
 import {
@@ -20,11 +20,15 @@ import {
 } from './commands.js';
 import {
   CASH_ACCOUNT,
+  CASH_OUT_KINDS,
   MONEY_APPROVAL_KIND,
+  MONEY_ENTRY_ENTITY,
   MONEY_PERMISSION,
   paymentAccountIdOf,
 } from './constants.js';
+import { zCategoryId } from './categories.js';
 import type { MoneyDocumentSources } from './documents.js';
+import { zAccountRef, zAmount, zReason } from './operations.js';
 import { documentBalance, takenOffDocument, voidCounted } from './rules.js';
 import type { MoneyDatabase } from './schema.js';
 
@@ -63,7 +67,36 @@ export const refundRequestInput = refundInput
   .strict();
 export type RefundRequestInput = z.input<typeof refundRequestInput>;
 
+/**
+ * Cash out for the owner or a store cost above the drawer's limit, asked before it is taken: the
+ * record it will be, under the id it will be recorded with, so the approval covers that one record.
+ */
+export const cashOutRequestInput = z
+  .object({
+    entryId: zUuidV7,
+    kind: z.enum(CASH_OUT_KINDS),
+    amount: zAmount,
+    reason: zReason,
+    drawer: zAccountRef.default(CASH_ACCOUNT),
+    /** A store cost's category, as it will be recorded; null for "Lainnya". */
+    category: zCategoryId.nullable().default(null),
+  })
+  .strict();
+export type CashOutRequestInput = z.input<typeof cashOutRequestInput>;
+
 type Db = Kysely<MoneyDatabase>;
+
+/** Whether the cash-out asked for is already recorded (then there is nothing left to approve). */
+async function cashOutRecorded(db: Db, scope: ApprovalScope, entryId: string): Promise<boolean> {
+  const row = await db
+    .selectFrom('moneyEntries')
+    .select('id')
+    .where('id', '=', entryId)
+    .where('storeId', '=', scope.storeId)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
 type Document = { readonly kind: string; readonly id: string };
 
 /** Whether the document still has money on it (it exists for the ledger). */
@@ -176,6 +209,26 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
         });
       },
       basis: (db, scope, input) => refundBasis(db as unknown as Db, scope, input),
+    }),
+    /**
+     * A permit: approving records nothing, since the cash is not out yet. The counter records the
+     * move under the asked id afterwards, and its rule reads the permit (`requireCashOutAllowed`).
+     */
+    [MONEY_APPROVAL_KIND.cashOut]: approvalKind({
+      id: MONEY_APPROVAL_KIND.cashOut,
+      input: cashOutRequestInput,
+      commandPermission: MONEY_PERMISSION.moveCash,
+      // A store owner decides; whoever takes cash out asks.
+      permission: MONEY_PERMISSION.manageAccounts,
+      askPermission: MONEY_PERMISSION.moveCash,
+      fits: () => true,
+      target: (input) => ({ entityType: MONEY_ENTRY_ENTITY, entityId: input.entryId }),
+      amount: async (db, scope, input) =>
+        (await cashOutRecorded(db as unknown as Db, scope, input.entryId)) ? null : input.amount,
+      basis: async (db, scope, input) =>
+        (await cashOutRecorded(db as unknown as Db, scope, input.entryId))
+          ? null
+          : `${input.entryId}|open`,
     }),
     [MONEY_APPROVAL_KIND.reduceCharge]: approvalKind({
       id: MONEY_APPROVAL_KIND.reduceCharge,

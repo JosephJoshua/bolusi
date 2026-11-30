@@ -232,6 +232,16 @@ silent edits, and each one names who did it and what it was before.
   made it, so the business owner sees each write-off in Perlu dicek as "Stok
   berkurang saat dihitung" (part, counted against recorded, who, reason) until
   they tap "Tandai sudah dicek". An approved stock opname is not flagged.
+- **Large cash-outs need a store owner** (2026-11-28): "Setor ke pemilik" or
+  "Biaya toko" above the drawer's limit (default Rp 500.000, set per drawer by
+  the store owner) is refused on the server unless a store owner saves it or
+  approved that very record first. Staff tap "Minta persetujuan" instead; once
+  approved, Kas offers to record exactly the approved kind, amount and drawer,
+  once. A Manajer cannot approve it.
+- **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
+  the store owner's included, is refused on the server without a photo of its
+  receipt (or of what was bought when there is none). An approved one is
+  photographed when it is recorded. Riwayat opens the photo.
 
 ## Printing repair slips (2026-10-26)
 
@@ -776,11 +786,17 @@ with BPJS and PPh 21 comes later and builds on these records.
 - **Leaving:** the last payout takes what it can; only the owner writes off the
   rest of a kasbon, with a reason.
 - **Who sees it:** pay records are owners' (a role switch for others). Each
-  employee sees only their own statement. Commission needs part costs, so on a
-  store device it is read after the server PIN check.
+  employee sees only their own statement, "Gaji saya" (Pengaturan on the phone,
+  the person menu on the PC): read live from the server as that person, never
+  kept on a store device, so it needs internet.
 - **Server-enforced:** commission paid is never more than the server's own
-  figure, salary never more than the set salary, one payout per person per
-  month, and the ledger posts each step (kasbon as money the staff owe).
+  figure, salary never more than the set salary (less only with a note), one
+  payout per person per month, and the ledger posts each step.
+- **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
+  a month's pay going out each show in Kas and its books (kasbon as money the
+  staff owe; an installment held back from pay and a write-off move no cash).
+  The money side records only with its pay record, under the same id, and a
+  device that sees the drawer never pays out more than it holds.
 
 ## Customers follow their repair online (2026-10-28)
 

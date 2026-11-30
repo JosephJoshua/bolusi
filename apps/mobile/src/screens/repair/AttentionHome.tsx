@@ -2,17 +2,20 @@
  * AttentionHome — Perlu dicek at the shell's first tab, for whoever may answer requests. Each row
  * opens where the work is done: a request on its servisan's answer, phones not collected on the
  * board's queue, stock below zero, orders partly in and an opname to approve under Barang, refused
- * changes in Sync Status. The shell takes the person there, and back brings them here again.
+ * changes in Sync Status. The shell takes the person there, and back brings them here again. A
+ * request about a person (a kasbon) has no servisan, so it is answered here.
  */
 import type { ItemsOpenTarget } from '../inventory/ItemsHome.js';
 import type { RepairOpenTarget } from './RepairHome.js';
+import { ApprovalStep, type ApprovalRow } from '@bolusi/modules/approvals/screens';
+import { describePayApproval, isPayApproval } from '@bolusi/modules/pay/screens';
 import {
   AttentionList,
   RepairRuntimeProvider,
   type AttentionCount,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 /** Where a row of Perlu dicek leads. */
 export type AttentionTarget =
@@ -49,18 +52,35 @@ export function AttentionHome({
   onOpen,
   onOpenSyncStatus,
 }: AttentionHomeProps): React.JSX.Element {
+  const [deciding, setDeciding] = useState<ApprovalRow | null>(null);
+  if (deciding !== null) {
+    return (
+      <ApprovalStep
+        chrome={{ syncChip, avatar: null }}
+        port={runtime.approvals}
+        request={deciding}
+        description={describePayApproval(deciding)}
+        onDone={() => setDeciding(null)}
+        onCancel={() => setDeciding(null)}
+      />
+    );
+  }
   return (
     <RepairRuntimeProvider runtime={runtime}>
       <AttentionList
         chrome={{ syncChip, avatar }}
         now={now}
         refused={refused}
-        onOpenRequest={({ request }) =>
+        onOpenRequest={({ request }) => {
+          if (isPayApproval(request)) {
+            setDeciding(request);
+            return;
+          }
           onOpen({
             place: 'repair',
             open: { kind: 'request', ticketId: request.targetId, requestId: request.id },
-          })
-        }
+          });
+        }}
         onOpenTicket={(ticketId) => onOpen({ place: 'repair', open: { kind: 'ticket', ticketId } })}
         onOpenList={(list) => onOpen(LIST_TARGET[list])}
         onOpenSyncStatus={onOpenSyncStatus}

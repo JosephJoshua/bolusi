@@ -4,8 +4,10 @@
 import { useReceiveDebt } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
 import { useCashCount, useCashMove, useSettleCount } from '../cash-forms.js';
-import { formatDateTime, formatMoney } from '@bolusi/i18n';
-import { Button, Segmented, TextField } from '@bolusi/ui-web';
+import { cashMoveHint } from '../cash-out.js';
+import { formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
+import type { MediaRef } from '@bolusi/schemas';
+import { Button, CaptureTile, Segmented, TextField } from '@bolusi/ui-web';
 import { useState } from 'react';
 
 import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../constants.js';
@@ -34,6 +36,7 @@ import {
 } from '../refund.js';
 import { targetOf, type MoneyTarget } from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
+import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.js';
 
 import { AmountField, AmountLine, MoneyDialog } from './parts.js';
 import { ChangeCheckDialog, PaymentLines } from './PaymentLines.js';
@@ -152,8 +155,8 @@ export function CountCashDialog({ onDone, onClose }: TaskProps): React.JSX.Eleme
 export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Element {
   const move = useCashMove(onDone);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
-  const { reason, setReason, banks, depositAccount, missing, missingValues, submit } = move;
-  const { kinds, targets, to, categories, category, setCategory } = move;
+  const { reason, setReason, banks, depositAccount, missing, submit } = move;
+  const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
   const testId = 'money.desk.move';
 
   return (
@@ -163,10 +166,11 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
       runner={runner}
       dirty={digits !== '' || reason.trim() !== ''}
       onClose={onClose}
-      submitLabel={tm('money.move.save')}
+      submitLabel={ask.asking ? tm('money.move.ask') : tm('money.move.save')}
       onSubmit={submit}
-      submitDisabled={missing !== null}
-      hint={missing === null ? null : tm(missing, missingValues)}
+      submitDisabled={missing !== null || blocked}
+      // Above the limit the hint sits under the amount instead.
+      hint={ask.asking ? null : (cashMoveHint(move) ?? null)}
       size="md"
       testId={testId}
     >
@@ -243,21 +247,76 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
           )}
         </div>
       ) : null}
-      <div className="grid grid-cols-2 gap-3">
-        <AmountField
-          label={tm('money.pay.amount')}
-          digits={digits}
-          onChange={setDigits}
-          testId={`${testId}.amount`}
-        />
+      {/* A store cost's receipt sits beside its amount, so it is in view at 1024 x 520. */}
+      <div
+        className={
+          move.needsReceipt
+            ? 'grid grid-cols-[1fr_1fr_9rem] items-start gap-3'
+            : 'grid grid-cols-2 gap-3'
+        }
+      >
+        <div className="flex flex-col gap-1">
+          <AmountField
+            label={tm('money.pay.amount')}
+            digits={digits}
+            onChange={setDigits}
+            testId={`${testId}.amount`}
+          />
+          {/* Above the limit the amount says, under it, who decides and what comes after. */}
+          {ask.asking ? (
+            <p className="text-small text-text-muted" data-testid={`${testId}.askHint`}>
+              {cashMoveHint(move)}
+            </p>
+          ) : null}
+        </div>
         <ReasonField
           label={tm('money.move.reason')}
           value={reason}
           onChange={setReason}
           testId={`${testId}.reason`}
         />
+        {move.needsReceipt ? (
+          <div className="flex flex-col gap-1">
+            <ReceiptTile
+              receipt={move.receipt}
+              onCapture={move.takeReceipt}
+              testId={`${testId}.receipt`}
+            />
+            <p className="text-small text-text-muted">{tm('money.move.receiptHint')}</p>
+          </div>
+        ) : null}
       </div>
     </MoneyDialog>
+  );
+}
+
+/** A store cost's receipt: a place to photograph it, or the photo taken, hash-checked. */
+function ReceiptTile({
+  receipt,
+  onCapture,
+  testId,
+}: {
+  readonly receipt: MediaRef | null;
+  readonly onCapture: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  const runtime = useMoneyRuntime();
+  const state = useThumbnailState(
+    runtime.loadThumbnail,
+    receipt === null ? null : capturedThumbnailRef(receipt),
+  );
+  return (
+    <CaptureTile
+      label={tm('money.move.receipt')}
+      actionLabel={tm(receipt === null ? 'money.move.receiptTake' : 'money.move.receiptRetake')}
+      state={receipt === null ? null : state}
+      labels={{
+        unavailable: tm('money.move.photoUnavailable'),
+        mismatch: tm('money.move.photoMismatch'),
+      }}
+      onCapture={onCapture}
+      testId={testId}
+    />
   );
 }
 
@@ -276,8 +335,11 @@ export function SettleCountDialog({
       title={tm('money.settle.title')}
       description={
         counter === null
-          ? formatDateTime(live.countedAt)
-          : tm('money.settle.countedBy', { name: counter, time: formatDateTime(live.countedAt) })
+          ? keepNumbersWhole(formatDateTime(live.countedAt))
+          : tm('money.settle.countedBy', {
+              name: counter,
+              time: keepNumbersWhole(formatDateTime(live.countedAt)),
+            })
       }
       runner={runner}
       dirty={reason.trim() !== ''}

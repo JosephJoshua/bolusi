@@ -475,6 +475,56 @@ test('an owner changes a cancelled servisan’s fee beside it', async ({ page })
   await shoot(page, 'cancel-fee-done');
 });
 
+test('the counter asks to cancel: the fee in Rupiah with its reason, then the wait on the record', async ({
+  page,
+}) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.row.t-1');
+  await tap(page, 'repair.ticket.more.open');
+  await tap(page, 'repair.ticket.more.cancel');
+  await expect(page.getByTestId('repair.cancel.feeAmount')).toHaveText('Rp\u00A00');
+  await expect(page.getByTestId('repair.cancel.feeBasis')).toHaveText(
+    'Biaya toko sebelum servisan mulai dikerjakan.',
+  );
+  await expect(page.getByTestId('repair.cancel.asks')).toHaveCount(0);
+  await fill(page, 'repair.cancel.reason', 'Pelanggan tidak jadi');
+  await shoot(page, 'cancel-ask');
+  await tap(page, 'repair.cancel.primary');
+  await expect(page.getByTestId('repair.ticket.cancelWaiting')).toContainText(
+    'Menunggu pembatalan',
+  );
+  // The work waits too: no "Pilih teknisi" pushed at the bottom while the owner decides.
+  await expect(page.getByText('Pilih teknisi', { exact: true })).toHaveCount(0);
+  await shoot(page, 'cancel-waiting');
+});
+
+test('a discount shows its amount at the size of a price', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.row.t-1');
+  await tap(page, 'repair.ticket.action.changePrice');
+  await tap(page, 'repair.price.change.kind.discount');
+  await fill(page, 'repair.price.change.amount', '30000');
+  await expect(page.getByTestId('repair.price.change.amountPreview')).toHaveText(
+    '\u2212Rp\u00A030.000',
+  );
+  await shoot(page, 'price-discount');
+});
+
+test('a cancelled servisan shows why, by whom and when, and keeps its edits under Lainnya', async ({
+  page,
+}) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.views.pickup');
+  await tap(page, 'repair.board.row.t-5');
+  await expect(page.getByTestId('repair.ticket.note')).toContainText('Alasan pembatalan');
+  await expect(page.getByTestId('repair.ticket.note.meta')).not.toBeEmpty();
+  // Not beside the name: the only "Ubah data" is the row in Lainnya.
+  await expect(page.getByTestId('repair.ticket.action.correctDetails')).toHaveCount(0);
+  await shoot(page, 'cancelled-record');
+  await tap(page, 'repair.ticket.more.open');
+  await expect(page.getByTestId('repair.ticket.action.correctDetails')).toBeVisible();
+});
+
 test('the counter gets no fee change on a cancelled servisan', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.views.pickup');
@@ -782,7 +832,7 @@ test('once the phone goes home, the warranty shows its last day', async ({ page 
   await open(page, 'counter');
   await tap(page, 'repair.board.views.pickup');
   await tap(page, 'repair.board.row.t-4');
-  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText('· garansi 30 hari');
+  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(/·\sgaransi\s30\shari/);
   await tap(page, 'repair.ticket.action.handover');
   await payCash(page);
   await tickHandoverChecks(page);
@@ -791,7 +841,7 @@ test('once the phone goes home, the warranty shows its last day', async ({ page 
   await tap(page, 'repair.handover.primary');
   await skipSlip(page);
   await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(
-    /· garansi s\/d \d{2}\/\d{2}\/\d{4}/,
+    /·\sgaransi\ss\/d\s\d{2}\/\u2060?\d{2}\/\u2060?\d{4}/,
   );
   // A phone that went home keeps the types it was repaired for.
   await expect(page.getByTestId('repair.ticket.action.repairTypes')).toHaveCount(0);
@@ -802,7 +852,7 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   await open(page, 'counter');
   await fill(page, 'repair.board.search', 'K7Q-0005');
   await tap(page, 'repair.board.row.t-8');
-  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText('· garansi s/d');
+  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(/·\sgaransi\ss\/d/);
   await tap(page, 'repair.ticket.action.warrantyClaim');
   // The same customer and phone, and the claim says where its warranty comes from.
   await expect(page.getByTestId('repair.intake.claim')).toContainText('K7Q-0005');
@@ -818,7 +868,9 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   ).toContainText('Redmi Note 12');
   // Why the phone is fixed is one tap away, behind the header's info button.
   await tap(page, 'repair.intake.help');
-  await expect(page.getByTestId('repair.intake.helpText')).toHaveText('Klaim hanya untuk HP ini.');
+  await expect(page.getByTestId('repair.intake.helpText')).toHaveText(
+    'Garansi hanya berlaku untuk HP ini.',
+  );
   await tap(page, 'repair.intake.helpSheet.close');
   await expect(page.getByTestId('repair.intake.device.imei')).toHaveText('356789104455660');
   await expect(page.getByTestId('repair.intake.device.imei.field')).toHaveCount(0);
@@ -842,7 +894,9 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
 
   const link = page.getByTestId('repair.ticket.claimLink');
   await expect(link).toContainText('K7Q-0005');
-  await expect(link).toContainText(/Ganti layar \(Original\) · garansi s\/d \d{2}\/\d{2}\/\d{4}/);
+  await expect(link).toContainText(
+    /Ganti layar \(Original\) ·\sgaransi\ss\/d\s\d{2}\/\u2060?\d{2}\/\u2060?\d{4}/,
+  );
   await expect(page.getByTestId('repair.ticket.repairTypes')).toHaveCount(0);
   await shoot(page, 'claim-ticket');
   // Each servisan links to the other.
@@ -1281,6 +1335,11 @@ test('taking a part asks how many right under the part picked', async ({ page })
   await expect(page.getByTestId('inventory.take.picked')).toHaveCount(0);
   await page.getByText('Ambil sparepart', { exact: true }).last().click();
   await expect(page.getByTestId('repair.ticket.parts')).toContainText('2 diambil');
+  // The owner sees what it cost on the same row: one list of the parts, not two.
+  await expect(page.getByTestId('repair.ticket.parts')).toContainText('Belum ada harga');
+  await expect(page.getByTestId('repair.ticket.parts.cost')).toHaveCount(0);
+  await page.getByTestId('repair.ticket.parts').scrollIntoViewIfNeeded();
+  await shoot(page, 'parts-with-cost');
 });
 
 // QA round F: cancelling is found under "Lainnya" too, and a count that is off says why.

@@ -2,7 +2,7 @@
 // first, with the selected transfer open beside them. Sending is F2, for whoever may send. The list
 // is read whole (open ones are few, the full list the newest few hundred), so it searches, filters,
 // sorts and pages here, where the other stores' names are known.
-import { useDoneNote } from '../../screen-kit/index.js';
+import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { formatDate, t } from '@bolusi/i18n';
 import {
   Button,
@@ -81,6 +81,7 @@ export function TransfersPage({
   );
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  useToastScope(selectedId);
   const [sending, setSending] = useState(false);
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const tableRef = useRef<HTMLDivElement>(null);

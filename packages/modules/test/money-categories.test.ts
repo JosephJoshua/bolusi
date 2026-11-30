@@ -136,7 +136,13 @@ describe('store costs and other money in', () => {
     await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
     await h.money(
       'moveCash',
-      { kind: 'expense', amount: 20_000, reason: 'Token listrik', category: 'utilities' },
+      {
+        kind: 'expense',
+        amount: 20_000,
+        reason: 'Token listrik',
+        category: 'utilities',
+        receipt: h.photo(1),
+      },
       h.cashierId,
     );
     await h.money(
@@ -184,7 +190,13 @@ describe('store costs and other money in', () => {
     await expectRefused(
       h.money(
         'moveCash',
-        { kind: 'expense', amount: 5_000, reason: 'Parkir', category: 'scrap' },
+        {
+          kind: 'expense',
+          amount: 5_000,
+          reason: 'Parkir',
+          category: 'scrap',
+          receipt: h.photo(1),
+        },
         h.cashierId,
       ),
       'categoryNotUsable',
@@ -192,7 +204,13 @@ describe('store costs and other money in', () => {
     await expectRefused(
       h.money(
         'moveCash',
-        { kind: 'expense', amount: 5_000, reason: 'Parkir', category: 'made-up' },
+        {
+          kind: 'expense',
+          amount: 5_000,
+          reason: 'Parkir',
+          category: 'made-up',
+          receipt: h.photo(1),
+        },
         h.cashierId,
       ),
       'categoryNotUsable',
@@ -200,7 +218,7 @@ describe('store costs and other money in', () => {
     // "Lainnya" is always there.
     await h.money(
       'moveCash',
-      { kind: 'expense', amount: 5_000, reason: 'Parkir', category: null },
+      { kind: 'expense', amount: 5_000, reason: 'Parkir', category: null, receipt: h.photo(1) },
       h.cashierId,
     );
     // A move that names none drops what the form sent.
@@ -223,7 +241,13 @@ describe('store costs and other money in', () => {
     );
     await h.money(
       'moveCash',
-      { kind: 'expense', amount: 10_000, reason: 'Air galon', category: 'meals' },
+      {
+        kind: 'expense',
+        amount: 10_000,
+        reason: 'Air galon',
+        category: 'meals',
+        receipt: h.photo(1),
+      },
       h.cashierId,
     );
     const cost = (await entries(h, h.ownerId)).find((row) => row.subKind === 'expense')!;

@@ -15,7 +15,8 @@ import {
   color,
   size,
   space,
-  useViewport,
+  RailFrame,
+  useTabsAsRail,
   type TabBarTab,
   Rows,
 } from '@bolusi/ui';
@@ -132,10 +133,19 @@ import {
 } from '@bolusi/modules/repair';
 import {
   moneyRuntimeOf,
+  payRuntimeOf,
   phoneDocumentPrinter,
   tn,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
+import {
+  OwnPay,
+  opensOwnPay,
+  opensPay,
+  PayRuntimeProvider,
+  tpay,
+  type PayRuntime,
+} from '@bolusi/modules/pay/screens';
 import { managesCategories, managesPaymentMethods, opensKas } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { opensParts } from '@bolusi/modules/inventory';
@@ -914,8 +924,20 @@ export default function App(props: AppProps): React.JSX.Element {
       (userId) => users.find((user) => user.id === userId)?.name ?? null,
     );
   }, [props.repair, props.users]);
-  // Kas is a tab for whoever counts the drawer or reads the store's money; others see no tabs.
-  const showsKas = moneyRuntime !== null && opensKas(moneyRuntime);
+  // Gaji, under Kas: the same people names, the money port its kasbon and pay leave through.
+  const payRuntime = useMemo((): PayRuntime | null => {
+    if (props.repair === undefined) return null;
+    const users = props.users ?? [];
+    return payRuntimeOf(
+      props.repair,
+      (userId) => users.find((user) => user.id === userId)?.name ?? null,
+    );
+  }, [props.repair, props.users]);
+  // Kas is a tab for whoever counts the drawer or reads the store's money, or keeps pay.
+  const showsDrawer = moneyRuntime !== null && opensKas(moneyRuntime);
+  const showsKas = showsDrawer || (payRuntime !== null && opensPay(payRuntime));
+  // "Gaji saya": for everyone paid here, where the device can ask the server.
+  const showsOwnPay = payRuntime !== null && opensOwnPay(payRuntime);
   const canManageAccounts = moneyRuntime !== null && managesPaymentMethods(moneyRuntime);
   const canManageCategories = moneyRuntime !== null && managesCategories(moneyRuntime);
   const currentUser = useMemo(() => {
@@ -1071,7 +1093,7 @@ export default function App(props: AppProps): React.JSX.Element {
     [syncHomeNav],
   );
   // A wide tablet keeps the tabs down the left edge, so the bottom is the open servisan's alone.
-  const tabsAsRail = useViewport().widthClass === 'expanded';
+  const tabsAsRail = useTabsAsRail();
   useEffect(() => {
     tabRef.current = tab;
     syncHomeNav();
@@ -1480,6 +1502,21 @@ export default function App(props: AppProps): React.JSX.Element {
                       // phone's paper for anyone who prints.
                       modules={[
                         {
+                          section: tpay('pay.place.title'),
+                          testID: 'settings-section-pay',
+                          rows: showsOwnPay
+                            ? [
+                                {
+                                  icon: 'money' as const,
+                                  title: tpay('pay.own.title'),
+                                  summary: tpay('pay.own.summary'),
+                                  onOpen: () => setRoute('ownPay'),
+                                  testID: 'settings-own-pay',
+                                },
+                              ]
+                            : [],
+                        },
+                        {
                           section: tn('repair.board.title'),
                           testID: 'settings-section-repair',
                           rows: [
@@ -1592,6 +1629,17 @@ export default function App(props: AppProps): React.JSX.Element {
                       onClose={backToSettings}
                       onRegisterSurfaceNav={registerSurfaceNav}
                     />
+                  );
+                }
+                if (shellZone.route === 'ownPay' && payRuntime !== null) {
+                  return (
+                    <PayRuntimeProvider runtime={payRuntime}>
+                      <OwnPay
+                        chrome={{ syncChip: routeSyncChip, avatar: null }}
+                        now={props.clock ?? systemClock.now}
+                        onBack={backToSettings}
+                      />
+                    </PayRuntimeProvider>
                   );
                 }
                 if (
@@ -1836,8 +1884,7 @@ export default function App(props: AppProps): React.JSX.Element {
                     const bottomTabs = (place: HomeTab): React.ReactNode =>
                       !tabsAsRail && tab === place ? tabs : null;
                     return (
-                      <View style={tabsAsRail ? ROW : FILL}>
-                        {tabsAsRail ? tabs : null}
+                      <RailFrame rail={tabsAsRail ? tabs : null}>
                         {tab === 'attention' ? (
                           <View style={FILL}>
                             <ShellTabsProvider tabs={bottomTabs('attention')}>
@@ -1867,6 +1914,9 @@ export default function App(props: AppProps): React.JSX.Element {
                                 syncChip={homeSyncChip}
                                 avatar={homeAvatar}
                                 onRegisterSurfaceNav={registerKasNav}
+                                pay={payRuntime}
+                                showsDrawer={showsDrawer}
+                                onOpenSyncStatus={openSyncStatus}
                               />
                             </ShellTabsProvider>
                           </View>
@@ -1887,7 +1937,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             </ShellTabsProvider>
                           </View>
                         ) : null}
-                      </View>
+                      </RailFrame>
                     );
                   }
                   if (props.notes === undefined) return <View testID="shell-home" style={FILL} />;
@@ -2059,7 +2109,6 @@ function homeTabItem(key: HomeTab): TabBarTab<HomeTab> {
 }
 
 const FILL = { flex: 1 } as const;
-const ROW = { flex: 1, flexDirection: 'row' } as const;
 const HIDDEN = { display: 'none' } as const;
 
 /**

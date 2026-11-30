@@ -15,7 +15,12 @@ import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { demoApprovals } from '../approvals/demo.js';
 import { demoInventoryRuntime } from '../inventory/demo.js';
 import { INVENTORY_CONFLICT_KEY, INVENTORY_PERMISSION } from '../inventory/constants.js';
-import { CASH_ACCOUNT, HANDOVER_REFUND_REASON, MONEY_PERMISSION } from '../money/constants.js';
+import {
+  CASH_ACCOUNT,
+  HANDOVER_REFUND_REASON,
+  MONEY_APPROVAL_KIND,
+  MONEY_PERMISSION,
+} from '../money/constants.js';
 import { demoCountConflicts, demoMoneyLedger, demoQris } from '../money/demo.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import {
@@ -31,6 +36,8 @@ import { catalogModelSearch } from './model-picker.js';
 import { demoPrices } from './price-demo.js';
 import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import { demoPurchasingRuntime } from '../purchasing/demo.js';
+import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from '../pay/constants.js';
+import { demoPayRuntime } from '../pay/demo.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
   NOTHING_HIDDEN,
@@ -93,6 +100,7 @@ export const DEMO_REPAIR_ROLES = {
       PLATFORM_PERMISSION.conflictView,
       PLATFORM_PERMISSION.conflictAcknowledge,
       PLATFORM_PERMISSION.aiScan,
+      ...Object.values(PAY_PERMISSION),
     ],
   },
   counter: {
@@ -111,12 +119,13 @@ export const DEMO_REPAIR_ROLES = {
       M.receive,
       M.moveCash,
       M.countCash,
+      PAY_PERMISSION.own,
     ],
   },
   technician: {
     userId: 'u-budi',
     name: 'Budi Santoso',
-    permissions: [P.read, P.work, I.read, I.useParts],
+    permissions: [P.read, P.work, I.read, I.useParts, PAY_PERMISSION.own],
   },
   /** A manager: counter and repair work, plus the owners' money decisions up to a limit. */
   manager: {
@@ -148,8 +157,10 @@ export const DEMO_REPAIR_ROLES = {
       M.refund,
       M.voidPayment,
       M.extendCredit,
+      PAY_PERMISSION.own,
+      PAY_PERMISSION.advances,
     ],
-    /** Per servisan, as the store owner set them in "Batas wewenang". */
+    /** Per servisan (kasbon: per kasbon), as the store owner set them in "Batas wewenang". */
     limits: {
       [P.discount]: 50_000,
       [P.cancel]: 50_000,
@@ -157,6 +168,7 @@ export const DEMO_REPAIR_ROLES = {
       [M.refund]: 30_000,
       [M.voidPayment]: 30_000,
       [M.extendCredit]: 100_000,
+      [PAY_PERMISSION.advances]: 1_000_000,
     },
   },
   /** A store owner: may choose what this store uses, not change the franchise's lists. */
@@ -181,6 +193,7 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(M).filter(
         (id) => id !== M.manageCentralAccounts && id !== M.manageCategories,
       ),
+      ...Object.values(PAY_PERMISSION),
     ],
   },
 } as const;
@@ -1871,6 +1884,8 @@ export function demoRepairRuntime(
   }
   // Everyone asks for and answers approvals; the decision's own permission says what.
   let permitted = new Set<string>([...actor.permissions, APPROVAL_PERMISSION.use]);
+  // Pay, beside the ledger: built below, asked for by a kasbon approved here.
+  let pay: ReturnType<typeof demoPayRuntime> | null = null;
   // Last night's float came in after the count it is dated before, and yesterday's count found a
   // screen fewer: Perlu dicek asks an owner to look at both.
   const conflicts = demoCountConflicts({
@@ -1894,6 +1909,16 @@ export function demoRepairRuntime(
   });
   const approvals = demoApprovals({
     kinds: {
+      // A kasbon above the Manajer's limit, asked of an owner.
+      [PAY_APPROVAL_KIND.advance]: {
+        permission: PAY_PERMISSION.advances,
+        commandPermission: PAY_PERMISSION.advances,
+        amount: (input) => Number(input['amount'] ?? 0),
+        targetId: (input) => String(input['userId']),
+        targetType: PAY_EMPLOYEE_ENTITY,
+        targetName: (input) => NAMES.get(String(input['userId'])) ?? null,
+        apply: (input) => pay?.run('giveAdvance', input as never),
+      },
       'repair.discount': {
         permission: P.discount,
         commandPermission: P.quoteChange,
@@ -2002,6 +2027,14 @@ export function demoRepairRuntime(
           return result;
         },
       },
+      // A permit: approving changes nothing until the asker records that very cash-out.
+      [MONEY_APPROVAL_KIND.cashOut]: {
+        permission: MONEY_PERMISSION.manageAccounts,
+        commandPermission: MONEY_PERMISSION.moveCash,
+        amount: (input) => Number(input['amount'] ?? 0),
+        targetId: (input) => String(input['entryId']),
+        apply: () => null,
+      },
       'money.reduceCharge': {
         permission: MONEY_PERMISSION.refund,
         commandPermission: MONEY_PERMISSION.refund,
@@ -2033,6 +2066,22 @@ export function demoRepairRuntime(
         by: DEMO_REPAIR_ROLES.counter,
         at: HARNESS_NOW - 20 * 60_000,
       },
+      // A store upkeep cost above the drawer's limit, approved by the owner, for the counter to record.
+      {
+        kind: MONEY_APPROVAL_KIND.cashOut,
+        input: {
+          entryId: '01920000-0000-7000-8000-00000000ca01',
+          kind: 'expense',
+          amount: 750_000,
+          reason: 'Servis AC toko',
+          drawer: CASH_ACCOUNT,
+          category: 'upkeep',
+        },
+        reason: 'Servis AC toko',
+        by: DEMO_REPAIR_ROLES.counter,
+        at: HARNESS_NOW - 50 * 60_000,
+        approvedBy: { ...DEMO_REPAIR_ROLES.owner, at: HARNESS_NOW - 40 * 60_000 },
+      },
     ],
   });
   // Orders to suppliers: a delivery received lands on the shelf above.
@@ -2048,9 +2097,25 @@ export function demoRepairRuntime(
     },
     notify,
   });
+  pay = demoPayRuntime({
+    now: HARNESS_NOW,
+    actor: () => ({
+      userId: actor.userId,
+      permissions: [...permitted],
+      limits: (actor as { readonly limits?: Readonly<Record<string, number>> }).limits ?? {},
+    }),
+    staff: [...NAMES].map(([id, name]) => ({ id, name })),
+    owners: [DEMO_REPAIR_ROLES.owner.userId, DEMO_REPAIR_ROLES.storeOwner.userId],
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    notify,
+  });
   const runtime = {
     inventory,
     purchasing,
+    pay,
     // The demo keeps no log; the apps wire their diagnostics channel.
     diagnostics: { warn: () => {} },
     get userId() {

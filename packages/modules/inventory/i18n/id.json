@@ -151,6 +151,7 @@
     "fits": "Cocok untuk",
     "history": "Riwayat",
     "noHistory": "Belum ada keluar masuk stok di toko ini.",
+    "noDetails": "Belum ada detail. Ketuk Ubah untuk menambahkan.",
     "title": "Detail barang",
     "category": "Kategori",
     "barcode": "Barcode",
@@ -159,6 +160,7 @@
   },
   "movement": {
     "counted": "Dikoreksi menjadi {count}",
+    "countedSame": "Dicek, cocok: {count}",
     "taken": "Diambil untuk {use}",
     "putBack": "Dikembalikan dari {use}",
     "received": "Diterima dari {source}",
@@ -212,6 +214,7 @@
     "added": "Barang ditambahkan.",
     "saved": "Perubahan disimpan.",
     "counted": "Stok dikoreksi.",
+    "countedSame": "Stok cocok dan sudah dicatat.",
     "archived": "Barang diarsipkan.",
     "restored": "Barang aktif kembali.",
     "taken": "Sparepart diambil.",
@@ -391,7 +394,7 @@
       "overHint": "Tercatat sampai lebih banyak dari yang dikirim.",
       "history": "Riwayat",
       "arrival": "Diterima",
-      "line": "{name}\u00a0×\u00a0{qty}",
+      "line": "{name} × {qty}",
       "backCount": "{count} kembali ke stok",
       "lostCount": "{count} hilang",
       "entry": "{label}: {count} sparepart"
@@ -488,14 +491,16 @@
     "empty": "Belum ada barang di daftar.",
     "noMatches": "Barang tidak ditemukan. Coba kata lain.",
     "stock": "Stok {count}",
+    "rusak": "Rusak {count}",
     "onList": "Sudah dipilih"
   },
   "useCost": {
-    "title": "Modal sparepart",
-    "line": "{count} pcs",
     "missing": "Belum ada harga",
     "total": "Total modal",
-    "unpriced": "{count} sparepart belum memiliki harga beli"
+    "unpriced": "{count} sparepart belum memiliki harga beli",
+    "each": "Modal {amount}",
+    "offline": "Modal sparepart tampil saat terhubung internet.",
+    "failed": "Modal sparepart belum dapat dibaca."
   },
   "opname": {
     "section": "Stock opname",

@@ -5,7 +5,7 @@
 //
 // A new person has no PIN. Right after adding, the owner is offered "Buat PIN", the same new-PIN
 // dialog as "PIN karyawan": one PIN flow, not two.
-import { useDoneNote } from '@bolusi/modules/screen-kit';
+import { useDoneNote, useToastScope } from '@bolusi/modules/screen-kit';
 import {
   staffAdminFailure,
   type StaffActor,
@@ -25,6 +25,7 @@ import {
   staffListItems,
   toggleRole,
   type StaffListItem,
+  staffStepPerson,
   type StaffStep,
 } from '@bolusi/device/models/staff/model';
 import { roleHint, roleName } from '@bolusi/device/models/staff/roles';
@@ -79,6 +80,7 @@ export function StaffPanel({
 }): React.JSX.Element {
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [step, setStep] = useState<StaffStep>({ kind: 'list' });
+  useToastScope(staffStepPerson(step));
   const { note: notice, say: setNotice } = useDoneNote();
   const [pinFor, setPinFor] = useState<PinTargetUser | null>(null);
   const actor: StaffActor = useMemo(

@@ -233,6 +233,17 @@ export const notaPhotographedRule: Rule = async (op, { db }) => {
   }
 };
 
+/** A supplier's words name parts of this business's list, for a supplier it keeps. */
+export const supplierWordsKeptRule: Rule = async (op, { db }) => {
+  const { words } = op.payload as { readonly words: readonly { readonly itemId: string }[] };
+  await requireSupplier(db, op, op.entityId);
+  await requireItems(
+    db,
+    op,
+    words.map((word) => word.itemId),
+  );
+};
+
 export const orderCancelledRule: Rule = async (op, { db }) => {
   const order = await requireOrder(db, op, op.entityId);
   if (order.status === 'cancelled') {

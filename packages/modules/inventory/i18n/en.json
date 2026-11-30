@@ -151,6 +151,7 @@
     "fits": "Fits",
     "history": "History",
     "noHistory": "No stock movements in this store yet.",
+    "noDetails": "No details yet. Tap Edit to add them.",
     "title": "Item details",
     "category": "Category",
     "barcode": "Barcode",
@@ -159,6 +160,7 @@
   },
   "movement": {
     "counted": "Corrected to {count}",
+    "countedSame": "Checked, matches: {count}",
     "taken": "Taken for {use}",
     "putBack": "Put back from {use}",
     "received": "Received on {source}",
@@ -212,6 +214,7 @@
     "added": "Item added.",
     "saved": "Changes saved.",
     "counted": "Stock corrected.",
+    "countedSame": "Stock matches and the check is recorded.",
     "archived": "Item archived.",
     "restored": "Item is active again.",
     "taken": "Part taken.",
@@ -391,7 +394,7 @@
       "overHint": "More arrived than was sent.",
       "history": "History",
       "arrival": "Received",
-      "line": "{name}\u00a0×\u00a0{qty}",
+      "line": "{name} × {qty}",
       "backCount": "{count} back in stock",
       "lostCount": "{count} lost",
       "entry": "{label}: {count} parts"
@@ -488,14 +491,16 @@
     "empty": "No items on the list yet.",
     "noMatches": "No match. Try another word.",
     "stock": "Stock {count}",
+    "rusak": "Damaged {count}",
     "onList": "Already picked"
   },
   "useCost": {
-    "title": "Parts cost",
-    "line": "{count} pcs",
     "missing": "No price yet",
     "total": "Total cost",
-    "unpriced": "{count} parts have no buy price yet"
+    "unpriced": "{count} parts have no buy price yet",
+    "each": "Cost {amount}",
+    "offline": "Part costs show once online.",
+    "failed": "Part costs could not be read."
   },
   "opname": {
     "section": "Stock take",

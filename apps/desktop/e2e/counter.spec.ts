@@ -90,19 +90,16 @@ test('a wrong Tunggu sparepart is taken back from the Batalkan toast, over the o
   await expect(toast).toBeHidden();
   await expect(page.getByTestId('repair.desk.ticket.action.waitForParts')).toBeVisible();
 
-  // Quick steps in a row stack, newest at the bottom. Only the newest step on the servisan can be
-  // taken back: the earlier note loses its Batalkan.
+  // Only the newest step on the servisan can be taken back: the earlier note loses its Batalkan,
+  // and with nothing left to offer it makes way for the new one.
   await page.getByTestId('repair.desk.ticket.action.waitForParts').click();
   await page.getByTestId('repair.desk.waitForParts.note').fill('Baterai');
   await page.getByTestId('repair.desk.waitForParts.submit').click();
   await page.getByTestId('repair.desk.ticket.action.resume').click();
-  await expect(toast).toHaveCount(2);
-  await expect(toast.last()).toContainText('Servisan mulai dikerjakan.');
-  await expect(toast.first().getByTestId('toast.action')).toHaveCount(0);
-  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'undo', 'stacked.png') });
-  await toast.last().getByTestId('toast.action').click();
   await expect(toast).toHaveCount(1);
-  await expect(page.getByTestId('repair.desk.ticket.action.resume')).toBeVisible();
+  await expect(toast).toContainText('Servisan mulai dikerjakan.');
+  await expect(toast.getByTestId('toast.action')).toHaveCount(1);
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'undo', 'stacked.png') });
   // On a small window it still keeps to the bottom left, clear of the open servisan.
   await page.setViewportSize({ width: 1024, height: 520 });
   await expect(page.getByTestId('nav.sidebar')).toHaveJSProperty('offsetWidth', 64);
@@ -508,7 +505,7 @@ test('a phone back under warranty starts a claim from its servisan, with no type
   await page.getByTestId('repair.desk.board.search').fill('K7Q-0005');
   await page.getByText('Yakob Tabuni').click();
   await expect(page.getByTestId('repair.desk.ticket.repairTypes')).toContainText(
-    /Ganti layar \(Original\) · garansi s\/d \d{2}\/\d{2}\/\d{4}/,
+    /Ganti layar \(Original\) ·\sgaransi\ss\/d\s\d{2}\/\u2060?\d{2}\/\u2060?\d{4}/,
   );
   await page.getByTestId('repair.desk.ticket.action.warrantyClaim').click();
   await expect(page.getByTestId('repair.desk.intake')).toBeVisible();
@@ -827,4 +824,59 @@ test('the owner raises the prices shown on the sheet, checks them, and saves', a
   await page.getByTestId('repair.desk.prices.save').click();
   // Saved, nothing is left to save (the sheet may order the rows anew).
   await expect(page.getByTestId('repair.desk.prices.save')).toBeDisabled();
+});
+
+test('the counter reads a price by phone, a repair type a tab, its grades side by side', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('nav.prices').click();
+  const table = page.getByTestId('repair.desk.prices.table');
+  const types = page.getByTestId('repair.desk.prices.types');
+  await expect(types.getByRole('tab', { name: 'Ganti layar' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  // One line for the A12s, Original and KW beside each other.
+  const a12 = table.getByRole('row').filter({ hasText: 'Samsung Galaxy A12, A12s, M12' });
+  await expect(a12).toHaveCount(1);
+  await expect(a12).toContainText('Rp 450.000');
+  await expect(a12).toContainText('Rp 275.000');
+  // Past the page's entrance.
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/prices-table.png' });
+
+  await types.getByRole('tab', { name: 'Ganti baterai' }).click();
+  await expect(table.getByRole('row').filter({ hasText: 'Apple iPhone 11, XR' })).toContainText(
+    'Rp 375.000',
+  );
+  // A search shows what each type found; a model number the list has not is found nowhere.
+  const search = page
+    .locator(
+      'input[data-testid="repair.desk.prices.search"], [data-testid="repair.desk.prices.search"] input',
+    )
+    .first();
+  await search.fill('a12');
+  await expect(types.getByRole('tab', { name: /Ganti layar/ })).toContainText('1');
+  await page.screenshot({ path: 'e2e/artifacts/prices-search.png' });
+  await search.fill('a57');
+  await expect(table.getByRole('row').filter({ hasText: 'Oppo' })).toHaveCount(0);
+  await search.fill('');
+
+  // The smallest window keeps the phones and their prices together.
+  await page.setViewportSize({ width: 1024, height: 520 });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: 'e2e/artifacts/prices-narrow.png' });
+  await page.setViewportSize({ width: 1366, height: 768 });
+
+  // A store owner opens one price of a line to set what the store charges.
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
+  await page.getByTestId('nav.prices').click();
+  await page.getByTestId('repair.desk.prices.price.p-10').hover();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/prices-store-owner-list.png' });
+  await page.getByTestId('repair.desk.prices.price.p-10').click();
+  await expect(page.getByTestId('repair.desk.prices.storeDialog')).toContainText('Rp 1.250.000');
+  // Past the dialog's entrance.
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/prices-store-owner.png' });
 });

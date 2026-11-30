@@ -2,7 +2,7 @@
 // changes, every photo, the condition at intake and the history. Steps that need input open a
 // dialog; the rest run in place. Live like the phone's ticket: a change synced in from another
 // device redraws it, and an open dialog says when that change means it can no longer finish.
-import { formatDateTime, formatMoney, formatPhone, t } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, formatPhone, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -23,6 +23,7 @@ import {
 } from '@bolusi/ui-web';
 import {
   Check,
+  Clock,
   CloudOff,
   Copy,
   Ellipsis,
@@ -59,7 +60,7 @@ import {
   canUseParts,
   takePartIsCorrection,
   claimIntakeDraft,
-  CONTEXTUAL_ACTIONS,
+  besideFact,
   FINAL_ACTIONS,
   downPaymentAction,
   paidLabelKey,
@@ -77,7 +78,7 @@ import {
   repairedDoneKey,
 } from '../flows.js';
 import { flaggedMissing } from '../phone-check.js';
-import { useTicketPage } from '../ticket-page.js';
+import { useTicketPage, waitingCancel } from '../ticket-page.js';
 import {
   TICKET_DONE_KEY,
   lineCaption,
@@ -251,11 +252,17 @@ export function TicketPane({
     window.open(url, '_blank', 'noopener');
   };
 
+  // An owner who may answer a waiting cancel gets the answer as the next step.
+  const cancelAsked = query.status === 'ready' ? waitingCancel(query.data.approvals) : undefined;
+  const answer = cancelAsked?.canDecide === true ? cancelAsked : undefined;
+  // A waiting cancel holds the work: no next step is pushed until it is answered.
+  const next = cancelAsked === undefined ? layout.next : null;
+
   const label = (action: TicketAction): string =>
     ticketActionLabel(action, can, ticket?.technicianId ?? null);
 
   const contextual = (action: TicketAction, row: TicketDetailRow): ReactNode =>
-    CONTEXTUAL_ACTIONS.has(action) && actions.includes(action) && layout.next !== action ? (
+    besideFact(action, row) && actions.includes(action) && next !== action ? (
       // The short word beside a fact ("Ubah"), named in full on hover.
       <Tooltip label={label(action)}>
         <Button
@@ -398,7 +405,26 @@ export function TicketPane({
             >
               {row.ticketNumber}
             </span>
+            {/* Not synced yet: the board's quiet cloud beside the number, not a chip that pushes
+                the header onto a second line. */}
+            {pending ? (
+              <Tooltip label={t('sync.chip.pending')}>
+                <span
+                  role="img"
+                  aria-label={t('sync.chip.pending')}
+                  className="-ml-1 text-text-muted"
+                  data-testid="repair.desk.ticket.pending"
+                >
+                  <CloudOff size={14} aria-hidden />
+                </span>
+              </Tooltip>
+            ) : null}
             <StatusChip status={ticketStatus(row)} />
+            {cancelAsked === undefined ? null : (
+              <span className="contents" data-testid="repair.desk.ticket.cancelWaiting">
+                <Chip label={tn('repair.approval.cancelWaiting')} icon={Clock} tone="warning" />
+              </span>
+            )}
             {row.claimOf === null ? null : (
               <Chip label={tn('repair.warrantyClaim.title')} icon={ShieldCheck} tone="info" />
             )}
@@ -409,7 +435,6 @@ export function TicketPane({
                 tone="warning"
               />
             )}
-            {pending ? <Chip label={t('sync.chip.pending')} icon={CloudOff} /> : null}
           </div>
           {/* Printing and the rarer moves ("Lainnya") wait quietly beside close, so the action row
               below holds only buttons and never loses a line to an icon. */}
@@ -488,20 +513,30 @@ export function TicketPane({
             ) : null}
           </div>
         ) : null}
-        {layout.next === null &&
+        {answer === undefined &&
+        next === null &&
         layout.alternative === null &&
         messageKind === null &&
         claimAction === null ? null : (
           // The next step leads. A narrow pane wraps the buttons rather than push the last one out
           // of sight.
           <div className="flex flex-wrap items-center gap-2">
-            {layout.next === null ? null : (
+            {answer === undefined ? null : (
               <Button
-                label={label(layout.next)}
+                label={tn('repair.approval.answer')}
                 variant="primary"
-                onClick={() => perform(layout.next!, row)}
+                onClick={() => setStep({ kind: 'approval', requestId: answer.id })}
+                disabled={runner.busy}
+                data-testid="repair.desk.ticket.action.answerCancel"
+              />
+            )}
+            {next === null ? null : (
+              <Button
+                label={label(next)}
+                variant="primary"
+                onClick={() => perform(next, row)}
                 busy={runner.busy}
-                data-testid={`repair.desk.ticket.action.${layout.next}`}
+                data-testid={`repair.desk.ticket.action.${next}`}
               />
             )}
             {layout.alternative === null ? null : (
@@ -540,9 +575,8 @@ export function TicketPane({
   }
 
   function renderBody(row: TicketDetailRow): React.JSX.Element {
-    const device = [row.deviceBrand, row.deviceModel, row.deviceColor]
-      .filter((s) => s !== '')
-      .join(' · ');
+    // The phone's name reads as one; its colour is a line of its own, as on the phone.
+    const device = [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
     return (
       <>
         <div className="flex items-start gap-4 rounded-sm bg-surface-alt px-4 py-3">
@@ -554,6 +588,9 @@ export function TicketPane({
             >
               {device}
             </p>
+            {row.deviceColor === '' ? null : (
+              <p className="text-small text-text-muted">{row.deviceColor}</p>
+            )}
             <p className="mt-2 text-small text-text-muted">{tn('repair.condition.complaint')}</p>
             <p className="text-body text-text" data-testid="repair.desk.ticket.complaint">
               {row.complaint}
@@ -606,9 +643,20 @@ export function TicketPane({
           {row.devicePasscode === null ? null : <Passcode value={row.devicePasscode} />}
         </FactGrid>
         {row.outcomeNote === null || row.outcomeNote === '' ? null : (
-          <div className="-mt-4">
-            <p className="text-small text-text-muted">{tn('repair.ticket.lastNote')}</p>
+          // A cancel's note is its reason, with who cancelled it and when.
+          <div className="-mt-4" data-testid="repair.desk.ticket.note">
+            <p className="text-small text-text-muted">
+              {tn(row.outcome === 'cancelled' ? 'repair.cancel.reason' : 'repair.ticket.lastNote')}
+            </p>
             <p className="text-body text-text">{row.outcomeNote}</p>
+            {row.outcome === 'cancelled' && row.cancelledAt !== null ? (
+              <p className="text-small text-text-muted">
+                {joinFactsWhole([
+                  ...(row.cancelledByName === null ? [] : [row.cancelledByName]),
+                  formatDateTime(row.cancelledAt),
+                ])}
+              </p>
+            ) : null}
           </div>
         )}
 
@@ -863,7 +911,7 @@ export function TicketPane({
             ? tn('repair.repairTypes.none')
             : row.repairTypes.map((type) => (
                 <span key={type.item} className="block">
-                  {warrantyLine(type, row.returnedAt)}
+                  {warrantyLine(type, row.returnedAt, true)}
                 </span>
               ))
         }
@@ -906,7 +954,9 @@ export function TicketPane({
             {
               id: claimOf.id,
               number: claimOf.ticketNumber,
-              lines: claimOf.repairTypes.map((type) => warrantyLine(type, claimOf.returnedAt)),
+              lines: claimOf.repairTypes.map((type) =>
+                warrantyLine(type, claimOf.returnedAt, true),
+              ),
               key: 'of' as const,
             },
           ]),

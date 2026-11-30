@@ -16,7 +16,7 @@ import {
 import { ClipboardCheck, History, Play } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { useDoneNote, type DocumentPrinter } from '../../screen-kit/index.js';
+import { useDoneNote, type DocumentPrinter, useToastScope } from '../../screen-kit/index.js';
 import { QueryPanel, overlayOpen } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
@@ -50,6 +50,7 @@ export function OpnamePage({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [view, setView] = useState<View>('current');
   const [openedId, setOpenedId] = useState<string | null>(null);
+  useToastScope(openedId);
   const [starting, setStarting] = useState(false);
   const { say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const runs = runtime.hasPermission(INVENTORY_PERMISSION.manageOpname);

@@ -15,7 +15,8 @@
     "supplierPaymentVoided": "Pembayaran supplier dibatalkan",
     "returnSent": "Retur ke supplier dicatat",
     "returnSettled": "Hasil retur dicatat",
-    "supplierCredited": "Kredit supplier dicatat"
+    "supplierCredited": "Kredit supplier dicatat",
+    "supplierWordsKept": "Nama barang di nota supplier disimpan"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -163,7 +164,8 @@
       "check": "Cek lagi",
       "missing": "Tidak ada di nota. Isi jika barangnya datang.",
       "extra": "Di nota, tetapi tidak ada di pesanan",
-      "totalOff": "Jumlah baris tidak sama dengan total nota. Cek lagi."
+      "totalOff": "Jumlah baris tidak sama dengan total nota. Cek lagi.",
+      "pick": "Pilih baris nota untuk barang ini"
     },
     "complete": "Sudah lengkap: {names}"
   },
@@ -216,7 +218,8 @@
       "supplier": "Supplier",
       "stage": "Status",
       "ordered": "Tanggal pesan",
-      "billed": "Tanggal tagihan"
+      "billed": "Tanggal tagihan",
+      "sent": "Tanggal kirim"
     }
   },
   "price": {
@@ -337,6 +340,95 @@
     "voidTitle": "Batalkan pembayaran",
     "voidHint": "Tagihan kembali belum lunas sebesar jumlah ini, dan uangnya kembali ke {source}.",
     "voidHintOwner": "Tagihan kembali belum lunas sebesar jumlah ini, dan uangnya kembali ke pemilik.",
-    "voidConfirm": "Batalkan pembayaran"
+    "voidConfirm": "Batalkan pembayaran",
+    "balanceHint": "Sisa tagihan {amount}"
+  },
+  "view": {
+    "returns": "Retur"
+  },
+  "return": {
+    "title": "Retur",
+    "new": "Retur baru",
+    "emptyAll": "Belum ada retur ke supplier.",
+    "stage": {
+      "open": "Di supplier",
+      "settled": "Selesai"
+    },
+    "parts": "{count} sparepart",
+    "progress": "{open} dari {sent} masih di supplier",
+    "sent": "Dikirim {date}",
+    "reasonLine": "Alasan: {reason}",
+    "lines": "Sparepart",
+    "lineSent": "{qty} dari {place}",
+    "line": {
+      "replaced": "Diganti {qty}",
+      "refused": "Ditolak {qty}",
+      "credited": "Dikredit {qty}",
+      "open": "{qty} masih di supplier"
+    },
+    "place": {
+      "stock": "Stok",
+      "rusak": "Rusak"
+    },
+    "outcome": {
+      "replaced": "Diganti",
+      "refused": "Ditolak",
+      "credited": "Dikredit"
+    },
+    "history": "Hasil retur",
+    "historyTitle": "{outcome}: {count} sparepart",
+    "creditLine": "Kredit {amount}",
+    "creditBill": "Mengurangi {bill}",
+    "creditHeld": "Disimpan sebagai kredit supplier",
+    "settleAction": "Catat hasil retur",
+    "done": {
+      "sent": "Retur dikirim. Stok sudah dikurangi.",
+      "settled": "Hasil retur dicatat."
+    },
+    "form": {
+      "title": "Retur baru",
+      "supplier": "Supplier",
+      "parts": "Sparepart",
+      "addPart": "Tambah sparepart",
+      "noParts": "Belum ada sparepart.",
+      "from": "Diambil dari",
+      "held": "Ada {qty} di {place}",
+      "noneHere": "Tidak ada di toko ini",
+      "qty": "Jumlah",
+      "reason": "Alasan retur",
+      "leaves": "Sparepart langsung keluar dari stok saat retur dikirim.",
+      "send": "Kirim retur",
+      "pickSupplier": "Pilih supplier terlebih dahulu.",
+      "pickParts": "Tambahkan sparepart terlebih dahulu.",
+      "notHere": "Jumlahnya melebihi yang ada di toko.",
+      "needReason": "Isi alasan retur terlebih dahulu."
+    },
+    "discard": {
+      "title": "Buang retur ini?",
+      "message": "Data retur ini akan hilang."
+    },
+    "settle": {
+      "title": "Hasil retur",
+      "outcome": "Apa kata supplier?",
+      "open": "{count} masih di supplier",
+      "replacedHint": "Sparepart pengganti masuk ke stok.",
+      "refusedHint": "Sparepart kembali ke stok.",
+      "refusedRusakHint": "Sparepart kembali ke Rusak.",
+      "refusedBothHint": "Sparepart kembali ke tempat asalnya, Stok atau Rusak.",
+      "creditedHint": "Nilai kredit mengurangi tagihan, atau disimpan untuk tagihan berikutnya.",
+      "amount": "Nilai kredit",
+      "against": "Kredit untuk",
+      "held": "Simpan sebagai kredit supplier",
+      "billOwed": "{bill} · sisa {amount}",
+      "reference": "No. nota kredit",
+      "note": "Catatan",
+      "save": "Simpan",
+      "pickOutcome": "Pilih hasil retur terlebih dahulu.",
+      "nothing": "Isi jumlah sparepart terlebih dahulu.",
+      "tooMany": "Jumlahnya melebihi yang masih di supplier.",
+      "needAmount": "Isi nilai kredit terlebih dahulu."
+    },
+    "pickPart": "Pilih sparepart",
+    "pickOne": "Pilih retur untuk melihat detailnya."
   }
 }

@@ -117,14 +117,14 @@
     "consequenceFree": "HP dikembalikan tanpa biaya.",
     "noFee": "Tanpa biaya",
     "fee": "Biaya pembatalan",
-    "beforeWork": "Belum mulai dikerjakan",
-    "afterWork": "Sudah mulai dikerjakan",
+    "beforeWork": "Biaya toko sebelum servisan mulai dikerjakan.",
+    "afterWork": "Biaya toko setelah servisan mulai dikerjakan.",
     "changeFee": "Ubah",
     "changeFeeLabel": "Ubah biaya pembatalan",
     "feeInput": "Biaya yang dibayar pelanggan",
-    "storeFee": "Biaya biasa di toko ini: {amount}",
+    "storeFee": "Biaya biasa di toko ini {amount}.",
     "feeChangedHint": "Tulis juga alasan biaya diubah.",
-    "claimFree": "Klaim garansi, tanpa biaya",
+    "claimFree": "Klaim garansi tidak dikenai biaya.",
     "title": "Pembatalan servisan"
   },
   "check": {
@@ -887,7 +887,7 @@
     "replaceTitle": "Mulai klaim garansi?",
     "replaceMessage": "Data yang belum disimpan akan dihapus.",
     "replaceConfirm": "Mulai klaim",
-    "sameDevice": "Klaim hanya untuk HP ini."
+    "sameDevice": "Garansi hanya berlaku untuk HP ini."
   },
   "pastRepairs": {
     "title": "Servisan lain pelanggan ini",
@@ -966,9 +966,9 @@
     "play": "Putar",
     "recordNext": "Rekam video kepemilikan",
     "recorded": "Sudah direkam",
+    "notRecorded": "Belum direkam",
     "recordedAt": "Direkam {at}",
     "noCamera": "Rekam melalui HP toko: buka servisan ini di HP.",
-    "label": "Video",
     "expired": "Video kepemilikan sudah terhapus. Silakan rekam ulang."
   },
   "approval": {
@@ -986,7 +986,10 @@
     "voidPayment": "Pembayaran yang dibatalkan",
     "refund": "Uang yang dikembalikan",
     "refundThrough": "Dikembalikan melalui {method}.",
-    "reduceCharge": "Potongan tagihan"
+    "reduceCharge": "Potongan tagihan",
+    "cancelWaiting": "Menunggu pembatalan",
+    "answer": "Jawab permintaan",
+    "overDiscountLimit": "Melebihi batas diskon Anda ({amount}), perlu persetujuan pemilik toko."
   },
   "basics": {
     "title": "Lengkapi data toko",

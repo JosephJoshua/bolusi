@@ -105,14 +105,24 @@ const JOINED_HYPHEN = '-\u2060';
  * A number or code written on screen (a phone, an IMEI, a servisan code like `K7Q-0039`) that may
  * only wrap where its words do: the spaces and hyphens before its digits become non-breaking,
  * so a large font moves the whole value to the next line instead of splitting it ("0812-3456-" /
- * "7890"), and a date stays whole after its slashes ("20/07/20" / "26"). Spaces only join digit
- * to digit, so "Servisan K7Q-0039" can still wrap before the code. Screen text only: the dot-matrix codepage has no word joiner, so slips print
+ * "7890"), and a date stays whole after its slashes ("20/07/20" / "26") while its time may still
+ * move to the next line ("20/07/2026" / "13.00"). A code's letter groups stay
+ * joined too ("PO-W4M-0002"). Spaces only join digit to digit, so "Servisan K7Q-0039" can still
+ * wrap before the code. Screen text only: the dot-matrix codepage has no word joiner, so slips print
  * `formatPhone` as it is.
  */
+/** The space after a date's year ("20/07/2026 13.00") stays a break: the time may wrap. */
+const DATE_END = /(^|[^\d])\d{1,2}\/\u2060?\d{1,2}\/\u2060?\d{4}$/;
+function endsWithDate(text: string): boolean {
+  return DATE_END.test(text);
+}
+
 export function keepNumbersWhole(text: string): string {
   return text
-    .replace(/(\d) (?=\d)/g, '$1\u00A0')
-    .replace(/([A-Z0-9])-(?=\d)/g, `$1${JOINED_HYPHEN}`)
+    .replace(/(\d) (?=\d)/g, (match, digit: string, at: number, whole: string) =>
+      endsWithDate(whole.slice(0, at + 1)) ? match : `${digit}\u00A0`,
+    )
+    .replace(/([A-Z0-9])-(?=[A-Z0-9]*\d)/g, `$1${JOINED_HYPHEN}`)
     .replace(/(\d)\/(?=\d)/g, '$1/\u2060');
 }
 
@@ -127,14 +137,18 @@ export function keepCodeWhole(code: string): string {
 /**
  * Short facts written on one line ("Samsung Galaxy A54 · Budi Santoso") that may wrap only between
  * facts, never inside one: a large font moves "Budi Santoso" whole to the next line instead of
- * leaving "Budi" behind. The separator stays with the fact before it. Screen text only, as for
+ * leaving "Budi" behind. A date's time may still move to the next line. The separator leads the fact after it, so no line ends on a dangling "·". Screen text only, as for
  * `keepNumbersWhole`.
  */
 export function joinFactsWhole(facts: readonly string[]): string {
   return facts
     .filter((fact) => fact !== '')
-    .map((fact) => keepNumbersWhole(fact).replace(/ /g, '\u00A0'))
-    .join('\u00A0· ');
+    .map((fact) =>
+      keepNumbersWhole(fact).replace(/ /g, (space, at: number, whole: string) =>
+        endsWithDate(whole.slice(0, at)) ? space : '\u00A0',
+      ),
+    )
+    .join(' ·\u00A0');
 }
 
 /** Counts and quantities, never money — active-locale grouping (§5.2). */
