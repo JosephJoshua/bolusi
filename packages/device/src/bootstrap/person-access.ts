@@ -569,14 +569,17 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     },
 
     async whenHere(permissionId) {
-      // Asked while nothing runs, after a check that failed (a timeout, the server busy): try the
-      // server again now rather than at the next sync cycle, backing off while it keeps failing.
-      // Not waited for, so a slow network never holds the screen: the store's tables changing runs
-      // the read again once the data is here. Never for a refused PIN (signing in again does it).
+      // Asked while nothing runs, after a check or a pull that failed (a timeout, the server busy),
+      // or while what the person may read beyond the device was not known yet: try again now rather
+      // than at the next sync cycle, backing off while it keeps failing. Not waited for, so a slow
+      // network never holds the screen: the store's tables changing runs the read again once the
+      // data is here. Never for a refused PIN or an ended session (signing in again does it).
       if (running === null) {
         const now = deps.clock.now();
         if (
-          person?.status === 'waiting' &&
+          person !== null &&
+          person.status !== 'refused' &&
+          person.status !== 'ended' &&
           !deps.db.inTransaction &&
           now >= retryAt &&
           !access.readHere(permissionId)

@@ -295,6 +295,42 @@ describe('a person who may read more than the device', () => {
     expect(h.access.readHere(COSTS)).toBe(true);
   });
 
+  test('a pull that failed after the PIN was checked is tried again when a screen asks', async () => {
+    const h = harness();
+    h.failPull('RATE_LIMITED');
+    await h.access.begin(owner);
+    await h.access.sync();
+    expect(h.access.status()).toBe('open');
+    expect(h.access.readHere(COSTS)).toBe(false);
+    const pulls = h.opened[0]?.pulls ?? 0;
+
+    // "Coba lagi" on the screen: the store pulls again now, not at the next sync cycle.
+    h.failPull(null);
+    h.advance(3000);
+    expect(await h.access.whenHere(COSTS)).toBe(false);
+    await settle();
+    expect(h.opened[0]?.pulls).toBe(pulls + 1);
+    expect(h.opens).toHaveLength(1);
+    expect(await h.access.whenHere(COSTS)).toBe(true);
+  });
+
+  test('a person whose reads were not known at sign-in is checked again when a screen asks', async () => {
+    const h = harness();
+    // Signed in before the device knew what they may read: nothing looked extra yet.
+    let grants: readonly string[] = [REPAIR];
+    await h.access.begin({ ...owner, mayRead: (read) => grants.includes(read) });
+    await h.access.sync();
+    expect(h.access.status()).toBe('none');
+    expect(h.opens).toEqual([]);
+
+    grants = [REPAIR, COSTS];
+    h.advance(3000);
+    await h.access.whenHere(COSTS);
+    await settle();
+    expect(h.opens).toEqual([{ userId: 'owner-1', pin: '246810' }]);
+    expect(await h.access.whenHere(COSTS)).toBe(true);
+  });
+
   test('a session the server ended drops the store', async () => {
     const h = harness();
     await h.access.begin(owner);
