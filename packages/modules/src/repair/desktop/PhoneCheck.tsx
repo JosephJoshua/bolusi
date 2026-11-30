@@ -10,6 +10,7 @@ import {
   SearchField,
   StatePanel,
   type ColumnDef,
+  RecordNumber,
 } from '@bolusi/ui-web';
 import { Check, CircleCheck, Smartphone, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -282,9 +283,7 @@ function checkColumns(ticked: ReadonlySet<string>): Column[] {
       header: tn('repair.desk.col.number'),
       meta: { track: '104px' },
       enableSorting: false,
-      cell: ({ row: { original: row } }) => (
-        <span className="tabular text-body font-semibold text-text">{row.ticketNumber}</span>
-      ),
+      cell: ({ row: { original: row } }) => <RecordNumber value={row.ticketNumber} />,
     },
     {
       id: 'customer',

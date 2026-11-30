@@ -89,6 +89,7 @@
     "emptyDone": "Belum ada pesanan yang selesai.",
     "parts": "{count} barang",
     "progress": "{received} dari {ordered} diterima",
+    "progressUnit": "diterima",
     "pickOrder": "Pilih pesanan untuk melihat detailnya."
   },
   "order": {

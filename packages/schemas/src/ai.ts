@@ -64,9 +64,10 @@ export const AiUsageRes = z.object({
   month: z.string(),
   /** Absent for someone whose limits power covers only some stores. */
   business: zSpend.optional(),
-  stores: z.array(zSpend.extend({ storeId: z.string().uuid() })),
+  stores: z.array(zSpend.extend({ storeId: z.string().uuid(), name: z.string() })),
   features: z.array(zSpend.extend({ feature: z.enum(AI_FEATURES) })).optional(),
-  users: z.array(zSpend.extend({ userId: z.string().uuid() })).optional(),
+  /** Everyone active, and anyone gone who has a limit or spent this month; by name. */
+  users: z.array(zSpend.extend({ userId: z.string().uuid(), name: z.string() })).optional(),
 });
 export type AiUsageRes = z.infer<typeof AiUsageRes>;
 
