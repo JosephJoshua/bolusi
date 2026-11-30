@@ -567,7 +567,7 @@ function orderColumns(): Column[] {
       id: 'supplier',
       accessorFn: (row) => row.supplierName,
       header: tp('purchasing.desk.col.supplier'),
-      meta: { track: 'minmax(220px, 3fr)' },
+      meta: { track: 'minmax(160px, 3fr)' },
       cell: ({ row: { original: row } }) => (
         <OverflowText text={row.supplierName} className="text-body font-semibold text-text" />
       ),
@@ -576,7 +576,7 @@ function orderColumns(): Column[] {
       id: 'order',
       accessorFn: (row) => row.orderNumber,
       header: tp('purchasing.desk.col.order'),
-      meta: { track: 'minmax(150px, 1fr)', fold: 2 },
+      meta: { track: 'minmax(150px, 1fr)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           <RecordNumber value={row.orderNumber} />

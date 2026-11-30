@@ -3,23 +3,28 @@ import { clsx } from 'clsx';
 
 /**
  * A record's number (K7P-0199, TR-K7Q-0001, PO-W4M-0003, SO-PC1-0001), in the same face on every
- * screen: tabular figures, semibold, never broken across lines.
+ * screen: semibold, never broken across lines. No tabular figures: with them the UI font gives each
+ * hyphen a figure-wide slot, so "TR-M2X-0018" reads "TR - M2X - 0018".
  */
 export function RecordNumber({
   value,
   muted = false,
+  size = 'body',
   testId,
 }: {
   readonly value: string;
   /** A struck or cancelled record, or a number that is not the row's lead. */
   readonly muted?: boolean | undefined;
+  /** `title` when the number is the heading of what is open (an opname). */
+  readonly size?: 'body' | 'title' | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   return (
     <span
       data-testid={testId}
       className={clsx(
-        'tabular whitespace-nowrap text-body font-semibold',
+        'whitespace-nowrap font-semibold',
+        size === 'title' ? 'text-title' : 'text-body',
         muted ? 'text-text-muted' : 'text-text',
       )}
     >

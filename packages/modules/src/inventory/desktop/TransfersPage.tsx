@@ -344,7 +344,7 @@ function transferColumns(stores: readonly StoreChoice[]): Column[] {
       id: 'number',
       accessorFn: (row) => row.sentAt,
       header: ti('inventory.transfer.desk.col.number'),
-      meta: { track: 'minmax(130px, 1fr)', fold: 2 },
+      meta: { track: 'minmax(130px, 1fr)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           <RecordNumber value={row.transferNumber} />
