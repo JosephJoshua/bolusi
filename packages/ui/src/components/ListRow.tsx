@@ -29,7 +29,8 @@ export interface ListRowProps {
   readonly showChevron?: boolean | undefined;
   /**
    * Set on a row that is one choice of several (the store a device joins): the row becomes a radio,
-   * and the chosen one shows a check and bold text, so the choice never rides on colour alone.
+   * every row shows a ring, the chosen one filled with bold text, so the choice never rides on colour
+   * alone.
    * Only meaningful with `onPress`.
    */
   readonly selected?: boolean | undefined;
@@ -45,6 +46,12 @@ export interface ListRowProps {
   readonly danger?: boolean | undefined;
   /** A status under the text (a chip), so it never squeezes a long name the way a trailing chip does. */
   readonly below?: ReactNode;
+  /**
+   * A short status (a chip) on the secondary line, after its text ("Kasir  [PIN terkunci]"), so rows
+   * with and without one keep the same height. It moves under the text only when the line is full.
+   * Pass `null` on the rows without one, so their line keeps the chip's height too.
+   */
+  readonly secondaryAside?: ReactNode;
   /** The record the row shows: it glows once when another device changes it (`FreshGlow`). */
   readonly freshId?: string | undefined;
   /**
@@ -64,14 +71,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: space.lg,
   },
+  // With a leading avatar or icon the padding centres it on a one-line row; on a taller row (a long
+  // name, a status) it stays level with the first line instead of floating to the middle.
+  withLeading: { paddingVertical: (touch.row - size.avatarRow) / 2 },
   leading: {
     width: size.avatarRow,
     height: size.avatarRow,
     marginRight: space.md,
     alignItems: 'center',
     justifyContent: 'center',
+    alignSelf: 'flex-start',
   },
   texts: { flex: 1, justifyContent: 'center' },
+  textsBesideLeading: { minHeight: size.avatarRow },
+  // As tall as a chip whether or not this row has one, so a list of people keeps one row height.
+  secondaryLine: {
+    minHeight: size.chip,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.sm,
+    rowGap: space.xs,
+  },
   primary: { ...type.body, color: color.text },
   primarySelected: { fontWeight: '600' },
   primaryDanger: { color: color.danger },
@@ -102,6 +123,7 @@ export function ListRow({
   emphasis = false,
   danger = false,
   below,
+  secondaryAside,
   freshId,
   bleed,
   testID = 'ui.listRow',
@@ -115,7 +137,7 @@ export function ListRow({
         </View>
       )}
 
-      <View style={styles.texts}>
+      <View style={[styles.texts, leading === undefined ? null : styles.textsBesideLeading]}>
         <Text
           testID={`${testID}.primary`}
           style={[
@@ -126,10 +148,21 @@ export function ListRow({
         >
           {primaryText}
         </Text>
-        {secondaryText === undefined ? null : (
-          <Text testID={`${testID}.secondary`} style={styles.secondary}>
-            {secondaryText}
-          </Text>
+        {secondaryAside === undefined ? (
+          secondaryText === undefined ? null : (
+            <Text testID={`${testID}.secondary`} style={styles.secondary}>
+              {secondaryText}
+            </Text>
+          )
+        ) : (
+          <View testID={`${testID}.secondaryLine`} style={styles.secondaryLine}>
+            {secondaryText === undefined ? null : (
+              <Text testID={`${testID}.secondary`} style={styles.secondary}>
+                {secondaryText}
+              </Text>
+            )}
+            {secondaryAside}
+          </View>
         )}
         {below === undefined ? null : (
           <View testID={`${testID}.below`} style={styles.below}>
@@ -140,7 +173,7 @@ export function ListRow({
 
       {trailing === undefined &&
       !showChevron &&
-      selected !== true &&
+      selected === undefined &&
       checked === undefined ? null : (
         <View testID={`${testID}.trailing`} style={styles.trailing}>
           {trailing}
@@ -149,11 +182,15 @@ export function ListRow({
               {checked ? <Icon name="check" size={size.iconChip} color={color.onPrimary} /> : null}
             </View>
           )}
-          {selected === true ? (
+          {/* A radio row shows its empty ring too, so a list nobody has picked from yet still
+              reads as a choice. */}
+          {selected === undefined ? null : selected ? (
             <View testID={`${testID}.check`}>
-              <Icon name="check" size={size.iconInline} color={color.primary} />
+              <Icon name="radioOn" size={size.iconInline} color={color.primary} />
             </View>
-          ) : null}
+          ) : (
+            <Icon name="radioOff" size={size.iconInline} color={color.textMuted} />
+          )}
           {showChevron ? (
             <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
           ) : null}
@@ -164,7 +201,14 @@ export function ListRow({
 
   if (onPress === undefined) {
     return (
-      <View testID={testID} style={[styles.base, bleed === undefined ? null : bleedPadding(bleed)]}>
+      <View
+        testID={testID}
+        style={[
+          styles.base,
+          leading === undefined ? null : styles.withLeading,
+          bleed === undefined ? null : bleedPadding(bleed),
+        ]}
+      >
         {content}
       </View>
     );
@@ -186,6 +230,7 @@ export function ListRow({
       android_ripple={{ color: color.surfaceAlt }}
       style={({ pressed }) => [
         styles.base,
+        leading === undefined ? null : styles.withLeading,
         bleed === undefined ? null : bleedPadding(bleed),
         { backgroundColor: pressed ? color.surfaceAlt : color.surface },
       ]}

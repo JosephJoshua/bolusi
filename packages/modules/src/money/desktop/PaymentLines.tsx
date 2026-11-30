@@ -6,7 +6,7 @@
  */
 import { formatMoney, t } from '@bolusi/i18n';
 import { QRIS_MIN_AMOUNT } from '@bolusi/schemas';
-import { Button, ConfirmDialog, TextField, ToggleChip } from '@bolusi/ui-web';
+import { Button, ConfirmDialog, Segmented, TextField } from '@bolusi/ui-web';
 import { Plus, QrCode } from 'lucide-react';
 
 import { changeCheckCopy, type ChangeCheck } from '../change-check.js';
@@ -124,28 +124,25 @@ export function PaymentLines({
             data-testid={id}
           >
             {methods.length > 1 || !offered ? (
-              <div
-                className="mb-3 flex gap-2 overflow-x-auto"
-                role="group"
-                aria-label={tm('money.pay.method')}
-                data-testid={`${id}.methods`}
-              >
-                {methods.map((method) => (
-                  <ToggleChip
-                    key={method.account}
-                    label={method.label}
-                    selected={account === method.account}
-                    onToggle={() =>
-                      set(line.key, {
-                        account: method.account,
-                        tendered: '',
-                        reference: '',
-                        qr: undefined,
-                        manual: false,
-                      })
-                    }
-                  />
-                ))}
+              <div className="mb-3">
+                <Segmented
+                  label={tm('money.pay.method')}
+                  options={methods.map((method) => ({
+                    value: method.account,
+                    label: method.label,
+                  }))}
+                  value={account}
+                  onChange={(next) =>
+                    set(line.key, {
+                      account: next,
+                      tendered: '',
+                      reference: '',
+                      qr: undefined,
+                      manual: false,
+                    })
+                  }
+                  testId={`${id}.methods`}
+                />
               </div>
             ) : null}
             <div className="grid grid-cols-2 gap-3">

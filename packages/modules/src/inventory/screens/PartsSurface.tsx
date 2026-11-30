@@ -255,7 +255,12 @@ export function PartsSurface({
           <CountStep
             chrome={chrome}
             part={view.part}
-            onDone={() => openPart(view.part.id, 'inventory.done.counted')}
+            onDone={(matched) =>
+              openPart(
+                view.part.id,
+                matched ? 'inventory.done.countedSame' : 'inventory.done.counted',
+              )
+            }
             onCancel={() => openPart(view.part.id)}
             onRegisterDiscardGuard={registerGuard}
           />

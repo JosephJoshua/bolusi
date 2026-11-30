@@ -3,18 +3,7 @@
  * and a note for the supplier. "Pesan" places it at once; "Simpan draf" keeps it to finish later.
  * The draft is held by the surface, so picking a part or adding a supplier and coming back keeps it.
  */
-import { formatPhone, keepNumbersWhole } from '@bolusi/i18n';
-import {
-  ListRow,
-  QuantityStepper,
-  TextButton,
-  TextInput,
-  color,
-  space,
-  type,
-  Text,
-  Rows,
-} from '@bolusi/ui';
+import { QuantityStepper, TextButton, TextInput, color, space, type, Text, Rows } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -31,6 +20,8 @@ import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
 import { canSave, removeLine, setQty, type OrderDraft } from '../order-form.js';
 import { usePurchasingQuery } from '../runtime.js';
+import { PickField } from '../../screen-kit/screens/pick.js';
+import { supplierOptions } from '../order-form.js';
 
 export interface OrderFormProps {
   readonly chrome: ScreenChrome;
@@ -40,6 +31,8 @@ export interface OrderFormProps {
   readonly onChange: (draft: OrderDraft) => void;
   readonly onPickPart: () => void;
   readonly onAddSupplier: () => void;
+  /** Opens the supplier pick step, for a list too long to show in place. */
+  readonly onPickSupplier: () => void;
   readonly onDone: (orderId: string, placed: boolean) => void;
   readonly onCancel: () => void;
   /** Something is filled in that a back press would lose. */
@@ -55,6 +48,7 @@ export function OrderForm({
   onChange,
   onPickPart,
   onAddSupplier,
+  onPickSupplier,
   onDone,
   onCancel,
   dirty,
@@ -124,20 +118,14 @@ export function OrderForm({
             rows.length === 0 ? (
               <Text style={styles.muted}>{tp('purchasing.form.noSuppliers')}</Text>
             ) : (
-              <Rows style={styles.bleed}>
-                {rows.map((row) => (
-                  <ListRow
-                    key={row.id}
-                    primaryText={row.name}
-                    secondaryText={
-                      row.phone === null ? undefined : keepNumbersWhole(formatPhone(row.phone))
-                    }
-                    selected={draft.supplierId === row.id}
-                    onPress={() => onChange({ ...draft, supplierId: row.id })}
-                    testID={`${testID}.supplier.${row.id}`}
-                  />
-                ))}
-              </Rows>
+              <PickField
+                options={supplierOptions(rows)}
+                value={draft.supplierId}
+                onChange={(supplierId) => onChange({ ...draft, supplierId })}
+                onOpen={onPickSupplier}
+                placeholder={tp('purchasing.supplier.pick')}
+                testID={`${testID}.supplier`}
+              />
             )
           }
         </QueryView>

@@ -1,0 +1,51 @@
+/**
+ * Koreksi stok on the phone: a matching count is recorded as a check, a lower count asks for its
+ * reason in warning colour, and three counts in a row leave one toast, not a stack.
+ * Screenshots go to `artifacts/parts/`.
+ *
+ * HONEST CEILING: a browser approximation. The real font scale and the system bars need the device.
+ */
+import { expect, shoot as check, test } from './qa';
+
+test('counting a part three times records each, says a match as a match, and keeps one toast', async ({
+  page,
+}) => {
+  const shoot = (name: string) => check(page, 'parts', name);
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await page.getByTestId('shell-tabs.items').first().click();
+  await page.getByTestId('items.sections.stock').first().click();
+  await page.locator('[data-testid^="inventory.list.row."]').first().click();
+  await expect(page.getByTestId('inventory.part.summary')).toBeVisible();
+  const recorded = Number(await page.getByTestId('inventory.part.stock').innerText());
+
+  // As recorded: one tap, and the toast says it matched.
+  await page.getByTestId('inventory.part.count').click();
+  await page.getByTestId('inventory.countStep.primary').click();
+  await expect(page.locator('[data-testid="toast"]:visible')).toHaveText(/Stok cocok/);
+  await shoot('count-match');
+
+  // One more on the shelf.
+  await page.getByTestId('inventory.part.count').click();
+  await page.getByTestId('inventory.countStep.counted.increase').click();
+  await page.getByTestId('inventory.countStep.primary').click();
+
+  // One fewer: the difference reads as something to act on, and needs a reason.
+  await page.getByTestId('inventory.part.count').click();
+  await page.getByTestId('inventory.countStep.counted.decrease').click();
+  await expect(page.getByTestId('inventory.countStep.counted.caption')).toHaveCSS(
+    'font-weight',
+    '600',
+  );
+  await page.getByTestId('inventory.countStep.note.field').fill('Satu pecah');
+  await shoot('count-lower');
+  await page.getByTestId('inventory.countStep.primary').click();
+
+  await expect(page.getByTestId('inventory.part.stock')).toHaveText(String(recorded));
+  await expect(page.locator('[data-testid="toast"]:visible')).toHaveCount(1);
+  await expect(page.getByTestId('inventory.part.timeline')).toContainText(
+    `Dicek, cocok: ${String(recorded)}`,
+  );
+  await page.getByTestId('inventory.part.history').scrollIntoViewIfNeeded();
+  await shoot('part-history');
+});

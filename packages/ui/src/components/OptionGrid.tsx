@@ -22,6 +22,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 
+import { gridColumns } from '../grid.js';
 import { Text } from '../text.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
 import { Icon } from './Icon.js';
@@ -58,26 +59,16 @@ export interface OptionGridProps<V extends string> {
 }
 
 /**
- * How many equal cells to a row: the most that keep every label on one line, then evened out so a
- * last row is not left with a lone cell when the rows could be balanced (5 → 3 + 2, not 4 + 1).
- * A lone cell that cannot be balanced away (3 that fit only two across) stacks the set instead:
- * a cell alone under a full row reads as an afterthought.
+ * The shared `gridColumns`, except that a lone last cell it cannot balance away (3 that fit only two
+ * across) stacks the set instead: on a phone a cell alone under a full row reads as an afterthought.
  */
-export function gridColumns(width: number, widestCell: number, count: number): number {
-  let columns = 1;
-  for (let c = count; c > 1; c -= 1) {
-    if ((width - (c - 1) * GAP) / c >= widestCell) {
-      columns = c;
-      break;
-    }
-  }
-  const rows = Math.ceil(count / columns);
-  const balanced = Math.ceil(count / rows);
-  return balanced > 1 && count % balanced === 1 ? 1 : balanced;
+export function optionColumns(width: number, widestCell: number, count: number): number {
+  const columns = gridColumns(width, widestCell, count, GAP);
+  return columns > 1 && count % columns === 1 ? 1 : columns;
 }
 
 /**
- * Columns for a set: `gridColumns` on whole labels; and where that stacks the set, as many as fit
+ * Columns for a set: `optionColumns` on whole labels; and where that stacks the set, as many as fit
  * the widest word (`widestWord`, answers only), provided no label then needs more than two lines.
  */
 export function pickColumns(
@@ -87,9 +78,9 @@ export function pickColumns(
   extra: number,
   count: number,
 ): number {
-  const whole = gridColumns(width, widestLabel + extra, count);
+  const whole = optionColumns(width, widestLabel + extra, count);
   if (whole > 1 || count === 1 || widestWord === null) return whole;
-  const wrapped = gridColumns(width, widestWord + extra, count);
+  const wrapped = optionColumns(width, widestWord + extra, count);
   if (wrapped === 1) return 1;
   const inside = (width - (wrapped - 1) * GAP) / wrapped - extra;
   // A little short of two full lines: a line rarely breaks exactly at the cell's edge.

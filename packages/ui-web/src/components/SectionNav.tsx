@@ -34,8 +34,15 @@ export function SectionNav<T extends string>({
     <nav aria-label={label} data-testid={testId} className="flex flex-col gap-5">
       {groups
         .filter((group) => group.items.length > 0)
-        .map((group) => (
-          <div key={group.key} className="flex flex-col gap-1">
+        .map((group, index, shown) => (
+          <div
+            key={group.key}
+            // Untitled groups that meet read as one list: the item gap, not the group gap.
+            className={clsx(
+              'flex flex-col gap-1',
+              index > 0 && group.title === null && shown[index - 1]?.title === null && '-mt-4',
+            )}
+          >
             {group.title === null ? null : (
               <p className="px-3 pb-1 text-small font-semibold text-text-muted">{group.title}</p>
             )}

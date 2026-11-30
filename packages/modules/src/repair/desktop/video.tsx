@@ -40,7 +40,7 @@ export function OwnershipVideoField({
     ) : (
       <div className="w-[180px]">
         <CaptureTile
-          label={tn('repair.video.label')}
+          label={tn('repair.video.notRecorded')}
           actionLabel={tn('repair.video.record')}
           icon={Video}
           state={null}

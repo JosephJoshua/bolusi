@@ -2,7 +2,6 @@
  * OrderBills — the supplier's bills for one order, on the order's page, for whoever reads bills:
  * each with its total and when it is due, and the way to record the next one.
  */
-import { keepCodeWhole } from '@bolusi/i18n';
 import { AmountRow, color, Text, TextButton, type, Rows } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
@@ -10,6 +9,7 @@ import { StyleSheet } from 'react-native';
 import { QueryView, Section } from '../../screen-kit/screens/views.js';
 import { tp } from '../i18n.js';
 import { dueText, notaText } from '../bills/bill-form.js';
+import { wholeParts } from '../payments/pay-form.js';
 import type { OrderDetailRow } from '../queries.js';
 import { usePurchasingQuery } from '../runtime.js';
 
@@ -60,10 +60,8 @@ export function OrderBills({
               {rows.map((row) => (
                 <AmountRow
                   key={row.id}
-                  // The bill's own number, then the supplier's nota and when it is due a line each,
-                  // so beside the amount at 360 dp no code splits across lines.
-                  label={keepCodeWhole(row.billNumber)}
-                  detail={`${notaText(row)}\n${dueText(row)}`}
+                  label={wholeParts([row.billNumber, notaText(row)])}
+                  detail={dueText(row)}
                   value={row.total}
                   onPress={() => onOpenBill(row.id)}
                   testID={`${testID}.row.${row.id}`}

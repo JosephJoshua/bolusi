@@ -70,6 +70,9 @@ export const ROLE_ABILITY_GROUPS = [
       { id: 'moneyCash', permissionIds: [M.moveCash, M.countCash], requires: ['moneyView'] },
       // "Uang masuk lain": money in that no customer paid (owner decision 2026-11-28).
       { id: 'moneyIncome', permissionIds: [M.recordIncome], requires: ['moneyCash'] },
+      // Costs and other income through a QRIS, EDC or bank account: owners only by default, as
+      // no count checks an account (owner decision 2026-11-28).
+      { id: 'moneyAccountMoney', permissionIds: [M.recordAccountMoney], requires: ['moneyCash'] },
       { id: 'moneyRefund', permissionIds: [M.refund], requires: ['moneyView'] },
       { id: 'moneyVoid', permissionIds: [M.voidPayment], requires: ['moneyView'] },
       { id: 'moneyCredit', permissionIds: [M.extendCredit], requires: ['moneyView'] },
@@ -343,6 +346,7 @@ export const RISKY_ABILITIES: ReadonlySet<string> = new Set<RoleAbilityId>([
   'moneyCredit',
   'moneyAdjust',
   'moneyAccounts',
+  'moneyAccountMoney',
   'stockCount',
   'stockCorrect',
   'stockReturn',

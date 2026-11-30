@@ -54,6 +54,8 @@ export interface KasBoardProps {
   /** Said at the top once something was asked of an owner from here; pressing it clears it. */
   readonly notice?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
+  /** The switch to the place's other sections (Gaji), under the title. */
+  readonly sections?: React.ReactNode;
   /** A tablet beside another pane shows no header of its own; absent on a phone. */
   readonly testID?: string | undefined;
 }
@@ -70,6 +72,7 @@ export function KasBoard({
   onPositions,
   notice,
   onClearNotice,
+  sections,
   testID = 'money.kas',
 }: KasBoardProps): React.JSX.Element {
   const runtime = useMoneyRuntime();
@@ -135,6 +138,7 @@ export function KasBoard({
       wide={hasSide}
       testID={testID}
     >
+      {sections}
       {/* On a tablet what is owed and what moved sit beside the drawer and today's takings. */}
       <Columns
         testID={`${testID}.columns`}

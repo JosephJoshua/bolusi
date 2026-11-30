@@ -94,6 +94,8 @@ export interface TextFieldProps
   extends FieldFrameProps, Omit<InputHTMLAttributes<HTMLInputElement>, 'className'> {
   /** Shown inside the field before the value, such as "Rp". */
   readonly prefix?: string | undefined;
+  /** Shown inside the field after the value, such as "%". */
+  readonly suffix?: string | undefined;
   readonly inputClassName?: string | undefined;
   /** Selects what the field holds when it gets focus, for amounts (see useSelectOnFocus). */
   readonly selectOnFocus?: boolean | undefined;
@@ -107,6 +109,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
     labelAside,
     className,
     prefix,
+    suffix,
     inputClassName,
     selectOnFocus = false,
     id: idProp,
@@ -127,6 +130,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         controlClass(error !== undefined),
         'h-10',
         prefix !== undefined && 'pl-10',
+        suffix !== undefined && 'pr-9',
         inputClassName,
       )}
       {...rest}
@@ -142,14 +146,21 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       labelAside={labelAside}
       className={className}
     >
-      {prefix === undefined ? (
+      {prefix === undefined && suffix === undefined ? (
         input
       ) : (
         <div className="relative">
-          <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-body text-text-muted">
-            {prefix}
-          </span>
+          {prefix === undefined ? null : (
+            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-body text-text-muted">
+              {prefix}
+            </span>
+          )}
           {input}
+          {suffix === undefined ? null : (
+            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-body text-text-muted">
+              {suffix}
+            </span>
+          )}
         </div>
       )}
     </FieldFrame>

@@ -4,7 +4,6 @@ import { formatPhone, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
-  ChoiceList,
   Dialog,
   IconButton,
   Spinner,
@@ -19,6 +18,7 @@ import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/deskt
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
+import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { useSaveOrder, useSupplierForm } from '../actions.js';
 import {
@@ -38,6 +38,7 @@ import {
   receiveLines,
   removeLine,
   setQty,
+  supplierOptions,
   type OrderDraft,
 } from '../order-form.js';
 import type { OrderDetailRow, SupplierRow } from '../queries.js';
@@ -126,15 +127,12 @@ export function OrderDialog({ order, onClose, onDone }: OrderDialogProps): React
               rows.length === 0 ? (
                 <p className="text-body text-text-muted">{tp('purchasing.form.noSuppliers')}</p>
               ) : (
-                <ChoiceList
-                  options={rows.map((row) => ({
-                    value: row.id,
-                    label:
-                      row.phone === null ? row.name : `${row.name} · ${formatPhone(row.phone)}`,
-                  }))}
+                <PickList
+                  options={supplierOptions(rows)}
                   value={draft.supplierId}
                   onChange={(supplierId) => setDraft({ ...draft, supplierId })}
                   label={tp('purchasing.form.supplier')}
+                  searchHint={tp('purchasing.supplier.searchHint')}
                   testId={`${testId}.supplier`}
                 />
               )
@@ -320,28 +318,33 @@ function NotaBlock({ nota, testId }: { readonly nota: NotaScan; readonly testId:
           data-testid={`${testId}.take`}
         />
       ) : (
-        <div className="flex items-center gap-2">
+        // Where the reading stands, with its one next step at the end of the same line.
+        <div className="flex w-full items-center gap-2">
           {nota.state.stage === 'reading' ? <Spinner /> : null}
           <p
-            className={status.problem ? 'text-body text-warning' : 'text-body text-text'}
+            className={
+              status.problem
+                ? 'min-w-0 flex-1 text-body text-warning'
+                : 'min-w-0 flex-1 text-body text-text'
+            }
             data-testid={`${testId}.status`}
           >
             {status.text}
           </p>
+          {status.action === null ? null : (
+            <Button
+              label={notaActionLabel(status.action)}
+              icon={status.action === 'again' ? undefined : Camera}
+              variant="text"
+              size="sm"
+              className="-my-1 shrink-0"
+              onClick={status.action === 'again' ? nota.again : nota.take}
+              data-testid={`${testId}.${status.action}`}
+            />
+          )}
         </div>
       )}
       {status.hint === null ? null : <p className="text-small text-text-muted">{status.hint}</p>}
-      {status.text !== null && status.action !== null ? (
-        <Button
-          label={notaActionLabel(status.action)}
-          icon={status.action === 'again' ? undefined : Camera}
-          variant="text"
-          size="sm"
-          edge="start"
-          onClick={status.action === 'again' ? nota.again : nota.take}
-          data-testid={`${testId}.${status.action}`}
-        />
-      ) : null}
     </div>
   );
 }

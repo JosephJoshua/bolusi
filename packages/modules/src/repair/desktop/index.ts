@@ -2,7 +2,9 @@
 // and queries the phone screens use. Only the desktop app imports this entry.
 export {
   RepairBoardPage,
+  BOARD_SORTABLE,
   boardFilters,
+  onQueue,
   type BoardFilters,
   type RepairBoardPageProps,
 } from './Board.js';
@@ -37,6 +39,7 @@ export { INTAKE_LIST_KEY } from '../labels.js';
 export { INTAKE_OPTION_LISTS, type IntakeOptionList } from '../intake-options.js';
 export {
   moneyRuntimeOf,
+  payRuntimeOf,
   PrinterProblem,
   RepairRuntimeProvider,
   useRepairRuntime,

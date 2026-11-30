@@ -25,6 +25,8 @@ import {
   drawerMoves,
   cashCountView,
   historyLine,
+  historyPlaceOptions,
+  historyPlaces,
   inHistory,
   NEW_CASH_COUNT,
   RECOUNT_CASH,
@@ -39,6 +41,7 @@ import { periodRange, positionLines } from '../src/money/positions.js';
 import { BUILT_IN_CATEGORY_LISTS as C } from '../src/money/kas.js';
 import type {
   CashCountRow,
+  DrawerRow,
   MoneyEntryRow,
   OpenBalanceRow,
   PaymentAccountRow,
@@ -329,6 +332,49 @@ describe('history', () => {
     central: false,
     storeIds: [],
   };
+
+  test('Metode: a record goes through its method or drawer, never a ledger account', () => {
+    expect(historyPlaces(entry({ account: 'account:q' }))).toEqual(['account:q']);
+    // A move out of the accessories drawer into the main one goes through both.
+    expect(
+      historyPlaces(entry({ kind: 'cash_moved', account: 'cash', drawer: 'account:acc' })),
+    ).toEqual(['cash', 'account:acc']);
+    expect(historyPlaces(entry({ kind: 'cash_counted', account: null, drawer: 'cash' }))).toEqual([
+      'cash',
+    ]);
+    expect(historyPlaces(entry({ kind: 'charge_reduced', account: 'service_revenue' }))).toEqual(
+      [],
+    );
+  });
+
+  test('Metode offers the drawers first, then each account, by the names Riwayat uses', () => {
+    const drawers: DrawerRow[] = [
+      { ref: 'cash', name: null, main: true, roleIds: [], active: true, usable: true },
+      {
+        ref: 'account:acc',
+        name: 'Laci aksesoris',
+        main: false,
+        roleIds: [],
+        active: true,
+        usable: true,
+      },
+    ];
+    expect(
+      historyPlaceOptions(
+        [
+          entry({ account: 'account:q' }),
+          entry({ kind: 'cash_moved', account: null, drawer: 'account:acc' }),
+          entry({ account: 'cash' }),
+        ],
+        [qris],
+        drawers,
+      ),
+    ).toEqual([
+      { value: 'account:acc', label: 'Tunai · Laci aksesoris' },
+      { value: 'cash', label: 'Tunai · Laci utama' },
+      { value: 'account:q', label: 'QRIS BCA' },
+    ]);
+  });
 
   test('a payment names its servisan and method, even one switched off since', () => {
     const line = historyLine(entry({ account: 'account:q', amount: 150_000 }), [qris], [], C);

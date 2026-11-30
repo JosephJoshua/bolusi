@@ -7,11 +7,12 @@ import { ListRow } from '../src/components/ListRow.js';
 import { PatternLock } from '../src/components/PatternLock.js';
 import { PhotoSlot } from '../src/components/PhotoSlot.js';
 import { QuantityStepper } from '../src/components/QuantityStepper.js';
-import { gridColumns, pickColumns } from '../src/components/OptionGrid.js';
+import { optionColumns, pickColumns } from '../src/components/OptionGrid.js';
 import { SegmentedControl } from '../src/components/SegmentedControl.js';
 import { StepHeader } from '../src/components/StepHeader.js';
 import { ToggleChip } from '../src/components/ToggleChip.js';
-import { size } from '../src/tokens.js';
+import { gridColumns } from '../src/grid.js';
+import { size, touch } from '../src/tokens.js';
 import { fire, render, textsIn } from './render.js';
 
 describe('SegmentedControl', () => {
@@ -155,14 +156,21 @@ describe('SegmentedControl', () => {
 
 describe('gridColumns', () => {
   test('puts as many to a row as fit, then evens the rows out', () => {
-    expect(gridColumns(328, 80, 3)).toBe(3);
-    expect(gridColumns(328, 190, 3)).toBe(1);
-    // Three that fit only two across stack rather than leave one alone under a full row.
-    expect(gridColumns(328, 150, 3)).toBe(1);
-    expect(gridColumns(328, 150, 4)).toBe(2);
-    expect(gridColumns(328, 150, 5)).toBe(1);
+    expect(gridColumns(328, 80, 3, touch.gap)).toBe(3);
+    expect(gridColumns(328, 190, 3, touch.gap)).toBe(1);
+    expect(gridColumns(328, 150, 3, touch.gap)).toBe(2);
     // Four fit a row of five: 3 + 2 rather than 4 + 1.
-    expect(gridColumns(328, 70, 5)).toBe(3);
+    expect(gridColumns(328, 70, 5, touch.gap)).toBe(3);
+    // Ten where three fit a row: two columns of five, not 3 + 3 + 3 + 1.
+    expect(gridColumns(328, 100, 10, touch.gap)).toBe(2);
+  });
+
+  test('on the phone, a lone last cell stacks the set', () => {
+    // Three that fit only two across stack rather than leave one alone under a full row.
+    expect(optionColumns(328, 150, 3)).toBe(1);
+    expect(optionColumns(328, 150, 4)).toBe(2);
+    expect(optionColumns(328, 150, 5)).toBe(1);
+    expect(optionColumns(328, 70, 5)).toBe(3);
   });
 
   test('a set that would stack shares a row when its labels fit in two lines', () => {

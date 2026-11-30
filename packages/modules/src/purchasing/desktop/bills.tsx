@@ -1,19 +1,18 @@
 // Supplier bills on the counter PC, for whoever reads them: the bill open beside the Tagihan list,
 // an order's bills in its pane, and the dialogs that record, correct or void one. The form's state
 // and checks are the phone's (`bills/bill-form`).
-import { formatDate, formatDateTime, formatMoney, formatPhone, t } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatMoney, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
   Chip,
-  ChoiceList,
   IconButton,
   Section,
   StatePanel,
   TextArea,
   TextField,
   OverflowText,
-  ToggleChip,
+  Segmented,
   type ColumnDef,
 } from '@bolusi/ui-web';
 import { Ban, Check, Clock, SearchX, TriangleAlert, X } from 'lucide-react';
@@ -21,6 +20,7 @@ import { useState } from 'react';
 
 import { useDoneNote } from '../../screen-kit/index.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
+import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { groupedRupiah, acceptsRupiahText } from '../../shared/rupiah.js';
 import { useSaveBill, useVoidBill } from '../actions.js';
@@ -33,6 +33,7 @@ import {
   PURCHASING_PERMISSION,
 } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
+import { supplierOptions } from '../order-form.js';
 import {
   BILL_TERMS,
   addBillLine,
@@ -301,13 +302,13 @@ export function BillPane({
                     </p>
                   ) : null}
                   {row.status === 'open' ? (
-                    <div className="flex flex-col items-start">
+                    // Apart and centred at the end, as every pane's final moves.
+                    <div className="flex flex-col items-center gap-1 pt-4">
                       {/* A paid bill is finished: correcting it waits down here. */}
                       {row.balance === 0 ? (
                         <Button
                           label={tp('purchasing.bill.editTitle')}
                           variant="text"
-                          edge="start"
                           onClick={() => {
                             say(null);
                             setTask({ kind: 'edit' });
@@ -318,7 +319,6 @@ export function BillPane({
                       <Button
                         label={tp('purchasing.bill.voidTitle')}
                         variant="dangerText"
-                        edge="start"
                         onClick={() => setTask({ kind: 'void' })}
                         data-testid={`${testId}.void`}
                       />
@@ -687,14 +687,12 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
             ) : rows.length === 0 ? (
               <p className="text-body text-text-muted">{tp('purchasing.form.noSuppliers')}</p>
             ) : (
-              <ChoiceList
-                options={rows.map((row) => ({
-                  value: row.id,
-                  label: row.phone === null ? row.name : `${row.name} · ${formatPhone(row.phone)}`,
-                }))}
+              <PickList
+                options={supplierOptions(rows)}
                 value={draft.supplierId}
                 onChange={(supplierId) => setDraft({ ...draft, supplierId })}
                 label={tp('purchasing.bill.supplier')}
+                searchHint={tp('purchasing.supplier.searchHint')}
                 testId={`${testId}.supplier`}
               />
             )
@@ -714,17 +712,13 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
           <p className="mb-2 text-small font-semibold text-text">
             {tp('purchasing.bill.billedOn')}
           </p>
-          <div className="flex flex-wrap gap-2">
-            {DAYS.map((day) => (
-              <ToggleChip
-                key={day}
-                label={tp(DAY_KEY[day])}
-                selected={draft.billedDay === day}
-                onToggle={() => setDraft({ ...draft, billedDay: day })}
-                testId={`${testId}.day.${day}`}
-              />
-            ))}
-          </div>
+          <Segmented
+            label={tp('purchasing.bill.billedOn')}
+            options={DAYS.map((day) => ({ value: day, label: tp(DAY_KEY[day]) }))}
+            value={draft.billedDay}
+            onChange={(day) => setDraft({ ...draft, billedDay: day })}
+            testId={`${testId}.day`}
+          />
           {draft.billedDay === 'other' ? (
             <div className="mt-2">
               <TextField
@@ -741,23 +735,27 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
 
       <div role="group" aria-label={tp('purchasing.bill.terms')}>
         <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.bill.terms')}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          {[...BILL_TERMS, 'other' as const].map((term) => (
-            <ToggleChip
-              key={String(term)}
-              label={
-                term === 0
-                  ? tp('purchasing.bill.termNone')
-                  : term === 'other'
-                    ? tp('purchasing.bill.termOther')
-                    : tp('purchasing.bill.termDays', { count: term })
-              }
-              selected={draft.term === term}
-              onToggle={() => setDraft({ ...draft, term })}
-              testId={`${testId}.term.${String(term)}`}
-            />
-          ))}
-        </div>
+        <Segmented
+          label={tp('purchasing.bill.terms')}
+          options={[...BILL_TERMS, 'other' as const].map((term) => ({
+            value: String(term),
+            label:
+              term === 0
+                ? tp('purchasing.bill.termNone')
+                : term === 'other'
+                  ? tp('purchasing.bill.termOther')
+                  : tp('purchasing.bill.termDays', { count: term }),
+          }))}
+          value={draft.term === null ? null : String(draft.term)}
+          onChange={(value) =>
+            setDraft({
+              ...draft,
+              term:
+                [...BILL_TERMS, 'other' as const].find((term) => String(term) === value) ?? 'other',
+            })
+          }
+          testId={`${testId}.term`}
+        />
         {draft.term === 'other' ? (
           <div className="mt-2 max-w-48">
             <TextField

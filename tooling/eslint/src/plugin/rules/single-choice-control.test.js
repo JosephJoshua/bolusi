@@ -22,6 +22,8 @@ tester.run('single-choice-control', rule, {
     { code: '<Chip selected={a === b} onToggle={() => set(b)} />' },
     { code: '<ToggleChip selected={on} onToggle={() => setOn(!on)} />' },
     { code: "<ToggleChip selected={on} onToggle={() => update({ stock: on ? 'a' : 'b' })} />" },
+    { code: "<ChipGrid isSelected={(c) => c === v} onToggle={(c) => set(c === v ? '' : c)} />" },
+    { code: '<ChipGrid isSelected={(id) => ids.includes(id)} onToggle={toggle} />' },
   ],
   invalid: [
     {
@@ -34,6 +36,10 @@ tester.run('single-choice-control', rule, {
     },
     {
       code: "<ToggleChip selected={mode} onToggle={() => { setMode('all'); }} />",
+      errors: [{ messageId: 'radio' }],
+    },
+    {
+      code: '<ChipGrid isSelected={(id) => id === method} onToggle={setMethod} />',
       errors: [{ messageId: 'radio' }],
     },
   ],

@@ -185,9 +185,10 @@ export function PinPad({
               index < entry.length
                 ? { backgroundColor: dotColor }
                 : {
-                    backgroundColor: color.surfaceAlt,
+                    // An empty place must read at 3:1, or six faint dots look like nothing to fill.
+                    backgroundColor: color.surface,
                     borderWidth: border.hairline,
-                    borderColor: color.border,
+                    borderColor: color.textMuted,
                   },
             ]}
           />
