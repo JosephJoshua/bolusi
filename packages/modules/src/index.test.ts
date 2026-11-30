@@ -48,9 +48,9 @@ describe('ALL_MODULES — the single registration source (T-14 denominator)', ()
       ]),
     );
     // permission vocabulary size (02 §3) — an empty registry denies `unknown_permission` on every
-    // call forever (02 §5.2). 76 = platform(5) + notes(4) + repair(18) + inventory(14) + purchasing(3) + money(13) + approvals(1) + pay(5) + auth(13); the client
+    // call forever (02 §5.2). 77 = platform(6) + notes(4) + repair(18) + inventory(14) + purchasing(3) + money(13) + approvals(1) + pay(5) + auth(13); the client
     // bootstrap suite asserts the identical total from the identical list.
-    expect(registry.permissions.size).toBe(76);
+    expect(registry.permissions.size).toBe(77);
     // module count — the modules that assembled, in list order.
     expect(registry.modules.map((m) => m.id)).toStrictEqual([
       'platform',

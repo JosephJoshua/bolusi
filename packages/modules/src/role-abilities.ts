@@ -131,6 +131,8 @@ export const ROLE_ABILITY_GROUPS = [
       // Reading paper with AI spends the business's AI budget: on for managers, off for the
       // counter and technicians (Joseph 2026-11-28).
       { id: 'aiScan', permissionIds: [PLATFORM_PERMISSION.aiScan] },
+      // Asking the assistant spends the AI budget too: owners and managers (Joseph 2026-11-28).
+      { id: 'aiAsk', permissionIds: [PLATFORM_PERMISSION.aiAsk] },
     ],
   },
 ] as const satisfies readonly RoleAbilityGroup[];
@@ -189,6 +191,7 @@ export const PRESET_ROLE_ABILITIES = {
     'moneyCredit',
     'payKasbon',
     'aiScan',
+    'aiAsk',
   ],
   staff: ['notes'],
 } as const satisfies Record<string, readonly RoleAbilityId[]>;
