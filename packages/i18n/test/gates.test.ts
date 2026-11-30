@@ -406,10 +406,15 @@ describe('glossary gate (design guide §8)', () => {
     const errors = checkGlossary([
       source('auth', 'id', { switcher: { title: 'Pilih pengguna' } }),
       source('platform', 'id', { refusal: { pin: 'Diperiksa secara online.' } }),
+      source('inventory', 'id', {
+        opname: { zero: 'Isi 0 bila tidak ada.', title: 'Stock opname' },
+      }),
     ]);
     expect(errors).toEqual([
       expect.stringContaining('key \'auth.switcher.title\' says "pengguna"; use karyawan'),
       expect.stringContaining('key \'platform.refusal.pin\' says "online"'),
+      expect.stringContaining('says "bila"; use jika'),
+      expect.stringContaining('says "Stock"; use stok'),
     ]);
   });
 
