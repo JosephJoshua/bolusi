@@ -102,15 +102,16 @@ export function useCancelTicket(
     room: cancelRoom(limit, standard, facts.discounted),
     title: tn(holds ? 'repair.cancel.title' : 'repair.approval.askCancel'),
     submitLabel: asking ? ta('approvals.action.ask') : tn('repair.action.cancel'),
-    /** Nothing is billed and nothing goes back, which the consequence already says. */
-    free: charged === 0 && refund === 0,
     /** What cancelling does to the customer's money. */
     consequence:
       refund > 0
         ? tn('repair.cancel.refundsDp', { amount: formatMoney(refund) })
         : tn(cancelConsequenceKey(charged)),
-    /** Why it goes to an owner, while it does. */
-    askedBecause: asking ? tn(askedBecauseKey(holds)) : null,
+    /**
+     * Why it goes to an owner, when the title and "Minta persetujuan" do not already say so: only
+     * someone who may cancel, asked because the fee is past their limit.
+     */
+    askedBecause: asking && holds ? tn(askedBecauseKey(holds)) : null,
     /** Where the fee comes from, under it. */
     feeBasis: changed
       ? tn('repair.cancel.storeFee', { amount: formatMoney(standard) })

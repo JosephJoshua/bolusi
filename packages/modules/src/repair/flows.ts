@@ -282,11 +282,11 @@ export function statusTone(status: TicketStatus): 'neutral' | 'warning' | 'dange
   switch (status) {
     case 'waiting_for_parts':
       return 'warning';
-    case 'cancelled':
-      return 'danger';
     case 'repaired':
     case 'returned':
       return 'success';
+    // A cancel is settled, not a problem to act on: grey like a cancelled bill, not red.
+    case 'cancelled':
     case 'received':
     case 'in_repair':
       return 'neutral';
@@ -495,6 +495,18 @@ export const CONTEXTUAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
 ]);
 
 /**
+ * Whether an action sits beside the fact it changes. A cancelled servisan's details are rarely
+ * touched again, so "Ubah data" goes under "Lainnya" there instead of beside the customer's name.
+ */
+export function besideFact(
+  action: TicketAction,
+  ticket: Pick<TicketSummaryRow, 'outcome'>,
+): boolean {
+  if (action === 'correctDetails' && ticket.outcome === 'cancelled') return false;
+  return CONTEXTUAL_ACTIONS.has(action);
+}
+
+/**
  * The offered actions laid out by what this user does next, not as a row of every status change:
  * one next step, at most one real alternative to it, and the rarer moves kept under "Lainnya".
  * Cancelling is not here: it is final, so screens keep it apart at the end.
@@ -531,7 +543,7 @@ export function arrangeTicketActions(
   const offered = actions.filter(
     (action) =>
       !FINAL_ACTIONS.has(action) &&
-      !CONTEXTUAL_ACTIONS.has(action) &&
+      !besideFact(action, ticket) &&
       (mine || !BENCH_WORK.has(action)),
   );
   const forward = FORWARD.filter((action) => offered.includes(action));
