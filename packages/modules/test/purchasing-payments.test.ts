@@ -18,6 +18,7 @@ import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import { allocate } from '../src/purchasing/payments/balances.js';
 import {
   billChip,
+  billChipIn,
   billRowLines,
   paymentLine,
   severalDrawers,
@@ -620,7 +621,8 @@ describe('how a bill reads in the list', () => {
     expect(lines.amount).toBe(1_390_000);
     expect(lines.spoken).toBe('Sisa Rp 1.390.000');
     // Each part is kept whole: no space or hyphen inside one can break the line.
-    expect(lines.meta.split(' · ')).toEqual([
+    // The dot holds to the part before it, so no line starts with one.
+    expect(lines.meta.split('\u00a0· ')).toEqual([
       'Total\u00a0Rp\u00a01.500.000',
       expect.stringMatching(/^Jatuh tempo \d\d\/\d\d\/2026$/),
       'TG‑W4M‑0002',
@@ -637,10 +639,19 @@ describe('how a bill reads in the list', () => {
     expect(lines.meta).toMatch(/^Jatuh\u00a0tempo/);
   });
 
+  test('a view leaves out the chip it already says', () => {
+    const late = { ...bill, dueOn: today - 8 * DAY };
+    const due = { ...bill, dueOn: today + 8 * DAY };
+    expect(billChipIn(late, today, 'overdue')).toBeNull();
+    expect(billChipIn(due, today, 'unpaid')).toBeNull();
+    expect(billChipIn(late, today, 'unpaid')?.key).toBe('purchasing.bill.statusLate');
+    expect(billChipIn(due, today, 'all')?.key).toBe('purchasing.bill.statusOpen');
+  });
+
   test('a settled bill shows its total, and leaves the due date to its chip', () => {
     const lines = billRowLines({ ...bill, balance: 0, dueOn: today }, 'Nota SJ-0912', today);
     expect(lines.amount).toBe(1_500_000);
-    expect(lines.meta).toBe('TG‑W4M‑0002 · Nota SJ‑0912');
+    expect(lines.meta).toBe('TG‑W4M‑0002\u00a0· Nota\u00a0SJ‑0912');
     expect(billChip({ ...bill, balance: 0, dueOn: today }, today).key).toBe(
       'purchasing.bill.settled',
     );

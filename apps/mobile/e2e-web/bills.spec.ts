@@ -126,7 +126,9 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
   await openBills(page);
   await showBills(page, 'overdue');
   const overdue = billWith(page, /INV\/MP\/2611(?!-)/);
-  await expect(overdue).toContainText('Lewat jatuh tempo');
+  // The view already says it is late: no chip repeats it on each row.
+  await expect(overdue).toContainText('Jatuh tempo');
+  await expect(overdue).not.toContainText('Lewat jatuh tempo');
   await shoot(page, '09-overdue');
   await overdue.click();
   await expect(page.getByTestId('purchasing.bill.balance')).toContainText('540.000');

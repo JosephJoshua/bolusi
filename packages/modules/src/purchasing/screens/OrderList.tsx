@@ -35,7 +35,7 @@ import {
   BILL_VIEW_LABEL,
   type BelanjaView,
   BILL_LIST_FILTERS,
-  billChip,
+  billChipIn,
   billRowLines,
   wholeParts,
 } from '../payments/pay-form.js';
@@ -199,13 +199,14 @@ export function OrderList({
       ) : (
         <BillListRow
           row={listed.row}
+          view={billFilter}
           selected={listed.row.id === selectedId}
           today={today}
           onOpen={openBill}
           testID={`${testID}.bill.${listed.row.id}`}
         />
       ),
-    [open, openBill, openReturn, selectedId, testID, today],
+    [billFilter, open, openBill, openReturn, selectedId, testID, today],
   );
   const pick = (next: BelanjaTab): void => {
     setPages(1);
@@ -360,6 +361,8 @@ const OrderListRow = memo(function OrderListRow({
 
 interface BillListRowProps {
   readonly row: BillRow;
+  /** The view it is listed in: its chip is left out where the view already says it. */
+  readonly view: BillListFilter;
   readonly selected: boolean;
   /** The start of today, which a due date has passed when it is before. */
   readonly today: number;
@@ -370,20 +373,21 @@ interface BillListRowProps {
 /** A bill in the list: whose, its total, what is left to pay and by when, and its nota. */
 const BillListRow = memo(function BillListRow({
   row,
+  view,
   selected,
   today,
   onOpen,
   testID,
 }: BillListRowProps): React.JSX.Element {
   const voided = row.status === 'void';
-  const chip = billChip(row, today);
+  const chip = billChipIn(row, today, view);
   const { amount, spoken, meta } = billRowLines(row, notaText(row), today);
   // One layout for every bill: the supplier and what is left, where it stands, then its details.
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={[row.supplierName, spoken, tp(chip.key), meta]
+      accessibilityLabel={[row.supplierName, spoken, chip === null ? null : tp(chip.key), meta]
         .filter((part) => part !== null)
         .join(', ')}
       accessibilityState={{ selected }}
@@ -400,9 +404,11 @@ const BillListRow = memo(function BillListRow({
         </ValueText>
         <Amount value={amount} tone={voided ? 'struck' : row.balance === 0 ? 'muted' : 'text'} />
       </View>
-      <View style={styles.chipLine}>
-        <Chip label={tp(chip.key)} icon={chip.icon} tone={chip.tone} />
-      </View>
+      {chip === null ? null : (
+        <View style={styles.chipLine}>
+          <Chip label={tp(chip.key)} icon={chip.icon} tone={chip.tone} />
+        </View>
+      )}
       <Text style={styles.meta}>{meta}</Text>
     </Pressable>
   );
