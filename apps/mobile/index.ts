@@ -39,7 +39,7 @@ import { createFetchPushTransport } from './src/push/transport.js';
 import { MeasuredBottomInset } from './src/bottom-inset.js';
 import { createFetchPinVerifierUpload } from '@bolusi/device/bootstrap/pin-verifier-transport';
 import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
-import { createFetchNotaReader } from '@bolusi/device/bootstrap/ai-transport';
+import { createFetchAiLimits, createFetchNotaReader } from '@bolusi/device/bootstrap/ai-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import type { PushResponse, PushRouterPort } from './src/push/router.js';
@@ -685,6 +685,11 @@ function buildRootProps(): RootProps {
     // THE OWNER'S STAFF CALLS (owner decision 2026-10-27): online-only `POST/PATCH /v1/users…` as the
     // signed-in owner, on the same per-call device bearer.
     staffAdmin: createFetchStaffAdmin({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
+      personSession,
+    }),
+    aiLimits: createFetchAiLimits({
       baseUrl: apiBaseUrl(),
       deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
       personSession,

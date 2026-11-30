@@ -81,6 +81,8 @@ import type { AppSessionController as AppSession } from '@bolusi/device/bootstra
 import { isBlockedSyncState } from '@bolusi/device/bootstrap/blocked-wipe';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
 import { renameDevice } from '@bolusi/device/bootstrap/device-info';
+import { createAiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
+import type { AiLimitsPort } from '@bolusi/device/bootstrap/ai-transport';
 import { createDeviceControls } from '@bolusi/device/bootstrap/devices';
 import { createStaffControls } from '@bolusi/device/bootstrap/staff';
 import type { UserWorkspace } from '@bolusi/device/state/user-workspaces';
@@ -307,6 +309,8 @@ export interface RootProps {
    * "Karyawan" row.
    */
   readonly staffAdmin?: StaffAdminPort | undefined;
+  /** "Batas biaya AI": the server's month and limits (`/v1/ai/usage`, `/v1/ai/limits`). */
+  readonly aiLimits?: AiLimitsPort | undefined;
   /**
    * The in-app camera's native seams (06 §2.1; task 130) — `expo-camera`'s permission call, its
    * `CameraView`, and the still renderer. Injected for exactly the reason `createMedia` is: none of
@@ -359,6 +363,7 @@ export function Root({
   pushRouter,
   uploadPinVerifier,
   staffAdmin,
+  aiLimits,
   capturePlatform,
   scanPlatform,
   videoPlatform,
@@ -1378,6 +1383,12 @@ export function Root({
                   await client.settle();
                 },
               })
+        }
+        // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
+        aiLimits={
+          session === null || aiLimits === undefined || sessionSnapshot?.canSetLimits !== true
+            ? undefined
+            : createAiLimitControls({ port: aiLimits, session })
         }
         // Settings › Perangkat (owner decision 2026-11-25), for someone who may block devices here:
         // the server's list of this store's devices, and its revoke, made as the signed-in owner.
