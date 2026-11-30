@@ -499,8 +499,7 @@ export function CancelDialog({
                   autoFocus
                   data-testid="repair.desk.cancel.feeInput"
                 />
-              ) : cancel.free ? null : (
-                // Free is already said above ("HP dikembalikan tanpa biaya."), so no "Rp 0".
+              ) : (
                 <p
                   className="tabular text-title font-bold text-text"
                   data-testid="repair.desk.cancel.feeAmount"

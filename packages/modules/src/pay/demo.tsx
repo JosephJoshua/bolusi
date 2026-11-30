@@ -87,7 +87,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       voidReason: null,
     },
   ];
-  const lastMonth = monthOf(now - 28 * DAY);
+  // The calendar month before now's: 28 days back is still this month on its last days.
+  const today = new Date(now);
+  const lastMonth = monthOf(new Date(today.getFullYear(), today.getMonth(), 0).getTime());
   const payouts: Mutable<PayoutRow & { userId: string }>[] = [
     {
       id: 'po-1',

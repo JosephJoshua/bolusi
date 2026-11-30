@@ -2,7 +2,7 @@
 // counter sees at a glance that the phone came back under warranty, or that this is a regular.
 //
 // Platform-free, so the phone and the counter PC list the same rows with the same words.
-import { formatDate, keepCodeWhole } from '@bolusi/i18n';
+import { formatDate, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
 
 import { amountOwed, ticketStatus } from './flows.js';
 import { statusLabel } from './labels.js';
@@ -25,7 +25,7 @@ export interface PastRepairLine {
   readonly id: string;
   /** The phone, as the board names it. */
   readonly device: string;
-  /** When it came in, its number, where it stands and the complaint. */
+  /** When it came in, its number and where it stands; the complaint on the next line. */
   readonly detail: string;
   /** What the customer was charged: the repair, or the fee of a cancel. */
   readonly amount: number;
@@ -35,14 +35,18 @@ export function pastRepairLine(row: TicketSummaryRow): PastRepairLine {
   return {
     id: row.id,
     device: [row.deviceBrand, row.deviceModel].filter((s) => s.trim() !== '').join(' '),
+    // When, which and where it stands on one line that wraps only between facts; the complaint on a
+    // line of its own, so a wrap never starts a line with "·".
     detail: [
-      formatDate(row.createdAt),
-      keepCodeWhole(row.ticketNumber),
-      statusLabel(ticketStatus(row)),
+      joinFactsWhole([
+        formatDate(row.createdAt),
+        keepCodeWhole(row.ticketNumber),
+        statusLabel(ticketStatus(row)),
+      ]),
       row.complaint.trim(),
     ]
       .filter((s) => s !== '')
-      .join(' · '),
+      .join('\n'),
     amount: amountOwed(row),
   };
 }
