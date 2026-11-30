@@ -20,6 +20,7 @@ export function PartSearch({
   picked,
   label,
   onPick,
+  withRusak = false,
   testId,
 }: {
   /** Parts already picked, marked so a second click reads as "one more". */
@@ -27,6 +28,8 @@ export function PartSearch({
   /** The field's label ("Tambah sparepart"). */
   readonly label: string;
   readonly onPick: (item: ItemRow) => void;
+  /** Also shows the pieces kept in Rusak, for tasks that can take them (a supplier return). */
+  readonly withRusak?: boolean | undefined;
   readonly testId: string;
 }): React.JSX.Element {
   const inventory = useInventoryRuntime();
@@ -104,14 +107,21 @@ export function PartSearch({
                             </span>
                           )}
                         </span>
-                        <span
-                          className={
-                            row.onHand < 0
-                              ? 'tabular shrink-0 text-small font-semibold text-danger'
-                              : 'tabular shrink-0 text-small text-text-muted'
-                          }
-                        >
-                          {ti('inventory.pick.stock', { count: stockText(row.onHand) })}
+                        <span className="flex shrink-0 flex-col items-end">
+                          <span
+                            className={
+                              row.onHand < 0
+                                ? 'tabular text-small font-semibold text-danger'
+                                : 'tabular text-small text-text-muted'
+                            }
+                          >
+                            {ti('inventory.pick.stock', { count: stockText(row.onHand) })}
+                          </span>
+                          {withRusak && row.rusak > 0 ? (
+                            <span className="tabular text-small text-text-muted">
+                              {ti('inventory.pick.rusak', { count: stockText(row.rusak) })}
+                            </span>
+                          ) : null}
                         </span>
                         <Plus size={16} aria-hidden className="shrink-0 text-primary" />
                       </button>

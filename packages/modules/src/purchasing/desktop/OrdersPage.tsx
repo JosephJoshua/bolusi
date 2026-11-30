@@ -1,7 +1,8 @@
 // Belanja on the counter PC: this store's orders to suppliers, the ones still running first, with
 // the selected order open beside them, and for whoever reads them the suppliers' bills. A new order
-// (or bill, on Tagihan) is F2; the suppliers are a dialog away. Both tables search by supplier
-// and number, filter by supplier and date, sort from their headers and page in the shared frame.
+// (or bill, on Tagihan, or return, on Retur) is F2; the suppliers are a dialog away. Each table
+// searches by supplier and number, filters by supplier and date, sorts from its headers and pages
+// in the shared frame.
 import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { formatDate, t } from '@bolusi/i18n';
 import {
@@ -32,6 +33,7 @@ import {
   type ColumnSort,
   type TableView,
 } from '../../screen-kit/table-view.js';
+import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { opensBills } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { STAGE_CHIP } from '../order-form.js';
@@ -44,12 +46,14 @@ import {
   type BillListFilter,
   type BillRow,
 } from '../bills/queries.js';
+import { RETURN_COLUMNS, type ReturnColumn, type ReturnRow } from '../returns/queries.js';
 import { dayStart } from '../../money/kas.js';
 import { BILL_FILTER_EMPTY, BILL_FILTER_LABEL, BILL_LIST_FILTERS } from '../payments/pay-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { BillDialog, BillPane, billColumns } from './bills.js';
 import { OrderDialog, SuppliersDialog } from './dialogs.js';
 import { OrderPane } from './OrderPane.js';
+import { ReturnDialog, ReturnPane, returnColumns } from './returns.js';
 import { STAGE_ICON } from './stage.js';
 
 interface Facets {
@@ -90,7 +94,7 @@ export interface OrdersPageProps {
    * title and the place above it. Without it the page is its place's only page.
    */
   readonly place?: { readonly title: string; readonly trail: readonly Crumb[] } | undefined;
-  /** Running, done or the bills, owned by the app so it survives a trip to another page. */
+  /** Running, done, the bills or the returns, owned by the app so it survives a trip to another page. */
   readonly filter: BelanjaTab;
   readonly onFilterChange: (filter: BelanjaTab) => void;
 }
@@ -106,24 +110,31 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
   const [billsView, setBillsView] = useTableView('purchasing.bills', () => tableView(NO_FACETS), {
     sortable: BILL_COLUMNS,
   });
+  const [returnsView, setReturnsView] = useTableView(
+    'purchasing.returns',
+    () => tableView(NO_FACETS),
+    { sortable: RETURN_COLUMNS },
+  );
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   useToastScope(selectedId);
-  const [task, setTask] = useState<'none' | 'new' | 'newBill' | 'suppliers'>('none');
+  const [task, setTask] = useState<'none' | 'new' | 'newBill' | 'newReturn' | 'suppliers'>('none');
   const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
   // The day the list was read on: overdue counts from its start.
   const today = dayStart(Date.now());
   const runtime = usePurchasingRuntime();
   const readsBills = opensBills(runtime);
   const bills = readsBills && filter === 'bills';
+  const returns = filter === 'returns';
+  const sendsReturns = runtime.hasPermission(INVENTORY_PERMISSION.returnParts);
   const { note: notice, say: setNotice } = useDoneNote<PurchasingKey>((key) => tp(key));
   const tableRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const testId = 'purchasing.desk';
 
-  const view = bills ? billsView : ordersView;
-  const setView = bills ? setBillsView : setOrdersView;
-  const tab = filter === 'bills' ? 'open' : filter;
+  const view = bills ? billsView : returns ? returnsView : ordersView;
+  const setView = bills ? setBillsView : returns ? setReturnsView : setOrdersView;
+  const tab = filter === 'done' ? 'done' : 'open';
   const orderScope = JSON.stringify([tab, ordersView]);
   const query = usePurchasingQuery(
     async (rt) => {
@@ -157,11 +168,28 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
     `desk.bills:${billScope}:${String(reloadNonce)}`,
   );
   const loadedBills = billQuery.status === 'ready' ? billQuery.data : null;
+  const returnScope = JSON.stringify([returns, returnsView]);
+  const returnQuery = usePurchasingQuery(
+    async (rt) => {
+      if (!returns) return { scope: returnScope, rows: [] as readonly ReturnRow[], total: 0 };
+      const { from, before, ...input } = queryInput<ReturnColumn>(returnsView);
+      const page = await rt.query('listReturns', {
+        ...input,
+        filter: 'all',
+        sentFrom: from,
+        sentBefore: before,
+      });
+      return { scope: returnScope, rows: page.rows, total: page.total };
+    },
+    `desk.returns:${returnScope}:${String(reloadNonce)}`,
+  );
+  const loadedReturns = returnQuery.status === 'ready' ? returnQuery.data : null;
   const loaded = query.status === 'ready' ? query.data : null;
   // Offline with the orders not on this PC: nothing to add to or pick from.
   const notHere = query.status === 'error' && query.code === 'NOT_ON_DEVICE';
-  const shown = bills ? loadedBills : loaded;
-  const stale = shown !== null && shown.scope !== (bills ? billScope : orderScope);
+  const shown = bills ? loadedBills : returns ? loadedReturns : loaded;
+  const stale =
+    shown !== null && shown.scope !== (bills ? billScope : returns ? returnScope : orderScope);
   const suppliers = usePurchasingQuery(
     async (rt) => (await rt.query('listSuppliers', { text: '', includeArchived: true })).rows,
     `desk.orders.suppliers:${String(reloadNonce)}`,
@@ -182,18 +210,21 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
       if (overlayOpen()) return;
       if (event.key === 'F2') {
         event.preventDefault();
-        if (!notHere) setTask(bills ? 'newBill' : 'new');
+        if (returns) {
+          if (sendsReturns) setTask('newReturn');
+        } else if (!notHere) setTask(bills ? 'newBill' : 'new');
       } else if (event.key === 'Escape' && selectedId !== null && !typingInField(event.target)) {
         closePane();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [selectedId, notHere, bills]);
+  }, [selectedId, notHere, bills, returns, sendsReturns]);
 
   const columns = useMemo(orderColumns, []);
   const columnsOfBills = useMemo(() => billColumns(today), [today]);
-  const shownQuery = bills ? billQuery : query;
+  const columnsOfReturns = useMemo(returnColumns, []);
+  const shownQuery = bills ? billQuery : returns ? returnQuery : query;
   const problem =
     shownQuery.status === 'unauthorized' || shownQuery.status === 'error' ? (
       <QueryPanel query={shownQuery} onRetry={() => setReloadNonce((n) => n + 1)}>
@@ -216,7 +247,7 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
         onChange={(chosen) => setFacets({ suppliers: chosen })}
         testId={`${testId}.filter.supplier`}
       />
-      {bills ? null : (
+      {bills || returns ? null : (
         <ChoiceFacet
           label={tp('purchasing.desk.filter.stage')}
           options={stageOptions.map((stage) => ({
@@ -229,7 +260,13 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
         />
       )}
       <DayFacet
-        label={tp(bills ? 'purchasing.desk.filter.billed' : 'purchasing.desk.filter.ordered')}
+        label={tp(
+          bills
+            ? 'purchasing.desk.filter.billed'
+            : returns
+              ? 'purchasing.desk.filter.sent'
+              : 'purchasing.desk.filter.ordered',
+        )}
         value={facets.on}
         onChange={(on) => setFacets({ on })}
         now={Date.now()}
@@ -239,6 +276,8 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
   );
   const empty = bills ? (
     <StatePanel icon={ShoppingCart} title={tp(BILL_FILTER_EMPTY[billFilter])} />
+  ) : returns ? (
+    <StatePanel icon={ShoppingCart} title={tp('purchasing.return.emptyAll')} />
   ) : filter === 'done' ? (
     <StatePanel icon={ShoppingCart} title={tp('purchasing.list.emptyDone')} />
   ) : (
@@ -272,7 +311,18 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
               disabled={notHere}
               data-testid={`${testId}.openSuppliers`}
             />
-            {bills ? (
+            {returns ? (
+              sendsReturns ? (
+                <Button
+                  label={tp('purchasing.return.new')}
+                  variant={selectedId === null ? 'primary' : 'secondary'}
+                  icon={Plus}
+                  shortcut="F2"
+                  onClick={() => setTask('newReturn')}
+                  data-testid={`${testId}.newReturn`}
+                />
+              ) : null
+            ) : bills ? (
               <Button
                 label={tp('purchasing.bill.new')}
                 variant={selectedId === null ? 'primary' : 'secondary'}
@@ -323,12 +373,13 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
                     ...(readsBills
                       ? [{ value: 'bills' as const, label: tp('purchasing.bill.tab') }]
                       : []),
+                    { value: 'returns' as const, label: tp('purchasing.view.returns') },
                   ]}
-                  value={bills ? 'bills' : filter === 'bills' ? 'open' : filter}
+                  value={bills || returns ? filter : tab}
                   onChange={(next) => {
                     setSelectedId(null);
                     // A stage the other tab cannot hold is dropped, so no hidden filter empties it.
-                    if (next !== 'bills') {
+                    if (next === 'open' || next === 'done') {
                       setOrdersView(
                         changeView(ordersView, { facets: { ...ordersView.facets, stages: [] } }),
                       );
@@ -356,7 +407,33 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
                 />
               ) : null}
             </div>
-            {bills ? (
+            {returns ? (
+              <TableFrame
+                key="returns"
+                view={returnsView}
+                onViewChange={setReturnsView}
+                rows={loadedReturns?.rows ?? []}
+                total={loadedReturns?.total ?? null}
+                stale={stale}
+                loading={returnQuery.status === 'loading'}
+                columns={columnsOfReturns}
+                lockedColumns={['supplier']}
+                getRowId={(row) => row.id}
+                filters={facetFilters}
+                filtered={facetCount(returnsView.facets) > 0}
+                onResetFilters={() =>
+                  setReturnsView(changeView(returnsView, { facets: NO_FACETS }))
+                }
+                selectedId={selectedId}
+                onSelect={(row) => open(row.id)}
+                onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
+                bodyRef={tableRef}
+                empty={empty}
+                problem={problem}
+                label={tp('purchasing.view.returns')}
+                testId={`${testId}.returns`}
+              />
+            ) : bills ? (
               <TableFrame
                 key="bills"
                 view={billsView}
@@ -408,7 +485,15 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
           </div>
           {selectedId === null ? null : (
             <div ref={paneRef} className={LIST_PANE}>
-              {bills ? (
+              {returns ? (
+                <ReturnPane
+                  key={selectedId}
+                  returnId={selectedId}
+                  onClose={closePane}
+                  notice={notice}
+                  onClearNotice={() => setNotice(null)}
+                />
+              ) : bills ? (
                 <BillPane
                   key={selectedId}
                   billId={selectedId}
@@ -454,6 +539,15 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
             setTask('none');
             setSelectedId(billId);
             setNotice('purchasing.done.billRecorded');
+          }}
+        />
+      ) : task === 'newReturn' ? (
+        <ReturnDialog
+          onClose={() => setTask('none')}
+          onDone={(returnId) => {
+            setTask('none');
+            setSelectedId(returnId);
+            setNotice('purchasing.return.done.sent');
           }}
         />
       ) : task === 'suppliers' ? (

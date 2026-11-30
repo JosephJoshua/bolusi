@@ -5,7 +5,13 @@
 import { sql, type ExpressionBuilder } from 'kysely';
 import { z } from 'zod';
 
-import type { QueryContext, QueryPage } from '@bolusi/core';
+import {
+  tableInputShape,
+  tablePage,
+  type QueryContext,
+  type QueryPage,
+  type TablePage,
+} from '@bolusi/core';
 
 import { deviceCode } from '../../shared/device-code.js';
 import { userNames } from '../../shared/user-names.js';
@@ -118,39 +124,52 @@ function toRow(raw: RawReturn): ReturnRow {
 export const RETURN_FILTERS = ['open', 'all'] as const;
 export type ReturnFilter = (typeof RETURN_FILTERS)[number];
 
+/** The columns a returns table sorts by. */
+export const RETURN_COLUMNS = ['supplier', 'return', 'open'] as const;
+export type ReturnColumn = (typeof RETURN_COLUMNS)[number];
+
 export const listReturnsInput = z
   .object({
     filter: z.enum(RETURN_FILTERS).default('open'),
-    /** Only one supplier's returns. */
-    supplierId: z.string().min(1).nullable().default(null),
+    /** Any of these suppliers. */
+    supplierIds: z.array(z.string().min(1)).max(100).default([]),
+    /** Sent on or after / before these times. */
+    sentFrom: z.number().int().nullable().default(null),
+    sentBefore: z.number().int().nullable().default(null),
+    ...tableInputShape(RETURN_COLUMNS),
     limit: z.number().int().min(1).max(500).default(100),
-    offset: z.number().int().min(0).default(0),
   })
   .strict();
 export type ListReturnsInput = z.input<typeof listReturnsInput>;
 
-/** Returns newest first; `open` keeps those with parts still with the supplier. */
+/** How a returns table searches and sorts: by supplier and reason, its own and the order's numbers. */
+export const RETURN_TABLE = {
+  id: (row: ReturnRow) => row.id,
+  document: (row: ReturnRow) => ({
+    text: [row.supplierName, row.reason],
+    codes: [row.returnNumber, row.orderNumber],
+  }),
+  value: (row: ReturnRow, column: ReturnColumn) =>
+    column === 'supplier' ? row.supplierName : column === 'return' ? row.sentAt : row.open,
+};
+
+/**
+ * Returns newest first; `open` keeps those with parts still with the supplier. Every return the
+ * facets keep is searched and sorted before the page is cut.
+ */
 export async function listReturnsHandler(
   input: z.output<typeof listReturnsInput>,
   qctx: Qctx,
-): Promise<QueryPage<ReturnRow>> {
+): Promise<TablePage<ReturnRow>> {
   let query = storeReturns(qctx);
-  if (input.supplierId !== null) query = query.where('r.supplierId', '=', input.supplierId);
+  if (input.supplierIds.length > 0) query = query.where('r.supplierId', 'in', input.supplierIds);
+  if (input.sentFrom !== null) query = query.where('r.sentAt', '>=', input.sentFrom);
+  if (input.sentBefore !== null) query = query.where('r.sentAt', '<', input.sentBefore);
   if (input.filter === 'open') {
     query = query.where((eb) => eb(sentOf(eb), '>', settledOf(eb)));
   }
-  // One past the page says whether another follows.
-  const raws = await query
-    .orderBy('r.sentAt', 'desc')
-    .orderBy('r.id', 'desc')
-    .limit(input.limit + 1)
-    .offset(input.offset)
-    .execute();
-  const more = raws.length > input.limit;
-  return {
-    rows: raws.slice(0, input.limit).map(toRow),
-    nextCursor: more ? String(input.offset + input.limit) : null,
-  };
+  const raws = await query.orderBy('r.sentAt', 'desc').orderBy('r.id', 'desc').execute();
+  return tablePage(raws.map(toRow), input, RETURN_TABLE);
 }
 
 export const listReturnsQuery = {

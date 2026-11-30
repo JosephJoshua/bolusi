@@ -42,6 +42,14 @@ import { OrderForm } from './OrderForm.js';
 import { OrderList } from './OrderList.js';
 import { ReceiveStep } from './ReceiveStep.js';
 import { SupplierForm, SupplierList, SupplierPickStep } from './SupplierScreens.js';
+import { ReturnDetail, ReturnForm, SettleReturnStep } from './ReturnScreens.js';
+import type { ReturnDetailRow } from '../returns/queries.js';
+import {
+  EMPTY_RETURN,
+  addReturnLine,
+  returnChanged,
+  type ReturnDraft,
+} from '../returns/return-form.js';
 
 /** The order form open: new, or a draft; what it started from tells a back press what it loses. */
 interface Writing {
@@ -78,6 +86,12 @@ type View =
   | { readonly kind: 'formSupplierPick' }
   | { readonly kind: 'receive'; readonly order: OrderDetailRow }
   | { readonly kind: 'price'; readonly orderId: string; readonly line: ReceiptCostRow }
+  | { readonly kind: 'return'; readonly returnId: string }
+  | { readonly kind: 'returnForm' }
+  | { readonly kind: 'returnPick' }
+  | { readonly kind: 'returnSupplier' }
+  | { readonly kind: 'returnSupplierForm' }
+  | { readonly kind: 'returnSettle'; readonly row: ReturnDetailRow }
   | { readonly kind: 'suppliers' }
   | { readonly kind: 'supplier'; readonly supplier?: SupplierRow | undefined };
 
@@ -90,7 +104,7 @@ export interface PurchasingSurfaceProps {
   readonly showOrders?: PlaceOpen<OrderFilter> | null | undefined;
 }
 
-/** The order or bill a view is about, which its toasts stay with. */
+/** The order, bill or return a view is about, which its toasts stay with. */
 function shownRecord(view: View): string | null {
   switch (view.kind) {
     case 'order':
@@ -104,6 +118,10 @@ function shownRecord(view: View): string | null {
     case 'billPay':
     case 'paymentVoid':
       return view.bill.id;
+    case 'return':
+      return view.returnId;
+    case 'returnSettle':
+      return view.row.id;
     default:
       return null;
   }
@@ -126,6 +144,7 @@ export function PurchasingSurface({
   const [draft, setDraft] = useState<OrderDraft>(EMPTY_ORDER);
   const [billWriting, setBillWriting] = useState<BillWriting | null>(null);
   const [billDraft, setBillDraft] = useState<BillDraft>(EMPTY_BILL);
+  const [returnDraft, setReturnDraft] = useState<ReturnDraft | null>(null);
   const guardRef = useRef<DiscardGuard | null>(null);
   const registerGuard = useCallback(
     (guard: DiscardGuard | null): void => {
@@ -147,7 +166,7 @@ export function PurchasingSurface({
   // Asked for the list: an order being written stays open, as nothing typed is thrown away unasked.
   usePlaceOpen(showOrders, (next) => {
     setFilter(next);
-    if (writing === null && billWriting === null) setView({ kind: 'list' });
+    if (writing === null && billWriting === null && returnDraft === null) setView({ kind: 'list' });
   });
 
   const closeBillForm = useCallback((): void => {
@@ -161,9 +180,15 @@ export function PurchasingSurface({
     setView(to);
   }, [billWriting]);
 
+  const closeReturnForm = useCallback((): void => {
+    setReturnDraft(null);
+    setView({ kind: 'list' });
+  }, []);
+
   // On a wide screen the list stays beside the open order. Writing or receiving an order is a task
   // of its own and keeps the whole screen, so a tap on the list never throws away a half-done one.
-  const beside = view.kind === 'list' || view.kind === 'order' || view.kind === 'bill';
+  const beside =
+    view.kind === 'list' || view.kind === 'order' || view.kind === 'bill' || view.kind === 'return';
   const split = useListDetailSplit() && beside;
 
   useEffect(() => {
@@ -175,8 +200,23 @@ export function PurchasingSurface({
       switch (view.kind) {
         case 'order':
         case 'bill':
+        case 'return':
         case 'suppliers':
           setView({ kind: 'list' });
+          return;
+        case 'returnForm': {
+          const guard = guardRef.current;
+          if (guard === null) closeReturnForm();
+          else guard(closeReturnForm);
+          return;
+        }
+        case 'returnPick':
+        case 'returnSupplier':
+        case 'returnSupplierForm':
+          setView({ kind: 'returnForm' });
+          return;
+        case 'returnSettle':
+          setView({ kind: 'return', returnId: view.row.id });
           return;
         case 'billForm': {
           const guard = guardRef.current;
@@ -219,7 +259,7 @@ export function PurchasingSurface({
     };
     onRegisterPlaceStep?.({ back, listBeside: split });
     return () => onRegisterPlaceStep?.(null);
-  }, [view, split, closeForm, closeBillForm, onRegisterPlaceStep]);
+  }, [view, split, closeForm, closeBillForm, closeReturnForm, onRegisterPlaceStep]);
 
   const openOrder = (orderId: string, done: PurchasingKey | null = null): void => {
     setNotice(done);
@@ -234,6 +274,10 @@ export function PurchasingSurface({
     setNotice(done);
     setView({ kind: 'bill', billId });
   };
+  const openReturn = (returnId: string, done: PurchasingKey | null = null): void => {
+    setNotice(done);
+    setView({ kind: 'return', returnId });
+  };
   const writeBill = (writing: BillWriting): void => {
     setBillWriting(writing);
     setBillDraft(writing.from);
@@ -242,7 +286,14 @@ export function PurchasingSurface({
 
   // The list's header carries the sync chip and the avatar; the pane beside it keeps neither.
   const paneChrome: ScreenChrome = split ? { syncChip: null, avatar: null } : chrome;
-  const openId = view.kind === 'order' ? view.orderId : view.kind === 'bill' ? view.billId : null;
+  const openId =
+    view.kind === 'order'
+      ? view.orderId
+      : view.kind === 'bill'
+        ? view.billId
+        : view.kind === 'return'
+          ? view.returnId
+          : null;
 
   const list = (
     <OrderList
@@ -263,6 +314,13 @@ export function PurchasingSurface({
       onOpenSuppliers={() => {
         setSupplierNotice(null);
         setView({ kind: 'suppliers' });
+      }}
+      onOpenReturn={(returnId) => {
+        if (returnId !== openId) openReturn(returnId);
+      }}
+      onNewReturn={() => {
+        setReturnDraft(EMPTY_RETURN);
+        setView({ kind: 'returnForm' });
       }}
       selectedId={split ? openId : null}
     />
@@ -298,9 +356,26 @@ export function PurchasingSurface({
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
+    ) : view.kind === 'return' ? (
+      <ReturnDetail
+        key={view.returnId}
+        returnId={view.returnId}
+        chrome={paneChrome}
+        hideBack={split}
+        onBack={() => setView({ kind: 'list' })}
+        onSettle={(row) => setView({ kind: 'returnSettle', row })}
+        notice={notice}
+        onClearNotice={() => setNotice(null)}
+      />
     ) : split ? (
       <EmptyState
-        title={tp(filter === 'bills' ? 'purchasing.bill.pickOne' : 'purchasing.list.pickOrder')}
+        title={tp(
+          filter === 'bills'
+            ? 'purchasing.bill.pickOne'
+            : filter === 'returns'
+              ? 'purchasing.return.pickOne'
+              : 'purchasing.list.pickOrder',
+        )}
         testID="purchasing.noOrderOpen"
       />
     ) : null;
@@ -322,7 +397,73 @@ export function PurchasingSurface({
       case 'list':
       case 'order':
       case 'bill':
+      case 'return':
         return null;
+      case 'returnForm':
+        return (
+          <ReturnForm
+            chrome={chrome}
+            draft={returnDraft ?? EMPTY_RETURN}
+            onChange={setReturnDraft}
+            onPickPart={() => setView({ kind: 'returnPick' })}
+            onPickSupplier={() => setView({ kind: 'returnSupplier' })}
+            onDone={(returnId) => {
+              setReturnDraft(null);
+              openReturn(returnId, 'purchasing.return.done.sent');
+            }}
+            onCancel={closeReturnForm}
+            dirty={returnDraft !== null && returnChanged(returnDraft)}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'returnPick':
+        return (
+          <PickPartStep
+            chrome={chrome}
+            title={tp('purchasing.return.pickPart')}
+            testID="purchasing.returnPick"
+            withRusak
+            picked={new Set((returnDraft ?? EMPTY_RETURN).lines.map((line) => line.itemId))}
+            onPick={(item) => {
+              setReturnDraft((now) => addReturnLine(now ?? EMPTY_RETURN, item));
+              setView({ kind: 'returnForm' });
+            }}
+            onCancel={() => setView({ kind: 'returnForm' })}
+          />
+        );
+      case 'returnSupplier':
+        return (
+          <SupplierPickStep
+            chrome={chrome}
+            value={returnDraft?.supplierId ?? null}
+            onPick={(supplierId) => {
+              setReturnDraft((now) => ({ ...(now ?? EMPTY_RETURN), supplierId }));
+              setView({ kind: 'returnForm' });
+            }}
+            onAdd={() => setView({ kind: 'returnSupplierForm' })}
+            onCancel={() => setView({ kind: 'returnForm' })}
+          />
+        );
+      case 'returnSupplierForm':
+        return (
+          <SupplierForm
+            chrome={chrome}
+            onDone={(supplierId) => {
+              setReturnDraft((now) => ({ ...(now ?? EMPTY_RETURN), supplierId }));
+              setView({ kind: 'returnForm' });
+            }}
+            onCancel={() => setView({ kind: 'returnForm' })}
+          />
+        );
+      case 'returnSettle':
+        return (
+          <SettleReturnStep
+            chrome={chrome}
+            row={view.row}
+            onDone={() => openReturn(view.row.id, 'purchasing.return.done.settled')}
+            onCancel={() => setView({ kind: 'return', returnId: view.row.id })}
+          />
+        );
       case 'billForm':
         return (
           <BillForm
