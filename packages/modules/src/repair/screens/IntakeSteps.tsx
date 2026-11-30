@@ -744,15 +744,14 @@ function ListedPrice({
         action={
           !below ? null : mayDiscount ? (
             <TextButton
-              label={tn('repair.price.toDiscount', {
-                amount: formatMoney(listed.amount - line.amount),
-              })}
+              label={tn('repair.price.toDiscountShort')}
               onPress={() => onDiscount(listed.amount)}
               testID={`${testID}.toDiscount`}
             />
           ) : (
             <TextButton
-              label={tn('repair.price.restore', { amount })}
+              label={tn('repair.price.restoreShort')}
+              accessibilityLabel={tn('repair.price.restore', { amount })}
               onPress={() => onRestore(listed.amount)}
               testID={`${testID}.restore`}
             />

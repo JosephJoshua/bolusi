@@ -515,7 +515,7 @@
       "notSetBody": "Make your approval PIN first. It is different from your sign-in PIN.",
       "create": "Make approval PIN",
       "about": "To record: {action}",
-      "aboutDecision": "To record: {action} · {decision}",
+      "aboutDecision": "Approving: {decision} ({action})",
       "forgot": "Forgot your approval PIN?",
       "offlineNotice": "No internet yet. You can enter the PIN once connected.",
       "notApproved": "New PIN saved, but the decision is not approved yet. Enter the new PIN."

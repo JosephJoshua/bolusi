@@ -1,5 +1,5 @@
 // The approval PIN prompt's line on what is being approved, the same on the phone and the PC:
-// "Untuk mencatat: Servisan diterima · Diskon Rp 50.000". The op names the record; the decision it
+// "Menyetujui: Diskon Rp 50.000 (Servisan diterima)". The op names the record; the decision it
 // used, by its approval kind's name and the amount its limit was checked for, names the decision.
 import type { DecisionAbout } from '@bolusi/core';
 import { formatMoney, hasKey, t, translateOpType, type TranslationKey } from '@bolusi/i18n';

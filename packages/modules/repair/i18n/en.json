@@ -327,10 +327,12 @@
     "editTitle": "New price",
     "listed": "List price {amount}",
     "toDiscount": "Make {amount} a discount",
+    "toDiscountShort": "Make it a discount",
     "fromList": "From the price list",
     "belowListed": "Below the price list ({amount})",
-    "belowListedAsk": "Below the price list ({amount}). Only an owner or Manajer gives discounts.",
+    "belowListedAsk": "Below the price list ({amount}). A discount needs an owner or Manajer.",
     "restore": "Back to {amount}",
+    "restoreShort": "Put back",
     "editLine": "Edit"
   },
   "problem": {
@@ -415,6 +417,8 @@
     "priceLine": "Fill in the description, amount and reason.",
     "priceDescription": "Fill in the description first.",
     "priceAmount": "Fill in the price first.",
+    "belowList": "Make it a discount or put the price back.",
+    "belowListRestore": "Put the list price back.",
     "cancelFee": "Enter the cancellation fee first.",
     "discountOwner": "Only an owner can approve a discount.",
     "downPayment": "Enter the amount first.",

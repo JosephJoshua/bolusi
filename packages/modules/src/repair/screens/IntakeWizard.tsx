@@ -29,6 +29,7 @@ import {
 } from '../../screen-kit/index.js';
 
 import { tn } from '../i18n.js';
+import { usePriceKinds } from '../price-change.js';
 import { INTAKE_STEP_KEY, optionLabel } from '../labels.js';
 import {
   INTAKE_STEPS,
@@ -127,6 +128,8 @@ export function IntakeWizard({
   const accounts = loadedAccounts ?? [];
   const quote = useListedQuote(draft, setDraft, options);
   const problems = stepProblems(draft, step, options, accounts, quote.floor);
+  // The line under the list says why; the button says what to do about it.
+  const mayDiscount = usePriceKinds().includes('discount');
   const dirty = intakeDirty(draft);
   const update = (patch: Partial<IntakeDraft>): void => setDraft((d) => ({ ...d, ...patch }));
   // The review shows the photos as a strip that opens full screen, like a saved ticket.
@@ -285,7 +288,7 @@ export function IntakeWizard({
       onPrimary={next}
       // A price under the list waits on the line's own way back, so the button says why it waits.
       primaryDisabled={problems.includes('belowList')}
-      primaryHint={tn(INTAKE_PROBLEM_KEY.belowList)}
+      primaryHint={tn(mayDiscount ? 'repair.hint.belowList' : 'repair.hint.belowListRestore')}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}

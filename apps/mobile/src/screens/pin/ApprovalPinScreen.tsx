@@ -72,7 +72,7 @@ export interface ApprovalPinScreenProps {
   /** Leave: `true` once a decision session opened (ask) or the PIN was saved (setup). */
   readonly onDone: (ok: boolean) => void;
   /**
-   * What the waiting decision is ("Untuk mencatat: Servisan diterima · Diskon Rp 50.000",
+   * What the waiting decision is ("Menyetujui: Diskon Rp 50.000 (Servisan diterima)",
    * `decisionAboutText`), said above the pad; null when unknown.
    */
   readonly about?: string | null | undefined;

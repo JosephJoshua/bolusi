@@ -179,13 +179,13 @@ test('the counter cannot take a listed price lower', async ({ page }) => {
   await tap(page, 'repair.intake.price.edit.0');
   await fill(page, 'repair.intake.price.amount.0', '400000');
   await expect(page.getByTestId('repair.intake.price.listed.0')).toContainText(
-    'Diskon hanya dari pemilik atau Manajer',
+    'Diskon perlu pemilik atau Manajer',
   );
   await expect(page.getByTestId('repair.intake.price.listed.0.toDiscount')).toHaveCount(0);
   // Lanjut waits, and says why right above it.
   await expect(page.getByTestId('repair.intake.primary')).toBeDisabled();
   await expect(page.getByTestId('repair.intake.primaryHint')).toHaveText(
-    'Harga di bawah harga daftar.',
+    'Kembalikan ke harga daftar.',
   );
   await shoot(page, 'intake-below-counter');
   // One tap puts the list's price back.

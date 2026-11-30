@@ -327,10 +327,12 @@
     "editTitle": "Harga baru",
     "listed": "Harga daftar {amount}",
     "toDiscount": "Jadikan diskon {amount}",
+    "toDiscountShort": "Jadikan diskon",
     "fromList": "Dari daftar harga",
     "belowListed": "Di bawah harga daftar ({amount})",
-    "belowListedAsk": "Di bawah harga daftar ({amount}). Diskon hanya dari pemilik atau Manajer.",
+    "belowListedAsk": "Di bawah harga daftar ({amount}). Diskon perlu pemilik atau Manajer.",
     "restore": "Kembalikan ke {amount}",
+    "restoreShort": "Kembalikan",
     "editLine": "Ubah"
   },
   "problem": {
@@ -415,6 +417,8 @@
     "priceLine": "Isi keterangan, harga, dan alasan terlebih dahulu.",
     "priceDescription": "Isi keterangan terlebih dahulu.",
     "priceAmount": "Isi harga terlebih dahulu.",
+    "belowList": "Jadikan diskon atau kembalikan harga.",
+    "belowListRestore": "Kembalikan ke harga daftar.",
     "cancelFee": "Isi biaya pembatalan terlebih dahulu.",
     "discountOwner": "Diskon hanya dapat disetujui pemilik.",
     "downPayment": "Isi jumlah DP terlebih dahulu.",
