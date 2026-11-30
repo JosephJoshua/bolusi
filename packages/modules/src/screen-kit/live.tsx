@@ -2,7 +2,7 @@
 // runtime reports a projection change, so a pulled remote op re-renders the mounted screen in place.
 import { useEffect, useRef, useState } from 'react';
 
-import { errorCodeOrUnexpected } from '@bolusi/core';
+import { errorCodeOrUnexpected, isNotHereCode } from '@bolusi/core';
 
 /** Anything that can report projection changes. Every module runtime port has this. */
 export interface LiveSource {
@@ -16,6 +16,14 @@ export type QueryState<TData> =
   | { readonly status: 'unauthorized' }
   | { readonly status: 'error'; readonly code: string }
   | { readonly status: 'ready'; readonly data: TData };
+
+/**
+ * The read's data is not on this device: offline before it came down (`NOT_ON_DEVICE`), or
+ * the server did not take the person's PIN (`PIN_REFUSED`). Nothing there to add to or pick from.
+ */
+export function notHere(query: QueryState<unknown>): boolean {
+  return query.status === 'error' && isNotHereCode(query.code);
+}
 
 /**
  * Run `run` against `runtime` and keep it live. `key` is the dependency identity: the query re-runs

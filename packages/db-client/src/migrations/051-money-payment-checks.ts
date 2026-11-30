@@ -1,6 +1,6 @@
 // Client migration 40 — owners tick non-cash payments off against the bank statement.
 //
-// Mirrors server migration 0059: who confirmed a payment (a provider, recorded by the server) and
+// Mirrors server migration 0061: who confirmed a payment (a provider, recorded by the server) and
 // the latest check of the rest.
 import type { ClientMigration } from './types.js';
 

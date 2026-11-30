@@ -83,3 +83,40 @@ number and part name with what is written in its Jumlah and Rusak boxes, marks r
 read clearly, and returns the opname number printed on the sheet. A row number read
 twice is marked by the server and taken by neither reading. Putting each count on
 its part, by the printed row number, happens on the device.
+
+While a printed sheet is being typed in, "Isi dari foto" takes a photo per page and
+reads it (the photo goes up through the media queue; a page read offline is asked
+about again). `opname/sheet-scan.ts` puts each row on the part the sheet numbered
+so when the printed name fits it, else on the part the name best fits (the sheet was
+printed before parts were added or renamed). The review lists every row with its
+part and counts, the page beside it on the PC and an enlarged strip of the row on a
+phone. A row read unclearly, read twice, on no part, or giving one part two different
+counts is not saved until the person types what the paper says or says it is right;
+left so, it stays to count again. One save sends the rest as counts on that sheet.
+
+`POST /v1/ai/read/receipt` reads a photo of a shop's receipt (struk) for a store cost,
+under the same switch and kept the same way. The device sends the business's cost
+categories with it; the model copies the shop, date and amount paid, says in a few
+words what was bought, marks a total it could not read clearly, and picks one of
+those categories or none. A category the device did not send is dropped.
+
+On the Kas keluar form, a store cost's receipt photo is read the same way for those
+with the switch (`money/receipt-scan.ts`): it fills only what is still empty, the
+amount only from a total read clearly, and says beside the photo when the receipt's
+total differs from the amount typed or the receipt is not from today. Nothing is
+saved until the person saves.
+
+## The assistant's catalog
+
+Every figure the assistant states, and every saved chart, comes from a named measure in
+`apps/server/src/ai/catalog.ts` (servisan masuk, diambil, batal; pembayaran; refund), never
+from SQL a model wrote. `POST /v1/ai/measure` runs one over store days (WIT), broken down by
+store, day or technician. It covers only the stores where the person has "Tanya AI"
+(`platform.ai_ask`, owners and Manajer by default) and the measure's own read permission;
+naming another store is refused.
+
+`POST /v1/ai/ask` answers a question in a short fixed loop (`ai/ask.ts`): the model plans up
+to four catalog queries (never SQL), the server counts each as the person (a query they may
+not ask is left out), and the model words the answer from those results only. The results
+come back beside the answer so each figure can be checked. A question no measure answers
+gets one sentence saying so, without a second call.

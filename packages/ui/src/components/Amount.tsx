@@ -12,7 +12,6 @@ import { formatMoney, formatSignedMoney } from '@bolusi/i18n';
 import { Text } from '../text.js';
 import { color, numeric, space, touch, type } from '../tokens.js';
 import { FreshGlow } from './FreshGlow.js';
-import { Icon } from './Icon.js';
 
 /** `struck`: a record that no longer counts (a cancelled payment). */
 export type AmountTone = 'text' | 'muted' | 'danger' | 'struck';
@@ -44,7 +43,7 @@ export function Amount({
 export type AmountRowProps = AmountRowBase &
   (
     | {
-        /** Opens a step; the row shows a chevron. */
+        /** Opens a step. The whole row is the target, so it draws no chevron (design guide §4). */
         readonly onPress?: (() => void) | undefined;
         readonly action?: undefined;
       }
@@ -108,7 +107,6 @@ export function AmountRow({
         </Text>
       </View>
       {action === undefined ? null : <View style={styles.action}>{action}</View>}
-      {onPress === undefined ? null : <Icon name="chevron" size={20} color={color.textMuted} />}
     </>
   );
   return onPress === undefined ? (

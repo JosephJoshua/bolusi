@@ -26,6 +26,12 @@ export interface InventoryRuntimeDeps {
   readonly searchModels?: InventoryRuntime['searchModels'];
   /** The camera's code scanner; absent where there is none. */
   readonly scanCode?: InventoryRuntime['scanCode'];
+  /** The camera, for a photo of a filled count sheet. */
+  readonly capturePhoto?: InventoryRuntime['capturePhoto'];
+  /** The server's count-sheet reader for this person (`ai-transport.ts`); absent ⇒ no reading. */
+  readonly readCountSheet?: InventoryRuntime['readCountSheet'];
+  /** Shows a photo taken here, checked against its signed hash. */
+  readonly loadPhoto?: InventoryRuntime['loadPhoto'];
 }
 
 export function createInventoryRuntime(deps: InventoryRuntimeDeps): InventoryRuntime {
@@ -35,6 +41,9 @@ export function createInventoryRuntime(deps: InventoryRuntimeDeps): InventoryRun
       deps.invalidation.subscribeTables(Object.values(INVENTORY_TABLE), listener),
     searchModels: deps.searchModels,
     scanCode: deps.scanCode,
+    capturePhoto: deps.capturePhoto,
+    readCountSheet: deps.readCountSheet,
+    loadPhoto: deps.loadPhoto,
     otherStores: async () =>
       (await readStores(deps.db)).filter((store) => store.id !== deps.identity.storeId),
   };

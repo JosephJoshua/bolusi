@@ -45,6 +45,15 @@ interface Row {
 }
 
 const MATRIX: readonly Row[] = [
+  // A read the phone cannot answer: offline, or the server did not take the person's PIN.
+  {
+    screen: 'read',
+    state: 'notOnDevice',
+    testId: 'ui.errorState.retry',
+    text: 'Perlu internet untuk membuka ini.',
+  },
+  { screen: 'read', state: 'pinRefused', testId: 'ui.errorState.signInAgain', text: 'Masuk lagi' },
+
   // Switcher — the four §5 states + the data-backed happy path + the idle lock.
   { screen: 'switcher', state: 'loading', testId: 'switcher-screen', text: 'Pilih karyawan' },
   { screen: 'switcher', state: 'empty', testId: 'switcher-empty' },
@@ -126,6 +135,7 @@ const MATRIX: readonly Row[] = [
   // Enrollment — steps + revoked banner.
   { screen: 'enrollment', state: 'credentials', testId: 'enroll-step-credentials' },
   { screen: 'enrollment', state: 'confirm', testId: 'enroll-step-confirm' },
+  { screen: 'enrollment', state: 'confirmPersonal', testId: 'enroll-owner-choice.staff-yosua' },
   { screen: 'enrollment', state: 'done', testId: 'enroll-step-done' },
   { screen: 'enrollment', state: 'revoked', testId: 'enroll-revoked-banner' },
   {

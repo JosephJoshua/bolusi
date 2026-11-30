@@ -177,3 +177,109 @@ export const ReadCountSheetRes = z.object({
   repeatedRows: z.array(z.number().int().min(1)),
 });
 export type ReadCountSheetRes = z.infer<typeof ReadCountSheetRes>;
+
+// ============ POST /v1/ai/read/receipt ============
+/** A category the person may file the cost under, as their form offers it. */
+export const ReceiptCategoryChoice = z
+  .object({ id: z.string().min(1).max(100), name: z.string().min(1).max(100) })
+  .strict();
+export type ReceiptCategoryChoice = z.infer<typeof ReceiptCategoryChoice>;
+
+/**
+ * Read a shop's receipt (struk) for a store cost from a photo already uploaded from this store,
+ * with the business's cost categories so one can be suggested.
+ */
+export const ReadReceiptReq = z
+  .object({
+    mediaId: z.string().uuid(),
+    categories: z.array(ReceiptCategoryChoice).max(60),
+  })
+  .strict();
+export type ReadReceiptReq = z.infer<typeof ReadReceiptReq>;
+
+/** What a receipt says, as the model read it. Every field may be missing from the paper. */
+export const ReceiptReading = z
+  .object({
+    /** The shop's name as printed. */
+    shop: z.string().max(200).nullable(),
+    /** `YYYY-MM-DD`. */
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable(),
+    /** What was bought, in a few plain Indonesian words ("Bensin motor", "Galon air"). */
+    what: z.string().max(100).nullable(),
+    /** The amount paid, in rupiah. */
+    totalRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
+    /** False when the total is blurred, overwritten, handwritten over, or could be read two ways. */
+    sure: z.boolean(),
+    /** One of the categories asked with, or null when none fits. */
+    categoryId: z.string().max(100).nullable(),
+  })
+  .strict();
+export type ReceiptReading = z.infer<typeof ReceiptReading>;
+
+export const ReadReceiptRes = z.object({ reading: ReceiptReading });
+export type ReadReceiptRes = z.infer<typeof ReadReceiptRes>;
+
+// ============ POST /v1/ai/measure ============
+/**
+ * The business catalog the assistant and saved charts ask (docs/ai.md): a named measure over a
+ * date range, broken down one way. The server writes the SQL; a model only ever picks from these.
+ */
+export const AI_MEASURES = [
+  'repair.received',
+  'repair.returned',
+  'repair.cancelled',
+  'money.payments',
+  'money.refunds',
+] as const;
+export type AiMeasure = (typeof AI_MEASURES)[number];
+
+export const AI_BREAKDOWNS = ['total', 'store', 'day', 'technician'] as const;
+export type AiBreakdown = (typeof AI_BREAKDOWNS)[number];
+
+/** The longest range one question covers, so a query stays cheap. */
+export const AI_MEASURE_MAX_DAYS = 400;
+
+const zDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const MeasureReq = z
+  .object({
+    measure: z.enum(AI_MEASURES),
+    /** Store days (WIT), both ends included. */
+    from: zDay,
+    to: zDay,
+    by: z.enum(AI_BREAKDOWNS),
+    /** Only these stores; absent, every store the person may read it in. */
+    storeIds: z.array(z.string().uuid()).min(1).max(100).optional(),
+  })
+  .strict();
+export type MeasureReq = z.infer<typeof MeasureReq>;
+
+export const MeasureRes = z.object({
+  measure: z.enum(AI_MEASURES),
+  unit: z.enum(['count', 'rupiah']),
+  from: zDay,
+  to: zDay,
+  by: z.enum(AI_BREAKDOWNS),
+  /** The stores the figures cover: those asked, or every one the person may read it in. */
+  stores: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
+  /** One row per store, day or technician (one row for `total`), largest first; days in order. */
+  rows: z.array(z.object({ key: z.string(), label: z.string(), value: z.number().int() })),
+  total: z.number().int(),
+});
+export type MeasureRes = z.infer<typeof MeasureRes>;
+
+// ============ POST /v1/ai/ask ============
+/** An owner's question about the business's figures, in their own words. */
+export const AskReq = z.object({ question: z.string().trim().min(1).max(500) }).strict();
+export type AskReq = z.infer<typeof AskReq>;
+
+export const AskRes = z.object({
+  /** The answer in Indonesian, worded from `results` only; null when nothing could answer it. */
+  answer: z.string().nullable(),
+  /** The figures the answer was worded from, to show beside it. */
+  results: z.array(MeasureRes),
+});
+export type AskRes = z.infer<typeof AskRes>;

@@ -50,10 +50,10 @@ const billWith = (page: Page, text: string | RegExp) =>
 test('the Tagihan list, and a bill billed ahead of its parts', async ({ page }) => {
   await openBills(page);
   // Belum lunas leaves out what is paid off or void.
-  await expect(billWith(page, /INV\/MP\/2611-\u2060?B/)).toHaveCount(0);
+  await expect(billWith(page, /INV\/\u2060?MP\/\u2060?2611-\u2060?B/)).toHaveCount(0);
   await shoot(page, '01-list');
   await showBills(page, 'all');
-  await expect(billWith(page, /INV\/MP\/2611-\u2060?B/)).toContainText('Dibatalkan');
+  await expect(billWith(page, /INV\/\u2060?MP\/\u2060?2611-\u2060?B/)).toContainText('Dibatalkan');
   await expect(billWith(page, 'Toko Abadi')).toContainText('Lunas');
   await shoot(page, '01b-list-all');
   await showBills(page, 'unpaid');
@@ -141,7 +141,7 @@ test('voiding a bill asks why, and keeps it in the history', async ({ page }) =>
 test('paying what is left on an overdue bill, then cancelling that payment', async ({ page }) => {
   await openBills(page);
   await showBills(page, 'overdue');
-  const overdue = billWith(page, /INV\/MP\/2611(?!-)/);
+  const overdue = billWith(page, /INV\/\u2060?MP\/\u2060?2611(?!-)/);
   // The view already says it is late: no chip repeats it on each row.
   await expect(overdue).toContainText('Jatuh tempo');
   await expect(overdue).not.toContainText('Lewat jatuh tempo');

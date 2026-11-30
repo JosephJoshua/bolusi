@@ -8,12 +8,28 @@ import { AppShell, Button, List, type ListState, SegmentedControl, space } from 
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import {
+  ListFilterStep,
+  ListSearchBar,
+  type OnFilterStep,
+  useFilterStep,
+  pickedCount,
+  useRowsShown,
+} from '../../../screen-kit/screens/list-tools.js';
 import type { PlaceHeader, ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { RecordRow } from '../../../screen-kit/screens/record-row.js';
+import { useShopSynonyms } from '../../../screen-kit/shop-words.js';
+import { tableView, viewRows } from '../../../screen-kit/table-view.js';
 import { INVENTORY_PERMISSION } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
-import { TRANSFER_STAGE_CHIP, otherStoreText, type StoreChoice } from '../../transfers/form.js';
+import {
+  TRANSFER_STAGE_CHIP,
+  otherStoreId,
+  otherStoreText,
+  transferSearch,
+  type StoreChoice,
+} from '../../transfers/form.js';
 import type { TransferFilter, TransferRow } from '../../transfers/queries.js';
 import { useStores } from '../../transfers/stores.js';
 
@@ -27,6 +43,8 @@ export interface TransferListProps {
   readonly onSend: () => void;
   /** The transfer open beside the list on a wide screen: its row is marked, "Kirim" steps back. */
   readonly selectedId?: string | null | undefined;
+  /** Told while the filter step is open, so back closes it and the place hides its tabs. */
+  readonly onFilterStep?: OnFilterStep | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -38,16 +56,40 @@ export function TransferList({
   onOpen,
   onSend,
   selectedId = null,
+  onFilterStep,
   testID = 'inventory.transfers',
 }: TransferListProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const canSend = runtime.hasPermission(INVENTORY_PERMISSION.transfer);
   const stores = useStores();
+  const synonyms = useShopSynonyms();
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [text, setText] = useState('');
+  const [picked, setPicked] = useState<Readonly<Record<string, readonly string[]>>>({});
+  const { open: filtering, show: showFilter, close: closeFilter } = useFilterStep(onFilterStep);
   const query = useInventoryQuery(
     async (rt) => (await rt.query('listTransfers', { filter })).rows,
     `transfers:${filter}:${String(reloadNonce)}`,
   );
+  const { limit, more } = useRowsShown(`${filter}:${text}:${JSON.stringify(picked)}`);
+  const all = query.status === 'ready' ? query.data : null;
+  const shown = useMemo(() => {
+    if (all === null) return null;
+    const directions = picked['directions'] ?? [];
+    const others = picked['stores'] ?? [];
+    return viewRows(
+      all,
+      tableView(picked, { text, pageSize: limit }),
+      {
+        ...transferSearch(stores),
+        matches: (row) =>
+          (directions.length === 0 || directions.includes(row.direction)) &&
+          (others.length === 0 || others.includes(otherStoreId(row))),
+        value: (row) => row.sentAt,
+      },
+      synonyms,
+    );
+  }, [all, picked, text, limit, stores, synonyms]);
 
   const listState = useMemo((): ListState<TransferRow> => {
     switch (query.status) {
@@ -75,6 +117,8 @@ export function TransferList({
           },
         };
       case 'ready':
+        if (query.data.length > 0 && shown !== null && shown.rows.length === 0)
+          return { kind: 'empty', empty: { title: t('core.status.noMatches') } };
         return query.data.length === 0
           ? {
               kind: 'empty',
@@ -86,9 +130,9 @@ export function TransferList({
                 ),
               },
             }
-          : { kind: 'ready', items: query.data };
+          : { kind: 'ready', items: shown?.rows ?? query.data };
     }
-  }, [query, filter, place.onOpenSyncStatus]);
+  }, [query, shown, filter, place.onOpenSyncStatus]);
 
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
@@ -105,6 +149,42 @@ export function TransferList({
     ),
     [open, selectedId, stores, testID],
   );
+
+  if (filtering) {
+    // Only the directions and stores the list holds, so no choice finds nothing.
+    const rows = all ?? [];
+    const directions = (['out', 'in'] as const).filter((direction) =>
+      rows.some((row) => row.direction === direction),
+    );
+    const others = stores.filter((store) => rows.some((row) => otherStoreId(row) === store.id));
+    return (
+      <ListFilterStep
+        chrome={chrome}
+        groups={[
+          {
+            key: 'directions',
+            label: ti('inventory.transfer.desk.filter.direction'),
+            options: directions.map((direction) => ({
+              value: direction,
+              label: ti(`inventory.transfer.desk.filter.${direction}`),
+            })),
+          },
+          {
+            key: 'stores',
+            label: ti('inventory.transfer.desk.filter.store'),
+            options: others.map((store) => ({ value: store.id, label: store.name })),
+          },
+        ]}
+        picked={picked}
+        onApply={(next) => {
+          setPicked(next);
+          closeFilter();
+        }}
+        onCancel={() => closeFilter()}
+        testID={`${testID}.filterStep`}
+      />
+    );
+  }
 
   return (
     <AppShell
@@ -124,6 +204,22 @@ export function TransferList({
       testID={testID}
     >
       {place.sections}
+      <ListSearchBar
+        value={text}
+        onChangeText={setText}
+        placeholder={ti('inventory.transfer.list.searchShort')}
+        clearLabel={t('core.action.clearSearch')}
+        actions={[
+          {
+            icon: 'filter',
+            label: t('core.list.filter'),
+            onPress: () => showFilter(),
+            badge: pickedCount(picked),
+            testID: `${testID}.filterOpen`,
+          },
+        ]}
+        testID={testID}
+      />
       <View style={styles.chips}>
         <SegmentedControl<TransferFilter>
           layout="scroll"
@@ -141,6 +237,7 @@ export function TransferList({
         key={filter}
         state={listState}
         keyExtractor={(row) => row.id}
+        onEndReached={shown !== null && shown.total > shown.rows.length ? more : undefined}
         renderRow={renderRow}
         edgeToEdge
         testID={`${testID}.list`}
@@ -191,5 +288,5 @@ const TransferListRow = memo(function TransferListRow({
 });
 
 const styles = StyleSheet.create({
-  chips: { marginBottom: space.xs },
+  chips: { marginTop: space.sm, marginBottom: space.xs },
 });

@@ -25,6 +25,7 @@ import {
   MONEY_ENTRY_ENTITY,
   MONEY_TABLE,
   type QrisPort,
+  type ReceiptReader,
 } from '@bolusi/modules/money';
 import {
   PHONE_MODELS_TABLE,
@@ -72,6 +73,8 @@ export interface RepairRuntimeDeps {
   readonly purchasing?: RepairRuntime['purchasing'];
   /** QRIS through Xendit, as this user; absent on a device that cannot reach the server. */
   readonly qris?: QrisPort | undefined;
+  /** The server reading a store cost's receipt, as this user; absent, no receipt is read. */
+  readonly readReceipt?: ReceiptReader | undefined;
   /** The signed-in person's own pay, from the server (`pay-transport.ts`). */
   readonly ownPay?: ((at: number) => Promise<OwnPayResult>) | undefined;
   /** `RepairRuntime.statusSite`; absent, no status links (tests). */
@@ -155,6 +158,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
           .map((role) => ({ id: role.id, name: roleName(role) })),
       drawerChoice: createDrawerChoice(drawerChoiceStorage(deps.db)),
       ...(deps.qris === undefined ? {} : { qris: deps.qris }),
+      ...(deps.readReceipt === undefined ? {} : { readReceipt: deps.readReceipt }),
     },
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),
     pay: payPort(deps),

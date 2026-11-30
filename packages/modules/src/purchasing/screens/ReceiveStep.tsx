@@ -32,13 +32,14 @@ import {
   twoColumnsMin,
   useViewport,
 } from '@bolusi/ui';
-import { Image, type ImageLoadEventData } from 'expo-image';
+import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
+import { PaperStrip, usePageAspect } from '../../screen-kit/screens/paper-strip.js';
 import { PickStep } from '../../screen-kit/screens/pick.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
@@ -248,6 +249,7 @@ function NotaPick({
   readonly onDone: () => void;
   readonly testID: string;
 }) {
+  const runtime = usePurchasingRuntime();
   const taken = new Map(
     nota.rows.flatMap((one) => (one.itemId === null ? [] : [[one.itemId, one.number]])),
   );
@@ -264,7 +266,12 @@ function NotaPick({
           <Text style={row.unclear ? styles.notaTextUnclear : styles.name}>{row.text}</Text>
           <Text style={styles.muted}>{lineSummary(row.qty, row.unitRp)}</Text>
           {page === undefined || row.top === null ? null : (
-            <LineStrip page={page} top={row.top} testID={`${testID}.strip`} />
+            <PaperStrip
+              load={runtime.loadPhoto ?? NO_PHOTO}
+              page={page.ref}
+              top={row.top}
+              testID={`${testID}.strip`}
+            />
           )}
         </View>
       }
@@ -439,23 +446,8 @@ function PageTab({
   );
 }
 
-/** A page's photo, its own shape until it loads; a page is taller than wide. */
-const PAGE_ASPECT = 0.76;
 /** A marked line's band, as a share of the page's height. */
 const BAND = 0.034;
-
-/** The page's own shape once its photo loads, so a line's place on it can be drawn. */
-function usePageAspect(): [number, (event: ImageLoadEventData) => void] {
-  const [aspect, setAspect] = useState(PAGE_ASPECT);
-  return [
-    aspect,
-    (event) => {
-      if (event.source.width > 0 && event.source.height > 0) {
-        setAspect(event.source.width / event.source.height);
-      }
-    },
-  ];
-}
 
 /**
  * The page beside the lines, fitted into most of the screen's height, with the line picked
@@ -521,52 +513,6 @@ function PagePhoto({
         )}
       </View>
     </ScrollView>
-  );
-}
-
-/** How much a strip of the page is enlarged, so a line of small print reads on a phone. */
-const STRIP_ZOOM = 2;
-const STRIP_HEIGHT = 48;
-
-/** A strip of the page around one line, enlarged from its left edge where the text starts. */
-function LineStrip({
-  page,
-  top,
-  onPress,
-  testID,
-}: {
-  readonly page: NotaPage;
-  readonly top: number;
-  readonly onPress?: () => void;
-  readonly testID: string;
-}) {
-  const runtime = usePurchasingRuntime();
-  const state = useThumbnailState(runtime.loadPhoto ?? NO_PHOTO, page.ref);
-  const [aspect, onLoad] = usePageAspect();
-  if (state.kind !== 'ready') return null;
-  const strip = (
-    <View style={styles.strip} testID={testID}>
-      {/* The page at twice the strip's width, its line moved up to the strip's middle. */}
-      <View
-        style={[
-          styles.stripPage,
-          { aspectRatio: aspect, transform: [{ translateY: `${-top * 100}%` }] },
-        ]}
-      >
-        <Image source={{ uri: state.uri }} contentFit="fill" style={styles.full} onLoad={onLoad} />
-      </View>
-    </View>
-  );
-  if (onPress === undefined) return strip;
-  return (
-    <Pressable
-      accessibilityRole="imagebutton"
-      accessibilityLabel={tp('purchasing.receive.nota.onPage', { number: page.number })}
-      onPress={onPress}
-      style={({ pressed }) => (pressed ? styles.partPressed : null)}
-    >
-      {strip}
-    </Pressable>
   );
 }
 
@@ -822,6 +768,7 @@ function NotaLine({
   readonly onSettle: (act: () => void) => void;
   readonly testID: string;
 }) {
+  const runtime = usePurchasingRuntime();
   const [opened, setOpened] = useState(false);
   const open = opened || row.check;
   const count = row.itemId === null ? row.qty : (form.counts[row.itemId] ?? 0);
@@ -924,10 +871,12 @@ function NotaLine({
                 testID={`${testID}.page`}
               />
             ) : (
-              <LineStrip
-                page={page}
+              <PaperStrip
+                load={runtime.loadPhoto ?? NO_PHOTO}
+                page={page.ref}
                 top={row.top}
                 onPress={onOpenPage}
+                label={tp('purchasing.receive.nota.onPage', { number: page.number })}
                 testID={`${testID}.strip`}
               />
             )
@@ -1158,20 +1107,6 @@ const styles = StyleSheet.create({
     borderColor: color.primary,
   },
   pageShape: { width: '100%' },
-  stripPage: {
-    position: 'absolute',
-    left: 0,
-    top: STRIP_HEIGHT / 2,
-    width: `${STRIP_ZOOM * 100}%`,
-  },
-  strip: {
-    height: STRIP_HEIGHT,
-    overflow: 'hidden',
-    borderRadius: radius.sm,
-    borderWidth: border.hairline,
-    borderColor: color.border,
-    backgroundColor: color.surfaceAlt,
-  },
   pickHead: { gap: 2, marginBottom: space.md },
   lines: { gap: space.sm, marginTop: space.sm },
   linesBeside: { marginTop: space.xl },

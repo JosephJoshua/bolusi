@@ -91,8 +91,10 @@ describe('the drawer', () => {
     // Neither Kas nor the count shows the counter what should be in the drawer.
     expect(screen.query('money.kas.expected')).toBeNull();
     expect(text(screen, 'money.kas.lastCount')).toBe('Belum tutup kas hari ini');
-    // QA round E: until it is counted, a drawer with no figure says the count is theirs to make.
-    expect(text(screen, 'money.kas.blindHint')).toBe('Hitung uang di laci saat tutup kas.');
+    // A drawer with no figure says why behind the header's help, never in a row of the page.
+    await press(screen, 'money.kas.help');
+    expect(text(screen, 'money.kas.helpText')).toBe('Hitung uang di laci saat tutup kas.');
+    expect(screen.query('money.kas.blindHint')).toBeNull();
 
     await press(screen, 'money.kas.count');
     expect(screen.query('money.count.expected')).toBeNull();
@@ -122,8 +124,6 @@ describe('the drawer', () => {
     await press(screen, 'money.count.primary');
 
     expect(text(screen, 'money.kas.lastCount')).toMatch(/^Sudah tutup kas pukul/);
-    // Counted: the status says it, so the hint goes.
-    expect(screen.query('money.kas.blindHint')).toBeNull();
     // The counter sees the difference waiting, and cannot settle it.
     expect(text(screen, 'money.kas.differences')).toContain('Menunggu pemilik');
     expect(text(screen, 'money.kas.differences')).toContain('Kurang Rp\u00A05.000');
@@ -134,7 +134,8 @@ describe('the drawer', () => {
     await float(h, 100_000);
     const screen = await mount(h, h.storeOwnerId);
     expect(text(screen, 'money.kas.expected')).toBe('Rp\u00A0100.000');
-    expect(screen.query('money.kas.blindHint')).toBeNull();
+    // The figure is there, so no help explains its absence.
+    expect(screen.query('money.kas.help')).toBeNull();
     await press(screen, 'money.kas.count');
     expect(text(screen, 'money.count.expected')).toBe('Rp\u00A0100.000');
     type(screen, 'money.count.counted', '95000');
@@ -440,20 +441,25 @@ describe('what customers owe', () => {
     const owed = text(screen, `money.kas.owed.${ticketId}.value`);
     expect(owed).toBe('Rp\u00A0750.000');
     // The customer, not only the servisan number, is who the counter looks for.
-    expect(text(screen, `money.kas.owed.${ticketId}`)).toMatch(/^Yohanis Wenda.*-\d{4}/);
+    expect(text(screen, `money.kas.owed.${ticketId}`)).toMatch(
+      /^Yohanis Wenda.*-\u2060\d{4} ·\u00A0Sejak\u00A0/,
+    );
 
     await press(screen, `money.kas.owed.${ticketId}`);
     expect(text(screen, 'money.receive.owed')).toBe('Rp\u00A0750.000');
     expect(text(screen, 'money.receive')).toContain('Yohanis Wenda');
+    // The method comes first, asked once in the bottom bar: no amount, no other method before it.
+    expect(text(screen, 'money.receive.primaryHint')).toBe(
+      'Pilih metode pembayaran terlebih dahulu.',
+    );
+    expect(screen.query('money.receive.pay.line0.pick')).toBeNull();
+    expect(screen.query('money.receive.pay.line0.amount')).toBeNull();
+    expect(screen.query('money.receive.pay.add')).toBeNull();
+    expect(screen.all('money.receive.primary')[0]!.props['disabled']).toBe(true);
+    await press(screen, 'money.receive.pay.line0.method.cash');
     // Part of it today.
     type(screen, 'money.receive.pay.line0.amount', '500000');
     await settle();
-    expect(text(screen, 'money.receive.pay.line0.pick')).toBe(
-      'Pilih metode pembayaran terlebih dahulu.',
-    );
-    expect(screen.all('money.receive.primary')[0]!.props['disabled']).toBe(true);
-    await press(screen, 'money.receive.pay.line0.method.cash');
-    expect(screen.query('money.receive.pay.line0.pick')).toBeNull();
     // A second line names no method before one is picked (QA round B); then take it away again.
     await press(screen, 'money.receive.pay.add');
     const removes = screen.all('money.receive.pay.line0.remove');

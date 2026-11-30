@@ -12,6 +12,11 @@
 //   QA_STEP=xfer-send QA_STORE="Toko Abepura" QA_TO="Toko Utama" QA_PART="LCD Oppo A16" QA_QTY=2
 //                                                                              (stock the part here, send it to QA_TO)
 //   QA_STEP=xfer-recv QA_STORE="Toko Abepura" QA_XFER=<transfer number> QA_QTY=1 (record what arrived here)
+//   QA_STEP=bill   QA_SUPPLIER="Toko Sinar" QA_PART="LCD Samsung A15" QA_REF="INV/2026/11/0042"
+//                  QA_QTY=1 QA_PRICE=350000 QA_BILLED=-3 QA_DUE=11          (a supplier bill without an order;
+//                                                                              QA_BILLED/QA_DUE are days from today, no QA_DUE = no tempo)
+//   QA_STEP=ready ... QA_BRAND=Samsung QA_MODEL="Galaxy A14 5G"             (the phone on open/ready/started)
+//   QA_STEP=noop                                                              (nothing; proves a serving device is ready)
 //   QA_STEP=device                                                            (just register a second device)
 //   QA_STEP=serve QA_TIMEOUT=14400000 (stay enrolled; run steps queued as JSON files in ~/qa-seed-queue)
 //   QA_STEP=block  QA_DEVICE="HP Kasir 1"                                     (owner blocks that device by name)
@@ -143,7 +148,10 @@ test('qa seed', { timeout: Number(process.env.QA_TIMEOUT ?? 300_000) }, async ()
     };
 
     // Parts and suppliers are the business's, shared by its stores: reuse one by name, else add it.
+    // A freshly enrolled device has not pulled the business's parts and suppliers yet: without a sync
+    // first, the lookup misses and adds a duplicate of a part the phone already has.
     const itemNamed = async (name: string) => {
+      await settle();
       const found = (
         await call<{ rows: { id: string; name: string }[] }>('inventory.query', me, 'listItems', {
           text: name,
@@ -154,6 +162,7 @@ test('qa seed', { timeout: Number(process.env.QA_TIMEOUT ?? 300_000) }, async ()
       );
     };
     const supplierNamed = async (name: string) => {
+      await settle();
       const found = (
         await call<{ rows: { id: string; name: string }[] }>(
           'purchasing.query',
@@ -199,8 +208,8 @@ test('qa seed', { timeout: Number(process.env.QA_TIMEOUT ?? 300_000) }, async ()
           const ticket = {
             customer: { name: customer, phone: '0813-4455-6677' },
             device: {
-              brand: 'Samsung',
-              model: 'Galaxy A54',
+              brand: process.env.QA_BRAND ?? 'Samsung',
+              model: process.env.QA_MODEL ?? 'Galaxy A54',
               color: 'Hitam',
               imei: '356789104455660',
             },
@@ -262,6 +271,33 @@ test('qa seed', { timeout: Number(process.env.QA_TIMEOUT ?? 300_000) }, async ()
             note: '',
           });
         }
+      } else if (stepName === 'noop') {
+        // Nothing: seed-serve.sh queues it to learn when the serving device is ready.
+      } else if (stepName === 'bill') {
+        // One supplier bill (nota) bought without an order in the app, unpaid.
+        const day = (offset: number) => {
+          const d = new Date();
+          d.setUTCHours(0, 0, 0, 0);
+          return d.getTime() + offset * 86_400_000;
+        };
+        const itemId = await itemNamed(process.env.QA_PART ?? 'LCD Samsung A15');
+        const supplierId = await supplierNamed(process.env.QA_SUPPLIER ?? 'Toko Sinar');
+        await run('purchasing', 'recordBill', {
+          supplierId,
+          orderId: null,
+          supplierRef: process.env.QA_REF ?? '',
+          billedOn: day(Number(process.env.QA_BILLED ?? 0)),
+          dueOn: process.env.QA_DUE === undefined ? null : day(Number(process.env.QA_DUE)),
+          charges: 0,
+          note: '',
+          lines: [
+            {
+              itemId,
+              qty: Number(process.env.QA_QTY ?? 1),
+              unitPrice: Number(process.env.QA_PRICE ?? 350_000),
+            },
+          ],
+        });
       } else if (stepName === 'xfer-send') {
         // Stock QA_PART at this store (an order received in full), then send QA_QTY of it to QA_TO.
         const part = process.env.QA_PART ?? 'LCD Oppo A16';

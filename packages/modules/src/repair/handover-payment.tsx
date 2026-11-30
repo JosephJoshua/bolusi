@@ -217,11 +217,15 @@ export function payLaterLines(
 
 /** What the handover still waits on when the payment is not settled. */
 export function payLaterHintKey(
-  payment: Pick<HandoverPayment, 'access' | 'unpaid' | 'qris'>,
+  payment: Pick<HandoverPayment, 'access' | 'unpaid' | 'qris' | 'entry'>,
 ): RepairKey {
   // A QR the customer can still pay: it is paid, or cancelled, before anything else.
   if (payment.qris.blocking > 0) return 'repair.hint.handoverQrOpen';
-  if (!payment.unpaid) return 'repair.hint.handoverPayment';
+  if (!payment.unpaid) {
+    return Object.values(payment.entry.problems).includes('pick')
+      ? 'repair.hint.handoverPick'
+      : 'repair.hint.handoverPayment';
+  }
   if (payment.access.kind === 'waiting') return 'repair.hint.payLaterWaiting';
   if (payment.access.kind === 'ask') return 'repair.hint.payLaterAsk';
   // Theirs to do, or approved: only the reason is missing.

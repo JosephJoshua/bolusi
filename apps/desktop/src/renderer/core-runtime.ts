@@ -101,6 +101,10 @@ export function createCoreRepairRuntime(deps: {
     newId,
     subscribe: (listener) => client.on(CORE_EVENTS.repairChanged, listener),
     searchModels: catalogModelSearch({ query }),
+    // The PC's camera, for a photo of a filled count sheet; the core asks the server to read it.
+    capturePhoto: (request) => runtime.capturePhoto(request),
+    readCountSheet: (mediaId) => call('inventory.readCountSheet', mediaId),
+    loadPhoto: (ref) => call('inventory.loadPhoto', ref),
   };
 
   // Orders to suppliers: the same person, permissions and change feed; the order message is signed
@@ -161,6 +165,7 @@ export function createCoreRepairRuntime(deps: {
       newId,
       stores: () => call('money.stores'),
       roles: () => call('money.roles'),
+      readReceipt: (mediaId, categories) => call('money.readReceipt', mediaId, categories),
       drawerChoice: createDrawerChoice({
         read: () => call('money.drawer.read'),
         write: (drawer) => call('money.drawer.write', drawer),

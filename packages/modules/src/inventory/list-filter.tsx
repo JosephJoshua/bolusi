@@ -3,7 +3,7 @@
 import type { CategoryField } from './categories.js';
 import { INVENTORY_PERMISSION, TAG_FACET } from './constants.js';
 import type { InventoryKey } from './i18n.js';
-import { NO_CATEGORY, type ListPartsInput, type PartFilter } from './queries.js';
+import { NO_CATEGORY, type ItemSort, type ListPartsInput, type PartFilter } from './queries.js';
 import { useInventoryQuery } from './runtime.js';
 
 export interface ListFilter {
@@ -13,9 +13,35 @@ export interface ListFilter {
   readonly tags: readonly string[];
   /** By field id of the chosen category. */
   readonly values: Readonly<Record<string, readonly string[]>>;
+  /** The phone's order; null runs by name. The PC sorts by its columns instead. */
+  readonly sort?: ItemSort | null | undefined;
 }
 
 export const NO_FILTER: ListFilter = { stock: 'active', categoryId: null, tags: [], values: {} };
+
+/** The orders the phone's filter step offers, by name first. */
+export const PHONE_SORTS: readonly ItemSort[] = [
+  'name.asc',
+  'name.desc',
+  'stock.asc',
+  'stock.desc',
+];
+
+export const SORT_KEY: Readonly<Record<ItemSort, InventoryKey>> = {
+  'name.asc': 'inventory.filterStep.sort.nameAsc',
+  'name.desc': 'inventory.filterStep.sort.nameDesc',
+  'stock.asc': 'inventory.filterStep.sort.stockAsc',
+  'stock.desc': 'inventory.filterStep.sort.stockDesc',
+};
+
+/** How many filters the phone's filter button counts: these, the category and a changed order. */
+export function phoneFilterCount(filter: ListFilter): number {
+  return (
+    filterCount(filter) +
+    (filter.categoryId === null ? 0 : 1) +
+    (filter.sort === null || filter.sort === undefined || filter.sort === 'name.asc' ? 0 : 1)
+  );
+}
 
 /** How many filters are in force beyond the category, which shows on its own. */
 export function filterCount(filter: ListFilter): number {
@@ -40,6 +66,8 @@ export function listInput(
     values: Object.fromEntries(
       Object.entries(filter.values).map(([id, values]) => [id, [...values]]),
     ),
+    // Only the phone picks an order here; the PC passes its column's.
+    ...(filter.sort === null || filter.sort === undefined ? {} : { sort: filter.sort }),
     ...page,
   };
 }

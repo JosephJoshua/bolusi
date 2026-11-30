@@ -44,7 +44,9 @@ export interface ChipRowProps {
 }
 
 /** How far an edge fades: wide enough to read as "more", narrow enough to leave a chip readable. */
-const FADE = space['2xl'];
+const FADE = space['3xl'];
+/** Where the fade reaches the row's background: the outer part hides the cut chip edge entirely. */
+const SOLID_FROM = 0.55;
 
 const styles = StyleSheet.create({
   frame: { flexGrow: 0 },
@@ -82,6 +84,19 @@ function EdgeFade({
 }): React.JSX.Element {
   // A gradient id is a document-wide name on the web: one per row, in characters a url() accepts.
   const id = `chipRowFade${useId().replace(/[^A-Za-z0-9]/g, '')}${side}`;
+  // Clear at the inner edge, solid well before the outer one.
+  const stops: readonly (readonly [number, number])[] =
+    side === 'start'
+      ? [
+          [0, 1],
+          [1 - SOLID_FROM, 1],
+          [1, 0],
+        ]
+      : [
+          [0, 0],
+          [SOLID_FROM, 1],
+          [1, 1],
+        ];
   return (
     <View
       pointerEvents="none"
@@ -91,8 +106,9 @@ function EdgeFade({
       <Svg width="100%" height="100%">
         <Defs>
           <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor={background} stopOpacity={side === 'start' ? 1 : 0} />
-            <Stop offset="1" stopColor={background} stopOpacity={side === 'start' ? 0 : 1} />
+            {stops.map(([offset, opacity]) => (
+              <Stop key={offset} offset={offset} stopColor={background} stopOpacity={opacity} />
+            ))}
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
@@ -128,22 +144,29 @@ export function ChipRow({
     setMore((was) => (was.start === start && was.end === end ? was : { start, end }));
   }, []);
 
-  const scrollToShow = useCallback((x: number, itemWidth: number) => {
-    wanted.current = { x, width: itemWidth };
-    if (width.current === 0) {
-      pending.current = { x, width: itemWidth };
-      return;
-    }
-    pending.current = null;
-    const left = offset.current;
-    const right = left + width.current;
-    // In sight means clear of the fades too, so its label reads whole. At rest there is no
-    // start fade, so a first chip there is in sight as it is.
-    const shownFrom = left > 1 ? left + FADE : left;
-    if (x >= shownFrom && x + itemWidth + FADE <= right) return;
-    const to = x < shownFrom ? x - FADE : x + itemWidth + FADE - width.current;
-    scroller.current?.scrollTo({ x: Math.max(0, to), animated: false });
-  }, []);
+  const scrollToShow = useCallback(
+    (x: number, itemWidth: number) => {
+      wanted.current = { x, width: itemWidth };
+      if (width.current === 0) {
+        pending.current = { x, width: itemWidth };
+        return;
+      }
+      pending.current = null;
+      const left = offset.current;
+      const right = left + width.current;
+      // In sight means clear of the fades too, so its label reads whole. At rest there is no
+      // start fade, so a first chip there is in sight as it is.
+      const shownFrom = left > 1 ? left + FADE : left;
+      if (x >= shownFrom && x + itemWidth + FADE <= right) return;
+      const to = Math.max(0, x < shownFrom ? x - FADE : x + itemWidth + FADE - width.current);
+      scroller.current?.scrollTo({ x: to, animated: false });
+      // A jump made here may not report a scroll (react-native-web), so the start fade would stay
+      // off over a chip cut at the left edge: take the new offset now.
+      offset.current = to;
+      update();
+    },
+    [update],
+  );
 
   const onLayout = useCallback(
     (event: LayoutChangeEvent) => {

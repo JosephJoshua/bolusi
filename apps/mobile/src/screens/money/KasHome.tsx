@@ -36,7 +36,7 @@ import {
   tpay,
   type PayRuntime,
 } from '@bolusi/modules/pay/screens';
-import { useToastScope, type PlaceStep } from '@bolusi/modules/screen-kit';
+import { useListFilterStep, useToastScope, type PlaceStep } from '@bolusi/modules/screen-kit';
 import { SegmentedControl, space } from '@bolusi/ui';
 
 import { ta } from '@bolusi/modules/approvals/screens';
@@ -94,6 +94,7 @@ export function KasHome({
     payGuard.current = guard;
   }, []);
   const [view, setView] = useState<KasView>({ kind: 'board' });
+  const historyFilter = useListFilterStep();
   // The day Riwayat shows, kept here so it is still there back from a payment.
   const [historyDay, setHistoryDay] = useState<number | null>(null);
   // Said in Riwayat once an owner has been asked to cancel a payment.
@@ -150,13 +151,15 @@ export function KasHome({
     }
     onRegisterSurfaceNav?.({
       handleBack: () => {
-        leave(() => setView({ kind: view.kind === 'void' ? 'history' : 'board' }));
+        // Riwayat's filter is a step of its own: back closes it first.
+        if (view.kind === 'history' && historyFilter.close !== null) historyFilter.close();
+        else leave(() => setView({ kind: view.kind === 'void' ? 'history' : 'board' }));
         return true;
       },
       requestLeave: leave,
     });
     return () => onRegisterSurfaceNav?.(null);
-  }, [view, onRegisterSurfaceNav, leave, section, payStep]);
+  }, [view, onRegisterSurfaceNav, leave, section, payStep, historyFilter.close]);
 
   const sections =
     paid && showsDrawer ? (
@@ -280,6 +283,7 @@ export function KasHome({
             day={historyDay}
             onDay={setHistoryDay}
             onBack={toBoard}
+            onFilterStep={historyFilter.onStep}
             onVoid={(entry) => {
               setNotice(null);
               setView({ kind: 'void', entry });
