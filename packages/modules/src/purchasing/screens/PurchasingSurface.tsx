@@ -15,6 +15,7 @@ import {
   type PlaceStep,
   useDoneNote,
   usePlaceOpen,
+  useToastScope,
 } from '../../screen-kit/index.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tp, type PurchasingKey } from '../i18n.js';
@@ -103,6 +104,29 @@ export interface PurchasingSurfaceProps {
   readonly showOrders?: PlaceOpen<OrderFilter> | null | undefined;
 }
 
+/** The order, bill or return a view is about, which its toasts stay with. */
+function shownRecord(view: View): string | null {
+  switch (view.kind) {
+    case 'order':
+    case 'price':
+      return view.orderId;
+    case 'receive':
+      return view.order.id;
+    case 'bill':
+      return view.billId;
+    case 'billVoid':
+    case 'billPay':
+    case 'paymentVoid':
+      return view.bill.id;
+    case 'return':
+      return view.returnId;
+    case 'returnSettle':
+      return view.row.id;
+    default:
+      return null;
+  }
+}
+
 export function PurchasingSurface({
   chrome,
   place,
@@ -111,6 +135,7 @@ export function PurchasingSurface({
   showOrders,
 }: PurchasingSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
+  useToastScope(shownRecord(view));
   const [filter, setFilter] = useState<BelanjaTab>('open');
   const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
   const { note: notice, say: setNotice } = useDoneNote<PurchasingKey>((key) => tp(key));

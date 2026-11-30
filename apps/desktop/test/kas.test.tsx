@@ -474,6 +474,26 @@ describe('Kas on the PC', () => {
     await waitFor(() => expect(screen.queryByTestId('money.desk.kas.owed.t-9')).toBeNull());
   });
 
+  it('narrows Riwayat to the records of one method', async () => {
+    await openKas('Andi Pratama');
+    fireEvent.mouseDown(byTestId('money.desk.kas.tabs.history'), { button: 0 });
+    fireEvent.click(byTestId('money.desk.kas.tabs.history'));
+    const table = await screen.findByTestId('money.desk.history.table');
+    await waitFor(() => expect(within(table).getAllByRole('row').length).toBeGreaterThan(2));
+    const all = within(table).getAllByRole('row').length;
+    fireEvent.click(byTestId('money.desk.history.filter.method'));
+    const qris = (await screen.findAllByRole('checkbox')).find((option) =>
+      option.textContent?.includes('QRIS BCA'),
+    );
+    expect(qris).toBeDefined();
+    fireEvent.click(qris!);
+    await waitFor(() => expect(within(table).getAllByRole('row').length).toBeLessThan(all));
+    // Every record left went through the QRIS account.
+    for (const row of within(table).getAllByRole('row').slice(1)) {
+      expect(row.textContent).toContain('QRIS BCA');
+    }
+  });
+
   async function openVoid(): Promise<void> {
     fireEvent.mouseDown(byTestId('money.desk.kas.tabs.history'), { button: 0 });
     fireEvent.click(byTestId('money.desk.kas.tabs.history'));

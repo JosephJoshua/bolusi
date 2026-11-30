@@ -30,6 +30,7 @@ import {
   type DocumentPrinter,
   type PlaceOpen,
   type PlaceStep,
+  useToastScope,
 } from '@bolusi/modules/screen-kit';
 import { SegmentedControl, space } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -81,6 +82,7 @@ export function ItemsHome({
     (picked === 'opname' && !counts)
       ? 'stock'
       : picked;
+  useToastScope(section);
   const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>({
     stock: null,
     orders: null,

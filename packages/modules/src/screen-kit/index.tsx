@@ -67,6 +67,7 @@ export {
   type DoneNote,
   useShownToasts,
   useToast,
+  useToastScope,
   type ShownToast,
   type ToastOffer,
 } from './toast.js';

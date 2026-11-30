@@ -5,7 +5,7 @@
  * here, so a trip to pick a part comes back to it. While anything is open it publishes a
  * `PlaceStep`, so back closes the open step first.
  */
-import { useDoneNote } from '../../../screen-kit/index.js';
+import { useDoneNote, useToastScope } from '../../../screen-kit/index.js';
 import { EmptyState, ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -45,6 +45,12 @@ export interface TransfersSurfaceProps {
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
 }
 
+/** The transfer a view is about, which its toasts stay with. */
+function shownTransfer(view: View): string | null {
+  if (view.kind === 'transfer') return view.transferId;
+  return view.kind === 'receive' || view.kind === 'settle' ? view.transfer.id : null;
+}
+
 export function TransfersSurface({
   chrome,
   place,
@@ -52,6 +58,7 @@ export function TransfersSurface({
   onRegisterDiscardGuard,
 }: TransfersSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
+  useToastScope(shownTransfer(view));
   const [filter, setFilter] = useState<TransferFilter>('open');
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const [draft, setDraft] = useState<SendDraft>(EMPTY_SEND);
