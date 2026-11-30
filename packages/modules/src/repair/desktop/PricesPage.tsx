@@ -14,12 +14,13 @@ import {
   SearchField,
   StatePanel,
   Switch,
+  Tabs,
   type CellProblem,
   type ColumnDef,
   type Crumb,
   type GridColumn,
 } from '@bolusi/ui-web';
-import { Percent, ReceiptText } from 'lucide-react';
+import { Percent, ReceiptText, Store } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
@@ -38,6 +39,7 @@ import {
   useStorePriceForm,
   type PriceType,
 } from '../price-list.js';
+import { linesByType, priceGrid, type PriceGridLine } from '../price-grid.js';
 import type { PriceColumn } from '../price-sheet.js';
 import { MAX_PRICE_PAGE, type PriceRow } from '../prices.queries.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
@@ -48,6 +50,8 @@ import { newSheetRow, usePriceSheet } from '../price-sheet-form.js';
 
 const ALL = 'all';
 const NO_GRADES: readonly PriceType[] = [];
+/** The phones always show; a store may hide a grade it never fits. */
+const LOCKED = ['models'];
 const NO_FACETS: Readonly<Record<string, never>> = {};
 
 /** What leaving the page does, asked by the app before it moves to another page. */
@@ -134,44 +138,63 @@ export function PricesPage({ trail, onRegisterLeaveGuard }: PricesPageProps): Re
       types={types}
       grades={grades}
       text={searchText}
-      repairType={repairType}
       storeOwner={can.store}
       trail={trail}
       searchField={searchField}
-      filters={filters}
-      onClearType={() => setRepairType(null)}
       testId={testId}
     />
   );
 }
 
-/** The list as a store reads it; a store owner may change many of its own prices at once. */
+/**
+ * The list as a store reads it: a tab for each repair type, a line for each set of phones and its
+ * grades side by side as prices. A store owner may change many of its own prices at once, or one
+ * from its price.
+ */
 function StorePricesPage({
   types,
   grades,
   text,
-  repairType,
   storeOwner,
   trail,
   searchField,
-  filters,
-  onClearType,
   testId,
 }: {
   readonly types: readonly PriceType[] | null;
   readonly grades: readonly PriceType[];
   readonly text: string;
-  readonly repairType: string | null;
   readonly storeOwner: boolean;
   readonly trail: readonly Crumb[] | undefined;
   readonly searchField: React.ReactNode;
-  readonly filters: React.ReactNode;
-  readonly onClearType: () => void;
   readonly testId: string;
 }): React.JSX.Element {
   const adjuster = usePriceAdjust();
   const [adjusting, setAdjusting] = useState(false);
   const [skipped, setSkipped] = useState(0);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const query = useRepairQuery(
+    async (rt) => {
+      const page = await rt.query('priceList', {
+        storeOnly: true,
+        text,
+        repairType: null,
+        // The whole list is read once (as the owner's sheet does) and paged here.
+        limit: MAX_PRICE_PAGE,
+      });
+      return { rows: page.rows };
+    },
+    `deskPrices:${text}:${String(reloadNonce)}`,
+  );
+  const loaded = query.status === 'ready' ? query.data.rows : null;
+  const counts = useMemo(() => linesByType(loaded ?? []), [loaded]);
+  // The tabs: the business's repair types that have a price, in its order.
+  const tabs = (types ?? []).filter((type) => counts.has(type.id));
+  const [picked, setPicked] = useState<string | null>(null);
+  // A search that leaves nothing under the picked type shows the first type it found; clearing it
+  // goes back to the picked one.
+  const repairType =
+    picked !== null && counts.has(picked) ? picked : (tabs[0]?.id ?? picked ?? null);
+  const searching = text !== '';
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <PageHeader
@@ -183,6 +206,7 @@ function StorePricesPage({
             <Button
               label={tn('repair.prices.adjust.action')}
               icon={Percent}
+              disabled={repairType === null}
               onClick={() => setAdjusting(true)}
               data-testid={`${testId}.adjust`}
             />
@@ -202,16 +226,42 @@ function StorePricesPage({
         </div>
       )}
       <PriceTable
+        rows={loaded}
+        loading={query.status === 'loading'}
+        problem={
+          query.status === 'unauthorized' || query.status === 'error' ? (
+            <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
+              {() => null}
+            </QueryPanel>
+          ) : undefined
+        }
+        tabs={
+          tabs.length === 0 ? null : (
+            // Its own sideways scroll: the tabs never push the page wider.
+            <div className="min-w-0 flex-1">
+              <Tabs
+                items={tabs.map((type) => ({
+                  value: type.id,
+                  label: type.label,
+                  // While searching, how many lines each type found.
+                  ...(searching ? { count: counts.get(type.id) ?? 0 } : {}),
+                }))}
+                value={repairType ?? ''}
+                onChange={setPicked}
+                label={tn('repair.prices.repairType')}
+                testId={`${testId}.types`}
+              />
+            </div>
+          )
+        }
+        repairType={repairType}
         types={types}
         grades={grades}
         text={text}
-        repairType={repairType}
-        filters={filters}
-        onClearType={onClearType}
         storeOwner={storeOwner}
         testId={testId}
       />
-      {adjusting ? (
+      {adjusting && repairType !== null ? (
         <PriceAdjustDialog
           count={null}
           hint={tn('repair.prices.adjust.hintStore')}
@@ -239,28 +289,37 @@ function StorePricesPage({
 
 // ── reading the list (everyone), and a store's own price (store owners) ───────────────────────
 
+/** The header over a grade's prices: the grade, or for a type with no grades, just the price. */
+function gradeHeader(grades: readonly PriceType[], grade: string | null, only: boolean): string {
+  if (grade !== null) return priceGradeLabel(grades, grade) ?? grade;
+  return only ? tn('repair.prices.amount') : tn('repair.prices.noGrade');
+}
+
 function PriceTable({
+  rows,
+  loading,
+  problem,
+  tabs,
+  repairType,
   types,
   grades,
   text,
-  repairType,
-  filters,
-  onClearType,
   storeOwner,
   testId,
 }: {
+  readonly rows: readonly PriceRow[] | null;
+  readonly loading: boolean;
+  readonly problem: React.ReactNode;
+  readonly tabs: React.ReactNode;
+  readonly repairType: string | null;
   readonly types: readonly PriceType[] | null;
   readonly grades: readonly PriceType[];
   readonly text: string;
-  readonly repairType: string | null;
-  readonly filters: React.ReactNode;
-  readonly onClearType: () => void;
   readonly storeOwner: boolean;
   readonly testId: string;
 }): React.JSX.Element {
-  // Pages, page size and hidden columns; the search and type filter sit in the page header.
+  // Pages, page size and hidden columns; the search sits in the page header.
   const [view, setView] = useTableView('repair.prices', () => tableView(NO_FACETS));
-  const [reloadNonce, setReloadNonce] = useState(0);
   const [open, setOpen] = useState<PriceRow | null>(null);
   const { say: setNotice } = useDoneNote();
   // A new search or type starts again from the first page.
@@ -273,92 +332,93 @@ function PriceTable({
     lastNarrowed.current = narrowedBy;
     setView(changeView(viewRef.current, {}));
   }, [narrowedBy, setView]);
-  const query = useRepairQuery(
-    async (rt) => {
-      const page = await rt.query('priceList', {
-        storeOnly: true,
-        text,
-        repairType,
-        // The whole list is read once (as the owner's sheet does) and paged here.
-        limit: MAX_PRICE_PAGE,
-      });
-      return { rows: page.rows };
-    },
-    `deskPrices:${text}:${repairType ?? ''}:${String(reloadNonce)}`,
+  const grid = useMemo(
+    () =>
+      priceGrid(
+        rows ?? [],
+        repairType ?? '',
+        grades.map((grade) => grade.id),
+      ),
+    [rows, repairType, grades],
   );
-  const loaded = query.status === 'ready' ? query.data : null;
-  const columns = useMemo(
-    (): ColumnDef<PriceRow, unknown>[] => [
-      {
-        id: 'type',
-        header: tn('repair.prices.repairType'),
-        enableSorting: false,
-        meta: { track: 'minmax(160px, auto)' },
-        cell: ({ row }) => (
-          <span className="text-text">{priceTypeLabel(types, row.original.repairType)}</span>
-        ),
-      },
+  const columns = useMemo((): ColumnDef<PriceGridLine, unknown>[] => {
+    const only = grid.grades.length === 1;
+    return [
       {
         id: 'models',
         header: tn('repair.prices.models'),
         enableSorting: false,
-        // The phones are what the counter looks for: the widest column, and the row's lead.
-        meta: { track: 'minmax(260px, 3fr)', fold: 1 },
+        meta: { track: 'minmax(240px, 2fr)' },
         cell: ({ row }) => (
-          <span className="break-words font-semibold text-text">
-            {priceModelsText(row.original.models)}
-          </span>
+          <span className="break-words text-text">{priceModelsText(row.original.models)}</span>
         ),
       },
-      {
-        id: 'grade',
-        header: tn('repair.prices.grade'),
+      ...grid.grades.map((grade): ColumnDef<PriceGridLine, unknown> => ({
+        id: `grade:${grade ?? ''}`,
+        header: gradeHeader(grades, grade, only),
         enableSorting: false,
-        meta: { track: 'minmax(110px, auto)' },
-        cell: ({ row }) => (
-          <span className="text-text">
-            {priceGradeLabel(grades, row.original.grade) ?? tn('repair.prices.noGrade')}
-          </span>
-        ),
-      },
-      {
-        id: 'amount',
-        header: tn('repair.prices.amount'),
-        enableSorting: false,
-        meta: { track: 'minmax(140px, auto)', align: 'end' },
-        cell: ({ row }) => (
-          <span className="tabular whitespace-nowrap text-right">
-            {storeOwner && row.original.storeAmount !== null ? (
-              <span className="mr-2 text-small text-text-muted">
-                {tn('repair.prices.storePriced')}
+        meta: { track: 'minmax(130px, 1fr)', align: 'end' },
+        cell: ({ row }) => {
+          const price = row.original.prices.get(grade);
+          if (price === undefined)
+            // Not priced at this grade: said, so an empty cell never reads as still loading.
+            return (
+              <span aria-hidden className="text-text-muted">
+                –
               </span>
-            ) : null}
-            {formatMoney(row.original.amount)}
-          </span>
-        ),
-      },
-    ],
-    [types, grades, storeOwner],
-  );
-  const all = loaded?.rows ?? [];
+            );
+          const amount = (
+            <>
+              {storeOwner && price.storeAmount !== null ? (
+                <Store
+                  size={14}
+                  aria-label={tn('repair.prices.storePriced')}
+                  className="mr-1.5 inline-block align-[-2px] text-text-muted"
+                >
+                  <title>{tn('repair.prices.storePriced')}</title>
+                </Store>
+              ) : null}
+              {formatMoney(price.amount)}
+            </>
+          );
+          return storeOwner ? (
+            <button
+              type="button"
+              className="tabular -mx-2 cursor-pointer whitespace-nowrap rounded px-2 py-1 font-semibold text-text hover:bg-surface-alt hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              onClick={(event) => {
+                event.stopPropagation();
+                setOpen(price);
+              }}
+              data-testid={`${testId}.price.${price.id}`}
+            >
+              {amount}
+            </button>
+          ) : (
+            <span className="tabular whitespace-nowrap font-semibold text-text">{amount}</span>
+          );
+        },
+      })),
+    ];
+  }, [grid.grades, grades, storeOwner, testId]);
   const { offset, limit } = pageWindow(view);
   return (
     <>
       <TableFrame
         view={{ ...view, text }}
         onViewChange={(next) => setView({ ...next, text: '' })}
-        rows={all.slice(offset, offset + limit)}
-        total={loaded === null ? null : all.length}
-        loading={query.status === 'loading'}
+        rows={grid.lines.slice(offset, offset + limit)}
+        total={rows === null ? null : grid.lines.length}
+        loading={loading}
         columns={columns}
-        lockedColumns={['type', 'amount']}
-        getRowId={(row) => row.id}
-        filters={filters}
-        filtered={repairType !== null}
-        onResetFilters={onClearType}
-        selectedId={open?.id ?? null}
-        onSelect={(row) => {
-          if (storeOwner) setOpen(row);
+        lockedColumns={LOCKED}
+        getRowId={(line) => line.key}
+        lead={tabs}
+        filtered={false}
+        onResetFilters={() => undefined}
+        selectedId={null}
+        onSelect={(line) => {
+          // A line with one price opens it; with more, each price is its own button.
+          if (storeOwner && line.prices.size === 1) setOpen([...line.prices.values()][0]!);
         }}
         // One line a row: a list of prices is read down, many at a glance.
         rowHeight={44}
@@ -369,13 +429,7 @@ function PriceTable({
             hint={tn('repair.prices.emptyHint')}
           />
         }
-        problem={
-          query.status === 'unauthorized' || query.status === 'error' ? (
-            <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
-              {() => null}
-            </QueryPanel>
-          ) : undefined
-        }
+        problem={problem}
         label={tn('repair.prices.title')}
         testId={`${testId}.table`}
       />
