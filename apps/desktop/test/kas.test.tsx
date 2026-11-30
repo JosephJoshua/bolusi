@@ -553,12 +553,15 @@ describe('Kas on the PC', () => {
       within(table).getByRole('button', { name: /^Tidak ada di mutasi: EDC Mandiri/ }),
     ).toBeTruthy();
     // The note names the payment by its nota, as its row leads with it.
-    expect(await screen.findByText(/^K7Q-\u2060?0101 ditandai cocok\.$/)).toBeTruthy();
-    fireEvent.click(
+    expect(await screen.findByText(/^K7Q-\u2060?0101: cocok\.$/)).toBeTruthy();
+    // The answers wait a moment while the list closes up under the pointer.
+    const flag = () =>
       within(table).getByRole('button', {
         name: /^Tidak ada di mutasi: Transfer BRI Rp\s?480\.000/,
-      }),
-    );
+      });
+    expect(flag().hasAttribute('disabled')).toBe(true);
+    await waitFor(() => expect(flag().hasAttribute('disabled')).toBe(false));
+    fireEvent.click(flag());
     await waitFor(() => expect(within(table).getAllByText(/^Ditandai\soleh/)).toHaveLength(2));
   });
 

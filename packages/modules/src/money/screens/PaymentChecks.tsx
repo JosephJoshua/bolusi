@@ -174,18 +174,17 @@ function CheckRow({
         <Text style={styles.title}>{line.title}</Text>
         <Amount value={entry.amount} size="strong" testID={`${testID}.amount`} />
       </View>
-      {line.facts.map((text) => (
-        <Text key={text} style={styles.fact}>
-          {text}
-        </Text>
-      ))}
+      {/* By what, when and its reference on one line, wrapping between whole facts. */}
+      <Text style={styles.fact}>{line.facts.join(' ·\u00a0')}</Text>
       {line.takenBy === null ? null : <Text style={styles.detail}>{line.takenBy}</Text>}
       {/* "Cocok" first on every open row, so it sits in one column down the list. Both answers are
           sized to their words: at 360 dp half a row is too narrow for "Tidak ada di mutasi" on one
           line. An answered payment has one way on, with who answered it and when beside it, where
           the second answer stands on the open rows. */}
       <View style={styles.answers}>
-        {line.answers.map(answerButton)}
+        {/* A payment found today leads with who found it, so its "Tidak ada di mutasi" stands
+            apart from the "Cocok" every row above has in that place. */}
+        {line.state === 'matched' ? null : line.answers.map(answerButton)}
         {line.checkedBy === null ? null : (
           <View style={styles.checked} testID={`${testID}.checked`}>
             <Icon
@@ -196,6 +195,7 @@ function CheckRow({
             <Text style={styles.detail}>{line.checkedBy}</Text>
           </View>
         )}
+        {line.state === 'matched' ? line.answers.map(answerButton) : null}
       </View>
     </View>
   );

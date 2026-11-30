@@ -36,7 +36,7 @@ test('an owner ticks a transfer off against the bank statement', async ({ page }
   const before = await matched.count();
   await matched.first().click();
   await expect(matched).toHaveCount(before - 1);
-  await expect(page.getByRole('alert').getByText(/ditandai cocok\./)).toBeVisible();
+  await expect(page.getByRole('alert').getByText(/: cocok\./)).toBeVisible();
   await shoot(page, 'after-cocok');
 
   // Batalkan puts it back on the list.
@@ -48,12 +48,13 @@ test('an owner ticks a transfer off against the bank statement', async ({ page }
   await matched.first().click();
   const found = page.getByTestId('money.checks.matched');
   await expect(found.getByTestId(/\.checked$/)).toHaveCount(1);
+  await expect(found.locator('[data-testid$=".missing"]')).toBeEnabled();
   await found.scrollIntoViewIfNeeded();
   await shoot(page, 'found-today');
 
   // Flagged missing: it moves up to the flagged group, and the note is no good news.
   await open.locator('[data-testid$=".missing"]').first().click();
   await expect(flagged).toHaveCount(2);
-  await expect(page.getByRole('alert').getByText(/ditandai tidak ada di mutasi\./)).toBeVisible();
+  await expect(page.getByRole('alert').getByText(/: tidak ada di mutasi\./)).toBeVisible();
   await shoot(page, 'after-missing');
 });

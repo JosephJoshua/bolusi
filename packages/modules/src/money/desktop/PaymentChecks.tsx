@@ -67,7 +67,9 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
                 <span className="text-body font-semibold text-text">{line.title}</span>
                 {line.checkedBy === null ? null : (
                   <span
-                    className="inline-flex min-w-0 items-center gap-1 text-small text-text-muted"
+                    className={`inline-flex min-w-0 items-center gap-1 text-small ${
+                      line.state === 'missing' ? 'text-danger' : 'text-text-muted'
+                    }`}
                     data-testid={`${testId}.checked.${entry.id}`}
                   >
                     {line.state === 'missing' ? (

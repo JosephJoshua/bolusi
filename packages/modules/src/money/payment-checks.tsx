@@ -194,9 +194,9 @@ export const CHECK_ANSWER_KEY = {
 
 /** Answering payments, shared by the phone and the PC: one at a time, the others wait. */
 export interface CheckAnswers {
-  /** The payment being answered, or null. */
+  /** The payment being answered, '' for a moment after one, or null. */
   readonly answering: string | null;
-  /** `title` names the payment in the done note ("Maria Kogoya Rp 480.000 ditandai cocok."). */
+  /** `title` names the payment in the done note ("Maria Kogoya: cocok."). */
   readonly answer: (entry: MoneyEntryRow, outcome: PaymentCheckOutcome, title: string) => void;
   readonly errorCode: string | null;
   readonly clearError: () => void;
@@ -204,6 +204,9 @@ export interface CheckAnswers {
   readonly note: string | null;
   readonly clearNote: () => void;
 }
+
+/** How long the answers wait after one, while the list closes up. */
+const SETTLE_MS = 400;
 
 const DONE_KEY = {
   matched: 'money.checks.doneMatched',
@@ -229,8 +232,15 @@ export function useCheckAnswers(): CheckAnswers {
           done = true;
         })
         .finally(() => {
-          setAnswering(null);
-          if (!done) return;
+          if (!done) {
+            setAnswering(null);
+            return;
+          }
+          // The answered row leaves and the next slides up under the finger: its answers wait a
+          // moment, so a quick second tap does not land on a payment nobody looked at.
+          // No row is busy meanwhile (the empty id), though none can be answered.
+          setAnswering('');
+          setTimeout(() => setAnswering(null), SETTLE_MS);
           say(
             tm(DONE_KEY[outcome], { title }),
             async () => {
