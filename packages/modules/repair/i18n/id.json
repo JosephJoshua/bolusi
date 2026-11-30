@@ -32,7 +32,9 @@
     "phonesChecked": "HP di toko dicek",
     "priceSaved": "Harga servis disimpan",
     "priceRemoved": "Harga servis dihapus",
-    "storePricesSet": "Harga toko diubah"
+    "storePricesSet": "Harga toko diubah",
+    "priceMarginSet": "Margin minimum diubah",
+    "priceCostKept": "Harga tetap dipakai"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",

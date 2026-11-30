@@ -37,6 +37,8 @@ import {
   REPAIR_STORE_CANCEL_FEES_ENTITY,
   REPAIR_STORE_INTAKE_OPTIONS_ENTITY,
   REPAIR_STORE_PRICES_ENTITY,
+  REPAIR_PRICE_MARGIN_ENTITY,
+  REPAIR_PRICE_COST_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
@@ -337,6 +339,33 @@ export const repairStorePricesTable: ProjectionTableManifest = {
   primaryKey: ['store_id', 'price_id'],
   entityType: REPAIR_STORE_PRICES_ENTITY,
   entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
+export const repairPriceMarginTable: ProjectionTableManifest = {
+  columns: {
+    tenant_id: 'text',
+    percent: 'integer',
+    updated_by: 'text',
+    updated_at: 'integer',
+  },
+  primaryKey: ['tenant_id'],
+  entityType: REPAIR_PRICE_MARGIN_ENTITY,
+  entityIdColumn: 'tenant_id',
+  projectionVersion: 1,
+};
+
+export const repairPriceCostsKeptTable: ProjectionTableManifest = {
+  columns: {
+    price_id: 'text',
+    tenant_id: 'text',
+    cost: 'integer',
+    kept_by: 'text',
+    kept_at: 'integer',
+  },
+  primaryKey: ['price_id'],
+  entityType: REPAIR_PRICE_COST_ENTITY,
+  entityIdColumn: 'price_id',
   projectionVersion: 1,
 };
 
@@ -1625,6 +1654,29 @@ export const storePricesSetApplier: ProjectionApplier<RepairDatabase> = async (d
       .onConflict((oc) => oc.columns(['storeId', 'priceId']).doUpdateSet(values))
       .execute();
   }
+};
+
+/** The owner's minimum margin set, or cleared to check none. */
+export const priceMarginSetApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  if (op.entityId !== op.tenantId) return;
+  const { percent } = payloadOf<{ percent: number | null }>(op);
+  const values = { percent, updatedBy: op.userId, updatedAt: op.timestamp };
+  await db
+    .insertInto('repairPriceMargin')
+    .values({ tenantId: op.tenantId, ...values })
+    .onConflict((oc) => oc.column('tenantId').doUpdateSet(values))
+    .execute();
+};
+
+/** A row's price kept at this part cost: the margin check asks again only above it. */
+export const priceCostKeptApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { cost } = payloadOf<{ cost: number }>(op);
+  const values = { cost, keptBy: op.userId, keptAt: op.timestamp };
+  await db
+    .insertInto('repairPriceCostsKept')
+    .values({ priceId: op.entityId, tenantId: op.tenantId, ...values })
+    .onConflict((oc) => oc.column('priceId').doUpdateSet(values))
+    .execute();
 };
 
 export const storePrintSettingsChangedApplier: ProjectionApplier<RepairDatabase> = async (

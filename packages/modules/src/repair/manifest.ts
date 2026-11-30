@@ -8,6 +8,8 @@ import {
   repairPricesTable,
   repairStoreCancelFeesTable,
   repairStorePricesTable,
+  repairPriceMarginTable,
+  repairPriceCostsKeptTable,
   repairStoreIntakeOptionsTable,
   repairStorePrintSettingsTable,
   repairStoreUncollectedTable,
@@ -85,10 +87,15 @@ import {
   removePricesInput,
   savePricesHandler,
   savePricesInput,
+  keepPriceCostHandler,
+  keepPriceCostInput,
+  setPriceMarginHandler,
+  setPriceMarginInput,
   setStorePricesHandler,
   setStorePricesInput,
 } from './prices.commands.js';
 import { priceGapsQuery } from './price-gaps.queries.js';
+import { priceMarginQuery, priceMarginsQuery } from './price-margins.queries.js';
 import { priceListQuery, pricesForModelsQuery } from './prices.queries.js';
 import { REPAIR_REFUSALS } from './rules.js';
 import { repairOperations } from './operations.js';
@@ -133,6 +140,8 @@ export const repairModuleManifest = {
       [REPAIR_TABLE.prices]: repairPricesTable,
       [REPAIR_TABLE.priceModels]: repairPriceModelsTable,
       [REPAIR_TABLE.storePrices]: repairStorePricesTable,
+      [REPAIR_TABLE.priceMargin]: repairPriceMarginTable,
+      [REPAIR_TABLE.priceCostsKept]: repairPriceCostsKeptTable,
       [REPAIR_TABLE.phoneChecks]: repairPhoneChecksTable,
       [REPAIR_TABLE.phoneCheckItems]: repairPhoneCheckItemsTable,
     },
@@ -406,6 +415,16 @@ export const repairModuleManifest = {
       input: setStorePricesInput,
       handler: setStorePricesHandler,
     },
+    setPriceMargin: {
+      permission: REPAIR_PERMISSION.managePrices,
+      input: setPriceMarginInput,
+      handler: setPriceMarginHandler,
+    },
+    keepPriceCost: {
+      permission: REPAIR_PERMISSION.managePrices,
+      input: keepPriceCostInput,
+      handler: keepPriceCostHandler,
+    },
   },
 
   queries: {
@@ -428,6 +447,8 @@ export const repairModuleManifest = {
     priceList: priceListQuery,
     pricesForModels: pricesForModelsQuery,
     priceGaps: priceGapsQuery,
+    priceMargin: priceMarginQuery,
+    priceMargins: priceMarginsQuery,
     lastPhoneCheck: lastPhoneCheckQuery,
   },
 } as const satisfies ModuleManifest<RepairDatabase>;

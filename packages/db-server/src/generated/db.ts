@@ -946,6 +946,21 @@ export interface RepairPhoneChecks {
   tenantId: string;
 }
 
+export interface RepairPriceCostsKept {
+  cost: Int8;
+  keptAt: Int8;
+  keptBy: string;
+  priceId: string;
+  tenantId: string;
+}
+
+export interface RepairPriceMargin {
+  percent: number | null;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface RepairPriceModels {
   modelKey: string;
   priceId: string;
@@ -1280,6 +1295,8 @@ export interface DB {
   repairIntakeOptions: RepairIntakeOptions;
   repairPhoneCheckItems: RepairPhoneCheckItems;
   repairPhoneChecks: RepairPhoneChecks;
+  repairPriceCostsKept: RepairPriceCostsKept;
+  repairPriceMargin: RepairPriceMargin;
   repairPriceModels: RepairPriceModels;
   repairPrices: RepairPrices;
   repairQuoteLines: RepairQuoteLines;

@@ -1814,6 +1814,22 @@ export const storePricesSetRule: Rule = async (op, ctx) => {
   }
 };
 
+/** The business's margin is one record, named by the business itself. */
+export const priceMarginSetRule: Rule = (op) =>
+  op.entityId === op.tenantId
+    ? Promise.resolve()
+    : Promise.reject(
+        refuse('notThisStore', {
+          code: 'PERMISSION_DENIED',
+          details: { reason: 'restriction_violated', entityId: op.entityId },
+        }),
+      );
+
+/** A price is kept only on a row the list has. */
+export const priceCostKeptRule: Rule = async (op, { db }) => {
+  if (!(await priceExists(db, op.tenantId, op.entityId, true))) throw priceNotFound(op.entityId);
+};
+
 /** A store changes only its own settings: the record it writes is the op's own store. */
 export const ownStoreSettingRule: Rule = (op) =>
   op.storeId !== null && op.entityId === op.storeId

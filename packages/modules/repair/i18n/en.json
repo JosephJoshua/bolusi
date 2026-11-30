@@ -32,7 +32,9 @@
     "phonesChecked": "Phones in the store checked",
     "priceSaved": "Repair price saved",
     "priceRemoved": "Repair price removed",
-    "storePricesSet": "Store prices changed"
+    "storePricesSet": "Store prices changed",
+    "priceMarginSet": "Minimum margin changed",
+    "priceCostKept": "Price kept"
   },
   "action": {
     "applyPrice": "Apply price change",

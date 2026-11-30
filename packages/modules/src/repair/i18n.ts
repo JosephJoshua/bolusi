@@ -964,6 +964,8 @@ export const REPAIR_KEYS = [
   'repair.opType.priceSaved',
   'repair.opType.priceRemoved',
   'repair.opType.storePricesSet',
+  'repair.opType.priceMarginSet',
+  'repair.opType.priceCostKept',
   'repair.prices.grade',
   'repair.prices.noGrade',
   'repair.prices.gaps.banner',

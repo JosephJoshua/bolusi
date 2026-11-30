@@ -20,6 +20,10 @@ export const REPAIR_STORE_UNCOLLECTED_ENTITY = 'repair_store_uncollected' as con
 export const REPAIR_PRICE_ENTITY = 'repair_price' as const;
 /** The prices one store charges apart from the business's list: one entity per store. */
 export const REPAIR_STORE_PRICES_ENTITY = 'repair_store_prices' as const;
+/** The owner's minimum margin on the list's prices: one entity per business. */
+export const REPAIR_PRICE_MARGIN_ENTITY = 'repair_price_margin' as const;
+/** The part cost a row's price was kept at, by the row's id: read by cost readers only. */
+export const REPAIR_PRICE_COST_ENTITY = 'repair_price_cost' as const;
 /** One walk along the shelves ticking off the phones found there: one entity per check. */
 export const REPAIR_PHONE_CHECK_ENTITY = 'repair_phone_check' as const;
 
@@ -37,6 +41,8 @@ export const REPAIR_TABLE = {
   prices: 'repair_prices',
   priceModels: 'repair_price_models',
   storePrices: 'repair_store_prices',
+  priceMargin: 'repair_price_margin',
+  priceCostsKept: 'repair_price_costs_kept',
   phoneChecks: 'repair_phone_checks',
   phoneCheckItems: 'repair_phone_check_items',
 } as const;
@@ -88,6 +94,10 @@ export const REPAIR_OP = {
   priceSaved: 'repair.price_saved',
   priceRemoved: 'repair.price_removed',
   storePricesSet: 'repair.store_prices_set',
+  /** The owner set (or cleared) the lowest margin the list's prices should keep. */
+  priceMarginSet: 'repair.price_margin_set',
+  /** The owner kept a row's price though its part now costs more: asked again only above this. */
+  priceCostKept: 'repair.price_cost_kept',
   /** Staff walked the shelves and ticked off which phones in the store they found. */
   phonesChecked: 'repair.phones_checked',
 } as const;
