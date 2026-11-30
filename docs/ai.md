@@ -79,7 +79,7 @@ is kept the same way.
 
 `POST /v1/ai/read/count-sheet` reads a photo of a filled opname count sheet the same
 way, under the same switch and kept the same way. The model copies each printed row
-number with what is written in its Jumlah and Rusak boxes, marks rows it could not
+number and part name with what is written in its Jumlah and Rusak boxes, marks rows it could not
 read clearly, and returns the opname number printed on the sheet. A row number read
 twice is marked by the server and taken by neither reading. Putting each count on
 its part, by the printed row number, happens on the device.

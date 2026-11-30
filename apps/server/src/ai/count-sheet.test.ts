@@ -5,6 +5,7 @@ import { checkCountSheet, parseCountSheet } from './count-sheet.js';
 
 const line = (row: number, count: number | null, damaged: number | null = null) => ({
   row,
+  name: `Part ${row}`,
   count,
   damaged,
   sure: true,

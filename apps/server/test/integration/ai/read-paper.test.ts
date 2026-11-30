@@ -176,9 +176,9 @@ test('a count sheet is read on its own: a row read twice is marked, and the nota
   const sheet: CountSheetReading = {
     reference: 'OP-A-0003',
     lines: [
-      { row: 1, count: 4, damaged: null, sure: true, top: 210 },
-      { row: 2, count: 7, damaged: 1, sure: false, top: 260 },
-      { row: 2, count: 1, damaged: null, sure: true, top: 300 },
+      { row: 1, name: 'LCD iPhone 11', count: 4, damaged: null, sure: true, top: 210 },
+      { row: 2, name: 'LCD iPhone 11', count: 7, damaged: 1, sure: false, top: 260 },
+      { row: 2, name: 'LCD iPhone 11', count: 1, damaged: null, sure: true, top: 300 },
     ],
   };
   answer = () => Promise.resolve(sheet);

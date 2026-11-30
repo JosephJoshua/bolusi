@@ -140,6 +140,11 @@ export const COUNT_SHEET_MAX = 100_000;
 export const CountSheetLine = z
   .object({
     row: z.number().int().min(1).max(10_000),
+    /**
+     * The part's name as printed on the row, so the device can tell a row whose number now belongs
+     * to another part (a part added or renamed since the sheet was printed).
+     */
+    name: z.string().max(200),
     /** The count written in the "Jumlah" box; null when the box is empty or unreadable. */
     count: z.number().int().min(0).max(COUNT_SHEET_MAX).nullable(),
     /** The count written in the "Rusak" box; null when it is empty. */

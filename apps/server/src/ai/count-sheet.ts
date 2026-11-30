@@ -18,7 +18,8 @@ Never guess, correct or fill in a number.
 
 Rules:
 - One entry in "lines" per printed row that has anything written in its boxes, top to bottom.
-  "row" is the printed row number from the "No." column.
+  "row" is the printed row number from the "No." column, "name" the part's name printed on that
+  row, copied as printed.
 - "count" is the number written in the "Jumlah" box, "damaged" the one in the "Rusak" box.
   Use null for an empty box. A dash or a zero written in a box is 0.
 - "sure" is false when a written number is blurred, crossed out, overwritten, between two rows, or
@@ -42,9 +43,10 @@ const SCHEMA: Record<string, unknown> = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['row', 'count', 'damaged', 'sure', 'top'],
+        required: ['row', 'name', 'count', 'damaged', 'sure', 'top'],
         properties: {
           row: { type: 'integer' },
+          name: { type: 'string' },
           count: { type: ['integer', 'null'] },
           damaged: { type: ['integer', 'null'] },
           sure: { type: 'boolean' },
