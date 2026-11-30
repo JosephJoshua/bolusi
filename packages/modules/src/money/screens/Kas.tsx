@@ -4,13 +4,14 @@
  * The board is one screen; each task on it (Tutup kas, cash out or in, settling a difference,
  * a customer paying a debt) is its own step, which the app's Kas surface opens and closes.
  */
-import { formatDate, formatMoney, formatTime, keepNumbersWhole } from '@bolusi/i18n';
+import { formatDate, formatMoney, formatTime, keepNumbersWhole, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
   Banner,
   Button,
   color,
+  ConfirmSheet,
   Columns,
   bleedMargins,
   ListRow,
@@ -27,7 +28,9 @@ import {
 } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
-import { Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
+import { ActionErrorBanner, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
+
+import { cashOutLine, useOpenCashOuts, useRecordCashOut } from '../cash-out.js';
 
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
@@ -97,6 +100,9 @@ export function KasBoard({
   const since = dayStart(now());
   const turnedDown = useVoidRequests().turnedDown.filter((row) => (row.decidedAt ?? 0) >= since);
   const about = useAskedAbout(turnedDown);
+  // Cash-outs this person asked an owner for: recorded here once approved.
+  const cashOuts = useOpenCashOuts();
+  const record = useRecordCashOut();
   // Today's takings, what moved and what is owed sit beside the drawer. A blind count shows none
   // of the takings, and on a quiet day nothing else may be there: the drawer then keeps one
   // readable column instead of a wide half-empty page.
@@ -136,6 +142,20 @@ export function KasBoard({
         )
       }
       wide={hasSide}
+      overlay={
+        record.confirming === null ? null : (
+          <ConfirmSheet
+            title={record.copy.title}
+            message={record.copy.body}
+            confirmLabel={record.copy.confirm}
+            tone="primary"
+            onConfirm={record.confirm}
+            cancelLabel={t('core.action.cancel')}
+            onCancel={record.cancel}
+            testID={`${testID}.cashOut.confirm`}
+          />
+        )
+      }
       testID={testID}
     >
       {sections}
@@ -243,6 +263,61 @@ export function KasBoard({
                       testID={`${testID}.turnedDown.${row.id}`}
                     />
                   ))}
+                </Rows>
+              </Section>
+            )}
+
+            <ActionErrorBanner
+              errorCode={record.runner.errorCode}
+              onDismiss={record.runner.clearError}
+              testID={`${testID}.cashOut.error`}
+            />
+            {cashOuts.approved.length === 0 ? null : (
+              <Section title={tm('money.cashOut.approvedTitle')} testID={`${testID}.cashOuts`}>
+                <Rows>
+                  {cashOuts.approved.map((request) => {
+                    const line = cashOutLine(request);
+                    return (
+                      <AmountRow
+                        key={request.id}
+                        label={tm(line.label)}
+                        detail={line.detail}
+                        value={request.amount}
+                        action={
+                          <Button
+                            label={tm('money.cashOut.record')}
+                            variant="secondary"
+                            size="compact"
+                            disabled={record.runner.busy}
+                            onPress={() => record.ask(request)}
+                            testID={`${testID}.cashOut.${request.entryId}.record`}
+                          />
+                        }
+                        testID={`${testID}.cashOut.${request.entryId}`}
+                      />
+                    );
+                  })}
+                </Rows>
+              </Section>
+            )}
+            {cashOuts.waiting.length === 0 ? null : (
+              <Section
+                title={tm('money.cashOut.waitingTitle')}
+                testID={`${testID}.cashOutsWaiting`}
+              >
+                <Rows>
+                  {cashOuts.waiting.map((request) => {
+                    const line = cashOutLine(request);
+                    return (
+                      <AmountRow
+                        key={request.id}
+                        label={tm(line.label)}
+                        detail={line.detail}
+                        value={request.amount}
+                        testID={`${testID}.cashOutWaiting.${request.entryId}`}
+                      />
+                    );
+                  })}
                 </Rows>
               </Section>
             )}

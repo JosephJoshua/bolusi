@@ -23,7 +23,12 @@ import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { demoApprovals } from '../approvals/demo.js';
 import { demoInventoryRuntime } from '../inventory/demo.js';
 import { INVENTORY_CONFLICT_KEY, INVENTORY_PERMISSION } from '../inventory/constants.js';
-import { CASH_ACCOUNT, HANDOVER_REFUND_REASON, MONEY_PERMISSION } from '../money/constants.js';
+import {
+  CASH_ACCOUNT,
+  HANDOVER_REFUND_REASON,
+  MONEY_APPROVAL_KIND,
+  MONEY_PERMISSION,
+} from '../money/constants.js';
 import { demoCountConflicts, demoMoneyLedger, demoQris } from '../money/demo.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import {
@@ -2034,6 +2039,14 @@ export function demoRepairRuntime(
           return result;
         },
       },
+      // A permit: approving changes nothing until the asker records that very cash-out.
+      [MONEY_APPROVAL_KIND.cashOut]: {
+        permission: MONEY_PERMISSION.manageAccounts,
+        commandPermission: MONEY_PERMISSION.moveCash,
+        amount: (input) => Number(input['amount'] ?? 0),
+        targetId: (input) => String(input['entryId']),
+        apply: () => null,
+      },
       'money.reduceCharge': {
         permission: MONEY_PERMISSION.refund,
         commandPermission: MONEY_PERMISSION.refund,
@@ -2064,6 +2077,22 @@ export function demoRepairRuntime(
         reason: 'Pelanggan tetap, sudah 3 kali servis di sini',
         by: DEMO_REPAIR_ROLES.counter,
         at: HARNESS_NOW - 20 * 60_000,
+      },
+      // A store upkeep cost above the drawer's limit, approved by the owner, for the counter to record.
+      {
+        kind: MONEY_APPROVAL_KIND.cashOut,
+        input: {
+          entryId: '01920000-0000-7000-8000-00000000ca01',
+          kind: 'expense',
+          amount: 750_000,
+          reason: 'Servis AC toko',
+          drawer: CASH_ACCOUNT,
+          category: 'upkeep',
+        },
+        reason: 'Servis AC toko',
+        by: DEMO_REPAIR_ROLES.counter,
+        at: HARNESS_NOW - 50 * 60_000,
+        approvedBy: { ...DEMO_REPAIR_ROLES.owner, at: HARNESS_NOW - 40 * 60_000 },
       },
     ],
   });

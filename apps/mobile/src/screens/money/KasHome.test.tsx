@@ -3,7 +3,7 @@
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import { registerMoneyCatalog, type MoneyRuntime } from '@bolusi/modules/money/screens';
-import { servisanCustomers } from '@bolusi/modules/repair/screens';
+import { moneyRuntimeOf } from '@bolusi/modules/repair/screens';
 import { afterEach, describe, expect, test } from 'vitest';
 import { formatMoney } from '@bolusi/i18n';
 
@@ -38,13 +38,7 @@ afterEach(async () => {
 /** Kas as `userId` sees it, live on the same runtime the repair screens use. */
 function moneyRuntimeFor(harness: RepairHarness, userId: string): MoneyRuntime {
   const repair = repairRuntimeFor(harness, userId);
-  return {
-    ...repair.money,
-    approvals: repair.approvals,
-    subscribe: repair.subscribe,
-    nameOf: (id) => (id === harness.cashierId ? USER_NAMES.cashier : null),
-    customersOf: (documents) => servisanCustomers(repair, documents),
-  };
+  return moneyRuntimeOf(repair, (id) => (id === harness.cashierId ? USER_NAMES.cashier : null));
 }
 
 function kasHome(harness: RepairHarness, userId: string, now: number): React.JSX.Element {
@@ -195,7 +189,7 @@ describe('the drawer', () => {
     );
   });
 
-  test('cash out of the drawer needs a reason, and shows with today’s moves', async () => {
+  test('cash out of the drawer needs a reason, a store cost its receipt, and shows with today’s moves', async () => {
     h = await openRepairScreenHarness(5403);
     await float(h, 100_000);
     const screen = await mount(h, h.cashierId);
@@ -211,6 +205,9 @@ describe('the drawer', () => {
     // A cashier is not offered other money in.
     expect(screen.query('money.move.kind.income')).toBeNull();
     await press(screen, 'money.move.category.transport');
+    // A store cost waits on its receipt photo; the empty tile says so, not a hint under the button.
+    expect(screen.query('money.move.primaryHint')).toBeNull();
+    await press(screen, 'money.move.receipt.press');
     await press(screen, 'money.move.primary');
 
     expect(await drawerFigure(h)).toBe('Rp\u00A080.000');
@@ -754,6 +751,25 @@ describe('Riwayat', () => {
     expect(text(screen, row)).toContain('Salah metode');
     await press(screen, 'money.history.back');
     expect(text(screen, 'money.kas.expected')).toBe('Rp\u00A00');
+  });
+
+  test('a store cost opens its receipt photo in Riwayat, and an owner cancels it from there', async () => {
+    h = await openRepairScreenHarness(5413);
+    await float(h, 100_000);
+    const { entryId } = (await h.money(
+      'moveCash',
+      { kind: 'expense', amount: 20_000, reason: 'Bensin', receipt: h.photo(1) },
+      h.cashierId,
+    )) as { entryId: string };
+    const screen = await mount(h, h.storeOwnerId);
+    await press(screen, 'money.kas.history');
+    await press(screen, `money.history.entry.${entryId}`);
+    expect(text(screen, 'money.history.receiptSheet')).toContain('Nota');
+    expect(text(screen, 'money.history.receiptSheet')).toContain('Bensin');
+    // The harness's media client has no file, so the photo shows as not here yet.
+    expect(screen.query('money.history.receiptPhoto.unavailable')).not.toBeNull();
+    await press(screen, 'money.history.receiptSheet.void');
+    expect(text(screen, 'money.void.amount')).toBe('Rp\u00A020.000');
   });
 
   /** The waiting requests `userId` may answer or asked. */

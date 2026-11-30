@@ -424,6 +424,8 @@ export function moneyRuntimeOf(
     ...repair.money,
     approvals: repair.approvals,
     subscribe: repair.subscribe,
+    capturePhoto: repair.capturePhoto,
+    loadThumbnail: repair.loadThumbnail,
     nameOf,
     customersOf: (documents) => servisanCustomers(repair, documents),
   };

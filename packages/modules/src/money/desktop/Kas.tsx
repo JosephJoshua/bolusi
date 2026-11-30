@@ -17,8 +17,10 @@ import {
   Banner,
   Button,
   Card,
+  ConfirmDialog,
   OverflowText,
   PageHeader,
+  PhotoViewer,
   RollingText,
   SearchField,
   Section,
@@ -27,13 +29,22 @@ import {
   Segmented,
   type ColumnDef,
 } from '@bolusi/ui-web';
+import type { MediaRef } from '@bolusi/schemas';
 import { ArrowDownUp, ChevronLeft, ChevronRight, Inbox, ReceiptText } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import { QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
+
+import {
+  cashOutLine,
+  useOpenCashOuts,
+  useRecordCashOut,
+  type CashOutRequest,
+} from '../cash-out.js';
 
 import { historyEmptyKey, shiftDay, useDayRecords, WHOLE_DAY } from '../day-records.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
@@ -316,6 +327,9 @@ function Today({
               }
             </QueryPanel>
           </Section>
+
+          <CashOutRequests />
+
           {difference === null ? null : (
             <Section title={tm('money.kas.difference')} testId={`${testId}.differences`}>
               <Card>
@@ -497,7 +511,7 @@ function Line({
   return (
     <div
       className={[
-        'flex min-h-11 items-center gap-4 py-2',
+        'flex min-h-11 items-start gap-4 py-2',
         strong ? 'pt-3' : 'border-b border-border last:border-b-0',
       ].join(' ')}
       data-testid={testId}
@@ -559,6 +573,8 @@ function History({
   const mayVoid = can.payments || can.askPayments || can.cashMoves;
   const [nonce, setNonce] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  // The store cost whose receipt photo is open.
+  const [receipt, setReceipt] = useState<MediaRef | null>(null);
   const today = dayStart(now());
   const day = chosen ?? today;
   // The whole day is read at once (a store's day is hundreds of records at most), so the table
@@ -669,6 +685,19 @@ function History({
                       : [approvalByLine(turnedDownOf(entry)!)]),
                   ].join(' · ')}
                   className="text-small text-text-muted"
+                />
+              )}
+              {entry.receipt === null ? null : (
+                <Button
+                  label={tm('money.history.receipt')}
+                  icon={ReceiptText}
+                  variant="text"
+                  size="sm"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setReceipt(entry.receipt);
+                  }}
+                  data-testid={`${testId}.receipt.${entry.id}`}
                 />
               )}
             </span>
@@ -830,6 +859,129 @@ function History({
         }
         label={tm('money.history.title')}
         testId={`${testId}.table`}
+      />
+      <ReceiptViewer receipt={receipt} onClose={() => setReceipt(null)} />
+    </div>
+  );
+}
+
+/** A store cost's receipt photo, full size, hash-checked before it shows. */
+function ReceiptViewer({
+  receipt,
+  onClose,
+}: {
+  readonly receipt: MediaRef | null;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const runtime = useMoneyRuntime();
+  const state = useThumbnailState(
+    runtime.loadThumbnail,
+    receipt === null ? null : capturedThumbnailRef(receipt),
+  );
+  return (
+    <PhotoViewer
+      photos={
+        receipt === null
+          ? []
+          : [
+              {
+                key: receipt.mediaId,
+                caption: tm('money.history.receiptTitle'),
+                group: tm('money.history.receiptTitle'),
+                state,
+              },
+            ]
+      }
+      index={receipt === null ? null : 0}
+      onIndexChange={() => undefined}
+      onClose={onClose}
+      labels={{
+        unavailable: tm('money.move.photoUnavailable'),
+        mismatch: tm('money.move.photoMismatch'),
+        close: t('core.action.close'),
+        previous: tm('money.history.photoPrevious'),
+        next: tm('money.history.photoNext'),
+        download: tm('money.history.photoDownload'),
+        position: (index, total) => tm('money.history.photoPosition', { index, total }),
+      }}
+    />
+  );
+}
+
+/**
+ * Cash-outs this person asked a store owner for: each approved one is recorded here once the cash
+ * is out, under the id the owner approved; the waiting ones say so.
+ */
+function CashOutRequests(): React.JSX.Element | null {
+  const cashOuts = useOpenCashOuts();
+  const record = useRecordCashOut();
+  const testId = 'money.desk.kas.cashOuts';
+  if (cashOuts.approved.length === 0 && cashOuts.waiting.length === 0) {
+    return record.runner.errorCode === null ? null : (
+      <ActionError errorCode={record.runner.errorCode} onDismiss={record.runner.clearError} />
+    );
+  }
+  const row = (request: CashOutRequest, action: ReactNode) => {
+    const line = cashOutLine(request);
+    return (
+      <li
+        key={request.id}
+        className="flex items-start gap-4 border-b border-border py-2 first:pt-0 last:border-b-0 last:pb-0"
+        data-testid={`${testId}.${request.entryId}`}
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-body text-text">{tm(line.label)}</p>
+          <p className="break-words text-small text-text-muted">{line.detail}</p>
+        </div>
+        <span className="tabular shrink-0 text-body font-semibold text-text">
+          {formatMoney(request.amount)}
+        </span>
+        {action}
+      </li>
+    );
+  };
+  return (
+    <div className="flex flex-col gap-6" data-testid={testId}>
+      <ActionError errorCode={record.runner.errorCode} onDismiss={record.runner.clearError} />
+      {cashOuts.approved.length === 0 ? null : (
+        <Section title={tm('money.cashOut.approvedTitle')}>
+          <Card>
+            <ul className="flex flex-col">
+              {cashOuts.approved.map((request) =>
+                row(
+                  request,
+                  <Button
+                    label={tm('money.cashOut.record')}
+                    size="sm"
+                    disabled={record.runner.busy}
+                    onClick={() => record.ask(request)}
+                    data-testid={`${testId}.${request.entryId}.record`}
+                  />,
+                ),
+              )}
+            </ul>
+          </Card>
+        </Section>
+      )}
+      {cashOuts.waiting.length === 0 ? null : (
+        <Section title={tm('money.cashOut.waitingTitle')}>
+          <Card>
+            <ul className="flex flex-col">
+              {cashOuts.waiting.map((request) => row(request, null))}
+            </ul>
+          </Card>
+        </Section>
+      )}
+      <ConfirmDialog
+        open={record.confirming !== null}
+        title={record.copy.title}
+        message={record.copy.body}
+        confirmLabel={record.copy.confirm}
+        cancelLabel={t('core.action.cancel')}
+        closeLabel={t('core.action.close')}
+        onConfirm={record.confirm}
+        onCancel={record.cancel}
+        testId={`${testId}.confirm`}
       />
     </div>
   );

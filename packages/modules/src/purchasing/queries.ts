@@ -81,6 +81,8 @@ export interface OrderDetailRow extends OrderRow {
   readonly receipts: readonly ReceiptRow[];
   /** Photos of the supplier's nota taken while receiving it, newest first. */
   readonly notaPhotos: readonly { readonly mediaId: string; readonly addedAt: number }[];
+  /** The supplier's own words for the parts on this order, kept from earlier receipts. */
+  readonly supplierWords: readonly { readonly word: string; readonly itemId: string }[];
 }
 
 /**
@@ -372,6 +374,21 @@ export async function getOrderHandler(
     .orderBy('addedAt', 'desc')
     .orderBy('mediaId', 'desc')
     .execute();
+  const supplierWords =
+    lines.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('purchasingSupplierWords')
+          .select(['word', 'itemId'])
+          .where('tenantId', '=', qctx.tenantId)
+          .where('supplierId', '=', row.supplierId)
+          .where(
+            'itemId',
+            'in',
+            lines.map((line) => line.itemId),
+          )
+          .orderBy('word')
+          .execute();
 
   return {
     rows: [
@@ -402,6 +419,7 @@ export async function getOrderHandler(
           mediaId: photo.mediaId,
           addedAt: Number(photo.addedAt),
         })),
+        supplierWords,
       },
     ],
     nextCursor: null,

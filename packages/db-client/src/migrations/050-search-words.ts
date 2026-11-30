@@ -1,11 +1,11 @@
-// Client migration 48 — the main owner's own search words (platform `search_words`).
+// Client migration 50 — the main owner's own search words (platform `search_words`).
 //
-// Mirrors server migration 0055. One row per business, replaced whole by each
+// Mirrors server migration 0057. One row per business, replaced whole by each
 // `platform.search_words_changed`; every search on the device reads it (core shopSynonyms).
 import type { ClientMigration } from './types.js';
 
 export const searchWordsMigration: ClientMigration = {
-  version: 48,
+  version: 50,
   name: 'search_words',
   statements: [
     `CREATE TABLE search_words (

@@ -7,8 +7,8 @@ import { toServisan } from './shell.js';
 
 type Role = 'owner' | 'counter' | 'storeOwner';
 
-async function openPrices(page: Page, role: Role, tablet = false): Promise<void> {
-  await page.goto(`/?screen=repair&state=${role}${tablet ? '&frame=tablet' : ''}`);
+async function openPrices(page: Page, role: Role): Promise<void> {
+  await page.goto(`/?screen=repair&state=${role}`);
   await toServisan(page);
   await tap(page, 'repair.sections.prices');
   await expect(page.getByTestId('repair.prices.items')).toBeVisible();
@@ -115,7 +115,7 @@ test('a store owner prices this store apart from the list', async ({ page }) => 
 
 test('on a tablet the price list has room for every phone', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 1280 });
-  await openPrices(page, 'owner', true);
+  await openPrices(page, 'owner');
   await shoot(page, 'list-tablet');
   await page.setViewportSize({ width: 1280, height: 800 });
   await shoot(page, 'list-tablet-landscape');

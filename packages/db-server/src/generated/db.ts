@@ -409,6 +409,7 @@ export interface MediaChunks {
 
 export interface MoneyAccounts {
   active: number;
+  cashOutLimit: Int8 | null;
   createdAt: Int8;
   id: string;
   kind: string;
@@ -442,6 +443,7 @@ export interface MoneyEntries {
   id: string;
   kind: string;
   reason: string | null;
+  receiptJson: string | null;
   reference: string | null;
   relatedEntryId: string | null;
   storeId: string;
@@ -834,6 +836,15 @@ export interface PurchasingSuppliers {
   tenantId: string;
   updatedAt: Int8;
   updatedBy: string;
+}
+
+export interface PurchasingSupplierWords {
+  itemId: string;
+  keptAt: Int8;
+  keptBy: string;
+  supplierId: string;
+  tenantId: string;
+  word: string;
 }
 
 export interface PushTokens {
@@ -1267,6 +1278,7 @@ export interface DB {
   purchasingReturnSettlementLines: PurchasingReturnSettlementLines;
   purchasingReturnSettlements: PurchasingReturnSettlements;
   purchasingSuppliers: PurchasingSuppliers;
+  purchasingSupplierWords: PurchasingSupplierWords;
   pushTokens: PushTokens;
   qrisCharges: QrisCharges;
   qrisConnections: QrisConnections;

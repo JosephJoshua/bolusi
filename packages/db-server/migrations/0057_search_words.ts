@@ -1,4 +1,4 @@
-// The main owner's own search words (core platform search_words). Mirrors client migration 48.
+// The main owner's own search words (core platform search_words). Mirrors client migration 50.
 //
 // One row per business. Reading them is held by every role, as every search uses them (the role
 // editor's base permissions); changing them is the main owner's, for every store.

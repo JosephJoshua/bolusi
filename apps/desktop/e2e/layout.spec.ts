@@ -137,6 +137,25 @@ for (const [width, height] of [
         .first()
         .click();
       await check(`${name}-${size}`);
+      if (place === 'Kas') {
+        // The counter's store cost above the drawer's limit goes to the owner instead of saving.
+        await page.getByTestId('money.desk.kas.move').click();
+        await page.getByTestId('money.desk.move.kind.expense').click();
+        await page.getByTestId('money.desk.move.category.upkeep').click();
+        await page.getByTestId('money.desk.move.reason').fill('Ganti kaca etalase');
+        // Within the limit, a store cost waits for its receipt photo.
+        await page.getByTestId('money.desk.move.amount').fill('35000');
+        await expect(page.getByTestId('money.desk.move.receipt')).toBeVisible();
+        await check(`kas-receipt-${size}`);
+        await page.getByTestId('money.desk.move.amount').fill('800000');
+        await expect(page.getByTestId('money.desk.move.receipt')).toBeHidden();
+        await expect(page.getByTestId('money.desk.move.askHint')).toContainText('500.000');
+        await check(`kas-ask-${size}`);
+        // Leaving it typed in asks first.
+        await page.getByRole('button', { name: 'Kembali', exact: true }).click();
+        await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+        await expect(page.getByTestId('money.desk.move')).toBeHidden();
+      }
     }
 
     // The owner's pages under Barang: Belanja and Kiriman, each with its first row open.
@@ -206,6 +225,13 @@ for (const [width, height] of [
       'Terisi dari nota. Periksa baris yang bertanda.',
     );
     await check(`receive-nota-${size}`);
+    // A nota line no part took, put on the part the nota seemed to miss.
+    await page.locator('[data-testid$=".nota.pick.0"]').first().scrollIntoViewIfNeeded();
+    await check(`receive-nota-pick-${size}`);
+    await page.locator('[data-testid$=".nota.pick.0"]').first().click();
+    await expect(page.getByText('Di nota: kd-7781 ori').first()).toBeVisible();
+    await page.getByText('Di nota: kd-7781 ori').first().scrollIntoViewIfNeeded();
+    await check(`receive-nota-picked-${size}`);
     await page.keyboard.press('Escape');
     // Leaving the filled form asks first.
     await page.getByRole('button', { name: 'Buang', exact: true }).click();
@@ -258,6 +284,40 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Buang', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
+
+    // Supplier returns: the Retur table, one still with the supplier open beside it, recording a
+    // credit for it, and a new return with a part kept both in stock and in Rusak.
+    await page.getByTestId('purchasing.desk.views.returns').click();
+    await expect(page.getByTestId('purchasing.desk.returns')).toBeVisible();
+    await check(`returns-${size}`);
+    await page
+      .getByTestId('purchasing.desk.returns')
+      .getByRole('row')
+      .filter({ hasText: 'Di supplier' })
+      .first()
+      .click();
+    await expect(page.getByTestId('purchasing.desk.return.history')).toBeVisible();
+    await check(`return-${size}`);
+    await page.getByTestId('purchasing.desk.return.settle').click();
+    await page.getByTestId('purchasing.desk.returnSettle.outcome.credited').click();
+    await expect(page.getByTestId('purchasing.desk.returnSettle.amount')).toBeVisible();
+    await check(`return-settle-${size}`);
+    await page.getByTestId('purchasing.desk.returnSettle.outcome.credited').click();
+    await page.keyboard.press('Escape');
+    await page
+      .getByRole('button', { name: 'Buang', exact: true })
+      .click({ timeout: 2000 })
+      .catch(() => undefined);
+    await expect(page.getByTestId('purchasing.desk.returnSettle')).toHaveCount(0);
+    await page.getByTestId('purchasing.desk.newReturn').click();
+    await page.getByRole('radio', { name: /Cahaya Cell/ }).click();
+    await page.getByTestId('purchasing.desk.returnForm.part.search').fill('LCD');
+    await page.getByText('Rusak 1').first().click();
+    await page.getByTestId('purchasing.desk.returnForm.reason').fill('Layar bergaris');
+    await check(`return-form-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await expect(page.getByTestId('purchasing.desk.returnForm')).toHaveCount(0);
 
     // The owner's Gaji under Kas: the people, a technician's pay open beside them, and paying him.
     await page

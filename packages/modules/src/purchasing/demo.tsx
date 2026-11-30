@@ -11,6 +11,7 @@ import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import type { DemoInventoryRuntime } from '../inventory/demo.js';
 import { PURCHASING_PERMISSION, type BillStatus, type OrderStatus } from './constants.js';
 import { allocate } from './payments/balances.js';
+import { demoReturns } from './returns/demo.js';
 import { sourceKindOf, type PaymentRow, type PaymentSourceRow } from './payments/queries.js';
 import {
   BILL_TABLE,
@@ -34,7 +35,7 @@ import {
   type SupplierRow,
 } from './queries.js';
 import type { PurchasingRuntime } from './runtime.js';
-import type { NotaReadOutcome } from './nota-match.js';
+import { notaWord, type NotaReadOutcome } from './nota-match.js';
 import type { PhotoCapture } from '../screen-kit/index.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 
@@ -157,6 +158,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   ];
   const orders: DemoOrder[] = [];
   const notaPhotos: { mediaId: string; orderId: string; addedAt: number }[] = [];
+  /** Per supplier, its nota words for parts, as receipts kept them. */
+  const supplierWords = new Map<string, Map<string, string>>();
   type DemoReceiptLine = ReceiptRow['lines'][number] & { movementId: string };
   const receipts: (Omit<ReceiptRow, 'lines'> & {
     orderId: string;
@@ -172,6 +175,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
 
   const itemName = async (itemId: string): Promise<string> =>
     (await inventory.query('getItem', { itemId })).rows[0]?.name ?? itemId;
+
+  const returns = demoReturns({
+    clock: () => clock(),
+    newId: (prefix) => newId(prefix),
+    userName: () => actor().name,
+    supplierName: (supplierId) => suppliers.find((s) => s.id === supplierId)?.name ?? '',
+    billNumber: (billId) => bills.find((b) => b.id === billId)?.billNumber ?? null,
+    itemName,
+  });
 
   const linesOf = (order: DemoOrder): OrderLineRow[] =>
     order.lines.map((line) => ({
@@ -218,6 +230,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       .filter((photo) => photo.orderId === order.id)
       .sort((a, b) => b.addedAt - a.addedAt)
       .map(({ mediaId, addedAt }) => ({ mediaId, addedAt })),
+    supplierWords: [...(supplierWords.get(order.supplierId) ?? new Map<string, string>())]
+      .filter(([, itemId]) => order.lines.some((line) => line.itemId === itemId))
+      .map(([word, itemId]) => ({ word, itemId })),
   });
   const find = (orderId: unknown): DemoOrder => {
     const order = orders.find((o) => o.id === orderId);
@@ -235,7 +250,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       bills
         .filter((b) => b.status === 'open')
         .map((b) => ({ ...b, total: billTotal(b.lines, b.charges) })),
-      payments.filter((p) => p.voidedAt === null),
+      [...payments.filter((p) => p.voidedAt === null), ...returns.creditParts()],
     );
   const paymentRow = (payment: DemoPayment): PaymentRow => ({
     ...payment,
@@ -381,6 +396,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   };
 
   const queries: Record<string, (input: Input) => Promise<unknown>> = {
+    ...returns.queries,
     listSuppliers: (input) =>
       Promise.resolve({
         rows: suppliers
@@ -481,6 +497,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   };
 
   const commands: Record<string, (input: Input) => Promise<unknown>> = {
+    ...returns.commands,
     addSupplier: (input) => {
       const name = String(input['name']).trim();
       if (suppliers.some((s) => !s.archived && s.name.toLowerCase() === name.toLowerCase())) {
@@ -612,6 +629,14 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (order.status !== 'ordered') throw invalid('orderId', `order is ${order.status}`);
       const lines = (input['lines'] as Line[]).filter((line) => line.qty > 0);
       if (lines.length === 0) throw invalid('lines', 'nothing arrived');
+      const words = supplierWords.get(order.supplierId) ?? new Map<string, string>();
+      for (const { itemId, text } of (input['notaWords'] ?? []) as {
+        itemId: string;
+        text: string;
+      }[]) {
+        if (lines.some((line) => line.itemId === itemId)) words.set(notaWord(text), itemId);
+      }
+      supplierWords.set(order.supplierId, words);
       return Promise.resolve({
         receiptId: receive(order, lines, clock(), (input['note'] as string | null) ?? null),
       });
@@ -778,6 +803,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       'draft',
       0,
     );
+    // Returns: one the supplier refused last week, one still partly with the supplier.
+    await returns.seed(parts, ['sup-1', 'sup-2'], (days) => day(days) + 10 * 3_600_000);
     options.notify();
   })();
 
@@ -790,7 +817,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       const reads =
         name === 'paymentSources'
           ? PURCHASING_PERMISSION.paySuppliers
-          : ['listBills', 'getBill', 'supplierCredit'].includes(name)
+          : ['listBills', 'getBill', 'supplierCredit', 'returnCredits'].includes(name)
             ? PURCHASING_PERMISSION.bills
             : PURCHASING_PERMISSION.buy;
       if (!actor().permissions.includes(reads)) {
@@ -822,7 +849,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
 
 /**
  * What the demo's AI reads off a nota for an order: each part still to come in a supplier's
- * shorthand, the second one smudged, and a line that is on no order (the screens mark both).
+ * shorthand, the second one by the supplier's own code and smudged, and a line that is on no
+ * order. The second matches no part until a receipt keeps the code as that part.
  */
 function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes {
   const short = (name: string): string =>
@@ -837,7 +865,8 @@ function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes {
     .map((line, index) => {
       const qty = stillToCome(line);
       const unitRp = 85_000 * (index + 1);
-      return { text: short(line.name), qty, unitRp, lineRp: qty * unitRp, sure: index !== 1 };
+      const text = index === 1 ? 'kd-7781 ori' : short(line.name);
+      return { text, qty, unitRp, lineRp: qty * unitRp, sure: index !== 1 };
     });
   const all = [
     ...read,
