@@ -1,0 +1,96 @@
+/**
+ * One part in a phone picker (Ambil sparepart, a part for an order, a transfer or a return): its
+ * name and one line under it, its stock on the right. Every picker draws its parts with this row,
+ * so they read and line up the same, edge to edge with dividers between them.
+ */
+import {
+  Text,
+  ValueText,
+  bleedPadding,
+  color,
+  numeric,
+  space,
+  touch,
+  type,
+  useBleed,
+} from '@bolusi/ui';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { ti } from '../i18n.js';
+import { stockText } from '../labels.js';
+import type { ItemRow } from '../queries.js';
+
+export interface PartChoiceProps {
+  readonly row: ItemRow;
+  /** The line under the name: what it fits, its code, or that it is already picked. */
+  readonly note: string | null;
+  /** Also shows the pieces kept in Rusak, for a step that can take them (a supplier return). */
+  readonly withRusak?: boolean | undefined;
+  /** Set in a picker that keeps one part chosen (a radio); left out where a tap adds the part. */
+  readonly selected?: boolean | undefined;
+  readonly onPress: () => void;
+  readonly testID: string;
+}
+
+/** How the stock of a part reads in every picker: "Stok 3". */
+export function stockLabel(onHand: number): string {
+  return ti('inventory.pick.stock', { count: stockText(onHand) });
+}
+
+export function PartChoice({
+  row,
+  note,
+  withRusak = false,
+  selected,
+  onPress,
+  testID,
+}: PartChoiceProps): React.JSX.Element {
+  const bleed = useBleed();
+  const stock = stockLabel(row.onHand);
+  const rusak =
+    withRusak && row.rusak > 0 ? ti('inventory.pick.rusak', { count: stockText(row.rusak) }) : null;
+  return (
+    <Pressable
+      accessibilityRole={selected === undefined ? 'button' : 'radio'}
+      accessibilityState={selected === undefined ? undefined : { selected }}
+      accessibilityLabel={[row.name, note, stock, rusak].filter(Boolean).join(', ')}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        bleedPadding(bleed),
+        selected === true || pressed ? styles.lit : null,
+      ]}
+      testID={testID}
+    >
+      <View style={styles.text}>
+        <Text style={styles.name}>{row.name}</Text>
+        {note === null ? null : (
+          <ValueText lines={1} style={styles.note}>
+            {note}
+          </ValueText>
+        )}
+      </View>
+      <View style={styles.counts}>
+        <Text style={[styles.count, row.onHand < 0 ? styles.out : null]}>{stock}</Text>
+        {rusak === null ? null : <Text style={styles.count}>{rusak}</Text>}
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    minHeight: touch.rowMin,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.sm,
+  },
+  lit: { backgroundColor: color.surfaceAlt },
+  text: { flex: 1 },
+  name: { ...type.bodySm, fontWeight: '600', color: color.text },
+  note: { ...type.bodySm, color: color.textMuted },
+  counts: { alignItems: 'flex-end' },
+  count: { ...type.bodySm, color: color.textMuted, ...numeric },
+  out: { color: color.danger },
+});

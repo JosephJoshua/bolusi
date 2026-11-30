@@ -97,8 +97,11 @@ export const ORDER_STAGES = [
 ] as const;
 export type OrderStage = (typeof ORDER_STAGES)[number];
 
-/** Limits: enough for any real order, small enough that a mistake cannot balloon a sync. */
-export const MAX_ORDER_LINES = 200;
+/**
+ * Limits: enough for any real order (a month's restock runs to hundreds of parts), small enough
+ * that a mistake cannot balloon a sync: a full receipt stays well under the push body limit.
+ */
+export const MAX_ORDER_LINES = 500;
 export const MAX_LINE_QTY = 10_000;
 export const MAX_SUPPLIER_NAME = 120;
 export const MAX_SUPPLIER_PHONE = 30;

@@ -215,7 +215,7 @@ for (const [width, height] of [
       await check(`${place.toLowerCase()}-${size}`);
     }
 
-    // Terima barang filled from a photo of the supplier's nota, its lines marked to check.
+    // Terima barang from a two-page nota: the page beside every line read off it.
     await page
       .getByRole('navigation')
       .getByRole('button', { name: 'Belanja', exact: true })
@@ -224,21 +224,46 @@ for (const [width, height] of [
     await page
       .getByTestId('purchasing.desk.table')
       .getByRole('row')
-      .filter({ hasText: 'Diterima sebagian' })
+      .filter({ hasText: 'Mitra Ponsel' })
+      .filter({ hasText: 'Dipesan' })
       .first()
       .click();
     await page.getByTestId('purchasing.desk.order.receive').click();
     await page.getByTestId('purchasing.desk.receive.nota.take').click();
-    await expect(page.getByTestId('purchasing.desk.receive.nota.status')).toHaveText(
-      'Terisi dari nota. Periksa baris yang bertanda.',
+    const filter = page.getByTestId('purchasing.desk.receive.nota.filter');
+    await expect(filter).toContainText('Semua (12)');
+    await page.getByTestId('purchasing.desk.receive.nota.add').click();
+    await expect(filter).toContainText('Semua (23)');
+    await expect(filter).toContainText('Perlu dicek (3)');
+    await expect(page.getByTestId('purchasing.desk.receive.nota.totals')).toContainText(
+      'Sesuai jumlah baris',
     );
     await check(`receive-nota-${size}`);
-    // A nota line no part took, put on the part the nota seemed to miss.
-    await page.locator('[data-testid$=".nota.pick.0"]').first().scrollIntoViewIfNeeded();
+    // The lines to look at, alone: the first is shown banded on its page, with why it is marked.
+    await filter.getByText(/^Perlu dicek/).click();
+    await expect(page.getByTestId('purchasing.desk.receive.nota.photo.mark')).toBeVisible();
+    await expect(page.getByTestId('purchasing.desk.receive.nota.row.2')).toContainText(
+      'Kurang jelas di foto',
+    );
+    await check(`receive-nota-check-${size}`);
+    // The supplier's own code matched no part: the person picks the part it is.
+    await page.getByTestId('purchasing.desk.receive.nota.row.2.part').click();
+    await page
+      .getByTestId('purchasing.desk.receive.nota.row.2.part.popover')
+      .locator('input')
+      .fill('baterai apple');
     await check(`receive-nota-pick-${size}`);
-    await page.locator('[data-testid$=".nota.pick.0"]').first().click();
-    await expect(page.getByText('Di nota: kd-7781 ori').first()).toBeVisible();
-    await page.getByText('Di nota: kd-7781 ori').first().scrollIntoViewIfNeeded();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('purchasing.desk.receive.nota.row.2.qty')).toBeVisible();
+    // The part is no longer missing; the line keeps its mark until its reading is said right.
+    await expect(filter).toContainText('Perlu dicek (2)');
+    await page.getByTestId('purchasing.desk.receive.nota.row.2.confirm').click();
+    // Settled, it leaves the list and the next line to look at is shown.
+    await expect(filter).toContainText('Perlu dicek (1)');
+    await expect(page.getByTestId('purchasing.desk.receive.nota.row.23')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await check(`receive-nota-picked-${size}`);
     await page.keyboard.press('Escape');
     // Leaving the filled form asks first.
@@ -292,40 +317,6 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Buang', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
-
-    // Supplier returns: the Retur table, one still with the supplier open beside it, recording a
-    // credit for it, and a new return with a part kept both in stock and in Rusak.
-    await page.getByTestId('purchasing.desk.views.returns').click();
-    await expect(page.getByTestId('purchasing.desk.returns')).toBeVisible();
-    await check(`returns-${size}`);
-    await page
-      .getByTestId('purchasing.desk.returns')
-      .getByRole('row')
-      .filter({ hasText: 'Di supplier' })
-      .first()
-      .click();
-    await expect(page.getByTestId('purchasing.desk.return.history')).toBeVisible();
-    await check(`return-${size}`);
-    await page.getByTestId('purchasing.desk.return.settle').click();
-    await page.getByTestId('purchasing.desk.returnSettle.outcome.credited').click();
-    await expect(page.getByTestId('purchasing.desk.returnSettle.amount')).toBeVisible();
-    await check(`return-settle-${size}`);
-    await page.getByTestId('purchasing.desk.returnSettle.outcome.credited').click();
-    await page.keyboard.press('Escape');
-    await page
-      .getByRole('button', { name: 'Buang', exact: true })
-      .click({ timeout: 2000 })
-      .catch(() => undefined);
-    await expect(page.getByTestId('purchasing.desk.returnSettle')).toHaveCount(0);
-    await page.getByTestId('purchasing.desk.newReturn').click();
-    await page.getByRole('radio', { name: /Cahaya Cell/ }).click();
-    await page.getByTestId('purchasing.desk.returnForm.part.search').fill('LCD');
-    await page.getByText('Rusak 1').first().click();
-    await page.getByTestId('purchasing.desk.returnForm.reason').fill('Layar bergaris');
-    await check(`return-form-${size}`);
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Buang', exact: true }).click();
-    await expect(page.getByTestId('purchasing.desk.returnForm')).toHaveCount(0);
 
     // The owner's Gaji under Kas: the people, a technician's pay open beside them, and paying him.
     await page

@@ -11,13 +11,7 @@ import type { PaymentRow, PaymentSourceRow } from './queries.js';
 /** The Tagihan list's views, in the order they are offered: what is owed first. */
 export const BILL_LIST_FILTERS: readonly BillListFilter[] = ['unpaid', 'overdue', 'all'];
 
-export const BILL_FILTER_LABEL: Readonly<Record<BillListFilter, PurchasingKey>> = {
-  unpaid: 'purchasing.bill.filter.unpaid',
-  overdue: 'purchasing.bill.filter.overdue',
-  all: 'purchasing.bill.filter.all',
-};
-
-/** The same views where they sit in one row after the orders' own, so each says it is bills. */
+/** The bills' views, named the same on the phone's one row and beside the PC's Tagihan tab. */
 export const BILL_VIEW_LABEL: Readonly<Record<BillListFilter, PurchasingKey>> = {
   unpaid: 'purchasing.bill.view.unpaid',
   overdue: 'purchasing.bill.view.overdue',
@@ -72,34 +66,65 @@ export function billChip(
     : { key: 'purchasing.bill.statusOpen', icon: 'pending', tone: 'neutral' };
 }
 
+/**
+ * The chip on a bill's row in a view, or null where the view already says it: every bill under
+ * "Lewat jatuh tempo" is late, and under "Tagihan belum lunas" only a late one is worth a chip.
+ */
+export function billChipIn(
+  bill: Pick<BillRow, 'balance' | 'dueOn' | 'status'>,
+  today: number,
+  view: BillListFilter,
+): ReturnType<typeof billChip> | null {
+  const chip = billChip(bill, today);
+  if (view === 'overdue') return null;
+  if (view === 'unpaid' && chip.key !== 'purchasing.bill.statusLate') return null;
+  return chip;
+}
+
 /** A phrase that only breaks between its parts, never inside one ("Jatuh tempo 19/07/2026"). */
 const whole = (phrase: string): string => keepCodeWhole(phrase.replace(/ /g, '\u00a0'));
 
-/** Parts of a line joined with " · ", each kept whole so the line breaks only between them. */
+/**
+ * Parts of a line joined with " · ", each kept whole so the line breaks only between them. The dot
+ * holds to the part before it, so a broken line ends with it and the next never starts with one.
+ */
 export function wholeParts(parts: readonly (string | null)[]): string {
-  return parts
-    .filter((part): part is string => part !== null)
-    .flatMap((part) => part.split(' · '))
-    .map(whole)
-    .join(' · ');
+  return (
+    parts
+      .filter((part): part is string => part !== null)
+      .flatMap((part) => part.split(' · '))
+      // A part may break after its comma too ("Nota SJ-0912, 19/07/2026"), never inside a piece.
+      .map((part) => part.split(', ').map(whole).join(', '))
+      .join('\u00a0· ')
+  );
 }
 
 /**
- * A bill's row under its chip: what is still owed ("Sisa Rp 540.000") when part of it is paid
- * (unpaid, it is the total on the row already; settled or void, the chip says so), then the line
- * that finds it: when it falls due while owed, its number and the nota. Each part is kept whole,
- * so the line breaks only between them.
+ * A bill's row, as the PC's Sisa column reads it: the amount on the row is what is still owed
+ * while any is (settled or void, the total, drawn quieter or struck). Under the chip, the line that
+ * finds it: its total when part is paid, when it falls due while owed, its number and the nota.
+ * Each part is kept whole, so the line breaks only between them.
  */
 export function billRowLines(
   bill: Pick<BillRow, 'balance' | 'dueOn' | 'status' | 'billNumber' | 'total'>,
   nota: string,
   today: number,
-): { readonly owed: string | null; readonly meta: string } {
+): {
+  readonly amount: number;
+  /** Read aloud with the amount: "Sisa Rp 540.000" while owed. */
+  readonly spoken: string;
+  readonly meta: string;
+} {
   const { owed } = billStanding(bill, today);
   const due = owed === null || bill.dueOn === null ? null : dueTextOf(bill.dueOn);
+  const total =
+    owed === null || bill.balance === bill.total
+      ? null
+      : tp('purchasing.bill.totalLine', { amount: formatMoney(bill.total) });
   return {
-    owed: bill.balance === bill.total ? null : owed,
-    meta: wholeParts([due, bill.billNumber, nota]),
+    amount: owed === null ? bill.total : bill.balance,
+    spoken: owed ?? formatMoney(bill.total),
+    meta: wholeParts([total, due, bill.billNumber, nota]),
   };
 }
 

@@ -315,24 +315,23 @@ export function PartList({
     >
       {place.sections}
       <View style={styles.search}>
-        <View style={styles.searchField}>
-          <SearchField
-            placeholder={ti('inventory.list.searchHint')}
-            accessibilityLabel={t('core.action.search')}
-            clearLabel={ti('inventory.list.clearSearch')}
-            value={text}
-            onChangeText={setText}
-            testID={`${testID}.search`}
-          />
-        </View>
-        {runtime.scanCode === undefined ? null : (
-          <ActionChip
-            label={ti('inventory.list.scan')}
-            icon="scan"
-            onPress={() => void scan()}
-            testID={`${testID}.scan`}
-          />
-        )}
+        <SearchField
+          placeholder={ti('inventory.list.searchHint')}
+          accessibilityLabel={t('core.action.search')}
+          clearLabel={ti('inventory.list.clearSearch')}
+          value={text}
+          onChangeText={setText}
+          scan={
+            runtime.scanCode === undefined
+              ? undefined
+              : {
+                  label: ti('inventory.list.scan'),
+                  onPress: () => void scan(),
+                  testID: `${testID}.scan`,
+                }
+          }
+          testID={`${testID}.search`}
+        />
       </View>
       <View style={styles.chips}>
         <ChipRow testID={`${testID}.chips`}>
@@ -471,8 +470,7 @@ const PartListRow = memo(
 );
 
 const styles = StyleSheet.create({
-  search: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.sm },
-  searchField: { flex: 1 },
+  search: { marginBottom: space.sm },
   chips: { marginBottom: space.xs },
   row: {
     minHeight: touch.rowMin,
