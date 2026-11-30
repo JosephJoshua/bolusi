@@ -55,7 +55,7 @@ it('shows an owner the cash record that came in late, opens it, and marks it che
   // Requests lead, as on the phone; the late cash record has its own tab.
   const tabs = await screen.findAllByRole('tab');
   expect(tabs[0]!.textContent).toContain('Persetujuan');
-  const section = await openSection(/Catatan kas terlambat masuk \(1\)/, CASH);
+  const section = await openSection(/Catatan kas terlambat masuk/, CASH);
   const row = within(section).getByTestId(`${CASH}.row.m-1`);
   expect(row.textContent).toContain('Modal kembalian');
   expect(row.textContent).toContain('Rp\u00a0200.000');
@@ -86,7 +86,11 @@ it('leaves the section out for someone who cannot check it', async () => {
 it('marks the ticked cash records checked at once, after a yes', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now(), flaggedCash: ['m-1', 'm-5'] });
   renderAttention(runtime);
-  const section = await openSection(/Catatan kas terlambat masuk \(2\)/, CASH);
+  const section = await openSection(/Catatan kas terlambat masuk/, CASH);
+  // The count is a badge beside the label, never "(2)" in it.
+  expect(screen.getByRole('tab', { name: /Catatan kas terlambat masuk/ }).textContent).toBe(
+    'Catatan kas terlambat masuk2',
+  );
   // Nothing ticked, nothing to mark together.
   expect(screen.queryByTestId(`${CASH}.checkTicked`)).toBeNull();
   fireEvent.click(within(section).getByTestId(`${CASH}.check.m-1`));
@@ -119,7 +123,7 @@ it('marks the ticked cash records checked at once, after a yes', async () => {
 it('shows an owner the count that lowered stock, with who counted and why, until checked', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now() });
   renderAttention(runtime);
-  const section = await openSection(/Stok berkurang saat dihitung \(1\)/, STOCK);
+  const section = await openSection(/Stok berkurang saat dihitung/, STOCK);
   const [flag] = (
     await runtime.conflicts!.query('listConflicts', {
       status: 'surfaced',
@@ -160,7 +164,7 @@ it('leaves the stock section out for someone who cannot check it', async () => {
 it('searches the section open and hides what does not match', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now() });
   renderAttention(runtime);
-  const section = await openSection(/Catatan kas terlambat masuk \(1\)/, CASH);
+  const section = await openSection(/Catatan kas terlambat masuk/, CASH);
   expect(within(section).getByTestId(`${CASH}.row.m-1`)).toBeTruthy();
   const search = screen.getByTestId('repair.desk.attention.search');
   fireEvent.change(search, { target: { value: 'kembalian' } });
@@ -168,5 +172,5 @@ it('searches the section open and hides what does not match', async () => {
   fireEvent.change(search, { target: { value: 'zzqx' } });
   await waitFor(() => expect(screen.queryByTestId(`${CASH}.row.m-1`)).toBeNull());
   // The tab still counts what waits, whatever the search hides.
-  expect(screen.getByRole('tab', { name: /Catatan kas terlambat masuk \(1\)/ })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: /Catatan kas terlambat masuk/ })).toBeTruthy();
 });
