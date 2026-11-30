@@ -54,6 +54,7 @@ import type { SettingsAccess } from './access.js';
 import { ApprovalPinCard } from '../approval-pin.js';
 import { AccountPanel } from './AccountPanel.js';
 import { DevicesPanel } from './DevicesPanel.js';
+import { AiLimitsPanel } from './AiLimitsPanel.js';
 import { LimitsPanel } from './LimitsPanel.js';
 import { RenameDeviceDialog } from './RenameDevice.js';
 import { RolesPanel } from './RolesPanel.js';
@@ -66,6 +67,7 @@ type SettingsPageKey =
   | 'staffPins'
   | 'devices'
   | 'limits'
+  | 'aiLimits'
   | 'roles'
   | 'fees'
   | 'uncollected'
@@ -104,7 +106,7 @@ export function SettingsPage({
   const methods = useMemo(() => managesPaymentMethods(money), [money]);
   const categories = useMemo(() => managesCategories(money), [money]);
   const words = useMemo(() => managesSearchWords(runtime.searchWords), [runtime]);
-  const { staff, staffPins, devices } = access;
+  const { staff, staffPins, devices, aiLimits } = access;
   // Every label below follows a switch of this PC's language.
   const locale = getLocale();
   const groups = useMemo((): readonly SectionNavGroup<SettingsPageKey>[] => {
@@ -185,9 +187,14 @@ export function SettingsPage({
       {
         key: 'business',
         title: t('core.settings.business'),
-        items: words
-          ? [{ value: 'searchWords' as const, label: t('platform.searchWords.title') }]
-          : [],
+        items: [
+          ...(words
+            ? [{ value: 'searchWords' as const, label: t('platform.searchWords.title') }]
+            : []),
+          ...(aiLimits === undefined
+            ? []
+            : [{ value: 'aiLimits' as const, label: t('auth.aiLimits.title') }]),
+        ],
       },
       {
         key: 'computer',
@@ -195,7 +202,7 @@ export function SettingsPage({
         items: [{ value: 'computer', label: t('auth.pc.settings.thisPc') }],
       },
     ];
-  }, [staff, staffPins, devices, repair, methods, categories, words, locale]);
+  }, [staff, staffPins, devices, aiLimits, repair, methods, categories, words, locale]);
 
   const [page, setPage] = useState<SettingsPageKey>(initialPage);
   const [pending, setPending] = useState<(() => void) | null>(null);
@@ -311,6 +318,8 @@ function Page({
       return <RolesPanel controls={access.staff!} onDirtyChange={onDirtyChange} />;
     case 'devices':
       return <DevicesPanel controls={access.devices!} />;
+    case 'aiLimits':
+      return <AiLimitsPanel controls={access.aiLimits!} />;
     case 'fees':
       return <CancelFeesSettings onDirtyChange={onDirtyChange} />;
     case 'uncollected':

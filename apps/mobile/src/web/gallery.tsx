@@ -64,6 +64,7 @@ import {
   STAFF_MANY,
   StaffDemo,
 } from './staff-demo.js';
+import { AiLimitsDemo } from './ai-limits-demo.js';
 import { DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
 import {
   DEMO_DEVICE_INFO,
@@ -848,6 +849,23 @@ export const ENTRIES: readonly HarnessEntry[] = [
     render: () => (
       <ApproxFrame screen="devices" state={state}>
         <DevicesDemo {...props} />
+      </ApproxFrame>
+    ),
+  })),
+
+  // Batas biaya AI (owner) — the month against every limit; a store owner's own store; offline.
+  ...(
+    [
+      ['ready', {}],
+      ['store', { storesOnly: true }],
+      ['offline', { offline: true }],
+    ] as const
+  ).map(([state, props]) => ({
+    screen: 'ai-limits',
+    state,
+    render: () => (
+      <ApproxFrame screen="ai-limits" state={state}>
+        <AiLimitsDemo {...props} />
       </ApproxFrame>
     ),
   })),
