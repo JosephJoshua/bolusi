@@ -537,6 +537,13 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       // A button scrolled under a sticky header or out of view is not on screen to crowd anything.
       onTop(el, el.getBoundingClientRect()),
   );
+  const scrollerOf = (el: Element): Element | null => {
+    for (let up = el.parentElement; up !== null; up = up.parentElement) {
+      const overflow = getComputedStyle(up).overflowY;
+      if (overflow === 'auto' || overflow === 'scroll') return up;
+    }
+    return null;
+  };
   for (const el of drawn) {
     const box = el.getBoundingClientRect();
     let panel: Element | null = el.parentElement;
@@ -552,7 +559,9 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       }
     }
     const below = drawn.find((other) => {
-      if (other === el) return false;
+      // A button scrolled down to a fixed bar's edge is not crowding the bar: the two do not move
+      // together, so only buttons in the same scrolling region are each other's neighbours.
+      if (other === el || scrollerOf(other) !== scrollerOf(el)) return false;
       const b = other.getBoundingClientRect();
       const overlapX = Math.min(b.right, box.right) - Math.max(b.left, box.left);
       const gap = b.top - box.bottom;
