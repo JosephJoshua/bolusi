@@ -105,3 +105,12 @@ with the switch (`money/receipt-scan.ts`): it fills only what is still empty, th
 amount only from a total read clearly, and says beside the photo when the receipt's
 total differs from the amount typed or the receipt is not from today. Nothing is
 saved until the person saves.
+
+## The assistant's catalog
+
+Every figure the assistant states, and every saved chart, comes from a named measure in
+`apps/server/src/ai/catalog.ts` (servisan masuk, diambil, batal; pembayaran; refund), never
+from SQL a model wrote. `POST /v1/ai/measure` runs one over store days (WIT), broken down by
+store, day or technician. It covers only the stores where the person has "Tanya AI"
+(`platform.ai_ask`, owners and Manajer by default) and the measure's own read permission;
+naming another store is refused.
