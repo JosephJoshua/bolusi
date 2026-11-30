@@ -127,7 +127,7 @@ export function PayDialog({
           value={draft.amount}
           onChange={(text) => setDraft({ ...draft, amount: text })}
           max={MAX_PAYMENT}
-          hint={tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) })}
+          hint={tp('purchasing.pay.balanceHint', { amount: formatMoney(bill.balance) })}
           testId={`${testId}.amount`}
         />
         {form.above ? (

@@ -345,7 +345,6 @@ export const PURCHASING_KEYS = [
   'purchasing.return.discard.message',
   'purchasing.return.settle.title',
   'purchasing.return.settle.outcome',
-  'purchasing.return.settle.qty',
   'purchasing.return.settle.open',
   'purchasing.return.settle.replacedHint',
   'purchasing.return.settle.refusedHint',
@@ -366,6 +365,7 @@ export const PURCHASING_KEYS = [
   'purchasing.return.pickPart',
   'purchasing.return.pickOne',
   'purchasing.desk.filter.sent',
+  'purchasing.pay.balanceHint',
 ] as const;
 
 export type PurchasingKey = (typeof PURCHASING_KEYS)[number];

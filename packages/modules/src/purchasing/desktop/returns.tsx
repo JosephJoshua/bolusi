@@ -537,17 +537,6 @@ export function SettleReturnDialog({
           </p>
         )}
       </div>
-      {lines.map((line) => (
-        <QtyField
-          key={line.itemId}
-          label={line.name}
-          value={draft.counts[line.itemId] ?? 0}
-          onChange={(qty) => form.setCount(line.itemId, qty)}
-          max={line.open}
-          hint={tp('purchasing.return.settle.open', { count: line.open })}
-          testId={`${testId}.line.${line.itemId}`}
-        />
-      ))}
       {draft.outcome === 'credited' ? (
         <>
           <MoneyField
@@ -588,6 +577,17 @@ export function SettleReturnDialog({
           />
         </>
       ) : null}
+      {lines.map((line) => (
+        <QtyField
+          key={line.itemId}
+          label={line.name}
+          value={draft.counts[line.itemId] ?? 0}
+          onChange={(qty) => form.setCount(line.itemId, qty)}
+          max={line.open}
+          hint={tp('purchasing.return.settle.open', { count: line.open })}
+          testId={`${testId}.line.${line.itemId}`}
+        />
+      ))}
       <TextArea
         label={tp('purchasing.return.settle.note')}
         value={draft.note}

@@ -162,7 +162,6 @@ export function ReturnForm({
           <TextButton
             label={tp('purchasing.return.form.addPart')}
             onPress={onPickPart}
-            edge="end"
             testID={`${testID}.addPart`}
           />
         }
@@ -234,9 +233,6 @@ export function ReturnForm({
               );
             })}
           </Rows>
-        )}
-        {draft.lines.length === 0 ? null : (
-          <Text style={[styles.muted, styles.leaves]}>{tp('purchasing.return.form.leaves')}</Text>
         )}
       </Section>
 
@@ -500,27 +496,6 @@ export function SettleReturnStep({
         </Rows>
       </Section>
 
-      <Section title={tp('purchasing.return.lines')} testID={`${testID}.lines`}>
-        <Rows>
-          {lines.map((line) => (
-            <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-              <Text style={styles.lineName}>{line.name}</Text>
-              <QuantityStepper
-                label={tp('purchasing.return.settle.qty')}
-                value={draft.counts[line.itemId] ?? 0}
-                onChange={(qty) => form.setCount(line.itemId, qty)}
-                min={0}
-                max={line.open}
-                decreaseLabel={tp('purchasing.form.decrease')}
-                increaseLabel={tp('purchasing.form.increase')}
-                caption={tp('purchasing.return.settle.open', { count: line.open })}
-                testID={`${testID}.line.${line.itemId}.qty`}
-              />
-            </View>
-          ))}
-        </Rows>
-      </Section>
-
       {draft.outcome === 'credited' ? (
         <View style={styles.credit} testID={`${testID}.credit`}>
           <TextInput
@@ -534,28 +509,31 @@ export function SettleReturnStep({
             selectTextOnFocus
             testID={`${testID}.amount`}
           />
-          <Text style={styles.label}>{tp('purchasing.return.settle.against')}</Text>
-          <Rows style={styles.bleed}>
-            <ListRow
-              primaryText={tp('purchasing.return.settle.held')}
-              selected={draft.billId === null}
-              onPress={() => form.set({ billId: null })}
-              testID={`${testID}.bill.none`}
-            />
-            {form.bills.map((bill) => (
+          {/* The label sits on its rows: the rows' own padding is the gap. */}
+          <View>
+            <Text style={styles.label}>{tp('purchasing.return.settle.against')}</Text>
+            <Rows style={styles.bleed}>
               <ListRow
-                key={bill.id}
-                primaryText={tp('purchasing.return.settle.billOwed', {
-                  bill: bill.billNumber,
-                  amount: formatMoney(bill.balance),
-                })}
-                secondaryText={bill.supplierRef ?? undefined}
-                selected={draft.billId === bill.id}
-                onPress={() => form.set({ billId: bill.id })}
-                testID={`${testID}.bill.${bill.id}`}
+                primaryText={tp('purchasing.return.settle.held')}
+                selected={draft.billId === null}
+                onPress={() => form.set({ billId: null })}
+                testID={`${testID}.bill.none`}
               />
-            ))}
-          </Rows>
+              {form.bills.map((bill) => (
+                <ListRow
+                  key={bill.id}
+                  primaryText={tp('purchasing.return.settle.billOwed', {
+                    bill: bill.billNumber,
+                    amount: formatMoney(bill.balance),
+                  })}
+                  secondaryText={bill.supplierRef ?? undefined}
+                  selected={draft.billId === bill.id}
+                  onPress={() => form.set({ billId: bill.id })}
+                  testID={`${testID}.bill.${bill.id}`}
+                />
+              ))}
+            </Rows>
+          </View>
           <TextInput
             label={tp('purchasing.return.settle.reference')}
             value={draft.reference}
@@ -565,6 +543,26 @@ export function SettleReturnStep({
           />
         </View>
       ) : null}
+
+      <Section title={tp('purchasing.return.lines')} testID={`${testID}.lines`}>
+        <Rows>
+          {lines.map((line) => (
+            <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
+              <QuantityStepper
+                label={line.name}
+                value={draft.counts[line.itemId] ?? 0}
+                onChange={(qty) => form.setCount(line.itemId, qty)}
+                min={0}
+                max={line.open}
+                decreaseLabel={tp('purchasing.form.decrease')}
+                increaseLabel={tp('purchasing.form.increase')}
+                caption={tp('purchasing.return.settle.open', { count: line.open })}
+                testID={`${testID}.line.${line.itemId}.qty`}
+              />
+            </View>
+          ))}
+        </Rows>
+      </Section>
 
       <View style={styles.field}>
         <TextInput

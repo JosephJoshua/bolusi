@@ -337,7 +337,8 @@
     "voidTitle": "Batalkan pembayaran",
     "voidHint": "Tagihan kembali belum lunas sebesar jumlah ini, dan uangnya kembali ke {source}.",
     "voidHintOwner": "Tagihan kembali belum lunas sebesar jumlah ini, dan uangnya kembali ke pemilik.",
-    "voidConfirm": "Batalkan pembayaran"
+    "voidConfirm": "Batalkan pembayaran",
+    "balanceHint": "Sisa tagihan {amount}"
   },
   "view": {
     "returns": "Retur"
@@ -382,7 +383,7 @@
       "settled": "Hasil retur dicatat."
     },
     "form": {
-      "title": "Retur ke supplier",
+      "title": "Retur baru",
       "supplier": "Supplier",
       "parts": "Sparepart",
       "addPart": "Tambah sparepart",
@@ -406,7 +407,6 @@
     "settle": {
       "title": "Hasil retur",
       "outcome": "Apa kata supplier?",
-      "qty": "Jumlah",
       "open": "{count} masih di supplier",
       "replacedHint": "Sparepart pengganti masuk ke stok.",
       "refusedHint": "Sparepart kembali ke stok.",

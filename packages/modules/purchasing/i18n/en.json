@@ -337,7 +337,8 @@
     "voidTitle": "Cancel payment",
     "voidHint": "The bill is owed this amount again, and the money goes back to {source}.",
     "voidHintOwner": "The bill is owed this amount again, and the money goes back to the owner.",
-    "voidConfirm": "Cancel payment"
+    "voidConfirm": "Cancel payment",
+    "balanceHint": "Left on the bill: {amount}"
   },
   "view": {
     "returns": "Returns"
@@ -382,7 +383,7 @@
       "settled": "Outcome recorded."
     },
     "form": {
-      "title": "Return to supplier",
+      "title": "New return",
       "supplier": "Supplier",
       "parts": "Parts",
       "addPart": "Add part",
@@ -406,7 +407,6 @@
     "settle": {
       "title": "Return outcome",
       "outcome": "What did the supplier do?",
-      "qty": "Quantity",
       "open": "{count} still with the supplier",
       "replacedHint": "The replacements go into stock.",
       "refusedHint": "The parts go back into stock.",
