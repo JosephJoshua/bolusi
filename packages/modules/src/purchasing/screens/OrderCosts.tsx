@@ -210,7 +210,8 @@ const styles = StyleSheet.create({
     borderTopWidth: border.hairline,
     borderTopColor: color.border,
   },
-  totalLabel: { ...type.bodyBold, color: color.text },
+  // The label wraps rather than push the amount off the screen.
+  totalLabel: { ...type.bodyBold, color: color.text, flex: 1 },
   totalAmount: {
     ...type.bodyBold,
     color: color.text,
