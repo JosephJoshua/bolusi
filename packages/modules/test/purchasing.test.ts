@@ -695,12 +695,14 @@ describe('review round 2 (2026-10-31)', () => {
         return Promise.resolve(pages[asked.length - 1]);
       },
     } as unknown as PurchasingRuntime;
-    const loaded = await loadOrderPages(rt, 'done', 5, 2);
+    // The phone's search and supplier choice ride along on every page.
+    const loaded = await loadOrderPages(rt, 'done', 5, 2, { text: 'sumber', supplierIds: ['s-1'] });
     expect(loaded.rows.map((row) => row.id)).toEqual(['a', 'b', 'c']);
     expect(loaded.hasMore).toBe(false);
+    const find = { text: 'sumber', supplierIds: ['s-1'] };
     expect(asked).toEqual([
-      { filter: 'done', limit: 2, offset: 0 },
-      { filter: 'done', limit: 2, offset: 2 },
+      { filter: 'done', ...find, limit: 2, offset: 0 },
+      { filter: 'done', ...find, limit: 2, offset: 2 },
     ]);
   });
 

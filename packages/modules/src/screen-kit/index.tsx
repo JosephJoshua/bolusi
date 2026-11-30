@@ -96,3 +96,4 @@ export {
   useShopSynonyms,
   type SearchWordsPort,
 } from './shop-words.js';
+export { useListFilterStep, type OnFilterStep } from './filter-step.js';
