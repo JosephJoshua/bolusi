@@ -8,7 +8,12 @@ import { formatMoney } from '@bolusi/i18n';
 import { ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useDoneNote, type DiscardGuard, type PlaceStep } from '../../screen-kit/index.js';
+import {
+  useDoneNote,
+  type DiscardGuard,
+  type PlaceStep,
+  useToastScope,
+} from '../../screen-kit/index.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 
 import { type PayUndo } from '../forms.js';
@@ -53,6 +58,11 @@ export interface PaySurfaceProps {
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
 }
 
+/** The person a view is about, which its toasts stay with. */
+function shownPerson(view: View): string | null {
+  return view.kind === 'list' || view.kind === 'storeCommission' ? null : view.userId;
+}
+
 export function PaySurface({
   chrome,
   place,
@@ -62,6 +72,7 @@ export function PaySurface({
 }: PaySurfaceProps): React.JSX.Element {
   const runtime = usePayRuntime();
   const [view, setView] = useState<View>({ kind: 'list' });
+  useToastScope(shownPerson(view));
   // Done steps are said in a toast; the note is only kept where no toast is shown.
   const { note: notice, say: setNotice } = useDoneNote();
   const guardRef = useRef<DiscardGuard | null>(null);

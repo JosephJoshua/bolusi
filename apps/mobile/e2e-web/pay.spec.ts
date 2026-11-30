@@ -61,6 +61,22 @@ test('an owner pays a technician the month, commission included', async ({ page 
   await shoot(page, '06b-more');
 });
 
+test('a note about one person goes once the owner moves on to another', async ({ page }) => {
+  await openPay(page, 'owner');
+  await tap(page, 'pay.list.row.u-budi');
+  await tap(page, 'pay.person.pay');
+  await tap(page, 'pay.payout.primary');
+  await expect(toast(page)).toContainText('Budi');
+
+  await tap(page, 'pay.person.back');
+  await tap(page, 'pay.list.row.u-siti');
+  await expect(page.getByTestId('pay.person.kasbon')).toBeVisible();
+  // Gone at once, not after its own few seconds.
+  await expect(page.getByTestId('toast').filter({ visible: true })).toHaveCount(0, {
+    timeout: 500,
+  });
+});
+
 test('an owner gives a kasbon, and sets salary and commission', async ({ page }) => {
   await openPay(page, 'owner');
   await tap(page, 'pay.list.giveKasbon');

@@ -35,7 +35,7 @@ import {
   tpay,
   type PayRuntime,
 } from '@bolusi/modules/pay/screens';
-import type { PlaceStep } from '@bolusi/modules/screen-kit';
+import { useToastScope, type PlaceStep } from '@bolusi/modules/screen-kit';
 import { SegmentedControl, space } from '@bolusi/ui';
 
 import { ta } from '@bolusi/modules/approvals/screens';
@@ -85,6 +85,7 @@ export function KasHome({
   const [picked, setPicked] = useState<Section>('kas');
   // A section taken away (a grant changed) falls back to the other one.
   const section: Section = !paid ? 'kas' : !showsDrawer ? 'pay' : picked;
+  useToastScope(section);
   const [payStep, setPayStep] = useState<PlaceStep | null>(null);
   const payGuard = useRef<DiscardGuard | null>(null);
   const registerPayGuard = useCallback((guard: DiscardGuard | null) => {
