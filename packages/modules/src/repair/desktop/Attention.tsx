@@ -231,9 +231,8 @@ export function AttentionPage({
                           <Tabs
                             items={groups.map((group) => ({
                               value: group.section,
-                              label: tn(ATTENTION_SECTION_COPY[group.section].title, {
-                                count: group.items.length,
-                              }),
+                              label: tn(ATTENTION_SECTION_COPY[group.section].title),
+                              count: group.items.length,
                             }))}
                             value={current.section}
                             onChange={(next) => {
@@ -295,9 +294,7 @@ export function AttentionPage({
                         }
                         rowAlign="start"
                         empty={null}
-                        label={tn(ATTENTION_SECTION_COPY[current.section].title, {
-                          count: current.items.length,
-                        })}
+                        label={tn(ATTENTION_SECTION_COPY[current.section].title)}
                         checks={
                           flaggedRows.length === 0
                             ? undefined

@@ -6,6 +6,7 @@ import {
   AppShell,
   Banner,
   Button,
+  CountBadge,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -300,12 +301,15 @@ export function FlowScreen({
  */
 export function Section({
   title,
+  count,
   action,
   first = false,
   children,
   testID,
 }: {
   readonly title: string;
+  /** How many the section holds, as a badge beside its title, never "(3)" in it. */
+  readonly count?: number | undefined;
   readonly action?: ReactNode;
   /** The screen's first section: the screen's own top padding is room enough above it. */
   readonly first?: boolean | undefined;
@@ -317,7 +321,17 @@ export function Section({
       <View
         style={[styles.sectionHeader, action === undefined ? null : styles.sectionHeaderAction]}
       >
-        <Text style={styles.sectionTitle}>{title}</Text>
+        {count === undefined ? (
+          <Text style={styles.sectionTitle}>{title}</Text>
+        ) : (
+          <View style={styles.sectionTitleRow}>
+            <Text style={styles.sectionTitle}>{title}</Text>
+            <CountBadge
+              count={count}
+              testID={testID === undefined ? undefined : `${testID}.count`}
+            />
+          </View>
+        )}
         {/* A TextButton's padding is hit area: its text lines up with the content's right edge. */}
         {action === undefined ? null : <View style={styles.sectionAction}>{action}</View>}
       </View>
@@ -333,6 +347,8 @@ const styles = StyleSheet.create({
   answers: { flexDirection: 'row', gap: space.md },
   answer: { flex: 1 },
   section: { marginTop: space['2xl'] },
+  // Baseline: a title that wraps at a large font keeps its count beside its first line.
+  sectionTitleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm, flexShrink: 1 },
   // The action goes under the title, at the end, when both do not fit on one line (a large font),
   // so neither breaks mid-phrase beside the other.
   sectionHeader: {

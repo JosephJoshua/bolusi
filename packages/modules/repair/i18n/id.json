@@ -1042,7 +1042,7 @@
   },
   "attention": {
     "title": "Perlu dicek",
-    "requests": "Persetujuan ({count})",
+    "requests": "Persetujuan",
     "seeAll": "Lihat semua ({count})",
     "today": "Hari ini {time}",
     "yesterday": "Kemarin {time}",
@@ -1063,9 +1063,9 @@
     "filter": {
       "kind": "Jenis"
     },
-    "wrongGrades": "Kualitas sparepart berbeda ({count})",
+    "wrongGrades": "Kualitas sparepart berbeda",
     "countChanges": {
-      "title": "Catatan kas terlambat masuk ({count})",
+      "title": "Catatan kas terlambat masuk",
       "check": "Tandai sudah dicek",
       "checkAll": "Tandai semua",
       "checkAllAsk": "Tandai {count} catatan sudah dicek?",
@@ -1083,14 +1083,14 @@
       "countedAt": "Waktu hitung"
     },
     "loweredCounts": {
-      "title": "Stok berkurang saat dihitung ({count})",
+      "title": "Stok berkurang saat dihitung",
       "counted": "Dihitung {counted} dari {expected}",
       "value": "Kurang {count}"
     },
     "missing": "HP tidak ditemukan",
     "opnameUnapplied": "Stock opname belum diterapkan",
     "belowList": {
-      "title": "Harga di bawah daftar ({count})",
+      "title": "Harga di bawah daftar",
       "listed": "daftar {amount}"
     }
   },
