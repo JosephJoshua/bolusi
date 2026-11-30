@@ -131,7 +131,7 @@ export function keepNumbersWhole(text: string): string {
  * itself: its hyphens become non-breaking. Screen text only, as for `keepNumbersWhole`.
  */
 export function keepCodeWhole(code: string): string {
-  return code.replace(/-/g, JOINED_HYPHEN);
+  return code.replace(/-(?!\u2060)/g, JOINED_HYPHEN);
 }
 
 /**
