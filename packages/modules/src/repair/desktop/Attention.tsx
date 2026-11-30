@@ -327,10 +327,14 @@ export function AttentionPage({
                         key={list.key}
                         type="button"
                         onClick={() => onOpenList(list.key)}
-                        className="tabular flex min-h-8 shrink-0 items-center rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                        className="flex min-h-8 shrink-0 items-center gap-2 rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
                         data-testid={`${TEST_ID}.list.${list.key}`}
                       >
-                        {`${tn(ATTENTION_COUNT_KEY[list.key])} (${String(list.count)})`}
+                        {tn(ATTENTION_COUNT_KEY[list.key])}
+                        {/* The same count badge as the tabs above, so the screen counts one way. */}
+                        <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold text-text-muted">
+                          {list.count}
+                        </span>
                       </button>
                     ))}
                   </nav>

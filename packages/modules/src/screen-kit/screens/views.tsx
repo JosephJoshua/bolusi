@@ -321,17 +321,20 @@ export function Section({
       <View
         style={[styles.sectionHeader, action === undefined ? null : styles.sectionHeaderAction]}
       >
-        {count === undefined ? (
-          <Text style={styles.sectionTitle}>{title}</Text>
-        ) : (
-          <View style={styles.sectionTitleRow}>
-            <Text style={styles.sectionTitle}>{title}</Text>
-            <CountBadge
-              count={count}
-              testID={testID === undefined ? undefined : `${testID}.count`}
-            />
-          </View>
-        )}
+        {/* The count rides inside the title's text, so a title that wraps at a large font keeps
+            it after its last word instead of out at the far edge of the line it no longer fills. */}
+        <Text style={styles.sectionTitle}>
+          {title}
+          {count === undefined ? null : (
+            <>
+              {' '}
+              <CountBadge
+                count={count}
+                testID={testID === undefined ? undefined : `${testID}.count`}
+              />
+            </>
+          )}
+        </Text>
         {/* A TextButton's padding is hit area: its text lines up with the content's right edge. */}
         {action === undefined ? null : <View style={styles.sectionAction}>{action}</View>}
       </View>
@@ -347,8 +350,6 @@ const styles = StyleSheet.create({
   answers: { flexDirection: 'row', gap: space.md },
   answer: { flex: 1 },
   section: { marginTop: space['2xl'] },
-  // Baseline: a title that wraps at a large font keeps its count beside its first line.
-  sectionTitleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm, flexShrink: 1 },
   // The action goes under the title, at the end, when both do not fit on one line (a large font),
   // so neither breaks mid-phrase beside the other.
   sectionHeader: {
