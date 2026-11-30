@@ -202,7 +202,8 @@ export function AttentionList({
                   <Section
                     key={group.section}
                     first={n === 0}
-                    title={tn(copy.title, { count: group.items.length })}
+                    title={tn(copy.title)}
+                    count={group.items.length}
                     testID={section}
                   >
                     {checkAll.bulk.refused.length === 0 || refusedIn !== section ? null : (

@@ -1,0 +1,92 @@
+// Reading a filled stock-opname count sheet from a photo (docs/ai.md). The sheet is the one the app
+// printed: numbered rows, each a part, with a box for the count and one for Rusak pieces. The model
+// only copies the row numbers and what is written in the boxes, and says which rows it could not
+// read clearly; putting a count on its part happens on the device, by the printed row number, and
+// the person checks the counts before the usual save. Nothing here touches stock.
+import { CountSheetReading, type ReadCountSheetRes } from '@bolusi/schemas';
+
+import type { AiRequest } from './gateway.js';
+import type { AiPart } from './providers.js';
+
+/** A sheet page holds about sixty rows, a few tokens each; a full page fits well inside this. */
+const MAX_OUTPUT_TOKENS = 6_000;
+
+const SYSTEM = `You read photos of a filled stock count sheet from a phone-repair shop in Indonesia.
+The sheet is printed: a table of numbered rows ("No."), each a part, with two boxes written in by
+hand: "Jumlah" (how many pieces were counted) and "Rusak" (damaged pieces). Copy what is written.
+Never guess, correct or fill in a number.
+
+Rules:
+- One entry in "lines" per printed row that has anything written in its boxes, top to bottom.
+  "row" is the printed row number from the "No." column, "name" the part's name printed on that
+  row, copied as printed.
+- "count" is the number written in the "Jumlah" box, "damaged" the one in the "Rusak" box.
+  Use null for an empty box. A dash or a zero written in a box is 0.
+- "sure" is false when a written number is blurred, crossed out, overwritten, between two rows, or
+  could be read two ways (1 or 7, 4 or 9). Give your best reading in that case, never skip it.
+- "top" is where the middle of the row sits down the photo, in thousandths of the photo's height:
+  0 at the top edge, 1000 at the bottom edge. Use null if you cannot tell.
+- "reference" is the opname number printed at the top of the sheet (for example "OP-W4M-0003"),
+  or null.
+- Skip rows with both boxes empty. Skip headings, totals and signatures.
+- If the photo is not a count sheet, return an empty "lines" and a null "reference".`;
+
+/** The shape the model must answer in, the same as `CountSheetReading`. */
+const SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['reference', 'lines'],
+  properties: {
+    reference: { type: ['string', 'null'] },
+    lines: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['row', 'name', 'count', 'damaged', 'sure', 'top'],
+        properties: {
+          row: { type: 'integer' },
+          name: { type: 'string' },
+          count: { type: ['integer', 'null'] },
+          damaged: { type: ['integer', 'null'] },
+          sure: { type: 'boolean' },
+          top: { type: ['integer', 'null'] },
+        },
+      },
+    },
+  },
+};
+
+/** The gateway request for one photo. A reply that does not fit is sent back once. */
+export function countSheetRequest(photo: AiPart & { kind: 'image' }): AiRequest<CountSheetReading> {
+  return {
+    system: SYSTEM,
+    messages: [{ role: 'user', parts: [photo, { kind: 'text', text: 'Read this count sheet.' }] }],
+    jsonSchema: SCHEMA,
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
+    parse: parseCountSheet,
+  };
+}
+
+export function parseCountSheet(text: string): CountSheetReading {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error('the reply is not JSON');
+  }
+  const parsed = CountSheetReading.safeParse(json);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new Error(`${issue?.path.join('.') ?? 'reply'}: ${issue?.message ?? 'does not fit'}`);
+  }
+  return parsed.data;
+}
+
+/** The server's own check over a reading: a row number read twice belongs to no part. */
+export function checkCountSheet(reading: CountSheetReading): ReadCountSheetRes {
+  const seen = new Map<number, number>();
+  for (const line of reading.lines) seen.set(line.row, (seen.get(line.row) ?? 0) + 1);
+  const repeatedRows = [...seen].filter(([, times]) => times > 1).map(([row]) => row);
+  return { reading, repeatedRows: repeatedRows.sort((a, b) => a - b) };
+}
