@@ -13,6 +13,8 @@ import {
   PutAiLimitReq,
   ReadCountSheetReq,
   ReadCountSheetRes,
+  ReadReceiptReq,
+  ReadReceiptRes,
   ReadNotaReq,
   ReadNotaRes,
   type AiLimitScope,
@@ -25,6 +27,7 @@ import { checkCountSheet, countSheetRequest } from '../ai/count-sheet.js';
 import { AiUnavailableError, type AiRequest } from '../ai/gateway.js';
 import { checkNota, notaRequest } from '../ai/nota.js';
 import type { AiPart } from '../ai/providers.js';
+import { checkReceipt, receiptRequest } from '../ai/receipt.js';
 import { resolveActingUser } from '../auth/acting-user.js';
 import {
   requirePermission,
@@ -46,7 +49,7 @@ const toRp = (milli: number): number => Math.ceil(milli / 1000);
 
 /** The photo types a model is sent; the media upload already checked the bytes are what they say. */
 /** What a kept reading is of; the `ai_reads.kind` check holds the same list. */
-type AiReadKind = 'nota' | 'countSheet';
+type AiReadKind = 'nota' | 'countSheet' | 'receipt';
 
 const READABLE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
@@ -315,5 +318,16 @@ export function createAiRouter(deps: ServerDeps) {
           res: ReadCountSheetRes,
         }),
       ),
-    );
+    )
+    .post('/read/receipt', zJson(ReadReceiptReq), (c) => {
+      const { mediaId, categories } = c.req.valid('json');
+      return withIdentityErrors(c, () =>
+        readPhoto(c, mediaId, {
+          kind: 'receipt',
+          request: (photo) => receiptRequest(photo, categories),
+          check: (reading) => checkReceipt(reading, categories),
+          res: ReadReceiptRes,
+        }),
+      );
+    });
 }

@@ -5,30 +5,14 @@
 import type { ThumbnailRef } from '@bolusi/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { PaperPageStage, PaperReadOutcome } from './paper-read.js';
+
 /** How often a photo is asked about while the server does not have it yet. */
 export const PAPER_POLL_MS = 5_000;
 /** How many times before the screen says the photo will be read once the device is online. */
 export const PAPER_POLLS = 24;
 
-/** What asking the server to read one photo came to. */
-export type PaperReadOutcome<R> =
-  | { readonly kind: 'read'; readonly result: R }
-  | { readonly kind: 'notYet' }
-  | { readonly kind: 'budget' }
-  | { readonly kind: 'unavailable' }
-  | { readonly kind: 'denied' };
-
-/** Where one page's reading stands. */
-export type PaperPageStage =
-  | 'reading'
-  | 'read'
-  /** The model found nothing to read: not this paper, or too unclear. */
-  | 'empty'
-  /** The server has not got the photo in the wait: to read again later. */
-  | 'later'
-  | 'budget'
-  | 'unavailable'
-  | 'denied';
+export type { PaperPageStage, PaperReadOutcome } from './paper-read.js';
 
 export interface PaperPage<R> {
   readonly mediaId: string;

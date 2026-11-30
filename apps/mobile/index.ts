@@ -42,6 +42,7 @@ import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
 import {
   createFetchAiLimits,
   createFetchCountSheetReader,
+  createFetchReceiptReader,
   createFetchNotaReader,
 } from '@bolusi/device/bootstrap/ai-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
@@ -559,6 +560,12 @@ function createRepair(
     }),
     // And a filled opname count sheet, from a photo uploaded through the media queue.
     readCountSheet: createFetchCountSheetReader({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // And a store cost's receipt, with the categories it may suggest.
+    readReceipt: createFetchReceiptReader({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),

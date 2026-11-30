@@ -61,6 +61,7 @@ import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
 import {
   createFetchAiLimits,
   createFetchCountSheetReader,
+  createFetchReceiptReader,
   createFetchNotaReader,
 } from '@bolusi/device/bootstrap/ai-transport';
 import { createAiLimitControls, type AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
@@ -115,6 +116,7 @@ import {
   type HandoffPageLabels,
   type MediaRef,
   type QrisChargeBody,
+  type ReceiptCategoryChoice,
   type VideoMime,
 } from '@bolusi/schemas';
 
@@ -279,6 +281,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const countSheetReaderFor = createFetchCountSheetReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const receiptReaderFor = createFetchReceiptReader({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -510,6 +518,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       ownPay: ownPayFor,
       readNota: notaReaderFor,
       readCountSheet: countSheetReaderFor,
+      readReceipt: receiptReaderFor,
       statusSite: deps.apiBaseUrl,
     });
   }
@@ -1121,6 +1130,16 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       untyped(repairFor(userId).money.run)(knownName(moneyModule.commands, name), input),
     'money.stores': (userId: string) => repairFor(userId).money.stores(),
     'money.roles': (userId: string) => repairFor(userId).money.roles(),
+    'money.readReceipt': (
+      userId: string,
+      mediaId: string,
+      categories: readonly ReceiptCategoryChoice[],
+    ) => {
+      const read = repairFor(userId).money.readReceipt;
+      return read === undefined
+        ? Promise.resolve({ kind: 'unavailable' })
+        : read(mediaId, categories);
+    },
     // The drawer this PC takes cash into: the PC's own setting, whoever is signed in.
     'money.drawer.read': async (userId: string) => {
       repairFor(userId);

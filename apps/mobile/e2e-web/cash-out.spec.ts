@@ -103,3 +103,27 @@ test('the owner sets the limit of a drawer', async ({ page }) => {
   await tap(page, 'money.drawerForm.primary');
   await expect(page.getByText('disimpan.').first()).toBeVisible();
 });
+
+test('an owner photographs a receipt first and the cost is filled from it', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'money.kas.move');
+  await tap(page, 'money.move.kind.expense');
+  await page.getByTestId('money.move.receipt').scrollIntoViewIfNeeded();
+  await shoot(page, 'scan-empty');
+  await tap(page, 'money.move.receipt.press');
+  // The reading fills only what is empty, and says so beside the photo.
+  await expect(page.getByTestId('money.move.receiptNote')).toContainText('Diisi dari nota');
+  await expect(page.getByTestId('money.move.amount.field')).toHaveValue(/50/);
+  await expect(page.getByTestId('money.move.reason.field')).toHaveValue('Bensin motor');
+  await shoot(page, 'scan-filled');
+  await page.getByTestId('money.move.amount').scrollIntoViewIfNeeded();
+  await shoot(page, 'scan-filled-top');
+  // A different amount typed is said, never changed back.
+  await fill(page, 'money.move.amount', '45000');
+  await expect(page.getByTestId('money.move.amountNote')).toContainText('Total di nota');
+  await shoot(page, 'scan-other-total');
+  await tap(page, 'money.move.primary');
+  await expect(page.getByTestId('money.kas.moves')).toContainText('Bensin motor');
+});

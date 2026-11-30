@@ -268,6 +268,15 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
               {cashMoveHint(move)}
             </p>
           ) : null}
+          {/* The receipt's own total, where it differs from the amount or was read unclearly. */}
+          {move.amountNote === null ? null : (
+            <p
+              className="text-small font-semibold text-warning"
+              data-testid={`${testId}.amountNote`}
+            >
+              {move.amountNote}
+            </p>
+          )}
         </div>
         <ReasonField
           label={tm('money.move.reason')}
@@ -282,7 +291,24 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
               onCapture={move.takeReceipt}
               testId={`${testId}.receipt`}
             />
-            <p className="text-small text-text-muted">{tm('money.move.receiptHint')}</p>
+            {move.receiptNote === null ? null : (
+              <p
+                className={
+                  move.receiptNote.warning
+                    ? 'text-small font-semibold text-warning'
+                    : 'text-small text-text-muted'
+                }
+                data-testid={`${testId}.receiptNote`}
+              >
+                {move.receiptNote.text}
+              </p>
+            )}
+            {/* Once a receipt is read, what it said takes the hint's place. */}
+            {move.receiptScans && move.receipt !== null ? null : (
+              <p className="text-small text-text-muted">
+                {tm(move.receiptScans ? 'money.move.receiptHintScan' : 'money.move.receiptHint')}
+              </p>
+            )}
           </div>
         ) : null}
       </div>
