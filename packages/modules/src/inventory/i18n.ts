@@ -385,6 +385,7 @@ export const INVENTORY_KEYS = [
   'inventory.pick.empty',
   'inventory.pick.noMatches',
   'inventory.pick.stock',
+  'inventory.pick.rusak',
   'inventory.pick.onList',
   'inventory.transfer.receive.title',
   'inventory.transfer.receive.sent',

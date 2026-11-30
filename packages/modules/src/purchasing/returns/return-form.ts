@@ -1,0 +1,263 @@
+// What the return screens (phone and PC) work out before they call a command: the return being
+// written, how a return reads in the list, and what settling some of it offers. The commands and
+// rules judge the result again; these only keep the screens from offering what they would refuse.
+// Platform-free and pure.
+import type { StockPlace } from '../../inventory/constants.js';
+import { parseRupiah } from '../../shared/rupiah.js';
+import { MAX_LINE_QTY, MAX_ORDER_LINES, MAX_PAYMENT, type ReturnOutcome } from '../constants.js';
+import { tp, type PurchasingKey } from '../i18n.js';
+import type { ReturnDetailRow, ReturnRow } from './queries.js';
+import type { ReturnLineState } from './state.js';
+
+// ── writing a return ───────────────────────────────────────────────────────────────────────────
+
+/** A part on the return being written, with what this store holds of it in each place. */
+export interface ReturnLine {
+  readonly itemId: string;
+  readonly name: string;
+  readonly qty: number;
+  /** Where the pieces come from: good stock, or Rusak. */
+  readonly place: StockPlace;
+  readonly stock: number;
+  readonly rusak: number;
+}
+
+export interface ReturnDraft {
+  readonly supplierId: string | null;
+  readonly lines: readonly ReturnLine[];
+  readonly reason: string;
+}
+
+export const EMPTY_RETURN: ReturnDraft = { supplierId: null, lines: [], reason: '' };
+
+/** The pieces this store holds of a part in one place. */
+export function heldIn(line: Pick<ReturnLine, 'stock' | 'rusak'>, place: StockPlace): number {
+  return place === 'rusak' ? line.rusak : line.stock;
+}
+
+/** The most a line may send back: what its place holds here. */
+export function returnLineMax(line: ReturnLine): number {
+  return Math.min(MAX_LINE_QTY, heldIn(line, line.place));
+}
+
+/**
+ * A picked part, or one more of it. A part held in Rusak starts from Rusak, since damaged parts
+ * are what usually goes back; the owner can switch it to good stock.
+ */
+export function addReturnLine(
+  draft: ReturnDraft,
+  item: {
+    readonly id: string;
+    readonly name: string;
+    readonly onHand: number;
+    readonly rusak: number;
+  },
+): ReturnDraft {
+  const known = draft.lines.find((line) => line.itemId === item.id);
+  if (known !== undefined) return setReturnQty(draft, item.id, known.qty + 1);
+  if (draft.lines.length >= MAX_ORDER_LINES) return draft;
+  const stock = Math.max(0, item.onHand);
+  const rusak = Math.max(0, item.rusak);
+  const line: ReturnLine = {
+    itemId: item.id,
+    name: item.name,
+    qty: 1,
+    place: rusak > 0 ? 'rusak' : 'stock',
+    stock,
+    rusak,
+  };
+  return { ...draft, lines: [...draft.lines, line] };
+}
+
+export function setReturnQty(draft: ReturnDraft, itemId: string, qty: number): ReturnDraft {
+  return {
+    ...draft,
+    lines: draft.lines.map((line) =>
+      line.itemId === itemId
+        ? { ...line, qty: Math.max(1, Math.min(qty, Math.max(1, returnLineMax(line)))) }
+        : line,
+    ),
+  };
+}
+
+/** Moves a line to the other place, keeping its count within what that place holds. */
+export function setReturnPlace(draft: ReturnDraft, itemId: string, place: StockPlace): ReturnDraft {
+  return {
+    ...draft,
+    lines: draft.lines.map((line) =>
+      line.itemId === itemId
+        ? { ...line, place, qty: Math.max(1, Math.min(line.qty, heldIn(line, place))) }
+        : line,
+    ),
+  };
+}
+
+export function removeReturnLine(draft: ReturnDraft, itemId: string): ReturnDraft {
+  return { ...draft, lines: draft.lines.filter((line) => line.itemId !== itemId) };
+}
+
+/** Which places a line can come from: only those holding the part here, else good stock. */
+export function placesOf(line: ReturnLine): readonly StockPlace[] {
+  const places: StockPlace[] = [];
+  if (line.stock > 0) places.push('stock');
+  if (line.rusak > 0) places.push('rusak');
+  return places.length === 0 ? ['stock'] : places;
+}
+
+export type ReturnProblem = 'supplier' | 'parts' | 'notHere' | 'reason';
+
+/** What still stops the return from being sent, the first thing the owner needs to fix. */
+export function returnProblem(draft: ReturnDraft): ReturnProblem | null {
+  if (draft.supplierId === null) return 'supplier';
+  if (draft.lines.length === 0) return 'parts';
+  if (draft.lines.some((line) => line.qty > heldIn(line, line.place))) return 'notHere';
+  if (draft.reason.trim() === '') return 'reason';
+  return null;
+}
+
+export const RETURN_PROBLEM_KEY: Readonly<Record<ReturnProblem, PurchasingKey>> = {
+  supplier: 'purchasing.return.form.pickSupplier',
+  parts: 'purchasing.return.form.pickParts',
+  notHere: 'purchasing.return.form.notHere',
+  reason: 'purchasing.return.form.needReason',
+};
+
+export function returnChanged(draft: ReturnDraft): boolean {
+  return draft.supplierId !== null || draft.lines.length > 0 || draft.reason.trim() !== '';
+}
+
+export function returnInput(draft: ReturnDraft) {
+  return {
+    supplierId: draft.supplierId ?? '',
+    orderId: null,
+    reason: draft.reason.trim(),
+    lines: draft.lines.map((line) => ({ itemId: line.itemId, qty: line.qty, place: line.place })),
+  };
+}
+
+export const PLACE_LABEL: Readonly<Record<StockPlace, PurchasingKey>> = {
+  stock: 'purchasing.return.place.stock',
+  rusak: 'purchasing.return.place.rusak',
+};
+
+// ── reading a return ───────────────────────────────────────────────────────────────────────────
+
+/** A return's chip: still with the supplier, or done. */
+export function returnChip(row: Pick<ReturnRow, 'open'>): {
+  readonly key: PurchasingKey;
+  readonly icon: 'pending' | 'check';
+  readonly tone: 'neutral' | 'success';
+} {
+  return row.open > 0
+    ? { key: 'purchasing.return.stage.open', icon: 'pending', tone: 'neutral' }
+    : { key: 'purchasing.return.stage.settled', icon: 'check', tone: 'success' };
+}
+
+/** "3 sparepart" once settled; "2 dari 3 masih di supplier" while some are out. */
+export function returnProgress(row: Pick<ReturnRow, 'sent' | 'open'>): string {
+  return row.open === 0
+    ? tp('purchasing.return.parts', { count: row.sent })
+    : tp('purchasing.return.progress', { open: row.open, sent: row.sent });
+}
+
+export const OUTCOME_LABEL: Readonly<Record<ReturnOutcome, PurchasingKey>> = {
+  replaced: 'purchasing.return.outcome.replaced',
+  refused: 'purchasing.return.outcome.refused',
+  credited: 'purchasing.return.outcome.credited',
+};
+
+/** What came of a returned part so far: "Diganti 1 · 2 masih di supplier". */
+export function lineOutcome(line: ReturnLineState): string {
+  const parts: string[] = [];
+  if (line.replaced > 0) parts.push(tp('purchasing.return.line.replaced', { qty: line.replaced }));
+  if (line.refused > 0) parts.push(tp('purchasing.return.line.refused', { qty: line.refused }));
+  if (line.credited > 0) parts.push(tp('purchasing.return.line.credited', { qty: line.credited }));
+  if (line.open > 0) parts.push(tp('purchasing.return.line.open', { qty: line.open }));
+  return parts.join(' · ');
+}
+
+// ── settling ───────────────────────────────────────────────────────────────────────────────────
+
+/** The parts still with the supplier. */
+export function openReturnLines(row: ReturnDetailRow): readonly ReturnLineState[] {
+  return row.lines.filter((line) => line.open > 0);
+}
+
+export interface SettleReturnDraft {
+  readonly outcome: ReturnOutcome | null;
+  /** Pieces this outcome closes, per part. */
+  readonly counts: Readonly<Record<string, number>>;
+  readonly note: string;
+  /** The credit note's amount as typed, for `credited`. */
+  readonly amount: string;
+  /** The bill the credit lowers; null holds it as the supplier's credit. */
+  readonly billId: string | null;
+  readonly reference: string;
+}
+
+/** Everything still out is the start: the supplier usually answers for the whole return at once. */
+export function settleReturnStart(row: ReturnDetailRow): SettleReturnDraft {
+  return {
+    outcome: null,
+    counts: Object.fromEntries(openReturnLines(row).map((line) => [line.itemId, line.open])),
+    note: '',
+    amount: '',
+    billId: null,
+    reference: '',
+  };
+}
+
+export type SettleReturnProblem = 'outcome' | 'nothing' | 'tooMany' | 'amount';
+
+export function settleReturnProblem(
+  row: ReturnDetailRow,
+  draft: SettleReturnDraft,
+): SettleReturnProblem | null {
+  if (draft.outcome === null) return 'outcome';
+  const lines = openReturnLines(row);
+  if (lines.some((line) => (draft.counts[line.itemId] ?? 0) > line.open)) return 'tooMany';
+  if (lines.every((line) => (draft.counts[line.itemId] ?? 0) === 0)) return 'nothing';
+  if (draft.outcome === 'credited' && parseRupiah(draft.amount, MAX_PAYMENT) === null) {
+    return 'amount';
+  }
+  return null;
+}
+
+export const SETTLE_RETURN_PROBLEM_KEY: Readonly<Record<SettleReturnProblem, PurchasingKey>> = {
+  outcome: 'purchasing.return.settle.pickOutcome',
+  nothing: 'purchasing.return.settle.nothing',
+  tooMany: 'purchasing.return.settle.tooMany',
+  amount: 'purchasing.return.settle.needAmount',
+};
+
+export function settleReturnInput(row: ReturnDetailRow, draft: SettleReturnDraft) {
+  const outcome = draft.outcome ?? 'refused';
+  const amount = parseRupiah(draft.amount, MAX_PAYMENT);
+  const note = draft.note.trim();
+  const reference = draft.reference.trim();
+  return {
+    returnId: row.id,
+    outcome,
+    lines: openReturnLines(row)
+      .map((line) => ({ itemId: line.itemId, qty: draft.counts[line.itemId] ?? 0 }))
+      .filter((line) => line.qty > 0),
+    note: note === '' ? null : note,
+    credit:
+      outcome === 'credited' && amount !== null
+        ? { amount, billId: draft.billId, reference: reference === '' ? null : reference }
+        : null,
+  };
+}
+
+/** What the chosen outcome does with the parts, said under the choice. */
+export function outcomeHint(outcome: ReturnOutcome, lines: readonly ReturnLineState[]): string {
+  if (outcome === 'replaced') return tp('purchasing.return.settle.replacedHint');
+  if (outcome === 'credited') return tp('purchasing.return.settle.creditedHint');
+  return tp(
+    lines.some((line) => line.place === 'rusak') && lines.some((line) => line.place === 'stock')
+      ? 'purchasing.return.settle.refusedBothHint'
+      : lines.some((line) => line.place === 'rusak')
+        ? 'purchasing.return.settle.refusedRusakHint'
+        : 'purchasing.return.settle.refusedHint',
+  );
+}

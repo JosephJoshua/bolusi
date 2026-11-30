@@ -15,7 +15,8 @@
     "supplierPaymentVoided": "Supplier payment cancelled",
     "returnSent": "Return to supplier recorded",
     "returnSettled": "Return outcome recorded",
-    "supplierCredited": "Supplier credit recorded"
+    "supplierCredited": "Supplier credit recorded",
+    "supplierWordsKept": "Supplier’s nota wording kept"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -162,7 +163,8 @@
       "check": "Check",
       "missing": "Not on the nota. Fill it in if it came.",
       "extra": "On the nota, but not on the order",
-      "totalOff": "The lines do not add up to the nota’s total. Check them."
+      "totalOff": "The lines do not add up to the nota’s total. Check them.",
+      "pick": "Pick the nota line for this part"
     },
     "complete": "Already in full: {names}"
   },
@@ -215,7 +217,8 @@
       "supplier": "Supplier",
       "stage": "Status",
       "ordered": "Order date",
-      "billed": "Bill date"
+      "billed": "Bill date",
+      "sent": "Sent on"
     }
   },
   "price": {
@@ -336,6 +339,95 @@
     "voidTitle": "Cancel payment",
     "voidHint": "The bill is owed this amount again, and the money goes back to {source}.",
     "voidHintOwner": "The bill is owed this amount again, and the money goes back to the owner.",
-    "voidConfirm": "Cancel payment"
+    "voidConfirm": "Cancel payment",
+    "balanceHint": "Left on the bill: {amount}"
+  },
+  "view": {
+    "returns": "Returns"
+  },
+  "return": {
+    "title": "Return",
+    "new": "New return",
+    "emptyAll": "No returns to suppliers yet.",
+    "stage": {
+      "open": "With supplier",
+      "settled": "Settled"
+    },
+    "parts": "{count} parts",
+    "progress": "{open} of {sent} still with the supplier",
+    "sent": "Sent {date}",
+    "reasonLine": "Reason: {reason}",
+    "lines": "Parts",
+    "lineSent": "{qty} from {place}",
+    "line": {
+      "replaced": "Replaced {qty}",
+      "refused": "Refused {qty}",
+      "credited": "Credited {qty}",
+      "open": "{qty} still with the supplier"
+    },
+    "place": {
+      "stock": "Stock",
+      "rusak": "Damaged"
+    },
+    "outcome": {
+      "replaced": "Replaced",
+      "refused": "Refused",
+      "credited": "Credited"
+    },
+    "history": "Outcomes",
+    "historyTitle": "{outcome}: {count} parts",
+    "creditLine": "Credit {amount}",
+    "creditBill": "Lowers {bill}",
+    "creditHeld": "Held as supplier credit",
+    "settleAction": "Record outcome",
+    "done": {
+      "sent": "Return sent. Stock is lowered.",
+      "settled": "Outcome recorded."
+    },
+    "form": {
+      "title": "New return",
+      "supplier": "Supplier",
+      "parts": "Parts",
+      "addPart": "Add part",
+      "noParts": "No parts yet.",
+      "from": "Taken from",
+      "held": "{qty} in {place}",
+      "noneHere": "None in this store",
+      "qty": "Quantity",
+      "reason": "Reason for the return",
+      "leaves": "The parts leave stock as soon as the return is sent.",
+      "send": "Send return",
+      "pickSupplier": "Pick a supplier first.",
+      "pickParts": "Add a part first.",
+      "notHere": "That is more than the store holds.",
+      "needReason": "Fill in the reason first."
+    },
+    "discard": {
+      "title": "Discard this return?",
+      "message": "This return will be lost."
+    },
+    "settle": {
+      "title": "Return outcome",
+      "outcome": "What did the supplier do?",
+      "open": "{count} still with the supplier",
+      "replacedHint": "The replacements go into stock.",
+      "refusedHint": "The parts go back into stock.",
+      "refusedRusakHint": "The parts go back to Damaged.",
+      "refusedBothHint": "The parts go back where they came from, Stock or Damaged.",
+      "creditedHint": "The credit lowers a bill, or is held for the next one.",
+      "amount": "Credit amount",
+      "against": "Credit goes to",
+      "held": "Hold as supplier credit",
+      "billOwed": "{bill} · {amount} left",
+      "reference": "Credit note no.",
+      "note": "Note",
+      "save": "Save",
+      "pickOutcome": "Pick the outcome first.",
+      "nothing": "Fill in a quantity first.",
+      "tooMany": "That is more than is still with the supplier.",
+      "needAmount": "Fill in the credit amount first."
+    },
+    "pickPart": "Pick a part",
+    "pickOne": "Pick a return to see it."
   }
 }
