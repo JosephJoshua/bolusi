@@ -46,6 +46,13 @@ describe('keepNumbersWhole', () => {
     );
     expect(keepNumbersWhole('Kantor - 0951')).toBe('Kantor - 0951');
   });
+
+  it('keeps a date and its time whole but lets the time move to the next line', () => {
+    expect(keepNumbersWhole('20/07/2026 13.00')).toBe('20/\u206007/\u20602026 13.00');
+    expect(keepNumbersWhole('20/07/2026 13.00 · 0813 1111')).toBe(
+      '20/\u206007/\u20602026 13.00 · 0813\u00A01111',
+    );
+  });
 });
 
 describe('keepCodeWhole', () => {

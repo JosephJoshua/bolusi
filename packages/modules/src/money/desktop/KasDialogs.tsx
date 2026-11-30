@@ -4,7 +4,7 @@
 import { useReceiveDebt } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
 import { useCashCount, useCashMove, useSettleCount } from '../cash-forms.js';
-import { formatDateTime, formatMoney } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 import { Button, Segmented, TextField } from '@bolusi/ui-web';
 import { useState } from 'react';
 
@@ -276,8 +276,11 @@ export function SettleCountDialog({
       title={tm('money.settle.title')}
       description={
         counter === null
-          ? formatDateTime(live.countedAt)
-          : tm('money.settle.countedBy', { name: counter, time: formatDateTime(live.countedAt) })
+          ? keepNumbersWhole(formatDateTime(live.countedAt))
+          : tm('money.settle.countedBy', {
+              name: counter,
+              time: keepNumbersWhole(formatDateTime(live.countedAt)),
+            })
       }
       runner={runner}
       dirty={reason.trim() !== ''}
