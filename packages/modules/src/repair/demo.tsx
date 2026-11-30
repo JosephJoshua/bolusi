@@ -36,6 +36,9 @@ import { normalizePhone } from './contact.js';
 import { partsInWork, ticketMoneyTarget, undoableHandover } from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoPrices } from './price-demo.js';
+import { priceGaps } from './price-gaps.queries.js';
+import type { PriceRow } from './price-rows.js';
+import { catalogKeys } from './device-models.js';
 import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import { demoPurchasingRuntime } from '../purchasing/demo.js';
 import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from '../pay/constants.js';
@@ -1229,6 +1232,37 @@ export function demoRepairRuntime(
     printSettings: () => page([printSettings]),
     uncollectedDays: () => page([{ days: uncollectedLimit }]),
     ...prices.queries,
+    // The demo's own month of servisan, against its list, as the device's query reads them.
+    priceGaps: async () => {
+      const listed = new Set<string>();
+      const all = (await prices.queries['priceList']!({ limit: 10_000 })).rows as PriceRow[];
+      for (const row of all)
+        for (const model of row.models)
+          for (const key of catalogKeys(model.brand, model.model))
+            listed.add(`${key}|${row.repairType}|${row.grade ?? ''}`);
+      return page(
+        priceGaps(
+          tickets
+            .filter((t) => t.claimOfTicketId === null && t.outcome !== 'cancelled')
+            .map((t) => ({
+              id: t.id,
+              brand: t.deviceBrand,
+              model: t.deviceModel,
+              types: t.repairTypes,
+              createdAt: t.createdAt,
+              charged: t.quoteLines
+                .filter((l) => (l.status === 'intake' || l.status === 'applied') && l.amount > 0)
+                .reduce((sum, l) => sum + l.amount, 0),
+            })),
+          (keys, type, grade) =>
+            keys.some(
+              (key) =>
+                listed.has(`${key}|${type}|`) ||
+                (grade !== null && listed.has(`${key}|${type}|${grade}`)),
+            ),
+        ),
+      );
+    },
     lastPhoneCheck: () => page(lastCheck === null ? [] : [lastCheck]),
   };
 

@@ -12,12 +12,14 @@ import type { PriceStart } from '../price-list.js';
 import type { PriceAdjustFilter } from '../price-adjust.js';
 import { PriceAdjustStep } from './PriceAdjustStep.js';
 import { PriceForm } from './PriceForm.js';
+import { PriceGapsStep } from './PriceGapsStep.js';
 import { PriceList } from './PriceList.js';
 
 type View =
   | { readonly kind: 'list' }
   | { readonly kind: 'form'; readonly start: PriceStart }
-  | { readonly kind: 'adjust'; readonly filter: PriceAdjustFilter };
+  | { readonly kind: 'adjust'; readonly filter: PriceAdjustFilter }
+  | { readonly kind: 'gaps' };
 
 export interface PricesSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -78,6 +80,15 @@ export function PricesSurface({
       />
     );
   }
+  if (view.kind === 'gaps') {
+    return (
+      <PriceGapsStep
+        chrome={chrome}
+        onPick={(gap) => openForm({ kind: 'gap', gap })}
+        onBack={() => setView({ kind: 'list' })}
+      />
+    );
+  }
   if (view.kind === 'form') {
     return (
       <PriceForm
@@ -106,6 +117,7 @@ export function PricesSurface({
       onClearNotice={() => setNotice(null)}
       onOpenPrice={(row) => openForm({ kind: 'edit', row })}
       onAddPrice={() => openForm({ kind: 'new' })}
+      onGaps={() => setView({ kind: 'gaps' })}
       onAdjust={(shown) => {
         setFilter(shown);
         setView({ kind: 'adjust', filter: shown });

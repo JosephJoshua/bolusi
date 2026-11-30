@@ -1187,6 +1187,15 @@
       "hintList": "Applies to the prices the list shows now, and saves them at once.",
       "saved": "{count} prices changed.",
       "hintStore": "Applies to this store’s prices shown now, and saves them at once."
+    },
+    "gaps": {
+      "title": "Not priced yet",
+      "hint": "Repairs from the last {days} days at this store on phones the list does not price. The price filled in is what was usually charged; check it before saving.",
+      "count": "{count} servisan",
+      "usually": "usually {amount}",
+      "add": "Add",
+      "banner": "{count} repairs this store did are not on the price list yet.",
+      "view": "View"
     }
   }
 }

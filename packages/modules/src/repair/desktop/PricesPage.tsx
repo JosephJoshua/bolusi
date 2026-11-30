@@ -8,6 +8,7 @@ import {
   Button,
   ChoiceList,
   ConfirmDialog,
+  Dialog,
   EditableGrid,
   FilterPopover,
   PageHeader,
@@ -20,7 +21,7 @@ import {
   type Crumb,
   type GridColumn,
 } from '@bolusi/ui-web';
-import { Percent, ReceiptText, Store } from 'lucide-react';
+import { Percent, Plus, ReceiptText, Store } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
@@ -39,6 +40,15 @@ import {
   useStorePriceForm,
   type PriceType,
 } from '../price-list.js';
+import {
+  gapCells,
+  gapDetail,
+  gapPhone,
+  gapTitle,
+  usePriceGaps,
+  type PriceGapRow,
+} from '../price-gaps.js';
+import { PRICE_GAP_DAYS } from '../price-gaps.queries.js';
 import { linesByType, priceGrid, type PriceGridLine } from '../price-grid.js';
 import type { PriceColumn } from '../price-sheet.js';
 import { MAX_PRICE_PAGE, type PriceRow } from '../prices.queries.js';
@@ -557,6 +567,12 @@ function PriceSheetPage({
   readonly testId: string;
 }): React.JSX.Element {
   const sheet = usePriceSheet({ types, grades, text, repairType, storeColumn });
+  // The repairs done lately on phones the list has no price for; one added leaves the list here.
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
+  const gaps = (usePriceGaps(types) ?? []).filter((gap) => !added.has(gap.id));
+  const [gapsOpen, setGapsOpen] = useState(false);
+  const [gapsHidden, setGapsHidden] = useState(false);
+  const [lastAdded, setLastAdded] = useState<string | null>(null);
   const [adjusting, setAdjusting] = useState(false);
   // Prices a change would have taken to nothing or past the limit, left as they were.
   const [skipped, setSkipped] = useState(0);
@@ -688,6 +704,25 @@ function PriceSheetPage({
           />
         </div>
       )}
+      {gaps.length === 0 || gapsHidden ? null : (
+        <div className="px-6 pb-3" data-testid={`${testId}.gaps.banner`}>
+          <Banner
+            tone="info"
+            message={tn('repair.prices.gaps.banner', { count: formatNumber(gaps.length) })}
+            action={
+              <Button
+                label={tn('repair.prices.gaps.view')}
+                size="sm"
+                disabled={saving}
+                onClick={() => setGapsOpen(true)}
+                data-testid={`${testId}.gaps.view`}
+              />
+            }
+            onDismiss={() => setGapsHidden(true)}
+            dismissLabel={t('core.action.close')}
+          />
+        </div>
+      )}
       {sheet.notice === null ? null : (
         <div className="px-6 pb-3">
           <Banner
@@ -712,6 +747,7 @@ function PriceSheetPage({
           rowProblems={sheet.refused}
           disabled={saving}
           historyKey={sheet.saves}
+          reveal={lastAdded}
           aside={
             sheet.blocked > 0 ? (
               <span className="font-semibold text-danger" data-testid={`${testId}.blocked`}>
@@ -740,6 +776,20 @@ function PriceSheetPage({
           testId={`${testId}.adjust`}
         />
       ) : null}
+      <PriceGapsDialog
+        open={gapsOpen}
+        gaps={gaps}
+        types={types}
+        grades={grades}
+        onAdd={(gap) => {
+          const row = { ...newSheetRow(), cells: gapCells(gap, types, grades) };
+          sheet.setRows([...sheet.rows, row]);
+          setLastAdded(row.id);
+          setAdded((current) => new Set([...current, gap.id]));
+        }}
+        onClose={() => setGapsOpen(false)}
+        testId={`${testId}.gaps`}
+      />
       <ConfirmDialog
         open={discarding}
         title={tn('repair.prices.discard.title')}
@@ -772,5 +822,59 @@ function PriceSheetPage({
         testId={`${testId}.leave`}
       />
     </div>
+  );
+}
+
+/** "Belum ada harga": each gap with what it came in for, and a button that puts it on the sheet. */
+function PriceGapsDialog({
+  open,
+  gaps,
+  types,
+  grades,
+  onAdd,
+  onClose,
+  testId,
+}: {
+  readonly open: boolean;
+  readonly gaps: readonly PriceGapRow[];
+  readonly types: readonly PriceType[];
+  readonly grades: readonly PriceType[];
+  readonly onAdd: (gap: PriceGapRow) => void;
+  readonly onClose: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <Dialog
+      open={open && gaps.length > 0}
+      onRequestClose={onClose}
+      title={tn('repair.prices.gaps.title')}
+      description={tn('repair.prices.gaps.hint', { days: PRICE_GAP_DAYS })}
+      closeLabel={t('core.action.close')}
+      size="lg"
+      testId={testId}
+    >
+      <ul className="flex flex-col divide-y divide-border">
+        {gaps.map((gap) => (
+          <li
+            key={gap.id}
+            className="flex items-center gap-4 py-3"
+            data-testid={`${testId}.row.${gap.id}`}
+          >
+            <div className="min-w-0 flex-1">
+              <p className="break-words font-semibold text-text">
+                {gapPhone(gap)} · {gapTitle(gap, types, grades)}
+              </p>
+              <p className="text-small text-text-muted">{gapDetail(gap)}</p>
+            </div>
+            <Button
+              label={tn('repair.prices.gaps.add')}
+              icon={Plus}
+              onClick={() => onAdd(gap)}
+              data-testid={`${testId}.row.${gap.id}.add`}
+            />
+          </li>
+        ))}
+      </ul>
+    </Dialog>
   );
 }

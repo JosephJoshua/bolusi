@@ -1187,6 +1187,15 @@
       "hintList": "Berlaku untuk harga yang tampil di daftar sekarang, dan langsung disimpan.",
       "saved": "{count} harga diubah.",
       "hintStore": "Berlaku untuk harga toko ini yang tampil sekarang, dan langsung disimpan."
+    },
+    "gaps": {
+      "title": "Belum ada harga",
+      "hint": "Servis {days} hari terakhir di toko ini untuk HP yang belum ada di daftar. Harga yang terisi adalah yang biasanya ditagih; cek dulu sebelum disimpan.",
+      "count": "{count} servisan",
+      "usually": "biasanya {amount}",
+      "add": "Tambahkan",
+      "banner": "{count} servis yang dikerjakan toko ini belum ada di daftar harga.",
+      "view": "Lihat"
     }
   }
 }

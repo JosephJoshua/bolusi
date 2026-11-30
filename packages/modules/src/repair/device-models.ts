@@ -78,6 +78,15 @@ export function catalogKeys(brand: string, name: string): string[] {
 }
 
 /**
+ * One key for a phone however staff wrote it, for grouping: the brand and the model without the
+ * series word when it has one ("Samsung Galaxy A14" and "Samsung A14" are both `samsunga14`).
+ */
+export function phoneKey(brand: string, name: string): string {
+  const tail = name.trim().split(/\s+/).slice(1).join(' ');
+  return tail === '' ? compact(brand, name) : compact(brand, tail);
+}
+
+/**
  * Whether two brand-and-model spellings may be one phone, written any of the ways `catalogKeys`
  * allows ("Samsung" "A54" and "Samsung" "Galaxy A54"): a servisan typed before intake stored the
  * catalog's spelling still matches the same phone named the catalog's way now.

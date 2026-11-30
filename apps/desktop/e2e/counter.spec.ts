@@ -895,3 +895,27 @@ test('an owner checks a servisan whose first price came in below the list', asyn
   await page.getByTestId('repair.desk.attention.belowList.t-3.check').click();
   await expect(flagged).toHaveCount(0);
 });
+
+test('the owner fills the list from repairs it has no price for yet', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page.getByTestId('nav.prices').click();
+  await expect(page.getByTestId('repair.desk.prices.gaps.banner')).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/prices-gaps-banner.png' });
+  await page.getByTestId('repair.desk.prices.gaps.view').click();
+  const dialog = page.getByTestId('repair.desk.prices.gaps');
+  await expect(dialog.getByRole('heading', { name: 'Belum ada harga' })).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/prices-gaps.png' });
+  const first = dialog.locator('li').first();
+  const what = (await first.locator('p').first().textContent()) ?? '';
+  await first.getByRole('button', { name: 'Tambahkan' }).click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  // On the sheet as a new row, waiting for Simpan.
+  await expect(page.getByTestId('repair.desk.prices.save')).toBeEnabled();
+  await expect(page.getByTestId('repair.desk.prices.grid')).toContainText(what.split(' · ')[0]!);
+  await page.screenshot({ path: 'e2e/artifacts/prices-gap-added.png' });
+});

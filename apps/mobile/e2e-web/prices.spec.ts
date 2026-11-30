@@ -259,3 +259,23 @@ test('a store owner raises this store’s prices of one repair by rupiah, and ta
   await toast(page).getByTestId('toast.action').click();
   await expect(amounts.first()).toContainText('125.000');
 });
+
+test('the owner prices a repair the list did not have, from what it was charged', async ({
+  page,
+}) => {
+  await openPrices(page, 'owner');
+  await expect(page.getByTestId('repair.prices.gaps')).toBeVisible();
+  await shoot(page, 'gaps-banner');
+  await page.getByTestId('repair.prices.gaps').getByRole('button').last().click();
+  await expect(page.getByTestId('repair.prices.gaps.row.battery|original|oppoa57')).toContainText(
+    'biasanya Rp',
+  );
+  await shoot(page, 'gaps');
+  await tap(page, 'repair.prices.gaps.row.battery|original|oppoa57');
+  // The repair, the phone and the price usually charged, for the owner to check.
+  await expect(page.getByTestId('repair.priceForm.models.picked.0')).toContainText('A57');
+  await expect(page.getByTestId('repair.priceForm.amount.field')).toHaveValue('300.000');
+  await shoot(page, 'gap-form');
+  await tap(page, 'repair.priceForm.primary');
+  await expect(toast(page)).toContainText('Ganti baterai');
+});
