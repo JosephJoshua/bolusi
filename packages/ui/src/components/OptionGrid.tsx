@@ -107,7 +107,8 @@ const styles = StyleSheet.create({
   },
   // No lineHeight: Android 15+ drops the last word of a one-line label that has one (RN #57110).
   label: { fontSize: type.bodySm.fontSize, fontWeight: type.bodySm.fontWeight },
-  compactLabel: { fontSize: type.caption.fontSize, fontWeight: '600' },
+  // The same weight at both sizes, so every choice control reads alike.
+  compactLabel: { fontSize: type.caption.fontSize, fontWeight: type.bodySm.fontWeight },
   // A label longer than the whole width at a large font wraps inside its cell instead of running off.
   cellLabel: { flexShrink: 1, textAlign: 'center' },
   // Several on their own: each cell reads as a line of a checklist, box first, text from the left.

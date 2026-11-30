@@ -186,7 +186,7 @@ function ConfirmStep({ state, onChange }: EnrollmentScreenProps): React.JSX.Elem
           ))}
         </Rows>
       )}
-      <PhoneOwner state={state} onChange={onChange} />
+      {/* The name first: the button waits on it, so it stays in view above a long staff list. */}
       <View style={styles.section}>
         <TextInput
           label={t('auth.enroll.deviceNameField')}
@@ -198,6 +198,7 @@ function ConfirmStep({ state, onChange }: EnrollmentScreenProps): React.JSX.Elem
           testID="enroll-device-name"
         />
       </View>
+      <PhoneOwner state={state} onChange={onChange} />
       <UnsyncedChanges state={state} />
     </View>
   );
@@ -247,6 +248,9 @@ function PhoneOwner({
         }}
         testID="enroll-owner-kind"
       />
+      <Text style={styles.fieldHint} testID="enroll-owner-hint">
+        {hint}
+      </Text>
       {chosen === null ? null : (
         <Rows style={styles.owners}>
           {people.map((person) => (
@@ -260,9 +264,6 @@ function PhoneOwner({
           ))}
         </Rows>
       )}
-      <Text style={styles.fieldHint} testID="enroll-owner-hint">
-        {hint}
-      </Text>
     </View>
   );
 }

@@ -175,14 +175,17 @@ export function ItemsHome({
   ];
   const sections =
     options.length > 1 ? (
-      // Drawn by every section, shown by one. Every section stays in view in equal cells: four
-      // share a tablet's row and fall to two by two on a phone, compact so they take little height.
+      // Drawn by every section, shown by one: built afresh for the one shown, so a scrolling row
+      // lays out where it is seen and brings the picked section into sight.
       <View key={section} style={styles.sections}>
         <SegmentedControl<Section>
           options={options}
           value={section}
           onChange={setPicked}
-          size="compact"
+          // Up to three share the width; a fourth would stack them a row each, so they scroll in
+          // one row instead.
+          layout={options.length > 3 ? 'scroll' : 'fill'}
+          bleed={options.length > 3}
           testID="items.sections"
         />
       </View>
@@ -247,5 +250,5 @@ export function ItemsHome({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { display: 'none' },
-  sections: { marginBottom: space.xl },
+  sections: { marginBottom: space.md },
 });
