@@ -14,6 +14,7 @@ import {
   paysByBank,
   severalDrawers,
   sourceLabel,
+  startingSource,
   type PayDraft,
 } from './payments/pay-form.js';
 import type { PaymentRow, PaymentSourceRow } from './payments/queries.js';
@@ -45,18 +46,23 @@ export function usePayForm(bill: BillDetailRow, onDone: () => void): PayForm {
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
   const [from] = useState<PayDraft>(() => payDraftOf(bill));
-  const [typed, setDraft] = useState<PayDraft>(from);
+  const [typed, setTyped] = useState<PayDraft>(from);
+  const [picked, setPicked] = useState(false);
   const [nonce, setNonce] = useState(0);
   const sources = usePurchasingQuery(
     async (rt) => (await rt.query('paymentSources', {})).rows,
     `paymentSources:${String(nonce)}`,
   );
-  // A payer who may not use the main drawer starts on the first source they may pay from.
+  // Until the payer picks, it starts from a source that can cover the amount (a drawer holding
+  // enough, else the bank or the owner), so it never opens blocked by an empty drawer.
   const offered = sources.status === 'ready' ? sources.data : null;
+  const start = offered === null ? null : startingSource(offered, payAmount(typed));
   const draft =
-    offered === null || offered.length === 0 || offered.some((row) => row.source === typed.source)
+    offered === null ||
+    start === null ||
+    (picked && offered.some((row) => row.source === typed.source))
       ? typed
-      : { ...typed, source: offered[0]!.source };
+      : { ...typed, source: start };
   const amount = payAmount(draft);
   const bank = paysByBank(draft, offered ?? []);
   // Out of a drawer, no more than its book says is in it, as the command checks again.
@@ -75,7 +81,10 @@ export function usePayForm(bill: BillDetailRow, onDone: () => void): PayForm {
   const gap = missing !== null ? tp(missing) : short;
   return {
     draft,
-    setDraft,
+    setDraft: (next) => {
+      if (next.source !== draft.source) setPicked(true);
+      setTyped(next);
+    },
     dirty: JSON.stringify(typed) !== JSON.stringify(from),
     sources,
     retrySources: () => setNonce((n) => n + 1),

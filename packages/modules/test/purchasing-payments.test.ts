@@ -19,6 +19,7 @@ import { allocate } from '../src/purchasing/payments/balances.js';
 import {
   billChip,
   billChipIn,
+  startingSource,
   billRowLines,
   paymentLine,
   severalDrawers,
@@ -658,5 +659,33 @@ describe('how a bill reads in the list', () => {
     expect(billChip({ ...bill, balance: 0, dueOn: today }, today).key).toBe(
       'purchasing.bill.settled',
     );
+  });
+});
+
+describe('where a payment starts from', () => {
+  const drawer = (source: string, balance: number) => ({
+    source,
+    kind: 'cash' as const,
+    name: null,
+    balance,
+  });
+  const bank = { source: 'bank:bca', kind: 'bank' as const, name: 'BCA', balance: null };
+  const owner = { source: 'owner', kind: 'owner' as const, name: null, balance: null };
+
+  test('a drawer holding enough, the main one first', () => {
+    expect(startingSource([drawer('cash', 900_000), bank, owner], 540_000)).toBe('cash');
+  });
+
+  test('an empty drawer is passed over for one that can pay, so the form never opens blocked', () => {
+    expect(startingSource([drawer('cash', 0), drawer('cash:2', 600_000), owner], 540_000)).toBe(
+      'cash:2',
+    );
+    expect(startingSource([drawer('cash', 0), bank, owner], 540_000)).toBe('bank:bca');
+    expect(startingSource([drawer('cash', 0), owner], 540_000)).toBe('owner');
+  });
+
+  test('with nothing to pay yet, the first source', () => {
+    expect(startingSource([drawer('cash', 0), owner], null)).toBe('cash');
+    expect(startingSource([], 540_000)).toBeNull();
   });
 });
