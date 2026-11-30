@@ -161,7 +161,7 @@ const complete = () => screen.getByTestId('complete').textContent;
 
 /** Cash handed over exactly, on the first line. */
 function takeCash(methods: ReturnType<typeof within>) {
-  fireEvent.click(methods.getByRole('button', { name: 'Tunai' }));
+  fireEvent.click(methods.getByRole('radio', { name: 'Tunai' }));
   fireEvent.change(screen.getByTestId('pay.line0.tendered'), { target: { value: '150000' } });
 }
 
@@ -170,7 +170,7 @@ describe('QRs at checkout', () => {
     render(<Checkout port={xendit().port} />);
     expect(await screen.findByTestId('pay.line0.showQr')).toBeTruthy();
     const methods = within(screen.getByTestId('pay.line0.methods'));
-    expect(methods.getByRole('button', { name: 'QRIS BCA' }).getAttribute('aria-pressed')).toBe(
+    expect(methods.getByRole('radio', { name: 'QRIS BCA' }).getAttribute('aria-checked')).toBe(
       'true',
     );
   });

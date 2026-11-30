@@ -7,7 +7,15 @@
  *
  * Photos resolve to a labelled grey placeholder image, never anything that looks like a real photo.
  */
-import { FuzzyIndex, PLATFORM_PERMISSION, type PaperSettings } from '@bolusi/core';
+import {
+  cleanShopWords,
+  DomainError,
+  FuzzyIndex,
+  NO_SYNONYMS,
+  PLATFORM_PERMISSION,
+  shopWordsSchema,
+  type PaperSettings,
+} from '@bolusi/core';
 import type { AnyMediaRef, MediaRef, ThumbnailRef, VideoRef } from '@bolusi/schemas';
 import { markFresh } from '@bolusi/ui/fresh';
 
@@ -15,21 +23,34 @@ import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { demoApprovals } from '../approvals/demo.js';
 import { demoInventoryRuntime } from '../inventory/demo.js';
 import { INVENTORY_CONFLICT_KEY, INVENTORY_PERMISSION } from '../inventory/constants.js';
-import { CASH_ACCOUNT, HANDOVER_REFUND_REASON, MONEY_PERMISSION } from '../money/constants.js';
+import {
+  CASH_ACCOUNT,
+  HANDOVER_REFUND_REASON,
+  MONEY_APPROVAL_KIND,
+  MONEY_PERMISSION,
+} from '../money/constants.js';
 import { demoCountConflicts, demoMoneyLedger, demoQris } from '../money/demo.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import {
   DEFAULT_UNCOLLECTED_DAYS,
   IN_PROGRESS_OUTCOMES,
+  REPAIR_CONFLICT_KEY,
   REPAIR_PERMISSION,
+  REPAIR_TICKET_ENTITY,
   ownershipVideoSlot,
   type RepairOutcome,
 } from './constants.js';
 import { normalizePhone } from './contact.js';
 import { partsInWork, ticketMoneyTarget, undoableHandover } from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
+import { demoPrices } from './price-demo.js';
+import { priceGaps } from './price-gaps.queries.js';
+import type { PriceRow } from './price-rows.js';
+import { catalogKeys } from './device-models.js';
 import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import { demoPurchasingRuntime } from '../purchasing/demo.js';
+import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from '../pay/constants.js';
+import { demoPayRuntime } from '../pay/demo.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
   NOTHING_HIDDEN,
@@ -60,6 +81,7 @@ import {
   demoModelPhoto,
   demoSearchDeviceModels,
 } from './phone-catalog-demo.js';
+import { demoSearchWords, demoSynonyms, setDemoSearchWords } from '../shared/demo-search-words.js';
 
 /** The phone harness's fixed clock, so its screenshots never change. */
 export const DEMO_NOW = Date.UTC(2026, 6, 21, 3, 0, 0);
@@ -92,6 +114,8 @@ export const DEMO_REPAIR_ROLES = {
       PLATFORM_PERMISSION.conflictView,
       PLATFORM_PERMISSION.conflictAcknowledge,
       PLATFORM_PERMISSION.aiScan,
+      ...Object.values(PAY_PERMISSION),
+      PLATFORM_PERMISSION.manageSearchWords,
     ],
   },
   counter: {
@@ -110,12 +134,13 @@ export const DEMO_REPAIR_ROLES = {
       M.receive,
       M.moveCash,
       M.countCash,
+      PAY_PERMISSION.own,
     ],
   },
   technician: {
     userId: 'u-budi',
     name: 'Budi Santoso',
-    permissions: [P.read, P.work, I.read, I.useParts],
+    permissions: [P.read, P.work, I.read, I.useParts, PAY_PERMISSION.own],
   },
   /** A manager: counter and repair work, plus the owners' money decisions up to a limit. */
   manager: {
@@ -147,8 +172,10 @@ export const DEMO_REPAIR_ROLES = {
       M.refund,
       M.voidPayment,
       M.extendCredit,
+      PAY_PERMISSION.own,
+      PAY_PERMISSION.advances,
     ],
-    /** Per servisan, as the store owner set them in "Batas wewenang". */
+    /** Per servisan (kasbon: per kasbon), as the store owner set them in "Batas wewenang". */
     limits: {
       [P.discount]: 50_000,
       [P.cancel]: 50_000,
@@ -156,6 +183,7 @@ export const DEMO_REPAIR_ROLES = {
       [M.refund]: 30_000,
       [M.voidPayment]: 30_000,
       [M.extendCredit]: 100_000,
+      [PAY_PERMISSION.advances]: 1_000_000,
     },
   },
   /** A store owner: may choose what this store uses, not change the franchise's lists. */
@@ -172,6 +200,7 @@ export const DEMO_REPAIR_ROLES = {
       P.setCancelFees,
       P.correctDownPayment,
       P.setPrintSettings,
+      P.setStorePrices,
       P.setUncollectedDays,
       P.warrantyException,
       // Categories are the business owner's alone.
@@ -179,6 +208,7 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(M).filter(
         (id) => id !== M.manageCentralAccounts && id !== M.manageCategories,
       ),
+      ...Object.values(PAY_PERMISSION),
     ],
   },
 } as const;
@@ -777,6 +807,11 @@ export function demoTicketCount(search: string): number {
   return Number.isInteger(count) && count > 0 ? count : 0;
 }
 
+/** Whether a preview URL asks for a full Perlu dicek (`?busy=1`): many requests and flagged records. */
+export function demoBusy(search: string): boolean {
+  return new URLSearchParams(search).get('busy') === '1';
+}
+
 /** The cash entries a preview URL flags as come in after a count (`?flagged=m-1,m-5`), if any. */
 export function demoFlaggedCash(search: string): readonly string[] | undefined {
   const flagged = new URLSearchParams(search).get('flagged');
@@ -889,6 +924,8 @@ export interface DemoRepairOptions {
   readonly tickets?: number | undefined;
   /** Cash entries that came in after a count they predate; last night's float when left out. */
   readonly flaggedCash?: readonly string[] | undefined;
+  /** A dozen more requests waiting on an owner, with long reasons, so Perlu dicek is seen full. */
+  readonly busyAttention?: boolean | undefined;
 }
 
 /** The demo runtime, plus switching who acts, so "switch user" in the preview keeps the same tickets. */
@@ -908,6 +945,7 @@ export function demoRepairRuntime(
     volume = 'sample',
     tickets: ticketCount = 0,
     flaggedCash = ['m-1'],
+    busyAttention = false,
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
@@ -935,6 +973,13 @@ export function demoRepairRuntime(
   const notify = (): void => {
     for (const listener of listeners) listener();
   };
+  // The business's price list and this store's own prices.
+  const prices = demoPrices({
+    now,
+    notify,
+    typeOrder: () => options.lists.repairTypes.map((type) => type.id),
+    gradeOrder: () => options.lists.grades.map((grade) => grade.id),
+  });
 
   // Recorded as the command does: the store's list now, a kept type keeps its terms.
   const recordedTypes = (
@@ -1053,7 +1098,7 @@ export function demoRepairRuntime(
         index: new FuzzyIndex(
           tickets.map((t) => ({
             id: t.id,
-            text: [t.customerName, t.deviceBrand, t.deviceModel],
+            text: [t.customerName, t.deviceBrand, t.deviceModel, t.complaint],
             phones: [t.customerPhone],
             numbers: [t.deviceImei],
             codes: [t.ticketNumber],
@@ -1162,7 +1207,7 @@ export function demoRepairRuntime(
     searchTickets: (input) =>
       page(
         ticketSearch()
-          .search(String(input['text']), Number(input['limit'] ?? 20))
+          .search(String(input['text']), Number(input['limit'] ?? 20), demoSynonyms())
           .map((hit) => find(hit.id)),
       ),
     searchDeviceModels: (input) =>
@@ -1180,15 +1225,17 @@ export function demoRepairRuntime(
         })),
       );
       return page(
-        index.search(String(input['text']), Number(input['limit'] ?? 10)).map((hit) => {
-          const t = customers.get(hit.id)!;
-          return {
-            id: t.customerId,
-            name: t.customerName,
-            phone: t.customerPhone,
-            createdAt: t.createdAt,
-          };
-        }),
+        index
+          .search(String(input['text']), Number(input['limit'] ?? 10), NO_SYNONYMS)
+          .map((hit) => {
+            const t = customers.get(hit.id)!;
+            return {
+              id: t.customerId,
+              name: t.customerName,
+              phone: t.customerPhone,
+              createdAt: t.createdAt,
+            };
+          }),
       );
     },
     getTicket: (input) => page([withClaims(find(String(input['ticketId'])))]),
@@ -1204,10 +1251,43 @@ export function demoRepairRuntime(
     cancelFees: () => page([cancelFees]),
     printSettings: () => page([printSettings]),
     uncollectedDays: () => page([{ days: uncollectedLimit }]),
+    ...prices.queries,
+    // The demo's own month of servisan, against its list, as the device's query reads them.
+    priceGaps: async () => {
+      const listed = new Set<string>();
+      const all = (await prices.queries['priceList']!({ limit: 10_000 })).rows as PriceRow[];
+      for (const row of all)
+        for (const model of row.models)
+          for (const key of catalogKeys(model.brand, model.model))
+            listed.add(`${key}|${row.repairType}|${row.grade ?? ''}`);
+      return page(
+        priceGaps(
+          tickets
+            .filter((t) => t.claimOfTicketId === null && t.outcome !== 'cancelled')
+            .map((t) => ({
+              id: t.id,
+              brand: t.deviceBrand,
+              model: t.deviceModel,
+              types: t.repairTypes,
+              createdAt: t.createdAt,
+              charged: t.quoteLines
+                .filter((l) => (l.status === 'intake' || l.status === 'applied') && l.amount > 0)
+                .reduce((sum, l) => sum + l.amount, 0),
+            })),
+          (keys, type, grade) =>
+            keys.some(
+              (key) =>
+                listed.has(`${key}|${type}|`) ||
+                (grade !== null && listed.has(`${key}|${type}|${grade}`)),
+            ),
+        ),
+      );
+    },
     lastPhoneCheck: () => page(lastCheck === null ? [] : [lastCheck]),
   };
 
   const commands: Record<string, (input: Input) => unknown> = {
+    ...prices.commands,
     openTicket: (input) => {
       // The wizard mints the id when intake starts (so a double submit opens one ticket).
       const id =
@@ -1861,6 +1941,8 @@ export function demoRepairRuntime(
   }
   // Everyone asks for and answers approvals; the decision's own permission says what.
   let permitted = new Set<string>([...actor.permissions, APPROVAL_PERMISSION.use]);
+  // Pay, beside the ledger: built below, asked for by a kasbon approved here.
+  let pay: ReturnType<typeof demoPayRuntime> | null = null;
   // Last night's float came in after the count it is dated before, and yesterday's count found a
   // screen fewer: Perlu dicek asks an owner to look at both.
   const conflicts = demoCountConflicts({
@@ -1877,6 +1959,14 @@ export function demoRepairRuntime(
         entityType: 'inventory_movement',
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       })),
+      // A servisan taken in to check first, priced afterwards below the list.
+      {
+        entryId: 't-3',
+        detectedAt: now - 5 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.belowList,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
     ],
     actor: () => actor.userId,
     hasPermission: (id) => permitted.has(id),
@@ -1884,6 +1974,16 @@ export function demoRepairRuntime(
   });
   const approvals = demoApprovals({
     kinds: {
+      // A kasbon above the Manajer's limit, asked of an owner.
+      [PAY_APPROVAL_KIND.advance]: {
+        permission: PAY_PERMISSION.advances,
+        commandPermission: PAY_PERMISSION.advances,
+        amount: (input) => Number(input['amount'] ?? 0),
+        targetId: (input) => String(input['userId']),
+        targetType: PAY_EMPLOYEE_ENTITY,
+        targetName: (input) => NAMES.get(String(input['userId'])) ?? null,
+        apply: (input) => pay?.run('giveAdvance', input as never),
+      },
       'repair.discount': {
         permission: P.discount,
         commandPermission: P.quoteChange,
@@ -1992,6 +2092,14 @@ export function demoRepairRuntime(
           return result;
         },
       },
+      // A permit: approving changes nothing until the asker records that very cash-out.
+      [MONEY_APPROVAL_KIND.cashOut]: {
+        permission: MONEY_PERMISSION.manageAccounts,
+        commandPermission: MONEY_PERMISSION.moveCash,
+        amount: (input) => Number(input['amount'] ?? 0),
+        targetId: (input) => String(input['entryId']),
+        apply: () => null,
+      },
       'money.reduceCharge': {
         permission: MONEY_PERMISSION.refund,
         commandPermission: MONEY_PERMISSION.refund,
@@ -2023,6 +2131,23 @@ export function demoRepairRuntime(
         by: DEMO_REPAIR_ROLES.counter,
         at: HARNESS_NOW - 20 * 60_000,
       },
+      // A store upkeep cost above the drawer's limit, approved by the owner, for the counter to record.
+      {
+        kind: MONEY_APPROVAL_KIND.cashOut,
+        input: {
+          entryId: '01920000-0000-7000-8000-00000000ca01',
+          kind: 'expense',
+          amount: 750_000,
+          reason: 'Servis AC toko',
+          drawer: CASH_ACCOUNT,
+          category: 'upkeep',
+        },
+        reason: 'Servis AC toko',
+        by: DEMO_REPAIR_ROLES.counter,
+        at: HARNESS_NOW - 50 * 60_000,
+        approvedBy: { ...DEMO_REPAIR_ROLES.owner, at: HARNESS_NOW - 40 * 60_000 },
+      },
+      ...(busyAttention ? busyRequests(tickets) : []),
     ],
   });
   // Orders to suppliers: a delivery received lands on the shelf above.
@@ -2038,9 +2163,25 @@ export function demoRepairRuntime(
     },
     notify,
   });
+  pay = demoPayRuntime({
+    now: HARNESS_NOW,
+    actor: () => ({
+      userId: actor.userId,
+      permissions: [...permitted],
+      limits: (actor as { readonly limits?: Readonly<Record<string, number>> }).limits ?? {},
+    }),
+    staff: [...NAMES].map(([id, name]) => ({ id, name })),
+    owners: [DEMO_REPAIR_ROLES.owner.userId, DEMO_REPAIR_ROLES.storeOwner.userId],
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    notify,
+  });
   const runtime = {
     inventory,
     purchasing,
+    pay,
     // The demo keeps no log; the apps wire their diagnostics channel.
     diagnostics: { warn: () => {} },
     get userId() {
@@ -2127,6 +2268,33 @@ export function demoRepairRuntime(
         return actor.userId;
       },
     },
+    // The owner's search words, kept for every demo module (shared/demo-search-words.ts).
+    searchWords: {
+      query: () => Promise.resolve({ rows: [{ groups: demoSearchWords() }], nextCursor: null }),
+      run: (_name: string, input: Input) => {
+        if (!permitted.has(PLATFORM_PERMISSION.manageSearchWords)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const parsed = shopWordsSchema.safeParse(
+          cleanShopWords(input['groups'] as readonly (readonly string[])[]),
+        );
+        if (!parsed.success) return Promise.reject(new DomainError('VALIDATION_FAILED'));
+        setDemoSearchWords(parsed.data);
+        notify();
+        return Promise.resolve({ groups: parsed.data.length });
+      },
+      hasPermission: (id: string) => permitted.has(id),
+      colleagueHasPermission: () => false,
+      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      newId: () => `w-new-${String(Math.random()).slice(2, 10)}`,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      get userId() {
+        return actor.userId;
+      },
+    },
     technicians: () =>
       Promise.resolve(TECHNICIANS.map((id) => ({ id, name: NAMES.get(id) ?? id }))),
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
@@ -2154,4 +2322,32 @@ export function demoRepairRuntime(
     },
   };
   return runtime as unknown as DemoRepairRuntime;
+}
+
+const BUSY_REASONS = [
+  'Pelanggan tetap, sudah servis lima kali tahun ini dan membawa dua pelanggan baru',
+  'LCD bawaan pelanggan retak di sudut, minta potongan harga jasa',
+  'Teknisi terlambat dua hari dari janji',
+  'Pelanggan keberatan dengan harga sparepart',
+];
+
+/** A request on each of a dozen open servisans, spread over the last two days. */
+function busyRequests(tickets: readonly TicketDetailRow[]) {
+  return tickets
+    .filter((ticket) => ticket.returnedAt === null && ticket.cancelledAt === null)
+    .slice(1, 13)
+    .map((ticket, i) => ({
+      kind: 'repair.discount',
+      input: {
+        ticketId: ticket.id,
+        kind: 'discount',
+        description: 'Diskon',
+        amount: -(10_000 + i * 5_000),
+        reason: BUSY_REASONS[i % BUSY_REASONS.length]!,
+        customerAgreed: false,
+      },
+      reason: BUSY_REASONS[i % BUSY_REASONS.length]!,
+      by: i % 2 === 0 ? DEMO_REPAIR_ROLES.counter : DEMO_REPAIR_ROLES.technician,
+      at: HARNESS_NOW - (i + 1) * 3 * 60 * 60_000,
+    }));
 }

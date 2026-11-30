@@ -28,6 +28,11 @@ export type StaffStep =
   /** Just added: hand the phone over for their PIN, or later. */
   | { readonly kind: 'added'; readonly id: string; readonly name: string };
 
+/** The person a step is about, which its toasts stay with; null on the list and when adding. */
+export function staffStepPerson(step: StaffStep): string | null {
+  return step.kind === 'list' || step.kind === 'add' ? null : step.id;
+}
+
 /** The page a tap on a person opens, or null when this owner may not change them. */
 export function stepForMember(member: StaffMember, actor: StaffActor): StaffStep | null {
   if (!canManageMember(member, actor)) return null;

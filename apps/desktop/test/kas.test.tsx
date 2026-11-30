@@ -16,7 +16,34 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../src/renderer/App.js';
+import type * as CaptureDialogs from '../src/renderer/capture-dialogs.js';
+import type * as Capture from '../src/renderer/capture.js';
 import { onBoard } from './desk.js';
+
+// jsdom has no webcam: a receipt photo asked for is taken at once. The dialogs have their own tests.
+vi.mock('../src/renderer/capture-dialogs.js', async (importOriginal) => {
+  const real = await importOriginal<typeof CaptureDialogs>();
+  return {
+    ...real,
+    createCaptureDialogs: (): ReturnType<typeof real.createCaptureDialogs> => {
+      const dialogs = real.createCaptureDialogs();
+      return {
+        ...dialogs,
+        capture: {
+          ...dialogs.capture,
+          photo: () => Promise.resolve({ bytes: new Uint8Array([0xff, 0xd8]), mime: 'image/jpeg' }),
+        },
+      };
+    },
+  };
+});
+
+// Nor can it decode a picture: the stand-in photo is kept as it is.
+vi.mock('../src/renderer/capture.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof Capture>()),
+  compressPhoto: (photo: { bytes: Uint8Array<ArrayBuffer> }) =>
+    Promise.resolve({ bytes: photo.bytes, mime: 'image/jpeg' }),
+}));
 
 beforeEach(() => {
   // The demo's payments are a few hours old, so "today" must not have just begun: run at noon.
@@ -25,6 +52,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
   vi.setSystemTime(noon);
   window.localStorage.clear();
+  // The demo keeps a photo taken as a blob URL, which jsdom cannot make.
+  URL.createObjectURL = () => 'blob:photo';
   initI18n({ locale: 'id' });
   registerRepairCatalog({ id: idRepairCatalog, en: enRepairCatalog });
   registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
@@ -40,7 +69,7 @@ afterEach(() => {
 const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
 /** Where the store takes more than cash, the counter picks each payment's method itself. */
 function pick(line: string, method = 'Tunai'): void {
-  fireEvent.click(within(byTestId(`${line}.methods`)).getByRole('button', { name: method }));
+  fireEvent.click(within(byTestId(`${line}.methods`)).getByRole('radio', { name: method }));
 }
 /** An element's text without spaces: amounts print "Rp" and the figure apart. */
 const text = (id: string): string => byTestId(id).textContent!.replace(/\s/g, '');
@@ -71,6 +100,17 @@ async function countDrawer(amount: string): Promise<void> {
   fireEvent.change(byTestId('money.desk.count.note'), { target: { value: 'Dihitung dua kali' } });
   fireEvent.click(byTestId('money.desk.count.submit'));
   await waitFor(() => expect(screen.queryByTestId('money.desk.count')).toBeNull());
+}
+
+/** The cancel button shows on the chosen row only: choose rows, newest first, until one offers it. */
+async function voidButtonFor(table: HTMLElement, name: RegExp): Promise<HTMLElement> {
+  await within(table).findAllByRole('row');
+  for (const row of within(table).getAllByRole('row')) {
+    fireEvent.click(row);
+    const [button] = within(table).queryAllByRole('button', { name });
+    if (button !== undefined) return button;
+  }
+  throw new Error(`No row offers ${String(name)}`);
 }
 
 describe('Kas on the PC', () => {
@@ -167,7 +207,7 @@ describe('Kas on the PC', () => {
     expect(byTestId('money.desk.kas.moves').textContent).toContain('Selisih kas diselesaikan');
   });
 
-  it('takes cash out of the drawer only with a reason', async () => {
+  it('takes cash out of the drawer only with a reason, and a store cost with its receipt', async () => {
     await openKas();
     fireEvent.click(byTestId('money.desk.kas.move'));
     await screen.findByTestId('money.desk.move');
@@ -179,14 +219,67 @@ describe('Kas on the PC', () => {
     // A cost is filed under a category, "Lainnya" when none fits.
     expect(byTestId('money.desk.move.hint').textContent).toBe('Pilih kategori.');
     fireEvent.click(byTestId('money.desk.move.category.supplies'));
+    // A store cost waits on its receipt photo; the empty photo tile says so, not a second hint.
+    expect(screen.queryByTestId('money.desk.move.hint')).toBeNull();
+    expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', true);
+    fireEvent.click(byTestId('money.desk.move.receipt'));
+    await waitFor(() =>
+      expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', false),
+    );
     fireEvent.click(byTestId('money.desk.move.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.move')).toBeNull());
     const move = within(byTestId('money.desk.kas.moves'))
       .getByText(/Beli lakban/)
       .closest('[data-testid^="money.desk.kas.moves."]')!;
     expect(move.textContent!.replace(/\s/g, '')).toMatch(
-      /^Biayatoko.*ATK&kebersihan·Belilakban\u2212Rp25\.000$/,
+      /^Biayatoko·ATK&kebersihan\d{2}\.\d{2}·Belilakban\u2212Rp25\.000$/,
     );
+
+    // Riwayat opens the cost's receipt photo.
+    fireEvent.mouseDown(byTestId('money.desk.kas.tabs.history'), { button: 0 });
+    fireEvent.click(byTestId('money.desk.kas.tabs.history'));
+    const table = await screen.findByTestId('money.desk.history.table');
+    fireEvent.click(await within(table).findByRole('button', { name: 'Lihat nota' }));
+    expect((await screen.findByTestId('photoViewer')).textContent).toContain('Nota');
+  });
+
+  it('an owner pays a cost from the bank, leaving the drawer as it was', async () => {
+    await openKas();
+    fireEvent.click(byTestId('money.desk.kas.move'));
+    await screen.findByTestId('money.desk.move');
+    fireEvent.click(byTestId('money.desk.move.kind.expense'));
+    // The counter pays costs from the drawer only.
+    expect(screen.queryByTestId('money.desk.move.through')).toBeNull();
+    cleanup();
+
+    await openKas('Andi Pratama');
+    const before = byTestId('money.desk.kas.expected').textContent;
+    fireEvent.click(byTestId('money.desk.kas.move'));
+    await screen.findByTestId('money.desk.move');
+    fireEvent.click(byTestId('money.desk.move.kind.expense'));
+    // Bank accounts only: nothing is paid out of QRIS or a card machine.
+    expect(byTestId('money.desk.move.through').textContent).toBe('Tunai · Laci utamaTransfer BRI');
+    fireEvent.click(within(byTestId('money.desk.move.through')).getByText('Transfer BRI'));
+    expect(byTestId('money.desk.move.throughNote').textContent).toBe('Uang di laci tidak berubah.');
+    // Another kind starts from the drawer again: the bank never carries over unseen.
+    fireEvent.click(byTestId('money.desk.move.kind.income'));
+    expect(screen.queryByTestId('money.desk.move.throughNote')).toBeNull();
+    fireEvent.click(byTestId('money.desk.move.kind.expense'));
+    expect(screen.queryByTestId('money.desk.move.throughNote')).toBeNull();
+    fireEvent.click(within(byTestId('money.desk.move.through')).getByText('Transfer BRI'));
+    // More than the drawer holds: the bank pays it.
+    fireEvent.change(byTestId('money.desk.move.amount'), { target: { value: '9000000' } });
+    fireEvent.change(byTestId('money.desk.move.reason'), { target: { value: 'Sewa ruko' } });
+    fireEvent.click(byTestId('money.desk.move.category.utilities'));
+    // A cost through the bank carries its receipt too.
+    fireEvent.click(byTestId('money.desk.move.receipt'));
+    await waitFor(() =>
+      expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', false),
+    );
+    fireEvent.click(byTestId('money.desk.move.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.move')).toBeNull());
+    expect(byTestId('money.desk.kas.expected').textContent).toBe(before);
+    expect(screen.queryByText(/Sewa ruko/)).toBeNull();
   });
 
   it('takes a debt paid later, then an owner cancels it in Riwayat and the debt is back', async () => {
@@ -231,10 +324,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(byTestId('money.desk.kas.tabs.history'));
     const table = await screen.findByTestId('money.desk.history.table');
     // Newest first: the payment just taken.
-    const [voidButton] = await within(table).findAllByRole('button', {
-      name: /^Batalkan pembayaran Rp\s?200\.000 pukul/,
-    });
-    fireEvent.click(voidButton!);
+    fireEvent.click(await voidButtonFor(table, /^Batalkan pembayaran Rp\s?200\.000 pukul/));
     await screen.findByTestId('money.desk.void');
     expect(text('money.desk.void.amount')).toBe('Rp200.000');
     // An owner has no limit to show.
@@ -318,7 +408,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     const methods = within(byTestId('money.desk.receive.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('button', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
     fireEvent.click(await screen.findByTestId('money.desk.receive.pay.line0.showQr'));
     expect(text('money.desk.receive.qris.amount')).toBe('Rp450.000');
     fireEvent.click(await screen.findByTestId('money.desk.receive.qris.simulate'));
@@ -354,7 +444,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     const methods = within(byTestId('money.desk.receive.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('button', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '1000' },
     });
@@ -384,14 +474,31 @@ describe('Kas on the PC', () => {
     await waitFor(() => expect(screen.queryByTestId('money.desk.kas.owed.t-9')).toBeNull());
   });
 
+  it('narrows Riwayat to the records of one method', async () => {
+    await openKas('Andi Pratama');
+    fireEvent.mouseDown(byTestId('money.desk.kas.tabs.history'), { button: 0 });
+    fireEvent.click(byTestId('money.desk.kas.tabs.history'));
+    const table = await screen.findByTestId('money.desk.history.table');
+    await waitFor(() => expect(within(table).getAllByRole('row').length).toBeGreaterThan(2));
+    const all = within(table).getAllByRole('row').length;
+    fireEvent.click(byTestId('money.desk.history.filter.method'));
+    const qris = (await screen.findAllByRole('checkbox')).find((option) =>
+      option.textContent?.includes('QRIS BCA'),
+    );
+    expect(qris).toBeDefined();
+    fireEvent.click(qris!);
+    await waitFor(() => expect(within(table).getAllByRole('row').length).toBeLessThan(all));
+    // Every record left went through the QRIS account.
+    for (const row of within(table).getAllByRole('row').slice(1)) {
+      expect(row.textContent).toContain('QRIS BCA');
+    }
+  });
+
   async function openVoid(): Promise<void> {
     fireEvent.mouseDown(byTestId('money.desk.kas.tabs.history'), { button: 0 });
     fireEvent.click(byTestId('money.desk.kas.tabs.history'));
     const table = await screen.findByTestId('money.desk.history.table');
-    const [voidButton] = await within(table).findAllByRole('button', {
-      name: /^Batalkan pembayaran/,
-    });
-    fireEvent.click(voidButton!);
+    fireEvent.click(await voidButtonFor(table, /^Batalkan pembayaran/));
     await screen.findByTestId('money.desk.void');
   }
 
@@ -429,9 +536,9 @@ describe('Kas on the PC', () => {
     fireEvent.click(byTestId('money.desk.kas.tabs.checks'));
     const table = await screen.findByTestId('money.desk.checks.table');
     // Transfers, EDC and QRIS taken by hand; cash is counted in the drawer, not here.
-    await within(table).findAllByText('Transfer BRI');
-    expect(within(table).getByText('EDC Mandiri')).toBeTruthy();
-    expect(within(table).queryByText('Tunai')).toBeNull();
+    await within(table).findAllByText(/^Transfer BRI\s·/);
+    expect(within(table).getByText(/^EDC Mandiri\s·/)).toBeTruthy();
+    expect(within(table).queryByText(/Tunai/)).toBeNull();
     // One already flagged stays, with who flagged it, and can only be found now.
     expect(within(table).getAllByTestId(/^money\.desk\.checks\.flag\./)).toHaveLength(1);
     expect(within(table).getByText(/Ditandai oleh Andi\sPratama/)).toBeTruthy();
@@ -439,8 +546,9 @@ describe('Kas on the PC', () => {
     expect(screen.queryByTestId('money.desk.kas.count')).toBeNull();
 
     fireEvent.click(within(table).getByRole('button', { name: /^Cocok: EDC Mandiri/ }));
-    await waitFor(() => expect(within(table).queryByText('EDC Mandiri')).toBeNull());
-    expect(await screen.findByText(/^EDC Mandiri Rp\s?1\.250\.000 ditandai cocok\.$/)).toBeTruthy();
+    await waitFor(() => expect(within(table).queryByText(/^EDC Mandiri\s·/)).toBeNull());
+    // The note names the payment by its nota, as its row leads with it.
+    expect(await screen.findByText(/^K7Q-0101 Rp\s?1\.250\.000 ditandai cocok\.$/)).toBeTruthy();
     fireEvent.click(
       within(table).getByRole('button', {
         name: /^Tidak ada di mutasi: Transfer BRI Rp\s?480\.000/,
@@ -600,7 +708,7 @@ describe('Kas categories in PC Settings', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Kas' }));
     fireEvent.click(await screen.findByTestId('money.desk.kas.move'));
     fireEvent.click(await screen.findByTestId('money.desk.move.kind.expense'));
-    const offered = byTestId('money.desk.move.categories').textContent;
+    const offered = byTestId('money.desk.move.category').textContent;
     expect(offered).toContain('Sewa tempat');
     expect(offered).toContain('Lainnya');
   });

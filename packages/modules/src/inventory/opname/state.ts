@@ -41,6 +41,8 @@ export interface OpnameHead {
   readonly closedAt: number | null;
   readonly closeNote: string | null;
   readonly missingAsZero: boolean;
+  /** How many stock changes its approval makes; null before approval. */
+  readonly adjusted: number | null;
 }
 
 export interface OpnameCount {
@@ -98,6 +100,7 @@ export function toHead(row: InventoryDatabase['inventoryOpnames']): OpnameHead {
     closedAt: row.closedAt === null ? null : Number(row.closedAt),
     closeNote: row.closeNote,
     missingAsZero: Number(row.missingAsZero) === 1,
+    adjusted: row.adjusted === null ? null : Number(row.adjusted),
   };
 }
 
@@ -503,6 +506,7 @@ export async function averageCosts(
       fromPlace: m.fromPlace,
       counted: m.counted,
       unitCost: prices.get(m.id) ?? null,
+      useKind: m.useKind,
     }));
     out.set(itemId, foldCost(rows).average);
   }

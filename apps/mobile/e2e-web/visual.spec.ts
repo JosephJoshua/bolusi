@@ -46,7 +46,7 @@ interface Row {
 
 const MATRIX: readonly Row[] = [
   // Switcher — the four §5 states + the data-backed happy path + the idle lock.
-  { screen: 'switcher', state: 'loading', testId: 'switcher-screen', text: 'Pilih pengguna' },
+  { screen: 'switcher', state: 'loading', testId: 'switcher-screen', text: 'Pilih karyawan' },
   { screen: 'switcher', state: 'empty', testId: 'switcher-empty' },
   { screen: 'switcher', state: 'error', testId: 'switcher-error' },
   { screen: 'switcher', state: 'unauthorized', testId: 'switcher-unauthorized' },
@@ -71,6 +71,23 @@ const MATRIX: readonly Row[] = [
   { screen: 'settings', state: 'ready', testId: 'settings-screen', text: 'Bahasa' },
 
   // Sync-status — healthy / saved-here / photos-pending / offline / actively-syncing / needs-attention.
+  // Perangkat: the list, and the calm offline state (it needs the internet to open).
+  { screen: 'devices', state: 'ready', testId: 'devices-list', text: 'Komputer Kasir' },
+  {
+    screen: 'devices',
+    state: 'offline',
+    testId: 'devices-list.error',
+    text: 'Belum terhubung internet',
+  },
+  // Batas biaya AI: the month against each limit, a store owner's own store, and offline.
+  { screen: 'ai-limits', state: 'ready', testId: 'ai-limits-list', text: 'Seluruh usaha' },
+  { screen: 'ai-limits', state: 'store', testId: 'ai-limits-list', text: 'Toko Sentani' },
+  {
+    screen: 'ai-limits',
+    state: 'offline',
+    testId: 'ai-limits-list.error',
+    text: 'Belum terhubung internet',
+  },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'savedHere', testId: 'sync-counter-ops' },
   // task 147: ops sent, 3 photos queued. The headline reads "Foto & video belum disinkronkan" (Photos and videos not synced
@@ -179,7 +196,7 @@ test('PIN pad responds to key presses and fires its one egress on the 6th digit'
 }) => {
   await open(page, 'pin', 'interactive');
   const dot0 = page.getByTestId('pin-pad.dot.0');
-  const emptyFill = 'rgb(244, 244, 245)';
+  const emptyFill = 'rgb(255, 255, 255)';
   const filledFill = 'rgb(24, 24, 27)';
 
   await expect(dot0).toHaveCSS('background-color', emptyFill);
@@ -220,7 +237,11 @@ test('Enrollment back over typed input opens the real discard ConfirmSheet', asy
   await expect(page.getByTestId('enroll-discard-sheet')).toHaveCount(0);
 
   await page.getByTestId('enroll-identifier.field').fill('owner@maju');
-  await page.getByTestId('harness-enroll-back').click();
+  // Escape is the harness's stand-in for Android back (sent to the document, as a focused field
+  // keeps the key to itself).
+  await page.evaluate(() =>
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
+  );
 
   await expect(page.getByTestId('enroll-discard-sheet')).toBeVisible();
   await shoot(page, 'enrollment-discard-sheet');
@@ -362,4 +383,22 @@ test('the note editor body wraps a long note instead of clipping it to one line'
   expect(await body.evaluate((el) => el.scrollHeight)).toBeGreaterThan(twoLines);
 
   await shoot(page, 'notes-editor-long-body');
+});
+
+test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({
+  page,
+}) => {
+  await open(page, 'ai-limits', 'ready');
+  await expect(page.getByTestId('ai-limits-row-business:')).toContainText('Memakai model hemat');
+  await page.getByTestId('ai-limits-row-feature:assistant').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'ai-limits-features');
+  await page.getByTestId('ai-limits-row-business:').click();
+  await expect(page.getByTestId('ai-limits-form')).toBeVisible();
+  await page.getByTestId('ai-limits-amount').locator('input').fill('750000');
+  await check(page, 'screens', 'ai-limits-edit');
+  await page.getByTestId('ai-limits-save').click();
+  await expect(page.getByTestId('ai-limits-row-business:')).toContainText(
+    'terpakai dari Rp\u00a0750.000 · 55%',
+  );
+  await expect(page.getByText('Batas seluruh usaha disimpan.').first()).toBeVisible();
 });

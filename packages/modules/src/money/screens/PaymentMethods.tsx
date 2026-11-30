@@ -34,7 +34,8 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 
-import { MAX_ACCOUNT_NAME, PAYMENT_ACCOUNT_KINDS } from '../constants.js';
+import { MAX_ACCOUNT_NAME, MAX_AMOUNT, PAYMENT_ACCOUNT_KINDS } from '../constants.js';
+import { AmountField } from './KasSteps.js';
 import {
   drawerSummary,
   drawersInOrder,
@@ -194,8 +195,6 @@ export function PaymentMethodList({
       chrome={chrome}
       title={tm('money.methods.title')}
       onBack={onBack}
-      primaryLabel={tm('money.methods.add')}
-      onPrimary={onAdd}
       notice={notice}
       onClearNotice={onClearNotice}
       busy={false}
@@ -233,7 +232,6 @@ export function PaymentMethodList({
                       key={drawer.ref}
                       primaryText={drawerLabel(drawer)}
                       secondaryText={drawerSummary(drawer, roles)}
-                      showChevron={managesDrawers}
                       onPress={managesDrawers ? () => onDrawer(drawer) : undefined}
                       testID={`${testID}.drawer.${drawer.ref}`}
                     />
@@ -241,7 +239,17 @@ export function PaymentMethodList({
                 </Rows>
               </View>
             </Section>
-            <Section title={tm('money.methods.title')} testID={`${testID}.methods`}>
+            <Section
+              title={tm('money.methods.listTitle')}
+              action={
+                <TextButton
+                  label={tm('money.methods.add')}
+                  onPress={onAdd}
+                  testID={`${testID}.add`}
+                />
+              }
+              testID={`${testID}.methods`}
+            >
               <View style={styles.list}>
                 <Rows>
                   {methodsInOrder(rows).map((account) => {
@@ -251,7 +259,6 @@ export function PaymentMethodList({
                         key={account.id}
                         primaryText={account.name}
                         secondaryText={methodSummary(account, stores)}
-                        showChevron={editable}
                         onPress={editable ? () => onOpen(account) : undefined}
                         testID={`${testID}.row.${account.id}`}
                       />
@@ -532,7 +539,20 @@ export function DrawerForm({
               ) : null}
             </View>
           )}
-          <Text style={styles.hint}>{tm('money.drawers.ownersHint')}</Text>
+        </View>
+        <View>
+          <AmountField
+            label={tm('money.drawers.cashOutLimit')}
+            digits={form.cashOutLimit === null ? '' : String(form.cashOutLimit)}
+            onChange={(digits) =>
+              form.setCashOutLimit(digits === '' ? null : Math.min(Number(digits), MAX_AMOUNT))
+            }
+            errorMessage={
+              form.tried && form.limitMissing ? tm('money.drawers.limitRequired') : undefined
+            }
+            testID={`${testID}.cashOutLimit`}
+          />
+          <Text style={styles.hint}>{tm('money.drawers.cashOutLimitHint')}</Text>
         </View>
         {drawer === undefined || !form.switchable ? null : (
           <SwitchRow
@@ -551,9 +571,9 @@ export function DrawerForm({
 const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg },
   groups: { gap: space.lg },
+  hint: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   value: { ...type.body, color: color.text },
-  hint: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   storeRows: { marginTop: space.sm, marginHorizontal: -space.lg },
   // As a field's own error reads (TextInput).
   errorRow: {

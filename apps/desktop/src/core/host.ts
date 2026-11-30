@@ -15,6 +15,7 @@ import {
   readDeviceId,
   readDeviceSetupFor,
   readSyncState,
+  StaffAdminError,
   type ApprovalPinProof,
   type ClockPort,
   type CommandIdentity,
@@ -56,7 +57,10 @@ import {
   type RoleChange,
   type StaffControls,
 } from '@bolusi/device/bootstrap/staff';
-import { createFetchNotaReader } from '@bolusi/device/bootstrap/ai-transport';
+import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
+import { createFetchAiLimits, createFetchNotaReader } from '@bolusi/device/bootstrap/ai-transport';
+import { createAiLimitControls, type AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
+import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
@@ -85,10 +89,20 @@ import { systemTimer } from '@bolusi/device/ports/timer';
 import { createIdleTicker, type IdleTicker } from '@bolusi/device/session/idle-ticker';
 import type { UserWorkspace } from '@bolusi/device/state/user-workspaces';
 import { DEFAULT_LOCALE, setLocale, type Locale } from '@bolusi/i18n';
-import { approvalsModule, inventoryModule, moneyModule, purchasingModule } from '@bolusi/modules';
+import {
+  approvalsModule,
+  inventoryModule,
+  moneyModule,
+  payModule,
+  purchasingModule,
+} from '@bolusi/modules';
 import { QrisError, type QrisPort } from '@bolusi/modules/money';
 import { repairModule } from '@bolusi/modules/repair';
-import type { ThumbnailRef, VideoMediaRef } from '@bolusi/modules/screen-kit';
+import {
+  searchWordsOperations,
+  type ThumbnailRef,
+  type VideoMediaRef,
+} from '@bolusi/modules/screen-kit';
 import {
   MEDIA_EXTENSION,
   VIDEO_MAX_SIZE_BYTES,
@@ -125,6 +139,7 @@ import { nodeRealtimeSocket } from './websocket.js';
 type RepairRuntime = ReturnType<typeof createSessionRepairRuntime>;
 type InventoryRuntime = NonNullable<RepairRuntime['inventory']>;
 type PurchasingRuntime = NonNullable<RepairRuntime['purchasing']>;
+type PayPort = NonNullable<RepairRuntime['pay']>;
 
 import { nodeColumnAead, nodeCryptoPort } from './crypto.js';
 import { createDesktopMediaFiles, createDesktopPhonePhotoFiles } from './media-files.js';
@@ -247,6 +262,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
     ...fetchOptions,
   });
+  const aiLimits = createFetchAiLimits({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
   const notaReaderFor = createFetchNotaReader({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
@@ -254,6 +275,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const qrisFor = createFetchQris({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const ownPayFor = createFetchOwnPay({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -470,6 +497,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         readBase64: (uri) => Promise.resolve(uri.slice(uri.indexOf(',') + 1)),
       },
       qris: qrisFor,
+      ownPay: ownPayFor,
       readNota: notaReaderFor,
       statusSite: deps.apiBaseUrl,
     });
@@ -509,6 +537,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     const purchasing = repairFor(userId).purchasing;
     if (purchasing === undefined) throw new Error('buying is not running on this PC');
     return purchasing;
+  }
+
+  function payFor(userId: string): PayPort {
+    const pay = repairFor(userId).pay;
+    if (pay === undefined) throw new Error('pay is not running on this PC');
+    return pay;
   }
 
   /** Who a photo or signature from the window is stamped with: the person signed in now. */
@@ -555,6 +589,13 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       thisDeviceId: deviceId,
       now: () => clock.now(),
     });
+  }
+
+  /** "Batas biaya AI" as the person signed in now: someone who sets limits. */
+  function aiLimitsFor(userId: string): AiLimitControls {
+    const current = actingSession(session, userId);
+    if (!current.snapshot().canSetLimits) throw new StaffAdminError('denied');
+    return createAiLimitControls({ port: aiLimits, session: current });
   }
 
   /** The approval PIN of the person signed in now. */
@@ -1004,6 +1045,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'devices.list': (userId: string) => devicesFor(userId).load(),
     'devices.block': (userId: string, deviceId: string) => devicesFor(userId).block(deviceId),
 
+    // ── Batas biaya AI (online only; the server's month and limits, as the signed-in owner) ───
+    'aiLimits.load': (userId: string) => aiLimitsFor(userId).load(),
+    'aiLimits.set': (userId: string, target: AiLimitRow, monthlyRp: number | null) =>
+      aiLimitsFor(userId).set(target, monthlyRp),
+
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.
     async 'device.rename'(userId: string, name: string) {
       actingDeviceAdmin(session, userId);
@@ -1091,11 +1137,30 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       untyped(repairFor(userId).approvals.query)(knownName(approvalsModule.queries, name), input),
     'approvals.run': (userId: string, name: string, input: unknown) =>
       untyped(repairFor(userId).approvals.run)(knownName(approvalsModule.commands, name), input),
+    // Salaries, commission and kasbon ("Gaji"), and the store's staff they are for.
+    'pay.query': (userId: string, name: string, input: unknown) =>
+      untyped(payFor(userId).query)(knownName(payModule.queries, name), input),
+    'pay.run': (userId: string, name: string, input: unknown) =>
+      untyped(payFor(userId).run)(knownName(payModule.commands, name), input),
+    'pay.staff': (userId: string) => payFor(userId).staff(),
+    'pay.own': (userId: string, at: number) =>
+      payFor(userId).own?.(at) ?? Promise.resolve({ ok: false, reason: 'failed' } as const),
     // Conflicts the server flagged (a cash record dated before a count), for an owner to check.
     'conflicts.query': (userId: string, name: string, input: unknown) =>
       untyped(conflictsFor(userId).query)(knownName(platformModule.queries, name), input),
     'conflicts.run': (userId: string, name: string, input: unknown) =>
       untyped(conflictsFor(userId).run)(knownName(platformModule.commands, name), input),
+    // The owner's search words, which every search uses; the main owner saves them.
+    'searchWords.query': (userId: string, name: string, input: unknown) =>
+      untyped(repairFor(userId).searchWords.query)(
+        knownName(searchWordsOperations.queries, name),
+        input,
+      ),
+    'searchWords.run': (userId: string, name: string, input: unknown) =>
+      untyped(repairFor(userId).searchWords.run)(
+        knownName(searchWordsOperations.commands, name),
+        input,
+      ),
     // The parts list and each servisan's parts, for the same person.
     'inventory.query': (userId: string, name: string, input: unknown) =>
       untyped(inventoryFor(userId).query)(knownName(inventoryModule.queries, name), input),
@@ -1111,6 +1176,10 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'purchasing.readNota': (userId: string, mediaId: string) => {
       const read = purchasingFor(userId).readNota;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
+    },
+    'purchasing.loadPhoto': (userId: string, ref: ThumbnailRef) => {
+      const load = purchasingFor(userId).loadPhoto;
+      return load === undefined ? Promise.resolve({ kind: 'unavailable' }) : load(ref);
     },
     'repair.ticketSyncStatuses': (userId: string, ticketIds: readonly string[]) =>
       repairFor(userId).ticketSyncStatuses(ticketIds),

@@ -102,10 +102,22 @@ for (const [width, height] of [
       .click();
     await page
       .getByTestId('repair.desk.intake.grade.screen')
-      .getByRole('button', { name: 'Original' })
+      .getByRole('radio', { name: 'Original' })
       .click();
     await page.getByTestId('repair.desk.intake.grade').scrollIntoViewIfNeeded();
     await check(`intake-grade-${size}`);
+    // A phone the list prices: its line fills in; typed lower, the list's price shows under it.
+    const input = (id: string) =>
+      page.locator(`input[data-testid="${id}"], [data-testid="${id}"] input`).first();
+    await input('repair.desk.intake.brand').fill('Samsung');
+    await input('repair.desk.intake.model').fill('Galaxy A12');
+    await expect(input('repair.desk.intake.line.0.description')).toHaveValue(
+      'Ganti layar (Original)',
+    );
+    await input('repair.desk.intake.line.0.amount').fill('400000');
+    await expect(page.getByTestId('repair.desk.intake.line.0.listed')).toContainText('Rp 450.000');
+    await page.getByTestId('repair.desk.intake.lines').scrollIntoViewIfNeeded();
+    await check(`intake-listed-${size}`);
     await page.keyboard.press('Escape');
     // Leaving an intake with something typed asks first.
     const discard = page.getByRole('alertdialog');
@@ -113,13 +125,37 @@ for (const [width, height] of [
       await discard.getByRole('button').last().click();
     }
 
-    for (const place of ['Kas', 'Barang', 'Pengaturan']) {
+    for (const [place, name] of [
+      ['Daftar harga', 'prices'],
+      ['Kas', 'kas'],
+      ['Barang', 'barang'],
+      ['Pengaturan', 'pengaturan'],
+    ] as const) {
       await page
         .getByRole('navigation')
         .getByRole('button', { name: place, exact: true })
         .first()
         .click();
-      await check(`${place.toLowerCase()}-${size}`);
+      await check(`${name}-${size}`);
+      if (place === 'Kas') {
+        // The counter's store cost above the drawer's limit goes to the owner instead of saving.
+        await page.getByTestId('money.desk.kas.move').click();
+        await page.getByTestId('money.desk.move.kind.expense').click();
+        await page.getByTestId('money.desk.move.category.upkeep').click();
+        await page.getByTestId('money.desk.move.reason').fill('Ganti kaca etalase');
+        // Within the limit, a store cost waits for its receipt photo.
+        await page.getByTestId('money.desk.move.amount').fill('35000');
+        await expect(page.getByTestId('money.desk.move.receipt')).toBeVisible();
+        await check(`kas-receipt-${size}`);
+        await page.getByTestId('money.desk.move.amount').fill('800000');
+        await expect(page.getByTestId('money.desk.move.receipt')).toBeHidden();
+        await expect(page.getByTestId('money.desk.move.askHint')).toContainText('500.000');
+        await check(`kas-ask-${size}`);
+        // Leaving it typed in asks first.
+        await page.getByRole('button', { name: 'Kembali', exact: true }).click();
+        await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+        await expect(page.getByTestId('money.desk.move')).toBeHidden();
+      }
     }
 
     // The owner's pages under Barang: Belanja and Kiriman, each with its first row open.
@@ -129,9 +165,57 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.attention').waitFor();
     // With the demo's cash record that came in after the count it predates, and its count that
     // lowered stock.
-    await page.getByTestId('repair.desk.attention.countChanges').waitFor();
-    await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
+    // Requests lead, as on the phone; each section is a tab over one table.
+    await page.getByTestId('repair.desk.attention.requests').waitFor();
     await check(`perlu-dicek-${size}`);
+    await page.getByRole('tab', { name: /Catatan kas terlambat masuk/ }).click();
+    await page.getByTestId('repair.desk.attention.countChanges').waitFor();
+    await check(`perlu-dicek-cash-${size}`);
+    // A flagged record opens beside the table, with marking it checked as the step there.
+    await page.locator('[data-testid^="repair.desk.attention.countChanges.row."]').first().click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await check(`perlu-dicek-cash-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
+    await page.getByRole('tab', { name: /Stok berkurang saat dihitung/ }).click();
+    await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
+    await check(`perlu-dicek-stock-${size}`);
+    // Stock opened beside the table: the count against what it should have been.
+    await page.locator('[data-testid^="repair.desk.attention.loweredCounts.row."]').first().click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await check(`perlu-dicek-stock-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // Posisi kas: every drawer and account, as an owner reads it.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Kas', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('money.desk.kas.tabs.positions').click();
+    await page.getByTestId('money.desk.positions.drawers').waitFor();
+    await check(`positions-${size}`);
+    // Riwayat narrowed by method: the drawers first, then each account.
+    await page.getByTestId('money.desk.kas.tabs.history').click();
+    await page.getByTestId('money.desk.history.filter.method').click();
+    await expect(page.getByRole('checkbox', { name: /QRIS BCA/ })).toBeVisible();
+    await check(`history-method-${size}`);
+    await page.keyboard.press('Escape');
+    // An owner's cost may be paid from a bank account instead of the drawer.
+    await page.getByTestId('money.desk.kas.tabs.today').click();
+    await page.getByTestId('money.desk.kas.move').click();
+    await page.getByTestId('money.desk.move.kind.expense').click();
+    await expect(page.getByTestId('money.desk.move.through')).toBeVisible();
+    await page.getByTestId('money.desk.move.through').getByText('Transfer BRI').click();
+    await check(`move-bank-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('money.desk.move')).toHaveCount(0);
+    // The owner's price list is a sheet to type or paste into.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Daftar harga', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('repair.desk.prices.grid')).toBeVisible();
+    await check(`prices-sheet-${size}`);
     for (const [place, row] of [
       ['Belanja', 'purchasing.desk.table'],
       ['Kiriman', 'inventory.desk.transfers.table'],
@@ -145,7 +229,7 @@ for (const [width, height] of [
       await check(`${place.toLowerCase()}-${size}`);
     }
 
-    // Terima barang filled from a photo of the supplier's nota, its lines marked to check.
+    // Terima barang from a two-page nota: the page beside every line read off it.
     await page
       .getByRole('navigation')
       .getByRole('button', { name: 'Belanja', exact: true })
@@ -154,15 +238,47 @@ for (const [width, height] of [
     await page
       .getByTestId('purchasing.desk.table')
       .getByRole('row')
-      .filter({ hasText: 'Diterima sebagian' })
+      .filter({ hasText: 'Mitra Ponsel' })
+      .filter({ hasText: 'Dipesan' })
       .first()
       .click();
     await page.getByTestId('purchasing.desk.order.receive').click();
     await page.getByTestId('purchasing.desk.receive.nota.take').click();
-    await expect(page.getByTestId('purchasing.desk.receive.nota.status')).toHaveText(
-      'Terisi dari nota. Periksa baris yang bertanda.',
+    const filter = page.getByTestId('purchasing.desk.receive.nota.filter');
+    await expect(filter).toContainText('Semua (12)');
+    await page.getByTestId('purchasing.desk.receive.nota.add').click();
+    await expect(filter).toContainText('Semua (23)');
+    await expect(filter).toContainText('Perlu dicek (3)');
+    await expect(page.getByTestId('purchasing.desk.receive.nota.totals')).toContainText(
+      'Sesuai jumlah baris',
     );
     await check(`receive-nota-${size}`);
+    // The lines to look at, alone: the first is shown banded on its page, with why it is marked.
+    await filter.getByText(/^Perlu dicek/).click();
+    await expect(page.getByTestId('purchasing.desk.receive.nota.photo.mark')).toBeVisible();
+    await expect(page.getByTestId('purchasing.desk.receive.nota.row.2')).toContainText(
+      'Kurang jelas di foto',
+    );
+    await check(`receive-nota-check-${size}`);
+    // The supplier's own code matched no part: the person picks the part it is.
+    await page.getByTestId('purchasing.desk.receive.nota.row.2.part').click();
+    await page
+      .getByTestId('purchasing.desk.receive.nota.row.2.part.popover')
+      .locator('input')
+      .fill('baterai apple');
+    await check(`receive-nota-pick-${size}`);
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('purchasing.desk.receive.nota.row.2.qty')).toBeVisible();
+    // The part is no longer missing; the line keeps its mark until its reading is said right.
+    await expect(filter).toContainText('Perlu dicek (2)');
+    await page.getByTestId('purchasing.desk.receive.nota.row.2.confirm').click();
+    // Settled, it leaves the list and the next line to look at is shown.
+    await expect(filter).toContainText('Perlu dicek (1)');
+    await expect(page.getByTestId('purchasing.desk.receive.nota.row.23')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await check(`receive-nota-picked-${size}`);
     await page.keyboard.press('Escape');
     // Leaving the filled form asks first.
     await page.getByRole('button', { name: 'Buang', exact: true }).click();
@@ -179,7 +295,7 @@ for (const [width, height] of [
     await check(`bills-${size}`);
     await page
       .getByTestId('purchasing.desk.bills')
-      .getByText(/SJ.0912/)
+      .getByText(/SJ-\u2060?0912/)
       .first()
       .click();
     await expect(page.getByTestId('purchasing.desk.bill.check')).toBeVisible();
@@ -205,6 +321,62 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('purchasing.desk.pay')).toHaveCount(0);
 
+    // A new bill: seven suppliers, so a search above them finds one, typos and all.
+    await page.getByTestId('purchasing.desk.newBill').click();
+    await expect(page.getByTestId('purchasing.desk.billForm.supplier.search')).toBeVisible();
+    await check(`bill-form-${size}`);
+    await page.getByTestId('purchasing.desk.billForm.supplier.search').fill('toko abdi');
+    await page.getByRole('radio', { name: /Toko Abadi/ }).click();
+    await check(`bill-form-search-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
+
+    // The owner's Gaji under Kas: the people, a technician's pay open beside them, and paying him.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Gaji', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('pay.desk.table')).toBeVisible();
+    await check(`gaji-${size}`);
+    await page.getByTestId('pay.desk.giveKasbon').click();
+    await expect(page.getByTestId('pay.desk.kasbon')).toBeVisible();
+    await check(`gaji-kasbon-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.kasbon')).toHaveCount(0);
+    await page.getByTestId('pay.desk.table').getByText('Budi Santoso').first().click();
+    await expect(page.getByTestId('pay.desk.person.servisan')).toBeVisible();
+    await check(`gaji-person-${size}`);
+    await page.getByTestId('pay.desk.person.more').click();
+    await expect(page.getByRole('menuitem').first()).toBeVisible();
+    await check(`gaji-more-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('pay.desk.person.pay').click();
+    await expect(page.getByTestId('pay.desk.payout')).toBeVisible();
+    await check(`gaji-payout-${size}`);
+    await page.getByTestId('pay.desk.payout.submit').click();
+    await expect(page.getByTestId('pay.desk.payout')).toHaveCount(0);
+    await expect(page.getByTestId('pay.desk.person.paidOn')).toBeVisible();
+    await check(`gaji-paid-${size}`);
+    await page.getByTestId('pay.desk.person.setTerms').click();
+    await expect(page.getByTestId('pay.desk.terms')).toBeVisible();
+    await check(`gaji-terms-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.terms')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('pay.desk.setCommission').click();
+    await expect(page.getByTestId('pay.desk.storeCommission')).toBeVisible();
+    await check(`gaji-store-commission-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.storeCommission')).toHaveCount(0);
+
+    // An owner reads their own pay in Gaji itself, so the person menu has no "Gaji saya".
+    await page.getByTestId('desktop.person').click();
+    await expect(page.getByRole('menuitem').first()).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Gaji saya' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
     // The owner's repair types, each part repair with its grades and each grade's warranty.
     await page
       .getByRole('navigation')
@@ -217,6 +389,23 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Kualitas sparepart', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.options.grades.rows')).toBeVisible();
     await check(`grades-${size}`);
+    // What AI cost this month against each limit, and changing one.
+    await page.getByRole('button', { name: 'Batas biaya AI', exact: true }).first().click();
+    await expect(page.getByTestId('desktop.settings.aiLimits.month')).toHaveText('November 2026');
+    await check(`ai-limits-${size}`);
+    await page.getByTestId('desktop.settings.aiLimits.row.business:.edit').click();
+    await expect(page.getByTestId('desktop.settings.aiLimits.edit')).toBeVisible();
+    await check(`ai-limits-edit-${size}`);
+    await page
+      .locator(
+        '[data-testid="desktop.settings.aiLimits.edit.amount"] input, input[data-testid="desktop.settings.aiLimits.edit.amount"]',
+      )
+      .first()
+      .fill('750000');
+    await page.getByTestId('desktop.settings.aiLimits.edit.save').click();
+    await expect(page.getByTestId('desktop.settings.aiLimits.row.business:')).toContainText(
+      'terpakai dari Rp 750.000 · 55%',
+    );
 
     // The owner's stock opname: the open one's count sheet, then its review.
     await page
@@ -253,6 +442,25 @@ for (const [width, height] of [
     await check(`to-rusak-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('inventory.desk.toRusak')).toHaveCount(0);
+
+    // Perlu dicek at a busy store's volume: thirteen requests, seven late cash records, some ticked.
+    await page.evaluate(() => window.localStorage.setItem('bolusi.demo.attention', 'busy=1'));
+    await page.reload();
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('repair.desk.attention.requests').waitFor();
+    await check(`perlu-dicek-busy-${size}`);
+    await page.getByRole('tab', { name: /Catatan kas terlambat masuk/ }).click();
+    const cash = page.getByTestId('repair.desk.attention.countChanges');
+    await cash.waitFor();
+    for (const n of [0, 1, 2]) {
+      await cash
+        .locator('[data-testid^="repair.desk.attention.countChanges.check."]')
+        .nth(n)
+        .click();
+    }
+    await expect(page.getByTestId('repair.desk.attention.countChanges.checkTicked')).toBeVisible();
+    await check(`perlu-dicek-busy-ticked-${size}`);
 
     // Cocokkan mutasi: the hand-taken transfer, QRIS and EDC payments, one flagged as missing.
     await page

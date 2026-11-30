@@ -1,44 +1,94 @@
 // Belanja on the counter PC: this store's orders to suppliers, the ones still running first, with
 // the selected order open beside them, and for whoever reads them the suppliers' bills. A new order
-// (or bill, on Tagihan) is F2; the suppliers are a dialog away.
-import { useDoneNote } from '../../screen-kit/index.js';
+// (or bill, on Tagihan, or return, on Retur) is F2; the suppliers are a dialog away. Each table
+// searches by supplier and number, filters by supplier and date, sorts from its headers and pages
+// in the shared frame.
+import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { formatDate, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
-  DataTable,
   OverflowText,
   PageHeader,
+  SearchField,
   StatePanel,
   Tabs,
-  ToggleChip,
+  Segmented,
   type ColumnDef,
   type Crumb,
+  LIST_PANE,
+  listPaneGrid,
+  Progress,
+  RecordNumber,
 } from '@bolusi/ui-web';
 import { Plus, ShoppingCart, Store } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
+import { ChoiceFacet, DayFacet, TableFrame } from '../../screen-kit/desktop/table.js';
+import { dayRangeBounds, type DayRange } from '../../screen-kit/days.js';
+import {
+  changeView,
+  pageWindow,
+  tableView,
+  useTableView,
+  type ColumnSort,
+  type TableView,
+} from '../../screen-kit/table-view.js';
+import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { opensBills } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { STAGE_CHIP } from '../order-form.js';
-import { ORDER_FILTERS, type OrderRow } from '../queries.js';
+import { ORDER_COLUMNS, ORDER_FILTERS, type OrderColumn, type OrderRow } from '../queries.js';
+import { ORDER_STAGES, type OrderStage } from '../constants.js';
 import { EMPTY_BILL, type BelanjaTab } from '../bills/bill-form.js';
-import type { BillListFilter, BillRow } from '../bills/queries.js';
-import { dayStart } from '../../money/kas.js';
-import { BILL_FILTER_EMPTY, BILL_FILTER_LABEL, BILL_LIST_FILTERS } from '../payments/pay-form.js';
 import {
-  loadBillPages,
-  loadOrderPages,
-  usePurchasingQuery,
-  usePurchasingRuntime,
-} from '../runtime.js';
+  BILL_COLUMNS,
+  type BillColumn,
+  type BillListFilter,
+  type BillRow,
+} from '../bills/queries.js';
+import { RETURN_COLUMNS, type ReturnColumn, type ReturnRow } from '../returns/queries.js';
+import { dayStart } from '../../money/kas.js';
+import { BILL_FILTER_EMPTY, BILL_LIST_FILTERS, BILL_VIEW_LABEL } from '../payments/pay-form.js';
+import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { BillDialog, BillPane, billColumns } from './bills.js';
 import { OrderDialog, SuppliersDialog } from './dialogs.js';
 import { OrderPane } from './OrderPane.js';
+import { ReturnDialog, ReturnPane, returnColumns } from './returns.js';
 import { STAGE_ICON } from './stage.js';
 
-const PAGE = 100;
+interface Facets {
+  readonly suppliers: readonly string[];
+  readonly stages: readonly OrderStage[];
+  readonly on: DayRange | null;
+}
+
+const NO_FACETS: Facets = { suppliers: [], stages: [], on: null };
+
+/** The stages each tab can hold, to offer as a filter. */
+const OPEN_STAGES: readonly OrderStage[] = ['draft', 'ordered', 'partial'];
+const DONE_STAGES = ORDER_STAGES.filter((stage) => !OPEN_STAGES.includes(stage));
+
+const facetCount = (facets: Facets): number =>
+  facets.suppliers.length + facets.stages.length + (facets.on === null ? 0 : 1);
+
+/** A table's search, sort and page as its query reads them, with the facets as the query names them. */
+function queryInput<C extends string>(view: TableView<Facets>) {
+  const { from, before } =
+    view.facets.on === null
+      ? { from: undefined, before: undefined }
+      : dayRangeBounds(view.facets.on);
+  return {
+    text: view.text.trim(),
+    // The headers only offer the query's own columns, and a remembered sort is checked against them.
+    sort: view.sort as ColumnSort<C> | null,
+    supplierIds: [...view.facets.suppliers],
+    ...pageWindow(view),
+    from: from ?? null,
+    before: before ?? null,
+  };
+}
 
 export interface OrdersPageProps {
   /**
@@ -46,48 +96,106 @@ export interface OrdersPageProps {
    * title and the place above it. Without it the page is its place's only page.
    */
   readonly place?: { readonly title: string; readonly trail: readonly Crumb[] } | undefined;
-  /** Running, done or the bills, owned by the app so it survives a trip to another page. */
+  /** Running, done, the bills or the returns, owned by the app so it survives a trip to another page. */
   readonly filter: BelanjaTab;
   readonly onFilterChange: (filter: BelanjaTab) => void;
 }
 
 export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): React.JSX.Element {
-  const [pages, setPages] = useState(1);
+  const [ordersView, setOrdersView] = useTableView(
+    'purchasing.orders',
+    () => tableView(NO_FACETS),
+    {
+      sortable: ORDER_COLUMNS,
+    },
+  );
+  const [billsView, setBillsView] = useTableView('purchasing.bills', () => tableView(NO_FACETS), {
+    sortable: BILL_COLUMNS,
+  });
+  const [returnsView, setReturnsView] = useTableView(
+    'purchasing.returns',
+    () => tableView(NO_FACETS),
+    { sortable: RETURN_COLUMNS },
+  );
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [task, setTask] = useState<'none' | 'new' | 'newBill' | 'suppliers'>('none');
+  useToastScope(selectedId);
+  const [task, setTask] = useState<'none' | 'new' | 'newBill' | 'newReturn' | 'suppliers'>('none');
   const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
   // The day the list was read on: overdue counts from its start.
   const today = dayStart(Date.now());
   const runtime = usePurchasingRuntime();
   const readsBills = opensBills(runtime);
   const bills = readsBills && filter === 'bills';
+  const returns = filter === 'returns';
+  const sendsReturns = runtime.hasPermission(INVENTORY_PERMISSION.returnParts);
   const { note: notice, say: setNotice } = useDoneNote<PurchasingKey>((key) => tp(key));
   const tableRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const testId = 'purchasing.desk';
 
+  const view = bills ? billsView : returns ? returnsView : ordersView;
+  const setView = bills ? setBillsView : returns ? setReturnsView : setOrdersView;
+  const tab = filter === 'done' ? 'done' : 'open';
+  const orderScope = JSON.stringify([tab, ordersView]);
   const query = usePurchasingQuery(
     async (rt) => {
-      return {
-        filter,
-        ...(await loadOrderPages(rt, filter === 'bills' ? 'open' : filter, pages, PAGE)),
-      };
+      const { from, before, ...input } = queryInput<OrderColumn>(ordersView);
+      const page = await rt.query('listOrders', {
+        ...input,
+        filter: tab,
+        stages: [...ordersView.facets.stages],
+        orderedFrom: from,
+        orderedBefore: before,
+      });
+      return { scope: orderScope, rows: page.rows, total: page.total };
     },
-    `desk.orders:${filter}:${String(pages)}:${String(reloadNonce)}`,
+    `desk.orders:${orderScope}:${String(reloadNonce)}`,
   );
+  const billScope = JSON.stringify([bills, billFilter, today, billsView]);
   const billQuery = usePurchasingQuery(
     async (rt) => {
-      if (!bills) return { rows: [] as readonly BillRow[], hasMore: false };
-      return loadBillPages(rt, billFilter, today, pages, PAGE);
+      if (!bills) return { scope: billScope, rows: [] as readonly BillRow[], total: 0 };
+      const { from, before, ...input } = queryInput<BillColumn>(billsView);
+      const page = await rt.query('listBills', {
+        ...input,
+        filter: billFilter,
+        today,
+        orderId: null,
+        billedFrom: from,
+        billedBefore: before,
+      });
+      return { scope: billScope, rows: page.rows, total: page.total };
     },
-    `desk.bills:${String(bills)}:${billFilter}:${String(today)}:${String(pages)}:${String(reloadNonce)}`,
+    `desk.bills:${billScope}:${String(reloadNonce)}`,
   );
   const loadedBills = billQuery.status === 'ready' ? billQuery.data : null;
+  const returnScope = JSON.stringify([returns, returnsView]);
+  const returnQuery = usePurchasingQuery(
+    async (rt) => {
+      if (!returns) return { scope: returnScope, rows: [] as readonly ReturnRow[], total: 0 };
+      const { from, before, ...input } = queryInput<ReturnColumn>(returnsView);
+      const page = await rt.query('listReturns', {
+        ...input,
+        filter: 'all',
+        sentFrom: from,
+        sentBefore: before,
+      });
+      return { scope: returnScope, rows: page.rows, total: page.total };
+    },
+    `desk.returns:${returnScope}:${String(reloadNonce)}`,
+  );
+  const loadedReturns = returnQuery.status === 'ready' ? returnQuery.data : null;
   const loaded = query.status === 'ready' ? query.data : null;
   // Offline with the orders not on this PC: nothing to add to or pick from.
   const notHere = query.status === 'error' && query.code === 'NOT_ON_DEVICE';
-  const stale = loaded !== null && loaded.filter !== filter;
+  const shown = bills ? loadedBills : returns ? loadedReturns : loaded;
+  const stale =
+    shown !== null && shown.scope !== (bills ? billScope : returns ? returnScope : orderScope);
+  const suppliers = usePurchasingQuery(
+    async (rt) => (await rt.query('listSuppliers', { text: '', includeArchived: true })).rows,
+    `desk.orders.suppliers:${String(reloadNonce)}`,
+  );
 
   const closePane = (): void => {
     setSelectedId(null);
@@ -104,41 +212,91 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
       if (overlayOpen()) return;
       if (event.key === 'F2') {
         event.preventDefault();
-        if (!notHere) setTask(bills ? 'newBill' : 'new');
+        if (returns) {
+          if (sendsReturns) setTask('newReturn');
+        } else if (!notHere) setTask(bills ? 'newBill' : 'new');
       } else if (event.key === 'Escape' && selectedId !== null && !typingInField(event.target)) {
         closePane();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [selectedId, notHere, bills]);
+  }, [selectedId, notHere, bills, returns, sendsReturns]);
 
   const columns = useMemo(orderColumns, []);
   const columnsOfBills = useMemo(() => billColumns(today), [today]);
-  const empty =
-    query.status === 'unauthorized' || query.status === 'error' ? (
-      <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
+  const columnsOfReturns = useMemo(returnColumns, []);
+  const shownQuery = bills ? billQuery : returns ? returnQuery : query;
+  const problem =
+    shownQuery.status === 'unauthorized' || shownQuery.status === 'error' ? (
+      <QueryPanel query={shownQuery} onRetry={() => setReloadNonce((n) => n + 1)}>
         {() => null}
       </QueryPanel>
-    ) : bills ? (
-      <StatePanel icon={ShoppingCart} title={tp(BILL_FILTER_EMPTY[billFilter])} />
-    ) : filter === 'done' ? (
-      <StatePanel icon={ShoppingCart} title={tp('purchasing.list.emptyDone')} />
-    ) : (
-      <StatePanel
-        icon={ShoppingCart}
-        title={tp('purchasing.list.emptyOpen')}
-        hint={tp('purchasing.desk.emptyHint')}
-        action={
-          <Button
-            label={tp('purchasing.list.new')}
-            variant="primary"
-            icon={Plus}
-            onClick={() => setTask('new')}
-          />
-        }
+    ) : undefined;
+  const facets = view.facets;
+  const setFacets = (patch: Partial<Facets>): void =>
+    setView(changeView(view, { facets: { ...facets, ...patch } }));
+  const stageOptions = tab === 'open' ? OPEN_STAGES : DONE_STAGES;
+  const facetFilters = (
+    <>
+      <ChoiceFacet
+        label={tp('purchasing.desk.filter.supplier')}
+        options={(suppliers.status === 'ready' ? suppliers.data : []).map((supplier) => ({
+          value: supplier.id,
+          label: supplier.name,
+        }))}
+        selected={facets.suppliers}
+        onChange={(chosen) => setFacets({ suppliers: chosen })}
+        testId={`${testId}.filter.supplier`}
       />
-    );
+      {bills || returns ? null : (
+        <ChoiceFacet
+          label={tp('purchasing.desk.filter.stage')}
+          options={stageOptions.map((stage) => ({
+            value: stage,
+            label: tp(`purchasing.stage.${stage}`),
+          }))}
+          selected={facets.stages.filter((stage) => stageOptions.includes(stage))}
+          onChange={(chosen) => setFacets({ stages: chosen as OrderStage[] })}
+          testId={`${testId}.filter.stage`}
+        />
+      )}
+      <DayFacet
+        label={tp(
+          bills
+            ? 'purchasing.desk.filter.billed'
+            : returns
+              ? 'purchasing.desk.filter.sent'
+              : 'purchasing.desk.filter.ordered',
+        )}
+        value={facets.on}
+        onChange={(on) => setFacets({ on })}
+        now={Date.now()}
+        testId={`${testId}.filter.on`}
+      />
+    </>
+  );
+  const empty = bills ? (
+    <StatePanel icon={ShoppingCart} title={tp(BILL_FILTER_EMPTY[billFilter])} />
+  ) : returns ? (
+    <StatePanel icon={ShoppingCart} title={tp('purchasing.return.emptyAll')} />
+  ) : filter === 'done' ? (
+    <StatePanel icon={ShoppingCart} title={tp('purchasing.list.emptyDone')} />
+  ) : (
+    <StatePanel
+      icon={ShoppingCart}
+      title={tp('purchasing.list.emptyOpen')}
+      hint={tp('purchasing.desk.emptyHint')}
+      action={
+        <Button
+          label={tp('purchasing.list.new')}
+          variant="primary"
+          icon={Plus}
+          onClick={() => setTask('new')}
+        />
+      }
+    />
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={`${testId}.orders`}>
@@ -155,7 +313,18 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
               disabled={notHere}
               data-testid={`${testId}.openSuppliers`}
             />
-            {bills ? (
+            {returns ? (
+              sendsReturns ? (
+                <Button
+                  label={tp('purchasing.return.new')}
+                  variant={selectedId === null ? 'primary' : 'secondary'}
+                  icon={Plus}
+                  shortcut="F2"
+                  onClick={() => setTask('newReturn')}
+                  data-testid={`${testId}.newReturn`}
+                />
+              ) : null
+            ) : bills ? (
               <Button
                 label={tp('purchasing.bill.new')}
                 variant={selectedId === null ? 'primary' : 'secondary'}
@@ -177,113 +346,157 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
             )}
           </>
         }
-      />
+      >
+        <SearchField
+          value={view.text}
+          onChange={(text) => setView(changeView(view, { text }))}
+          placeholder={tp('purchasing.desk.searchHint')}
+          label={t('core.action.search')}
+          clearLabel={t('core.table.clearSearch')}
+          shortcut="/"
+          className="w-full max-w-[520px]"
+          testId={`${testId}.search`}
+        />
+      </PageHeader>
 
       <div className="flex min-h-0 flex-1 flex-col @container">
-        <div
-          className={
-            selectedId === null
-              ? 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
-              : 'relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @[1080px]:grid-cols-[minmax(0,1fr)_clamp(400px,38%,560px)]'
-          }
-        >
+        <div className={listPaneGrid(selectedId !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
-            <div className="px-6">
-              <Tabs<BelanjaTab>
-                items={[
-                  ...ORDER_FILTERS.map((value) => ({
-                    value,
-                    label: tp(value === 'open' ? 'purchasing.list.open' : 'purchasing.list.done'),
-                  })),
-                  ...(readsBills
-                    ? [{ value: 'bills' as const, label: tp('purchasing.bill.tab') }]
-                    : []),
-                ]}
-                value={bills ? 'bills' : filter === 'bills' ? 'open' : filter}
-                onChange={(next) => {
-                  setPages(1);
-                  setSelectedId(null);
-                  onFilterChange(next);
-                }}
-                label={tp('purchasing.list.title')}
-                testId={`${testId}.views`}
-              />
-            </div>
-            {bills ? (
-              <div
-                role="group"
-                aria-label={tp('purchasing.bill.tab')}
-                className="flex flex-wrap gap-2 px-6 pb-2 pt-3"
-              >
-                {BILL_LIST_FILTERS.map((value) => (
-                  <ToggleChip
-                    key={value}
-                    label={tp(BILL_FILTER_LABEL[value])}
-                    selected={billFilter === value}
-                    onToggle={() => {
-                      setPages(1);
-                      setBillFilter(value);
-                    }}
-                    testId={`${testId}.billFilter.${value}`}
-                  />
-                ))}
+            {/* The views; which bills sits first in the table's filter row. */}
+            <div className="flex items-center gap-6 px-6 shadow-[inset_0_-1px_0_var(--b-border)]">
+              <div className="min-w-0">
+                <Tabs<BelanjaTab>
+                  items={[
+                    ...ORDER_FILTERS.map((value) => ({
+                      value,
+                      label: tp(value === 'open' ? 'purchasing.list.open' : 'purchasing.list.done'),
+                    })),
+                    ...(readsBills
+                      ? [{ value: 'bills' as const, label: tp('purchasing.bill.tab') }]
+                      : []),
+                    { value: 'returns' as const, label: tp('purchasing.view.returns') },
+                  ]}
+                  value={bills || returns ? filter : tab}
+                  onChange={(next) => {
+                    setSelectedId(null);
+                    // A stage the other tab cannot hold is dropped, so no hidden filter empties it.
+                    if (next === 'open' || next === 'done') {
+                      setOrdersView(
+                        changeView(ordersView, { facets: { ...ordersView.facets, stages: [] } }),
+                      );
+                    }
+                    onFilterChange(next);
+                  }}
+                  label={tp('purchasing.list.title')}
+                  testId={`${testId}.views`}
+                />
               </div>
-            ) : null}
-            {bills ? (
-              <DataTable
-                rows={loadedBills?.rows ?? []}
-                columns={columnsOfBills}
+            </div>
+            {returns ? (
+              <TableFrame
+                key="returns"
+                view={returnsView}
+                onViewChange={setReturnsView}
+                rows={loadedReturns?.rows ?? []}
+                total={loadedReturns?.total ?? null}
+                stale={stale}
+                loading={returnQuery.status === 'loading'}
+                columns={columnsOfReturns}
+                lockedColumns={['supplier']}
                 getRowId={(row) => row.id}
+                filters={facetFilters}
+                filtered={facetCount(returnsView.facets) > 0}
+                onResetFilters={() =>
+                  setReturnsView(changeView(returnsView, { facets: NO_FACETS }))
+                }
                 selectedId={selectedId}
                 onSelect={(row) => open(row.id)}
                 onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
                 bodyRef={tableRef}
-                sortable={false}
-                scrollKey={`bills:${billFilter}`}
-                onEndReached={() => {
-                  if (loadedBills?.hasMore === true) setPages((n) => n + 1);
-                }}
-                loading={billQuery.status === 'loading'}
-                empty={
-                  billQuery.status === 'unauthorized' || billQuery.status === 'error' ? (
-                    <QueryPanel query={billQuery} onRetry={() => setReloadNonce((n) => n + 1)}>
-                      {() => null}
-                    </QueryPanel>
-                  ) : (
-                    empty
-                  )
+                empty={empty}
+                problem={problem}
+                label={tp('purchasing.view.returns')}
+                testId={`${testId}.returns`}
+              />
+            ) : bills ? (
+              <TableFrame
+                key="bills"
+                // Which bills, first in the filter row: it scrolls there when a bill is open beside it.
+                lead={
+                  <Segmented
+                    label={tp('purchasing.bill.tab')}
+                    size="sm"
+                    keepWidth
+                    options={BILL_LIST_FILTERS.map((value) => ({
+                      value,
+                      label: tp(BILL_VIEW_LABEL[value]),
+                    }))}
+                    value={billFilter}
+                    onChange={(value) => {
+                      setBillsView(changeView(billsView, { page: 1 }));
+                      setBillFilter(value);
+                    }}
+                    testId={`${testId}.billFilter`}
+                  />
                 }
+                view={billsView}
+                onViewChange={setBillsView}
+                rows={loadedBills?.rows ?? []}
+                total={loadedBills?.total ?? null}
+                stale={stale}
+                loading={billQuery.status === 'loading'}
+                columns={columnsOfBills}
+                lockedColumns={['supplier']}
+                getRowId={(row) => row.id}
+                filters={facetFilters}
+                filtered={facetCount(billsView.facets) > 0}
+                onResetFilters={() => setBillsView(changeView(billsView, { facets: NO_FACETS }))}
+                selectedId={selectedId}
+                onSelect={(row) => open(row.id)}
+                onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
+                bodyRef={tableRef}
+                empty={empty}
+                problem={problem}
                 label={tp('purchasing.bill.tab')}
                 testId={`${testId}.bills`}
               />
             ) : (
-              <DataTable
-                rows={stale ? [] : (loaded?.rows ?? [])}
+              <TableFrame
+                key="orders"
+                view={ordersView}
+                onViewChange={setOrdersView}
+                rows={loaded?.rows ?? []}
+                total={loaded?.total ?? null}
+                stale={stale}
+                loading={query.status === 'loading'}
                 columns={columns}
+                lockedColumns={['supplier']}
                 getRowId={(row) => row.id}
+                filters={facetFilters}
+                filtered={facetCount(ordersView.facets) > 0}
+                onResetFilters={() => setOrdersView(changeView(ordersView, { facets: NO_FACETS }))}
                 selectedId={selectedId}
                 onSelect={(row) => open(row.id)}
                 onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
                 bodyRef={tableRef}
-                // Pages load as the table scrolls, so the headers do not sort what is loaded so far.
-                sortable={false}
-                scrollKey={filter}
-                onEndReached={() => {
-                  if (loaded?.hasMore === true && !stale) setPages((n) => n + 1);
-                }}
-                loading={query.status === 'loading'}
                 empty={empty}
+                problem={problem}
                 label={tp('purchasing.list.title')}
                 testId={`${testId}.table`}
               />
             )}
           </div>
           {selectedId === null ? null : (
-            <div
-              ref={paneRef}
-              className="absolute inset-y-0 right-0 z-10 flex w-[min(440px,100%)] animate-pane-in flex-col shadow-2xl @[1080px]:static @[1080px]:w-auto @[1080px]:shadow-none"
-            >
-              {bills ? (
+            <div ref={paneRef} className={LIST_PANE}>
+              {returns ? (
+                <ReturnPane
+                  key={selectedId}
+                  returnId={selectedId}
+                  onClose={closePane}
+                  notice={notice}
+                  onClearNotice={() => setNotice(null)}
+                />
+              ) : bills ? (
                 <BillPane
                   key={selectedId}
                   billId={selectedId}
@@ -298,7 +511,6 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
                   orderId={selectedId}
                   onClose={closePane}
                   onOpenBill={(billId) => {
-                    setPages(1);
                     setNotice(null);
                     onFilterChange('bills');
                     setSelectedId(billId);
@@ -332,6 +544,15 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
             setNotice('purchasing.done.billRecorded');
           }}
         />
+      ) : task === 'newReturn' ? (
+        <ReturnDialog
+          onClose={() => setTask('none')}
+          onDone={(returnId) => {
+            setTask('none');
+            setSelectedId(returnId);
+            setNotice('purchasing.return.done.sent');
+          }}
+        />
       ) : task === 'suppliers' ? (
         <SuppliersDialog onClose={() => setTask('none')} />
       ) : null}
@@ -347,7 +568,7 @@ function orderColumns(): Column[] {
       id: 'supplier',
       accessorFn: (row) => row.supplierName,
       header: tp('purchasing.desk.col.supplier'),
-      meta: { track: 'minmax(220px, 3fr)' },
+      meta: { track: 'minmax(160px, 3fr)' },
       cell: ({ row: { original: row } }) => (
         <OverflowText text={row.supplierName} className="text-body font-semibold text-text" />
       ),
@@ -356,10 +577,10 @@ function orderColumns(): Column[] {
       id: 'order',
       accessorFn: (row) => row.orderNumber,
       header: tp('purchasing.desk.col.order'),
-      meta: { track: 'minmax(150px, 1fr)', fold: 1 },
+      meta: { track: 'minmax(150px, 1fr)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="tabular whitespace-nowrap text-body text-text">{row.orderNumber}</span>
+          <RecordNumber value={row.orderNumber} />
           <span className="tabular text-small text-text-muted">
             {formatDate(row.orderedAt ?? row.createdAt)}
           </span>
@@ -370,20 +591,23 @@ function orderColumns(): Column[] {
       id: 'parts',
       accessorFn: (row) => row.lineCount,
       header: tp('purchasing.desk.col.parts'),
-      meta: { track: 'minmax(180px, 2fr)', fold: 2 },
+      meta: { track: 'minmax(180px, 2fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
-        <span className="text-body text-text">
-          {[
-            tp('purchasing.list.parts', { count: row.lineCount }),
-            row.receivedQty > 0
-              ? tp('purchasing.list.progress', {
-                  received: row.receivedQty,
-                  ordered: row.orderedQty,
-                })
-              : null,
-          ]
-            .filter((part) => part !== null)
-            .join(' · ')}
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-body text-text">
+            {tp('purchasing.list.parts', { count: row.lineCount })}
+          </span>
+          {row.receivedQty > 0 ? (
+            <Progress
+              done={row.receivedQty}
+              total={row.orderedQty}
+              unit={tp('purchasing.list.progressUnit')}
+              label={tp('purchasing.list.progress', {
+                received: row.receivedQty,
+                ordered: row.orderedQty,
+              })}
+            />
+          ) : null}
         </span>
       ),
     },
@@ -392,6 +616,7 @@ function orderColumns(): Column[] {
       accessorFn: (row) => row.stage,
       header: tp('purchasing.desk.col.stage'),
       meta: { track: 'minmax(170px, auto)' },
+      enableSorting: false,
       cell: ({ row: { original: row } }) => {
         const chip = STAGE_CHIP[row.stage];
         return (

@@ -4,7 +4,7 @@
  * with its reason; the books reverse it (money/applier.ts).
  */
 import { useVoidPayment } from '../void-ask.js';
-import { formatDate, formatDateTime, formatMoney, formatTime } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   Amount,
   AmountRow,
@@ -16,10 +16,12 @@ import {
   TextButton,
   TextInput,
   type,
+  PhotoViewer,
   Rows,
+  Sheet,
 } from '@bolusi/ui';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
@@ -36,6 +38,7 @@ import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
 import { useOnVoidDecided, useVoidRequests } from '../void-ask.js';
 import { approvalByLine } from '../../approvals/copy.js';
 import { ta } from '../../approvals/i18n.js';
+import { ReceiptThumb } from './KasSteps.js';
 
 export interface KasHistoryProps {
   readonly chrome: ScreenChrome;
@@ -74,6 +77,10 @@ export function KasHistory({
   );
   const [pages, setPages] = useState(1);
   const [nonce, setNonce] = useState(0);
+  // A store cost opened to see its receipt, and to cancel it from there.
+  const [opened, setOpened] = useState<MoneyEntryRow | null>(null);
+  // The opened receipt full screen, to zoom into its figures; closing it lands back on the sheet.
+  const [zoomed, setZoomed] = useState(false);
   const today = dayStart(now());
   const day = chosen ?? today;
   const records = useDayRecords(day, pages, nonce);
@@ -97,6 +104,60 @@ export function KasHistory({
       busy={false}
       errorCode={null}
       onClearError={() => undefined}
+      overlay={
+        opened === null || opened.receipt === null ? null : (
+          <>
+            <Sheet
+              title={tm('money.history.receiptTitle')}
+              subtitle={receiptCaption(opened)}
+              closeLabel={t('core.action.close')}
+              onClose={() => setOpened(null)}
+              testID={`${testID}.receiptSheet`}
+            >
+              <Pressable
+                accessibilityRole="imagebutton"
+                accessibilityLabel={tm('money.history.receiptTitle')}
+                onPress={() => setZoomed(true)}
+                style={styles.receipt}
+                testID={`${testID}.receiptOpen`}
+              >
+                <ReceiptThumb receipt={opened.receipt} full testID={`${testID}.receiptPhoto`} />
+              </Pressable>
+              {!asks.waiting.has(opened.id) && voidable(opened, can) ? (
+                <Button
+                  label={tm('money.history.void')}
+                  variant="secondary"
+                  onPress={() => {
+                    setOpened(null);
+                    onVoid(opened);
+                  }}
+                  testID={`${testID}.receiptSheet.void`}
+                />
+              ) : null}
+            </Sheet>
+            {zoomed ? (
+              <PhotoViewer
+                photos={[{ key: opened.receipt.mediaId, label: tm('money.history.receiptTitle') }]}
+                initialIndex={0}
+                renderImage={() =>
+                  opened.receipt === null ? null : (
+                    <ReceiptThumb receipt={opened.receipt} full testID={`${testID}.receiptFull`} />
+                  )
+                }
+                onClose={() => setZoomed(false)}
+                labels={{
+                  close: t('core.action.close'),
+                  share: t('core.action.close'),
+                  // One photo: the line under its title says which record it belongs to.
+                  position: () => receiptCaption(opened),
+                  shareFailed: '',
+                }}
+                testID={`${testID}.receiptViewer`}
+              />
+            ) : null}
+          </>
+        )
+      }
       testID={testID}
     >
       <View style={styles.days}>
@@ -145,12 +206,22 @@ export function KasHistory({
                       detail={[
                         formatTime(entry.createdAt),
                         ...line.details,
+                        ...(entry.receipt === null ? [] : [tm('money.history.hasReceipt')]),
                         ...(asked ? [tm('money.void.waiting')] : []),
                         ...(!asked && turnedDown !== undefined ? [approvalByLine(turnedDown)] : []),
                       ].join(' · ')}
                       value={line.amount}
                       tone={line.voided ? 'struck' : 'text'}
-                      onPress={!asked && voidable(entry, can) ? () => onVoid(entry) : undefined}
+                      onPress={
+                        entry.receipt !== null
+                          ? () => {
+                              setZoomed(false);
+                              setOpened(entry);
+                            }
+                          : !asked && voidable(entry, can)
+                            ? () => onVoid(entry)
+                            : undefined
+                      }
                       freshId={entry.id}
                       testID={`${testID}.entry.${entry.id}`}
                     />
@@ -279,6 +350,7 @@ export function VoidPaymentStep({
 }
 
 const styles = StyleSheet.create({
+  receipt: { height: 360, marginBottom: space.md },
   days: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -291,3 +363,8 @@ const styles = StyleSheet.create({
   body: { ...type.body, color: color.text, marginTop: space.lg },
   gap: { marginTop: space.lg },
 });
+
+/** The line that names a receipt's record: its amount and reason. */
+function receiptCaption(entry: MoneyEntryRow): string {
+  return [formatMoney(entry.amount), entry.reason ?? ''].filter((part) => part !== '').join(' · ');
+}

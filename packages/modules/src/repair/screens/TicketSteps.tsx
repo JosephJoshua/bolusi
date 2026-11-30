@@ -6,6 +6,8 @@
 import { formatMoney } from '@bolusi/i18n';
 import {
   color,
+  Fact,
+  FactGrid,
   Icon,
   ListRow,
   numeric,
@@ -22,6 +24,8 @@ import {
   ToggleChip,
   type,
   Rows,
+  bleedMargins,
+  useBleed,
 } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -50,7 +54,14 @@ import {
   type PriceKind,
   type StaleStep,
 } from '../flows.js';
-import { FlowScreen, PhotoThumb, QueryView, repairStyles, type RepairChrome } from './parts.js';
+import {
+  FlowScreen,
+  PhotoThumb,
+  QueryView,
+  Section,
+  repairStyles,
+  type RepairChrome,
+} from './parts.js';
 import { useDiscardConfirm } from './discard.js';
 import { useRepairRuntime } from '../runtime.js';
 import { PaymentMethodField } from '../../money/screens/PaymentMethodField.js';
@@ -281,30 +292,29 @@ export function CancelStep({
       )}
       <QueryView query={fees} onBack={leave} onRetry={cancel.retry} testID={`${testID}.fees`}>
         {() => (
-          <View style={styles.proposal} testID={`${testID}.fee`}>
-            <View style={styles.feeHeader}>
-              <Text style={styles.feeLabel}>{tn('repair.cancel.fee')}</Text>
-              {feeText === null ? (
-                <View style={styles.feeAction}>
+          // One fact: what the customer pays, the store's reason for it under it, and Ubah beside.
+          <FactGrid>
+            <Fact
+              label={tn('repair.cancel.fee')}
+              value={charged === null ? '–' : formatMoney(charged)}
+              wide
+              action={
+                feeText === null ? (
                   <TextButton
                     label={tn('repair.cancel.changeFee')}
                     accessibilityLabel={tn('repair.cancel.changeFeeLabel')}
                     onPress={() => setFeeText(groupedRupiah(String(standard ?? 0)))}
                     testID={`${testID}.changeFee`}
                   />
-                </View>
-              ) : null}
-            </View>
-            {/* Free is already said above ("HP dikembalikan tanpa biaya."), so no "Rp 0". */}
-            {cancel.free ? null : (
-              <Text style={styles.proposalAmount} testID={`${testID}.feeAmount`}>
-                {charged === null ? '–' : formatMoney(charged)}
+                ) : undefined
+              }
+              testID={`${testID}.feeAmount`}
+            >
+              <Text style={repairStyles.caption} testID={`${testID}.feeBasis`}>
+                {cancel.feeBasis}
               </Text>
-            )}
-            <Text style={repairStyles.caption} testID={`${testID}.feeBasis`}>
-              {cancel.feeBasis}
-            </Text>
-          </View>
+            </Fact>
+          </FactGrid>
         )}
       </QueryView>
       {feeText === null ? null : (
@@ -853,6 +863,7 @@ export function PriceChangeStep({
   const [amountText, setAmountText] = useState('');
   const [reason, setReason] = useState('');
   const amount = parseRupiah(amountText);
+  const bleed = useBleed();
   const form = usePriceChange(
     { ticketId, mode, discounted },
     { kind, description, amount, reason },
@@ -892,6 +903,29 @@ export function PriceChangeStep({
       onClearError={form.runner.clearError}
       testID={testID}
     >
+      {form.listed.length === 0 ? null : (
+        // Checked at Rp 0, its first price comes from the list: one tap fills the line.
+        <View style={styles.listedSection}>
+          <Section title={tn('repair.price.fromList')} testID={`${testID}.listed`}>
+            <Rows style={bleedMargins(bleed)}>
+              {form.listed.map((line) => (
+                <ListRow
+                  key={line.key}
+                  primaryText={line.description}
+                  trailing={<Text style={styles.listedAmount}>{formatMoney(line.amount)}</Text>}
+                  bleed={bleed}
+                  onPress={() => {
+                    setKind(line.kind);
+                    setDescription(line.description);
+                    setAmountText(groupedRupiah(String(line.amount)));
+                  }}
+                  testID={`${testID}.listed.${line.key}`}
+                />
+              ))}
+            </Rows>
+          </Section>
+        </View>
+      )}
       <SegmentedControl
         options={form.kinds.map((value) => ({ value, label: tn(PRICE_KIND_KEY[value]) }))}
         value={kind}
@@ -919,7 +953,8 @@ export function PriceChangeStep({
           testID={`${testID}.amount`}
         />
         {amount === null ? null : (
-          <Text style={repairStyles.caption} testID={`${testID}.amountPreview`}>
+          // The change as it lands on the bill, at the size of an amount, not a muted echo.
+          <Text style={styles.amountEcho} testID={`${testID}.amountPreview`}>
             {formatMoney(signedAmount(kind, amount))}
           </Text>
         )}
@@ -1036,12 +1071,15 @@ export function ProposalStep({
 }
 
 const styles = StyleSheet.create({
+  listedSection: { marginBottom: space['2xl'] },
+  listedAmount: { ...type.body, ...numeric, color: color.text },
   proposal: {
     padding: space.md,
     borderRadius: radius.sm,
     backgroundColor: color.surfaceAlt,
   },
   proposalDescription: { ...type.bodyBold, color: color.text, marginTop: space.xs },
+  amountEcho: { ...type.title, ...numeric, color: color.text, marginTop: space.xs },
   proposalAmount: {
     ...type.title,
     color: color.text,
@@ -1053,7 +1091,5 @@ const styles = StyleSheet.create({
   consequence: { marginBottom: space.md },
   // The caption and its link share one centre line; the link's text lines up with the box's right
   // edge, not its padded hit box, which may overhang the box's padding.
-  feeHeader: { flexDirection: 'row', alignItems: 'center' },
   feeLabel: { ...type.caption, color: color.textMuted },
-  feeAction: { marginLeft: 'auto', marginRight: -space.sm, marginVertical: -space.md },
 });

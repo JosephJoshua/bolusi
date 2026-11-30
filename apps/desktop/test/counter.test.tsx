@@ -89,7 +89,7 @@ const RETAKE = 'Foto ulang';
 const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
 /** Where the store takes more than cash, the counter picks each payment's method itself. */
 function pick(line: string, method = 'Tunai'): void {
-  fireEvent.click(within(byTestId(`${line}.methods`)).getByRole('button', { name: method }));
+  fireEvent.click(within(byTestId(`${line}.methods`)).getByRole('radio', { name: method }));
 }
 /** An element's text without spaces: amounts print "Rp" and the figure apart. */
 const text = (id: string): string => byTestId(id).textContent!.replace(/\s/g, '');
@@ -244,7 +244,7 @@ describe('counter app over demo data', () => {
     );
     // Paid through QRIS: the reference is optional, so nothing more is asked.
     fireEvent.click(
-      within(byTestId('repair.desk.intake.downPaymentMethod')).getByRole('button', {
+      within(byTestId('repair.desk.intake.downPaymentMethod')).getByRole('radio', {
         name: 'QRIS BCA',
       }),
     );
@@ -311,7 +311,7 @@ describe('counter app over demo data', () => {
     });
     const reopened = async (): Promise<void> => {
       expect((await screen.findByTestId('repair.desk.intake.claim')).textContent).toContain(
-        'Dari K7Q-0005',
+        'mengikuti K7Q-0005',
       );
       expect((byTestId('repair.desk.intake.complaint') as HTMLTextAreaElement).value).toBe(
         'Layar bergaris lagi',
@@ -449,13 +449,17 @@ describe('counter app over demo data', () => {
     const dialog = await screen.findByTestId('repair.desk.cancel');
     // Named as the phone names it: the counter asks for the cancel, it does not cancel.
     expect(within(dialog).getByRole('heading').textContent).toBe('Minta pembatalan');
-    expect(byTestId('repair.desk.cancel.asks').textContent).toBe('Perlu persetujuan pemilik toko.');
+    // The title and "Minta persetujuan" already say it goes to an owner: no line repeats it.
+    expect(screen.queryByTestId('repair.desk.cancel.asks')).toBeNull();
     fireEvent.change(byTestId('repair.desk.cancel.reason'), {
       target: { value: 'Pelanggan tidak jadi' },
     });
     fireEvent.click(byTestId('repair.desk.cancel.submit'));
     await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
     expect(byTestId('repair.desk.ticket.approvals').textContent).toContain('Menunggu');
+    // The record says the cancel waits; only an owner gets to answer it from here.
+    expect(byTestId('repair.desk.ticket.cancelWaiting').textContent).toBe('Menunggu pembatalan');
+    expect(screen.queryByTestId('repair.desk.ticket.action.answerCancel')).toBeNull();
   });
 
   it('opens an owner on Perlu dicek, which opens the request on its answer', async () => {
@@ -594,10 +598,12 @@ describe('counter app over demo data', () => {
     fireEvent.change(byTestId('repair.desk.price.change.reason'), {
       target: { value: 'Pelanggan tetap' },
     });
-    // Beyond the limit the customer's answer waits: an owner decides first.
+    // Beyond the limit the customer's answer waits: an owner decides first. One line says so,
+    // naming the limit, in place of the limit line.
     expect(byTestId('repair.desk.price.change.asks').textContent).toBe(
-      'Melebihi batas Anda, jadi perlu persetujuan.',
+      'Melebihi batas diskon Anda (Rp\u00A050.000), perlu persetujuan pemilik toko.',
     );
+    expect(screen.queryByTestId('repair.desk.price.change.discountLimit')).toBeNull();
     expect(screen.queryByTestId('repair.desk.price.change.agreed')).toBeNull();
     fireEvent.click(byTestId('repair.desk.price.change.submit'));
     await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
@@ -630,7 +636,7 @@ describe('counter app over demo data', () => {
       byTestId('repair.desk.intake.claimDevice');
     expect(shown.textContent).toContain('Redmi Note 12');
     expect(byTestId('repair.desk.intake.claimDevice.note').textContent).toBe(
-      'Klaim hanya untuk HP ini.',
+      'Garansi hanya berlaku untuk HP ini.',
     );
     // Its IMEI is fixed too: shown, not a field to type another phone's into.
     const imei = byTestId('repair.desk.intake.imei');
@@ -644,7 +650,7 @@ describe('counter app over demo data', () => {
     await openTicket('Yohanis Wenda');
     const past = await screen.findByTestId('repair.desk.ticket.pastRepairs');
     expect(past.textContent).toContain('Oppo A57');
-    expect(past.textContent).toContain('K7Q\u20110001');
+    expect(past.textContent).toContain('K7Q-\u20600001');
     expect(past.textContent).toContain('Baterai cepat habis');
     // Only his: the board's other customers never show here.
     expect(within(past).getAllByRole('listitem')).toHaveLength(1);
@@ -712,7 +718,7 @@ describe('counter app over demo data', () => {
     });
     // Through the EDC, the approval code comes first.
     fireEvent.click(
-      within(byTestId('repair.desk.downPayment.record.method')).getByRole('button', {
+      within(byTestId('repair.desk.downPayment.record.method')).getByRole('radio', {
         name: 'EDC Mandiri',
       }),
     );
@@ -862,7 +868,7 @@ describe('counter app over demo data', () => {
     fireEvent.click(byTestId('repair.desk.ticket.action.handover'));
     await screen.findByTestId('repair.desk.handover');
     const methods = within(byTestId('repair.desk.handover.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('button', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
     // A connected QRIS takes no reference: the customer scans the QR.
     expect(screen.queryByTestId('repair.desk.handover.pay.line0.reference')).toBeNull();
     fireEvent.click(await screen.findByTestId('repair.desk.handover.pay.line0.showQr'));
@@ -917,7 +923,7 @@ describe('counter app over demo data', () => {
     for (const name of ['Sudah dicoba pelanggan', 'Charger dikembalikan']) {
       fireEvent.click(checks.getByRole('button', { name }));
     }
-    expect(await screen.findByText('Centang semua, atau tulis alasan yang belum.')).toBeTruthy();
+    expect(await screen.findByText('Centang semua pemeriksaan atau tulis alasannya.')).toBeTruthy();
     expect(byTestId('repair.desk.handover.submit')).toHaveProperty('disabled', true);
     fireEvent.change(byTestId('repair.desk.handover.note'), {
       target: { value: 'Casing diambil besok' },
@@ -944,7 +950,7 @@ describe('counter app over demo data', () => {
     expect(byTestId('repair.desk.handover.pay.remaining').textContent).toContain('10.000');
     fireEvent.click(byTestId('repair.desk.handover.pay.add'));
     const second = await screen.findByTestId('repair.desk.handover.pay.line1');
-    fireEvent.click(within(second).getByRole('button', { name: 'EDC Mandiri' }));
+    fireEvent.click(within(second).getByRole('radio', { name: 'EDC Mandiri' }));
     expect(byTestId('repair.desk.handover.pay.line1.amount')).toHaveProperty('value', '10.000');
     expect(byTestId('repair.desk.handover.submit')).toHaveProperty('disabled', true);
     fireEvent.change(byTestId('repair.desk.handover.pay.line1.reference'), {
@@ -1083,17 +1089,18 @@ describe('counter app over demo data', () => {
   it('filters, sorts and pages the queue, and keeps the choice across an intake', async () => {
     renderApp();
     await screen.findByText('Yohanis Wenda');
-    const range = (): string => byTestId('repair.desk.board.pagination.range').textContent ?? '';
+    const range = (): string =>
+      byTestId('repair.desk.board.table.pagination.range').textContent ?? '';
     await waitFor(() => expect(range()).toMatch(/^1–\d+ dari \d+$/));
     const all = Number(range().split(' dari ')[1]!.replace(/\./g, ''));
 
-    fireEvent.pointerDown(byTestId('repair.desk.board.pagination.size'), {
+    fireEvent.pointerDown(byTestId('repair.desk.board.table.pagination.size'), {
       button: 0,
       pointerType: 'mouse',
     });
     fireEvent.click(await screen.findByRole('menuitem', { name: '25 per halaman' }));
     await waitFor(() => expect(range()).toBe(`1–25 dari ${String(all)}`));
-    fireEvent.click(byTestId('repair.desk.board.pagination.page.2'));
+    fireEvent.click(byTestId('repair.desk.board.table.pagination.page.2'));
     await waitFor(() => expect(range()).toMatch(/^26–/));
 
     // A status narrows the queue, starts again from page 1, and every row shows it.

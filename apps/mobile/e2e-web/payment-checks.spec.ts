@@ -1,6 +1,7 @@
 /**
  * Cocokkan mutasi on the phone: an owner opens it from Kas, sees the hand-taken transfer, QRIS and
- * EDC payments with the one already flagged as missing, answers one "Cocok", and takes it back.
+ * EDC payments with the one already flagged as missing, answers one "Cocok" and takes it back,
+ * then flags another as missing.
  */
 import type { Page } from '@playwright/test';
 
@@ -28,7 +29,10 @@ test('an owner ticks a transfer off against the bank statement', async ({ page }
     .scrollIntoViewIfNeeded();
   await shoot(page, 'list-end');
 
-  const matched = page.locator('[data-testid^="money.checks.entry."][data-testid$=".matched"]');
+  // The flagged one waits apart, at the top; the rest below it.
+  await expect(page.getByTestId('money.checks.missing')).toBeVisible();
+  const open = page.getByTestId('money.checks.open');
+  const matched = open.locator('[data-testid$=".matched"]');
   const before = await matched.count();
   await matched.first().click();
   await expect(matched).toHaveCount(before - 1);
@@ -38,4 +42,10 @@ test('an owner ticks a transfer off against the bank statement', async ({ page }
   // Batalkan puts it back on the list.
   await page.getByRole('button', { name: 'Batalkan' }).click();
   await expect(matched).toHaveCount(before);
+
+  // Flagged missing: it moves up to the flagged group, and the note is no good news.
+  await open.locator('[data-testid$=".missing"]').first().click();
+  await expect(page.getByTestId(/^money\.checks\.entry\.[^.]+\.flag$/)).toHaveCount(2);
+  await expect(page.getByRole('alert').getByText(/ditandai tidak ada di mutasi\./)).toBeVisible();
+  await shoot(page, 'after-missing');
 });

@@ -120,6 +120,23 @@ export function createCoreRepairRuntime(deps: {
     // The PC's camera, as for a servisan's photos; the core asks the server to read it.
     capturePhoto: (request) => runtime.capturePhoto(request),
     readNota: (mediaId) => call('purchasing.readNota', mediaId),
+    loadPhoto: (ref) => call('purchasing.loadPhoto', ref),
+  };
+
+  // Gaji: the same person, permissions and change feed; the staff it is for are read in the core.
+  const pay: NonNullable<RepairRuntime['pay']> = {
+    userId,
+    query: ((name: string, input: unknown) => call('pay.query', name, input)) as NonNullable<
+      RepairRuntime['pay']
+    >['query'],
+    run: runVia('pay.run') as NonNullable<RepairRuntime['pay']>['run'],
+    hasPermission: (permission) => granted.has(permission),
+    colleagueHasPermission: (colleague, permission) =>
+      deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
+    limitOf,
+    newId,
+    staff: () => call('pay.staff'),
+    own: (at) => call('pay.own', at),
   };
 
   const runtime: RepairRuntime = {
@@ -182,9 +199,22 @@ export function createCoreRepairRuntime(deps: {
       limitOf,
       newId,
     },
+    searchWords: {
+      userId,
+      query: ((name: string, input: unknown) =>
+        call('searchWords.query', name, input)) as RepairRuntime['searchWords']['query'],
+      run: runVia('searchWords.run') as RepairRuntime['searchWords']['run'],
+      hasPermission: (permission) => granted.has(permission),
+      colleagueHasPermission: (colleague, permission) =>
+        deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
+      limitOf,
+      newId,
+      subscribe: (listener) => client.on(CORE_EVENTS.repairChanged, listener),
+    },
     subscribe: (listener) => client.on(CORE_EVENTS.repairChanged, listener),
     inventory,
     purchasing,
+    pay,
     ticketSyncStatuses: (ticketIds) => call('repair.ticketSyncStatuses', ticketIds),
     technicians: () => call('repair.technicians'),
     loadThumbnail: (ref) => call('repair.loadThumbnail', ref),

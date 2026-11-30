@@ -19,6 +19,15 @@ export const PURCHASING_RECEIPT_ENTITY = 'purchasing_receipt' as const;
 export const PURCHASING_BILL_ENTITY = 'purchasing_bill' as const;
 /** One payment a store made to a supplier, for a bill or ahead of one. */
 export const PURCHASING_PAYMENT_ENTITY = 'purchasing_payment' as const;
+/** One return of parts to a supplier, from one store. */
+export const PURCHASING_RETURN_ENTITY = 'purchasing_return' as const;
+/** What came of some of a return's parts: replaced, refused back, or credited. */
+export const PURCHASING_RETURN_SETTLEMENT_ENTITY = 'purchasing_return_settlement' as const;
+/**
+ * A supplier's credit note: money the store no longer owes (or holds as credit), for parts it
+ * returned. Kept apart from the return's parts, since only those who read bills see amounts.
+ */
+export const PURCHASING_CREDIT_ENTITY = 'purchasing_credit' as const;
 
 export const PURCHASING_TABLE = {
   suppliers: 'purchasing_suppliers',
@@ -29,7 +38,13 @@ export const PURCHASING_TABLE = {
   bills: 'purchasing_bills',
   billLines: 'purchasing_bill_lines',
   payments: 'purchasing_payments',
+  returns: 'purchasing_returns',
+  returnLines: 'purchasing_return_lines',
+  returnSettlements: 'purchasing_return_settlements',
+  returnSettlementLines: 'purchasing_return_settlement_lines',
+  credits: 'purchasing_credits',
   notaPhotos: 'purchasing_nota_photos',
+  supplierWords: 'purchasing_supplier_words',
 } as const;
 
 export const PURCHASING_OP = {
@@ -41,11 +56,15 @@ export const PURCHASING_OP = {
   orderCancelled: 'purchasing.order_cancelled',
   orderReceived: 'purchasing.order_received',
   notaPhotographed: 'purchasing.nota_photographed',
+  supplierWordsKept: 'purchasing.supplier_words_kept',
   billRecorded: 'purchasing.bill_recorded',
   billEdited: 'purchasing.bill_edited',
   billVoided: 'purchasing.bill_voided',
   supplierPaid: 'purchasing.supplier_paid',
   supplierPaymentVoided: 'purchasing.supplier_payment_voided',
+  returnSent: 'purchasing.return_sent',
+  returnSettled: 'purchasing.return_settled',
+  supplierCredited: 'purchasing.supplier_credited',
 } as const;
 
 export const PURCHASING_PERMISSION = {
@@ -78,8 +97,11 @@ export const ORDER_STAGES = [
 ] as const;
 export type OrderStage = (typeof ORDER_STAGES)[number];
 
-/** Limits: enough for any real order, small enough that a mistake cannot balloon a sync. */
-export const MAX_ORDER_LINES = 200;
+/**
+ * Limits: enough for any real order (a month's restock runs to hundreds of parts), small enough
+ * that a mistake cannot balloon a sync: a full receipt stays well under the push body limit.
+ */
+export const MAX_ORDER_LINES = 500;
 export const MAX_LINE_QTY = 10_000;
 export const MAX_SUPPLIER_NAME = 120;
 export const MAX_SUPPLIER_PHONE = 30;
@@ -104,6 +126,16 @@ export const MAX_PAYMENT_REFERENCE = 100;
  * book holds.
  */
 export const OWNER_FUNDS = 'owner' as const;
+
+/**
+ * What came of returned parts: the supplier sent the same part back as a replacement (into stock),
+ * refused the return (back where they were kept), or gave credit for them (a credit note).
+ */
+export const RETURN_OUTCOMES = ['replaced', 'refused', 'credited'] as const;
+export type ReturnOutcome = (typeof RETURN_OUTCOMES)[number];
+
+/** Why parts go back, as typed: required, short. */
+export const MAX_RETURN_REASON = 300;
 
 /** What a bill is, as recorded. What is still owed on it is read from its payments. */
 export const BILL_STATUSES = ['open', 'void'] as const;

@@ -19,6 +19,7 @@ import {
 } from './constants.js';
 import type { MoneyDocument } from './documents.js';
 import { postingsFor, reversalOf, type Posting } from './postings.js';
+import type { PayoutKind } from './payouts.js';
 import type { MoneyDatabase } from './schema.js';
 
 type Db = Parameters<ProjectionApplier<MoneyDatabase>>[0];
@@ -35,6 +36,7 @@ export const moneyAccountsTable: ProjectionTableManifest = {
     active: 'integer',
     store_ids_json: 'text',
     role_ids_json: 'text',
+    cash_out_limit: 'integer',
     created_at: 'integer',
     updated_by: 'text',
     updated_at: 'integer',
@@ -72,6 +74,7 @@ export const moneyEntriesTable: ProjectionTableManifest = {
     checked_by: 'text',
     checked_at: 'integer',
     category: 'text',
+    receipt_json: 'text',
   },
   primaryKey: ['id'],
   entityType: MONEY_ENTRY_ENTITY,
@@ -171,6 +174,7 @@ interface EntryPayload {
   readonly drawer?: string;
   readonly provider?: string;
   readonly category?: string | null;
+  readonly receipt?: object | null;
 }
 
 /** The account an entry moved money through, as its payload names it. */
@@ -241,6 +245,8 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       checkedBy: null,
       checkedAt: null,
       category: kind === 'cash_moved' ? (payload.category ?? null) : null,
+      receiptJson:
+        kind === 'cash_moved' && payload.receipt != null ? JSON.stringify(payload.receipt) : null,
     })
     .execute();
   await insertLines(
@@ -262,7 +268,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
  * it was never recorded, so a count made after the mistake reads right again.
  */
 function voidedApplier(
-  kind: 'payment_received' | 'cash_moved' | 'supplier_paid',
+  kind: 'payment_received' | 'cash_moved' | PayoutKind,
   datedWith: 'void' | 'entry',
 ): ProjectionApplier<MoneyDatabase> {
   return async (db, op) => {
@@ -303,8 +309,12 @@ function voidedApplier(
 
 export const paymentVoidedApplier = voidedApplier('payment_received', 'void');
 export const cashMoveVoidedApplier = voidedApplier('cash_moved', 'entry');
-/** As a cash move's: a supplier payment cancelled was a mistake, so the cash never left. */
-export const supplierPaymentVoidedApplier = voidedApplier('supplier_paid', 'entry');
+/**
+ * As a cash move's: a supplier payment, kasbon or payout cancelled was a mistake, so the money never
+ * moved.
+ */
+export const payoutVoidedApplier = (kind: PayoutKind): ProjectionApplier<MoneyDatabase> =>
+  voidedApplier(kind, 'entry');
 
 /**
  * A payment ticked off against the statement: the latest check stands, and a null one takes the
@@ -334,6 +344,7 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     active: boolean;
     storeIds?: readonly string[];
     roleIds?: readonly string[];
+    cashOutLimit?: number | null;
   }>(op);
   const values = {
     kind: payload.kind,
@@ -342,6 +353,7 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     storeIdsJson: op.storeId === null ? JSON.stringify([...(payload.storeIds ?? [])].sort()) : null,
     roleIdsJson:
       payload.kind === DRAWER_KIND ? JSON.stringify([...(payload.roleIds ?? [])].sort()) : null,
+    cashOutLimit: payload.kind === DRAWER_KIND ? (payload.cashOutLimit ?? null) : null,
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };

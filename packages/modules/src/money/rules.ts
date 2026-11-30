@@ -17,9 +17,12 @@ import { sql, type Kysely } from 'kysely';
 import { defineRefusals, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import { approvedPermitInputs } from '../approvals/permits.js';
 import {
   CASH_ACCOUNT,
+  DEFAULT_CASH_OUT_LIMIT,
   DRAWER_KIND,
+  MONEY_APPROVAL_KIND,
   MONEY_ENTRY_ENTITY,
   MONEY_PERMISSION,
   SYSTEM_ACCOUNT,
@@ -27,6 +30,7 @@ import {
   hasCategory,
   type CashMoveKind,
   type CategoryKind,
+  isCashOut,
   paymentAccountIdOf,
   referenceRequired,
   type MoneyAccountKind,
@@ -34,7 +38,7 @@ import {
 } from './constants.js';
 import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
 import type { MoneyDocument, MoneyDocumentSources } from './documents.js';
-import type { MoneyPayoutSources } from './payouts.js';
+import type { MoneyPayoutSources, PayoutKind } from './payouts.js';
 import type { MoneyDatabase } from './schema.js';
 
 type Rule = OpRule<MoneyDatabase>;
@@ -80,6 +84,9 @@ export const MONEY_REFUSALS = defineRefusals(
     'categoryNotUsable',
     'categoryListInvalid',
     'incomeNotAllowed',
+    'cashOutNeedsApproval',
+    'receiptRequired',
+    'accountMoneyNotAllowed',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
   // move above it.
@@ -166,6 +173,26 @@ export async function drawerRoles(db: Db, storeId: string, drawer: string): Prom
     .where('kind', '=', DRAWER_KIND)
     .executeTakeFirst();
   return JSON.parse(row?.roleIdsJson ?? '[]') as string[];
+}
+
+/** A drawer's cash-out limit: the owner's amount, or the default when none is set. */
+export function cashOutLimitOf(row: { cashOutLimit: number | string | null } | undefined): number {
+  const set = row?.cashOutLimit;
+  return set === null || set === undefined ? DEFAULT_CASH_OUT_LIMIT : Number(set);
+}
+
+/** The cash-out limit of one of a store's drawers. */
+export async function drawerCashOutLimit(db: Db, storeId: string, drawer: string): Promise<number> {
+  const id = drawerAccountId(drawer, storeId);
+  if (id === null) return DEFAULT_CASH_OUT_LIMIT;
+  const row = await db
+    .selectFrom('moneyAccounts')
+    .select('cashOutLimit')
+    .where('id', '=', id)
+    .where('storeId', '=', storeId)
+    .where('kind', '=', DRAWER_KIND)
+    .executeTakeFirst();
+  return cashOutLimitOf(row);
 }
 
 /**
@@ -489,6 +516,43 @@ export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, draw
   });
 }
 
+/**
+ * Cash out for the owner or a store cost above the drawer's limit is a store owner's: they record
+ * it themselves (proven by their approval PIN on a shared device), or approved the counter's
+ * request for exactly this record beforehand (`MONEY_APPROVAL_KIND.cashOut`, a permit on the entry
+ * id): the same kind, from the same drawer, and no more than they approved.
+ */
+async function requireCashOutAllowed(
+  ctx: Pick<Parameters<Rule>[1], 'db' | 'holdsPermission'>,
+  op: SignedOperation,
+  move: { readonly kind: string; readonly amount: number; readonly drawer: string },
+): Promise<void> {
+  if (!isCashOut(move.kind)) return;
+  const limit = await drawerCashOutLimit(ctx.db, storeOf(op), move.drawer);
+  if (move.amount <= limit) return;
+  const permits = await approvedPermitInputs(ctx.db as unknown as Kysely<never>, {
+    tenantId: op.tenantId,
+    storeId: storeOf(op),
+    kind: MONEY_APPROVAL_KIND.cashOut,
+    targetId: op.entityId,
+  });
+  const permitted = permits.some((input) => {
+    const asked = input as { kind?: unknown; amount?: unknown; drawer?: unknown };
+    return (
+      asked.kind === move.kind &&
+      (asked.drawer ?? CASH_ACCOUNT) === move.drawer &&
+      typeof asked.amount === 'number' &&
+      move.amount <= asked.amount
+    );
+  });
+  if (permitted) return;
+  if (await ctx.holdsPermission(op.userId, MONEY_PERMISSION.manageAccounts)) return;
+  throw refuse('cashOutNeedsApproval', {
+    code: 'PERMISSION_DENIED',
+    details: { field: 'amount', issue: `above the drawer's limit of ${limit}`, limit },
+  });
+}
+
 /** One of this store's active drawers, which the author may use. */
 async function requireDrawer(ctx: DrawerCtx, op: SignedOperation, drawer: string) {
   const kind = await requireAccount(ctx.db, op, drawer);
@@ -612,7 +676,7 @@ export async function voidCounted(
 /**
  * Whether an owner settled a count of this drawer made after `at`. A drawer record from before it
  * is then part of a book that owner put right: cancelling it would open the difference again.
- * Exported for the modules whose records take drawer cash (a supplier payment).
+ * Exported for the modules whose records take drawer cash (a supplier payment, pay).
  */
 export async function settledCountAfter(
   db: Db,
@@ -869,25 +933,12 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     if (entry.voidedBy !== null) {
       throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
     }
-    const settled = await db
-      .selectFrom('moneyEntries as a')
-      .innerJoin('moneyEntries as c', 'c.id', 'a.relatedEntryId')
-      .select('a.id')
-      .where('a.storeId', '=', storeOf(op))
-      .where('a.kind', '=', 'cash_adjusted')
-      .where('c.kind', '=', 'cash_counted')
-      .where('c.createdAt', '>', entry.createdAt)
-      // A transfer moved cash in two drawers: a settled count of either stops its void.
-      .where('c.drawer', 'in', [
-        entry.drawer ?? CASH_ACCOUNT,
-        ...(entry.subKind === 'transfer' && entry.account !== null ? [entry.account] : []),
-      ])
-      .executeTakeFirst();
-    if (settled !== undefined) {
-      throw refuse('laterCountSettled', {
-        code: 'INVALID_TRANSITION',
-        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
-      });
+    // A transfer moved cash in two drawers: a settled count of either stops its void.
+    for (const drawer of [
+      entry.drawer ?? CASH_ACCOUNT,
+      ...(entry.subKind === 'transfer' && entry.account !== null ? [entry.account] : []),
+    ]) {
+      await requireNoLaterSettledCount(db, op, drawer, Number(entry.createdAt));
     }
     // Only someone who uses the drawer, and for a transfer both drawers, takes a move back.
     await requireDrawerUse(ctx, op, entry.drawer ?? CASH_ACCOUNT);
@@ -962,19 +1013,39 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   /**
    * Cash moves in or out of a drawer its author uses. A deposit goes into one of the store's
    * payment accounts; a transfer into another drawer, which its author must use too, so nobody
-   * pushes cash into a drawer they have no part in. Other moves touch only the one drawer.
+   * pushes cash into a drawer they have no part in. Other moves touch only the one drawer, but a
+   * cost or other income may go through one of the store's bank accounts instead,
+   * by those allowed to (owners): no count ever checks an account.
    */
   const cashMovedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
-    const { kind, account, drawer, category } = payloadOf<{
+    const { kind, amount, account, drawer, category, receipt } = payloadOf<{
       kind: CashMoveKind;
+      amount: number;
       account: string | null;
       drawer?: string;
       category?: string | null;
+      receipt?: object | null;
     }>(op);
     await requireFreshEntry(db, op);
     const from = drawer ?? CASH_ACCOUNT;
-    await requireDrawer(ctx, op, from);
+    if (hasCategory(kind) && !(await isDrawerAccount(db, op, from))) {
+      // A bank account: QRIS and card machines only take customers' payments.
+      if ((await requireAccount(db, op, from)) !== 'transfer') {
+        throw refuse('accountNotUsable', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'drawer', issue: 'a cost or income goes through a bank account' },
+        });
+      }
+      if (!(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.recordAccountMoney))) {
+        throw refuse('accountMoneyNotAllowed', {
+          code: 'PERMISSION_DENIED',
+          details: { permissionId: MONEY_PERMISSION.recordAccountMoney },
+        });
+      }
+    } else {
+      await requireDrawer(ctx, op, from);
+    }
     // Money coming in that no customer paid is the owners' and the Manajer's to record.
     if (
       kind === 'income' &&
@@ -986,6 +1057,14 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       });
     }
     await requireCategory(db, op, kind, category ?? null);
+    await requireCashOutAllowed(ctx, op, { kind, amount, drawer: from });
+    // A store cost shows what the money went on: a photo of its receipt, or of what was bought.
+    if (kind === 'expense' && (receipt ?? null) === null) {
+      throw refuse('receiptRequired', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'receipt', issue: 'a store cost carries a photo of its receipt' },
+      });
+    }
     if (kind === 'deposit') {
       if (account === null || isDrawerKind(await requireAccount(db, op, account))) {
         throw refuse('accountNotUsable', {
@@ -1093,9 +1172,9 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     }
   };
 
-  /** The payout record behind a drawer payout, in this store, as `find` reads it. */
-  async function payoutOf(db: Db, op: SignedOperation) {
-    const record = await payouts.supplier_paid.find(db as unknown as Kysely<never>, {
+  /** The record behind a payout, in this store, as its module's `find` reads it. */
+  async function payoutOf(db: Db, op: SignedOperation, kind: PayoutKind) {
+    const record = await payouts[kind].find(db as unknown as Kysely<never>, {
       tenantId: op.tenantId,
       storeId: storeOf(op),
       id: op.entityId,
@@ -1110,66 +1189,67 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   }
 
   /**
-   * Money out for a supplier payment: only exactly as the owner's payment says (the account, the
-   * amount), by the same person, once, from a drawer only they may use. The drawer may go below
-   * zero here: the server records cash as it really moved, and the paying command stops it on a
-   * device that sees the drawer.
+   * Money moved for another module's record (a supplier payment, a kasbon, a month's pay): only
+   * exactly as that record says (the account, the amount), by the same person, once, from a drawer
+   * only they may use. The drawer may
+   * go below zero here: the server records cash as it really moved, and the paying command stops it
+   * on a device that sees the drawer.
    */
-  const supplierPaidRule: Rule = async (op, ctx) => {
-    const { db } = ctx;
-    const { amount, account } = payloadOf<{ amount: number; account: string }>(op);
-    await requireFreshEntry(db, op);
-    const record = await payoutOf(db, op);
-    if (
-      record.voided ||
-      record.account !== account ||
-      record.amount !== amount ||
-      record.userId !== op.userId
-    ) {
-      throw refuse('payoutNotFound', {
-        code: 'VALIDATION_FAILED',
-        details: { field: 'amount', issue: 'not as the supplier payment says' },
-      });
-    }
-    if (await isDrawerAccount(db, op, account)) await requireDrawerUse(ctx, op, account);
-  };
+  const payoutRule =
+    (kind: PayoutKind): Rule =>
+    async (op, ctx) => {
+      const { db } = ctx;
+      const { amount, account } = payloadOf<{ amount: number; account: string }>(op);
+      await requireFreshEntry(db, op);
+      const record = await payoutOf(db, op, kind);
+      if (
+        record.voided ||
+        record.account !== account ||
+        record.amount !== amount ||
+        record.userId !== op.userId
+      ) {
+        throw refuse('payoutNotFound', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'amount', issue: 'not as the record it pays out says' },
+        });
+      }
+      if (await isDrawerAccount(db, op, account)) await requireDrawerUse(ctx, op, account);
+    };
 
   /**
-   * The drawer's side of a cancelled supplier payment, once the payment itself is cancelled. As a
-   * cash move's void, not once a count after it was settled.
+   * The ledger's side of a cancelled record, once the record itself is cancelled. As a cash move's
+   * void, not once a count of the drawer after it was settled.
    */
-  const supplierPaymentVoidedRule: Rule = async (op, { db }) => {
-    const entry = await db
-      .selectFrom('moneyEntries')
-      .select(['kind', 'account', 'voidedBy', 'createdAt'])
-      .where('id', '=', op.entityId)
-      .where('storeId', '=', storeOf(op))
-      .executeTakeFirst();
-    if (entry === undefined || entry.kind !== 'supplier_paid') {
-      throw refuse('payoutNotFound', {
-        code: 'ENTITY_NOT_FOUND',
-        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
-      });
-    }
-    if (entry.voidedBy !== null) {
-      throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
-    }
-    if (!(await payoutOf(db, op)).voided) {
-      throw refuse('payoutNotFound', {
-        code: 'INVALID_TRANSITION',
-        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
-      });
-    }
-    // Only a drawer is counted: a payment from a bank or the owner is cancelled any time.
-    if (await isDrawerAccount(db, op, entry.account ?? CASH_ACCOUNT)) {
-      await requireNoLaterSettledCount(
-        db,
-        op,
-        entry.account ?? CASH_ACCOUNT,
-        Number(entry.createdAt),
-      );
-    }
-  };
+  const payoutVoidedRule =
+    (kind: PayoutKind): Rule =>
+    async (op, { db }) => {
+      const entry = await db
+        .selectFrom('moneyEntries')
+        .select(['kind', 'account', 'voidedBy', 'createdAt'])
+        .where('id', '=', op.entityId)
+        .where('storeId', '=', storeOf(op))
+        .executeTakeFirst();
+      if (entry === undefined || entry.kind !== kind) {
+        throw refuse('payoutNotFound', {
+          code: 'ENTITY_NOT_FOUND',
+          details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+        });
+      }
+      if (entry.voidedBy !== null) {
+        throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
+      }
+      if (!(await payoutOf(db, op, kind)).voided) {
+        throw refuse('payoutNotFound', {
+          code: 'INVALID_TRANSITION',
+          details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+        });
+      }
+      // Only a drawer is counted: money through a bank or the owner is cancelled any time.
+      const account = entry.account ?? CASH_ACCOUNT;
+      if (await isDrawerAccount(db, op, account)) {
+        await requireNoLaterSettledCount(db, op, account, Number(entry.createdAt));
+      }
+    };
 
   return {
     chargeRecordedRule,
@@ -1182,8 +1262,8 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     cashMovedRule,
     cashCountedRule,
     cashAdjustedRule,
-    supplierPaidRule,
-    supplierPaymentVoidedRule,
+    payoutRule,
+    payoutVoidedRule,
   };
 }
 

@@ -15,7 +15,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { readOnlyDb, runPullPhase, type QueryContext } from '@bolusi/core';
+import { DEFAULT_SYNONYMS, readOnlyDb, runPullPhase, type QueryContext } from '@bolusi/core';
 import { MAX_PULL_LIMIT } from '@bolusi/schemas';
 import { opensslPort } from '@bolusi/test-support';
 import { SILENT_SURFACE } from '@bolusi/test-support/chaos';
@@ -152,7 +152,9 @@ async function main(): Promise<void> {
         const text = typed.slice(0, end);
         if (text.trim() === '') continue;
         const { ms: took } = await time(() => search(text));
-        const { ms: indexOnly } = await time(() => Promise.resolve(index.search(text, 100)));
+        const { ms: indexOnly } = await time(() =>
+          Promise.resolve(index.search(text, 100, DEFAULT_SYNONYMS)),
+        );
         total += took;
         indexTotal += indexOnly;
         perKey.push(took.toFixed(0));

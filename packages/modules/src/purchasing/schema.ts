@@ -140,6 +140,75 @@ export interface PurchasingPaymentsTable {
   voidReason: string | null;
 }
 
+/** Parts sent back to a supplier from one store. They left stock when it was recorded. */
+export interface PurchasingReturnsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** `RT-K7Q-0001`: the recording device's code and its own counter. */
+  returnNumber: string;
+  supplierId: string;
+  /** The order the parts came on, when the owner names it. */
+  orderId: string | null;
+  reason: string;
+  sentBy: string;
+  sentAt: number;
+}
+
+/** One part on a return, each part once, with the place it left from. */
+export interface PurchasingReturnLinesTable {
+  returnId: string;
+  tenantId: string;
+  itemId: string;
+  /** The part's name as the return was recorded. */
+  itemName: string;
+  qty: number;
+  /** `stock` or `rusak` (inventory's `StockPlace`). */
+  place: string;
+}
+
+/** What came of some of a return's parts. Its parts came in, or not, with it. */
+export interface PurchasingReturnSettlementsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  returnId: string;
+  /** `replaced`, `refused` or `credited` (constants.ts `RETURN_OUTCOMES`). */
+  outcome: string;
+  note: string | null;
+  userId: string;
+  at: number;
+}
+
+export interface PurchasingReturnSettlementLinesTable {
+  settlementId: string;
+  tenantId: string;
+  itemId: string;
+  qty: number;
+}
+
+/**
+ * A supplier's credit note, in one store: money off what the store owes that supplier, against a
+ * bill or as credit. For returned parts it shares its id with the return's settlement.
+ */
+export interface PurchasingCreditsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  supplierId: string;
+  /** The bill it lowers, or null to hold as the supplier's credit. */
+  billId: string | null;
+  /** The return it is for, or null for a credit note on its own. */
+  returnId: string | null;
+  /** Whole rupiah. */
+  amount: number;
+  /** The supplier's credit note number, as typed. */
+  reference: string | null;
+  note: string | null;
+  createdBy: string;
+  createdAt: number;
+}
+
 /**
  * A photo of the supplier's nota for an order, taken while receiving it: kept as evidence of what
  * arrived and what it cost, and what AI reads the order's lines from (docs/ai.md).
@@ -156,6 +225,17 @@ export interface PurchasingNotaPhotosTable {
   addedAt: number;
 }
 
+/** A supplier's own words for a part, as its notas write it, kept when a person received by them. */
+export interface PurchasingSupplierWordsTable {
+  supplierId: string;
+  /** The nota's line, folded by `notaWord`. */
+  word: string;
+  tenantId: string;
+  itemId: string;
+  keptBy: string;
+  keptAt: number;
+}
+
 export interface PurchasingDatabase {
   purchasingSuppliers: PurchasingSuppliersTable;
   purchasingOrders: PurchasingOrdersTable;
@@ -165,5 +245,11 @@ export interface PurchasingDatabase {
   purchasingBills: PurchasingBillsTable;
   purchasingBillLines: PurchasingBillLinesTable;
   purchasingPayments: PurchasingPaymentsTable;
+  purchasingReturns: PurchasingReturnsTable;
+  purchasingReturnLines: PurchasingReturnLinesTable;
+  purchasingReturnSettlements: PurchasingReturnSettlementsTable;
+  purchasingReturnSettlementLines: PurchasingReturnSettlementLinesTable;
+  purchasingCredits: PurchasingCreditsTable;
   purchasingNotaPhotos: PurchasingNotaPhotosTable;
+  purchasingSupplierWords: PurchasingSupplierWordsTable;
 }

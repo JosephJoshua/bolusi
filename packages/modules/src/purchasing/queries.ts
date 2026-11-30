@@ -5,7 +5,16 @@
 import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
 
-import { normalizeText, type QueryContext, type QueryPage } from '@bolusi/core';
+import {
+  normalizeText,
+  type QueryContext,
+  type QueryPage,
+  shopSynonyms,
+  tableInputShape,
+  tablePage,
+  type TablePage,
+} from '@bolusi/core';
+import type { MediaRefMime, ThumbnailRef } from '@bolusi/schemas';
 
 import type { InventoryDatabase } from '../inventory/schema.js';
 import { deviceCode } from '../shared/device-code.js';
@@ -72,7 +81,14 @@ export interface OrderDetailRow extends OrderRow {
   /** Newest first. */
   readonly receipts: readonly ReceiptRow[];
   /** Photos of the supplier's nota taken while receiving it, newest first. */
-  readonly notaPhotos: readonly { readonly mediaId: string; readonly addedAt: number }[];
+  /** Photos of the supplier's nota, newest first; a signed ref shows one without trusting bytes. */
+  readonly notaPhotos: readonly {
+    readonly mediaId: string;
+    readonly addedAt: number;
+    readonly ref: ThumbnailRef;
+  }[];
+  /** The supplier's own words for the parts on this order, kept from earlier receipts. */
+  readonly supplierWords: readonly { readonly word: string; readonly itemId: string }[];
 }
 
 /**
@@ -245,12 +261,23 @@ export type OrderFilter = (typeof ORDER_FILTERS)[number];
 
 const OPEN_STAGES: ReadonlySet<OrderStage> = new Set(['draft', 'ordered', 'partial']);
 
+/** The columns an orders table sorts by. */
+export const ORDER_COLUMNS = ['supplier', 'order', 'parts'] as const;
+export type OrderColumn = (typeof ORDER_COLUMNS)[number];
+
 export const listOrdersInput = z
   .object({
     filter: z.enum(ORDER_FILTERS).default('open'),
     supplierId: z.string().min(1).nullable().default(null),
-    limit: z.number().int().min(1).max(200).default(50),
-    offset: z.number().int().min(0).default(0),
+    /** Any of these suppliers. */
+    supplierIds: z.array(z.string().min(1)).max(100).default([]),
+    /** Any of these stages. */
+    stages: z.array(z.string().min(1).max(20)).max(10).default([]),
+    /** Ordered (or, for a draft, started) on or after this time. */
+    orderedFrom: z.number().int().nullable().default(null),
+    /** Ordered (or started) before this time. */
+    orderedBefore: z.number().int().nullable().default(null),
+    ...tableInputShape(ORDER_COLUMNS),
   })
   .strict();
 export type ListOrdersInput = z.input<typeof listOrdersInput>;
@@ -262,9 +289,10 @@ export type ListOrdersInput = z.input<typeof listOrdersInput>;
 export async function listOrdersHandler(
   input: z.output<typeof listOrdersInput>,
   qctx: Qctx,
-): Promise<QueryPage<OrderRow>> {
+): Promise<TablePage<OrderRow>> {
   let query = storeOrders(qctx);
   if (input.supplierId !== null) query = query.where('o.supplierId', '=', input.supplierId);
+  if (input.supplierIds.length > 0) query = query.where('o.supplierId', 'in', input.supplierIds);
   // Drafts and cancelled orders are decided by status alone; placed ones need their receipts.
   query =
     input.filter === 'open'
@@ -277,11 +305,32 @@ export async function listOrdersHandler(
   );
   const orders = raw
     .map((row) => toOrder(row, lines.get(row.id) ?? []))
-    .filter((order) => OPEN_STAGES.has(order.stage) === (input.filter === 'open'));
-  const page = orders.slice(input.offset, input.offset + input.limit);
-  const next = input.offset + input.limit;
-  return { rows: page, nextCursor: next < orders.length ? String(next) : null };
+    .filter((order) => orderKept(order, input));
+  return tablePage(orders, input, ORDER_TABLE, await shopSynonyms(qctx));
 }
+
+/** Whether an order is in the list's tab and its stage and date facets. */
+export function orderKept(order: OrderRow, input: z.output<typeof listOrdersInput>): boolean {
+  if (OPEN_STAGES.has(order.stage) !== (input.filter === 'open')) return false;
+  if (input.stages.length > 0 && !input.stages.includes(order.stage)) return false;
+  const at = order.orderedAt ?? order.createdAt;
+  return (
+    (input.orderedFrom === null || at >= input.orderedFrom) &&
+    (input.orderedBefore === null || at < input.orderedBefore)
+  );
+}
+
+/** How an orders table searches and sorts: by supplier and order number, newest first. */
+export const ORDER_TABLE = {
+  id: (order: OrderRow) => order.id,
+  document: (order: OrderRow) => ({ text: [order.supplierName], codes: [order.orderNumber] }),
+  value: (order: OrderRow, column: OrderColumn) =>
+    column === 'supplier'
+      ? order.supplierName
+      : column === 'order'
+        ? (order.orderedAt ?? order.createdAt)
+        : order.lineCount,
+};
 
 export const listOrdersQuery = {
   name: 'listOrders',
@@ -325,12 +374,27 @@ export async function getOrderHandler(
   const people = await userNames(qctx.db, [row.createdBy, ...receipts.map((r) => r.userId)]);
   const notaPhotos = await qctx.db
     .selectFrom('purchasingNotaPhotos')
-    .select(['mediaId', 'addedAt'])
+    .select(['mediaId', 'addedAt', 'mediaSha256', 'mediaMime'])
     .where('tenantId', '=', qctx.tenantId)
     .where('orderId', '=', row.id)
     .orderBy('addedAt', 'desc')
     .orderBy('mediaId', 'desc')
     .execute();
+  const supplierWords =
+    lines.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('purchasingSupplierWords')
+          .select(['word', 'itemId'])
+          .where('tenantId', '=', qctx.tenantId)
+          .where('supplierId', '=', row.supplierId)
+          .where(
+            'itemId',
+            'in',
+            lines.map((line) => line.itemId),
+          )
+          .orderBy('word')
+          .execute();
 
   return {
     rows: [
@@ -360,7 +424,14 @@ export async function getOrderHandler(
         notaPhotos: notaPhotos.map((photo) => ({
           mediaId: photo.mediaId,
           addedAt: Number(photo.addedAt),
+          ref: {
+            kind: 'signed' as const,
+            mediaId: photo.mediaId,
+            sha256: photo.mediaSha256,
+            mime: photo.mediaMime as MediaRefMime,
+          },
         })),
+        supplierWords,
       },
     ],
     nextCursor: null,

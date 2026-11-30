@@ -5,8 +5,9 @@ import { z } from 'zod';
 import { DomainError } from '../errors/domain-error.js';
 import type { CommandContext } from '../runtime/ctx.js';
 import type { CommandHandlerResult } from '../runtime/execute.js';
+import { cleanShopWords, shopWordsSchema } from '../search/shop-words.js';
 import { PLATFORM_ENTITY, PLATFORM_OP } from './constants.js';
-import { listConflictsQuery } from './queries.js';
+import { listConflictsQuery, searchWordsQuery } from './queries.js';
 
 // ── acknowledgeConflict ────────────────────────────────────────────────────────────────────────
 
@@ -121,5 +122,54 @@ export function setLocaleHandler(
       }),
     ],
     result: { locale: input.locale },
+  };
+}
+
+// ── changeSearchWords ──────────────────────────────────────────────────────────────────────────
+
+/** The owner's whole set of groups; cleaned (blanks and repeats dropped) before it is checked. */
+export const changeSearchWordsInput = z
+  .object({ groups: z.array(z.array(z.string().max(200)).max(100)).max(1000) })
+  .strict();
+
+export type ChangeSearchWordsInput = z.infer<typeof changeSearchWordsInput>;
+
+/**
+ * Save the main owner's own search words for the whole business.
+ *
+ * @throws {DomainError} `VALIDATION_FAILED` — a member too long or of more than two words, or too
+ *   many groups or members, after cleaning.
+ * @throws {DomainError} `VALIDATION_FAILED` (`issue: 'nothing changed'`) — already saved as is.
+ */
+export async function changeSearchWordsHandler(
+  input: ChangeSearchWordsInput,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ groups: number }>> {
+  const parsed = shopWordsSchema.safeParse(cleanShopWords(input.groups));
+  if (!parsed.success) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      { field: 'groups', issues: parsed.error.issues.map((issue) => issue.message) },
+      'the search words cannot be saved as they are',
+    );
+  }
+  const current = await ctx.query(searchWordsQuery, {});
+  if (JSON.stringify(current.rows[0]?.groups ?? []) === JSON.stringify(parsed.data)) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      { field: 'groups', issue: 'nothing changed' },
+      'the search words are the ones already saved',
+    );
+  }
+  return {
+    ops: [
+      ctx.op({
+        type: PLATFORM_OP.searchWordsChanged,
+        entityType: PLATFORM_ENTITY.searchWords,
+        entityId: ctx.tenantId,
+        payload: { groups: parsed.data },
+      }),
+    ],
+    result: { groups: parsed.data.length },
   };
 }

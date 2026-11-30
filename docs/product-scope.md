@@ -232,6 +232,16 @@ silent edits, and each one names who did it and what it was before.
   made it, so the business owner sees each write-off in Perlu dicek as "Stok
   berkurang saat dihitung" (part, counted against recorded, who, reason) until
   they tap "Tandai sudah dicek". An approved stock opname is not flagged.
+- **Large cash-outs need a store owner** (2026-11-28): "Setor ke pemilik" or
+  "Biaya toko" above the drawer's limit (default Rp 500.000, set per drawer by
+  the store owner) is refused on the server unless a store owner saves it or
+  approved that very record first. Staff tap "Minta persetujuan" instead; once
+  approved, Kas offers to record exactly the approved kind, amount and drawer,
+  once. A Manajer cannot approve it.
+- **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
+  the store owner's included, is refused on the server without a photo of its
+  receipt (or of what was bought when there is none). An approved one is
+  photographed when it is recorded. Riwayat opens the photo.
 
 ## Printing repair slips (2026-10-26)
 
@@ -466,6 +476,11 @@ book for repairs and starts the store's money ledger.
 - **One view of where money sits:** every drawer and every bank, QRIS and EDC
   account, with one history filterable by source and method. Staff see only
   their own drawer, blind.
+  As built: "Posisi kas" shows each drawer's cash now and each account's money in
+  and out over a period. A cost paid from, or other income received into, a bank
+  account is recorded in "Uang keluar/masuk" by owners only
+  (`money.record_account_money`, a decision): no count checks an account, and
+  staff do not see those records. QRIS and card machines only take payments.
 
 ## Decision
 
@@ -629,13 +644,18 @@ Designed so a later warehouse is just another place stock moves between.
   when every part is free), weighted across several bills. Recording, editing or
   voiding a bill reprices the deliveries; a part no open bill names keeps its
   price. A price typed at a delivery stands until a bill for it changes.
-- **Next:** parts carry the sender's average buy price; until then an arrival
-  counts as a delivery with no price yet.
-  Then supplier bills ("Tagihan supplier": prepay, on delivery and tempo, its own
-  record compared with the order and deliveries, payments without a bill kept
-  as supplier credit, ongkir spread into the buy price) and supplier returns (a
-  "Rusak" place per store, one owner step, closed by a replacement, a credit or
-  refund note, or a refusal).
+- **Rusak:** damaged parts are a separate place per store, out of usable
+  stock but in its value. Whoever counts may move parts there with a reason, a
+  technician may put a part back as Rusak, and only owners move them back.
+- **Supplier returns ("Retur ke supplier"):** one owner step names the
+  supplier, the parts (from stock or Rusak) and the reason; the parts leave at
+  once. Each part is later settled as replaced (good stock), refused (back
+  where it was kept) or credited (a credit note that pays down a bill or is
+  held as supplier credit, recorded only by whoever records bills). Parts back
+  from a return or a cancelled transfer come in at the average buy price.
+  Owners by default; a role can be given the switch.
+- **Next:** parts arriving from another store carry the sender's average buy
+  price; until then an arrival counts as a delivery with no price yet.
 
 ## Stock opname (2026-11-28)
 
@@ -743,6 +763,46 @@ governance notes in "Decision" where they differ.
   how far the bill drops as a note, and their yes records exactly what the
   manager would have.
 
+## Staff pay: commission, kasbon and monthly pay (2026-11-28)
+
+Agreed with the owner on 2026-11-28. Most stores pay a monthly salary; payroll
+with BPJS and PPh 21 comes later and builds on these records.
+
+- **Terms:** the owner sets each employee's fixed monthly salary. Commission is
+  off per store by default; a store that turns it on sets a percentage, and an
+  employee may have their own. A rate counts from when it is set.
+- **Commission:** a percentage of the profit on a servisan: what the customer
+  paid, less refunds, less the cost of its parts. It goes to the technician on
+  the servisan when it is handed over (after Ganti teknisi, whoever finished
+  it), and is earned once the phone has gone home fully paid; with "Bayar nanti",
+  once the debt is paid. Cancel fees and warranty claims earn nothing. A refund,
+  a reversed handover or a part price typed later changes it after the fact. A
+  servisan whose parts have no price yet waits until they do. The owner may add
+  or deduct by hand with a reason (work that came back under warranty).
+- **Kasbon:** an owner or Manajer gives it from a drawer or a bank account,
+  with a reason and a monthly installment; never to themselves. It is one
+  balance per person. The person may repay into Kas any time.
+- **Monthly pay ("Bayar gaji"):** once per person per month: salary +
+  commission owed up to that moment − installment = paid, from a drawer or a
+  bank account. The owner may change the installment that month with a note.
+  Pay is never negative: what does not fit stays on the kasbon or carries to
+  the next month. Commission is a running balance (earned − paid), so whatever
+  changes after a payout comes off or onto the next one.
+- **Leaving:** the last payout takes what it can; only the owner writes off the
+  rest of a kasbon, with a reason.
+- **Who sees it:** pay records are owners' (a role switch for others). Each
+  employee sees only their own statement, "Gaji saya" (Pengaturan on the phone,
+  the person menu on the PC): read live from the server as that person, never
+  kept on a store device, so it needs internet.
+- **Server-enforced:** commission paid is never more than the server's own
+  figure, salary never more than the set salary (less only with a note), one
+  payout per person per month, and the ledger posts each step.
+- **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
+  a month's pay going out each show in Kas and its books (kasbon as money the
+  staff owe; an installment held back from pay and a write-off move no cash).
+  The money side records only with its pay record, under the same id, and a
+  device that sees the drawer never pays out more than it holds.
+
 ## Customers follow their repair online (2026-10-28)
 
 - Each servisan gets a 12-character link code (Crockford base32) made on the
@@ -769,6 +829,33 @@ governance notes in "Decision" where they differ.
   page, so a new domain needs no app change.
 - `apps/web` is the start of the later back-office web app: customer pages need
   no sign-in, staff screens join it with their own routes.
+
+## Repair price list (2026-11-28)
+
+Agreed with Joseph:
+
+- A row is a repair type, the phones it covers, an optional part quality (Ori, KW) and a price.
+  One business-wide list that the main owner edits; a store owner may set this store's own price.
+- Everyone who sees servisan looks prices up in Servisan › Harga (phone) or Daftar harga (PC),
+  found by phone with the fuzzy search. The PC edits the list as a sheet that takes paste from
+  Excel; the phone adds one row at a time with "Tambah lagi" and copies a row to other
+  phones.
+- At intake the price fills in by itself. The counter may raise it; anything lower is a discount
+  under the usual limits, checked on the server. Phones with no price are typed by hand, and
+  check-first jobs keep the proposal flow. No "mulai dari" ranges.
+  As built: each picked repair the list prices gets its own line (the grade's row, else the row
+  for any grade, the store's price over the list's). The server refuses a priced intake whose parts
+  and labour come to less than the list for its repairs; going lower takes a discount line
+  ("Jadikan diskon" does it in one tap). A Rp 0 intake is allowed, and its later price change
+  offers the list's lines to pick from; a first price there below the list is not refused: the
+  server flags it for an owner in Perlu dicek ("Harga di bawah daftar"). A row changed after an offline intake was priced is not
+  held against it.
+- Prices stay fixed. When a part's buy price rises and the margin falls under the owner's minimum,
+  the row goes to Perlu dicek with a suggested price to accept in one tap. Nothing is priced from
+  cost automatically, since staff could work the cost back out. Suggestions from past servisan
+  prices and part costs (costs shown only to owners) and a "Belum ada harga" list help fill it.
+- Built in three steps: the list itself; the price at intake with the server floor; then
+  suggestions, the gap list and the margin flag.
 
 ## Blocking a lost device (2026-11-25)
 

@@ -64,9 +64,10 @@ export const AiUsageRes = z.object({
   month: z.string(),
   /** Absent for someone whose limits power covers only some stores. */
   business: zSpend.optional(),
-  stores: z.array(zSpend.extend({ storeId: z.string().uuid() })),
+  stores: z.array(zSpend.extend({ storeId: z.string().uuid(), name: z.string() })),
   features: z.array(zSpend.extend({ feature: z.enum(AI_FEATURES) })).optional(),
-  users: z.array(zSpend.extend({ userId: z.string().uuid() })).optional(),
+  /** Everyone active, and anyone gone who has a limit or spent this month; by name. */
+  users: z.array(zSpend.extend({ userId: z.string().uuid(), name: z.string() })).optional(),
 });
 export type AiUsageRes = z.infer<typeof AiUsageRes>;
 
@@ -88,6 +89,11 @@ export const NotaLine = z
     unitRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
     lineRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
     sure: z.boolean(),
+    /**
+     * Where the line sits down the photo, in thousandths of its height from the top edge, so a
+     * screen can show the line on its page. Absent from readings kept before it was asked.
+     */
+    top: z.number().int().min(0).max(1000).nullable().optional(),
   })
   .strict();
 export type NotaLine = z.infer<typeof NotaLine>;
@@ -119,3 +125,55 @@ export const ReadNotaRes = z.object({
   totalCheck: z.boolean().nullable(),
 });
 export type ReadNotaRes = z.infer<typeof ReadNotaRes>;
+
+// ============ POST /v1/ai/read/count-sheet ============
+/** Read a filled stock-opname count sheet from a photo already uploaded from this store. */
+export const ReadCountSheetReq = z.object({ mediaId: z.string().uuid() }).strict();
+
+/** The most pieces one row of a count sheet may carry. */
+export const COUNT_SHEET_MAX = 100_000;
+
+/**
+ * One numbered row of the printed sheet with what was written in its boxes. The row number is the
+ * one printed beside the part, so the device puts each count on the part the sheet listed there.
+ */
+export const CountSheetLine = z
+  .object({
+    row: z.number().int().min(1).max(10_000),
+    /**
+     * The part's name as printed on the row, so the device can tell a row whose number now belongs
+     * to another part (a part added or renamed since the sheet was printed).
+     */
+    name: z.string().max(200),
+    /** The count written in the "Jumlah" box; null when the box is empty or unreadable. */
+    count: z.number().int().min(0).max(COUNT_SHEET_MAX).nullable(),
+    /** The count written in the "Rusak" box; null when it is empty. */
+    damaged: z.number().int().min(0).max(COUNT_SHEET_MAX).nullable(),
+    /** False when a box is blurred, crossed out, overwritten or ambiguous: the row is counted again. */
+    sure: z.boolean(),
+    /** Where the row sits down the photo, in thousandths of its height from the top edge. */
+    top: z.number().int().min(0).max(1000).nullable(),
+  })
+  .strict();
+export type CountSheetLine = z.infer<typeof CountSheetLine>;
+
+/** What one photo of a count sheet says: its printed reference and each row read. */
+export const CountSheetReading = z
+  .object({
+    /** The opname number printed at the top of the sheet, to tell a sheet of another opname. */
+    reference: z.string().max(100).nullable(),
+    lines: z.array(CountSheetLine).max(1000),
+  })
+  .strict();
+export type CountSheetReading = z.infer<typeof CountSheetReading>;
+
+/**
+ * The reading with each row the server could not take marked: a row number read twice keeps
+ * neither, since which part it belongs to is then a guess.
+ */
+export const ReadCountSheetRes = z.object({
+  reading: CountSheetReading,
+  /** Row numbers read more than once on the photo. */
+  repeatedRows: z.array(z.number().int().min(1)),
+});
+export type ReadCountSheetRes = z.infer<typeof ReadCountSheetRes>;

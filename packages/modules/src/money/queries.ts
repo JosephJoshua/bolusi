@@ -10,7 +10,7 @@ import {
   type QueryContext,
   type QueryPage,
 } from '@bolusi/core';
-import { zMsEpoch, zUuid } from '@bolusi/schemas';
+import { zMediaRef, zMsEpoch, zUuid, type MediaRef } from '@bolusi/schemas';
 
 import type { MoneyCategory } from './categories.js';
 import {
@@ -30,6 +30,7 @@ import {
 import type { MoneyDocumentSources } from './documents.js';
 import {
   accountVisibleTo,
+  cashOutLimitOf,
   centralStoreIds,
   countExpected,
   documentBalance,
@@ -171,6 +172,8 @@ export interface MoneyEntryRow {
   readonly drawer: string | null;
   /** A cost's or other income's category; null for "Lainnya" and every other record. */
   readonly category: string | null;
+  /** A store cost's receipt photo; null for everything else, and for costs before it was asked. */
+  readonly receipt: MediaRef | null;
   readonly createdBy: string;
   /** Who recorded it, from the device's staff list; null for someone it does not know. */
   readonly createdByName: string | null;
@@ -198,6 +201,17 @@ export interface DocumentMoney {
   readonly entries: readonly MoneyEntryRow[];
 }
 
+/** The stored receipt ref, or null when there is none or it no longer reads as one. */
+function receiptOf(json: unknown): MediaRef | null {
+  if (typeof json !== 'string') return null;
+  try {
+    const parsed = zMediaRef.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 function entryRow(row: Record<string, unknown>, names: ReadonlyMap<string, string>): MoneyEntryRow {
   const num = (value: unknown) => (value === null || value === undefined ? null : Number(value));
   return {
@@ -213,6 +227,7 @@ function entryRow(row: Record<string, unknown>, names: ReadonlyMap<string, strin
     documentId: (row['documentId'] as string | null) ?? null,
     documentLabel: (row['documentLabel'] as string | null) ?? null,
     category: (row['category'] as string | null) ?? null,
+    receipt: receiptOf(row['receiptJson']),
     drawer: (row['drawer'] as string | null) ?? null,
     createdBy: row['createdBy'] as string,
     createdByName: names.get(row['createdBy'] as string) ?? null,
@@ -300,7 +315,7 @@ export interface CashDrawer {
   readonly counts: readonly CashCountRow[];
 }
 
-async function cashBalance(qctx: Qctx, drawer: string): Promise<number> {
+export async function cashBalance(qctx: Qctx, drawer: string): Promise<number> {
   const row = await qctx.db
     .selectFrom('moneyLines')
     .select(sql<string | number>`COALESCE(SUM(debit - credit), 0)`.as('balance'))
@@ -434,6 +449,10 @@ export interface DrawerRow {
   readonly active: boolean;
   /** Whether the caller may use it (`drawerOpenTo`). */
   readonly usable: boolean;
+  /** The most one cash-out takes without a store owner: the owner's amount, or the default. */
+  readonly cashOutLimit: number;
+  /** Whether the owner set `cashOutLimit` (else it is the default). */
+  readonly cashOutLimitSet: boolean;
 }
 
 export const drawersInput = z.object({ includeInactive: z.boolean().default(false) }).strict();
@@ -464,6 +483,8 @@ export async function drawersHandler(
       roleIds,
       active: row === undefined || Number(row.active) === 1,
       usable: drawerOpenTo(roleIds, held, manages),
+      cashOutLimit: cashOutLimitOf(row),
+      cashOutLimitSet: row?.cashOutLimit != null,
     };
   };
   const main = toRow(
@@ -482,6 +503,103 @@ export const drawersQuery = {
   permission: MONEY_PERMISSION.read,
   input: drawersInput,
   handler: drawersHandler,
+} as const;
+
+// ── moneyPositions (where the store's money sits: every drawer and account) ──────────────────
+
+export const moneyPositionsInput = z
+  .object({
+    /** The period the money in and out is read over; a drawer's cash is as it stands now. */
+    from: zMsEpoch,
+    to: zMsEpoch,
+  })
+  .strict();
+
+export interface MoneyPositionRow {
+  /** How records name it: `cash` for the main drawer, `account:<id>` for the rest. */
+  readonly ref: string;
+  readonly kind: typeof DRAWER_KIND | PaymentAccountKind;
+  /** Null for the main drawer until an owner names it. */
+  readonly name: string | null;
+  readonly main: boolean;
+  /**
+   * A drawer's cash by its book now. Null for an account: Bolusi never sees a bank's fees or the
+   * owner's own transfers, so a running balance there would look exact and be wrong.
+   */
+  readonly balance: number | null;
+  /** Money in and out over the period, leaving out records later cancelled. */
+  readonly in: number;
+  readonly out: number;
+}
+
+/**
+ * The drawers this person uses, then the store's QRIS, EDC and bank accounts: what each took in
+ * and paid out over a period, and each drawer's cash now. A drawer someone does not use is not
+ * theirs to read (`drawerOpenTo`), as its records are not.
+ */
+async function moneyPositionsHandler(
+  input: z.output<typeof moneyPositionsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<MoneyPositionRow>> {
+  const store = storeOf(qctx);
+  const drawers = (await drawersHandler({ includeInactive: false }, qctx)).rows.filter(
+    (row) => row.usable,
+  );
+  const accounts = (
+    await paymentAccountsHandler({ includeInactive: false, everyStore: false }, qctx)
+  ).rows;
+  const refs = [...drawers.map((row) => row.ref), ...accounts.map((row) => `account:${row.id}`)];
+  const moved = await qctx.db
+    .selectFrom('moneyLines as l')
+    .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
+    .select([
+      'l.account',
+      sql<string | number>`COALESCE(SUM(l.debit), 0)`.as('in'),
+      sql<string | number>`COALESCE(SUM(l.credit), 0)`.as('out'),
+    ])
+    .where('l.storeId', '=', store)
+    .where('l.account', 'in', refs)
+    .where('l.at', '>=', input.from)
+    .where('l.at', '<', input.to)
+    // A record cancelled since never moved money: neither it nor its reversal counts.
+    .where('e.voidedAt', 'is', null)
+    .groupBy('l.account')
+    .execute();
+  const flows = new Map(moved.map((row) => [row.account, row]));
+  const flow = (ref: string) => ({
+    in: Number(flows.get(ref)?.in ?? 0),
+    out: Number(flows.get(ref)?.out ?? 0),
+  });
+  const rows: MoneyPositionRow[] = [];
+  for (const drawer of drawers) {
+    rows.push({
+      ref: drawer.ref,
+      kind: DRAWER_KIND,
+      name: drawer.name,
+      main: drawer.main,
+      balance: await cashBalance(qctx, drawer.ref),
+      ...flow(drawer.ref),
+    });
+  }
+  for (const account of accounts) {
+    const ref = `account:${account.id}`;
+    rows.push({
+      ref,
+      kind: account.kind,
+      name: account.name,
+      main: false,
+      balance: null,
+      ...flow(ref),
+    });
+  }
+  return { rows, nextCursor: null };
+}
+
+export const moneyPositionsQuery = {
+  name: 'moneyPositions',
+  permission: MONEY_PERMISSION.read,
+  input: moneyPositionsInput,
+  handler: moneyPositionsHandler,
 } as const;
 
 // ── moneyCategories (the business's lists of costs and other income) ──────────────────────────
@@ -525,17 +643,13 @@ export const moneyEntriesInput = z
 
 const ENTRIES_SORT = 'createdAt.desc';
 
-/** The store's drawers the caller may not use: their records are not theirs to read. */
-async function closedDrawers(qctx: Qctx): Promise<string[]> {
-  const { rows } = await drawersHandler({ includeInactive: true }, qctx);
-  return rows.filter((row) => !row.usable).map((row) => row.ref);
-}
-
 async function moneyEntriesHandler(
   input: z.output<typeof moneyEntriesInput>,
   qctx: Qctx,
 ): Promise<QueryPage<MoneyEntryRow>> {
-  const closed = await closedDrawers(qctx);
+  const drawers = (await drawersHandler({ includeInactive: true }, qctx)).rows;
+  // The store's drawers the caller may not use: their records are not theirs to read.
+  const closed = drawers.filter((row) => !row.usable).map((row) => row.ref);
   let query = qctx.db
     .selectFrom('moneyEntries')
     .selectAll()
@@ -562,6 +676,21 @@ async function moneyEntriesHandler(
           eb('account', 'is', null),
           eb('account', 'not in', closed),
         ]),
+      ]),
+    );
+  }
+  // A cost or other income through a QRIS, EDC or bank account is the owners' own business: it
+  // stays with those who may record one.
+  if (!qctx.hasPermission(MONEY_PERMISSION.recordAccountMoney)) {
+    query = query.where((eb) =>
+      eb.or([
+        eb('kind', '!=', 'cash_moved'),
+        eb('drawer', 'is', null),
+        eb(
+          'drawer',
+          'in',
+          drawers.map((row) => row.ref),
+        ),
       ]),
     );
   }

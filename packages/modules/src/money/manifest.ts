@@ -49,6 +49,7 @@ import {
   documentMoneyQuery,
   drawersQuery,
   moneyCategoriesQuery,
+  moneyPositionsQuery,
   moneyEntriesQuery,
   createOpenBalancesQuery,
   paymentAccountsQuery,
@@ -158,6 +159,14 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
         isDangerous: false,
         description: 'Can record money that comes into the drawer other than from a customer.',
       },
+      [MONEY_PERMISSION.recordAccountMoney]: {
+        scope: 'store',
+        // No count ever checks an account, so on a shared device the owner proves it with a PIN.
+        isDangerous: true,
+        decision: true,
+        description:
+          'Can record a store cost paid from, or other money received into, a QRIS, card machine or bank account.',
+      },
     },
 
     commands: {
@@ -234,6 +243,7 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
       cashDrawer: cashDrawerQuery,
       drawers: drawersQuery,
       moneyCategories: moneyCategoriesQuery,
+      moneyPositions: moneyPositionsQuery,
       moneyEntries: moneyEntriesQuery,
       paymentChecks: paymentChecksQuery,
       openBalances: createOpenBalancesQuery(sources),

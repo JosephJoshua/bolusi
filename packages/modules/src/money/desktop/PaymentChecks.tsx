@@ -3,18 +3,13 @@
  * an owner works down beside the bank statement, oldest first, answering each payment in its row.
  */
 import { formatDateTime, formatMoney, t } from '@bolusi/i18n';
-import {
-  Banner,
-  Button,
-  DataTable,
-  OverflowText,
-  StatePanel,
-  type ColumnDef,
-} from '@bolusi/ui-web';
+import { Banner, Button, OverflowText, StatePanel, type ColumnDef } from '@bolusi/ui-web';
 import { BadgeCheck, CircleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { TableFrame } from '../../screen-kit/desktop/table.js';
+import { tableView, useTableView } from '../../screen-kit/table-view.js';
 
 import { tm } from '../i18n.js';
 import {
@@ -22,6 +17,7 @@ import {
   checkLine,
   useCheckAnswers,
   usePaymentChecks,
+  type PaymentChecks as PaymentChecksData,
 } from '../payment-checks.js';
 import type { MoneyEntryRow } from '../queries.js';
 
@@ -33,9 +29,24 @@ export function PaymentChecks(): React.JSX.Element {
   const checks = usePaymentChecks(pages, nonce);
   const loaded = checks.status === 'ready' ? checks.data : null;
   const testId = 'money.desk.checks';
+  // The whole list on one page, as a worklist: the search box only narrows it.
+  const [view, setView] = useTableView('money.checks', () => tableView(NO_FACETS));
+  const rows = useMemo(() => {
+    const all = flaggedFirst(loaded?.rows ?? []);
+    const words = view.text.trim().toLowerCase();
+    if (words === '' || loaded === null) return all;
+    return all.filter((entry) => {
+      const line = lineOf(loaded, entry);
+      const haystack = [line.title, ...line.lines, line.takenBy ?? '', formatMoney(entry.amount)]
+        .join(' ')
+        .replace(/\u00a0/g, ' ')
+        .toLowerCase();
+      return words.split(/\s+/).every((word) => haystack.includes(word));
+    });
+  }, [loaded, view.text]);
 
   const columns = useMemo((): ColumnDef<MoneyEntryRow, unknown>[] => {
-    const lineOf = (entry: MoneyEntryRow) =>
+    const lineFor = (entry: MoneyEntryRow) =>
       checkLine(
         entry,
         loaded?.accounts ?? [],
@@ -47,12 +58,12 @@ export function PaymentChecks(): React.JSX.Element {
         header: tm('money.checks.col.payment'),
         meta: { track: 'minmax(280px, 1fr)' },
         cell: ({ row: { original: entry } }) => {
-          const line = lineOf(entry);
+          const line = lineFor(entry);
           const people = [line.takenBy, line.flaggedBy].filter((part) => part !== null);
           return (
             <span className="block min-w-0">
               <span className="flex min-w-0 items-center gap-3 whitespace-nowrap">
-                <span className="text-body font-medium text-text">{line.method}</span>
+                <span className="text-body font-semibold text-text">{line.title}</span>
                 {line.missing ? (
                   <span
                     className="inline-flex items-center gap-1 text-small font-semibold text-danger"
@@ -64,7 +75,7 @@ export function PaymentChecks(): React.JSX.Element {
                 ) : null}
               </span>
               <OverflowText
-                text={line.details.join(' · ')}
+                text={line.lines.join('\u00a0· ')}
                 className="tabular text-small text-text-muted"
               />
               {people.length === 0 ? null : (
@@ -90,7 +101,7 @@ export function PaymentChecks(): React.JSX.Element {
         // Two slots of one width, "Cocok" always in the first, so it sits in one column down the table.
         meta: { track: '304px' },
         cell: ({ row: { original: entry } }) => {
-          const line = lineOf(entry);
+          const line = lineFor(entry);
           return (
             <span className="grid w-full grid-cols-2 gap-2">
               {line.answers.map((outcome) => (
@@ -109,7 +120,7 @@ export function PaymentChecks(): React.JSX.Element {
                   disabled={answering !== null && answering !== entry.id}
                   onClick={(event) => {
                     event.stopPropagation();
-                    answer(entry, outcome, line.method);
+                    answer(entry, outcome, line.title);
                   }}
                   data-testid={`${testId}.${outcome}.${entry.id}`}
                 />
@@ -124,9 +135,6 @@ export function PaymentChecks(): React.JSX.Element {
   return (
     // As wide as the Today tab, so a payment and its amount stay close on a wide screen.
     <div className="flex min-h-0 w-full max-w-6xl flex-1 flex-col" data-testid={testId}>
-      <div className="flex min-h-14 flex-wrap items-center gap-2 px-6 py-2">
-        <p className="text-body text-text-muted">{tm('money.checks.hint')}</p>
-      </div>
       {note === null ? null : (
         <div className="px-6 pb-3">
           <Banner
@@ -147,30 +155,62 @@ export function PaymentChecks(): React.JSX.Element {
           {() => null}
         </QueryPanel>
       ) : (
-        <DataTable
-          rows={loaded?.rows ?? []}
-          columns={columns}
-          getRowId={(row) => row.id}
-          selectedId={selected}
-          onSelect={(row) => setSelected(row.id)}
-          // Oldest first, as a statement reads.
-          sortable={false}
-          scrollKey="checks"
-          // Three lines a payment: method, when and what for, and who took and flagged it.
-          rowHeight={76}
-          onEndReached={loaded?.more === true ? () => setPages((n) => n + 1) : undefined}
-          loading={checks.status === 'loading'}
-          empty={
-            <StatePanel
-              icon={BadgeCheck}
-              title={tm('money.checks.none')}
-              testId={`${testId}.empty`}
-            />
-          }
-          label={tm('money.checks.title')}
-          testId={`${testId}.table`}
-        />
+        <>
+          <TableFrame
+            view={view}
+            onViewChange={setView}
+            rows={rows}
+            total={loaded === null ? null : rows.length}
+            paged={false}
+            loading={checks.status === 'loading'}
+            columns={columns}
+            lockedColumns={['payment', 'answers']}
+            getRowId={(row) => row.id}
+            filtered={false}
+            onResetFilters={() => setView({ ...view, text: '' })}
+            selectedId={selected}
+            onSelect={(row) => setSelected(row.id)}
+            empty={
+              <StatePanel
+                icon={BadgeCheck}
+                title={tm('money.checks.none')}
+                testId={`${testId}.empty`}
+              />
+            }
+            // Three lines a payment: for whom, by what and when, and who took and flagged it.
+            rowHeight={76}
+            rowAlign="start"
+            label={tm('money.checks.title')}
+            testId={`${testId}.table`}
+          />
+          {loaded?.more === true ? (
+            <div className="px-6 py-3">
+              <Button
+                label={tm('money.history.more')}
+                onClick={() => setPages((n) => n + 1)}
+                data-testid={`${testId}.more`}
+              />
+            </div>
+          ) : null}
+        </>
       )}
     </div>
   );
+}
+
+const NO_FACETS: Readonly<Record<string, never>> = {};
+
+function lineOf(loaded: PaymentChecksData, entry: MoneyEntryRow) {
+  return checkLine(
+    entry,
+    loaded.accounts,
+    entry.documentId === null ? null : (loaded.customers.get(entry.documentId) ?? null),
+  );
+}
+
+function flaggedFirst(rows: readonly MoneyEntryRow[]): readonly MoneyEntryRow[] {
+  return [
+    ...rows.filter((row) => row.checkedOutcome === 'missing'),
+    ...rows.filter((row) => row.checkedOutcome !== 'missing'),
+  ];
 }

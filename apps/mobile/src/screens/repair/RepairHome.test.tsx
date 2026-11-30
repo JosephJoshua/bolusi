@@ -257,6 +257,7 @@ describe('counter intake', () => {
       photos: {},
       ownershipVideo: null,
       lines: [],
+      unlisted: [],
       downPayment: '',
       downPaymentAccount: 'cash',
       startedBy: null,
@@ -294,7 +295,9 @@ test('a warranty claim shows the phone of its servisan instead of asking for ano
   expect(screen.query('repair.intake.device.model')).toBeNull();
   expect(screen.query('repair.intake.device.brand')).toBeNull();
   expect(text(screen, 'repair.intake.device.claimDevice')).toBe('Samsung Galaxy A54');
-  expect(text(screen, 'repair.intake.device.claimDevice.note')).toBe('Klaim hanya untuk HP ini.');
+  // Why it is fixed is the step's help, behind the header's info button.
+  await press(screen, 'repair.intake.help');
+  expect(text(screen, 'repair.intake.helpText')).toBe('Garansi hanya berlaku untuk HP ini.');
   // Its IMEI is fixed too: shown, not a field to type another phone's into.
   expect(text(screen, 'repair.intake.device.imei')).toBe('356789104455667');
   expect(screen.query('repair.intake.device.imei.field')).toBeNull();
@@ -598,7 +601,8 @@ describe('price changes and handover', () => {
     expect(text(screen, 'ui.emptyState.title')).toBe('Belum ada servisan aktif.');
     expect(screen.query('ui.emptyState.hint')).toBeNull();
     expect(text(screen, 'ui.emptyState.cta')).toBe('1 HP siap diambil');
-    expect(text(screen, 'repair.board.views.pickup')).toBe('Siap diambil (1)');
+    // The count is a badge beside the label, never "(1)" in it.
+    expect(text(screen, 'repair.board.views.pickup.count')).toBe('1');
     await press(screen, 'ui.emptyState.cta');
     expect(screen.query(`repair.board.row.${ticketId}`)).not.toBeNull();
     screen.unmount();
@@ -1077,7 +1081,8 @@ describe('cancelling (owners; the counter asks)', () => {
     expect(counter.query('repair.ticket.action.handover')).not.toBeNull();
     expect(counter.query('repair.board.views.cancelled')).toBeNull();
     await press(counter, 'repair.ticket.action.cancel');
-    expect(text(counter, 'repair.cancel.asks')).toBe(tn('repair.approval.needsApproval'));
+    // The title and "Minta persetujuan" already say it goes to an owner: no line repeats it.
+    expect(counter.query('repair.cancel.asks')).toBeNull();
     await press(counter, 'repair.cancel.changeFee');
     type(counter, 'repair.cancel.feeInput', '20.000');
     type(counter, 'repair.cancel.reason', 'Pelanggan tidak jadi');
@@ -1090,6 +1095,9 @@ describe('cancelling (owners; the counter asks)', () => {
     ).rows;
     expect(request).toMatchObject({ status: 'waiting', amount: 30_000 });
     expect(counter.query(`repair.ticket.approvals.${request!.id}`)).not.toBeNull();
+    // The record says the cancel waits; the counter cannot answer it, so its work goes on below.
+    expect(text(counter, 'repair.ticket.cancelWaiting')).toBe(tn('repair.approval.cancelWaiting'));
+    expect(counter.query('repair.ticket.action.answerCancel')).toBeNull();
     counter.unmount();
 
     // The owner finds the servisan, marked as waiting, and approves it there.
@@ -1097,7 +1105,9 @@ describe('cancelling (owners; the counter asks)', () => {
     await findOnBoard(owner, h, ticketId);
     expect(owner.query(`repair.board.row.${ticketId}.approvalWaiting`)).not.toBeNull();
     await press(owner, `repair.board.row.${ticketId}`);
-    await press(owner, `repair.ticket.approvals.${request!.id}`);
+    // The answer is the owner's next step on the record.
+    expect(text(owner, 'repair.ticket.action.answerCancel')).toBe(tn('repair.approval.answer'));
+    await press(owner, 'repair.ticket.action.answerCancel');
     await press(owner, 'repair.ticket.approval.primary');
     expect(await ticketRow(h, ticketId)).toMatchObject({
       outcome: 'cancelled',
@@ -1106,7 +1116,7 @@ describe('cancelling (owners; the counter asks)', () => {
     });
   });
 
-  test('a free cancel says so once, without an "Rp 0" under it', async () => {
+  test('a free cancel shows its Rp 0 fee and why', async () => {
     h = await openRepairScreenHarness(5509);
     await h.run('setCancelFees', { beforeWork: 0, afterWork: 50_000 }, h.storeOwnerId);
     const ticketId = await openTicket(h);
@@ -1115,8 +1125,8 @@ describe('cancelling (owners; the counter asks)', () => {
     await press(screen, `repair.board.row.${ticketId}`);
     await press(screen, 'repair.ticket.action.cancel');
     expect(text(screen, 'repair.cancel.consequence')).toBe(tn('repair.cancel.consequenceFree'));
-    expect(screen.query('repair.cancel.feeAmount')).toBeNull();
-    // Charging something after all brings the amount back.
+    expect(text(screen, 'repair.cancel.feeAmount')).toContain('Rp\u00A00');
+    expect(text(screen, 'repair.cancel.feeBasis')).toBe(tn('repair.cancel.beforeWork'));
     await press(screen, 'repair.cancel.changeFee');
     type(screen, 'repair.cancel.feeInput', '10.000');
     await settle();
@@ -1227,7 +1237,9 @@ describe('cancelling (owners; the counter asks)', () => {
     await press(screen, 'repair.board.views.cancelled');
     expect(text(screen, `repair.board.row.${kept}.amount`)).toContain('10.000');
     expect(text(screen, `repair.board.row.${kept}.reason`)).toBe('Tidak jadi');
-    expect(text(screen, `repair.board.row.${kept}`)).toContain(USER_NAMES.storeOwner);
+    expect(text(screen, `repair.board.row.${kept}`).replace(/\u00A0/g, ' ')).toContain(
+      USER_NAMES.storeOwner,
+    );
     expect(screen.query(`repair.board.row.${kept}.feeChanged`)).toBeNull();
     expect(screen.query(`repair.board.row.${changed}.feeChanged`)).not.toBeNull();
 
@@ -1810,6 +1822,7 @@ describe('price and assignment details', () => {
       photos: {},
       ownershipVideo: null,
       lines: [],
+      unlisted: [],
       downPayment: '',
       downPaymentAccount: 'cash',
       startedBy: null,
@@ -1844,6 +1857,7 @@ describe('price and assignment details', () => {
       photos: { front: kept, back: gone },
       ownershipVideo: null,
       lines: [],
+      unlisted: [],
       downPayment: '',
       downPaymentAccount: 'cash',
       startedBy: null,
@@ -1894,6 +1908,7 @@ describe('price and assignment details', () => {
       photos,
       ownershipVideo: clip,
       lines: [],
+      unlisted: [],
       downPayment: '',
       downPaymentAccount: 'cash',
       startedBy: null,
@@ -1968,10 +1983,13 @@ describe('on a tablet', () => {
     return StyleSheet.flatten(screen.get('repair.board.newIntake.label').props['style'])['color'];
   }
 
-  test('in landscape the board stays beside the open ticket', async () => {
+  test.each([
+    [1280, 800],
+    [800, 1280],
+  ] as const)('at %d x %d dp the board stays beside the open ticket', async (width, height) => {
     h = await openRepairScreenHarness(5801);
     const ticketId = await openTicket(h);
-    await asTablet({ width: 1280, height: 800 }, async () => {
+    await asTablet({ width, height }, async () => {
       const screen = await mount(h!, h!.cashierId);
       expect(screen.query('repair.split')).not.toBeNull();
       expect(screen.query('repair.board.noTicketOpen')).not.toBeNull();
@@ -2011,10 +2029,10 @@ describe('on a tablet', () => {
     });
   });
 
-  test('upright, a tablet shows one screen at a time like a phone', async () => {
+  test('too narrow for two phone-wide panes (a tablet in split screen), one screen at a time', async () => {
     h = await openRepairScreenHarness(5803);
     const ticketId = await openTicket(h);
-    await asTablet({ width: 800, height: 1280 }, async () => {
+    await asTablet({ width: 700, height: 1000 }, async () => {
       const screen = await mount(h!, h!.cashierId);
       expect(screen.query('repair.split')).toBeNull();
       expect(screen.query('repair.board.noTicketOpen')).toBeNull();

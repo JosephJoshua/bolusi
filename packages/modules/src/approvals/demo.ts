@@ -17,6 +17,9 @@ export interface DemoApprovalKind {
   readonly limitPermission?: string;
   readonly amount: (input: Input) => number;
   readonly targetId: (input: Input) => string;
+  /** The target's kind when not a servisan, and its name when it is a person. */
+  readonly targetType?: string;
+  readonly targetName?: (input: Input) => string | null;
   readonly apply: (input: Input) => unknown;
 }
 
@@ -48,6 +51,8 @@ export interface DemoApprovalSeed {
   readonly reason: string;
   readonly by: { readonly userId: string; readonly name: string };
   readonly at: number;
+  /** Already approved by this person, when the demo opens on a decided request. */
+  readonly approvedBy?: { readonly userId: string; readonly name: string; readonly at: number };
 }
 
 export function demoApprovals(options: {
@@ -76,10 +81,10 @@ export function demoApprovals(options: {
       requestedBy: seed.by.userId,
       requestedByName: seed.by.name,
       requestedAt: seed.at,
-      status: 'waiting',
-      decidedBy: null,
-      decidedByName: null,
-      decidedAt: null,
+      status: seed.approvedBy === undefined ? 'waiting' : 'approved',
+      decidedBy: seed.approvedBy?.userId ?? null,
+      decidedByName: seed.approvedBy?.name ?? null,
+      decidedAt: seed.approvedBy?.at ?? null,
       note: null,
     };
     requests.unshift(request);
@@ -94,8 +99,9 @@ export function demoApprovals(options: {
     return {
       id: request.id,
       kind: request.kind,
-      targetType: 'repair_ticket',
+      targetType: kind.targetType ?? 'repair_ticket',
       targetId: kind.targetId(request.input),
+      targetName: kind.targetName?.(request.input) ?? null,
       input: request.input,
       amount: request.amount,
       reason: request.reason,

@@ -10,28 +10,43 @@ import {
   formatMoney,
   formatSignedMoney,
   formatTime,
+  joinFactsWhole,
   t,
 } from '@bolusi/i18n';
 import {
   Banner,
   Button,
   Card,
-  DataTable,
+  ConfirmDialog,
   OverflowText,
   PageHeader,
+  PhotoViewer,
   RollingText,
+  SearchField,
   Section,
   StatePanel,
   Tabs,
-  ToggleChip,
+  Segmented,
   type ColumnDef,
 } from '@bolusi/ui-web';
+import type { MediaRef } from '@bolusi/schemas';
 import { ArrowDownUp, ChevronLeft, ChevronRight, Inbox, ReceiptText } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
-import { QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.js';
+import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
+import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 
-import { historyEmptyKey, shiftDay, useDayRecords } from '../day-records.js';
+import {
+  cashOutLine,
+  useOpenCashOuts,
+  useRecordCashOut,
+  type CashOutRequest,
+} from '../cash-out.js';
+
+import { historyEmptyKey, shiftDay, useDayRecords, WHOLE_DAY } from '../day-records.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
@@ -41,6 +56,8 @@ import {
   dayStart,
   differenceText,
   historyLine,
+  historyPlaceOptions,
+  historyPlaces,
   voidAbilities,
   voidable,
   voidKind,
@@ -62,9 +79,10 @@ import {
   SettleCountDialog,
   VoidPaymentDialog,
 } from './KasDialogs.js';
+import { KasPositions } from './KasPositions.js';
 import { PaymentChecks } from './PaymentChecks.js';
 
-type KasTab = 'today' | 'history' | 'checks';
+type KasTab = 'today' | 'history' | 'positions' | 'checks';
 
 type Task =
   | { readonly kind: 'count' }
@@ -119,26 +137,26 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
         title={tm('money.kas.title')}
         // The day's cash tasks belong to Hari ini and Riwayat, not beside the statement check.
         actions={
-          tab === 'checks' ? null : (
-            <>
-              {may.move ? (
-                <Button
-                  label={tm('money.kas.move')}
-                  icon={ArrowDownUp}
-                  onClick={() => setTask({ kind: 'move' })}
-                  data-testid="money.desk.kas.move"
-                />
-              ) : null}
-              {may.count ? (
-                <Button
-                  label={tm('money.kas.count')}
-                  variant="primary"
-                  onClick={() => setTask({ kind: 'count' })}
-                  data-testid="money.desk.kas.count"
-                />
-              ) : null}
-            </>
-          )
+          <>
+            {/* Once today's count is in, the count is a recount and nothing on the page leads. */}
+            {/* Posisi kas spans every drawer, and Cocokkan mutasi is the statement: one drawer's actions stay on its own tabs. */}
+            {may.move && tab !== 'positions' && tab !== 'checks' ? (
+              <Button
+                label={tm('money.kas.move')}
+                icon={ArrowDownUp}
+                onClick={() => setTask({ kind: 'move' })}
+                data-testid="money.desk.kas.move"
+              />
+            ) : null}
+            {may.count && tab !== 'positions' && tab !== 'checks' ? (
+              <Button
+                label={tm(day.counted === null ? 'money.kas.count' : 'money.count.recount')}
+                variant={day.counted === null ? 'primary' : 'secondary'}
+                onClick={() => setTask({ kind: 'count' })}
+                data-testid="money.desk.kas.count"
+              />
+            ) : null}
+          </>
         }
       />
       {turnedDown.map((line) => (
@@ -171,6 +189,7 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
             items={[
               { value: 'today', label: tm('money.history.today') },
               { value: 'history', label: tm('money.history.open') },
+              { value: 'positions', label: tm('money.positions.open') },
               ...(mayCheck
                 ? [
                     {
@@ -190,6 +209,8 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
       ) : null}
       {tab === 'checks' && mayCheck ? (
         <PaymentChecks />
+      ) : tab === 'positions' && may.read ? (
+        <KasPositions now={now} />
       ) : tab === 'history' && may.read ? (
         <History
           now={now}
@@ -252,82 +273,96 @@ function Today({
     day;
   const { may } = day;
   const testId = 'money.desk.kas';
+  // The page is this drawer's, so its cash reads plain "Tunai" even where the store keeps several.
+  const thisDrawer = day.drawers.filter((row) => row.ref === day.cash.ref);
+  // A total under a single line repeats it.
+  const totalled = moneyIn.methods.length + (moneyIn.refunded === 0 ? 0 : 1) > 1;
 
   return (
     <div
       className="min-h-0 flex-1 overflow-y-auto px-6 py-6 @container"
       data-testid={`${testId}.today`}
     >
-      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-6 @[900px]:grid-cols-2">
+      <div className="grid w-full max-w-7xl grid-cols-1 items-start gap-6 @[900px]:grid-cols-2">
+        {/* The drawer and what changed it on the start side; what came in and what customers owe
+            on the end side. Both open with a section title, so they start level, and the grid keeps
+            the page title's left edge. */}
         <div className="flex min-w-0 flex-col gap-6">
-          {/* The drawer this PC takes cash into; switched here when this person uses several. */}
-          {day.cash.several ? (
-            <div
-              className="flex flex-wrap gap-2"
-              role="group"
-              aria-label={tm('money.drawer.pick')}
-              data-testid={`${testId}.drawers`}
-            >
-              {day.cash.drawers.map((row) => (
-                <ToggleChip
-                  key={row.ref}
-                  label={drawerLabel(row)}
-                  selected={day.cash.current?.ref === row.ref}
-                  onToggle={() => day.cash.choose(row.ref)}
-                  testId={`${testId}.drawer.${row.ref}`}
-                />
-              ))}
-            </div>
-          ) : null}
-          <QueryPanel query={drawerQuery} onRetry={day.retry}>
-            {() =>
-              drawer === null ? null : (
-                <Card testId={`${testId}.drawer`}>
-                  {may.seeExpected ? (
-                    <>
-                      <p className="text-body text-text-muted">{tm('money.kas.expected')}</p>
-                      <p
-                        className="tabular mt-1 text-display font-bold text-text"
-                        data-testid={`${testId}.expected`}
-                      >
-                        <RollingText value={drawer.expected}>
-                          {formatMoney(drawer.expected)}
-                        </RollingText>
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-heading font-semibold text-text">{tm('money.kas.drawer')}</p>
-                  )}
-                  <p className="mt-1 text-body text-text-muted" data-testid={`${testId}.lastCount`}>
-                    {counted === null
-                      ? tm('money.kas.notCounted')
-                      : tm('money.kas.counted', { time: formatTime(counted.countedAt) })}
-                  </p>
-                  {/* A blind count hides what the drawer should hold; until it is counted, say
-                      why. */}
-                  {may.seeExpected || counted !== null ? null : (
-                    <p className="text-body text-text-muted" data-testid={`${testId}.blindHint`}>
-                      {tm('money.kas.blindHint')}
+          {/* The drawer this PC takes cash into, switched here when this person uses several. */}
+          <Section title={tm('money.kas.drawer')} testId={`${testId}.drawerSection`}>
+            {day.cash.several ? (
+              <Segmented
+                label={tm('money.drawer.pick')}
+                options={day.cash.drawers.map((row) => ({
+                  value: row.ref,
+                  label: drawerLabel(row),
+                }))}
+                value={day.cash.current?.ref ?? null}
+                onChange={day.cash.choose}
+                testId={`${testId}.drawers`}
+              />
+            ) : null}
+            <QueryPanel query={drawerQuery} onRetry={day.retry}>
+              {() =>
+                drawer === null ? null : (
+                  <Card testId={`${testId}.drawer`}>
+                    {may.seeExpected ? (
+                      <>
+                        <p className="text-body text-text-muted">{tm('money.kas.expected')}</p>
+                        <p
+                          className="tabular mt-1 text-display font-bold text-text"
+                          data-testid={`${testId}.expected`}
+                        >
+                          <RollingText value={drawer.expected}>
+                            {formatMoney(drawer.expected)}
+                          </RollingText>
+                        </p>
+                      </>
+                    ) : null}
+                    {/* A blind count shows no figure: whether the drawer is counted leads instead. */}
+                    <p
+                      className={
+                        may.seeExpected
+                          ? 'mt-1 text-body text-text-muted'
+                          : 'text-heading font-semibold text-text'
+                      }
+                      data-testid={`${testId}.lastCount`}
+                    >
+                      {counted === null
+                        ? tm('money.kas.notCounted')
+                        : tm('money.kas.counted', { time: formatTime(counted.countedAt) })}
                     </p>
-                  )}
-                </Card>
-              )
-            }
-          </QueryPanel>
+                    {/* A blind count hides what the drawer should hold; until it is counted, say
+                        why. */}
+                    {may.seeExpected || counted !== null ? null : (
+                      <p
+                        className="mt-1 text-body text-text-muted"
+                        data-testid={`${testId}.blindHint`}
+                      >
+                        {tm('money.kas.blindHint')}
+                      </p>
+                    )}
+                  </Card>
+                )
+              }
+            </QueryPanel>
+          </Section>
+
+          <CashOutRequests />
 
           {difference === null ? null : (
             <Section title={tm('money.kas.difference')} testId={`${testId}.differences`}>
               <Card>
-                {/* The difference leads; when and by whom under it, so a narrow column wraps
-                    neither. */}
+                {/* The difference leads, quieter than the drawer's figure; when and by whom under
+                    it, so a narrow column wraps neither. */}
                 <div
-                  className="flex items-center gap-4"
+                  className="flex items-start gap-4"
                   data-testid={`${testId}.difference.${difference.id}`}
                 >
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span
                       className={[
-                        'tabular text-heading font-semibold',
+                        'tabular text-body font-semibold',
                         difference.difference < 0 ? 'text-danger' : 'text-text',
                       ].join(' ')}
                       data-testid={`${testId}.difference.${difference.id}.value`}
@@ -335,9 +370,10 @@ function Today({
                       {differenceText(difference.difference)}
                     </span>
                     <span className="break-words text-small text-text-muted">
-                      {[formatDateTime(difference.countedAt), runtime.nameOf(difference.countedBy)]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      {joinFactsWhole([
+                        formatDateTime(difference.countedAt),
+                        runtime.nameOf(difference.countedBy) ?? '',
+                      ])}
                     </span>
                   </div>
                   {may.settle ? (
@@ -356,7 +392,24 @@ function Today({
               </Card>
             </Section>
           )}
+          {moves.length === 0 ? null : (
+            <Section title={tm('money.kas.movesToday')} testId={`${testId}.moves`}>
+              <Card>
+                {moves.map(({ entry, label, about, delta }) => (
+                  <Line
+                    key={entry.id}
+                    label={about === null ? tm(label) : `${tm(label)} · ${about}`}
+                    detail={[formatTime(entry.createdAt), entry.reason].filter(Boolean).join(' · ')}
+                    value={formatSignedMoney(delta)}
+                    testId={`${testId}.moves.${entry.id}`}
+                  />
+                ))}
+              </Card>
+            </Section>
+          )}
+        </div>
 
+        <div className="flex min-w-0 flex-col gap-6">
           {/* Today's takings add up to what should be in the drawer: not for a blind count. */}
           {entriesReady && may.seeExpected ? (
             <Section title={tm('money.kas.inToday')} testId={`${testId}.in`}>
@@ -368,7 +421,7 @@ function Today({
                     {moneyIn.methods.map((method) => (
                       <Line
                         key={method.account}
-                        label={accountLabel(method.account, accounts, day.drawers)}
+                        label={accountLabel(method.account, accounts, thisDrawer)}
                         value={formatMoney(method.amount)}
                         testId={`${testId}.in.${method.account}`}
                       />
@@ -380,38 +433,19 @@ function Today({
                         testId={`${testId}.in.refunded`}
                       />
                     )}
-                    <Line
-                      label={tm('money.kas.total')}
-                      value={formatMoney(moneyIn.total)}
-                      strong
-                      testId={`${testId}.in.total`}
-                    />
+                    {totalled ? (
+                      <Line
+                        label={tm('money.kas.total')}
+                        value={formatMoney(moneyIn.total)}
+                        strong
+                        testId={`${testId}.in.total`}
+                      />
+                    ) : null}
                   </>
                 )}
               </Card>
             </Section>
           ) : null}
-
-          {moves.length === 0 ? null : (
-            <Section title={tm('money.kas.movesToday')} testId={`${testId}.moves`}>
-              <Card>
-                {moves.map(({ entry, label, category, delta }) => (
-                  <Line
-                    key={entry.id}
-                    label={tm(label)}
-                    detail={[formatTime(entry.createdAt), category, entry.reason]
-                      .filter(Boolean)
-                      .join(' · ')}
-                    value={formatSignedMoney(delta)}
-                    testId={`${testId}.moves.${entry.id}`}
-                  />
-                ))}
-              </Card>
-            </Section>
-          )}
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-6">
           <Section title={tm('money.kas.owed')} testId={`${testId}.owed`}>
             <Card>
               {open.owed.length === 0 ? (
@@ -444,7 +478,6 @@ function Today({
               )}
             </Card>
           </Section>
-
           {open.owedBack.length === 0 ? null : (
             <Section title={tm('money.kas.owedBack')} testId={`${testId}.owedBack`}>
               <Card>
@@ -496,7 +529,7 @@ function Line({
   return (
     <div
       className={[
-        'flex min-h-11 items-center gap-4 py-2',
+        'flex min-h-11 items-start gap-4 py-2',
         strong ? 'pt-3' : 'border-b border-border last:border-b-0',
       ].join(' ')}
       data-testid={testId}
@@ -526,6 +559,18 @@ function Line({
 
 // ── Riwayat ────────────────────────────────────────────────────────────────────────────────────
 
+interface HistoryFacets {
+  /** What the records are, by the label Riwayat gives them. */
+  readonly kinds: readonly string[];
+  /** Who recorded them. */
+  readonly staff: readonly string[];
+  /** The drawers and accounts the money went through (`historyPlaces`). */
+  readonly methods: readonly string[];
+}
+
+const NO_HISTORY_FACETS: HistoryFacets = { kinds: [], staff: [], methods: [] };
+const HISTORY_SORTABLE = ['time', 'amount'] as const;
+
 function History({
   now,
   day: chosen,
@@ -546,37 +591,90 @@ function History({
     runtime.approvals.hasPermission(APPROVAL_PERMISSION.use),
   );
   const mayVoid = can.payments || can.askPayments || can.cashMoves;
-  const [pages, setPages] = useState(1);
   const [nonce, setNonce] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  // The store cost whose receipt photo is open.
+  const [receipt, setReceipt] = useState<MediaRef | null>(null);
   const today = dayStart(now());
   const day = chosen ?? today;
-  const records = useDayRecords(day, pages, nonce);
+  // The whole day is read at once (a store's day is hundreds of records at most), so the table
+  // searches, filters, sorts and pages all of it.
+  const records = useDayRecords(day, WHOLE_DAY, nonce);
   const loaded = records.status === 'ready' ? records.data : null;
   const testId = 'money.desk.history';
+  const [view, setView] = useTableView('money.history', () => tableView(NO_HISTORY_FACETS), {
+    sortable: HISTORY_SORTABLE,
+  });
+  const synonyms = useShopSynonyms();
 
   const goTo = (next: number): void => {
-    setPages(1);
     setSelected(null);
+    // Another day's records: the same filters, from its first page.
+    setView(changeView(view, {}));
     onDay(next >= today ? null : next);
   };
 
+  // Each record as Riwayat reads it, worked out once for its cells, its search and its filters.
+  const lines = useMemo(
+    () =>
+      new Map(
+        (loaded?.rows ?? []).map((entry) => [
+          entry.id,
+          historyLine(
+            entry,
+            loaded?.accounts ?? [],
+            loaded?.drawers ?? [],
+            loaded?.categories ?? BUILT_IN_CATEGORY_LISTS,
+            entry.documentId === null ? null : (loaded?.customers.get(entry.documentId) ?? null),
+          ),
+        ]),
+      ),
+    [loaded],
+  );
+  const lineOf = (entry: MoneyEntryRow) =>
+    lines.get(entry.id) ?? historyLine(entry, [], [], BUILT_IN_CATEGORY_LISTS);
+  const shown = useMemo(
+    () =>
+      viewRows(
+        loaded?.rows ?? [],
+        view,
+        {
+          id: (entry) => entry.id,
+          document: (entry) => {
+            const line = lineOf(entry);
+            return {
+              text: [tm(line.label), ...line.details, entry.createdByName],
+              numbers: [String(entry.amount)],
+              codes: [entry.documentLabel, entry.reference],
+            };
+          },
+          matches: (entry, facets) =>
+            (facets.kinds.length === 0 || facets.kinds.includes(lineOf(entry).label)) &&
+            (facets.staff.length === 0 || facets.staff.includes(entry.createdBy)) &&
+            (facets.methods.length === 0 ||
+              historyPlaces(entry).some((place) => facets.methods.includes(place))),
+          value: (entry, column) => (column === 'amount' ? entry.amount : entry.createdAt),
+        },
+        synonyms,
+      ),
+    // `lineOf` reads `lines`.
+    [loaded, view, lines, synonyms],
+  );
+  const kindOptions = [...new Set([...lines.values()].map((line) => line.label))]
+    .map((label) => ({ value: label, label: tm(label) }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'id'));
+  const staffOptions = [
+    ...new Map((loaded?.rows ?? []).map((entry) => [entry.createdBy, entry.createdByName ?? '–'])),
+  ].map(([value, label]) => ({ value, label }));
+  const methodOptions = historyPlaceOptions(
+    loaded?.rows ?? [],
+    loaded?.accounts ?? [],
+    loaded?.drawers ?? [],
+  );
+  const setFacets = (patch: Partial<HistoryFacets>): void =>
+    setView(changeView(view, { facets: { ...view.facets, ...patch } }));
+
   const columns = useMemo((): ColumnDef<MoneyEntryRow, unknown>[] => {
-    // Each record as Riwayat reads it, worked out once for its cells.
-    const lines = new Map(
-      (loaded?.rows ?? []).map((entry) => [
-        entry.id,
-        historyLine(
-          entry,
-          loaded?.accounts ?? [],
-          loaded?.drawers ?? [],
-          loaded?.categories ?? BUILT_IN_CATEGORY_LISTS,
-          entry.documentId === null ? null : (loaded?.customers.get(entry.documentId) ?? null),
-        ),
-      ]),
-    );
-    const lineOf = (entry: MoneyEntryRow) =>
-      lines.get(entry.id) ?? historyLine(entry, [], [], BUILT_IN_CATEGORY_LISTS);
     // An owner said no to this person's ask: said on the record, which can be asked about again.
     const turnedDownOf = (entry: MoneyEntryRow) =>
       entry.voidedAt === null && !asks.waiting.has(entry.id)
@@ -596,6 +694,7 @@ function History({
       {
         id: 'record',
         header: tm('money.history.col.record'),
+        enableSorting: false,
         meta: { track: 'minmax(240px, 1fr)' },
         cell: ({ row: { original: entry } }) => {
           const line = lineOf(entry);
@@ -615,12 +714,26 @@ function History({
                   className="text-small text-text-muted"
                 />
               )}
+              {entry.receipt === null ? null : (
+                <Button
+                  label={tm('money.history.receipt')}
+                  icon={ReceiptText}
+                  variant="text"
+                  size="sm"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setReceipt(entry.receipt);
+                  }}
+                  data-testid={`${testId}.receipt.${entry.id}`}
+                />
+              )}
             </span>
           );
         },
       },
       {
         id: 'amount',
+        accessorFn: (row) => row.amount,
         header: tm('money.pay.amount'),
         meta: { track: '136px', align: 'end' },
         cell: ({ row: { original: entry } }) => {
@@ -643,6 +756,7 @@ function History({
             {
               id: 'action',
               header: '',
+              enableSorting: false,
               // Wide enough for a cancel button or, once asked, "Menunggu persetujuan" on one line.
               meta: { track: '176px', align: 'end' as const },
               cell: ({ row: { original: entry } }: { row: { original: MoneyEntryRow } }) =>
@@ -653,7 +767,9 @@ function History({
                   >
                     {tm('money.void.waiting')}
                   </span>
-                ) : voidable(entry, can) ? (
+                ) : // Offered on the chosen row only: a red cancel down every row shouted over the
+                // records. A double click or Enter on any row opens it too.
+                selected === entry.id && voidable(entry, can) ? (
                   <Button
                     label={tm('money.history.void')}
                     aria-label={tm(voidKind(entry).label, {
@@ -673,7 +789,7 @@ function History({
           ]
         : []),
     ];
-  }, [loaded, mayVoid, can, onVoid, waiting, asks]);
+  }, [loaded, lines, mayVoid, can, onVoid, waiting, asks, selected]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
@@ -709,37 +825,200 @@ function History({
             data-testid={`${testId}.today`}
           />
         )}
-      </div>
-      {records.status === 'unauthorized' || records.status === 'error' ? (
-        <QueryPanel query={records} onRetry={() => setNonce((n) => n + 1)}>
-          {() => null}
-        </QueryPanel>
-      ) : (
-        <DataTable
-          rows={loaded?.rows ?? []}
-          columns={columns}
-          getRowId={(row) => row.id}
-          selectedId={selected}
-          onSelect={(row) => setSelected(row.id)}
-          onActivate={(row) => {
-            if (!waiting.has(row.id) && voidable(row, can)) onVoid(row, loaded?.accounts ?? []);
-          }}
-          // Newest first, as the query reads them across pages.
-          sortable={false}
-          scrollKey={String(day)}
-          onEndReached={loaded?.more === true ? () => setPages((n) => n + 1) : undefined}
-          loading={records.status === 'loading'}
-          empty={
-            <StatePanel
-              icon={day === today ? Inbox : ReceiptText}
-              title={tm(historyEmptyKey(day, today))}
-              testId={`${testId}.empty`}
-            />
-          }
-          label={tm('money.history.title')}
-          testId={`${testId}.table`}
+        <SearchField
+          value={view.text}
+          onChange={(text) => setView(changeView(view, { text }))}
+          placeholder={tm('money.history.searchHint')}
+          label={t('core.action.search')}
+          clearLabel={t('core.table.clearSearch')}
+          shortcut="/"
+          className="ml-auto w-full max-w-[360px]"
+          testId={`${testId}.search`}
         />
+      </div>
+      <TableFrame
+        view={view}
+        onViewChange={setView}
+        rows={shown.rows}
+        total={loaded === null ? null : shown.total}
+        loading={records.status === 'loading'}
+        columns={columns}
+        lockedColumns={['record']}
+        getRowId={(row) => row.id}
+        filters={
+          <>
+            <ChoiceFacet
+              label={tm('money.history.filter.kind')}
+              options={kindOptions}
+              selected={view.facets.kinds}
+              onChange={(kinds) => setFacets({ kinds })}
+              testId={`${testId}.filter.kind`}
+            />
+            <ChoiceFacet
+              label={tm('money.history.filter.staff')}
+              options={staffOptions}
+              selected={view.facets.staff}
+              onChange={(staff) => setFacets({ staff })}
+              testId={`${testId}.filter.staff`}
+            />
+            <ChoiceFacet
+              label={tm('money.history.filter.method')}
+              options={methodOptions}
+              selected={view.facets.methods}
+              onChange={(methods) => setFacets({ methods })}
+              testId={`${testId}.filter.method`}
+            />
+          </>
+        }
+        filtered={
+          view.facets.kinds.length + view.facets.staff.length + view.facets.methods.length > 0
+        }
+        onResetFilters={() => setView(changeView(view, { facets: NO_HISTORY_FACETS }))}
+        selectedId={selected}
+        onSelect={(row) => setSelected(row.id)}
+        onActivate={(row) => {
+          if (!waiting.has(row.id) && voidable(row, can)) onVoid(row, loaded?.accounts ?? []);
+        }}
+        empty={
+          <StatePanel
+            icon={day === today ? Inbox : ReceiptText}
+            title={tm(historyEmptyKey(day, today))}
+            testId={`${testId}.empty`}
+          />
+        }
+        problem={
+          records.status === 'unauthorized' || records.status === 'error' ? (
+            <QueryPanel query={records} onRetry={() => setNonce((n) => n + 1)}>
+              {() => null}
+            </QueryPanel>
+          ) : undefined
+        }
+        label={tm('money.history.title')}
+        testId={`${testId}.table`}
+      />
+      <ReceiptViewer receipt={receipt} onClose={() => setReceipt(null)} />
+    </div>
+  );
+}
+
+/** A store cost's receipt photo, full size, hash-checked before it shows. */
+function ReceiptViewer({
+  receipt,
+  onClose,
+}: {
+  readonly receipt: MediaRef | null;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const runtime = useMoneyRuntime();
+  const state = useThumbnailState(
+    runtime.loadThumbnail,
+    receipt === null ? null : capturedThumbnailRef(receipt),
+  );
+  return (
+    <PhotoViewer
+      photos={
+        receipt === null
+          ? []
+          : [
+              {
+                key: receipt.mediaId,
+                caption: tm('money.history.receiptTitle'),
+                group: tm('money.history.receiptTitle'),
+                state,
+              },
+            ]
+      }
+      index={receipt === null ? null : 0}
+      onIndexChange={() => undefined}
+      onClose={onClose}
+      labels={{
+        unavailable: tm('money.move.photoUnavailable'),
+        mismatch: tm('money.move.photoMismatch'),
+        close: t('core.action.close'),
+        previous: tm('money.history.photoPrevious'),
+        next: tm('money.history.photoNext'),
+        download: tm('money.history.photoDownload'),
+        position: (index, total) => tm('money.history.photoPosition', { index, total }),
+      }}
+    />
+  );
+}
+
+/**
+ * Cash-outs this person asked a store owner for: each approved one is recorded here once the cash
+ * is out, under the id the owner approved; the waiting ones say so.
+ */
+function CashOutRequests(): React.JSX.Element | null {
+  const cashOuts = useOpenCashOuts();
+  const record = useRecordCashOut();
+  const testId = 'money.desk.kas.cashOuts';
+  if (cashOuts.approved.length === 0 && cashOuts.waiting.length === 0) {
+    return record.runner.errorCode === null ? null : (
+      <ActionError errorCode={record.runner.errorCode} onDismiss={record.runner.clearError} />
+    );
+  }
+  const row = (request: CashOutRequest, action: ReactNode) => {
+    const line = cashOutLine(request);
+    return (
+      <li
+        key={request.id}
+        className="flex items-start gap-4 border-b border-border py-2 first:pt-0 last:border-b-0 last:pb-0"
+        data-testid={`${testId}.${request.entryId}`}
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-body text-text">{tm(line.label)}</p>
+          <p className="break-words text-small text-text-muted">{line.detail}</p>
+        </div>
+        <span className="tabular shrink-0 text-body font-semibold text-text">
+          {formatMoney(request.amount)}
+        </span>
+        {action}
+      </li>
+    );
+  };
+  return (
+    <div className="flex flex-col gap-6" data-testid={testId}>
+      <ActionError errorCode={record.runner.errorCode} onDismiss={record.runner.clearError} />
+      {cashOuts.approved.length === 0 ? null : (
+        <Section title={tm('money.cashOut.approvedTitle')}>
+          <Card>
+            <ul className="flex flex-col">
+              {cashOuts.approved.map((request) =>
+                row(
+                  request,
+                  <Button
+                    label={tm('money.cashOut.record')}
+                    size="sm"
+                    disabled={record.runner.busy}
+                    onClick={() => record.ask(request)}
+                    data-testid={`${testId}.${request.entryId}.record`}
+                  />,
+                ),
+              )}
+            </ul>
+          </Card>
+        </Section>
       )}
+      {cashOuts.waiting.length === 0 ? null : (
+        <Section title={tm('money.cashOut.waitingTitle')}>
+          <Card>
+            <ul className="flex flex-col">
+              {cashOuts.waiting.map((request) => row(request, null))}
+            </ul>
+          </Card>
+        </Section>
+      )}
+      <ConfirmDialog
+        open={record.confirming !== null}
+        title={record.copy.title}
+        message={record.copy.body}
+        confirmLabel={record.copy.confirm}
+        cancelLabel={t('core.action.cancel')}
+        closeLabel={t('core.action.close')}
+        onConfirm={record.confirm}
+        onCancel={record.cancel}
+        testId={`${testId}.confirm`}
+      />
     </div>
   );
 }

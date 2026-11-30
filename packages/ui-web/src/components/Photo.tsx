@@ -32,7 +32,7 @@ export interface PhotoLabels {
   readonly mismatch: string;
 }
 
-function PhotoFace({
+export function PhotoFace({
   state,
   labels,
   alt,

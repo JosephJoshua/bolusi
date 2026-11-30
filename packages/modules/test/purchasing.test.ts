@@ -268,6 +268,51 @@ describe('an order from draft to received', () => {
     );
   });
 
+  test('the nota line each part came by is kept as the supplier’s words, for parts that came', async () => {
+    const h = await harness(7121);
+    const { supplierId, lcd, battery, orderId } = await placed(h);
+    await h.purchasing(
+      'receiveOrder',
+      {
+        orderId,
+        lines: [
+          { itemId: lcd, qty: 3 },
+          { itemId: battery, qty: 0 },
+        ],
+        note: null,
+        notaWords: [
+          { itemId: lcd, text: 'LCD  RN10 +Frm' },
+          { itemId: battery, text: 'bat rn10' },
+        ],
+      },
+      h.storeOwnerId,
+    );
+    const rows = await h.db
+      .selectFrom('purchasingSupplierWords' as never)
+      .selectAll()
+      .execute();
+    // The battery did not come, so its line taught nothing.
+    expect(rows).toMatchObject([{ supplierId, word: 'lcd rn10 +frm', itemId: lcd }]);
+    expect((await order(h, orderId)).supplierWords).toEqual([
+      { word: 'lcd rn10 +frm', itemId: lcd },
+    ]);
+
+    // A later receipt by the same words as another part moves them.
+    await h.purchasing(
+      'receiveOrder',
+      {
+        orderId,
+        lines: [{ itemId: battery, qty: 2 }],
+        note: null,
+        notaWords: [{ itemId: battery, text: 'lcd rn10 +FRM' }],
+      },
+      h.storeOwnerId,
+    );
+    expect((await order(h, orderId)).supplierWords).toEqual([
+      { word: 'lcd rn10 +frm', itemId: battery },
+    ]);
+  });
+
   test('a draft cannot be received, nor a part that is not on the order', async () => {
     const h = await harness(7106);
     const supplierId = await addSupplier(h);
@@ -310,6 +355,38 @@ describe('an order from draft to received', () => {
       h.purchasing('receiveOrder', { orderId, lines: [{ itemId: lcd, qty: 1 }] }, h.storeOwnerId),
       'VALIDATION_FAILED',
     );
+  });
+});
+
+describe('the orders table', () => {
+  test('searches by supplier, filters by supplier and stage, sorts and pages with a total', async () => {
+    const h = await harness(7190);
+    const jaya = await addSupplier(h, 'Sumber Jaya', '0812 1111 2222');
+    const abadi = await addSupplier(h, 'Toko Abadi Part', '0812 3333 4444');
+    const lcd = await addItem(h, 'LCD');
+    const draft = async (supplierId: string, qtys: number[], place: boolean) =>
+      (
+        (await h.purchasing(
+          'draftOrder',
+          { supplierId, note: null, lines: qtys.map(() => ({ itemId: lcd, qty: 1 })), place },
+          h.storeOwnerId,
+        )) as { orderId: string }
+      ).orderId;
+    const first = await draft(jaya, [1], true);
+    const second = await draft(abadi, [1], false);
+    const list = async (input: Record<string, unknown>) => {
+      const page = (await h.purchasingQuery('listOrders', input, h.storeOwnerId)) as unknown as {
+        rows: readonly { id: string }[];
+        total: number;
+      };
+      return { ids: page.rows.map((row) => row.id), total: page.total };
+    };
+    expect(await list({ text: 'abadi' })).toEqual({ ids: [second], total: 1 });
+    expect(await list({ supplierIds: [jaya] })).toEqual({ ids: [first], total: 1 });
+    expect(await list({ stages: ['draft'] })).toEqual({ ids: [second], total: 1 });
+    expect(
+      await list({ sort: { column: 'supplier', descending: false }, limit: 1, offset: 1 }),
+    ).toEqual({ ids: [second], total: 2 });
   });
 });
 

@@ -2,7 +2,9 @@
 // and queries the phone screens use. Only the desktop app imports this entry.
 export {
   RepairBoardPage,
+  BOARD_SORTABLE,
   boardFilters,
+  onQueue,
   type BoardFilters,
   type RepairBoardPageProps,
 } from './Board.js';
@@ -11,6 +13,7 @@ export { AttentionPage, type AttentionPageProps } from './Attention.js';
 export type { AttentionCount } from '../attention.js';
 export { IntakePage, type IntakePageProps } from './Intake.js';
 export { TicketPane, type TicketPaneProps } from './TicketPane.js';
+export { PricesPage, type PricesPageProps } from './PricesPage.js';
 export { PrintSettings } from './PrintSettings.js';
 export { DESK_PAPERS, PAPER_KEY, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
 export { MoneyField } from './parts.js';
@@ -36,6 +39,7 @@ export { INTAKE_LIST_KEY } from '../labels.js';
 export { INTAKE_OPTION_LISTS, type IntakeOptionList } from '../intake-options.js';
 export {
   moneyRuntimeOf,
+  payRuntimeOf,
   PrinterProblem,
   RepairRuntimeProvider,
   useRepairRuntime,

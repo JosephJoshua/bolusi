@@ -20,13 +20,29 @@ async function openBills(page: Page): Promise<void> {
   await toServisan(page);
   await tap(page, 'shell-tabs.items');
   await tap(page, 'items.sections.orders');
-  await tap(page, 'purchasing.orders.filter.bills');
-  await expect(billWith(page, /SJ.0912/)).toBeVisible();
+  await tap(page, 'purchasing.orders.filter.unpaid');
+  await expect(billWith(page, /SJ-\u2060?0912/)).toBeVisible();
+  await expectClearOfFades(page, 'purchasing.orders.filter', 'unpaid');
 }
 
-/** One of the bill list's views: Belum lunas (the default), Jatuh tempo, Semua. */
+/** A picked view in a sideways row reads whole: no edge fade lies over it, at any font size. */
+async function expectClearOfFades(page: Page, row: string, value: string): Promise<void> {
+  const picked = await page.getByTestId(`${row}.${value}`).first().boundingBox();
+  expect(picked).not.toBeNull();
+  for (const side of ['start', 'end'] as const) {
+    const fade = page.getByTestId(`${row}.fade.${side}`);
+    if ((await fade.count()) === 0) continue;
+    const box = await fade.first().boundingBox();
+    if (box === null || picked === null) continue;
+    const overlap =
+      Math.min(box.x + box.width, picked.x + picked.width) - Math.max(box.x, picked.x);
+    expect(overlap, `the ${side} fade lies over the picked view`).toBeLessThanOrEqual(0.5);
+  }
+}
+
+/** One of the bill views: unpaid (the default), overdue, all. */
 const showBills = (page: Page, view: 'unpaid' | 'overdue' | 'all') =>
-  tap(page, `purchasing.orders.billFilter.${view}`);
+  tap(page, `purchasing.orders.filter.${view}`);
 
 const billWith = (page: Page, text: string | RegExp) =>
   page.locator('[data-testid^="purchasing.orders.bill."]').filter({ hasText: text }).first();
@@ -34,15 +50,15 @@ const billWith = (page: Page, text: string | RegExp) =>
 test('the Tagihan list, and a bill billed ahead of its parts', async ({ page }) => {
   await openBills(page);
   // Belum lunas leaves out what is paid off or void.
-  await expect(billWith(page, /INV\/MP\/2611.B/)).toHaveCount(0);
+  await expect(billWith(page, /INV\/MP\/2611-\u2060?B/)).toHaveCount(0);
   await shoot(page, '01-list');
   await showBills(page, 'all');
-  await expect(billWith(page, /INV\/MP\/2611.B/)).toContainText('Dibatalkan');
+  await expect(billWith(page, /INV\/MP\/2611-\u2060?B/)).toContainText('Dibatalkan');
   await expect(billWith(page, 'Toko Abadi')).toContainText('Lunas');
   await shoot(page, '01b-list-all');
   await showBills(page, 'unpaid');
 
-  await billWith(page, /SJ.0912/).click();
+  await billWith(page, /SJ-\u2060?0912/).click();
   await expect(page.getByTestId('purchasing.bill.check')).toBeVisible();
   await expect(page.getByText(/belum datang/).first()).toBeVisible();
   await shoot(page, '02-bill');
@@ -52,7 +68,21 @@ test('an owner records a bill on its own, with terms and ongkir', async ({ page 
   await openBills(page);
   await tap(page, 'purchasing.orders.newBill');
   await expect(page.getByText('Pilih supplier terlebih dahulu.')).toBeVisible();
-  await tap(page, 'purchasing.billForm.supplier.sup-3');
+  // Seven suppliers: the form shows only the pick, and the step finds one by name, typos and all.
+  await shoot(page, '03a-supplier-unpicked');
+  await tap(page, 'purchasing.billForm.supplier.open');
+  await expect(page.getByTestId('purchasing.supplierPick.sup-7').first()).toBeVisible();
+  await shoot(page, '03b-supplier-step');
+  await page.getByTestId('purchasing.supplierPick.search.field').first().fill('zzqx');
+  await expect(page.getByTestId('purchasing.supplierPick.noMatches').first()).toBeVisible();
+  await shoot(page, '03c-supplier-none');
+  await page.getByTestId('purchasing.supplierPick.search.field').first().fill('toko abdi');
+  await expect(page.getByTestId('purchasing.supplierPick.sup-3').first()).toBeVisible();
+  await expect(page.getByTestId('purchasing.supplierPick.sup-1')).toHaveCount(0);
+  await shoot(page, '03d-supplier-found');
+  await tap(page, 'purchasing.supplierPick.sup-3');
+  await expect(page.getByTestId('purchasing.billForm.supplier.picked')).toContainText('Toko Abadi');
+  await shoot(page, '03e-supplier-picked');
   await tap(page, 'purchasing.billForm.addPart');
   await page.locator('[data-testid^="purchasing.pick.choice."]').first().click();
   await expect(page.getByText('Isi harga setiap barang.')).toBeVisible();
@@ -112,7 +142,9 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
   await openBills(page);
   await showBills(page, 'overdue');
   const overdue = billWith(page, /INV\/MP\/2611(?!-)/);
-  await expect(overdue).toContainText('Lewat jatuh tempo');
+  // The view already says it is late: no chip repeats it on each row.
+  await expect(overdue).toContainText('Jatuh tempo');
+  await expect(overdue).not.toContainText('Lewat jatuh tempo');
   await shoot(page, '09-overdue');
   await overdue.click();
   await expect(page.getByTestId('purchasing.bill.balance')).toContainText('540.000');
@@ -120,7 +152,7 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
 
   await tap(page, 'purchasing.bill.pay');
   const amount = page.getByTestId('purchasing.pay.amount.field').first();
-  await expect(amount).toHaveValue('540.000');
+  await expect(amount).toHaveValue('Rp\u00a0540.000');
   await amount.fill('600000');
   await expect(page.getByTestId('purchasing.pay.above')).toBeVisible();
   await page.getByTestId('purchasing.pay.source').getByText('BCA Toko').click();

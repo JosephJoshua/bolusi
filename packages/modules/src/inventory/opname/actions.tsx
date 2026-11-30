@@ -2,6 +2,7 @@
 // recount, approving and cancelling, and the phone's count of one part. Saving counts as they are
 // typed on the PC sheet lives in `count-saver.tsx`.
 // The screens only draw them.
+import { NO_SYNONYMS } from '@bolusi/core';
 import { useState } from 'react';
 
 import {
@@ -11,6 +12,7 @@ import {
 } from '../../screen-kit/index.js';
 
 import { INVENTORY_PERMISSION } from '../constants.js';
+import { ti } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import type { CategoryRow } from '../queries.js';
 import { opnameSheetDocument } from './print.js';
@@ -241,6 +243,48 @@ export function useApproveOpname(opname: OpnameRow, onDone: () => void): Approve
   };
 }
 
+// ── an approval's missing changes ──────────────────────────────────────────────────────────────
+
+/**
+ * An approved opname whose stock changes did not all arrive: its approver makes the rest; anyone
+ * else is told whose device they wait on.
+ */
+export function useApplyOpname(
+  opname: Pick<OpnameRow, 'id' | 'stage' | 'unapplied' | 'closedBy' | 'closedByName'> | undefined,
+  onDone: () => void,
+): {
+  readonly runner: ActionRunner;
+  /** The banner's text, or null when nothing is missing. */
+  readonly message: string | null;
+  /** Null for anyone but its approver. */
+  readonly apply: (() => void) | null;
+} {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  if (opname === undefined || opname.stage !== 'approved' || opname.unapplied === 0) {
+    return { runner, message: null, apply: null };
+  }
+  const mine = opname.closedBy === runtime.userId;
+  return {
+    runner,
+    message: mine
+      ? ti('inventory.opname.unapplied.mine', { count: opname.unapplied })
+      : ti('inventory.opname.unapplied.other', {
+          count: opname.unapplied,
+          name: opname.closedByName ?? '',
+        }),
+    apply: mine
+      ? () => {
+          void runner
+            .run(() => runtime.run('applyOpname', { opnameId: opname.id }))
+            .then((result) => {
+              if (result !== undefined) onDone();
+            });
+        }
+      : null,
+  };
+}
+
 // ── a paper sheet ──────────────────────────────────────────────────────────────────────────────
 
 export interface PrintSheetForm {
@@ -283,7 +327,7 @@ export function usePrintOpnameSheet(
         .run(async () => {
           const { sheetId } = await runtime.run('printOpnameSheet', { opnameId: opname.id });
           const sheet = (await runtime.query('opnameSheetPrint', { sheetId })).rows[0];
-          const chosen = sheetLinesShown(lines, which, '');
+          const chosen = sheetLinesShown(lines, which, '', NO_SYNONYMS);
           return printer.print((header) =>
             opnameSheetDocument(header, opname, chosen, categories, {
               at: sheet?.printedAt ?? Date.now(),

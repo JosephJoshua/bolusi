@@ -29,7 +29,10 @@
     "ticketDetailsCorrected": "Details corrected",
     "cancelFeeChanged": "Cancellation bill changed",
     "changeReverted": "Change undone",
-    "phonesChecked": "Phones in the store checked"
+    "phonesChecked": "Phones in the store checked",
+    "priceSaved": "Repair price saved",
+    "priceRemoved": "Repair price removed",
+    "storePricesSet": "Store prices changed"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -71,6 +74,7 @@
   "board": {
     "emptyHint": "Repairs you take in or work on appear here.",
     "noMatches": "No repair matches that search.",
+    "noMatchesHint": "Try other words.",
     "priceChangeWaiting": "Price needs confirming",
     "approvalWaiting": "Awaiting approval",
     "searchHint": "Name, phone, ticket, IMEI, model",
@@ -79,7 +83,6 @@
       "active": "In progress",
       "mine": "Mine",
       "pickup": "Ready for pickup",
-      "pickupCount": "Ready for pickup ({count})",
       "returned": "Returned",
       "unassigned": "Unassigned",
       "cancelled": "Cancelled",
@@ -114,14 +117,14 @@
     "consequenceFree": "The phone goes back at no charge.",
     "noFee": "No fee",
     "fee": "Cancellation fee",
-    "beforeWork": "Work hasn’t started",
-    "afterWork": "Work has started",
+    "beforeWork": "The store’s fee before work starts.",
+    "afterWork": "The store’s fee once work has started.",
     "changeFee": "Change",
     "changeFeeLabel": "Change the cancellation fee",
     "feeInput": "Fee the customer pays",
-    "storeFee": "This store’s usual fee: {amount}",
+    "storeFee": "The store’s usual fee is {amount}.",
     "feeChangedHint": "Also say why you changed the fee.",
-    "claimFree": "Warranty claim, no fee",
+    "claimFree": "A warranty claim is free.",
     "title": "Cancelling the repair"
   },
   "check": {
@@ -139,7 +142,7 @@
     "intro": "Tick every phone you find on the shelves.",
     "searchHint": "Search servisan number or name",
     "noMatches": "No phone has that number or name.",
-    "progress": "{found} of {total} phones found",
+    "progress": "{found} of {total} phones on the shelf",
     "save": "Save check",
     "confirmTitle": "{count} phones not found",
     "confirmMessage": "Phones not ticked go to Perlu dicek until they are found.",
@@ -175,6 +178,7 @@
   },
   "customer": {
     "change": "Choose another customer",
+    "changeShort": "Change",
     "existing": "Existing customers",
     "name": "Customer name",
     "phone": "Phone number (recommended)",
@@ -317,7 +321,13 @@
     "billed": "Bill",
     "givenBack": "Given back",
     "owedBack": "Overpaid",
-    "editTitle": "New price"
+    "editTitle": "New price",
+    "listed": "List price {amount}",
+    "toDiscount": "Make {amount} a discount",
+    "fromList": "From the price list",
+    "belowListed": "Below the price list ({amount})",
+    "discountByOwner": "A lower price needs a discount from an owner or Manajer.",
+    "editLine": "Edit"
   },
   "problem": {
     "complaint": "Enter the complaint.",
@@ -335,7 +345,8 @@
     "ownershipVideo": "The ownership video isn’t recorded yet.",
     "customerPhone": "This phone number doesn’t look right. Check the digits.",
     "deviceImei": "This IMEI isn’t right. Check it against the 15 digits *#06# shows.",
-    "grade": "Pick the part grade first."
+    "grade": "Pick the part grade first.",
+    "belowList": "The price is below the price list."
   },
   "ready": {
     "today": "Today",
@@ -510,7 +521,7 @@
     "pattern": "Pattern",
     "pinField": "PIN",
     "passwordField": "Password",
-    "patternHint": "Draw the pattern the way the customer does.",
+    "patternHint": "Draw the customer’s pattern",
     "patternShort": "Connect at least 4 dots, then draw it again.",
     "patternRedo": "Draw again",
     "patternLabel": "Screen lock pattern"
@@ -696,31 +707,7 @@
       "status": "Status",
       "technician": "Technician",
       "received": "Received",
-      "brand": "Brand",
-      "clear": "Clear filter",
-      "reset": "Clear all filters",
-      "search": "Search",
-      "noMatches": "Nothing matches",
-      "chosen": "{count} selected",
-      "from": "From",
-      "to": "To",
-      "range": "{from} – {to}",
-      "since": "Since {from}",
-      "until": "Until {to}",
-      "today": "Today",
-      "last7": "Last 7 days",
-      "last30": "Last 30 days",
-      "thisMonth": "This month",
-      "empty": "No repairs match the filters"
-    },
-    "table": {
-      "columns": "Columns",
-      "range": "{from}–{to} of {total}",
-      "perPage": "{size} per page",
-      "previous": "Previous page",
-      "next": "Next page",
-      "page": "Page {page}",
-      "pages": "Pages"
+      "brand": "Brand"
     },
     "settings": {
       "discard": "Discard changes",
@@ -799,7 +786,11 @@
     "undoNotYours": "Only the person who made this change can undo it.",
     "undoExpired": "This change was too long ago to undo.",
     "checkEmpty": "Tick the phones you found first.",
-    "checkTwice": "A phone was listed twice. Check again."
+    "checkTwice": "A phone was listed twice. Check again.",
+    "priceNotFound": "This price is not in the price list.",
+    "priceRepairType": "This repair type is not in the repair settings.",
+    "priceGrade": "This part grade is not in the repair settings.",
+    "belowList": "The price is below the price list. A price comes down only with a discount."
   },
   "paper": {
     "title": "Slip paper",
@@ -810,7 +801,7 @@
     "title": "Phones not collected",
     "summary": "Flag phones left too long",
     "intro": "A repaired or cancelled phone still in the store is flagged after this many days.",
-    "days": "Days",
+    "days": "Flag after (days)",
     "save": "Save",
     "saved": "Limit saved.",
     "hint": "Enter 1 to 365 days."
@@ -891,7 +882,7 @@
     "of": "Warranty claim on",
     "claims": "Warranty claim",
     "open": "Open",
-    "intakeNote": "From {number}. Its repair types and warranty carry over.",
+    "intakeNote": "Repair types and warranty carry over from {number}.",
     "ended": "The warranty has ended. Only an owner can open this claim.",
     "replaceTitle": "Start a warranty claim?",
     "replaceMessage": "What you have not saved yet will be discarded.",
@@ -975,9 +966,9 @@
     "play": "Play",
     "recordNext": "Record ownership video",
     "recorded": "Recorded",
+    "notRecorded": "Not recorded yet",
     "recordedAt": "Recorded {at}",
     "noCamera": "Record it on a store phone: open this servisan there.",
-    "label": "Video",
     "expired": "The ownership video was deleted. Record it again."
   },
   "approval": {
@@ -995,7 +986,10 @@
     "voidPayment": "Payment to cancel",
     "refund": "Money given back",
     "refundThrough": "Given back through {method}.",
-    "reduceCharge": "Taken off the bill"
+    "reduceCharge": "Taken off the bill",
+    "cancelWaiting": "Cancel waiting",
+    "answer": "Answer request",
+    "overDiscountLimit": "Over your discount limit ({amount}), so it needs the store owner’s approval."
   },
   "basics": {
     "title": "Finish the store details",
@@ -1048,8 +1042,11 @@
   },
   "attention": {
     "title": "To check",
-    "requests": "Approvals ({count})",
-    "elsewhere": "Elsewhere",
+    "requests": "Approvals",
+    "seeAll": "See all ({count})",
+    "today": "Today {time}",
+    "yesterday": "Yesterday {time}",
+    "elsewhere": "Also waiting",
     "uncollected": "Phones not collected",
     "belowZero": "Stock below zero",
     "partlyReceived": "Orders partly received",
@@ -1058,30 +1055,44 @@
     "empty": "Nothing to check.",
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
     "col": {
-      "request": "Request",
-      "ticket": "Repair",
-      "asked": "Asked",
-      "taken": "Taken"
+      "what": "What",
+      "meta": "Who and when",
+      "value": "Amount"
     },
-    "wrongGrades": "Part grade differs ({count})",
+    "searchHint": "Search ticket, customer or requester",
+    "filter": {
+      "kind": "Type"
+    },
+    "wrongGrades": "Part grade differs",
     "countChanges": {
-      "title": "Cash changed after a count ({count})",
-      "hint": "Dated before the drawer was counted, but it came in after.",
+      "title": "Cash records that arrived late",
       "check": "Mark as checked",
-      "confirm": "Mark as checked?",
-      "confirmBody": "This record no longer shows in To check.",
-      "checkAll": "Mark all as checked",
+      "checkAll": "Mark all",
       "checkAllAsk": "Mark {count} records as checked?",
       "checkAllBody": "None of these records show in To check again.",
-      "checkedAll": "{count} records marked as checked."
+      "checkedAll": "{count} records marked as checked.",
+      "checked": "Marked as checked.",
+      "checkTicked": "Mark as checked ({count})"
+    },
+    "fact": {
+      "recordedAt": "Recorded",
+      "arrivedAt": "Synced",
+      "by": "By",
+      "expected": "Expected",
+      "counted": "Counted",
+      "countedAt": "Counted at"
     },
     "loweredCounts": {
-      "title": "Stock lowered by a count ({count})",
-      "hint": "Fewer were counted than recorded. Check the reason.",
+      "title": "Stock lowered by a count",
       "counted": "Counted {counted} of {expected}",
-      "value": "−{count}"
+      "value": "Short {count}"
     },
-    "missing": "Phones not found"
+    "missing": "Phones not found",
+    "opnameUnapplied": "Stock opname not fully applied",
+    "belowList": {
+      "title": "Priced below the list",
+      "listed": "list {amount}"
+    }
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",
@@ -1092,5 +1103,108 @@
     "taken": "Taken: {parts}",
     "agreed": "Agreed: {types}",
     "check": "Mark as checked"
+  },
+  "prices": {
+    "section": "Prices",
+    "title": "Price list",
+    "searchHint": "Search a phone, e.g. A12",
+    "allTypes": "All",
+    "empty": "No prices yet",
+    "emptyHint": "The business owner fills in the price list.",
+    "emptyOwnerHint": "Add repair prices per phone so the counter can answer customers right away.",
+    "noMatches": "No prices match.",
+    "add": "Add price",
+    "addTitle": "Add price",
+    "editTitle": "Edit price",
+    "copyTitle": "Copy price",
+    "copy": "Copy to other phones",
+    "save": "Save",
+    "saveAnother": "Add another",
+    "saved": "{price} price saved.",
+    "removed": "Price removed.",
+    "repairType": "Repair type",
+    "models": "For phones",
+    "amount": "Price",
+    "listAmount": "List price",
+    "storeAmount": "Store price",
+    "storeOwn": "This store charges its own price",
+    "storeOwnCaption": "Other stores keep the list price.",
+    "storePriced": "Store price",
+    "remove": {
+      "action": "Remove price",
+      "title": "Remove this price?",
+      "message": "This price will no longer show in any store.",
+      "confirm": "Remove"
+    },
+    "discard": {
+      "title": "Discard changes?",
+      "message": "Unsaved prices will be lost.",
+      "confirm": "Discard",
+      "keep": "Keep editing"
+    },
+    "problem": {
+      "repairType": "Pick a repair type.",
+      "models": "Name at least one phone.",
+      "amount": "Enter a price.",
+      "repeated": "{models} already has a {price} price."
+    },
+    "sheet": {
+      "unknownType": "\"{type}\" is not a repair type. Add it in the repair settings first.",
+      "tooManyModels": "At most {max} phones per row.",
+      "tooLong": "At most {max} characters.",
+      "phoneUnknown": "{phones} is not in the phone list, so it is saved as typed.",
+      "phoneNear": "{phones} is not in the phone list. Did you mean {near}?",
+      "badAmount": "Type a number, e.g. 450.000.",
+      "repeated": "{model} is already in row {row} for the same repair and grade.",
+      "saved": "{count} prices saved.",
+      "left": "{count} rows not saved. Check the ones marked red.",
+      "blocked": "{count} incomplete",
+      "save": "Save {count} changes",
+      "saving": "Saving {done} of {total}…",
+      "typeAlias": "Repair type",
+      "modelsHint": "Separate with commas, e.g. Redmi Note 10, Redmi Note 10S",
+      "storeHint": "Leave empty to use the list price",
+      "row": "Row {n}",
+      "deleteRow": "Delete row",
+      "where": "Row {n}, {column}",
+      "discard": "Discard changes",
+      "discardMessage": "Unsaved changes will be lost.",
+      "unknownGrade": "\"{grade}\" is not on the part grade list."
+    },
+    "grade": "Grade",
+    "noGrade": "Any grade",
+    "adjust": {
+      "action": "Change prices",
+      "title": "Change {count} prices",
+      "hint": "Applies to the prices shown now. Check the result, then save.",
+      "how": "How",
+      "raise": "Raise",
+      "lower": "Lower",
+      "set": "Set to",
+      "unit": "In",
+      "byPercent": "Percent",
+      "byRupiah": "Rupiah",
+      "percent": "Percent (%)",
+      "rounded": "Rounded to the nearest thousand.",
+      "byAmount": "By",
+      "newPrice": "New price",
+      "apply": "Apply",
+      "done": "{count} prices changed. Check, then save.",
+      "skipped": "{count} prices were left as they were because they would go to Rp 0 or below.",
+      "hintList": "Applies to the prices the list shows now, and saves them at once.",
+      "saved": "{count} prices changed.",
+      "hintStore": "Applies to this store’s prices shown now, and saves them at once."
+    },
+    "gaps": {
+      "title": "Not priced yet",
+      "hint": "Repairs from the last {days} days that are not on the price list.",
+      "added": "Added",
+      "suggested": "Usually charged {amount} ({count} servisan). Check it before saving.",
+      "count": "{count} servisan",
+      "usually": "usually {amount}",
+      "add": "Add",
+      "banner": "{count} repairs are not on the price list yet.",
+      "view": "View"
+    }
   }
 }

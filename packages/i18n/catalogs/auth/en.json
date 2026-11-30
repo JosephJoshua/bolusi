@@ -75,7 +75,7 @@
     "title": "Enroll this phone",
     "progress": "{step} of {total}",
     "credentialsTitle": "Sign in with the owner account",
-    "instruction": "Only needed once on this phone. Make sure you’re online.",
+    "instruction": "Make sure the phone is online.",
     "identifierField": "Account name",
     "passwordField": "Password",
     "passwordTooShort": "Passwords are at least {min} characters.",
@@ -281,17 +281,19 @@
   },
   "limits": {
     "title": "Limits",
-    "settingsSummary": "Discounts, refunds, pay later and stock loss",
+    "settingsSummary": "Discounts, refunds, pay later, stock loss and kasbon",
     "formTitle": "{role} limits",
-    "intro": "Discounts, refunds and pay later count per servisan; stock loss per stock opname. Anything above needs a store owner.",
+    "intro": "Above these limits, a store owner must approve.",
     "priceDrop": "Discount",
-    "priceDropHint": "Includes price cuts and a lower cancel fee",
+    "priceDropHint": "Per servisan, including price drops and cancel-fee cuts",
     "refund": "Refund",
-    "refundHint": "Includes voiding payments and down payments",
+    "refundHint": "Per servisan, including voided payments and deposits",
     "credit": "Pay later",
-    "creditHint": "What the customer still owes when they take the phone",
+    "creditHint": "Per servisan: what is still owed when the phone goes home",
     "stockLoss": "Stock loss",
-    "stockLossHint": "Value of the parts missing in one stock opname, at cost",
+    "stockLossHint": "Per stock count: value of missing parts, at cost",
+    "advance": "Kasbon",
+    "advanceHint": "Per kasbon given to one employee",
     "checkAmount": "That is a lot for one repair. Check the amount.",
     "save": "Save",
     "saved": "{role} limits saved.",
@@ -383,6 +385,7 @@
       "repair": "Repairs",
       "money": "Money",
       "stock": "Stock",
+      "pay": "Pay",
       "other": "Other"
     },
     "ability": {
@@ -414,6 +417,8 @@
       "moneyCashHint": "Move money and count the drawer",
       "moneyIncome": "Other money in",
       "moneyIncomeHint": "Record money in that no customer paid",
+      "moneyAccountMoney": "Money in and out through accounts",
+      "moneyAccountMoneyHint": "Record costs or money in through QRIS, EDC or a bank",
       "moneyRefund": "Refunds",
       "moneyRefundHint": "Give money back to customers",
       "moneyVoid": "Cancel payments",
@@ -442,12 +447,20 @@
       "stockBuyHint": "Order from suppliers and receive the parts",
       "stockTransfer": "Send parts between stores",
       "stockTransferHint": "Send to another store and receive transfers",
+      "stockReturn": "Return parts to suppliers",
+      "stockReturnHint": "Send parts back to a supplier and record the outcome",
       "stockCost": "See buy prices",
       "stockCostHint": "Buy prices and the average cost of parts",
       "stockOpname": "Run stock opname",
       "stockOpnameHint": "Start a count of the whole store, ask for recounts, cancel",
       "stockOpnameApprove": "Approve stock opname",
       "stockOpnameApproveHint": "Set stock to what was counted, within the stock loss limit",
+      "payKasbon": "Kasbon",
+      "payKasbonHint": "Give kasbon and take repayments",
+      "payView": "See pay",
+      "payViewHint": "Everyone’s salary, commission and payouts",
+      "payPay": "Pay salaries",
+      "payPayHint": "Pay the monthly salary and commission",
       "notes": "Notes",
       "notesHint": "Write and archive store notes",
       "syncProblems": "Sync problems",
@@ -478,6 +491,8 @@
     "blocked": "{name} is blocked.",
     "empty": "No other devices yet",
     "emptyBody": "Devices registered to this store will appear here.",
+    "offlineTitle": "Not connected to the internet",
+    "offlineHint": "The device list opens once this phone is online.",
     "failure": {
       "offline": "The device list needs the internet. Connect this device, then try again.",
       "denied": "Only the store owner can block devices.",
@@ -492,7 +507,7 @@
     "ask": {
       "title": "Approval PIN",
       "prompt": "Enter your approval PIN",
-      "body": "Valid for 10 minutes on this device, or until you leave.",
+      "body": "You won’t be asked again for 10 minutes on this phone, or until you leave.",
       "wrong": "Wrong approval PIN.",
       "locked": "Too many wrong tries. Try again in 15 minutes.",
       "offline": "Checking the approval PIN needs internet.",
@@ -500,7 +515,11 @@
       "checking": "Checking…",
       "notSetTitle": "No approval PIN yet",
       "notSetBody": "Make your approval PIN first. It is different from your sign-in PIN.",
-      "create": "Make approval PIN"
+      "create": "Make approval PIN",
+      "about": "To record: {action}",
+      "forgot": "Forgot your approval PIN?",
+      "offlineNotice": "No internet yet. You can enter the PIN once connected.",
+      "notApproved": "New PIN saved, but the decision is not approved yet. Enter the new PIN."
     },
     "setup": {
       "title": "Set approval PIN",
@@ -511,9 +530,9 @@
         "owner": "Owner’s approval PIN"
       },
       "proofHint": {
-        "current": "To change your approval PIN.",
+        "current": "To change your PIN.",
         "password": "If you have none yet or forgot it.",
-        "owner": "An owner confirms here with their approval PIN."
+        "owner": "The owner enters their approval PIN on this phone."
       },
       "currentPrompt": "Enter your current approval PIN",
       "passwordLabel": "Account password",
@@ -536,7 +555,9 @@
       "failed": "The approval PIN was not saved. Try again.",
       "done": "Approval PIN saved",
       "doneBody": "Used when you approve cancellations, discounts and other decisions on shared devices.",
-      "doneNotApproved": "The decision was not approved yet. Try it again with the new approval PIN."
+      "doneNotApproved": "The decision was not approved yet. Try it again with the new approval PIN.",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password"
     },
     "clear": {
       "action": "Remove approval PIN",
@@ -547,5 +568,63 @@
       "wrong": "Your approval PIN is wrong.",
       "notSet": "Make your own approval PIN first, under Account."
     }
+  },
+  "aiLimits": {
+    "title": "AI spending limits",
+    "settingsSummary": "This month’s AI cost and its limits",
+    "intro": "Past 80% of a limit, AI uses cheaper models. At 100%, AI stops.",
+    "business": "Whole business",
+    "businessHint": "20% of this limit is kept for reading notas and paper.",
+    "stores": "By store",
+    "features": "By feature",
+    "people": "By person",
+    "ownHint": "No limit of its own; the business limit applies.",
+    "level": {
+      "cheaper": "Using cheaper models",
+      "stopped": "Stopped, limit used up"
+    },
+    "edit": "Change",
+    "editTitle": "{name} limit",
+    "field": "Monthly limit",
+    "emptyBusiness": "Leave empty to use the default limit of {amount}.",
+    "emptyOwn": "Leave empty to follow only the business limit.",
+    "save": "Save",
+    "saved": "{title} saved.",
+    "removed": "{title} removed.",
+    "feature": {
+      "scan": "Reading notas and paper",
+      "scanReread": "Rereading doubtful lines",
+      "assistant": "Assistant",
+      "router": "Sorting requests",
+      "writing": "Writing messages and summaries",
+      "nightlyLook": "Nightly check"
+    },
+    "months": {
+      "jan": "January",
+      "feb": "February",
+      "mar": "March",
+      "apr": "April",
+      "may": "May",
+      "jun": "June",
+      "jul": "July",
+      "aug": "August",
+      "sep": "September",
+      "oct": "October",
+      "nov": "November",
+      "dec": "December"
+    },
+    "failure": {
+      "offline": "AI limits need the internet. Connect this device, then try again.",
+      "denied": "You cannot change this limit. Ask the main owner.",
+      "rateLimited": "Too many changes today. Try again tomorrow.",
+      "unexpected": "The limit was not saved. Try again shortly.",
+      "lastOwner": "The limit was not saved. Try again shortly."
+    },
+    "offlineTitle": "Not connected to the internet",
+    "offlineHint": "AI costs and limits show once this device is online.",
+    "ofLimit": "spent of {limit} · {percent}%",
+    "usedThisMonth": "Spent this month: {spent}",
+    "businessTitle": "Whole business limit",
+    "unlimited": "spent · no limit of its own"
   }
 }

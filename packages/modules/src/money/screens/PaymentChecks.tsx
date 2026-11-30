@@ -1,13 +1,30 @@
 /**
  * Cocokkan mutasi on a phone: an owner goes down the transfer, QRIS and EDC payments the counter
  * took by hand, beside the bank statement, and answers each one: "Cocok", or "Tidak ada di mutasi",
- * which keeps it on the list, flagged with who took it, until it turns up or is cancelled.
+ * which keeps it on the list, in its own group at the top with who flagged it, until it turns up
+ * or is cancelled. Each answer can be taken back from its toast.
  */
-import { Amount, Button, EmptyState, Icon, Rows, color, space, type, Text } from '@bolusi/ui';
+import {
+  Amount,
+  Button,
+  EmptyState,
+  Icon,
+  InlineAction,
+  Rows,
+  color,
+  space,
+  type,
+  Text,
+} from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
+import {
+  FlowScreen,
+  QueryView,
+  Section,
+  type ScreenChrome,
+} from '../../screen-kit/screens/views.js';
 
 import { tm } from '../i18n.js';
 import {
@@ -15,7 +32,10 @@ import {
   checkLine,
   useCheckAnswers,
   usePaymentChecks,
+  type CheckAnswers,
 } from '../payment-checks.js';
+import type { PaymentCheckOutcome } from '../constants.js';
+import type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 
 export interface PaymentChecksStepProps {
   readonly chrome: ScreenChrome;
@@ -32,7 +52,7 @@ export function PaymentChecksStep({
   const [nonce, setNonce] = useState(0);
   const checks = usePaymentChecks(pages, nonce);
   // The payment being answered: its buttons wait, the others stay usable.
-  const { answering, answer, errorCode, clearError, note, clearNote } = useCheckAnswers();
+  const answers = useCheckAnswers();
 
   return (
     <FlowScreen
@@ -40,10 +60,10 @@ export function PaymentChecksStep({
       title={tm('money.checks.title')}
       onBack={onBack}
       busy={false}
-      notice={note}
-      onClearNotice={clearNote}
-      errorCode={errorCode}
-      onClearError={clearError}
+      notice={answers.note}
+      onClearNotice={answers.clearNote}
+      errorCode={answers.errorCode}
+      onClearError={answers.clearError}
       testID={testID}
     >
       <QueryView
@@ -52,63 +72,51 @@ export function PaymentChecksStep({
         onRetry={() => setNonce((n) => n + 1)}
         testID={testID}
       >
-        {({ rows, more, customers, accounts }) =>
-          rows.length === 0 ? (
-            <EmptyState title={tm('money.checks.none')} testID={`${testID}.empty`} />
-          ) : (
+        {({ rows, more, customers, accounts }) => {
+          if (rows.length === 0) {
+            return <EmptyState title={tm('money.checks.none')} testID={`${testID}.empty`} />;
+          }
+          // Flagged ones first, apart: they wait on a different question (has it turned up yet?).
+          const missing = rows.filter((row) => row.checkedOutcome === 'missing');
+          const open = rows.filter((row) => row.checkedOutcome !== 'missing');
+          const group = (list: readonly MoneyEntryRow[]) => (
+            <Rows>
+              {list.map((entry) => (
+                <CheckRow
+                  key={entry.id}
+                  entry={entry}
+                  accounts={accounts}
+                  customer={
+                    entry.documentId === null ? null : (customers.get(entry.documentId) ?? null)
+                  }
+                  answers={answers}
+                  testID={`${testID}.entry.${entry.id}`}
+                />
+              ))}
+            </Rows>
+          );
+          return (
             <View>
-              <Text style={styles.hint}>{tm('money.checks.hint')}</Text>
-              <Rows>
-                {rows.map((entry) => {
-                  const line = checkLine(
-                    entry,
-                    accounts,
-                    entry.documentId === null ? null : (customers.get(entry.documentId) ?? null),
-                  );
-                  return (
-                    <View key={entry.id} style={styles.item} testID={`${testID}.entry.${entry.id}`}>
-                      <View style={styles.head}>
-                        <Text style={styles.method}>{line.method}</Text>
-                        <Amount
-                          value={entry.amount}
-                          size="strong"
-                          testID={`${testID}.entry.${entry.id}.amount`}
-                        />
-                      </View>
-                      {line.missing ? (
-                        <View style={styles.flag} testID={`${testID}.entry.${entry.id}.flag`}>
-                          <Icon name="rejected" size={16} color={color.danger} />
-                          <Text style={styles.flagText}>{tm('money.checks.missing')}</Text>
-                        </View>
-                      ) : null}
-                      <Text style={styles.detail}>{line.details.join(' · ')}</Text>
-                      {/* Who took it and who flagged it; a name never splits across lines. */}
-                      {line.takenBy === null && line.flaggedBy === null ? null : (
-                        <Text style={styles.detail}>
-                          {[line.takenBy, line.flaggedBy].filter(Boolean).join(' · ')}
-                        </Text>
-                      )}
-                      {/* "Cocok" first and the same width on every row; the longer answer wraps under it on a narrow phone at a large font. */}
-                      <View style={styles.answers}>
-                        {line.answers.map((outcome) => (
-                          <View key={outcome} style={styles.answer}>
-                            <Button
-                              label={tm(CHECK_ANSWER_KEY[outcome])}
-                              // Every row has its answers: none is filled, so nothing outranks the rest.
-                              variant="secondary"
-                              size="compact"
-                              busy={answering === entry.id}
-                              disabled={answering !== null && answering !== entry.id}
-                              onPress={() => answer(entry, outcome, line.method)}
-                              testID={`${testID}.entry.${entry.id}.${outcome}`}
-                            />
-                          </View>
-                        ))}
-                      </View>
-                    </View>
-                  );
-                })}
-              </Rows>
+              {missing.length === 0 ? null : (
+                <Section
+                  first
+                  title={tm('money.checks.missingTitle')}
+                  count={missing.length}
+                  testID={`${testID}.missing`}
+                >
+                  {group(missing)}
+                </Section>
+              )}
+              {open.length === 0 ? null : (
+                <Section
+                  first={missing.length === 0}
+                  title={tm('money.checks.openTitle')}
+                  count={open.length}
+                  testID={`${testID}.open`}
+                >
+                  {group(open)}
+                </Section>
+              )}
               {more ? (
                 <View style={styles.more}>
                   <Button
@@ -120,22 +128,81 @@ export function PaymentChecksStep({
                 </View>
               ) : null}
             </View>
-          )
-        }
+          );
+        }}
       </QueryView>
     </FlowScreen>
   );
 }
 
+function CheckRow({
+  entry,
+  accounts,
+  customer,
+  answers: { answering, answer },
+  testID,
+}: {
+  readonly entry: MoneyEntryRow;
+  readonly accounts: readonly PaymentAccountRow[];
+  readonly customer: string | null;
+  readonly answers: CheckAnswers;
+  readonly testID: string;
+}): React.JSX.Element {
+  const line = checkLine(entry, accounts, customer);
+  const answerButton = (outcome: PaymentCheckOutcome) => (
+    <Button
+      key={outcome}
+      label={tm(CHECK_ANSWER_KEY[outcome])}
+      // Every row has its answers: none is filled, so nothing outranks the rest.
+      variant="secondary"
+      size="compact"
+      busy={answering === entry.id}
+      disabled={answering !== null && answering !== entry.id}
+      onPress={() => answer(entry, outcome, line.title)}
+      testID={`${testID}.${outcome}`}
+    />
+  );
+  return (
+    <View style={styles.item} testID={testID}>
+      <View style={styles.head}>
+        <Text style={styles.title}>{line.title}</Text>
+        <Amount value={entry.amount} size="strong" testID={`${testID}.amount`} />
+      </View>
+      {[...line.lines, line.takenBy].map((text) =>
+        text === null ? null : (
+          <Text key={text} style={styles.detail}>
+            {text}
+          </Text>
+        ),
+      )}
+      {line.missing ? (
+        // A flagged one has one way on, once it turns up: who flagged it, with "Cocok" beside.
+        <View style={styles.flagRow}>
+          <InlineAction action={answerButton('matched')} testID={`${testID}.flagRow`}>
+            <View style={styles.flag} testID={`${testID}.flag`}>
+              <Icon name="rejected" size={16} color={color.danger} />
+              <Text style={styles.flagText}>{line.flaggedBy ?? tm('money.checks.missing')}</Text>
+            </View>
+          </InlineAction>
+        </View>
+      ) : (
+        // "Cocok" first and the same width on every row, so it sits in one column down the list.
+        // Both sized to their words: at 360 dp half a row is too narrow for "Tidak ada di mutasi"
+        // on one line, and at a large font the longer answer wraps under "Cocok".
+        <View style={styles.answers}>{line.answers.map(answerButton)}</View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   item: { paddingVertical: space.md },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  method: { ...type.bodyBold, color: color.text, flex: 1 },
+  title: { ...type.bodyBold, color: color.text, flex: 1 },
   detail: { ...type.caption, color: color.textMuted, marginTop: space.xs },
-  flag: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.xs },
+  flagRow: { marginTop: space.sm },
+  flag: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   flagText: { ...type.bodySm, fontWeight: '600', color: color.danger, flexShrink: 1 },
   answers: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
-  answer: { flexGrow: 0 },
   more: { marginTop: space.lg },
 });

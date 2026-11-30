@@ -36,8 +36,10 @@ import {
 import type { NotificationPermissionPort } from './src/push/permission.js';
 import type { PushRegistrationPorts } from './src/push/registration.js';
 import { createFetchPushTransport } from './src/push/transport.js';
+import { MeasuredBottomInset } from './src/bottom-inset.js';
 import { createFetchPinVerifierUpload } from '@bolusi/device/bootstrap/pin-verifier-transport';
-import { createFetchNotaReader } from '@bolusi/device/bootstrap/ai-transport';
+import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
+import { createFetchAiLimits, createFetchNotaReader } from '@bolusi/device/bootstrap/ai-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import type { PushResponse, PushRouterPort } from './src/push/router.js';
@@ -539,6 +541,12 @@ function createRepair(
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),
     }),
+    // "Gaji saya": the person's own pay, read live as them (no device keeps it for them).
+    ownPay: createFetchOwnPay({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
     // Reading a supplier's nota with AI: the photo rides its op, the server reads it.
     readNota: createFetchNotaReader({
       baseUrl: apiBaseUrl(),
@@ -681,6 +689,11 @@ function buildRootProps(): RootProps {
       deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
       personSession,
     }),
+    aiLimits: createFetchAiLimits({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
+      personSession,
+    }),
     // THE IDLE LOCK'S PLATFORM INPUTS (api/02-auth §6.4; task 133). `appStatePort` is the same native
     // `AppState` binding the sync triggers take (§2.8) and is bound here for the same reason NetInfo
     // is; `systemTimer` is the app's one `setTimeout`. Both are REQUIRED props on `Root`, so a build
@@ -718,12 +731,17 @@ function buildRootProps(): RootProps {
 
 function Bootstrapped(): React.JSX.Element | null {
   rootProps ??= buildRootProps();
-  // Live system insets for the shell, so the header follows the status bar when a tablet turns.
+  // Live system insets for the shell, so the header follows the status bar when a tablet turns and
+  // the bottom clears this phone's own navigation bar (three buttons or gesture).
   // The font scale redraws every text after a system font size change (packages/ui/src/text.tsx).
   return createElement(
     SafeAreaProvider,
     null,
-    createElement(FontScaleProvider, null, Root(rootProps)),
+    createElement(
+      MeasuredBottomInset,
+      null,
+      createElement(FontScaleProvider, null, Root(rootProps)),
+    ),
   );
 }
 

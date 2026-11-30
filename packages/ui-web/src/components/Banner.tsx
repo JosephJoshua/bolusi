@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Tooltip } from './Tooltip.js';
@@ -17,6 +17,7 @@ const ICON = { info: Info, success: CircleCheck, warning: TriangleAlert, danger:
 /** A message about the page: what an action did, a refusal, or something to check. */
 export function Banner({
   tone,
+  icon,
   message,
   action,
   onDismiss,
@@ -24,13 +25,15 @@ export function Banner({
   className,
 }: {
   readonly tone: BannerTone;
+  /** Replaces the tone's icon (a clock for something waiting). */
+  readonly icon?: LucideIcon | undefined;
   readonly message: string;
   readonly action?: ReactNode;
   readonly onDismiss?: (() => void) | undefined;
   readonly dismissLabel?: string | undefined;
   readonly className?: string | undefined;
 }): React.JSX.Element {
-  const Icon = ICON[tone];
+  const Icon = icon ?? ICON[tone];
   return (
     <div
       role={tone === 'danger' ? 'alert' : 'status'}

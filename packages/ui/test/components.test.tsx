@@ -15,6 +15,8 @@ import { FreshnessCell } from '../src/components/FreshnessCell.js';
 import { setDataArriving } from '../src/arrival.js';
 import { List } from '../src/components/List.js';
 import { ListRow } from '../src/components/ListRow.js';
+import { Progress } from '../src/components/Progress.js';
+import { SegmentedControl } from '../src/components/SegmentedControl.js';
 import { RowDivider, Rows } from '../src/components/Rows.js';
 import {
   LoadingState,
@@ -51,10 +53,10 @@ describe('Button (§3.1)', () => {
     expect(onPress).toHaveBeenCalledOnce();
   });
 
-  test('busy replaces the label with a spinner', () => {
+  test('busy shows a spinner over the label, which keeps its place so the button never shrinks', () => {
     const r = render(<Button testID="b" label="Simpan" onPress={vi.fn()} busy />);
     expect(r.query('b.spinner')).not.toBeNull();
-    expect(r.query('b.label')).toBeNull();
+    expect(r.styleOf('b.label')['opacity']).toBe(0);
   });
 
   test('busy keeps the button width-stable: same height and padding as default', () => {
@@ -262,15 +264,23 @@ describe('empty / error / unauthorized are three distinct components (§3.8, §5
       <ErrorState
         title="Perlu internet"
         errorCode="NOT_ON_DEVICE"
+        detailsLabel="Lihat detail untuk laporan"
         retryLabel="Coba lagi"
         onRetry={vi.fn()}
       />,
     );
     expect(notHere.query('ui.errorState.code')).toBeNull();
+    expect(notHere.query('ui.errorState.details')).toBeNull();
     const failed = render(
-      <ErrorState title="Gagal" errorCode="NETWORK" retryLabel="Coba lagi" onRetry={vi.fn()} />,
+      <ErrorState
+        title="Gagal"
+        errorCode="NETWORK"
+        detailsLabel="Lihat detail untuk laporan"
+        retryLabel="Coba lagi"
+        onRetry={vi.fn()}
+      />,
     );
-    expect(failed.query('ui.errorState.code')).not.toBeNull();
+    expect(failed.query('ui.errorState.details')).not.toBeNull();
   });
 
   test('EmptyState renders its CTA only when onCreate is supplied — the screen owns that decision', () => {
@@ -296,14 +306,33 @@ describe('empty / error / unauthorized are three distinct components (§3.8, §5
     expect(r.get('ui.emptyState.title').props['numberOfLines']).toBeUndefined();
   });
 
-  test('ErrorState exposes retry and an error-code caption (§5: never a dead end)', () => {
+  test('ErrorState exposes retry, and the error code behind a link for support (§5, guide §2)', () => {
     const onRetry = vi.fn();
     const r = render(
-      <ErrorState title="Gagal" errorCode="NETWORK" retryLabel="Coba lagi" onRetry={onRetry} />,
+      <ErrorState
+        title="Gagal"
+        errorCode="NETWORK"
+        detailsLabel="Lihat detail untuk laporan"
+        retryLabel="Coba lagi"
+        onRetry={onRetry}
+      />,
     );
-    expect(r.query('ui.errorState.code')).not.toBeNull();
+    // Nobody meets a raw code: it shows only once someone asks for it.
+    expect(r.query('ui.errorState.code')).toBeNull();
+    fire(r.get('ui.errorState.details'), 'onPress');
+    expect(r.get('ui.errorState.code').props['children']).toBe('NETWORK');
     fire(r.get('ui.errorState.retry'), 'onPress');
     expect(onRetry).toHaveBeenCalledOnce();
+    // The way out comes before the support link.
+    const order: unknown[] = [];
+    const walk = (node: unknown): void => {
+      if (typeof node !== 'object' || node === null) return;
+      const { props, children } = node as { props?: Record<string, unknown>; children?: unknown[] };
+      if (props?.['testID'] !== undefined) order.push(props['testID']);
+      for (const child of children ?? []) walk(child);
+    };
+    walk(r.get('ui.errorState'));
+    expect(order.indexOf('ui.errorState.retry')).toBeLessThan(order.indexOf('ui.errorState.code'));
   });
 
   test('UnauthorizedState exposes a back action', () => {
@@ -408,6 +437,22 @@ describe('Avatar (§3.12) — identity recognised, not read', () => {
   test('initials never scale down — the recognise-not-read contract depends on the letterform', () => {
     const r = render(<Avatar testID="a" userId="u" initials="SW" />);
     expect(r.get('a.initials').props['allowFontScaling']).toBe(false);
+  });
+});
+
+describe('ListRow as a radio', () => {
+  test('every choice shows a ring, so a list nobody has picked from yet still reads as a choice', () => {
+    const r = render(
+      <Rows>
+        <ListRow testID="row.a" primaryText="a" selected={false} onPress={() => undefined} />
+        <ListRow testID="row.b" primaryText="b" selected onPress={() => undefined} />
+        <ListRow testID="row.c" primaryText="c" onPress={() => undefined} />
+      </Rows>,
+    );
+    expect(r.query('row.a.trailing')).not.toBeNull();
+    expect(r.query('row.a.check')).toBeNull();
+    expect(r.query('row.b.check')).not.toBeNull();
+    expect(r.query('row.c.trailing')).toBeNull();
   });
 });
 
@@ -734,5 +779,31 @@ describe('TextInput (§3.2)', () => {
       expect(r.query('ui.textInput.error')).not.toBeNull();
       expect(r.styleOf('ui.textInput.field')['borderColor']).toBe(color.danger);
     });
+  });
+});
+
+describe('Progress — a figure and a bar, never a sentence', () => {
+  test('shows done/total and reads the whole sentence out', () => {
+    const r = render(<Progress done={4} total={9} unit="diterima" label="4 dari 9 diterima" />);
+    expect((r.get('ui.progress.figure').props['children'] as unknown[])[0]).toBe('4/9');
+    expect(r.get('ui.progress').props['accessibilityLabel']).toBe('4 dari 9 diterima');
+  });
+});
+
+describe('SegmentedControl counts', () => {
+  test('a count is a badge beside the label, never written into it', () => {
+    const r = render(
+      <SegmentedControl
+        layout="scroll"
+        options={[
+          { value: 'a', label: 'Aktif' },
+          { value: 'p', label: 'Siap diambil', count: 9 },
+        ]}
+        value="a"
+        onChange={() => undefined}
+      />,
+    );
+    expect(r.query('ui.segmented.a.count')).toBeNull();
+    expect(r.get('ui.segmented.p.count')).not.toBeNull();
   });
 });

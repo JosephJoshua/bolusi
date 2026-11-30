@@ -7,11 +7,11 @@ import { ListRow } from '../src/components/ListRow.js';
 import { PatternLock } from '../src/components/PatternLock.js';
 import { PhotoSlot } from '../src/components/PhotoSlot.js';
 import { QuantityStepper } from '../src/components/QuantityStepper.js';
-import { gridColumns } from '../src/components/OptionGrid.js';
 import { SegmentedControl } from '../src/components/SegmentedControl.js';
 import { StepHeader } from '../src/components/StepHeader.js';
 import { ToggleChip } from '../src/components/ToggleChip.js';
-import { size } from '../src/tokens.js';
+import { gridColumns } from '../src/grid.js';
+import { size, touch } from '../src/tokens.js';
 import { fire, render, textsIn } from './render.js';
 
 describe('SegmentedControl', () => {
@@ -82,11 +82,12 @@ describe('SegmentedControl', () => {
       )[0];
       fire(measured!, 'onLayout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } });
     }
-    // 100 + check and padding fits two to a row of 328: the third stretches across the last row.
+    // 100 + check and padding fits two to a row of 328, which would leave the third alone under
+    // them: one per row instead.
     const basis = (value: string): unknown =>
       StyleSheet.flatten(r.get(`seg.${value}`).props['style']).flexBasis;
-    expect(basis('cash')).toBe(160);
-    expect(StyleSheet.flatten(r.get('seg.owner').props['style'])).toMatchObject({ flexGrow: 1 });
+    expect(basis('cash')).toBe(328);
+    expect(basis('owner')).toBe(328);
     expect(r.get('seg.bank.check')).toBeDefined();
     // Measured once, then gone: a label is in the page only in its own cell.
     expect(
@@ -98,11 +99,14 @@ describe('SegmentedControl', () => {
 
 describe('gridColumns', () => {
   test('puts as many to a row as fit, then evens the rows out', () => {
-    expect(gridColumns(328, 80, 3)).toBe(3);
-    expect(gridColumns(328, 190, 3)).toBe(1);
-    expect(gridColumns(328, 150, 3)).toBe(2);
+    expect(gridColumns(328, 80, 3, touch.gap)).toBe(3);
+    expect(gridColumns(328, 190, 3, touch.gap)).toBe(1);
     // Four fit a row of five: 3 + 2 rather than 4 + 1.
-    expect(gridColumns(328, 70, 5)).toBe(3);
+    expect(gridColumns(328, 70, 5, touch.gap)).toBe(3);
+    // Ten where three fit a row: two columns of five, not 3 + 3 + 3 + 1.
+    expect(gridColumns(328, 100, 10, touch.gap)).toBe(2);
+    // Three where two fit a row: one per row, not 2 + 1.
+    expect(gridColumns(328, 150, 3, touch.gap)).toBe(1);
   });
 });
 

@@ -59,6 +59,12 @@ export class FakeCore {
       if (method === 'approvals.run') {
         return this.demo.approvals.run(args[1] as never, args[2] as never) as Promise<T>;
       }
+      if (method === 'searchWords.query') {
+        return this.demo.searchWords.query(args[1] as never, args[2] as never) as Promise<T>;
+      }
+      if (method === 'searchWords.run') {
+        return this.demo.searchWords.run(args[1] as never, args[2] as never) as Promise<T>;
+      }
       if (method === 'repair.technicians') return this.demo.technicians() as Promise<T>;
       if (method === 'money.query') {
         return this.demo.money.query(args[1] as never, args[2] as never) as Promise<T>;

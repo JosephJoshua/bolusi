@@ -25,12 +25,13 @@ import {
   queryWordSimilarity,
   SCORE_PART,
   scoreNumbers,
+  phraseSynonymSimilarity,
   synonymSimilarity,
   type CompiledQuery,
   type NumberFields,
   type SearchDocument,
 } from './fuzzy.js';
-import { DEFAULT_SYNONYMS, type Synonyms } from './synonyms.js';
+import type { Synonyms } from './synonyms.js';
 
 export interface SearchHit {
   readonly id: string;
@@ -177,9 +178,10 @@ export class FuzzyIndex {
 
   /**
    * The best matches, highest score first, then highest rank, then id. Words also find their
-   * synonyms: the shop's everyday words unless others are given.
+   * synonyms: the business's (`shopSynonyms(qctx)` in a query, the screens' provider on a screen),
+   * passed every time so no search quietly misses the owner's own words.
    */
-  search(input: string, limit: number, synonyms: Synonyms = DEFAULT_SYNONYMS): SearchHit[] {
+  search(input: string, limit: number, synonyms: Synonyms): SearchHit[] {
     const query = compileQuery(input, synonyms);
     if (query === null) return [];
     const total = this.#slots.length;
@@ -229,7 +231,7 @@ export class FuzzyIndex {
         best.fill(0);
         const phrases = query.synonyms[i]!.phrases;
         if (phrases.length > 0)
-          raise(this.#compact, (term) => synonymSimilarity(phrases, term), best);
+          raise(this.#compact, (term) => phraseSynonymSimilarity(phrases, term), best);
         for (const [term, slots] of this.#words) {
           const similarity = queryWordSimilarity(query, i, term);
           if (similarity === 0) continue;
@@ -252,7 +254,8 @@ export class FuzzyIndex {
     if (alternatives.length > 0) {
       raise(this.#words, (term) => synonymSimilarity(alternatives, term), out);
     }
-    if (phrases.length > 0) raise(this.#compact, (term) => synonymSimilarity(phrases, term), out);
+    if (phrases.length > 0)
+      raise(this.#compact, (term) => phraseSynonymSimilarity(phrases, term), out);
     if (query.compactTolerance >= 0) {
       for (const [term, slots] of this.#compact) {
         const similarity = compactSimilarity(query, term);

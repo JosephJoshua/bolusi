@@ -5,15 +5,23 @@
  * here, so a trip to pick a part comes back to it. While anything is open it publishes a
  * `PlaceStep`, so back closes the open step first.
  */
-import { useDoneNote } from '../../../screen-kit/index.js';
+import { useDoneNote, useToastScope } from '../../../screen-kit/index.js';
 import { EmptyState, ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { DiscardGuard, PlaceStep } from '../../../screen-kit/index.js';
 import type { PlaceHeader, ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti, type InventoryKey } from '../../i18n.js';
-import { EMPTY_SEND, addSendLine, sendChanged, type SendDraft } from '../../transfers/form.js';
+import {
+  EMPTY_SEND,
+  addSendLine,
+  sendChanged,
+  storeOptions,
+  type SendDraft,
+} from '../../transfers/form.js';
 import type { TransferDetailRow, TransferFilter } from '../../transfers/queries.js';
+import { PickStep } from '../../../screen-kit/screens/pick.js';
+import { useStores } from '../../transfers/stores.js';
 import { PickPartStep } from '../PickPartStep.js';
 import { ReceiveTransferStep } from './ReceiveTransferStep.js';
 import { SendForm } from './SendForm.js';
@@ -26,6 +34,7 @@ type View =
   | { readonly kind: 'transfer'; readonly transferId: string }
   | { readonly kind: 'send' }
   | { readonly kind: 'pick' }
+  | { readonly kind: 'pickStore' }
   | { readonly kind: 'receive'; readonly transfer: TransferDetailRow }
   | { readonly kind: 'settle'; readonly transfer: TransferDetailRow };
 
@@ -36,6 +45,12 @@ export interface TransfersSurfaceProps {
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
 }
 
+/** The transfer a view is about, which its toasts stay with. */
+function shownTransfer(view: View): string | null {
+  if (view.kind === 'transfer') return view.transferId;
+  return view.kind === 'receive' || view.kind === 'settle' ? view.transfer.id : null;
+}
+
 export function TransfersSurface({
   chrome,
   place,
@@ -43,9 +58,11 @@ export function TransfersSurface({
   onRegisterDiscardGuard,
 }: TransfersSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
+  useToastScope(shownTransfer(view));
   const [filter, setFilter] = useState<TransferFilter>('open');
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const [draft, setDraft] = useState<SendDraft>(EMPTY_SEND);
+  const stores = useStores();
   const guardRef = useRef<DiscardGuard | null>(null);
   const registerGuard = useCallback(
     (guard: DiscardGuard | null): void => {
@@ -82,6 +99,7 @@ export function TransfersSurface({
           return;
         }
         case 'pick':
+        case 'pickStore':
           setView({ kind: 'send' });
           return;
         case 'receive':
@@ -162,6 +180,7 @@ export function TransfersSurface({
             draft={draft}
             onChange={setDraft}
             onPickPart={() => setView({ kind: 'pick' })}
+            onPickStore={() => setView({ kind: 'pickStore' })}
             onDone={(transferId) => {
               setDraft(EMPTY_SEND);
               openTransfer(transferId, 'inventory.transfer.done.sent');
@@ -183,6 +202,22 @@ export function TransfersSurface({
             }}
             onCancel={() => setView({ kind: 'send' })}
             testID="inventory.send.pick"
+          />
+        );
+      case 'pickStore':
+        return (
+          <PickStep
+            chrome={chrome}
+            title={ti('inventory.transfer.form.store')}
+            options={storeOptions(stores)}
+            value={draft.toStoreId}
+            onPick={(toStoreId) => {
+              setDraft((now) => ({ ...now, toStoreId }));
+              setView({ kind: 'send' });
+            }}
+            onCancel={() => setView({ kind: 'send' })}
+            searchHint={ti('inventory.transfer.form.storeSearchHint')}
+            testID="inventory.send.storePick"
           />
         );
       case 'receive':

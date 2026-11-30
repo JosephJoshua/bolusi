@@ -53,7 +53,7 @@ export type { StepDirection, StepTransitionProps } from './step-transition.js';
 export { brandMarkWidth } from './components/BrandMark.js';
 
 // ---- Platform insets (system-window measurements, NOT design tokens — task 205) -----------------
-export { NAV_BAR_INSET } from './platform-insets.js';
+export { BottomInsetProvider, useBottomInset } from './platform-insets.js';
 
 // ---- Room on screen (phone, tablet) -------------------------------------------------------------
 export { ViewportProvider, breakpoint, useViewport, widthClassOf } from './viewport.js';
@@ -64,6 +64,7 @@ export {
   TileGrid,
   bleedMargins,
   bleedPadding,
+  listDetailMin,
   listPaneWidth,
   tileColumns,
   twoColumnsMin,
@@ -100,7 +101,11 @@ export type { ChoiceChipsProps } from './components/ChoiceChips.js';
 export type { ConfirmSheetProps } from './components/ConfirmSheet.js';
 export type { EmptyStateProps } from './components/EmptyState.js';
 export type { AmountProps, AmountRowProps, AmountTone } from './components/Amount.js';
+export type { ProgressProps } from './components/Progress.js';
+export type { BottomActionsProps } from './components/BottomActions.js';
+export type { ButtonRowProps } from './components/ButtonRow.js';
 export type { FactProps } from './components/Fact.js';
+export type { InlineActionProps } from './components/InlineAction.js';
 export type { OutcomeStateProps, OutcomeTone } from './components/OutcomeState.js';
 export type { RollingTextProps } from './components/RollingText.js';
 export type { FreshGlowProps } from './components/FreshGlow.js';
@@ -122,6 +127,7 @@ export type { QrCodeProps } from './components/QrCode.js';
 export type { QuantityStepperProps } from './components/QuantityStepper.js';
 export type { SearchFieldProps } from './components/SearchField.js';
 export type { SegmentedControlProps, SegmentedOption } from './components/SegmentedControl.js';
+export type { CountBadgeProps } from './components/CountBadge.js';
 export type { CheckGridProps, GridOption } from './components/OptionGrid.js';
 export type { ReorderableListProps } from './components/ReorderableList.js';
 export type { SheetProps } from './components/Sheet.js';
@@ -141,6 +147,7 @@ export type { ToggleChipProps } from './components/ToggleChip.js';
 export type { UnauthorizedStateProps } from './components/UnauthorizedState.js';
 export type { AppShellProps } from './shell/AppShell.js';
 export { useScrollLock, type ScrollLock } from './shell/scroll-lock.js';
+export { RAIL_WIDTH, RailFrame, railWidth, useTabsAsRail } from './shell/TabBar.js';
 export {
   ShellTabsProvider,
   ShellToastProvider,

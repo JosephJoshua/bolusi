@@ -10,8 +10,8 @@ import { expect, shoot as check, test } from './qa';
 
 const shoot = (page: Page, name: string) => check(page, 'attention', name);
 
-async function open(page: Page, role: string, frame = ''): Promise<void> {
-  await page.goto(`/?screen=repair&state=${role}${frame}`);
+async function open(page: Page, role: string, query = ''): Promise<void> {
+  await page.goto(`/?screen=repair&state=${role}${query}`);
   await expect(page.getByTestId('attention')).toBeVisible();
 }
 
@@ -47,7 +47,7 @@ test('a counter has no Perlu dicek and opens on Servisan', async ({ page }) => {
 
 test('on a wide tablet Perlu dicek sits beside the rail', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await open(page, 'owner', '&frame=tablet');
+  await open(page, 'owner');
   await shoot(page, 'tablet-attention');
 });
 
@@ -60,11 +60,13 @@ test('an owner marks a cash record that changed a count as checked', async ({ pa
   await page.mouse.wheel(0, 2000);
   await expect(row).toBeVisible();
   await shoot(page, 'phone-count-change');
+  // The row opens the record; marking it checked is the step there.
   await row.click();
-  await expect(page.getByTestId('attention.countChanges.confirm')).toBeVisible();
-  await shoot(page, 'phone-count-change-confirm');
-  await page.getByTestId('attention.countChanges.confirm.confirm').click();
+  await expect(page.getByTestId('attention.countChanges.open')).toBeVisible();
+  await shoot(page, 'phone-count-change-open');
+  await page.getByTestId('attention.countChanges.check').click();
   await expect(page.getByTestId('attention.countChanges')).toHaveCount(0);
+  await expect(page.getByTestId('attention.toast')).toContainText('Ditandai sudah dicek.');
 });
 
 test('an owner marks every flagged cash record checked at once, after a yes', async ({ page }) => {
@@ -94,14 +96,16 @@ test('an owner sees a count that lowered stock, with who counted and why, and ma
   const section = page.getByTestId('attention.loweredCounts');
   await section.scrollIntoViewIfNeeded();
   await expect(section).toBeVisible();
-  await expect(section).toContainText('Stok berkurang saat dihitung (1)');
+  await expect(section).toContainText('Stok berkurang saat dihitung');
+  await expect(page.getByTestId('attention.loweredCounts.count')).toHaveText('1');
   const row = section.locator('[data-testid^="attention.loweredCount."]').first();
   await expect(row).toContainText('Dihitung 2 dari 3');
   await expect(row).toContainText('Pecah 1 saat dipasang');
+  await expect(row).toContainText('Kurang 1');
   await shoot(page, 'phone-lowered-count');
   await row.click();
-  await expect(page.getByTestId('attention.loweredCounts.confirm')).toBeVisible();
-  await page.getByTestId('attention.loweredCounts.confirm.confirm').click();
+  await expect(page.getByTestId('attention.loweredCounts.open')).toBeVisible();
+  await page.getByTestId('attention.loweredCounts.check').click();
   await expect(page.getByTestId('attention.loweredCounts')).toHaveCount(0);
   // The flagged cash is its own: still waiting.
   await expect(page.getByTestId('attention.countChanges')).toBeVisible();
@@ -129,7 +133,8 @@ test('a part in another Kualitas shows on its servisan and in Perlu dicek until 
   await page.getByTestId('shell-tabs.attention').first().click();
   const row = page.getByTestId('attention.wrongGrade.t-2');
   await expect(row).toContainText('K7Q-0011');
-  await expect(row).toContainText('Diambil: LCD');
+  await expect(row).toContainText('LCD');
+  await expect(row).toContainText('Disepakati: Ganti konektor cas (Original)');
   await shoot(page, 'phone-wrong-grade-attention');
 
   await row.click();
@@ -138,4 +143,30 @@ test('a part in another Kualitas shows on its servisan and in Perlu dicek until 
   await expect(page.getByText('Ditandai sudah dicek.')).toBeVisible();
   await page.getByTestId('repair.ticket.back').first().click();
   await expect(page.getByTestId('attention.wrongGrade.t-2')).toHaveCount(0);
+});
+
+test('a busy store: every section full, in the same order as the PC', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner', '&busy=1');
+  const sections = page.locator(
+    '[data-testid="attention.requests"], [data-testid="attention.countChanges"], [data-testid="attention.loweredCounts"], [data-testid="attention.lists"]',
+  );
+  await expect(sections).toHaveCount(4);
+  const order = await sections.evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute('data-testid')),
+  );
+  expect(order).toEqual([
+    'attention.requests',
+    'attention.countChanges',
+    'attention.loweredCounts',
+    'attention.lists',
+  ]);
+  await expect(page.getByTestId('attention.requests')).toContainText('Persetujuan');
+  // The count is a badge beside the title, never "(13)" in it.
+  await expect(page.getByTestId('attention.requests.count')).toHaveText('13');
+  await shoot(page, 'phone-busy');
+  await page.getByTestId('attention.countChanges').scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-busy-cash');
+  await page.getByTestId('attention.lists').scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-busy-lists');
 });

@@ -7,7 +7,7 @@ import {
   ConfirmSheet,
   Icon,
   ListRow,
-  NAV_BAR_INSET,
+  useBottomInset,
   Sheet,
   ShellTabsProvider,
   SyncChip,
@@ -15,7 +15,8 @@ import {
   color,
   size,
   space,
-  useViewport,
+  RailFrame,
+  useTabsAsRail,
   type TabBarTab,
   Rows,
 } from '@bolusi/ui';
@@ -76,6 +77,7 @@ import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import { PinScreen } from './src/screens/pin/PinScreen.js';
 import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
+import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { DevicesScreen } from './src/screens/settings/DevicesScreen.js';
 import { RenameDeviceScreen } from './src/screens/settings/RenameDeviceScreen.js';
 import { SettingsScreen } from './src/screens/settings/SettingsScreen.js';
@@ -116,6 +118,7 @@ import { channelId } from './src/bootstrap/notifications.js';
 import { openNotificationSettings } from './src/push/notification-settings.js';
 import type { PushRouteRequest } from './src/push/router.js';
 import { errorCodeOrUnexpected, type PinAttemptRow } from '@bolusi/core';
+import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
@@ -132,13 +135,23 @@ import {
 } from '@bolusi/modules/repair';
 import {
   moneyRuntimeOf,
+  payRuntimeOf,
   phoneDocumentPrinter,
   tn,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
+import {
+  OwnPay,
+  opensOwnPay,
+  opensPay,
+  PayRuntimeProvider,
+  tpay,
+  type PayRuntime,
+} from '@bolusi/modules/pay/screens';
 import { managesCategories, managesPaymentMethods, opensKas } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { opensParts } from '@bolusi/modules/inventory';
+import { managesSearchWords } from '@bolusi/modules/search-words';
 import { ti } from '@bolusi/modules/inventory/screens';
 import { parseNoteDraft, type NoteDraft, type NotesRuntime } from '@bolusi/modules/notes/screens';
 import { formatRelative, t, type Locale } from '@bolusi/i18n';
@@ -312,6 +325,8 @@ export interface AppProps {
    * someone who may block devices here. Online only. Absent for everyone else, and then the row too.
    */
   readonly devices?: DeviceControls | undefined;
+  /** "Batas biaya AI", for someone who sets limits; REJECTS with a `StaffAdminError`. */
+  readonly aiLimits?: AiLimitControls | undefined;
   readonly locale: Locale;
   readonly deviceInfo: DeviceInfo;
   /**
@@ -345,6 +360,7 @@ export interface AppProps {
 export default function App(props: AppProps): React.JSX.Element {
   // Live system insets from the entry's SafeAreaProvider; null where there is none (tests, web).
   const safeArea = useContext(SafeAreaInsetsContext);
+  const bottomInset = useBottomInset();
   const [route, setRoute] = useState<ShellRoute>('home');
   /** "PIN karyawan" opened from "Karyawan" for one person's first PIN; back returns to Karyawan. */
   const [staffPinFor, setStaffPinFor] = useState<string | null>(null);
@@ -913,8 +929,20 @@ export default function App(props: AppProps): React.JSX.Element {
       (userId) => users.find((user) => user.id === userId)?.name ?? null,
     );
   }, [props.repair, props.users]);
-  // Kas is a tab for whoever counts the drawer or reads the store's money; others see no tabs.
-  const showsKas = moneyRuntime !== null && opensKas(moneyRuntime);
+  // Gaji, under Kas: the same people names, the money port its kasbon and pay leave through.
+  const payRuntime = useMemo((): PayRuntime | null => {
+    if (props.repair === undefined) return null;
+    const users = props.users ?? [];
+    return payRuntimeOf(
+      props.repair,
+      (userId) => users.find((user) => user.id === userId)?.name ?? null,
+    );
+  }, [props.repair, props.users]);
+  // Kas is a tab for whoever counts the drawer or reads the store's money, or keeps pay.
+  const showsDrawer = moneyRuntime !== null && opensKas(moneyRuntime);
+  const showsKas = showsDrawer || (payRuntime !== null && opensPay(payRuntime));
+  // "Gaji saya": for everyone paid here, where the device can ask the server.
+  const showsOwnPay = payRuntime !== null && opensOwnPay(payRuntime);
   const canManageAccounts = moneyRuntime !== null && managesPaymentMethods(moneyRuntime);
   const canManageCategories = moneyRuntime !== null && managesCategories(moneyRuntime);
   const currentUser = useMemo(() => {
@@ -1070,7 +1098,7 @@ export default function App(props: AppProps): React.JSX.Element {
     [syncHomeNav],
   );
   // A wide tablet keeps the tabs down the left edge, so the bottom is the open servisan's alone.
-  const tabsAsRail = useViewport().widthClass === 'expanded';
+  const tabsAsRail = useTabsAsRail();
   useEffect(() => {
     tabRef.current = tab;
     syncHomeNav();
@@ -1101,7 +1129,7 @@ export default function App(props: AppProps): React.JSX.Element {
   // returns below — so the capture zone and the main zone can never drift on the top inset. The top
   // inset is read here (not at module scope) because `RNStatusBar.currentHeight` is not reliably ready
   // at bundle-eval; see `androidStatusBarInset`.
-  const shellStyle = [styles.shell, { paddingTop: topInset(safeArea) }];
+  const shellStyle = [styles.shell, { paddingTop: topInset(safeArea), paddingBottom: bottomInset }];
 
   // The chrome for a capture or signature surface: the sync chip goes to Sync Status the way every
   // other screen's does; the avatar slot stays empty so the identity cannot switch mid-capture.
@@ -1231,7 +1259,11 @@ export default function App(props: AppProps): React.JSX.Element {
         importantForAccessibility={modal === null ? 'auto' : 'no-hide-descendants'}
       >
         {/* Batalkan belongs to whoever made the slip: a new person signing in starts with none. */}
-        <ToastProvider key={currentUser?.id ?? 'nobody'}>
+        <ToastProvider
+          key={currentUser?.id ?? 'nobody'}
+          // A note stays with the place that raised it: another tab or Pengaturan drops it.
+          place={route === 'home' ? tab : route}
+        >
           <ToastHost>
             {renderZone(zone, {
               enrollment: (revoked) => (
@@ -1475,6 +1507,21 @@ export default function App(props: AppProps): React.JSX.Element {
                       // phone's paper for anyone who prints.
                       modules={[
                         {
+                          section: tpay('pay.place.title'),
+                          testID: 'settings-section-pay',
+                          rows: showsOwnPay
+                            ? [
+                                {
+                                  icon: 'money' as const,
+                                  title: tpay('pay.own.title'),
+                                  summary: tpay('pay.own.summary'),
+                                  onOpen: () => setRoute('ownPay'),
+                                  testID: 'settings-own-pay',
+                                },
+                              ]
+                            : [],
+                        },
+                        {
                           section: tn('repair.board.title'),
                           testID: 'settings-section-repair',
                           rows: [
@@ -1564,6 +1611,35 @@ export default function App(props: AppProps): React.JSX.Element {
                               : []),
                           ],
                         },
+                        {
+                          section: t('core.settings.business'),
+                          testID: 'settings-section-business',
+                          rows: [
+                            ...(props.repair !== undefined &&
+                            managesSearchWords(props.repair.searchWords)
+                              ? [
+                                  {
+                                    icon: 'search' as const,
+                                    title: t('platform.searchWords.title'),
+                                    summary: t('platform.searchWords.summary'),
+                                    onOpen: () => setRoute('searchWords'),
+                                    testID: 'settings-search-words',
+                                  },
+                                ]
+                              : []),
+                            ...(props.aiLimits === undefined
+                              ? []
+                              : [
+                                  {
+                                    icon: 'money' as const,
+                                    title: t('auth.aiLimits.title'),
+                                    summary: t('auth.aiLimits.settingsSummary'),
+                                    onOpen: () => setRoute('aiLimits'),
+                                    testID: 'settings-ai-limits',
+                                  },
+                                ]),
+                          ],
+                        },
                       ]}
                       syncChip={chip}
                       pendingCount={props.sync.pendingOperationCount}
@@ -1576,7 +1652,8 @@ export default function App(props: AppProps): React.JSX.Element {
                     shellZone.route === 'cancelFees' ||
                     shellZone.route === 'uncollectedDays' ||
                     shellZone.route === 'printSettings' ||
-                    shellZone.route === 'printPaper') &&
+                    shellZone.route === 'printPaper' ||
+                    shellZone.route === 'searchWords') &&
                   props.repair !== undefined
                 ) {
                   return (
@@ -1587,6 +1664,17 @@ export default function App(props: AppProps): React.JSX.Element {
                       onClose={backToSettings}
                       onRegisterSurfaceNav={registerSurfaceNav}
                     />
+                  );
+                }
+                if (shellZone.route === 'ownPay' && payRuntime !== null) {
+                  return (
+                    <PayRuntimeProvider runtime={payRuntime}>
+                      <OwnPay
+                        chrome={{ syncChip: routeSyncChip, avatar: null }}
+                        now={props.clock ?? systemClock.now}
+                        onBack={backToSettings}
+                      />
+                    </PayRuntimeProvider>
                   );
                 }
                 if (
@@ -1616,6 +1704,16 @@ export default function App(props: AppProps): React.JSX.Element {
                         setRoute(setupReturn);
                         setSetupReturn('home');
                       }}
+                      onRegisterSurfaceNav={registerSurfaceNav}
+                    />
+                  );
+                }
+                if (shellZone.route === 'aiLimits' && props.aiLimits !== undefined) {
+                  // The owner's "Batas biaya AI": this month's AI cost and its limits, online.
+                  return (
+                    <AiLimitsScreen
+                      controls={props.aiLimits}
+                      onClose={() => setRoute('settings')}
                       onRegisterSurfaceNav={registerSurfaceNav}
                     />
                   );
@@ -1831,8 +1929,7 @@ export default function App(props: AppProps): React.JSX.Element {
                     const bottomTabs = (place: HomeTab): React.ReactNode =>
                       !tabsAsRail && tab === place ? tabs : null;
                     return (
-                      <View style={tabsAsRail ? ROW : FILL}>
-                        {tabsAsRail ? tabs : null}
+                      <RailFrame rail={tabsAsRail ? tabs : null}>
                         {tab === 'attention' ? (
                           <View style={FILL}>
                             <ShellTabsProvider tabs={bottomTabs('attention')}>
@@ -1862,6 +1959,9 @@ export default function App(props: AppProps): React.JSX.Element {
                                 syncChip={homeSyncChip}
                                 avatar={homeAvatar}
                                 onRegisterSurfaceNav={registerKasNav}
+                                pay={payRuntime}
+                                showsDrawer={showsDrawer}
+                                onOpenSyncStatus={openSyncStatus}
                               />
                             </ShellTabsProvider>
                           </View>
@@ -1882,7 +1982,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             </ShellTabsProvider>
                           </View>
                         ) : null}
-                      </View>
+                      </RailFrame>
                     );
                   }
                   if (props.notes === undefined) return <View testID="shell-home" style={FILL} />;
@@ -2054,7 +2154,6 @@ function homeTabItem(key: HomeTab): TabBarTab<HomeTab> {
 }
 
 const FILL = { flex: 1 } as const;
-const ROW = { flex: 1, flexDirection: 'row' } as const;
 const HIDDEN = { display: 'none' } as const;
 
 /**
@@ -2075,6 +2174,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'printPaper',
   'paymentMethods',
   'moneyCategories',
+  'searchWords',
   'deviceSetup',
 ]);
 
@@ -2128,12 +2228,12 @@ const styles = StyleSheet.create({
    * `topInset()` (see its docblock) — a static `paddingTop` here would freeze a possibly-
    * unpopulated status-bar height at module-eval.
    *
-   * `NAV_BAR_INSET` now lives in `@bolusi/ui` (`platform-insets.ts`), where its docblock explains the
-   * 48 dp figure. It moved because surfaces mounted OUTSIDE this shell — the ConfirmSheet overlay —
-   * need the same measurement and were silently missing it (task 205).
+   * The BOTTOM inset is this phone's measured navigation bar (`useBottomInset`, packages/ui
+   * `platform-insets.tsx`), also applied per render; surfaces mounted OUTSIDE this shell — the
+   * ConfirmSheet overlay — read the same value themselves (task 205).
    */
   // Painted, so the bands under the status and navigation bars match the screens.
-  shell: { flex: 1, paddingBottom: NAV_BAR_INSET, backgroundColor: color.surface },
+  shell: { flex: 1, backgroundColor: color.surface },
   zone: { flex: 1 },
   /** The header-right group's own spacing rule (§1.4 `touch.gap`) — adjacent targets never touch. */
   // The menu's rows run edge to edge, like every list.

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "defineModule manifests (04-module-contract). Split exports: ./notes = platform-free manifest, ./notes/screens = RN (08 \u00a73.2)",
+  "description": "defineModule manifests (04-module-contract). Split exports: ./notes = platform-free manifest, ./notes/screens = RN (08 §3.2)",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -57,6 +57,18 @@
       "types": "./dist/inventory/desktop/index.d.ts",
       "default": "./dist/inventory/desktop/index.js"
     },
+    "./pay": {
+      "types": "./dist/pay/index.d.ts",
+      "default": "./dist/pay/index.js"
+    },
+    "./pay/screens": {
+      "types": "./dist/pay/screens/index.d.ts",
+      "default": "./dist/pay/screens/index.js"
+    },
+    "./pay/desktop": {
+      "types": "./dist/pay/desktop/index.d.ts",
+      "default": "./dist/pay/desktop/index.js"
+    },
     "./purchasing": {
       "types": "./dist/purchasing/index.d.ts",
       "default": "./dist/purchasing/index.js"
@@ -97,12 +109,26 @@
       "types": "./dist/screen-kit/index.d.ts",
       "default": "./dist/screen-kit/index.js"
     },
+    "./search-words": {
+      "types": "./dist/search-words/index.d.ts",
+      "default": "./dist/search-words/index.js"
+    },
+    "./search-words/desktop": {
+      "types": "./dist/search-words/desktop/index.d.ts",
+      "default": "./dist/search-words/desktop/index.js"
+    },
+    "./search-words/screens": {
+      "types": "./dist/search-words/screens/index.d.ts",
+      "default": "./dist/search-words/screens/index.js"
+    },
     "./notes/i18n/id.json": "./notes/i18n/id.json",
     "./notes/i18n/en.json": "./notes/i18n/en.json",
     "./repair/i18n/id.json": "./repair/i18n/id.json",
     "./repair/i18n/en.json": "./repair/i18n/en.json",
     "./inventory/i18n/id.json": "./inventory/i18n/id.json",
     "./inventory/i18n/en.json": "./inventory/i18n/en.json",
+    "./pay/i18n/id.json": "./pay/i18n/id.json",
+    "./pay/i18n/en.json": "./pay/i18n/en.json",
     "./purchasing/i18n/id.json": "./purchasing/i18n/id.json",
     "./purchasing/i18n/en.json": "./purchasing/i18n/en.json",
     "./money/i18n/id.json": "./money/i18n/id.json",
@@ -115,6 +141,7 @@
     "notes/i18n",
     "repair/i18n",
     "inventory/i18n",
+    "pay/i18n",
     "purchasing/i18n",
     "money/i18n",
     "approvals/i18n"

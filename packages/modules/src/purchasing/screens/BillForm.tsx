@@ -4,11 +4,10 @@
  * paid, each part with its price, and the ongkir. The draft is held by the surface, so picking a
  * part and coming back keeps it.
  */
-import { formatMoney, formatPhone, keepNumbersWhole } from '@bolusi/i18n';
+import { formatMoney } from '@bolusi/i18n';
 import {
   AmountRow,
   color,
-  ListRow,
   QuantityStepper,
   Rows,
   SegmentedControl,
@@ -29,7 +28,7 @@ import {
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import { groupedRupiah, acceptsRupiahText } from '../../shared/rupiah.js';
+import { groupedRupiah, acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { useSaveBill } from '../actions.js';
 import {
   MAX_BILL_CHARGES,
@@ -39,6 +38,8 @@ import {
   MAX_UNIT_PRICE,
 } from '../constants.js';
 import { tp } from '../i18n.js';
+import { PickField } from '../../screen-kit/screens/pick.js';
+import { supplierOptions } from '../order-form.js';
 import {
   BILL_TERMS,
   draftTotal,
@@ -58,6 +59,8 @@ export interface BillFormProps {
   readonly draft: BillDraft;
   readonly onChange: (draft: BillDraft) => void;
   readonly onPickPart: () => void;
+  /** Opens the supplier pick step, for a list too long to show in place. */
+  readonly onPickSupplier: () => void;
   readonly onDone: (billId: string) => void;
   readonly onCancel: () => void;
   readonly dirty: boolean;
@@ -75,6 +78,7 @@ export function BillForm({
   draft,
   onChange,
   onPickPart,
+  onPickSupplier,
   onDone,
   onCancel,
   dirty,
@@ -140,20 +144,14 @@ export function BillForm({
             ) : rows.length === 0 ? (
               <Text style={styles.muted}>{tp('purchasing.form.noSuppliers')}</Text>
             ) : (
-              <Rows style={styles.bleed}>
-                {rows.map((row) => (
-                  <ListRow
-                    key={row.id}
-                    primaryText={row.name}
-                    secondaryText={
-                      row.phone === null ? undefined : keepNumbersWhole(formatPhone(row.phone))
-                    }
-                    selected={draft.supplierId === row.id}
-                    onPress={() => onChange({ ...draft, supplierId: row.id })}
-                    testID={`${testID}.supplier.${row.id}`}
-                  />
-                ))}
-              </Rows>
+              <PickField
+                options={supplierOptions(rows)}
+                value={draft.supplierId}
+                onChange={(supplierId) => onChange({ ...draft, supplierId })}
+                onOpen={onPickSupplier}
+                placeholder={tp('purchasing.supplier.pick')}
+                testID={`${testID}.supplier`}
+              />
             )
           }
         </QueryView>
@@ -270,6 +268,7 @@ export function BillForm({
                       accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
                       tone="danger"
                       onPress={() => onChange(removeBillLine(draft, line.itemId))}
+                      edge="end"
                       testID={`${testID}.line.${line.itemId}.remove`}
                     />
                   </View>
@@ -285,7 +284,7 @@ export function BillForm({
                   />
                   <TextInput
                     label={tp('purchasing.bill.price')}
-                    value={line.price}
+                    value={rupiahFieldText(line.price, MAX_UNIT_PRICE)}
                     onChangeText={(text) => {
                       const kept = amountField(text, MAX_UNIT_PRICE);
                       if (kept !== null) onChange(setBillLine(draft, line.itemId, { price: kept }));
@@ -294,7 +293,7 @@ export function BillForm({
                     selectTextOnFocus
                     testID={`${testID}.line.${line.itemId}.price`}
                   />
-                  {price === null ? null : (
+                  {price === null || line.qty < 2 ? null : (
                     <Text style={styles.caption} testID={`${testID}.line.${line.itemId}.amount`}>
                       {tp('purchasing.bill.lineAmount', {
                         qty: line.qty,
@@ -313,7 +312,7 @@ export function BillForm({
       <View style={styles.field}>
         <TextInput
           label={tp('purchasing.bill.charges')}
-          value={draft.charges}
+          value={rupiahFieldText(draft.charges, MAX_BILL_CHARGES)}
           onChangeText={(text) => {
             const kept = amountField(text, MAX_BILL_CHARGES);
             if (kept !== null) onChange({ ...draft, charges: kept });
@@ -355,7 +354,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     gap: space.sm,
   },
-  lineTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
   lineName: { ...type.bodyBold, color: color.text, flex: 1 },
   total: { marginTop: space.xl },
 });

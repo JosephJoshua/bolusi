@@ -6,11 +6,11 @@ import { t } from '@bolusi/i18n';
 import {
   Button,
   ConfirmDialog,
-  DataTable,
   PageHeader,
   SearchField,
   StatePanel,
   type ColumnDef,
+  RecordNumber,
 } from '@bolusi/ui-web';
 import { Check, CircleCheck, Smartphone, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -21,11 +21,15 @@ import {
   overlayOpen,
   typingInField,
 } from '../../screen-kit/desktop/index.js';
+import { TableFrame } from '../../screen-kit/desktop/table.js';
+import { tableView, useTableView } from '../../screen-kit/table-view.js';
 import { ticketStatus } from '../flows.js';
 import { tn } from '../i18n.js';
 import { usePhoneCheck } from '../phone-check-state.js';
 import type { TicketSummaryRow } from '../queries.js';
 import { StatusChip, TwoLines } from './parts.js';
+
+const NO_FACETS: Readonly<Record<string, never>> = {};
 
 export interface PhoneCheckPageProps {
   readonly onCancel: () => void;
@@ -44,6 +48,8 @@ export function PhoneCheckPage({
   const [reloadNonce, setReloadNonce] = useState(0);
   const check = usePhoneCheck(reloadNonce);
   const [text, setText] = useState('');
+  // Hidden columns; the number box above the table is the search.
+  const [view, setView] = useTableView('repair.check', () => tableView(NO_FACETS));
   const [selected, setSelected] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
@@ -160,11 +166,27 @@ export function PhoneCheckPage({
             <StatePanel icon={Smartphone} title={tn('repair.board.empty.inStore')} />
           ) : (
             <>
-              <p className="px-6 pb-2 text-body text-text-muted">{tn('repair.check.intro')}</p>
-              <DataTable
+              <TableFrame
+                view={{ ...view, text }}
+                onViewChange={(next) => {
+                  setView({ ...next, text: '' });
+                  setText(next.text);
+                }}
+                // Every phone on one list: a tick left on a later page would be saved as missing.
                 rows={rows}
+                total={rows.length}
+                paged={false}
+                lead={
+                  <p className="whitespace-nowrap text-body text-text-muted">
+                    {tn('repair.check.intro')}
+                  </p>
+                }
+                loading={false}
                 columns={columns}
+                lockedColumns={['found', 'number']}
                 getRowId={(row) => row.id}
+                filtered={false}
+                onResetFilters={() => setText('')}
                 selectedId={selected}
                 onSelect={(row) => setSelected(row.id)}
                 // A click, Space or Enter ticks the phone in hand, and ticks it off again.
@@ -263,9 +285,7 @@ function checkColumns(ticked: ReadonlySet<string>): Column[] {
       header: tn('repair.desk.col.number'),
       meta: { track: '104px' },
       enableSorting: false,
-      cell: ({ row: { original: row } }) => (
-        <span className="tabular text-body font-semibold text-text">{row.ticketNumber}</span>
-      ),
+      cell: ({ row: { original: row } }) => <RecordNumber value={row.ticketNumber} />,
     },
     {
       id: 'customer',

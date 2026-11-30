@@ -2,15 +2,16 @@
 // step can be taken back. A dark bar so it stands apart from the light page; its text, action and
 // close share one centre line. The same look and words as the phone's.
 import { clsx } from 'clsx';
-import { CircleAlert, CircleCheck, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 
 import { Spinner } from './Spinner.js';
 import { Tooltip } from './Tooltip.js';
 
-export type ToastTone = 'success' | 'danger';
+export type ToastTone = 'success' | 'neutral' | 'danger';
 
 const ICON = {
   success: { Icon: CircleCheck, className: 'text-inverse-success' },
+  neutral: { Icon: Info, className: 'text-on-inverse' },
   danger: { Icon: CircleAlert, className: 'text-inverse-danger' },
 } as const;
 

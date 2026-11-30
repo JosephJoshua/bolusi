@@ -1,8 +1,9 @@
 // The cash drawer's own steps, the same on the phone and the PC: counting it, moving money in or
 // out of it, and settling a count that came out different. Each app only draws the form.
+import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 
-import { useActionRunner } from '../screen-kit/index.js';
+import { useActionRunner, useToast } from '../screen-kit/index.js';
 
 import {
   cashCountView,
@@ -14,7 +15,9 @@ import {
 } from './kas.js';
 import { categoryChoices, useMoneyCategories } from './category-settings.js';
 import { CASH_MOVE_KINDS, MONEY_PERMISSION, hasCategory, type CashMoveKind } from './constants.js';
-import { useCashDrawer } from './drawers.js';
+import { cashOutAsk, cashOutRequest } from './cash-out.js';
+import { drawerLabel, useCashDrawer } from './drawers.js';
+import { tm, type MoneyKey } from './i18n.js';
 import { rupiah } from './payment-entry.js';
 import type { CashCountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
@@ -79,9 +82,17 @@ export function useCashCount(onDone: () => void) {
   };
 }
 
-/** Taking money out of the drawer or putting it in, to a bank account where it goes to one. */
+/** The drawer itself, among the accounts a cost or other income may go through. */
+export const DRAWER_CHOICE = 'drawer';
+
+/**
+ * Taking money out of the drawer or putting it in, to a bank account where it goes to one. A
+ * cash-out above the drawer's limit is asked of a store owner instead: a toast says so, and the
+ * request waits on the board, so `onDone` runs either way.
+ */
 export function useCashMove(onDone: () => void) {
   const runtime = useMoneyRuntime();
+  const toast = useToast();
   const runner = useActionRunner();
   const accounts = useMoneyQuery(
     async (rt) => (await rt.query('paymentAccounts', {})).rows,
@@ -99,6 +110,16 @@ export function useCashMove(onDone: () => void) {
       (option !== 'transfer' || targets.length > 0) &&
       (option !== 'income' || runtime.hasPermission(MONEY_PERMISSION.recordIncome)),
   );
+  // A cost or other income may go through a bank account instead of the drawer, for those who may
+  // record one (`money.record_account_money`, owners). QRIS and card machines only take payments.
+  const [through, setThrough] = useState<string | null>(null);
+  const throughAccounts =
+    hasCategory(kind) &&
+    runtime.hasPermission(MONEY_PERMISSION.recordAccountMoney) &&
+    accounts.status === 'ready'
+      ? accounts.data.filter((row) => row.kind === 'transfer')
+      : [];
+  const via = throughAccounts.some((row) => `account:${row.id}` === through) ? through : null;
   const lists = useMoneyCategories();
   // The category picked for each kind: undefined until one is, null for "Lainnya".
   const [picked, setPicked] = useState<Readonly<Partial<Record<CashMoveKind, string | null>>>>({});
@@ -117,14 +138,56 @@ export function useCashMove(onDone: () => void) {
     amount,
     reason,
     accounts: accounts.status === 'ready' ? accounts.data : [],
-    drawer: drawer.status === 'ready' ? drawer.data.expected : null,
+    // Money through an account is not the drawer's, so the drawer's cash does not limit it.
+    drawer: via === null && drawer.status === 'ready' ? drawer.data.expected : null,
     blind: countsBlind(runtime),
     to: to?.ref ?? null,
     category,
   });
-  const { depositAccount, missing } = check;
+  const ask = cashOutAsk(runtime, { kind, amount }, cash.current);
+  const blocked = ask.asking && !ask.mayAsk;
+  // A store cost carries its receipt photo; one asked of the owner is photographed once approved.
+  const [receipt, setReceipt] = useState<MediaRef | null>(null);
+  const needsReceipt = kind === 'expense' && !ask.asking;
+  const { depositAccount } = check;
+  const missing: MoneyKey | null =
+    check.missing ?? (needsReceipt && receipt === null ? 'money.move.hintReceipt' : null);
+  const takeReceipt = (): void => {
+    void runner
+      .run(() => runtime.capturePhoto({ title: tm('money.move.receipt') }))
+      .then((captured) => {
+        if (captured !== undefined && captured !== null) setReceipt(captured.mediaRef);
+      });
+  };
+  // Where several drawers are kept, the form says which one the money moves in or out of: it was
+  // picked on the board behind it.
+  const fromDrawer =
+    via === null && cash.several && cash.current !== null
+      ? tm('money.move.inDrawer', { drawer: drawerLabel(cash.current) })
+      : null;
   const submit = (): void => {
-    if (missing !== null || amount === null) return;
+    if (missing !== null || amount === null || blocked) return;
+    if (ask.asking) {
+      void runner
+        .run(() =>
+          runtime.approvals.run(
+            'requestApproval',
+            cashOutRequest(runtime, {
+              kind,
+              amount,
+              reason,
+              drawer: cash.ref,
+              category: category ?? null,
+            }),
+          ),
+        )
+        .then((result) => {
+          if (result === undefined) return;
+          toast?.({ message: tm('money.cashOut.asked') });
+          onDone();
+        });
+      return;
+    }
     void runner
       .run(() =>
         runtime.run('moveCash', {
@@ -137,8 +200,9 @@ export function useCashMove(onDone: () => void) {
               : depositAccount === null
                 ? null
                 : `account:${depositAccount.id}`,
-          drawer: cash.ref,
+          drawer: via ?? cash.ref,
           category: category ?? null,
+          receipt: needsReceipt ? receipt : null,
         }),
       )
       .then((result) => {
@@ -154,11 +218,39 @@ export function useCashMove(onDone: () => void) {
     setCategory: (id: string | null) => setPicked((current) => ({ ...current, [kind]: id })),
     cash,
     drawer,
+    /** The line naming the drawer ("Laci: Laci utama") where the store keeps several; else null. */
+    fromDrawer,
+    /**
+     * Where a cost is paid from or other income goes: this drawer (`DRAWER_CHOICE`) or an
+     * account. Empty when there is no choice to make.
+     */
+    throughChoices:
+      throughAccounts.length === 0
+        ? []
+        : [
+            {
+              value: DRAWER_CHOICE,
+              label: tm('money.method.cashIn', {
+                drawer: cash.current === null ? tm('money.drawer.main') : drawerLabel(cash.current),
+              }),
+            },
+            ...throughAccounts.map((row) => ({ value: `account:${row.id}`, label: row.name })),
+          ],
+    /** The question the choice answers: "Dibayar dari" a cost, "Diterima di" income. */
+    throughLabel: tm(kind === 'income' ? 'money.move.receivedIn' : 'money.move.paidFrom'),
+    through: via ?? DRAWER_CHOICE,
+    /** Said under the choice once an account is picked: the drawer's cash does not change. */
+    throughNote: via === null ? null : tm('money.move.drawerUntouched'),
+    setThrough: (value: string) => setThrough(value === DRAWER_CHOICE ? null : value),
     kinds,
     targets,
     to,
     kind,
-    setKind,
+    /** A new kind starts from the drawer again, so an account picked for a cost never carries over. */
+    setKind: (next: CashMoveKind) => {
+      setKind(next);
+      setThrough(null);
+    },
     account,
     setAccount,
     digits,
@@ -167,7 +259,15 @@ export function useCashMove(onDone: () => void) {
     setReason,
     amount,
     ...check,
-    dirty: digits !== '' || reason.trim() !== '',
+    missing,
+    /** The receipt photo a store cost saves with; `takeReceipt` opens the camera. */
+    needsReceipt,
+    receipt,
+    takeReceipt,
+    /** Above the drawer's limit: saving asks a store owner (`blocked` when this person cannot). */
+    ask,
+    blocked,
+    dirty: digits !== '' || reason.trim() !== '' || receipt !== null,
     submit,
   };
 }

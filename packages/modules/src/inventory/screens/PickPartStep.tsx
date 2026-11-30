@@ -3,27 +3,18 @@
  * transfer. A part already picked says so, so a second tap reads as "one more".
  */
 import { t } from '@bolusi/i18n';
-import {
-  SearchField,
-  TextButton,
-  color,
-  radius,
-  space,
-  touch,
-  type,
-  Text,
-  numeric,
-} from '@bolusi/ui';
+import { Rows, SearchField, bleedMargins, color, space, type, Text, useBleed } from '@bolusi/ui';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { useSettledValue } from '../../screen-kit/index.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { ti } from '../i18n.js';
-import { stockText } from '../labels.js';
 import type { ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { PICK_LIMIT } from '../take-part.js';
+
+import { PartChoice } from './PartChoice.js';
 
 export interface PickPartStepProps {
   readonly chrome: ScreenChrome;
@@ -33,6 +24,8 @@ export interface PickPartStepProps {
   readonly title: string;
   readonly onPick: (item: ItemRow) => void;
   readonly onCancel: () => void;
+  /** Also shows the pieces kept in Rusak, for steps that can take them (a supplier return). */
+  readonly withRusak?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -42,9 +35,11 @@ export function PickPartStep({
   title,
   onPick,
   onCancel,
+  withRusak = false,
   testID = 'inventory.pick',
 }: PickPartStepProps): React.JSX.Element {
   const inventory = useInventoryRuntime();
+  const bleed = useBleed();
   const [text, setText] = useState('');
   const [reloadNonce, setReloadNonce] = useState(0);
   const typed = text.trim();
@@ -85,18 +80,17 @@ export function PickPartStep({
         clearLabel={ti('inventory.pick.clear')}
         value={text}
         onChangeText={setText}
+        scan={
+          inventory.scanCode === undefined
+            ? undefined
+            : {
+                label: ti('inventory.pick.scan'),
+                onPress: () => void scan(),
+                testID: `${testID}.scan`,
+              }
+        }
         testID={`${testID}.search`}
       />
-      {inventory.scanCode === undefined ? null : (
-        <View style={styles.scan}>
-          <TextButton
-            label={ti('inventory.pick.scan')}
-            icon="scan"
-            onPress={() => void scan()}
-            testID={`${testID}.scan`}
-          />
-        </View>
-      )}
       <QueryView
         query={query}
         onBack={onCancel}
@@ -109,30 +103,18 @@ export function PickPartStep({
               {searchText === '' ? ti('inventory.pick.empty') : ti('inventory.pick.noMatches')}
             </Text>
           ) : (
-            <View style={styles.choices}>
+            <Rows style={[styles.choices, bleedMargins(bleed)]}>
               {rows.map((row) => (
-                <Pressable
+                <PartChoice
                   key={row.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${row.name}, ${ti('inventory.pick.stock', { count: stockText(row.onHand) })}`}
+                  row={row}
+                  note={picked.has(row.id) ? ti('inventory.pick.onList') : row.code}
+                  withRusak={withRusak}
                   onPress={() => onPick(row)}
-                  style={({ pressed }) => [styles.choice, pressed ? styles.pressed : null]}
                   testID={`${testID}.choice.${row.id}`}
-                >
-                  <View style={styles.choiceText}>
-                    <Text style={styles.choiceName}>{row.name}</Text>
-                    {picked.has(row.id) ? (
-                      <Text style={styles.muted}>{ti('inventory.pick.onList')}</Text>
-                    ) : row.code === null ? null : (
-                      <Text style={styles.muted}>{row.code}</Text>
-                    )}
-                  </View>
-                  <Text style={[styles.stock, row.onHand < 0 ? styles.stockOut : null]}>
-                    {ti('inventory.pick.stock', { count: stockText(row.onHand) })}
-                  </Text>
-                </Pressable>
+                />
               ))}
-            </View>
+            </Rows>
           )
         }
       </QueryView>
@@ -143,21 +125,5 @@ export function PickPartStep({
 const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted },
   empty: { marginTop: space.lg },
-  scan: { flexDirection: 'row', marginTop: space.xs, marginLeft: -space.sm },
   choices: { marginTop: space.md },
-  choice: {
-    minHeight: touch.rowMin,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    paddingVertical: space.sm,
-    paddingHorizontal: space.md,
-    marginHorizontal: -space.md,
-    borderRadius: radius.sm,
-  },
-  pressed: { backgroundColor: color.surfaceAlt },
-  choiceText: { flex: 1 },
-  choiceName: { ...type.bodySm, fontWeight: '600', color: color.text },
-  stock: { ...type.bodySm, color: color.textMuted, ...numeric },
-  stockOut: { color: color.danger },
 });

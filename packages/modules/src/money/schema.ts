@@ -17,6 +17,8 @@ export interface MoneyAccountsTable {
   storeIdsJson: string | null;
   /** Drawers only: JSON array of the role ids that use it; `[]` or null means every role. */
   roleIdsJson: string | null;
+  /** Drawers only: the most one cash-out takes without a store owner; null for the default. */
+  cashOutLimit: number | null;
   createdAt: number;
   updatedBy: string;
   updatedAt: number;
@@ -61,6 +63,8 @@ export interface MoneyEntriesTable {
   checkedAt: number | null;
   /** A cost's or other income's category (`categories.ts`); null for "Lainnya" and other records. */
   category: string | null;
+  /** A store cost's receipt photo, as its `mediaRef` JSON; null for everything else. */
+  receiptJson: string | null;
 }
 
 /** The double-entry lines. Each entry's lines balance: total debit = total credit. */

@@ -4,11 +4,20 @@
  * own full-screen step (TicketSteps.tsx); the rest run in place. The rejected-op banner shows here,
  * where the change was made (05-operation-log §8).
  */
-import { formatDateTime, formatMoney, formatPhone, keepNumbersWhole, t } from '@bolusi/i18n';
+import {
+  formatDateTime,
+  formatMoney,
+  formatPhone,
+  joinFactsWhole,
+  keepNumbersWhole,
+  t,
+} from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
+  bleedMargins,
   border,
+  BottomActions,
   Button,
   Card,
   Chip,
@@ -18,6 +27,7 @@ import {
   ListRow,
   numeric,
   PatternLock,
+  SyncStatusChip,
   radius,
   RollingText,
   Sheet,
@@ -34,7 +44,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import { ApprovalSection, ApprovalStep } from '../../approvals/screens/ApprovalViews.js';
+import {
+  ApprovalSection,
+  ApprovalStep,
+  type ApprovalSubject,
+} from '../../approvals/screens/ApprovalViews.js';
 import { ta } from '../../approvals/i18n.js';
 import type { ApprovalRow } from '../../approvals/queries.js';
 import { describeRepairApproval } from '../approval-copy.js';
@@ -63,7 +77,7 @@ import {
 import {
   discountsStanding,
   amountOwed,
-  CONTEXTUAL_ACTIONS,
+  besideFact,
   FINAL_ACTIONS,
   canSetRepairTypes,
   canTakeParts,
@@ -85,7 +99,7 @@ import {
   type TicketStep,
   repairedDoneKey,
 } from '../flows.js';
-import { useTicketPage } from '../ticket-page.js';
+import { useTicketPage, waitingCancel } from '../ticket-page.js';
 import { flaggedMissing } from '../phone-check.js';
 import {
   lineCaption,
@@ -241,6 +255,13 @@ export function TicketDetail({
   moreBack.current = moreOpen;
   const rejected =
     query.status === 'ready' ? rejectedCount(query.data.statuses[ticketId] ?? []) : 0;
+  const unsynced = useMemo(
+    () =>
+      query.status === 'ready'
+        ? (query.data.statuses[ticketId] ?? []).filter((status) => status === 'local')
+        : [],
+    [query, ticketId],
+  );
   const closeStep = (): void => setStep({ kind: 'none' });
   const leaveStep = useCallback((): void => {
     const guard = stepGuardRef.current;
@@ -482,6 +503,12 @@ export function TicketDetail({
           port={runtime.approvals}
           request={request}
           description={describeRepairApproval(request)}
+          subject={
+            query.status === 'ready' && query.data.ticket !== undefined
+              ? ticketSubject(query.data.ticket)
+              : undefined
+          }
+          now={now()}
           onCancel={closeStep}
           onDone={(notice) => {
             closeStep();
@@ -533,16 +560,20 @@ export function TicketDetail({
     else setStep({ kind: next.kind });
   };
 
-  // The next step is the bottom action, in the thumb zone like every other flow; its one real
-  // alternative sits under the summary with the rarer moves behind "Lainnya", and cancelling is kept
-  // apart at the end so it is never hit by habit.
+  // The next step is the bottom action, in the thumb zone like every other flow, with "Lainnya"
+  // beside it for its one real alternative and the rarer moves; cancelling is also kept apart at the
+  // end of the page so it is never hit by habit.
   const { actions, layout, messageKind, claimAction } = ticketPageActions(ticket, can, {
     userId: runtime.userId,
     now: now(),
     statusSite: runtime.statusSite,
     offersClaim: onStartClaim !== undefined,
   });
-  const primary = layout.next ?? undefined;
+  // A cancel asked of an owner holds the work: no next step is pushed until it is answered, and an
+  // owner who may answer gets the answer as the bottom action.
+  const cancelAsked = query.status === 'ready' ? waitingCancel(query.data.approvals) : undefined;
+  const primary = cancelAsked === undefined ? (layout.next ?? undefined) : undefined;
+  const answer = cancelAsked?.canDecide === true ? cancelAsked : undefined;
   // Cancelling the servisan or taking its handover back: at the end of the page and in "Lainnya".
   const finals = [...FINAL_ACTIONS].filter((action) => actions.includes(action));
   // Writes the message and opens WhatsApp on the customer's number; the person checks it and sends.
@@ -601,6 +632,7 @@ export function TicketDetail({
       />
     ) : undefined;
 
+  const leading = ticket === undefined ? undefined : lead(ticket);
   return (
     <AppShell
       scrollable
@@ -622,8 +654,9 @@ export function TicketDetail({
             onClose={() => setMoreOpen(false)}
             testID={`${testID}.more`}
           >
-            <Rows>
-              {moreActions(ticket).map((item) => (
+            {/* Rows reach the sheet's edges; their text lines up with the title. */}
+            <Rows style={bleedMargins(SHEET_BLEED)}>
+              {sheetActions(ticket).map((item) => (
                 <ListRow
                   key={item.key}
                   primaryText={item.label}
@@ -631,11 +664,12 @@ export function TicketDetail({
                     setMoreOpen(false);
                     item.onPress();
                   }}
+                  bleed={SHEET_BLEED}
                   testID={`${testID}.action.${item.key}`}
                 />
               ))}
-              {/* Cancelling and taking a handover back are looked for here too; they also stay at
-                the end of the page, apart from the next step. */}
+              {/* Cancelling and taking a handover back are looked for here too, last and in red;
+                they also stay at the end of the page, apart from the next step. */}
               {finals.map((action) => (
                 <ListRow
                   key={action}
@@ -644,6 +678,8 @@ export function TicketDetail({
                     setMoreOpen(false);
                     perform(action, ticket);
                   }}
+                  danger
+                  bleed={SHEET_BLEED}
                   testID={`${testID}.more.${action}`}
                 />
               ))}
@@ -654,13 +690,48 @@ export function TicketDetail({
         )
       }
       bottomAction={
-        ticket === undefined || primary === undefined ? undefined : (
-          <Button
-            label={label(primary)}
-            onPress={() => perform(primary, ticket)}
-            busy={runner.busy}
-            disabled={runner.busy}
-            testID={`${testID}.action.${primary}`}
+        ticket === undefined ||
+        (primary === undefined && answer === undefined && !hasOthers(ticket)) ? undefined : (
+          <BottomActions
+            primary={
+              answer !== undefined ? (
+                <Button
+                  label={tn('repair.approval.answer')}
+                  onPress={() => setStep({ kind: 'approval', requestId: answer.id })}
+                  disabled={runner.busy}
+                  testID={`${testID}.action.answerCancel`}
+                />
+              ) : primary !== undefined ? (
+                <Button
+                  label={label(primary)}
+                  onPress={() => perform(primary, ticket)}
+                  busy={runner.busy}
+                  disabled={runner.busy}
+                  testID={`${testID}.action.${primary}`}
+                />
+              ) : leading === undefined ? undefined : (
+                // No next step: the likeliest other move stands in the bar itself, not one
+                // "Lainnya" alone across it.
+                <Button
+                  label={leading.label}
+                  variant="secondary"
+                  onPress={leading.onPress}
+                  disabled={runner.busy}
+                  testID={`${testID}.action.${leading.key}`}
+                />
+              )
+            }
+            more={
+              sheetActions(ticket).length + finals.length === 0 ? undefined : (
+                <Button
+                  label={tn('repair.action.more')}
+                  variant="secondary"
+                  onPress={() => setMoreOpen(true)}
+                  disabled={runner.busy}
+                  testID={`${testID}.more.open`}
+                />
+              )
+            }
           />
         )
       }
@@ -677,6 +748,75 @@ export function TicketDetail({
    * correction to a servisan that went home (money back, a part taken late) is always behind
    * "Lainnya", never a button of its own that reads as the next step.
    */
+  function hasOthers(row: TicketDetailRow): boolean {
+    return secondaryActions(row).length + moreActions(row).length + finals.length > 0;
+  }
+
+  /** With no next step, the first other move takes the bar's place for one. */
+  function lead(
+    row: TicketDetailRow,
+  ): { key: string; label: string; onPress: () => void } | undefined {
+    // A correction (money back, a part taken late) never stands alone where a next step would.
+    return primary !== undefined
+      ? undefined
+      : [...secondaryActions(row), ...moreActions(row)].find((item) => !('correction' in item));
+  }
+
+  /** What "Lainnya" lists: every other move but the one already standing in the bar. */
+  function sheetActions(
+    row: TicketDetailRow,
+  ): readonly { key: string; label: string; onPress: () => void }[] {
+    const first = lead(row);
+    return [...secondaryActions(row), ...moreActions(row)].filter(
+      (item) => item.key !== first?.key,
+    );
+  }
+
+  /**
+   * The other moves a person makes often from here (the one real alternative to the next step,
+   * messaging the customer, a warranty claim): first in "Lainnya", beside the next step at the
+   * bottom, so they cost no row of the page.
+   */
+  function secondaryActions(
+    row: TicketDetailRow,
+  ): readonly { key: string; label: string; onPress: () => void }[] {
+    const alternative = layout.alternative;
+    // The phone the last check missed is in hand: whoever hands phones back clears the flag.
+    const foundIt = flagsMissing(can) && flaggedMissing(row) && checksPhones(can);
+    return [
+      ...(foundIt
+        ? [{ key: 'foundIt', label: tn('repair.check.foundIt'), onPress: markFound }]
+        : []),
+      ...(claimAction === null
+        ? []
+        : [
+            {
+              key: 'warrantyClaim',
+              label: tn('repair.warrantyClaim.action'),
+              onPress: () => onStartClaim?.(claimIntakeDraft(row, tn('repair.warrantyClaim.line'))),
+            },
+          ]),
+      ...(messageKind === null
+        ? []
+        : [
+            {
+              key: 'message',
+              label: tn(MESSAGE_ACTION_KEY[messageKind]),
+              onPress: () => sendMessage(messageKind, row),
+            },
+          ]),
+      ...(alternative === null
+        ? []
+        : [
+            {
+              key: alternative,
+              label: label(alternative),
+              onPress: () => perform(alternative, row),
+            },
+          ]),
+    ];
+  }
+
   function moreActions(row: TicketDetailRow): readonly {
     readonly key: string;
     readonly label: string;
@@ -730,15 +870,15 @@ export function TicketDetail({
     approvals: readonly ApprovalRow[],
   ): React.JSX.Element {
     const lock = row.devicePasscode === null ? null : decodeScreenLock(row.devicePasscode);
-    const device = [row.deviceBrand, row.deviceModel, row.deviceColor]
-      .filter((s) => s !== '')
-      .join(' · ');
+    // The phone's name reads as one ("Samsung Galaxy A14"); its colour is a line of its own, so a
+    // wrap never leaves a "·" at a line's end or start.
+    const device = [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
     // An action that changes one fact sits beside that fact; the bottom action is never repeated.
     // Beside the technician's name the verb alone says it: "Pilih" or "Ganti".
     const shortAssignKey: RepairKey =
       row.technicianId === null ? 'repair.action.assignShort' : 'repair.action.reassignShort';
     const contextual = (action: TicketAction): ReactNode =>
-      CONTEXTUAL_ACTIONS.has(action) && actions.includes(action) && layout.next !== action ? (
+      besideFact(action, row) && actions.includes(action) && primary !== action ? (
         <TextButton
           label={
             action === 'assign'
@@ -753,7 +893,6 @@ export function TicketDetail({
           testID={`${testID}.action.${action}`}
         />
       ) : null;
-    const more = moreActions(row);
     // The counter and owners call the customer about a phone left too long; technicians need not.
     const waited =
       flagsUncollected(can) && uncollectedLimit.status === 'ready'
@@ -761,7 +900,7 @@ export function TicketDetail({
         : null;
     // The last check of the phones did not find it; whoever hands phones back may clear that.
     const missing = flagsMissing(can) && flaggedMissing(row);
-    const foundIt = missing && checksPhones(can);
+    const cancelled = row.outcome === 'cancelled';
     return (
       <View testID={`${testID}.content`}>
         {/* On a tablet the photos and history sit beside the record instead of under it. */}
@@ -772,6 +911,23 @@ export function TicketDetail({
               <Card freshId={row.id} testID={`${testID}.summary`}>
                 <View style={styles.statusRow}>
                   <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
+                  {/* Not synced yet: said on the record, not only by the header's cloud. A refused
+                      change has its own banner above. */}
+                  <SyncStatusChip
+                    syncStatuses={unsynced}
+                    pendingLabel={t('sync.chip.pending')}
+                    rejectedLabel={t('sync.chip.rejected')}
+                    onPressRejected={onOpenSyncStatus}
+                    testID={`${testID}.sync`}
+                  />
+                  {cancelAsked === undefined ? null : (
+                    <Chip
+                      label={tn('repair.approval.cancelWaiting')}
+                      icon="pending"
+                      tone="warning"
+                      testID={`${testID}.cancelWaiting`}
+                    />
+                  )}
                   {row.claimOf === null ? null : (
                     <Chip
                       label={tn('repair.warrantyClaim.title')}
@@ -827,6 +983,11 @@ export function TicketDetail({
                     <Text style={styles.device} testID={`${testID}.device`}>
                       {device}
                     </Text>
+                    {row.deviceColor === '' ? null : (
+                      <Text style={styles.deviceColor} testID={`${testID}.deviceColor`}>
+                        {row.deviceColor}
+                      </Text>
+                    )}
                     <Text style={styles.complaintLabel}>{tn('repair.condition.complaint')}</Text>
                     <Text style={styles.complaint} testID={`${testID}.complaint`}>
                       {row.complaint}
@@ -846,16 +1007,24 @@ export function TicketDetail({
                 <FactGrid>
                   {renderRepairTypes(row)}
                   {renderClaimLinks(row)}
-                  <Fact
-                    label={tn('repair.ticket.technician')}
-                    value={row.technicianName ?? tn('repair.ticket.unassigned')}
-                    action={contextual('assign')}
-                    testID={`${testID}.technician`}
-                  />
-                  {row.estimatedReadyAt === null ? null : (
+                  {/* Each on its own line: "Ganti" ends the line on the page's right edge like every
+                    other action, and a date never breaks in half a row at a large font. */}
+                  {/* A cancelled servisan keeps only what happened: no "Belum ada teknisi", no
+                      date it was due. */}
+                  {cancelled && row.technicianName === null ? null : (
+                    <Fact
+                      label={tn('repair.ticket.technician')}
+                      value={row.technicianName ?? tn('repair.ticket.unassigned')}
+                      action={contextual('assign')}
+                      testID={`${testID}.technician`}
+                      wide
+                    />
+                  )}
+                  {cancelled || row.estimatedReadyAt === null ? null : (
                     <Fact
                       label={tn('repair.ticket.readyBy')}
-                      value={formatDateTime(row.estimatedReadyAt)}
+                      value={keepNumbersWhole(formatDateTime(row.estimatedReadyAt))}
+                      wide
                     />
                   )}
                   {row.deviceImei === null ? null : (
@@ -906,88 +1075,27 @@ export function TicketDetail({
                   )}
                 </FactGrid>
                 {row.outcomeNote === null || row.outcomeNote === '' ? null : (
-                  <View style={styles.note}>
-                    <Text style={styles.complaintLabel}>{tn('repair.ticket.lastNote')}</Text>
+                  // A cancel's note is its reason, with who cancelled it and when.
+                  <View style={styles.note} testID={`${testID}.note`}>
+                    <Text style={styles.complaintLabel}>
+                      {tn(
+                        row.outcome === 'cancelled'
+                          ? 'repair.cancel.reason'
+                          : 'repair.ticket.lastNote',
+                      )}
+                    </Text>
                     <Text style={styles.complaint}>{row.outcomeNote}</Text>
+                    {row.outcome === 'cancelled' && row.cancelledAt !== null ? (
+                      <Text style={styles.noteMeta} testID={`${testID}.note.meta`}>
+                        {joinFactsWhole([
+                          ...(row.cancelledByName === null ? [] : [row.cancelledByName]),
+                          formatDateTime(row.cancelledAt),
+                        ])}
+                      </Text>
+                    ) : null}
                   </View>
                 )}
               </View>
-
-              {layout.alternative === null &&
-              !foundIt &&
-              more.length === 0 &&
-              finals.length === 0 &&
-              messageKind === null &&
-              claimAction === null ? null : (
-                <View style={styles.actions}>
-                  {foundIt ? (
-                    // The phone the last check missed is in hand: one tap clears the flag.
-                    <Button
-                      label={tn('repair.check.foundIt')}
-                      variant="secondary"
-                      size="compact"
-                      onPress={markFound}
-                      disabled={runner.busy}
-                      testID={`${testID}.foundIt`}
-                    />
-                  ) : null}
-                  {claimAction === null ? null : (
-                    <Button
-                      label={tn('repair.warrantyClaim.action')}
-                      variant="secondary"
-                      size="compact"
-                      onPress={() =>
-                        onStartClaim?.(claimIntakeDraft(row, tn('repair.warrantyClaim.line')))
-                      }
-                      disabled={runner.busy}
-                      testID={`${testID}.action.warrantyClaim`}
-                    />
-                  )}
-                  {messageKind === null ? null : (
-                    <Button
-                      label={tn(MESSAGE_ACTION_KEY[messageKind])}
-                      variant="secondary"
-                      size="compact"
-                      onPress={() => sendMessage(messageKind, row)}
-                      disabled={runner.busy}
-                      testID={`${testID}.action.message`}
-                    />
-                  )}
-                  {layout.alternative === null ? null : (
-                    <Button
-                      label={label(layout.alternative)}
-                      variant="secondary"
-                      size="compact"
-                      onPress={() => perform(layout.alternative!, row)}
-                      disabled={runner.busy}
-                      testID={`${testID}.action.${layout.alternative}`}
-                    />
-                  )}
-                  {/* One rare move needs no sheet; several wait behind "Lainnya". Same level as the
-                alternative, so the two never read as a choice between a button and a link. */}
-                  {more.length === 0 && finals.length === 0 ? null : more.length === 1 &&
-                    finals.length === 0 &&
-                    more[0]!.correction !== true ? (
-                    <Button
-                      label={more[0]!.label}
-                      variant="secondary"
-                      size="compact"
-                      onPress={more[0]!.onPress}
-                      disabled={runner.busy}
-                      testID={`${testID}.action.${more[0]!.key}`}
-                    />
-                  ) : (
-                    <Button
-                      label={tn('repair.action.more')}
-                      variant="secondary"
-                      size="compact"
-                      onPress={() => setMoreOpen(true)}
-                      disabled={runner.busy}
-                      testID={`${testID}.more.open`}
-                    />
-                  )}
-                </View>
-              )}
 
               {renderPrice(
                 row,
@@ -1151,14 +1259,6 @@ export function TicketDetail({
             </Text>
           </>
         ) : null}
-        {!deciding || pending.length === 0 ? null : (
-          // The total is what the customer agreed to; what a decision would add is said, not summed.
-          <Text style={styles.lineWarning} testID={`${testID}.pendingTotal`}>
-            {tn('repair.price.pendingTotal', {
-              amount: formatMoney(pending.reduce((sum, line) => sum + line.amount, 0)),
-            })}
-          </Text>
-        )}
         <DownPaymentRows
           total={amountOwed(row)}
           reduced={row.reduced}
@@ -1189,6 +1289,14 @@ export function TicketDetail({
             />
           </View>
         ) : null}
+        {!deciding || pending.length === 0 ? null : (
+          // The total is what the customer agreed to; what a decision would add is said, not summed.
+          <Text style={styles.lineWarning} testID={`${testID}.pendingTotal`}>
+            {tn('repair.price.pendingTotal', {
+              amount: formatMoney(pending.reduce((sum, line) => sum + line.amount, 0)),
+            })}
+          </Text>
+        )}
         {moneyActions.refund === 'due' || moneyActions.reduce ? (
           <View style={styles.moneyActions}>
             {moneyActions.refund === 'due' ? (
@@ -1226,7 +1334,7 @@ export function TicketDetail({
         value={
           row.repairTypes.length === 0
             ? tn('repair.repairTypes.none')
-            : row.repairTypes.map((type) => warrantyLine(type, row.returnedAt)).join('\n')
+            : row.repairTypes.map((type) => warrantyLine(type, row.returnedAt, true)).join('\n')
         }
         wide
         action={
@@ -1266,7 +1374,7 @@ export function TicketDetail({
               id: claimOf.id,
               value: [
                 claimOf.ticketNumber,
-                ...claimOf.repairTypes.map((type) => warrantyLine(type, claimOf.returnedAt)),
+                ...claimOf.repairTypes.map((type) => warrantyLine(type, claimOf.returnedAt, true)),
               ].join('\n'),
               number: claimOf.ticketNumber,
               key: 'of' as const,
@@ -1345,15 +1453,18 @@ export function TicketDetail({
   }
 }
 
+/** The sheet's own padding: its rows reach past it to the edges. */
+const SHEET_BLEED = { left: space.lg, right: space.lg };
+
 const styles = StyleSheet.create({
+  // The name wraps and "Ubah data" keeps the row's end: it never drops to a line of its own.
   customerRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     columnGap: space.sm,
     marginTop: space.md,
   },
-  customer: { ...type.title, color: color.text, flexShrink: 1 },
+  customer: { ...type.title, color: color.text, flex: 1, minWidth: 0 },
   phone: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
@@ -1373,12 +1484,15 @@ const styles = StyleSheet.create({
   },
   deviceText: { flex: 1 },
   device: { ...type.bodyBold, color: color.text },
+  deviceColor: { ...type.bodySm, color: color.textMuted },
   complaintLabel: { ...type.caption, color: color.textMuted, marginTop: space.sm },
   complaint: { ...type.bodySm, color: color.text },
   facts: { marginTop: space.lg },
   note: { marginTop: space.xs },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, marginTop: space.lg },
+  noteMeta: { ...type.caption, color: color.textMuted },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
+  // At the end of the chips' line, or of a line of its own at a large font, never at its start; as
+  // tall as a chip, so it adds no height to the row.
   cancel: { marginTop: space['2xl'], alignItems: 'center' },
   line: { paddingVertical: space.sm },
   lineRow: { alignItems: 'flex-start' },
@@ -1408,3 +1522,12 @@ const styles = StyleSheet.create({
   chipGroup: { marginBottom: space.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
 });
+
+/** The servisan an answer card is on: its number, then whose phone it is. */
+function ticketSubject(ticket: TicketDetailRow): ApprovalSubject {
+  const device = [ticket.deviceBrand, ticket.deviceModel].filter((s) => s !== '').join(' ');
+  return {
+    reference: ticket.ticketNumber,
+    line: [ticket.customerName, device].filter((s) => s !== '').join(' · ') || null,
+  };
+}

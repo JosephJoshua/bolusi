@@ -182,16 +182,17 @@ describe('01 §6 envelope scope — the mechanism review-17 deleted and nothing 
     expect(op.storeId).toBe(fixture.storeId);
   });
 
-  test('the manifest declares exactly one tenant-scoped type (the T-14 denominator)', () => {
-    // The mechanism's whole footprint in v0, asserted from the REAL registry. Three types examined,
-    // one tenant-scoped — so "scopes resolve" is not vacuously true over an empty set, and a type
+  test('the manifest declares exactly the tenant-scoped types (the T-14 denominator)', () => {
+    // The mechanism's whole footprint, asserted from the REAL registry. Four types examined, two
+    // tenant-scoped — so "scopes resolve" is not vacuously true over an empty set, and a type
     // silently flipping scope is a red test rather than a shipped bug.
     const types = platformRegistry.operations.types();
-    expect(types).toHaveLength(3);
+    expect(types).toHaveLength(4);
+    const tenantWide = ['platform.user_locale_changed', 'platform.search_words_changed'];
     const tenantScoped = types.filter((t) => platformRegistry.operations.scopeFor(t) === 'tenant');
-    expect(tenantScoped).toEqual(['platform.user_locale_changed']);
+    expect([...tenantScoped].sort()).toEqual([...tenantWide].sort());
     // … and the rest really are store-scoped (not `undefined` masquerading as "not tenant").
-    for (const t of types.filter((x) => x !== 'platform.user_locale_changed')) {
+    for (const t of types.filter((x) => !tenantWide.includes(x))) {
       expect(platformRegistry.operations.scopeFor(t)).toBe('store');
     }
     // An UNDECLARED type answers undefined — the runtime's fail-closed signal, not the 'store'

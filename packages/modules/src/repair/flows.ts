@@ -1,7 +1,7 @@
 // Pure decisions behind the repair screens on every client (phone today, desktop next): which
 // tickets a board view shows, what a user may do next on a ticket, and how an intake draft becomes
 // an `openTicket` input. Platform-free so each client reuses them and each rule is tested directly.
-import type { MediaRef, MediaRefMime, ThumbnailRef, VideoMime } from '@bolusi/schemas';
+import type { MediaRefMime, ThumbnailRef, VideoMime } from '@bolusi/schemas';
 import { zMediaRef, zVideoRef } from '@bolusi/schemas';
 import { z } from 'zod';
 
@@ -49,6 +49,7 @@ import {
   type IntakeOption,
   type IntakeOptionLists,
 } from './intake-options.js';
+import { belowList } from './listed-quote.js';
 import { SCREEN_LOCK_KINDS, decodeScreenLock, encodeScreenLock } from './screen-lock.js';
 import type {
   ListTicketsInput,
@@ -105,16 +106,19 @@ export interface BoardCounts {
 }
 
 /**
- * A view's tab label and its count. Phones waiting for pickup carry their count, so the counter
- * sees customers are due even from a queue that leaves finished phones out (QA round E).
+ * A view's tab label and its count, which the tab shows as a badge. Phones waiting for pickup carry
+ * their count, so the counter sees customers are due even from a queue that leaves finished phones
+ * out (QA round E).
  */
 export function boardViewLabel(
   view: BoardView,
   counts: BoardCounts,
-): { readonly key: RepairKey; readonly count: number } {
-  if (view === 'pickup' && counts.pickup !== null && counts.pickup > 0)
-    return { key: 'repair.board.view.pickupCount', count: counts.pickup };
-  return { key: BOARD_VIEW_KEY[view], count: 0 };
+): { readonly key: RepairKey; readonly count: number | undefined } {
+  return {
+    key: BOARD_VIEW_KEY[view],
+    count:
+      view === 'pickup' && counts.pickup !== null && counts.pickup > 0 ? counts.pickup : undefined,
+  };
 }
 
 /** Whoever hands phones back is told how many wait for pickup; technicians need not be. */
@@ -281,11 +285,11 @@ export function statusTone(status: TicketStatus): 'neutral' | 'warning' | 'dange
   switch (status) {
     case 'waiting_for_parts':
       return 'warning';
-    case 'cancelled':
-      return 'danger';
     case 'repaired':
     case 'returned':
       return 'success';
+    // A cancel is settled, not a problem to act on: grey like a cancelled bill, not red.
+    case 'cancelled':
     case 'received':
     case 'in_repair':
       return 'neutral';
@@ -494,6 +498,18 @@ export const CONTEXTUAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
 ]);
 
 /**
+ * Whether an action sits beside the fact it changes. A cancelled servisan's details are rarely
+ * touched again, so "Ubah data" goes under "Lainnya" there instead of beside the customer's name.
+ */
+export function besideFact(
+  action: TicketAction,
+  ticket: Pick<TicketSummaryRow, 'outcome'>,
+): boolean {
+  if (action === 'correctDetails' && ticket.outcome === 'cancelled') return false;
+  return CONTEXTUAL_ACTIONS.has(action);
+}
+
+/**
  * The offered actions laid out by what this user does next, not as a row of every status change:
  * one next step, at most one real alternative to it, and the rarer moves kept under "Lainnya".
  * Cancelling is not here: it is final, so screens keep it apart at the end.
@@ -530,7 +546,7 @@ export function arrangeTicketActions(
   const offered = actions.filter(
     (action) =>
       !FINAL_ACTIONS.has(action) &&
-      !CONTEXTUAL_ACTIONS.has(action) &&
+      !besideFact(action, ticket) &&
       (mine || !BENCH_WORK.has(action)),
   );
   const forward = FORWARD.filter((action) => offered.includes(action));
@@ -1066,10 +1082,7 @@ export function photoInSlot(
   return ticket.photos.find((photo) => photo.slot === slot) ?? null;
 }
 
-/** A just-captured photo shown before its command runs; the ref carries the signed hash already. */
-export function capturedThumbnailRef(ref: MediaRef): ThumbnailRef {
-  return { kind: 'signed', mediaId: ref.mediaId, sha256: ref.sha256, mime: ref.mime };
-}
+export { capturedThumbnailRef } from '../screen-kit/media.js';
 
 // ── money ───────────────────────────────────────────────────────────────────────────────────
 
@@ -1203,6 +1216,8 @@ const zLineDraft = z.strictObject({
   kind: z.enum(QUOTE_LINE_KINDS),
   description: z.string(),
   amount: z.number().int(),
+  /** The repair and grade (`type|grade`) whose list price filled this line; absent when typed in. */
+  listed: z.string().optional(),
 });
 
 /** The ready-by answers drafts held before the choices were editable, as their option ids. */
@@ -1256,6 +1271,8 @@ const zIntakeDraft = z.strictObject({
   /** The customer's ownership video, when a picked repair type asks for one. */
   ownershipVideo: zVideoRef.nullable().default(null),
   lines: z.array(zLineDraft),
+  /** The list lines (`type|grade`) the counter took out, so they are not filled in again. */
+  unlisted: z.array(z.string()).default([]),
   /** Rupiah the customer paid up front, as typed; '' when nothing was paid. */
   downPayment: z.string().default(''),
   /** How the DP came in: `cash` or `account:<id>`. */
@@ -1368,6 +1385,7 @@ export function emptyIntakeDraft(): IntakeDraft {
     photos: {},
     ownershipVideo: null,
     lines: [],
+    unlisted: [],
     downPayment: '',
     downPaymentAccount: NO_METHOD,
     downPaymentReference: '',
@@ -1378,6 +1396,46 @@ export function emptyIntakeDraft(): IntakeDraft {
 }
 
 /** Whether the draft holds anything worth keeping or asking before discarding. */
+/** The draft without line `index`; a line the list filled stays out once taken out. */
+export function withoutLine(
+  draft: Pick<IntakeDraft, 'lines' | 'unlisted'>,
+  index: number,
+): Pick<IntakeDraft, 'lines' | 'unlisted'> {
+  const listed = draft.lines[index]?.listed;
+  return {
+    lines: draft.lines.filter((_, i) => i !== index),
+    unlisted:
+      listed === undefined || draft.unlisted.includes(listed)
+        ? draft.unlisted
+        : [...draft.unlisted, listed],
+  };
+}
+
+/**
+ * Line `index`, typed below its list price, back at the list's price with the difference as a
+ * discount line under it, so the lower price stands as the discount it is.
+ */
+export function listedAsDiscount(
+  lines: readonly QuoteLineDraft[],
+  index: number,
+  listAmount: number,
+  description: string,
+): QuoteLineDraft[] {
+  const line = lines[index];
+  if (line === undefined || line.amount >= listAmount) return [...lines];
+  const discount: QuoteLineDraft = {
+    kind: 'discount',
+    description,
+    amount: listAmount - line.amount,
+  };
+  return [
+    ...lines.slice(0, index),
+    { ...line, amount: listAmount },
+    discount,
+    ...lines.slice(index + 1),
+  ];
+}
+
 export function intakeDirty(draft: IntakeDraft): boolean {
   const empty = emptyIntakeDraft();
   return JSON.stringify({ ...draft, step: 0, ticketId: undefined }) !== JSON.stringify(empty);
@@ -1420,6 +1478,7 @@ export type IntakeProblem =
   | 'quoteLines'
   | 'incompleteLine'
   | 'negativeTotal'
+  | 'belowList'
   | 'downPaymentAboveTotal'
   | 'downPaymentMethod'
   | 'downPaymentReference';
@@ -1439,6 +1498,7 @@ export const INTAKE_PROBLEM_KEY: Readonly<Record<IntakeProblem, RepairKey>> = {
   quoteLines: 'repair.problem.quoteLines',
   incompleteLine: 'repair.problem.incompleteLine',
   negativeTotal: 'repair.problem.negativeTotal',
+  belowList: 'repair.problem.belowList',
   downPaymentAboveTotal: 'repair.problem.downPaymentAboveTotal',
   downPaymentMethod: 'repair.problem.downPaymentMethod',
   downPaymentReference: 'repair.problem.downPaymentReference',
@@ -1450,6 +1510,8 @@ export function stepProblems(
   options: IntakeOptionLists,
   /** The store's payment methods besides cash, for the DP's reference. */
   accounts: readonly PaymentAccountRow[] = [],
+  /** What the price list asks for the picked repairs (listed-quote.ts), 0 when it has none. */
+  floor = 0,
 ): IntakeProblem[] {
   const problems: IntakeProblem[] = [];
   switch (step) {
@@ -1491,6 +1553,8 @@ export function stepProblems(
       if (validLines(draft.lines).length === 0) problems.push('quoteLines');
       // Mirrors `openTicket`: discounts can bring the price to nothing, never below it.
       else if (intakeTotal(draft.lines) < 0) problems.push('negativeTotal');
+      // Mirrors `openTicket`: a price comes down from the list only by a discount.
+      else if (belowList(quoteAmounts(draft.lines), floor)) problems.push('belowList');
       // Mirrors `openTicket`: more than a known price up front is change, not a payment. With no
       // price yet (to be checked first), any deposit stands.
       else if (
@@ -1510,7 +1574,7 @@ export function stepProblems(
       break;
     case 'review':
       for (const earlier of INTAKE_STEPS.slice(0, -1)) {
-        problems.push(...stepProblems(draft, earlier, options, accounts));
+        problems.push(...stepProblems(draft, earlier, options, accounts, floor));
       }
       break;
   }
@@ -1629,6 +1693,11 @@ export function pickedGrades(
       picks[type.id] === undefined ? [] : [[type.id, picks[type.id]!]],
     ),
   );
+}
+
+/** The lines' signed amounts, as the servisan will record them. */
+export function quoteAmounts(lines: readonly QuoteLineDraft[]): number[] {
+  return validLines(lines).map((line) => signedAmount(line.kind, line.amount));
 }
 
 export function intakeTotal(lines: readonly QuoteLineDraft[]): number {

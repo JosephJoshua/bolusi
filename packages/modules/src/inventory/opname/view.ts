@@ -1,8 +1,8 @@
 // What the stock opname screens (phone and PC) work out before they draw or call a command: the
 // stage's chip, the count sheet's search and filters, a typed count, and the review's filters and
 // totals. The commands and rules judge everything again; these only keep the screens honest.
-import { FuzzyIndex } from '@bolusi/core';
-import { formatDateTime, formatTime } from '@bolusi/i18n';
+import { FuzzyIndex, type Synonyms } from '@bolusi/core';
+import { formatDateTime, formatNumber, formatTime } from '@bolusi/i18n';
 
 import { MAX_COUNTED_QTY, type OpnameStage } from '../constants.js';
 import { ti } from '../i18n.js';
@@ -106,6 +106,7 @@ export function sheetLinesShown(
   lines: readonly OpnameSheetLine[],
   filter: SheetFilter,
   text: string,
+  synonyms: Synonyms,
 ): readonly OpnameSheetLine[] {
   const shown = lines.filter((line) => sheetLineShows(line, filter));
   if (text.trim() === '') return shown;
@@ -117,7 +118,7 @@ export function sheetLinesShown(
     })),
   );
   const byId = new Map(shown.map((line) => [line.itemId, line]));
-  return index.search(text, shown.length).map((hit) => byId.get(hit.id)!);
+  return index.search(text, shown.length, synonyms).map((hit) => byId.get(hit.id)!);
 }
 
 /** The part a scanner's code names exactly (its barcode or code), for a jump straight to its box. */
@@ -228,6 +229,11 @@ export function reviewFilterCount(
 }
 
 /** "−2", "+1", "0": a difference with its sign, as the review shows it. */
+/** A stock figure, which can be below zero: written with a true minus, as a difference is. */
+export function stockFigure(qty: number): string {
+  return qty < 0 ? `−${formatNumber(-qty)}` : formatNumber(qty);
+}
+
 export function signedDifference(difference: number): string {
   if (difference > 0) return `+${String(difference)}`;
   if (difference < 0) return `−${String(-difference)}`;
@@ -272,4 +278,9 @@ export function approveProblem(
   if (opname.recountCount > 0) return 'recountPending';
   if (opname.countedCount === 0 && !missingAsZero) return 'nothingCounted';
   return null;
+}
+
+/** The filter a review opens on: what differs, or every part when nothing does. */
+export function openingReviewFilter(lines: readonly OpnameReviewLine[]): ReviewFilter {
+  return reviewFilterCount(lines, 'differs') > 0 ? 'differs' : 'all';
 }

@@ -83,14 +83,19 @@ export function checksCount(checks: PaymentChecks): PaymentChecksCount {
   };
 }
 
-/** One payment as the list shows it: method and amount lead, then when, for whom, by whom. */
+/**
+ * One payment as the list shows it. What tells payments apart leads: for whom (the customer, else
+ * the nota, else the method), with its amount; then by what and when, which nota and reference,
+ * and who took it. Every row of a store says "Transfer BRI", so the method never leads alone.
+ */
 export interface CheckLine {
+  readonly title: string;
   readonly method: string;
-  /** When and for what: the time, customer, nota and reference. */
-  readonly details: readonly string[];
-  /** Who took it at the counter ("Diterima oleh Siti Rahayu"), on its own so it never splits. */
+  /** The muted lines under the title, each one whole: "Transfer BRI · 28/11/2026 17.37". */
+  readonly lines: readonly string[];
+  /** Who took it at the counter ("Diterima oleh Siti Rahayu"). */
   readonly takenBy: string | null;
-  /** Flagged missing: who flagged it, said beside who took it. */
+  /** Flagged missing: who flagged it ("Ditandai oleh Andi Pratama"); null otherwise. */
   readonly flaggedBy: string | null;
   readonly missing: boolean;
   /** The answers still open, "Cocok" first: a payment flagged missing can only be found now. */
@@ -103,14 +108,18 @@ export function checkLine(
   customer: string | null,
 ): CheckLine {
   const missing = entry.checkedOutcome === 'missing';
+  const method = accountLabel(entry.account ?? '', accounts, []);
+  const title = customer ?? entry.documentLabel ?? method;
+  const lines = [
+    [title === method ? null : method, formatDateTime(entry.createdAt)],
+    [title === entry.documentLabel ? null : entry.documentLabel, entry.reference],
+  ]
+    .map(joinParts)
+    .filter((line) => line !== '');
   return {
-    method: accountLabel(entry.account ?? '', accounts, []),
-    details: [
-      formatDateTime(entry.createdAt),
-      customer,
-      entry.documentLabel,
-      entry.reference,
-    ].filter((part): part is string => part !== null && part !== ''),
+    title: unbroken(title),
+    method,
+    lines,
     takenBy:
       entry.createdByName === null
         ? null
@@ -129,6 +138,11 @@ function unbroken(name: string): string {
   return name.replace(/ /g, '\u00a0');
 }
 
+/** Parts of one line: a wrap never starts a line with "·", which stays with the part before it. */
+function joinParts(parts: readonly (string | null)[]): string {
+  return parts.filter((part): part is string => part !== null && part !== '').join('\u00a0· ');
+}
+
 /** The button for each answer. */
 export const CHECK_ANSWER_KEY = {
   matched: 'money.checks.matched',
@@ -139,8 +153,8 @@ export const CHECK_ANSWER_KEY = {
 export interface CheckAnswers {
   /** The payment being answered, or null. */
   readonly answering: string | null;
-  /** `method` names the payment in the done note ("Transfer BRI Rp 480.000 ditandai cocok."). */
-  readonly answer: (entry: MoneyEntryRow, outcome: PaymentCheckOutcome, method: string) => void;
+  /** `title` names the payment in the done note ("Maria Kogoya Rp 480.000 ditandai cocok."). */
+  readonly answer: (entry: MoneyEntryRow, outcome: PaymentCheckOutcome, title: string) => void;
   readonly errorCode: string | null;
   readonly clearError: () => void;
   /** The done note, where no toast host shows it (a screen drawn on its own). */
@@ -160,7 +174,7 @@ export function useCheckAnswers(): CheckAnswers {
   const [answering, setAnswering] = useState<string | null>(null);
   return {
     answering,
-    answer: (entry, outcome, method) => {
+    answer: (entry, outcome, title) => {
       if (answering !== null) return;
       setAnswering(entry.id);
       // Batalkan puts back the answer it had: unchecked, or flagged missing.
@@ -174,9 +188,15 @@ export function useCheckAnswers(): CheckAnswers {
         .finally(() => {
           setAnswering(null);
           if (!done) return;
-          say(tm(DONE_KEY[outcome], { method, amount: formatMoney(entry.amount) }), async () => {
-            await runtime.run('checkPayment', { entryId: entry.id, outcome: before });
-          });
+          say(
+            tm(DONE_KEY[outcome], { title, amount: formatMoney(entry.amount) }),
+            async () => {
+              await runtime.run('checkPayment', { entryId: entry.id, outcome: before });
+            },
+            [entry.id],
+            // Money that may be missing is no good news: no success tick.
+            outcome === 'missing' ? 'neutral' : 'success',
+          );
         });
     },
     errorCode: runner.errorCode,

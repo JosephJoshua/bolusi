@@ -81,6 +81,8 @@ import type { AppSessionController as AppSession } from '@bolusi/device/bootstra
 import { isBlockedSyncState } from '@bolusi/device/bootstrap/blocked-wipe';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
 import { renameDevice } from '@bolusi/device/bootstrap/device-info';
+import { createAiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
+import type { AiLimitsPort } from '@bolusi/device/bootstrap/ai-transport';
 import { createDeviceControls } from '@bolusi/device/bootstrap/devices';
 import { createStaffControls } from '@bolusi/device/bootstrap/staff';
 import type { UserWorkspace } from '@bolusi/device/state/user-workspaces';
@@ -106,6 +108,7 @@ import {
   readDeviceSetupFor,
   readSyncState,
   type CommandIdentity,
+  type DecisionPrompt,
   type PinVerifierUploadPort,
   type StaffAdminPort,
   type TimerPort,
@@ -306,6 +309,8 @@ export interface RootProps {
    * "Karyawan" row.
    */
   readonly staffAdmin?: StaffAdminPort | undefined;
+  /** "Batas biaya AI": the server's month and limits (`/v1/ai/usage`, `/v1/ai/limits`). */
+  readonly aiLimits?: AiLimitsPort | undefined;
   /**
    * The in-app camera's native seams (06 §2.1; task 130) — `expo-camera`'s permission call, its
    * `CameraView`, and the still renderer. Injected for exactly the reason `createMedia` is: none of
@@ -358,6 +363,7 @@ export function Root({
   pushRouter,
   uploadPinVerifier,
   staffAdmin,
+  aiLimits,
   capturePlatform,
   scanPlatform,
   videoPlatform,
@@ -458,7 +464,7 @@ export function Root({
   /** The media client (task 82), held for the same reason as `syncRef`: constructed at most once. */
   const mediaRef = useRef<MediaClient | null>(null);
   /** The approval PIN prompt's ask, read at each decision (bound into the runtime below). */
-  const approvalAskRef = useRef<(userId: string) => Promise<boolean>>(() => Promise.resolve(false));
+  const approvalAskRef = useRef<DecisionPrompt>(() => Promise.resolve(false));
   /**
    * The `AppRuntime` whose step-7 hook currently points at the live loop (task 136), held in a ref so
    * the effect's teardown can detach it — the cleanup closure cannot see the `enroll` local, which is
@@ -703,7 +709,7 @@ export function Root({
       // Through the ref, so an append after teardown (ref cleared) notifies nothing.
       enroll?.runtime.bindMediaAttached(() => mediaRef.current?.notifyAttached());
       // A decision refused for want of the approval PIN asks for it, then runs once more.
-      enroll?.runtime.bindDecisionPrompt((userId) => approvalAskRef.current(userId));
+      enroll?.runtime.bindDecisionPrompt((userId, about) => approvalAskRef.current(userId, about));
     };
 
     void (async () => {
@@ -940,7 +946,12 @@ export function Root({
   const signature = useSignatureHost({ media, identity: notes?.identity ?? null });
 
   /** The approval PIN prompt over the screen whose decision needs it, and its Settings entry. */
-  const approval = useApprovalPinHost({ session, staffAdmin });
+  const approval = useApprovalPinHost({
+    session,
+    staffAdmin,
+    // Read on each render, which `syncTick` brings on every connectivity change.
+    offline: syncRef.current?.isOffline() ?? false,
+  });
   approvalAskRef.current = approval.ask;
 
   /** The code scanner for the items list and form. It reads a code and stores nothing. */
@@ -1372,6 +1383,12 @@ export function Root({
                   await client.settle();
                 },
               })
+        }
+        // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
+        aiLimits={
+          session === null || aiLimits === undefined || sessionSnapshot?.canSetLimits !== true
+            ? undefined
+            : createAiLimitControls({ port: aiLimits, session })
         }
         // Settings › Perangkat (owner decision 2026-11-25), for someone who may block devices here:
         // the server's list of this store's devices, and its revoke, made as the signed-in owner.

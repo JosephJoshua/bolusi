@@ -16,7 +16,7 @@ import {
   Segmented,
   TextArea,
   TextField,
-  ToggleChip,
+  ChipGrid,
 } from '@bolusi/ui-web';
 import { Check, Printer, Signature } from 'lucide-react';
 import { Fragment, useState, type ReactNode } from 'react';
@@ -379,16 +379,16 @@ export function RepairTypesDialog({
       <QueryPanel query={settings} onRetry={() => undefined}>
         {() => (
           <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap gap-2" data-testid="repair.desk.repairTypes.chips">
-              {choices.map((option) => (
-                <ToggleChip
-                  key={option.id}
-                  label={optionLabel('repairTypes', option)}
-                  selected={picked.includes(option.id)}
-                  onToggle={() => setPicked((ids) => toggled(ids, option.id))}
-                />
-              ))}
-            </div>
+            <ChipGrid
+              label={tn('repair.condition.repairTypes')}
+              options={choices.map((option) => ({
+                value: option.id,
+                label: optionLabel('repairTypes', option),
+              }))}
+              isSelected={(id) => picked.includes(id)}
+              onToggle={(id) => setPicked((ids) => toggled(ids, id))}
+              testId="repair.desk.repairTypes.chips"
+            />
             <GradePicker
               questions={questions}
               picks={grades}
@@ -499,8 +499,7 @@ export function CancelDialog({
                   autoFocus
                   data-testid="repair.desk.cancel.feeInput"
                 />
-              ) : cancel.free ? null : (
-                // Free is already said above ("HP dikembalikan tanpa biaya."), so no "Rp 0".
+              ) : (
                 <p
                   className="tabular text-title font-bold text-text"
                   data-testid="repair.desk.cancel.feeAmount"
@@ -1003,6 +1002,45 @@ export function PriceChangeDialog({
         }
       >
         <div className="flex flex-col gap-4">
+          {form.listed.length === 0 ? null : (
+            // Checked at Rp 0, its first price comes from the list: one click fills the line.
+            <div role="group" aria-labelledby={`${testId}.listed.title`}>
+              <p
+                id={`${testId}.listed.title`}
+                className="mb-1 text-small font-semibold text-text-muted"
+              >
+                {tn('repair.price.fromList')}
+              </p>
+              <div className="divide-y divide-border rounded-sm border border-border">
+                {form.listed.map((line) => {
+                  const picked = description === line.description && amount === line.amount;
+                  return (
+                    <button
+                      key={line.key}
+                      type="button"
+                      aria-pressed={picked}
+                      onClick={() => {
+                        setKind(line.kind);
+                        setDescription(line.description);
+                        setAmount(line.amount);
+                      }}
+                      data-testid={`${testId}.listed.${line.key}`}
+                      className={`flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-body hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary ${picked ? 'bg-surface-alt font-semibold text-primary' : 'text-text'}`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        {/* A fixed slot, so picking one never moves the names. */}
+                        <span className="w-4 shrink-0">
+                          {picked ? <Check size={16} aria-hidden /> : null}
+                        </span>
+                        {line.description}
+                      </span>
+                      <span className="tabular shrink-0">{formatMoney(line.amount)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <Segmented
             label={tn('repair.desk.priceKind')}
             options={form.kinds.map((value) => ({ value, label: tn(PRICE_KIND_KEY[value]) }))}
@@ -1338,16 +1376,20 @@ export function HandoverDialog({
             <h3 className="mb-2 text-body font-semibold text-text">
               {tn('repair.handover.checks')}
             </h3>
-            <div className="flex flex-wrap gap-2">
-              {checks.lines.map((line) => (
-                <ToggleChip
-                  key={`${line.kind}:${line.item}`}
-                  label={handoverLineLabel(line)}
-                  selected={line.done}
-                  onToggle={() => checks.toggle(line)}
-                />
-              ))}
-            </div>
+            <ChipGrid
+              label={tn('repair.handover.checks')}
+              options={checks.lines.map((line) => ({
+                value: `${line.kind}:${line.item}`,
+                label: handoverLineLabel(line),
+              }))}
+              isSelected={(key) =>
+                checks.lines.some((l) => `${l.kind}:${l.item}` === key && l.done)
+              }
+              onToggle={(key) => {
+                const line = checks.lines.find((l) => `${l.kind}:${l.item}` === key);
+                if (line !== undefined) checks.toggle(line);
+              }}
+            />
           </section>
         )}
         {due > 0 && stale === null ? (

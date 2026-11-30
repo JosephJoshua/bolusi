@@ -1,6 +1,7 @@
 // What the transfer screens (phone and PC) work out from a transfer before they call a command: the
 // send draft, what a receive starts at, and what a settlement offers. The commands and rules judge
 // the result again; these only keep the screens from offering what they would refuse.
+import type { PickOption } from '../../screen-kit/pick-options.js';
 import type { TransferStage } from '../constants.js';
 import { ti } from '../i18n.js';
 import type { ItemRow } from '../queries.js';
@@ -43,16 +44,6 @@ export function otherStoreText(
   return row.direction === 'out'
     ? ti('inventory.transfer.list.to', { store: storeName(stores, row.toStoreId) })
     : ti('inventory.transfer.list.from', { store: storeName(stores, row.fromStoreId) });
-}
-
-/** "2 sparepart · 3 dari 5 sampai". */
-export function transferProgress(
-  row: Pick<TransferRow, 'lineCount' | 'arrivedQty' | 'sentQty'>,
-): string {
-  return [
-    ti('inventory.transfer.list.parts', { count: row.lineCount }),
-    ti('inventory.transfer.list.progress', { arrived: row.arrivedQty, sent: row.sentQty }),
-  ].join(' · ');
 }
 
 // ── sending ────────────────────────────────────────────────────────────────────────────────────
@@ -250,4 +241,9 @@ export function transferSteps(
   if (holds.settle && (transfer.can.settleMissing || transfer.can.settleOver)) steps.push('settle');
   if (holds.transfer && transfer.can.cancel) steps.push('cancel');
   return steps;
+}
+
+/** The other stores as choices on the form and in the pick step. */
+export function storeOptions(stores: readonly StoreChoice[]): readonly PickOption[] {
+  return stores.map((store) => ({ id: store.id, title: store.name }));
 }

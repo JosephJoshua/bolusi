@@ -377,6 +377,7 @@ function GradeTermsField({
         }
         return (
           <span key={grade.id} className="flex items-center gap-2">
+            {/* eslint-disable-next-line bolusi/even-chips -- each grade's chip leads its own warranty field */}
             <ToggleChip
               label={gradeName}
               selected={terms !== undefined}

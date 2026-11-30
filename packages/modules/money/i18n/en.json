@@ -14,6 +14,12 @@
     "categoriesChanged": "Kas categories changed",
     "supplierPaid": "Supplier payment",
     "supplierPaymentVoided": "Supplier payment cancelled",
+    "kasbonGranted": "Kasbon given",
+    "kasbonGrantedVoided": "Kasbon cancelled",
+    "kasbonSettled": "Kasbon installment",
+    "kasbonSettledVoided": "Kasbon installment cancelled",
+    "salaryPaid": "Pay paid",
+    "salaryPaidVoided": "Payout cancelled",
     "paymentChecked": "Payment checked"
   },
   "refusal": {
@@ -50,7 +56,10 @@
     "categoryNotUsable": "This category can’t be used for this record.",
     "categoryListInvalid": "The category list can’t be saved. Check for empty or repeated names.",
     "incomeNotAllowed": "You may not record other money in.",
+    "cashOutNeedsApproval": "Taking out more than this drawer’s limit needs the store owner’s approval.",
     "payoutNotFound": "Cash leaves the drawer only as the owner’s supplier payment records it.",
+    "receiptRequired": "A store cost needs a photo of its receipt.",
+    "accountMoneyNotAllowed": "You may not record money through QRIS, EDC or a bank.",
     "providerConfirmed": "Payments a provider confirmed are recorded only by the server.",
     "notCheckable": "This payment needs no check against the statement.",
     "alreadyChecked": "This payment is already marked that way."
@@ -115,15 +124,19 @@
     "receive": "Take payment",
     "settle": "Settle",
     "nothingOwed": "Every customer has paid.",
-    "supplierPaid": "Supplier payment"
+    "supplierPaid": "Supplier payment",
+    "kasbonGranted": "Kasbon",
+    "kasbonSettled": "Kasbon installment",
+    "salaryPaid": "Pay"
   },
   "moveKind": {
     "withdrawal": "To the owner",
     "expense": "Store expense",
     "deposit": "Bank deposit",
-    "float": "Add change money",
-    "transfer": "Move to another drawer",
-    "transferIn": "Moved in from another drawer",
+    "float": "Add change",
+    "transfer": "Move drawer",
+    "transferOut": "Out to drawer",
+    "transferIn": "In from drawer",
     "income": "Other money in"
   },
   "count": {
@@ -139,6 +152,9 @@
     "reasonHint": "Write why it is off first."
   },
   "move": {
+    "drawerUntouched": "The cash in the drawer does not change.",
+    "paidFrom": "Paid from",
+    "receivedIn": "Received in",
     "kind": "Type",
     "account": "Into account",
     "reason": "Description",
@@ -150,7 +166,18 @@
     "to": "To drawer",
     "hintTo": "Pick the drawer to move the cash to.",
     "category": "Category",
-    "hintCategory": "Choose a category."
+    "hintCategory": "Choose a category.",
+    "inDrawer": "Drawer: {drawer}",
+    "ask": "Ask for approval",
+    "askHint": "Above the drawer limit of {amount}. Once the store owner approves, record it in Kas.",
+    "askBlocked": "Above the drawer limit of {amount}. Ask the store owner to record it.",
+    "receipt": "Receipt photo",
+    "receiptHint": "If there is no receipt, photograph what was bought.",
+    "hintReceipt": "Take a photo of the receipt.",
+    "receiptTake": "Take photo",
+    "receiptRetake": "Retake",
+    "photoUnavailable": "Not on this device yet",
+    "photoMismatch": "Photo damaged"
   },
   "settle": {
     "title": "Cash difference",
@@ -175,6 +202,7 @@
     "keep": "Stay here"
   },
   "history": {
+    "openHint": "Money records by day",
     "open": "History",
     "title": "Cash history",
     "today": "Today",
@@ -191,7 +219,20 @@
       "record": "Record"
     },
     "voidLabel": "Cancel the {amount} payment at {time}",
-    "voidCashLabel": "Cancel the cash record of {amount} at {time}"
+    "voidCashLabel": "Cancel the cash record of {amount} at {time}",
+    "receipt": "View receipt",
+    "receiptTitle": "Receipt",
+    "photoPrevious": "Previous photo",
+    "photoNext": "Next photo",
+    "photoDownload": "Save photo",
+    "photoPosition": "{index} of {total}",
+    "hasReceipt": "Has receipt",
+    "filter": {
+      "kind": "Type",
+      "staff": "Recorded by",
+      "method": "Method"
+    },
+    "searchHint": "Search ticket number, note or name"
   },
   "void": {
     "title": "Payment cancellation",
@@ -219,6 +260,7 @@
   },
   "methods": {
     "title": "Payment methods",
+    "listTitle": "QRIS, EDC and transfer",
     "summary": "QRIS, EDC and transfer accounts",
     "add": "Add method",
     "addTitle": "Add method",
@@ -356,10 +398,12 @@
     "namePlaceholder": "E.g. Accessories drawer",
     "usedBy": "Used by",
     "everyone": "Every role",
-    "someRoles": "Pick roles",
-    "ownersHint": "Owners can always use every drawer.",
+    "someRoles": "Some roles",
     "roleRequired": "Pick at least one role.",
-    "activeCaption": "When switched off, the drawer can’t be picked. Past records stay."
+    "activeCaption": "When switched off, the drawer can’t be picked. Past records stay.",
+    "cashOutLimit": "Limit without approval",
+    "cashOutLimitHint": "Applies to payouts to the owner and store costs.",
+    "limitRequired": "Enter the cash-out limit."
   },
   "category": {
     "other": "Other",
@@ -379,31 +423,65 @@
     "expense": "Store costs",
     "income": "Other money in",
     "add": "Add",
-    "addTitle": "Add category",
+    "addTitle": "New category",
     "editTitle": "Edit category",
+    "nameExpense": "Store cost category name",
+    "nameIncome": "Other income category name",
     "namePlaceholder": "E.g. Shop rent",
     "nameTaken": "A category with this name already exists.",
-    "activeCaption": "When switched off, the category can’t be picked. Past records keep its name.",
-    "otherHint": "Other is always offered too."
+    "activeCaption": "When switched off, the category can’t be picked. Past records keep its name."
+  },
+  "cashOut": {
+    "approvedTitle": "Ready to record",
+    "waitingTitle": "Waiting for approval",
+    "approvedBy": "Approved by {name}",
+    "record": "Record",
+    "recordTitle": "Record a cash-out of {amount}?",
+    "recordBody": "Record it once the cash is out of the drawer.",
+    "recorded": "Cash-out recorded.",
+    "rejected": "{name} turned down a cash-out of {amount}.",
+    "rejectedNote": "{name} turned down a cash-out of {amount}: {note}",
+    "recordReceiptBody": "Take the cash from the drawer.",
+    "recordReceipt": "Photograph receipt",
+    "asked": "Request sent to the store owner."
+  },
+  "positions": {
+    "title": "Money position",
+    "open": "Money position",
+    "today": "Today",
+    "week": "7 days",
+    "month": "30 days",
+    "in": "In {amount}",
+    "out": "Out {amount}",
+    "drawers": "Cash in drawers now",
+    "accounts": "QRIS, EDC and transfer",
+    "none": "No drawers or payment methods yet.",
+    "now": "Now",
+    "inHeader": "In",
+    "outHeader": "Out",
+    "period": "Money in and out",
+    "accountsHint": "Bolusi can’t see account balances. Check them in the bank’s app.",
+    "openHint": "Drawers, QRIS, EDC and transfer"
   },
   "checks": {
     "title": "Check statement",
     "summary": "{count} payments to check",
-    "missingCount": "{count} not on the statement",
+    "missingCount": "{count} of them not on the statement",
     "matched": "Found",
     "notFound": "Not on statement",
     "missing": "Not on the statement",
     "flaggedBy": "Flagged by {name}",
-    "doneMatched": "{method} {amount} marked found.",
-    "doneMissing": "{method} {amount} marked not on the statement.",
+    "doneMatched": "{title} {amount} marked found.",
+    "doneMissing": "{title} {amount} marked not on the statement.",
     "takenBy": "Taken by {name}",
     "none": "Every non-cash payment is checked.",
-    "hint": "Compare with the bank statement or EDC report.",
     "answerLabel": "{answer}: {method} {amount}, {time}",
     "col": {
       "payment": "Payment",
       "status": "Status"
     },
-    "open": "To check"
+    "open": "To check",
+    "missingTitle": "Not on the statement",
+    "openTitle": "Not checked yet"
   }
 }

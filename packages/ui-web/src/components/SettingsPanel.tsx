@@ -19,7 +19,7 @@ export function SettingsPanel({
     <section className="flex flex-1 flex-col pb-6" data-testid={testId}>
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 pb-6">
         <div className="flex min-w-0 max-w-2xl flex-1 flex-col gap-1">
-          <h2 className="break-words text-heading font-semibold text-text">{title}</h2>
+          <h2 className="break-words text-title font-bold text-text">{title}</h2>
           {lead === undefined ? null : <p className="text-body text-text-muted">{lead}</p>}
         </div>
         {actions === undefined ? null : (

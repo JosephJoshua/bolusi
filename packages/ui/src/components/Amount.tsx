@@ -41,7 +41,21 @@ export function Amount({
   );
 }
 
-export interface AmountRowProps {
+export type AmountRowProps = AmountRowBase &
+  (
+    | {
+        /** Opens a step; the row shows a chevron. */
+        readonly onPress?: (() => void) | undefined;
+        readonly action?: undefined;
+      }
+    | {
+        /** The row's own next step, after the amount (a compact "Catat"), instead of `onPress`. */
+        readonly action: ReactNode;
+        readonly onPress?: undefined;
+      }
+  );
+
+interface AmountRowBase {
   readonly label: string;
   /** A line under the label: who, which servisan, when. */
   readonly detail?: string | undefined;
@@ -53,8 +67,6 @@ export interface AmountRowProps {
   readonly tone?: AmountTone | undefined;
   /** A total: bold, and no line under it. */
   readonly strong?: boolean | undefined;
-  /** Opens a step; the row shows a chevron. */
-  readonly onPress?: (() => void) | undefined;
   /** The record the row shows: it glows once when another device changes it. */
   readonly freshId?: string | undefined;
   readonly testID: string;
@@ -69,6 +81,7 @@ export function AmountRow({
   tone = 'text',
   strong = false,
   onPress,
+  action,
   freshId,
   testID,
 }: AmountRowProps): React.JSX.Element {
@@ -77,18 +90,24 @@ export function AmountRow({
   const body: ReactNode = (
     <>
       {freshId === undefined ? null : <FreshGlow id={freshId} />}
-      <View style={styles.rowText}>
-        <Text style={strong ? styles.rowLabelStrong : styles.rowLabel}>{label}</Text>
-        {detail === undefined || detail === '' ? null : (
-          <Text style={[styles.rowDetail, detailTone === 'danger' && styles.danger]}>{detail}</Text>
-        )}
+      {/* The amount sits level with the label's first line, however far the detail wraps. */}
+      <View style={styles.rowContent}>
+        <View style={styles.rowText}>
+          <Text style={strong ? styles.rowLabelStrong : styles.rowLabel}>{label}</Text>
+          {detail === undefined || detail === '' ? null : (
+            <Text style={[styles.rowDetail, detailTone === 'danger' && styles.danger]}>
+              {detail}
+            </Text>
+          )}
+        </View>
+        <Text
+          style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
+          testID={`${testID}.value`}
+        >
+          {shown}
+        </Text>
       </View>
-      <Text
-        style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
-        testID={`${testID}.value`}
-      >
-        {shown}
-      </Text>
+      {action === undefined ? null : <View style={styles.action}>{action}</View>}
       {onPress === undefined ? null : <Icon name="chevron" size={20} color={color.textMuted} />}
     </>
   );
@@ -123,13 +142,26 @@ const styles = StyleSheet.create({
     minHeight: touch.min,
     paddingVertical: space.sm,
     flexDirection: 'row',
-    alignItems: 'center',
+    // The amount sits level with its label's first line, however far the detail wraps (§4).
+    alignItems: 'flex-start',
     gap: space.md,
   },
   pressed: { backgroundColor: color.surfaceAlt },
-  rowText: { flex: 1 },
+  rowContent: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  // The label keeps a fair share of a narrow row: a value in words ("Kurang Rp 5.000") wraps at
+  // its spaces instead of squeezing the label to a few letters a line at a large font.
+  rowText: { flex: 1, minWidth: '45%' },
+  // Level with the amount, on the label's first line.
+  action: { alignSelf: 'flex-start' },
   rowLabel: { ...type.bodySm, color: color.text },
   rowLabelStrong: { ...type.bodyBold, color: color.text },
   rowDetail: { ...type.caption, color: color.textMuted, marginTop: space.xs },
-  rowValue: { ...type.bodySm, ...numeric, fontWeight: '600', color: color.text },
+  rowValue: {
+    ...type.bodySm,
+    ...numeric,
+    fontWeight: '600',
+    color: color.text,
+    flexShrink: 1,
+    textAlign: 'right',
+  },
 });

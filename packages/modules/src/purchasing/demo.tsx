@@ -4,16 +4,27 @@
  * module's own pure pieces (stage, still to come, the order message) and mirrors the commands'
  * checks closely enough that a reviewer sees the same flow and refusals.
  */
-import { DomainError } from '@bolusi/core';
-import type { ReadNotaRes } from '@bolusi/schemas';
+import { DomainError, tablePage } from '@bolusi/core';
+import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import type { DemoInventoryRuntime } from '../inventory/demo.js';
 import { PURCHASING_PERMISSION, type BillStatus, type OrderStatus } from './constants.js';
-import { billOverdue, billTotal, type BillDetailRow, type BillRow } from './bills/queries.js';
 import { allocate } from './payments/balances.js';
+import { demoReturns } from './returns/demo.js';
 import { sourceKindOf, type PaymentRow, type PaymentSourceRow } from './payments/queries.js';
 import {
+  BILL_TABLE,
+  billOverdue,
+  billTotal,
+  listBillsInput,
+  type BillDetailRow,
+  type BillRow,
+} from './bills/queries.js';
+import {
+  listOrdersInput,
+  ORDER_TABLE,
+  orderKept,
   orderStage,
   stillToCome,
   type OrderDetailRow,
@@ -24,8 +35,9 @@ import {
   type SupplierRow,
 } from './queries.js';
 import type { PurchasingRuntime } from './runtime.js';
-import type { NotaReadOutcome } from './nota-match.js';
+import { notaWord, type NotaReadOutcome } from './nota-match.js';
 import type { PhotoCapture } from '../screen-kit/index.js';
+import { demoSynonyms } from '../shared/demo-search-words.js';
 
 export interface DemoPurchasingOptions {
   readonly now: number;
@@ -121,9 +133,33 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       archived: false,
     },
     { id: 'sup-3', name: 'Toko Abadi', phone: null, note: null, archived: false },
+    {
+      id: 'sup-4',
+      name: 'Cahaya Cell Sorong',
+      phone: '0852 4411 2233',
+      note: null,
+      archived: false,
+    },
+    {
+      id: 'sup-5',
+      name: 'Global Part Makassar',
+      phone: '0811 4200 7788',
+      note: null,
+      archived: false,
+    },
+    { id: 'sup-6', name: 'Sinar Ponsel Manokwari', phone: null, note: null, archived: false },
+    {
+      id: 'sup-7',
+      name: 'Jaya Abadi Aksesoris',
+      phone: '0813 4400 5566',
+      note: null,
+      archived: false,
+    },
   ];
   const orders: DemoOrder[] = [];
   const notaPhotos: { mediaId: string; orderId: string; addedAt: number }[] = [];
+  /** Per supplier, its nota words for parts, as receipts kept them. */
+  const supplierWords = new Map<string, Map<string, string>>();
   type DemoReceiptLine = ReceiptRow['lines'][number] & { movementId: string };
   const receipts: (Omit<ReceiptRow, 'lines'> & {
     orderId: string;
@@ -139,6 +175,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
 
   const itemName = async (itemId: string): Promise<string> =>
     (await inventory.query('getItem', { itemId })).rows[0]?.name ?? itemId;
+
+  const returns = demoReturns({
+    clock: () => clock(),
+    newId: (prefix) => newId(prefix),
+    userName: () => actor().name,
+    supplierName: (supplierId) => suppliers.find((s) => s.id === supplierId)?.name ?? '',
+    billNumber: (billId) => bills.find((b) => b.id === billId)?.billNumber ?? null,
+    itemName,
+  });
 
   const linesOf = (order: DemoOrder): OrderLineRow[] =>
     order.lines.map((line) => ({
@@ -184,7 +229,19 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     notaPhotos: notaPhotos
       .filter((photo) => photo.orderId === order.id)
       .sort((a, b) => b.addedAt - a.addedAt)
-      .map(({ mediaId, addedAt }) => ({ mediaId, addedAt })),
+      .map(({ mediaId, addedAt }) => ({
+        mediaId,
+        addedAt,
+        ref: {
+          kind: 'signed' as const,
+          mediaId,
+          sha256: '0'.repeat(64),
+          mime: 'image/jpeg' as const,
+        },
+      })),
+    supplierWords: [...(supplierWords.get(order.supplierId) ?? new Map<string, string>())]
+      .filter(([, itemId]) => order.lines.some((line) => line.itemId === itemId))
+      .map(([word, itemId]) => ({ word, itemId })),
   });
   const find = (orderId: unknown): DemoOrder => {
     const order = orders.find((o) => o.id === orderId);
@@ -202,7 +259,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       bills
         .filter((b) => b.status === 'open')
         .map((b) => ({ ...b, total: billTotal(b.lines, b.charges) })),
-      payments.filter((p) => p.voidedAt === null),
+      [...payments.filter((p) => p.voidedAt === null), ...returns.creditParts()],
     );
   const paymentRow = (payment: DemoPayment): PaymentRow => ({
     ...payment,
@@ -213,6 +270,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         : payment.source === DEMO_DRAWER.source
           ? DEMO_DRAWER.name
           : null,
+    // The demo store has the main drawer and the accessories one.
+    severalDrawers: true,
     createdBy: actor().userId,
     createdByName: actor().name,
     voidedByName: payment.voidedAt === null ? null : actor().name,
@@ -302,6 +361,23 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       ),
     };
   };
+  /** The page a nota photo is: its place among the order's photos since its last delivery. */
+  const notaPageOf = (mediaId: string): ReadNotaRes | null => {
+    const photo = notaPhotos.find((one) => one.mediaId === mediaId);
+    if (photo === undefined) return null;
+    const order = find(photo.orderId);
+    const lastReceipt = Math.max(
+      0,
+      ...receipts
+        .filter((one) => one.orderId === order.id && one.at < photo.addedAt)
+        .map((one) => one.at),
+    );
+    const index = notaPhotos
+      .filter((one) => one.orderId === order.id && one.addedAt > lastReceipt)
+      .sort((a, b) => a.addedAt - b.addedAt)
+      .indexOf(photo);
+    return demoNota(linesOf(order))[index] ?? EMPTY_PAGE;
+  };
   const notaTwice = (
     fields: { supplierId: string; supplierRef: string | null },
     id: string | null,
@@ -346,6 +422,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   };
 
   const queries: Record<string, (input: Input) => Promise<unknown>> = {
+    ...returns.queries,
     listSuppliers: (input) =>
       Promise.resolve({
         rows: suppliers
@@ -354,12 +431,14 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         nextCursor: null,
       }),
     listOrders: (input) => {
-      const open = (input['filter'] ?? 'open') === 'open';
+      const parsed = listOrdersInput.parse(input);
       const rows = orders
         .map(row)
-        .filter((o) => ['draft', 'ordered', 'partial'].includes(o.stage) === open)
+        .filter((o) => parsed.supplierId === null || o.supplierId === parsed.supplierId)
+        .filter((o) => parsed.supplierIds.length === 0 || parsed.supplierIds.includes(o.supplierId))
+        .filter((o) => orderKept(o, parsed))
         .sort((a, b) => b.createdAt - a.createdAt);
-      return Promise.resolve({ rows, nextCursor: null });
+      return Promise.resolve(tablePage(rows, parsed, ORDER_TABLE, demoSynonyms()));
     },
     listBills: (input) => {
       const filter = input['filter'] ?? 'open';
@@ -372,6 +451,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
             input['orderId'] === null ||
             b.orderId === input['orderId'],
         )
+        .filter((b) => {
+          const ids = (input['supplierIds'] as string[] | undefined) ?? [];
+          return ids.length === 0 || ids.includes(b.supplierId);
+        })
         .sort((a, b) => b.billedOn - a.billedOn || b.createdAt - a.createdAt)
         .map(billRow)
         .filter(
@@ -379,15 +462,17 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
             (filter !== 'unpaid' || row.balance > 0) &&
             (filter !== 'overdue' || billOverdue(row, today)),
         );
-      return Promise.resolve({ rows, nextCursor: null });
+      return Promise.resolve(
+        tablePage(rows, listBillsInput.parse(input), BILL_TABLE, demoSynonyms()),
+      );
     },
     paymentSources: () =>
       Promise.resolve({
         rows: [
-          { source: 'cash', kind: 'cash', name: null },
-          { source: DEMO_DRAWER.source, kind: 'cash', name: DEMO_DRAWER.name },
-          { source: DEMO_BANK.source, kind: 'bank', name: DEMO_BANK.name },
-          { source: 'owner', kind: 'owner', name: null },
+          { source: 'cash', kind: 'cash', name: null, balance: 2_000_000 },
+          { source: DEMO_DRAWER.source, kind: 'cash', name: DEMO_DRAWER.name, balance: 50_000 },
+          { source: DEMO_BANK.source, kind: 'bank', name: DEMO_BANK.name, balance: null },
+          { source: 'owner', kind: 'owner', name: null, balance: null },
         ] satisfies PaymentSourceRow[],
         nextCursor: null,
       }),
@@ -438,6 +523,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   };
 
   const commands: Record<string, (input: Input) => Promise<unknown>> = {
+    ...returns.commands,
     addSupplier: (input) => {
       const name = String(input['name']).trim();
       if (suppliers.some((s) => !s.archived && s.name.toLowerCase() === name.toLowerCase())) {
@@ -569,6 +655,14 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (order.status !== 'ordered') throw invalid('orderId', `order is ${order.status}`);
       const lines = (input['lines'] as Line[]).filter((line) => line.qty > 0);
       if (lines.length === 0) throw invalid('lines', 'nothing arrived');
+      const words = supplierWords.get(order.supplierId) ?? new Map<string, string>();
+      for (const { itemId, text } of (input['notaWords'] ?? []) as {
+        itemId: string;
+        text: string;
+      }[]) {
+        if (lines.some((line) => line.itemId === itemId)) words.set(notaWord(text), itemId);
+      }
+      supplierWords.set(order.supplierId, words);
       return Promise.resolve({
         receiptId: receive(order, lines, clock(), (input['note'] as string | null) ?? null),
       });
@@ -577,7 +671,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
 
   // Seeds: a delivery half in, one placed this morning, a draft, and one done last week.
   const seeded = (async () => {
-    const parts = (await inventory.query('listItems', { limit: 6 })).rows;
+    const parts = (await inventory.query('listItems', { limit: 50 })).rows;
     const pick = (i: number) => parts[i % Math.max(1, parts.length)]!;
     if (parts.length === 0) return;
     const make = async (
@@ -638,6 +732,14 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       null,
     );
     await make('sup-1', [[5, 2]], 'ordered', 0);
+    // A month's restock: every part, so its nota runs over two pages.
+    await make(
+      'sup-2',
+      parts.map((_, i): [number, number] => [i, 2 + (i % 4)]),
+      'ordered',
+      1,
+      'Stok bulanan',
+    );
     // Bills: the done order's nota on 30 days, the half-in order billed in full ahead of its
     // parts, a cash buy with no order, and one entered twice and voided.
     const day = (daysAgo: number): number => {
@@ -735,6 +837,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       'draft',
       0,
     );
+    // Returns: one the supplier refused last week, one still partly with the supplier.
+    await returns.seed(parts, ['sup-1', 'sup-2'], (days) => day(days) + 10 * 3_600_000);
     options.notify();
   })();
 
@@ -747,7 +851,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       const reads =
         name === 'paymentSources'
           ? PURCHASING_PERMISSION.paySuppliers
-          : ['listBills', 'getBill', 'supplierCredit'].includes(name)
+          : ['listBills', 'getBill', 'supplierCredit', 'returnCredits'].includes(name)
             ? PURCHASING_PERMISSION.bills
             : PURCHASING_PERMISSION.buy;
       if (!actor().permissions.includes(reads)) {
@@ -769,46 +873,117 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     storeName: () => Promise.resolve(options.storeName),
     capturePhoto: options.capturePhoto,
     readNota: async (mediaId: string): Promise<NotaReadOutcome> => {
-      const photo = notaPhotos.find((one) => one.mediaId === mediaId);
-      if (photo === undefined) return { kind: 'notYet' };
-      return { kind: 'read', result: demoNota(linesOf(find(photo.orderId))) };
+      const page = notaPageOf(mediaId);
+      return page === null ? { kind: 'notYet' } : { kind: 'read', result: page };
+    },
+    loadPhoto: async (ref: ThumbnailRef) => {
+      const page = notaPageOf(ref.mediaId);
+      return page === null
+        ? { kind: 'unavailable' as const }
+        : { kind: 'ready' as const, uri: notaPicture(page) };
     },
   };
   return runtime as unknown as PurchasingRuntime;
 }
 
+/** A photo that is no page of the nota: the model finds no lines on it. */
+const EMPTY_PAGE: ReadNotaRes = {
+  reading: { supplier: null, number: null, date: null, lines: [], totalRp: null },
+  lineChecks: [],
+  totalCheck: null,
+};
+
+/** Lines a demo nota page holds before the next one starts. */
+const DEMO_PAGE_LINES = 12;
+/** Where `notaPicture` writes a page's first line, and how far apart the lines are. */
+const DEMO_LINE_Y = 190;
+const DEMO_LINE_STEP = 46;
+
 /**
- * What the demo's AI reads off a nota for an order: each part still to come in a supplier's
- * shorthand, the second one smudged, and a line that is on no order (the screens mark both).
+ * What the demo's AI reads off a nota for an order, page by page: each part still to come in a
+ * supplier's shorthand, the second one by the supplier's own code and smudged, a line that is on no
+ * order, and the total on the last page. The second matches no part until a receipt keeps the code
+ * as that part.
  */
-function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes {
+function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
   const short = (name: string): string =>
     name
       .toLowerCase()
       .replace('baterai', 'batre')
       .replace('iphone', 'ip')
       .replace('incell', 'inc')
-      .replace('kamera', 'kam');
+      .replace('kamera', 'kam')
+      .replace('original', 'ori');
   const read = lines
     .filter((line) => stillToCome(line) > 0)
     .map((line, index) => {
       const qty = stillToCome(line);
-      const unitRp = 85_000 * (index + 1);
-      return { text: short(line.name), qty, unitRp, lineRp: qty * unitRp, sure: index !== 1 };
+      const unitRp = 85_000 * ((index % 6) + 1);
+      const text = index === 1 ? 'kd-7781 ori' : short(line.name);
+      return { text, qty, unitRp, lineRp: qty * unitRp, sure: index !== 1 };
     });
   const all = [
     ...read,
     { text: 'tempered glass 9d', qty: 5, unitRp: 10_000, lineRp: 50_000, sure: true },
   ];
-  return {
-    reading: {
-      supplier: 'Sinar Jaya Part',
-      number: 'SJ-0192',
-      date: null,
-      lines: all,
-      totalRp: all.reduce((sum, line) => sum + line.lineRp, 0),
-    },
-    lineChecks: all.map(() => true),
-    totalCheck: true,
-  };
+  const totalRp = all.reduce((sum, line) => sum + line.lineRp, 0);
+  const pages: ReadNotaRes[] = [];
+  for (let at = 0; at < all.length; at += DEMO_PAGE_LINES) {
+    const last = at + DEMO_PAGE_LINES >= all.length;
+    // Where `notaPicture` draws each line, as the model says it: the middle of its text, in
+    // thousandths of the page's height (the page is 1000 tall).
+    const pageLines = all
+      .slice(at, at + DEMO_PAGE_LINES)
+      .map((line, index) => ({ ...line, top: DEMO_LINE_Y + index * DEMO_LINE_STEP - 5 }));
+    pages.push({
+      reading: {
+        supplier: at === 0 ? 'Sinar Jaya Part' : null,
+        number: at === 0 ? 'SJ-0192' : null,
+        date: null,
+        lines: pageLines,
+        totalRp: last ? totalRp : null,
+      },
+      lineChecks: pageLines.map(() => true),
+      totalCheck: last && pages.length === 0 ? true : null,
+    });
+  }
+  return pages;
+}
+
+/** A demo nota page drawn as the paper would look, so the screens have a page to show. */
+function notaPicture(page: ReadNotaRes): string {
+  const { reading } = page;
+  const money = (rp: number | null): string =>
+    rp === null ? '' : rp.toLocaleString('id-ID').replace(/,/g, '.');
+  const escape = (text: string): string =>
+    text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const rows = reading.lines
+    .map((line, index) => {
+      const y = DEMO_LINE_Y + index * DEMO_LINE_STEP;
+      return [
+        `<text x="40" y="${y}">${line.qty ?? ''}</text>`,
+        `<text x="90" y="${y}"${line.sure ? '' : ' opacity="0.45" filter="url(#smudge)"'}>${escape(line.text)}</text>`,
+        `<text x="610" y="${y}" text-anchor="end">${money(line.unitRp)}</text>`,
+        `<text x="720" y="${y}" text-anchor="end">${money(line.lineRp)}</text>`,
+      ].join('');
+    })
+    .join('');
+  const bottom = DEMO_LINE_Y + reading.lines.length * DEMO_LINE_STEP;
+  const svg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" width="760" height="1000" viewBox="0 0 760 1000">',
+    '<defs><filter id="smudge"><feGaussianBlur stdDeviation="1.6"/></filter></defs>',
+    '<rect width="760" height="1000" fill="#fbf8f1"/>',
+    '<g font-family="Courier New, monospace" font-size="16" fill="#1d2a6b">',
+    reading.supplier === null
+      ? '<text x="40" y="70" font-size="20">(lanjutan)</text>'
+      : `<text x="40" y="70" font-size="32" font-weight="bold">${escape(reading.supplier)}</text><text x="40" y="104" font-size="18">Jl. Ahmad Yani 12, Sorong</text><text x="520" y="70" font-size="20">No. ${escape(reading.number ?? '')}</text>`,
+    '<line x1="30" y1="130" x2="730" y2="130" stroke="#1d2a6b" stroke-width="2"/>',
+    '<text x="40" y="160" font-size="16">QTY</text><text x="90" y="160" font-size="16">NAMA BARANG</text><text x="610" y="160" font-size="16" text-anchor="end">HARGA</text><text x="720" y="160" font-size="16" text-anchor="end">JUMLAH</text>',
+    rows,
+    reading.totalRp === null
+      ? ''
+      : `<line x1="30" y1="${bottom - 20}" x2="730" y2="${bottom - 20}" stroke="#1d2a6b"/><text x="560" y="${bottom + 16}" text-anchor="end" font-weight="bold">TOTAL</text><text x="720" y="${bottom + 16}" text-anchor="end" font-weight="bold">${money(reading.totalRp)}</text>`,
+    '</g></svg>',
+  ].join('');
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }

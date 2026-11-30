@@ -14,6 +14,12 @@
     "categoriesChanged": "Kategori kas diubah",
     "supplierPaid": "Bayar supplier",
     "supplierPaymentVoided": "Pembayaran supplier dibatalkan",
+    "kasbonGranted": "Kasbon diberikan",
+    "kasbonGrantedVoided": "Kasbon dibatalkan",
+    "kasbonSettled": "Cicilan kasbon",
+    "kasbonSettledVoided": "Cicilan kasbon dibatalkan",
+    "salaryPaid": "Gaji dibayar",
+    "salaryPaidVoided": "Pembayaran gaji dibatalkan",
     "paymentChecked": "Pembayaran dicocokkan"
   },
   "refusal": {
@@ -50,7 +56,10 @@
     "categoryNotUsable": "Kategori ini tidak tersedia untuk catatan ini.",
     "categoryListInvalid": "Daftar kategori tidak dapat disimpan. Periksa nama yang kosong atau sama.",
     "incomeNotAllowed": "Anda tidak memiliki izin mencatat uang masuk lain.",
+    "cashOutNeedsApproval": "Uang keluar di atas batas laci ini perlu persetujuan pemilik toko.",
     "payoutNotFound": "Kas hanya dapat dikeluarkan sesuai pembayaran supplier yang dicatat pemilik.",
+    "receiptRequired": "Biaya toko perlu foto nota.",
+    "accountMoneyNotAllowed": "Anda tidak memiliki izin mencatat uang lewat QRIS, EDC, atau bank.",
     "providerConfirmed": "Pembayaran yang dikonfirmasi penyedia hanya dicatat oleh server.",
     "notCheckable": "Pembayaran ini tidak perlu dicocokkan dengan mutasi.",
     "alreadyChecked": "Pembayaran ini sudah ditandai demikian."
@@ -112,18 +121,22 @@
     "over": "Lebih {amount}",
     "difference": "Selisih kas",
     "adjusted": "Selisih kas diselesaikan",
-    "receive": "Terima",
+    "receive": "Terima bayaran",
     "settle": "Selesaikan",
     "nothingOwed": "Semua pelanggan sudah lunas.",
-    "supplierPaid": "Bayar supplier"
+    "supplierPaid": "Bayar supplier",
+    "kasbonGranted": "Kasbon",
+    "kasbonSettled": "Cicilan kasbon",
+    "salaryPaid": "Gaji"
   },
   "moveKind": {
     "withdrawal": "Setor ke pemilik",
     "expense": "Biaya toko",
     "deposit": "Setor ke bank",
-    "float": "Tambah uang kembalian",
-    "transfer": "Pindah ke laci lain",
-    "transferIn": "Pindahan dari laci lain",
+    "float": "Tambah kembalian",
+    "transfer": "Pindah laci",
+    "transferOut": "Pindah ke laci",
+    "transferIn": "Pindah dari laci",
     "income": "Uang masuk lain"
   },
   "count": {
@@ -139,6 +152,9 @@
     "reasonHint": "Tulis alasan selisih terlebih dahulu."
   },
   "move": {
+    "drawerUntouched": "Uang di laci tidak berubah.",
+    "paidFrom": "Dibayar dari",
+    "receivedIn": "Diterima di",
     "kind": "Jenis",
     "account": "Ke rekening",
     "reason": "Keterangan",
@@ -150,7 +166,18 @@
     "to": "Ke laci",
     "hintTo": "Pilih laci tujuan.",
     "category": "Kategori",
-    "hintCategory": "Pilih kategori."
+    "hintCategory": "Pilih kategori.",
+    "inDrawer": "Laci: {drawer}",
+    "ask": "Minta persetujuan",
+    "askHint": "Melebihi batas laci {amount}. Setelah pemilik toko setuju, catat di Kas.",
+    "askBlocked": "Melebihi batas laci {amount}. Minta pemilik toko mencatatnya.",
+    "receipt": "Foto nota",
+    "receiptHint": "Jika tidak ada nota, foto barang yang dibeli.",
+    "hintReceipt": "Ambil foto nota.",
+    "receiptTake": "Ambil foto",
+    "receiptRetake": "Foto ulang",
+    "photoUnavailable": "Belum ada di perangkat ini",
+    "photoMismatch": "Foto rusak"
   },
   "settle": {
     "title": "Selisih kas",
@@ -175,6 +202,7 @@
     "keep": "Tetap di sini"
   },
   "history": {
+    "openHint": "Catatan uang per hari",
     "open": "Riwayat",
     "title": "Riwayat kas",
     "today": "Hari ini",
@@ -191,7 +219,20 @@
       "record": "Catatan"
     },
     "voidLabel": "Batalkan pembayaran {amount} pukul {time}",
-    "voidCashLabel": "Batalkan catatan kas {amount} pukul {time}"
+    "voidCashLabel": "Batalkan catatan kas {amount} pukul {time}",
+    "receipt": "Lihat nota",
+    "receiptTitle": "Nota",
+    "photoPrevious": "Foto sebelumnya",
+    "photoNext": "Foto berikutnya",
+    "photoDownload": "Simpan foto",
+    "photoPosition": "{index} dari {total}",
+    "hasReceipt": "Ada nota",
+    "filter": {
+      "kind": "Jenis",
+      "staff": "Dicatat oleh",
+      "method": "Metode"
+    },
+    "searchHint": "Cari servisan, catatan, atau nama"
   },
   "void": {
     "title": "Pembatalan pembayaran",
@@ -219,6 +260,7 @@
   },
   "methods": {
     "title": "Metode pembayaran",
+    "listTitle": "QRIS, EDC, dan transfer",
     "summary": "QRIS, EDC, dan rekening transfer",
     "add": "Tambah metode",
     "addTitle": "Tambah metode",
@@ -356,10 +398,12 @@
     "namePlaceholder": "Contoh: Laci aksesoris",
     "usedBy": "Dipakai oleh",
     "everyone": "Semua jabatan",
-    "someRoles": "Pilih jabatan",
-    "ownersHint": "Pemilik selalu dapat memakai semua laci.",
+    "someRoles": "Jabatan tertentu",
     "roleRequired": "Pilih minimal satu jabatan.",
-    "activeCaption": "Jika dinonaktifkan, laci tidak dapat dipilih. Catatan lama tetap ada."
+    "activeCaption": "Jika dinonaktifkan, laci tidak dapat dipilih. Catatan lama tetap ada.",
+    "cashOutLimit": "Batas tanpa persetujuan",
+    "cashOutLimitHint": "Berlaku untuk setor ke pemilik dan biaya toko.",
+    "limitRequired": "Isi batas uang keluar."
   },
   "category": {
     "other": "Lainnya",
@@ -379,31 +423,65 @@
     "expense": "Biaya toko",
     "income": "Uang masuk lain",
     "add": "Tambah",
-    "addTitle": "Tambah kategori",
+    "addTitle": "Kategori baru",
     "editTitle": "Ubah kategori",
+    "nameExpense": "Nama kategori biaya toko",
+    "nameIncome": "Nama kategori uang masuk",
     "namePlaceholder": "Contoh: Sewa tempat",
     "nameTaken": "Kategori dengan nama ini sudah ada.",
-    "activeCaption": "Jika dinonaktifkan, kategori tidak dapat dipilih. Catatan lama tetap memakai namanya.",
-    "otherHint": "Pilihan Lainnya selalu tersedia."
+    "activeCaption": "Jika dinonaktifkan, kategori tidak dapat dipilih. Catatan lama tetap memakai namanya."
+  },
+  "cashOut": {
+    "approvedTitle": "Siap dicatat",
+    "waitingTitle": "Menunggu persetujuan",
+    "approvedBy": "Disetujui {name}",
+    "record": "Catat",
+    "recordTitle": "Catat uang keluar {amount}?",
+    "recordBody": "Catat setelah uang diambil dari laci.",
+    "recorded": "Uang keluar dicatat.",
+    "rejected": "{name} menolak uang keluar {amount}.",
+    "rejectedNote": "{name} menolak uang keluar {amount}: {note}",
+    "recordReceiptBody": "Ambil uang dari laci.",
+    "recordReceipt": "Foto nota",
+    "asked": "Permintaan dikirim ke pemilik toko."
+  },
+  "positions": {
+    "title": "Posisi kas",
+    "open": "Posisi kas",
+    "today": "Hari ini",
+    "week": "7 hari",
+    "month": "30 hari",
+    "in": "Masuk {amount}",
+    "out": "Keluar {amount}",
+    "drawers": "Uang di laci sekarang",
+    "accounts": "QRIS, EDC, dan transfer",
+    "none": "Belum ada laci atau metode pembayaran.",
+    "now": "Sekarang",
+    "inHeader": "Masuk",
+    "outHeader": "Keluar",
+    "period": "Masuk dan keluar",
+    "accountsHint": "Saldo rekening tidak terlihat di Bolusi. Cek di aplikasi bank.",
+    "openHint": "Laci, QRIS, EDC, dan transfer"
   },
   "checks": {
     "title": "Cocokkan mutasi",
     "summary": "{count} pembayaran perlu dicek",
-    "missingCount": "{count} tidak ada di mutasi",
+    "missingCount": "{count} di antaranya tidak ada di mutasi",
     "matched": "Cocok",
     "notFound": "Tidak ada di mutasi",
     "missing": "Tidak ada di mutasi",
     "flaggedBy": "Ditandai oleh {name}",
-    "doneMatched": "{method} {amount} ditandai cocok.",
-    "doneMissing": "{method} {amount} ditandai tidak ada di mutasi.",
+    "doneMatched": "{title} {amount} ditandai cocok.",
+    "doneMissing": "{title} {amount} ditandai tidak ada di mutasi.",
     "takenBy": "Diterima oleh {name}",
     "none": "Semua pembayaran nontunai sudah dicocokkan.",
-    "hint": "Bandingkan dengan mutasi rekening atau laporan EDC.",
     "answerLabel": "{answer}: {method} {amount}, {time}",
     "col": {
       "payment": "Pembayaran",
       "status": "Status"
     },
-    "open": "Perlu dicek"
+    "open": "Perlu dicek",
+    "missingTitle": "Tidak ada di mutasi",
+    "openTitle": "Belum dicek"
   }
 }

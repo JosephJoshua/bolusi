@@ -4,7 +4,14 @@
 import { sql } from 'kysely';
 import { z } from 'zod';
 
-import type { QueryContext, QueryPage } from '@bolusi/core';
+import {
+  type QueryContext,
+  type QueryPage,
+  shopSynonyms,
+  tableInputShape,
+  tablePage,
+  type TablePage,
+} from '@bolusi/core';
 
 import { deviceCode } from '../../shared/device-code.js';
 import { userNames } from '../../shared/user-names.js';
@@ -167,31 +174,61 @@ export type BillFilter = (typeof BILL_FILTERS)[number];
 /** The filters the Tagihan list offers a person (`open` is for an order's own bills). */
 export type BillListFilter = Exclude<BillFilter, 'open'>;
 
+/** The columns a bills table sorts by. */
+export const BILL_COLUMNS = ['supplier', 'bill', 'due', 'total'] as const;
+export type BillColumn = (typeof BILL_COLUMNS)[number];
+
 export const listBillsInput = z
   .object({
     filter: z.enum(BILL_FILTERS).default('open'),
     /** Only one order's bills. */
     orderId: z.string().min(1).nullable().default(null),
+    /** Any of these suppliers. */
+    supplierIds: z.array(z.string().min(1)).max(100).default([]),
+    /** Billed on or after / before these times. */
+    billedFrom: z.number().int().nullable().default(null),
+    billedBefore: z.number().int().nullable().default(null),
+    ...tableInputShape(BILL_COLUMNS),
     /** The start of the device's day, which `overdue` counts from. */
     today: z.number().int().min(0).default(0),
     limit: z.number().int().min(1).max(500).default(100),
-    offset: z.number().int().min(0).default(0),
   })
   .strict();
 export type ListBillsInput = z.input<typeof listBillsInput>;
 
+/** How a bills table searches and sorts: by supplier, its own and the supplier's numbers. */
+export const BILL_TABLE = {
+  id: (bill: BillRow) => bill.id,
+  document: (bill: BillRow) => ({
+    text: [bill.supplierName],
+    codes: [bill.billNumber, bill.supplierRef, bill.orderNumber],
+  }),
+  value: (bill: BillRow, column: BillColumn) =>
+    column === 'supplier'
+      ? bill.supplierName
+      : column === 'bill'
+        ? bill.billedOn
+        : column === 'due'
+          ? bill.dueOn
+          : bill.total,
+};
+
 /**
  * Standing bills by when they fall due (the soonest first, no date last); all of them newest
- * first. What is owed is read from the payments, so `unpaid` and `overdue` page after reading it.
+ * first. What is owed is read from the payments, so `unpaid` and `overdue` keep only what is owed;
+ * every bill kept is searched and sorted before the page is cut.
  */
 export async function listBillsHandler(
   input: z.output<typeof listBillsInput>,
   qctx: Qctx,
-): Promise<QueryPage<BillRow>> {
+): Promise<TablePage<BillRow>> {
   const owing = input.filter === 'unpaid' || input.filter === 'overdue';
   let query = storeBills(qctx);
   if (input.filter !== 'all') query = query.where('b.status', '=', 'open');
   if (input.orderId !== null) query = query.where('b.orderId', '=', input.orderId);
+  if (input.supplierIds.length > 0) query = query.where('b.supplierId', 'in', input.supplierIds);
+  if (input.billedFrom !== null) query = query.where('b.billedOn', '>=', input.billedFrom);
+  if (input.billedBefore !== null) query = query.where('b.billedOn', '<', input.billedBefore);
   if (input.filter === 'overdue') query = query.where('b.dueOn', '<', input.today);
   const ordered =
     input.filter === 'all'
@@ -200,15 +237,13 @@ export async function listBillsHandler(
           .orderBy(sql`CASE WHEN b.due_on IS NULL THEN 1 ELSE 0 END`)
           .orderBy('b.dueOn')
           .orderBy('b.billedOn');
-  // One past the page says whether another follows.
-  const raws = await (owing ? ordered : ordered.limit(input.limit + 1).offset(input.offset))
-    .orderBy('b.id')
-    .execute();
+  // Every bill the facets keep: search and a column's sort rank them all before the page is cut.
+  const raws = await ordered.orderBy('b.id').execute();
   const balances = await storeBalances(qctx, [...new Set(raws.map((raw) => raw.supplierId))]);
   const totals = new Map(balances.bills.map((bill) => [bill.id, bill.total]));
   const voidIds = raws.filter((raw) => raw.status !== 'open').map((raw) => raw.id);
   const voidLines = await billLines(qctx, voidIds);
-  let rows = raws.map((raw) =>
+  const rows = raws.map((raw) =>
     toRow(
       raw,
       totals.get(raw.id) ??
@@ -219,14 +254,8 @@ export async function listBillsHandler(
       balances,
     ),
   );
-  if (owing) {
-    rows = rows
-      .filter((row) => row.balance > 0)
-      .slice(input.offset, input.offset + input.limit + 1);
-  }
-  const more = rows.length > input.limit;
-  if (more) rows.pop();
-  return { rows, nextCursor: more ? String(input.offset + input.limit) : null };
+  const owed = owing ? rows.filter((row) => row.balance > 0) : rows;
+  return tablePage(owed, input, BILL_TABLE, await shopSynonyms(qctx));
 }
 
 export const listBillsQuery = {

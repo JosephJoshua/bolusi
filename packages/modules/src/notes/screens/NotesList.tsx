@@ -112,6 +112,7 @@ export function NotesList({
           error: {
             title: translateErrorCode(query.code),
             errorCode: query.code,
+            detailsLabel: t('core.status.supportDetails'),
             retryLabel: t('core.action.retry'),
             onRetry: () => setReloadNonce((current) => current + 1),
           },
@@ -168,6 +169,7 @@ export function NotesList({
           // archived" — so it reads on a monochrome screen and is not a second primary when active.
           label={showArchived ? tn('notes.filter.hideArchived') : tn('notes.filter.showArchived')}
           variant="secondary"
+          size="compact"
           onPress={() => setShowArchived((current) => !current)}
           testID={`${testID}.archivedToggle`}
         />
@@ -195,7 +197,8 @@ export function NotesList({
                 />
               )
             }
-            trailing={
+            // Under the text, so the title keeps the row's width instead of wrapping beside a chip.
+            below={
               <SyncStatusChip
                 syncStatuses={statusesFor(loaded?.statuses ?? {}, row.id)}
                 pendingLabel={t('sync.chip.pending')}
@@ -228,7 +231,7 @@ function secondaryFor(row: NoteRow, now: number): string {
 }
 
 const styles = StyleSheet.create({
-  toolbar: { marginBottom: space.md },
+  toolbar: { marginBottom: space.sm, alignItems: 'flex-end' },
   archivedHint: {
     ...type.caption,
     color: color.textMuted,

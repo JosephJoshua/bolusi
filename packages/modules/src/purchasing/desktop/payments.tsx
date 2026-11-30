@@ -2,13 +2,13 @@
 // bill or cancel a payment made by mistake. The form's state and checks are the phone's
 // (`pay.tsx`).
 import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
-import { Button, Section, Segmented, TextArea, TextField } from '@bolusi/ui-web';
+import { Button, ChoiceList, Section, TextArea, TextField } from '@bolusi/ui-web';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
 import type { BillDetailRow } from '../bills/queries.js';
 import { usePayForm, useVoidPayment } from '../pay.js';
-import { paymentLine, sourceLabel } from '../payments/pay-form.js';
+import { paymentLine, severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
 import type { PaymentRow } from '../payments/queries.js';
 import { discardCopy } from './dialogs.js';
 import { PriceField } from './bills.js';
@@ -116,19 +116,18 @@ export function PayDialog({
       }
       onSubmit={form.save}
       submitDisabled={form.gap !== null}
-      hint={form.gap === null ? null : tp(form.gap)}
+      // Whatever still stops the payment sits beside the button, never scrolled out of view.
+      hint={form.gap}
       size="sm"
       testId={testId}
     >
-      <p className="tabular text-body text-text-muted">
-        {tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) })}
-      </p>
       <div>
         <PriceField
           label={tp('purchasing.pay.amount')}
           value={draft.amount}
           onChange={(text) => setDraft({ ...draft, amount: text })}
           max={MAX_PAYMENT}
+          hint={tp('purchasing.pay.balanceHint', { amount: formatMoney(bill.balance) })}
           testId={`${testId}.amount`}
         />
         {form.above ? (
@@ -141,15 +140,14 @@ export function PayDialog({
         <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.pay.source')}</p>
         <QueryPanel query={form.sources} onRetry={form.retrySources}>
           {(rows) => (
-            <Segmented
+            <ChoiceList
               label={tp('purchasing.pay.source')}
               options={rows.map((source) => ({
                 value: source.source,
-                label: sourceLabel(source, rows),
+                label: sourceLabel(source, severalDrawers(rows)),
               }))}
               value={draft.source}
               onChange={(source) => setDraft({ ...draft, source })}
-              wrap
               testId={`${testId}.source`}
             />
           )}
@@ -198,7 +196,7 @@ export function VoidPaymentDialog({
       size="sm"
       testId={testId}
     >
-      <p className="text-body text-text-muted">{tp('purchasing.pay.voidHint')}</p>
+      <p className="text-body text-text-muted">{voidPaymentHint(payment)}</p>
       <TextArea
         label={tp('purchasing.bill.voidReason')}
         value={form.reason}

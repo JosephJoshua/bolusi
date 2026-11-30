@@ -1,14 +1,15 @@
 // One stock opname on the counter PC: what it counts and how far it is, the count sheet, and for
 // whoever runs it the review. Its next step sits on the right: end the counting, approve, or cancel.
 import { formatDateTime, formatMoney } from '@bolusi/i18n';
-import { Button, Chip, Menu, Segmented } from '@bolusi/ui-web';
-import { Ban, CheckCheck, ClipboardCheck, FileText, Keyboard, Printer } from 'lucide-react';
+import { Banner, Button, Chip, Menu, Progress, RecordNumber, Segmented } from '@bolusi/ui-web';
+import { CheckCheck, ClipboardCheck, FileText, Keyboard, Printer } from 'lucide-react';
 import { useState } from 'react';
 
-import { QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import type { DocumentPrinter } from '../../screen-kit/index.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
+import { useApplyOpname } from '../opname/actions.js';
 import type { OpnameRow, OpnameSheetPrintRow } from '../opname/queries.js';
 import {
   OPNAME_STAGE_CHIP,
@@ -86,7 +87,7 @@ export function OpnameWork({
           name: opname.closedByName ?? '',
         });
   const counters = opname.counters.map((counter) => counter.name ?? '').filter(Boolean);
-  // Whoever runs the opname switches between the sheet and the review in the toolbar row.
+  // Whoever runs the opname switches between the sheet and the review beside its next step.
   const viewSwitch = runs ? (
     <Segmented<Tab>
       options={[
@@ -157,15 +158,14 @@ export function OpnameWork({
     setTask(null);
     onNotice(notice);
   };
+  const apply = useApplyOpname(opname, () => onNotice('inventory.opname.done.applied'));
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <div className="flex flex-wrap items-start gap-x-6 gap-y-3 px-6 pt-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="tabular text-title font-semibold text-text">
-              {opname.opnameNumber}
-            </span>
+            <RecordNumber value={opname.opnameNumber} size="title" />
             <span data-testid={`${testId}.stage`}>
               <Chip
                 label={ti(`inventory.opname.stage.${opname.stage}`)}
@@ -174,8 +174,15 @@ export function OpnameWork({
               />
             </span>
             <span className="break-words text-body text-text">
-              {opnameScopeText(opname, categories)} · {opnameProgressText(opname)}
+              {opnameScopeText(opname, categories)}
             </span>
+            <Progress
+              done={opname.countedCount}
+              total={opname.partCount}
+              unit={ti('inventory.opname.progressUnit')}
+              label={opnameProgressText(opname)}
+              testId={`${testId}.progress`}
+            />
             {review === null ? null : (
               <span className="flex flex-wrap gap-x-3 text-body" data-testid={`${testId}.totals`}>
                 <span className="whitespace-nowrap text-text-muted">
@@ -215,13 +222,18 @@ export function OpnameWork({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {open && runs ? (
-            <Button
-              label={ti('inventory.opname.reject.action')}
-              icon={Ban}
-              onClick={() => setTask('reject')}
-              data-testid={`${testId}.reject`}
-            />
+            <>
+              {/* Set apart from the next step, so it never reads as one. */}
+              <Button
+                label={ti('inventory.opname.reject.action')}
+                variant="dangerText"
+                onClick={() => setTask('reject')}
+                data-testid={`${testId}.reject`}
+              />
+              <span className="mx-1 h-6 w-px bg-border" aria-hidden />
+            </>
           ) : null}
+          {viewSwitch}
           {opname.stage === 'counting' && counts ? (
             <Button
               label={ti('inventory.opname.submit.action')}
@@ -243,6 +255,30 @@ export function OpnameWork({
         </div>
       </div>
 
+      {apply.message === null && apply.runner.errorCode === null ? null : (
+        <div className="flex flex-col gap-2 px-6 pt-3">
+          <ActionError errorCode={apply.runner.errorCode} onDismiss={apply.runner.clearError} />
+          {apply.message === null ? null : (
+            <div data-testid={`${testId}.unapplied`}>
+              <Banner
+                tone="warning"
+                message={apply.message}
+                action={
+                  apply.apply === null ? undefined : (
+                    <Button
+                      label={ti('inventory.opname.unapplied.apply')}
+                      onClick={apply.apply}
+                      disabled={apply.runner.busy}
+                      data-testid={`${testId}.apply`}
+                    />
+                  )
+                }
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {loaded === null || loaded.sheet === null ? (
         <QueryPanel query={query} onRetry={() => undefined}>
           {() => null}
@@ -252,7 +288,6 @@ export function OpnameWork({
           review={loaded.review}
           canRecount={open && runs}
           onRecount={(itemIds) => setTask({ recount: itemIds })}
-          lead={viewSwitch}
           testId={`${testId}.review`}
         />
       ) : (
@@ -261,7 +296,6 @@ export function OpnameWork({
           lines={loaded.sheet.lines}
           categories={categories}
           editable={counting}
-          lead={viewSwitch}
           tools={paperTools}
           sheetId={counting ? (typing?.sheetId ?? null) : null}
           testId={`${testId}.sheet`}

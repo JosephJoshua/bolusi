@@ -6,6 +6,7 @@ import {
   AppShell,
   Banner,
   Button,
+  CountBadge,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -73,6 +74,7 @@ export function QueryView<TData>({
         <ErrorState
           title={translateErrorCode(query.code)}
           errorCode={query.code}
+          detailsLabel={t('core.status.supportDetails')}
           retryLabel={t('core.action.retry')}
           onRetry={onRetry}
           testID={`${testID}.error`}
@@ -149,6 +151,7 @@ export function FlowScreen({
   stale,
   scrollKey,
   wide,
+  help,
   testID,
   children,
 }: {
@@ -190,6 +193,8 @@ export function FlowScreen({
   readonly scrollKey?: string | number | undefined;
   /** The step lays its halves out in `Columns` (AppShell `wide`). */
   readonly wide?: boolean | undefined;
+  /** Already-localized help for the step, behind the header's info button (AppShell `help`). */
+  readonly help?: string | undefined;
   readonly testID: string;
   readonly children: ReactNode;
 }): React.JSX.Element {
@@ -206,6 +211,11 @@ export function FlowScreen({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       overlay={overlay}
+      help={
+        help === undefined
+          ? undefined
+          : { text: help, label: t('core.action.help'), closeLabel: t('core.action.close') }
+      }
       // In the fixed banner slot, not the scrolling content: a refusal must be seen wherever the
       // user had scrolled to when they pressed the bottom action. The stale notice outranks a
       // refusal, since it says why the refusal happened.
@@ -232,12 +242,12 @@ export function FlowScreen({
           <Button label={staleNow.backLabel} onPress={onBack} testID={`${testID}.staleBack`} />
         ) : primaryLabel === undefined || onPrimary === undefined ? undefined : (
           <View>
+            {/* One line over the answers: what still blocks the primary, else the question. */}
             {primaryDisabled === true && primaryHint !== undefined ? (
               <Text style={styles.hint} testID={`${testID}.primaryHint`}>
                 {primaryHint}
               </Text>
-            ) : null}
-            {question === undefined ? null : (
+            ) : question === undefined ? null : (
               <Text style={styles.question} testID={`${testID}.question`}>
                 {question}
               </Text>
@@ -250,6 +260,7 @@ export function FlowScreen({
                     onPress={secondary.onPress}
                     variant="secondary"
                     disabled={secondary.disabled === true || busy}
+                    fill
                     testID={secondary.testID}
                   />
                 </View>
@@ -261,6 +272,7 @@ export function FlowScreen({
                   variant={primaryVariant ?? 'primary'}
                   disabled={primaryDisabled === true || busy}
                   busy={busy}
+                  fill={secondary !== undefined}
                   testID={`${testID}.primary`}
                 />
               </View>
@@ -289,12 +301,15 @@ export function FlowScreen({
  */
 export function Section({
   title,
+  count,
   action,
   first = false,
   children,
   testID,
 }: {
   readonly title: string;
+  /** How many the section holds, as a badge beside its title, never "(3)" in it. */
+  readonly count?: number | undefined;
   readonly action?: ReactNode;
   /** The screen's first section: the screen's own top padding is room enough above it. */
   readonly first?: boolean | undefined;
@@ -306,7 +321,20 @@ export function Section({
       <View
         style={[styles.sectionHeader, action === undefined ? null : styles.sectionHeaderAction]}
       >
-        <Text style={styles.sectionTitle}>{title}</Text>
+        {/* The count rides inside the title's text, so a title that wraps at a large font keeps
+            it after its last word instead of out at the far edge of the line it no longer fills. */}
+        <Text style={styles.sectionTitle}>
+          {title}
+          {count === undefined ? null : (
+            <>
+              {' '}
+              <CountBadge
+                count={count}
+                testID={testID === undefined ? undefined : `${testID}.count`}
+              />
+            </>
+          )}
+        </Text>
         {/* A TextButton's padding is hit area: its text lines up with the content's right edge. */}
         {action === undefined ? null : <View style={styles.sectionAction}>{action}</View>}
       </View>
@@ -322,16 +350,19 @@ const styles = StyleSheet.create({
   answers: { flexDirection: 'row', gap: space.md },
   answer: { flex: 1 },
   section: { marginTop: space['2xl'] },
+  // The action goes under the title, at the end, when both do not fit on one line (a large font),
+  // so neither breaks mid-phrase beside the other.
   sectionHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: space.sm,
-    gap: space.sm,
+    columnGap: space.sm,
   },
   // Room for the compact action's 36 dp beside the title; without one the title adds no padding.
   sectionHeaderAction: { minHeight: size.control },
-  // Shares the row with the title and wraps inside it at a large font, never running off the edge.
-  sectionAction: { marginRight: -space.sm, flexShrink: 1 },
+  // Its own text still wraps rather than running off the edge when even a line alone is too narrow.
+  sectionAction: { marginRight: -space.sm, marginLeft: 'auto', flexShrink: 1 },
   sectionTitle: { ...type.heading, color: color.text, flexShrink: 1 },
 });

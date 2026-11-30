@@ -4,6 +4,8 @@
 // same checks, the same `openTicket` input, kept across an idle lock and released only on save or
 // discard.
 import { useIntakeDraft, useOpenTicket } from '../intake-draft.js';
+import { useListedQuote } from '../intake-prices.js';
+import type { ListedLine } from '../listed-quote.js';
 import { formatMoney, formatPhone, t } from '@bolusi/i18n';
 import {
   Button,
@@ -20,7 +22,7 @@ import {
   Segmented,
   TextArea,
   TextField,
-  ToggleChip,
+  ChipGrid,
   Tooltip,
   controlClass,
   useSelectOnFocus,
@@ -41,6 +43,8 @@ import {
   intakeDirty,
   intakeNeedsVideo,
   intakeTotal,
+  listedAsDiscount,
+  withoutLine,
   phoneText,
   priceKinds,
   restOfChecksOk,
@@ -115,6 +119,7 @@ const PROBLEM_FIELD: Readonly<Record<IntakeProblem, string>> = {
   quoteLines: 'repair.desk.intake.line.0.description',
   incompleteLine: 'repair.desk.intake.lines',
   negativeTotal: 'repair.desk.intake.lines',
+  belowList: 'repair.desk.intake.lines',
   downPaymentAboveTotal: 'repair.desk.intake.downPayment',
   downPaymentMethod: 'repair.desk.intake.downPaymentMethod.methods',
   downPaymentReference: 'repair.desk.intake.downPaymentMethod.reference',
@@ -186,12 +191,16 @@ export function IntakePage({
   // Null while loading: a restored draft's DP method waits for them rather than becoming cash.
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? [];
+  const quote = useListedQuote(draft, setDraft, options);
   const problemsBy = useMemo(
     () =>
       Object.fromEntries(
-        SECTIONS.map((section) => [section, stepProblems(draft, section, options, accounts)]),
+        SECTIONS.map((section) => [
+          section,
+          stepProblems(draft, section, options, accounts, quote.floor),
+        ]),
       ),
-    [draft, options, accounts],
+    [draft, options, accounts, quote.floor],
   ) as Readonly<Record<Section, IntakeProblem[]>>;
   const problems = SECTIONS.flatMap((section) => problemsBy[section]);
   const problemText = (problem: IntakeProblem): string | undefined =>
@@ -435,7 +444,12 @@ export function IntakePage({
                   options={options}
                   kinds={priceKinds(runtime.hasPermission(REPAIR_PERMISSION.discount))}
                   lineError={problemText('incompleteLine')}
-                  totalError={problemText('negativeTotal') ?? problemText('quoteLines')}
+                  totalError={
+                    problemText('negativeTotal') ??
+                    problemText('belowList') ??
+                    problemText('quoteLines')
+                  }
+                  listed={quote.listed}
                   downPaymentError={problemText('downPaymentAboveTotal')}
                   accounts={accounts}
                   referenceError={problemText('downPaymentReference')}
@@ -689,24 +703,17 @@ export function DeviceFields({
             />
             {/* Quick picks only while the brand is still open; a catalog model already gave it. */}
             {matched !== null ? null : (
-              <div
-                className="flex flex-wrap gap-2"
-                aria-label={tn('repair.options.list.brands')}
-                role="group"
-              >
-                {options.brands.map((option) => {
+              <ChipGrid
+                label={tn('repair.options.list.brands')}
+                options={options.brands.map((option) => {
                   const brand = optionLabel('brands', option);
-                  return (
-                    <ToggleChip
-                      key={option.id}
-                      label={brand}
-                      selected={device.brand === brand}
-                      onToggle={() => set({ brand })}
-                      skipTab
-                    />
-                  );
+                  return { value: brand, label: brand };
                 })}
-              </div>
+                isSelected={(brand) => device.brand === brand}
+                // A shortcut into the field above: tapping the picked one again empties it.
+                onToggle={(brand) => set({ brand: device.brand === brand ? '' : brand })}
+                skipTab
+              />
             )}
           </div>
         </div>
@@ -754,21 +761,13 @@ export function DeviceFields({
             data-testid="repair.desk.intake.color"
           />
           {colours.length === 0 ? null : (
-            <div
-              className="flex flex-wrap gap-2"
-              role="group"
-              aria-label={tn('repair.device.colorField')}
-            >
-              {colours.map((colour) => (
-                <ToggleChip
-                  key={colour}
-                  label={colour}
-                  selected={device.color === colour}
-                  onToggle={() => set({ color: device.color === colour ? '' : colour })}
-                  skipTab
-                />
-              ))}
-            </div>
+            <ChipGrid
+              label={tn('repair.device.colorField')}
+              options={colours.map((colour) => ({ value: colour, label: colour }))}
+              isSelected={(colour) => device.color === colour}
+              onToggle={(colour) => set({ color: device.color === colour ? '' : colour })}
+              skipTab
+            />
           )}
         </div>
         {/* A claim's phone keeps the IMEI its servisan wrote down: shown, never retyped. */}
@@ -1057,16 +1056,16 @@ function ConditionFields({
           <p className="mb-2 text-small font-semibold text-text">
             {tn('repair.condition.repairTypes')}
           </p>
-          <div className="flex flex-wrap gap-2" data-testid="repair.desk.intake.repairTypes">
-            {options.repairTypes.map((option) => (
-              <ToggleChip
-                key={option.id}
-                label={optionLabel('repairTypes', option)}
-                selected={draft.repairTypes.includes(option.id)}
-                onToggle={() => update({ repairTypes: toggled(draft.repairTypes, option.id) })}
-              />
-            ))}
-          </div>
+          <ChipGrid
+            label={tn('repair.condition.repairTypes')}
+            options={options.repairTypes.map((option) => ({
+              value: option.id,
+              label: optionLabel('repairTypes', option),
+            }))}
+            isSelected={(id) => draft.repairTypes.includes(id)}
+            onToggle={(id) => update({ repairTypes: toggled(draft.repairTypes, id) })}
+            testId="repair.desk.intake.repairTypes"
+          />
           <GradePicker
             questions={gradeQuestions(draft.repairTypes, options.repairTypes, options.grades)}
             picks={draft.grades}
@@ -1147,16 +1146,15 @@ export function AccessoryChips({
       <p className="mb-2 text-small font-semibold text-text">
         {tn('repair.condition.peripherals')}
       </p>
-      <div className="flex flex-wrap gap-2">
-        {accessories.map((option) => (
-          <ToggleChip
-            key={option.id}
-            label={optionLabel('accessories', option)}
-            selected={draft.peripherals.includes(option.id)}
-            onToggle={() => update({ peripherals: toggled(draft.peripherals, option.id) })}
-          />
-        ))}
-      </div>
+      <ChipGrid
+        label={tn('repair.condition.peripherals')}
+        options={accessories.map((option) => ({
+          value: option.id,
+          label: optionLabel('accessories', option),
+        }))}
+        isSelected={(id) => draft.peripherals.includes(id)}
+        onToggle={(id) => update({ peripherals: toggled(draft.peripherals, id) })}
+      />
     </div>
   );
 }
@@ -1239,6 +1237,53 @@ function AngleTile({
 
 const EMPTY_LINE: QuoteLineDraft = { kind: 'part', description: '', amount: 0 };
 
+/**
+ * Under a line the list filled and the counter changed, right under its amount: the list's price,
+ * and the way down, a discount, for those who may give one.
+ */
+function ListedPrice({
+  line,
+  listed,
+  mayDiscount,
+  onDiscount,
+  testID,
+}: {
+  readonly line: QuoteLineDraft;
+  readonly listed: ListedLine | undefined;
+  readonly mayDiscount: boolean;
+  readonly onDiscount: (listAmount: number) => void;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (listed === undefined || line.amount === listed.amount) return null;
+  // Rp 0 is a price still to come (checked first), not a lower one.
+  const below = line.amount > 0 && line.amount < listed.amount;
+  return (
+    <div
+      className="col-span-2 col-start-2 mt-1 flex flex-wrap items-center gap-x-3 text-small"
+      data-testid={testID}
+    >
+      <span className={below ? 'text-warning' : 'text-text-muted'}>
+        {tn(below ? 'repair.price.belowListed' : 'repair.price.listed', {
+          amount: formatMoney(listed.amount),
+        })}
+      </span>
+      {!below ? null : mayDiscount ? (
+        <Button
+          label={tn('repair.price.toDiscount', {
+            amount: formatMoney(listed.amount - line.amount),
+          })}
+          variant="text"
+          size="sm"
+          onClick={() => onDiscount(listed.amount)}
+          data-testid={`${testID}.toDiscount`}
+        />
+      ) : (
+        <span className="text-text-muted">{tn('repair.price.discountByOwner')}</span>
+      )}
+    </div>
+  );
+}
+
 /** Price lines edited where they stand, a row each; with none yet, one empty row is offered. */
 function PriceFields({
   draft,
@@ -1250,11 +1295,14 @@ function PriceFields({
   downPaymentError,
   accounts,
   referenceError,
+  listed,
 }: {
   readonly draft: IntakeDraft;
   readonly update: (patch: Partial<IntakeDraft>) => void;
   readonly options: IntakeOptionLists;
   readonly kinds: readonly PriceKind[];
+  /** The list's price for each picked repair it prices, by a line's `listed`. */
+  readonly listed: ReadonlyMap<string, ListedLine>;
   readonly lineError: string | undefined;
   readonly totalError: string | undefined;
   readonly downPaymentError: string | undefined;
@@ -1323,7 +1371,8 @@ function PriceFields({
                   data-testid={`repair.desk.intake.line.${String(index)}.amount`}
                   className={`${controlClass(false)} tabular h-9 text-right`}
                 />
-                {lines.length > 1 ? (
+                {/* A list line may go even alone: the customer may want it checked first. */}
+                {lines.length > 1 || line.listed !== undefined ? (
                   <IconButton
                     icon={Trash2}
                     label={
@@ -1331,11 +1380,28 @@ function PriceFields({
                         ? t('core.action.delete')
                         : `${t('core.action.delete')}: ${line.description.trim()}`
                     }
-                    onClick={() => update({ lines: lines.filter((_, i) => i !== index) })}
+                    onClick={() => update(withoutLine({ ...draft, lines }, index))}
                   />
                 ) : (
                   <span />
                 )}
+                {/* Under the description and price, in the row's own columns. */}
+                <ListedPrice
+                  line={line}
+                  listed={line.listed === undefined ? undefined : listed.get(line.listed)}
+                  mayDiscount={kinds.includes('discount')}
+                  onDiscount={(listAmount) =>
+                    update({
+                      lines: listedAsDiscount(
+                        lines,
+                        index,
+                        listAmount,
+                        tn(PRICE_KIND_KEY.discount),
+                      ),
+                    })
+                  }
+                  testID={`repair.desk.intake.line.${String(index)}.listed`}
+                />
               </div>
               {incomplete === undefined ? null : (
                 <p className="mt-1 text-small text-danger">{incomplete}</p>

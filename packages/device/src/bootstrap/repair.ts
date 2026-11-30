@@ -8,6 +8,7 @@
 import type { CommandIdentity } from '@bolusi/core';
 import type { ClientDatabase } from '@bolusi/db-client';
 import { MONEY_ENTRY_ENTITY, type QrisPort } from '@bolusi/modules/money';
+import type { OwnPayResult } from '@bolusi/modules/pay';
 import {
   REPAIR_DOCUMENT_KIND,
   REPAIR_PERMISSION,
@@ -92,6 +93,8 @@ export function createSessionRepairRuntime(deps: {
   readonly scanCode?: RepairRuntime['scanCode'];
   /** QRIS through Xendit for a user (`qris-transport.ts`); absent ⇒ QRIS is only taken by hand. */
   readonly qris?: ((userId: string) => QrisPort) | undefined;
+  /** "Gaji saya" from the server for a user (`pay-transport.ts`); absent ⇒ it is not offered. */
+  readonly ownPay?: ((userId: string) => (at: number) => Promise<OwnPayResult>) | undefined;
   /** The server's nota reader for a user (`ai-transport.ts`); absent ⇒ receiving reads no nota. */
   readonly readNota?:
     ((userId: string) => (mediaId: string) => Promise<NotaReadOutcome>) | undefined;
@@ -137,6 +140,7 @@ export function createSessionRepairRuntime(deps: {
       null,
     capturePhoto: deps.media.capturePhoto,
     readNota: deps.readNota?.(identity.userId),
+    loadPhoto: deps.media.loadThumbnail,
   });
   repair = createRepairRuntime({
     runtime,
@@ -148,6 +152,7 @@ export function createSessionRepairRuntime(deps: {
     inventory,
     purchasing,
     qris: deps.qris?.(identity.userId),
+    ownPay: deps.ownPay?.(identity.userId),
     statusSite: deps.statusSite ?? null,
     scanCode: deps.scanCode,
   });

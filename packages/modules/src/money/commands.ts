@@ -4,7 +4,7 @@
 import { z } from 'zod';
 
 import type { CommandContext, CommandHandlerResult } from '@bolusi/core';
-import { zUuid } from '@bolusi/schemas';
+import { zMediaRef, zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import {
   CASH_ACCOUNT,
@@ -35,7 +35,12 @@ import {
 import { zCategoryId } from './categories.js';
 import { zDocument, type MoneyDocument } from './documents.js';
 import { zAccountRef, zAmount, zReason, zRoleId } from './operations.js';
-import { documentMoneyQuery, drawerForMoveQuery, moneyCategoriesQuery } from './queries.js';
+import {
+  documentMoneyQuery,
+  drawerForMoveQuery,
+  drawersQuery,
+  moneyCategoriesQuery,
+} from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
 import { seesExpected } from './kas.js';
 
@@ -127,6 +132,8 @@ export type PaymentInput = z.input<typeof zPaymentInput>;
 
 // ── accounts ───────────────────────────────────────────────────────────────────────────────────
 
+const zCashOutLimit = z.number().int().min(0).max(MAX_AMOUNT).nullable().default(null);
+
 const accountFields = {
   /** Absent for a new account. */
   accountId: zUuid.optional(),
@@ -141,6 +148,8 @@ export const saveAccountInput = z
     kind: z.enum(MONEY_ACCOUNT_KINDS),
     /** Drawers only: the roles that use it; empty for every role. */
     roleIds: z.array(zRoleId).max(MAX_DRAWER_ROLES).default([]),
+    /** Drawers only: the most one cash-out takes without a store owner; null for the default. */
+    cashOutLimit: zCashOutLimit,
   })
   .strict();
 export type SaveAccountInput = z.input<typeof saveAccountInput>;
@@ -160,7 +169,9 @@ export function saveAccountHandler(
           kind: input.kind,
           name: input.name,
           active: input.active,
-          ...(input.kind === DRAWER_KIND ? { roleIds: [...new Set(input.roleIds)].sort() } : {}),
+          ...(input.kind === DRAWER_KIND
+            ? { roleIds: [...new Set(input.roleIds)].sort(), cashOutLimit: input.cashOutLimit }
+            : {}),
         },
       }),
     ],
@@ -175,6 +186,7 @@ export const saveDrawerInput = z
     name: z.string().trim().min(1).max(MAX_ACCOUNT_NAME),
     active: z.boolean().default(true),
     roleIds: z.array(zRoleId).max(MAX_DRAWER_ROLES).default([]),
+    cashOutLimit: zCashOutLimit,
   })
   .strict();
 export type SaveDrawerInput = z.input<typeof saveDrawerInput>;
@@ -194,6 +206,7 @@ export function saveDrawerHandler(
       name: input.name,
       active: input.active,
       roleIds: input.roleIds,
+      cashOutLimit: input.cashOutLimit,
     },
     ctx,
   );
@@ -356,13 +369,17 @@ export const moveCashInput = z
     drawer: zAccountRef.default(CASH_ACCOUNT),
     /** A cost's or other income's category; null for "Lainnya". */
     category: zCategoryId.nullable().default(null),
+    /** The id a store owner approved this cash-out under (`MONEY_APPROVAL_KIND.cashOut`). */
+    entryId: zUuidV7.optional(),
+    /** A store cost's receipt photo; ignored for every other kind. */
+    receipt: zMediaRef.nullable().default(null),
   })
   .strict();
 export type MoveCashInput = z.input<typeof moveCashInput>;
 
 /**
- * Cash out of or into the drawer. Nobody who sees the drawer takes out more than the book says is
- * in it: the server records cash as it really moved (an offline device's moves may cross), so it
+ * Cash out of or into the drawer, or a cost or other income through an account (an owner's).
+ * Nobody who sees the drawer takes out more than the book says is in it: the server records cash as it really moved (an offline device's moves may cross), so it
  * is stopped here. Someone counting blind is not checked (`cashMoveCheck`).
  */
 export async function moveCashHandler(
@@ -372,7 +389,14 @@ export async function moveCashHandler(
   const kind: CashMoveKind = input.kind;
   // Not for someone counting blind: the refusal would give the drawer away a try at a time.
   const blind = !seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission));
-  if (movesOut(kind) && !blind) {
+  // A cost paid from a QRIS, EDC or bank account takes nothing out of a drawer.
+  const throughAccount =
+    hasCategory(kind) &&
+    input.drawer !== CASH_ACCOUNT &&
+    !(await ctx.query(drawersQuery, { includeInactive: true })).rows.some(
+      (row) => row.ref === input.drawer,
+    );
+  if (movesOut(kind) && !blind && !throughAccount) {
     const drawer =
       (await ctx.query(drawerForMoveQuery, { counts: 0, drawer: input.drawer })).rows[0]
         ?.expected ?? 0;
@@ -383,14 +407,20 @@ export async function moveCashHandler(
       });
     }
   }
-  const op = entryOp(ctx, MONEY_OP.cashMoved, {
-    kind,
-    amount: input.amount,
-    reason: input.reason,
-    account: kind === 'deposit' || kind === 'transfer' ? input.account : null,
-    ...(input.drawer === CASH_ACCOUNT ? {} : { drawer: input.drawer }),
-    category: hasCategory(kind) ? input.category : null,
-  });
+  const op = entryOp(
+    ctx,
+    MONEY_OP.cashMoved,
+    {
+      kind,
+      amount: input.amount,
+      reason: input.reason,
+      account: kind === 'deposit' || kind === 'transfer' ? input.account : null,
+      ...(input.drawer === CASH_ACCOUNT ? {} : { drawer: input.drawer }),
+      category: hasCategory(kind) ? input.category : null,
+      receipt: kind === 'expense' ? input.receipt : null,
+    },
+    input.entryId,
+  );
   return { ops: [op], result: { entryId: op.entityId } };
 }
 

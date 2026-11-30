@@ -1,4 +1,6 @@
 // How stock movements read in a history: what happened, and the signed change.
+import { keepNumbersWhole } from '@bolusi/i18n';
+
 import { OPNAME_USE_KIND, placeQty } from './constants.js';
 import { ti } from './i18n.js';
 import type { MovementRow } from './queries.js';
@@ -12,7 +14,9 @@ export function movementTitle(movement: MovementRow): string {
             opname: movement.useLabel ?? '',
             count: movement.counted ?? 0,
           })
-        : ti('inventory.movement.counted', { count: movement.counted ?? 0 });
+        : placeQty(movement, 'stock') === 0
+          ? ti('inventory.movement.countedSame', { count: movement.counted ?? 0 })
+          : ti('inventory.movement.counted', { count: movement.counted ?? 0 });
     case 'taken':
       return ti('inventory.movement.taken', { use: movement.useLabel ?? '' });
     case 'put_back':
@@ -30,10 +34,17 @@ export function movementTitle(movement: MovementRow): string {
         case 'transfer_cancel':
         case 'transfer_settlement':
           return ti('inventory.movement.transferBack', { transfer: movement.useLabel ?? '' });
+        case 'return_replacement':
+          return ti('inventory.movement.returnReplaced', { return: movement.useLabel ?? '' });
+        case 'return_refused':
+          return ti('inventory.movement.returnRefused', { return: movement.useLabel ?? '' });
         default:
           return ti('inventory.movement.received', { source: movement.useLabel ?? '' });
       }
     case 'sent':
+      if (movement.useKind === 'supplier_return') {
+        return ti('inventory.movement.supplierReturn', { return: movement.useLabel ?? '' });
+      }
       return movement.useKind === 'transfer_settlement'
         ? ti('inventory.movement.transferArrivedLate', { transfer: movement.useLabel ?? '' })
         : ti('inventory.movement.transferOut', { transfer: movement.useLabel ?? '' });
@@ -50,6 +61,16 @@ export function movementChange(movement: MovementRow): string {
   return stock === 0 && rusak !== 0
     ? ti('inventory.movement.rusakChange', { change: signedQty(rusak) })
     : signedQty(stock);
+}
+
+/**
+ * One history line: what happened, then the change kept on its line ("Diterima dari PO-1 · +3").
+ * A count that matched names no change: "Dicek, cocok: 4" already says it.
+ */
+export function movementLine(movement: MovementRow): string {
+  const title = keepNumbersWhole(movementTitle(movement));
+  const change = movementChange(movement);
+  return change === signedQty(0) ? title : `${title}\u00A0· ${change}`;
 }
 
 /** The change as the shelf saw it: "+2", "−1", or "±0" for a count that matched. */

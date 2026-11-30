@@ -8,8 +8,8 @@ import { tp, type PurchasingKey } from '../i18n.js';
 import type { OrderDetailRow, OrderFilter } from '../queries.js';
 import { billLineCheck, billTotal, type BillDetailRow, type BillLineRow } from './queries.js';
 
-/** Belanja's lists: the running orders, the done ones, and (for whoever reads them) the bills. */
-export type BelanjaTab = OrderFilter | 'bills';
+/** Belanja's lists: the running orders, the done ones, the bills (for whoever reads them) and returns. */
+export type BelanjaTab = OrderFilter | 'bills' | 'returns';
 
 export interface BillDraftLine {
   readonly itemId: string;
@@ -20,7 +20,7 @@ export interface BillDraftLine {
 }
 
 /** Days to pay after the nota's date, as suppliers give them; 0 is paid at once. */
-export const BILL_TERMS = [0, 7, 14, 30] as const;
+export const BILL_TERMS = [0, 14, 30] as const;
 export type BillTerm = (typeof BILL_TERMS)[number] | 'other';
 
 /** The nota's date: today, yesterday, or one typed as dd/mm/yyyy. */

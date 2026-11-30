@@ -4,32 +4,16 @@
  * arrived and its stage.
  */
 import { formatDate, t, translateErrorCode } from '@bolusi/i18n';
-import {
-  AppShell,
-  Button,
-  Chip,
-  color,
-  List,
-  type ListState,
-  SegmentedControl,
-  space,
-  Text,
-  touch,
-  type,
-} from '@bolusi/ui';
+import { AppShell, Button, List, type ListState, SegmentedControl, space } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { PlaceHeader, ScreenChrome } from '../../../screen-kit/screens/views.js';
+import { RecordRow } from '../../../screen-kit/screens/record-row.js';
 import { INVENTORY_PERMISSION } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
-import {
-  TRANSFER_STAGE_CHIP,
-  otherStoreText,
-  transferProgress,
-  type StoreChoice,
-} from '../../transfers/form.js';
+import { TRANSFER_STAGE_CHIP, otherStoreText, type StoreChoice } from '../../transfers/form.js';
 import type { TransferFilter, TransferRow } from '../../transfers/queries.js';
 import { useStores } from '../../transfers/stores.js';
 
@@ -85,6 +69,7 @@ export function TransferList({
           error: {
             title: translateErrorCode(query.code),
             errorCode: query.code,
+            detailsLabel: t('core.status.supportDetails'),
             retryLabel: t('core.action.retry'),
             onRetry: () => setReloadNonce((n) => n + 1),
           },
@@ -141,6 +126,7 @@ export function TransferList({
       {place.sections}
       <View style={styles.chips}>
         <SegmentedControl<TransferFilter>
+          layout="scroll"
           options={[
             { value: 'open', label: ti('inventory.transfer.list.open') },
             { value: 'all', label: ti('inventory.transfer.list.all') },
@@ -183,46 +169,27 @@ const TransferListRow = memo(function TransferListRow({
   const store = otherStoreText(row, stores);
   const meta = `${row.transferNumber} · ${formatDate(row.sentAt)}`;
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={[store, stageLabel, transferProgress(row), meta].join(', ')}
-      accessibilityState={{ selected }}
+    <RecordRow
+      title={store}
+      chip={{ label: stageLabel, icon: stage.icon, tone: stage.tone }}
+      details={ti('inventory.transfer.list.parts', { count: row.lineCount })}
+      progress={{
+        done: row.arrivedQty,
+        total: row.sentQty,
+        unit: ti('inventory.transfer.list.progressUnit'),
+        label: ti('inventory.transfer.list.progress', {
+          arrived: row.arrivedQty,
+          sent: row.sentQty,
+        }),
+      }}
+      meta={meta}
+      selected={selected}
       onPress={() => onOpen(row.id)}
-      android_ripple={{ color: color.surfaceAlt }}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface },
-      ]}
-    >
-      <View style={styles.rowTop}>
-        <Text style={styles.name}>{store}</Text>
-        <Chip label={stageLabel} icon={stage.icon} tone={stage.tone} />
-      </View>
-      <Text style={styles.details}>{transferProgress(row)}</Text>
-      <Text style={styles.meta}>{meta}</Text>
-    </Pressable>
+      testID={testID}
+    />
   );
 });
 
 const styles = StyleSheet.create({
   chips: { marginBottom: space.xs },
-  row: {
-    minHeight: touch.rowMin,
-    marginHorizontal: -space.lg,
-    paddingVertical: space.md,
-    paddingHorizontal: space.lg,
-    gap: space.xs,
-  },
-  // A stage chip that does not fit beside the store moves under it, never squeezing either.
-  rowTop: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: space.sm,
-  },
-  name: { ...type.bodyBold, color: color.text, flexShrink: 1 },
-  details: { ...type.bodySm, color: color.text },
-  meta: { ...type.caption, color: color.textMuted },
 });

@@ -41,9 +41,17 @@ import { defineInventoryModule, type InventoryModule } from './inventory/index.j
 import { createMoneyApprovalKinds } from './money/approval-kinds.js';
 import { createMoneyModule } from './money/manifest.js';
 import { notesModule } from './notes/manifest.js';
+import { payModule } from './pay/manifest.js';
 import { purchasingModule } from './purchasing/manifest.js';
 import { supplierPaymentPayout } from './purchasing/payments/payout.js';
+import { kasbonGrantedPayout, kasbonSettledPayout, salaryPaidPayout } from './pay/payout.js';
+import {
+  returnRefusedSource,
+  returnReplacementSource,
+  supplierReturnSink,
+} from './purchasing/returns/stock.js';
 import { purchaseReceiptSource } from './purchasing/stock-source.js';
+import { payApprovalKinds } from './pay/approval-kinds.js';
 import { repairApprovalKinds } from './repair/approval-kinds.js';
 import { repairModule } from './repair/manifest.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './repair/money-document.js';
@@ -51,15 +59,20 @@ import { repairPartUse } from './repair/part-use.js';
 
 /**
  * The one `inventory` instance: stock rules ask the module that owns each use whether parts may be
- * drawn for it, and each source whether parts came in from it, so both are wired here, where every
- * module is in reach.
+ * drawn for it, each source whether parts came in from it, and each outside sink whether parts left
+ * for it, so all are wired here, where every module is in reach.
  */
 export const inventoryModule: InventoryModule = defineInventoryModule(
   { repair_ticket: repairPartUse },
-  { purchase_receipt: purchaseReceiptSource },
+  {
+    purchase_receipt: purchaseReceiptSource,
+    return_replacement: returnReplacementSource,
+    return_refused: returnRefusedSource,
+  },
+  { supplier_return: supplierReturnSink },
 );
 
-export { purchasingModule };
+export { purchasingModule, payModule };
 
 /**
  * The money ledger, checking each charge against the module that issued the document, and each
@@ -69,6 +82,9 @@ export { purchasingModule };
 const moneyDocumentSources = { [REPAIR_DOCUMENT_KIND]: repairMoneyDocument };
 export const moneyModule = createMoneyModule(moneyDocumentSources, {
   supplier_paid: supplierPaymentPayout,
+  kasbon_granted: kasbonGrantedPayout,
+  kasbon_settled: kasbonSettledPayout,
+  salary_paid: salaryPaidPayout,
 });
 
 /**
@@ -78,11 +94,12 @@ export const moneyModule = createMoneyModule(moneyDocumentSources, {
 export const approvalsModule: ApprovalsModule = createApprovalsModule({
   ...repairApprovalKinds,
   ...createMoneyApprovalKinds(moneyDocumentSources),
+  ...payApprovalKinds,
 });
 
 /**
  * The modules every Bolusi build registers — the ONE list `SERVER_MODULES` and `CLIENT_MODULES`
- * both are (04 §1/§3/§4; 02 §3.2). Order is `platform`, `notes`, `repair`, `inventory`, `purchasing`, `money`, `approvals`, `auth`; a registration list's
+ * both are (04 §1/§3/§4; 02 §3.2). Order is `platform`, `notes`, `repair`, `inventory`, `purchasing`, `money`, `approvals`, `pay`, `auth`; a registration list's
  * failure mode is a silent omission, so the count is guarded in `index.test.ts` (T-14) and folded
  * on the real push path (server) and real bootstrap (client) — an empty list would fold nothing.
  */
@@ -94,6 +111,7 @@ export const ALL_MODULES = [
   purchasingModule,
   moneyModule,
   approvalsModule,
+  payModule,
   authModule,
 ] as unknown as readonly AnyModuleDefinition<never>[];
 export * from './role-abilities.js';

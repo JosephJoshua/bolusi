@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { InvalidationBus, type TransactionBoundaries } from '../../src/projection/invalidation.js';
 import type { ReadonlyProjectionDb } from '../../src/query/qctx.js';
 import {
+  DEFAULT_SYNONYMS,
   SearchIndexCache,
   type ChangedEntities,
   type SearchDocument,
@@ -97,7 +98,7 @@ function setup(transactions?: TransactionBoundaries) {
   source.rows.set('p1', 'Yohanis Wenda');
   source.rows.set('p2', 'Maria Kogoya');
   const search = async (text: string) =>
-    ids((await cache.index(source, db, scope)).search(text, 10));
+    ids((await cache.index(source, db, scope)).search(text, 10, DEFAULT_SYNONYMS));
   const change = (entityId: string, entityType = 'person') =>
     bus.emit(new Set(['people']), { entityType, entityId });
   return { bus, cache, source, search, change };

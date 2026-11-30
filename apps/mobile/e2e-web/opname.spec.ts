@@ -156,6 +156,8 @@ test('a count is sent back, then the counting ends and the owner approves', asyn
 
   // Someone else recounts it; here the owner ends the counting and approves the rest.
   await tap(page, 'inventory.opname.detail.submit');
+  // The sheet has finished sliding up.
+  await expect(page.getByText('Kembali', { exact: true }).last()).toBeInViewport({ ratio: 1 });
   await shoot(page, 'phone-12-submit');
   await page.getByText('Selesai hitung', { exact: true }).last().click();
   await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText(

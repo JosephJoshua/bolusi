@@ -12,7 +12,11 @@
     "billEdited": "Supplier bill changed",
     "billVoided": "Supplier bill voided",
     "supplierPaid": "Supplier paid",
-    "supplierPaymentVoided": "Supplier payment cancelled"
+    "supplierPaymentVoided": "Supplier payment cancelled",
+    "returnSent": "Return to supplier recorded",
+    "returnSettled": "Return outcome recorded",
+    "supplierCredited": "Supplier credit recorded",
+    "supplierWordsKept": "Supplier’s nota wording kept"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -39,7 +43,16 @@
     "sourceNotUsable": "This account can’t be used to pay suppliers.",
     "paymentNotFound": "This payment isn’t in this store.",
     "paymentVoided": "This payment was already cancelled.",
-    "drawerSettled": "A drawer count after this payment was already settled, so it can’t be cancelled any more."
+    "drawerSettled": "A drawer count after this payment was already settled, so it can’t be cancelled any more.",
+    "returnNotFound": "This return was not found in this store.",
+    "returnMismatch": "The parts do not match this return.",
+    "returnNumberNotThisDevice": "This return number does not belong to this device.",
+    "returnNumberUsed": "This return number is already used.",
+    "returnOtherSupplier": "This return belongs to another supplier.",
+    "notOnReturn": "This part is not on this return.",
+    "moreThanOut": "That is more than is still with the supplier.",
+    "creditNotAllowed": "Only whoever records supplier bills can credit returned parts.",
+    "creditMissing": "This credit note does not match a credited settlement of this return."
   },
   "stage": {
     "draft": "Draft",
@@ -76,9 +89,11 @@
     "emptyDone": "No finished orders yet.",
     "parts": "Parts: {count}",
     "progress": "{received} of {ordered} received",
+    "progressUnit": "received",
     "pickOrder": "Pick an order to see its details."
   },
   "order": {
+    "title": "Order",
     "lines": "Parts",
     "receipts": "Received",
     "created": "Created {date}",
@@ -86,11 +101,12 @@
     "overHint": "Some parts arrived beyond the order. Check them and correct the stock.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} of {qty}",
-    "receiptLine": "{name} ({qty})",
+    "receiptTitle": "Received: {count} items",
+    "receiptLine": "{name} ({qty})",
     "costs": "Buy prices",
     "costLine": "{qty} × {price}",
     "costMissing": "Not filled in",
-    "costTotal": "Total",
+    "costTotal": "Total cost of what arrived",
     "costUnpriced": "{count} parts have no price yet"
   },
   "cancel": {
@@ -123,37 +139,83 @@
   },
   "receive": {
     "title": "Receive parts",
-    "hint": "Set how many came. The buy price can wait.",
     "arrived": "Arrived",
     "ordered": "Ordered {qty}",
     "orderedSoFar": "Ordered {qty}, {received} arrived",
     "over": "{extra} more than ordered.",
     "note": "Note",
     "nothing": "Enter how many parts arrived first.",
-    "save": "Save",
+    "save": "Receive",
     "price": "Buy price each",
     "nota": {
-      "take": "Fill from nota photo",
-      "takeHint": "Counts and prices are filled from the supplier’s nota. Check them before saving.",
+      "take": "Fill from a nota photo",
       "camera": "Supplier nota photo",
       "reading": "Reading the nota…",
       "readingHint": "The photo is sent when the device is online.",
       "later": "The nota is not read yet because the device is offline. The photo is kept on the order.",
       "again": "Read again",
-      "retake": "Retake photo",
+      "add": "Add a page",
       "budget": "This month’s AI budget is used up. Fill the counts and prices from the nota by hand.",
       "unavailable": "AI is not available right now. Try again later or fill it in by hand.",
       "denied": "Your role may not read notas with AI.",
-      "empty": "This photo could not be read as a nota. Retake it closer and in good light.",
-      "done": "Filled from the nota. Check the marked lines.",
-      "onNota": "On the nota: {text}",
-      "check": "Check",
-      "missing": "Not on the nota. Fill it in if it came.",
-      "extra": "On the nota, but not on the order",
-      "totalOff": "The lines do not add up to the nota’s total. Check them."
-    }
+      "empty": "This photo could not be read as a nota. Take it again closer and in good light.",
+      "notRead": "Page {pages} is not read yet. The photo is kept on the order.",
+      "whyNone": "Not ordered",
+      "whyUnclear": "Unclear in the photo",
+      "whyLoose": "Unsure match",
+      "totalMatch": "Matches the lines",
+      "totalOff": "Lines add up to {lines}, {diff} apart",
+      "onRow": "Line {number} on the nota",
+      "noPart": "Not an ordered part",
+      "page": "P. {number}",
+      "pageOf": "Page {number} of {pages}",
+      "photoUnavailable": "Photo not available yet",
+      "photoMismatch": "Photo does not match",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "filter": "Show",
+      "filterAll": "All ({count})",
+      "filterCheck": "To check ({count})",
+      "colNo": "No.",
+      "colText": "On the nota",
+      "colPart": "Ordered part",
+      "noneToCheck": "No lines to check.",
+      "missingTitle": "Ordered, not on the nota ({count})",
+      "missingHint": "Fill in the count if it came anyway.",
+      "notOnNota": "Not on the nota",
+      "confirm": "It’s right",
+      "findPart": "Find an ordered part",
+      "clear": "Clear",
+      "showPage": "Show nota photo",
+      "hidePage": "Hide photo",
+      "pickTitle": "Pick the ordered part",
+      "colPrice": "Buy price",
+      "pieces": "{count} pcs",
+      "whySums": "Line sums do not add up",
+      "whyOver": "More than ordered",
+      "confirmRead": "Reading is right",
+      "confirmNone": "Not ordered, keep it out",
+      "confirmMissing": "Did not come",
+      "totalLabel": "Nota total",
+      "receivedLabel": "Received",
+      "ofOrdered": "of {count}",
+      "lineOnNota": "On the nota: {text}",
+      "pickFor": "Line {number} on the nota",
+      "colOrdered": "Ordered",
+      "colAmount": "Amount",
+      "unchecked": "{count} still to check",
+      "onPage": "See page {number}",
+      "outside": "{amount} not on ordered parts",
+      "settled": "Checked",
+      "undo": "Undo",
+      "suggest": "Maybe: {name}",
+      "addShort": "Add"
+    },
+    "complete": "Already in full: {names}"
   },
   "supplier": {
+    "pick": "Pick a supplier",
+    "searchHint": "Search name or phone number",
     "listTitle": "Suppliers",
     "add": "Add supplier",
     "editTitle": "Edit supplier",
@@ -194,7 +256,15 @@
     "copyFailed": "The message couldn’t be copied.",
     "emptyHint": "Orders to suppliers show up here.",
     "suppliersHint": "Suppliers are shared by every store.",
-    "currency": "Rp"
+    "currency": "Rp",
+    "searchHint": "Search supplier or number",
+    "filter": {
+      "supplier": "Supplier",
+      "stage": "Status",
+      "ordered": "Order date",
+      "billed": "Bill date",
+      "sent": "Sent on"
+    }
   },
   "price": {
     "title": "Buy price",
@@ -226,7 +296,7 @@
     "termDaysField": "Days",
     "due": "Due {date}",
     "noDue": "No terms",
-    "nota": "Invoice {ref} · {date}",
+    "nota": "Invoice {ref}, {date}",
     "notaDate": "Invoice {date}",
     "lines": "Parts",
     "price": "Unit price",
@@ -235,6 +305,8 @@
     "subtotal": "Parts",
     "total": "Total",
     "note": "Note",
+    "totalLine": "Total {amount}",
+    "noteLine": "Note: {note}",
     "notOrdered": "Not on the order",
     "notArrived": "{count} not arrived",
     "checkArrived": "Some parts have not arrived. Check with the supplier.",
@@ -268,10 +340,10 @@
       "balance": "Left to pay"
     },
     "linePrice": "{qty} × {price}",
-    "filter": {
-      "unpaid": "Unpaid",
-      "overdue": "Overdue",
-      "all": "All"
+    "view": {
+      "unpaid": "Unpaid bills",
+      "overdue": "Overdue bills",
+      "all": "All bills"
     },
     "paid": "Paid",
     "balance": "Left to pay",
@@ -281,7 +353,10 @@
     "fromCredit": "From supplier credit",
     "credit": "Supplier credit of {amount} goes to the next bill.",
     "listEmptyUnpaid": "Every bill is paid.",
-    "listEmptyOverdue": "No bill is overdue."
+    "listEmptyOverdue": "No bill is overdue.",
+    "statusLate": "Overdue",
+    "statusOpen": "Unpaid",
+    "paidToCredit": "The payments on this bill became supplier credit."
   },
   "pay": {
     "title": "Pay supplier",
@@ -294,6 +369,7 @@
     "owner": "Owner’s own money",
     "reference": "Transfer reference",
     "amountFirst": "Enter the amount paid first.",
+    "aboveDrawer": "{drawer} holds only {amount}.",
     "aboveBalance": "More than is left to pay. The rest becomes supplier credit.",
     "payments": "Payments",
     "line": "{date} · {source}",
@@ -301,7 +377,97 @@
     "void": "Cancel",
     "voidLabel": "Cancel payment of {amount}, {date}",
     "voidTitle": "Cancel payment",
-    "voidHint": "The bill owes this amount again. Cash from the drawer counts in the drawer again.",
-    "voidConfirm": "Cancel payment"
+    "voidHint": "The bill is owed this amount again, and the money goes back to {source}.",
+    "voidHintOwner": "The bill is owed this amount again, and the money goes back to the owner.",
+    "voidConfirm": "Cancel payment",
+    "balanceHint": "Left on the bill: {amount}"
+  },
+  "view": {
+    "returns": "Returns"
+  },
+  "return": {
+    "title": "Return",
+    "new": "New return",
+    "emptyAll": "No returns to suppliers yet.",
+    "stage": {
+      "open": "With supplier",
+      "settled": "Settled"
+    },
+    "parts": "{count} parts",
+    "progress": "{open} of {sent} still with the supplier",
+    "sent": "Sent {date}",
+    "reasonLine": "Reason: {reason}",
+    "lines": "Parts",
+    "lineSent": "{qty} from {place}",
+    "line": {
+      "replaced": "Replaced {qty}",
+      "refused": "Refused {qty}",
+      "credited": "Credited {qty}",
+      "open": "{qty} still with the supplier"
+    },
+    "place": {
+      "stock": "Stock",
+      "rusak": "Damaged"
+    },
+    "outcome": {
+      "replaced": "Replaced",
+      "refused": "Refused",
+      "credited": "Credited"
+    },
+    "history": "Outcomes",
+    "historyTitle": "{outcome}: {count} parts",
+    "creditLine": "Credit {amount}",
+    "creditBill": "Lowers {bill}",
+    "creditHeld": "Held as supplier credit",
+    "settleAction": "Record outcome",
+    "done": {
+      "sent": "Return sent. Stock is lowered.",
+      "settled": "Outcome recorded."
+    },
+    "form": {
+      "title": "New return",
+      "supplier": "Supplier",
+      "parts": "Parts",
+      "addPart": "Add part",
+      "noParts": "No parts yet.",
+      "from": "Taken from",
+      "held": "{qty} in {place}",
+      "noneHere": "None in this store",
+      "qty": "Quantity",
+      "reason": "Reason for the return",
+      "leaves": "The parts leave stock as soon as the return is sent.",
+      "send": "Send return",
+      "pickSupplier": "Pick a supplier first.",
+      "pickParts": "Add a part first.",
+      "notHere": "That is more than the store holds.",
+      "needReason": "Fill in the reason first."
+    },
+    "discard": {
+      "title": "Discard this return?",
+      "message": "This return will be lost."
+    },
+    "settle": {
+      "title": "Return outcome",
+      "outcome": "What did the supplier do?",
+      "open": "{count} still with the supplier",
+      "replacedHint": "The replacements go into stock.",
+      "refusedHint": "The parts go back into stock.",
+      "refusedRusakHint": "The parts go back to Damaged.",
+      "refusedBothHint": "The parts go back where they came from, Stock or Damaged.",
+      "creditedHint": "The credit lowers a bill, or is held for the next one.",
+      "amount": "Credit amount",
+      "against": "Credit goes to",
+      "held": "Hold as supplier credit",
+      "billOwed": "{bill} · {amount} left",
+      "reference": "Credit note no.",
+      "note": "Note",
+      "save": "Save",
+      "pickOutcome": "Pick the outcome first.",
+      "nothing": "Fill in a quantity first.",
+      "tooMany": "That is more than is still with the supplier.",
+      "needAmount": "Fill in the credit amount first."
+    },
+    "pickPart": "Pick a part",
+    "pickOne": "Pick a return to see it."
   }
 }

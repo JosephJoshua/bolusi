@@ -9,7 +9,7 @@ import type { Kysely } from 'kysely';
 import type { OpRuleContext } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import type { OutsideStockSourceKind, StockSourceKind } from './constants.js';
+import type { OutsideStockSinkKind, OutsideStockSourceKind, StockSourceKind } from './constants.js';
 
 export interface StockSourceCheck {
   readonly op: SignedOperation;
@@ -36,3 +36,10 @@ export type StockSourceTargets = Readonly<Record<OutsideStockSourceKind, StockSo
 
 /** Every source the receive rule checks: the outside ones and inventory's own (transfers). */
 export type AllStockSourceTargets = Readonly<Record<StockSourceKind, StockSourceTarget>>;
+
+/**
+ * Where parts leave to outside the business (a return to a supplier), wired at the composition root
+ * as the sources are. `check` refuses unless the record sent `qty` of this part from this store, in
+ * the place the movement names, and returns the label the movement must carry.
+ */
+export type StockSinkTargets = Readonly<Record<OutsideStockSinkKind, StockSourceTarget>>;

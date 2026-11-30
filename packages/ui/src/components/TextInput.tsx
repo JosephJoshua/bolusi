@@ -26,18 +26,21 @@
  *     lane exercises it. Confirm on a device (L6, blocked by task 148's missing APK) before
  *     trusting `maxHeight` not to clip an 8-line body.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { NativeTextInput as RNTextInput, Text } from '../text.js';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import type { KeyboardTypeOptions } from 'react-native';
 
 import { useRevealOnFocus, type RevealMode } from '../shell/keyboard.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { Icon } from './Icon.js';
+import { InlineAction } from './InlineAction.js';
 
 export interface TextInputProps {
   /** Already-localized. Always rendered above the field (§3.2). */
   readonly label: string;
+  /** A compact action for this field at the end of its label row ("Hapus"), never on a row of its own. */
+  readonly labelAction?: ReactNode;
   readonly value: string;
   readonly onChangeText: (value: string) => void;
   /** Already-localized example content — never a substitute for `label`. */
@@ -76,9 +79,11 @@ export interface TextInputProps {
   /**
    * Free-form prose that must WRAP rather than clip (§8.6 note body). Default `false` — every
    * existing single-line field keeps its exact behaviour. See the file header for why this needs
-   * `textAlignVertical` and heights rather than `numberOfLines`.
+   * `textAlignVertical` and heights rather than `numberOfLines`. `'fit'`: a short value that may
+   * run long (a list of words) starts one line tall, like a single-line field, and grows as it
+   * wraps.
    */
-  readonly multiline?: boolean | undefined;
+  readonly multiline?: boolean | 'fit' | undefined;
   /**
    * Selects what the field holds when it gets focus, so typing replaces it. For amounts: a tap
    * leaves the caret where it lands, and 50000 typed before a "0" would make 500.000.
@@ -86,6 +91,13 @@ export interface TextInputProps {
   readonly selectTextOnFocus?: boolean | undefined;
   /** The most characters the field takes: what its command accepts, so typing past it is stopped. */
   readonly maxLength?: number | undefined;
+  /**
+   * A unit drawn inside the field before the value ("Rp" on an amount), so the typed figure always
+   * reads as money and the label need not say "(Rp)".
+   */
+  readonly prefix?: string | undefined;
+  /** A unit drawn inside the field after the value ("%" on a rate). */
+  readonly suffix?: string | undefined;
   /**
    * Where a focused field is scrolled to above the on-screen keyboard (shell/keyboard.tsx):
    * just into sight (default), or to the top when something opens below it as the user types.
@@ -102,6 +114,8 @@ export interface TextInputProps {
 
 const styles = StyleSheet.create({
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
+  // Beside an action the row is the action's height, so the label needs no gap of its own.
+  labelBeside: { marginBottom: 0 },
   field: {
     minHeight: touch.primary,
     borderRadius: radius.sm,
@@ -115,6 +129,13 @@ const styles = StyleSheet.create({
    * `minHeight` wins over `field`'s 56 because it is larger; the vertical padding is explicit
    * because top-aligned text would otherwise sit on the field's border.
    */
+  /** `multiline="fit"`: one line tall until the value wraps. */
+  fitField: {
+    minHeight: touch.primary,
+    maxHeight: size.fieldMultilineMax,
+    paddingVertical: (touch.primary - type.body.lineHeight) / 2,
+    textAlignVertical: 'top',
+  },
   multilineField: {
     minHeight: size.fieldMultilineMin,
     maxHeight: size.fieldMultilineMax,
@@ -122,6 +143,21 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   revealable: { paddingRight: touch.min },
+  prefix: {
+    position: 'absolute',
+    left: space.md,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
+  prefixText: { ...type.body, color: color.textMuted },
+  suffix: {
+    position: 'absolute',
+    right: space.md,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
   revealButton: {
     position: 'absolute',
     right: 0,
@@ -223,6 +259,7 @@ export function fitWithin(text: string, max: number | undefined): string {
 
 export function TextInput({
   label,
+  labelAction,
   value,
   onChangeText,
   placeholder,
@@ -238,6 +275,8 @@ export function TextInput({
   multiline = false,
   selectTextOnFocus = false,
   maxLength,
+  prefix,
+  suffix,
   revealOnFocus = 'into-view',
   onBlur,
   onSubmitEditing,
@@ -247,6 +286,8 @@ export function TextInput({
   const hasError = errorMessage !== undefined;
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  const [prefixWidth, setPrefixWidth] = useState(0);
+  const [suffixWidth, setSuffixWidth] = useState(0);
   const revealable = secureTextEntry && revealLabels !== undefined;
   // Both states are non-editable; only `disabled` greys the value (§6.1 exemption). A read-only field
   // keeps full-contrast text — the fix for a note title that read as an unfilled placeholder (item 12).
@@ -256,13 +297,25 @@ export function TextInput({
   // "does not work with multiline={true}", so the combination yields a SILENTLY UNMASKED password
   // field. A secure field is therefore never multiline — enforced here, not left to callers or a
   // test that can only see today's call sites. The field-driven geometry below uses this same value.
-  const effectiveMultiline = multiline && !secureTextEntry;
+  const effectiveMultiline = multiline !== false && !secureTextEntry;
+  const fit = effectiveMultiline && multiline === 'fit';
+  // A native field grows with its text by itself; a web textarea keeps its height, so it takes the
+  // height its content reports.
+  const [fitHeight, setFitHeight] = useState<number | null>(null);
 
   return (
     <View ref={reveal.anchorRef} testID={testID}>
-      <Text testID={`${testID}.label`} style={styles.label}>
-        {label}
-      </Text>
+      {labelAction === undefined ? (
+        <Text testID={`${testID}.label`} style={styles.label}>
+          {label}
+        </Text>
+      ) : (
+        <InlineAction action={labelAction}>
+          <Text testID={`${testID}.label`} style={[styles.label, styles.labelBeside]}>
+            {label}
+          </Text>
+        </InlineAction>
+      )}
 
       <View>
         <RNTextInput
@@ -282,6 +335,11 @@ export function TextInput({
           autoCapitalize={autoCapitalize}
           autoFocus={autoFocus}
           multiline={effectiveMultiline}
+          onContentSizeChange={
+            fit && Platform.OS === 'web'
+              ? (event) => setFitHeight(event.nativeEvent.contentSize.height)
+              : undefined
+          }
           selectTextOnFocus={selectTextOnFocus}
           onSubmitEditing={onSubmitEditing}
           returnKeyType={onSubmitEditing === undefined ? undefined : 'done'}
@@ -296,8 +354,11 @@ export function TextInput({
           }}
           style={[
             styles.field,
-            effectiveMultiline ? styles.multilineField : null,
+            fit ? styles.fitField : effectiveMultiline ? styles.multilineField : null,
+            fit && fitHeight !== null ? { height: fitHeight } : null,
             revealable ? styles.revealable : null,
+            prefix === undefined ? null : { paddingLeft: space.md + prefixWidth + space.xs },
+            suffix === undefined ? null : { paddingRight: space.md + suffixWidth + space.xs },
             {
               // A non-editable field (disabled OR read-only) gets the calmer `surface` fill; an editable
               // field sits on `surfaceAlt` so it reads as a place to type.
@@ -314,6 +375,30 @@ export function TextInput({
             },
           ]}
         />
+        {prefix === undefined ? null : (
+          <View
+            style={styles.prefix}
+            pointerEvents="none"
+            onLayout={(event) => setPrefixWidth(Math.ceil(event.nativeEvent.layout.width))}
+            testID={`${testID}.prefix`}
+          >
+            <Text style={[styles.prefixText, disabled ? { color: color.textDisabled } : null]}>
+              {prefix}
+            </Text>
+          </View>
+        )}
+        {suffix === undefined ? null : (
+          <View
+            style={styles.suffix}
+            pointerEvents="none"
+            onLayout={(event) => setSuffixWidth(Math.ceil(event.nativeEvent.layout.width))}
+            testID={`${testID}.suffix`}
+          >
+            <Text style={[styles.prefixText, disabled ? { color: color.textDisabled } : null]}>
+              {suffix}
+            </Text>
+          </View>
+        )}
         {revealable ? (
           <Pressable
             testID={`${testID}.reveal`}

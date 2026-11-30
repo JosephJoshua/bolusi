@@ -12,7 +12,7 @@ function OneToast({ shown }: { readonly shown: ShownToast }): React.JSX.Element 
   return shown.failed === undefined ? (
     <Toast
       message={shown.message}
-      tone="success"
+      tone={shown.tone}
       actionLabel={shown.undo === undefined ? undefined : t('core.action.undo')}
       onAction={shown.undo}
       onHide={shown.dismiss}

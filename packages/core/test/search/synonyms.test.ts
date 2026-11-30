@@ -26,7 +26,7 @@ const items = [
   item('fall', 'HP jatuh, layar pecah'),
 ];
 
-const ids = (index: FuzzyIndex, text: string, synonyms?: Synonyms): string[] =>
+const ids = (index: FuzzyIndex, text: string, synonyms: Synonyms = DEFAULT_SYNONYMS): string[] =>
   index.search(text, 10, synonyms).map((hit) => hit.id);
 
 describe('synonyms', () => {
@@ -62,6 +62,15 @@ describe('synonyms', () => {
     expect(ids(index, 'mati total')).toEqual(['dead', 'matot']);
   });
 
+  test('a phrase synonym needs both its words, not just a shared first one', () => {
+    const complaints = new FuzzyIndex([
+      item('dead', 'Mati total habis jatuh'),
+      item('charge', 'Tidak bisa cas'),
+      item('typo', 'HP tidak nayla'),
+    ]);
+    expect(ids(complaints, 'matot')).toEqual(['dead', 'typo']);
+  });
+
   test('a complaint in Papuan Malay finds the record written in standard Indonesian', () => {
     expect(ids(index, 'jato pica')).toEqual(['fall']);
   });
@@ -95,7 +104,7 @@ describe('synonyms', () => {
         .map((doc) => ({ id: doc.id, score: scoreDocument(query, doc) }))
         .filter((hit) => hit.score > 0)
         .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
-      expect(index.search(text, 10)).toEqual(scanned);
+      expect(index.search(text, 10, DEFAULT_SYNONYMS)).toEqual(scanned);
     }
   });
 });

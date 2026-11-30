@@ -57,6 +57,16 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'paymentNotFound',
     'paymentVoided',
     'drawerSettled',
+    // Returns to suppliers (returns/rules.ts, returns/stock.ts).
+    'returnNotFound',
+    'returnMismatch',
+    'returnNumberNotThisDevice',
+    'returnNumberUsed',
+    'returnOtherSupplier',
+    'notOnReturn',
+    'moreThanOut',
+    'creditNotAllowed',
+    'creditMissing',
   ] as const,
   // A draft names a part archived since it was written. The order itself stays valid.
   ['partArchived'] as const,
@@ -221,6 +231,17 @@ export const notaPhotographedRule: Rule = async (op, { db }) => {
       message: `order ${order.orderNumber} is ${order.status}`,
     });
   }
+};
+
+/** A supplier's words name parts of this business's list, for a supplier it keeps. */
+export const supplierWordsKeptRule: Rule = async (op, { db }) => {
+  const { words } = op.payload as { readonly words: readonly { readonly itemId: string }[] };
+  await requireSupplier(db, op, op.entityId);
+  await requireItems(
+    db,
+    op,
+    words.map((word) => word.itemId),
+  );
 };
 
 export const orderCancelledRule: Rule = async (op, { db }) => {

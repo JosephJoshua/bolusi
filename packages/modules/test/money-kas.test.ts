@@ -1,6 +1,6 @@
 // The Kas arithmetic the phone and the PC share: money in by method, counts left to settle, today's
 // count and what customers owe or are owed.
-import { formatMoney, initI18n } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, initI18n } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import enCatalog from '../money/i18n/en.json' with { type: 'json' };
@@ -8,7 +8,7 @@ import idCatalog from '../money/i18n/id.json' with { type: 'json' };
 import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { methodStores, methodSummary } from '../src/money/methods.js';
 import { historyEmptyKey, shiftDay } from '../src/money/day-records.js';
-import { MONEY_PERMISSION } from '../src/money/constants.js';
+import { DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from '../src/money/constants.js';
 import { turnedDownLines } from '../src/money/void-ask.js';
 import { refundLimitText } from '../src/money/refund.js';
 import { checkLine, checksCount } from '../src/money/payment-checks.js';
@@ -21,10 +21,13 @@ import {
   countToday,
   dayStart,
   moneyIn,
+  takenInto,
   differenceToSettle,
   drawerMoves,
   cashCountView,
   historyLine,
+  historyPlaceOptions,
+  historyPlaces,
   inHistory,
   NEW_CASH_COUNT,
   RECOUNT_CASH,
@@ -35,9 +38,11 @@ import {
   voidKind,
   voidable,
 } from '../src/money/kas.js';
+import { periodRange, positionLines } from '../src/money/positions.js';
 import { BUILT_IN_CATEGORY_LISTS as C } from '../src/money/kas.js';
 import type {
   CashCountRow,
+  DrawerRow,
   MoneyEntryRow,
   OpenBalanceRow,
   PaymentAccountRow,
@@ -75,6 +80,7 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     checkedAt: null,
     drawer: null,
     category: null,
+    receipt: null,
     ...overrides,
   };
 }
@@ -213,7 +219,16 @@ describe('several drawers', () => {
     initI18n({ locale: 'id' });
     registerMoneyCatalog({ id: idCatalog, en: enCatalog });
   });
-  const main = { ref: 'cash', name: null, main: true, roleIds: [], active: true, usable: true };
+  const limit = { cashOutLimit: 500_000, cashOutLimitSet: false };
+  const main = {
+    ref: 'cash',
+    name: null,
+    main: true,
+    roleIds: [],
+    active: true,
+    usable: true,
+    ...limit,
+  };
   const accessories = {
     ref: 'account:a',
     name: 'Laci aksesoris',
@@ -221,6 +236,7 @@ describe('several drawers', () => {
     roleIds: ['role-manager'],
     active: true,
     usable: true,
+    ...limit,
   };
 
   test('each drawer reads its own moves, and a transfer from both sides', () => {
@@ -252,7 +268,7 @@ describe('several drawers', () => {
     ];
     expect(drawerMoves(entries, 'cash', C).map((m) => [m.entry.id, m.label, m.delta])).toEqual([
       ['float', 'money.moveKind.float', 50_000],
-      ['move', 'money.moveKind.transfer', -20_000],
+      ['move', 'money.moveKind.transferOut', -20_000],
     ]);
     expect(drawerMoves(entries, 'account:a', C).map((m) => [m.entry.id, m.label, m.delta])).toEqual(
       [
@@ -260,6 +276,26 @@ describe('several drawers', () => {
         ['move', 'money.moveKind.transferIn', 20_000],
       ],
     );
+    // On the board each side names the other drawer.
+    const drawers = [main, accessories];
+    const about = (drawer: string) =>
+      drawerMoves(entries, drawer, C, drawers).find((m) => m.entry.id === 'move')?.about;
+    expect(about('cash')).toBe('Laci aksesoris');
+    expect(about('account:a')).toBe('Laci utama');
+  });
+
+  test("a drawer's board counts only the cash taken into it where the store keeps several", () => {
+    const today = [
+      entry({ account: 'cash', amount: 100_000 }),
+      entry({ account: 'account:a', amount: 40_000 }),
+      entry({ account: 'account:qris', amount: 300_000 }),
+    ];
+    expect(moneyIn(today, takenInto('account:a', [main, accessories])).methods).toEqual([
+      { account: 'account:a', amount: 40_000 },
+    ]);
+    expect(moneyIn(today, takenInto('cash', [main, accessories])).total).toBe(100_000);
+    // One drawer: its board is the whole store's takings, QRIS too.
+    expect(moneyIn(today, takenInto('cash', [main])).total).toBe(440_000);
   });
 
   test('cash names its drawer only where the store keeps more than one', () => {
@@ -313,6 +349,60 @@ describe('history', () => {
     central: false,
     storeIds: [],
   };
+
+  test('Metode: a record goes through its method or drawer, never a ledger account', () => {
+    expect(historyPlaces(entry({ account: 'account:q' }))).toEqual(['account:q']);
+    // A move out of the accessories drawer into the main one goes through both.
+    expect(
+      historyPlaces(entry({ kind: 'cash_moved', account: 'cash', drawer: 'account:acc' })),
+    ).toEqual(['cash', 'account:acc']);
+    expect(historyPlaces(entry({ kind: 'cash_counted', account: null, drawer: 'cash' }))).toEqual([
+      'cash',
+    ]);
+    expect(historyPlaces(entry({ kind: 'charge_reduced', account: 'service_revenue' }))).toEqual(
+      [],
+    );
+  });
+
+  test('Metode offers the drawers first, then each account, by the names Riwayat uses', () => {
+    const drawers: DrawerRow[] = [
+      {
+        ref: 'cash',
+        name: null,
+        main: true,
+        roleIds: [],
+        active: true,
+        usable: true,
+        cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
+        cashOutLimitSet: false,
+      },
+      {
+        ref: 'account:acc',
+        name: 'Laci aksesoris',
+        main: false,
+        roleIds: [],
+        active: true,
+        usable: true,
+        cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
+        cashOutLimitSet: false,
+      },
+    ];
+    expect(
+      historyPlaceOptions(
+        [
+          entry({ account: 'account:q' }),
+          entry({ kind: 'cash_moved', account: null, drawer: 'account:acc' }),
+          entry({ account: 'cash' }),
+        ],
+        [qris],
+        drawers,
+      ),
+    ).toEqual([
+      { value: 'account:acc', label: 'Tunai · Laci aksesoris' },
+      { value: 'cash', label: 'Tunai · Laci utama' },
+      { value: 'account:q', label: 'QRIS BCA' },
+    ]);
+  });
 
   test('a payment names its servisan and method, even one switched off since', () => {
     const line = historyLine(entry({ account: 'account:q', amount: 150_000 }), [qris], [], C);
@@ -645,14 +735,25 @@ describe('Cocokkan mutasi', () => {
     createdByName: 'Siti',
   });
 
-  test('a payment reads method first, then for whom, its reference and who took it', () => {
+  test('a payment leads with for whom, then by what and when, its nota and reference, and who took it', () => {
     const line = checkLine(taken, [transfer], 'Pak Budi');
+    expect(line.title).toBe('Pak\u00a0Budi');
     expect(line.method).toBe('Transfer BRI');
-    expect(line.details.slice(1)).toEqual(['Pak Budi', 'K-12', 'Budi S.']);
+    expect(line.lines).toEqual([
+      `Transfer BRI\u00a0· ${formatDateTime(taken.createdAt)}`,
+      'K-12\u00a0· Budi S.',
+    ]);
     expect(line.takenBy).toBe('Diterima oleh Siti');
     expect(line.missing).toBe(false);
     expect(line.flaggedBy).toBeNull();
     expect(line.answers).toEqual(['matched', 'missing']);
+  });
+
+  test('with no customer the nota leads, and with neither the method', () => {
+    expect(checkLine(taken, [transfer], null).title).toBe('K-12');
+    const bare = checkLine({ ...taken, documentLabel: null }, [transfer], null);
+    expect(bare.title).toBe('Transfer\u00a0BRI');
+    expect(bare.lines[0]).toBe(formatDateTime(taken.createdAt));
   });
 
   test('one flagged missing says who flagged it, and can only be found now', () => {
@@ -664,5 +765,61 @@ describe('Cocokkan mutasi', () => {
     expect(
       checksCount({ rows: [taken, flagged], more: false, customers: new Map(), accounts: [] }),
     ).toEqual({ open: 2, missing: 1, more: false });
+  });
+});
+
+describe('Posisi kas lines', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerMoneyCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('a drawer leads with its cash now; an account with no figure, only its flow', () => {
+    const { drawers, accounts } = positionLines([
+      {
+        ref: 'cash',
+        kind: 'drawer',
+        name: null,
+        main: true,
+        balance: 50_000,
+        in: 70_000,
+        out: 20_000,
+      },
+      {
+        ref: 'account:q',
+        kind: 'qris',
+        name: 'QRIS BCA',
+        main: false,
+        balance: null,
+        in: 120_000,
+        out: 0,
+      },
+    ]);
+    expect(drawers).toEqual([
+      {
+        ref: 'cash',
+        name: 'Laci utama',
+        value: 50_000,
+        detail: 'Masuk\u00A0Rp\u00A070.000\nKeluar\u00A0Rp\u00A020.000',
+      },
+    ]);
+    expect(accounts).toEqual([
+      {
+        ref: 'account:q',
+        name: 'QRIS BCA',
+        value: null,
+        detail: 'Masuk\u00A0Rp\u00A0120.000\nKeluar\u00A0Rp\u00A00',
+      },
+    ]);
+  });
+
+  test('a period ends with today and starts its days back at midnight', () => {
+    const now = new Date(2026, 10, 28, 15, 30).getTime();
+    expect(periodRange('today', now)).toEqual({
+      from: new Date(2026, 10, 28).getTime(),
+      to: new Date(2026, 10, 29).getTime(),
+    });
+    expect(periodRange('week', now).from).toBe(new Date(2026, 10, 22).getTime());
+    expect(periodRange('month', now).from).toBe(new Date(2026, 9, 30).getTime());
   });
 });

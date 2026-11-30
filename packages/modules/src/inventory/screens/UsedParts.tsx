@@ -6,27 +6,28 @@
  * Whether the user may take or put back now is the owning module's call (the servisan screen knows
  * its state); the stock rules check it again on save and on the server.
  */
-import { t } from '@bolusi/i18n';
+import { formatMoney, t } from '@bolusi/i18n';
 import {
   AmountRow,
   color,
   Icon,
+  InlineAction,
   numeric,
   QuantityStepper,
-  radius,
   SegmentedControl,
   SearchField,
   size,
   space,
   Text,
   TextButton,
-  touch,
   type,
   useRevealOnMount,
-  ValueText,
   Rows,
+  bleedMargins,
+  bleedPadding,
+  useBleed,
 } from '@bolusi/ui';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import {
   FlowScreen,
@@ -35,7 +36,6 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { MAX_MOVEMENT_QTY } from '../constants.js';
-import { stockText } from '../labels.js';
 import { ti } from '../i18n.js';
 import type { ItemRow, UsedPartRow } from '../queries.js';
 import { useInventoryRuntime } from '../runtime.js';
@@ -49,6 +49,8 @@ import {
   useUsedParts,
   type PartUse,
 } from '../take-part.js';
+
+import { PartChoice, stockLabel } from './PartChoice.js';
 
 export type { PartUse };
 
@@ -75,31 +77,39 @@ export function UsedPartsSection({
   testID = 'inventory.used',
 }: UsedPartsSectionProps): React.JSX.Element | null {
   const { query, parts, hidden, retry } = useUsedParts(use, takeable);
+  // What each part cost the store, for people who may see buy prices: on the same row, never a
+  // second list of the same parts.
+  const cost = useUseCost(use);
+  const costs =
+    cost.shown && cost.query.status === 'ready'
+      ? new Map(cost.query.data.map((row) => [row.itemId, row.cost]))
+      : null;
   if (hidden) return null;
   return (
-    <>
-      <Section
-        title={ti('inventory.use.title')}
-        action={
-          takeable ? (
-            <TextButton
-              label={ti('inventory.use.take')}
-              accessibilityLabel={ti('inventory.use.takeTitle')}
-              onPress={onTake}
-              testID={`${testID}.take`}
-            />
-          ) : undefined
-        }
-        testID={testID}
-      >
-        <QueryView query={query} onBack={() => undefined} onRetry={retry} testID={testID}>
-          {() =>
-            parts.length === 0 ? (
-              <Text style={styles.muted}>{ti('inventory.use.none')}</Text>
-            ) : (
-              <View>
-                <Rows>
-                  {parts.map((part) => (
+    <Section
+      title={ti('inventory.use.title')}
+      action={
+        takeable ? (
+          <TextButton
+            label={ti('inventory.use.take')}
+            accessibilityLabel={ti('inventory.use.takeTitle')}
+            onPress={onTake}
+            testID={`${testID}.take`}
+          />
+        ) : undefined
+      }
+      testID={testID}
+    >
+      <QueryView query={query} onBack={() => undefined} onRetry={retry} testID={testID}>
+        {() =>
+          parts.length === 0 ? (
+            <Text style={styles.muted}>{ti('inventory.use.none')}</Text>
+          ) : (
+            <View>
+              <Rows>
+                {parts.map((part) => {
+                  const partCost = costs?.get(part.itemId);
+                  return (
                     <View
                       key={part.itemId}
                       style={styles.usedRow}
@@ -110,6 +120,17 @@ export function UsedPartsSection({
                         <Text style={styles.muted}>
                           {ti('inventory.use.out', { count: part.out })}
                         </Text>
+                        {/* Its own line: on a narrow row a joined "· modal …" would wrap at the dot. */}
+                        {partCost === undefined ? null : (
+                          <Text
+                            style={[styles.muted, numeric]}
+                            testID={`${testID}.part.${part.itemId}.cost`}
+                          >
+                            {partCost === null
+                              ? ti('inventory.useCost.missing')
+                              : ti('inventory.useCost.each', { amount: formatMoney(partCost) })}
+                          </Text>
+                        )}
                         {flagUnreturned ? (
                           <View style={styles.flag}>
                             <Icon name="warning" size={size.iconChip} color={color.warning} />
@@ -126,63 +147,59 @@ export function UsedPartsSection({
                         />
                       ) : null}
                     </View>
-                  ))}
-                </Rows>
-              </View>
-            )
-          }
-        </QueryView>
-      </Section>
-      {parts.length === 0 ? null : <UseCostSection use={use} testID={`${testID}.cost`} />}
-    </>
-  );
-}
-
-/** What the parts on a use cost the store, for people who may see buy prices. */
-function UseCostSection({
-  use,
-  testID,
-}: {
-  readonly use: PartUse;
-  readonly testID: string;
-}): React.JSX.Element | null {
-  const { shown, query, total, unpriced, retry } = useUseCost(use);
-  if (!shown) return null;
-  return (
-    <Section title={ti('inventory.useCost.title')} testID={testID}>
-      <QueryView query={query} onBack={() => undefined} onRetry={retry} testID={testID}>
-        {(rows) => (
-          <View>
-            <Rows>
-              {rows.map((row) => (
-                <AmountRow
-                  key={row.itemId}
-                  label={row.name}
-                  detail={ti('inventory.useCost.line', { count: row.out })}
-                  value={row.cost ?? ti('inventory.useCost.missing')}
-                  tone={row.cost === null ? 'muted' : 'text'}
-                  testID={`${testID}.${row.itemId}`}
-                />
-              ))}
-              {rows.length > 1 && unpriced === 0 ? (
-                <AmountRow
-                  label={ti('inventory.useCost.total')}
-                  value={total}
-                  strong
-                  testID={`${testID}.total`}
-                />
-              ) : null}
-            </Rows>
-            {unpriced === 0 ? null : (
-              <Text style={styles.costWarning} testID={`${testID}.unpriced`}>
-                {ti('inventory.useCost.unpriced', { count: unpriced })}
-              </Text>
-            )}
-          </View>
-        )}
+                  );
+                })}
+                {costs !== null && parts.length > 1 && cost.unpriced === 0 ? (
+                  <AmountRow
+                    label={ti('inventory.useCost.total')}
+                    value={cost.total}
+                    strong
+                    testID={`${testID}.cost.total`}
+                  />
+                ) : null}
+              </Rows>
+              {renderCostNote()}
+            </View>
+          )
+        }
       </QueryView>
     </Section>
   );
+
+  /** What stands in for the costs when they are not all there: one line, never a section. */
+  function renderCostNote(): React.JSX.Element | null {
+    if (!cost.shown) return null;
+    const read = cost.query;
+    if (read.status === 'ready') {
+      // One part says it on its own row; the line explains a missing total for several.
+      return cost.unpriced === 0 || parts.length < 2 ? null : (
+        <Text style={styles.costWarning} testID={`${testID}.cost.unpriced`}>
+          {ti('inventory.useCost.unpriced', { count: cost.unpriced })}
+        </Text>
+      );
+    }
+    if (read.status !== 'error') return null;
+    // Buy prices are read live: on a store device without internet they wait for it.
+    return read.code === 'NOT_ON_DEVICE' ? (
+      <Text style={[styles.muted, styles.costNote]} testID={`${testID}.cost.offline`}>
+        {ti('inventory.useCost.offline')}
+      </Text>
+    ) : (
+      <InlineAction
+        action={
+          <TextButton
+            label={t('core.action.retry')}
+            onPress={cost.retry}
+            testID={`${testID}.cost.retry`}
+          />
+        }
+      >
+        <Text style={styles.muted} testID={`${testID}.cost.error`}>
+          {ti('inventory.useCost.failed')}
+        </Text>
+      </InlineAction>
+    );
+  }
 }
 
 export interface TakePartStepProps {
@@ -205,6 +222,7 @@ export function TakePartStep({
   testID = 'inventory.take',
 }: TakePartStepProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
+  const bleed = useBleed();
   const {
     text,
     setText,
@@ -231,10 +249,7 @@ export function TakePartStep({
       max={MAX_MOVEMENT_QTY}
       decreaseLabel={ti('inventory.stepper.decrease')}
       increaseLabel={ti('inventory.stepper.increase')}
-      caption={
-        overStockHint(part, qty) ??
-        (showStock ? ti('inventory.list.stockCount', { count: stockText(part.onHand) }) : undefined)
-      }
+      caption={overStockHint(part, qty) ?? (showStock ? stockLabel(part.onHand) : undefined)}
       testID={`${testID}.qty`}
     />
   );
@@ -243,32 +258,18 @@ export function TakePartStep({
     const selected = picked?.id === row.id;
     return (
       <View key={row.id}>
-        <Pressable
-          accessibilityRole="radio"
-          accessibilityState={{ selected }}
-          accessibilityLabel={`${row.name}, ${ti('inventory.list.stockCount', { count: stockText(row.onHand) })}`}
+        <PartChoice
+          row={row}
+          note={row.fits}
+          selected={selected}
           onPress={() => pick(row)}
-          style={({ pressed }) => [
-            styles.choice,
-            selected ? styles.choiceSelected : null,
-            pressed ? styles.choicePressed : null,
-          ]}
           testID={`${testID}.choice.${row.id}`}
-        >
-          <View style={styles.usedText}>
-            <Text style={styles.name}>{row.name}</Text>
-            {row.fits === null ? null : (
-              <ValueText lines={1} style={styles.muted}>
-                {row.fits}
-              </ValueText>
-            )}
-          </View>
-          <Text style={[styles.stock, row.onHand < 0 ? styles.stockOut : null]}>
-            {ti('inventory.list.stockCount', { count: stockText(row.onHand) })}
-          </Text>
-          {selected ? <Icon name="check" size={size.iconInline} color={color.primary} /> : null}
-        </Pressable>
-        {selected ? <Revealed style={styles.inlineQty}>{qtyStepper(row, false)}</Revealed> : null}
+        />
+        {selected ? (
+          <Revealed style={[styles.inlineQty, bleedPadding(bleed)]}>
+            {qtyStepper(row, false)}
+          </Revealed>
+        ) : null}
       </View>
     );
   };
@@ -307,23 +308,22 @@ export function TakePartStep({
         </View>
       )}
       <SearchField
-        placeholder={ti('inventory.use.searchHint')}
+        placeholder={ti('inventory.pick.searchHint')}
         accessibilityLabel={t('core.action.search')}
         clearLabel={ti('inventory.list.clearSearch')}
         value={text}
         onChangeText={setText}
+        scan={
+          runtime.scanCode === undefined
+            ? undefined
+            : {
+                label: ti('inventory.list.scan'),
+                onPress: () => void scan(),
+                testID: `${testID}.scan`,
+              }
+        }
         testID={`${testID}.search`}
       />
-      {runtime.scanCode === undefined ? null : (
-        <View style={styles.scan}>
-          <TextButton
-            label={ti('inventory.list.scan')}
-            icon="scan"
-            onPress={() => void scan()}
-            testID={`${testID}.scan`}
-          />
-        </View>
-      )}
       <QueryView query={query} onBack={onCancel} onRetry={retry} testID={testID}>
         {({ fitting, rest }) =>
           fitting.length === 0 && rest.length === 0 ? (
@@ -339,13 +339,13 @@ export function TakePartStep({
                       model: `${device.brand} ${device.model}`.trim(),
                     })}
                   </Text>
-                  <View style={styles.choices}>{fitting.map(choice)}</View>
+                  <Rows style={[styles.choices, bleedMargins(bleed)]}>{fitting.map(choice)}</Rows>
                   {rest.length === 0 ? null : (
                     <Text style={styles.group}>{ti('inventory.use.otherParts')}</Text>
                   )}
                 </>
               )}
-              <View style={styles.choices}>{rest.map(choice)}</View>
+              <Rows style={[styles.choices, bleedMargins(bleed)]}>{rest.map(choice)}</Rows>
               {moreHint({ fitting, rest }) === null ? null : (
                 <Text style={[styles.muted, styles.more]} testID={`${testID}.more`}>
                   {moreHint({ fitting, rest })}
@@ -444,12 +444,11 @@ export function PutBackStep({
 }
 
 const styles = StyleSheet.create({
-  // A text button lines its text up with the search field's edge, not its hit box.
-  scan: { flexDirection: 'row', marginTop: space.xs, marginLeft: -space.sm },
   muted: { ...type.bodySm, color: color.textMuted },
   condition: { gap: space.sm, marginTop: space.lg },
   conditionLabel: { ...type.caption, color: color.textMuted },
   costWarning: { ...type.bodySm, color: color.warning, marginTop: space.sm },
+  costNote: { marginTop: space.sm },
   empty: { marginTop: space.lg },
   name: { ...type.bodySm, fontWeight: '600', color: color.text },
   usedRow: {
@@ -468,18 +467,4 @@ const styles = StyleSheet.create({
   message: { marginTop: space.xs, marginBottom: space.lg },
   group: { ...type.caption, fontWeight: '600', color: color.textMuted, marginTop: space.md },
   choices: { marginTop: space.md },
-  choice: {
-    minHeight: touch.rowMin,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    paddingVertical: space.sm,
-    paddingHorizontal: space.md,
-    marginHorizontal: -space.md,
-    borderRadius: radius.sm,
-  },
-  choiceSelected: { backgroundColor: color.surfaceAlt },
-  choicePressed: { backgroundColor: color.surfaceAlt },
-  stock: { ...type.bodySm, color: color.textMuted, ...numeric },
-  stockOut: { color: color.danger },
 });

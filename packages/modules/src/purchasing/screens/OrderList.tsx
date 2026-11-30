@@ -2,43 +2,45 @@
  * OrderList — this store's orders to suppliers: the ones still running (drafts, and orders waiting
  * on parts) or the ones done. Each row says who it is from, how far it has arrived and its stage.
  */
-import { formatDate, formatMoney, t, translateErrorCode } from '@bolusi/i18n';
+import { formatDate, t, translateErrorCode } from '@bolusi/i18n';
 import {
-  ActionChip,
   Amount,
   AppShell,
+  BottomActions,
   Button,
-  Chip,
-  color,
   List,
   type ListState,
   SegmentedControl,
   space,
-  Text,
-  touch,
-  type,
-  ValueText,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
+import { RecordRow } from '../../screen-kit/screens/record-row.js';
 import { opensBills } from '../constants.js';
 import { tp } from '../i18n.js';
 import { STAGE_CHIP } from '../order-form.js';
 import type { OrderRow } from '../queries.js';
-import { dueText, notaText, type BelanjaTab } from '../bills/bill-form.js';
+import { notaText, type BelanjaTab } from '../bills/bill-form.js';
 import type { BillListFilter, BillRow } from '../bills/queries.js';
 import { dayStart } from '../../money/kas.js';
 import {
   BILL_FILTER_EMPTY,
-  BILL_FILTER_LABEL,
+  BILL_VIEW_LABEL,
+  type BelanjaView,
   BILL_LIST_FILTERS,
-  billStanding,
+  billChipIn,
+  billRowLines,
+  wholeParts,
 } from '../payments/pay-form.js';
+import type { ReturnRow } from '../returns/queries.js';
+import { returnChip, returnProgress } from '../returns/return-form.js';
+import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import {
   loadBillPages,
   loadOrderPages,
+  loadReturnPages,
   usePurchasingQuery,
   usePurchasingRuntime,
 } from '../runtime.js';
@@ -59,6 +61,8 @@ export interface OrderListProps {
   readonly onOpenBill: (billId: string) => void;
   readonly onNewBill: () => void;
   readonly onOpenSuppliers: () => void;
+  readonly onOpenReturn: (returnId: string) => void;
+  readonly onNewReturn: () => void;
   /**
    * The order open beside the list on a wide screen: its row is marked, and a new order steps back
    * to an outlined button so the open order's next step is the one filled action on screen.
@@ -79,11 +83,14 @@ export function OrderList({
   onOpenBill,
   onNewBill,
   onOpenSuppliers,
+  onOpenReturn,
+  onNewReturn,
   selectedId = null,
   testID = 'purchasing.orders',
 }: OrderListProps): React.JSX.Element {
   const runtime = usePurchasingRuntime();
   const bills = opensBills(runtime) && filter === 'bills';
+  const returns = filter === 'returns';
   const [pages, setPages] = useState(1);
   const [reloadNonce, setReloadNonce] = useState(0);
   // The day the list was read on: overdue counts from its start.
@@ -97,7 +104,14 @@ export function OrderList({
           hasMore: page.hasMore,
         };
       }
-      const page = await loadOrderPages(rt, filter === 'bills' ? 'open' : filter, pages, PAGE);
+      if (returns) {
+        const page = await loadReturnPages(rt, pages, PAGE);
+        return {
+          rows: page.rows.map((row) => ({ kind: 'return' as const, row })),
+          hasMore: page.hasMore,
+        };
+      }
+      const page = await loadOrderPages(rt, filter === 'done' ? 'done' : 'open', pages, PAGE);
       return {
         rows: page.rows.map((row) => ({ kind: 'order' as const, row })),
         hasMore: page.hasMore,
@@ -127,6 +141,7 @@ export function OrderList({
           error: {
             title: translateErrorCode(query.code),
             errorCode: query.code,
+            detailsLabel: t('core.status.supportDetails'),
             retryLabel: t('core.action.retry'),
             onRetry: () => setReloadNonce((n) => n + 1),
           },
@@ -139,15 +154,17 @@ export function OrderList({
                 title: tp(
                   bills
                     ? BILL_FILTER_EMPTY[billFilter]
-                    : filter === 'done'
-                      ? 'purchasing.list.emptyDone'
-                      : 'purchasing.list.emptyOpen',
+                    : returns
+                      ? 'purchasing.return.emptyAll'
+                      : filter === 'done'
+                        ? 'purchasing.list.emptyDone'
+                        : 'purchasing.list.emptyOpen',
                 ),
               },
             }
           : { kind: 'ready', items: query.data.rows };
     }
-  }, [query, filter, bills, billFilter, place.onOpenSyncStatus]);
+  }, [query, filter, bills, returns, billFilter, place.onOpenSyncStatus]);
 
   const openRef = useRef(onOpenOrder);
   openRef.current = onOpenOrder;
@@ -155,6 +172,9 @@ export function OrderList({
   const openBillRef = useRef(onOpenBill);
   openBillRef.current = onOpenBill;
   const openBill = useCallback((id: string) => openBillRef.current(id), []);
+  const openReturnRef = useRef(onOpenReturn);
+  openReturnRef.current = onOpenReturn;
+  const openReturn = useCallback((id: string) => openReturnRef.current(id), []);
   const renderRow = useCallback(
     (listed: ListedRow) =>
       listed.kind === 'order' ? (
@@ -164,16 +184,24 @@ export function OrderList({
           onOpen={open}
           testID={`${testID}.row.${listed.row.id}`}
         />
+      ) : listed.kind === 'return' ? (
+        <ReturnListRow
+          row={listed.row}
+          selected={listed.row.id === selectedId}
+          onOpen={openReturn}
+          testID={`${testID}.return.${listed.row.id}`}
+        />
       ) : (
         <BillListRow
           row={listed.row}
+          view={billFilter}
           selected={listed.row.id === selectedId}
           today={today}
           onOpen={openBill}
           testID={`${testID}.bill.${listed.row.id}`}
         />
       ),
-    [open, openBill, selectedId, testID, today],
+    [billFilter, open, openBill, openReturn, selectedId, testID, today],
   );
   const pick = (next: BelanjaTab): void => {
     setPages(1);
@@ -187,58 +215,74 @@ export function OrderList({
       avatar={chrome.avatar}
       bottomAction={
         // Offline with the orders not on this device, a new one could not pick a supplier either.
-        query.status === 'error' && query.code === 'NOT_ON_DEVICE' ? undefined : (
-          <Button
-            label={tp(bills ? 'purchasing.bill.new' : 'purchasing.list.new')}
-            variant={selectedId === null ? 'primary' : 'secondary'}
-            onPress={bills ? onNewBill : onNewOrder}
-            testID={bills ? `${testID}.newBill` : `${testID}.new`}
+        query.status === 'error' && query.code === 'NOT_ON_DEVICE' ? undefined : returns ? (
+          runtime.hasPermission(INVENTORY_PERMISSION.returnParts) ? (
+            <Button
+              label={tp('purchasing.return.new')}
+              variant={selectedId === null ? 'primary' : 'secondary'}
+              onPress={onNewReturn}
+              testID={`${testID}.newReturn`}
+            />
+          ) : undefined
+        ) : (
+          // The suppliers' list beside the new order: no row of the list spent on it.
+          <BottomActions
+            primary={
+              <Button
+                label={tp(bills ? 'purchasing.bill.new' : 'purchasing.list.new')}
+                variant={selectedId === null ? 'primary' : 'secondary'}
+                onPress={bills ? onNewBill : onNewOrder}
+                testID={bills ? `${testID}.newBill` : `${testID}.new`}
+              />
+            }
+            more={
+              bills ? null : (
+                <Button
+                  label={tp('purchasing.supplier.listTitle')}
+                  variant="secondary"
+                  onPress={onOpenSuppliers}
+                  testID={`${testID}.suppliers`}
+                />
+              )
+            }
           />
         )
       }
       testID={testID}
     >
       {place.sections}
-      <View style={styles.chips}>
-        <SegmentedControl<BelanjaTab>
+      {/* One row of views that scrolls sideways: the orders' two, the bills' three, the returns. */}
+      <View style={styles.views}>
+        <SegmentedControl<BelanjaView>
           options={[
             { value: 'open', label: tp('purchasing.list.open') },
             { value: 'done', label: tp('purchasing.list.done') },
             ...(opensBills(runtime)
-              ? [{ value: 'bills' as const, label: tp('purchasing.bill.tab') }]
+              ? BILL_LIST_FILTERS.map((value) => ({
+                  value,
+                  label: tp(BILL_VIEW_LABEL[value]),
+                }))
               : []),
+            { value: 'returns', label: tp('purchasing.view.returns') },
           ]}
-          value={bills ? 'bills' : filter === 'done' ? 'done' : 'open'}
-          onChange={pick}
+          value={bills ? billFilter : returns ? 'returns' : filter === 'done' ? 'done' : 'open'}
+          onChange={(next) => {
+            if (next === 'open' || next === 'done' || next === 'returns') {
+              pick(next);
+              return;
+            }
+            setPages(1);
+            onBillFilter(next);
+            if (!bills) onFilter('bills');
+          }}
           size="compact"
+          layout="scroll"
+          bleed
           testID={`${testID}.filter`}
         />
-        <ActionChip
-          label={tp('purchasing.supplier.listTitle')}
-          icon="store"
-          onPress={onOpenSuppliers}
-          testID={`${testID}.suppliers`}
-        />
       </View>
-      {bills ? (
-        <View style={styles.chips}>
-          <SegmentedControl
-            size="compact"
-            options={BILL_LIST_FILTERS.map((value) => ({
-              value,
-              label: tp(BILL_FILTER_LABEL[value]),
-            }))}
-            value={billFilter}
-            onChange={(next) => {
-              setPages(1);
-              onBillFilter(next);
-            }}
-            testID={`${testID}.billFilter`}
-          />
-        </View>
-      ) : null}
       <List
-        key={bills ? `bills:${billFilter}` : filter}
+        key={bills ? `bills:${billFilter}` : returns ? 'returns' : filter}
         state={listState}
         keyExtractor={(listed) => listed.row.id}
         onEndReached={
@@ -254,13 +298,13 @@ export function OrderList({
 
 type ListedRow =
   | { readonly kind: 'order'; readonly row: OrderRow }
-  | { readonly kind: 'bill'; readonly row: BillRow };
+  | { readonly kind: 'bill'; readonly row: BillRow }
+  | { readonly kind: 'return'; readonly row: ReturnRow };
 
-/** "Dipesan · 2 dari 5 diterima": how far an order has come, in one line. */
-export function orderProgress(row: OrderRow): string {
-  const parts = tp('purchasing.list.parts', { count: row.lineCount });
-  if (row.stage === 'draft' || row.stage === 'ordered') return parts;
-  return `${parts} · ${tp('purchasing.list.progress', { received: row.receivedQty, ordered: row.orderedQty })}`;
+/** "4 dari 9 diterima" once anything has arrived; before that an order has no progress to show. */
+function receivedText(row: OrderRow): string | null {
+  if (row.stage === 'draft' || row.stage === 'ordered') return null;
+  return tp('purchasing.list.progress', { received: row.receivedQty, ordered: row.orderedQty });
 }
 
 interface OrderListRowProps {
@@ -279,38 +323,34 @@ const OrderListRow = memo(function OrderListRow({
 }: OrderListRowProps): React.JSX.Element {
   const stage = STAGE_CHIP[row.stage];
   const meta = `${row.orderNumber} · ${formatDate(row.orderedAt ?? row.createdAt)}`;
+  const received = receivedText(row);
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={[
-        row.supplierName,
-        tp(`purchasing.stage.${row.stage}`),
-        orderProgress(row),
-        meta,
-      ].join(', ')}
-      accessibilityState={{ selected }}
+    <RecordRow
+      title={row.supplierName}
+      chip={{ label: tp(`purchasing.stage.${row.stage}`), icon: stage.icon, tone: stage.tone }}
+      details={tp('purchasing.list.parts', { count: row.lineCount })}
+      progress={
+        received === null
+          ? null
+          : {
+              done: row.receivedQty,
+              total: row.orderedQty,
+              unit: tp('purchasing.list.progressUnit'),
+              label: received,
+            }
+      }
+      meta={meta}
+      selected={selected}
       onPress={() => onOpen(row.id)}
-      android_ripple={{ color: color.surfaceAlt }}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface },
-      ]}
-    >
-      <View style={styles.rowTop}>
-        <ValueText lines={2} style={styles.name}>
-          {row.supplierName}
-        </ValueText>
-        <Chip label={tp(`purchasing.stage.${row.stage}`)} icon={stage.icon} tone={stage.tone} />
-      </View>
-      <Text style={styles.details}>{orderProgress(row)}</Text>
-      <Text style={styles.meta}>{meta}</Text>
-    </Pressable>
+      testID={testID}
+    />
   );
 });
 
 interface BillListRowProps {
   readonly row: BillRow;
+  /** The view it is listed in: its chip is left out where the view already says it. */
+  readonly view: BillListFilter;
   readonly selected: boolean;
   /** The start of today, which a due date has passed when it is before. */
   readonly today: number;
@@ -321,77 +361,65 @@ interface BillListRowProps {
 /** A bill in the list: whose, its total, what is left to pay and by when, and its nota. */
 const BillListRow = memo(function BillListRow({
   row,
+  view,
   selected,
   today,
   onOpen,
   testID,
 }: BillListRowProps): React.JSX.Element {
   const voided = row.status === 'void';
-  const meta = `${row.billNumber} · ${notaText(row)}`;
-  const standing = billStanding(row, today);
-  const owedLine = [standing.owed, standing.late ?? dueText(row)]
-    .filter((part) => part !== null)
-    .join(' · ');
+  const chip = billChipIn(row, today, view);
+  const { amount, spoken, details, meta } = billRowLines(row, notaText(row), today);
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={[
-        row.supplierName,
-        formatMoney(row.total),
-        voided
-          ? tp('purchasing.bill.statusVoid')
-          : standing.settled
-            ? tp('purchasing.bill.settled')
-            : owedLine,
-        meta,
-      ].join(', ')}
-      accessibilityState={{ selected }}
+    <RecordRow
+      title={row.supplierName}
+      trailing={
+        <Amount value={amount} tone={voided ? 'struck' : row.balance === 0 ? 'muted' : 'text'} />
+      }
+      spoken={spoken}
+      chip={chip === null ? null : { label: tp(chip.key), icon: chip.icon, tone: chip.tone }}
+      details={details}
+      meta={meta}
+      selected={selected}
       onPress={() => onOpen(row.id)}
-      android_ripple={{ color: color.surfaceAlt }}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface },
-      ]}
-    >
-      <View style={styles.rowTop}>
-        <ValueText lines={2} style={styles.name}>
-          {row.supplierName}
-        </ValueText>
-        <Amount value={row.total} tone={voided ? 'struck' : 'text'} />
-      </View>
-      {voided ? (
-        <View style={styles.chipLine}>
-          <Chip label={tp('purchasing.bill.statusVoid')} icon="remove" tone="neutral" />
-        </View>
-      ) : standing.settled ? (
-        <View style={styles.chipLine}>
-          <Chip label={tp('purchasing.bill.settled')} icon="check" tone="success" />
-        </View>
-      ) : (
-        <Text style={[styles.details, standing.late === null ? null : styles.late]}>
-          {owedLine}
-        </Text>
-      )}
-      <Text style={styles.meta}>{meta}</Text>
-    </Pressable>
+      testID={testID}
+    />
+  );
+});
+
+interface ReturnListRowProps {
+  readonly row: ReturnRow;
+  readonly selected: boolean;
+  readonly onOpen: (returnId: string) => void;
+  readonly testID: string;
+}
+
+/** A return in the list: to whom, whether parts are still with the supplier, and when it went. */
+const ReturnListRow = memo(function ReturnListRow({
+  row,
+  selected,
+  onOpen,
+  testID,
+}: ReturnListRowProps): React.JSX.Element {
+  const chip = returnChip(row);
+  const meta = wholeParts([
+    row.returnNumber,
+    tp('purchasing.return.sent', { date: formatDate(row.sentAt) }),
+  ]);
+  return (
+    <RecordRow
+      title={row.supplierName}
+      chip={{ label: tp(chip.key), icon: chip.icon, tone: chip.tone }}
+      details={returnProgress(row)}
+      meta={meta}
+      selected={selected}
+      onPress={() => onOpen(row.id)}
+      testID={testID}
+    />
   );
 });
 
 const styles = StyleSheet.create({
-  chipLine: { flexDirection: 'row' },
   // The filters across the width, the suppliers' list under them at the start.
-  chips: { marginBottom: space.xs, gap: space.sm },
-  row: {
-    minHeight: touch.rowMin,
-    marginHorizontal: -space.lg,
-    paddingVertical: space.md,
-    paddingHorizontal: space.lg,
-    gap: space.xs,
-  },
-  rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  name: { ...type.bodyBold, color: color.text, flex: 1 },
-  details: { ...type.bodySm, color: color.text },
-  late: { color: color.warning },
-  meta: { ...type.caption, color: color.textMuted },
+  views: { marginBottom: space.sm },
 });

@@ -21,6 +21,7 @@ import {
   TextButton,
   TextInput,
   type,
+  RowDivider,
   Rows,
 } from '@bolusi/ui';
 import { useState } from 'react';
@@ -38,7 +39,7 @@ import { tp, type PurchasingKey } from '../i18n.js';
 import { billCheckKey, billLineHint, dueText, notaText } from '../bills/bill-form.js';
 import type { BillDetailRow } from '../bills/queries.js';
 import { dayStart } from '../../money/kas.js';
-import { billStanding, paymentLine } from '../payments/pay-form.js';
+import { billChip, paymentLine, wholeParts } from '../payments/pay-form.js';
 import type { PaymentRow } from '../payments/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 
@@ -81,7 +82,7 @@ export function BillDetail({
   return (
     <AppShell
       scrollable
-      title={bill?.supplierName ?? tp('purchasing.bill.tab')}
+      title={tp('purchasing.bill.tab')}
       titleVariant="detail"
       onBack={hideBack ? undefined : onBack}
       backLabel={t('core.action.back')}
@@ -95,6 +96,17 @@ export function BillDetail({
             testID={`${testID}.pay`}
           />
         ) : undefined
+      }
+      pageBanner={
+        bill === undefined ||
+        bill.status !== 'open' ||
+        billCheckKey(bill.lines) === null ? undefined : (
+          <Banner
+            variant="warning"
+            message={tp(billCheckKey(bill.lines)!)}
+            testID={`${testID}.check`}
+          />
+        )
       }
       banner={
         notice === null ? undefined : (
@@ -127,67 +139,67 @@ export function BillDetail({
 
   function renderBill(row: BillDetailRow): React.JSX.Element {
     const open = row.status === 'open';
+    const settled = open && row.balance === 0;
     const parts = row.total - row.charges;
     const hints = row.lines.map(billLineHint);
-    const check = open ? billCheckKey(row.lines) : null;
+    const chip = billChip(row, dayStart(Date.now()));
     return (
       <View testID={`${testID}.content`}>
         <Card testID={`${testID}.summary`}>
-          <View style={styles.summaryTop}>
-            <Text style={styles.number}>{row.billNumber}</Text>
-            {!open ? (
-              <Chip
-                label={tp('purchasing.bill.statusVoid')}
-                icon="remove"
-                tone="neutral"
-                testID={`${testID}.void`}
-              />
-            ) : row.balance === 0 ? (
-              <Chip
-                label={tp('purchasing.bill.settled')}
-                icon="check"
-                tone="success"
-                testID={`${testID}.settled`}
-              />
-            ) : null}
+          <Text style={styles.supplier}>{row.supplierName}</Text>
+          <View style={styles.chipLine}>
+            <Chip
+              label={tp(chip.key)}
+              icon={chip.icon}
+              tone={chip.tone}
+              testID={`${testID}.${!open ? 'void' : settled ? 'settled' : 'status'}`}
+            />
           </View>
-          <Text style={styles.meta}>{notaText(row)}</Text>
-          <DueLine bill={row} testID={`${testID}.due`} />
+          {/* What is still owed leads: the number the person opened the bill for. */}
+          {/* A paid bill shows what it came to in the same place. */}
+          {open ? (
+            <Text style={styles.balance} testID={`${testID}.headBalance`}>
+              {row.balance > 0
+                ? tp('purchasing.bill.balanceDue', { amount: formatMoney(row.balance) })
+                : tp('purchasing.bill.totalLine', { amount: formatMoney(row.total) })}
+            </Text>
+          ) : null}
+          <Text style={styles.meta}>{wholeParts([row.billNumber, notaText(row)])}</Text>
+          {/* The chip says when it is late; this says the day. */}
+          {open ? (
+            <Text style={styles.meta} testID={`${testID}.due`}>
+              {dueText(row)}
+            </Text>
+          ) : null}
           {row.orderNumber === null ? null : (
             <Text style={styles.meta}>
               {tp('purchasing.bill.order', { number: row.orderNumber })}
             </Text>
           )}
-          {row.note === null ? null : <Text style={styles.note}>{row.note}</Text>}
+          {row.note === null ? null : (
+            <Text style={styles.note}>{tp('purchasing.bill.noteLine', { note: row.note })}</Text>
+          )}
           {!open ? (
-            <Text style={styles.meta} testID={`${testID}.voided`}>
-              {[
-                row.voidedAt === null
-                  ? null
-                  : row.voidedByName === null
+            <View style={styles.voided} testID={`${testID}.voided`}>
+              {row.voidReason === null ? null : <Text style={styles.note}>{row.voidReason}</Text>}
+              {row.voidedAt === null ? null : (
+                <Text style={styles.meta}>
+                  {row.voidedByName === null
                     ? tp('purchasing.bill.voided', { date: formatDateTime(row.voidedAt) })
                     : tp('purchasing.bill.voidedBy', {
                         name: row.voidedByName,
                         date: formatDateTime(row.voidedAt),
-                      }),
-                row.voidReason,
-              ]
-                .filter((part) => part !== null)
-                .join(' · ')}
-            </Text>
+                      })}
+                </Text>
+              )}
+            </View>
           ) : null}
         </Card>
-
-        {check === null ? null : (
-          <Text style={styles.warning} testID={`${testID}.check`}>
-            {tp(check)}
-          </Text>
-        )}
 
         <Section
           title={tp('purchasing.bill.lines')}
           action={
-            open ? (
+            open && !settled ? (
               <TextButton
                 label={tp('purchasing.action.edit')}
                 onPress={() => onEdit(row)}
@@ -200,66 +212,70 @@ export function BillDetail({
           <Rows>
             {row.lines.map((line, i) => (
               <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-                <View style={styles.lineText}>
-                  <Text style={styles.lineName}>{line.name}</Text>
+                {/* The name takes the full width; the price and the line's amount share the line under it. */}
+                <Text style={styles.lineName}>{line.name}</Text>
+                <View style={styles.lineMoney}>
                   <Text style={styles.linePrice}>
                     {tp('purchasing.bill.linePrice', {
                       qty: line.qty,
                       price: formatMoney(line.unitPrice),
                     })}
                   </Text>
-                  {hints[i] === null ? null : (
-                    <Text style={styles.lineHint} testID={`${testID}.line.${line.itemId}.hint`}>
-                      {hints[i]}
-                    </Text>
-                  )}
+                  <Text style={styles.lineAmount}>{formatMoney(line.amount)}</Text>
                 </View>
-                <Text style={styles.lineAmount}>{formatMoney(line.amount)}</Text>
+                {hints[i] === null ? null : (
+                  <Text style={styles.lineHint} testID={`${testID}.line.${line.itemId}.hint`}>
+                    {hints[i]}
+                  </Text>
+                )}
               </View>
             ))}
-            <Rows style={styles.totals}>
-              {row.charges === 0
-                ? null
-                : [
-                    <AmountRow
-                      label={tp('purchasing.bill.subtotal')}
-                      value={parts}
-                      testID={`${testID}.parts`}
-                      key="parts"
-                    />,
-                    <AmountRow
-                      key="charges"
-                      label={tp('purchasing.bill.charges')}
-                      value={row.charges}
-                      testID={`${testID}.charges`}
-                    />,
-                  ]}
-              <AmountRow
-                label={tp('purchasing.bill.total')}
-                value={row.total}
-                strong={!open || row.paid === 0}
-                tone={open ? 'text' : 'struck'}
-                testID={`${testID}.total`}
-              />
-              {open && row.paid > 0
-                ? [
-                    <AmountRow
-                      key="paid"
-                      label={tp('purchasing.bill.paid')}
-                      value={row.paid}
-                      testID={`${testID}.paid`}
-                    />,
-                    <AmountRow
-                      key="balance"
-                      label={tp('purchasing.bill.balance')}
-                      value={row.balance}
-                      strong
-                      testID={`${testID}.balance`}
-                    />,
-                  ]
-                : null}
-            </Rows>
           </Rows>
+          <View style={styles.totals}>
+            {/* Parts' sum only when there is more than one part to add up. */}
+            {row.charges === 0 || row.lines.length < 2 ? null : (
+              <AmountRow
+                label={tp('purchasing.bill.subtotal')}
+                value={parts}
+                tone="muted"
+                testID={`${testID}.parts`}
+              />
+            )}
+            {row.charges === 0 ? null : (
+              <AmountRow
+                label={tp('purchasing.bill.charges')}
+                value={row.charges}
+                tone="muted"
+                testID={`${testID}.charges`}
+              />
+            )}
+            {row.charges === 0 ? null : <RowDivider />}
+            <AmountRow
+              label={tp('purchasing.bill.total')}
+              value={row.total}
+              strong
+              tone={open ? 'text' : 'struck'}
+              testID={`${testID}.total`}
+            />
+            {open && row.paid > 0
+              ? [
+                  <AmountRow
+                    key="paid"
+                    label={tp('purchasing.bill.paid')}
+                    value={row.paid}
+                    tone="muted"
+                    testID={`${testID}.paid`}
+                  />,
+                  <AmountRow
+                    key="balance"
+                    label={tp('purchasing.bill.balance')}
+                    value={row.balance}
+                    strong
+                    testID={`${testID}.balance`}
+                  />,
+                ]
+              : null}
+          </View>
         </Section>
 
         {row.payments.length === 0 && row.fromCredit === 0 ? null : (
@@ -270,7 +286,7 @@ export function BillDetail({
                 return (
                   <View
                     key={payment.id}
-                    style={styles.line}
+                    style={styles.paymentRow}
                     testID={`${testID}.payment.${payment.id}`}
                   >
                     <View style={styles.lineText}>
@@ -301,7 +317,7 @@ export function BillDetail({
                 );
               })}
               {row.fromCredit === 0 ? null : (
-                <View style={styles.line} testID={`${testID}.fromCredit`}>
+                <View style={styles.paymentRow} testID={`${testID}.fromCredit`}>
                   <Text style={[styles.lineName, styles.lineText]}>
                     {tp('purchasing.bill.fromCredit')}
                   </Text>
@@ -311,6 +327,11 @@ export function BillDetail({
             </Rows>
           </Section>
         )}
+        {!open && row.payments.some((payment) => payment.voidedAt === null) ? (
+          <Text style={styles.meta} testID={`${testID}.paidToCredit`}>
+            {tp('purchasing.bill.paidToCredit')}
+          </Text>
+        ) : null}
         {open && row.supplierCredit > 0 ? (
           <Text style={styles.meta} testID={`${testID}.credit`}>
             {tp('purchasing.bill.credit', { amount: formatMoney(row.supplierCredit) })}
@@ -326,8 +347,18 @@ export function BillDetail({
               })}
         </Text>
 
-        {open ? (
+        {settled ? (
+          // A paid bill is finished: correcting it waits down here, apart from the record.
           <View style={styles.voidAction}>
+            <TextButton
+              label={tp('purchasing.bill.editTitle')}
+              onPress={() => onEdit(row)}
+              testID={`${testID}.edit`}
+            />
+          </View>
+        ) : null}
+        {open ? (
+          <View style={settled ? styles.secondAction : styles.voidAction}>
             <TextButton
               label={tp('purchasing.bill.voidTitle')}
               tone="danger"
@@ -391,37 +422,16 @@ export function VoidBillStep({
   );
 }
 
-/** When the bill falls due, as a warning once that day has passed and it is still owed. */
-function DueLine({
-  bill,
-  testID,
-}: {
-  readonly bill: BillDetailRow;
-  readonly testID: string;
-}): React.JSX.Element {
-  const late = billStanding(bill, dayStart(Date.now())).late;
-  return (
-    <Text style={late === null ? styles.meta : [styles.meta, styles.late]} testID={testID}>
-      {late ?? dueText(bill)}
-    </Text>
-  );
-}
-
 const styles = StyleSheet.create({
-  summaryTop: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.sm,
-  },
-  number: { ...type.heading, color: color.text, ...numeric, flexShrink: 0 },
+  supplier: { ...type.heading, color: color.text },
+  chipLine: { flexDirection: 'row', marginTop: space.sm },
+  balance: { ...type.title, color: color.text, ...numeric, marginTop: space.md },
+  voided: { marginTop: space.sm },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   value: { ...type.bodyBold, color: color.text },
   note: { ...type.body, color: color.text, marginTop: space.sm },
-  warning: { ...type.bodySm, color: color.warning, marginTop: space.md },
-  late: { color: color.warning, fontWeight: '600' },
-  line: {
+  line: { gap: space.xs, paddingVertical: space.sm },
+  paymentRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: space.md,
@@ -429,14 +439,24 @@ const styles = StyleSheet.create({
   },
   lineText: { flex: 1, gap: space.xs },
   lineName: { ...type.body, color: color.text },
+  lineMoney: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    columnGap: space.md,
+  },
   linePrice: { ...type.bodySm, color: color.textMuted, ...numeric },
   lineHint: { ...type.bodySm, color: color.warning },
   lineAmount: { ...type.body, color: color.text, ...numeric },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
   paymentAction: { alignItems: 'flex-start', marginLeft: -space.sm },
-  totals: { marginTop: space.sm },
+  // Space, not a line, sets the sum apart from the items; one line sits above Total.
+  totals: { marginTop: space.xl },
   recorded: { ...type.caption, color: color.textMuted, marginTop: space.lg },
-  voidAction: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
+  // Apart and centred at the end, as every record's final moves.
+  voidAction: { marginTop: space['2xl'], alignItems: 'center' },
+  secondAction: { marginTop: space.sm, alignItems: 'center' },
   voidHint: { marginTop: space.md },
   reason: { marginTop: space.lg },
 });

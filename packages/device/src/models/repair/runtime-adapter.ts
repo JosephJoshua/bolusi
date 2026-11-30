@@ -11,12 +11,14 @@ import {
   platformModule,
   readStaffDirectory,
   readStores,
+  SEARCH_WORDS_TABLE,
   type CommandIdentity,
   type InvalidationBus,
   type ModuleRuntime,
 } from '@bolusi/core';
 import type { ClientDatabase } from '@bolusi/db-client';
-import { approvalsModule, moneyModule } from '@bolusi/modules';
+import { approvalsModule, moneyModule, payModule } from '@bolusi/modules';
+import { PAY_PERMISSION, PAY_TABLE, type OwnPayResult } from '@bolusi/modules/pay';
 import { APPROVALS_TABLE } from '@bolusi/modules/approvals';
 import {
   createDrawerChoice,
@@ -33,6 +35,7 @@ import {
   repairModule,
 } from '@bolusi/modules/repair';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
+import { searchWordsOperations } from '@bolusi/modules/screen-kit';
 import type { OperationSyncStatus } from '@bolusi/ui';
 import type { Kysely } from 'kysely';
 
@@ -69,6 +72,8 @@ export interface RepairRuntimeDeps {
   readonly purchasing?: RepairRuntime['purchasing'];
   /** QRIS through Xendit, as this user; absent on a device that cannot reach the server. */
   readonly qris?: QrisPort | undefined;
+  /** The signed-in person's own pay, from the server (`pay-transport.ts`). */
+  readonly ownPay?: ((at: number) => Promise<OwnPayResult>) | undefined;
   /** `RepairRuntime.statusSite`; absent, no status links (tests). */
   readonly statusSite?: string | null;
   /** `RepairRuntime.scanCode`; absent, the IMEI field offers no scan. */
@@ -77,10 +82,12 @@ export interface RepairRuntimeDeps {
 
 /** Every repair table, the op log for each ticket's sync status, the phone catalog (a
  * download that lands while the device step is open updates its suggestions), the money
- * ledger, whose payments the board and handover show, and the approval requests on servisan. */
+ * ledger, whose payments the board and handover show, pay (kasbon and payouts move money too),
+ * and the approval requests on servisan. */
 const LIVE_TABLES = [
   ...Object.values(REPAIR_TABLE),
   ...Object.values(MONEY_TABLE),
+  ...Object.values(PAY_TABLE),
   APPROVALS_TABLE,
   // Perlu dicek's flagged cash, acknowledged or pulled in from another device.
   CONFLICTS_TABLE,
@@ -122,6 +129,19 @@ function repairDocumentOf(payload: unknown): string | null {
   return kind === REPAIR_DOCUMENT_KIND && typeof id === 'string' ? id : null;
 }
 
+/** Pay as this user, with the store's staff: whoever is paid here holds `pay.own`. */
+function payPort(deps: RepairRuntimeDeps) {
+  const port = bindModulePort(payModule, deps.runtime, deps.identity);
+  return {
+    ...port,
+    staff: async () =>
+      (await listSwitcherUsers(deps.db))
+        .filter((user) => port.colleagueHasPermission(user.id, PAY_PERMISSION.own))
+        .map(({ id, name }) => ({ id, name })),
+    ...(deps.ownPay === undefined ? {} : { own: deps.ownPay }),
+  };
+}
+
 export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
   const port = bindModulePort(repairModule, deps.runtime, deps.identity);
   return {
@@ -137,7 +157,12 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
       ...(deps.qris === undefined ? {} : { qris: deps.qris }),
     },
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),
+    pay: payPort(deps),
     conflicts: bindModulePort(platformModule, deps.runtime, deps.identity),
+    searchWords: {
+      ...bindModulePort(searchWordsOperations, deps.runtime, deps.identity),
+      subscribe: (listener) => deps.invalidation.subscribeTables([SEARCH_WORDS_TABLE], listener),
+    },
     // Every repair table, not one: a ticket row joins its customer, lines and photos, and a pulled
     // change to any of them must re-render the open screen (04 §7). The op log too, since each
     // screen shows its tickets' sync status.

@@ -2,9 +2,11 @@
 // never from here.
 export { applyTheme, chromeColor, desktopType, themeVariables } from './theme.js';
 export { Avatar } from './components/Avatar.js';
+export { Progress, RecordNumber } from './components/Record.js';
 export { Banner, type BannerTone } from './components/Banner.js';
 export { Toast, type ToastTone } from './components/Toast.js';
 export { BulkBar } from './components/BulkBar.js';
+export { LIST_PANE, listPaneGrid } from './components/list-pane.js';
 export { BrandMark } from './components/BrandMark.js';
 export {
   Button,
@@ -33,6 +35,7 @@ export {
   type VideoRecorderLabels,
 } from './components/Video.js';
 export { Chip, ToggleChip, type ChipTone } from './components/Chip.js';
+export { ChipGrid, type ChipGridOption } from './components/ChipGrid.js';
 export { ChoiceList, type ChoiceOption } from './components/ChoiceList.js';
 export { ConfirmDialog } from './components/ConfirmDialog.js';
 export {
@@ -93,6 +96,8 @@ export {
   type PhotoViewerLabels,
   type ViewerPhoto,
 } from './components/Photo.js';
+export { PageView, type PageViewLabels } from './components/PageView.js';
+export { PickButton, type PickButtonOption } from './components/PickButton.js';
 export { Pagination, pageWindow, type PaginationLabels } from './components/Pagination.js';
 export { OverflowText } from './components/OverflowText.js';
 export { QrCode } from './components/QrCode.js';

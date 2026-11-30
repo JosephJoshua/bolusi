@@ -15,6 +15,7 @@ import {
   type DocumentPrinter,
   type PlaceOpen,
   type PlaceStep,
+  useToastScope,
 } from '../../../screen-kit/index.js';
 import type { PlaceHeader, ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti, type InventoryKey } from '../../i18n.js';
@@ -66,8 +67,19 @@ export interface OpnameSurfaceProps {
   readonly printer: DocumentPrinter | null;
   readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
-  /** Another place asks to show the store's open opname (Perlu dicek: one waits on its approver). */
-  readonly showCurrent?: PlaceOpen<null> | null | undefined;
+  /**
+   * Another place asks to show an opname from Perlu dicek: the open one waiting on its approver, or
+   * the latest approved one whose stock changes did not all arrive.
+   */
+  readonly show?: PlaceOpen<OpnameShow> | null | undefined;
+}
+
+export type OpnameShow = 'waiting' | 'unapplied';
+
+/** The count a view is about, which its toasts stay with. */
+function shownOpname(view: View): string | null {
+  if (view.kind === 'opname') return view.opnameId;
+  return view.kind === 'list' || view.kind === 'start' ? null : view.opname.id;
 }
 
 export function OpnameSurface({
@@ -76,10 +88,11 @@ export function OpnameSurface({
   printer,
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
-  showCurrent,
+  show,
 }: OpnameSurfaceProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [view, setView] = useState<View>({ kind: 'list' });
+  useToastScope(shownOpname(view));
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   // The paper sheet being typed in, for the opname it belongs to; null while counting directly.
   const [typing, setTyping] = useState<OpnameSheetPrintRow | null>(null);
@@ -109,14 +122,19 @@ export function OpnameSurface({
     [setNotice],
   );
 
-  usePlaceOpen(showCurrent, () => {
-    void runtime.query('currentOpname', {}).then((page) => {
-      const current = page.rows[0];
-      const show = (): void =>
-        current === undefined ? setView({ kind: 'list' }) : openOpname(current.id);
+  usePlaceOpen(show, (which) => {
+    const found =
+      which === 'waiting'
+        ? runtime.query('currentOpname', {}).then((page) => page.rows[0])
+        : runtime
+            .query('listOpnames', {})
+            .then((page) => page.rows.find((row) => row.unapplied > 0));
+    void found.then((opname) => {
+      const go = (): void =>
+        opname === undefined ? setView({ kind: 'list' }) : openOpname(opname.id);
       const guard = guardRef.current;
-      if (guard === null) show();
-      else guard(show);
+      if (guard === null) go();
+      else guard(go);
     });
   });
 

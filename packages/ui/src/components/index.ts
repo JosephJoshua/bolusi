@@ -10,6 +10,7 @@
  * from their modules — they have no visual states and would only pollute the registry.
  */
 export { Amount, AmountRow } from './Amount.js';
+export { Progress } from './Progress.js';
 export { Avatar } from './Avatar.js';
 export { Banner } from './Banner.js';
 export { BrandMark } from './BrandMark.js';
@@ -23,7 +24,10 @@ export { ChoiceChips } from './ChoiceChips.js';
 export { ConfirmSheet } from './ConfirmSheet.js';
 export { EmptyState } from './EmptyState.js';
 export { ErrorState } from './ErrorState.js';
+export { BottomActions } from './BottomActions.js';
+export { ButtonRow } from './ButtonRow.js';
 export { Fact, FactGrid } from './Fact.js';
+export { InlineAction } from './InlineAction.js';
 export { FreshnessCell } from './FreshnessCell.js';
 export { Icon } from './Icon.js';
 export { List } from './List.js';
@@ -43,6 +47,7 @@ export { ReorderableList } from './ReorderableList.js';
 export { RowDivider, Rows } from './Rows.js';
 export { SearchField } from './SearchField.js';
 export { SegmentedControl } from './SegmentedControl.js';
+export { CountBadge } from './CountBadge.js';
 export { CheckGrid } from './OptionGrid.js';
 export { Sheet } from './Sheet.js';
 export { StepHeader } from './StepHeader.js';

@@ -2,7 +2,7 @@
 // changes, every photo, the condition at intake and the history. Steps that need input open a
 // dialog; the rest run in place. Live like the phone's ticket: a change synced in from another
 // device redraws it, and an open dialog says when that change means it can no longer finish.
-import { formatDateTime, formatMoney, formatPhone, t } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, formatPhone, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -23,6 +23,7 @@ import {
 } from '@bolusi/ui-web';
 import {
   Check,
+  Clock,
   CloudOff,
   Copy,
   Ellipsis,
@@ -59,7 +60,7 @@ import {
   canUseParts,
   takePartIsCorrection,
   claimIntakeDraft,
-  CONTEXTUAL_ACTIONS,
+  besideFact,
   FINAL_ACTIONS,
   downPaymentAction,
   paidLabelKey,
@@ -77,7 +78,7 @@ import {
   repairedDoneKey,
 } from '../flows.js';
 import { flaggedMissing } from '../phone-check.js';
-import { useTicketPage } from '../ticket-page.js';
+import { useTicketPage, waitingCancel } from '../ticket-page.js';
 import {
   TICKET_DONE_KEY,
   lineCaption,
@@ -251,11 +252,17 @@ export function TicketPane({
     window.open(url, '_blank', 'noopener');
   };
 
+  // An owner who may answer a waiting cancel gets the answer as the next step.
+  const cancelAsked = query.status === 'ready' ? waitingCancel(query.data.approvals) : undefined;
+  const answer = cancelAsked?.canDecide === true ? cancelAsked : undefined;
+  // A waiting cancel holds the work: no next step is pushed until it is answered.
+  const next = cancelAsked === undefined ? layout.next : null;
+
   const label = (action: TicketAction): string =>
     ticketActionLabel(action, can, ticket?.technicianId ?? null);
 
   const contextual = (action: TicketAction, row: TicketDetailRow): ReactNode =>
-    CONTEXTUAL_ACTIONS.has(action) && actions.includes(action) && layout.next !== action ? (
+    besideFact(action, row) && actions.includes(action) && next !== action ? (
       // The short word beside a fact ("Ubah"), named in full on hover.
       <Tooltip label={label(action)}>
         <Button
@@ -391,14 +398,33 @@ export function TicketPane({
         <div className="flex items-start gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span
-              className={`tabular shrink-0 whitespace-nowrap text-small font-semibold text-text-muted${
+              className={`tabular shrink-0 whitespace-nowrap text-body font-semibold text-text-muted${
                 justOpened ? ' animate-stamp' : ''
               }`}
               data-testid="repair.desk.ticket.number"
             >
               {row.ticketNumber}
             </span>
+            {/* Not synced yet: the board's quiet cloud beside the number, not a chip that pushes
+                the header onto a second line. */}
+            {pending ? (
+              <Tooltip label={t('sync.chip.pending')}>
+                <span
+                  role="img"
+                  aria-label={t('sync.chip.pending')}
+                  className="-ml-1 text-text-muted"
+                  data-testid="repair.desk.ticket.pending"
+                >
+                  <CloudOff size={14} aria-hidden />
+                </span>
+              </Tooltip>
+            ) : null}
             <StatusChip status={ticketStatus(row)} />
+            {cancelAsked === undefined ? null : (
+              <span className="contents" data-testid="repair.desk.ticket.cancelWaiting">
+                <Chip label={tn('repair.approval.cancelWaiting')} icon={Clock} tone="warning" />
+              </span>
+            )}
             {row.claimOf === null ? null : (
               <Chip label={tn('repair.warrantyClaim.title')} icon={ShieldCheck} tone="info" />
             )}
@@ -409,15 +435,42 @@ export function TicketPane({
                 tone="warning"
               />
             )}
-            {pending ? <Chip label={t('sync.chip.pending')} icon={CloudOff} /> : null}
           </div>
-          <IconButton
-            icon={X}
-            label={tn('repair.desk.closeTicket')}
-            className="-mr-2 ml-auto shrink-0"
-            onClick={onClose}
-            data-testid="repair.desk.ticket.close"
-          />
+          {/* Printing and the rarer moves ("Lainnya") wait quietly beside close, so the action row
+              below holds only buttons and never loses a line to an icon. */}
+          <div className="-mr-2 ml-auto flex shrink-0 items-center gap-1">
+            {printing === undefined ? null : (
+              <IconButton
+                icon={Printer}
+                label={tn('repair.print.title')}
+                onClick={() => {
+                  setDone(null);
+                  setStep({ kind: 'print' });
+                }}
+                disabled={runner.busy}
+                data-testid="repair.desk.ticket.action.print"
+              />
+            )}
+            {more.length === 0 ? null : (
+              <Menu
+                trigger={
+                  <IconButton
+                    icon={Ellipsis}
+                    label={tn('repair.action.more')}
+                    disabled={runner.busy}
+                    data-testid="repair.desk.ticket.more"
+                  />
+                }
+                items={more}
+              />
+            )}
+            <IconButton
+              icon={X}
+              label={tn('repair.desk.closeTicket')}
+              onClick={onClose}
+              data-testid="repair.desk.ticket.close"
+            />
+          </div>
         </div>
         <div>
           <div className="flex items-baseline gap-2">
@@ -460,22 +513,30 @@ export function TicketPane({
             ) : null}
           </div>
         ) : null}
-        {layout.next === null &&
+        {answer === undefined &&
+        next === null &&
         layout.alternative === null &&
-        more.length === 0 &&
-        printing === undefined &&
         messageKind === null &&
         claimAction === null ? null : (
-          // The next step leads; printing and the rarer moves ("Lainnya") wait quietly at the end.
-          // A narrow pane wraps them rather than push the last one out of sight.
+          // The next step leads. A narrow pane wraps the buttons rather than push the last one out
+          // of sight.
           <div className="flex flex-wrap items-center gap-2">
-            {layout.next === null ? null : (
+            {answer === undefined ? null : (
               <Button
-                label={label(layout.next)}
+                label={tn('repair.approval.answer')}
                 variant="primary"
-                onClick={() => perform(layout.next!, row)}
+                onClick={() => setStep({ kind: 'approval', requestId: answer.id })}
+                disabled={runner.busy}
+                data-testid="repair.desk.ticket.action.answerCancel"
+              />
+            )}
+            {next === null ? null : (
+              <Button
+                label={label(next)}
+                variant="primary"
+                onClick={() => perform(next, row)}
                 busy={runner.busy}
-                data-testid={`repair.desk.ticket.action.${layout.next}`}
+                data-testid={`repair.desk.ticket.action.${next}`}
               />
             )}
             {layout.alternative === null ? null : (
@@ -506,33 +567,6 @@ export function TicketPane({
                 data-testid="repair.desk.ticket.action.warrantyClaim"
               />
             )}
-            <div className="-mr-2 ml-auto flex items-center gap-1">
-              {printing === undefined ? null : (
-                <IconButton
-                  icon={Printer}
-                  label={tn('repair.print.title')}
-                  onClick={() => {
-                    setDone(null);
-                    setStep({ kind: 'print' });
-                  }}
-                  disabled={runner.busy}
-                  data-testid="repair.desk.ticket.action.print"
-                />
-              )}
-              {more.length === 0 ? null : (
-                <Menu
-                  trigger={
-                    <IconButton
-                      icon={Ellipsis}
-                      label={tn('repair.action.more')}
-                      disabled={runner.busy}
-                      data-testid="repair.desk.ticket.more"
-                    />
-                  }
-                  items={more}
-                />
-              )}
-            </div>
           </div>
         )}
         {banner}
@@ -541,9 +575,8 @@ export function TicketPane({
   }
 
   function renderBody(row: TicketDetailRow): React.JSX.Element {
-    const device = [row.deviceBrand, row.deviceModel, row.deviceColor]
-      .filter((s) => s !== '')
-      .join(' · ');
+    // The phone's name reads as one; its colour is a line of its own, as on the phone.
+    const device = [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
     return (
       <>
         <div className="flex items-start gap-4 rounded-sm bg-surface-alt px-4 py-3">
@@ -555,6 +588,9 @@ export function TicketPane({
             >
               {device}
             </p>
+            {row.deviceColor === '' ? null : (
+              <p className="text-small text-text-muted">{row.deviceColor}</p>
+            )}
             <p className="mt-2 text-small text-text-muted">{tn('repair.condition.complaint')}</p>
             <p className="text-body text-text" data-testid="repair.desk.ticket.complaint">
               {row.complaint}
@@ -581,6 +617,8 @@ export function TicketPane({
             label={tn('repair.ticket.technician')}
             value={row.technicianName ?? tn('repair.ticket.unassigned')}
             action={contextual('assign', row)}
+            // Its action ends at the pane's right edge, with every other "Ubah".
+            wide
             testId="repair.desk.ticket.technician"
           />
           {row.estimatedReadyAt === null ? null : (
@@ -595,6 +633,7 @@ export function TicketPane({
               label={tn(row.reduced > 0 ? 'repair.price.billed' : 'repair.cancelFee.title')}
               value={cancelFeeText((row.cancelFee ?? 0) - row.reduced)}
               action={contextual('changeCancelFee', row)}
+              wide
               testId="repair.desk.ticket.cancelFeeFact"
             />
           ) : null}
@@ -604,9 +643,20 @@ export function TicketPane({
           {row.devicePasscode === null ? null : <Passcode value={row.devicePasscode} />}
         </FactGrid>
         {row.outcomeNote === null || row.outcomeNote === '' ? null : (
-          <div className="-mt-4">
-            <p className="text-small text-text-muted">{tn('repair.ticket.lastNote')}</p>
+          // A cancel's note is its reason, with who cancelled it and when.
+          <div className="-mt-4" data-testid="repair.desk.ticket.note">
+            <p className="text-small text-text-muted">
+              {tn(row.outcome === 'cancelled' ? 'repair.cancel.reason' : 'repair.ticket.lastNote')}
+            </p>
             <p className="text-body text-text">{row.outcomeNote}</p>
+            {row.outcome === 'cancelled' && row.cancelledAt !== null ? (
+              <p className="text-small text-text-muted">
+                {joinFactsWhole([
+                  ...(row.cancelledByName === null ? [] : [row.cancelledByName]),
+                  formatDateTime(row.cancelledAt),
+                ])}
+              </p>
+            ) : null}
           </div>
         )}
 
@@ -638,13 +688,12 @@ export function TicketPane({
         {[...FINAL_ACTIONS]
           .filter((action) => actions.includes(action))
           .map((action) => (
-            <div key={action} className="border-t border-border pt-6">
-              {/* Kept apart at the end: final for the repair, or taking a handover back, so it
-                  never reads as the next step. */}
+            <div key={action} className="flex justify-center border-t border-border pt-6">
+              {/* Kept apart and centred at the end, as on the phone: final for the repair, or
+                  taking a handover back, so it never reads as the next step. */}
               <Button
                 label={label(action)}
                 variant="dangerText"
-                className="-ml-2"
                 onClick={() => perform(action, row)}
                 disabled={runner.busy}
                 data-testid={`repair.desk.ticket.action.${action}`}
@@ -862,7 +911,7 @@ export function TicketPane({
             ? tn('repair.repairTypes.none')
             : row.repairTypes.map((type) => (
                 <span key={type.item} className="block">
-                  {warrantyLine(type, row.returnedAt)}
+                  {warrantyLine(type, row.returnedAt, true)}
                 </span>
               ))
         }
@@ -905,7 +954,9 @@ export function TicketPane({
             {
               id: claimOf.id,
               number: claimOf.ticketNumber,
-              lines: claimOf.repairTypes.map((type) => warrantyLine(type, claimOf.returnedAt)),
+              lines: claimOf.repairTypes.map((type) =>
+                warrantyLine(type, claimOf.returnedAt, true),
+              ),
               key: 'of' as const,
             },
           ]),

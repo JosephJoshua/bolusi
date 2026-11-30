@@ -1,12 +1,14 @@
 /**
  * KasHome — the money surface at the shell's Kas tab, built like `RepairHome`: it owns the board →
  * step navigation as local state, binds the money runtime once and publishes its back to the
- * shell while a step is open, so hardware back closes the step instead of leaving Kas.
+ * shell while a step is open, so hardware back closes the step instead of leaving Kas. For whoever
+ * keeps pay, Gaji is a second section, kept mounted like Barang's, with its own steps.
  */
 import {
   CountCashStep,
   KasBoard,
   KasHistory,
+  KasPositions,
   MoneyRuntimeProvider,
   MoveCashStep,
   PaymentChecksStep,
@@ -18,12 +20,24 @@ import {
   type CashCountRow,
   type MoneyEntryRow,
   targetOf,
+  tm,
   type MoneyRuntime,
   type MoneyTarget,
   type NamedBalance,
 } from '@bolusi/modules/money/screens';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import {
+  opensPay,
+  PayRuntimeProvider,
+  PaySurface,
+  tpay,
+  type PayRuntime,
+} from '@bolusi/modules/pay/screens';
+import { useToastScope, type PlaceStep } from '@bolusi/modules/screen-kit';
+import { SegmentedControl, space } from '@bolusi/ui';
 
 import { ta } from '@bolusi/modules/approvals/screens';
 import type { DiscardGuard } from '@bolusi/modules/screen-kit';
@@ -40,6 +54,7 @@ type KasView =
   | { readonly kind: 'refund'; readonly target: MoneyTarget }
   | { readonly kind: 'history' }
   | { readonly kind: 'checks' }
+  | { readonly kind: 'positions' }
   | { readonly kind: 'void'; readonly entry: MoneyEntryRow };
 
 export interface KasHomeProps {
@@ -49,7 +64,14 @@ export interface KasHomeProps {
   readonly avatar: ReactNode;
   /** Published while a step is open, so hardware back closes it; null on the board. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
+  /** Gaji's runtime; its section shows only for whoever reads pay or keeps kasbon. */
+  readonly pay?: PayRuntime | null | undefined;
+  /** Whether this person works the drawer; without it the place is Gaji alone. */
+  readonly showsDrawer?: boolean | undefined;
+  readonly onOpenSyncStatus?: (() => void) | undefined;
 }
+
+type Section = 'kas' | 'pay';
 
 export function KasHome({
   runtime,
@@ -57,7 +79,20 @@ export function KasHome({
   syncChip,
   avatar,
   onRegisterSurfaceNav,
+  pay = null,
+  showsDrawer = true,
+  onOpenSyncStatus,
 }: KasHomeProps): React.JSX.Element {
+  const paid = pay !== null && opensPay(pay);
+  const [picked, setPicked] = useState<Section>('kas');
+  // A section taken away (a grant changed) falls back to the other one.
+  const section: Section = !paid ? 'kas' : !showsDrawer ? 'pay' : picked;
+  useToastScope(section);
+  const [payStep, setPayStep] = useState<PlaceStep | null>(null);
+  const payGuard = useRef<DiscardGuard | null>(null);
+  const registerPayGuard = useCallback((guard: DiscardGuard | null) => {
+    payGuard.current = guard;
+  }, []);
   const [view, setView] = useState<KasView>({ kind: 'board' });
   // The day Riwayat shows, kept here so it is still there back from a payment.
   const [historyDay, setHistoryDay] = useState<number | null>(null);
@@ -90,6 +125,25 @@ export function KasHome({
   const stepChrome = { syncChip, avatar: null };
 
   useEffect(() => {
+    if (section === 'pay') {
+      if (payStep === null) {
+        onRegisterSurfaceNav?.(null);
+        return;
+      }
+      onRegisterSurfaceNav?.({
+        handleBack: () => {
+          payStep.back();
+          return true;
+        },
+        requestLeave: (proceed) => {
+          const guard = payGuard.current;
+          if (guard === null) proceed();
+          else guard(proceed);
+        },
+        listBeside: payStep.listBeside,
+      });
+      return () => onRegisterSurfaceNav?.(null);
+    }
     if (view.kind === 'board') {
       onRegisterSurfaceNav?.(null);
       return;
@@ -102,7 +156,31 @@ export function KasHome({
       requestLeave: leave,
     });
     return () => onRegisterSurfaceNav?.(null);
-  }, [view, onRegisterSurfaceNav, leave]);
+  }, [view, onRegisterSurfaceNav, leave, section, payStep]);
+
+  const sections =
+    paid && showsDrawer ? (
+      <View style={styles.sections}>
+        <SegmentedControl<Section>
+          options={[
+            { value: 'kas', label: tm('money.kas.title') },
+            { value: 'pay', label: tpay('pay.place.title') },
+          ]}
+          value={section}
+          onChange={setPicked}
+          testID="kas.sections"
+        />
+      </View>
+    ) : undefined;
+  const chrome = useMemo(() => ({ syncChip, avatar }), [syncChip, avatar]);
+  const place = useMemo(
+    () => ({
+      title: showsDrawer ? tm('money.kas.title') : tpay('pay.place.title'),
+      sections,
+      onOpenSyncStatus: onOpenSyncStatus ?? (() => undefined),
+    }),
+    [showsDrawer, sections, onOpenSyncStatus],
+  );
 
   const screen = (() => {
     switch (view.kind) {
@@ -121,12 +199,16 @@ export function KasHome({
               toHistory();
             }}
             onChecks={() => setView({ kind: 'checks' })}
+            onPositions={() => setView({ kind: 'positions' })}
             notice={boardNotice}
             onClearNotice={() => setBoardNotice(null)}
+            sections={sections}
           />
         );
       case 'checks':
         return <PaymentChecksStep chrome={stepChrome} onBack={toBoard} />;
+      case 'positions':
+        return <KasPositions chrome={stepChrome} now={now} onBack={toBoard} />;
       case 'count':
         return (
           <CountCashStep
@@ -225,5 +307,30 @@ export function KasHome({
     }
   })();
 
-  return <MoneyRuntimeProvider runtime={runtime}>{screen}</MoneyRuntimeProvider>;
+  return (
+    <MoneyRuntimeProvider runtime={runtime}>
+      {showsDrawer ? (
+        <View style={section === 'kas' ? styles.fill : styles.hidden}>{screen}</View>
+      ) : null}
+      {paid && pay !== null ? (
+        <PayRuntimeProvider runtime={pay}>
+          <View style={section === 'pay' ? styles.fill : styles.hidden}>
+            <PaySurface
+              chrome={chrome}
+              place={place}
+              now={now}
+              onRegisterPlaceStep={setPayStep}
+              onRegisterDiscardGuard={registerPayGuard}
+            />
+          </View>
+        </PayRuntimeProvider>
+      ) : null}
+    </MoneyRuntimeProvider>
+  );
 }
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  hidden: { display: 'none' },
+  sections: { marginBottom: space.md },
+});

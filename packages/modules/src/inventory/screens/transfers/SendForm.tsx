@@ -4,26 +4,23 @@
  * a part and coming back keeps it.
  */
 import { useSendTransfer } from '../../transfers/actions.js';
-import {
-  ListRow,
-  QuantityStepper,
-  TextButton,
-  TextInput,
-  color,
-  space,
-  type,
-  Text,
-  Rows,
-} from '@bolusi/ui';
+import { QuantityStepper, TextButton, TextInput, color, space, type, Text, Rows } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import { type DiscardGuard } from '../../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../../screen-kit/screens/discard.js';
+import { PickField } from '../../../screen-kit/screens/pick.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { MAX_MOVEMENT_QTY } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import { overStockHint } from '../../take-part.js';
-import { canSend, removeSendLine, setSendQty, type SendDraft } from '../../transfers/form.js';
+import {
+  canSend,
+  removeSendLine,
+  setSendQty,
+  storeOptions,
+  type SendDraft,
+} from '../../transfers/form.js';
 import { MAX_TRANSFER_NOTE } from '../../transfers/operations.js';
 import { useStores } from '../../transfers/stores.js';
 
@@ -32,6 +29,8 @@ export interface SendFormProps {
   readonly draft: SendDraft;
   readonly onChange: (draft: SendDraft) => void;
   readonly onPickPart: () => void;
+  /** Opens the store pick step, for a list too long to show in place. */
+  readonly onPickStore: () => void;
   readonly onDone: (transferId: string) => void;
   readonly onCancel: () => void;
   /** Something is filled in that a back press would lose. */
@@ -45,6 +44,7 @@ export function SendForm({
   draft,
   onChange,
   onPickPart,
+  onPickStore,
   onDone,
   onCancel,
   dirty,
@@ -86,17 +86,14 @@ export function SendForm({
         {stores.length === 0 ? (
           <Text style={styles.muted}>{ti('inventory.transfer.form.noStores')}</Text>
         ) : (
-          <Rows style={styles.bleed}>
-            {stores.map((store) => (
-              <ListRow
-                key={store.id}
-                primaryText={store.name}
-                selected={draft.toStoreId === store.id}
-                onPress={() => onChange({ ...draft, toStoreId: store.id })}
-                testID={`${testID}.store.${store.id}`}
-              />
-            ))}
-          </Rows>
+          <PickField
+            options={storeOptions(stores)}
+            value={draft.toStoreId}
+            onChange={(toStoreId) => onChange({ ...draft, toStoreId })}
+            onOpen={onPickStore}
+            placeholder={ti('inventory.transfer.form.pickStore')}
+            testID={`${testID}.store`}
+          />
         )}
       </Section>
 
@@ -124,6 +121,7 @@ export function SendForm({
                     accessibilityLabel={`${ti('inventory.transfer.form.remove')} ${line.name}`}
                     tone="danger"
                     onPress={() => onChange(removeSendLine(draft, line.itemId))}
+                    edge="end"
                     testID={`${testID}.line.${line.itemId}.remove`}
                   />
                 </View>
@@ -167,11 +165,10 @@ const styles = StyleSheet.create({
   noteField: { marginTop: space.xl },
   muted: { ...type.bodySm, color: color.textMuted },
   leaves: { marginTop: space.md },
-  bleed: { marginHorizontal: -space.lg },
   line: {
     paddingVertical: space.md,
     gap: space.sm,
   },
-  lineTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
   lineName: { ...type.bodyBold, color: color.text, flex: 1 },
 });

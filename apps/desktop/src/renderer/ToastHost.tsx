@@ -1,17 +1,18 @@
-// The PC's toasts: the ones showing now, stacked near the bottom of the window (clear of a list's
-// paging) over whatever page is open, newest at the bottom. A Batalkan that fails says why in its
+// The PC's toasts: the ones showing now, stacked at the bottom left of the page, just above a
+// list's paging and clear of the pane that opens on the right, newest at the bottom. A Batalkan that fails says why in its
 // place, until it is closed or its window ends.
 import { errorCodeOrUnexpected, refusalKeyOf } from '@bolusi/core';
 import { t, translateFailure } from '@bolusi/i18n';
 import { ToastProvider, useShownToasts, type ShownToast } from '@bolusi/modules/screen-kit';
 import { Toast } from '@bolusi/ui-web';
+import { clsx } from 'clsx';
 
 function OneToast({ shown }: { readonly shown: ShownToast }): React.JSX.Element {
   const failed = shown.failed !== undefined;
   return (
     <Toast
       key={failed ? 'failed' : 'shown'}
-      tone={failed ? 'danger' : 'success'}
+      tone={failed ? 'danger' : shown.tone}
       message={
         failed
           ? translateFailure(refusalKeyOf(shown.failed) ?? errorCodeOrUnexpected(shown.failed))
@@ -27,12 +28,18 @@ function OneToast({ shown }: { readonly shown: ShownToast }): React.JSX.Element 
   );
 }
 
-function ShownToasts(): React.JSX.Element | null {
+function ShownToasts({ collapsed }: { readonly collapsed: boolean }): React.JSX.Element | null {
   const shown = useShownToasts();
   if (shown.length === 0) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-20 z-40 flex justify-center px-4">
-      <ol className="pointer-events-auto flex w-full max-w-[480px] flex-col gap-2">
+    <div
+      className={clsx(
+        'pointer-events-none fixed bottom-14 right-4 z-40 flex',
+        // The page starts after the sidebar (AppShell's 64 or 232 px), with its 24 px gutter.
+        collapsed ? 'left-[88px]' : 'left-[256px]',
+      )}
+    >
+      <ol className="pointer-events-auto flex w-full max-w-[400px] flex-col gap-2">
         {shown.map((toast) => (
           <li key={toast.key}>
             <OneToast shown={toast} />
@@ -43,12 +50,24 @@ function ShownToasts(): React.JSX.Element | null {
   );
 }
 
-/** The toasts for the person signed in, drawn over the counter app. */
-export function ToastHost({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+/**
+ * The toasts for the person signed in, drawn over the counter app. A note stays with the `place`
+ * that raised it: another page of the sidebar drops it.
+ */
+export function ToastHost({
+  place,
+  collapsed = false,
+  children,
+}: {
+  readonly place?: string | undefined;
+  /** The sidebar is down to icons, so the page (and its toasts) start further left. */
+  readonly collapsed?: boolean | undefined;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
   return (
-    <ToastProvider>
+    <ToastProvider place={place}>
       {children}
-      <ShownToasts />
+      <ShownToasts collapsed={collapsed} />
     </ToastProvider>
   );
 }

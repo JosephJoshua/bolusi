@@ -147,8 +147,9 @@ export function Sidebar({
       <nav
         aria-label={label}
         className={clsx(
-          'flex flex-1 flex-col gap-1',
-          collapsed ? 'px-2' : 'px-3',
+          // The icon rail is denser, so every place fits a short window (1024×520) without scrolling.
+          'flex flex-1 flex-col',
+          collapsed ? 'gap-0.5 px-2' : 'gap-1 px-3',
           header === undefined && toggle === null && 'pt-3',
         )}
       >
@@ -158,7 +159,7 @@ export function Sidebar({
               key={entry.key}
               role="group"
               aria-label={entry.label}
-              className="flex flex-col gap-1"
+              className={clsx('flex flex-col', collapsed ? 'gap-0.5' : 'gap-1')}
             >
               {collapsed ? (
                 <hr className="mx-2 my-1 border-border" />
@@ -206,8 +207,8 @@ function SidebarItem({
         onClick={item.onSelect}
         data-testid={`nav.${item.key}`}
         className={clsx(
-          'flex min-h-10 cursor-pointer items-center gap-3 rounded-sm py-2 text-body font-semibold transition-colors',
-          collapsed ? 'justify-center' : 'px-3',
+          'flex cursor-pointer items-center gap-3 rounded-sm text-body font-semibold transition-colors',
+          collapsed ? 'min-h-9 justify-center py-1.5' : 'min-h-10 px-3 py-2',
           item.active
             ? 'bg-surface text-primary shadow-sm'
             : 'text-text-muted hover:bg-black/5 hover:text-text',

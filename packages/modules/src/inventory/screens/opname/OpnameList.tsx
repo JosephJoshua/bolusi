@@ -4,22 +4,11 @@
  * Whoever runs opnames starts the next one here, when none is open.
  */
 import { formatDate, t, translateErrorCode } from '@bolusi/i18n';
-import {
-  AppShell,
-  Button,
-  Chip,
-  color,
-  List,
-  type ListState,
-  space,
-  Text,
-  touch,
-  type,
-} from '@bolusi/ui';
+import { AppShell, Button, List, type ListState } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { PlaceHeader, ScreenChrome } from '../../../screen-kit/screens/views.js';
+import { RecordRow } from '../../../screen-kit/screens/record-row.js';
 import { INVENTORY_PERMISSION } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import type { OpnameRow } from '../../opname/queries.js';
@@ -89,6 +78,7 @@ export function OpnameList({
           error: {
             title: translateErrorCode(query.code),
             errorCode: query.code,
+            detailsLabel: t('core.status.supportDetails'),
             retryLabel: t('core.action.retry'),
             onRetry: () => setReloadNonce((n) => n + 1),
           },
@@ -165,45 +155,19 @@ const OpnameListRow = memo(function OpnameListRow({
   const scope = opnameScopeText(row, categories);
   const meta = `${row.opnameNumber} · ${formatDate(row.startedAt)}`;
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={[scope, chip.label, opnameProgressText(row), meta].join(', ')}
-      accessibilityState={{ selected }}
+    <RecordRow
+      title={scope}
+      chip={chip}
+      progress={{
+        done: row.countedCount,
+        total: row.partCount,
+        unit: ti('inventory.opname.progressUnit'),
+        label: opnameProgressText(row),
+      }}
+      meta={meta}
+      selected={selected}
       onPress={() => onOpen(row.id)}
-      android_ripple={{ color: color.surfaceAlt }}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface },
-      ]}
-    >
-      <View style={styles.rowTop}>
-        <Text style={styles.name}>{scope}</Text>
-        <Chip label={chip.label} icon={chip.icon} tone={chip.tone} />
-      </View>
-      <Text style={styles.details}>{opnameProgressText(row)}</Text>
-      <Text style={styles.meta}>{meta}</Text>
-    </Pressable>
+      testID={testID}
+    />
   );
-});
-
-const styles = StyleSheet.create({
-  row: {
-    minHeight: touch.rowMin,
-    marginHorizontal: -space.lg,
-    paddingVertical: space.md,
-    paddingHorizontal: space.lg,
-    gap: space.xs,
-  },
-  // A stage chip that does not fit beside the scope moves under it, never squeezing either.
-  rowTop: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: space.sm,
-  },
-  name: { ...type.bodyBold, color: color.text, flexShrink: 1 },
-  details: { ...type.bodySm, color: color.text },
-  meta: { ...type.caption, color: color.textMuted },
 });

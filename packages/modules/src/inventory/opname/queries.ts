@@ -9,7 +9,12 @@ import type { QueryContext, QueryPage } from '@bolusi/core';
 
 import { deviceCode } from '../../shared/device-code.js';
 import { userNames } from '../../shared/user-names.js';
-import { INVENTORY_PERMISSION, type OpnameStage, type StockPlace } from '../constants.js';
+import {
+  INVENTORY_PERMISSION,
+  OPNAME_USE_KIND,
+  type OpnameStage,
+  type StockPlace,
+} from '../constants.js';
 import type { InventoryDatabase } from '../schema.js';
 import {
   adjustmentOf,
@@ -53,6 +58,24 @@ export interface OpnameRow extends OpnameHead {
   readonly recountCount: number;
   /** Everyone who counted. */
   readonly counters: readonly { readonly userId: string; readonly name: string | null }[];
+  /** Approved, the stock changes it names that have not arrived: "belum diterapkan". */
+  readonly unapplied: number;
+}
+
+/** Each part and place an approved opname has changed so far. */
+async function adjustedLines(
+  qctx: Qctx,
+  head: OpnameHead,
+): Promise<{ readonly itemId: string; readonly place: string }[]> {
+  if (head.stage !== 'approved') return [];
+  return qctx.db
+    .selectFrom('inventoryMovements')
+    .select(['itemId', 'place'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', head.storeId)
+    .where('useKind', '=', OPNAME_USE_KIND)
+    .where('useId', '=', head.id)
+    .execute();
 }
 
 async function toRow(qctx: Qctx, head: OpnameHead): Promise<OpnameRow> {
@@ -71,6 +94,10 @@ async function toRow(qctx: Qctx, head: OpnameHead): Promise<OpnameRow> {
     countedCount: latestCounts(counts, 'stock').size,
     recountCount: pendingRecounts(recounts, byPart).length,
     counters: counterIds.map((userId) => ({ userId, name: names.get(userId) ?? null })),
+    unapplied:
+      head.adjusted === null
+        ? 0
+        : Math.max(0, head.adjusted - (await adjustedLines(qctx, head)).length),
   };
 }
 
@@ -514,6 +541,11 @@ export async function opnameApprovalPlanHandler(
   if (head === undefined) return { rows: [], nextCursor: null };
   const uncountedAt = head.submittedAt ?? head.startedAt;
   const items = await scopeItems(qctx.db, qctx.tenantId, head.categoryIds);
+  // Approved already: the changes it named that have not arrived, as it was approved.
+  const done = new Set(
+    (await adjustedLines(qctx, head)).map((line) => `${line.itemId}:${line.place}`),
+  );
+  const missingAsZero = head.stage === 'approved' ? head.missingAsZero : input.missingAsZero;
   const { lines } = await opnameLines(
     qctx.db,
     head,
@@ -528,8 +560,10 @@ export async function opnameApprovalPlanHandler(
         opnameNumber: head.opnameNumber,
         stage: head.stage,
         adjustments: lines.flatMap((line) => {
-          const adjustment = adjustmentOf(line, input.missingAsZero, uncountedAt);
-          return adjustment === null ? [] : [{ itemId: line.itemId, ...adjustment }];
+          const adjustment = adjustmentOf(line, missingAsZero, uncountedAt);
+          return adjustment === null || done.has(`${line.itemId}:${line.place}`)
+            ? []
+            : [{ itemId: line.itemId, ...adjustment }];
         }),
       },
     ],
