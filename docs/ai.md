@@ -93,3 +93,15 @@ part and counts, the page beside it on the PC and an enlarged strip of the row o
 phone. A row read unclearly, read twice, on no part, or giving one part two different
 counts is not saved until the person types what the paper says or says it is right;
 left so, it stays to count again. One save sends the rest as counts on that sheet.
+
+`POST /v1/ai/read/receipt` reads a photo of a shop's receipt (struk) for a store cost,
+under the same switch and kept the same way. The device sends the business's cost
+categories with it; the model copies the shop, date and amount paid, says in a few
+words what was bought, marks a total it could not read clearly, and picks one of
+those categories or none. A category the device did not send is dropped.
+
+On the Kas keluar form, a store cost's receipt photo is read the same way for those
+with the switch (`money/receipt-scan.ts`): it fills only what is still empty, the
+amount only from a total read clearly, and says beside the photo when the receipt's
+total differs from the amount typed or the receipt is not from today. Nothing is
+saved until the person saves.

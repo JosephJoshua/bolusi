@@ -16,7 +16,13 @@ import {
   shopWordsSchema,
   type PaperSettings,
 } from '@bolusi/core';
-import type { AnyMediaRef, MediaRef, ThumbnailRef, VideoRef } from '@bolusi/schemas';
+import type {
+  AnyMediaRef,
+  MediaRef,
+  ReceiptCategoryChoice,
+  ThumbnailRef,
+  VideoRef,
+} from '@bolusi/schemas';
 import { markFresh } from '@bolusi/ui/fresh';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
@@ -31,6 +37,7 @@ import {
 } from '../money/constants.js';
 import { demoCountConflicts, demoMoneyLedger, demoQris } from '../money/demo.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
+import { dayOf } from '../screen-kit/days.js';
 import {
   DEFAULT_UNCOLLECTED_DAYS,
   IN_PROGRESS_OUTCOMES,
@@ -2252,6 +2259,24 @@ export function demoRepairRuntime(
       stores: () => Promise.resolve(DEMO_STORES),
       roles: () => Promise.resolve(DEMO_ROLES),
       drawerChoice,
+      // A fuel receipt, as the server would read it, a moment after the photo.
+      readReceipt: async (_mediaId: string, categories: readonly ReceiptCategoryChoice[]) => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 600));
+        const fits = categories.find((one) => /transport/i.test(one.name)) ?? categories[0];
+        return {
+          kind: 'read' as const,
+          result: {
+            reading: {
+              shop: 'SPBU 84.981.01',
+              date: dayOf(Date.now()),
+              what: 'Bensin motor',
+              totalRp: 50_000,
+              sure: true,
+              categoryId: fits?.id ?? null,
+            },
+          },
+        };
+      },
       get userId() {
         return actor.userId;
       },
