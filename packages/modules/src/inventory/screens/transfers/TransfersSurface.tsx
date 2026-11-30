@@ -10,6 +10,7 @@ import { EmptyState, ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { DiscardGuard, PlaceStep } from '../../../screen-kit/index.js';
+import { useListFilterStep } from '../../../screen-kit/screens/list-tools.js';
 import type { PlaceHeader, ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti, type InventoryKey } from '../../i18n.js';
 import {
@@ -58,6 +59,7 @@ export function TransfersSurface({
   onRegisterDiscardGuard,
 }: TransfersSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
+  const filterStep = useListFilterStep();
   useToastScope(shownTransfer(view));
   const [filter, setFilter] = useState<TransferFilter>('open');
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
@@ -84,7 +86,10 @@ export function TransfersSurface({
 
   useEffect(() => {
     if (view.kind === 'list') {
-      onRegisterPlaceStep?.(null);
+      // The list's filter step is a step of its own: back closes it, and the tabs give way.
+      onRegisterPlaceStep?.(
+        filterStep.close === null ? null : { back: filterStep.close, listBeside: false },
+      );
       return;
     }
     const back = (): void => {
@@ -110,7 +115,7 @@ export function TransfersSurface({
     };
     onRegisterPlaceStep?.({ back, listBeside: split });
     return () => onRegisterPlaceStep?.(null);
-  }, [view, split, closeSend, onRegisterPlaceStep]);
+  }, [view, split, closeSend, onRegisterPlaceStep, filterStep.close]);
 
   const openTransfer = (transferId: string, done: InventoryKey | null = null): void => {
     setNotice(done);
@@ -123,6 +128,7 @@ export function TransfersSurface({
   const list = (
     <TransferList
       chrome={chrome}
+      onFilterStep={filterStep.onStep}
       filter={filter}
       onFilter={setFilter}
       place={place}

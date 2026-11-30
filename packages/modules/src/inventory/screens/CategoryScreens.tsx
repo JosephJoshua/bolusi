@@ -114,7 +114,7 @@ export function CategoryList({
               testID={`${testID}.empty`}
             />
           ) : (
-            <View style={styles.groups}>
+            <View style={styles.sections}>
               {/* Archived ones apart and last: they are kept for the items still in them. */}
               {[false, true].map((archived) => {
                 const group = rows.filter((c) => c.archived === archived);
@@ -135,7 +135,6 @@ export function CategoryList({
                           key={category.id}
                           primaryText={category.name}
                           secondaryText={categorySummary(category)}
-                          showChevron
                           onPress={() => onOpen(category)}
                           testID={`${testID}.row.${category.id}`}
                         />
@@ -535,6 +534,8 @@ function OptionsEditor({
 
 const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg },
+  // Active and archived apart by more than a row's gap, so the archived ones read as their own set.
+  sections: { gap: space['2xl'] },
   groupLabel: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   groups: { gap: space.lg },
   groupTitle: { ...type.bodyBold, color: color.text },

@@ -23,6 +23,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import {
   ListFilterStep,
   ListSearchBar,
+  type OnFilterStep,
+  useFilterStep,
   pickedCount,
   useRowsShown,
 } from '../../../screen-kit/screens/list-tools.js';
@@ -53,6 +55,8 @@ export interface TransferListProps {
   readonly onSend: () => void;
   /** The transfer open beside the list on a wide screen: its row is marked, "Kirim" steps back. */
   readonly selectedId?: string | null | undefined;
+  /** Told while the filter step is open, so back closes it and the place hides its tabs. */
+  readonly onFilterStep?: OnFilterStep | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -64,6 +68,7 @@ export function TransferList({
   onOpen,
   onSend,
   selectedId = null,
+  onFilterStep,
   testID = 'inventory.transfers',
 }: TransferListProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
@@ -73,7 +78,7 @@ export function TransferList({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [text, setText] = useState('');
   const [picked, setPicked] = useState<Readonly<Record<string, readonly string[]>>>({});
-  const [filtering, setFiltering] = useState(false);
+  const { open: filtering, show: showFilter, close: closeFilter } = useFilterStep(onFilterStep);
   const query = useInventoryQuery(
     async (rt) => (await rt.query('listTransfers', { filter })).rows,
     `transfers:${filter}:${String(reloadNonce)}`,
@@ -185,9 +190,9 @@ export function TransferList({
         picked={picked}
         onApply={(next) => {
           setPicked(next);
-          setFiltering(false);
+          closeFilter();
         }}
-        onCancel={() => setFiltering(false)}
+        onCancel={() => closeFilter()}
         testID={`${testID}.filterStep`}
       />
     );
@@ -220,7 +225,7 @@ export function TransferList({
           {
             icon: 'filter',
             label: t('core.list.filter'),
-            onPress: () => setFiltering(true),
+            onPress: () => showFilter(),
             badge: pickedCount(picked),
             testID: `${testID}.filterOpen`,
           },

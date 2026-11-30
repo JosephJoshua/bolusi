@@ -21,6 +21,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { FlowScreen, type ScreenChrome } from './views.js';
 
+export { useFilterStep, useListFilterStep, type OnFilterStep } from '../filter-step.js';
+
 export { pickedCount } from '../table-view.js';
 
 export interface ListAction {

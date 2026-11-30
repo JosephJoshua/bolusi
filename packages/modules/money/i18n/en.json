@@ -234,7 +234,7 @@
     "sort": {
       "newest": "Newest",
       "oldest": "Oldest",
-      "largest": "Largest"
+      "largest": "Largest amount"
     }
   },
   "void": {

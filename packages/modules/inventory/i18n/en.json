@@ -231,7 +231,7 @@
     "stock": "Stock",
     "tags": "Tags",
     "show": "Apply",
-    "clear": "Clear filters",
+    "clear": "Reset",
     "category": "Category",
     "sort": {
       "nameAsc": "Name A–Z",

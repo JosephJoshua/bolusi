@@ -22,7 +22,13 @@ import {
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { ListFilterStep, ListSearchBar, pickedCount } from '../../screen-kit/screens/list-tools.js';
+import {
+  ListFilterStep,
+  ListSearchBar,
+  type OnFilterStep,
+  pickedCount,
+  useFilterStep,
+} from '../../screen-kit/screens/list-tools.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { opensBills } from '../constants.js';
 import { tp } from '../i18n.js';
@@ -75,6 +81,8 @@ export interface OrderListProps {
    * to an outlined button so the open order's next step is the one filled action on screen.
    */
   readonly selectedId?: string | null | undefined;
+  /** Told while the filter step is open, so back closes it and the place hides its tabs. */
+  readonly onFilterStep?: OnFilterStep | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -93,6 +101,7 @@ export function OrderList({
   onOpenReturn,
   onNewReturn,
   selectedId = null,
+  onFilterStep,
   testID = 'purchasing.orders',
 }: OrderListProps): React.JSX.Element {
   const runtime = usePurchasingRuntime();
@@ -102,7 +111,7 @@ export function OrderList({
   // One search and one choice of suppliers across the views: switching view keeps what is looked for.
   const [text, setText] = useState('');
   const [picked, setPicked] = useState<Readonly<Record<string, readonly string[]>>>({});
-  const [filtering, setFiltering] = useState(false);
+  const { open: filtering, show: showFilter, close: closeFilter } = useFilterStep(onFilterStep);
   const find: ListFind = { text: text.trim(), supplierIds: picked.suppliers ?? [] };
   const findKey = `${find.text}:${find.supplierIds.join(',')}`;
   const suppliers = usePurchasingQuery(
@@ -246,9 +255,9 @@ export function OrderList({
         onApply={(next) => {
           setPicked(next);
           setPages(1);
-          setFiltering(false);
+          closeFilter();
         }}
-        onCancel={() => setFiltering(false)}
+        onCancel={() => closeFilter()}
         testID={`${testID}.filterStep`}
       />
     );
@@ -309,7 +318,7 @@ export function OrderList({
           {
             icon: 'filter',
             label: t('core.list.filter'),
-            onPress: () => setFiltering(true),
+            onPress: () => showFilter(),
             badge: pickedCount(picked),
             testID: `${testID}.filterOpen`,
           },

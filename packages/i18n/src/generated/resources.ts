@@ -245,7 +245,7 @@ const source = {
         filterTitle: 'Filter',
         filter: 'Filter',
         show: 'Terapkan',
-        clearFilters: 'Hapus filter',
+        clearFilters: 'Reset',
       },
     },
     auth: {
@@ -1284,7 +1284,7 @@ export const resources = {
           filterTitle: 'Filter',
           filter: 'Filter',
           show: 'Apply',
-          clearFilters: 'Clear filters',
+          clearFilters: 'Reset',
         },
       },
       auth: {

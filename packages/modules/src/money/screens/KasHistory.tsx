@@ -24,7 +24,13 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useShopSynonyms, type DiscardGuard } from '../../screen-kit/index.js';
-import { ListFilterStep, ListSearchBar, pickedCount } from '../../screen-kit/screens/list-tools.js';
+import {
+  ListFilterStep,
+  ListSearchBar,
+  type OnFilterStep,
+  pickedCount,
+  useFilterStep,
+} from '../../screen-kit/screens/list-tools.js';
 import { tableView, viewRows } from '../../screen-kit/table-view.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
@@ -64,6 +70,8 @@ export interface KasHistoryProps {
   /** The payment that notice asked about: once an owner answers, the notice goes. */
   readonly noticeEntryId?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
+  /** Told while the filter step is open, so back closes it and the place hides its tabs. */
+  readonly onFilterStep?: OnFilterStep | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -77,6 +85,7 @@ export function KasHistory({
   notice,
   noticeEntryId = null,
   onClearNotice,
+  onFilterStep,
   testID = 'money.history',
 }: KasHistoryProps): React.JSX.Element {
   const runtime = useMoneyRuntime();
@@ -103,7 +112,7 @@ export function KasHistory({
   const [text, setText] = useState('');
   const [picked, setPicked] = useState<Readonly<Record<string, readonly string[]>>>({});
   const [order, setOrder] = useState<HistorySort>('newest');
-  const [filtering, setFiltering] = useState(false);
+  const { open: filtering, show: showFilter, close: closeFilter } = useFilterStep(onFilterStep);
   const synonyms = useShopSynonyms();
   const data = records.status === 'ready' ? records.data : null;
   const lineOf = (entry: MoneyEntryRow) =>
@@ -144,9 +153,9 @@ export function KasHistory({
         onApply={(next, sort) => {
           setPicked(next);
           setOrder(sort ?? 'newest');
-          setFiltering(false);
+          closeFilter();
         }}
-        onCancel={() => setFiltering(false)}
+        onCancel={() => closeFilter()}
         testID={`${testID}.filter`}
       />
     );
@@ -233,7 +242,7 @@ export function KasHistory({
             {
               icon: 'filter',
               label: t('core.list.filter'),
-              onPress: () => setFiltering(true),
+              onPress: () => showFilter(),
               badge: pickedCount(picked, order !== 'newest'),
               testID: `${testID}.filterOpen`,
             },
