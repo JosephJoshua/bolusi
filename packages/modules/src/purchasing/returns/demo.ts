@@ -4,6 +4,7 @@
 import { DomainError, tablePage } from '@bolusi/core';
 
 import type { StockPlace } from '../../inventory/constants.js';
+import { demoSynonyms } from '../../shared/demo-search-words.js';
 import type { ReturnOutcome } from '../constants.js';
 import type { PaymentPart } from '../payments/balances.js';
 import {
@@ -202,7 +203,7 @@ export function demoReturns(options: DemoReturnsOptions) {
           .sort((a, b) => b.sentAt - a.sentAt)
           .map(row)
           .filter((r) => query.filter === 'all' || r.open > 0);
-        return Promise.resolve(tablePage(rows, query, RETURN_TABLE));
+        return Promise.resolve(tablePage(rows, query, RETURN_TABLE, demoSynonyms()));
       },
       getReturn: (input: Input) => {
         const found = returns.find((ret) => ret.id === input['returnId']);
