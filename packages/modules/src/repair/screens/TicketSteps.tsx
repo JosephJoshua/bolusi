@@ -6,6 +6,8 @@
 import { formatMoney } from '@bolusi/i18n';
 import {
   color,
+  Fact,
+  FactGrid,
   Icon,
   ListRow,
   numeric,
@@ -290,30 +292,29 @@ export function CancelStep({
       )}
       <QueryView query={fees} onBack={leave} onRetry={cancel.retry} testID={`${testID}.fees`}>
         {() => (
-          <View style={styles.proposal} testID={`${testID}.fee`}>
-            <View style={styles.feeHeader}>
-              <Text style={styles.feeLabel}>{tn('repair.cancel.fee')}</Text>
-              {feeText === null ? (
-                <View style={styles.feeAction}>
+          // One fact: what the customer pays, the store's reason for it under it, and Ubah beside.
+          <FactGrid>
+            <Fact
+              label={tn('repair.cancel.fee')}
+              value={charged === null ? '–' : formatMoney(charged)}
+              wide
+              action={
+                feeText === null ? (
                   <TextButton
                     label={tn('repair.cancel.changeFee')}
                     accessibilityLabel={tn('repair.cancel.changeFeeLabel')}
                     onPress={() => setFeeText(groupedRupiah(String(standard ?? 0)))}
                     testID={`${testID}.changeFee`}
                   />
-                </View>
-              ) : null}
-            </View>
-            {/* Free is already said above ("HP dikembalikan tanpa biaya."), so no "Rp 0". */}
-            {cancel.free ? null : (
-              <Text style={styles.proposalAmount} testID={`${testID}.feeAmount`}>
-                {charged === null ? '–' : formatMoney(charged)}
+                ) : undefined
+              }
+              testID={`${testID}.feeAmount`}
+            >
+              <Text style={repairStyles.caption} testID={`${testID}.feeBasis`}>
+                {cancel.feeBasis}
               </Text>
-            )}
-            <Text style={repairStyles.caption} testID={`${testID}.feeBasis`}>
-              {cancel.feeBasis}
-            </Text>
-          </View>
+            </Fact>
+          </FactGrid>
         )}
       </QueryView>
       {feeText === null ? null : (
@@ -952,7 +953,8 @@ export function PriceChangeStep({
           testID={`${testID}.amount`}
         />
         {amount === null ? null : (
-          <Text style={repairStyles.caption} testID={`${testID}.amountPreview`}>
+          // The change as it lands on the bill, at the size of an amount, not a muted echo.
+          <Text style={styles.amountEcho} testID={`${testID}.amountPreview`}>
             {formatMoney(signedAmount(kind, amount))}
           </Text>
         )}
@@ -1077,6 +1079,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surfaceAlt,
   },
   proposalDescription: { ...type.bodyBold, color: color.text, marginTop: space.xs },
+  amountEcho: { ...type.title, ...numeric, color: color.text, marginTop: space.xs },
   proposalAmount: {
     ...type.title,
     color: color.text,
@@ -1088,7 +1091,5 @@ const styles = StyleSheet.create({
   consequence: { marginBottom: space.md },
   // The caption and its link share one centre line; the link's text lines up with the box's right
   // edge, not its padded hit box, which may overhang the box's padding.
-  feeHeader: { flexDirection: 'row', alignItems: 'center' },
   feeLabel: { ...type.caption, color: color.textMuted },
-  feeAction: { marginLeft: 'auto', marginRight: -space.sm, marginVertical: -space.md },
 });
