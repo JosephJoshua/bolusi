@@ -296,6 +296,8 @@ test('a part in another Kualitas shows on its servisan and in Perlu dicek until 
   });
 
   await page.getByTestId('nav.attention').click();
+  // Each section is a tab; requests lead, so the part's own tab is picked.
+  await page.getByRole('tab', { name: /Kualitas sparepart berbeda/ }).click();
   const table = page.getByTestId('repair.desk.attention.wrongGrades');
   await expect(table).toContainText('K7Q-0011');
   await table.getByText('K7Q-0011').click();
