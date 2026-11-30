@@ -39,6 +39,7 @@ export function Segmented<T extends string>({
   onChange,
   label,
   size = 'md',
+  keepWidth = false,
   testId,
 }: {
   readonly options: readonly SegmentedOption<T>[];
@@ -47,6 +48,8 @@ export function Segmented<T extends string>({
   /** The question the options answer, read aloud. */
   readonly label: string;
   readonly size?: 'sm' | 'md';
+  /** In a row that scrolls sideways: keep the options' full width rather than shrink with the row. */
+  readonly keepWidth?: boolean | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null);
@@ -72,7 +75,14 @@ export function Segmented<T extends string>({
     if (next !== '') onChange(next as T);
   };
   return (
-    <div ref={box} className={clsx('relative min-w-0', stacked ? 'w-full' : 'self-start')}>
+    <div
+      ref={box}
+      className={clsx(
+        'relative',
+        keepWidth ? 'shrink-0' : 'min-w-0',
+        stacked ? 'w-full' : 'self-start',
+      )}
+    >
       {/* The row at its natural width, unseen, so a narrower space can be told from a wider one. */}
       {/* A box of no size around it, so the unseen row never widens what scrolls around it. */}
       <div

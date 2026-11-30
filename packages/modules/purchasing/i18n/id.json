@@ -298,11 +298,6 @@
       "overdue": "Lewat jatuh tempo",
       "all": "Semua tagihan"
     },
-    "filter": {
-      "unpaid": "Belum lunas",
-      "overdue": "Lewat jatuh tempo",
-      "all": "Semua"
-    },
     "paid": "Dibayar",
     "balance": "Sisa",
     "settled": "Lunas",

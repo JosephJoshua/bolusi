@@ -11,13 +11,7 @@ import type { PaymentRow, PaymentSourceRow } from './queries.js';
 /** The Tagihan list's views, in the order they are offered: what is owed first. */
 export const BILL_LIST_FILTERS: readonly BillListFilter[] = ['unpaid', 'overdue', 'all'];
 
-export const BILL_FILTER_LABEL: Readonly<Record<BillListFilter, PurchasingKey>> = {
-  unpaid: 'purchasing.bill.filter.unpaid',
-  overdue: 'purchasing.bill.filter.overdue',
-  all: 'purchasing.bill.filter.all',
-};
-
-/** The same views where they sit in one row after the orders' own, so each says it is bills. */
+/** The bills' views, named the same on the phone's one row and beside the PC's Tagihan tab. */
 export const BILL_VIEW_LABEL: Readonly<Record<BillListFilter, PurchasingKey>> = {
   unpaid: 'purchasing.bill.view.unpaid',
   overdue: 'purchasing.bill.view.overdue',

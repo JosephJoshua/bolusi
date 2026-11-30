@@ -298,11 +298,6 @@
       "overdue": "Overdue bills",
       "all": "All bills"
     },
-    "filter": {
-      "unpaid": "Unpaid",
-      "overdue": "Overdue",
-      "all": "All"
-    },
     "paid": "Paid",
     "balance": "Left to pay",
     "settled": "Paid",

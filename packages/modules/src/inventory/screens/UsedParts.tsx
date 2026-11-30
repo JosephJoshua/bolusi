@@ -15,6 +15,7 @@ import {
   numeric,
   QuantityStepper,
   SegmentedControl,
+  ActionChip,
   SearchField,
   size,
   space,
@@ -329,24 +330,30 @@ export function TakePartStep({
           {qtyStepper(picked, true)}
         </View>
       )}
-      <SearchField
-        placeholder={ti('inventory.use.searchHint')}
-        accessibilityLabel={t('core.action.search')}
-        clearLabel={ti('inventory.list.clearSearch')}
-        value={text}
-        onChangeText={setText}
-        testID={`${testID}.search`}
-      />
-      {runtime.scanCode === undefined ? null : (
-        <View style={styles.scan}>
-          <TextButton
-            label={ti('inventory.list.scan')}
-            icon="scan"
-            onPress={() => void scan()}
-            testID={`${testID}.scan`}
+      {/* The scan sits beside the search, so it takes no row of its own. */}
+      <View style={styles.search}>
+        <View style={styles.searchField}>
+          <SearchField
+            placeholder={ti('inventory.use.searchHint')}
+            accessibilityLabel={t('core.action.search')}
+            clearLabel={ti('inventory.list.clearSearch')}
+            value={text}
+            onChangeText={setText}
+            testID={`${testID}.search`}
           />
         </View>
-      )}
+        {runtime.scanCode === undefined ? null : (
+          // A chip holds to its row's top; this centres it on the search field.
+          <View>
+            <ActionChip
+              label={ti('inventory.list.scan')}
+              icon="scan"
+              onPress={() => void scan()}
+              testID={`${testID}.scan`}
+            />
+          </View>
+        )}
+      </View>
       <QueryView query={query} onBack={onCancel} onRetry={retry} testID={testID}>
         {({ fitting, rest }) =>
           fitting.length === 0 && rest.length === 0 ? (
@@ -468,7 +475,8 @@ export function PutBackStep({
 
 const styles = StyleSheet.create({
   // A text button lines its text up with the search field's edge, not its hit box.
-  scan: { flexDirection: 'row', marginTop: space.xs, marginLeft: -space.sm },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  searchField: { flex: 1 },
   muted: { ...type.bodySm, color: color.textMuted },
   condition: { gap: space.sm, marginTop: space.lg },
   conditionLabel: { ...type.caption, color: color.textMuted },

@@ -326,12 +326,15 @@ export function PartList({
           />
         </View>
         {runtime.scanCode === undefined ? null : (
-          <ActionChip
-            label={ti('inventory.list.scan')}
-            icon="scan"
-            onPress={() => void scan()}
-            testID={`${testID}.scan`}
-          />
+          // A chip holds to its row's top; this centres it on the search field.
+          <View>
+            <ActionChip
+              label={ti('inventory.list.scan')}
+              icon="scan"
+              onPress={() => void scan()}
+              testID={`${testID}.scan`}
+            />
+          </View>
         )}
       </View>
       <View style={styles.chips}>

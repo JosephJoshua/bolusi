@@ -4,8 +4,8 @@
  */
 import { t } from '@bolusi/i18n';
 import {
+  ActionChip,
   SearchField,
-  TextButton,
   color,
   radius,
   space,
@@ -82,24 +82,30 @@ export function PickPartStep({
       onClearError={() => undefined}
       testID={testID}
     >
-      <SearchField
-        placeholder={ti('inventory.pick.searchHint')}
-        accessibilityLabel={t('core.action.search')}
-        clearLabel={ti('inventory.pick.clear')}
-        value={text}
-        onChangeText={setText}
-        testID={`${testID}.search`}
-      />
-      {inventory.scanCode === undefined ? null : (
-        <View style={styles.scan}>
-          <TextButton
-            label={ti('inventory.pick.scan')}
-            icon="scan"
-            onPress={() => void scan()}
-            testID={`${testID}.scan`}
+      {/* The scan sits beside the search, so it takes no row of its own. */}
+      <View style={styles.search}>
+        <View style={styles.searchField}>
+          <SearchField
+            placeholder={ti('inventory.pick.searchHint')}
+            accessibilityLabel={t('core.action.search')}
+            clearLabel={ti('inventory.pick.clear')}
+            value={text}
+            onChangeText={setText}
+            testID={`${testID}.search`}
           />
         </View>
-      )}
+        {inventory.scanCode === undefined ? null : (
+          // A chip holds to its row's top; this centres it on the search field.
+          <View>
+            <ActionChip
+              label={ti('inventory.pick.scan')}
+              icon="scan"
+              onPress={() => void scan()}
+              testID={`${testID}.scan`}
+            />
+          </View>
+        )}
+      </View>
       <QueryView
         query={query}
         onBack={onCancel}
@@ -156,7 +162,8 @@ export function PickPartStep({
 const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted },
   empty: { marginTop: space.lg },
-  scan: { flexDirection: 'row', marginTop: space.xs, marginLeft: -space.sm },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  searchField: { flex: 1 },
   choices: { marginTop: space.md },
   choice: {
     minHeight: touch.rowMin,
