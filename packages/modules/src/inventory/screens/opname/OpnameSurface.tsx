@@ -15,6 +15,7 @@ import {
   type DocumentPrinter,
   type PlaceOpen,
   type PlaceStep,
+  useToastScope,
 } from '../../../screen-kit/index.js';
 import type { PlaceHeader, ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti, type InventoryKey } from '../../i18n.js';
@@ -75,6 +76,12 @@ export interface OpnameSurfaceProps {
 
 export type OpnameShow = 'waiting' | 'unapplied';
 
+/** The count a view is about, which its toasts stay with. */
+function shownOpname(view: View): string | null {
+  if (view.kind === 'opname') return view.opnameId;
+  return view.kind === 'list' || view.kind === 'start' ? null : view.opname.id;
+}
+
 export function OpnameSurface({
   chrome,
   place,
@@ -85,6 +92,7 @@ export function OpnameSurface({
 }: OpnameSurfaceProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [view, setView] = useState<View>({ kind: 'list' });
+  useToastScope(shownOpname(view));
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   // The paper sheet being typed in, for the opname it belongs to; null while counting directly.
   const [typing, setTyping] = useState<OpnameSheetPrintRow | null>(null);

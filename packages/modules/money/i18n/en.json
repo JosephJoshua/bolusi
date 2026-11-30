@@ -225,7 +225,8 @@
     "hasReceipt": "Has receipt",
     "filter": {
       "kind": "Type",
-      "staff": "Recorded by"
+      "staff": "Recorded by",
+      "method": "Method"
     },
     "searchHint": "Search ticket number, note or name"
   },

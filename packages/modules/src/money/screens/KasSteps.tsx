@@ -7,7 +7,7 @@
 import { useReceiveDebt } from '../receive-debt.js';
 import { useCashCount, useCashMove, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
-import { formatDateTime, formatMoney } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 import {
   color,
   EmptyState,
@@ -448,7 +448,10 @@ export function SettleCountStep({
     >
       {counter === null ? null : (
         <Text style={styles.muted}>
-          {tm('money.settle.countedBy', { name: counter, time: formatDateTime(live.countedAt) })}
+          {tm('money.settle.countedBy', {
+            name: counter,
+            time: keepNumbersWhole(formatDateTime(live.countedAt)),
+          })}
         </Text>
       )}
       <View style={styles.sum}>
