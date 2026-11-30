@@ -369,6 +369,7 @@
       "from": "From {store}",
       "parts": "{count} parts",
       "progress": "{arrived} of {sent} arrived",
+      "progressUnit": "arrived",
       "pick": "Pick a transfer to see it.",
       "otherStore": "Another store"
     },
@@ -507,6 +508,7 @@
       "unknown": "Other category"
     },
     "progress": "{counted} of {total} counted",
+    "progressUnit": "counted",
     "stage": {
       "counting": "Counting",
       "submitted": "Waiting for approval",
@@ -520,7 +522,7 @@
       "col": {
         "number": "Number",
         "scope": "Counted",
-        "progress": "Progress",
+        "progress": "Counted",
         "stage": "Status"
       },
       "pick": "Pick a stock opname to see it."

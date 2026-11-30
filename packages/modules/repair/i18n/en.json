@@ -83,7 +83,6 @@
       "active": "In progress",
       "mine": "Mine",
       "pickup": "Ready for pickup",
-      "pickupCount": "Ready for pickup ({count})",
       "returned": "Returned",
       "unassigned": "Unassigned",
       "cancelled": "Cancelled",

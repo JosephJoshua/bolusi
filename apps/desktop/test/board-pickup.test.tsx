@@ -75,8 +75,9 @@ it('counts the phones waiting for pickup on their tab, and an empty Aktif points
 
   renderBoard(runtime);
   await waitFor(() =>
+    // The count is a badge beside the label, never "(9)" in it.
     expect(byTestId('repair.desk.board.views.pickup').textContent).toBe(
-      `Siap diambil (${String(waiting)})`,
+      `Siap diambil${String(waiting)}`,
     ),
   );
   expect(screen.getByText('Belum ada servisan aktif.')).toBeTruthy();
