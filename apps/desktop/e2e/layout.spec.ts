@@ -165,11 +165,25 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.attention').waitFor();
     // With the demo's cash record that came in after the count it predates, and its count that
     // lowered stock.
-    await page.getByTestId('repair.desk.attention.countChanges').waitFor();
-    await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
-    // And a servisan whose first price came in below the price list.
-    await page.getByTestId('repair.desk.attention.belowLists').waitFor();
+    // Requests lead, as on the phone; each section is a tab over one table.
+    await page.getByTestId('repair.desk.attention.requests').waitFor();
     await check(`perlu-dicek-${size}`);
+    await page.getByRole('tab', { name: /Catatan kas terlambat masuk/ }).click();
+    await page.getByTestId('repair.desk.attention.countChanges').waitFor();
+    await check(`perlu-dicek-cash-${size}`);
+    // A flagged record opens beside the table, with marking it checked as the step there.
+    await page.locator('[data-testid^="repair.desk.attention.countChanges.row."]').first().click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await check(`perlu-dicek-cash-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
+    await page.getByRole('tab', { name: /Stok berkurang saat dihitung/ }).click();
+    await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
+    await check(`perlu-dicek-stock-${size}`);
+    // Stock opened beside the table: the count against what it should have been.
+    await page.locator('[data-testid^="repair.desk.attention.loweredCounts.row."]').first().click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await check(`perlu-dicek-stock-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Posisi kas: every drawer and account, as an owner reads it.
     await page
       .getByRole('navigation')
@@ -281,7 +295,7 @@ for (const [width, height] of [
     await check(`bills-${size}`);
     await page
       .getByTestId('purchasing.desk.bills')
-      .getByText(/SJ.0912/)
+      .getByText(/SJ-\u2060?0912/)
       .first()
       .click();
     await expect(page.getByTestId('purchasing.desk.bill.check')).toBeVisible();
@@ -375,6 +389,23 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Kualitas sparepart', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.options.grades.rows')).toBeVisible();
     await check(`grades-${size}`);
+    // What AI cost this month against each limit, and changing one.
+    await page.getByRole('button', { name: 'Batas biaya AI', exact: true }).first().click();
+    await expect(page.getByTestId('desktop.settings.aiLimits.month')).toHaveText('November 2026');
+    await check(`ai-limits-${size}`);
+    await page.getByTestId('desktop.settings.aiLimits.row.business:.edit').click();
+    await expect(page.getByTestId('desktop.settings.aiLimits.edit')).toBeVisible();
+    await check(`ai-limits-edit-${size}`);
+    await page
+      .locator(
+        '[data-testid="desktop.settings.aiLimits.edit.amount"] input, input[data-testid="desktop.settings.aiLimits.edit.amount"]',
+      )
+      .first()
+      .fill('750000');
+    await page.getByTestId('desktop.settings.aiLimits.edit.save').click();
+    await expect(page.getByTestId('desktop.settings.aiLimits.row.business:')).toContainText(
+      'terpakai dari Rp 750.000 · 55%',
+    );
 
     // The owner's stock opname: the open one's count sheet, then its review.
     await page
@@ -384,6 +415,23 @@ for (const [width, height] of [
       .click();
     await expect(page.getByTestId('inventory.desk.opname.work.sheet')).toBeVisible();
     await check(`opname-sheet-${size}`);
+    // Typing in the printed sheet from a photo of it: the page beside every row read.
+    await page.getByTestId('inventory.desk.opname.work.paper').click();
+    await page
+      .getByRole('menuitem', { name: /^Lembar / })
+      .first()
+      .click();
+    await page.getByTestId('inventory.desk.opname.work.scan').click();
+    await expect(page.getByTestId('inventory.desk.scan.review.row.10')).toBeVisible();
+    // The row read unclearly, picked: banded on its page, with why it is marked.
+    await page
+      .getByTestId('inventory.desk.scan.review.row.5')
+      .getByText('LCD Oppo A16/A16s KW')
+      .click();
+    await check(`opname-scan-${size}`);
+    await page.getByTestId('inventory.desk.scan.review.row.5.confirm').click();
+    await page.getByTestId('inventory.desk.scan.submit').click();
+    await expect(page.getByTestId('inventory.desk.scan')).toBeHidden();
     await page.getByTestId('inventory.desk.opname.work.tabs.review').click();
     await page.getByTestId('inventory.desk.opname.work.review.filter.all').click();
     await expect(page.getByTestId('inventory.desk.opname.work.review.table')).toBeVisible();
@@ -411,5 +459,24 @@ for (const [width, height] of [
     await check(`to-rusak-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('inventory.desk.toRusak')).toHaveCount(0);
+
+    // Perlu dicek at a busy store's volume: thirteen requests, seven late cash records, some ticked.
+    await page.evaluate(() => window.localStorage.setItem('bolusi.demo.attention', 'busy=1'));
+    await page.reload();
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('repair.desk.attention.requests').waitFor();
+    await check(`perlu-dicek-busy-${size}`);
+    await page.getByRole('tab', { name: /Catatan kas terlambat masuk/ }).click();
+    const cash = page.getByTestId('repair.desk.attention.countChanges');
+    await cash.waitFor();
+    for (const n of [0, 1, 2]) {
+      await cash
+        .locator('[data-testid^="repair.desk.attention.countChanges.check."]')
+        .nth(n)
+        .click();
+    }
+    await expect(page.getByTestId('repair.desk.attention.countChanges.checkTicked')).toBeVisible();
+    await check(`perlu-dicek-busy-ticked-${size}`);
   });
 }

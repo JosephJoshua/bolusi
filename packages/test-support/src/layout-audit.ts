@@ -144,7 +144,7 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
   // An amount, a code like PO-W4M-0002 or K7Q-0012, a phone number like 0812-3456-7890, a date
   // like 20/07/2026.
   const WHOLE_VALUES =
-    /[−-]?Rp[\s\u00A0]?[\d.,]+|\b[A-Z0-9]{2,4}[-\u2011][A-Z0-9]{3,4}(?:[-\u2011]\d{2,})?\b|\b0\d{3}[-\u2011]\d{3,4}[-\u2011]\d{3,5}\b|\b\d{2}\/\u2060?\d{2}\/\u2060?\d{4}\b/g;
+    /[−-]?Rp[\s\u00A0]?[\d.,]+|\b[A-Z0-9]{2,4}[-\u2011]\u2060?[A-Z0-9]{3,4}(?:[-\u2011]\u2060?\d{2,})?\b|\b0\d{3}[-\u2011]\u2060?\d{3,4}[-\u2011]\u2060?\d{3,5}\b|\b\d{2}\/\u2060?\d{2}\/\u2060?\d{4}\b/g;
   const ladder = new Set<number>();
   for (const size of options.ladder) {
     ladder.add(Math.round(size * 10));

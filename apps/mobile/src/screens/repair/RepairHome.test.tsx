@@ -601,7 +601,8 @@ describe('price changes and handover', () => {
     expect(text(screen, 'ui.emptyState.title')).toBe('Belum ada servisan aktif.');
     expect(screen.query('ui.emptyState.hint')).toBeNull();
     expect(text(screen, 'ui.emptyState.cta')).toBe('1 HP siap diambil');
-    expect(text(screen, 'repair.board.views.pickup')).toBe('Siap diambil (1)');
+    // The count is a badge beside the label, never "(1)" in it.
+    expect(text(screen, 'repair.board.views.pickup.count')).toBe('1');
     await press(screen, 'ui.emptyState.cta');
     expect(screen.query(`repair.board.row.${ticketId}`)).not.toBeNull();
     screen.unmount();

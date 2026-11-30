@@ -74,6 +74,17 @@ export const BOARD_VIEWS = [
 ] as const;
 export type BoardView = (typeof BOARD_VIEWS)[number];
 
+/**
+ * The status a view's name already says ("Siap diambil" is finished work): its rows show a status
+ * chip only when theirs differs, such as a cancelled phone waiting to go back.
+ */
+export const VIEW_STATUS: Readonly<Partial<Record<BoardView, TicketStatus>>> = {
+  pickup: 'repaired',
+  uncollected: 'repaired',
+  returned: 'returned',
+  cancelled: 'cancelled',
+};
+
 /** What an empty view says: what is not there, never a generic "no data". */
 export const BOARD_EMPTY_KEY = {
   active: 'repair.board.empty.active',
@@ -106,16 +117,19 @@ export interface BoardCounts {
 }
 
 /**
- * A view's tab label and its count. Phones waiting for pickup carry their count, so the counter
- * sees customers are due even from a queue that leaves finished phones out (QA round E).
+ * A view's tab label and its count, which the tab shows as a badge. Phones waiting for pickup carry
+ * their count, so the counter sees customers are due even from a queue that leaves finished phones
+ * out (QA round E).
  */
 export function boardViewLabel(
   view: BoardView,
   counts: BoardCounts,
-): { readonly key: RepairKey; readonly count: number } {
-  if (view === 'pickup' && counts.pickup !== null && counts.pickup > 0)
-    return { key: 'repair.board.view.pickupCount', count: counts.pickup };
-  return { key: BOARD_VIEW_KEY[view], count: 0 };
+): { readonly key: RepairKey; readonly count: number | undefined } {
+  return {
+    key: BOARD_VIEW_KEY[view],
+    count:
+      view === 'pickup' && counts.pickup !== null && counts.pickup > 0 ? counts.pickup : undefined,
+  };
 }
 
 /** Whoever hands phones back is told how many wait for pickup; technicians need not be. */

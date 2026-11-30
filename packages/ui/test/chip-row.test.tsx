@@ -84,7 +84,7 @@ describe('SegmentedControl in a scrolling row', () => {
     });
     expect(scrollXCalls).toEqual([]);
     fire(r.get('views'), 'onLayout', layout(360));
-    expect(scrollXCalls).toEqual([{ x: 520 + 160 + space['2xl'] - 360 }]);
+    expect(scrollXCalls).toEqual([{ x: 520 + 160 + space['3xl'] - 360 }]);
   });
 
   test('a picked view already in sight stays put', () => {

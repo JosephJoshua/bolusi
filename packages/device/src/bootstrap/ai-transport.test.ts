@@ -2,7 +2,11 @@
 // server can give turned into the outcome the receive form explains. `fetch` is injected.
 import { describe, expect, test, vi } from 'vitest';
 
-import { createFetchNotaReader } from './ai-transport.js';
+import {
+  createFetchAiLimits,
+  createFetchCountSheetReader,
+  createFetchNotaReader,
+} from './ai-transport.js';
 
 const MEDIA = '01920000-0000-7000-8000-0000000000f1';
 const RESULT = {
@@ -70,5 +74,84 @@ describe('reading a nota photo', () => {
       kind: 'denied',
     });
     expect(unused).not.toHaveBeenCalled();
+  });
+});
+
+describe('reading a count sheet photo', () => {
+  test('asks its own route the same way, and a nota reply is no sheet', async () => {
+    const sheet = {
+      reading: {
+        reference: 'OP-W4M-0003',
+        lines: [{ row: 1, name: 'LCD iPhone 11', count: 4, damaged: null, sure: true, top: 210 }],
+      },
+      repeatedRows: [],
+    };
+    const doFetch = vi.fn(async () => jsonResponse(200, sheet));
+    const read = createFetchCountSheetReader({
+      baseUrl: 'https://api.example.com',
+      deviceToken: () => Promise.resolve('bdt_secret'),
+      fetchImpl: doFetch as unknown as typeof fetch,
+    })('u-manager');
+    expect(await read(MEDIA)).toEqual({ kind: 'read', result: sheet });
+    const [url] = doFetch.mock.calls[0] as unknown as [string];
+    expect(url).toBe('https://api.example.com/v1/ai/read/count-sheet');
+    doFetch.mockImplementation(async () => jsonResponse(200, RESULT));
+    expect(await read(MEDIA)).toEqual({ kind: 'unavailable' });
+  });
+});
+
+describe('AI limits', () => {
+  const USAGE = {
+    month: '2026-12',
+    business: { limitRp: 500_000, spentRp: 2 },
+    stores: [
+      {
+        storeId: '01920000-0000-7000-8000-0000000000a1',
+        name: 'Toko Sentani',
+        limitRp: null,
+        spentRp: 2,
+      },
+    ],
+  };
+  const limits = (fetchImpl: typeof fetch) =>
+    createFetchAiLimits({
+      baseUrl: 'https://api.example.com',
+      deviceToken: () => Promise.resolve('bdt_secret'),
+      personSession: () => Promise.resolve('bps_proof'),
+      fetchImpl,
+    });
+
+  test('reads the month as the person signed in, and sets a limit with PUT', async () => {
+    const doFetch = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === 'PUT' ? jsonResponse(200, {}) : jsonResponse(200, USAGE),
+    );
+    const port = limits(doFetch as unknown as typeof fetch);
+    expect(await port.usage({ actingUserId: 'u-owner' })).toEqual(USAGE);
+    await port.setLimit({
+      actingUserId: 'u-owner',
+      change: { scope: 'business', monthlyRp: 300_000 },
+    });
+    const [url, init] = doFetch.mock.calls[1]!;
+    expect(url).toBe('https://api.example.com/v1/ai/limits');
+    expect(init?.method).toBe('PUT');
+    expect(JSON.parse(String(init?.body))).toEqual({ scope: 'business', monthlyRp: 300_000 });
+    expect((init?.headers as Record<string, string>)['X-Acting-User']).toBe('u-owner');
+  });
+
+  test('no connection, a refusal and an answer it cannot read each say why', async () => {
+    const offline = limits((async () => {
+      throw new TypeError('network');
+    }) as unknown as typeof fetch);
+    await expect(offline.usage({ actingUserId: 'u' })).rejects.toMatchObject({
+      reason: 'offline',
+    });
+    const refused = limits((async () =>
+      jsonResponse(403, { error: { code: 'PERMISSION_DENIED' } })) as unknown as typeof fetch);
+    await expect(refused.usage({ actingUserId: 'u' })).rejects.toMatchObject({ reason: 'denied' });
+    const garbled = limits((async () =>
+      jsonResponse(200, { month: 1 })) as unknown as typeof fetch);
+    await expect(garbled.usage({ actingUserId: 'u' })).rejects.toMatchObject({
+      reason: 'unexpected',
+    });
   });
 });

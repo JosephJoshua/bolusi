@@ -12,6 +12,7 @@ import {
   Section,
   StatePanel,
   Timeline,
+  RecordNumber,
 } from '@bolusi/ui-web';
 import { SearchX, X } from 'lucide-react';
 import { useState } from 'react';
@@ -135,8 +136,8 @@ export function TransferPane({
             <h2 className="text-title font-bold text-text" data-testid={`${testId}.store`}>
               {otherStoreText(row, stores)}
             </h2>
-            <p className="tabular text-body text-text-muted" data-testid={`${testId}.number`}>
-              {row.transferNumber}
+            <p>
+              <RecordNumber value={row.transferNumber} muted testId={`${testId}.number`} />
             </p>
           </div>
           <IconButton

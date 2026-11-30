@@ -101,9 +101,9 @@ export function wholeParts(parts: readonly (string | null)[]): string {
 
 /**
  * A bill's row, as the PC's Sisa column reads it: the amount on the row is what is still owed
- * while any is (settled or void, the total, drawn quieter or struck). Under the chip, the line that
- * finds it: its total when part is paid, when it falls due while owed, its number and the nota.
- * Each part is kept whole, so the line breaks only between them.
+ * while any is (settled or void, the total, drawn quieter or struck). Under the chip, how it
+ * stands (its total when part is paid, when it falls due while owed), then the line that finds it:
+ * its number and the nota. Each part is kept whole, so a line breaks only between them.
  */
 export function billRowLines(
   bill: Pick<BillRow, 'balance' | 'dueOn' | 'status' | 'billNumber' | 'total'>,
@@ -113,6 +113,8 @@ export function billRowLines(
   readonly amount: number;
   /** Read aloud with the amount: "Sisa Rp 540.000" while owed. */
   readonly spoken: string;
+  /** How it stands, or null when settled or void (the chip says so). */
+  readonly details: string | null;
   readonly meta: string;
 } {
   const { owed } = billStanding(bill, today);
@@ -121,10 +123,12 @@ export function billRowLines(
     owed === null || bill.balance === bill.total
       ? null
       : tp('purchasing.bill.totalLine', { amount: formatMoney(bill.total) });
+  const standing = [total, due].filter((part): part is string => part !== null);
   return {
     amount: owed === null ? bill.total : bill.balance,
     spoken: owed ?? formatMoney(bill.total),
-    meta: wholeParts([total, due, bill.billNumber, nota]),
+    details: standing.length === 0 ? null : wholeParts(standing),
+    meta: wholeParts([bill.billNumber, nota]),
   };
 }
 
@@ -190,6 +194,21 @@ export function payDraftOf(bill: Pick<BillRow, 'balance'>): PayDraft {
     source: 'cash',
     reference: '',
   };
+}
+
+/**
+ * Where a payment starts from before the payer picks: the first source that can cover the amount
+ * (a drawer holding enough by its book, else a bank account or the owner's own money, whose
+ * balance is not known here), so the form never opens already blocked. With none, the first.
+ */
+export function startingSource(
+  sources: readonly PaymentSourceRow[],
+  amount: number | null,
+): string | null {
+  const covers = sources.find(
+    (row) => row.balance === null || amount === null || row.balance >= amount,
+  );
+  return (covers ?? sources[0])?.source ?? null;
 }
 
 export function payAmount(draft: PayDraft): number | null {

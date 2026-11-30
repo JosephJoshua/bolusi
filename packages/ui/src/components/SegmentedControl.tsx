@@ -19,15 +19,23 @@
  */
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useRef } from 'react';
 
 import { ChipRow, useRevealInRow } from './ChipRow.js';
+import { CountBadge } from './CountBadge.js';
 import { OptionGrid, type GridOption } from './OptionGrid.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
 
 /** Grows a compact pill's touch height to the §1.4 floor without growing what is drawn. */
 const COMPACT_SLOP = (touch.min - sizes.control) / 2;
 
-export type SegmentedOption<V extends string> = GridOption<V>;
+export type SegmentedOption<V extends string> = GridOption<V> & {
+  /**
+   * A count beside the label ("Siap diambil" 9), as a badge: the one way a view shows how many it
+   * holds, like the PC's tabs. Never written into the label as "(9)". Pill rows only.
+   */
+  readonly count?: number | undefined;
+};
 
 export interface SegmentedControlProps<V extends string> {
   readonly options: readonly SegmentedOption<V>[];
@@ -52,6 +60,8 @@ const styles = StyleSheet.create({
     borderWidth: border.hairline,
     alignItems: 'center',
     justifyContent: 'center',
+    flexDirection: 'row',
+    columnGap: space.sm,
   },
   compactOption: {
     minHeight: sizes.control,
@@ -60,6 +70,8 @@ const styles = StyleSheet.create({
     borderWidth: border.hairline,
     alignItems: 'center',
     justifyContent: 'center',
+    flexDirection: 'row',
+    columnGap: space.xs,
   },
   // No lineHeight on a pill's one line of text: with it, Android 15+ dropped the last word of
   // "Tidak dicek" while the measured box still held it (RN issue #57110; QA runs 1 to 5). The pill's
@@ -107,7 +119,9 @@ function PillRow<V extends string>({
         selected={selected}
         testID={`${testID}.${option.value}`}
         accessibilityRole="radio"
-        accessibilityLabel={option.label}
+        accessibilityLabel={
+          option.count === undefined ? option.label : `${option.label} ${String(option.count)}`
+        }
         accessibilityState={{ checked: selected, selected }}
         onPress={() => onChange(option.value)}
         hitSlop={compact ? { top: COMPACT_SLOP, bottom: COMPACT_SLOP } : undefined}
@@ -128,6 +142,13 @@ function PillRow<V extends string>({
         >
           {option.label}
         </Text>
+        {option.count === undefined ? null : (
+          <CountBadge
+            count={option.count}
+            selected={selected}
+            testID={`${testID}.${option.value}.count`}
+          />
+        )}
       </Option>
     );
   });
@@ -145,18 +166,27 @@ function PillRow<V extends string>({
   );
 }
 
-/** One option's pressable; inside a scrolling row the picked one asks to be in sight. */
+/**
+ * One option's pressable; inside a scrolling row the picked one asks to be in sight: when it is
+ * laid out, and when it becomes the picked one (a tap on a chip half under the fade).
+ */
 function Option({
   selected,
   ...props
 }: React.ComponentProps<typeof Pressable> & { readonly selected: boolean }): React.JSX.Element {
   const reveal = useRevealInRow();
+  const box = useRef<{ x: number; width: number } | null>(null);
+  useEffect(() => {
+    if (selected && reveal !== null && box.current !== null)
+      reveal(box.current.x, box.current.width);
+  }, [selected, reveal]);
   const onLayout =
-    selected && reveal !== null
-      ? (event: LayoutChangeEvent) => {
+    reveal === null
+      ? undefined
+      : (event: LayoutChangeEvent) => {
           const { x, width } = event.nativeEvent.layout;
-          reveal(x, width);
-        }
-      : undefined;
+          box.current = { x, width };
+          if (selected) reveal(x, width);
+        };
   return <Pressable {...props} onLayout={onLayout} />;
 }

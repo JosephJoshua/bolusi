@@ -79,6 +79,15 @@ const MATRIX: readonly Row[] = [
     testId: 'devices-list.error',
     text: 'Belum terhubung internet',
   },
+  // Batas biaya AI: the month against each limit, a store owner's own store, and offline.
+  { screen: 'ai-limits', state: 'ready', testId: 'ai-limits-list', text: 'Seluruh usaha' },
+  { screen: 'ai-limits', state: 'store', testId: 'ai-limits-list', text: 'Toko Sentani' },
+  {
+    screen: 'ai-limits',
+    state: 'offline',
+    testId: 'ai-limits-list.error',
+    text: 'Belum terhubung internet',
+  },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'savedHere', testId: 'sync-counter-ops' },
   // task 147: ops sent, 3 photos queued. The headline reads "Foto & video belum disinkronkan" (Photos and videos not synced
@@ -374,4 +383,22 @@ test('the note editor body wraps a long note instead of clipping it to one line'
   expect(await body.evaluate((el) => el.scrollHeight)).toBeGreaterThan(twoLines);
 
   await shoot(page, 'notes-editor-long-body');
+});
+
+test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({
+  page,
+}) => {
+  await open(page, 'ai-limits', 'ready');
+  await expect(page.getByTestId('ai-limits-row-business:')).toContainText('Memakai model hemat');
+  await page.getByTestId('ai-limits-row-feature:assistant').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'ai-limits-features');
+  await page.getByTestId('ai-limits-row-business:').click();
+  await expect(page.getByTestId('ai-limits-form')).toBeVisible();
+  await page.getByTestId('ai-limits-amount').locator('input').fill('750000');
+  await check(page, 'screens', 'ai-limits-edit');
+  await page.getByTestId('ai-limits-save').click();
+  await expect(page.getByTestId('ai-limits-row-business:')).toContainText(
+    'terpakai dari Rp\u00a0750.000 · 55%',
+  );
+  await expect(page.getByText('Batas seluruh usaha disimpan.').first()).toBeVisible();
 });

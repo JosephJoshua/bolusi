@@ -65,6 +65,7 @@ export const PURCHASING_KEYS = [
   'purchasing.list.emptyDone',
   'purchasing.list.parts',
   'purchasing.list.progress',
+  'purchasing.list.progressUnit',
   'purchasing.list.pickOrder',
   'purchasing.list.searchShort',
   'purchasing.order.title',

@@ -68,6 +68,8 @@ test('receiving what came moves the order on and says the stock grew', async ({ 
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Diterima');
   await expect(page.getByTestId('purchasing.order.receive')).toHaveCount(0);
   await shoot(page, '04-received');
+  await page.getByTestId('purchasing.order.costTotal').first().scrollIntoViewIfNeeded();
+  await shoot(page, '04b-received-costs');
 });
 
 test('a technician sees the stock in Barang but is not offered Belanja', async ({ page }) => {

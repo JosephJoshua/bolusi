@@ -227,9 +227,9 @@ describe('the PC over the offline core', () => {
     core.answers['repair.ticketSyncStatuses'] = () => ({ 't-1': ['rejected', 'rejected'] });
     renderApp();
     // Perlu dicek counts them first, for the owner signed in.
-    expect((await screen.findByTestId('repair.desk.attention.list.refused')).textContent).toBe(
-      'Perubahan Anda ditolak (2)',
-    );
+    const refusedLink = await screen.findByTestId('repair.desk.attention.list.refused');
+    expect(refusedLink.textContent).toContain('Perubahan Anda ditolak');
+    expect(refusedLink.textContent).toBe('Perubahan Anda ditolak2');
     await onBoard();
     fireEvent.click(await screen.findByText('Yohanis Wenda'));
     await screen.findByText('2 perubahan ditolak.');

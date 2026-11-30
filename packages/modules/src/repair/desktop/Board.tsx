@@ -18,6 +18,7 @@ import {
   type ColumnDef,
   LIST_PANE,
   listPaneGrid,
+  RecordNumber,
 } from '@bolusi/ui-web';
 import { ClipboardList, CloudOff, ListChecks, Plus, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -491,7 +492,7 @@ export function RepairBoardPage({
                     const label = boardViewLabel(value, {
                       pickup: loaded?.pickup ?? null,
                     });
-                    return { value, label: tn(label.key, { count: label.count }) };
+                    return { value, label: tn(label.key), count: label.count };
                   })}
                   value={view}
                   onChange={(next) =>
@@ -660,7 +661,7 @@ function boardColumns({
         const pending = statusesFor(statuses, row.id).includes('local');
         return (
           <span className="flex items-center gap-1">
-            <span className="tabular text-small font-semibold text-text">{row.ticketNumber}</span>
+            <RecordNumber value={row.ticketNumber} />
             {pending ? (
               <Tooltip label={t('sync.chip.pending')}>
                 <span role="img" aria-label={t('sync.chip.pending')} className="text-text-muted">
