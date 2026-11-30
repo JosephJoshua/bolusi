@@ -117,16 +117,19 @@ export interface BoardCounts {
 }
 
 /**
- * A view's tab label and its count. Phones waiting for pickup carry their count, so the counter
- * sees customers are due even from a queue that leaves finished phones out (QA round E).
+ * A view's tab label and its count, which the tab shows as a badge. Phones waiting for pickup carry
+ * their count, so the counter sees customers are due even from a queue that leaves finished phones
+ * out (QA round E).
  */
 export function boardViewLabel(
   view: BoardView,
   counts: BoardCounts,
-): { readonly key: RepairKey; readonly count: number } {
-  if (view === 'pickup' && counts.pickup !== null && counts.pickup > 0)
-    return { key: 'repair.board.view.pickupCount', count: counts.pickup };
-  return { key: BOARD_VIEW_KEY[view], count: 0 };
+): { readonly key: RepairKey; readonly count: number | undefined } {
+  return {
+    key: BOARD_VIEW_KEY[view],
+    count:
+      view === 'pickup' && counts.pickup !== null && counts.pickup > 0 ? counts.pickup : undefined,
+  };
 }
 
 /** Whoever hands phones back is told how many wait for pickup; technicians need not be. */

@@ -295,7 +295,7 @@ for (const [width, height] of [
     await check(`bills-${size}`);
     await page
       .getByTestId('purchasing.desk.bills')
-      .getByText(/SJ.0912/)
+      .getByText(/SJ-\u2060?0912/)
       .first()
       .click();
     await expect(page.getByTestId('purchasing.desk.bill.check')).toBeVisible();
@@ -389,6 +389,23 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Kualitas sparepart', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.options.grades.rows')).toBeVisible();
     await check(`grades-${size}`);
+    // What AI cost this month against each limit, and changing one.
+    await page.getByRole('button', { name: 'Batas biaya AI', exact: true }).first().click();
+    await expect(page.getByTestId('desktop.settings.aiLimits.month')).toHaveText('November 2026');
+    await check(`ai-limits-${size}`);
+    await page.getByTestId('desktop.settings.aiLimits.row.business:.edit').click();
+    await expect(page.getByTestId('desktop.settings.aiLimits.edit')).toBeVisible();
+    await check(`ai-limits-edit-${size}`);
+    await page
+      .locator(
+        '[data-testid="desktop.settings.aiLimits.edit.amount"] input, input[data-testid="desktop.settings.aiLimits.edit.amount"]',
+      )
+      .first()
+      .fill('750000');
+    await page.getByTestId('desktop.settings.aiLimits.edit.save').click();
+    await expect(page.getByTestId('desktop.settings.aiLimits.row.business:')).toContainText(
+      'terpakai dari Rp 750.000 · 55%',
+    );
 
     // The owner's stock opname: the open one's count sheet, then its review.
     await page

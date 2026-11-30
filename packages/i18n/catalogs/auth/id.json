@@ -566,5 +566,63 @@
       "wrong": "PIN persetujuan Anda salah.",
       "notSet": "Buat PIN persetujuan Anda dulu di Akun."
     }
+  },
+  "aiLimits": {
+    "title": "Batas biaya AI",
+    "settingsSummary": "Biaya AI bulan ini dan batasnya",
+    "intro": "Lewat 80% dari batas, AI memakai model yang lebih hemat. Di 100%, AI berhenti.",
+    "business": "Seluruh usaha",
+    "businessHint": "20% dari batas ini disisihkan untuk membaca nota dan kertas.",
+    "stores": "Per toko",
+    "features": "Per fitur",
+    "people": "Per orang",
+    "ownHint": "Tanpa batas sendiri, ikut batas seluruh usaha.",
+    "level": {
+      "cheaper": "Memakai model hemat",
+      "stopped": "Berhenti, batas habis"
+    },
+    "edit": "Ubah",
+    "editTitle": "Batas {name}",
+    "field": "Batas per bulan",
+    "emptyBusiness": "Kosongkan untuk memakai batas bawaan {amount}.",
+    "emptyOwn": "Kosongkan agar hanya ikut batas seluruh usaha.",
+    "save": "Simpan",
+    "saved": "{title} disimpan.",
+    "removed": "{title} dihapus.",
+    "feature": {
+      "scan": "Membaca nota dan kertas",
+      "scanReread": "Membaca ulang baris yang ragu",
+      "assistant": "Asisten",
+      "router": "Memilah permintaan",
+      "writing": "Menulis pesan dan ringkasan",
+      "nightlyLook": "Pemeriksaan malam"
+    },
+    "months": {
+      "jan": "Januari",
+      "feb": "Februari",
+      "mar": "Maret",
+      "apr": "April",
+      "may": "Mei",
+      "jun": "Juni",
+      "jul": "Juli",
+      "aug": "Agustus",
+      "sep": "September",
+      "oct": "Oktober",
+      "nov": "November",
+      "dec": "Desember"
+    },
+    "failure": {
+      "offline": "Perlu internet untuk melihat dan mengubah batas AI. Hubungkan perangkat, lalu ulangi.",
+      "denied": "Anda tidak dapat mengubah batas ini. Minta pemilik utama.",
+      "rateLimited": "Terlalu banyak perubahan hari ini. Coba lagi besok.",
+      "unexpected": "Batas belum tersimpan. Coba lagi sebentar lagi.",
+      "lastOwner": "Batas belum tersimpan. Coba lagi sebentar lagi."
+    },
+    "offlineTitle": "Belum terhubung internet",
+    "offlineHint": "Biaya dan batas AI muncul setelah perangkat ini terhubung internet.",
+    "ofLimit": "terpakai dari {limit} · {percent}%",
+    "usedThisMonth": "Terpakai bulan ini: {spent}",
+    "businessTitle": "Batas seluruh usaha",
+    "unlimited": "terpakai · tanpa batas sendiri"
   }
 }

@@ -9,6 +9,7 @@ import {
   ChoiceList,
   IconButton,
   OverflowText,
+  RecordNumber,
   Section,
   Segmented,
   StatePanel,
@@ -99,7 +100,7 @@ export function returnColumns(): ColumnDef<ReturnRow, unknown>[] {
       meta: { track: 'minmax(150px, 1fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="tabular whitespace-nowrap text-body text-text">{row.returnNumber}</span>
+          <RecordNumber value={row.returnNumber} />
           <span className="tabular text-small text-text-muted">{formatDate(row.sentAt)}</span>
         </span>
       ),
@@ -190,11 +191,10 @@ export function ReturnPane({
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
                     <h2 className="text-title font-bold text-text">{row.supplierName}</h2>
-                    <p className="tabular text-body text-text-muted">
-                      {wholeParts([
-                        row.returnNumber,
-                        tp('purchasing.return.sent', { date: formatDate(row.sentAt) }),
-                      ])}
+                    <p className="text-body text-text-muted">
+                      <RecordNumber value={row.returnNumber} muted testId={`${testId}.number`} />
+                      {' · '}
+                      {tp('purchasing.return.sent', { date: formatDate(row.sentAt) })}
                     </p>
                   </div>
                   <IconButton

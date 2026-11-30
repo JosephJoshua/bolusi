@@ -650,7 +650,7 @@ describe('counter app over demo data', () => {
     await openTicket('Yohanis Wenda');
     const past = await screen.findByTestId('repair.desk.ticket.pastRepairs');
     expect(past.textContent).toContain('Oppo A57');
-    expect(past.textContent).toContain('K7Q\u20110001');
+    expect(past.textContent).toContain('K7Q-\u20600001');
     expect(past.textContent).toContain('Baterai cepat habis');
     // Only his: the board's other customers never show here.
     expect(within(past).getAllByRole('listitem')).toHaveLength(1);

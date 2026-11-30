@@ -16,6 +16,7 @@ import {
   Text,
   touch,
   type,
+  Progress,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -201,7 +202,21 @@ const TransferListRow = memo(function TransferListRow({
         <Text style={styles.name}>{store}</Text>
         <Chip label={stageLabel} icon={stage.icon} tone={stage.tone} />
       </View>
-      <Text style={styles.details}>{transferProgress(row)}</Text>
+      <View style={styles.progressLine}>
+        <Text style={styles.details}>
+          {ti('inventory.transfer.list.parts', { count: row.lineCount })}
+        </Text>
+        <Progress
+          done={row.arrivedQty}
+          total={row.sentQty}
+          unit={ti('inventory.transfer.list.progressUnit')}
+          label={ti('inventory.transfer.list.progress', {
+            arrived: row.arrivedQty,
+            sent: row.sentQty,
+          })}
+          testID={`${testID}.progress`}
+        />
+      </View>
       <Text style={styles.meta}>{meta}</Text>
     </Pressable>
   );
@@ -220,6 +235,13 @@ const styles = StyleSheet.create({
   // so it never jumps between beside and under.
   rowTop: { alignItems: 'flex-start', gap: space.xs },
   name: { ...type.bodyBold, color: color.text },
+  progressLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.md,
+    rowGap: space.xs,
+  },
   details: { ...type.bodySm, color: color.text },
   meta: { ...type.caption, color: color.textMuted },
 });

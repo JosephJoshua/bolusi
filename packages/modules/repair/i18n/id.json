@@ -83,7 +83,6 @@
       "active": "Aktif",
       "mine": "Tugas saya",
       "pickup": "Siap diambil",
-      "pickupCount": "Siap diambil ({count})",
       "returned": "Sudah diambil",
       "unassigned": "Belum ada teknisi",
       "cancelled": "Dibatalkan",

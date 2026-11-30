@@ -14,6 +14,7 @@ import {
   OverflowText,
   Segmented,
   type ColumnDef,
+  RecordNumber,
 } from '@bolusi/ui-web';
 import { Ban, Check, Clock, SearchX, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
@@ -76,7 +77,7 @@ export function billColumns(today: number): ColumnDef<BillRow, unknown>[] {
       id: 'supplier',
       accessorFn: (row) => row.supplierName,
       header: tp('purchasing.bill.col.supplier'),
-      meta: { track: 'minmax(180px, 3fr)' },
+      meta: { track: 'minmax(160px, 3fr)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           {/* One line each: a table row keeps its height, so a long one ends in "…" with a tooltip. */}
@@ -89,12 +90,12 @@ export function billColumns(today: number): ColumnDef<BillRow, unknown>[] {
       id: 'bill',
       accessorFn: (row) => row.billNumber,
       header: tp('purchasing.bill.col.bill'),
-      meta: { track: 'minmax(150px, 1fr)', fold: 1 },
+      meta: { track: 'minmax(150px, 1fr)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="tabular whitespace-nowrap text-body text-text">{row.billNumber}</span>
+          <RecordNumber value={row.billNumber} />
           {row.orderNumber === null ? null : (
-            <span className="tabular text-small text-text-muted">{row.orderNumber}</span>
+            <span className="text-small text-text-muted">{row.orderNumber}</span>
           )}
         </span>
       ),
@@ -103,7 +104,7 @@ export function billColumns(today: number): ColumnDef<BillRow, unknown>[] {
       id: 'due',
       accessorFn: (row) => row.dueOn,
       header: tp('purchasing.bill.col.due'),
-      meta: { track: 'minmax(140px, 1fr)', fold: 3 },
+      meta: { track: 'minmax(140px, 1fr)', fold: 2 },
       cell: ({ row: { original: row } }) => {
         if (row.status === 'void') {
           return <Chip label={tp('purchasing.bill.statusVoid')} icon={Ban} tone="neutral" />;
@@ -129,7 +130,7 @@ export function billColumns(today: number): ColumnDef<BillRow, unknown>[] {
       id: 'total',
       accessorFn: (row) => row.total,
       header: tp('purchasing.bill.col.total'),
-      meta: { track: 'minmax(140px, auto)', align: 'end', fold: 2 },
+      meta: { track: 'minmax(140px, auto)', align: 'end', fold: 1 },
       cell: ({ row: { original: row } }) => (
         <span
           className={
@@ -217,7 +218,9 @@ export function BillPane({
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
                     <h2 className="text-title font-bold text-text">{row.supplierName}</h2>
-                    <p className="tabular text-body text-text-muted">{row.billNumber}</p>
+                    <p>
+                      <RecordNumber value={row.billNumber} muted testId={`${testId}.number`} />
+                    </p>
                     {row.status === 'open' && row.balance > 0 ? (
                       <p
                         className="tabular mt-2 text-title font-bold text-text"
@@ -581,7 +584,7 @@ export function OrderBillsSection({
                     data-testid={`${testId}.row.${row.id}`}
                   >
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="tabular text-body text-text">
+                      <span className="text-body text-text">
                         {row.billNumber} · {notaText(row)}
                       </span>
                       <span className="text-small text-text-muted">{dueText(row)}</span>
