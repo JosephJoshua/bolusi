@@ -46,16 +46,6 @@ export function otherStoreText(
     : ti('inventory.transfer.list.from', { store: storeName(stores, row.fromStoreId) });
 }
 
-/** "2 sparepart · 3 dari 5 sampai". */
-export function transferProgress(
-  row: Pick<TransferRow, 'lineCount' | 'arrivedQty' | 'sentQty'>,
-): string {
-  return [
-    ti('inventory.transfer.list.parts', { count: row.lineCount }),
-    ti('inventory.transfer.list.progress', { arrived: row.arrivedQty, sent: row.sentQty }),
-  ].join(' · ');
-}
-
 // ── sending ────────────────────────────────────────────────────────────────────────────────────
 
 export interface SendLine {

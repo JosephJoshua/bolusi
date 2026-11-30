@@ -116,6 +116,9 @@ export function ChipRow({
   const content = useRef(0);
   const offset = useRef(0);
   const pending = useRef<{ x: number; width: number } | null>(null);
+  // The chip last asked to be in sight, shown again when the row's content grows after it asked
+  // (a scroll to it before the row had its full width stops short, under the fade).
+  const wanted = useRef<{ x: number; width: number } | null>(null);
   const [more, setMore] = useState({ start: false, end: false });
 
   const update = useCallback(() => {
@@ -126,6 +129,7 @@ export function ChipRow({
   }, []);
 
   const scrollToShow = useCallback((x: number, itemWidth: number) => {
+    wanted.current = { x, width: itemWidth };
     if (width.current === 0) {
       pending.current = { x, width: itemWidth };
       return;
@@ -153,8 +157,9 @@ export function ChipRow({
     (contentWidth: number) => {
       content.current = contentWidth;
       update();
+      if (wanted.current !== null) scrollToShow(wanted.current.x, wanted.current.width);
     },
-    [update],
+    [update, scrollToShow],
   );
   const onScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -178,6 +183,10 @@ export function ChipRow({
         onLayout={onLayout}
         onContentSizeChange={onContentSizeChange}
         onScroll={onScroll}
+        // Once the person swipes, the row stays where they leave it.
+        onScrollBeginDrag={() => {
+          wanted.current = null;
+        }}
         scrollEventThrottle={32}
         accessibilityRole={accessibilityRole}
         testID={testID}
