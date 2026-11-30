@@ -270,3 +270,16 @@ export const MeasureRes = z.object({
   total: z.number().int(),
 });
 export type MeasureRes = z.infer<typeof MeasureRes>;
+
+// ============ POST /v1/ai/ask ============
+/** An owner's question about the business's figures, in their own words. */
+export const AskReq = z.object({ question: z.string().trim().min(1).max(500) }).strict();
+export type AskReq = z.infer<typeof AskReq>;
+
+export const AskRes = z.object({
+  /** The answer in Indonesian, worded from `results` only; null when nothing could answer it. */
+  answer: z.string().nullable(),
+  /** The figures the answer was worded from, to show beside it. */
+  results: z.array(MeasureRes),
+});
+export type AskRes = z.infer<typeof AskRes>;

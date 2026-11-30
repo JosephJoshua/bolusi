@@ -114,3 +114,9 @@ from SQL a model wrote. `POST /v1/ai/measure` runs one over store days (WIT), br
 store, day or technician. It covers only the stores where the person has "Tanya AI"
 (`platform.ai_ask`, owners and Manajer by default) and the measure's own read permission;
 naming another store is refused.
+
+`POST /v1/ai/ask` answers a question in a short fixed loop (`ai/ask.ts`): the model plans up
+to four catalog queries (never SQL), the server counts each as the person (a query they may
+not ask is left out), and the model words the answer from those results only. The results
+come back beside the answer so each figure can be checked. A question no measure answers
+gets one sentence saying so, without a second call.

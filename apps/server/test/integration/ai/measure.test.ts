@@ -1,8 +1,10 @@
 // The business catalog over HTTP (docs/ai.md): figures only from named measures, counted by store
 // day (WIT), and only over the stores where the person may both ask AI and read what is counted.
-import type { MeasureRes } from '@bolusi/schemas';
+import type { AskRes, MeasureRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
+import type { AskPlan } from '../../../src/ai/ask.js';
+import type { AiGateway, AiRequest } from '../../../src/ai/gateway.js';
 import { uuidv7 } from '../../../src/uuidv7.js';
 import {
   asPerson,
@@ -14,8 +16,21 @@ import {
 } from '../../helpers/identity-app.js';
 
 let h: IdentityHarness;
+let calls: AiRequest<unknown>[];
+let plan: AskPlan;
 beforeEach(async () => {
-  h = await makeIdentityHarness();
+  calls = [];
+  plan = { queries: [], cannot: null };
+  // The plan call asks for JSON; the answer call is plain text, worded from what it was given.
+  const ai: AiGateway = {
+    async run(_caller, feature, request) {
+      expect(feature).toBe('assistant');
+      calls.push(request as AiRequest<unknown>);
+      const value = request.jsonSchema === undefined ? 'Jawaban.' : plan;
+      return { value: value as never, model: 'qwen3.7-plus', costMilliRp: 500 };
+    },
+  };
+  h = await makeIdentityHarness({ deps: () => ({ ai }) });
 });
 afterEach(async () => {
   await h.close();
@@ -212,4 +227,70 @@ test('payments add up without voided ones; the counter may not ask', async () =>
     by: 'total',
   });
   expect(counter.status).toBe(403);
+});
+
+async function ask(token: string, userId: string, question: string) {
+  const res = await h.app.request('http://srv.test/v1/ai/ask', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(await asPerson(h, token, userId)),
+    },
+    body: JSON.stringify({ question }),
+  });
+  return { status: res.status, body: (await res.json()) as AskRes };
+}
+
+test('a question is answered from the measures the server counted, as the person', async () => {
+  const { p, storeA, storeB, device, manager } = await setup();
+  await ticket(p.tenantId, storeA, manager, NOV30);
+  await ticket(p.tenantId, storeB, p.ownerUserId, NOV30);
+  // The model asks for both stores; the manager may count only their own.
+  plan = {
+    queries: [
+      {
+        measure: 'repair.received',
+        from: '2026-11-30',
+        to: '2026-11-30',
+        by: 'store',
+        storeIds: null,
+      },
+      {
+        measure: 'repair.received',
+        from: '2026-11-30',
+        to: '2026-11-30',
+        by: 'total',
+        storeIds: [storeB],
+      },
+      {
+        measure: 'repair.received',
+        from: 'kemarin',
+        to: '2026-11-30',
+        by: 'total',
+        storeIds: null,
+      },
+    ],
+    cannot: null,
+  };
+  const res = await ask(device.token, manager, 'Berapa servisan masuk hari ini?');
+  expect(res.status).toBe(200);
+  expect(res.body.answer).toBe('Jawaban.');
+  // Only the query the manager may ask, well formed, was counted.
+  expect(res.body.results).toHaveLength(1);
+  expect(res.body.results[0]).toMatchObject({ total: 1, stores: [{ name: 'Sorong Kota' }] });
+  expect(calls).toHaveLength(2);
+  // The plan saw only the manager's store; the answer saw only the counted figures.
+  expect(calls[0]!.system).toContain('Sorong Kota');
+  expect(calls[0]!.system).not.toContain('Sentani');
+  expect(calls[1]!.system).toContain('"total":1');
+});
+
+test('a question no measure answers says so without a second call; the counter may not ask', async () => {
+  const { device, manager, cashier } = await setup();
+  plan = { queries: [], cannot: 'Stok belum bisa ditanyakan.' };
+  const res = await ask(device.token, manager, 'Stok LCD berapa?');
+  expect(res.body).toStrictEqual({ answer: 'Stok belum bisa ditanyakan.', results: [] });
+  expect(calls).toHaveLength(1);
+  expect((await ask(device.token, cashier, 'Berapa omzet?')).status).toBe(403);
 });

@@ -13,17 +13,21 @@ import {
   PutAiLimitReq,
   ReadCountSheetReq,
   ReadCountSheetRes,
+  AskReq,
   MeasureReq,
+  type MeasureRes,
   ReadReceiptReq,
   ReadReceiptRes,
   ReadNotaReq,
   ReadNotaRes,
   type AiLimitScope,
 } from '@bolusi/schemas';
+import type { TenantDb } from '@bolusi/db-server';
 import { Hono, type Context } from 'hono';
 import type { z } from 'zod';
 
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
+import { answerRequest, planRequest, plannedQueries, storeDay } from '../ai/ask.js';
 import { runMeasure } from '../ai/catalog.js';
 import { checkCountSheet, countSheetRequest } from '../ai/count-sheet.js';
 import { AiUnavailableError, type AiRequest } from '../ai/gateway.js';
@@ -58,6 +62,44 @@ const READABLE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 export function createAiRouter(deps: ServerDeps) {
   const withTenant = createWithTenant(deps.forTenant);
   const blobStore: BlobStore = new LocalDiskBlobStore(resolveMediaStorageDir());
+
+  /**
+   * The stores the acting person may ask AI about, and a reader of the stores where they may also
+   * read what a measure counts (ai/catalog.ts). Refused when they may ask about none.
+   */
+  async function askingScope(c: Context<AppEnv>, db: TenantDb) {
+    const tenantId = tenantIdFromContext(c);
+    const acting = await resolveActingUser(c, db, deps.now());
+    const asking = await storesGranting(db, {
+      userId: acting.userId,
+      tenantId,
+      permissionId: PLATFORM_PERMISSION.aiAsk,
+    });
+    if (asking.storeIds.length === 0) throw new ApiError('PERMISSION_DENIED');
+    const readable = async (permissionId: string) =>
+      (await storesGranting(db, { userId: acting.userId, tenantId, permissionId })).storeIds.filter(
+        (id) => asking.storeIds.includes(id),
+      );
+    return { userId: acting.userId, storeIds: asking.storeIds, readable };
+  }
+
+  /** One model call for the assistant, its failures as the API says them. */
+  async function assistantCall<T>(
+    caller: { tenantId: string; storeId: string; userId: string },
+    request: AiRequest<T>,
+  ): Promise<T> {
+    const ai = deps.ai;
+    if (ai === undefined) throw new ApiError('AI_UNAVAILABLE');
+    try {
+      return (await ai.run(caller, 'assistant', request)).value;
+    } catch (error) {
+      if (error instanceof AiBudgetError) {
+        throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
+      }
+      if (error instanceof AiUnavailableError) throw new ApiError('AI_UNAVAILABLE');
+      throw error;
+    }
+  }
 
   /**
    * Reads one photo of paper with the scan models: the asker needs the switch at this store, the
@@ -327,25 +369,50 @@ export function createAiRouter(deps: ServerDeps) {
       .post('/measure', zJson(MeasureReq), (c) =>
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
-            const tenantId = tenantIdFromContext(c);
-            const acting = await resolveActingUser(c, db, deps.now());
-            const asking = await storesGranting(db, {
-              userId: acting.userId,
-              tenantId,
-              permissionId: PLATFORM_PERMISSION.aiAsk,
-            });
-            if (asking.storeIds.length === 0) throw new ApiError('PERMISSION_DENIED');
-            const result = await runMeasure(db, c.req.valid('json'), async (permissionId) => {
-              const reading = await storesGranting(db, {
-                userId: acting.userId,
-                tenantId,
-                permissionId,
-              });
-              return reading.storeIds.filter((id) => asking.storeIds.includes(id));
-            });
-            return c.json(result);
+            const scope = await askingScope(c, db);
+            return c.json(await runMeasure(db, c.req.valid('json'), scope.readable));
           }),
         ),
+      )
+      // An owner's question, answered from the catalog only (ai/ask.ts): the model plans which
+      // measures to ask, the server counts them as the person, the model words the answer.
+      .post('/ask', zJson(AskReq), (c) =>
+        withIdentityErrors(c, async () => {
+          const tenantId = tenantIdFromContext(c);
+          const storeId = c.get('device').storeId;
+          if (storeId === null) throw new ApiError('PERMISSION_DENIED');
+          const { question } = c.req.valid('json');
+          const scope = await withTenant(c, async (db) => {
+            const found = await askingScope(c, db);
+            const stores = await db
+              .selectFrom('stores')
+              .select(['id', 'name'])
+              .where('id', 'in', [...found.storeIds])
+              .orderBy('name')
+              .execute();
+            return { userId: found.userId, stores };
+          });
+          const caller = { tenantId, storeId, userId: scope.userId };
+          const context = { today: storeDay(deps.now()), stores: scope.stores };
+          const plan = await assistantCall(caller, planRequest(question, context));
+          const queries = plannedQueries(plan);
+          // Each query counted as the person; one they may not ask is left out, not answered.
+          const results = await withTenant(c, async (db) => {
+            const found = await askingScope(c, db);
+            const out: MeasureRes[] = [];
+            for (const query of queries) {
+              try {
+                out.push(await runMeasure(db, query, found.readable));
+              } catch (error) {
+                if (!(error instanceof ApiError)) throw error;
+              }
+            }
+            return out;
+          });
+          if (results.length === 0) return c.json({ answer: plan.cannot, results: [] });
+          const answer = await assistantCall(caller, answerRequest(question, results, context));
+          return c.json({ answer, results });
+        }),
       )
       .post('/read/receipt', zJson(ReadReceiptReq), (c) => {
         const { mediaId, categories } = c.req.valid('json');
