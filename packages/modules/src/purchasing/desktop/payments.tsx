@@ -116,19 +116,18 @@ export function PayDialog({
       }
       onSubmit={form.save}
       submitDisabled={form.gap !== null}
-      hint={form.gap === form.short ? null : form.gap}
+      // Whatever still stops the payment sits beside the button, never scrolled out of view.
+      hint={form.gap}
       size="sm"
       testId={testId}
     >
-      <p className="tabular text-body text-text-muted">
-        {tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) })}
-      </p>
       <div>
         <PriceField
           label={tp('purchasing.pay.amount')}
           value={draft.amount}
           onChange={(text) => setDraft({ ...draft, amount: text })}
           max={MAX_PAYMENT}
+          hint={tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) })}
           testId={`${testId}.amount`}
         />
         {form.above ? (
@@ -153,12 +152,6 @@ export function PayDialog({
             />
           )}
         </QueryPanel>
-        {/* Said under the drawer it is about; the footer keeps only what is still missing. */}
-        {form.short === null ? null : (
-          <p className="mt-1 text-small text-warning" data-testid={`${testId}.short`}>
-            {form.short}
-          </p>
-        )}
       </div>
       {form.bank ? (
         <TextField

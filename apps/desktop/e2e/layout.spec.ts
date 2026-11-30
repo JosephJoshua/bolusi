@@ -259,6 +259,40 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Buang', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
 
+    // Supplier returns: the Retur table, one still with the supplier open beside it, recording a
+    // credit for it, and a new return with a part kept both in stock and in Rusak.
+    await page.getByTestId('purchasing.desk.views.returns').click();
+    await expect(page.getByTestId('purchasing.desk.returns')).toBeVisible();
+    await check(`returns-${size}`);
+    await page
+      .getByTestId('purchasing.desk.returns')
+      .getByRole('row')
+      .filter({ hasText: 'Di supplier' })
+      .first()
+      .click();
+    await expect(page.getByTestId('purchasing.desk.return.history')).toBeVisible();
+    await check(`return-${size}`);
+    await page.getByTestId('purchasing.desk.return.settle').click();
+    await page.getByTestId('purchasing.desk.returnSettle.outcome.credited').click();
+    await expect(page.getByTestId('purchasing.desk.returnSettle.amount')).toBeVisible();
+    await check(`return-settle-${size}`);
+    await page.getByTestId('purchasing.desk.returnSettle.outcome.credited').click();
+    await page.keyboard.press('Escape');
+    await page
+      .getByRole('button', { name: 'Buang', exact: true })
+      .click({ timeout: 2000 })
+      .catch(() => undefined);
+    await expect(page.getByTestId('purchasing.desk.returnSettle')).toHaveCount(0);
+    await page.getByTestId('purchasing.desk.newReturn').click();
+    await page.getByRole('radio', { name: /Cahaya Cell/ }).click();
+    await page.getByTestId('purchasing.desk.returnForm.part.search').fill('LCD');
+    await page.getByText('Rusak 1').first().click();
+    await page.getByTestId('purchasing.desk.returnForm.reason').fill('Layar bergaris');
+    await check(`return-form-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await expect(page.getByTestId('purchasing.desk.returnForm')).toHaveCount(0);
+
     // The owner's Gaji under Kas: the people, a technician's pay open beside them, and paying him.
     await page
       .getByRole('navigation')

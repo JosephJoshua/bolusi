@@ -519,6 +519,9 @@ export function SettleReturnDialog({
       testId={testId}
     >
       <div className="flex flex-col gap-2">
+        <p className="text-small font-semibold text-text">
+          {tp('purchasing.return.settle.outcome')}
+        </p>
         <Segmented
           options={RETURN_OUTCOMES.filter(
             (outcome) => outcome !== 'credited' || form.canCredit,
