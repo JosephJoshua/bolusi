@@ -1,8 +1,16 @@
 // One stock opname on the counter PC: what it counts and how far it is, the count sheet, and for
 // whoever runs it the review. Its next step sits on the right: end the counting, approve, or cancel.
 import { formatDateTime, formatMoney } from '@bolusi/i18n';
-import { Banner, Button, Chip, Menu, Segmented } from '@bolusi/ui-web';
-import { CheckCheck, ClipboardCheck, FileText, Keyboard, Printer } from 'lucide-react';
+import { Banner, Button, Chip, IconButton, Menu, Segmented } from '@bolusi/ui-web';
+import {
+  Ban,
+  CheckCheck,
+  ClipboardCheck,
+  Ellipsis,
+  FileText,
+  Keyboard,
+  Printer,
+} from 'lucide-react';
 import { useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -199,7 +207,8 @@ export function OpnameWork({
               </span>
             )}
           </div>
-          <p className="mt-1 break-words text-small text-text-muted">
+          {/* Each fact wraps whole: "Penghitung: Maria Kogoya" never splits from its name. */}
+          <p className="mt-1 flex flex-wrap gap-x-1 text-small text-text-muted">
             {[
               ti('inventory.opname.detail.started', {
                 date: formatDateTime(opname.startedAt),
@@ -209,25 +218,17 @@ export function OpnameWork({
               ...(counters.length === 0
                 ? []
                 : [ti('inventory.opname.detail.counters', { names: counters.join(', ') })]),
-            ].join(' · ')}
+            ].map((fact, i, facts) => (
+              <span key={fact} className="whitespace-nowrap">
+                {i < facts.length - 1 ? `${fact} ·` : fact}
+              </span>
+            ))}
           </p>
           {opname.closeNote === null || opname.closeNote === '' ? null : (
             <p className="mt-1 break-words text-small text-text">{opname.closeNote}</p>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {open && runs ? (
-            <>
-              {/* Set apart from the next step, so it never reads as one. */}
-              <Button
-                label={ti('inventory.opname.reject.action')}
-                variant="dangerText"
-                onClick={() => setTask('reject')}
-                data-testid={`${testId}.reject`}
-              />
-              <span className="mx-1 h-6 w-px bg-border" aria-hidden />
-            </>
-          ) : null}
           {viewSwitch}
           {opname.stage === 'counting' && counts ? (
             <Button
@@ -245,6 +246,27 @@ export function OpnameWork({
               icon={ClipboardCheck}
               onClick={() => setTask('approve')}
               data-testid={`${testId}.approve`}
+            />
+          ) : null}
+          {open && runs ? (
+            // Cancelling waits behind "Lainnya", away from the next step, and is confirmed.
+            <Menu
+              trigger={
+                <IconButton
+                  icon={Ellipsis}
+                  label={ti('inventory.list.more')}
+                  data-testid={`${testId}.more`}
+                />
+              }
+              items={[
+                {
+                  key: 'reject',
+                  label: ti('inventory.opname.reject.action'),
+                  icon: Ban,
+                  tone: 'danger',
+                  onSelect: () => setTask('reject'),
+                },
+              ]}
             />
           ) : null}
         </div>

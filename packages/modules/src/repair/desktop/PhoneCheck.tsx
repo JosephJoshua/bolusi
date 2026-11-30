@@ -175,11 +175,6 @@ export function PhoneCheckPage({
                 rows={rows}
                 total={rows.length}
                 paged={false}
-                lead={
-                  <p className="whitespace-nowrap text-body text-text-muted">
-                    {tn('repair.check.intro')}
-                  </p>
-                }
                 loading={false}
                 columns={columns}
                 lockedColumns={['found', 'number']}
