@@ -465,7 +465,9 @@
       "syncProblems": "Sync problems",
       "syncProblemsHint": "See and settle clashing changes",
       "aiScan": "Read paper with AI",
-      "aiScanHint": "Supplier notas and count sheets, using the AI budget"
+      "aiScanHint": "Supplier notas and count sheets, using the AI budget",
+      "aiAsk": "Ask AI",
+      "aiAskHint": "Questions about the business’s figures, using the AI budget"
     },
     "risky": "Risky · {hint}"
   },

@@ -37,6 +37,8 @@ export const PLATFORM_PERMISSION = {
   setLocale: 'platform.set_locale',
   /** Read paper (a supplier's nota, a count sheet, a receipt) with an AI model (docs/ai.md). */
   aiScan: 'platform.ai_scan',
+  /** Ask the AI assistant about the business's figures; answers only from what the person may read. */
+  aiAsk: 'platform.ai_ask',
   /** Every role: every search on every device uses the business's own words. */
   readSearchWords: 'platform.read_search_words',
   manageSearchWords: 'platform.manage_search_words',
