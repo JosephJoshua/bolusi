@@ -10,7 +10,7 @@ import {
   formatMoney,
   formatSignedMoney,
   formatTime,
-  keepNumbersWhole,
+  joinFactsWhole,
   t,
 } from '@bolusi/i18n';
 import {
@@ -36,6 +36,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 
 import {
@@ -55,6 +56,8 @@ import {
   dayStart,
   differenceText,
   historyLine,
+  historyPlaceOptions,
+  historyPlaces,
   voidAbilities,
   voidable,
   voidKind,
@@ -349,12 +352,10 @@ function Today({
                       {differenceText(difference.difference)}
                     </span>
                     <span className="break-words text-small text-text-muted">
-                      {[
-                        keepNumbersWhole(formatDateTime(difference.countedAt)),
-                        runtime.nameOf(difference.countedBy),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      {joinFactsWhole([
+                        formatDateTime(difference.countedAt),
+                        runtime.nameOf(difference.countedBy) ?? '',
+                      ])}
                     </span>
                   </div>
                   {may.settle ? (
@@ -545,9 +546,11 @@ interface HistoryFacets {
   readonly kinds: readonly string[];
   /** Who recorded them. */
   readonly staff: readonly string[];
+  /** The drawers and accounts the money went through (`historyPlaces`). */
+  readonly methods: readonly string[];
 }
 
-const NO_HISTORY_FACETS: HistoryFacets = { kinds: [], staff: [] };
+const NO_HISTORY_FACETS: HistoryFacets = { kinds: [], staff: [], methods: [] };
 const HISTORY_SORTABLE = ['time', 'amount'] as const;
 
 function History({
@@ -584,6 +587,7 @@ function History({
   const [view, setView] = useTableView('money.history', () => tableView(NO_HISTORY_FACETS), {
     sortable: HISTORY_SORTABLE,
   });
+  const synonyms = useShopSynonyms();
 
   const goTo = (next: number): void => {
     setSelected(null);
@@ -613,23 +617,30 @@ function History({
     lines.get(entry.id) ?? historyLine(entry, [], [], BUILT_IN_CATEGORY_LISTS);
   const shown = useMemo(
     () =>
-      viewRows(loaded?.rows ?? [], view, {
-        id: (entry) => entry.id,
-        document: (entry) => {
-          const line = lineOf(entry);
-          return {
-            text: [tm(line.label), ...line.details, entry.createdByName],
-            numbers: [String(entry.amount)],
-            codes: [entry.documentLabel, entry.reference],
-          };
+      viewRows(
+        loaded?.rows ?? [],
+        view,
+        {
+          id: (entry) => entry.id,
+          document: (entry) => {
+            const line = lineOf(entry);
+            return {
+              text: [tm(line.label), ...line.details, entry.createdByName],
+              numbers: [String(entry.amount)],
+              codes: [entry.documentLabel, entry.reference],
+            };
+          },
+          matches: (entry, facets) =>
+            (facets.kinds.length === 0 || facets.kinds.includes(lineOf(entry).label)) &&
+            (facets.staff.length === 0 || facets.staff.includes(entry.createdBy)) &&
+            (facets.methods.length === 0 ||
+              historyPlaces(entry).some((place) => facets.methods.includes(place))),
+          value: (entry, column) => (column === 'amount' ? entry.amount : entry.createdAt),
         },
-        matches: (entry, facets) =>
-          (facets.kinds.length === 0 || facets.kinds.includes(lineOf(entry).label)) &&
-          (facets.staff.length === 0 || facets.staff.includes(entry.createdBy)),
-        value: (entry, column) => (column === 'amount' ? entry.amount : entry.createdAt),
-      }),
+        synonyms,
+      ),
     // `lineOf` reads `lines`.
-    [loaded, view, lines],
+    [loaded, view, lines, synonyms],
   );
   const kindOptions = [...new Set([...lines.values()].map((line) => line.label))]
     .map((label) => ({ value: label, label: tm(label) }))
@@ -637,6 +648,11 @@ function History({
   const staffOptions = [
     ...new Map((loaded?.rows ?? []).map((entry) => [entry.createdBy, entry.createdByName ?? '–'])),
   ].map(([value, label]) => ({ value, label }));
+  const methodOptions = historyPlaceOptions(
+    loaded?.rows ?? [],
+    loaded?.accounts ?? [],
+    loaded?.drawers ?? [],
+  );
   const setFacets = (patch: Partial<HistoryFacets>): void =>
     setView(changeView(view, { facets: { ...view.facets, ...patch } }));
 
@@ -827,9 +843,18 @@ function History({
               onChange={(staff) => setFacets({ staff })}
               testId={`${testId}.filter.staff`}
             />
+            <ChoiceFacet
+              label={tm('money.history.filter.method')}
+              options={methodOptions}
+              selected={view.facets.methods}
+              onChange={(methods) => setFacets({ methods })}
+              testId={`${testId}.filter.method`}
+            />
           </>
         }
-        filtered={view.facets.kinds.length + view.facets.staff.length > 0}
+        filtered={
+          view.facets.kinds.length + view.facets.staff.length + view.facets.methods.length > 0
+        }
         onResetFilters={() => setView(changeView(view, { facets: NO_HISTORY_FACETS }))}
         selectedId={selected}
         onSelect={(row) => setSelected(row.id)}

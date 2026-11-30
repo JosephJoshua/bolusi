@@ -1,5 +1,5 @@
 // Which records a pick shows: in place for a short list, found by a typo-tolerant search for a long one.
-import { FuzzyIndex } from '@bolusi/core';
+import { FuzzyIndex, type Synonyms } from '@bolusi/core';
 
 /** One record that can be picked. */
 export interface PickOption {
@@ -22,6 +22,7 @@ export function picksInStep(count: number): boolean {
 export function matchingOptions(
   options: readonly PickOption[],
   text: string,
+  synonyms: Synonyms,
 ): readonly PickOption[] {
   const typed = text.trim();
   if (typed === '') return options;
@@ -35,7 +36,7 @@ export function matchingOptions(
   );
   const byId = new Map(options.map((option) => [option.id, option]));
   return index
-    .search(typed, options.length)
+    .search(typed, options.length, synonyms)
     .map((hit) => byId.get(hit.id))
     .filter((option): option is PickOption => option !== undefined);
 }

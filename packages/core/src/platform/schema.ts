@@ -83,8 +83,20 @@ export interface UserPrefsTable {
   updatedAt: number;
 }
 
-/** The two v0 platform projection tables (01 §7). */
+/** A `search_words` row: the main owner's own search words for the business (search/shop-words.ts). */
+export interface SearchWordsTable {
+  /** = the op's `entityId`: one row per business. */
+  tenantId: string;
+  /** The groups as JSON, `string[][]`, validated by `shopWordsSchema` when read. */
+  groupsJson: string;
+  updatedBy: string;
+  /** ms epoch (`bigint`/`INTEGER`). */
+  updatedAt: number;
+}
+
+/** The platform projection tables (01 §7). */
 export interface PlatformDatabase {
   conflicts: ConflictsTable;
   userPrefs: UserPrefsTable;
+  searchWords: SearchWordsTable;
 }

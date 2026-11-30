@@ -9,7 +9,7 @@
  * A new person has no PIN. Right after adding, the owner is offered "Buat PIN", which opens
  * the existing "PIN karyawan" hand-over for that person (`onMakePin`): one PIN flow, not two.
  */
-import { useDoneNote } from '@bolusi/modules/screen-kit';
+import { useDoneNote, useToastScope } from '@bolusi/modules/screen-kit';
 import {
   type StaffActor,
   type StaffDirectory,
@@ -40,6 +40,7 @@ import {
   hasOtherStaff,
   staffListItems,
   type StaffListItem,
+  staffStepPerson,
   type StaffStep,
 } from '@bolusi/device/models/staff/model';
 import { InactivePage, PersonForm, StaffShell } from './StaffPages.js';
@@ -80,6 +81,7 @@ export function StaffScreen({
 }: StaffScreenProps): React.JSX.Element {
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [step, setStep] = useState<StaffStep>({ kind: 'list' });
+  useToastScope(staffStepPerson(step));
   /** What the last change did, said on the list it returns to. */
   const { note: notice, say: setNotice } = useDoneNote();
 

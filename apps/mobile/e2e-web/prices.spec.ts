@@ -7,8 +7,8 @@ import { toServisan } from './shell.js';
 
 type Role = 'owner' | 'counter' | 'storeOwner';
 
-async function openPrices(page: Page, role: Role, tablet = false): Promise<void> {
-  await page.goto(`/?screen=repair&state=${role}${tablet ? '&frame=tablet' : ''}`);
+async function openPrices(page: Page, role: Role): Promise<void> {
+  await page.goto(`/?screen=repair&state=${role}`);
   await toServisan(page);
   await tap(page, 'repair.sections.prices');
   await expect(page.getByTestId('repair.prices.items')).toBeVisible();
@@ -115,7 +115,7 @@ test('a store owner prices this store apart from the list', async ({ page }) => 
 
 test('on a tablet the price list has room for every phone', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 1280 });
-  await openPrices(page, 'owner', true);
+  await openPrices(page, 'owner');
   await shoot(page, 'list-tablet');
   await page.setViewportSize({ width: 1280, height: 800 });
   await shoot(page, 'list-tablet-landscape');
@@ -258,4 +258,27 @@ test('a store owner raises this store’s prices of one repair by rupiah, and ta
 
   await toast(page).getByTestId('toast.action').click();
   await expect(amounts.first()).toContainText('125.000');
+});
+
+test('the owner prices a repair the list did not have, from what it was charged', async ({
+  page,
+}) => {
+  await openPrices(page, 'owner');
+  await expect(page.getByTestId('repair.prices.gaps')).toBeVisible();
+  await shoot(page, 'gaps-banner');
+  await page.getByTestId('repair.prices.gaps').getByRole('button').last().click();
+  await expect(page.getByTestId('repair.prices.gaps.row.battery|original|oppoa57')).toContainText(
+    'biasanya Rp',
+  );
+  await shoot(page, 'gaps');
+  await tap(page, 'repair.prices.gaps.row.battery|original|oppoa57');
+  // The repair, the phone and the price usually charged, for the owner to check.
+  await expect(page.getByTestId('repair.priceForm.models.picked.0')).toContainText('A57');
+  await expect(page.getByTestId('repair.priceForm.amount.field')).toHaveValue('300.000');
+  await expect(page.getByTestId('repair.priceForm.suggested')).toContainText('Biasanya ditagih');
+  await shoot(page, 'gap-form');
+  await tap(page, 'repair.priceForm.primary');
+  await expect(toast(page)).toContainText('Ganti baterai');
+  // Back on the list of gaps for the next one, the one just priced gone from it.
+  await expect(page.getByTestId('repair.prices.gaps.row.battery|original|oppoa57')).toHaveCount(0);
 });

@@ -33,6 +33,7 @@ import {
   type BulkRow,
   type PlaceOpen,
   type PlaceStep,
+  useToastScope,
 } from '@bolusi/modules/screen-kit';
 import { ListDetail, SegmentedControl, space, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -118,6 +119,7 @@ export function RepairHome({
           ? { kind: 'intake' }
           : { kind: 'board' },
   );
+  useToastScope('ticketId' in view ? view.ticketId : null);
   // Intake and the check of the shelves are tasks from start to finish: they keep the whole screen.
   const split = useListDetailSplit() && view.kind !== 'intake' && view.kind !== 'check';
   // Inside a flow the header keeps only the sync chip: the title needs the width, and switching

@@ -46,6 +46,16 @@ describe('keepNumbersWhole', () => {
     );
     expect(keepNumbersWhole('Kantor - 0951')).toBe('Kantor - 0951');
   });
+
+  it('keeps a date and its time whole but lets the time move to the next line', () => {
+    expect(keepNumbersWhole('20/07/2026 13.00')).toBe('20/\u206007/\u20602026 13.00');
+    expect(keepNumbersWhole('20/07/2026 13.00 · 0813 1111')).toBe(
+      '20/\u206007/\u20602026 13.00 · 0813\u00A01111',
+    );
+    // Only a whole date lets its time go: a typed reference keeps its numbers together.
+    expect(keepNumbersWhole('INV/2026 0012')).toBe('INV/2026\u00A00012');
+    expect(keepNumbersWhole('0812/3456 7890')).toBe('0812/\u20603456\u00A07890');
+  });
 });
 
 describe('keepCodeWhole', () => {
@@ -62,6 +72,12 @@ describe('joinFactsWhole', () => {
   it('wraps only between facts, the separator leading the fact after it', () => {
     expect(joinFactsWhole(['Xiaomi Redmi Note 12', '', 'Yosua Wonda'])).toBe(
       'Xiaomi\u00A0Redmi\u00A0Note\u00A012 ·\u00A0Yosua\u00A0Wonda',
+    );
+  });
+
+  it("lets a date's time move to the next line but keeps a name whole", () => {
+    expect(joinFactsWhole(['20/07/2026 13.00', 'Siti Rahayu'])).toBe(
+      '20/\u206007/\u20602026 13.00 ·\u00A0Siti\u00A0Rahayu',
     );
   });
 });

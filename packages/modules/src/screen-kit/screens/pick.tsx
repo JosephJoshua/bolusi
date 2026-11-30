@@ -26,6 +26,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { matchingOptions, picksInStep, type PickOption } from '../pick-options.js';
 import { useSettledValue } from '../settled.js';
 import { FlowScreen, type ScreenChrome } from './views.js';
+import { useShopSynonyms } from '../shop-words.js';
 
 export type { PickOption } from '../pick-options.js';
 
@@ -129,9 +130,10 @@ export function PickStep({
 }: PickStepProps): React.JSX.Element {
   const [text, setText] = useState('');
   const settled = useSettledValue(text);
+  const synonyms = useShopSynonyms();
   const shown = useMemo(
-    () => matchingOptions(options, text.trim() === '' ? '' : settled),
-    [options, text, settled],
+    () => matchingOptions(options, text.trim() === '' ? '' : settled, synonyms),
+    [options, text, settled, synonyms],
   );
   return (
     <FlowScreen

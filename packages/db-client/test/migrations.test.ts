@@ -84,6 +84,7 @@ const SPEC_TABLES = [
   'repair_ticket_photos',
   'repair_tickets',
   'roles_directory',
+  'search_words',
   'sync_state',
   'user_pin_verifiers',
   'user_prefs',
@@ -237,7 +238,7 @@ describe('runClientMigrations against a fresh database', () => {
     const result = await runClientMigrations(driver, { now: () => 1_700_000_000_000 });
     expect(result.applied).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 28, 29, 31, 32, 33,
-      34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
+      34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -286,6 +287,7 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 47, name: 'staff_pay', applied_at: 1_700_000_000_000 },
       { version: 48, name: 'cash_out_controls', applied_at: 1_700_000_000_000 },
       { version: 49, name: 'supplier_words', applied_at: 1_700_000_000_000 },
+      { version: 50, name: 'search_words', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -297,12 +299,12 @@ describe('runner is idempotent', () => {
 
     expect(first.applied).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 28, 29, 31, 32, 33,
-      34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
+      34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
     ]);
     expect(second.applied).toEqual([]);
 
     const rows = await driver.execute(`SELECT COUNT(*) AS c FROM migrations`);
-    expect(rows.rows).toEqual([{ c: 42 }]);
+    expect(rows.rows).toEqual([{ c: 43 }]);
     // Re-running must not re-seed the singleton either.
     const state = await driver.execute(`SELECT COUNT(*) AS c FROM sync_state`);
     expect(state.rows).toEqual([{ c: 1 }]);

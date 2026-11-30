@@ -2,6 +2,7 @@
 // recount, approving and cancelling, and the phone's count of one part. Saving counts as they are
 // typed on the PC sheet lives in `count-saver.tsx`.
 // The screens only draw them.
+import { NO_SYNONYMS } from '@bolusi/core';
 import { useState } from 'react';
 
 import {
@@ -326,7 +327,7 @@ export function usePrintOpnameSheet(
         .run(async () => {
           const { sheetId } = await runtime.run('printOpnameSheet', { opnameId: opname.id });
           const sheet = (await runtime.query('opnameSheetPrint', { sheetId })).rows[0];
-          const chosen = sheetLinesShown(lines, which, '');
+          const chosen = sheetLinesShown(lines, which, '', NO_SYNONYMS);
           return printer.print((header) =>
             opnameSheetDocument(header, opname, chosen, categories, {
               at: sheet?.printedAt ?? Date.now(),

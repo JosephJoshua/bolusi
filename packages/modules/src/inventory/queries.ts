@@ -3,7 +3,7 @@
 import { sql } from 'kysely';
 import { z } from 'zod';
 
-import { searchIndexFor, type QueryContext, type QueryPage } from '@bolusi/core';
+import { type QueryContext, type QueryPage, searchIndexFor, shopSynonyms } from '@bolusi/core';
 
 import { compactModel } from '../shared/model-key.js';
 import {
@@ -398,10 +398,11 @@ async function rankedParts(
   wanted: number,
 ): Promise<ItemRow[]> {
   const index = await searchIndexFor(qctx, itemSearchSource);
+  const synonyms = await shopSynonyms(qctx);
   const query = filtered(qctx, input);
   let window = Math.min(wanted, MAX_SEARCH_WINDOW);
   for (;;) {
-    const ids = index.search(input.text, window).map((hit) => hit.id);
+    const ids = index.search(input.text, window, synonyms).map((hit) => hit.id);
     if (ids.length === 0) return [];
     const found = new Map(
       (await query.where('p.id', 'in', ids).execute()).map((row) => [row.id, toPart(row)]),

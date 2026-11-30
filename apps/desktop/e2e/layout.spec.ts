@@ -167,6 +167,8 @@ for (const [width, height] of [
     // lowered stock.
     await page.getByTestId('repair.desk.attention.countChanges').waitFor();
     await page.getByTestId('repair.desk.attention.loweredCounts').waitFor();
+    // And a servisan whose first price came in below the price list.
+    await page.getByTestId('repair.desk.attention.belowLists').waitFor();
     await check(`perlu-dicek-${size}`);
     // Posisi kas: every drawer and account, as an owner reads it.
     await page
@@ -177,6 +179,12 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.kas.tabs.positions').click();
     await page.getByTestId('money.desk.positions.drawers').waitFor();
     await check(`positions-${size}`);
+    // Riwayat narrowed by method: the drawers first, then each account.
+    await page.getByTestId('money.desk.kas.tabs.history').click();
+    await page.getByTestId('money.desk.history.filter.method').click();
+    await expect(page.getByRole('checkbox', { name: /QRIS BCA/ })).toBeVisible();
+    await check(`history-method-${size}`);
+    await page.keyboard.press('Escape');
     // An owner's cost may be paid from a bank account instead of the drawer.
     await page.getByTestId('money.desk.kas.tabs.today').click();
     await page.getByTestId('money.desk.kas.move').click();

@@ -30,6 +30,7 @@ import {
   useSettledValue,
   useTicked,
   type BulkRefusal,
+  useToastScope,
 } from '../../screen-kit/index.js';
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
@@ -107,6 +108,7 @@ export function PartsPage({
   const text = view.text;
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  useToastScope(selectedId);
   const [adding, setAdding] = useState(false);
   const { note: notice, say: setNotice } = useDoneNote();
   const searchRef = useRef<HTMLInputElement>(null);

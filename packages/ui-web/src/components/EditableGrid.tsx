@@ -84,6 +84,8 @@ export interface EditableGridProps {
   readonly disabled?: boolean | undefined;
   /** Changing it forgets the undo history, such as after the rows were saved and taken out. */
   readonly historyKey?: string | number | undefined;
+  /** A row to select and scroll to whenever this changes, such as one added from outside. */
+  readonly reveal?: string | null | undefined;
   readonly labels: EditableGridLabels;
   /** The grid's accessible name. */
   readonly label: string;
@@ -160,6 +162,7 @@ export function EditableGrid({
   aside,
   disabled = false,
   historyKey,
+  reveal = null,
   labels,
   label,
   testId,
@@ -222,6 +225,16 @@ export function EditableGrid({
     virtualizer.scrollToIndex(next.row, { align: 'auto' });
     revealColumn(next.col);
   };
+
+  // A row added from outside the grid is selected and brought into sight, so it is seen.
+  const revealed = useRef<string | null>(null);
+  useEffect(() => {
+    if (reveal === null || reveal === revealed.current) return;
+    const row = rows.findIndex((candidate) => candidate.id === reveal);
+    if (row === -1) return;
+    revealed.current = reveal;
+    select({ row, col: 0 });
+  });
 
   const revealColumn = (col: number): void => {
     const scroller = scrollRef.current;

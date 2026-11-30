@@ -11,6 +11,7 @@ import {
   platformModule,
   readStaffDirectory,
   readStores,
+  SEARCH_WORDS_TABLE,
   type CommandIdentity,
   type InvalidationBus,
   type ModuleRuntime,
@@ -34,6 +35,7 @@ import {
   repairModule,
 } from '@bolusi/modules/repair';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
+import { searchWordsOperations } from '@bolusi/modules/screen-kit';
 import type { OperationSyncStatus } from '@bolusi/ui';
 import type { Kysely } from 'kysely';
 
@@ -157,6 +159,10 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),
     pay: payPort(deps),
     conflicts: bindModulePort(platformModule, deps.runtime, deps.identity),
+    searchWords: {
+      ...bindModulePort(searchWordsOperations, deps.runtime, deps.identity),
+      subscribe: (listener) => deps.invalidation.subscribeTables([SEARCH_WORDS_TABLE], listener),
+    },
     // Every repair table, not one: a ticket row joins its customer, lines and photos, and a pulled
     // change to any of them must re-render the open screen (04 §7). The op log too, since each
     // screen shows its tickets' sync status.

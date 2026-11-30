@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import {
   searchIndexFor,
+  shopSynonyms,
   type ChangedEntities,
   type QueryContext,
   type QueryPage,
@@ -141,11 +142,12 @@ export async function priceListHandler(
   if (input.text.trim() !== '') {
     // The filter drops hits the index ranked, so the window widens until it holds the page.
     const index = await searchIndexFor(qctx, priceSearchSource);
+    const synonyms = await shopSynonyms(qctx);
     const wanted = input.offset + input.limit + 1;
     let window = wanted;
     let ranked: PriceRow[] = [];
     for (;;) {
-      const ids = index.search(input.text, window).map((hit) => hit.id);
+      const ids = index.search(input.text, window, synonyms).map((hit) => hit.id);
       if (ids.length === 0) return { rows: [], nextCursor: null };
       const found = new Map<string, PriceRow>();
       for (let i = 0; i < ids.length; i += CHUNK) {
