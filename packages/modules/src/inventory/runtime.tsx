@@ -6,6 +6,8 @@ import type { ModulePort } from '@bolusi/core';
 
 import type { InventoryModule } from './manifest.js';
 import type { PhoneModelOption } from './model-option.js';
+import type { CountSheetReadOutcome } from './opname/sheet-scan.js';
+import type { PhotoCapture, ThumbnailLoader } from '../screen-kit/index.js';
 import {
   createRuntimeContext,
   useLiveQuery,
@@ -34,6 +36,12 @@ export type InventoryRuntime = ModulePort<InventoryModule> &
      */
     readonly otherStores?:
       (() => Promise<readonly { readonly id: string; readonly name: string }[]>) | undefined;
+    /** The camera, for a photo of a filled count sheet. Absent where there is none. */
+    readonly capturePhoto?: PhotoCapture | undefined;
+    /** The server's count-sheet reader for this person; absent where AI reading is off. */
+    readonly readCountSheet?: ((mediaId: string) => Promise<CountSheetReadOutcome>) | undefined;
+    /** Shows a photo just taken here, beside what was read from it. */
+    readonly loadPhoto?: ThumbnailLoader | undefined;
   };
 
 const InventoryRuntimeContext = createRuntimeContext<InventoryRuntime>('inventory');
