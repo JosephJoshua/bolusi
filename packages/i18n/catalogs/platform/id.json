@@ -2,13 +2,51 @@
   "opType": {
     "conflictDetected": "Data bentrok terdeteksi",
     "conflictAcknowledged": "Data bentrok diputuskan",
-    "userLocaleChanged": "Bahasa diubah"
+    "userLocaleChanged": "Bahasa diubah",
+    "searchWordsChanged": "Kata pencarian diubah"
   },
   "refusal": {
     "conflictNotFound": "Data bentrok ini tidak ditemukan.",
     "ownConflict": "Perubahan Anda sendiri harus dicek oleh pemilik lain.",
     "notYourPreference": "Bahasa hanya dapat diubah oleh pemilik akun.",
     "idTaken": "Data ini belum dapat disimpan. Silakan buat ulang.",
-    "decisionNeedsPin": "Belum disetujui. Masukkan PIN persetujuan saat terhubung internet, atau setujui di HP Anda sendiri."
+    "decisionNeedsPin": "Belum disetujui. Masukkan PIN persetujuan saat terhubung internet, atau setujui di HP Anda sendiri.",
+    "notThisBusiness": "Perubahan ini bukan untuk usaha Anda."
+  },
+  "searchWords": {
+    "title": "Kata pencarian",
+    "lead": "Kata yang dianggap sama saat mencari, misalnya aki dan baterai.",
+    "summary": "Kata yang dianggap sama saat mencari",
+    "try": "Coba kata",
+    "tryHint": "Coba kata, misalnya lcd",
+    "alsoBuiltIn": "Kata bawaan: {words}",
+    "alsoOwn": "Kata Anda: {words}",
+    "nothingElse": "Tidak ada kata lain untuk “{term}”.",
+    "count": "{count} kelompok",
+    "add": "Tambah kelompok",
+    "field": "Kelompok {n}",
+    "placeholder": "aki, baterai (pisahkan dengan koma)",
+    "remove": "Hapus kelompok",
+    "empty": "Belum ada kelompok kata",
+    "emptyHint": "Tambahkan kata yang digunakan pelanggan atau supplier Anda.",
+    "noMatch": "Tidak ada kelompok berisi “{term}”.",
+    "saved": "Kata pencarian disimpan.",
+    "problem": {
+      "tooFew": "Isi minimal 2 kata yang berbeda.",
+      "tooManyWords": "“{member}” lebih dari 2 kata.",
+      "tooLong": "“{member}” terlalu panjang.",
+      "tooManyMembers": "Paling banyak 20 kata per kelompok.",
+      "tooManyGroups": "Paling banyak 300 kelompok."
+    },
+    "discardTitle": "Buang perubahan?",
+    "discardMessage": "Perubahan yang belum disimpan akan hilang.",
+    "discard": "Buang",
+    "keepEditing": "Lanjutkan mengubah",
+    "help": "Berlaku di semua HP dan komputer usaha ini. Istilah servis HP yang umum sudah dikenali, jadi cukup tambahkan kata khas toko Anda.",
+    "foundLead": "Mencari “{term}” juga menemukan:",
+    "groups": "Kelompok kata",
+    "countOf": "{shown} dari {count} kelompok",
+    "removeShort": "Hapus",
+    "toFix": "{count} kelompok perlu diperbaiki."
   }
 }

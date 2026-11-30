@@ -71,7 +71,7 @@ async function openBills(): Promise<void> {
   await screen.findByTestId('purchasing.desk.bills');
 }
 
-/** One of the list's views: Belum lunas (the default), Jatuh tempo, Semua. */
+/** One of the list's views: Tagihan belum lunas (the default), Lewat jatuh tempo, Semua tagihan. */
 function showBills(view: 'unpaid' | 'overdue' | 'all'): void {
   fireEvent.click(byTestId(`purchasing.desk.billFilter.${view}`));
 }

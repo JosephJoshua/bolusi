@@ -20,16 +20,14 @@ import {
   space,
   Text,
   TextButton,
-  touch,
   type,
   useRevealOnMount,
-  ValueText,
   Rows,
   bleedMargins,
   bleedPadding,
   useBleed,
 } from '@bolusi/ui';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import {
   FlowScreen,
@@ -38,7 +36,6 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { MAX_MOVEMENT_QTY } from '../constants.js';
-import { stockText } from '../labels.js';
 import { ti } from '../i18n.js';
 import type { ItemRow, UsedPartRow } from '../queries.js';
 import { useInventoryRuntime } from '../runtime.js';
@@ -52,6 +49,8 @@ import {
   useUsedParts,
   type PartUse,
 } from '../take-part.js';
+
+import { PartChoice, stockLabel } from './PartChoice.js';
 
 export type { PartUse };
 
@@ -250,10 +249,7 @@ export function TakePartStep({
       max={MAX_MOVEMENT_QTY}
       decreaseLabel={ti('inventory.stepper.decrease')}
       increaseLabel={ti('inventory.stepper.increase')}
-      caption={
-        overStockHint(part, qty) ??
-        (showStock ? ti('inventory.list.stockCount', { count: stockText(part.onHand) }) : undefined)
-      }
+      caption={overStockHint(part, qty) ?? (showStock ? stockLabel(part.onHand) : undefined)}
       testID={`${testID}.qty`}
     />
   );
@@ -262,31 +258,13 @@ export function TakePartStep({
     const selected = picked?.id === row.id;
     return (
       <View key={row.id}>
-        <Pressable
-          accessibilityRole="radio"
-          accessibilityState={{ selected }}
-          accessibilityLabel={`${row.name}, ${ti('inventory.list.stockCount', { count: stockText(row.onHand) })}`}
+        <PartChoice
+          row={row}
+          note={row.fits}
+          selected={selected}
           onPress={() => pick(row)}
-          style={({ pressed }) => [
-            styles.choice,
-            bleedPadding(bleed),
-            selected ? styles.choiceSelected : null,
-            pressed ? styles.choicePressed : null,
-          ]}
           testID={`${testID}.choice.${row.id}`}
-        >
-          <View style={styles.usedText}>
-            <Text style={styles.name}>{row.name}</Text>
-            {row.fits === null ? null : (
-              <ValueText lines={1} style={styles.muted}>
-                {row.fits}
-              </ValueText>
-            )}
-          </View>
-          <Text style={[styles.stock, row.onHand < 0 ? styles.stockOut : null]}>
-            {ti('inventory.list.stockCount', { count: stockText(row.onHand) })}
-          </Text>
-        </Pressable>
+        />
         {selected ? (
           <Revealed style={[styles.inlineQty, bleedPadding(bleed)]}>
             {qtyStepper(row, false)}
@@ -330,23 +308,22 @@ export function TakePartStep({
         </View>
       )}
       <SearchField
-        placeholder={ti('inventory.use.searchHint')}
+        placeholder={ti('inventory.pick.searchHint')}
         accessibilityLabel={t('core.action.search')}
         clearLabel={ti('inventory.list.clearSearch')}
         value={text}
         onChangeText={setText}
+        scan={
+          runtime.scanCode === undefined
+            ? undefined
+            : {
+                label: ti('inventory.list.scan'),
+                onPress: () => void scan(),
+                testID: `${testID}.scan`,
+              }
+        }
         testID={`${testID}.search`}
       />
-      {runtime.scanCode === undefined ? null : (
-        <View style={styles.scan}>
-          <TextButton
-            label={ti('inventory.list.scan')}
-            icon="scan"
-            onPress={() => void scan()}
-            testID={`${testID}.scan`}
-          />
-        </View>
-      )}
       <QueryView query={query} onBack={onCancel} onRetry={retry} testID={testID}>
         {({ fitting, rest }) =>
           fitting.length === 0 && rest.length === 0 ? (
@@ -467,8 +444,6 @@ export function PutBackStep({
 }
 
 const styles = StyleSheet.create({
-  // A text button lines its text up with the search field's edge, not its hit box.
-  scan: { flexDirection: 'row', marginTop: space.xs, marginLeft: -space.sm },
   muted: { ...type.bodySm, color: color.textMuted },
   condition: { gap: space.sm, marginTop: space.lg },
   conditionLabel: { ...type.caption, color: color.textMuted },
@@ -492,15 +467,4 @@ const styles = StyleSheet.create({
   message: { marginTop: space.xs, marginBottom: space.lg },
   group: { ...type.caption, fontWeight: '600', color: color.textMuted, marginTop: space.md },
   choices: { marginTop: space.md },
-  choice: {
-    minHeight: touch.rowMin,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: space.md,
-    paddingVertical: space.sm,
-  },
-  choiceSelected: { backgroundColor: color.surfaceAlt },
-  choicePressed: { backgroundColor: color.surfaceAlt },
-  stock: { ...type.bodySm, color: color.textMuted, ...numeric },
-  stockOut: { color: color.danger },
 });

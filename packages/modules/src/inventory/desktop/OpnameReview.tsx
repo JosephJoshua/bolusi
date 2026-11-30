@@ -22,6 +22,7 @@ import {
   stockFigure,
   type ReviewFilter,
 } from '../opname/view.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 
 export interface OpnameReviewProps {
   readonly review: Review;
@@ -44,18 +45,24 @@ export function OpnameReview({
     () => tableView<typeof NO_FACETS, (typeof REVIEW_SORTABLE)[number]>(NO_FACETS),
     { sortable: REVIEW_SORTABLE },
   );
+  const synonyms = useShopSynonyms();
   const lines = useMemo(() => reviewLinesShown(review.lines, filter), [review.lines, filter]);
   const shown = useMemo(
     () =>
-      viewRows(lines, view, {
-        id: reviewLineKey,
-        document: (line) => ({
-          text: [line.name, line.countedByName ?? ''],
-          codes: line.code === null ? [] : [line.code],
-        }),
-        value: (line, column) => reviewValue(line, column),
-      }),
-    [lines, view],
+      viewRows(
+        lines,
+        view,
+        {
+          id: reviewLineKey,
+          document: (line) => ({
+            text: [line.name, line.countedByName ?? ''],
+            codes: line.code === null ? [] : [line.code],
+          }),
+          value: (line, column) => reviewValue(line, column),
+        },
+        synonyms,
+      ),
+    [lines, view, synonyms],
   );
   const pickable = new Set(recountable(review.lines).map((line) => line.itemId));
   // The worth column only when costs may be seen and some difference has a price.

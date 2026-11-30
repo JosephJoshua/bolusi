@@ -6,6 +6,7 @@ import { sql, type ExpressionBuilder } from 'kysely';
 import { z } from 'zod';
 
 import {
+  shopSynonyms,
   tableInputShape,
   tablePage,
   type QueryContext,
@@ -169,7 +170,7 @@ export async function listReturnsHandler(
     query = query.where((eb) => eb(sentOf(eb), '>', settledOf(eb)));
   }
   const raws = await query.orderBy('r.sentAt', 'desc').orderBy('r.id', 'desc').execute();
-  return tablePage(raws.map(toRow), input, RETURN_TABLE);
+  return tablePage(raws.map(toRow), input, RETURN_TABLE, await shopSynonyms(qctx));
 }
 
 export const listReturnsQuery = {

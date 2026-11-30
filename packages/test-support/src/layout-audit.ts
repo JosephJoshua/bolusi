@@ -577,12 +577,17 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       const label = title.firstElementChild ?? title;
       const cell = cells[i]!;
       if (!shown(label) || !shown(cell)) return;
-      // Its drawn content, not the box: a sort button's padding is not part of the title.
-      const range = document.createRange();
-      range.selectNodeContents(label);
-      const gap = Math.abs(
-        range.getBoundingClientRect().right - cell.getBoundingClientRect().right,
-      );
+      // Its words, not the box: a sort button's padding and its unseen arrow are not the title.
+      const words = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+      let end = Number.NEGATIVE_INFINITY;
+      for (let node = words.nextNode(); node !== null; node = words.nextNode()) {
+        if ((node.textContent ?? '').trim() === '') continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        end = Math.max(end, range.getBoundingClientRect().right);
+      }
+      if (end === Number.NEGATIVE_INFINITY) return;
+      const gap = Math.abs(end - cell.getBoundingClientRect().right);
       if (gap > 2) {
         report('column-misaligned', name(title), `${String(Math.round(gap))}px off its values`);
       }

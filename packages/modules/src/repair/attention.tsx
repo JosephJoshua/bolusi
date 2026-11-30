@@ -4,7 +4,7 @@
 // counts that open the list where they are worked off (phones a check did not find, phones not
 // collected, stock below zero, orders partly in, a stock opname waiting on this approver). Every
 // part is read only for whoever may act on it, so nobody is shown a number they cannot act on.
-import { formatDateTime } from '@bolusi/i18n';
+import { formatDateTime, formatMoney } from '@bolusi/i18n';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { ApprovalRow } from '../approvals/queries.js';
@@ -23,6 +23,7 @@ import {
   repairAbilities,
   uncollectedBefore,
 } from './flows.js';
+import { readBelowList, type BelowListTicket } from './below-list-flags.js';
 import { tn, type RepairKey } from './i18n.js';
 import {
   GRADE_FIELD_LABEL,
@@ -90,9 +91,9 @@ export interface Attention {
 
 /**
  * The kinds of record the server flags for an owner: cash that came in after a count it predates,
- * and counts that lowered stock. Each is checked off the same way.
+ * counts that lowered stock, and servisan whose first price came in below the price list. Each is checked off the same way.
  */
-export const FLAGGED_KINDS = ['cash', 'stock'] as const;
+export const FLAGGED_KINDS = ['cash', 'stock', 'price'] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
 /** One flagged record, as Perlu dicek lists it on the phone and the PC. */
@@ -125,6 +126,11 @@ export const FLAGGED_COPY: Readonly<
     title: 'repair.attention.loweredCounts.title',
     hint: 'repair.attention.loweredCounts.hint',
     id: 'loweredCount',
+  },
+  price: {
+    title: 'repair.attention.belowList.title',
+    hint: 'repair.attention.belowList.hint',
+    id: 'belowList',
   },
 };
 
@@ -159,15 +165,36 @@ function stockRow({ conflictId, movement }: LoweredCount): FlaggedRow {
   };
 }
 
+function priceRow({ conflictId, ticket, repairs, listed }: BelowListTicket): FlaggedRow {
+  return {
+    conflictId,
+    entityId: ticket.id,
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim(), repairs]
+      .filter((part) => part !== '')
+      .join(' · '),
+    detail: [
+      ...(listed === null
+        ? []
+        : [tn('repair.attention.belowList.listed', { amount: formatMoney(listed) })]),
+      formatDateTime(ticket.updatedAt),
+      ticket.customerName,
+    ].join(' · '),
+    value: formatMoney(ticket.quoteTotal),
+    struck: false,
+  };
+}
+
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime): Promise<readonly FlaggedGroup[]> {
-  const [cash, stock] = await Promise.all([
+  const [cash, stock, price] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts),
     readLoweredCounts(rt.inventory, rt.conflicts),
+    readBelowList(rt, rt.conflicts),
   ]);
   const groups: FlaggedGroup[] = [
     { kind: 'cash', rows: (cash ?? []).map(cashRow) },
     { kind: 'stock', rows: (stock ?? []).map(stockRow) },
+    { kind: 'price', rows: (price ?? []).map(priceRow) },
   ];
   return groups.filter((group) => group.rows.length > 0);
 }

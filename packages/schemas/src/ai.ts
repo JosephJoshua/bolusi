@@ -88,6 +88,11 @@ export const NotaLine = z
     unitRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
     lineRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
     sure: z.boolean(),
+    /**
+     * Where the line sits down the photo, in thousandths of its height from the top edge, so a
+     * screen can show the line on its page. Absent from readings kept before it was asked.
+     */
+    top: z.number().int().min(0).max(1000).nullable().optional(),
   })
   .strict();
 export type NotaLine = z.infer<typeof NotaLine>;

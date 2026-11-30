@@ -195,7 +195,6 @@ export const INVENTORY_KEYS = [
   'inventory.use.pickFirst',
   'inventory.use.none',
   'inventory.use.putBackAction',
-  'inventory.use.searchHint',
   'inventory.use.picked',
   'inventory.use.fitsDevice',
   'inventory.use.otherParts',

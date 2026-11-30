@@ -140,6 +140,7 @@ export function createSessionRepairRuntime(deps: {
       null,
     capturePhoto: deps.media.capturePhoto,
     readNota: deps.readNota?.(identity.userId),
+    loadPhoto: deps.media.loadThumbnail,
   });
   repair = createRepairRuntime({
     runtime,

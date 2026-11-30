@@ -1,3 +1,4 @@
+import { DEFAULT_SYNONYMS } from '@bolusi/core';
 // The opname screens' shared helpers: what a count box accepts, how the sheet finds and groups
 // parts, and when an approval may go ahead.
 import { initI18n } from '@bolusi/i18n';
@@ -91,10 +92,17 @@ describe('count boxes', () => {
 
 describe('the sheet', () => {
   test('filters, and typed text finds parts by name with typos, best first', () => {
-    expect(sheetLinesShown(LINES, 'uncounted', '').map((l) => l.itemId)).toEqual(['b1', 'l2']);
-    expect(sheetLinesShown(LINES, 'recount', '').map((l) => l.itemId)).toEqual(['l2']);
-    expect(sheetLinesShown(LINES, 'all', 'redmi').map((l) => l.itemId)).toContain('l2');
-    expect(sheetLinesShown(LINES, 'all', 'samsng')[0]?.itemId).toBe('l1');
+    expect(sheetLinesShown(LINES, 'uncounted', '', DEFAULT_SYNONYMS).map((l) => l.itemId)).toEqual([
+      'b1',
+      'l2',
+    ]);
+    expect(sheetLinesShown(LINES, 'recount', '', DEFAULT_SYNONYMS).map((l) => l.itemId)).toEqual([
+      'l2',
+    ]);
+    expect(sheetLinesShown(LINES, 'all', 'redmi', DEFAULT_SYNONYMS).map((l) => l.itemId)).toContain(
+      'l2',
+    );
+    expect(sheetLinesShown(LINES, 'all', 'samsng', DEFAULT_SYNONYMS)[0]?.itemId).toBe('l1');
   });
 
   test("a scanner's code finds its part by barcode or code, exactly", () => {

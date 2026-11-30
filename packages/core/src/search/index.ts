@@ -30,11 +30,20 @@ export {
 } from './fuzzy.js';
 export { FuzzyIndex, type SearchHit } from './fuzzy-index.js';
 export { SHOP_VOCABULARY } from './shop-vocabulary.js';
-export { DEFAULT_SYNONYMS, Synonyms, type SynonymGroups } from './synonyms.js';
+export { DEFAULT_SYNONYMS, NO_SYNONYMS, Synonyms, type SynonymGroups } from './synonyms.js';
 export {
   searchIndexFor,
   SearchIndexCache,
   type ChangedEntities,
   type SearchScope,
   type SearchSource,
+  type SynonymSource,
 } from './live-index.js';
+export {
+  cleanShopWords,
+  memberKey,
+  SHOP_WORD_LIMITS,
+  shopWordsSchema,
+  synonymsWith,
+  type ShopWords,
+} from './shop-words.js';

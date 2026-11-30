@@ -34,6 +34,7 @@ import {
 } from '../opname/view.js';
 import type { CategoryRow } from '../queries.js';
 import { useInventoryRuntime } from '../runtime.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 
 export interface CountSheetProps {
   readonly opnameId: string;
@@ -67,7 +68,11 @@ export function CountSheet({
   const [text, setText] = useState('');
   const frameRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<VirtualListHandle>(null);
-  const shown = useMemo(() => sheetLinesShown(lines, filter, text), [lines, filter, text]);
+  const synonyms = useShopSynonyms();
+  const shown = useMemo(
+    () => sheetLinesShown(lines, filter, text, synonyms),
+    [lines, filter, text, synonyms],
+  );
   const entries = useMemo(
     () => sheetEntries(shown, categories, text.trim() !== ''),
     [shown, categories, text],
