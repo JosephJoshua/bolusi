@@ -52,6 +52,7 @@ describe('a receipt read on the Kas keluar form', () => {
     expect(note(result(), 45_000)).toMatchObject({
       key: 'money.receiptScan.otherTotal',
       warning: true,
+      at: 'amount',
       values: { amount: 'Rp 50000' },
     });
     expect(note(result({ sure: false }), 50_000)?.key).toBe('money.receiptScan.unclear');

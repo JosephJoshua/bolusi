@@ -51,14 +51,16 @@ export function receiptFill(result: ReadReceiptRes, now: ReceiptFormNow): Receip
   return fill;
 }
 
-/** What the form says under the receipt: one line, a warning where something does not match. */
-export type ReceiptNote =
-  | { readonly key: MoneyKey; readonly warning: boolean; readonly values?: never }
-  | {
-      readonly key: MoneyKey;
-      readonly warning: boolean;
-      readonly values: Readonly<Record<string, string | number>>;
-    };
+/**
+ * What the form says of the receipt: one line, a warning where something does not match. A line
+ * about the amount stands under the amount (`at: 'amount'`); the rest beside the photo.
+ */
+export interface ReceiptNote {
+  readonly key: MoneyKey;
+  readonly warning: boolean;
+  readonly values?: Readonly<Record<string, string | number>>;
+  readonly at?: 'amount';
+}
 
 export function receiptNote(
   stage: PaperPageStage | null,
@@ -91,6 +93,7 @@ export function receiptNote(
     return {
       key: 'money.receiptScan.unclear',
       warning: true,
+      at: 'amount',
       values: { amount: format.money(reading.totalRp) },
     };
   }
@@ -98,6 +101,7 @@ export function receiptNote(
     return {
       key: 'money.receiptScan.otherTotal',
       warning: true,
+      at: 'amount',
       values: { amount: format.money(reading.totalRp) },
     };
   }

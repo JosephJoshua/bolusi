@@ -314,7 +314,12 @@ export function useCashMove(onDone: () => void) {
     /** The receipt fills the form when photographed (AI reading); the hint says so. */
     receiptScans: scans,
     /** What the reading of the receipt says, under the photo; null when there is nothing to say. */
-    receiptNote: note === null ? null : { text: tm(note.key, note.values), warning: note.warning },
+    receiptNote:
+      note === null || note.at === 'amount'
+        ? null
+        : { text: tm(note.key, note.values), warning: note.warning },
+    /** What the receipt says of the amount typed, under it; null when they agree. */
+    amountNote: note?.at === 'amount' ? tm(note.key, note.values) : null,
     /** Above the drawer's limit: saving asks a store owner (`blocked` when this person cannot). */
     ask,
     blocked,

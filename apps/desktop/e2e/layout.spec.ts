@@ -199,11 +199,11 @@ for (const [width, height] of [
     await camera.getByTestId('desktop.camera.shoot').click();
     await camera.getByTestId('desktop.camera.use').click();
     await expect(camera).toBeHidden();
-    await expect(page.getByTestId('money.desk.move.receiptNote')).toContainText('Diisi dari struk');
+    await expect(page.getByTestId('money.desk.move.receiptNote')).toContainText('Diisi dari nota');
     await expect(page.getByTestId('money.desk.move.reason')).toHaveValue('Bensin motor');
     await check(`kas-receipt-read-${size}`);
     await page.getByTestId('money.desk.move.amount').fill('45000');
-    await expect(page.getByTestId('money.desk.move.receiptNote')).toContainText('berbeda');
+    await expect(page.getByTestId('money.desk.move.amountNote')).toContainText('Total di nota');
     await check(`kas-receipt-other-${size}`);
     await page.getByRole('button', { name: 'Kembali', exact: true }).click();
     await page.getByRole('button', { name: 'Keluar', exact: true }).click();

@@ -174,7 +174,7 @@
     "receiptRetake": "Retake",
     "photoUnavailable": "Not on this device yet",
     "photoMismatch": "Photo damaged",
-    "receiptHintScan": "The amount and note are filled from the receipt. Without one, photograph what was bought."
+    "receiptHintScan": "Photograph the receipt to fill the amount, note and category. Without one, photograph what was bought."
   },
   "settle": {
     "title": "Cash difference",
@@ -466,8 +466,8 @@
     "budget": "This month’s AI limit is used up. Fill it in yourself.",
     "unavailable": "The receipt cannot be read now. Fill it in yourself.",
     "empty": "The receipt could not be read. Fill it in yourself.",
-    "unclear": "The receipt’s total is unclear, perhaps {amount}. Type the amount from the receipt.",
-    "otherTotal": "The receipt’s total is {amount}, not the amount typed.",
+    "unclear": "The receipt’s total is unclear, perhaps {amount}. Check the amount.",
+    "otherTotal": "The receipt’s total is {amount}. Check the amount.",
     "otherDay": "This receipt is dated {date}, not today.",
     "filled": "Filled from the receipt. Check before saving."
   }

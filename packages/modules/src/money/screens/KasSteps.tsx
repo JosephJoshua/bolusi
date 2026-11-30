@@ -399,6 +399,12 @@ export function MoveCashStep({
             {cashMoveHint(move)}
           </Text>
         ) : null}
+        {/* The receipt's own total, where it differs from the amount or was read unclearly. */}
+        {move.amountNote === null ? null : (
+          <Text style={[styles.hint, styles.receiptWarning]} testID={`${testID}.amountNote`}>
+            {move.amountNote}
+          </Text>
+        )}
       </View>
       <View style={styles.gap}>
         <TextInput

@@ -268,6 +268,15 @@ export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Elemen
               {cashMoveHint(move)}
             </p>
           ) : null}
+          {/* The receipt's own total, where it differs from the amount or was read unclearly. */}
+          {move.amountNote === null ? null : (
+            <p
+              className="text-small font-semibold text-warning"
+              data-testid={`${testId}.amountNote`}
+            >
+              {move.amountNote}
+            </p>
+          )}
         </div>
         <ReasonField
           label={tm('money.move.reason')}

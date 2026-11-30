@@ -174,7 +174,7 @@
     "receiptRetake": "Foto ulang",
     "photoUnavailable": "Belum ada di perangkat ini",
     "photoMismatch": "Foto rusak",
-    "receiptHintScan": "Jumlah dan keterangan diisi dari struk. Tanpa struk, foto barang yang dibeli."
+    "receiptHintScan": "Foto nota untuk mengisi jumlah, keterangan dan kategori. Tanpa nota, foto barang yang dibeli."
   },
   "settle": {
     "title": "Selisih kas",
@@ -461,14 +461,14 @@
     "openHint": "Laci, QRIS, EDC, dan transfer"
   },
   "receiptScan": {
-    "reading": "Membaca struk…",
-    "later": "Struk dibaca setelah perangkat terhubung internet.",
+    "reading": "Membaca nota…",
+    "later": "Nota dibaca setelah perangkat terhubung internet.",
     "budget": "Batas biaya AI bulan ini sudah habis. Isi sendiri.",
-    "unavailable": "Struk tidak dapat dibaca sekarang. Isi sendiri.",
-    "empty": "Struk tidak terbaca. Isi sendiri.",
-    "unclear": "Total di struk kurang jelas, mungkin {amount}. Ketik jumlahnya dari struk.",
-    "otherTotal": "Total di struk {amount}, berbeda dengan jumlah.",
-    "otherDay": "Struk ini bertanggal {date}, bukan hari ini.",
-    "filled": "Diisi dari struk. Periksa sebelum menyimpan."
+    "unavailable": "Nota tidak dapat dibaca sekarang. Isi sendiri.",
+    "empty": "Nota tidak terbaca. Isi sendiri.",
+    "unclear": "Total di nota kurang jelas, mungkin {amount}. Periksa jumlah.",
+    "otherTotal": "Total di nota {amount}. Periksa jumlah.",
+    "otherDay": "Nota ini bertanggal {date}, bukan hari ini.",
+    "filled": "Diisi dari nota. Periksa sebelum menyimpan."
   }
 }
