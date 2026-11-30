@@ -13,6 +13,9 @@ import type { PinOutcome } from '@bolusi/device/bootstrap/session';
 import { proofKindsFor, type ProofKind } from '@bolusi/device/models/approval-pin/model';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import type { AiLimitsView } from '@bolusi/device/models/ai-limits/model';
+import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
+import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
+import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
 import type { DeviceList } from '@bolusi/device/models/devices/model';
 import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import type { LoginResult } from '@bolusi/device/models/enrollment/model';
@@ -378,6 +381,20 @@ function LiveCounter({
   );
 
   const settings = useSettingsAccess(client, state, session, userId, approval);
+  // "Tanya AI": the core asks the server as this person; a call that fails is an answer it explains.
+  const canAskAi = session.canAskAi;
+  const assistant = useMemo(
+    (): AssistantControls | undefined =>
+      canAskAi
+        ? {
+            ask: (question) =>
+              client
+                .call<AssistantOutcome>('assistant.ask', userId, question)
+                .catch((): AssistantOutcome => ({ kind: 'unavailable' })),
+          }
+        : undefined,
+    [canAskAi, client, userId],
+  );
   const nameOf = useCallback(
     (id: string) => users?.find((other) => other.id === id)?.name ?? null,
     [users],
@@ -465,6 +482,7 @@ function LiveCounter({
           onOpenSyncStatus={() => setSyncOpen(true)}
           refused={state.sync?.rejected.length ?? 0}
           settings={settings}
+          assistant={assistant}
           restoredDraft={restoredDraft}
           onDraftChange={onDraftChange}
           setupPending={state.setupFor === userId}
@@ -643,6 +661,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
       )) as RepairRuntime['run'];
     return { ...demo, run };
   }, [person, capture, approval]);
+  const demoAssistant = useMemo(() => createDemoAssistantControls(), []);
   // The demo has no core to keep the language: it switches the window, until the next load.
   const [, setDemoLocale] = useState(getLocale);
   const settings = useMemo(
@@ -683,6 +702,9 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         restoredDraft={draft}
         onDraftChange={setDraft}
         settings={settings}
+        assistant={
+          person.role === 'counter' || person.role === 'technician' ? undefined : demoAssistant
+        }
       />
       {decision.prompt}
     </RepairRuntimeProvider>

@@ -50,6 +50,8 @@ export const SHELL_ROUTES = [
   'devices',
   // "Batas biaya AI": the owner's monthly AI limits, from Settings.
   'aiLimits',
+  // "Tanya AI": an owner's or Manajer's question about the figures, from the account menu.
+  'assistant',
   // "Gaji saya": the signed-in person's own pay, from Settings.
   'ownPay',
   // The first-run setup of a newly registered phone (apps/mobile screens/setup).

@@ -627,5 +627,41 @@
     "usedThisMonth": "Terpakai bulan ini: {spent}",
     "businessTitle": "Batas seluruh usaha",
     "unlimited": "terpakai · tanpa batas sendiri"
+  },
+  "assistant": {
+    "title": "Tanya AI",
+    "intro": "Tanyakan angka usaha Anda, misalnya:",
+    "field": "Pertanyaan",
+    "placeholder": "Tulis pertanyaan Anda",
+    "ask": "Tanya",
+    "asking": "Menghitung…",
+    "figures": "Sumber angka",
+    "total": "Total",
+    "noStores": "Belum ada toko",
+    "noAnswer": "Belum ada jawaban untuk pertanyaan ini.",
+    "checkHint": "Dirangkum AI. Periksa angka di bawah.",
+    "measure": {
+      "repair": {
+        "received": "Servisan masuk",
+        "returned": "Servisan diambil",
+        "cancelled": "Servisan batal"
+      },
+      "money": {
+        "payments": "Pembayaran masuk",
+        "refunds": "Pengembalian dana"
+      }
+    },
+    "failure": {
+      "offline": "Perlu internet untuk bertanya. Sambungkan ke internet, lalu coba lagi.",
+      "denied": "Anda belum diizinkan memakai Tanya AI. Minta pemilik.",
+      "budget": "Batas biaya AI bulan ini sudah habis.",
+      "unavailable": "AI sedang tidak dapat menjawab. Coba lagi sebentar lagi."
+    },
+    "example": {
+      "week": "Servisan masuk minggu ini per toko?",
+      "month": "Pembayaran bulan ini?",
+      "cancelled": "Servisan batal kemarin?"
+    },
+    "answerLabel": "Jawaban AI"
   }
 }
