@@ -177,3 +177,47 @@ export const ReadCountSheetRes = z.object({
   repeatedRows: z.array(z.number().int().min(1)),
 });
 export type ReadCountSheetRes = z.infer<typeof ReadCountSheetRes>;
+
+// ============ POST /v1/ai/read/receipt ============
+/** A category the person may file the cost under, as their form offers it. */
+export const ReceiptCategoryChoice = z
+  .object({ id: z.string().min(1).max(100), name: z.string().min(1).max(100) })
+  .strict();
+export type ReceiptCategoryChoice = z.infer<typeof ReceiptCategoryChoice>;
+
+/**
+ * Read a shop's receipt (struk) for a store cost from a photo already uploaded from this store,
+ * with the business's cost categories so one can be suggested.
+ */
+export const ReadReceiptReq = z
+  .object({
+    mediaId: z.string().uuid(),
+    categories: z.array(ReceiptCategoryChoice).max(60),
+  })
+  .strict();
+export type ReadReceiptReq = z.infer<typeof ReadReceiptReq>;
+
+/** What a receipt says, as the model read it. Every field may be missing from the paper. */
+export const ReceiptReading = z
+  .object({
+    /** The shop's name as printed. */
+    shop: z.string().max(200).nullable(),
+    /** `YYYY-MM-DD`. */
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable(),
+    /** What was bought, in a few plain Indonesian words ("Bensin motor", "Galon air"). */
+    what: z.string().max(100).nullable(),
+    /** The amount paid, in rupiah. */
+    totalRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
+    /** False when the total is blurred, overwritten, handwritten over, or could be read two ways. */
+    sure: z.boolean(),
+    /** One of the categories asked with, or null when none fits. */
+    categoryId: z.string().max(100).nullable(),
+  })
+  .strict();
+export type ReceiptReading = z.infer<typeof ReceiptReading>;
+
+export const ReadReceiptRes = z.object({ reading: ReceiptReading });
+export type ReadReceiptRes = z.infer<typeof ReadReceiptRes>;

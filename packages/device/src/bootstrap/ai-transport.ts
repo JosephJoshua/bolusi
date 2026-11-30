@@ -1,19 +1,22 @@
 // The fetch adapter for AI reading paper (apps/server/src/routes/ai.ts): asking the server to read a
-// supplier's nota photo kept on an order, or a photo of a filled opname count sheet, made as the person signed in (`X-Acting-User`) on this
-// device's bearer, the same shape as `qris-transport.ts`. The server holds the photo, the budget and
+// supplier's nota photo kept on an order, a photo of a filled opname count sheet, or a store cost's
+// receipt, made as the person signed in (`X-Acting-User`) on this device's bearer, the same shape as `qris-transport.ts`. The server holds the photo, the budget and
 // the reading; this only turns its answers into the closed outcomes the screens explain.
 //
 // No queue: the photo itself uploads through the media queue when the device is online. Until the
 // server has it, or while there is no connection, the answer is `notYet` and the screen asks again.
 import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome } from '@bolusi/modules/inventory';
+import type { ReceiptReadOutcome } from '@bolusi/modules/money';
 import { StaffAdminError } from '@bolusi/core';
 import {
   AiUsageRes,
   PERSON_SESSION_HEADER,
   ReadCountSheetRes,
   ReadNotaRes,
+  ReadReceiptRes,
   type PutAiLimitReq,
+  type ReceiptCategoryChoice,
 } from '@bolusi/schemas';
 
 export interface AiTransportConfig {
@@ -52,43 +55,59 @@ export function createFetchCountSheetReader(
   return paperReader(config, '/v1/ai/read/count-sheet', ReadCountSheetRes);
 }
 
+/** The receipt reader for one signed-in person, sent the categories it may suggest. */
+export function createFetchReceiptReader(
+  config: AiTransportConfig,
+): (
+  actingUserId: string,
+) => (
+  mediaId: string,
+  categories: readonly ReceiptCategoryChoice[],
+) => Promise<ReceiptReadOutcome> {
+  const read = paperReader(config, '/v1/ai/read/receipt', ReadReceiptRes);
+  return (actingUserId) => (mediaId, categories) => read(actingUserId)(mediaId, { categories });
+}
+
 function paperReader<R>(
   config: AiTransportConfig,
   path: string,
   schema: { safeParse(value: unknown): { success: true; data: R } | { success: false } },
-): (actingUserId: string) => (mediaId: string) => Promise<PaperReadOutcome<R>> {
+): (
+  actingUserId: string,
+) => (mediaId: string, extra?: Readonly<Record<string, unknown>>) => Promise<PaperReadOutcome<R>> {
   const doFetch = config.fetchImpl ?? fetch;
-  return (actingUserId) => async (mediaId) => {
-    const token = await config.deviceToken();
-    if (token === null) return { kind: 'denied' };
-    const proof = (await config.personSession?.(actingUserId)) ?? null;
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), AI_READ_TIMEOUT_MS);
-    let response: Response;
-    try {
-      response = await doFetch(`${config.baseUrl}${path}`, {
-        method: 'POST',
-        signal: abort.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-          'X-Acting-User': actingUserId,
-          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
-        },
-        body: JSON.stringify({ mediaId }),
-      });
-    } catch {
-      // No answer came back: no connection, a dropped socket, or no answer in time.
-      return { kind: 'notYet' };
-    } finally {
-      clearTimeout(timer);
-    }
-    if (response.ok) {
-      const parsed = schema.safeParse(await response.json().catch(() => null));
-      return parsed.success ? { kind: 'read', result: parsed.data } : { kind: 'unavailable' };
-    }
-    return outcomeOf(response);
-  };
+  return (actingUserId) =>
+    async (mediaId, extra = {}) => {
+      const token = await config.deviceToken();
+      if (token === null) return { kind: 'denied' };
+      const proof = (await config.personSession?.(actingUserId)) ?? null;
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), AI_READ_TIMEOUT_MS);
+      let response: Response;
+      try {
+        response = await doFetch(`${config.baseUrl}${path}`, {
+          method: 'POST',
+          signal: abort.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+            'X-Acting-User': actingUserId,
+            ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+          },
+          body: JSON.stringify({ ...extra, mediaId }),
+        });
+      } catch {
+        // No answer came back: no connection, a dropped socket, or no answer in time.
+        return { kind: 'notYet' };
+      } finally {
+        clearTimeout(timer);
+      }
+      if (response.ok) {
+        const parsed = schema.safeParse(await response.json().catch(() => null));
+        return parsed.success ? { kind: 'read', result: parsed.data } : { kind: 'unavailable' };
+      }
+      return outcomeOf(response);
+    };
 }
 
 async function outcomeOf(

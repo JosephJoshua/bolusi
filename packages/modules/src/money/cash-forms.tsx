@@ -1,9 +1,11 @@
 // The cash drawer's own steps, the same on the phone and the PC: counting it, moving money in or
 // out of it, and settling a count that came out different. Each app only draws the form.
+import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { formatDate, formatMoney } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { useActionRunner, useToast } from '../screen-kit/index.js';
+import { useActionRunner, usePaperPages, useToast } from '../screen-kit/index.js';
 
 import {
   cashCountView,
@@ -20,6 +22,7 @@ import { drawerLabel, useCashDrawer } from './drawers.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { rupiah } from './payment-entry.js';
 import type { CashCountRow } from './queries.js';
+import { receiptEmpty, receiptFill, receiptNote } from './receipt-scan.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
 
 /** This device's drawer as the ledger has it: what should be in it, and its counts. */
@@ -152,11 +155,55 @@ export function useCashMove(onDone: () => void) {
   const { depositAccount } = check;
   const missing: MoneyKey | null =
     check.missing ?? (needsReceipt && receipt === null ? 'money.move.hintReceipt' : null);
+  // Where this person may have paper read by AI, the receipt fills what is still empty: the amount,
+  // what was bought, and a category (receipt-scan.ts).
+  const readReceipt = runtime.readReceipt;
+  const scans = readReceipt !== undefined && runtime.hasPermission(PLATFORM_PERMISSION.aiScan);
+  const offered = categories.flatMap((choice) =>
+    choice.id === null ? [] : [{ id: choice.id, name: choice.name }],
+  );
+  const paper = usePaperPages(
+    scans ? (mediaId: string) => readReceipt(mediaId, offered) : undefined,
+    receiptEmpty,
+  );
+  const page = paper.pages.find((one) => one.mediaId === receipt?.mediaId) ?? null;
+  const result = page?.stage === 'read' ? page.result : null;
+  // Each reading fills the form once, when it lands; what the person types after stays theirs.
+  const [filled, setFilled] = useState<string | null>(null);
+  const filledFrom = useRef<string | null>(null);
+  useEffect(() => {
+    if (result === null || page === null || filledFrom.current === page.mediaId) return;
+    filledFrom.current = page.mediaId;
+    const fill = receiptFill(result, {
+      digits,
+      reason,
+      category: picked[kind],
+      categoryIds: offered.map((one) => one.id),
+    });
+    if (fill.digits !== undefined) setDigits(fill.digits);
+    if (fill.reason !== undefined) setReason(fill.reason);
+    if (fill.category !== undefined) {
+      const id = fill.category;
+      setPicked((current) => ({ ...current, [kind]: id }));
+    }
+    setFilled(Object.keys(fill).length > 0 ? page.mediaId : null);
+  });
+  const note = receiptNote(
+    page?.stage ?? null,
+    result,
+    amount,
+    filled !== null && filled === page?.mediaId,
+    Date.now(),
+    { money: formatMoney, date: (day) => formatDate(new Date(`${day}T00:00:00`).getTime()) },
+  );
   const takeReceipt = (): void => {
     void runner
       .run(() => runtime.capturePhoto({ title: tm('money.move.receipt') }))
       .then((captured) => {
-        if (captured !== undefined && captured !== null) setReceipt(captured.mediaRef);
+        if (captured === undefined || captured === null) return;
+        if (receipt !== null) paper.remove(receipt.mediaId);
+        setReceipt(captured.mediaRef);
+        if (scans) paper.add(captured.mediaRef.mediaId, { kind: 'signed', ...captured.mediaRef });
       });
   };
   // Where several drawers are kept, the form says which one the money moves in or out of: it was
@@ -264,6 +311,10 @@ export function useCashMove(onDone: () => void) {
     needsReceipt,
     receipt,
     takeReceipt,
+    /** The receipt fills the form when photographed (AI reading); the hint says so. */
+    receiptScans: scans,
+    /** What the reading of the receipt says, under the photo; null when there is nothing to say. */
+    receiptNote: note === null ? null : { text: tm(note.key, note.values), warning: note.warning },
     /** Above the drawer's limit: saving asks a store owner (`blocked` when this person cannot). */
     ask,
     blocked,

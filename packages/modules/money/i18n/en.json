@@ -173,7 +173,8 @@
     "receiptTake": "Take photo",
     "receiptRetake": "Retake",
     "photoUnavailable": "Not on this device yet",
-    "photoMismatch": "Photo damaged"
+    "photoMismatch": "Photo damaged",
+    "receiptHintScan": "The amount and note are filled from the receipt. Without one, photograph what was bought."
   },
   "settle": {
     "title": "Cash difference",
@@ -458,5 +459,16 @@
     "period": "Money in and out",
     "accountsHint": "Bolusi can’t see account balances. Check them in the bank’s app.",
     "openHint": "Drawers, QRIS, EDC and transfer"
+  },
+  "receiptScan": {
+    "reading": "Reading the receipt…",
+    "later": "The receipt is read once the device is online.",
+    "budget": "This month’s AI limit is used up. Fill it in yourself.",
+    "unavailable": "The receipt cannot be read now. Fill it in yourself.",
+    "empty": "The receipt could not be read. Fill it in yourself.",
+    "unclear": "The receipt’s total is unclear, perhaps {amount}. Type the amount from the receipt.",
+    "otherTotal": "The receipt’s total is {amount}, not the amount typed.",
+    "otherDay": "This receipt is dated {date}, not today.",
+    "filled": "Filled from the receipt. Check before saving."
   }
 }
