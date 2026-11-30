@@ -34,7 +34,7 @@ import {
   type OrderDraft,
 } from '../order-form.js';
 import type { OrderDetailRow, SupplierRow } from '../queries.js';
-import { notaTotals, receivedRp, useReceiveForm, type ReceiveForm } from '../receive-form.js';
+import { notaGap, receivedRp, useReceiveForm, type ReceiveForm } from '../receive-form.js';
 import { usePurchasingQuery } from '../runtime.js';
 import { parseRupiah } from '../../shared/rupiah.js';
 
@@ -203,13 +203,7 @@ export interface ReceiveDialogProps {
 function receiveDialogHint(form: ReceiveForm, reviewing: boolean): string | null {
   if (form.total === 0) return tp('purchasing.receive.nothing');
   if (!reviewing || form.nota === null) return null;
-  const toCheck = form.nota.summary?.toCheck ?? 0;
-  const outside = notaTotals(form.nota.summary)?.outside ?? null;
-  const parts = [
-    outside,
-    toCheck > 0 ? tp('purchasing.receive.nota.unchecked', { count: toCheck }) : null,
-  ].filter((one) => one !== null);
-  return parts.length === 0 ? null : parts.join(' · ');
+  return notaGap(form.nota.summary);
 }
 
 export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): React.JSX.Element {

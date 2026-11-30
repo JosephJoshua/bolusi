@@ -122,6 +122,12 @@ export function NotaReview({
   // list and the next one takes its place.
   const firstToCheck = nota.rows.find((row) => row.check) ?? null;
   const selectedShown = rows.some((row) => row.key === selected);
+  // The pages are read after the review opens: once the lines come, the first to look at is shown.
+  useEffect(() => {
+    if (selected !== null || firstToCheck === null) return;
+    setSelected(firstToCheck.key);
+    setPageAt(firstToCheck.page);
+  }, [selected, firstToCheck]);
   useEffect(() => {
     if (filter !== 'check' || selectedShown || firstToCheck === null) return;
     setSelected(firstToCheck.key);
@@ -611,7 +617,13 @@ function MissingRow({
       ) : null}
       <span />
       {/* No nota words to set it beside: the name takes both name columns. */}
-      <span className="col-span-2 min-w-0 break-words text-body text-text">{line.name}</span>
+      <span className="col-span-2 flex min-w-0 flex-col">
+        <span className="break-words text-body text-text">{line.name}</span>
+        {/* Where the Dipesan column is not drawn, how many were ordered is said here. */}
+        <span className="text-small text-text-muted 2xl:hidden">
+          {tp('purchasing.receive.ordered', { qty: line.qty - line.received })}
+        </span>
+      </span>
       <span className={clsx(WIDE, 'tabular text-right text-body text-text-muted')}>
         {line.qty - line.received}
       </span>

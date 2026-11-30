@@ -67,8 +67,9 @@ export interface NotaRow extends NotaFill {
   /** A person said the line is right as it is (on no part, when `itemId` is null). */
   readonly confirmed: boolean;
   /**
-   * For a line on no part that nobody settled: the ordered part it most likely is, a part no line
-   * took whose count still to come is the line's, or the only such part.
+   * For a line read unclearly that is on no part and nobody settled: the ordered part it most
+   * likely is, the one part no line took whose count still to come is the line's. A line read
+   * clearly that matched nothing is offered no part; nor is a part offered on two lines.
    */
   readonly suggest: { readonly itemId: string; readonly name: string } | null;
   /** Read unclearly, sums off, a loose match, on no part or over the order, and nobody has said
@@ -401,12 +402,17 @@ export function notaView(
           .filter((line) => match.fills[line.itemId] === undefined && stillToCome(line) > 0)
           .map((line) => ({ ...line, check: !confirmed.has(missingKey(line.itemId)) }));
   const suggestFor = (row: NotaRow): NotaRow['suggest'] => {
-    if (row.itemId !== null || row.confirmed || missing.length === 0) return null;
+    if (row.itemId !== null || row.confirmed || !(row.unclear || row.sumsOff)) return null;
     const same = missing.filter((line) => stillToCome(line) === row.qty);
-    const part = same.length === 1 ? same[0]! : missing.length === 1 ? missing[0]! : null;
-    return part === null ? null : { itemId: part.itemId, name: part.name };
+    return same.length === 1 ? { itemId: same[0]!.itemId, name: same[0]!.name } : null;
   };
-  for (const [index, row] of rows.entries()) rows[index] = { ...row, suggest: suggestFor(row) };
+  const suggested = rows.map(suggestFor);
+  for (const [index, row] of rows.entries()) {
+    const suggest = suggested[index] ?? null;
+    const twice =
+      suggest !== null && suggested.filter((one) => one?.itemId === suggest.itemId).length > 1;
+    rows[index] = { ...row, suggest: twice ? null : suggest };
+  }
   const summary: NotaSummary | null =
     match === null
       ? null
@@ -532,6 +538,17 @@ export function notaPartText(row: Pick<NotaRow, 'partName' | 'confirmed'>): {
   if (row.partName !== null) return { text: row.partName, pick: false };
   if (row.confirmed) return { text: tp('purchasing.receive.nota.noPart'), pick: false };
   return { text: tp('purchasing.receive.nota.pickTitle'), pick: true };
+}
+
+/** What is left before the nota is settled, beside the totals: the amount on no part, the lines unchecked. */
+export function notaGap(summary: NotaSummary | null): string | null {
+  if (summary === null) return null;
+  const toCheck = summary.toCheck;
+  const parts = [
+    notaTotals(summary)?.outside ?? null,
+    toCheck > 0 ? tp('purchasing.receive.nota.unchecked', { count: toCheck }) : null,
+  ].filter((one) => one !== null);
+  return parts.length === 0 ? null : parts.join(' · ');
 }
 
 /** The nota's printed total, and whether its lines make it; null while no total was read. */

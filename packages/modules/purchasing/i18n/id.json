@@ -159,7 +159,7 @@
       "denied": "Jabatan Anda tidak diizinkan membaca nota dengan AI.",
       "empty": "Foto ini tidak terbaca sebagai nota. Foto ulang lebih dekat dan di tempat terang.",
       "notRead": "Halaman {pages} belum terbaca. Fotonya sudah disimpan di pesanan.",
-      "whyNone": "Tidak ada di pesanan",
+      "whyNone": "Tidak dipesan",
       "whyUnclear": "Kurang jelas di foto",
       "whyLoose": "Kecocokan belum pasti",
       "totalMatch": "Sesuai jumlah baris",
@@ -207,8 +207,9 @@
       "outside": "{amount} tidak masuk barang pesanan",
       "settled": "Sudah dicek",
       "undo": "Batalkan",
-      "suggest": "Mungkin {name}",
-      "suggestLabel": "Mungkin barang pesanan ini"
+      "suggest": "Mungkin: {name}",
+      "suggestLabel": "Mungkin barang pesanan ini",
+      "addShort": "Tambah"
     },
     "complete": "Sudah lengkap: {names}"
   },

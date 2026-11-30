@@ -159,7 +159,7 @@
       "denied": "Your role may not read notas with AI.",
       "empty": "This photo could not be read as a nota. Take it again closer and in good light.",
       "notRead": "Page {pages} is not read yet. The photo is kept on the order.",
-      "whyNone": "Not on the order",
+      "whyNone": "Not ordered",
       "whyUnclear": "Unclear in the photo",
       "whyLoose": "Unsure match",
       "totalMatch": "Matches the lines",
@@ -207,8 +207,9 @@
       "outside": "{amount} not on ordered parts",
       "settled": "Checked",
       "undo": "Undo",
-      "suggest": "Maybe {name}",
-      "suggestLabel": "Maybe this ordered part"
+      "suggest": "Maybe: {name}",
+      "suggestLabel": "Maybe this ordered part",
+      "addShort": "Add"
     },
     "complete": "Already in full: {names}"
   },

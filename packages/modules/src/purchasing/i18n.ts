@@ -189,6 +189,7 @@ export const PURCHASING_KEYS = [
   'purchasing.receive.nota.undo',
   'purchasing.receive.nota.suggest',
   'purchasing.receive.nota.suggestLabel',
+  'purchasing.receive.nota.addShort',
   'purchasing.receive.nota.onPage',
   'purchasing.receive.nota.colOrdered',
   'purchasing.receive.nota.colAmount',

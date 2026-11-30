@@ -13,6 +13,7 @@ import { formatMoney, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
+  InlineAction,
   Columns,
   Icon,
   PhotoViewer,
@@ -50,6 +51,7 @@ import {
   notaConfirmLabel,
   notaPartText,
   notaRowReason,
+  notaGap,
   notaTotals,
   receivedRp,
   useReceiveForm,
@@ -338,13 +340,16 @@ function NotaPageBar({
           </Text>
         </Pressable>
       ))}
-      <TextButton
-        label={notaActionLabel('add')}
-        icon="camera"
-        edge="end"
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={notaActionLabel('add')}
         onPress={nota.take}
+        style={({ pressed }) => [styles.tab, pressed ? styles.partPressed : null]}
         testID={`${testID}.add`}
-      />
+      >
+        <Icon name="camera" size={size.iconInline} color={color.primary} />
+        <Text style={styles.addText}>{tp('purchasing.receive.nota.addShort')}</Text>
+      </Pressable>
     </View>
   );
 }
@@ -642,6 +647,7 @@ function NotaLines({
       ? nota.missing.filter((line) => line.check || settled.has(missingKey(line.itemId)))
       : nota.missing;
   const totals = notaTotals(nota.summary);
+  const gap = notaGap(nota.summary);
   return (
     // Beside the page, `Columns` takes back a section's gap; the lines begin level with the page.
     <View style={[styles.lines, beside ? styles.linesBeside : null]}>
@@ -775,6 +781,11 @@ function NotaLines({
           <Text style={styles.totalLabel}>{tp('purchasing.receive.nota.receivedLabel')}</Text>
           <Text style={styles.received}>{formatMoney(receivedRp(form.counts, form.prices))}</Text>
         </View>
+        {gap === null ? null : (
+          <Text style={styles.muted} testID={`${testID}.gap`}>
+            {gap}
+          </Text>
+        )}
       </View>
       <NoteInput form={form} testID={`${testID}.note`} />
     </View>
@@ -812,7 +823,7 @@ function NotaLine({
   readonly testID: string;
 }) {
   const [opened, setOpened] = useState(false);
-  const open = opened || row.check;
+  const open = opened || row.check || settled;
   const count = row.itemId === null ? row.qty : (form.counts[row.itemId] ?? 0);
   const price =
     row.itemId === null
@@ -827,14 +838,17 @@ function NotaLine({
     <>
       <Text style={styles.number}>{row.number}</Text>
       <View style={styles.rowText}>
-        <Text
-          style={part.pick ? styles.toPick : row.partName === null ? styles.noPart : styles.name}
-        >
-          {part.text}
-        </Text>
-        <Text style={row.unclear ? styles.notaTextUnclear : styles.muted}>
-          {tp('purchasing.receive.nota.lineOnNota', { text: row.text })}
-        </Text>
+        {/* No part yet: the nota's words lead, and the part field under them asks for one. */}
+        {part.pick ? (
+          <Text style={row.unclear ? styles.notaTitleUnclear : styles.name}>{row.text}</Text>
+        ) : (
+          <>
+            <Text style={row.partName === null ? styles.noPart : styles.name}>{part.text}</Text>
+            <Text style={row.unclear ? styles.notaTextUnclear : styles.muted}>
+              {tp('purchasing.receive.nota.lineOnNota', { text: row.text })}
+            </Text>
+          </>
+        )}
         {open || summary === '' ? null : <Text style={styles.muted}>{summary}</Text>}
       </View>
     </>
@@ -882,9 +896,24 @@ function NotaLine({
       {open ? (
         <View style={styles.rowBody}>
           {row.check ? (
-            <View style={styles.reason}>
-              <Chip label={notaRowReason(row)} icon="warning" tone="warning" />
-            </View>
+            // Why it is marked, and, with no part to offer, the way to say it is right beside it.
+            <InlineAction
+              action={
+                row.suggest === null ? (
+                  <Button
+                    label={notaConfirmLabel(row)}
+                    variant="secondary"
+                    size="compact"
+                    onPress={() => onSettle(() => nota.confirm(row.key))}
+                    testID={`${testID}.confirm`}
+                  />
+                ) : null
+              }
+            >
+              <View style={styles.reason}>
+                <Chip label={notaRowReason(row)} icon="warning" tone="warning" />
+              </View>
+            </InlineAction>
           ) : settled ? (
             <SettledNote
               onUndo={row.confirmed ? () => nota.unconfirm(row.key) : null}
@@ -948,47 +977,34 @@ function NotaLine({
               testID={testID}
             />
           )}
-          {row.check ? (
+          {row.check && row.suggest !== null ? (
             // The part it most likely is, or that it is right as it is.
             <View style={styles.actions}>
-              {row.suggest === null ? null : (
-                // A box, not a button: a part's name is long and wraps.
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={tp('purchasing.receive.nota.suggest', {
-                    name: row.suggest.name,
-                  })}
-                  onPress={() => {
-                    const itemId = row.suggest!.itemId;
-                    onSettle(() => nota.assign(row.key, itemId));
-                  }}
-                  style={({ pressed }) => [styles.suggest, pressed ? styles.partPressed : null]}
-                  testID={`${testID}.suggest`}
-                >
-                  <Icon name="add" size={size.iconInline} color={color.primary} />
-                  <View style={styles.partText}>
-                    <Text style={styles.partLabel}>
-                      {tp('purchasing.receive.nota.suggestLabel')}
-                    </Text>
-                    <Text style={styles.suggestName}>{row.suggest.name}</Text>
-                  </View>
-                </Pressable>
-              )}
-              {row.suggest === null ? (
-                <Button
-                  label={notaConfirmLabel(row)}
-                  variant="secondary"
-                  size="compact"
-                  onPress={() => onSettle(() => nota.confirm(row.key))}
-                  testID={`${testID}.confirm`}
-                />
-              ) : (
-                <TextButton
-                  label={notaConfirmLabel(row)}
-                  onPress={() => onSettle(() => nota.confirm(row.key))}
-                  testID={`${testID}.confirm`}
-                />
-              )}
+              {/* A box, not a button: a part's name is long and wraps. */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={tp('purchasing.receive.nota.suggest', {
+                  name: row.suggest.name,
+                })}
+                onPress={() => {
+                  const itemId = row.suggest!.itemId;
+                  onSettle(() => nota.assign(row.key, itemId));
+                }}
+                style={({ pressed }) => [styles.suggest, pressed ? styles.partPressed : null]}
+                testID={`${testID}.suggest`}
+              >
+                <Icon name="add" size={size.iconInline} color={color.primary} />
+                <View style={styles.partText}>
+                  <Text style={styles.partLabel}>{tp('purchasing.receive.nota.suggestLabel')}</Text>
+                  <Text style={styles.suggestName}>{row.suggest.name}</Text>
+                </View>
+              </Pressable>
+              <TextButton
+                label={notaConfirmLabel(row)}
+                edge="start"
+                onPress={() => onSettle(() => nota.confirm(row.key))}
+                testID={`${testID}.confirm`}
+              />
             </View>
           ) : null}
         </View>
@@ -1126,6 +1142,7 @@ const styles = StyleSheet.create({
     borderColor: color.border,
   },
   tabText: { ...type.bodySm, color: color.textMuted },
+  addText: { ...type.bodySm, fontWeight: '600', color: color.primary },
   tabTextOn: { ...type.bodySm, fontWeight: '600', color: color.text },
   pageFrame: {
     borderRadius: radius.sm,
@@ -1173,11 +1190,7 @@ const styles = StyleSheet.create({
     marginLeft: -space.md - 3,
   },
   // The line shown on the page: tinted, its controls kept off the tint's edges.
-  rowOn: {
-    backgroundColor: color.surfaceAlt,
-    paddingRight: space.md,
-    marginRight: -space.md,
-  },
+  rowOn: { backgroundColor: color.surfaceAlt, paddingRight: space.md },
   rowOnPlain: { paddingLeft: space.md, marginLeft: -space.md },
   rowHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   rowHeadPress: { minHeight: 48 },
@@ -1200,6 +1213,7 @@ const styles = StyleSheet.create({
   },
   suggestName: { ...type.body, color: color.primary, fontWeight: '600' },
   notaTextUnclear: { ...type.bodySm, color: color.textMuted, fontStyle: 'italic' },
+  notaTitleUnclear: { ...type.bodyBold, color: color.text, fontStyle: 'italic' },
   totals: {
     marginTop: space.lg,
     paddingTop: space.md,

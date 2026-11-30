@@ -11,6 +11,7 @@ import { matchNota } from '../src/purchasing/nota-match.js';
 import {
   missingKey,
   notaConfirmLabel,
+  notaGap,
   notaPartText,
   notaRowReason,
   notaStatus,
@@ -92,6 +93,9 @@ describe('where the nota stands', () => {
       off: null,
       outside: 'Rp\u00a0200.000 tidak masuk barang pesanan',
     });
+    expect(notaGap(view.summary)).toBe(
+      'Rp\u00a0200.000 tidak masuk barang pesanan · 3 baris belum dicek',
+    );
   });
 });
 
@@ -196,8 +200,27 @@ describe('why a line is marked', () => {
       matchNota(ORDER, [page([line('tempered glass')])]),
       new Set(),
     ).rows[0]!;
-    expect(notaRowReason(row)).toBe('Tidak ada di pesanan');
+    expect(notaRowReason(row)).toBe('Tidak dipesan');
     expect(notaConfirmLabel(row)).toBe('Memang bukan pesanan');
+    // Read clearly and on no part: it is not offered an ordered part, even one still to come.
+    expect(row.suggest).toBeNull();
+  });
+
+  test('one ordered part is never offered for two unclear lines', () => {
+    const view = notaView(
+      ORDER,
+      pages('read'),
+      matchNota(ORDER, [
+        page([
+          line('lcd iphone 11 incell hitam'),
+          line('kamera belakang redmi note 13'),
+          line('kd-7781', { sure: false }),
+          line('kd-7782', { sure: false }),
+        ]),
+      ]),
+      new Set(),
+    );
+    expect(view.rows.map((row) => row.suggest)).toEqual([null, null, null, null]);
   });
 });
 
