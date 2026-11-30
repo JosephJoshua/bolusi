@@ -112,10 +112,11 @@ export function keepNumbersWhole(text: string): string {
 
 /**
  * A code written on screen (an order number such as `PO-W4M-0002`) that never wraps inside
- * itself: its hyphens become non-breaking ones. Screen text only, as for `keepNumbersWhole`.
+ * itself: its hyphens become non-breaking ones, and a word joiner follows each slash (a supplier's
+ * `INV/TSJ-ABP/2026/11/000123`). Screen text only, as for `keepNumbersWhole`.
  */
 export function keepCodeWhole(code: string): string {
-  return code.replace(/-/g, '\u2011');
+  return code.replace(/-/g, '\u2011').replace(/\/(?!\u2060)/g, '/\u2060');
 }
 
 /**

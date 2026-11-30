@@ -51,6 +51,10 @@ describe('keepNumbersWhole', () => {
 describe('keepCodeWhole', () => {
   it('makes every hyphen in a code non-breaking', () => {
     expect(keepCodeWhole('PO-W4M-0002')).toBe('PO‑W4M‑0002');
+    // A slash is a break opportunity too; a word joiner after it holds the code together.
+    expect(keepCodeWhole('INV/TSJ-ABP/2026')).toBe('INV/\u2060TSJ‑ABP/\u20602026');
+    // Applied twice it changes nothing more.
+    expect(keepCodeWhole(keepCodeWhole('INV/2026'))).toBe('INV/\u20602026');
   });
 });
 

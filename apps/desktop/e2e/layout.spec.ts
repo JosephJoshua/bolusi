@@ -231,7 +231,7 @@ for (const [width, height] of [
     await page.getByTestId('purchasing.desk.billFilter.overdue').click();
     await page
       .getByTestId('purchasing.desk.bills')
-      .getByText(/INV\/MP\/2611(?!-)/)
+      .getByText(/INV\/\u2060?MP\/\u2060?2611(?!-)/)
       .first()
       .click();
     await expect(page.getByTestId('purchasing.desk.bill.payments')).toBeVisible();

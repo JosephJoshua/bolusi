@@ -107,7 +107,13 @@ const styles = StyleSheet.create({
     gap: ICON_GAP,
   },
   compactCell: { minHeight: sizes.control },
-  pickedRadio: { borderWidth: border.focus, paddingHorizontal: radioPad(border.focus) },
+  // The thicker outline takes its width from the padding on every side, so a picked cell that wraps
+  // to two lines is no taller than the others and nothing below it moves.
+  pickedRadio: {
+    borderWidth: border.focus,
+    paddingHorizontal: radioPad(border.focus),
+    paddingVertical: space.xs - (border.focus - border.hairline),
+  },
   // No lineHeight: Android 15+ drops the last word of a one-line label that has one (RN #57110).
   label: { fontSize: type.bodySm.fontSize, fontWeight: type.bodySm.fontWeight },
   compactLabel: { fontSize: type.caption.fontSize, fontWeight: '600' },

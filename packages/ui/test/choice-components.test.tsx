@@ -96,6 +96,8 @@ describe('SegmentedControl', () => {
     expect(look('bank')).toMatchObject({ borderWidth: 2 });
     expect(look('cash')).toMatchObject({ borderWidth: 1 });
     expect(look('bank').paddingHorizontal + 2).toBe(look('cash').paddingHorizontal + 1);
+    // Up and down too: a picked cell on two lines is no taller than the rest of its row.
+    expect(look('bank').paddingVertical + 2).toBe(look('cash').paddingVertical + 1);
     // Measured once, then gone: a label is in the page only in its own cell.
     expect(
       r.container.queryAll((n) => n.type === 'Text' && n.props['children'] === 'Laci kas'),

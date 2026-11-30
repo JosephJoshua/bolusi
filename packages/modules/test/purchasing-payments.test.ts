@@ -618,9 +618,9 @@ describe('how a bill reads in the list', () => {
   test('a partly paid bill says what is left, then when it falls due, its number and the nota', () => {
     const lines = billRowLines({ ...bill, dueOn: today - 8 * DAY }, 'Nota SJ-0912', today);
     expect(lines.owed).toBe('Sisa Rp 1.390.000');
-    // Each part is kept whole: no space or hyphen inside one can break the line.
+    // Each part is kept whole: no space, hyphen or slash inside one can break the line.
     expect(lines.meta.split(' · ')).toEqual([
-      expect.stringMatching(/^Jatuh tempo \d\d\/\d\d\/2026$/),
+      expect.stringMatching(/^Jatuh tempo \d\d\/⁠\d\d\/⁠2026$/),
       'TG‑W4M‑0002',
       'Nota SJ‑0912',
     ]);
