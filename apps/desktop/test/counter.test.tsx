@@ -449,13 +449,17 @@ describe('counter app over demo data', () => {
     const dialog = await screen.findByTestId('repair.desk.cancel');
     // Named as the phone names it: the counter asks for the cancel, it does not cancel.
     expect(within(dialog).getByRole('heading').textContent).toBe('Minta pembatalan');
-    expect(byTestId('repair.desk.cancel.asks').textContent).toBe('Perlu persetujuan pemilik toko.');
+    // The title and "Minta persetujuan" already say it goes to an owner: no line repeats it.
+    expect(screen.queryByTestId('repair.desk.cancel.asks')).toBeNull();
     fireEvent.change(byTestId('repair.desk.cancel.reason'), {
       target: { value: 'Pelanggan tidak jadi' },
     });
     fireEvent.click(byTestId('repair.desk.cancel.submit'));
     await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
     expect(byTestId('repair.desk.ticket.approvals').textContent).toContain('Menunggu');
+    // The record says the cancel waits; only an owner gets to answer it from here.
+    expect(byTestId('repair.desk.ticket.cancelWaiting').textContent).toBe('Menunggu pembatalan');
+    expect(screen.queryByTestId('repair.desk.ticket.action.answerCancel')).toBeNull();
   });
 
   it('opens an owner on Perlu dicek, which opens the request on its answer', async () => {
@@ -594,10 +598,12 @@ describe('counter app over demo data', () => {
     fireEvent.change(byTestId('repair.desk.price.change.reason'), {
       target: { value: 'Pelanggan tetap' },
     });
-    // Beyond the limit the customer's answer waits: an owner decides first.
+    // Beyond the limit the customer's answer waits: an owner decides first. One line says so,
+    // naming the limit, in place of the limit line.
     expect(byTestId('repair.desk.price.change.asks').textContent).toBe(
-      'Melebihi batas Anda, jadi perlu persetujuan.',
+      'Melebihi batas diskon Anda (Rp\u00A050.000), perlu persetujuan pemilik toko.',
     );
+    expect(screen.queryByTestId('repair.desk.price.change.discountLimit')).toBeNull();
     expect(screen.queryByTestId('repair.desk.price.change.agreed')).toBeNull();
     fireEvent.click(byTestId('repair.desk.price.change.submit'));
     await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');

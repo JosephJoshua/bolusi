@@ -4,7 +4,14 @@
  * own full-screen step (TicketSteps.tsx); the rest run in place. The rejected-op banner shows here,
  * where the change was made (05-operation-log §8).
  */
-import { formatDateTime, formatMoney, formatPhone, keepNumbersWhole, t } from '@bolusi/i18n';
+import {
+  formatDateTime,
+  formatMoney,
+  formatPhone,
+  joinFactsWhole,
+  keepNumbersWhole,
+  t,
+} from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -20,6 +27,7 @@ import {
   ListRow,
   numeric,
   PatternLock,
+  SyncStatusChip,
   radius,
   RollingText,
   Sheet,
@@ -69,7 +77,7 @@ import {
 import {
   discountsStanding,
   amountOwed,
-  CONTEXTUAL_ACTIONS,
+  besideFact,
   FINAL_ACTIONS,
   canSetRepairTypes,
   canTakeParts,
@@ -91,7 +99,7 @@ import {
   type TicketStep,
   repairedDoneKey,
 } from '../flows.js';
-import { useTicketPage } from '../ticket-page.js';
+import { useTicketPage, waitingCancel } from '../ticket-page.js';
 import { flaggedMissing } from '../phone-check.js';
 import {
   lineCaption,
@@ -247,6 +255,13 @@ export function TicketDetail({
   moreBack.current = moreOpen;
   const rejected =
     query.status === 'ready' ? rejectedCount(query.data.statuses[ticketId] ?? []) : 0;
+  const unsynced = useMemo(
+    () =>
+      query.status === 'ready'
+        ? (query.data.statuses[ticketId] ?? []).filter((status) => status === 'local')
+        : [],
+    [query, ticketId],
+  );
   const closeStep = (): void => setStep({ kind: 'none' });
   const leaveStep = useCallback((): void => {
     const guard = stepGuardRef.current;
@@ -554,7 +569,11 @@ export function TicketDetail({
     statusSite: runtime.statusSite,
     offersClaim: onStartClaim !== undefined,
   });
-  const primary = layout.next ?? undefined;
+  // A cancel asked of an owner holds the work: no next step is pushed until it is answered, and an
+  // owner who may answer gets the answer as the bottom action.
+  const cancelAsked = query.status === 'ready' ? waitingCancel(query.data.approvals) : undefined;
+  const primary = cancelAsked === undefined ? (layout.next ?? undefined) : undefined;
+  const answer = cancelAsked?.canDecide === true ? cancelAsked : undefined;
   // Cancelling the servisan or taking its handover back: at the end of the page and in "Lainnya".
   const finals = [...FINAL_ACTIONS].filter((action) => actions.includes(action));
   // Writes the message and opens WhatsApp on the customer's number; the person checks it and sends.
@@ -671,10 +690,18 @@ export function TicketDetail({
         )
       }
       bottomAction={
-        ticket === undefined || (primary === undefined && !hasOthers(ticket)) ? undefined : (
+        ticket === undefined ||
+        (primary === undefined && answer === undefined && !hasOthers(ticket)) ? undefined : (
           <BottomActions
             primary={
-              primary !== undefined ? (
+              answer !== undefined ? (
+                <Button
+                  label={tn('repair.approval.answer')}
+                  onPress={() => setStep({ kind: 'approval', requestId: answer.id })}
+                  disabled={runner.busy}
+                  testID={`${testID}.action.answerCancel`}
+                />
+              ) : primary !== undefined ? (
                 <Button
                   label={label(primary)}
                   onPress={() => perform(primary, ticket)}
@@ -843,15 +870,15 @@ export function TicketDetail({
     approvals: readonly ApprovalRow[],
   ): React.JSX.Element {
     const lock = row.devicePasscode === null ? null : decodeScreenLock(row.devicePasscode);
-    const device = [row.deviceBrand, row.deviceModel, row.deviceColor]
-      .filter((s) => s !== '')
-      .join(' · ');
+    // The phone's name reads as one ("Samsung Galaxy A14"); its colour is a line of its own, so a
+    // wrap never leaves a "·" at a line's end or start.
+    const device = [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
     // An action that changes one fact sits beside that fact; the bottom action is never repeated.
     // Beside the technician's name the verb alone says it: "Pilih" or "Ganti".
     const shortAssignKey: RepairKey =
       row.technicianId === null ? 'repair.action.assignShort' : 'repair.action.reassignShort';
     const contextual = (action: TicketAction): ReactNode =>
-      CONTEXTUAL_ACTIONS.has(action) && actions.includes(action) && layout.next !== action ? (
+      besideFact(action, row) && actions.includes(action) && primary !== action ? (
         <TextButton
           label={
             action === 'assign'
@@ -873,6 +900,7 @@ export function TicketDetail({
         : null;
     // The last check of the phones did not find it; whoever hands phones back may clear that.
     const missing = flagsMissing(can) && flaggedMissing(row);
+    const cancelled = row.outcome === 'cancelled';
     return (
       <View testID={`${testID}.content`}>
         {/* On a tablet the photos and history sit beside the record instead of under it. */}
@@ -883,6 +911,23 @@ export function TicketDetail({
               <Card freshId={row.id} testID={`${testID}.summary`}>
                 <View style={styles.statusRow}>
                   <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
+                  {/* Not synced yet: said on the record, not only by the header's cloud. A refused
+                      change has its own banner above. */}
+                  <SyncStatusChip
+                    syncStatuses={unsynced}
+                    pendingLabel={t('sync.chip.pending')}
+                    rejectedLabel={t('sync.chip.rejected')}
+                    onPressRejected={onOpenSyncStatus}
+                    testID={`${testID}.sync`}
+                  />
+                  {cancelAsked === undefined ? null : (
+                    <Chip
+                      label={tn('repair.approval.cancelWaiting')}
+                      icon="pending"
+                      tone="warning"
+                      testID={`${testID}.cancelWaiting`}
+                    />
+                  )}
                   {row.claimOf === null ? null : (
                     <Chip
                       label={tn('repair.warrantyClaim.title')}
@@ -938,6 +983,11 @@ export function TicketDetail({
                     <Text style={styles.device} testID={`${testID}.device`}>
                       {device}
                     </Text>
+                    {row.deviceColor === '' ? null : (
+                      <Text style={styles.deviceColor} testID={`${testID}.deviceColor`}>
+                        {row.deviceColor}
+                      </Text>
+                    )}
                     <Text style={styles.complaintLabel}>{tn('repair.condition.complaint')}</Text>
                     <Text style={styles.complaint} testID={`${testID}.complaint`}>
                       {row.complaint}
@@ -959,17 +1009,21 @@ export function TicketDetail({
                   {renderClaimLinks(row)}
                   {/* Each on its own line: "Ganti" ends the line on the page's right edge like every
                     other action, and a date never breaks in half a row at a large font. */}
-                  <Fact
-                    label={tn('repair.ticket.technician')}
-                    value={row.technicianName ?? tn('repair.ticket.unassigned')}
-                    action={contextual('assign')}
-                    testID={`${testID}.technician`}
-                    wide
-                  />
-                  {row.estimatedReadyAt === null ? null : (
+                  {/* A cancelled servisan keeps only what happened: no "Belum ada teknisi", no
+                      date it was due. */}
+                  {cancelled && row.technicianName === null ? null : (
+                    <Fact
+                      label={tn('repair.ticket.technician')}
+                      value={row.technicianName ?? tn('repair.ticket.unassigned')}
+                      action={contextual('assign')}
+                      testID={`${testID}.technician`}
+                      wide
+                    />
+                  )}
+                  {cancelled || row.estimatedReadyAt === null ? null : (
                     <Fact
                       label={tn('repair.ticket.readyBy')}
-                      value={formatDateTime(row.estimatedReadyAt)}
+                      value={keepNumbersWhole(formatDateTime(row.estimatedReadyAt))}
                       wide
                     />
                   )}
@@ -1021,9 +1075,24 @@ export function TicketDetail({
                   )}
                 </FactGrid>
                 {row.outcomeNote === null || row.outcomeNote === '' ? null : (
-                  <View style={styles.note}>
-                    <Text style={styles.complaintLabel}>{tn('repair.ticket.lastNote')}</Text>
+                  // A cancel's note is its reason, with who cancelled it and when.
+                  <View style={styles.note} testID={`${testID}.note`}>
+                    <Text style={styles.complaintLabel}>
+                      {tn(
+                        row.outcome === 'cancelled'
+                          ? 'repair.cancel.reason'
+                          : 'repair.ticket.lastNote',
+                      )}
+                    </Text>
                     <Text style={styles.complaint}>{row.outcomeNote}</Text>
+                    {row.outcome === 'cancelled' && row.cancelledAt !== null ? (
+                      <Text style={styles.noteMeta} testID={`${testID}.note.meta`}>
+                        {joinFactsWhole([
+                          ...(row.cancelledByName === null ? [] : [row.cancelledByName]),
+                          formatDateTime(row.cancelledAt),
+                        ])}
+                      </Text>
+                    ) : null}
                   </View>
                 )}
               </View>
@@ -1265,7 +1334,7 @@ export function TicketDetail({
         value={
           row.repairTypes.length === 0
             ? tn('repair.repairTypes.none')
-            : row.repairTypes.map((type) => warrantyLine(type, row.returnedAt)).join('\n')
+            : row.repairTypes.map((type) => warrantyLine(type, row.returnedAt, true)).join('\n')
         }
         wide
         action={
@@ -1305,7 +1374,7 @@ export function TicketDetail({
               id: claimOf.id,
               value: [
                 claimOf.ticketNumber,
-                ...claimOf.repairTypes.map((type) => warrantyLine(type, claimOf.returnedAt)),
+                ...claimOf.repairTypes.map((type) => warrantyLine(type, claimOf.returnedAt, true)),
               ].join('\n'),
               number: claimOf.ticketNumber,
               key: 'of' as const,
@@ -1415,10 +1484,12 @@ const styles = StyleSheet.create({
   },
   deviceText: { flex: 1 },
   device: { ...type.bodyBold, color: color.text },
+  deviceColor: { ...type.bodySm, color: color.textMuted },
   complaintLabel: { ...type.caption, color: color.textMuted, marginTop: space.sm },
   complaint: { ...type.bodySm, color: color.text },
   facts: { marginTop: space.lg },
   note: { marginTop: space.xs },
+  noteMeta: { ...type.caption, color: color.textMuted },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   // At the end of the chips' line, or of a line of its own at a large font, never at its start; as
   // tall as a chip, so it adds no height to the row.
