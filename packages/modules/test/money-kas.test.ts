@@ -1,6 +1,6 @@
 // The Kas arithmetic the phone and the PC share: money in by method, counts left to settle, today's
 // count and what customers owe or are owed.
-import { formatDateTime, formatMoney, initI18n } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatMoney, initI18n } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import enCatalog from '../money/i18n/en.json' with { type: 'json' };
@@ -741,9 +741,8 @@ describe('Cocokkan mutasi', () => {
     expect(line.method).toBe('Transfer BRI');
     expect(line.lines).toEqual([
       `Transfer BRI\u00a0· ${formatDateTime(taken.createdAt)}`,
-      'K-12\u00a0· Budi S.',
+      'K-12\u00a0· Ref. Budi S.\u00a0· Diterima oleh Siti',
     ]);
-    expect(line.takenBy).toBe('Diterima oleh Siti');
     expect(line.missing).toBe(false);
     expect(line.flaggedBy).toBeNull();
     expect(line.answers).toEqual(['matched', 'missing']);
@@ -761,6 +760,8 @@ describe('Cocokkan mutasi', () => {
     const line = checkLine(flagged, [transfer], null);
     expect(line.missing).toBe(true);
     expect(line.flaggedBy).toBe('Ditandai oleh Andi');
+    const dated = checkLine({ ...flagged, checkedAt: taken.createdAt }, [transfer], null);
+    expect(dated.flaggedBy).toBe(`Ditandai oleh Andi\u00a0· ${formatDate(taken.createdAt)}`);
     expect(line.answers).toEqual(['matched']);
     expect(
       checksCount({ rows: [taken, flagged], more: false, customers: new Map(), accounts: [] }),

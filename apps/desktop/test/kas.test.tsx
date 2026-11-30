@@ -548,7 +548,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(within(table).getByRole('button', { name: /^Cocok: EDC Mandiri/ }));
     await waitFor(() => expect(within(table).queryByText(/^EDC Mandiri\s·/)).toBeNull());
     // The note names the payment by its nota, as its row leads with it.
-    expect(await screen.findByText(/^K7Q-0101 Rp\s?1\.250\.000 ditandai cocok\.$/)).toBeTruthy();
+    expect(await screen.findByText(/^K7Q-0101\s· Rp\s?1\.250\.000 ditandai cocok\.$/)).toBeTruthy();
     fireEvent.click(
       within(table).getByRole('button', {
         name: /^Tidak ada di mutasi: Transfer BRI Rp\s?480\.000/,

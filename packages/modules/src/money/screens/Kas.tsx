@@ -10,6 +10,7 @@ import {
   AppShell,
   Banner,
   Button,
+  Chip,
   color,
   ConfirmSheet,
   Columns,
@@ -107,6 +108,7 @@ export function KasBoard({
   // Payments an owner still has to find on the statement: said only while some wait.
   const checks = usePaymentChecks(1, 0);
   const toCheck = checks.status === 'ready' ? checksCount(checks.data) : null;
+  const showChecks = onChecks !== undefined && toCheck !== null && toCheck.open > 0;
   // Cash-outs this person asked an owner for: recorded here once approved.
   const cashOuts = useOpenCashOuts();
   const record = useRecordCashOut();
@@ -228,9 +230,33 @@ export function KasBoard({
             )}
 
             {/* The store's records and where its money sits, for whoever may read them. */}
-            {mayRead && (onHistory !== undefined || onPositions !== undefined) ? (
+            {mayRead && (onHistory !== undefined || onPositions !== undefined || showChecks) ? (
               <View style={styles.links}>
                 <Rows style={bleedMargins(bleed)}>
+                  {/* Payments an owner still has to find on the statement: listed only while some wait. */}
+                  {!showChecks || toCheck === null ? null : (
+                    <ListRow
+                      bleed={bleed}
+                      primaryText={tm('money.checks.title')}
+                      secondaryText={tm('money.checks.summary', {
+                        count: `${String(toCheck.open)}${toCheck.more ? '+' : ''}`,
+                      })}
+                      secondaryAside={
+                        toCheck.missing === 0 ? null : (
+                          <Chip
+                            icon="rejected"
+                            tone="danger"
+                            label={tm('money.checks.missingCount', {
+                              count: String(toCheck.missing),
+                            })}
+                          />
+                        )
+                      }
+                      onPress={onChecks}
+                      showChevron
+                      testID={`${testID}.checks.open`}
+                    />
+                  )}
                   {onHistory === undefined ? null : (
                     <ListRow
                       bleed={bleed}
@@ -271,25 +297,6 @@ export function KasBoard({
                     />
                   ))}
                 </Rows>
-              </Section>
-            )}
-
-            {toCheck === null || toCheck.open === 0 || onChecks === undefined ? null : (
-              <Section title={tm('money.checks.title')} testID={`${testID}.checks`}>
-                <AmountRow
-                  label={tm('money.checks.summary', {
-                    count: `${String(toCheck.open)}${toCheck.more ? '+' : ''}`,
-                  })}
-                  detail={
-                    toCheck.missing === 0
-                      ? undefined
-                      : tm('money.checks.missingCount', { count: String(toCheck.missing) })
-                  }
-                  detailTone="danger"
-                  value=""
-                  onPress={onChecks}
-                  testID={`${testID}.checks.open`}
-                />
               </Section>
             )}
 

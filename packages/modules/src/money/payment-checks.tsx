@@ -2,7 +2,7 @@
 // counter took by hand, for an owner to tick off against the bank statement. A payment Xendit
 // confirmed is not here, nor a cancelled one. One flagged missing stays, with who took it and who
 // flagged it, until it is found (matched) or cancelled.
-import { formatDateTime, formatMoney } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { MONEY_PERMISSION, type PaymentCheckOutcome } from './constants.js';
@@ -91,11 +91,12 @@ export function checksCount(checks: PaymentChecks): PaymentChecksCount {
 export interface CheckLine {
   readonly title: string;
   readonly method: string;
-  /** The muted lines under the title, each one whole: "Transfer BRI · 28/11/2026 17.37". */
+  /**
+   * The muted lines under the title, each one whole: by what and when ("Transfer BRI · 28/11/2026
+   * 17.37"), then its nota, reference and who took it ("K7Q-0098 · Ref. Budi S. · Diterima oleh Siti").
+   */
   readonly lines: readonly string[];
-  /** Who took it at the counter ("Diterima oleh Siti Rahayu"). */
-  readonly takenBy: string | null;
-  /** Flagged missing: who flagged it ("Ditandai oleh Andi Pratama"); null otherwise. */
+  /** Flagged missing: who flagged it and when ("Ditandai oleh Andi Pratama · 28/11/2026"). */
   readonly flaggedBy: string | null;
   readonly missing: boolean;
   /** The answers still open, "Cocok" first: a payment flagged missing can only be found now. */
@@ -112,7 +113,15 @@ export function checkLine(
   const title = customer ?? entry.documentLabel ?? method;
   const lines = [
     [title === method ? null : method, formatDateTime(entry.createdAt)],
-    [title === entry.documentLabel ? null : entry.documentLabel, entry.reference],
+    [
+      title === entry.documentLabel ? null : entry.documentLabel,
+      entry.reference === null || entry.reference === ''
+        ? null
+        : tm('money.checks.reference', { value: entry.reference }),
+      entry.createdByName === null
+        ? null
+        : tm('money.checks.takenBy', { name: unbroken(entry.createdByName) }),
+    ],
   ]
     .map(joinParts)
     .filter((line) => line !== '');
@@ -120,14 +129,15 @@ export function checkLine(
     title: unbroken(title),
     method,
     lines,
-    takenBy:
-      entry.createdByName === null
-        ? null
-        : tm('money.checks.takenBy', { name: unbroken(entry.createdByName) }),
-    flaggedBy:
-      missing && entry.checkedByName !== null
-        ? tm('money.checks.flaggedBy', { name: unbroken(entry.checkedByName) })
-        : null,
+    // Who flagged it and since when: this group is about how long a payment has been missing.
+    flaggedBy: missing
+      ? joinParts([
+          entry.checkedByName === null
+            ? tm('money.checks.missing')
+            : tm('money.checks.flaggedBy', { name: unbroken(entry.checkedByName) }),
+          entry.checkedAt === null ? null : formatDate(entry.checkedAt),
+        ])
+      : null,
     missing,
     answers: missing ? ['matched'] : ['matched', 'missing'],
   };

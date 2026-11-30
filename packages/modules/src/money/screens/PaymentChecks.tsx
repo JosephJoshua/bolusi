@@ -4,18 +4,7 @@
  * which keeps it on the list, in its own group at the top with who flagged it, until it turns up
  * or is cancelled. Each answer can be taken back from its toast.
  */
-import {
-  Amount,
-  Button,
-  EmptyState,
-  Icon,
-  InlineAction,
-  Rows,
-  color,
-  space,
-  type,
-  Text,
-} from '@bolusi/ui';
+import { Amount, Button, EmptyState, Icon, Rows, color, space, type, Text } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -168,29 +157,26 @@ function CheckRow({
         <Text style={styles.title}>{line.title}</Text>
         <Amount value={entry.amount} size="strong" testID={`${testID}.amount`} />
       </View>
-      {[...line.lines, line.takenBy].map((text) =>
-        text === null ? null : (
-          <Text key={text} style={styles.detail}>
-            {text}
-          </Text>
-        ),
-      )}
-      {line.missing ? (
-        // A flagged one has one way on, once it turns up: who flagged it, with "Cocok" beside.
-        <View style={styles.flagRow}>
-          <InlineAction action={answerButton('matched')} testID={`${testID}.flagRow`}>
-            <View style={styles.flag} testID={`${testID}.flag`}>
+      {line.lines.map((text) => (
+        <Text key={text} style={styles.detail}>
+          {text}
+        </Text>
+      ))}
+      {/* "Cocok" first on every row, so it sits in one column down the list. Both answers are sized
+          to their words: at 360 dp half a row is too narrow for "Tidak ada di mutasi" on one line.
+          A flagged payment has one way on, once it turns up: "Cocok", with who flagged it and when
+          beside it, where the second answer stands on the other rows. */}
+      <View style={styles.answers}>
+        {line.answers.map(answerButton)}
+        {line.flaggedBy === null ? null : (
+          <View style={styles.flag} testID={`${testID}.flag`}>
+            <View style={styles.flagIcon}>
               <Icon name="rejected" size={16} color={color.danger} />
-              <Text style={styles.flagText}>{line.flaggedBy ?? tm('money.checks.missing')}</Text>
             </View>
-          </InlineAction>
-        </View>
-      ) : (
-        // "Cocok" first and the same width on every row, so it sits in one column down the list.
-        // Both sized to their words: at 360 dp half a row is too narrow for "Tidak ada di mutasi"
-        // on one line, and at a large font the longer answer wraps under "Cocok".
-        <View style={styles.answers}>{line.answers.map(answerButton)}</View>
-      )}
+            <Text style={styles.flagText}>{line.flaggedBy}</Text>
+          </View>
+        )}
+      </View>
     </View>
   );
 }
@@ -200,9 +186,16 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   title: { ...type.bodyBold, color: color.text, flex: 1 },
   detail: { ...type.caption, color: color.textMuted, marginTop: space.xs },
-  flagRow: { marginTop: space.sm },
-  flag: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  flag: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xs, flex: 1, minWidth: 0 },
+  // Level with the first line of the text beside it, however far that wraps.
+  flagIcon: { paddingTop: 2 },
   flagText: { ...type.bodySm, fontWeight: '600', color: color.danger, flexShrink: 1 },
-  answers: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
+  answers: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.sm,
+    marginTop: space.md,
+  },
   more: { marginTop: space.lg },
 });

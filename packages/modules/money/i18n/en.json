@@ -471,8 +471,8 @@
     "notFound": "Not on statement",
     "missing": "Not on the statement",
     "flaggedBy": "Flagged by {name}",
-    "doneMatched": "{title} {amount} marked found.",
-    "doneMissing": "{title} {amount} marked not on the statement.",
+    "doneMatched": "{title} · {amount} marked found.",
+    "doneMissing": "{title} · {amount} marked not on the statement.",
     "takenBy": "Taken by {name}",
     "none": "Every non-cash payment is checked.",
     "answerLabel": "{answer}: {method} {amount}, {time}",
@@ -482,6 +482,7 @@
     },
     "open": "To check",
     "missingTitle": "Not on the statement",
-    "openTitle": "Not checked yet"
+    "openTitle": "Not checked yet",
+    "reference": "Ref. {value}"
   }
 }

@@ -471,8 +471,8 @@
     "notFound": "Tidak ada di mutasi",
     "missing": "Tidak ada di mutasi",
     "flaggedBy": "Ditandai oleh {name}",
-    "doneMatched": "{title} {amount} ditandai cocok.",
-    "doneMissing": "{title} {amount} ditandai tidak ada di mutasi.",
+    "doneMatched": "{title} · {amount} ditandai cocok.",
+    "doneMissing": "{title} · {amount} ditandai tidak ada di mutasi.",
     "takenBy": "Diterima oleh {name}",
     "none": "Semua pembayaran nontunai sudah dicocokkan.",
     "answerLabel": "{answer}: {method} {amount}, {time}",
@@ -482,6 +482,7 @@
     },
     "open": "Perlu dicek",
     "missingTitle": "Tidak ada di mutasi",
-    "openTitle": "Belum dicek"
+    "openTitle": "Belum dicek",
+    "reference": "Ref. {value}"
   }
 }

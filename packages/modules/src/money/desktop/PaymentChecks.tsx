@@ -37,7 +37,7 @@ export function PaymentChecks(): React.JSX.Element {
     if (words === '' || loaded === null) return all;
     return all.filter((entry) => {
       const line = lineOf(loaded, entry);
-      const haystack = [line.title, ...line.lines, line.takenBy ?? '', formatMoney(entry.amount)]
+      const haystack = [line.title, ...line.lines, formatMoney(entry.amount)]
         .join(' ')
         .replace(/\u00a0/g, ' ')
         .toLowerCase();
@@ -59,7 +59,6 @@ export function PaymentChecks(): React.JSX.Element {
         meta: { track: 'minmax(280px, 1fr)' },
         cell: ({ row: { original: entry } }) => {
           const line = lineFor(entry);
-          const people = [line.takenBy, line.flaggedBy].filter((part) => part !== null);
           return (
             <span className="block min-w-0">
               <span className="flex min-w-0 items-center gap-3 whitespace-nowrap">
@@ -70,17 +69,17 @@ export function PaymentChecks(): React.JSX.Element {
                     data-testid={`${testId}.flag.${entry.id}`}
                   >
                     <CircleAlert size={14} aria-hidden />
-                    {tm('money.checks.missing')}
+                    {line.flaggedBy}
                   </span>
                 ) : null}
               </span>
-              <OverflowText
-                text={line.lines.join('\u00a0· ')}
-                className="tabular text-small text-text-muted"
-              />
-              {people.length === 0 ? null : (
-                <OverflowText text={people.join(' · ')} className="text-small text-text-muted" />
-              )}
+              {line.lines.map((text) => (
+                <OverflowText
+                  key={text}
+                  text={text}
+                  className="tabular text-small text-text-muted"
+                />
+              ))}
             </span>
           );
         },
