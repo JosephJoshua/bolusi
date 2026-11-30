@@ -180,6 +180,8 @@ export interface TableFrameProps<T, V extends TableView<unknown>> {
   /** Shown instead of the empty state while the read failed or is not allowed. */
   readonly problem?: ReactNode;
   readonly rowHeight?: number;
+  /** Cells sit at the top of a tall row, for rows of several lines. */
+  readonly rowAlign?: 'center' | 'start' | undefined;
   readonly label: string;
   readonly testId: string;
   readonly bodyRef?: RefObject<HTMLDivElement | null> | undefined;
@@ -208,6 +210,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
   empty,
   problem,
   rowHeight,
+  rowAlign,
   label,
   testId,
   bodyRef,
@@ -312,6 +315,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
           ))
         }
         {...(rowHeight === undefined ? {} : { rowHeight })}
+        {...(rowAlign === undefined ? {} : { rowAlign })}
         label={label}
         testId={testId}
       />

@@ -11,6 +11,7 @@ import type { DecisionOpening } from '@bolusi/device/bootstrap/person-access';
 import type { PinOutcome } from '@bolusi/device/bootstrap/session';
 import { proofKindsFor, type ProofKind } from '@bolusi/device/models/approval-pin/model';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
+import type { AiLimitsView } from '@bolusi/device/models/ai-limits/model';
 import type { DeviceList } from '@bolusi/device/models/devices/model';
 import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import type { LoginResult } from '@bolusi/device/models/enrollment/model';
@@ -49,6 +50,7 @@ import {
   DEMO_STORE_NAME,
   demoApprovalPinFor,
   demoRuntimeFor,
+  demoAiLimitsFor,
   demoDevicesFor,
   demoStaffFor,
   type DemoPerson,
@@ -566,6 +568,12 @@ function useSettingsAccess(
             block: (deviceId) => call<void>('devices.block', deviceId),
           }
         : undefined,
+      aiLimits: canSetLimits
+        ? {
+            load: () => call<AiLimitsView>('aiLimits.load'),
+            set: (target, monthlyRp) => call<void>('aiLimits.set', target, monthlyRp),
+          }
+        : undefined,
       chooseLocale: (locale) => call<void>('device.setLocale', locale),
       approvalPin: makesDecisions ? approval : undefined,
     };
@@ -625,6 +633,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
       approvalPin: approval,
       staff: demoStaffFor(person),
       devices: demoDevicesFor(person),
+      aiLimits: demoAiLimitsFor(person),
       chooseLocale: (next) => {
         setLocale(next);
         setDemoLocale(next);

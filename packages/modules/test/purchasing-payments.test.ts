@@ -626,7 +626,10 @@ describe('how a bill reads in the list', () => {
       'Total\u00a0Rp\u00a01.500.000',
       expect.stringMatching(/^Jatuh tempo \d\d\/\d\d\/2026$/),
     ]);
-    expect(lines.meta.split('\u00a0· ')).toEqual(['TG‑W4M‑0002', 'Nota SJ‑0912']);
+    expect(lines.meta.split('\u00a0· ')).toEqual([
+      'TG-\u2060W4M-\u20600002',
+      'Nota\u00a0SJ-\u20600912',
+    ]);
     expect(billChip({ ...bill, dueOn: today - 8 * DAY }, today).key).toBe(
       'purchasing.bill.statusLate',
     );
@@ -651,7 +654,7 @@ describe('how a bill reads in the list', () => {
     const lines = billRowLines({ ...bill, balance: 0, dueOn: today }, 'Nota SJ-0912', today);
     expect(lines.amount).toBe(1_500_000);
     expect(lines.details).toBeNull();
-    expect(lines.meta).toBe('TG‑W4M‑0002\u00a0· Nota\u00a0SJ‑0912');
+    expect(lines.meta).toBe('TG-\u2060W4M-\u20600002\u00a0· Nota\u00a0SJ-\u20600912');
     expect(billChip({ ...bill, balance: 0, dueOn: today }, today).key).toBe(
       'purchasing.bill.settled',
     );

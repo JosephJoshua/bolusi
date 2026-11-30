@@ -158,7 +158,12 @@ const OpnameListRow = memo(function OpnameListRow({
     <RecordRow
       title={scope}
       chip={chip}
-      details={opnameProgressText(row)}
+      progress={{
+        done: row.countedCount,
+        total: row.partCount,
+        unit: ti('inventory.opname.progressUnit'),
+        label: opnameProgressText(row),
+      }}
       meta={meta}
       selected={selected}
       onPress={() => onOpen(row.id)}

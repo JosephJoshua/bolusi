@@ -13,12 +13,7 @@ import { RecordRow } from '../../../screen-kit/screens/record-row.js';
 import { INVENTORY_PERMISSION } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
-import {
-  TRANSFER_STAGE_CHIP,
-  otherStoreText,
-  transferProgress,
-  type StoreChoice,
-} from '../../transfers/form.js';
+import { TRANSFER_STAGE_CHIP, otherStoreText, type StoreChoice } from '../../transfers/form.js';
 import type { TransferFilter, TransferRow } from '../../transfers/queries.js';
 import { useStores } from '../../transfers/stores.js';
 
@@ -177,7 +172,16 @@ const TransferListRow = memo(function TransferListRow({
     <RecordRow
       title={store}
       chip={{ label: stageLabel, icon: stage.icon, tone: stage.tone }}
-      details={transferProgress(row)}
+      details={ti('inventory.transfer.list.parts', { count: row.lineCount })}
+      progress={{
+        done: row.arrivedQty,
+        total: row.sentQty,
+        unit: ti('inventory.transfer.list.progressUnit'),
+        label: ti('inventory.transfer.list.progress', {
+          arrived: row.arrivedQty,
+          sent: row.sentQty,
+        }),
+      }}
       meta={meta}
       selected={selected}
       onPress={() => onOpen(row.id)}

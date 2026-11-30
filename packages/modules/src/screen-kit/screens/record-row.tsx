@@ -1,10 +1,10 @@
 /**
  * One record in a phone list of records (orders, bills, returns, transfers, stock counts): who or
  * what it is with its amount beside it, where it stands as a chip on its own line under that, then
- * how far it got and the line that finds it (its number and date). Every such list draws its rows
+ * how far it got (words, then a bar) and the line that finds it (its number and date). Every such list draws its rows
  * with this, so the chip never sits beside the title on one list and under it on the next.
  */
-import { Chip, Text, ValueText, color, space, touch, type } from '@bolusi/ui';
+import { Chip, Progress, Text, ValueText, color, space, touch, type } from '@bolusi/ui';
 import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -17,8 +17,11 @@ export interface RecordRowProps {
   readonly spoken?: string | undefined;
   /** Where it stands; left out where the list's view already says it. */
   readonly chip: Pick<ComponentProps<typeof Chip>, 'label' | 'icon' | 'tone'> | null;
-  /** How far it got ("4/9 diterima"). */
+  /** What it holds or how it stands, in words ("2 sparepart", "Jatuh tempo 02/08/2026"). */
   readonly details?: string | null | undefined;
+  /** How far it got, as a bar after the words ("4/9 diterima"). */
+  readonly progress?:
+    Pick<ComponentProps<typeof Progress>, 'done' | 'total' | 'unit' | 'label'> | null | undefined;
   /** The line that finds it: its number and date. */
   readonly meta: string;
   /** Open beside the list on a wide screen. */
@@ -32,6 +35,7 @@ export function RecordRow({
   trailing,
   chip,
   details = null,
+  progress = null,
   meta,
   selected,
   onPress,
@@ -42,7 +46,14 @@ export function RecordRow({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={[title, spoken ?? null, chip?.label ?? null, details, meta]
+      accessibilityLabel={[
+        title,
+        spoken ?? null,
+        chip?.label ?? null,
+        details,
+        progress?.label ?? null,
+        meta,
+      ]
         .filter((part): part is string => part !== null && part !== '')
         .join(', ')}
       accessibilityState={{ selected }}
@@ -64,7 +75,12 @@ export function RecordRow({
           <Chip label={chip.label} icon={chip.icon} tone={chip.tone} />
         </View>
       )}
-      {details === null ? null : <Text style={styles.details}>{details}</Text>}
+      {details === null && progress === null ? null : (
+        <View style={styles.progressLine}>
+          {details === null ? null : <Text style={styles.details}>{details}</Text>}
+          {progress === null ? null : <Progress {...progress} testID={`${testID}.progress`} />}
+        </View>
+      )}
       <Text style={styles.meta}>{meta}</Text>
     </Pressable>
   );
@@ -81,6 +97,14 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   title: { ...type.bodyBold, color: color.text, flex: 1 },
   chipLine: { flexDirection: 'row' },
+  // The words and the bar share a line while they fit, the bar under the words when not.
+  progressLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.md,
+    rowGap: space.xs,
+  },
   details: { ...type.bodySm, color: color.text },
   meta: { ...type.caption, color: color.textMuted },
 });

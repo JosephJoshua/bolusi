@@ -301,11 +301,10 @@ type ListedRow =
   | { readonly kind: 'bill'; readonly row: BillRow }
   | { readonly kind: 'return'; readonly row: ReturnRow };
 
-/** "Dipesan · 2 dari 5 diterima": how far an order has come, in one line. */
-export function orderProgress(row: OrderRow): string {
-  const parts = tp('purchasing.list.parts', { count: row.lineCount });
-  if (row.stage === 'draft' || row.stage === 'ordered') return parts;
-  return `${parts} · ${tp('purchasing.list.progress', { received: row.receivedQty, ordered: row.orderedQty })}`;
+/** "4 dari 9 diterima" once anything has arrived; before that an order has no progress to show. */
+function receivedText(row: OrderRow): string | null {
+  if (row.stage === 'draft' || row.stage === 'ordered') return null;
+  return tp('purchasing.list.progress', { received: row.receivedQty, ordered: row.orderedQty });
 }
 
 interface OrderListRowProps {
@@ -324,11 +323,22 @@ const OrderListRow = memo(function OrderListRow({
 }: OrderListRowProps): React.JSX.Element {
   const stage = STAGE_CHIP[row.stage];
   const meta = `${row.orderNumber} · ${formatDate(row.orderedAt ?? row.createdAt)}`;
+  const received = receivedText(row);
   return (
     <RecordRow
       title={row.supplierName}
       chip={{ label: tp(`purchasing.stage.${row.stage}`), icon: stage.icon, tone: stage.tone }}
-      details={orderProgress(row)}
+      details={tp('purchasing.list.parts', { count: row.lineCount })}
+      progress={
+        received === null
+          ? null
+          : {
+              done: row.receivedQty,
+              total: row.orderedQty,
+              unit: tp('purchasing.list.progressUnit'),
+              label: received,
+            }
+      }
       meta={meta}
       selected={selected}
       onPress={() => onOpen(row.id)}
