@@ -401,7 +401,7 @@ test('a split payment needs every part, and an EDC payment its approval code', a
   await expect(page.getByTestId('repair.handover.pay.line1.pick')).toHaveCount(0);
   await expect(page.getByTestId('repair.handover.pay.add')).toHaveCount(0);
   await expect(page.getByTestId('repair.handover.primaryHint')).toHaveText(
-    'Pilih metode pembayaran terlebih dahulu.',
+    'Pilih metode pembayaran.',
   );
   await page.getByTestId('repair.handover.pay.line1').scrollIntoViewIfNeeded();
   await shoot(page, 'handover-split-unpicked');

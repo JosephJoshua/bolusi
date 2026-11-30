@@ -24,6 +24,7 @@ import {
   size,
   space,
   SyncStatusChip,
+  resolveSyncChip,
   Text,
   TextButton,
   touch,
@@ -575,6 +576,8 @@ const TicketRow = memo(function TicketRow({
       : null;
   const details = [device, who].filter((s) => s !== null && s !== '').join(' · ');
   const reason = showCancel ? row.outcomeNote : null;
+  // Not yet sent is a quiet mark beside the number; a refusal keeps its chip, to open and fix.
+  const syncKind = resolveSyncChip(syncStatuses);
   // A cancelled servisan costs the customer its fee, never the repair price (none before fees).
   const amount = amountOwed(row);
   const feeChanged =
@@ -596,6 +599,7 @@ const TicketRow = memo(function TicketRow({
     approvalWaiting ? tn('repair.board.approvalWaiting') : '',
     missing ? tn('repair.board.missing') : '',
     waitedDays === null ? '' : tn('repair.board.waited', { days: waitedDays }),
+    syncKind === 'pending' ? t('sync.chip.pending') : '',
   ]
     .filter((s) => s !== '')
     .join(', ');
@@ -644,11 +648,21 @@ const TicketRow = memo(function TicketRow({
               </View>
             )}
           </View>
-          <Text style={styles.number} testID={`${testID}.number`}>
-            {showCancel && row.cancelledAt !== null
-              ? `${formatDateTime(row.cancelledAt)} · ${row.ticketNumber}`
-              : row.ticketNumber}
-          </Text>
+          <View style={styles.numberRow}>
+            {syncKind === 'pending' ? (
+              <Icon
+                name="syncOffline"
+                size={size.iconChip}
+                color={color.textMuted}
+                testID={`${syncTestID}.pending`}
+              />
+            ) : null}
+            <Text style={styles.number} testID={`${testID}.number`}>
+              {showCancel && row.cancelledAt !== null
+                ? `${formatDateTime(row.cancelledAt)} · ${row.ticketNumber}`
+                : row.ticketNumber}
+            </Text>
+          </View>
         </View>
         {reason === null || reason === '' ? null : (
           <ValueText lines={2} style={styles.reason} testID={`${testID}.reason`}>
@@ -699,13 +713,15 @@ const TicketRow = memo(function TicketRow({
               testID={`${testID}.uncollected`}
             />
           )}
-          <SyncStatusChip
-            syncStatuses={syncStatuses}
-            pendingLabel={t('sync.chip.pending')}
-            rejectedLabel={t('sync.chip.rejected')}
-            onPressRejected={onOpenSyncStatus}
-            testID={syncTestID}
-          />
+          {syncKind === 'rejected' ? (
+            <SyncStatusChip
+              syncStatuses={syncStatuses}
+              pendingLabel={t('sync.chip.pending')}
+              rejectedLabel={t('sync.chip.rejected')}
+              onPressRejected={onOpenSyncStatus}
+              testID={syncTestID}
+            />
+          ) : null}
         </View>
       </View>
     </Pressable>
@@ -777,5 +793,12 @@ const styles = StyleSheet.create({
   facts: { flex: 1 },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   whoText: { flexShrink: 1 },
-  number: { ...type.caption, color: color.textMuted, marginLeft: 'auto', flexShrink: 0 },
+  numberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    marginLeft: 'auto',
+    flexShrink: 0,
+  },
+  number: { ...type.caption, color: color.textMuted },
 });
