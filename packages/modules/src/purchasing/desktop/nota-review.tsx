@@ -10,7 +10,6 @@ import {
   Button,
   Chip,
   IconButton,
-  OverflowText,
   PageView,
   PickButton,
   Segmented,
@@ -18,7 +17,14 @@ import {
   TextArea,
   type PickButtonOption,
 } from '@bolusi/ui-web';
-import { Camera, CircleAlert, CircleCheck, NotebookPen, TriangleAlert } from 'lucide-react';
+import {
+  Camera,
+  CircleAlert,
+  CircleCheck,
+  NotebookPen,
+  Sparkles,
+  TriangleAlert,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
@@ -32,9 +38,9 @@ import {
   missingKey,
   notaActionLabel,
   notaConfirmLabel,
+  notaPartText,
   notaRowReason,
   notaTotals,
-  receivedRp,
   type NotaMissing,
   type NotaRow,
   type NotaScan,
@@ -52,13 +58,13 @@ function clsx(...names: readonly (string | null | false | undefined)[]): string 
 }
 const NO_PHOTO: ThumbnailLoader = () => Promise.resolve({ kind: 'unavailable' });
 /**
- * No. | Di nota | Barang pesanan | Datang | Harga beli, and on a wide screen Dipesan before Datang
- * and Jumlah last. Spelled out whole, so the styles find them.
+ * No. | Di nota | Barang pesanan | Datang | Harga beli, and on a wide screen (1536 px) Dipesan
+ * before Datang and Jumlah last. Spelled out whole, so the styles find them.
  */
 const GRID =
-  'grid grid-cols-[2rem_minmax(0,1fr)_minmax(0,1.2fr)_4.25rem_7rem] xl:grid-cols-[2rem_minmax(0,1fr)_minmax(0,1.2fr)_4rem_4.5rem_7.5rem_8rem]';
-/** A cell only a wide screen has room for. */
-const WIDE = 'hidden xl:block';
+  'grid grid-cols-[2rem_minmax(0,1fr)_minmax(0,1.2fr)_4.25rem_7rem] 2xl:grid-cols-[2rem_minmax(0,1fr)_minmax(0,1.2fr)_4rem_4.5rem_7.5rem_8rem]';
+/** A cell only a wide screen has room for: below it the names being compared take the room. */
+const WIDE = 'hidden 2xl:block';
 
 export function NotaReview({
   form,
@@ -73,13 +79,37 @@ export function NotaReview({
 }): React.JSX.Element {
   const runtime = usePurchasingRuntime();
   const [filter, setFilter] = useState<'all' | 'check'>('all');
-  const [selected, setSelected] = useState<string | null>(null);
-  const [pageAt, setPageAt] = useState(0);
+  // The first line to look at is shown on its page from the start.
+  const [selected, setSelected] = useState<string | null>(
+    () => nota.rows.find((row) => row.check)?.key ?? null,
+  );
+  const [pageAt, setPageAt] = useState(() => nota.rows.find((row) => row.check)?.page ?? 0);
+  // Lines settled while listing the ones to look at stay in the list, marked done with a way back,
+  // until the list is changed.
+  const [settled, setSettled] = useState<ReadonlySet<string>>(new Set());
   const [noting, setNoting] = useState(false);
   const page = nota.pages[Math.min(pageAt, nota.pages.length - 1)] ?? null;
   const photo = useThumbnailState(runtime.loadPhoto ?? NO_PHOTO, page?.ref ?? null);
-  const rows = filter === 'check' ? nota.rows.filter((row) => row.check) : nota.rows;
-  const missing = filter === 'check' ? nota.missing.filter((line) => line.check) : nota.missing;
+  const rows =
+    filter === 'check' ? nota.rows.filter((row) => row.check || settled.has(row.key)) : nota.rows;
+  const missing =
+    filter === 'check'
+      ? nota.missing.filter((line) => line.check || settled.has(missingKey(line.itemId)))
+      : nota.missing;
+  const showFilter = (next: 'all' | 'check'): void => {
+    setFilter(next);
+    setSettled(new Set());
+  };
+  // Settling a line: it stays where it is, marked, and the next line to look at is shown.
+  const settle = (key: string, act: () => void): void => {
+    act();
+    setSettled((now) => new Set([...now, key]));
+    const next = nota.rows.find((row) => row.check && row.key !== key && !settled.has(row.key));
+    if (next !== undefined) {
+      setSelected(next.key);
+      setPageAt(next.page);
+    }
+  };
   const toCheck = nota.summary?.toCheck ?? 0;
   const totals = notaTotals(nota.summary);
   const marked = nota.rows.find((row) => row.key === selected) ?? null;
@@ -144,7 +174,7 @@ export function NotaReview({
       .sort((a, b) => a.off - b.off)[0];
     if (near === undefined || near.off > NEAR) return false;
     setSelected(near.row.key);
-    if (filter === 'check' && !near.row.check) setFilter('all');
+    if (filter === 'check' && !near.row.check && !settled.has(near.row.key)) showFilter('all');
     document
       .querySelector(`[data-testid="${testId}.row.${near.row.number}"]`)
       ?.scrollIntoView({ block: 'nearest' });
@@ -227,7 +257,7 @@ export function NotaReview({
               },
             ]}
             value={filter}
-            onChange={setFilter}
+            onChange={showFilter}
             label={tp('purchasing.receive.nota.filter')}
             size="sm"
             testId={`${testId}.filter`}
@@ -252,6 +282,35 @@ export function NotaReview({
               data-testid={`${testId}.again`}
             />
           ) : null}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+            {totals === null ? null : (
+              <span
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body"
+                data-testid={`${testId}.totals`}
+              >
+                <span className="text-text-muted">{tp('purchasing.receive.nota.totalLabel')}</span>
+                <span className="tabular font-semibold text-text">{totals.total}</span>
+                {totals.match === true ? (
+                  <Chip
+                    label={tp('purchasing.receive.nota.totalMatch')}
+                    icon={CircleCheck}
+                    tone="success"
+                  />
+                ) : null}
+                {totals.off === null ? null : (
+                  <Chip label={totals.off} icon={TriangleAlert} tone="warning" />
+                )}
+              </span>
+            )}
+            <Button
+              label={tp('purchasing.receive.note')}
+              icon={NotebookPen}
+              variant="text"
+              size="sm"
+              onClick={() => setNoting((now) => !now)}
+              data-testid={`${testId}.noteToggle`}
+            />
+          </div>
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-sm border border-border">
@@ -281,7 +340,7 @@ export function NotaReview({
                     'flex h-9 items-center text-small font-semibold text-text-muted',
                     end ? 'justify-end' : null,
                     key === 'part' ? 'px-2' : null,
-                    key === 'amount' || key === 'ordered' ? 'hidden xl:flex' : null,
+                    key === 'amount' || key === 'ordered' ? 'hidden 2xl:flex' : null,
                   )}
                 >
                   {title}
@@ -303,69 +362,30 @@ export function NotaReview({
                   find={find}
                   selected={selected === row.key}
                   onSelect={() => pick(row)}
+                  settled={settled.has(row.key)}
+                  onSettle={(act) => settle(row.key, act)}
                   testId={`${testId}.row.${row.number}`}
                 />
               ))
             )}
             {missing.length === 0 ? null : (
               <div data-testid={`${testId}.missing`}>
-                <div className="border-b border-border bg-surface-alt px-3 py-1.5">
-                  <p className="text-small font-semibold text-text">
-                    {tp('purchasing.receive.nota.missingTitle', { count: missing.length })}
-                    <span className="font-normal text-text-muted">
-                      {' · '}
-                      {tp('purchasing.receive.nota.missingHint')}
-                    </span>
-                  </p>
-                </div>
+                <p className="border-b border-border bg-surface-alt px-3 py-1.5 text-small font-semibold text-text">
+                  {tp('purchasing.receive.nota.missingTitle', { count: missing.length })}
+                </p>
                 {missing.map((line) => (
                   <MissingRow
                     key={line.itemId}
                     line={line}
                     form={form}
                     nota={nota}
+                    settled={settled.has(missingKey(line.itemId))}
+                    onSettle={(act) => settle(missingKey(line.itemId), act)}
                     testId={`${testId}.missing.${line.itemId}`}
                   />
                 ))}
               </div>
             )}
-          </div>
-
-          <div
-            className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-surface-alt px-3 py-2"
-            data-testid={`${testId}.totals`}
-          >
-            {totals === null ? null : (
-              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body">
-                <span className="text-text-muted">{tp('purchasing.receive.nota.totalLabel')}</span>
-                <span className="tabular font-semibold text-text">{totals.total}</span>
-                {totals.match === true ? (
-                  <Chip
-                    label={tp('purchasing.receive.nota.totalMatch')}
-                    icon={CircleCheck}
-                    tone="success"
-                  />
-                ) : null}
-                {totals.off === null ? null : (
-                  <Chip label={totals.off} icon={TriangleAlert} tone="warning" />
-                )}
-              </span>
-            )}
-            <Button
-              label={tp('purchasing.receive.note')}
-              icon={NotebookPen}
-              variant="text"
-              size="sm"
-              className="-my-1"
-              onClick={() => setNoting((now) => !now)}
-              data-testid={`${testId}.noteToggle`}
-            />
-            <span className="ml-auto flex items-baseline gap-2 text-body">
-              <span className="text-text-muted">{tp('purchasing.receive.nota.receivedLabel')}</span>
-              <span className="tabular text-title font-bold text-text">
-                {formatMoney(receivedRp(form.counts, form.prices))}
-              </span>
-            </span>
           </div>
         </div>
         {noting || form.note !== '' ? (
@@ -392,6 +412,8 @@ function NotaTableRow({
   find,
   selected,
   onSelect,
+  settled,
+  onSettle,
   testId,
 }: {
   readonly row: NotaRow;
@@ -401,10 +423,14 @@ function NotaTableRow({
   readonly find: (text: string) => readonly PickButtonOption[];
   readonly selected: boolean;
   readonly onSelect: () => void;
+  /** Settled while the lines to look at are listed: it stays, marked done, with a way back. */
+  readonly settled: boolean;
+  readonly onSettle: (act: () => void) => void;
   readonly testId: string;
 }): React.JSX.Element {
   const count = row.itemId === null ? null : (form.counts[row.itemId] ?? 0);
   const price = row.itemId === null ? null : Number(form.prices[row.itemId] ?? '') || null;
+  const part = notaPartText(row);
   return (
     <div
       role="row"
@@ -424,20 +450,26 @@ function NotaTableRow({
         <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-warning" />
       ) : null}
       <span className="tabular text-small text-text-muted">{row.number}</span>
-      <OverflowText
-        text={row.text}
-        className={clsx('text-body', row.unclear ? 'italic text-text-muted' : 'text-text')}
-      />
+      {/* Both names wrap: reading them side by side is the whole task. */}
+      <span
+        className={clsx(
+          'min-w-0 break-words text-body',
+          row.unclear ? 'italic text-text-muted' : 'text-text',
+        )}
+      >
+        {row.text}
+      </span>
       <PickButton
         options={options}
-        value={row.itemId ?? NONE}
-        onChange={(value) => nota.assign(row.key, value === NONE ? null : value)}
-        placeholder={tp('purchasing.receive.nota.noPart')}
+        value={row.itemId ?? (row.confirmed ? NONE : null)}
+        onChange={(value) => onSettle(() => nota.assign(row.key, value === NONE ? null : value))}
+        placeholder={part.text}
         label={tp('purchasing.receive.nota.colPart')}
         searchPlaceholder={tp('purchasing.receive.nota.findPart')}
         clearLabel={tp('purchasing.receive.nota.clear')}
         find={find}
-        muted={row.itemId === null}
+        muted={row.itemId === null && !part.pick}
+        attention={part.pick}
         quiet={!row.check}
         testId={`${testId}.part`}
       />
@@ -479,23 +511,73 @@ function NotaTableRow({
         </>
       )}
       {row.check ? (
-        // Why it is marked and the way to settle it, under the line across the table.
+        // Why it is marked and the ways to settle it, under the line across the table: the part it
+        // most likely is, or that it is right as it is.
         <span className="col-start-2 col-end-[-1] flex flex-wrap items-center gap-3 pb-1">
           <Chip label={notaRowReason(row)} icon={TriangleAlert} tone="warning" />
+          {row.suggest === null ? null : (
+            <Button
+              label={tp('purchasing.receive.nota.suggest', { name: row.suggest.name })}
+              icon={Sparkles}
+              variant="secondary"
+              size="sm"
+              onClick={(event) => {
+                event.stopPropagation();
+                const itemId = row.suggest!.itemId;
+                onSettle(() => nota.assign(row.key, itemId));
+              }}
+              data-testid={`${testId}.suggest`}
+            />
+          )}
           <Button
             label={notaConfirmLabel(row)}
             icon={CircleCheck}
-            variant="secondary"
+            variant={row.suggest === null ? 'secondary' : 'text'}
             size="sm"
             onClick={(event) => {
               event.stopPropagation();
-              nota.confirm(row.key);
+              onSettle(() => nota.confirm(row.key));
             }}
             data-testid={`${testId}.confirm`}
           />
         </span>
+      ) : settled ? (
+        <SettledNote
+          onUndo={row.confirmed ? () => nota.unconfirm(row.key) : null}
+          testId={`${testId}.settled`}
+        />
       ) : null}
     </div>
+  );
+}
+
+/** A line settled while the lines to look at are listed: said done, with a way back. */
+function SettledNote({
+  onUndo,
+  testId,
+}: {
+  readonly onUndo: (() => void) | null;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <span
+      className="col-start-2 col-end-[-1] flex flex-wrap items-center gap-3 pb-1"
+      data-testid={testId}
+    >
+      <Chip label={tp('purchasing.receive.nota.settled')} icon={CircleCheck} tone="success" />
+      {onUndo === null ? null : (
+        <Button
+          label={tp('purchasing.receive.nota.undo')}
+          variant="text"
+          size="sm"
+          onClick={(event) => {
+            event.stopPropagation();
+            onUndo();
+          }}
+          data-testid={`${testId}.undo`}
+        />
+      )}
+    </span>
   );
 }
 
@@ -504,11 +586,15 @@ function MissingRow({
   line,
   form,
   nota,
+  settled,
+  onSettle,
   testId,
 }: {
   readonly line: NotaMissing;
   readonly form: ReceiveForm;
   readonly nota: NotaScan;
+  readonly settled: boolean;
+  readonly onSettle: (act: () => void) => void;
   readonly testId: string;
 }): React.JSX.Element {
   return (
@@ -524,8 +610,8 @@ function MissingRow({
         <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-warning" />
       ) : null}
       <span />
-      <span className="text-small text-text-muted">{tp('purchasing.receive.nota.notOnNota')}</span>
-      <OverflowText text={line.name} className="px-2 text-body text-text" />
+      {/* No nota words to set it beside: the name takes both name columns. */}
+      <span className="col-span-2 min-w-0 break-words text-body text-text">{line.name}</span>
       <span className={clsx(WIDE, 'tabular text-right text-body text-text-muted')}>
         {line.qty - line.received}
       </span>
@@ -540,15 +626,25 @@ function MissingRow({
       <span className={WIDE} />
       {line.check ? (
         <span className="col-start-2 col-end-[-1] flex flex-wrap items-center gap-3 pb-1">
+          <Chip
+            label={tp('purchasing.receive.nota.notOnNota')}
+            icon={TriangleAlert}
+            tone="warning"
+          />
           <Button
             label={tp('purchasing.receive.nota.confirmMissing')}
             icon={CircleCheck}
             variant="secondary"
             size="sm"
-            onClick={() => nota.confirm(missingKey(line.itemId))}
+            onClick={() => onSettle(() => nota.confirm(missingKey(line.itemId)))}
             data-testid={`${testId}.confirm`}
           />
         </span>
+      ) : settled ? (
+        <SettledNote
+          onUndo={() => nota.unconfirm(missingKey(line.itemId))}
+          testId={`${testId}.settled`}
+        />
       ) : null}
     </div>
   );
@@ -620,7 +716,7 @@ function PriceCell({
       inputMode="numeric"
       disabled={none}
       value={none ? '' : rupiahFieldText(form.prices[itemId] ?? '', MAX_UNIT_COST)}
-      placeholder={none ? '–' : tp('purchasing.desk.currency')}
+      placeholder={none ? tp('purchasing.receive.nota.colPrice') : tp('purchasing.desk.currency')}
       onChange={(event) => {
         const text = event.target.value;
         if (acceptsRupiahText(text, MAX_UNIT_COST)) form.setPrice(itemId, text.replace(/\D/g, ''));

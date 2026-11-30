@@ -1,6 +1,6 @@
 // Buying's tasks on the counter PC, each a dialog over the orders: write or finish an order, receive
 // what came, and keep the suppliers. The rules and the form's state are the phone's (`order-form`).
-import { formatPhone, t } from '@bolusi/i18n';
+import { formatMoney, formatPhone, t } from '@bolusi/i18n';
 import { Button, Dialog, IconButton, Tabs, TextArea, TextField } from '@bolusi/ui-web';
 import { Camera, ChevronRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
@@ -34,7 +34,7 @@ import {
   type OrderDraft,
 } from '../order-form.js';
 import type { OrderDetailRow, SupplierRow } from '../queries.js';
-import { useReceiveForm } from '../receive-form.js';
+import { notaTotals, receivedRp, useReceiveForm, type ReceiveForm } from '../receive-form.js';
 import { usePurchasingQuery } from '../runtime.js';
 import { parseRupiah } from '../../shared/rupiah.js';
 
@@ -199,6 +199,19 @@ export interface ReceiveDialogProps {
  * Terima barang: how many of each part came, starting at what is still to come. Once a nota photo
  * is taken it fills the window: the page beside the lines read off it (`nota-review.tsx`).
  */
+/** What the receive dialog says beside its buttons: what is missing, else what is left to look at. */
+function receiveDialogHint(form: ReceiveForm, reviewing: boolean): string | null {
+  if (form.total === 0) return tp('purchasing.receive.nothing');
+  if (!reviewing || form.nota === null) return null;
+  const toCheck = form.nota.summary?.toCheck ?? 0;
+  const outside = notaTotals(form.nota.summary)?.outside ?? null;
+  const parts = [
+    outside,
+    toCheck > 0 ? tp('purchasing.receive.nota.unchecked', { count: toCheck }) : null,
+  ].filter((one) => one !== null);
+  return parts.length === 0 ? null : parts.join(' · ');
+}
+
 export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): React.JSX.Element {
   const form = useReceiveForm(order, onDone);
   const lines = receiveLines(order.lines, form.counts);
@@ -214,12 +227,18 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
       submitLabel={tp('purchasing.receive.save')}
       onSubmit={form.save}
       submitDisabled={form.total === 0}
-      hint={
-        form.total === 0
-          ? tp('purchasing.receive.nothing')
-          : reviewing && (form.nota?.summary?.toCheck ?? 0) > 0
-            ? tp('purchasing.receive.nota.unchecked', { count: form.nota!.summary!.toCheck })
-            : null
+      hint={receiveDialogHint(form, reviewing)}
+      summary={
+        reviewing ? (
+          <span className="flex items-baseline gap-2">
+            <span className="text-body text-text-muted">
+              {tp('purchasing.receive.nota.receivedLabel')}
+            </span>
+            <span className="tabular text-title font-bold text-text">
+              {formatMoney(receivedRp(form.counts, form.prices))}
+            </span>
+          </span>
+        ) : undefined
       }
       size={reviewing ? 'xl' : 'md'}
       testId="purchasing.desk.receive"

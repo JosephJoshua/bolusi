@@ -64,6 +64,13 @@ export interface NotaRow extends NotaFill {
   readonly ordered: number | null;
   /** The nota bills more of its part than is still to come. */
   readonly over: boolean;
+  /** A person said the line is right as it is (on no part, when `itemId` is null). */
+  readonly confirmed: boolean;
+  /**
+   * For a line on no part that nobody settled: the ordered part it most likely is, a part no line
+   * took whose count still to come is the line's, or the only such part.
+   */
+  readonly suggest: { readonly itemId: string; readonly name: string } | null;
   /** Read unclearly, sums off, a loose match, on no part or over the order, and nobody has said
    * it is right. */
   readonly check: boolean;
@@ -87,6 +94,8 @@ export interface NotaSummary {
   readonly totalRp: number | null;
   readonly linesRp: number | null;
   readonly totalOff: boolean;
+  /** What the lines on no part of the order add up to, as far as their amounts were read. */
+  readonly outsideRp: number;
 }
 
 export interface NotaScan {
@@ -105,6 +114,8 @@ export interface NotaScan {
   readonly assign: (key: string, itemId: string | null) => void;
   /** The person looked at a marked line (or a missing part, by `missingKey`) and it is right. */
   readonly confirm: (key: string) => void;
+  /** Take back a `confirm`. */
+  readonly unconfirm: (key: string) => void;
 }
 
 export interface ReceiveForm {
@@ -293,6 +304,8 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
     if (next === match) return;
     picks.current = [...picks.current, [key, itemId]];
     setMatch(next);
+    // "None", picked by a person, is that line settled.
+    if (itemId === null) setConfirmed((now) => new Set([...now, key]));
     // A part that lost its line is no longer on the nota; the part that took it is filled by it.
     for (const [part, fill] of Object.entries(match.fills)) {
       if (next.fills[part]?.key !== fill.key) setCounts((now) => ({ ...now, [part]: 0 }));
@@ -316,6 +329,7 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
         },
         assign,
         confirm: (key) => setConfirmed((now) => new Set([...now, key])),
+        unconfirm: (key) => setConfirmed((now) => new Set([...now].filter((one) => one !== key))),
       }
     : null;
 
@@ -375,6 +389,8 @@ export function notaView(
             partName: part?.name ?? null,
             ordered,
             over,
+            confirmed: confirmed.has(fill.key),
+            suggest: null,
             check: (doubtful(fill) || itemId === null || over) && !confirmed.has(fill.key),
           };
         });
@@ -384,6 +400,13 @@ export function notaView(
       : lines
           .filter((line) => match.fills[line.itemId] === undefined && stillToCome(line) > 0)
           .map((line) => ({ ...line, check: !confirmed.has(missingKey(line.itemId)) }));
+  const suggestFor = (row: NotaRow): NotaRow['suggest'] => {
+    if (row.itemId !== null || row.confirmed || missing.length === 0) return null;
+    const same = missing.filter((line) => stillToCome(line) === row.qty);
+    const part = same.length === 1 ? same[0]! : missing.length === 1 ? missing[0]! : null;
+    return part === null ? null : { itemId: part.itemId, name: part.name };
+  };
+  for (const [index, row] of rows.entries()) rows[index] = { ...row, suggest: suggestFor(row) };
   const summary: NotaSummary | null =
     match === null
       ? null
@@ -396,6 +419,9 @@ export function notaView(
           totalRp: match.totalRp,
           linesRp: match.linesRp,
           totalOff: match.totalOff,
+          outsideRp: rows
+            .filter((row) => row.itemId === null)
+            .reduce((sum, row) => sum + (row.amountRp ?? 0), 0),
         };
   return {
     pages: pages.map((page, index) => ({
@@ -491,9 +517,21 @@ export function notaRowReason(
 
 /** What "Sudah benar" settles on a marked row, said for its reason. */
 export function notaConfirmLabel(row: Pick<NotaRow, 'itemId' | 'unclear' | 'sumsOff'>): string {
-  if (row.unclear || row.sumsOff) return tp('purchasing.receive.nota.confirmRead');
+  // A line on no part is settled only by saying it is no part: never by its reading alone.
   if (row.itemId === null) return tp('purchasing.receive.nota.confirmNone');
+  if (row.unclear || row.sumsOff) return tp('purchasing.receive.nota.confirmRead');
   return tp('purchasing.receive.nota.confirm');
+}
+
+/** What a row's part cell says: its part, "none" once a person said so, else a call to pick. */
+export function notaPartText(row: Pick<NotaRow, 'partName' | 'confirmed'>): {
+  readonly text: string;
+  /** Nobody picked yet: drawn as the thing to do. */
+  readonly pick: boolean;
+} {
+  if (row.partName !== null) return { text: row.partName, pick: false };
+  if (row.confirmed) return { text: tp('purchasing.receive.nota.noPart'), pick: false };
+  return { text: tp('purchasing.receive.nota.pickTitle'), pick: true };
 }
 
 /** The nota's printed total, and whether its lines make it; null while no total was read. */
@@ -503,13 +541,20 @@ export function notaTotals(summary: NotaSummary | null): {
   readonly match: boolean | null;
   /** How far the lines are from the total, said when they are. */
   readonly off: string | null;
+  /** What of the nota is on no part of the order, said when some is. */
+  readonly outside: string | null;
 } | null {
   if (summary === null || summary.totalRp === null) return null;
   const total = formatMoney(summary.totalRp);
-  if (summary.linesRp === null) return { total, match: null, off: null };
-  if (!summary.totalOff) return { total, match: true, off: null };
+  const outside =
+    summary.outsideRp > 0
+      ? tp('purchasing.receive.nota.outside', { amount: formatMoney(summary.outsideRp) })
+      : null;
+  if (summary.linesRp === null) return { total, match: null, off: null, outside };
+  if (!summary.totalOff) return { total, match: true, off: null, outside };
   return {
     total,
+    outside,
     match: false,
     off: tp('purchasing.receive.nota.totalOff', {
       lines: formatMoney(summary.linesRp),

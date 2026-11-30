@@ -227,7 +227,9 @@ for (const [width, height] of [
     await page.getByTestId('purchasing.desk.receive.nota.add').click();
     await expect(filter).toContainText('Semua (23)');
     await expect(filter).toContainText('Perlu dicek (3)');
-    await expect(page.getByTestId('purchasing.desk.receive.nota.totals')).toContainText('Cocok');
+    await expect(page.getByTestId('purchasing.desk.receive.nota.totals')).toContainText(
+      'Sesuai jumlah baris',
+    );
     await check(`receive-nota-${size}`);
     // The lines to look at, alone: the first is shown banded on its page, with why it is marked.
     await filter.getByText(/^Perlu dicek/).click();

@@ -162,7 +162,7 @@
       "whyNone": "Not on the order",
       "whyUnclear": "Unclear in the photo",
       "whyLoose": "Unsure match",
-      "totalMatch": "Matches",
+      "totalMatch": "Matches the lines",
       "totalOff": "Lines add up to {lines}, {diff} apart",
       "onRow": "Line {number} on the nota",
       "noPart": "Not an ordered part",
@@ -203,7 +203,12 @@
       "colOrdered": "Ordered",
       "colAmount": "Amount",
       "unchecked": "{count} still to check",
-      "onPage": "See page {number}"
+      "onPage": "See page {number}",
+      "outside": "{amount} not on ordered parts",
+      "settled": "Checked",
+      "undo": "Undo",
+      "suggest": "Maybe {name}",
+      "suggestLabel": "Maybe this ordered part"
     },
     "complete": "Already in full: {names}"
   },

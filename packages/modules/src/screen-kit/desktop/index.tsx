@@ -120,6 +120,7 @@ export function TaskDialog({
   submitDisabled = false,
   destructive = false,
   hint,
+  summary,
   secondary,
   size = 'sm',
   children,
@@ -138,6 +139,8 @@ export function TaskDialog({
   readonly destructive?: boolean | undefined;
   /** What is still missing, beside the buttons. */
   readonly hint?: string | null | undefined;
+  /** What the task comes to, first on the buttons' line, such as the amount being received. */
+  readonly summary?: ReactNode;
   /** A second way to finish, such as saving and starting the next one. */
   readonly secondary?:
     | {
@@ -173,6 +176,11 @@ export function TaskDialog({
           // The hint takes the rest of the line beside the buttons, or a line of its own over them
           // when that would leave it a narrow column.
           <div className="flex w-full flex-wrap items-center justify-end gap-x-3 gap-y-2">
+            {summary === undefined || summary === null ? null : (
+              <div className="shrink-0" data-testid={`${testId}.summary`}>
+                {summary}
+              </div>
+            )}
             {hint === null || hint === undefined ? null : (
               <p
                 className="min-w-0 flex-[1_1_16rem] text-small text-text-muted"

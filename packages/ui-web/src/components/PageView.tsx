@@ -10,8 +10,11 @@ import { IconButton } from './IconButton.js';
 import { PhotoFace, type PhotoLabels, type PhotoState } from './Photo.js';
 
 const ZOOMS = [1, 1.5, 2, 3] as const;
-/** The zoom (of `ZOOMS`) a marked line is shown at, so small print reads beside the form. */
-const MARK_ZOOM = 1;
+/**
+ * The zoom (of `ZOOMS`) a marked line is shown at: the page's whole width, so the line's numbers at
+ * its right end stay in view beside its words.
+ */
+const MARK_ZOOM = 0;
 /** A marked line's band, as a share of the page's height. */
 const BAND = 0.034;
 
@@ -146,7 +149,7 @@ export function PageView({
             {markTop === null ? null : (
               <div
                 aria-hidden
-                className="pointer-events-none absolute inset-x-0 border-y-2 border-primary bg-primary/10"
+                className="pointer-events-none absolute inset-x-0 rounded-sm border-2 border-primary"
                 style={{ top: `${(markTop - BAND / 2) * 100}%`, height: `${BAND * 100}%` }}
                 data-testid={testId === undefined ? undefined : `${testId}.mark`}
               />

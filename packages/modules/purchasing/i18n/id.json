@@ -162,7 +162,7 @@
       "whyNone": "Tidak ada di pesanan",
       "whyUnclear": "Kurang jelas di foto",
       "whyLoose": "Kecocokan belum pasti",
-      "totalMatch": "Cocok",
+      "totalMatch": "Sesuai jumlah baris",
       "totalOff": "Baris berjumlah {lines}, selisih {diff}",
       "onRow": "Baris {number} di nota",
       "noPart": "Bukan barang pesanan",
@@ -203,7 +203,12 @@
       "colOrdered": "Dipesan",
       "colAmount": "Jumlah",
       "unchecked": "{count} baris belum dicek",
-      "onPage": "Lihat di hal. {number}"
+      "onPage": "Lihat di hal. {number}",
+      "outside": "{amount} tidak masuk barang pesanan",
+      "settled": "Sudah dicek",
+      "undo": "Batalkan",
+      "suggest": "Mungkin {name}",
+      "suggestLabel": "Mungkin barang pesanan ini"
     },
     "complete": "Sudah lengkap: {names}"
   },

@@ -11,6 +11,7 @@ import { matchNota } from '../src/purchasing/nota-match.js';
 import {
   missingKey,
   notaConfirmLabel,
+  notaPartText,
   notaRowReason,
   notaStatus,
   notaTotals,
@@ -85,7 +86,12 @@ describe('where the nota stands', () => {
     expect(view.status).toMatchObject({ text: null, action: 'add', problem: false });
     // Two lines marked and one ordered part not on the nota.
     expect(view.summary?.toCheck).toBe(3);
-    expect(notaTotals(view.summary)).toEqual({ total: 'Rp\u00a0600.000', match: true, off: null });
+    expect(notaTotals(view.summary)).toEqual({
+      total: 'Rp\u00a0600.000',
+      match: true,
+      off: null,
+      outside: 'Rp\u00a0200.000 tidak masuk barang pesanan',
+    });
   });
 });
 
@@ -129,22 +135,36 @@ describe('the lines as rows', () => {
       total: 'Rp\u00a0900.000',
       match: false,
       off: 'Baris berjumlah Rp\u00a0400.000, selisih Rp\u00a0500.000',
+      outside: null,
     });
   });
 });
 
 describe('why a line is marked', () => {
   test('a blurred line on no part says it was read unclearly, not that it is not ordered', () => {
-    const view = notaView(
-      ORDER,
-      pages('read'),
-      matchNota(ORDER, [page([line('kd-7781 ori', { sure: false })])]),
-      new Set(),
-    );
-    const row = view.rows[0]!;
+    const nota = [
+      page([
+        line('lcd iphone 11 incell hitam'),
+        line('kamera belakang redmi note 13'),
+        line('kd-7781 ori', { sure: false }),
+      ]),
+    ];
+    const view = notaView(ORDER, pages('read'), matchNota(ORDER, nota), new Set());
+    const row = view.rows[2]!;
     expect([row.itemId, row.check]).toEqual([null, true]);
     expect(notaRowReason(row)).toBe('Kurang jelas di foto');
-    expect(notaConfirmLabel(row)).toBe('Bacaan sudah benar');
+    // With no part, its reading alone never settles it: only saying it is no part does.
+    expect(notaConfirmLabel(row)).toBe('Memang bukan pesanan');
+    expect(notaPartText(row)).toEqual({ text: 'Pilih barang pesanan', pick: true });
+    // The one ordered part no line took, still to come in the line's count, is offered.
+    expect(row.suggest).toEqual({ itemId: 'bat', name: 'Baterai Samsung A55' });
+    const said = notaView(ORDER, pages('read'), matchNota(ORDER, nota), new Set([row.key]))
+      .rows[2]!;
+    expect([said.check, said.suggest, notaPartText(said).text]).toEqual([
+      false,
+      null,
+      'Bukan barang pesanan',
+    ]);
   });
 
   test('more than is still to come, and sums that do not add up, are marked with why', () => {

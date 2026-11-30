@@ -110,7 +110,9 @@ test('a two-page nota is checked line by line beside its page', async ({ page })
   // Two lines marked, and the part the smudged line is: on no line yet, so it may not have come.
   await expect(filter).toContainText('Semua (23)');
   await expect(filter).toContainText('Perlu dicek (3)');
-  await expect(page.getByTestId('purchasing.receive.nota.totals').first()).toContainText('Cocok');
+  await expect(page.getByTestId('purchasing.receive.nota.totals').first()).toContainText(
+    'Sesuai jumlah baris',
+  );
   await shoot(page, '05-nota-review');
 
   // The lines to look at, alone.
