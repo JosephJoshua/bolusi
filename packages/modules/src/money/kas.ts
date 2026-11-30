@@ -1,6 +1,6 @@
 // The store's Kas, platform-free so the phone and the PC read it the same: what came in today by
 // method, the drawer's moves, a count's difference and what customers still owe.
-import { formatMoney } from '@bolusi/i18n';
+import { formatDate, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 
 import { BUILT_IN_CATEGORIES, categoryList, type MoneyCategory } from './categories.js';
 import {
@@ -268,6 +268,17 @@ export function countToday(counts: readonly CashCountRow[], now: number): CashCo
 /** An open balance with the customer it is for, when the document's module can name them. */
 export interface NamedBalance extends OpenBalanceRow {
   readonly customer: string | null;
+}
+
+/**
+ * The line under an owed balance: its servisan code when a customer name leads, and since when.
+ * Each fact stays whole ("Sejak 29/11/2026"); a narrow row wraps only between them.
+ */
+export function owedDetail(row: NamedBalance): string {
+  return joinFactsWhole([
+    row.customer === null ? '' : row.documentLabel,
+    tm('money.kas.since', { date: formatDate(row.since) }),
+  ]);
 }
 
 /** What money goes back for, and whose it is. */

@@ -67,7 +67,7 @@ import { useKasDay } from '../kas-day.js';
 import { turnedDownLines, useAskedAbout, useOnVoidDecided, useVoidRequests } from '../void-ask.js';
 import { approvalByLine } from '../../approvals/copy.js';
 import type { CashCountRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
-import { BUILT_IN_CATEGORY_LISTS, targetOf, type MoneyTarget } from '../kas.js';
+import { BUILT_IN_CATEGORY_LISTS, owedDetail, targetOf, type MoneyTarget } from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
 
 import {
@@ -437,12 +437,7 @@ function Today({
                   <Line
                     key={row.documentId}
                     label={row.customer ?? row.documentLabel}
-                    detail={[
-                      row.customer === null ? null : row.documentLabel,
-                      tm('money.kas.since', { date: formatDate(row.since) }),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    detail={owedDetail(row)}
                     value={formatMoney(row.balance)}
                     action={
                       may.receive ? (

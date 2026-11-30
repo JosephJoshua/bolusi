@@ -34,7 +34,7 @@ import { cashOutLine, useOpenCashOuts, useRecordCashOut } from '../cash-out.js';
 
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
-import { accountLabel, dayStart, differenceText, type NamedBalance } from '../kas.js';
+import { accountLabel, owedDetail, dayStart, differenceText, type NamedBalance } from '../kas.js';
 import { useKasDay } from '../kas-day.js';
 import type { CashCountRow } from '../queries.js';
 import { useMoneyRuntime } from '../runtime.js';
@@ -384,12 +384,7 @@ export function KasBoard({
                       <AmountRow
                         key={row.documentId}
                         label={row.customer ?? row.documentLabel}
-                        detail={[
-                          row.customer === null ? null : row.documentLabel,
-                          tm('money.kas.since', { date: formatDate(row.since) }),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
+                        detail={owedDetail(row)}
                         value={row.balance}
                         onPress={mayReceive ? () => onReceive(row) : undefined}
                         testID={`${testID}.owed.${row.documentId}`}
