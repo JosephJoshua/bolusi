@@ -467,8 +467,10 @@ describe('Kas on the PC', () => {
     fireEvent.click(await screen.findByTestId('money.desk.receive.qris.done'));
     await waitFor(() => expect(text('money.desk.receive.owed')).toBe('Rp350.000'));
     fireEvent.click(byTestId('money.desk.receive.pay.add'));
-    expect(byTestId('money.desk.receive.pay.line0.amount')).toHaveProperty('value', '350.000');
+    // The new line asks for its method before anything else.
+    expect(screen.queryByTestId('money.desk.receive.pay.line0.amount')).toBeNull();
     pick('money.desk.receive.pay.line0');
+    expect(byTestId('money.desk.receive.pay.line0.amount')).toHaveProperty('value', '350.000');
     fireEvent.click(byTestId('money.desk.receive.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.receive')).toBeNull());
     await waitFor(() => expect(screen.queryByTestId('money.desk.kas.owed.t-9')).toBeNull());
