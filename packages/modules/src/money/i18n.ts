@@ -186,6 +186,7 @@ export const MONEY_KEYS = [
   'money.kas.notCounted',
   'money.kas.counted',
   'money.kas.count',
+  'money.kas.moveHint',
   'money.kas.move',
   'money.kas.difference',
   'money.kas.waitingOwner',
