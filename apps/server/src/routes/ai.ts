@@ -63,13 +63,30 @@ export function createAiRouter(deps: ServerDeps) {
           const [limits, spend] = [await loadLimits(db), await monthSpend(db, now)];
           const limit = (scope: AiLimitScope, id: string) =>
             limits.get(limitKey(scope, id)) ?? null;
+          const storeNames =
+            granted.storeIds.length === 0
+              ? []
+              : await db
+                  .selectFrom('stores')
+                  .select(['id', 'name'])
+                  .where('id', 'in', granted.storeIds)
+                  .execute();
+          const storeName = new Map(storeNames.map((store) => [store.id, store.name]));
           const stores = granted.storeIds.map((storeId) => ({
             storeId,
+            name: storeName.get(storeId) ?? '',
             limitRp: limit('store', storeId),
             spentRp: toRp(spend.byStore.get(storeId) ?? 0),
           }));
           if (!granted.tenantWide) return { month: monthOf(now).label, stores };
-          const users = await db.selectFrom('users').select('id').execute();
+          // Everyone who may still use AI, so a limit can be set before they spend; someone gone
+          // stays listed while they have a limit or spent this month.
+          const users = await db
+            .selectFrom('users')
+            .select(['id', 'name', 'status'])
+            .where('isSystem', '=', false)
+            .orderBy('name')
+            .execute();
           return {
             month: monthOf(now).label,
             business: { limitRp: limit('business', ''), spentRp: toRp(spend.all) },
@@ -79,13 +96,13 @@ export function createAiRouter(deps: ServerDeps) {
               limitRp: limit('feature', feature),
               spentRp: toRp(spend.byFeature.get(feature) ?? 0),
             })),
-            users: users
-              .map((u) => ({
-                userId: u.id,
-                limitRp: limit('user', u.id),
-                spentRp: toRp(spend.byUser.get(u.id) ?? 0),
-              }))
-              .filter((u) => u.limitRp !== null || u.spentRp > 0),
+            users: users.flatMap((u) => {
+              const limitRp = limit('user', u.id);
+              const spentRp = toRp(spend.byUser.get(u.id) ?? 0);
+              return u.status === 'active' || limitRp !== null || spentRp > 0
+                ? [{ userId: u.id, name: u.name, limitRp, spentRp }]
+                : [];
+            }),
           };
         });
         return c.json(AiUsageRes.parse(body));

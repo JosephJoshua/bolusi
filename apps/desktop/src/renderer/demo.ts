@@ -1,5 +1,7 @@
 // Demo data for the desktop build, which runs the counter screens over the in-memory repair demo
 // before the offline core is wired in. Names here are seeded data, not interface copy.
+import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
+import { createDemoAiLimitControls } from '@bolusi/device/models/ai-limits/demo';
 import {
   DECISION_NEEDS_PIN,
   RuleRefusal,
@@ -453,4 +455,10 @@ export interface DemoApproval {
   readonly owners: readonly ConfirmingOwner[];
   /** Refuses a decision while no approval PIN proves the person. */
   readonly guard: (command: string) => void;
+}
+
+/** "Batas biaya AI" for an owner: the whole business, or a store owner's own store. */
+export function demoAiLimitsFor(person: DemoPerson): AiLimitControls | undefined {
+  if (person.role !== 'owner' && person.role !== 'storeOwner') return undefined;
+  return createDemoAiLimitControls(person.role === 'storeOwner');
 }
