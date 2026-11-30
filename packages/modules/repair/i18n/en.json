@@ -1042,7 +1042,7 @@
   },
   "attention": {
     "title": "To check",
-    "requests": "Approvals ({count})",
+    "requests": "Approvals",
     "seeAll": "See all ({count})",
     "today": "Today {time}",
     "yesterday": "Yesterday {time}",
@@ -1063,9 +1063,9 @@
     "filter": {
       "kind": "Type"
     },
-    "wrongGrades": "Part grade differs ({count})",
+    "wrongGrades": "Part grade differs",
     "countChanges": {
-      "title": "Cash records that arrived late ({count})",
+      "title": "Cash records that arrived late",
       "check": "Mark as checked",
       "checkAll": "Mark all",
       "checkAllAsk": "Mark {count} records as checked?",
@@ -1083,14 +1083,14 @@
       "countedAt": "Counted at"
     },
     "loweredCounts": {
-      "title": "Stock lowered by a count ({count})",
+      "title": "Stock lowered by a count",
       "counted": "Counted {counted} of {expected}",
       "value": "Short {count}"
     },
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
     "belowList": {
-      "title": "Priced below the list ({count})",
+      "title": "Priced below the list",
       "listed": "list {amount}"
     }
   },

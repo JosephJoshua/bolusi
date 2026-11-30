@@ -22,8 +22,9 @@ import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-nativ
 import { useEffect, useRef } from 'react';
 
 import { ChipRow, useRevealInRow } from './ChipRow.js';
+import { CountBadge } from './CountBadge.js';
 import { OptionGrid, type GridOption } from './OptionGrid.js';
-import { border, color, numeric, radius, size as sizes, space, touch, type } from '../tokens.js';
+import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
 
 /** Grows a compact pill's touch height to the §1.4 floor without growing what is drawn. */
 const COMPACT_SLOP = (touch.min - sizes.control) / 2;
@@ -71,12 +72,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexDirection: 'row',
     columnGap: space.xs,
-  },
-  count: {
-    minWidth: sizes.iconChip,
-    paddingHorizontal: space.xs,
-    borderRadius: radius.full,
-    alignItems: 'center',
   },
   // No lineHeight on a pill's one line of text: with it, Android 15+ dropped the last word of
   // "Tidak dicek" while the measured box still held it (RN issue #57110; QA runs 1 to 5). The pill's
@@ -148,23 +143,11 @@ function PillRow<V extends string>({
           {option.label}
         </Text>
         {option.count === undefined ? null : (
-          <View
+          <CountBadge
+            count={option.count}
+            selected={selected}
             testID={`${testID}.${option.value}.count`}
-            style={[
-              styles.count,
-              { backgroundColor: selected ? color.onPrimary : color.surfaceAlt },
-            ]}
-          >
-            <Text
-              style={[
-                styles.compactLabel,
-                numeric,
-                { color: selected ? color.primary : color.textMuted },
-              ]}
-            >
-              {String(option.count)}
-            </Text>
-          </View>
+          />
         )}
       </Option>
     );
