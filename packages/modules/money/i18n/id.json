@@ -229,7 +229,14 @@
       "staff": "Dicatat oleh",
       "method": "Metode"
     },
-    "searchHint": "Cari servisan, catatan, atau nama"
+    "searchHint": "Cari servisan, catatan, atau nama",
+    "searchShort": "Cari catatan",
+    "noMatches": "Tidak ada catatan yang cocok.",
+    "sort": {
+      "newest": "Terbaru",
+      "oldest": "Terlama",
+      "largest": "Jumlah terbesar"
+    }
   },
   "void": {
     "title": "Pembatalan pembayaran",

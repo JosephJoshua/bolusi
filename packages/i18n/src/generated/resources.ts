@@ -243,6 +243,13 @@ const source = {
         checkRow: 'Pilih {name}',
         refused: '{count} tidak bisa diubah:',
       },
+      list: {
+        sort: 'Urutkan',
+        filterTitle: 'Filter',
+        filter: 'Filter',
+        show: 'Terapkan',
+        clearFilters: 'Reset',
+      },
     },
     auth: {
       switcher: {
@@ -1334,6 +1341,13 @@ export const resources = {
           checkAll: 'Select all',
           checkRow: 'Select {name}',
           refused: '{count} could not be changed:',
+        },
+        list: {
+          sort: 'Sort by',
+          filterTitle: 'Filter',
+          filter: 'Filter',
+          show: 'Apply',
+          clearFilters: 'Reset',
         },
       },
       auth: {

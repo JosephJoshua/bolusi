@@ -50,9 +50,8 @@ import { ti, type InventoryKey } from '../i18n.js';
 import type { CategoryRow } from '../queries.js';
 import { useInventoryQuery } from '../runtime.js';
 
-/** "Sparepart · 3 isian", or that it is archived. */
+/** "Sparepart · 3 kolom"; an archived one sits under its own heading. */
 function categorySummary(category: CategoryRow): string {
-  if (category.archived) return ti('inventory.category.archived');
   return [
     category.isPart ? ti('inventory.category.isPart') : '',
     ti('inventory.category.fieldCount', { count: category.fields.length }),
@@ -115,21 +114,36 @@ export function CategoryList({
               testID={`${testID}.empty`}
             />
           ) : (
-            <Rows style={styles.list}>
-              {/* Archived ones last: they are kept for the items still in them. */}
-              {[...rows.filter((c) => !c.archived), ...rows.filter((c) => c.archived)].map(
-                (category) => (
-                  <ListRow
-                    key={category.id}
-                    primaryText={category.name}
-                    secondaryText={categorySummary(category)}
-                    showChevron
-                    onPress={() => onOpen(category)}
-                    testID={`${testID}.row.${category.id}`}
-                  />
-                ),
-              )}
-            </Rows>
+            <View style={styles.sections}>
+              {/* Archived ones apart and last: they are kept for the items still in them. */}
+              {[false, true].map((archived) => {
+                const group = rows.filter((c) => c.archived === archived);
+                if (group.length === 0) return null;
+                return (
+                  <View key={String(archived)}>
+                    {archived ? (
+                      <Text style={styles.groupLabel} accessibilityRole="header">
+                        {ti('inventory.category.archived')}
+                      </Text>
+                    ) : null}
+                    <Rows
+                      style={styles.list}
+                      testID={`${testID}.${archived ? 'archived' : 'active'}`}
+                    >
+                      {group.map((category) => (
+                        <ListRow
+                          key={category.id}
+                          primaryText={category.name}
+                          secondaryText={categorySummary(category)}
+                          onPress={() => onOpen(category)}
+                          testID={`${testID}.row.${category.id}`}
+                        />
+                      ))}
+                    </Rows>
+                  </View>
+                );
+              })}
+            </View>
           )
         }
       </QueryView>
@@ -143,8 +157,11 @@ export interface CategoryFormProps {
   readonly chrome: ScreenChrome;
   /** The category being edited; absent to add one. */
   readonly category?: CategoryRow | undefined;
-  /** Saved: with the notice to show, which says how many item names changed. */
-  readonly onDone: (notice: string | null) => void;
+  /**
+   * Saved: with the notice to show, which says how many item names changed, and for an archive or
+   * a return the way to put it back.
+   */
+  readonly onDone: (notice: string | null, undo?: () => Promise<void>) => void;
   readonly onCancel: () => void;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   readonly testID?: string | undefined;
@@ -179,7 +196,7 @@ export function CategoryForm({
   const jumpTo = (to: string): { readonly to: string } | null => (jump?.to === to ? jump : null);
 
   const finish = (outcome: CategorySaveOutcome): void => {
-    if (outcome.status === 'saved') onDone(outcome.notice);
+    if (outcome.status === 'saved') onDone(outcome.notice, outcome.undo);
     if (outcome.status !== 'blocked') return;
     if (outcome.at === 'field') setOpen(outcome.field);
     setJump({ to: outcome.at === 'field' ? `field:${outcome.field}` : outcome.at });
@@ -517,6 +534,9 @@ function OptionsEditor({
 
 const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg },
+  // Active and archived apart by more than a row's gap, so the archived ones read as their own set.
+  sections: { gap: space['2xl'] },
+  groupLabel: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   groups: { gap: space.lg },
   groupTitle: { ...type.bodyBold, color: color.text },
   hint: { ...type.bodySm, color: color.textMuted, marginTop: space.xs, marginBottom: space.sm },

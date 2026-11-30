@@ -7,21 +7,17 @@
  */
 import { t, translateErrorCode } from '@bolusi/i18n';
 import {
-  ActionChip,
   AppShell,
   Banner,
   BulkBar,
   Button,
-  ChipRow,
   color,
   ConfirmSheet,
   List,
   type ListState,
   numeric,
-  SearchField,
   space,
   Text,
-  ToggleChip,
   touch,
   type,
   ValueText,
@@ -41,8 +37,15 @@ import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.j
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { stockText } from '../labels.js';
 import { ti } from '../i18n.js';
-import { EMPTY_VIEW_KEY, filterCount, listInput, type ListFilter } from '../list-filter.js';
-import { NO_CATEGORY, type CategoryRow, type ItemRow } from '../queries.js';
+import {
+  EMPTY_VIEW_KEY,
+  filterCount,
+  listInput,
+  phoneFilterCount,
+  type ListFilter,
+} from '../list-filter.js';
+import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
+import type { ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 
 const PAGE = 50;
@@ -50,7 +53,6 @@ const PAGE = 50;
 export interface PartListProps {
   readonly chrome: ScreenChrome;
   readonly filter: ListFilter;
-  readonly onFilter: (filter: ListFilter) => void;
   readonly onOpenFilters: () => void;
   /** The Barang place's title and the switch to its other sections. */
   readonly place: PlaceHeader;
@@ -79,13 +81,11 @@ export interface ItemTicks extends ListTicks {
 interface LoadedParts {
   readonly rows: readonly ItemRow[];
   readonly hasMore: boolean;
-  readonly belowZero: number;
 }
 
 export function PartList({
   chrome,
   filter,
-  onFilter,
   onOpenFilters,
   place,
   onOpenPart,
@@ -97,19 +97,18 @@ export function PartList({
   const runtime = useInventoryRuntime();
   const canManage = runtime.hasPermission(INVENTORY_PERMISSION.manageItems);
   const [text, setText] = useState('');
-  const [pages, setPages] = useState(1);
+  // Pages scrolled to, for this search and filter; a new one starts from the first page.
+  const [paging, setPaging] = useState({ key: '', pages: 1 });
   const [reloadNonce, setReloadNonce] = useState(0);
   const typed = text.trim();
   const settledText = useSettledValue(typed);
   const searchText = typed === '' ? '' : settledText;
   const searching = searchText !== '';
   const filterKey = JSON.stringify(filter);
+  const scope = `${searchText}:${filterKey}`;
+  const pages = paging.key === scope ? paging.pages : 1;
   const narrowed = filterCount(filter) > 0 || filter.categoryId !== null;
 
-  const categories = useInventoryQuery<readonly CategoryRow[]>(
-    async (rt) => (await rt.query('listCategories', {})).rows,
-    'listCategories',
-  );
   const query = useInventoryQuery<LoadedParts>(
     async (rt) => {
       // Every page scrolled to, re-read on each refresh so the live list stays whole.
@@ -124,8 +123,7 @@ export function PartList({
         rows = [...rows, ...page.rows];
         next = page.nextCursor;
       }
-      const belowZero = (await rt.query('countBelowZero', {})).rows[0]?.count ?? 0;
-      return { rows, hasMore: next !== null, belowZero };
+      return { rows, hasMore: next !== null };
     },
     `parts:${searchText}:${filterKey}:${String(pages)}:${String(reloadNonce)}`,
   );
@@ -177,7 +175,6 @@ export function PartList({
   }, [query, searching, narrowed, filter, place.onOpenSyncStatus]);
 
   const loaded = query.status === 'ready' ? query.data : null;
-  const belowZero = loaded?.belowZero ?? 0;
   const ticking = useListTicking(ticks, {
     enabled: canManage,
     rows: loaded?.rows ?? null,
@@ -188,38 +185,6 @@ export function PartList({
   const { tickedRows, selecting, tickOf, toggle: toggleTick } = ticking;
   const archivedView = filter.stock === 'archived';
   const [askingArchive, setAskingArchive] = useState(false);
-  const shownCategories = categories.status === 'ready' ? categories.data : [];
-  const count = filterCount(filter);
-  const update = (patch: Partial<ListFilter>): void => {
-    setPages(1);
-    onFilter({ ...filter, ...patch });
-  };
-  // Field values belong to a category's fields, so they go with it.
-  const pickCategory = (categoryId: string | null): void => update({ categoryId, values: {} });
-
-  // The categories as chips: all, each one, and none. The one picked comes first, beside the
-  // filter, so a narrowed list always shows what it is narrowed to.
-  const categoryChips: readonly { readonly id: string | null; readonly label: string }[] =
-    shownCategories.length === 0
-      ? []
-      : [
-          { id: null, label: ti('inventory.list.allCategories') },
-          ...shownCategories.map((category) => ({ id: category.id, label: category.name })),
-          { id: NO_CATEGORY, label: ti('inventory.list.noCategory') },
-        ];
-  const pickedChip =
-    filter.categoryId === null
-      ? undefined
-      : categoryChips.find((chip) => chip.id === filter.categoryId);
-  const categoryChip = (chip: (typeof categoryChips)[number]): React.JSX.Element => (
-    <ToggleChip
-      key={chip.id ?? 'all'}
-      label={chip.label}
-      selected={filter.categoryId === chip.id}
-      onToggle={() => pickCategory(filter.categoryId === chip.id ? null : chip.id)}
-      testID={`${testID}.category.${chip.id ?? 'all'}`}
-    />
-  );
 
   /** A code names one item: open it. Several, or none: search for it, which also shows near ones. */
   const scan = async (): Promise<void> => {
@@ -314,51 +279,33 @@ export function PartList({
       testID={testID}
     >
       {place.sections}
-      <View style={styles.search}>
-        <SearchField
-          placeholder={ti('inventory.list.searchHint')}
-          accessibilityLabel={t('core.action.search')}
-          clearLabel={ti('inventory.list.clearSearch')}
+      <View style={styles.tools}>
+        <ListSearchBar
           value={text}
           onChangeText={setText}
-          scan={
-            runtime.scanCode === undefined
-              ? undefined
-              : {
-                  label: ti('inventory.list.scan'),
-                  onPress: () => void scan(),
-                  testID: `${testID}.scan`,
-                }
-          }
-          testID={`${testID}.search`}
+          placeholder={ti('inventory.list.searchShort')}
+          clearLabel={ti('inventory.list.clearSearch')}
+          actions={[
+            ...(runtime.scanCode === undefined
+              ? []
+              : [
+                  {
+                    icon: 'scan' as const,
+                    label: ti('inventory.list.scan'),
+                    onPress: () => void scan(),
+                    testID: `${testID}.scan`,
+                  },
+                ]),
+            {
+              icon: 'filter' as const,
+              label: ti('inventory.list.filter'),
+              onPress: onOpenFilters,
+              badge: phoneFilterCount(filter),
+              testID: `${testID}.filter`,
+            },
+          ]}
+          testID={testID}
         />
-      </View>
-      <View style={styles.chips}>
-        <ChipRow testID={`${testID}.chips`}>
-          <ActionChip
-            label={
-              count === 0
-                ? ti('inventory.list.filter')
-                : ti('inventory.list.filterCount', { count: String(count) })
-            }
-            icon="filter"
-            active={count > 0}
-            onPress={onOpenFilters}
-            testID={`${testID}.filter`}
-          />
-          {pickedChip === undefined ? null : categoryChip(pickedChip)}
-          {canManage && (belowZero > 0 || filter.stock === 'belowZero') ? (
-            <ToggleChip
-              label={`${ti('inventory.filter.belowZero')} (${String(belowZero)})`}
-              selected={filter.stock === 'belowZero'}
-              onToggle={() =>
-                update({ stock: filter.stock === 'belowZero' ? 'active' : 'belowZero' })
-              }
-              testID={`${testID}.belowZero`}
-            />
-          ) : null}
-          {categoryChips.filter((chip) => chip !== pickedChip).map(categoryChip)}
-        </ChipRow>
       </View>
       {ticks === undefined || ticks.refused.length === 0 ? null : (
         <View style={styles.refused}>
@@ -375,7 +322,9 @@ export function PartList({
         key={`${searchText}:${filterKey}`}
         state={listState}
         keyExtractor={(row) => row.id}
-        onEndReached={loaded?.hasMore === true ? () => setPages((n) => n + 1) : undefined}
+        onEndReached={
+          loaded?.hasMore === true ? () => setPaging({ key: scope, pages: pages + 1 }) : undefined
+        }
         renderRow={renderRow}
         edgeToEdge
         testID={`${testID}.items`}
@@ -470,8 +419,7 @@ const PartListRow = memo(
 );
 
 const styles = StyleSheet.create({
-  search: { marginBottom: space.sm },
-  chips: { marginBottom: space.xs },
+  tools: { marginBottom: space.sm },
   row: {
     minHeight: touch.rowMin,
     flexDirection: 'row',
