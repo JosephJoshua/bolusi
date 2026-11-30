@@ -7,11 +7,11 @@ import { DataTable, fitTracks, foldColumns, type ColumnDef } from './DataTable.j
 
 describe('fitTracks', () => {
   const tracks = ['96px', 'minmax(140px, 1fr)', 'minmax(160px, 2fr)', '116px'];
-  // Minimums 512 + 3 gaps of 12 + 48 padding + 16 scrollbar = 612.
+  // Minimums 512 + 3 gaps of 24 + 48 padding + 16 scrollbar = 648.
 
   it('shares the room by fr while there is little of it', () => {
     // 90 px of room: 30 to the 1fr column, 60 to the 2fr one.
-    expect(fitTracks(tracks, 702)).toBe('96px minmax(140px, 170px) minmax(160px, 220px) 116px');
+    expect(fitTracks(tracks, 738)).toBe('96px minmax(140px, 170px) minmax(160px, 220px) 116px');
   });
 
   it('stops growing a column at its cap and leaves the rest after the last column', () => {
@@ -36,15 +36,15 @@ describe('foldColumns', () => {
     { id: 'received', track: '104px', fold: 1 },
     { id: 'total', track: '116px' },
   ];
-  // Minimums 756 + 5 gaps of 12 + 48 padding + 16 scrollbar = 880.
+  // Minimums 756 + 5 gaps of 24 + 48 padding + 16 scrollbar = 940.
 
   it('keeps every column when they fit', () => {
-    expect(foldColumns(columns, 880)).toEqual([]);
+    expect(foldColumns(columns, 940)).toEqual([]);
   });
 
   it('folds the lowest-ranked columns first, only as many as needed', () => {
-    expect(foldColumns(columns, 879)).toEqual(['received']);
-    expect(foldColumns(columns, 760)).toEqual(['received', 'technician']);
+    expect(foldColumns(columns, 939)).toEqual(['received']);
+    expect(foldColumns(columns, 800)).toEqual(['received', 'technician']);
     expect(foldColumns(columns, 500)).toEqual(['received', 'technician', 'device']);
   });
 
