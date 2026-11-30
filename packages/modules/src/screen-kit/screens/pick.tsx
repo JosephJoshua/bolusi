@@ -113,6 +113,8 @@ export interface PickStepProps {
   readonly searchHint: string;
   /** A way to add a record that is not on the list yet ("Tambah supplier"). */
   readonly add?: { readonly label: string; readonly onPress: () => void } | undefined;
+  /** What the pick is for, above the search, such as the nota line a part is picked for. */
+  readonly header?: React.ReactNode;
   readonly testID: string;
 }
 
@@ -126,6 +128,7 @@ export function PickStep({
   onCancel,
   searchHint,
   add,
+  header,
   testID,
 }: PickStepProps): React.JSX.Element {
   const [text, setText] = useState('');
@@ -145,6 +148,7 @@ export function PickStep({
       onClearError={() => undefined}
       testID={testID}
     >
+      {header}
       <SearchField
         placeholder={searchHint}
         accessibilityLabel={t('core.action.search')}
