@@ -2,7 +2,7 @@
 import type { NotaLine, ReadNotaRes } from '@bolusi/schemas';
 import { describe, expect, test } from 'vitest';
 
-import { matchNota } from '../src/purchasing/nota-match.js';
+import { matchNota, notaWord } from '../src/purchasing/nota-match.js';
 
 const part = (itemId: string, name: string) => ({ itemId, name, qty: 2, received: 0 });
 const line = (text: string, over: Partial<NotaLine> = {}): NotaLine => ({
@@ -55,7 +55,7 @@ describe('a nota against the order', () => {
       ORDER,
       read([line('lcd iphone 11 incell hitam'), line('tempered glass')]),
     );
-    expect(match.extra).toEqual(['tempered glass']);
+    expect(match.extra.map((extra) => extra.text)).toEqual(['tempered glass']);
     expect(Object.keys(match.fills)).toEqual(['lcd']);
   });
 
@@ -70,6 +70,15 @@ describe('a nota against the order', () => {
     expect(match.fills['lcd']?.doubtful).toBe(true);
     expect(match.fills['bat']?.doubtful).toBe(true);
     expect(match.totalOff).toBe(true);
+  });
+
+  test('the supplier’s own words, kept from an earlier receipt, are that part outright', () => {
+    const nota = read([line('kd-7781 ori'), line('BAT  Samsung a55')]);
+    expect(matchNota(ORDER, nota).fills['cam']).toBeUndefined();
+    const match = matchNota(ORDER, nota, [{ word: notaWord('KD-7781 ORI'), itemId: 'cam' }]);
+    expect(match.fills['cam']).toMatchObject({ text: 'kd-7781 ori', doubtful: false });
+    expect(match.fills['bat']?.text).toBe('BAT  Samsung a55');
+    expect(match.extra).toEqual([]);
   });
 
   test('a piece’s price comes from the amount when only that was read, if it divides', () => {

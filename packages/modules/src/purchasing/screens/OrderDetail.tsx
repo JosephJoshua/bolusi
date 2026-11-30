@@ -270,7 +270,7 @@ export function OrderDetail({
                     <TextButton
                       label={tp('purchasing.action.send')}
                       icon="share"
-                      edge="start"
+                      edge="end"
                       onPress={() => send(row)}
                       disabled={runner.busy}
                       testID={`${testID}.send`}
@@ -379,7 +379,9 @@ const styles = StyleSheet.create({
   number: { ...type.heading, color: color.text, flexShrink: 1 },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   note: { ...type.body, color: color.text, marginTop: space.sm },
-  send: { marginTop: space.sm, alignItems: 'flex-start' },
+  // At the end of the card, as an action under its text sits (`InlineAction`): at the start, a wide
+  // column leaves it alone on a row with most of the row empty.
+  send: { marginTop: space.sm, alignItems: 'flex-end' },
   line: {
     flexDirection: 'row',
     alignItems: 'center',

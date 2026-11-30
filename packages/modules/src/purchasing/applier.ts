@@ -321,3 +321,45 @@ export const notaPhotographedApplier: Applier = async (db, op) => {
     .onConflict((oc) => oc.column('mediaId').doNothing())
     .execute();
 };
+
+export const purchasingSupplierWordsTable: ProjectionTableManifest = {
+  columns: {
+    supplier_id: 'text',
+    word: 'text',
+    tenant_id: 'text',
+    item_id: 'text',
+    kept_by: 'text',
+    kept_at: 'integer',
+  },
+  primaryKey: ['supplier_id', 'word'],
+  entityType: PURCHASING_SUPPLIER_ENTITY,
+  entityIdColumn: 'supplier_id',
+  projectionVersion: 1,
+};
+
+/** Each word now means its part for this supplier; a later receipt by the same words wins. */
+export const supplierWordsKeptApplier: Applier = async (db, op) => {
+  const { words } = payloadOf<{
+    readonly words: readonly { readonly word: string; readonly itemId: string }[];
+  }>(op);
+  for (const { word, itemId } of words) {
+    await db
+      .insertInto('purchasingSupplierWords')
+      .values({
+        supplierId: op.entityId,
+        word,
+        tenantId: op.tenantId,
+        itemId,
+        keptBy: op.userId,
+        keptAt: op.timestamp,
+      })
+      .onConflict((oc) =>
+        oc.columns(['supplierId', 'word']).doUpdateSet({
+          itemId,
+          keptBy: op.userId,
+          keptAt: op.timestamp,
+        }),
+      )
+      .execute();
+  }
+};

@@ -15,7 +15,8 @@
     "supplierPaymentVoided": "Pembayaran supplier dibatalkan",
     "returnSent": "Retur ke supplier dicatat",
     "returnSettled": "Hasil retur dicatat",
-    "supplierCredited": "Kredit supplier dicatat"
+    "supplierCredited": "Kredit supplier dicatat",
+    "supplierWordsKept": "Nama barang di nota supplier disimpan"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -162,7 +163,8 @@
       "check": "Cek lagi",
       "missing": "Tidak ada di nota. Isi jika barangnya datang.",
       "extra": "Di nota, tetapi tidak ada di pesanan",
-      "totalOff": "Jumlah baris tidak sama dengan total nota. Cek lagi."
+      "totalOff": "Jumlah baris tidak sama dengan total nota. Cek lagi.",
+      "pick": "Pilih baris nota untuk barang ini"
     },
     "complete": "Sudah lengkap: {names}"
   },

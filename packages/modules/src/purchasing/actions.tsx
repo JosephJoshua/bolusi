@@ -88,15 +88,21 @@ export function useReceiveOrder(
     counts: Readonly<Record<string, number>>,
     note: string,
     prices: Readonly<Record<string, string>>,
+    notaWords?: readonly { readonly itemId: string; readonly text: string }[],
   ) => void;
 } {
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
   return {
     runner,
-    save: (counts, note, prices) => {
+    save: (counts, note, prices, notaWords = []) => {
       void runner
-        .run(() => runtime.run('receiveOrder', receiveInput(order, counts, note, prices)))
+        .run(() =>
+          runtime.run('receiveOrder', {
+            ...receiveInput(order, counts, note, prices),
+            notaWords: notaWords.map(({ itemId, text }) => ({ itemId, text })),
+          }),
+        )
         .then((result) => {
           if (result !== undefined) onDone();
         });
