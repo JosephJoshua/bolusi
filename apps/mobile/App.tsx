@@ -272,6 +272,11 @@ export interface AppProps {
    */
   readonly onChangePin: (currentPin: string, newPin: string) => Promise<void>;
   /**
+   * Lock now, so the signed-in person enters their PIN again: what a read the server refused their
+   * PIN for offers (core `PIN_REFUSED`). Absent where there is no session to lock (the web gallery).
+   */
+  readonly onLock?: (() => void) | undefined;
+  /**
    * Make a first PIN for a user who has none (api/02-auth §6.6). Resolves once it is stored; REJECTS
    * with the flow's DomainError. The shell then signs them in through `onSubmitPin`.
    */
@@ -444,6 +449,20 @@ export default function App(props: AppProps): React.JSX.Element {
    *      a stale snapshot fail closed (empty screen) rather than open (B reads A's note).
    */
   const sessionUserId = props.session?.userId ?? null;
+  // A read the server refused this person's PIN for offers the lock screen, where the PIN they
+  // enter goes to the server afresh.
+  const { onLock } = props;
+  const signInAgain = useMemo(
+    () =>
+      onLock === undefined
+        ? null
+        : {
+            label: t('core.action.signInAgain'),
+            hint: t('core.pinRefused.hint'),
+            onPress: onLock,
+          },
+    [onLock],
+  );
   const retained = props.workspace ?? null;
   const workspace =
     retained !== null && sessionUserId !== null && retained.ownerUserId === sessionUserId
@@ -1264,7 +1283,7 @@ export default function App(props: AppProps): React.JSX.Element {
           // A note stays with the place that raised it: another tab or Pengaturan drops it.
           place={route === 'home' ? tab : route}
         >
-          <ToastHost>
+          <ToastHost signInAgain={signInAgain}>
             {renderZone(zone, {
               enrollment: (revoked) => (
                 <EnrollmentScreen

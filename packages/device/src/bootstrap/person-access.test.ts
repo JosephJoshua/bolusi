@@ -244,6 +244,42 @@ describe('a person who may read more than the device', () => {
     expect(h.access.readHere(COSTS)).toBe(false);
   });
 
+  test('a screen asking again after a failed check tries the server now, a few seconds apart', async () => {
+    const h = harness();
+    h.goOffline();
+    await h.access.begin(owner);
+    await h.access.sync();
+    const tried = h.opens.length;
+    h.goOnline();
+
+    // Straight after the last try: not sent again yet.
+    expect(await h.access.whenHere(COSTS)).toBe(false);
+    expect(h.opens).toHaveLength(tried);
+
+    // "Coba lagi" a moment later: the PIN goes now, and the read waits for it.
+    h.advance(3000);
+    expect(await h.access.whenHere(COSTS)).toBe(true);
+    expect(h.opens).toHaveLength(tried + 1);
+    expect(h.access.status()).toBe('open');
+  });
+
+  test('a refused PIN is not sent again when a screen asks: signing in again does it', async () => {
+    const h = harness();
+    h.failOpen('AUTH_INVALID_CREDENTIALS');
+    await h.access.begin(owner);
+    await h.access.sync();
+    h.advance(10_000);
+    expect(await h.access.whenHere(COSTS)).toBe(false);
+    expect(h.opens).toHaveLength(1);
+    expect(h.access.status()).toBe('refused');
+
+    h.failOpen(null);
+    await h.access.begin(owner);
+    await h.access.sync();
+    expect(h.access.status()).toBe('open');
+    expect(h.access.readHere(COSTS)).toBe(true);
+  });
+
   test('a session the server ended drops the store', async () => {
     const h = harness();
     await h.access.begin(owner);

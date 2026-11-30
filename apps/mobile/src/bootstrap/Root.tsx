@@ -1341,6 +1341,7 @@ export function Root({
         // the real `auth.changePin` flow and REJECTS with its DomainError — propagated to the screen's
         // mapper. `session === null` is unreachable here (Change PIN is a shell route, session-gated),
         // so the null arm is a defensive reject rather than a live path.
+        onLock={session === null ? undefined : () => void session.lockNow()}
         onChangePin={(currentPin, newPin) =>
           session === null
             ? Promise.reject(new Error('changePin: no session controller (session-gated route)'))

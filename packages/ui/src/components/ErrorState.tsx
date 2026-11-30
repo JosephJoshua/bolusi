@@ -14,6 +14,7 @@ import { useState } from 'react';
 import { Text } from '../text.js';
 import { StyleSheet, View } from 'react-native';
 
+import { PIN_REFUSED, useSignInAgain } from '../sign-in-again.js';
 import { color, size, space, type } from '../tokens.js';
 import { Button } from './Button.js';
 import { Icon } from './Icon.js';
@@ -67,33 +68,47 @@ export function ErrorState({
   // Data this device does not hold and has not pulled for this person yet (core `NOT_ON_DEVICE`)
   // is not a failure: it shows as offline, and there is no code worth reading out to support.
   const notHere = offline || errorCode === NOT_ON_DEVICE;
+  // The server did not take the person's PIN: trying the read again cannot help, signing in again
+  // does. Calm like the above, since nothing broke, and with no code to read out.
+  const signInAgain = useSignInAgain();
+  const refused = errorCode === PIN_REFUSED && signInAgain !== null ? signInAgain : null;
+  const shownHint = hint ?? refused?.hint;
+  const quiet = notHere || refused !== null;
   // The code is for support (design guide §2): it waits behind a quiet link, never read out raw.
   const [codeShown, setCodeShown] = useState(false);
   return (
     <View testID={testID} style={styles.root}>
       <Icon
-        name={notHere ? 'syncOffline' : 'error'}
+        name={refused !== null ? 'lock' : notHere ? 'syncOffline' : 'error'}
         size={size.iconState}
-        color={notHere ? color.textMuted : color.danger}
+        color={quiet ? color.textMuted : color.danger}
       />
       <Text testID={`${testID}.title`} style={styles.title}>
         {title}
       </Text>
-      {hint === undefined ? null : (
+      {shownHint === undefined ? null : (
         <Text testID={`${testID}.hint`} style={styles.hint}>
-          {hint}
+          {shownHint}
         </Text>
       )}
       <View style={styles.cta}>
-        <Button
-          testID={`${testID}.retry`}
-          label={retryLabel}
-          onPress={onRetry}
-          variant="secondary"
-        />
+        {refused === null ? (
+          <Button
+            testID={`${testID}.retry`}
+            label={retryLabel}
+            onPress={onRetry}
+            variant="secondary"
+          />
+        ) : (
+          <Button
+            testID={`${testID}.signInAgain`}
+            label={refused.label}
+            onPress={refused.onPress}
+          />
+        )}
       </View>
       {/* Support comes after the way out, quieter than it. */}
-      {errorCode === undefined || notHere ? null : codeShown ? (
+      {errorCode === undefined || quiet ? null : codeShown ? (
         <Text testID={`${testID}.code`} style={styles.code} selectable>
           {errorCode}
         </Text>

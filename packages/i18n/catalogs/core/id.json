@@ -16,7 +16,8 @@
     "undo": "Batalkan",
     "clearSearch": "Hapus pencarian",
     "change": "Ganti",
-    "help": "Keterangan"
+    "help": "Keterangan",
+    "signInAgain": "Masuk lagi"
   },
   "status": {
     "loading": "Memuat…",
@@ -62,6 +63,9 @@
   "notOnDevice": {
     "hint": "Data ini tidak disimpan di perangkat ini dan akan muncul saat terhubung internet."
   },
+  "pinRefused": {
+    "hint": "PIN Anda mungkin sudah diganti di perangkat lain."
+  },
   "opType": {
     "unknown": "Perubahan"
   },
@@ -79,6 +83,7 @@
     "ROLE_IN_USE": "Jabatan ini masih dipakai karyawan, jadi belum dapat dihapus.",
     "CLOCK_AHEAD": "Jam di perangkat ini terlalu cepat. Aktifkan tanggal & jam otomatis, lalu coba lagi.",
     "NOT_ON_DEVICE": "Perlu internet untuk membuka ini.",
+    "PIN_REFUSED": "Server tidak menerima PIN Anda, jadi ini belum dapat dibuka.",
     "IDEMPOTENCY_CONFLICT": "Permintaan ini bentrok dengan permintaan sebelumnya. Coba lagi.",
     "RATE_LIMITED": "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi.",
     "UNEXPECTED": "Terjadi kesalahan. Coba lagi.",

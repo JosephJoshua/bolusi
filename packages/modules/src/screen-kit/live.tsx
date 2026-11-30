@@ -18,6 +18,16 @@ export type QueryState<TData> =
   | { readonly status: 'ready'; readonly data: TData };
 
 /**
+ * The read's data is not on this device: offline before it came down (`NOT_ON_DEVICE`), or
+ * the server did not take the person's PIN (`PIN_REFUSED`). Nothing there to add to or pick from.
+ */
+export function notHere(query: QueryState<unknown>): boolean {
+  return (
+    query.status === 'error' && (query.code === 'NOT_ON_DEVICE' || query.code === 'PIN_REFUSED')
+  );
+}
+
+/**
  * Run `run` against `runtime` and keep it live. `key` is the dependency identity: the query re-runs
  * when it changes (a filter toggles) and on every change the runtime reports. A
  * `PERMISSION_DENIED` throw becomes `unauthorized`; any other throw becomes `error` with its code.

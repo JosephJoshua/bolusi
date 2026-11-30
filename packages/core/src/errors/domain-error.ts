@@ -25,6 +25,7 @@ export const DOMAIN_ERROR_CODES = [
   'ROLE_IN_USE',
   'CLOCK_AHEAD',
   'NOT_ON_DEVICE',
+  'PIN_REFUSED',
   'NETWORK',
 ] as const;
 

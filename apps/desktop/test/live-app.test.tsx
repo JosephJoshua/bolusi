@@ -2,13 +2,22 @@
 // the window asks the core for. The core here is a stand-in that answers repair calls from the
 // seeded demo and records everything else, so the gate and the calls are tested without a process.
 import type { SyncStatusInput } from '@bolusi/device/models/sync-status/model';
+import { DomainError } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
+import { INVENTORY_PERMISSIONS } from '@bolusi/modules/inventory';
+import { registerInventoryCatalog } from '@bolusi/modules/inventory/desktop';
+import enInventoryCatalog from '@bolusi/modules/inventory/i18n/en.json';
+import idInventoryCatalog from '@bolusi/modules/inventory/i18n/id.json';
+import { PURCHASING_PERMISSIONS } from '@bolusi/modules/purchasing';
+import { registerPurchasingCatalog } from '@bolusi/modules/purchasing/desktop';
+import enPurchasingCatalog from '@bolusi/modules/purchasing/i18n/en.json';
+import idPurchasingCatalog from '@bolusi/modules/purchasing/i18n/id.json';
 import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import { REPAIR_PERMISSION, emptyIntakeDraft } from '@bolusi/modules/repair';
 import { registerRepairCatalog } from '@bolusi/modules/repair/desktop';
 import { TooltipProvider } from '@bolusi/ui-web';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CoreView } from '../src/renderer/use-core.js';
@@ -489,6 +498,27 @@ describe('setting up a newly registered PC', () => {
     await screen.findByTestId('repair.desk.slip');
     // Going to fill one in ends the setup, as starting would.
     expect(core.methods()).toContain('device.finishSetup');
+  });
+
+  it('says the server refused the PIN, not "Perlu internet", and signs in again from there', async () => {
+    const buying = [
+      ...ALL,
+      ...Object.keys(INVENTORY_PERMISSIONS),
+      ...Object.keys(PURCHASING_PERMISSIONS),
+    ];
+    registerInventoryCatalog({ id: idInventoryCatalog, en: enInventoryCatalog });
+    registerPurchasingCatalog({ id: idPurchasingCatalog, en: enPurchasingCatalog });
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, buying)) }));
+    core.answers['purchasing.query'] = () =>
+      Promise.reject(new DomainError('PIN_REFUSED', {}, 'the server did not take the PIN'));
+    renderApp();
+    await onBoard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Belanja' }));
+    const panel = await screen.findByTestId('query.pinRefused');
+    expect(panel.textContent).toContain('Server tidak menerima PIN Anda');
+    expect(panel.textContent).not.toContain('Perlu internet');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Masuk lagi' }));
+    expect(core.methods()).toContain('session.lock');
   });
 
   it('does not stop anyone else with it', async () => {
