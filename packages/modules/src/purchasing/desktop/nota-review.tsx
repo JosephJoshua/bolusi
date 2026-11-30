@@ -29,6 +29,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { matchingOptions } from '../../screen-kit/pick-options.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
 import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
@@ -176,8 +177,9 @@ export function NotaReview({
     () => [...parts.map(asOption), { value: NONE, label: tp('purchasing.receive.nota.noPart') }],
     [parts],
   );
+  const synonyms = useShopSynonyms();
   const find = (text: string): readonly PickButtonOption[] =>
-    matchingOptions(parts, text).map(asOption);
+    matchingOptions(parts, text, synonyms).map(asOption);
 
   // A click on the page picks the line written there.
   const onPoint = (top: number): boolean => {
