@@ -9,8 +9,9 @@
 // formal reversals instead (flow-navigation.md).
 //
 // A toast belongs to the screen its step lands on (the PC passes the page and the open servisan,
-// the phone its tab): it survives the step closing behind it, and goes as soon as the person moves
-// to another screen, so a note never follows them about. A new note replaces earlier plain ones; toasts still offering
+// the phone its tab) and to the record that screen shows (`useToastScope`: the person open in Gaji,
+// the part open in Barang): it survives the step closing behind it, and goes as soon as the person
+// moves to another screen or another record, so a note never follows them about. A new note replaces earlier plain ones; toasts still offering
 // Batalkan stack under it (newest nearest the bottom, at most `TOAST_STACK`), each going after its
 // own window. Each app draws them (`ToastHost` on the phone
 // and on the PC) from `useShownToasts`.
@@ -19,7 +20,9 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from 'react';
@@ -59,9 +62,10 @@ export interface ShownToast {
 interface ToastContextValue {
   readonly show: ((offer: ToastOffer) => void) | null;
   readonly shown: readonly ShownToast[];
+  readonly scope: ((id: number, subject: string | null) => void) | null;
 }
 
-const ToastContext = createContext<ToastContextValue>({ show: null, shown: [] });
+const ToastContext = createContext<ToastContextValue>({ show: null, shown: [], scope: null });
 
 interface Held {
   readonly key: number;
@@ -100,6 +104,17 @@ export function ToastProvider({
 }): React.JSX.Element {
   const [held, setHeld] = useState<readonly Held[]>([]);
   const keyRef = useRef(0);
+  // The records shown, by the screen that names each. Kept in a ref the screens set in a layout
+  // effect, so a toast raised in the same commit that changes the record lands on the new one.
+  const scopesRef = useRef(new Map<number, string>());
+  const [scopeVersion, scopeChanged] = useReducer((n: number) => n + 1, 0);
+  const scope = useCallback((id: number, subject: string | null) => {
+    const scopes = scopesRef.current;
+    if ((scopes.get(id) ?? null) === subject) return;
+    if (subject === null) scopes.delete(id);
+    else scopes.set(id, subject);
+    scopeChanged();
+  }, []);
 
   const show = useCallback((offer: ToastOffer) => {
     keyRef.current += 1;
@@ -132,13 +147,17 @@ export function ToastProvider({
   // A new toast takes the place on screen once its step has landed, so a step that closes as it
   // says it is done (back to the list) leaves its note, and Batalkan, on the list. Moving on drops it.
   useEffect(() => {
-    if (held.every((toast) => toast.place === place)) return;
+    const where = [
+      place,
+      ...[...scopesRef.current].sort(([a], [b]) => a - b).map(([, s]) => s),
+    ].join('\u0000');
+    if (held.every((toast) => toast.place === where)) return;
     setHeld((current) =>
       current
-        .map((toast) => (toast.place === null ? { ...toast, place } : toast))
-        .filter((toast) => toast.place === place),
+        .map((toast) => (toast.place === null ? { ...toast, place: where } : toast))
+        .filter((toast) => toast.place === where),
     );
-  }, [held, place]);
+  }, [held, place, scopeVersion]);
 
   const drop = useCallback((key: number) => {
     setHeld((current) => current.filter((toast) => toast.key !== key));
@@ -173,7 +192,7 @@ export function ToastProvider({
     [held, drop],
   );
 
-  const value = useMemo(() => ({ show, shown }), [show, shown]);
+  const value = useMemo(() => ({ show, shown, scope }), [show, shown, scope]);
   return (
     <ToastContext.Provider value={value}>
       {children}
@@ -190,6 +209,23 @@ export function ToastProvider({
  */
 export function useToast(): ((offer: ToastOffer) => void) | null {
   return useContext(ToastContext).show;
+}
+
+let scopeIds = 0;
+
+/**
+ * The record a screen shows within its place (the person open in Gaji, the part open in Barang);
+ * null while it shows none. Changing it drops the toasts raised about the record left, as moving
+ * to another screen does.
+ */
+export function useToastScope(subject: string | null): void {
+  const scope = useContext(ToastContext).scope;
+  const [id] = useState(() => (scopeIds += 1));
+  useLayoutEffect(() => {
+    if (scope === null) return;
+    scope(id, subject);
+    return () => scope(id, null);
+  }, [scope, id, subject]);
 }
 
 /** For the host that draws them: the toasts showing now, oldest first. */

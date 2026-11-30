@@ -3,7 +3,7 @@
 // (or bill, on Tagihan, or return, on Retur) is F2; the suppliers are a dialog away. Each table
 // searches by supplier and number, filters by supplier and date, sorts from its headers and pages
 // in the shared frame.
-import { useDoneNote } from '../../screen-kit/index.js';
+import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { formatDate, t } from '@bolusi/i18n';
 import {
   Button,
@@ -117,6 +117,7 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
   );
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  useToastScope(selectedId);
   const [task, setTask] = useState<'none' | 'new' | 'newBill' | 'newReturn' | 'suppliers'>('none');
   const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
   // The day the list was read on: overdue counts from its start.

@@ -38,7 +38,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AmountLine } from '../../money/desktop/parts.js';
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
-import { useDoneNote } from '../../screen-kit/index.js';
+import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { tableView, useTableView, type ColumnSort } from '../../screen-kit/table-view.js';
 
 import {
@@ -100,6 +100,7 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
   const { board, can } = usePayBoard(now);
   const [, setReload] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  useToastScope(selectedId);
   const [task, setTask] = useState<Task>({ kind: 'none' });
   // Done steps are said in a toast; the note is only kept where no toast is shown.
   const { note: notice, say: setNotice } = useDoneNote();
