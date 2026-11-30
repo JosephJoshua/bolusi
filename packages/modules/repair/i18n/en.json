@@ -417,6 +417,7 @@
     "downPaymentSame": "The amount has not changed.",
     "handoverFree": "This servisan is free. Ask an owner to hand it over.",
     "handoverPayment": "Complete the payment first.",
+    "handoverPick": "Pick a payment method first.",
     "discountLimit": "Your discount limit is {amount} per servisan.",
     "discountLeft": "{amount} of your discount limit is left on this repair.",
     "handoverChecks": "Tick everything, or write why not.",

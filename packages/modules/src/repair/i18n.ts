@@ -221,6 +221,7 @@ export const REPAIR_KEYS = [
   'repair.handover.payLaterRejected',
   'repair.handover.payLaterRejectedNote',
   'repair.hint.handoverPayment',
+  'repair.hint.handoverPick',
   'repair.hint.handoverFree',
   'repair.hint.handoverQris',
   'repair.hint.handoverQrOpen',

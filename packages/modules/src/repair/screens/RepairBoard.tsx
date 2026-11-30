@@ -64,7 +64,9 @@ import {
   pointsToPickup,
   uncollectedBefore,
   uncollectedDays,
+  VIEW_STATUS,
   type BoardView,
+  type TicketStatus,
 } from '../flows.js';
 import { statusLabel } from '../labels.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
@@ -331,6 +333,7 @@ export function RepairBoard({
         selected={row.id === selectedTicketId}
         showCancel={showCancel}
         showTechnician={!viewNamesTechnician}
+        viewStatus={searching ? null : (VIEW_STATUS[view] ?? null)}
         waitedDays={
           flagUncollected && loaded !== null
             ? uncollectedDays(row, loaded.uncollectedLimit, loaded.readAt)
@@ -351,6 +354,8 @@ export function RepairBoard({
       selectedTicketId,
       showCancel,
       viewNamesTechnician,
+      searching,
+      view,
       flagUncollected,
       flagMissing,
       loaded,
@@ -494,6 +499,8 @@ interface TicketRowProps {
   readonly showCancel: boolean;
   /** False in a view whose name already says whose the rows are. */
   readonly showTechnician: boolean;
+  /** The status the view's name already says; a row in it shows no chip for it. */
+  readonly viewStatus: TicketStatus | null;
   /** Days a finished phone has waited past the store's limit; null when it is not flagged. */
   readonly waitedDays: number | null;
   readonly syncStatuses: readonly OperationSyncStatus[];
@@ -519,6 +526,7 @@ function sameRow(prev: TicketRowProps, next: TicketRowProps): boolean {
     prev.selected === next.selected &&
     prev.showCancel === next.showCancel &&
     prev.showTechnician === next.showTechnician &&
+    prev.viewStatus === next.viewStatus &&
     prev.waitedDays === next.waitedDays &&
     prev.approvalWaiting === next.approvalWaiting &&
     prev.tick === next.tick &&
@@ -545,6 +553,7 @@ const TicketRow = memo(function TicketRow({
   selected,
   showCancel,
   showTechnician,
+  viewStatus,
   waitedDays,
   syncStatuses,
   approvalWaiting,
@@ -625,14 +634,13 @@ const TicketRow = memo(function TicketRow({
         </View>
         {/* The number sits under the amount, so chips below never push it onto a line of its own. */}
         <View style={styles.detailsRow}>
-          {/* The phone, then the person marked by an icon rather than a dot: the pair wraps between
-              them, never inside a name ("Yosua / Wonda") or after a dangling "·". */}
+          {/* The phone, then the person on a line of their own on every row, marked by an icon. */}
           <View style={styles.facts}>
             {device === '' ? null : <Text style={styles.details}>{joinFactsWhole([device])}</Text>}
             {who === null ? null : (
               <View style={styles.who}>
                 <Icon name="staff" size={size.iconChip} color={color.textMuted} />
-                <Text style={styles.details}>{joinFactsWhole([who])}</Text>
+                <Text style={[styles.details, styles.whoText]}>{joinFactsWhole([who])}</Text>
               </View>
             )}
           </View>
@@ -648,7 +656,9 @@ const TicketRow = memo(function TicketRow({
           </ValueText>
         )}
         <View style={styles.footer}>
-          <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
+          {ticketStatus(row) === viewStatus ? null : (
+            <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
+          )}
           {feeChanged ? (
             <Chip
               label={tn('repair.board.feeChanged')}
@@ -764,13 +774,8 @@ const styles = StyleSheet.create({
     marginTop: space.sm,
   },
   detailsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
-  facts: {
-    flex: 1,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: space.md,
-  },
+  facts: { flex: 1 },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  whoText: { flexShrink: 1 },
   number: { ...type.caption, color: color.textMuted, marginLeft: 'auto', flexShrink: 0 },
 });

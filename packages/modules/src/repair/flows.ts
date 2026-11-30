@@ -74,6 +74,17 @@ export const BOARD_VIEWS = [
 ] as const;
 export type BoardView = (typeof BOARD_VIEWS)[number];
 
+/**
+ * The status a view's name already says ("Siap diambil" is finished work): its rows show a status
+ * chip only when theirs differs, such as a cancelled phone waiting to go back.
+ */
+export const VIEW_STATUS: Readonly<Partial<Record<BoardView, TicketStatus>>> = {
+  pickup: 'repaired',
+  uncollected: 'repaired',
+  returned: 'returned',
+  cancelled: 'cancelled',
+};
+
 /** What an empty view says: what is not there, never a generic "no data". */
 export const BOARD_EMPTY_KEY = {
   active: 'repair.board.empty.active',

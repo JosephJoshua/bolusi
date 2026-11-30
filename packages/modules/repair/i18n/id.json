@@ -417,6 +417,7 @@
     "downPaymentSame": "Jumlahnya masih sama.",
     "handoverFree": "Servisan gratis. Minta pemilik untuk menyerahkannya.",
     "handoverPayment": "Lengkapi pembayaran terlebih dahulu.",
+    "handoverPick": "Pilih metode pembayaran terlebih dahulu.",
     "discountLimit": "Batas diskon Anda {amount} per servisan.",
     "discountLeft": "Sisa batas diskon Anda {amount} untuk servisan ini.",
     "handoverChecks": "Centang semua pemeriksaan atau tulis alasannya.",
