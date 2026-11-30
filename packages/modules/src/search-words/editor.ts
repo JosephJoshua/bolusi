@@ -54,9 +54,16 @@ export function groupsOf(state: WordsEditorState): string[][] {
   return cleanShopWords(state.rows.map((row) => rowMembers(row.text)));
 }
 
-/** Whether the rows save as something other than `saved`. */
+/**
+ * Whether the rows differ from `saved`: in what they save as, or in a typed row that cannot be
+ * saved yet ("lcd" alone), so the save can say what is wrong instead of staying shut.
+ */
 export function changedFrom(state: WordsEditorState, saved: SynonymGroups): boolean {
-  return JSON.stringify(groupsOf(state)) !== JSON.stringify(cleanShopWords(saved));
+  const typed = state.rows.map((row) => rowMembers(row.text)).filter((row) => row.length > 0);
+  return (
+    JSON.stringify(groupsOf(state)) !== JSON.stringify(cleanShopWords(saved)) ||
+    typed.some((row) => rowProblem(row.join(', ')) !== null)
+  );
 }
 
 const words = (member: string): number => memberKey(member).split(' ').length;

@@ -15,22 +15,20 @@
   },
   "searchWords": {
     "title": "Kata pencarian",
-    "lead": "Kata yang dianggap sama saat mencari, misalnya aki dan baterai. Berlaku di semua HP dan komputer usaha ini.",
-    "builtIn": "Istilah servis HP yang umum sudah dikenali. Tambahkan kata khas toko Anda di sini.",
+    "lead": "Kata yang dianggap sama saat mencari, misalnya aki dan baterai.",
     "summary": "Kata yang dianggap sama saat mencari",
-    "try": "Coba atau cari kata",
-    "tryHint": "Contoh: lcd",
+    "try": "Coba kata",
+    "tryHint": "Coba kata, misalnya lcd",
     "alsoBuiltIn": "Kata bawaan: {words}",
     "alsoOwn": "Kata Anda: {words}",
     "nothingElse": "Tidak ada kata lain untuk “{term}”.",
     "count": "{count} kelompok",
     "add": "Tambah kelompok",
-    "field": "Kata yang sama",
-    "placeholder": "aki, baterai",
-    "fieldHint": "Pisahkan dengan koma.",
+    "field": "Kelompok {n}",
+    "placeholder": "aki, baterai (pisahkan dengan koma)",
     "remove": "Hapus kelompok",
-    "empty": "Belum ada kata tambahan",
-    "emptyHint": "Tambahkan kelompok untuk kata yang dipakai pelanggan atau supplier Anda.",
+    "empty": "Belum ada kelompok kata",
+    "emptyHint": "Tambahkan kata yang digunakan pelanggan atau supplier Anda.",
     "noMatch": "Tidak ada kelompok berisi “{term}”.",
     "saved": "Kata pencarian disimpan.",
     "problem": {
@@ -43,6 +41,12 @@
     "discardTitle": "Buang perubahan?",
     "discardMessage": "Perubahan yang belum disimpan akan hilang.",
     "discard": "Buang",
-    "keepEditing": "Lanjutkan mengubah"
+    "keepEditing": "Lanjutkan mengubah",
+    "help": "Berlaku di semua HP dan komputer usaha ini. Istilah servis HP yang umum sudah dikenali, jadi cukup tambahkan kata khas toko Anda.",
+    "foundLead": "“{term}” juga menemukan:",
+    "groups": "Kelompok kata",
+    "countOf": "{shown} dari {count} kelompok",
+    "removeShort": "Hapus",
+    "toFix": "{count} kelompok perlu diperbaiki."
   }
 }

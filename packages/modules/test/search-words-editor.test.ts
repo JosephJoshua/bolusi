@@ -26,6 +26,14 @@ describe('the search-words editor', () => {
     expect(changedFrom(editorFrom([['aki', 'baterai']]), [['aki', 'baterai']])).toBe(false);
   });
 
+  test('a typed row that cannot be saved yet still counts as a change, so the save explains it', () => {
+    const added = addRow(editorFrom([]));
+    expect(changedFrom(added.state, [])).toBe(false);
+    const typed = updateRow(added.state, added.key, 'lcd');
+    expect(groupsOf(typed)).toEqual([]);
+    expect(changedFrom(typed, [])).toBe(true);
+  });
+
   test('names what is wrong with a row, and nothing for an empty one', () => {
     const state = {
       rows: [

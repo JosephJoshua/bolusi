@@ -1579,23 +1579,6 @@ export default function App(props: AppProps): React.JSX.Element {
                           ],
                         },
                         {
-                          section: t('core.settings.business'),
-                          testID: 'settings-section-business',
-                          rows:
-                            props.repair !== undefined &&
-                            managesSearchWords(props.repair.searchWords)
-                              ? [
-                                  {
-                                    icon: 'search' as const,
-                                    title: t('platform.searchWords.title'),
-                                    summary: t('platform.searchWords.summary'),
-                                    onOpen: () => setRoute('searchWords'),
-                                    testID: 'settings-search-words',
-                                  },
-                                ]
-                              : [],
-                        },
-                        {
                           section: tm('money.kas.title'),
                           testID: 'settings-section-money',
                           rows: [
@@ -1622,6 +1605,23 @@ export default function App(props: AppProps): React.JSX.Element {
                                 ]
                               : []),
                           ],
+                        },
+                        {
+                          section: t('core.settings.business'),
+                          testID: 'settings-section-business',
+                          rows:
+                            props.repair !== undefined &&
+                            managesSearchWords(props.repair.searchWords)
+                              ? [
+                                  {
+                                    icon: 'search' as const,
+                                    title: t('platform.searchWords.title'),
+                                    summary: t('platform.searchWords.summary'),
+                                    onOpen: () => setRoute('searchWords'),
+                                    testID: 'settings-search-words',
+                                  },
+                                ]
+                              : [],
                         },
                       ]}
                       syncChip={chip}

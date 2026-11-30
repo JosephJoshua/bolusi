@@ -28,14 +28,18 @@ export function useSavedSearchWords(port: SearchWordsPort, reload: number) {
   );
 }
 
-export function useSearchWordsEditor(port: SearchWordsPort, saved: SynonymGroups) {
+/** `onSaved` says the save is done, as a toast in the apps. */
+export function useSearchWordsEditor(
+  port: SearchWordsPort,
+  saved: SynonymGroups,
+  onSaved?: () => void,
+) {
   const runner = useActionRunner();
   const [base, setBase] = useState(saved);
   const [state, setState] = useState<WordsEditorState>(() => editorFrom(saved));
   const [showProblems, setShowProblems] = useState(false);
   const [term, setTerm] = useState('');
   const [focusKey, setFocusKey] = useState<string | null>(null);
-  const [justSaved, setJustSaved] = useState(false);
 
   const dirty = changedFrom(state, base);
   const problems = useMemo(() => editorProblems(state), [state]);
@@ -53,7 +57,6 @@ export function useSearchWordsEditor(port: SearchWordsPort, saved: SynonymGroups
   }, [saved]);
 
   const edit = (next: (current: WordsEditorState) => WordsEditorState): void => {
-    setJustSaved(false);
     setState(next);
   };
 
@@ -62,12 +65,15 @@ export function useSearchWordsEditor(port: SearchWordsPort, saved: SynonymGroups
     rows: rowsWith(state, term),
     total: state.rows.length,
     problems: showProblems ? problems : null,
+    /** How many groups the shown problems are on, for the line by the save. */
+    toFix: showProblems ? problems.rows.size : 0,
     dirty,
-    justSaved,
     term,
     setTerm,
     found: alsoFinds(term, state),
     focusKey,
+    /** A group's place in the whole list, from 1, for its field's label. */
+    numberOf: (key: string): number => state.rows.findIndex((row) => row.key === key) + 1,
     add: (): void => {
       const added = addRow(state);
       // A new row must be seen to be typed into, so the search that could hide it is cleared.
@@ -80,7 +86,6 @@ export function useSearchWordsEditor(port: SearchWordsPort, saved: SynonymGroups
     /** Back to the words as saved. */
     discard: (): void => {
       setShowProblems(false);
-      setJustSaved(false);
       setState(editorFrom(base));
     },
     /** Saves the whole set, or shows what is wrong; nothing changed saves nothing. */
@@ -98,7 +103,7 @@ export function useSearchWordsEditor(port: SearchWordsPort, saved: SynonymGroups
           setBase(groups);
           setState(editorFrom(groups));
           setShowProblems(false);
-          setJustSaved(true);
+          onSaved?.();
         });
     },
   };

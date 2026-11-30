@@ -9,6 +9,7 @@ import { t } from '@bolusi/i18n';
 import {
   color,
   EmptyState,
+  radius,
   SearchField,
   space,
   Text,
@@ -19,6 +20,7 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useDoneNote } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import {
   FlowScreen,
@@ -79,7 +81,8 @@ function WordsForm({
   readonly saved: SynonymGroups;
   readonly testID: string;
 }): React.JSX.Element {
-  const editor = useSearchWordsEditor(port, saved);
+  const { note, say } = useDoneNote();
+  const editor = useSearchWordsEditor(port, saved, () => say(t('platform.searchWords.saved')));
   const { runner, dirty } = editor;
   const { requestLeave, overlay } = useDiscardConfirm({
     dirty,
@@ -100,17 +103,20 @@ function WordsForm({
       onBack={() => requestLeave(onClose)}
       primaryLabel={t('core.action.save')}
       onPrimary={editor.save}
-      primaryDisabled={!dirty}
+      primaryDisabled={!dirty || editor.toFix > 0}
+      primaryHint={
+        editor.toFix > 0 ? t('platform.searchWords.toFix', { count: editor.toFix }) : undefined
+      }
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
-      notice={editor.justSaved ? t('platform.searchWords.saved') : null}
+      notice={note}
+      onClearNotice={() => say(null)}
+      help={t('platform.searchWords.help')}
       overlay={overlay}
       testID={testID}
     >
-      <Text style={styles.muted}>
-        {`${t('platform.searchWords.lead')} ${t('platform.searchWords.builtIn')}`}
-      </Text>
+      <Text style={styles.muted}>{t('platform.searchWords.lead')}</Text>
       <View style={styles.gap}>
         <SearchField
           value={editor.term}
@@ -128,11 +134,7 @@ function WordsForm({
         </Text>
       ) : null}
       <Section
-        title={
-          editor.total === 0
-            ? t('platform.searchWords.title')
-            : t('platform.searchWords.count', { count: editor.total })
-        }
+        title={groupsTitle(editor)}
         action={
           <TextButton
             label={t('platform.searchWords.add')}
@@ -162,9 +164,10 @@ function Found({
   return (
     <View style={styles.found} accessibilityLiveRegion="polite" testID={`${testID}.found`}>
       {builtIn.length === 0 && own.length === 0 ? (
-        <Text style={styles.muted}>{t('platform.searchWords.nothingElse', { term })}</Text>
+        <Text style={styles.body}>{t('platform.searchWords.nothingElse', { term })}</Text>
       ) : (
         <>
+          <Text style={styles.foundLead}>{t('platform.searchWords.foundLead', { term })}</Text>
           {builtIn.length === 0 ? null : (
             <Text style={styles.body}>
               {t('platform.searchWords.alsoBuiltIn', { words: builtIn.join(', ') })}
@@ -212,39 +215,55 @@ function Rows({
         return (
           <View key={row.key} style={styles.row}>
             <TextInput
-              label={t('platform.searchWords.field')}
+              label={t('platform.searchWords.field', { n: editor.numberOf(row.key) })}
+              labelAction={
+                <TextButton
+                  label={t('platform.searchWords.removeShort')}
+                  icon="remove"
+                  tone="danger"
+                  edge="end"
+                  accessibilityLabel={`${t('platform.searchWords.remove')} ${String(editor.numberOf(row.key))}`}
+                  onPress={() => editor.remove(row.key)}
+                  testID={`${testID}.row.${row.key}.remove`}
+                />
+              }
               value={row.text}
               onChangeText={(text) => editor.change(row.key, text)}
               placeholder={t('platform.searchWords.placeholder')}
               errorMessage={problem === undefined ? undefined : wordsProblemText(problem)}
               autoFocus={editor.focusKey === row.key}
               autoCapitalize="none"
+              multiline="fit"
               testID={`${testID}.row.${row.key}`}
             />
-            <View style={styles.remove}>
-              <TextButton
-                label={t('platform.searchWords.remove')}
-                tone="danger"
-                onPress={() => editor.remove(row.key)}
-                testID={`${testID}.row.${row.key}.remove`}
-              />
-            </View>
           </View>
         );
       })}
-      <Text style={styles.caption}>{t('platform.searchWords.fieldHint')}</Text>
     </View>
   );
+}
+
+/** The list's title: what it holds, and how many a search shows of them. */
+function groupsTitle(editor: SearchWordsEditor): string {
+  if (editor.total === 0) return t('platform.searchWords.groups');
+  return editor.rows.length === editor.total
+    ? t('platform.searchWords.count', { count: editor.total })
+    : t('platform.searchWords.countOf', { shown: editor.rows.length, count: editor.total });
 }
 
 const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted },
   body: { ...type.bodySm, color: color.text },
-  caption: { ...type.caption, color: color.textMuted },
+  foundLead: { ...type.caption, color: color.textMuted },
   danger: { ...type.bodySm, color: color.danger },
   gap: { marginTop: space.md, gap: space.sm },
-  found: { gap: space.xs },
+  found: {
+    gap: space.xs,
+    backgroundColor: color.surfaceAlt,
+    borderRadius: radius.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
   rows: { gap: space.md },
   row: { gap: space.xs },
-  remove: { alignSelf: 'flex-start' },
 });
