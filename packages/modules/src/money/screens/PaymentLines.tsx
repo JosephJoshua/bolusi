@@ -2,7 +2,8 @@
  * PaymentLines — taking a payment at the counter on a phone: for each method, its chip, the
  * amount, and what that method needs (cash handed over for the change, an EDC's approval code).
  * "Tambah metode lain" splits the bill. The arithmetic is `paymentEntry`, shared with the PC.
- * A field still empty is not an error: the bottom bar's hint says what is missing. Only a value
+ * A line shows its fields once its method is picked. A field still empty is not an error: the
+ * bottom bar's hint says what is missing. Only a value
  * that cannot be right (less cash than the amount) is marked. On a QRIS method connected to Xendit
  * the line shows its QR instead (`qris`, QrisSheet), unless the counter takes it by hand.
  */
@@ -68,6 +69,8 @@ export function PaymentLines({
   const methods = paymentMethods(accounts);
   const labelOf = (account: string) =>
     methods.find((method) => method.account === account)?.label ?? tm('money.method.cash');
+  // Another method is offered once every line has its own.
+  const anyUnpicked = lines.some((line) => pickedAccount(line.account, accounts) === NO_METHOD);
   const set = (key: string, patch: Partial<PaymentLine>) =>
     onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
   const digits = (key: string, field: 'amount' | 'tendered') => (text: string) => {
@@ -147,20 +150,19 @@ export function PaymentLines({
                 testID={`${id}.method`}
               />
             ) : null}
-            <TextInput
-              label={tm('money.pay.amount')}
-              prefix={tm('money.pay.currency')}
-              value={digitsText(line.amount)}
-              onChangeText={digits(line.key, 'amount')}
-              keyboardType="number-pad"
-              selectTextOnFocus
-              testID={`${id}.amount`}
-            />
-            {unpicked ? (
-              <Text style={styles.qrNote} testID={`${id}.pick`}>
-                {tm('money.pay.problem.pick')}
-              </Text>
-            ) : !offered ? (
+            {/* Until a method is picked there is nothing to fill in; the bottom bar asks for it. */}
+            {unpicked ? null : (
+              <TextInput
+                label={tm('money.pay.amount')}
+                prefix={tm('money.pay.currency')}
+                value={digitsText(line.amount)}
+                onChangeText={digits(line.key, 'amount')}
+                keyboardType="number-pad"
+                selectTextOnFocus
+                testID={`${id}.amount`}
+              />
+            )}
+            {unpicked ? null : !offered ? (
               <Text style={styles.problem} testID={`${id}.methodGone`}>
                 {tm('money.pay.problem.method')}
               </Text>
@@ -270,7 +272,7 @@ export function PaymentLines({
           {tm('money.pay.overpaid', { amount: formatMoney(entry.overpaid) })}
         </Text>
       ) : null}
-      {methods.length > 1 && lines.length < 10 ? (
+      {methods.length > 1 && lines.length < 10 && !anyUnpicked ? (
         <View style={styles.add}>
           <TextButton
             label={tm('money.pay.addMethod')}

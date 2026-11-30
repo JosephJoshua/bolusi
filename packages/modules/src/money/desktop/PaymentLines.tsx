@@ -52,6 +52,8 @@ export function PaymentLines({
   const methods = paymentMethods(accounts);
   const labelOf = (account: string) =>
     methods.find((method) => method.account === account)?.label ?? tm('money.method.cash');
+  // Another method is offered once every line has its own.
+  const anyUnpicked = lines.some((line) => pickedAccount(line.account, accounts) === NO_METHOD);
   const set = (key: string, patch: Partial<PaymentLine>) =>
     onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
   const digits = (key: string, field: 'amount' | 'tendered') => (text: string) => {
@@ -145,64 +147,63 @@ export function PaymentLines({
                 />
               </div>
             ) : null}
-            <div className="grid grid-cols-2 gap-3">
-              <TextField
-                label={tm('money.pay.amount')}
-                prefix={tm('money.pay.currency')}
-                inputMode="numeric"
-                selectOnFocus
-                inputClassName="tabular text-right"
-                value={digitsText(line.amount)}
-                onChange={(event) => digits(line.key, 'amount')(event.target.value)}
-                data-testid={`${id}.amount`}
-              />
-              {unpicked ? (
-                <p className="self-end text-small text-text-muted" data-testid={`${id}.pick`}>
-                  {tm('money.pay.problem.pick')}
-                </p>
-              ) : !offered ? (
-                <p className="self-end text-small text-danger" data-testid={`${id}.methodGone`}>
-                  {tm('money.pay.problem.method')}
-                </p>
-              ) : kind === 'cash' ? (
+            {/* Until a method is picked there is nothing to fill in; the footer asks for it. */}
+            {unpicked ? null : (
+              <div className="grid grid-cols-2 gap-3">
                 <TextField
-                  label={tm('money.pay.tendered')}
+                  label={tm('money.pay.amount')}
                   prefix={tm('money.pay.currency')}
                   inputMode="numeric"
                   selectOnFocus
                   inputClassName="tabular text-right"
-                  value={digitsText(line.tendered)}
-                  onChange={(event) => digits(line.key, 'tendered')(event.target.value)}
-                  error={
-                    entry.problems[line.key] === 'tendered'
-                      ? tm('money.pay.problem.tendered')
-                      : undefined
-                  }
-                  data-testid={`${id}.tendered`}
+                  value={digitsText(line.amount)}
+                  onChange={(event) => digits(line.key, 'amount')(event.target.value)}
+                  data-testid={`${id}.amount`}
                 />
-              ) : byQr ? (
-                <div className="flex flex-col justify-end gap-1">
-                  <Button
-                    label={tm('money.qris.show')}
-                    icon={QrCode}
-                    disabled={!qrAmountOk(line) || entry.overpaid > 0}
-                    onClick={() => qris.show(line.key)}
-                    data-testid={`${id}.showQr`}
+                {!offered ? (
+                  <p className="self-end text-small text-danger" data-testid={`${id}.methodGone`}>
+                    {tm('money.pay.problem.method')}
+                  </p>
+                ) : kind === 'cash' ? (
+                  <TextField
+                    label={tm('money.pay.tendered')}
+                    prefix={tm('money.pay.currency')}
+                    inputMode="numeric"
+                    selectOnFocus
+                    inputClassName="tabular text-right"
+                    value={digitsText(line.tendered)}
+                    onChange={(event) => digits(line.key, 'tendered')(event.target.value)}
+                    error={
+                      entry.problems[line.key] === 'tendered'
+                        ? tm('money.pay.problem.tendered')
+                        : undefined
+                    }
+                    data-testid={`${id}.tendered`}
                   />
-                </div>
-              ) : (
-                <TextField
-                  label={tm(
-                    referenceRequired(kind) ? 'money.pay.approvalCode' : 'money.pay.reference',
-                  )}
-                  value={line.reference}
-                  onChange={(event) => set(line.key, { reference: event.target.value })}
-                  autoComplete="off"
-                  spellCheck={false}
-                  data-testid={`${id}.reference`}
-                />
-              )}
-            </div>
+                ) : byQr ? (
+                  <div className="flex flex-col justify-end gap-1">
+                    <Button
+                      label={tm('money.qris.show')}
+                      icon={QrCode}
+                      disabled={!qrAmountOk(line) || entry.overpaid > 0}
+                      onClick={() => qris.show(line.key)}
+                      data-testid={`${id}.showQr`}
+                    />
+                  </div>
+                ) : (
+                  <TextField
+                    label={tm(
+                      referenceRequired(kind) ? 'money.pay.approvalCode' : 'money.pay.reference',
+                    )}
+                    value={line.reference}
+                    onChange={(event) => set(line.key, { reference: event.target.value })}
+                    autoComplete="off"
+                    spellCheck={false}
+                    data-testid={`${id}.reference`}
+                  />
+                )}
+              </div>
+            )}
             <div className="mt-2 flex items-center justify-between gap-3">
               {lines.length > 1 ? (
                 <Button
@@ -261,7 +262,7 @@ export function PaymentLines({
         );
       })}
       <div className="flex items-center justify-between gap-3">
-        {methods.length > 1 && lines.length < 10 ? (
+        {methods.length > 1 && lines.length < 10 && !anyUnpicked ? (
           <Button
             label={tm('money.pay.addMethod')}
             icon={Plus}

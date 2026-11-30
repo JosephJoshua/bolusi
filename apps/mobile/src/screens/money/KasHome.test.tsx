@@ -445,15 +445,18 @@ describe('what customers owe', () => {
     await press(screen, `money.kas.owed.${ticketId}`);
     expect(text(screen, 'money.receive.owed')).toBe('Rp\u00A0750.000');
     expect(text(screen, 'money.receive')).toContain('Yohanis Wenda');
+    // The method comes first, asked once in the bottom bar: no amount, no other method before it.
+    expect(text(screen, 'money.receive.primaryHint')).toBe(
+      'Pilih metode pembayaran terlebih dahulu.',
+    );
+    expect(screen.query('money.receive.pay.line0.pick')).toBeNull();
+    expect(screen.query('money.receive.pay.line0.amount')).toBeNull();
+    expect(screen.query('money.receive.pay.add')).toBeNull();
+    expect(screen.all('money.receive.primary')[0]!.props['disabled']).toBe(true);
+    await press(screen, 'money.receive.pay.line0.method.cash');
     // Part of it today.
     type(screen, 'money.receive.pay.line0.amount', '500000');
     await settle();
-    expect(text(screen, 'money.receive.pay.line0.pick')).toBe(
-      'Pilih metode pembayaran terlebih dahulu.',
-    );
-    expect(screen.all('money.receive.primary')[0]!.props['disabled']).toBe(true);
-    await press(screen, 'money.receive.pay.line0.method.cash');
-    expect(screen.query('money.receive.pay.line0.pick')).toBeNull();
     // A second line names no method before one is picked (QA round B); then take it away again.
     await press(screen, 'money.receive.pay.add');
     const removes = screen.all('money.receive.pay.line0.remove');
