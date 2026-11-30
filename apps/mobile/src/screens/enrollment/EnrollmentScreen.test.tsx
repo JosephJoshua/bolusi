@@ -262,17 +262,32 @@ describe('whose phone this is', () => {
 
   test('defaults to the store’s phone, the owner reads as Saya, and says who signs in', () => {
     const screen = renderScreen(withPeople(), vi.fn());
-    expect(screen.get('enroll-owner-choice.shared').props['accessibilityState']).toEqual({
+    expect(screen.get('enroll-owner-kind.shared').props['accessibilityState']).toEqual({
       checked: true,
       selected: true,
     });
-    expect(textsIn(screen.get('enroll-owner-choice.user-1'))).toContain(t('auth.enroll.ownerSelf'));
+    // The staff list shows only for a personal phone, so it never grows the store's step.
+    expect(screen.query('enroll-owner-choice.user-1')).toBeNull();
     expect(textsIn(screen.get('enroll-owner-hint'))).toContain(t('auth.enroll.ownerSharedHint'));
+  });
+
+  test('Pribadi makes it the owner’s own phone first, listed as Saya', () => {
+    const onChange = vi.fn();
+    const screen = renderScreen(withPeople(), onChange);
+    fire(screen.get('enroll-owner-kind.personal'), 'onPress');
+    expect(onChange).toHaveBeenCalledWith({ personalUserId: 'user-1' });
+
+    const mine = renderScreen(withPeople({ personalUserId: 'user-1' }), onChange);
+    expect(textsIn(mine.get('enroll-owner-choice.user-1'))).toContain(t('auth.enroll.ownerSelf'));
+    expect(mine.get('enroll-owner-choice.user-1').props['accessibilityState']).toMatchObject({
+      selected: true,
+    });
+    expect(textsIn(mine.get('enroll-owner-hint'))).toContain(t('auth.enroll.ownerSelfHint'));
   });
 
   test('picking a person makes it theirs; picking the store’s phone gives it back', () => {
     const onChange = vi.fn();
-    const screen = renderScreen(withPeople(), onChange);
+    const screen = renderScreen(withPeople({ personalUserId: 'user-1' }), onChange);
     fire(screen.get('enroll-owner-choice.user-budi'), 'onPress');
     expect(onChange).toHaveBeenCalledWith({ personalUserId: 'user-budi' });
 
@@ -280,7 +295,7 @@ describe('whose phone this is', () => {
     expect(textsIn(picked.get('enroll-owner-hint'))).toContain(
       t('auth.enroll.ownerPersonHint', { name: 'Budi' }),
     );
-    fire(picked.get('enroll-owner-choice.shared'), 'onPress');
+    fire(picked.get('enroll-owner-kind.shared'), 'onPress');
     expect(onChange).toHaveBeenLastCalledWith({ personalUserId: null });
   });
 

@@ -4,7 +4,14 @@
  * text the board shows one view of the queue. Technicians open on their own queue, everyone else on
  * all active repairs. A denied read is the Unauthorized state, never an empty board (FR-1036).
  */
-import { formatDateTime, formatMoney, joinFactsWhole, t, translateErrorCode } from '@bolusi/i18n';
+import {
+  formatDateTime,
+  formatMoney,
+  joinFactsWhole,
+  keepNumbersWhole,
+  t,
+  translateErrorCode,
+} from '@bolusi/i18n';
 import {
   Amount,
   AppShell,
@@ -640,7 +647,11 @@ const TicketRow = memo(function TicketRow({
         <View style={styles.detailsRow}>
           {/* The phone, then the person on a line of their own on every row, marked by an icon. */}
           <View style={styles.facts}>
-            {device === '' ? null : <Text style={styles.details}>{joinFactsWhole([device])}</Text>}
+            {/* The model may wrap between words ("Xiaomi Redmi / Note 12") but never inside a
+                model number: kept whole, a long model ran under the number at 360 dp. */}
+            {device === '' ? null : (
+              <Text style={[styles.details, styles.device]}>{keepNumbersWhole(device)}</Text>
+            )}
             {who === null ? null : (
               <View style={styles.who}>
                 <Icon name="staff" size={size.iconChip} color={color.textMuted} />
@@ -792,6 +803,7 @@ const styles = StyleSheet.create({
   detailsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   facts: { flex: 1 },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  device: { flexShrink: 1 },
   whoText: { flexShrink: 1 },
   numberRow: {
     flexDirection: 'row',

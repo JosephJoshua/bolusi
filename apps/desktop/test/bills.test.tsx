@@ -90,10 +90,12 @@ describe('supplier bills on the PC', () => {
     // Belum lunas leaves out what is paid off or void.
     await billWith('Sumber Jaya Sparepart');
     expect(
-      within(byTestId('purchasing.desk.bills')).queryByText(/Nota INV\/MP\/2611-\u2060?B/),
+      within(byTestId('purchasing.desk.bills')).queryByText(
+        /Nota INV\/\u2060?MP\/\u2060?2611-\u2060?B/,
+      ),
     ).toBeNull();
     showBills('all');
-    const voided = await billWith(/Nota INV\/MP\/2611-\u2060?B/);
+    const voided = await billWith(/Nota INV\/\u2060?MP\/\u2060?2611-\u2060?B/);
     expect(within(voided).getByText('Dibatalkan')).toBeTruthy();
 
     fireEvent.click(await billWith('Sumber Jaya Sparepart'));
@@ -170,7 +172,7 @@ describe('supplier bills on the PC', () => {
     await renderApp(OWNER);
     await openBills();
     showBills('overdue');
-    fireEvent.click(await billWith(/Nota INV\/MP\/2611(?!-)/));
+    fireEvent.click(await billWith(/Nota INV\/\u2060?MP\/\u2060?2611(?!-)/));
     const pane = await screen.findByTestId('purchasing.desk.bill');
     expect(within(pane).getByTestId('purchasing.desk.bill.balance').textContent).toContain(
       '540.000',

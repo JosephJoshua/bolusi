@@ -19,7 +19,7 @@ const BASE_URL = `http://localhost:${PORT}`;
 export default defineConfig<{ fontScale: number }>({
   testDir: __dirname,
   outputDir: path.join(__dirname, 'test-results'),
-  // A phone-shaped viewport: the screens target ~360 dp Android (design-system §0). Each page runs
+  // A phone-shaped viewport at the 360 dp floor the screens target (design-system §0). Each page runs
   // its own demo with its own fixed clock, so files run side by side; tests in a file stay in order.
   fullyParallel: false,
   workers: 4,
@@ -37,7 +37,7 @@ export default defineConfig<{ fontScale: number }>({
       : { launchOptions: { executablePath: process.env['PLAYWRIGHT_CHROMIUM_PATH'] } }),
     browserName: 'chromium',
     headless: true,
-    viewport: { width: 390, height: 844 },
+    viewport: { width: 360, height: 780 },
     deviceScaleFactor: 2,
   },
   webServer: {

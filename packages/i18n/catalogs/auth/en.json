@@ -88,6 +88,7 @@
     "deviceNamePlaceholder": "For example: Counter phone 1",
     "ownerField": "Whose phone?",
     "ownerShared": "Store",
+    "ownerPersonal": "Personal",
     "ownerSelf": "Mine",
     "ownerSharedHint": "Everyone at the store can sign in.",
     "ownerSelfHint": "Only you can sign in.",

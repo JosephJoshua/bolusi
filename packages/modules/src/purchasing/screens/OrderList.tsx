@@ -16,6 +16,7 @@ import {
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { notHere } from '../../screen-kit/live.js';
 import {
   ListFilterStep,
   ListSearchBar,
@@ -264,8 +265,8 @@ export function OrderList({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       bottomAction={
-        // Offline with the orders not on this device, a new one could not pick a supplier either.
-        query.status === 'error' && query.code === 'NOT_ON_DEVICE' ? undefined : returns ? (
+        // With the orders not on this device, a new one could not pick a supplier either.
+        notHere(query) ? undefined : returns ? (
           runtime.hasPermission(INVENTORY_PERMISSION.returnParts) ? (
             <Button
               label={tp('purchasing.return.new')}
