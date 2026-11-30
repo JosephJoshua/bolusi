@@ -145,7 +145,7 @@ export function PrintStep({
             options={slips.map((value) => ({ value, label: tn(SLIP_KEY[value].title) }))}
             value={slip}
             onChange={setSlip}
-            size="compact"
+
             testID={`${testID}.slip`}
           />
         ) : null}

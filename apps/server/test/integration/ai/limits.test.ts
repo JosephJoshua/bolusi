@@ -70,8 +70,20 @@ test('the main owner sets the business limit and sees this month’s spending, d
   const before = await usage(owner);
   expect(before.status).toBe(200);
   expect(before.body.business).toStrictEqual({ limitRp: 500_000, spentRp: 2 });
-  expect(before.body.stores).toContainEqual({ storeId: storeA, limitRp: null, spentRp: 2 });
+  expect(before.body.stores).toContainEqual({
+    storeId: storeA,
+    name: 'A',
+    limitRp: null,
+    spentRp: 2,
+  });
   expect(before.body.features).toContainEqual({ feature: 'scan', limitRp: null, spentRp: 2 });
+  // Everyone who may use AI is listed by name, so a limit can be set before they spend.
+  expect(before.body.users).toContainEqual({
+    userId: p.ownerUserId,
+    name: 'O',
+    limitRp: null,
+    spentRp: 2,
+  });
 
   expect((await put(owner, { scope: 'business', monthlyRp: 300_000 })).status).toBe(200);
   expect(
@@ -87,7 +99,12 @@ test('the main owner sets the business limit and sees this month’s spending, d
     limitRp: 200_000,
     spentRp: 0,
   });
-  expect(after.body.stores).toContainEqual({ storeId: storeA, limitRp: 100_000, spentRp: 2 });
+  expect(after.body.stores).toContainEqual({
+    storeId: storeA,
+    name: 'A',
+    limitRp: 100_000,
+    spentRp: 2,
+  });
 
   // Removing the business's own limit returns it to the default.
   expect((await put(owner, { scope: 'business', monthlyRp: null })).status).toBe(200);
@@ -121,7 +138,9 @@ test('a store owner sets and sees only their own store', async () => {
   const seen = await usage(token);
   expect(seen.status).toBe(200);
   expect(seen.body.business).toBeUndefined();
-  expect(seen.body.stores).toStrictEqual([{ storeId: storeA, limitRp: 50_000, spentRp: 0 }]);
+  expect(seen.body.stores).toStrictEqual([
+    { storeId: storeA, name: 'A', limitRp: 50_000, spentRp: 0 },
+  ]);
 });
 
 test('a cashier neither sees nor sets AI budgets, and another business’s store is refused', async () => {

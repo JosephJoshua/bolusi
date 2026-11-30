@@ -14,14 +14,14 @@
     "transferCancelled": "Transfer dibatalkan",
     "transferSettled": "Transfer diselesaikan",
     "stockCosted": "Harga beli dicatat",
-    "opnameStarted": "Stock opname dimulai",
+    "opnameStarted": "Stok opname dimulai",
     "opnameSheetPrinted": "Lembar hitung dicetak",
     "opnameCounted": "Stok dihitung",
     "opnameSubmitted": "Penghitungan selesai",
     "opnameRecountAsked": "Hitung ulang diminta",
-    "opnameApproved": "Stock opname disetujui",
-    "opnameRejected": "Stock opname dibatalkan",
-    "opnameStockAdjusted": "Stok disesuaikan dari stock opname",
+    "opnameApproved": "Stok opname disetujui",
+    "opnameRejected": "Stok opname dibatalkan",
+    "opnameStockAdjusted": "Stok disesuaikan dari stok opname",
     "stockDamaged": "Sparepart dipindah ke Rusak",
     "rusakRestored": "Sparepart dikembalikan dari Rusak",
     "stockReturned": "Sparepart diretur ke supplier"
@@ -48,12 +48,12 @@
     "numberUsed": "Nomor ini sudah dipakai.",
     "notReceived": "Harga beli hanya untuk barang yang sudah diterima.",
     "costNotYours": "Anda tidak dapat mengubah harga beli ini.",
-    "opnameNotFound": "Stock opname ini tidak ditemukan di toko ini.",
-    "opnameAlreadyOpen": "Toko ini masih punya stock opname yang belum selesai.",
-    "opnameClosed": "Stock opname ini sudah selesai.",
-    "opnameNotCounting": "Penghitungan stock opname ini sudah selesai.",
-    "opnameNotSubmitted": "Stock opname ini belum siap disetujui.",
-    "notInOpname": "Barang ini tidak termasuk stock opname ini.",
+    "opnameNotFound": "Stok opname ini tidak ditemukan di toko ini.",
+    "opnameAlreadyOpen": "Toko ini masih punya stok opname yang belum selesai.",
+    "opnameClosed": "Stok opname ini sudah selesai.",
+    "opnameNotCounting": "Penghitungan stok opname ini sudah selesai.",
+    "opnameNotSubmitted": "Stok opname ini belum siap disetujui.",
+    "notInOpname": "Barang ini tidak termasuk stok opname ini.",
     "sheetNotFound": "Lembar hitung ini tidak ditemukan.",
     "countedAtWrong": "Waktu hitung tidak sesuai dengan lembar hitungnya.",
     "recountByOther": "Hitung ulang harus dilakukan orang lain.",
@@ -66,6 +66,7 @@
   "list": {
     "title": "Barang",
     "searchHint": "Cari nama, kode, HP",
+    "searchShort": "Cari barang",
     "clearSearch": "Hapus pencarian",
     "emptyHint": "Barang yang ditambahkan akan muncul di sini.",
     "noMatches": "Barang tidak ditemukan. Coba kata lain.",
@@ -171,7 +172,7 @@
     "supplierReturn": "Retur ke supplier, {return}",
     "returnReplaced": "Pengganti retur {return}",
     "returnRefused": "Ditolak supplier, {return}",
-    "opname": "Stock opname {opname}: {count}",
+    "opname": "Stok opname {opname}: {count}",
     "toRusak": "Dipindah ke Rusak",
     "fromRusak": "Dikembalikan dari Rusak ke stok",
     "putBackRusak": "Dikembalikan rusak dari {use}",
@@ -230,7 +231,14 @@
     "stock": "Stok",
     "tags": "Label",
     "show": "Terapkan",
-    "clear": "Hapus filter"
+    "clear": "Reset",
+    "category": "Kategori",
+    "sort": {
+      "nameAsc": "Nama A–Z",
+      "nameDesc": "Nama Z–A",
+      "stockAsc": "Stok sedikit",
+      "stockDesc": "Stok banyak"
+    }
   },
   "category": {
     "listTitle": "Kategori",
@@ -369,8 +377,10 @@
       "from": "Dari {store}",
       "parts": "{count} sparepart",
       "progress": "{arrived} dari {sent} sampai",
+      "progressUnit": "sampai",
       "pick": "Pilih kiriman untuk melihat detailnya.",
-      "otherStore": "Toko lain"
+      "otherStore": "Toko lain",
+      "searchShort": "Cari kiriman"
     },
     "stage": {
       "sent": "Dalam perjalanan",
@@ -501,12 +511,13 @@
     "failed": "Modal sparepart belum dapat dibaca."
   },
   "opname": {
-    "section": "Stock opname",
+    "section": "Stok opname",
     "scope": {
       "all": "Semua barang",
       "unknown": "Kategori lain"
     },
     "progress": "{counted} dari {total} dihitung",
+    "progressUnit": "dihitung",
     "stage": {
       "counting": "Sedang dihitung",
       "submitted": "Menunggu persetujuan",
@@ -514,19 +525,19 @@
       "rejected": "Dibatalkan"
     },
     "list": {
-      "start": "Mulai stock opname",
-      "empty": "Belum ada stock opname di toko ini.",
+      "start": "Mulai stok opname",
+      "empty": "Belum ada stok opname di toko ini.",
       "history": "Riwayat",
       "col": {
         "number": "Nomor",
         "scope": "Yang dihitung",
-        "progress": "Penghitungan",
+        "progress": "Dihitung",
         "stage": "Status"
       },
-      "pick": "Pilih stock opname untuk melihatnya."
+      "pick": "Pilih stok opname untuk melihatnya."
     },
     "start": {
-      "title": "Mulai stock opname",
+      "title": "Mulai stok opname",
       "what": "Yang dihitung",
       "whole": "Semua barang",
       "pick": "Pilih kategori",
@@ -577,8 +588,8 @@
     "submit": {
       "action": "Selesai hitung",
       "title": "Selesai menghitung?",
-      "message": "Stock opname menunggu persetujuan. {count} barang belum dihitung.",
-      "messageAll": "Stock opname menunggu persetujuan."
+      "message": "Stok opname menunggu persetujuan. {count} barang belum dihitung.",
+      "messageAll": "Stok opname menunggu persetujuan."
     },
     "review": {
       "col": {
@@ -638,7 +649,7 @@
     },
     "reject": {
       "action": "Batalkan opname",
-      "title": "Batalkan stock opname ini?",
+      "title": "Batalkan stok opname ini?",
       "message": "Stok tidak berubah. Hasil hitung tetap tersimpan di riwayat.",
       "note": "Alasan (opsional)",
       "submit": "Batalkan opname"
@@ -648,11 +659,11 @@
       "message": "Pilihan ini akan hilang."
     },
     "done": {
-      "started": "Stock opname dimulai.",
+      "started": "Stok opname dimulai.",
       "submitted": "Penghitungan selesai.",
       "recount": "Hitung ulang diminta.",
-      "approved": "Stock opname disetujui. Stok sudah disesuaikan.",
-      "rejected": "Stock opname dibatalkan.",
+      "approved": "Stok opname disetujui. Stok sudah disesuaikan.",
+      "rejected": "Stok opname dibatalkan.",
       "printed": "Lembar hitung dicetak",
       "applied": "Perubahan stok diterapkan."
     },
@@ -673,7 +684,7 @@
         "count": "Jumlah",
         "rusak": "Rusak"
       },
-      "instruction": "Tulis jumlah yang ada di toko, 0 bila tidak ada. Sparepart rusak ditulis di kolom Rusak.",
+      "instruction": "Tulis jumlah yang ada di toko, 0 jika tidak ada. Sparepart rusak ditulis di kolom Rusak.",
       "countedBy": "Dihitung oleh",
       "typedBy": "Diketik oleh",
       "type": "Ketik dari lembar",
@@ -686,11 +697,11 @@
     "count": {
       "title": "Hitung barang",
       "qty": "Jumlah di toko",
-      "zeroHint": "Isi 0 bila barangnya tidak ada.",
+      "zeroHint": "Isi 0 jika barangnya tidak ada.",
       "save": "Simpan",
       "nextIs": "Berikutnya: {name}",
       "typing": "Mengetik lembar {date}",
-      "unknownCode": "Tidak ada barang berkode {code} di stock opname ini.",
+      "unknownCode": "Tidak ada barang berkode {code} di stok opname ini.",
       "goOn": "Lanjut ke barang berikutnya",
       "rusak": "Jumlah rusak",
       "rusakAdd": "Hitung yang rusak",
@@ -700,6 +711,48 @@
       "mine": "{count} perubahan stok belum diterapkan.",
       "other": "{count} perubahan stok belum masuk dari perangkat {name}.",
       "apply": "Terapkan"
+    },
+    "scan": {
+      "action": "Isi dari foto",
+      "camera": "Foto lembar hitung",
+      "title": "Isi dari foto",
+      "add": "Tambah halaman",
+      "reading": "Membaca lembar…",
+      "later": "Lembar belum terbaca karena perangkat belum tersambung internet.",
+      "again": "Baca lagi",
+      "budget": "Batas biaya AI bulan ini sudah habis. Ketik jumlahnya dari lembar.",
+      "unavailable": "AI sedang tidak dapat dipakai. Coba lagi nanti atau ketik dari lembar.",
+      "denied": "Jabatan Anda tidak diizinkan membaca kertas dengan AI.",
+      "empty": "Foto ini tidak terbaca sebagai lembar hitung. Foto ulang lebih dekat dan di tempat terang.",
+      "otherSheet": "Ada foto lembar opname lain. Barisnya tidak dipakai.",
+      "page": "Hal. {number}",
+      "pageOf": "Halaman {number} dari {pages}",
+      "remove": "Hapus halaman",
+      "filterAll": "Semua ({count})",
+      "filterCheck": "Perlu dicek ({count})",
+      "filter": "Tampilkan",
+      "colNo": "No.",
+      "colPart": "Barang",
+      "colCount": "Jumlah",
+      "colRusak": "Rusak",
+      "before": "Hitungan sebelumnya {count}",
+      "confirm": "Angka sudah benar",
+      "noneToCheck": "Tidak ada baris yang perlu dicek.",
+      "issue": {
+        "unclear": "Kurang jelas di foto",
+        "repeated": "Nomor baris terbaca dua kali",
+        "noPart": "Tidak ada di lembar ini",
+        "twice": "Barang ini terbaca dengan jumlah berbeda",
+        "blocked": "Menunggu hitung ulang orang lain",
+        "moved": "Nomor {row} di lembar: {name}"
+      },
+      "save": "Simpan {count} baris",
+      "left": "{count} baris belum disimpan. Hitung ulang, atau ketik angka dari lembar.",
+      "done": "Hitungan dari foto disimpan",
+      "photoUnavailable": "Foto belum tersedia",
+      "photoMismatch": "Foto tidak cocok",
+      "zoomIn": "Perbesar",
+      "zoomOut": "Perkecil"
     }
   },
   "rusak": {

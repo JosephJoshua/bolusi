@@ -81,6 +81,8 @@ import type { AppSessionController as AppSession } from '@bolusi/device/bootstra
 import { isBlockedSyncState } from '@bolusi/device/bootstrap/blocked-wipe';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
 import { renameDevice } from '@bolusi/device/bootstrap/device-info';
+import { createAiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
+import type { AiLimitsPort } from '@bolusi/device/bootstrap/ai-transport';
 import { createDeviceControls } from '@bolusi/device/bootstrap/devices';
 import { createStaffControls } from '@bolusi/device/bootstrap/staff';
 import type { UserWorkspace } from '@bolusi/device/state/user-workspaces';
@@ -307,6 +309,8 @@ export interface RootProps {
    * "Karyawan" row.
    */
   readonly staffAdmin?: StaffAdminPort | undefined;
+  /** "Batas biaya AI": the server's month and limits (`/v1/ai/usage`, `/v1/ai/limits`). */
+  readonly aiLimits?: AiLimitsPort | undefined;
   /**
    * The in-app camera's native seams (06 §2.1; task 130) — `expo-camera`'s permission call, its
    * `CameraView`, and the still renderer. Injected for exactly the reason `createMedia` is: none of
@@ -359,6 +363,7 @@ export function Root({
   pushRouter,
   uploadPinVerifier,
   staffAdmin,
+  aiLimits,
   capturePlatform,
   scanPlatform,
   videoPlatform,
@@ -1336,6 +1341,15 @@ export function Root({
         // the real `auth.changePin` flow and REJECTS with its DomainError — propagated to the screen's
         // mapper. `session === null` is unreachable here (Change PIN is a shell route, session-gated),
         // so the null arm is a defensive reject rather than a live path.
+        // A PIN changed on another device comes down with the next sync, so the lock screen knows it.
+        onLock={
+          session === null
+            ? undefined
+            : () => {
+                sync?.requestManual();
+                void session.lockNow();
+              }
+        }
         onChangePin={(currentPin, newPin) =>
           session === null
             ? Promise.reject(new Error('changePin: no session controller (session-gated route)'))
@@ -1378,6 +1392,12 @@ export function Root({
                   await client.settle();
                 },
               })
+        }
+        // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
+        aiLimits={
+          session === null || aiLimits === undefined || sessionSnapshot?.canSetLimits !== true
+            ? undefined
+            : createAiLimitControls({ port: aiLimits, session })
         }
         // Settings › Perangkat (owner decision 2026-11-25), for someone who may block devices here:
         // the server's list of this store's devices, and its revoke, made as the signed-in owner.

@@ -48,6 +48,8 @@ export const SHELL_ROUTES = [
   'searchWords',
   'renameDevice',
   'devices',
+  // "Batas biaya AI": the owner's monthly AI limits, from Settings.
+  'aiLimits',
   // "Gaji saya": the signed-in person's own pay, from Settings.
   'ownPay',
   // The first-run setup of a newly registered phone (apps/mobile screens/setup).
@@ -202,6 +204,7 @@ export function backTarget(zone: Zone): BackTarget | null {
       if (zone.route === 'searchWords') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'renameDevice') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'devices') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'aiLimits') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'ownPay') return { kind: 'shellRoute', route: 'settings' };
       return { kind: 'shellRoute', route: 'home' };
   }

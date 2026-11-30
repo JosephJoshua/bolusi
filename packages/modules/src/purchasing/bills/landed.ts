@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import {
   DomainError,
+  isNotHereCode,
   type CommandContext,
   type OpDraft,
   type QueryContext,
@@ -142,7 +143,7 @@ async function rowsHere<T>(read: Promise<QueryPage<T>>): Promise<readonly T[] | 
   try {
     return (await read).rows;
   } catch (cause) {
-    if (cause instanceof DomainError && cause.code === 'NOT_ON_DEVICE') return null;
+    if (cause instanceof DomainError && isNotHereCode(cause.code)) return null;
     throw cause;
   }
 }

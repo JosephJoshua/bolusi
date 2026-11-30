@@ -174,7 +174,8 @@
     "receiptTake": "Take photo",
     "receiptRetake": "Retake",
     "photoUnavailable": "Not on this device yet",
-    "photoMismatch": "Photo damaged"
+    "photoMismatch": "Photo damaged",
+    "receiptHintScan": "Photograph the receipt to fill the amount, note and category. Without one, photograph what was bought."
   },
   "settle": {
     "title": "Cash difference",
@@ -229,7 +230,14 @@
       "staff": "Recorded by",
       "method": "Method"
     },
-    "searchHint": "Search ticket number, note or name"
+    "searchHint": "Search ticket number, note or name",
+    "searchShort": "Search records",
+    "noMatches": "No matching records.",
+    "sort": {
+      "newest": "Newest",
+      "oldest": "Oldest",
+      "largest": "Largest amount"
+    }
   },
   "void": {
     "title": "Payment cancellation",
@@ -459,5 +467,16 @@
     "period": "Money in and out",
     "accountsHint": "Bolusi can’t see account balances. Check them in the bank’s app.",
     "openHint": "Drawers, QRIS, EDC and transfer"
+  },
+  "receiptScan": {
+    "reading": "Reading the receipt…",
+    "later": "The receipt is read once the device is online.",
+    "budget": "This month’s AI limit is used up. Fill it in yourself.",
+    "unavailable": "The receipt cannot be read now. Fill it in yourself.",
+    "empty": "The receipt could not be read. Fill it in yourself.",
+    "unclear": "The receipt’s total is unclear, perhaps {amount}. Check the amount.",
+    "otherTotal": "The receipt’s total is {amount}. Check the amount.",
+    "otherDay": "This receipt is dated {date}, not today.",
+    "filled": "Filled from the receipt. Check before saving."
   }
 }

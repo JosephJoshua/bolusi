@@ -7,6 +7,7 @@ import { ListRow } from '../src/components/ListRow.js';
 import { PatternLock } from '../src/components/PatternLock.js';
 import { PhotoSlot } from '../src/components/PhotoSlot.js';
 import { QuantityStepper } from '../src/components/QuantityStepper.js';
+import { pickColumns } from '../src/components/OptionGrid.js';
 import { SegmentedControl } from '../src/components/SegmentedControl.js';
 import { StepHeader } from '../src/components/StepHeader.js';
 import { ToggleChip } from '../src/components/ToggleChip.js';
@@ -58,7 +59,7 @@ describe('SegmentedControl', () => {
 
   // Joseph (2026-11-28): a few pills sized to their labels left half the screen empty. A form's
   // answers now share the full width in equal cells.
-  test('by default the options share the full width in equal cells, the picked one checked', () => {
+  test('by default the options share the full width in equal cells, the picked one outlined', () => {
     const r = render(
       <SegmentedControl
         testID="seg"
@@ -75,25 +76,83 @@ describe('SegmentedControl', () => {
     fire(r.get('seg'), 'onLayout', {
       nativeEvent: { layout: { x: 0, y: 0, width: 328, height: 0 } },
     });
-    const labels = { 'Laci kas': 60, 'BCA Toko': 70, 'Uang pribadi pemilik': 100 };
+    // Each label reports its one-line width from its own cell.
+    const labels = { 'Laci kas': 60, 'BCA Toko': 70, 'Uang pribadi pemilik': 130 };
     for (const [label, width] of Object.entries(labels)) {
       const measured = r.container.queryAll(
         (n) => n.props['children'] === label && n.props['onLayout'] !== undefined,
       )[0];
       fire(measured!, 'onLayout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } });
     }
-    // 100 + check and padding fits two to a row of 328, which would leave the third alone under
-    // them: one per row instead.
+    // The long label fits neither three nor two across on one line, but its words fit three across
+    // in two lines: three equal fixed cells rather than a stack.
     const basis = (value: string): unknown =>
-      StyleSheet.flatten(r.get(`seg.${value}`).props['style']).flexBasis;
-    expect(basis('cash')).toBe(328);
-    expect(basis('owner')).toBe(328);
-    expect(r.get('seg.bank.check')).toBeDefined();
+      StyleSheet.flatten(r.get(`seg.${value}`).props['style']).width;
+    expect(basis('cash')).toBe(104);
+    expect(basis('owner')).toBe(104);
+    expect(StyleSheet.flatten(r.get('seg.owner').props['style'])).toMatchObject({ flexGrow: 0 });
+    // The picked answer has a heavier outline (shape, not only colour), from the same outer size.
+    const look = (value: string) => StyleSheet.flatten(r.get(`seg.${value}`).props['style']);
+    expect(look('bank')).toMatchObject({ borderWidth: 2 });
+    expect(look('cash')).toMatchObject({ borderWidth: 1 });
+    expect(look('bank').paddingHorizontal + 2).toBe(look('cash').paddingHorizontal + 1);
+    // Up and down too: a picked cell on two lines is no taller than the rest of its row.
+    expect(look('bank').paddingVertical + 2).toBe(look('cash').paddingVertical + 1);
     // Measured once, then gone: a label is in the page only in its own cell.
     expect(
       r.container.queryAll((n) => n.type === 'Text' && n.props['children'] === 'Laci kas'),
     ).toHaveLength(1);
-    expect(r.query('seg.cash.check')).toBeNull();
+  });
+
+  // On Android a hidden measuring copy never reported its layout, and cells with a zero basis
+  // collapsed to their padding with no text shown. Until measured, each cell keeps its label's
+  // natural width and the label measures itself.
+  test('before its labels are measured, each cell is as wide as its label', () => {
+    const r = render(
+      <SegmentedControl
+        testID="seg"
+        options={[
+          { value: 'shared', label: 'Toko' },
+          { value: 'personal', label: 'Pribadi' },
+        ]}
+        value="shared"
+        onChange={vi.fn()}
+      />,
+    );
+    expect(StyleSheet.flatten(r.get('seg.shared').props['style'])).toMatchObject({
+      flexGrow: 0,
+      flexShrink: 0,
+    });
+    expect(StyleSheet.flatten(r.get('seg.shared').props['style']).width).toBeUndefined();
+    const label = r.container.queryAll((n) => n.type === 'Text' && n.props['children'] === 'Toko');
+    expect(label).toHaveLength(1);
+    expect(label[0]!.props['onLayout']).toBeTypeOf('function');
+  });
+
+  test('picking never changes the label: same weight, same room', () => {
+    const draw = (value: string) =>
+      render(
+        <SegmentedControl
+          testID="seg"
+          options={[
+            { value: 'self', label: 'Saya' },
+            { value: 'shared', label: 'HP toko' },
+          ]}
+          value={value}
+          onChange={() => undefined}
+        />,
+      );
+    const look = (value: string) => {
+      const r = draw(value);
+      const label = r.container.queryAll(
+        (n) => n.type === 'Text' && n.props['children'] === 'Saya',
+      )[0]!;
+      // Everything but the colour: the picked label is tinted, nothing else may differ.
+      const shape: Record<string, unknown> = { ...StyleSheet.flatten(label.props['style']) };
+      delete shape['color'];
+      return { shape, parts: r.get('seg.self').children.length };
+    };
+    expect(look('self')).toEqual(look('shared'));
   });
 });
 
@@ -107,6 +166,15 @@ describe('gridColumns', () => {
     expect(gridColumns(328, 100, 10, touch.gap)).toBe(2);
     // Three where two fit a row: one per row, not 2 + 1.
     expect(gridColumns(328, 150, 3, touch.gap)).toBe(1);
+  });
+
+  test('a set that would stack shares a row when its labels fit in two lines', () => {
+    // 3 across leaves 104 a cell, 76 inside with 28 of padding and outline.
+    expect(pickColumns(328, 120, 70, 28, 3)).toBe(3);
+    // A label that needs three lines there still stacks.
+    expect(pickColumns(328, 160, 70, 28, 3)).toBe(1);
+    // Checkbox sets measure no words: they stack.
+    expect(pickColumns(328, 160, null, 28, 3)).toBe(1);
   });
 });
 

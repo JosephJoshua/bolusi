@@ -78,6 +78,11 @@ export interface DataHerePort {
   readHere(permissionId: string): boolean;
   /** `readHere` after a pull of the person's store that is under way has finished. */
   whenHere(permissionId: string): Promise<boolean>;
+  /**
+   * The server did not take the signed-in person's PIN, so what they read beyond the device cannot
+   * come down until they sign in again: a missing read says so (`PIN_REFUSED`), not "Perlu internet".
+   */
+  pinRefused?(): boolean;
 }
 
 /**
@@ -113,7 +118,7 @@ export class QueryRuntime<DB> implements QueryExecutorPort {
    * Execute a query (04 §6).
    *
    * @throws {DomainError} `VALIDATION_FAILED` (step 1, incl. a malformed cursor and `limit > 100`),
-   *   `PERMISSION_DENIED` (step 2 — never an empty result), `NOT_ON_DEVICE` (step 2b), or whatever
+   *   `PERMISSION_DENIED` (step 2 — never an empty result), `NOT_ON_DEVICE` or `PIN_REFUSED` (step 3b), or whatever
    *   the handler throws.
    */
   async execute<TInput, TOutput>(
@@ -174,7 +179,7 @@ export class QueryRuntime<DB> implements QueryExecutorPort {
         if (!(cause instanceof ReadNotHereError)) throw cause;
         if (attempt === 0 && (await this.#dataHere?.whenHere(cause.read)) === true) continue;
         throw new DomainError(
-          'NOT_ON_DEVICE',
+          this.#dataHere?.pinRefused?.() === true ? 'PIN_REFUSED' : 'NOT_ON_DEVICE',
           { query: target, permission: cause.read },
           `${target} reads ${cause.table}: ${cause.message}`,
         );

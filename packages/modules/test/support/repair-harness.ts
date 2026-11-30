@@ -207,6 +207,8 @@ export async function openRepairHarness(
   shared?: { tenantId: string; storeId: string; users: readonly string[] },
   options: {
     readonly readHere?: (permissionId: string) => boolean;
+    /** The server refused the signed-in person's PIN: what is not here says `PIN_REFUSED`. */
+    readonly pinRefused?: boolean;
     /** Whether the device can prove a person's decision (a shared device with no PIN checked). */
     readonly decisionProven?: (userId: string) => boolean;
     /** The app's approval PIN prompt (core port.ts `retryAfterDecision`). */
@@ -399,6 +401,7 @@ export async function openRepairHarness(
             readHere: options.readHere,
             whenHere: (permissionId: string) =>
               Promise.resolve(options.readHere?.(permissionId) ?? true),
+            pinRefused: () => options.pinRefused === true,
           },
         }),
   });

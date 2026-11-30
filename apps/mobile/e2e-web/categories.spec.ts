@@ -94,9 +94,32 @@ test('archiving and restoring a category say so', async ({ page }) => {
   await expect(
     page.getByText('Kategori diarsipkan.').filter({ visible: true }).first(),
   ).toBeVisible();
+  // Archived ones sit apart, under their own heading.
+  await expect(
+    page
+      .getByTestId('inventory.categories.archived')
+      .getByTestId('inventory.categories.row.cat-bat'),
+  ).toBeVisible();
   await tap(page, 'inventory.categories.row.cat-bat');
   await tap(page, 'inventory.categoryForm.restore');
   await expect(
     page.getByText('Kategori aktif kembali.').filter({ visible: true }).first(),
   ).toBeVisible();
+});
+
+test('an archive is taken back from the Batalkan toast', async ({ page }) => {
+  await openCategories(page);
+  await tap(page, 'inventory.categories.row.cat-bat');
+  await tap(page, 'inventory.categoryForm.archive');
+  await tap(page, 'inventory.categoryForm.archiveSheet.confirm');
+  await expect(
+    page
+      .getByTestId('inventory.categories.archived')
+      .getByTestId('inventory.categories.row.cat-bat'),
+  ).toBeVisible();
+  await page.getByTestId('toast.action').filter({ visible: true }).first().click();
+  await expect(
+    page.getByTestId('inventory.categories.active').getByTestId('inventory.categories.row.cat-bat'),
+  ).toBeVisible();
+  await expect(page.getByTestId('inventory.categories.archived')).toHaveCount(0);
 });

@@ -4,30 +4,24 @@
  * carry, most used first, so a filter never offers something that finds nothing. The phones a
  * part fits are left to search, which already matches them typo and all.
  */
-import {
-  ChoiceChips,
-  Icon,
-  ListRow,
-  SegmentedControl,
-  Text,
-  color,
-  size,
-  space,
-  type,
-} from '@bolusi/ui';
+import { ChoiceChips, SegmentedControl, Text, TextButton, color, space, type } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { SortChoice } from '../../screen-kit/screens/list-tools.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { ti } from '../i18n.js';
 import {
   NO_FILTER,
+  PHONE_SORTS,
+  SORT_KEY,
   STOCK_VIEW_KEY,
   stockViews,
   useFilterChoices,
   type ListFilter,
 } from '../list-filter.js';
-import { useInventoryRuntime } from '../runtime.js';
+import { NO_CATEGORY, type CategoryRow } from '../queries.js';
+import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 
 export interface FilterStepProps {
   readonly chrome: ScreenChrome;
@@ -49,7 +43,20 @@ export function FilterStep({
 }: FilterStepProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [draft, setDraft] = useState<ListFilter>(filter);
-  const { fields, tags } = useFilterChoices(filter.categoryId);
+  // The fields offered are the picked category's, so they follow the draft's category.
+  const { fields, tags } = useFilterChoices(draft.categoryId);
+  const categories = useInventoryQuery<readonly CategoryRow[]>(
+    async (rt) => (await rt.query('listCategories', {})).rows,
+    'listCategories',
+  );
+  const categoryOptions = [
+    ...(categories.status === 'ready' ? categories.data : []).map((category) => ({
+      id: category.id,
+      label: category.name,
+    })),
+    { id: NO_CATEGORY, label: ti('inventory.list.noCategory') },
+  ];
+  const categoryLabel = categoryOptions.find((option) => option.id === draft.categoryId)?.label;
   const stocks = stockViews(runtime.hasPermission);
 
   return (
@@ -61,8 +68,7 @@ export function FilterStep({
       onPrimary={() => onApply(draft)}
       secondary={{
         label: ti('inventory.filterStep.clear'),
-        // The category stays: it has its own chips on the list.
-        onPress: () => onApply({ ...NO_FILTER, categoryId: filter.categoryId }),
+        onPress: () => onApply(NO_FILTER),
         testID: `${testID}.clear`,
       }}
       busy={false}
@@ -71,6 +77,35 @@ export function FilterStep({
       testID={testID}
     >
       <View style={styles.groups}>
+        <SortChoice
+          options={PHONE_SORTS.map((value) => ({ value, label: ti(SORT_KEY[value]) }))}
+          value={draft.sort ?? 'name.asc'}
+          onChange={(sort) => setDraft((current) => ({ ...current, sort }))}
+          testID={`${testID}.sort`}
+        />
+        <ChoiceChips
+          label={ti('inventory.filterStep.category')}
+          labelAction={
+            onManageCategories === undefined ? undefined : (
+              <TextButton
+                label={ti('inventory.list.manageCategories')}
+                icon="settings"
+                edge="end"
+                onPress={onManageCategories}
+                testID={`${testID}.categories`}
+              />
+            )
+          }
+          options={categoryOptions.map((option) => option.label)}
+          value={categoryLabel === undefined ? [] : [categoryLabel]}
+          onChange={(picked) => {
+            const id = categoryOptions.find((option) => option.label === picked[0])?.id ?? null;
+            // Field values belong to a category's fields, so they go with it.
+            setDraft((current) => ({ ...current, categoryId: id, values: {} }));
+          }}
+          wrap
+          testID={`${testID}.category`}
+        />
         <View>
           <Text style={styles.label}>{ti('inventory.filterStep.stock')}</Text>
           <SegmentedControl
@@ -94,6 +129,7 @@ export function FilterStep({
               }))
             }
             multiple
+            wrap
             testID={`${testID}.field.${field.id}`}
           />
         ))}
@@ -104,15 +140,8 @@ export function FilterStep({
             value={draft.tags}
             onChange={(next) => setDraft((current) => ({ ...current, tags: next }))}
             multiple
+            wrap
             testID={`${testID}.tags`}
-          />
-        )}
-        {onManageCategories === undefined ? null : (
-          <ListRow
-            leading={<Icon name="settings" size={size.iconInline} color={color.text} />}
-            primaryText={ti('inventory.list.manageCategories')}
-            onPress={onManageCategories}
-            testID={`${testID}.categories`}
           />
         )}
       </View>

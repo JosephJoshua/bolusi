@@ -2,6 +2,7 @@
 // partly counted (one part from a paper sheet that moved before it was typed in) and one approved in
 // the past, kept in memory. Expected stock, differences and adjustments come from the same `stockAt`,
 // `adjustmentOf` and `lossValue` the real queries and rules use, so the screens read what they would.
+import type { ReadCountSheetRes } from '@bolusi/schemas';
 import { OPNAME_USE_KIND, type MovementKind, type OpnameStage } from '../constants.js';
 import { foldCost } from '../cost.js';
 import type { MovementRow } from '../queries.js';
@@ -504,5 +505,70 @@ export function demoOpnames(options: DemoOpnamesOptions) {
   };
   seed();
 
-  return { queries, commands };
+  /**
+   * What the demo's AI reads off a photo of the open opname's printed sheet: its first rows filled
+   * in, one written unclearly and one with Rusak pieces, so the review has each case to show.
+   */
+  const readSheet = (): ReadCountSheetRes | null => {
+    const open = opnames.find(isOpen);
+    if (open === undefined) return null;
+    const sheet = queries['opnameSheet']!({ opnameId: open.head.id }) as {
+      rows: readonly OpnameSheet[];
+    };
+    const lines = sheet.rows[0]?.lines ?? [];
+    const rows = lines.slice(0, DEMO_SHEET_ROWS).map((line, index) => ({
+      row: index + 1,
+      name: line.name,
+      count: (index * 7 + 3) % 9,
+      damaged: index === 6 ? 1 : null,
+      sure: index !== 4,
+      top: Math.round(((DEMO_SHEET_TOP + index * DEMO_SHEET_STEP) / DEMO_SHEET_HEIGHT) * 1000),
+    }));
+    return {
+      reading: { reference: open.head.opnameNumber, lines: rows },
+      repeatedRows: [],
+    };
+  };
+
+  return { queries, commands, readSheet };
+}
+
+const DEMO_SHEET_ROWS = 14;
+const DEMO_SHEET_TOP = 236;
+const DEMO_SHEET_STEP = 44;
+const DEMO_SHEET_HEIGHT = 1000;
+
+/** A demo count sheet drawn as the filled paper would look, so the review has a page to show. */
+export function demoSheetPicture(read: ReadCountSheetRes): string {
+  const escape = (text: string): string =>
+    text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const rows = read.reading.lines
+    .map((line, index) => {
+      const y = DEMO_SHEET_TOP + index * DEMO_SHEET_STEP;
+      const hand = line.sure ? '' : ' opacity="0.5" filter="url(#smudge)"';
+      return [
+        `<line x1="30" y1="${y + 16}" x2="730" y2="${y + 16}" stroke="#9aa3b5" stroke-width="0.8"/>`,
+        `<text x="56" y="${y + 6}" text-anchor="end">${line.row}</text>`,
+        `<text x="76" y="${y + 6}">${escape(line.name)}</text>`,
+        `<text x="600" y="${y + 8}" text-anchor="middle" class="hand"${hand}>${line.count ?? ''}</text>`,
+        `<text x="690" y="${y + 8}" text-anchor="middle" class="hand">${line.damaged ?? ''}</text>`,
+      ].join('');
+    })
+    .join('');
+  const svg = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="760" height="${DEMO_SHEET_HEIGHT}" viewBox="0 0 760 ${DEMO_SHEET_HEIGHT}">`,
+    '<defs><filter id="smudge"><feGaussianBlur stdDeviation="1.8"/></filter></defs>',
+    '<style>.hand{font-family:"Comic Sans MS","Segoe Print",cursive;font-size:24px;fill:#1d3fb0}</style>',
+    `<rect width="760" height="${DEMO_SHEET_HEIGHT}" fill="#fdfcf8"/>`,
+    '<g font-family="Arial, sans-serif" font-size="15" fill="#222">',
+    '<text x="40" y="70" font-size="22" font-weight="bold">LEMBAR HITUNG STOK</text>',
+    `<text x="720" y="70" font-size="18" text-anchor="end">${escape(read.reading.reference ?? '')}</text>`,
+    '<text x="40" y="100" font-size="14">Bolusi Wamena</text>',
+    '<line x1="30" y1="180" x2="730" y2="180" stroke="#222" stroke-width="1.5"/>',
+    '<text x="56" y="204" text-anchor="end" font-weight="bold">No</text><text x="76" y="204" font-weight="bold">Nama barang</text><text x="600" y="204" text-anchor="middle" font-weight="bold">Jumlah</text><text x="690" y="204" text-anchor="middle" font-weight="bold">Rusak</text>',
+    '<line x1="555" y1="185" x2="555" y2="870" stroke="#9aa3b5"/><line x1="645" y1="185" x2="645" y2="870" stroke="#9aa3b5"/>',
+    rows,
+    '</g></svg>',
+  ].join('');
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }

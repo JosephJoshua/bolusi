@@ -77,6 +77,7 @@ import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import { PinScreen } from './src/screens/pin/PinScreen.js';
 import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
+import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { DevicesScreen } from './src/screens/settings/DevicesScreen.js';
 import { RenameDeviceScreen } from './src/screens/settings/RenameDeviceScreen.js';
 import { SettingsScreen } from './src/screens/settings/SettingsScreen.js';
@@ -117,6 +118,7 @@ import { channelId } from './src/bootstrap/notifications.js';
 import { openNotificationSettings } from './src/push/notification-settings.js';
 import type { PushRouteRequest } from './src/push/router.js';
 import { errorCodeOrUnexpected, type PinAttemptRow } from '@bolusi/core';
+import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
@@ -270,6 +272,11 @@ export interface AppProps {
    */
   readonly onChangePin: (currentPin: string, newPin: string) => Promise<void>;
   /**
+   * Lock now, so the signed-in person enters their PIN again: what a read the server refused their
+   * PIN for offers (core `PIN_REFUSED`). Absent where there is no session to lock (the web gallery).
+   */
+  readonly onLock?: (() => void) | undefined;
+  /**
    * Make a first PIN for a user who has none (api/02-auth §6.6). Resolves once it is stored; REJECTS
    * with the flow's DomainError. The shell then signs them in through `onSubmitPin`.
    */
@@ -323,6 +330,8 @@ export interface AppProps {
    * someone who may block devices here. Online only. Absent for everyone else, and then the row too.
    */
   readonly devices?: DeviceControls | undefined;
+  /** "Batas biaya AI", for someone who sets limits; REJECTS with a `StaffAdminError`. */
+  readonly aiLimits?: AiLimitControls | undefined;
   readonly locale: Locale;
   readonly deviceInfo: DeviceInfo;
   /**
@@ -440,6 +449,20 @@ export default function App(props: AppProps): React.JSX.Element {
    *      a stale snapshot fail closed (empty screen) rather than open (B reads A's note).
    */
   const sessionUserId = props.session?.userId ?? null;
+  // A read the server refused this person's PIN for offers the lock screen, where the PIN they
+  // enter goes to the server afresh.
+  const { onLock } = props;
+  const signInAgain = useMemo(
+    () =>
+      onLock === undefined
+        ? null
+        : {
+            label: t('core.action.signInAgain'),
+            hint: t('core.pinRefused.hint'),
+            onPress: onLock,
+          },
+    [onLock],
+  );
   const retained = props.workspace ?? null;
   const workspace =
     retained !== null && sessionUserId !== null && retained.ownerUserId === sessionUserId
@@ -1260,7 +1283,7 @@ export default function App(props: AppProps): React.JSX.Element {
           // A note stays with the place that raised it: another tab or Pengaturan drops it.
           place={route === 'home' ? tab : route}
         >
-          <ToastHost>
+          <ToastHost signInAgain={signInAgain}>
             {renderZone(zone, {
               enrollment: (revoked) => (
                 <EnrollmentScreen
@@ -1610,8 +1633,8 @@ export default function App(props: AppProps): React.JSX.Element {
                         {
                           section: t('core.settings.business'),
                           testID: 'settings-section-business',
-                          rows:
-                            props.repair !== undefined &&
+                          rows: [
+                            ...(props.repair !== undefined &&
                             managesSearchWords(props.repair.searchWords)
                               ? [
                                   {
@@ -1622,7 +1645,19 @@ export default function App(props: AppProps): React.JSX.Element {
                                     testID: 'settings-search-words',
                                   },
                                 ]
-                              : [],
+                              : []),
+                            ...(props.aiLimits === undefined
+                              ? []
+                              : [
+                                  {
+                                    icon: 'money' as const,
+                                    title: t('auth.aiLimits.title'),
+                                    summary: t('auth.aiLimits.settingsSummary'),
+                                    onOpen: () => setRoute('aiLimits'),
+                                    testID: 'settings-ai-limits',
+                                  },
+                                ]),
+                          ],
                         },
                       ]}
                       syncChip={chip}
@@ -1688,6 +1723,16 @@ export default function App(props: AppProps): React.JSX.Element {
                         setRoute(setupReturn);
                         setSetupReturn('home');
                       }}
+                      onRegisterSurfaceNav={registerSurfaceNav}
+                    />
+                  );
+                }
+                if (shellZone.route === 'aiLimits' && props.aiLimits !== undefined) {
+                  // The owner's "Batas biaya AI": this month's AI cost and its limits, online.
+                  return (
+                    <AiLimitsScreen
+                      controls={props.aiLimits}
+                      onClose={() => setRoute('settings')}
                       onRegisterSurfaceNav={registerSurfaceNav}
                     />
                   );

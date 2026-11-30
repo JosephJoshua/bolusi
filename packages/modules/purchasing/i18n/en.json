@@ -89,7 +89,9 @@
     "emptyDone": "No finished orders yet.",
     "parts": "Parts: {count}",
     "progress": "{received} of {ordered} received",
-    "pickOrder": "Pick an order to see its details."
+    "progressUnit": "received",
+    "pickOrder": "Pick an order to see its details.",
+    "searchShort": "Search supplier"
   },
   "order": {
     "title": "Order",

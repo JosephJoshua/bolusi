@@ -442,6 +442,10 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
   ],
 
   /** One choice from a short set; the selected option is filled AND announced. */
+  CountBadge: [
+    { id: 'default', render: () => <componentInventory.CountBadge count={12} /> },
+    { id: 'selected', render: () => <componentInventory.CountBadge count={3} selected /> },
+  ],
   SegmentedControl: [
     {
       id: 'first-selected',
@@ -1050,6 +1054,21 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
     { id: 'title', render: () => <componentInventory.Amount value={12_500_000} size="title" /> },
     { id: 'signed', render: () => <componentInventory.Amount value={150_000} signed /> },
     { id: 'negative', render: () => <componentInventory.Amount value={-25_000} tone="danger" /> },
+  ],
+
+  Progress: [
+    {
+      id: 'partial',
+      render: (l) => (
+        <componentInventory.Progress done={4} total={9} unit={l.hint} label={l.title} />
+      ),
+    },
+    {
+      id: 'complete',
+      render: (l) => (
+        <componentInventory.Progress done={9} total={9} unit={l.hint} label={l.title} />
+      ),
+    },
   ],
 
   AmountRow: [

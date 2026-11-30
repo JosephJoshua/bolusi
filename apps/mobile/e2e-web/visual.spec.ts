@@ -45,6 +45,15 @@ interface Row {
 }
 
 const MATRIX: readonly Row[] = [
+  // A read the phone cannot answer: offline, or the server did not take the person's PIN.
+  {
+    screen: 'read',
+    state: 'notOnDevice',
+    testId: 'ui.errorState.retry',
+    text: 'Perlu internet untuk membuka ini.',
+  },
+  { screen: 'read', state: 'pinRefused', testId: 'ui.errorState.signInAgain', text: 'Masuk lagi' },
+
   // Switcher — the four §5 states + the data-backed happy path + the idle lock.
   { screen: 'switcher', state: 'loading', testId: 'switcher-screen', text: 'Pilih karyawan' },
   { screen: 'switcher', state: 'empty', testId: 'switcher-empty' },
@@ -77,6 +86,15 @@ const MATRIX: readonly Row[] = [
     screen: 'devices',
     state: 'offline',
     testId: 'devices-list.error',
+    text: 'Belum terhubung internet',
+  },
+  // Batas biaya AI: the month against each limit, a store owner's own store, and offline.
+  { screen: 'ai-limits', state: 'ready', testId: 'ai-limits-list', text: 'Seluruh usaha' },
+  { screen: 'ai-limits', state: 'store', testId: 'ai-limits-list', text: 'Toko Sentani' },
+  {
+    screen: 'ai-limits',
+    state: 'offline',
+    testId: 'ai-limits-list.error',
     text: 'Belum terhubung internet',
   },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
@@ -117,6 +135,7 @@ const MATRIX: readonly Row[] = [
   // Enrollment — steps + revoked banner.
   { screen: 'enrollment', state: 'credentials', testId: 'enroll-step-credentials' },
   { screen: 'enrollment', state: 'confirm', testId: 'enroll-step-confirm' },
+  { screen: 'enrollment', state: 'confirmPersonal', testId: 'enroll-owner-choice.staff-yosua' },
   { screen: 'enrollment', state: 'done', testId: 'enroll-step-done' },
   { screen: 'enrollment', state: 'revoked', testId: 'enroll-revoked-banner' },
   {
@@ -374,4 +393,22 @@ test('the note editor body wraps a long note instead of clipping it to one line'
   expect(await body.evaluate((el) => el.scrollHeight)).toBeGreaterThan(twoLines);
 
   await shoot(page, 'notes-editor-long-body');
+});
+
+test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({
+  page,
+}) => {
+  await open(page, 'ai-limits', 'ready');
+  await expect(page.getByTestId('ai-limits-row-business:')).toContainText('Memakai model hemat');
+  await page.getByTestId('ai-limits-row-feature:assistant').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'ai-limits-features');
+  await page.getByTestId('ai-limits-row-business:').click();
+  await expect(page.getByTestId('ai-limits-form')).toBeVisible();
+  await page.getByTestId('ai-limits-amount').locator('input').fill('750000');
+  await check(page, 'screens', 'ai-limits-edit');
+  await page.getByTestId('ai-limits-save').click();
+  await expect(page.getByTestId('ai-limits-row-business:')).toContainText(
+    'terpakai dari Rp\u00a0750.000 · 55%',
+  );
+  await expect(page.getByText('Batas seluruh usaha disimpan.').first()).toBeVisible();
 });

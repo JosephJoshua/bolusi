@@ -15,6 +15,7 @@ import {
   readDeviceId,
   readDeviceSetupFor,
   readSyncState,
+  StaffAdminError,
   type ApprovalPinProof,
   type ClockPort,
   type CommandIdentity,
@@ -57,7 +58,14 @@ import {
   type StaffControls,
 } from '@bolusi/device/bootstrap/staff';
 import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
-import { createFetchNotaReader } from '@bolusi/device/bootstrap/ai-transport';
+import {
+  createFetchAiLimits,
+  createFetchCountSheetReader,
+  createFetchReceiptReader,
+  createFetchNotaReader,
+} from '@bolusi/device/bootstrap/ai-transport';
+import { createAiLimitControls, type AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
+import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
@@ -108,6 +116,7 @@ import {
   type HandoffPageLabels,
   type MediaRef,
   type QrisChargeBody,
+  type ReceiptCategoryChoice,
   type VideoMime,
 } from '@bolusi/schemas';
 
@@ -259,7 +268,25 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
     ...fetchOptions,
   });
+  const aiLimits = createFetchAiLimits({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
   const notaReaderFor = createFetchNotaReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const countSheetReaderFor = createFetchCountSheetReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const receiptReaderFor = createFetchReceiptReader({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -490,6 +517,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       qris: qrisFor,
       ownPay: ownPayFor,
       readNota: notaReaderFor,
+      readCountSheet: countSheetReaderFor,
+      readReceipt: receiptReaderFor,
       statusSite: deps.apiBaseUrl,
     });
   }
@@ -580,6 +609,13 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       thisDeviceId: deviceId,
       now: () => clock.now(),
     });
+  }
+
+  /** "Batas biaya AI" as the person signed in now: someone who sets limits. */
+  function aiLimitsFor(userId: string): AiLimitControls {
+    const current = actingSession(session, userId);
+    if (!current.snapshot().canSetLimits) throw new StaffAdminError('denied');
+    return createAiLimitControls({ port: aiLimits, session: current });
   }
 
   /** The approval PIN of the person signed in now. */
@@ -1029,6 +1065,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'devices.list': (userId: string) => devicesFor(userId).load(),
     'devices.block': (userId: string, deviceId: string) => devicesFor(userId).block(deviceId),
 
+    // ── Batas biaya AI (online only; the server's month and limits, as the signed-in owner) ───
+    'aiLimits.load': (userId: string) => aiLimitsFor(userId).load(),
+    'aiLimits.set': (userId: string, target: AiLimitRow, monthlyRp: number | null) =>
+      aiLimitsFor(userId).set(target, monthlyRp),
+
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.
     async 'device.rename'(userId: string, name: string) {
       actingDeviceAdmin(session, userId);
@@ -1089,6 +1130,16 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       untyped(repairFor(userId).money.run)(knownName(moneyModule.commands, name), input),
     'money.stores': (userId: string) => repairFor(userId).money.stores(),
     'money.roles': (userId: string) => repairFor(userId).money.roles(),
+    'money.readReceipt': (
+      userId: string,
+      mediaId: string,
+      categories: readonly ReceiptCategoryChoice[],
+    ) => {
+      const read = repairFor(userId).money.readReceipt;
+      return read === undefined
+        ? Promise.resolve({ kind: 'unavailable' })
+        : read(mediaId, categories);
+    },
     // The drawer this PC takes cash into: the PC's own setting, whoever is signed in.
     'money.drawer.read': async (userId: string) => {
       repairFor(userId);
@@ -1145,6 +1196,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       untyped(inventoryFor(userId).query)(knownName(inventoryModule.queries, name), input),
     'inventory.run': (userId: string, name: string, input: unknown) =>
       untyped(inventoryFor(userId).run)(knownName(inventoryModule.commands, name), input),
+    'inventory.readCountSheet': (userId: string, mediaId: string) => {
+      const read = inventoryFor(userId).readCountSheet;
+      return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
+    },
+    'inventory.loadPhoto': (userId: string, ref: ThumbnailRef) => {
+      const load = inventoryFor(userId).loadPhoto;
+      return load === undefined ? Promise.resolve({ kind: 'unavailable' }) : load(ref);
+    },
     // Orders to suppliers and their deliveries, for the same person.
     'purchasing.query': (userId: string, name: string, input: unknown) =>
       untyped(purchasingFor(userId).query)(knownName(purchasingModule.queries, name), input),

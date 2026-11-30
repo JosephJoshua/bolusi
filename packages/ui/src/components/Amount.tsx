@@ -43,7 +43,7 @@ export function Amount({
 export type AmountRowProps = AmountRowBase &
   (
     | {
-        /** Opens a step. The whole row is the target, so it shows no chevron (design guide §4). */
+        /** Opens a step. The whole row is the target, so it draws no chevron (design guide §4). */
         readonly onPress?: (() => void) | undefined;
         readonly action?: undefined;
       }

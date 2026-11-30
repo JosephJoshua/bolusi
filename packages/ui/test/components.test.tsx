@@ -13,8 +13,11 @@ import { EmptyState } from '../src/components/EmptyState.js';
 import { ErrorState } from '../src/components/ErrorState.js';
 import { FreshnessCell } from '../src/components/FreshnessCell.js';
 import { setDataArriving } from '../src/arrival.js';
+import { SignInAgainContext } from '../src/sign-in-again.js';
 import { List } from '../src/components/List.js';
 import { ListRow } from '../src/components/ListRow.js';
+import { Progress } from '../src/components/Progress.js';
+import { SegmentedControl } from '../src/components/SegmentedControl.js';
 import { RowDivider, Rows } from '../src/components/Rows.js';
 import {
   LoadingState,
@@ -279,6 +282,42 @@ describe('empty / error / unauthorized are three distinct components (§3.8, §5
       />,
     );
     expect(failed.query('ui.errorState.details')).not.toBeNull();
+  });
+
+  test('ErrorState offers signing in again, not a retry, for a PIN the server refused', () => {
+    const onPress = vi.fn();
+    const onRetry = vi.fn();
+    const refused = render(
+      <SignInAgainContext.Provider
+        value={{ label: 'Masuk lagi', hint: 'PIN Anda mungkin sudah diganti.', onPress }}
+      >
+        <ErrorState
+          title="Server tidak menerima PIN Anda"
+          errorCode="PIN_REFUSED"
+          detailsLabel="Lihat detail untuk laporan"
+          retryLabel="Coba lagi"
+          onRetry={onRetry}
+        />
+      </SignInAgainContext.Provider>,
+    );
+    expect(refused.query('ui.errorState.retry')).toBeNull();
+    expect(refused.query('ui.errorState.details')).toBeNull();
+    expect(refused.query('ui.errorState.hint')).not.toBeNull();
+    fire(refused.get('ui.errorState.signInAgain'), 'onPress');
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(onRetry).not.toHaveBeenCalled();
+
+    // Outside a signed-in shell there is nothing to sign in to: the usual retry stays.
+    const bare = render(
+      <ErrorState
+        title="Server tidak menerima PIN Anda"
+        errorCode="PIN_REFUSED"
+        detailsLabel="Lihat detail untuk laporan"
+        retryLabel="Coba lagi"
+        onRetry={onRetry}
+      />,
+    );
+    expect(bare.query('ui.errorState.retry')).not.toBeNull();
   });
 
   test('EmptyState renders its CTA only when onCreate is supplied — the screen owns that decision', () => {
@@ -777,5 +816,31 @@ describe('TextInput (§3.2)', () => {
       expect(r.query('ui.textInput.error')).not.toBeNull();
       expect(r.styleOf('ui.textInput.field')['borderColor']).toBe(color.danger);
     });
+  });
+});
+
+describe('Progress — a figure and a bar, never a sentence', () => {
+  test('shows done/total and reads the whole sentence out', () => {
+    const r = render(<Progress done={4} total={9} unit="diterima" label="4 dari 9 diterima" />);
+    expect((r.get('ui.progress.figure').props['children'] as unknown[])[0]).toBe('4/9');
+    expect(r.get('ui.progress').props['accessibilityLabel']).toBe('4 dari 9 diterima');
+  });
+});
+
+describe('SegmentedControl counts', () => {
+  test('a count is a badge beside the label, never written into it', () => {
+    const r = render(
+      <SegmentedControl
+        layout="scroll"
+        options={[
+          { value: 'a', label: 'Aktif' },
+          { value: 'p', label: 'Siap diambil', count: 9 },
+        ]}
+        value="a"
+        onChange={() => undefined}
+      />,
+    );
+    expect(r.query('ui.segmented.a.count')).toBeNull();
+    expect(r.get('ui.segmented.p.count')).not.toBeNull();
   });
 });

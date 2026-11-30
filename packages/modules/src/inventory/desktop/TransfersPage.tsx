@@ -16,6 +16,8 @@ import {
   type Crumb,
   LIST_PANE,
   listPaneGrid,
+  Progress,
+  RecordNumber,
 } from '@bolusi/ui-web';
 import { ArrowLeftRight, Send } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,7 +30,13 @@ import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/
 import { INVENTORY_PERMISSION, type TransferStage } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
-import { TRANSFER_STAGE_CHIP, otherStoreText, type StoreChoice } from '../transfers/form.js';
+import {
+  TRANSFER_STAGE_CHIP,
+  otherStoreId,
+  otherStoreText,
+  transferSearch,
+  type StoreChoice,
+} from '../transfers/form.js';
 import { TRANSFER_FILTERS, type TransferFilter, type TransferRow } from '../transfers/queries.js';
 import { useStores } from '../transfers/stores.js';
 import { STAGE_ICON } from './stage.js';
@@ -54,9 +62,6 @@ const facetCount = (facets: TransferFacets): number =>
   facets.stores.length +
   facets.stages.length +
   (facets.sent === null ? 0 : 1);
-
-const otherStoreId = (row: TransferRow): string =>
-  row.direction === 'out' ? row.toStoreId : row.fromStoreId;
 
 export interface TransfersPageProps {
   /** Where the page sits in its place (Barang › Kiriman). */
@@ -107,11 +112,7 @@ export function TransfersPage({
       loaded?.rows ?? [],
       view,
       {
-        id: (row) => row.id,
-        document: (row) => ({
-          text: [otherStoreText(row, stores), row.sentByName ?? ''],
-          codes: [row.transferNumber],
-        }),
+        ...transferSearch(stores),
         matches: (row, facets) =>
           (facets.directions.length === 0 || facets.directions.includes(row.direction)) &&
           (facets.stores.length === 0 || facets.stores.includes(otherStoreId(row))) &&
@@ -349,12 +350,10 @@ function transferColumns(stores: readonly StoreChoice[]): Column[] {
       id: 'number',
       accessorFn: (row) => row.sentAt,
       header: ti('inventory.transfer.desk.col.number'),
-      meta: { track: 'minmax(130px, 1fr)', fold: 2 },
+      meta: { track: 'minmax(130px, 1fr)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="tabular whitespace-nowrap text-body text-text">
-            {row.transferNumber}
-          </span>
+          <RecordNumber value={row.transferNumber} />
           <span className="tabular text-small text-text-muted">{formatDate(row.sentAt)}</span>
         </span>
       ),
@@ -366,9 +365,15 @@ function transferColumns(stores: readonly StoreChoice[]): Column[] {
       // The count alone, on one line: the parts' number is in the pane.
       meta: { track: 'minmax(150px, 2fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
-        <span className="tabular whitespace-nowrap text-body text-text">
-          {ti('inventory.transfer.list.progress', { arrived: row.arrivedQty, sent: row.sentQty })}
-        </span>
+        <Progress
+          done={row.arrivedQty}
+          total={row.sentQty}
+          unit={ti('inventory.transfer.list.progressUnit')}
+          label={ti('inventory.transfer.list.progress', {
+            arrived: row.arrivedQty,
+            sent: row.sentQty,
+          })}
+        />
       ),
     },
     {

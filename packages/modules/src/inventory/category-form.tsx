@@ -117,7 +117,12 @@ export type CategoryProblemAt =
 
 export type CategorySaveOutcome =
   | ({ readonly status: 'blocked' } & CategoryProblemAt)
-  | { readonly status: 'saved'; readonly notice: string | null }
+  | {
+      readonly status: 'saved';
+      readonly notice: string | null;
+      /** Archiving or bringing back: puts it back as it was, for the notice's "Batalkan". */
+      readonly undo?: (() => Promise<void>) | undefined;
+    }
   | { readonly status: 'refused' };
 
 export interface CategoryForm {
@@ -254,9 +259,16 @@ export function useCategoryForm(category: CategoryRow | undefined): CategoryForm
       return result.renamed;
     });
     if (renamed === undefined) return { status: 'refused' };
+    const saved = category === undefined ? null : { categoryId: category.id, ...shape() };
     // Archiving or restoring says so; an edit saved alongside it is part of the same step.
     return {
       status: 'saved',
+      undo:
+        archiving && saved !== null
+          ? async () => {
+              await runtime.run('editCategory', { ...saved, archived: !archived });
+            }
+          : undefined,
       notice: archiving
         ? ti(archived ? 'inventory.category.archivedNotice' : 'inventory.category.restoredNotice')
         : renamed > 0

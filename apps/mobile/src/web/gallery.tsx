@@ -18,9 +18,26 @@
  * placeholder) — must NOT go through @bolusi/i18n: the catalog is for shipping UI and is guarded by
  * the id/en parity gate (07-i18n §7.3), which pollution with dev copy would corrupt. The REAL screens
  * this harness renders resolve every user-visible label through the catalog, unchanged. */
-import { formatMoney, getLocale, setLocale, type Locale } from '@bolusi/i18n';
+import {
+  formatMoney,
+  getLocale,
+  setLocale,
+  t,
+  translateErrorCode,
+  type Locale,
+} from '@bolusi/i18n';
 import type { PinAttemptRow } from '@bolusi/core';
-import { OutcomeState, RollingText, Text, border, color, space, type } from '@bolusi/ui';
+import {
+  ErrorState,
+  OutcomeState,
+  RollingText,
+  SignInAgainContext,
+  Text,
+  border,
+  color,
+  space,
+  type,
+} from '@bolusi/ui';
 import { useEffect, useReducer, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -52,6 +69,7 @@ import {
   DEMO_REPAIR_ROLES,
   demoRepairRuntime,
   demoRoleOf,
+  demoBusy,
   demoFlaggedCash,
   demoTicketCount,
   type DemoRepairRole,
@@ -64,6 +82,7 @@ import {
   STAFF_MANY,
   StaffDemo,
 } from './staff-demo.js';
+import { AiLimitsDemo } from './ai-limits-demo.js';
 import { DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
 import {
   DEMO_DEVICE_INFO,
@@ -391,7 +410,17 @@ function AppMode({
       ? undefined
       : demoRepairRuntime(repairRole, {
           tickets: demoTicketCount(typeof window === 'undefined' ? '' : window.location.search),
-          flaggedCash: demoFlaggedCash(typeof window === 'undefined' ? '' : window.location.search),
+          ...(demoBusy(typeof window === 'undefined' ? '' : window.location.search)
+            ? {
+                volume: 'store' as const,
+                busyAttention: true,
+                flaggedCash: ['m-1', 'm-2', 'm-3', 'm-4', 'm-5', 'm-6', 'm-7'],
+              }
+            : {
+                flaggedCash: demoFlaggedCash(
+                  typeof window === 'undefined' ? '' : window.location.search,
+                ),
+              }),
         }),
   );
   // "Switch user" works: any PIN opens the chosen person, who acts on the same demo tickets.
@@ -639,6 +668,30 @@ const PIN_TARGETS: readonly PinTargetUser[] = [
   },
 ];
 
+/** A read whose data is not on the phone: "Perlu internet", or the PIN the server did not take. */
+function readScreen(state: 'notOnDevice' | 'pinRefused'): React.JSX.Element {
+  const code = state === 'pinRefused' ? 'PIN_REFUSED' : 'NOT_ON_DEVICE';
+  return (
+    <ApproxFrame screen="read" state={state}>
+      <SignInAgainContext.Provider
+        value={{
+          label: t('core.action.signInAgain'),
+          hint: t('core.pinRefused.hint'),
+          onPress: noop,
+        }}
+      >
+        <ErrorState
+          title={translateErrorCode(code)}
+          errorCode={code}
+          detailsLabel={t('core.status.supportDetails')}
+          retryLabel={t('core.action.retry')}
+          onRetry={noop}
+        />
+      </SignInAgainContext.Provider>
+    </ApproxFrame>
+  );
+}
+
 function changePinScreen(state: string): React.JSX.Element {
   return (
     <ApproxFrame screen="change-pin" state={state}>
@@ -693,6 +746,9 @@ function pinSetupScreen(state: string): React.JSX.Element {
 }
 
 export const ENTRIES: readonly HarnessEntry[] = [
+  // A read whose data the phone does not have: offline, or the server refused the person's PIN.
+  { screen: 'read', state: 'notOnDevice', render: () => readScreen('notOnDevice') },
+  { screen: 'read', state: 'pinRefused', render: () => readScreen('pinRefused') },
   // Switcher — the four §5 states + the data-backed happy path.
   {
     screen: 'switcher',
@@ -848,6 +904,23 @@ export const ENTRIES: readonly HarnessEntry[] = [
     render: () => (
       <ApproxFrame screen="devices" state={state}>
         <DevicesDemo {...props} />
+      </ApproxFrame>
+    ),
+  })),
+
+  // Batas biaya AI (owner) — the month against every limit; a store owner's own store; offline.
+  ...(
+    [
+      ['ready', {}],
+      ['store', { storesOnly: true }],
+      ['offline', { offline: true }],
+    ] as const
+  ).map(([state, props]) => ({
+    screen: 'ai-limits',
+    state,
+    render: () => (
+      <ApproxFrame screen="ai-limits" state={state}>
+        <AiLimitsDemo {...props} />
       </ApproxFrame>
     ),
   })),

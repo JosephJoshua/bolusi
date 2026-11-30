@@ -16,7 +16,13 @@ import {
   shopWordsSchema,
   type PaperSettings,
 } from '@bolusi/core';
-import type { AnyMediaRef, MediaRef, ThumbnailRef, VideoRef } from '@bolusi/schemas';
+import type {
+  AnyMediaRef,
+  MediaRef,
+  ReceiptCategoryChoice,
+  ThumbnailRef,
+  VideoRef,
+} from '@bolusi/schemas';
 import { markFresh } from '@bolusi/ui/fresh';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
@@ -31,6 +37,7 @@ import {
 } from '../money/constants.js';
 import { demoCountConflicts, demoMoneyLedger, demoQris } from '../money/demo.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
+import { dayOf } from '../screen-kit/days.js';
 import {
   DEFAULT_UNCOLLECTED_DAYS,
   IN_PROGRESS_OUTCOMES,
@@ -807,6 +814,11 @@ export function demoTicketCount(search: string): number {
   return Number.isInteger(count) && count > 0 ? count : 0;
 }
 
+/** Whether a preview URL asks for a full Perlu dicek (`?busy=1`): many requests and flagged records. */
+export function demoBusy(search: string): boolean {
+  return new URLSearchParams(search).get('busy') === '1';
+}
+
 /** The cash entries a preview URL flags as come in after a count (`?flagged=m-1,m-5`), if any. */
 export function demoFlaggedCash(search: string): readonly string[] | undefined {
   const flagged = new URLSearchParams(search).get('flagged');
@@ -919,6 +931,8 @@ export interface DemoRepairOptions {
   readonly tickets?: number | undefined;
   /** Cash entries that came in after a count they predate; last night's float when left out. */
   readonly flaggedCash?: readonly string[] | undefined;
+  /** A dozen more requests waiting on an owner, with long reasons, so Perlu dicek is seen full. */
+  readonly busyAttention?: boolean | undefined;
 }
 
 /** The demo runtime, plus switching who acts, so "switch user" in the preview keeps the same tickets. */
@@ -938,6 +952,7 @@ export function demoRepairRuntime(
     volume = 'sample',
     tickets: ticketCount = 0,
     flaggedCash = ['m-1'],
+    busyAttention = false,
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
@@ -1807,6 +1822,7 @@ export function demoRepairRuntime(
   const inventory = demoInventoryRuntime({
     now: HARNESS_NOW,
     actor: () => actor,
+    capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
     checkUse: (ticketId, who) => {
       const t = find(ticketId);
       if (t.outcome === 'received') throw REPAIR_REFUSALS.refuse('partsNotInWork');
@@ -2138,6 +2154,7 @@ export function demoRepairRuntime(
         at: HARNESS_NOW - 50 * 60_000,
         approvedBy: { ...DEMO_REPAIR_ROLES.owner, at: HARNESS_NOW - 40 * 60_000 },
       },
+      ...(busyAttention ? busyRequests(tickets) : []),
     ],
   });
   // Orders to suppliers: a delivery received lands on the shelf above.
@@ -2242,6 +2259,24 @@ export function demoRepairRuntime(
       stores: () => Promise.resolve(DEMO_STORES),
       roles: () => Promise.resolve(DEMO_ROLES),
       drawerChoice,
+      // A fuel receipt, as the server would read it, a moment after the photo.
+      readReceipt: async (_mediaId: string, categories: readonly ReceiptCategoryChoice[]) => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 600));
+        const fits = categories.find((one) => /transport/i.test(one.name)) ?? categories[0];
+        return {
+          kind: 'read' as const,
+          result: {
+            reading: {
+              shop: 'SPBU 84.981.01',
+              date: dayOf(Date.now()),
+              what: 'Bensin motor',
+              totalRp: 50_000,
+              sure: true,
+              categoryId: fits?.id ?? null,
+            },
+          },
+        };
+      },
       get userId() {
         return actor.userId;
       },
@@ -2312,4 +2347,32 @@ export function demoRepairRuntime(
     },
   };
   return runtime as unknown as DemoRepairRuntime;
+}
+
+const BUSY_REASONS = [
+  'Pelanggan tetap, sudah servis lima kali tahun ini dan membawa dua pelanggan baru',
+  'LCD bawaan pelanggan retak di sudut, minta potongan harga jasa',
+  'Teknisi terlambat dua hari dari janji',
+  'Pelanggan keberatan dengan harga sparepart',
+];
+
+/** A request on each of a dozen open servisans, spread over the last two days. */
+function busyRequests(tickets: readonly TicketDetailRow[]) {
+  return tickets
+    .filter((ticket) => ticket.returnedAt === null && ticket.cancelledAt === null)
+    .slice(1, 13)
+    .map((ticket, i) => ({
+      kind: 'repair.discount',
+      input: {
+        ticketId: ticket.id,
+        kind: 'discount',
+        description: 'Diskon',
+        amount: -(10_000 + i * 5_000),
+        reason: BUSY_REASONS[i % BUSY_REASONS.length]!,
+        customerAgreed: false,
+      },
+      reason: BUSY_REASONS[i % BUSY_REASONS.length]!,
+      by: i % 2 === 0 ? DEMO_REPAIR_ROLES.counter : DEMO_REPAIR_ROLES.technician,
+      at: HARNESS_NOW - (i + 1) * 3 * 60 * 60_000,
+    }));
 }

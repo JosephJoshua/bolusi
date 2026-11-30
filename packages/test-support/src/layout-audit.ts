@@ -144,7 +144,7 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
   // An amount, a code like PO-W4M-0002 or K7Q-0012, a phone number like 0812-3456-7890, a date
   // like 20/07/2026.
   const WHOLE_VALUES =
-    /[−-]?Rp[\s\u00A0]?[\d.,]+|\b[A-Z0-9]{2,4}[-\u2011][A-Z0-9]{3,4}(?:[-\u2011]\d{2,})?\b|\b0\d{3}[-\u2011]\d{3,4}[-\u2011]\d{3,5}\b|\b\d{2}\/\u2060?\d{2}\/\u2060?\d{4}\b/g;
+    /[−-]?Rp[\s\u00A0]?[\d.,]+|\b[A-Z0-9]{2,4}[-\u2011]\u2060?[A-Z0-9]{3,4}(?:[-\u2011]\u2060?\d{2,})?\b|\b0\d{3}[-\u2011]\u2060?\d{3,4}[-\u2011]\u2060?\d{3,5}\b|\b\d{2}\/\u2060?\d{2}\/\u2060?\d{4}\b/g;
   const ladder = new Set<number>();
   for (const size of options.ladder) {
     ladder.add(Math.round(size * 10));
@@ -537,6 +537,13 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       // A button scrolled under a sticky header or out of view is not on screen to crowd anything.
       onTop(el, el.getBoundingClientRect()),
   );
+  const scrollerOf = (el: Element): Element | null => {
+    for (let up = el.parentElement; up !== null; up = up.parentElement) {
+      const overflow = getComputedStyle(up).overflowY;
+      if (overflow === 'auto' || overflow === 'scroll') return up;
+    }
+    return null;
+  };
   for (const el of drawn) {
     const box = el.getBoundingClientRect();
     let panel: Element | null = el.parentElement;
@@ -552,7 +559,9 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       }
     }
     const below = drawn.find((other) => {
-      if (other === el) return false;
+      // A button scrolled down to a fixed bar's edge is not crowding the bar: the two do not move
+      // together, so only buttons in the same scrolling region are each other's neighbours.
+      if (other === el || scrollerOf(other) !== scrollerOf(el)) return false;
       const b = other.getBoundingClientRect();
       const overlapX = Math.min(b.right, box.right) - Math.max(b.left, box.left);
       const gap = b.top - box.bottom;
