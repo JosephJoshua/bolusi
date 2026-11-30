@@ -245,6 +245,20 @@ export const CASH_MOVE_KINDS_V1 = [
   'transfer',
 ] as const;
 
+/**
+ * The moves that take cash out of the business (for the owner, a store cost), as opposed to moving
+ * it to the bank or another drawer: above the drawer's limit, a store owner records or approves
+ * them (rules.ts `requireCashOutAllowed`).
+ */
+export const CASH_OUT_KINDS = ['withdrawal', 'expense'] as const satisfies readonly CashMoveKind[];
+
+export function isCashOut(kind: string): boolean {
+  return (CASH_OUT_KINDS as readonly string[]).includes(kind);
+}
+
+/** How much one cash-out may take from a drawer without a store owner, until the owner sets it. */
+export const DEFAULT_CASH_OUT_LIMIT = 500_000;
+
 /** Whether a move takes cash out of the drawer (all but change money put in and other income). */
 export function movesOut(kind: CashMoveKind): boolean {
   return kind !== 'float' && kind !== 'income';
@@ -296,4 +310,6 @@ export const MONEY_APPROVAL_KIND = {
   refund: 'money.refund',
   /** Lowering a bill beyond a manager's limit, asked from the servisan. */
   reduceCharge: 'money.reduceCharge',
+  /** Taking cash out for the owner or a store cost above the drawer's limit, asked from Kas. */
+  cashOut: 'money.cashOut',
 } as const;

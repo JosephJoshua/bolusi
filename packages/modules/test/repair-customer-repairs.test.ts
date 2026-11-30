@@ -74,8 +74,9 @@ describe("a customer's other servisan", () => {
     const line = pastRepairLine(row!);
     expect(line.device).toBe('Samsung Galaxy A14');
     expect(line.detail).toContain(keepCodeWhole(row!.ticketNumber));
-    expect(line.detail).toContain('Baru masuk');
-    expect(line.detail).toContain('Layar retak, sentuhan tidak responsif');
+    const [meta, complaint] = line.detail.replace(/\u00A0/g, ' ').split('\n');
+    expect(meta).toContain('Baru masuk');
+    expect(complaint).toBe('Layar retak, sentuhan tidak responsif');
     expect(line.amount).toBe(750_000);
   });
 

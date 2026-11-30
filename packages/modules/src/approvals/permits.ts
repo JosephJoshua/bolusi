@@ -26,3 +26,25 @@ export async function approvedPermit(
     .execute();
   return rows.length === 0 ? null : Math.max(...rows.map((row) => Number(row.amount)));
 }
+
+/** What each approved permit of `kind` on `targetId` was asked for (its command input). */
+export async function approvedPermitInputs(
+  db: Kysely<never>,
+  at: {
+    readonly tenantId: string;
+    readonly storeId: string;
+    readonly kind: string;
+    readonly targetId: string;
+  },
+): Promise<readonly unknown[]> {
+  const rows = await (db as unknown as Kysely<ApprovalsDatabase>)
+    .selectFrom('approvalRequests')
+    .select('inputJson')
+    .where('tenantId', '=', at.tenantId)
+    .where('storeId', '=', at.storeId)
+    .where('kind', '=', at.kind)
+    .where('targetId', '=', at.targetId)
+    .where('status', '=', 'approved')
+    .execute();
+  return rows.map((row) => JSON.parse(row.inputJson) as unknown);
+}

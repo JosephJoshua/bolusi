@@ -505,7 +505,7 @@ test('a phone back under warranty starts a claim from its servisan, with no type
   await page.getByTestId('repair.desk.board.search').fill('K7Q-0005');
   await page.getByText('Yakob Tabuni').click();
   await expect(page.getByTestId('repair.desk.ticket.repairTypes')).toContainText(
-    /Ganti layar \(Original\) · garansi s\/d \d{2}\/\d{2}\/\d{4}/,
+    /Ganti layar \(Original\) ·\sgaransi\ss\/d\s\d{2}\/\u2060?\d{2}\/\u2060?\d{4}/,
   );
   await page.getByTestId('repair.desk.ticket.action.warrantyClaim').click();
   await expect(page.getByTestId('repair.desk.intake')).toBeVisible();

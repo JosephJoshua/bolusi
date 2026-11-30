@@ -1,11 +1,11 @@
-// Client migration 48 — each supplier's own words for parts (docs/ai.md).
+// Client migration 49 — each supplier's own words for parts (docs/ai.md).
 //
-// Mirrors server migration 0055. A nota line a person received a part by, folded, so that
+// Mirrors server migration 0056. A nota line a person received a part by, folded, so that
 // supplier's next nota matches the part at once.
 import type { ClientMigration } from './types.js';
 
 export const supplierWordsMigration: ClientMigration = {
-  version: 48,
+  version: 49,
   name: 'supplier_words',
   statements: [
     `CREATE TABLE purchasing_supplier_words (

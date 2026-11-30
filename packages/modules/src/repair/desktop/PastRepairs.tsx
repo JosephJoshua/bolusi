@@ -33,7 +33,9 @@ export function PastRepairs({
             <>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="break-words text-body text-text">{line.device}</span>
-                <span className="break-words text-small text-text-muted">{line.detail}</span>
+                <span className="whitespace-pre-line break-words text-small text-text-muted">
+                  {line.detail}
+                </span>
               </span>
               <span className="tabular whitespace-nowrap text-body font-semibold text-text">
                 {formatMoney(line.amount)}
