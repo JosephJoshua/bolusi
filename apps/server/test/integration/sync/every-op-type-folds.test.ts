@@ -735,6 +735,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(5),
       payload: { note: null },
     },
+    {
+      type: 'platform.search_words_changed',
+      entityType: 'search_words',
+      entityId: world.tenantId,
+      storeId: null,
+      payload: { groups: [['aki', 'baterai']] },
+    },
 
     // notes
     {

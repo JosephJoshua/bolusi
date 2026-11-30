@@ -5,10 +5,11 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 
 import {
-  tableInputShape,
-  tablePage,
   type QueryContext,
   type QueryPage,
+  shopSynonyms,
+  tableInputShape,
+  tablePage,
   type TablePage,
 } from '@bolusi/core';
 
@@ -254,7 +255,7 @@ export async function listBillsHandler(
     ),
   );
   const owed = owing ? rows.filter((row) => row.balance > 0) : rows;
-  return tablePage(owed, input, BILL_TABLE);
+  return tablePage(owed, input, BILL_TABLE, await shopSynonyms(qctx));
 }
 
 export const listBillsQuery = {
