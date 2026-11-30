@@ -63,9 +63,9 @@ describe('attentionTime', () => {
     expect(attentionTime(new Date(2026, 10, 28, 9, 5).getTime(), now)).toBe('Hari ini 09.05');
     expect(attentionTime(new Date(2026, 10, 27, 20, 31).getTime(), now)).toBe('Kemarin 20.31');
     expect(attentionTime(new Date(2026, 10, 18, 0, 30).getTime(), now)).toBe('18/11 00.30');
-    // Another year's date keeps its year, and stays whole at a large font.
+    // Another year's date keeps its year; at a large font it may break between date and time.
     expect(attentionTime(new Date(2025, 11, 31, 23, 0).getTime(), now).replace(/\u2060/g, '')).toBe(
-      '31/12/2025\u00A023.00',
+      '31/12/2025 23.00',
     );
   });
 });
