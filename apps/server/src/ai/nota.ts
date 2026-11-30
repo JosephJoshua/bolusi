@@ -27,6 +27,8 @@ Rules:
 - "qty" is the count of pieces, "unitRp" the price of one piece, "lineRp" the line's amount.
   Use null for any number that is not on the paper or that you cannot read.
 - "sure" is false when any part of the line is blurred, cut off, crossed out or ambiguous.
+- "top" is where the middle of the line's text sits down the photo, in thousandths of the photo's
+  height: 0 at the top edge, 1000 at the bottom edge, for example 420. Use null if you cannot tell.
 - "totalRp" is the grand total printed on the nota (after any discount), or null.
 - "supplier" is the shop name printed at the top, "number" the nota number, "date" as YYYY-MM-DD.
 - Skip lines that are not items: subtotal, discount, payment, change, signatures, notes.
@@ -49,13 +51,14 @@ const SCHEMA: Record<string, unknown> = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['text', 'qty', 'unitRp', 'lineRp', 'sure'],
+        required: ['text', 'qty', 'unitRp', 'lineRp', 'sure', 'top'],
         properties: {
           text: { type: 'string' },
           qty: { type: ['integer', 'null'] },
           unitRp: { type: ['integer', 'null'] },
           lineRp: { type: ['integer', 'null'] },
           sure: { type: 'boolean' },
+          top: { type: ['integer', 'null'] },
         },
       },
     },

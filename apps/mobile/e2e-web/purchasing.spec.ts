@@ -60,7 +60,7 @@ test('receiving what came moves the order on and says the stock grew', async ({ 
   // It starts at what is still to come, so a full delivery is one tap.
   await expect(page.getByText('Dipesan 4, sudah datang 1')).toBeVisible();
   await shoot(page, '03-receive');
-  await page.getByText('Simpan', { exact: true }).last().click();
+  await page.getByTestId('purchasing.receive.primary').last().click();
 
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'stok bertambah.',
@@ -104,13 +104,13 @@ test('a two-page nota is checked line by line beside its page', async ({ page })
 
   // The demo reads each page at once: the parts in a supplier's shorthand, one by the supplier's own
   // code and smudged, a line on no part, and the total on the last page.
-  const status = page.getByTestId('purchasing.receive.nota.status').first();
-  await expect(status).toContainText('dari 1 halaman');
+  const filter = page.getByTestId('purchasing.receive.nota.filter').first();
+  await expect(filter).toContainText('Semua (12)');
   await tap(page, 'purchasing.receive.nota.add');
-  await expect(status).toContainText('dari 2 halaman. 2 perlu dicek.');
-  await expect(page.getByTestId('purchasing.receive.nota.totals').first()).toContainText(
-    'sama dengan jumlah baris',
-  );
+  // Two lines marked, and the part the smudged line is: on no line yet, so it may not have come.
+  await expect(filter).toContainText('Semua (23)');
+  await expect(filter).toContainText('Perlu dicek (3)');
+  await expect(page.getByTestId('purchasing.receive.nota.totals').first()).toContainText('Cocok');
   await shoot(page, '05-nota-review');
 
   // The lines to look at, alone.
@@ -119,7 +119,11 @@ test('a two-page nota is checked line by line beside its page', async ({ page })
     .first()
     .getByText(/^Perlu dicek/)
     .click();
-  await page.getByTestId('purchasing.receive.nota.row.2').first().scrollIntoViewIfNeeded();
+  // The smudged line says it was read unclearly, with its strip of the page.
+  await expect(page.getByTestId('purchasing.receive.nota.row.2').first()).toContainText(
+    'Kurang jelas di foto',
+  );
+  await expect(page.getByTestId('purchasing.receive.nota.row.2.strip').first()).toBeVisible();
   await shoot(page, '06-nota-check');
 
   // The supplier's own code matched no part: the person picks the part it is, then says it is right.
@@ -137,12 +141,16 @@ test('a two-page nota is checked line by line beside its page', async ({ page })
     .filter({ visible: true })
     .first()
     .click();
-  await expect(status).toContainText('2 perlu dicek.');
+  // Back on the lines still to check: the line keeps its mark until its reading is said right.
+  await expect(filter).toContainText('Perlu dicek (2)');
+  await expect(page.getByTestId('purchasing.receive.nota.row.2.confirm').first()).toHaveText(
+    'Bacaan sudah benar',
+  );
   await tap(page, 'purchasing.receive.nota.row.2.confirm');
-  await expect(status).toContainText('1 perlu dicek.');
+  await expect(filter).toContainText('Perlu dicek (1)');
   await shoot(page, '08-nota-picked');
 
-  await page.getByText('Simpan', { exact: true }).last().click();
+  await page.getByTestId('purchasing.receive.primary').last().click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'stok bertambah.',
   );

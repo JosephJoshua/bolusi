@@ -878,6 +878,9 @@ const EMPTY_PAGE: ReadNotaRes = {
 
 /** Lines a demo nota page holds before the next one starts. */
 const DEMO_PAGE_LINES = 12;
+/** Where `notaPicture` writes a page's first line, and how far apart the lines are. */
+const DEMO_LINE_Y = 190;
+const DEMO_LINE_STEP = 46;
 
 /**
  * What the demo's AI reads off a nota for an order, page by page: each part still to come in a
@@ -910,7 +913,11 @@ function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
   const pages: ReadNotaRes[] = [];
   for (let at = 0; at < all.length; at += DEMO_PAGE_LINES) {
     const last = at + DEMO_PAGE_LINES >= all.length;
-    const pageLines = all.slice(at, at + DEMO_PAGE_LINES);
+    // Where `notaPicture` draws each line, as the model says it: the middle of its text, in
+    // thousandths of the page's height (the page is 1000 tall).
+    const pageLines = all
+      .slice(at, at + DEMO_PAGE_LINES)
+      .map((line, index) => ({ ...line, top: DEMO_LINE_Y + index * DEMO_LINE_STEP - 5 }));
     pages.push({
       reading: {
         supplier: at === 0 ? 'Sinar Jaya Part' : null,
@@ -935,7 +942,7 @@ function notaPicture(page: ReadNotaRes): string {
     text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const rows = reading.lines
     .map((line, index) => {
-      const y = 190 + index * 46;
+      const y = DEMO_LINE_Y + index * DEMO_LINE_STEP;
       return [
         `<text x="40" y="${y}">${line.qty ?? ''}</text>`,
         `<text x="90" y="${y}"${line.sure ? '' : ' opacity="0.45" filter="url(#smudge)"'}>${escape(line.text)}</text>`,
@@ -944,7 +951,7 @@ function notaPicture(page: ReadNotaRes): string {
       ].join('');
     })
     .join('');
-  const bottom = 190 + reading.lines.length * 46;
+  const bottom = DEMO_LINE_Y + reading.lines.length * DEMO_LINE_STEP;
   const svg = [
     '<svg xmlns="http://www.w3.org/2000/svg" width="760" height="1000" viewBox="0 0 760 1000">',
     '<defs><filter id="smudge"><feGaussianBlur stdDeviation="1.6"/></filter></defs>',

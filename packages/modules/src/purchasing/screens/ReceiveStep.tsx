@@ -3,16 +3,18 @@
  * buyer sets what actually came, with the buy price per piece from the supplier's nota when they
  * have it (it can be filled in later). Saving adds it all to this store's stock in one go.
  *
- * Once a photo of the nota is taken, the step becomes its check: the page on top (beside the lines
- * on a tablet), then every line read off it with the ordered part it is, how many came and a piece's
- * price. Lines to look at are marked and can be listed alone; a line's part is changed on a pick
- * step, and the page opens full screen to read a line up close.
+ * Once a photo of the nota is taken, the step becomes its check: every line read off it with the
+ * ordered part it is, how many came and a piece's price, and under them the nota's total beside what
+ * is received. Lines to look at are marked with why and can be listed alone. On a tablet the page
+ * sits beside the lines with the line picked banded on it; on a phone each marked line shows its own
+ * strip of the page, and the pages open full screen. A line's part is changed on a pick step.
  */
 import { formatMoney, t } from '@bolusi/i18n';
 import {
+  ActionChip,
   Button,
-  ButtonRow,
   Chip,
+  ChipRow,
   Columns,
   Icon,
   PhotoViewer,
@@ -28,9 +30,10 @@ import {
   space,
   type,
   Rows,
+  twoColumnsMin,
   useViewport,
 } from '@bolusi/ui';
-import { Image } from 'expo-image';
+import { Image, type ImageLoadEventData } from 'expo-image';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
@@ -42,11 +45,14 @@ import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js
 import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
 import { receiveHint, receiveLines } from '../order-form.js';
-import type { OrderDetailRow } from '../queries.js';
+import { stillToCome, type OrderDetailRow } from '../queries.js';
 import {
+  missingKey,
   notaActionLabel,
+  notaConfirmLabel,
   notaRowReason,
   notaTotals,
+  receivedRp,
   useReceiveForm,
   type NotaPage,
   type NotaRow,
@@ -56,6 +62,7 @@ import {
 import { usePurchasingRuntime } from '../runtime.js';
 
 const NONE = '-';
+type NotaFilter = 'all' | 'check';
 const NO_PHOTO: ThumbnailLoader = () => Promise.resolve({ kind: 'unavailable' });
 
 export interface ReceiveStepProps {
@@ -78,37 +85,34 @@ export function ReceiveStep({
   const lines = receiveLines(order.lines, counts);
   const [picking, setPicking] = useState<NotaRow | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
+  const [pageAt, setPageAt] = useState(0);
+  const [selected, setSelected] = useState<string | null>(null);
+  // Kept here, so coming back from picking a part keeps the list as it was.
+  const [filter, setFilter] = useState<NotaFilter>('all');
+  const viewport = useViewport();
   const reviewing = nota !== null && nota.pages.length > 0;
+  // Beside the lines when the screen holds two columns (as `Columns` decides); on a phone the
+  // lines lead, each marked one showing its own strip of the page, and the pages open full screen.
+  const beside = Math.min(viewport.width, size.wideMax) - space.lg * 2 >= twoColumnsMin;
 
   if (picking !== null && nota !== null) {
-    const taken = new Map(
-      nota.rows.flatMap((row) => (row.itemId === null ? [] : [[row.itemId, row.number]])),
-    );
     return (
-      <PickStep
+      <NotaPick
         chrome={chrome}
-        title={tp('purchasing.receive.nota.pickTitle', { number: picking.number })}
-        options={[
-          { id: NONE, title: tp('purchasing.receive.nota.noPart') },
-          ...order.lines.map((line) => ({
-            id: line.itemId,
-            title: line.name,
-            detail: taken.has(line.itemId)
-              ? tp('purchasing.receive.nota.onRow', { number: taken.get(line.itemId)! })
-              : null,
-          })),
-        ]}
-        value={picking.itemId ?? NONE}
-        onPick={(id) => {
-          nota.assign(picking.key, id === NONE ? null : id);
-          setPicking(null);
-        }}
-        onCancel={() => setPicking(null)}
-        searchHint={tp('purchasing.receive.nota.findPart')}
+        order={order}
+        nota={nota}
+        row={picking}
+        onDone={() => setPicking(null)}
         testID={`${testID}.nota.pick`}
       />
     );
   }
+
+  const select = (row: NotaRow): void => {
+    setSelected(row.key);
+    setPageAt(row.page);
+  };
+  const marked = nota?.rows.find((row) => row.key === selected) ?? null;
 
   return (
     <FlowScreen
@@ -130,20 +134,50 @@ export function ReceiveStep({
       }
       testID={testID}
     >
-      {reviewing ? (
+      {reviewing && beside ? (
         <Columns
           testID={`${testID}.nota`}
-          start={<NotaPages nota={nota} onOpen={setViewing} testID={`${testID}.nota`} />}
+          start={
+            <NotaPages
+              nota={nota}
+              at={pageAt}
+              onAt={setPageAt}
+              mark={marked !== null && marked.page === pageAt ? marked : null}
+              onOpen={setViewing}
+              testID={`${testID}.nota`}
+            />
+          }
           end={
             <NotaLines
               form={form}
               nota={nota}
+              beside
+              filter={filter}
+              onFilter={setFilter}
+              selected={selected}
+              onSelect={select}
               onPick={setPicking}
               onOpenPage={setViewing}
               testID={`${testID}.nota`}
             />
           }
         />
+      ) : reviewing ? (
+        <View testID={`${testID}.nota`}>
+          <NotaPageBar nota={nota} onOpen={setViewing} testID={`${testID}.nota`} />
+          <NotaLines
+            form={form}
+            nota={nota}
+            beside={false}
+            filter={filter}
+            onFilter={setFilter}
+            selected={selected}
+            onSelect={select}
+            onPick={setPicking}
+            onOpenPage={setViewing}
+            testID={`${testID}.nota`}
+          />
+        </View>
       ) : (
         <>
           {nota === null ? null : (
@@ -194,8 +228,86 @@ export function ReceiveStep({
   );
 }
 
-/** The page shown above the lines, with the pages to switch between and another to add. */
-function NotaPages({
+/**
+ * The part a nota line is, picked from the order: the line as read leads, so it is in view while
+ * choosing; the parts no line took yet come first, and "none" is last.
+ */
+function NotaPick({
+  chrome,
+  order,
+  nota,
+  row,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly order: OrderDetailRow;
+  readonly nota: NotaScan;
+  readonly row: NotaRow;
+  readonly onDone: () => void;
+  readonly testID: string;
+}) {
+  const taken = new Map(
+    nota.rows.flatMap((one) => (one.itemId === null ? [] : [[one.itemId, one.number]])),
+  );
+  const page = nota.pages[row.page];
+  return (
+    <PickStep
+      chrome={chrome}
+      title={tp('purchasing.receive.nota.pickTitle')}
+      header={
+        <View style={styles.pickHead} testID={`${testID}.line`}>
+          <Text style={styles.muted}>
+            {tp('purchasing.receive.nota.pickFor', { number: row.number })}
+          </Text>
+          <Text style={row.unclear ? styles.notaTextUnclear : styles.name}>{row.text}</Text>
+          <Text style={styles.muted}>{lineSummary(row.qty, row.unitRp)}</Text>
+          {page === undefined || row.top === null ? null : (
+            <LineStrip page={page} top={row.top} testID={`${testID}.strip`} />
+          )}
+        </View>
+      }
+      options={[
+        ...[...order.lines]
+          .sort((a, b) => Number(taken.has(a.itemId)) - Number(taken.has(b.itemId)))
+          .map((line) => ({
+            id: line.itemId,
+            title: line.name,
+            detail: [
+              tp('purchasing.receive.ordered', { qty: stillToCome(line) }),
+              taken.has(line.itemId)
+                ? tp('purchasing.receive.nota.onRow', { number: taken.get(line.itemId)! })
+                : null,
+            ]
+              .filter((one) => one !== null)
+              .join(' · '),
+          })),
+        { id: NONE, title: tp('purchasing.receive.nota.noPart') },
+      ]}
+      value={row.itemId ?? NONE}
+      onPick={(id) => {
+        nota.assign(row.key, id === NONE ? null : id);
+        onDone();
+      }}
+      onCancel={onDone}
+      searchHint={tp('purchasing.receive.nota.findPart')}
+      testID={testID}
+    />
+  );
+}
+
+/** "N pcs × Rp …", or what of it was read. */
+function lineSummary(qty: number | null, unitRp: number | null): string {
+  return [
+    qty === null ? null : tp('purchasing.receive.nota.pieces', { count: qty }),
+    unitRp === null ? null : formatMoney(unitRp),
+  ]
+    .filter((one) => one !== null)
+    .join(' × ');
+}
+
+/** On a phone: the nota's pages to open full screen, and another to add. */
+function NotaPageBar({
   nota,
   onOpen,
   testID,
@@ -204,53 +316,86 @@ function NotaPages({
   readonly onOpen: (index: number) => void;
   readonly testID: string;
 }) {
-  const [at, setAt] = useState(0);
-  const [open, setOpen] = useState(true);
-  const page = nota.pages[Math.min(at, nota.pages.length - 1)]!;
+  return (
+    <View style={styles.pageBar} testID={`${testID}.pages`}>
+      <ChipRow>
+        {nota.pages.map((page, index) => (
+          <ActionChip
+            key={page.mediaId}
+            label={tp('purchasing.receive.nota.page', { number: page.number })}
+            icon={page.stage === 'read' || page.stage === 'reading' ? 'photos' : 'warning'}
+            accessibilityLabel={tp('purchasing.receive.nota.pageOf', {
+              number: page.number,
+              pages: nota.pages.length,
+            })}
+            onPress={() => onOpen(index)}
+            testID={`${testID}.page.${page.number}`}
+          />
+        ))}
+      </ChipRow>
+      <TextButton
+        label={notaActionLabel('add')}
+        icon="camera"
+        edge="end"
+        onPress={nota.take}
+        testID={`${testID}.add`}
+      />
+    </View>
+  );
+}
+
+/** Beside the lines: the page, the line picked banded on it, the pages and another to add. */
+function NotaPages({
+  nota,
+  at,
+  onAt,
+  mark,
+  onOpen,
+  testID,
+}: {
+  readonly nota: NotaScan;
+  readonly at: number;
+  readonly onAt: (index: number) => void;
+  readonly mark: NotaRow | null;
+  readonly onOpen: (index: number) => void;
+  readonly testID: string;
+}) {
+  const index = Math.min(at, nota.pages.length - 1);
+  const page = nota.pages[index]!;
   return (
     <View style={styles.pages} testID={`${testID}.pages`}>
-      <View style={styles.pageBar}>
+      <View style={styles.pageTabsBar}>
         <View style={styles.pageTabs}>
-          {nota.pages.map((one, index) => (
+          {nota.pages.map((one, i) => (
             <PageTab
               key={one.mediaId}
               page={one}
-              on={index === at}
-              onPress={() => {
-                setAt(index);
-                setOpen(true);
-              }}
+              on={i === index}
+              onPress={() => onAt(i)}
               testID={`${testID}.page.${one.number}`}
             />
           ))}
         </View>
         <TextButton
-          label={tp(open ? 'purchasing.receive.nota.hidePage' : 'purchasing.receive.nota.showPage')}
-          onPress={() => setOpen(!open)}
-          testID={`${testID}.toggle`}
+          label={notaActionLabel('add')}
+          icon="camera"
+          edge="end"
+          onPress={nota.take}
+          testID={`${testID}.add`}
         />
       </View>
-      {open ? (
-        <Pressable
-          accessibilityRole="imagebutton"
-          accessibilityLabel={tp('purchasing.receive.nota.pageOf', {
-            number: page.number,
-            pages: nota.pages.length,
-          })}
-          onPress={() => onOpen(at)}
-          style={styles.pageFrame}
-          testID={`${testID}.page`}
-        >
-          <PagePhoto page={page} />
-        </Pressable>
-      ) : null}
-      <TextButton
-        label={notaActionLabel('add')}
-        icon="camera"
-        edge="start"
-        onPress={nota.take}
-        testID={`${testID}.add`}
-      />
+      <Pressable
+        accessibilityRole="imagebutton"
+        accessibilityLabel={tp('purchasing.receive.nota.pageOf', {
+          number: page.number,
+          pages: nota.pages.length,
+        })}
+        onPress={() => onOpen(index)}
+        style={styles.pageFrame}
+        testID={`${testID}.page`}
+      >
+        <PagePhoto page={page} top={mark?.top ?? null} />
+      </Pressable>
     </View>
   );
 }
@@ -284,37 +429,124 @@ function PageTab({
   );
 }
 
-function PagePhoto({ page, full = false }: { readonly page: NotaPage; readonly full?: boolean }) {
+/** A page's photo, its own shape until it loads; a page is taller than wide. */
+const PAGE_ASPECT = 0.76;
+/** A marked line's band, as a share of the page's height. */
+const BAND = 0.034;
+
+/** The page's own shape once its photo loads, so a line's place on it can be drawn. */
+function usePageAspect(): [number, (event: ImageLoadEventData) => void] {
+  const [aspect, setAspect] = useState(PAGE_ASPECT);
+  return [
+    aspect,
+    (event) => {
+      if (event.source.width > 0 && event.source.height > 0) {
+        setAspect(event.source.width / event.source.height);
+      }
+    },
+  ];
+}
+
+/**
+ * The page beside the lines, fitted into most of the screen's height, with the line picked
+ * banded; or the whole page full screen.
+ */
+function PagePhoto({
+  page,
+  top = null,
+  full = false,
+}: {
+  readonly page: NotaPage;
+  readonly top?: number | null;
+  readonly full?: boolean;
+}) {
   const runtime = usePurchasingRuntime();
-  // Beside the lines on a tablet the page takes most of the height; above them on a phone, a third.
   const viewport = useViewport();
-  const tall = {
-    height: Math.round(viewport.height * (viewport.widthClass === 'expanded' ? 0.62 : 0.3)),
-  };
   const state = useThumbnailState(runtime.loadPhoto ?? NO_PHOTO, page.ref);
-  if (state.kind === 'ready') {
+  const [aspect, onLoad] = usePageAspect();
+  const frame = full
+    ? styles.full
+    : [styles.pageImage, { height: Math.round(viewport.height * 0.62) }];
+  if (state.kind !== 'ready') {
     return (
-      <Image
-        source={{ uri: state.uri }}
-        contentFit="contain"
-        style={full ? styles.full : [styles.pageImage, tall]}
-      />
+      <View style={[frame, styles.pageEmpty]}>
+        {state.kind === 'loading' ? (
+          <ActivityIndicator color={color.primary} />
+        ) : (
+          <Text style={styles.muted}>
+            {tp(
+              state.kind === 'mismatch'
+                ? 'purchasing.receive.nota.photoMismatch'
+                : 'purchasing.receive.nota.photoUnavailable',
+            )}
+          </Text>
+        )}
+      </View>
     );
   }
+  if (full) {
+    return <Image source={{ uri: state.uri }} contentFit="contain" style={styles.full} />;
+  }
+  // The page in a box of its own shape, so the band's place down it is the line's.
   return (
-    <View style={[full ? styles.full : [styles.pageImage, tall], styles.pageEmpty]}>
-      {state.kind === 'loading' ? (
-        <ActivityIndicator color={color.primary} />
-      ) : (
-        <Text style={styles.muted}>
-          {tp(
-            state.kind === 'mismatch'
-              ? 'purchasing.receive.nota.photoMismatch'
-              : 'purchasing.receive.nota.photoUnavailable',
-          )}
-        </Text>
-      )}
+    <View style={[frame, styles.pageCentre]}>
+      <View style={[styles.pageShape, { aspectRatio: aspect }]}>
+        <Image source={{ uri: state.uri }} contentFit="fill" style={styles.full} onLoad={onLoad} />
+        {top === null ? null : (
+          <View
+            pointerEvents="none"
+            style={[styles.band, { top: `${(top - BAND / 2) * 100}%`, height: `${BAND * 100}%` }]}
+            testID="purchasing.receive.nota.mark"
+          />
+        )}
+      </View>
     </View>
+  );
+}
+
+/** How much a strip of the page is enlarged, so a line of small print reads on a phone. */
+const STRIP_ZOOM = 2;
+const STRIP_HEIGHT = 64;
+
+/** A strip of the page around one line, enlarged from its left edge where the text starts. */
+function LineStrip({
+  page,
+  top,
+  onPress,
+  testID,
+}: {
+  readonly page: NotaPage;
+  readonly top: number;
+  readonly onPress?: () => void;
+  readonly testID: string;
+}) {
+  const runtime = usePurchasingRuntime();
+  const state = useThumbnailState(runtime.loadPhoto ?? NO_PHOTO, page.ref);
+  const [aspect, onLoad] = usePageAspect();
+  if (state.kind !== 'ready') return null;
+  const strip = (
+    <View style={styles.strip} testID={testID}>
+      {/* The page at twice the strip's width, its line moved up to the strip's middle. */}
+      <View
+        style={[
+          styles.stripPage,
+          { aspectRatio: aspect, transform: [{ translateY: `${-top * 100}%` }] },
+        ]}
+      >
+        <Image source={{ uri: state.uri }} contentFit="fill" style={styles.full} onLoad={onLoad} />
+      </View>
+    </View>
+  );
+  if (onPress === undefined) return strip;
+  return (
+    <Pressable
+      accessibilityRole="imagebutton"
+      accessibilityLabel={tp('purchasing.receive.nota.onPage', { number: page.number })}
+      onPress={onPress}
+      style={({ pressed }) => (pressed ? styles.partPressed : null)}
+    >
+      {strip}
+    </Pressable>
   );
 }
 
@@ -353,39 +585,53 @@ function NotaViewer({
   );
 }
 
-/** Where the reading stands, the totals, and every line read with its part, count and price. */
+/** Where the reading stands, every line read with its part, count and price, and the totals. */
 function NotaLines({
   form,
   nota,
+  beside,
+  filter,
+  onFilter,
+  selected,
+  onSelect,
   onPick,
   onOpenPage,
   testID,
 }: {
   readonly form: ReceiveForm;
   readonly nota: NotaScan;
+  /** The page is in view beside the lines: a line is shown on it, not in a strip of its own. */
+  readonly beside: boolean;
+  readonly filter: NotaFilter;
+  readonly onFilter: (filter: NotaFilter) => void;
+  readonly selected: string | null;
+  readonly onSelect: (row: NotaRow) => void;
   readonly onPick: (row: NotaRow) => void;
   readonly onOpenPage: (index: number) => void;
   readonly testID: string;
 }) {
-  const [filter, setFilter] = useState<'all' | 'check'>('all');
   const rows = useMemo(
     () => (filter === 'check' ? nota.rows.filter((row) => row.check) : nota.rows),
     [filter, nota.rows],
   );
+  const missing = filter === 'check' ? nota.missing.filter((line) => line.check) : nota.missing;
   const totals = notaTotals(nota.summary);
   return (
-    <View style={styles.lines}>
-      <View style={styles.status}>
-        {nota.status.action === null && nota.status.problem === false && nota.rows.length === 0 ? (
-          <ActivityIndicator color={color.primary} />
-        ) : null}
-        <Text
-          style={[styles.statusText, nota.status.problem ? styles.problem : null]}
-          testID={`${testID}.status`}
-        >
-          {nota.status.text}
-        </Text>
-      </View>
+    // Beside the page, `Columns` takes back a section's gap; the lines begin level with the page.
+    <View style={[styles.lines, beside ? styles.linesBeside : null]}>
+      {nota.status.text === null ? null : (
+        <View style={styles.status}>
+          {nota.status.action === null && !nota.status.problem ? (
+            <ActivityIndicator color={color.primary} />
+          ) : null}
+          <Text
+            style={[styles.statusText, nota.status.problem ? styles.problem : null]}
+            testID={`${testID}.status`}
+          >
+            {nota.status.text}
+          </Text>
+        </View>
+      )}
       {nota.status.action === 'again' ? (
         <TextButton
           label={notaActionLabel('again')}
@@ -394,14 +640,6 @@ function NotaLines({
           testID={`${testID}.again`}
         />
       ) : null}
-      {totals === null ? null : (
-        <Text
-          style={[styles.muted, totals.off ? styles.problem : null]}
-          testID={`${testID}.totals`}
-        >
-          {totals.text}
-        </Text>
-      )}
       {nota.rows.length === 0 ? null : (
         <SegmentedControl
           options={[
@@ -417,7 +655,7 @@ function NotaLines({
             },
           ]}
           value={filter}
-          onChange={setFilter}
+          onChange={onFilter}
           size="compact"
           testID={`${testID}.filter`}
         />
@@ -429,26 +667,29 @@ function NotaLines({
             row={row}
             form={form}
             nota={nota}
+            beside={beside}
+            selected={selected === row.key}
+            onSelect={() => onSelect(row)}
             onPick={() => onPick(row)}
             onOpenPage={() => onOpenPage(row.page)}
             testID={`${testID}.row.${row.number}`}
           />
         ))}
       </Rows>
-      {filter === 'check' && rows.length === 0 && nota.rows.length > 0 ? (
+      {filter === 'check' && rows.length === 0 && missing.length === 0 && nota.rows.length > 0 ? (
         <Text style={styles.muted}>{tp('purchasing.receive.nota.noneToCheck')}</Text>
       ) : null}
-      {nota.missing.length === 0 || filter === 'check' ? null : (
+      {missing.length === 0 ? null : (
         <View style={styles.missing} testID={`${testID}.missing`}>
           <Text style={styles.sectionTitle}>
-            {tp('purchasing.receive.nota.missingTitle', { count: nota.missing.length })}
+            {tp('purchasing.receive.nota.missingTitle', { count: missing.length })}
           </Text>
           <Text style={styles.muted}>{tp('purchasing.receive.nota.missingHint')}</Text>
           <Rows>
-            {nota.missing.map((line) => (
+            {missing.map((line) => (
               <View
                 key={line.itemId}
-                style={styles.line}
+                style={[styles.line, line.check ? styles.rowCheck : null]}
                 testID={`${testID}.missing.${line.itemId}`}
               >
                 <Text style={styles.name}>{line.name}</Text>
@@ -457,25 +698,61 @@ function NotaLines({
                   itemId={line.itemId}
                   testID={`${testID}.missing.${line.itemId}`}
                 />
+                {line.check ? (
+                  <Button
+                    label={tp('purchasing.receive.nota.confirmMissing')}
+                    variant="secondary"
+                    size="compact"
+                    onPress={() => nota.confirm(missingKey(line.itemId))}
+                    testID={`${testID}.missing.${line.itemId}.confirm`}
+                  />
+                ) : null}
               </View>
             ))}
           </Rows>
         </View>
       )}
+      <View style={styles.totals} testID={`${testID}.totals`}>
+        {totals === null ? null : (
+          <View style={styles.totalLine}>
+            <Text style={styles.totalLabel}>{tp('purchasing.receive.nota.totalLabel')}</Text>
+            <Text style={styles.totalValue}>{totals.total}</Text>
+            {totals.match === true ? (
+              <Chip
+                label={tp('purchasing.receive.nota.totalMatch')}
+                icon="success"
+                tone="success"
+              />
+            ) : null}
+          </View>
+        )}
+        {totals?.off == null ? null : (
+          <View style={styles.reason}>
+            <Chip label={totals.off} icon="warning" tone="warning" />
+          </View>
+        )}
+        <View style={styles.totalLine}>
+          <Text style={styles.totalLabel}>{tp('purchasing.receive.nota.receivedLabel')}</Text>
+          <Text style={styles.received}>{formatMoney(receivedRp(form.counts, form.prices))}</Text>
+        </View>
+      </View>
       <NoteInput form={form} testID={`${testID}.note`} />
     </View>
   );
 }
 
 /**
- * One line read off the nota. A line that matched cleanly is one quiet summary (its part, how many
- * and the price) and opens to change it; a marked line is open from the start, with why it is marked
- * and the two ways on: look at it on the page, or say it is right.
+ * One line read off the nota: the ordered part it is leads, with the nota's words under it. A line
+ * that matched cleanly is one quiet summary and opens to change it; a marked line is open from the
+ * start, with why it is marked, the line on the page, and the way to say it is right.
  */
 function NotaLine({
   row,
   form,
   nota,
+  beside,
+  selected,
+  onSelect,
   onPick,
   onOpenPage,
   testID,
@@ -483,6 +760,9 @@ function NotaLine({
   readonly row: NotaRow;
   readonly form: ReceiveForm;
   readonly nota: NotaScan;
+  readonly beside: boolean;
+  readonly selected: boolean;
+  readonly onSelect: () => void;
   readonly onPick: () => void;
   readonly onOpenPage: () => void;
   readonly testID: string;
@@ -496,60 +776,60 @@ function NotaLine({
       : form.prices[row.itemId] === undefined || form.prices[row.itemId] === ''
         ? null
         : Number(form.prices[row.itemId]);
-  const summary = [
-    count === null ? null : tp('purchasing.receive.nota.pieces', { count }),
-    price === null ? null : formatMoney(price),
-  ]
-    .filter((one) => one !== null)
-    .join(' × ');
+  const summary = lineSummary(count, price);
+  const page = nota.pages[row.page];
+  const head = (
+    <>
+      <Text style={styles.number}>{row.number}</Text>
+      <View style={styles.rowText}>
+        <Text style={row.partName === null ? styles.noPart : styles.name}>
+          {row.partName ?? tp('purchasing.receive.nota.noPart')}
+        </Text>
+        <Text style={row.unclear ? styles.notaTextUnclear : styles.muted}>
+          {tp('purchasing.receive.nota.lineOnNota', { text: row.text })}
+        </Text>
+        {open || summary === '' ? null : <Text style={styles.muted}>{summary}</Text>}
+      </View>
+    </>
+  );
   return (
-    <View style={[styles.row, row.check ? styles.rowCheck : null]} testID={testID}>
+    <View
+      style={[
+        styles.row,
+        row.check ? styles.rowCheck : null,
+        selected && beside ? styles.rowOn : null,
+        selected && beside && !row.check ? styles.rowOnPlain : null,
+      ]}
+      testID={testID}
+    >
       {row.check ? (
-        // A marked line stays open: its head is no control.
-        <View style={styles.rowHead} testID={`${testID}.head`}>
-          <Text style={styles.number}>{row.number}</Text>
-          <View style={styles.rowText}>
-            <Text style={styles.notaText}>{row.text}</Text>
-            {open ? null : (
-              <>
-                <Text style={row.partName === null ? styles.muted : styles.partName}>
-                  {row.partName ?? tp('purchasing.receive.nota.noPart')}
-                </Text>
-                {summary === '' ? null : <Text style={styles.muted}>{summary}</Text>}
-              </>
-            )}
+        // A marked line stays open; beside the page, a press shows it there.
+        beside ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onSelect}
+            style={[styles.rowHead, styles.rowHeadPress]}
+            testID={`${testID}.head`}
+          >
+            {head}
+          </Pressable>
+        ) : (
+          <View style={styles.rowHead} testID={`${testID}.head`}>
+            {head}
           </View>
-          {row.check ? null : (
-            <View style={open ? styles.chevronOpen : null}>
-              <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
-            </View>
-          )}
-        </View>
+        )
       ) : (
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
-          onPress={() => setOpened(!opened)}
+          onPress={() => {
+            setOpened(!opened);
+            onSelect();
+          }}
           style={[styles.rowHead, styles.rowHeadPress]}
           testID={`${testID}.head`}
         >
-          <Text style={styles.number}>{row.number}</Text>
-          <View style={styles.rowText}>
-            <Text style={styles.notaText}>{row.text}</Text>
-            {open ? null : (
-              <>
-                <Text style={row.partName === null ? styles.muted : styles.partName}>
-                  {row.partName ?? tp('purchasing.receive.nota.noPart')}
-                </Text>
-                {summary === '' ? null : <Text style={styles.muted}>{summary}</Text>}
-              </>
-            )}
-          </View>
-          {row.check ? null : (
-            <View style={open ? styles.chevronOpen : null}>
-              <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
-            </View>
-          )}
+          {head}
         </Pressable>
       )}
       {open ? (
@@ -558,6 +838,24 @@ function NotaLine({
             <View style={styles.reason}>
               <Chip label={notaRowReason(row)} icon="warning" tone="warning" />
             </View>
+          ) : null}
+          {row.check && !beside && page !== undefined ? (
+            row.top === null ? (
+              <TextButton
+                label={tp('purchasing.receive.nota.onPage', { number: row.page + 1 })}
+                icon="photos"
+                edge="start"
+                onPress={onOpenPage}
+                testID={`${testID}.page`}
+              />
+            ) : (
+              <LineStrip
+                page={page}
+                top={row.top}
+                onPress={onOpenPage}
+                testID={`${testID}.strip`}
+              />
+            )
           ) : null}
           <Pressable
             accessibilityRole="button"
@@ -579,30 +877,26 @@ function NotaLine({
               <Text style={styles.muted}>{summary}</Text>
             )
           ) : (
-            <CountAndPrice form={form} itemId={row.itemId} testID={testID} />
-          )}
-          <ButtonRow>
-            <Button
-              label={
-                nota.pages.length > 1
-                  ? tp('purchasing.receive.nota.onPage', { number: row.page + 1 })
-                  : tp('purchasing.receive.nota.showPage')
+            <CountAndPrice
+              form={form}
+              itemId={row.itemId}
+              caption={
+                row.ordered === null
+                  ? undefined
+                  : tp('purchasing.receive.ordered', { qty: row.ordered })
               }
+              testID={testID}
+            />
+          )}
+          {row.check ? (
+            <Button
+              label={notaConfirmLabel(row)}
               variant="secondary"
               size="compact"
-              onPress={onOpenPage}
-              testID={`${testID}.page`}
+              onPress={() => nota.confirm(row.key)}
+              testID={`${testID}.confirm`}
             />
-            {row.check ? (
-              <Button
-                label={tp('purchasing.receive.nota.confirm')}
-                variant="secondary"
-                size="compact"
-                onPress={() => nota.confirm(row.key)}
-                testID={`${testID}.confirm`}
-              />
-            ) : null}
-          </ButtonRow>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -613,10 +907,13 @@ function NotaLine({
 function CountAndPrice({
   form,
   itemId,
+  caption,
   testID,
 }: {
   readonly form: ReceiveForm;
   readonly itemId: string;
+  /** Under the count, such as how many are still to come. */
+  readonly caption?: string | undefined;
   readonly testID: string;
 }) {
   return (
@@ -630,6 +927,7 @@ function CountAndPrice({
           max={MAX_LINE_QTY}
           decreaseLabel={tp('purchasing.form.decrease')}
           increaseLabel={tp('purchasing.form.increase')}
+          caption={caption}
           testID={`${testID}.qty`}
         />
       </View>
@@ -690,7 +988,14 @@ const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted },
   problem: { color: color.warning },
   pages: { gap: space.sm },
-  pageBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  pageBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+  },
+  pageTabsBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   pageTabs: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   tab: {
     minHeight: 36,
@@ -717,7 +1022,33 @@ const styles = StyleSheet.create({
   pageImage: { width: '100%' },
   pageEmpty: { alignItems: 'center', justifyContent: 'center' },
   full: { width: '100%', height: '100%' },
-  lines: { gap: space.sm, marginTop: space.md },
+  band: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    borderWidth: 2,
+    borderRadius: radius.sm,
+    borderColor: color.primary,
+  },
+  pageCentre: { alignItems: 'center' },
+  pageShape: { height: '100%', maxWidth: '100%' },
+  stripPage: {
+    position: 'absolute',
+    left: 0,
+    top: STRIP_HEIGHT / 2,
+    width: `${STRIP_ZOOM * 100}%`,
+  },
+  strip: {
+    height: STRIP_HEIGHT,
+    overflow: 'hidden',
+    borderRadius: radius.sm,
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    backgroundColor: color.surfaceAlt,
+  },
+  pickHead: { gap: 2, marginBottom: space.md },
+  lines: { gap: space.sm, marginTop: space.sm },
+  linesBeside: { marginTop: space.xl },
   status: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   statusText: { ...type.body, color: color.text, flexShrink: 1 },
   row: { paddingVertical: space.md, gap: space.sm },
@@ -727,14 +1058,32 @@ const styles = StyleSheet.create({
     paddingLeft: space.md,
     marginLeft: -space.md - 3,
   },
+  // The line shown on the page: tinted, its controls kept off the tint's edges.
+  rowOn: {
+    backgroundColor: color.surfaceAlt,
+    paddingRight: space.md,
+    marginRight: -space.md,
+  },
+  rowOnPlain: { paddingLeft: space.md, marginLeft: -space.md },
   rowHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   rowHeadPress: { minHeight: 48 },
   rowText: { flex: 1, gap: 2 },
+  noPart: { ...type.bodyBold, color: color.textMuted },
+  notaTextUnclear: { ...type.bodySm, color: color.textMuted, fontStyle: 'italic' },
+  totals: {
+    marginTop: space.lg,
+    paddingTop: space.md,
+    borderTopWidth: border.hairline,
+    borderTopColor: color.border,
+    gap: space.sm,
+  },
+  totalLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
+  totalLabel: { ...type.body, color: color.textMuted },
+  totalValue: { ...type.bodyBold, color: color.text },
+  received: { ...type.title, color: color.text },
   rowBody: { gap: space.sm, paddingLeft: 24 + space.sm },
   reason: { flexDirection: 'row' },
-  chevronOpen: { transform: [{ rotate: '90deg' }] },
   number: { ...type.bodySm, color: color.textMuted, minWidth: 24, paddingTop: 2 },
-  notaText: { ...type.bodyBold, color: color.text },
   partBox: {
     minHeight: 48,
     flexDirection: 'row',

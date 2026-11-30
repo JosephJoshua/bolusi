@@ -214,7 +214,13 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
       submitLabel={tp('purchasing.receive.save')}
       onSubmit={form.save}
       submitDisabled={form.total === 0}
-      hint={form.total === 0 ? tp('purchasing.receive.nothing') : null}
+      hint={
+        form.total === 0
+          ? tp('purchasing.receive.nothing')
+          : reviewing && (form.nota?.summary?.toCheck ?? 0) > 0
+            ? tp('purchasing.receive.nota.unchecked', { count: form.nota!.summary!.toCheck })
+            : null
+      }
       size={reviewing ? 'xl' : 'md'}
       testId="purchasing.desk.receive"
     >

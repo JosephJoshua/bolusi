@@ -222,21 +222,19 @@ for (const [width, height] of [
       .click();
     await page.getByTestId('purchasing.desk.order.receive').click();
     await page.getByTestId('purchasing.desk.receive.nota.take').click();
-    const status = page.getByTestId('purchasing.desk.receive.nota.status');
-    await expect(status).toContainText('dari 1 halaman');
+    const filter = page.getByTestId('purchasing.desk.receive.nota.filter');
+    await expect(filter).toContainText('Semua (12)');
     await page.getByTestId('purchasing.desk.receive.nota.add').click();
-    await expect(status).toContainText('dari 2 halaman');
-    await expect(page.getByTestId('purchasing.desk.receive.nota.totals')).toBeVisible();
+    await expect(filter).toContainText('Semua (23)');
+    await expect(filter).toContainText('Perlu dicek (3)');
+    await expect(page.getByTestId('purchasing.desk.receive.nota.totals')).toContainText('Cocok');
     await check(`receive-nota-${size}`);
-    // The lines to look at, alone; picking one shows its page.
-    await page
-      .getByTestId('purchasing.desk.receive.nota.filter')
-      .getByText(/^Perlu dicek/)
-      .click();
-    await page
-      .getByTestId('purchasing.desk.receive.nota.row.2')
-      .getByText('2', { exact: true })
-      .click();
+    // The lines to look at, alone: the first is shown banded on its page, with why it is marked.
+    await filter.getByText(/^Perlu dicek/).click();
+    await expect(page.getByTestId('purchasing.desk.receive.nota.photo.mark')).toBeVisible();
+    await expect(page.getByTestId('purchasing.desk.receive.nota.row.2')).toContainText(
+      'Kurang jelas di foto',
+    );
     await check(`receive-nota-check-${size}`);
     // The supplier's own code matched no part: the person picks the part it is.
     await page.getByTestId('purchasing.desk.receive.nota.row.2.part').click();
@@ -247,11 +245,15 @@ for (const [width, height] of [
     await check(`receive-nota-pick-${size}`);
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('purchasing.desk.receive.nota.row.2.qty')).toBeVisible();
+    // The part is no longer missing; the line keeps its mark until its reading is said right.
+    await expect(filter).toContainText('Perlu dicek (2)');
     await page.getByTestId('purchasing.desk.receive.nota.row.2.confirm').click();
-    await page
-      .getByTestId('purchasing.desk.receive.nota.filter')
-      .getByText(/^Semua/)
-      .click();
+    // Settled, it leaves the list and the next line to look at is shown.
+    await expect(filter).toContainText('Perlu dicek (1)');
+    await expect(page.getByTestId('purchasing.desk.receive.nota.row.23')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await check(`receive-nota-picked-${size}`);
     await page.keyboard.press('Escape');
     // Leaving the filled form asks first.

@@ -34,8 +34,12 @@ export interface NotaFill {
   readonly unitRp: number | null;
   /** The line's amount as printed, or its count times its price. */
   readonly amountRp: number | null;
-  /** The model could not read it clearly, or its sums do not add up. */
+  /** The model could not read it clearly. */
   readonly unclear: boolean;
+  /** Its count times its price does not make its amount. */
+  readonly sumsOff: boolean;
+  /** Where it sits down its page, 0 at the top and 1 at the bottom, when the model said. */
+  readonly top: number | null;
   /** Its part is only a loose match, not one a person or the supplier's words settled. */
   readonly loose: boolean;
 }
@@ -55,7 +59,7 @@ export interface NotaMatch {
 
 /** Whether a line needs a person's look before saving. */
 export function doubtful(fill: NotaFill): boolean {
-  return fill.unclear || fill.loose;
+  return fill.unclear || fill.sumsOff || fill.loose;
 }
 
 /** Each page's lines, in page order, with where they came from. */
@@ -69,7 +73,9 @@ function pageLines(pages: readonly ReadNotaRes[]): NotaFill[] {
       unitRp: unitOf(line),
       amountRp:
         line.lineRp ?? (line.qty !== null && line.unitRp !== null ? line.qty * line.unitRp : null),
-      unclear: !line.sure || read.lineChecks[index] === false,
+      unclear: !line.sure,
+      sumsOff: read.lineChecks[index] === false,
+      top: line.top == null ? null : line.top / 1000,
       loose: false,
     })),
   );

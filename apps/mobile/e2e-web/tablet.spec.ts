@@ -138,9 +138,13 @@ test('sideways, a nota page sits beside the lines read off it', async ({ page })
     .click();
   await tap(page, 'purchasing.order.receive');
   await tap(page, 'purchasing.receive.nota.take');
-  await expect(page.getByTestId('purchasing.receive.nota.status').first()).toContainText(
-    'dari 1 halaman',
+  await tap(page, 'purchasing.receive.nota.add');
+  await expect(page.getByTestId('purchasing.receive.nota.filter').first()).toContainText(
+    'Semua (23)',
   );
   await expect(page.getByTestId('purchasing.receive.nota.two')).toBeVisible();
+  // A line pressed is banded on its page.
+  await tap(page, 'purchasing.receive.nota.row.2.head');
+  await expect(page.getByTestId('purchasing.receive.nota.mark').first()).toBeVisible();
   await shoot(page, 'nota-sideways');
 });

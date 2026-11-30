@@ -60,16 +60,29 @@ export interface NotaRow extends NotaFill {
   /** The order's part it fills, or null when it is no part of this order. */
   readonly itemId: string | null;
   readonly partName: string | null;
-  /** Read unclearly, sums off, or a loose match, and nobody has said it is right. */
+  /** How many of its part are still to come on the order, or null when it is on no part. */
+  readonly ordered: number | null;
+  /** The nota bills more of its part than is still to come. */
+  readonly over: boolean;
+  /** Read unclearly, sums off, a loose match, on no part or over the order, and nobody has said
+   * it is right. */
   readonly check: boolean;
 }
+
+/** A part still to come that no nota line fills, and whether a person said it did not come. */
+export interface NotaMissing extends OrderLineRow {
+  readonly check: boolean;
+}
+
+/** The key a missing part is confirmed by, apart from the nota lines' `page.line` keys. */
+export const missingKey = (itemId: string): string => `missing.${itemId}`;
 
 export interface NotaSummary {
   readonly pages: number;
   readonly lines: number;
   /** Lines on a part of the order. */
   readonly matched: number;
-  /** Lines to look at: marked, or on no part. */
+  /** Lines and missing parts to look at that nobody has said are right. */
   readonly toCheck: number;
   readonly totalRp: number | null;
   readonly linesRp: number | null;
@@ -82,7 +95,7 @@ export interface NotaScan {
   /** Every line read, page by page, top to bottom; empty until a page is read. */
   readonly rows: readonly NotaRow[];
   /** Parts still to come that no nota line fills: they start at 0. */
-  readonly missing: readonly OrderLineRow[];
+  readonly missing: readonly NotaMissing[];
   readonly summary: NotaSummary | null;
   /** Photograph a page of the nota, keep it on the order and read it. */
   readonly take: () => void;
@@ -90,7 +103,7 @@ export interface NotaScan {
   readonly again: () => void;
   /** Put a nota line on a part of the order, or on none. */
   readonly assign: (key: string, itemId: string | null) => void;
-  /** The person looked at a marked line and it is right. */
+  /** The person looked at a marked line (or a missing part, by `missingKey`) and it is right. */
   readonly confirm: (key: string) => void;
 }
 
@@ -352,14 +365,25 @@ export function notaView(
       ? []
       : [...Object.values(match.fills), ...match.extra].sort(byPlace).map((fill, index) => {
           const itemId = onPart.get(fill.key) ?? null;
+          const part = lines.find((line) => line.itemId === itemId);
+          const ordered = part === undefined ? null : stillToCome(part);
+          const over = ordered !== null && fill.qty !== null && fill.qty > ordered;
           return {
             ...fill,
             number: index + 1,
             itemId,
-            partName: lines.find((line) => line.itemId === itemId)?.name ?? null,
-            check: (doubtful(fill) || itemId === null) && !confirmed.has(fill.key),
+            partName: part?.name ?? null,
+            ordered,
+            over,
+            check: (doubtful(fill) || itemId === null || over) && !confirmed.has(fill.key),
           };
         });
+  const missing: NotaMissing[] =
+    match === null
+      ? []
+      : lines
+          .filter((line) => match.fills[line.itemId] === undefined && stillToCome(line) > 0)
+          .map((line) => ({ ...line, check: !confirmed.has(missingKey(line.itemId)) }));
   const summary: NotaSummary | null =
     match === null
       ? null
@@ -367,7 +391,8 @@ export function notaView(
           pages: pages.length,
           lines: rows.length,
           matched: onPart.size,
-          toCheck: rows.filter((row) => row.check).length,
+          toCheck:
+            rows.filter((row) => row.check).length + missing.filter((line) => line.check).length,
           totalRp: match.totalRp,
           linesRp: match.linesRp,
           totalOff: match.totalOff,
@@ -380,10 +405,7 @@ export function notaView(
       stage: page.stage,
     })),
     rows,
-    missing:
-      match === null
-        ? []
-        : lines.filter((line) => match.fills[line.itemId] === undefined && stillToCome(line) > 0),
+    missing,
     summary,
     status: notaStatus(pages, summary),
   };
@@ -446,15 +468,8 @@ export function notaStatus(
   if (summary === null || summary.lines === 0) {
     return status(tp('purchasing.receive.nota.empty'), true, 'add');
   }
-  const read = tp('purchasing.receive.nota.readCount', {
-    lines: summary.lines,
-    pages: summary.pages,
-  });
-  const check =
-    summary.toCheck === 0
-      ? tp('purchasing.receive.nota.allClear')
-      : tp('purchasing.receive.nota.toCheck', { count: summary.toCheck });
-  return status(`${read} ${check}`, false, 'add');
+  // Read: the counts are on the filter and the page tabs, so nothing more is said.
+  return status(null, false, 'add');
 }
 
 /** The label of a status's action. */
@@ -463,29 +478,53 @@ export function notaActionLabel(action: NonNullable<NotaStatus['action']>): stri
 }
 
 /** Why a row is marked, in a few words: no part, read unclearly, or only a loose match. */
-export function notaRowReason(row: Pick<NotaRow, 'itemId' | 'unclear' | 'loose'>): string {
-  if (row.itemId === null) return tp('purchasing.receive.nota.whyNone');
+export function notaRowReason(
+  row: Pick<NotaRow, 'itemId' | 'unclear' | 'sumsOff' | 'loose' | 'over'>,
+): string {
+  // What was read comes first: a blurred line on no part is most likely a part read wrong.
   if (row.unclear) return tp('purchasing.receive.nota.whyUnclear');
+  if (row.sumsOff) return tp('purchasing.receive.nota.whySums');
+  if (row.itemId === null) return tp('purchasing.receive.nota.whyNone');
+  if (row.over) return tp('purchasing.receive.nota.whyOver');
   return tp('purchasing.receive.nota.whyLoose');
 }
 
-/** The nota's printed total beside its lines added up; null until both are known or one is. */
-export function notaTotals(
-  summary: NotaSummary | null,
-): { readonly text: string; readonly off: boolean } | null {
+/** What "Sudah benar" settles on a marked row, said for its reason. */
+export function notaConfirmLabel(row: Pick<NotaRow, 'itemId' | 'unclear' | 'sumsOff'>): string {
+  if (row.unclear || row.sumsOff) return tp('purchasing.receive.nota.confirmRead');
+  if (row.itemId === null) return tp('purchasing.receive.nota.confirmNone');
+  return tp('purchasing.receive.nota.confirm');
+}
+
+/** The nota's printed total, and whether its lines make it; null while no total was read. */
+export function notaTotals(summary: NotaSummary | null): {
+  readonly total: string;
+  /** Null while a line's amount is unread. */
+  readonly match: boolean | null;
+  /** How far the lines are from the total, said when they are. */
+  readonly off: string | null;
+} | null {
   if (summary === null || summary.totalRp === null) return null;
   const total = formatMoney(summary.totalRp);
-  if (summary.linesRp === null) {
-    return { text: tp('purchasing.receive.nota.totalOnly', { total }), off: false };
-  }
+  if (summary.linesRp === null) return { total, match: null, off: null };
+  if (!summary.totalOff) return { total, match: true, off: null };
   return {
-    text: tp(
-      summary.totalOff ? 'purchasing.receive.nota.totalOff' : 'purchasing.receive.nota.totalMatch',
-      {
-        total,
-        lines: formatMoney(summary.linesRp),
-      },
-    ),
-    off: summary.totalOff,
+    total,
+    match: false,
+    off: tp('purchasing.receive.nota.totalOff', {
+      lines: formatMoney(summary.linesRp),
+      diff: formatMoney(Math.abs(summary.totalRp - summary.linesRp)),
+    }),
   };
+}
+
+/** What is being received, priced: each part's count times its typed price. */
+export function receivedRp(
+  counts: Readonly<Record<string, number>>,
+  prices: Readonly<Record<string, string>>,
+): number {
+  return Object.entries(counts).reduce(
+    (sum, [itemId, qty]) => sum + qty * (Number(prices[itemId] ?? '') || 0),
+    0,
+  );
 }

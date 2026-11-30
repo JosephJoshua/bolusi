@@ -9,9 +9,13 @@ import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import { matchNota } from '../src/purchasing/nota-match.js';
 import {
+  missingKey,
+  notaConfirmLabel,
+  notaRowReason,
   notaStatus,
   notaTotals,
   notaView,
+  receivedRp,
   type NotaPageStage,
 } from '../src/purchasing/receive-form.js';
 
@@ -72,21 +76,16 @@ describe('where the nota stands', () => {
     expect(notaStatus(pages('denied'), null).action).toBeNull();
   });
 
-  test('read pages say how many lines and how many to look at, and offer another page', () => {
+  test('read pages say nothing more than their counts on the filter, and offer another page', () => {
     const match = matchNota(ORDER, [
       page([line('lcd iphone 11 incell hitam'), line('tempered glass')]),
       page([line('baterai samsung a55', { sure: false })], 600_000),
     ]);
     const view = notaView(ORDER, pages('read', 'read'), match, new Set());
-    expect(view.status).toMatchObject({
-      text: '3 baris terbaca dari 2 halaman. 2 perlu dicek.',
-      action: 'add',
-      problem: false,
-    });
-    expect(notaTotals(view.summary)).toEqual({
-      text: 'Total nota Rp 600.000, sama dengan jumlah baris.',
-      off: false,
-    });
+    expect(view.status).toMatchObject({ text: null, action: 'add', problem: false });
+    // Two lines marked and one ordered part not on the nota.
+    expect(view.summary?.toCheck).toBe(3);
+    expect(notaTotals(view.summary)).toEqual({ total: 'Rp\u00a0600.000', match: true, off: null });
   });
 });
 
@@ -112,15 +111,78 @@ describe('the lines as rows', () => {
   test('a line a person said is right is no longer marked', () => {
     const view = notaView(ORDER, pages('read', 'read'), match, new Set(['1.0', '0.1']));
     expect(view.rows.filter((row) => row.check)).toEqual([]);
-    expect(view.summary?.toCheck).toBe(0);
-    expect(view.status.text).toBe('3 baris terbaca dari 2 halaman. Semua cocok dengan pesanan.');
+    // The ordered part not on the nota is still to look at, until a person says it did not come.
+    expect(view.summary?.toCheck).toBe(1);
+    const all = notaView(
+      ORDER,
+      pages('read', 'read'),
+      match,
+      new Set(['1.0', '0.1', missingKey('cam')]),
+    );
+    expect(all.summary?.toCheck).toBe(0);
+    expect(all.missing.map((one) => one.check)).toEqual([false]);
   });
 
   test('a total the lines do not make is said with both amounts', () => {
     const off = matchNota(ORDER, [page([line('a')]), page([line('b')], 900_000)]);
     expect(notaTotals(notaView(ORDER, pages('read', 'read'), off, new Set()).summary)).toEqual({
-      text: 'Total nota Rp 900.000, jumlah baris Rp 400.000. Cek lagi.',
-      off: true,
+      total: 'Rp\u00a0900.000',
+      match: false,
+      off: 'Baris berjumlah Rp\u00a0400.000, selisih Rp\u00a0500.000',
     });
+  });
+});
+
+describe('why a line is marked', () => {
+  test('a blurred line on no part says it was read unclearly, not that it is not ordered', () => {
+    const view = notaView(
+      ORDER,
+      pages('read'),
+      matchNota(ORDER, [page([line('kd-7781 ori', { sure: false })])]),
+      new Set(),
+    );
+    const row = view.rows[0]!;
+    expect([row.itemId, row.check]).toEqual([null, true]);
+    expect(notaRowReason(row)).toBe('Kurang jelas di foto');
+    expect(notaConfirmLabel(row)).toBe('Bacaan sudah benar');
+  });
+
+  test('more than is still to come, and sums that do not add up, are marked with why', () => {
+    const view = notaView(
+      ORDER,
+      pages('read'),
+      matchNota(ORDER, [
+        {
+          ...page([
+            line('lcd iphone 11 incell hitam', { qty: 5, lineRp: 500_000 }),
+            line('baterai samsung a55'),
+          ]),
+          lineChecks: [true, false],
+        },
+      ]),
+      new Set(),
+    );
+    const [lcd, bat] = view.rows;
+    expect([lcd!.ordered, lcd!.over, lcd!.check]).toEqual([2, true, true]);
+    expect(notaRowReason(lcd!)).toBe('Lebih dari pesanan');
+    expect(notaRowReason(bat!)).toBe('Hitungan baris tidak cocok');
+    expect(notaConfirmLabel(lcd!)).toBe('Sudah benar');
+  });
+
+  test('a line on no part, read clearly, is confirmed as not ordered', () => {
+    const row = notaView(
+      ORDER,
+      pages('read'),
+      matchNota(ORDER, [page([line('tempered glass')])]),
+      new Set(),
+    ).rows[0]!;
+    expect(notaRowReason(row)).toBe('Tidak ada di pesanan');
+    expect(notaConfirmLabel(row)).toBe('Memang bukan pesanan');
+  });
+});
+
+describe('what is received', () => {
+  test('each part’s count times its typed price, nothing for a price not typed', () => {
+    expect(receivedRp({ a: 2, b: 3, c: 1 }, { a: '150000', b: '' })).toBe(300_000);
   });
 });

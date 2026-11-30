@@ -142,4 +142,12 @@ describe('a nota against the order', () => {
     expect(none.extra.map((one) => one.key)).toEqual(['0.0', '0.2']);
     expect(reassign(none, '9.9', 'lcd')).toBe(none);
   });
+
+  test('where a line sits on its page comes as a share of the page, when the model said', () => {
+    const match = matchNota(ORDER, [
+      read([line('lcd iphone 11 incell hitam', { top: 250 }), line('tempered glass')]),
+    ]);
+    expect(match.fills['lcd']?.top).toBe(0.25);
+    expect(match.extra[0]?.top).toBeNull();
+  });
 });

@@ -6,6 +6,7 @@ import { clsx } from 'clsx';
 import { Check, ChevronDown } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { OverflowText } from './OverflowText.js';
 import { SearchField } from './SearchField.js';
 
 export interface PickButtonOption {
@@ -25,6 +26,7 @@ export function PickButton({
   clearLabel,
   find,
   muted = false,
+  quiet = false,
   testId,
 }: {
   readonly options: readonly PickButtonOption[];
@@ -40,6 +42,11 @@ export function PickButton({
   readonly find?: ((text: string) => readonly PickButtonOption[]) | undefined;
   /** The pick is a quiet one, such as "none": drawn in the muted colour. */
   readonly muted?: boolean | undefined;
+  /**
+   * One of many down a table: its arrow shows only under the pointer or focus, so a column of
+   * them reads as values, not as a form.
+   */
+  readonly quiet?: boolean | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
@@ -72,12 +79,22 @@ export function PickButton({
           aria-label={`${label}: ${picked?.label ?? placeholder}`}
           data-testid={testId}
           className={clsx(
-            'flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-left text-body hover:bg-surface hover:shadow-[inset_0_0_0_1px_var(--b-border)] focus-visible:shadow-[inset_0_0_0_2px_var(--b-primary)] focus-visible:outline-none',
+            'group flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-left text-body hover:bg-surface hover:shadow-[inset_0_0_0_1px_var(--b-border)] focus-visible:shadow-[inset_0_0_0_2px_var(--b-primary)] focus-visible:outline-none',
             picked === undefined || muted ? 'text-text-muted' : 'text-text',
           )}
         >
-          <span className="min-w-0 flex-1">{picked?.label ?? placeholder}</span>
-          <ChevronDown size={16} aria-hidden className="shrink-0 text-text-muted" />
+          {/* One line: a long name shows whole under the pointer. */}
+          <OverflowText text={picked?.label ?? placeholder} className="min-w-0 flex-1" />
+          <ChevronDown
+            size={16}
+            aria-hidden
+            className={clsx(
+              'shrink-0 text-text-muted',
+              quiet && !open
+                ? 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+                : null,
+            )}
+          />
         </button>
       </RadixPopover.Trigger>
       <RadixPopover.Portal>
