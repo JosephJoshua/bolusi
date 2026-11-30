@@ -10,7 +10,7 @@ import {
   formatMoney,
   formatSignedMoney,
   formatTime,
-  keepNumbersWhole,
+  joinFactsWhole,
   t,
 } from '@bolusi/i18n';
 import {
@@ -56,6 +56,8 @@ import {
   dayStart,
   differenceText,
   historyLine,
+  historyPlaceOptions,
+  historyPlaces,
   voidAbilities,
   voidable,
   voidKind,
@@ -350,12 +352,10 @@ function Today({
                       {differenceText(difference.difference)}
                     </span>
                     <span className="break-words text-small text-text-muted">
-                      {[
-                        keepNumbersWhole(formatDateTime(difference.countedAt)),
-                        runtime.nameOf(difference.countedBy),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      {joinFactsWhole([
+                        formatDateTime(difference.countedAt),
+                        runtime.nameOf(difference.countedBy) ?? '',
+                      ])}
                     </span>
                   </div>
                   {may.settle ? (
@@ -546,9 +546,11 @@ interface HistoryFacets {
   readonly kinds: readonly string[];
   /** Who recorded them. */
   readonly staff: readonly string[];
+  /** The drawers and accounts the money went through (`historyPlaces`). */
+  readonly methods: readonly string[];
 }
 
-const NO_HISTORY_FACETS: HistoryFacets = { kinds: [], staff: [] };
+const NO_HISTORY_FACETS: HistoryFacets = { kinds: [], staff: [], methods: [] };
 const HISTORY_SORTABLE = ['time', 'amount'] as const;
 
 function History({
@@ -630,7 +632,9 @@ function History({
           },
           matches: (entry, facets) =>
             (facets.kinds.length === 0 || facets.kinds.includes(lineOf(entry).label)) &&
-            (facets.staff.length === 0 || facets.staff.includes(entry.createdBy)),
+            (facets.staff.length === 0 || facets.staff.includes(entry.createdBy)) &&
+            (facets.methods.length === 0 ||
+              historyPlaces(entry).some((place) => facets.methods.includes(place))),
           value: (entry, column) => (column === 'amount' ? entry.amount : entry.createdAt),
         },
         synonyms,
@@ -644,6 +648,11 @@ function History({
   const staffOptions = [
     ...new Map((loaded?.rows ?? []).map((entry) => [entry.createdBy, entry.createdByName ?? '–'])),
   ].map(([value, label]) => ({ value, label }));
+  const methodOptions = historyPlaceOptions(
+    loaded?.rows ?? [],
+    loaded?.accounts ?? [],
+    loaded?.drawers ?? [],
+  );
   const setFacets = (patch: Partial<HistoryFacets>): void =>
     setView(changeView(view, { facets: { ...view.facets, ...patch } }));
 
@@ -834,9 +843,18 @@ function History({
               onChange={(staff) => setFacets({ staff })}
               testId={`${testId}.filter.staff`}
             />
+            <ChoiceFacet
+              label={tm('money.history.filter.method')}
+              options={methodOptions}
+              selected={view.facets.methods}
+              onChange={(methods) => setFacets({ methods })}
+              testId={`${testId}.filter.method`}
+            />
           </>
         }
-        filtered={view.facets.kinds.length + view.facets.staff.length > 0}
+        filtered={
+          view.facets.kinds.length + view.facets.staff.length + view.facets.methods.length > 0
+        }
         onResetFilters={() => setView(changeView(view, { facets: NO_HISTORY_FACETS }))}
         selectedId={selected}
         onSelect={(row) => setSelected(row.id)}
