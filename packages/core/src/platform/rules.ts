@@ -11,6 +11,7 @@ export const PLATFORM_REFUSALS = defineRefusals('platform', [
   // Marking checked a flag on one's own change: someone else looks at it.
   'ownConflict',
   'notYourPreference',
+  'notThisBusiness',
   // The server's apply step: an op's fold hit a unique key that is already taken.
   'idTaken',
   // An owner's or manager's decision on a shared device, without a PIN the server checked
@@ -65,6 +66,17 @@ export const userLocaleChangedRule: Rule = (op) =>
     ? Promise.resolve()
     : Promise.reject(
         refuse('notYourPreference', {
+          code: 'PERMISSION_DENIED',
+          details: { reason: 'restriction_violated', entityId: op.entityId },
+        }),
+      );
+
+/** The words belong to the business the op is in: one row per tenant, keyed by it. */
+export const searchWordsChangedRule: Rule = (op) =>
+  op.entityId === op.tenantId
+    ? Promise.resolve()
+    : Promise.reject(
+        refuse('notThisBusiness', {
           code: 'PERMISSION_DENIED',
           details: { reason: 'restriction_violated', entityId: op.entityId },
         }),

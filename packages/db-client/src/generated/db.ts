@@ -938,6 +938,13 @@ export interface RolesDirectory {
   scopeType: string;
 }
 
+export interface SearchWords {
+  groupsJson: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface SyncState {
   backfill: string | null;
   backoffUntil: number | null;
@@ -1069,6 +1076,7 @@ export interface DB {
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
   rolesDirectory: RolesDirectory;
+  searchWords: SearchWords;
   syncState: SyncState;
   userPinVerifiers: UserPinVerifiers;
   userPrefs: UserPrefs;

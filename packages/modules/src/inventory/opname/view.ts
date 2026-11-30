@@ -1,7 +1,7 @@
 // What the stock opname screens (phone and PC) work out before they draw or call a command: the
 // stage's chip, the count sheet's search and filters, a typed count, and the review's filters and
 // totals. The commands and rules judge everything again; these only keep the screens honest.
-import { FuzzyIndex } from '@bolusi/core';
+import { FuzzyIndex, type Synonyms } from '@bolusi/core';
 import { formatDateTime, formatNumber, formatTime } from '@bolusi/i18n';
 
 import { MAX_COUNTED_QTY, type OpnameStage } from '../constants.js';
@@ -106,6 +106,7 @@ export function sheetLinesShown(
   lines: readonly OpnameSheetLine[],
   filter: SheetFilter,
   text: string,
+  synonyms: Synonyms,
 ): readonly OpnameSheetLine[] {
   const shown = lines.filter((line) => sheetLineShows(line, filter));
   if (text.trim() === '') return shown;
@@ -117,7 +118,7 @@ export function sheetLinesShown(
     })),
   );
   const byId = new Map(shown.map((line) => [line.itemId, line]));
-  return index.search(text, shown.length).map((hit) => byId.get(hit.id)!);
+  return index.search(text, shown.length, synonyms).map((hit) => byId.get(hit.id)!);
 }
 
 /** The part a scanner's code names exactly (its barcode or code), for a jump straight to its box. */

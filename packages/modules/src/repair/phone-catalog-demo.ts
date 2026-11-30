@@ -14,6 +14,7 @@ import {
   type DeviceModelPhoto,
   type DeviceModelRow,
 } from './device-models.js';
+import { demoSynonyms } from '../shared/demo-search-words.js';
 
 interface DemoModel {
   readonly id: number;
@@ -215,7 +216,7 @@ const ROWS = new Map<string, DeviceModelRow>([
 ]);
 
 export function demoSearchDeviceModels(text: string, limit: number): DeviceModelRow[] {
-  return INDEX.search(text, limit)
+  return INDEX.search(text, limit, demoSynonyms())
     .map((hit) => ROWS.get(hit.id))
     .filter((row) => row !== undefined);
 }

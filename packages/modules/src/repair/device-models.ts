@@ -11,13 +11,14 @@ import { z } from 'zod';
 import { zPhoneSpecs, type PhoneSpecs } from '@bolusi/schemas';
 
 import {
-  searchIndexFor,
   type QueryContext,
   type QueryPage,
   type ReadonlyProjectionDb,
   type SearchDocument,
+  searchIndexFor,
   type SearchScope,
   type SearchSource,
+  shopSynonyms,
 } from '@bolusi/core';
 
 import { REPAIR_PERMISSION, REPAIR_TABLE, REPAIR_TICKET_ENTITY } from './constants.js';
@@ -252,7 +253,9 @@ export async function searchDeviceModelsHandler(
 ): Promise<QueryPage<DeviceModelRow>> {
   const index = await searchIndexFor(qctx, deviceModelSearchSource);
   // A few extra hits, since two spellings of one learned model may both be indexed.
-  const keys = index.search(input.text, input.limit + 4).map((hit) => hit.id);
+  const keys = index
+    .search(input.text, input.limit + 4, await shopSynonyms(qctx))
+    .map((hit) => hit.id);
   const catalogIds = keys
     .filter((key) => key.startsWith(CATALOG_PREFIX))
     .map((key) => Number(key.slice(CATALOG_PREFIX.length)));
@@ -336,7 +339,7 @@ export async function findDeviceModelHandler(
     // The search index narrows 13k models to a few, so typing is not a table scan per key press.
     const index = await searchIndexFor(qctx, deviceModelSearchSource);
     const ids = index
-      .search(input.model, BRANDLESS_CANDIDATES)
+      .search(input.model, BRANDLESS_CANDIDATES, await shopSynonyms(qctx))
       .filter((hit) => hit.id.startsWith(CATALOG_PREFIX))
       .map((hit) => Number(hit.id.slice(CATALOG_PREFIX.length)));
     const candidates = ids.length === 0 ? [] : await select().where('id', 'in', ids).execute();
