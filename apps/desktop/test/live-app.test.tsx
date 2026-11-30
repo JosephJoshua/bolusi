@@ -232,10 +232,10 @@ describe('the PC over the offline core', () => {
     );
     await onBoard();
     fireEvent.click(await screen.findByText('Yohanis Wenda'));
-    await screen.findByText('2 perubahan ditolak server.');
+    await screen.findByText('2 perubahan ditolak.');
     fireEvent.click(screen.getByRole('button', { name: 'Periksa status sinkronisasi' }));
     const panel = await screen.findByTestId('desktop.sync.dialog');
-    expect(panel.textContent).toContain('Ditolak server (2)');
+    expect(panel.textContent).toContain('Ditolak (2)');
     expect(panel.textContent).toContain('Perubahan ini tidak berlaku.');
   });
 
@@ -313,7 +313,7 @@ describe('the PC over the offline core', () => {
     renderApp();
     await screen.findByTestId('desktop.shell');
     core.session({ active: null, locked: true, lockReason: 'manual_lock', permissions: [] });
-    expect(screen.getByTestId('switcher').textContent).toContain('Pilih pengguna');
+    expect(screen.getByTestId('switcher').textContent).toContain('Pilih karyawan');
     expect(screen.queryByTestId('switcher.back')).toBeNull();
     expect(screen.queryByTestId('desktop.shell')).toBeNull();
   });
@@ -326,7 +326,7 @@ describe('the PC over the offline core', () => {
       button: 0,
       pointerType: 'mouse',
     });
-    fireEvent.click(await screen.findByText('Ganti pengguna'));
+    fireEvent.click(await screen.findByText('Ganti karyawan'));
     expect(screen.getByTestId('switcher')).toBeTruthy();
     fireEvent.click(screen.getByTestId('switcher.back'));
     expect(screen.getByTestId('desktop.shell')).toBeTruthy();

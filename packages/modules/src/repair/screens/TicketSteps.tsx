@@ -22,6 +22,8 @@ import {
   ToggleChip,
   type,
   Rows,
+  bleedMargins,
+  useBleed,
 } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -50,7 +52,14 @@ import {
   type PriceKind,
   type StaleStep,
 } from '../flows.js';
-import { FlowScreen, PhotoThumb, QueryView, repairStyles, type RepairChrome } from './parts.js';
+import {
+  FlowScreen,
+  PhotoThumb,
+  QueryView,
+  Section,
+  repairStyles,
+  type RepairChrome,
+} from './parts.js';
 import { useDiscardConfirm } from './discard.js';
 import { useRepairRuntime } from '../runtime.js';
 import { PaymentMethodField } from '../../money/screens/PaymentMethodField.js';
@@ -853,6 +862,7 @@ export function PriceChangeStep({
   const [amountText, setAmountText] = useState('');
   const [reason, setReason] = useState('');
   const amount = parseRupiah(amountText);
+  const bleed = useBleed();
   const form = usePriceChange(
     { ticketId, mode, discounted },
     { kind, description, amount, reason },
@@ -892,6 +902,29 @@ export function PriceChangeStep({
       onClearError={form.runner.clearError}
       testID={testID}
     >
+      {form.listed.length === 0 ? null : (
+        // Checked at Rp 0, its first price comes from the list: one tap fills the line.
+        <View style={styles.listedSection}>
+          <Section title={tn('repair.price.fromList')} testID={`${testID}.listed`}>
+            <Rows style={bleedMargins(bleed)}>
+              {form.listed.map((line) => (
+                <ListRow
+                  key={line.key}
+                  primaryText={line.description}
+                  trailing={<Text style={styles.listedAmount}>{formatMoney(line.amount)}</Text>}
+                  bleed={bleed}
+                  onPress={() => {
+                    setKind(line.kind);
+                    setDescription(line.description);
+                    setAmountText(groupedRupiah(String(line.amount)));
+                  }}
+                  testID={`${testID}.listed.${line.key}`}
+                />
+              ))}
+            </Rows>
+          </Section>
+        </View>
+      )}
       <SegmentedControl
         options={form.kinds.map((value) => ({ value, label: tn(PRICE_KIND_KEY[value]) }))}
         value={kind}
@@ -1036,6 +1069,8 @@ export function ProposalStep({
 }
 
 const styles = StyleSheet.create({
+  listedSection: { marginBottom: space['2xl'] },
+  listedAmount: { ...type.body, ...numeric, color: color.text },
   proposal: {
     padding: space.md,
     borderRadius: radius.sm,

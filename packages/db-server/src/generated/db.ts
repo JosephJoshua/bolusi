@@ -288,6 +288,7 @@ export interface InventoryOpnameRecounts {
 }
 
 export interface InventoryOpnames {
+  adjusted: number | null;
   categoryIds: string | null;
   closedAt: Int8 | null;
   closedBy: string | null;
@@ -509,6 +510,89 @@ export interface Operations {
   userId: string;
 }
 
+export interface PayAdjustments {
+  amount: Int8;
+  createdAt: Int8;
+  createdBy: string;
+  id: string;
+  reason: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
+export interface PayAdvances {
+  account: string;
+  amount: Int8;
+  createdAt: Int8;
+  createdBy: string;
+  id: string;
+  installment: Int8;
+  reason: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+  voidReason: string | null;
+}
+
+export interface PayPayouts {
+  account: string;
+  commission: Int8;
+  createdAt: Int8;
+  createdBy: string;
+  deduction: Int8;
+  id: string;
+  month: string;
+  note: string | null;
+  paid: Int8;
+  repaymentId: string | null;
+  salary: Int8;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+  voidReason: string | null;
+}
+
+export interface PayRepayments {
+  amount: Int8;
+  createdAt: Int8;
+  createdBy: string;
+  id: string;
+  note: string | null;
+  payoutId: string | null;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+  via: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+  voidReason: string | null;
+}
+
+export interface PayStoreRates {
+  commissionPercent: number | null;
+  id: string;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface PayTerms {
+  commissionPercent: number | null;
+  id: string;
+  salary: Int8;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
 export interface Permissions {
   action: string;
   description: string;
@@ -611,6 +695,20 @@ export interface PurchasingBills {
   voidReason: string | null;
 }
 
+export interface PurchasingCredits {
+  amount: Int8;
+  billId: string | null;
+  createdAt: Int8;
+  createdBy: string;
+  id: string;
+  note: string | null;
+  reference: string | null;
+  returnId: string | null;
+  storeId: string;
+  supplierId: string;
+  tenantId: string;
+}
+
 export interface PurchasingNotaPhotos {
   addedAt: Int8;
   addedBy: string;
@@ -681,6 +779,45 @@ export interface PurchasingReceipts {
   id: string;
   note: string | null;
   orderId: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
+export interface PurchasingReturnLines {
+  itemId: string;
+  itemName: string;
+  place: string;
+  qty: number;
+  returnId: string;
+  tenantId: string;
+}
+
+export interface PurchasingReturns {
+  id: string;
+  orderId: string | null;
+  reason: string;
+  returnNumber: string;
+  sentAt: Int8;
+  sentBy: string;
+  storeId: string;
+  supplierId: string;
+  tenantId: string;
+}
+
+export interface PurchasingReturnSettlementLines {
+  itemId: string;
+  qty: number;
+  settlementId: string;
+  tenantId: string;
+}
+
+export interface PurchasingReturnSettlements {
+  at: Int8;
+  id: string;
+  note: string | null;
+  outcome: string;
+  returnId: string;
   storeId: string;
   tenantId: string;
   userId: string;
@@ -807,6 +944,25 @@ export interface RepairPhoneChecks {
   tenantId: string;
 }
 
+export interface RepairPriceModels {
+  modelKey: string;
+  priceId: string;
+  tenantId: string;
+}
+
+export interface RepairPrices {
+  amount: Int8;
+  createdAt: Int8;
+  grade: string | null;
+  id: string;
+  modelsJson: string;
+  removed: number;
+  repairType: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface RepairQuoteLines {
   amount: Int8;
   createdAt: Int8;
@@ -837,6 +993,15 @@ export interface RepairStoreCancelFees {
 export interface RepairStoreIntakeOptions {
   hiddenJson: string;
   list: string;
+  storeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
+export interface RepairStorePrices {
+  amount: Int8;
+  priceId: string;
   storeId: string;
   tenantId: string;
   updatedAt: Int8;
@@ -1077,6 +1242,12 @@ export interface DB {
   moneyLines: MoneyLines;
   notes: Notes;
   operations: Operations;
+  payAdjustments: PayAdjustments;
+  payAdvances: PayAdvances;
+  payPayouts: PayPayouts;
+  payRepayments: PayRepayments;
+  payStoreRates: PayStoreRates;
+  payTerms: PayTerms;
   permissions: Permissions;
   personSessions: PersonSessions;
   phoneCatalogBrands: PhoneCatalogBrands;
@@ -1086,12 +1257,17 @@ export interface DB {
   projectionWatermarks: ProjectionWatermarks;
   purchasingBillLines: PurchasingBillLines;
   purchasingBills: PurchasingBills;
+  purchasingCredits: PurchasingCredits;
   purchasingNotaPhotos: PurchasingNotaPhotos;
   purchasingOrderLines: PurchasingOrderLines;
   purchasingOrders: PurchasingOrders;
   purchasingPayments: PurchasingPayments;
   purchasingReceiptLines: PurchasingReceiptLines;
   purchasingReceipts: PurchasingReceipts;
+  purchasingReturnLines: PurchasingReturnLines;
+  purchasingReturns: PurchasingReturns;
+  purchasingReturnSettlementLines: PurchasingReturnSettlementLines;
+  purchasingReturnSettlements: PurchasingReturnSettlements;
   purchasingSuppliers: PurchasingSuppliers;
   purchasingSupplierWords: PurchasingSupplierWords;
   pushTokens: PushTokens;
@@ -1102,9 +1278,12 @@ export interface DB {
   repairIntakeOptions: RepairIntakeOptions;
   repairPhoneCheckItems: RepairPhoneCheckItems;
   repairPhoneChecks: RepairPhoneChecks;
+  repairPriceModels: RepairPriceModels;
+  repairPrices: RepairPrices;
   repairQuoteLines: RepairQuoteLines;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;
+  repairStorePrices: RepairStorePrices;
   repairStorePrintSettings: RepairStorePrintSettings;
   repairStoreUncollected: RepairStoreUncollected;
   repairTicketEvents: RepairTicketEvents;

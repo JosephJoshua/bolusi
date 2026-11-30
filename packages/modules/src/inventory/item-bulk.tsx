@@ -74,17 +74,21 @@ export function useItemsBulk(onDone: (outcome: BulkOutcome) => void) {
       .then((outcome) => {
         if (outcome === null) return;
         if (before.size > 0) {
-          say(message(before.size), async () => {
-            let failure: unknown = undefined;
-            for (const item of before.values()) {
-              try {
-                await save(item, itemDetails(item), item.archived);
-              } catch (error) {
-                failure ??= error;
+          say(
+            message(before.size),
+            async () => {
+              let failure: unknown = undefined;
+              for (const item of before.values()) {
+                try {
+                  await save(item, itemDetails(item), item.archived);
+                } catch (error) {
+                  failure ??= error;
+                }
               }
-            }
-            if (failure !== undefined) throw failure;
-          });
+              if (failure !== undefined) throw failure;
+            },
+            [...before.keys()],
+          );
         }
         onDone(outcome);
       });

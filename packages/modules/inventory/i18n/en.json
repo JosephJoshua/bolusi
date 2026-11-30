@@ -23,7 +23,8 @@
     "opnameRejected": "Stock opname cancelled",
     "opnameStockAdjusted": "Stock set by stock opname",
     "stockDamaged": "Parts moved to Rusak",
-    "rusakRestored": "Parts moved back from Rusak"
+    "rusakRestored": "Parts moved back from Rusak",
+    "stockReturned": "Parts returned to supplier"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -78,6 +79,7 @@
     "noFilterMatches": "No items match these filters.",
     "allCategories": "All",
     "noCategory": "No category",
+    "more": "More",
     "manageCategories": "Categories",
     "filter": "Filter",
     "filterCount": "Filter ({count})",
@@ -149,6 +151,7 @@
     "fits": "Fits",
     "history": "History",
     "noHistory": "No stock movements in this store yet.",
+    "noDetails": "No details yet. Tap Edit to add them.",
     "title": "Item details",
     "category": "Category",
     "barcode": "Barcode",
@@ -157,6 +160,7 @@
   },
   "movement": {
     "counted": "Corrected to {count}",
+    "countedSame": "Checked, matches: {count}",
     "taken": "Taken for {use}",
     "putBack": "Put back from {use}",
     "received": "Received on {source}",
@@ -164,6 +168,9 @@
     "transferIn": "Received from {transfer}",
     "transferBack": "Back from {transfer}",
     "transferArrivedLate": "Arrived after all, {transfer}",
+    "supplierReturn": "Returned to supplier, {return}",
+    "returnReplaced": "Replacement for {return}",
+    "returnRefused": "Refused by supplier, {return}",
     "opname": "Stock opname {opname}: {count}",
     "toRusak": "Moved to Rusak",
     "fromRusak": "Moved from Rusak back to stock",
@@ -207,6 +214,7 @@
     "added": "Item added.",
     "saved": "Changes saved.",
     "counted": "Stock corrected.",
+    "countedSame": "Stock matches and the check is recorded.",
     "archived": "Item archived.",
     "restored": "Item is active again.",
     "taken": "Part taken.",
@@ -282,7 +290,14 @@
     "noOptions": "No choices yet. New ones can also be typed when filling in an item.",
     "kindLabel": "Field type",
     "formatHintPc": "Add to the name:",
-    "optionsPlaceholder": "Type a choice, then Enter"
+    "optionsPlaceholder": "Type a choice, then Enter",
+    "searchHint": "Search categories or fields",
+    "kindColumn": "Type",
+    "shown": {
+      "part": "Parts",
+      "other": "Not parts",
+      "archived": "Archived"
+    }
   },
   "desk": {
     "col": {
@@ -292,14 +307,8 @@
       "stock": "Stock"
     },
     "filter": {
-      "category": "Category",
-      "clear": "Clear filter",
-      "reset": "Clear all filters",
-      "search": "Search",
-      "noMatches": "No matches",
-      "chosen": "{count} chosen"
+      "category": "Category"
     },
-    "results": "{count} items",
     "closePart": "Close item"
   },
   "cost": {
@@ -339,8 +348,7 @@
     "hint": {
       "name": "Leave empty for the automatic name: {format}",
       "fits": "Separate with commas, such as Redmi Note 10, Redmi Note 10S",
-      "list": "Separate with commas",
-      "sheet": "Type straight in, or copy from Excel and paste with Ctrl+V. Column headings are recognised."
+      "list": "Separate with commas"
     },
     "row": "Row {n}",
     "deleteRow": "Delete row",
@@ -354,7 +362,7 @@
     "section": "Transfers",
     "list": {
       "new": "Send to another store",
-      "open": "Open",
+      "open": "Ongoing",
       "all": "All",
       "emptyOpen": "No open transfers.",
       "emptyAll": "No transfers between stores yet.",
@@ -382,11 +390,13 @@
       "missing": "{count} not arrived",
       "extra": "{count} extra",
       "notSent": "Never left",
-      "overHint": "More is recorded as arrived than was sent. The sending store’s owner needs to settle it.",
-      "missingHint": "The sending store’s owner can put what has not arrived back into stock or write it off.",
+      "overHint": "More arrived than was sent.",
       "history": "History",
       "arrival": "Received",
-      "line": "{name} × {qty}"
+      "line": "{name}\u00a0×\u00a0{qty}",
+      "backCount": "{count} back in stock",
+      "lostCount": "{count} lost",
+      "entry": "{label}: {count} parts"
     },
     "outcome": {
       "back": "Back in stock",
@@ -407,6 +417,8 @@
       "title": "Send parts",
       "store": "To store",
       "noStores": "This business has no other store yet.",
+      "pickStore": "Pick a store",
+      "storeSearchHint": "Search store name",
       "lines": "Parts",
       "addPart": "Add part",
       "noParts": "No parts yet.",
@@ -419,16 +431,15 @@
     },
     "receive": {
       "title": "Receive transfer",
-      "hint": "Enter what actually arrived.",
       "arrived": "Arrived",
       "save": "Add to stock",
       "nothing": "Enter what arrived first.",
-      "note": "Note (optional)"
+      "note": "Note (optional)",
+      "sent": "Sent {count}",
+      "waiting": "Still to come {count}"
     },
     "settle": {
       "title": "Settle transfer",
-      "hintMissing": "For what has not arrived: put it back into this store’s stock or write it off.",
-      "hintOver": "What the other store recorded as arrived comes off this store’s stock.",
       "back": "Back to stock",
       "lost": "Lost",
       "arrived": "Arrived after all",
@@ -438,7 +449,8 @@
       "save": "Save",
       "nothing": "Enter a quantity first.",
       "tooMany": "More than has not arrived.",
-      "needReason": "Write the reason first."
+      "needReason": "Write the reason first.",
+      "overCaption": "Taken off this store’s stock"
     },
     "done": {
       "sent": "Parts sent.",
@@ -458,7 +470,16 @@
         "stage": "Status",
         "date": "Date"
       },
-      "close": "Close transfer"
+      "close": "Close transfer",
+      "searchHint": "Search transfer number, store or sender",
+      "filter": {
+        "direction": "Direction",
+        "out": "Sent",
+        "in": "Received",
+        "store": "Store",
+        "stage": "Status",
+        "sent": "Sent on"
+      }
     }
   },
   "pick": {
@@ -547,7 +568,10 @@
       "closed": "Counting has ended.",
       "countRusak": "Damaged count of {name}",
       "rusak": "Damaged",
-      "countedRusak": "Damaged {count}"
+      "countedRusak": "Damaged {count}",
+      "col": {
+        "count": "Count"
+      }
     },
     "submit": {
       "action": "Finish counting",
@@ -585,7 +609,6 @@
       "recount": "Ask for recount",
       "expectedShort": "Stock {count}",
       "countedShort": "Counted {count}",
-      "pickHint": "Tap items to ask for a recount.",
       "rusak": "Damaged"
     },
     "recount": {
@@ -629,7 +652,8 @@
       "recount": "Recount asked.",
       "approved": "Stock take approved. Stock is updated.",
       "rejected": "Stock take cancelled.",
-      "printed": "Count sheet printed"
+      "printed": "Count sheet printed",
+      "applied": "Stock changes applied."
     },
     "paper": {
       "print": "Print sheet",
@@ -670,6 +694,11 @@
       "rusak": "Damaged pieces",
       "rusakAdd": "Count damaged pieces",
       "rusakHint": "Damaged parts kept apart."
+    },
+    "unapplied": {
+      "mine": "{count} stock changes not applied yet.",
+      "other": "{count} stock changes not yet in from {name}’s device.",
+      "apply": "Apply"
     }
   },
   "rusak": {

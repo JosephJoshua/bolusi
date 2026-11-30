@@ -6,6 +6,14 @@ const LOCATION_FLOAT_CARVE_OUT = {
   allowFloatFiles: ['packages/schemas/src/envelope.ts'],
   allowFloatProps: ['lat', 'lng', 'accuracyMeters'],
 };
+/** Raw react-native text skips the font-scale remount (packages/ui/src/text.tsx). */
+const FONT_SCALED_TEXT = {
+  name: 'react-native',
+  importNames: ['Text', 'TextInput'],
+  allowTypeImports: true,
+  message:
+    'Use Text from @bolusi/ui (and its TextInput field), so text redraws at a new system font size.',
+};
 export default tseslint.config(
   {
     name: 'bolusi/ignores',
@@ -71,8 +79,12 @@ export default tseslint.config(
   {
     name: 'bolusi/single-choice-control',
     files: ['packages/modules/src/**/*.tsx', 'apps/mobile/src/**/*.tsx', 'apps/mobile/App.tsx'],
-    ignores: ['packages/modules/src/**/desktop/**'],
     rules: { 'bolusi/single-choice-control': 'error' },
+  },
+  {
+    name: 'bolusi/even-chips',
+    files: ['packages/modules/src/**/desktop/**/*.tsx'],
+    rules: { 'bolusi/even-chips': 'error' },
   },
   {
     name: 'bolusi/commands-in-hooks',
@@ -109,7 +121,7 @@ export default tseslint.config(
   },
   {
     name: 'bolusi/refusals-in-rules',
-    files: ['packages/modules/src/**/commands.ts', 'packages/core/src/**/commands.ts'],
+    files: ['packages/modules/src/**/{commands,*.commands}.ts', 'packages/core/src/**/commands.ts'],
     rules: {
       'bolusi/refusals-in-rules': 'error',
     },
@@ -283,6 +295,12 @@ export default tseslint.config(
           message:
             'Do not call Intl directly outside packages/i18n — use the @bolusi/i18n formatters.',
         },
+        {
+          // One rule for a list with its record's pane: a page's own breakpoint drifts from the rest.
+          selector: 'Literal[value=/animate-pane-[i]n|grid-cols-\\[minmax\\(0,1fr\\)_clam[p]/]',
+          message:
+            'A list-and-pane layout uses `listPaneGrid` and `LIST_PANE` from @bolusi/ui-web, not its own classes.',
+        },
       ],
     },
   },
@@ -317,13 +335,41 @@ export default tseslint.config(
       '@typescript-eslint/no-restricted-imports': [
         'error',
         {
+          paths: [FONT_SCALED_TEXT],
+        },
+      ],
+    },
+  },
+  {
+    // Every PC list searches, filters, sorts, pages and hides columns the same way, through
+    // TableFrame and its facets (screen-kit/desktop/table.tsx). A screen wiring the raw table,
+    // pager, column chooser or filter popovers itself would drift from the others.
+    name: 'bolusi/shared-table',
+    files: ['packages/modules/src/**/*.{ts,tsx}', 'apps/desktop/src/**/*.{ts,tsx}'],
+    ignores: [
+      'packages/modules/src/screen-kit/desktop/table.tsx',
+      '**/*.test.{ts,tsx}',
+      '**/test/**',
+    ],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
           paths: [
+            // Restated: this rule's options replace the font block's for the files both cover.
+            FONT_SCALED_TEXT,
             {
-              name: 'react-native',
-              importNames: ['Text', 'TextInput'],
+              name: '@bolusi/ui-web',
+              importNames: [
+                'DataTable',
+                'Pagination',
+                'ColumnsMenu',
+                'OptionsFilter',
+                'DayRangeFilter',
+              ],
               allowTypeImports: true,
               message:
-                'Use Text from @bolusi/ui (and its TextInput field), so text redraws at a new system font size.',
+                'Lists use TableFrame, ChoiceFacet and DayFacet from screen-kit/desktop/table, so every table searches, filters, sorts and pages alike.',
             },
           ],
         },

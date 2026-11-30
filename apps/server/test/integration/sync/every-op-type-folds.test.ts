@@ -351,6 +351,83 @@ function journey(world: ChainWorld): OpSpec[] {
         amount: payment.amount,
         account: 'owner_capital',
       }),
+      // Two sent back to the supplier: one refused back into stock, one credited on the bill.
+      {
+        type: 'purchasing.return_sent',
+        entityType: 'purchasing_return',
+        entityId: id(0x630),
+        payload: {
+          returnNumber: `RT-${formatTicketNumber(world.deviceId, 1)}`,
+          supplierId: supplier,
+          orderId: order,
+          reason: 'Layar bergaris',
+          lines: [{ itemId: part, name: 'LCD Samsung A14', qty: 2, place: 'stock' }],
+        },
+      },
+      {
+        type: 'inventory.stock_returned',
+        entityType: 'inventory_movement',
+        entityId: id(0x631),
+        payload: {
+          itemId: part,
+          qty: 2,
+          place: 'stock',
+          sink: {
+            kind: 'supplier_return',
+            id: id(0x630),
+            label: `RT-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
+      {
+        type: 'purchasing.return_settled',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x632),
+        payload: {
+          returnId: id(0x630),
+          outcome: 'refused',
+          note: null,
+          lines: [{ itemId: part, qty: 1 }],
+        },
+      },
+      {
+        type: 'inventory.stock_received',
+        entityType: 'inventory_movement',
+        entityId: id(0x633),
+        payload: {
+          itemId: part,
+          qty: 1,
+          source: {
+            kind: 'return_refused',
+            id: id(0x632),
+            label: `RT-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
+      {
+        type: 'purchasing.return_settled',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x634),
+        payload: {
+          returnId: id(0x630),
+          outcome: 'credited',
+          note: null,
+          lines: [{ itemId: part, qty: 1 }],
+        },
+      },
+      {
+        type: 'purchasing.supplier_credited',
+        entityType: 'purchasing_credit',
+        entityId: id(0x634),
+        payload: {
+          supplierId: supplier,
+          billId: id(0x610),
+          returnId: id(0x630),
+          amount: 350_000,
+          reference: 'CN-7',
+          note: null,
+        },
+      },
     ];
   };
   /** A transfer sent and cancelled, one sent and settled back, and one from the other store that
@@ -531,11 +608,11 @@ function journey(world: ChainWorld): OpSpec[] {
         lines: [{ itemId: part, fromUser: world.userId }],
         note: 'Cek rak belakang',
       }),
-      counted(2, 5, ASKER),
+      counted(2, 6, ASKER),
       // Its Rusak box, counted empty: nothing there to adjust.
       counted(3, 0, ASKER, true),
       onOpname('inventory.opname_submitted', {}),
-      onOpname('inventory.opname_approved', { missingAsZero: false, note: null }),
+      onOpname('inventory.opname_approved', { missingAsZero: false, note: null, adjusted: 1 }),
       {
         type: 'inventory.opname_stock_adjusted',
         entityType: 'inventory_movement',
@@ -544,8 +621,8 @@ function journey(world: ChainWorld): OpSpec[] {
           itemId: part,
           opnameId: first,
           label: opnameNumber,
-          counted: 5,
-          expected: 3,
+          counted: 6,
+          expected: 5,
           // As of the colleague's count.
           countedAt: recountedAt,
         },
@@ -986,6 +1063,184 @@ function journey(world: ChainWorld): OpSpec[] {
       }),
       schemaVersion: 3,
     },
+    // pay: commission on at the store, a colleague's salary, a kasbon, a month's pay taken back,
+    // each with its money side in Kas
+    {
+      type: 'pay.store_commission_set',
+      entityType: 'pay_store',
+      entityId: world.storeId,
+      payload: { commissionPercent: 40 },
+    },
+    {
+      type: 'pay.terms_set',
+      entityType: 'pay_employee',
+      entityId: ASKER,
+      payload: { salary: 2_000_000, commissionPercent: null },
+    },
+    {
+      type: 'pay.advance_granted',
+      entityType: 'pay_advance',
+      entityId: id(0x800),
+      payload: {
+        userId: ASKER,
+        amount: 500_000,
+        account: 'cash',
+        reason: 'Biaya sekolah',
+        installment: 100_000,
+      },
+    },
+    {
+      type: 'money.kasbon_granted',
+      entityType: 'money_entry',
+      entityId: id(0x800),
+      payload: { amount: 500_000, account: 'cash' },
+    },
+    {
+      type: 'pay.advance_settled',
+      entityType: 'pay_repayment',
+      entityId: id(0x801),
+      payload: { userId: ASKER, amount: 50_000, via: 'cash', payoutId: null, note: null },
+    },
+    {
+      type: 'money.kasbon_settled',
+      entityType: 'money_entry',
+      entityId: id(0x801),
+      payload: { amount: 50_000, account: 'cash' },
+    },
+    {
+      type: 'pay.repayment_voided',
+      entityType: 'pay_repayment',
+      entityId: id(0x801),
+      payload: { reason: 'Salah catat' },
+    },
+    {
+      type: 'money.kasbon_settled_voided',
+      entityType: 'money_entry',
+      entityId: id(0x801),
+      payload: { reason: 'Salah catat' },
+    },
+    {
+      type: 'pay.salary_paid',
+      entityType: 'pay_payout',
+      entityId: id(0x802),
+      payload: {
+        userId: ASKER,
+        month: '2024-09',
+        salary: 2_000_000,
+        commission: 0,
+        deduction: 100_000,
+        repaymentId: id(0x803),
+        paid: 1_900_000,
+        account: 'cash',
+        note: null,
+      },
+    },
+    {
+      type: 'money.salary_paid',
+      entityType: 'money_entry',
+      entityId: id(0x802),
+      payload: { amount: 1_900_000, account: 'cash' },
+    },
+    {
+      type: 'pay.advance_settled',
+      entityType: 'pay_repayment',
+      entityId: id(0x803),
+      payload: { userId: ASKER, amount: 100_000, via: 'salary', payoutId: id(0x802), note: null },
+    },
+    {
+      type: 'money.kasbon_settled',
+      entityType: 'money_entry',
+      entityId: id(0x803),
+      payload: { amount: 100_000, account: 'salaries' },
+    },
+    {
+      type: 'pay.payout_voided',
+      entityType: 'pay_payout',
+      entityId: id(0x802),
+      payload: { reason: 'Salah orang' },
+    },
+    {
+      type: 'money.salary_paid_voided',
+      entityType: 'money_entry',
+      entityId: id(0x802),
+      payload: { reason: 'Salah orang' },
+    },
+    {
+      type: 'pay.repayment_voided',
+      entityType: 'pay_repayment',
+      entityId: id(0x803),
+      payload: { reason: 'Salah orang' },
+    },
+    {
+      type: 'money.kasbon_settled_voided',
+      entityType: 'money_entry',
+      entityId: id(0x803),
+      payload: { reason: 'Salah orang' },
+    },
+    {
+      type: 'pay.commission_adjusted',
+      entityType: 'pay_adjustment',
+      entityId: id(0x804),
+      payload: { userId: ASKER, amount: -10_000, reason: 'Kembali dalam garansi' },
+    },
+    {
+      type: 'pay.advance_voided',
+      entityType: 'pay_advance',
+      entityId: id(0x800),
+      payload: { reason: 'Batal' },
+    },
+    {
+      type: 'money.kasbon_granted_voided',
+      entityType: 'money_entry',
+      entityId: id(0x800),
+      payload: { reason: 'Batal' },
+    },
+    // the business's price list, with one store's own price; one row is then removed
+    {
+      type: 'repair.price_saved',
+      entityType: 'repair_price',
+      entityId: id(0x810),
+      storeId: null,
+      payload: {
+        repairType: 'screen',
+        models: [
+          { brand: 'Samsung', model: 'Galaxy A12' },
+          { brand: '', model: 'A12s' },
+        ],
+        grade: 'original',
+        amount: 450_000,
+      },
+    },
+    {
+      type: 'repair.price_saved',
+      entityType: 'repair_price',
+      entityId: id(0x811),
+      storeId: null,
+      payload: {
+        repairType: 'battery',
+        models: [{ brand: 'Xiaomi', model: 'Redmi Note 10' }],
+        grade: null,
+        amount: 150_000,
+      },
+    },
+    {
+      type: 'repair.store_prices_set',
+      entityType: 'repair_store_prices',
+      entityId: world.storeId,
+      payload: {
+        prices: [
+          { priceId: id(0x810), amount: 475_000 },
+          { priceId: id(0x811), amount: null },
+        ],
+      },
+    },
+    {
+      type: 'repair.price_removed',
+      entityType: 'repair_price',
+      entityId: id(0x811),
+      storeId: null,
+      payload: {},
+    },
     opened(cancelledTicket, formatTicketNumber(world.deviceId, 2), id(0x210)),
     // A check of the shelves: the first phone found, the second not.
     {
@@ -1088,6 +1343,7 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
     roleName: 'cashier',
     permissionIds: [
       'approvals.use',
+      'pay.own',
       'repair.read',
       'repair.quote_change',
       'repair.intake',

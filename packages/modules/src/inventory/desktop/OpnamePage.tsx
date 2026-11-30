@@ -5,7 +5,6 @@ import { formatDate, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
-  DataTable,
   OverflowText,
   PageHeader,
   StatePanel,
@@ -13,10 +12,12 @@ import {
   type Crumb,
 } from '@bolusi/ui-web';
 import { ClipboardCheck, History, Play } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useDoneNote, type DocumentPrinter } from '../../screen-kit/index.js';
 import { QueryPanel, overlayOpen } from '../../screen-kit/desktop/index.js';
+import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
+import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import type { OpnameRow } from '../opname/queries.js';
@@ -32,11 +33,17 @@ export interface OpnamePageProps {
   readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
   /** Prints a paper count sheet on this PC; null where it cannot print. */
   readonly printer: DocumentPrinter | null;
+  /** Opened from Perlu dicek: show the latest approved opname whose stock changes did not arrive. */
+  readonly showUnapplied?: boolean;
 }
 
 type View = 'current' | 'history';
 
-export function OpnamePage({ place, printer }: OpnamePageProps): React.JSX.Element {
+export function OpnamePage({
+  place,
+  printer,
+  showUnapplied = false,
+}: OpnamePageProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [view, setView] = useState<View>('current');
@@ -63,6 +70,14 @@ export function OpnamePage({ place, printer }: OpnamePageProps): React.JSX.Eleme
   );
   const loaded = query.status === 'ready' ? query.data : null;
   const current = loaded?.current ?? null;
+  // Once loaded, the opname Perlu dicek pointed at.
+  const pointed = useRef(false);
+  useEffect(() => {
+    if (!showUnapplied || pointed.current || loaded === null) return;
+    pointed.current = true;
+    const unapplied = loaded.history.find((row) => row.unapplied > 0);
+    if (unapplied !== undefined) setOpenedId(unapplied.id);
+  }, [showUnapplied, loaded]);
   const mayStart = runs && loaded !== null && current === null;
 
   useEffect(() => {
@@ -195,11 +210,54 @@ function PastOpnames({
   readonly onStart: (() => void) | null;
   readonly testId: string;
 }): React.JSX.Element {
+  const [view, setView] = useTableView(
+    'inventory.opname.history',
+    () => tableView<typeof NO_STAGES, (typeof HISTORY_SORTABLE)[number]>(NO_STAGES),
+    { sortable: HISTORY_SORTABLE },
+  );
+  const columns = useMemo(() => historyColumns(categories), [categories]);
+  const shown = useMemo(
+    () =>
+      viewRows(rows, view, {
+        id: (row) => row.id,
+        document: (row) => ({
+          text: [
+            opnameScopeText(row, categories),
+            row.startedByName ?? '',
+            ...row.counters.map((counter) => counter.name ?? ''),
+          ],
+          codes: [row.opnameNumber],
+        }),
+        matches: (row, facets) => facets.stages.length === 0 || facets.stages.includes(row.stage),
+        value: (row, column) => (column === 'number' ? row.startedAt : row.countedCount),
+      }),
+    [rows, view, categories],
+  );
+  const stageOptions = [...new Set(rows.map((row) => row.stage))].map((stage) => ({
+    value: stage,
+    label: ti(`inventory.opname.stage.${stage}`),
+  }));
   return (
-    <DataTable
-      rows={rows}
-      columns={historyColumns(categories)}
+    <TableFrame
+      view={view}
+      onViewChange={setView}
+      rows={shown.rows}
+      total={shown.total}
+      loading={false}
+      columns={columns}
+      lockedColumns={['number']}
       getRowId={(row) => row.id}
+      filters={
+        <ChoiceFacet
+          label={ti('inventory.opname.list.col.stage')}
+          options={stageOptions}
+          selected={view.facets.stages}
+          onChange={(stages) => setView(changeView(view, { facets: { stages } }))}
+          testId={`${testId}.filter.stage`}
+        />
+      }
+      filtered={view.facets.stages.length > 0}
+      onResetFilters={() => setView(changeView(view, { facets: NO_STAGES }))}
       selectedId={null}
       onSelect={(row) => onOpen(row.id)}
       empty={
@@ -226,6 +284,9 @@ function PastOpnames({
 
 type Column = ColumnDef<OpnameRow, unknown>;
 
+const NO_STAGES: { readonly stages: readonly string[] } = { stages: [] };
+const HISTORY_SORTABLE = ['number', 'progress'] as const;
+
 function historyColumns(categories: readonly CategoryRow[]): Column[] {
   return [
     {
@@ -246,6 +307,7 @@ function historyColumns(categories: readonly CategoryRow[]): Column[] {
       id: 'scope',
       accessorFn: (row) => opnameScopeText(row, categories),
       header: ti('inventory.opname.list.col.scope'),
+      enableSorting: false,
       meta: { track: 'minmax(220px, 3fr)', fold: 2 },
       cell: ({ row: { original: row } }) => (
         <OverflowText text={opnameScopeText(row, categories)} className="text-body text-text" />
@@ -264,6 +326,7 @@ function historyColumns(categories: readonly CategoryRow[]): Column[] {
       id: 'stage',
       accessorFn: (row) => row.stage,
       header: ti('inventory.opname.list.col.stage'),
+      enableSorting: false,
       meta: { track: 'minmax(190px, auto)' },
       cell: ({ row: { original: row } }) => {
         const chip = OPNAME_STAGE_CHIP[row.stage];

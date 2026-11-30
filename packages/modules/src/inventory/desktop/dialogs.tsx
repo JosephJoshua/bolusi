@@ -1,7 +1,7 @@
 // The parts list's tasks on the counter PC: add or edit an item, and correct its stock. Each is a
 // dialog over the list, with the same rules as the phone's screens (`useItemForm`).
 import { useDoneNote } from '../../screen-kit/index.js';
-import { TextArea, TextField, ToggleChip } from '@bolusi/ui-web';
+import { ChipGrid, TextArea, TextField } from '@bolusi/ui-web';
 
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { MAX_FIELD_VALUE, type CategoryField } from '../categories.js';
@@ -9,6 +9,7 @@ import { MAX_COUNTED_QTY, TAG_FACET } from '../constants.js';
 import { useCountStock, useMoveRusak, type RusakMove } from '../item-actions.js';
 import { ti } from '../i18n.js';
 import { useItemForm } from '../item-form.js';
+import { useInventoryCatalog } from '../model-options.js';
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME } from '../operations.js';
 import type { ItemDetailRow, ItemFitRow, ItemRow } from '../queries.js';
 import { ModelsPicker, QtyField, ValuePicker } from './fields.js';
@@ -43,6 +44,7 @@ export function PartDialog({
   onDone,
 }: PartDialogProps): React.JSX.Element {
   const form = useItemForm({ part, categoryId });
+  const catalog = useInventoryCatalog();
   const { draft, set, category, categories, fields, autoName, builtName, nameMissing } = form;
   const { note: savedNotice, say: setSavedNotice } = useDoneNote();
   const testId = 'inventory.desk.form';
@@ -89,19 +91,16 @@ export function PartDialog({
       testId={testId}
     >
       {categories.length === 0 ? null : (
-        <div role="group" aria-label={ti('inventory.form.category')}>
+        <div>
           <p className="mb-2 text-small font-semibold text-text">{ti('inventory.form.category')}</p>
-          <div className="flex flex-wrap gap-2" data-testid={`${testId}.category`}>
-            {categories.map((c) => (
-              <ToggleChip
-                key={c.id}
-                label={c.name}
-                selected={c.id === draft.categoryId}
-                onToggle={() => form.pickCategory(c.id === draft.categoryId ? null : c.id)}
-                testId={`${testId}.category.${c.id}`}
-              />
-            ))}
-          </div>
+          <ChipGrid
+            label={ti('inventory.form.category')}
+            options={categories.map((c) => ({ value: c.id, label: c.name }))}
+            isSelected={(id) => id === draft.categoryId}
+            onToggle={(id) => form.pickCategory(id === draft.categoryId ? null : id)}
+            testId={`${testId}.category`}
+            testIdOf={(id) => `${testId}.category.${id}`}
+          />
         </div>
       )}
       {fields.map((field) => (
@@ -120,6 +119,7 @@ export function PartDialog({
         <ModelsPicker
           value={draft.fits}
           onChange={(fits) => set({ fits })}
+          catalog={catalog}
           testId={`${testId}.fits`}
         />
       ) : null}
@@ -235,9 +235,18 @@ function FieldInput({
   readonly onFits: (fits: readonly ItemFitRow[]) => void;
   readonly testId: string;
 }): React.JSX.Element {
+  const catalog = useInventoryCatalog();
   switch (field.kind) {
     case 'phones':
-      return <ModelsPicker label={field.label} value={fits} onChange={onFits} testId={testId} />;
+      return (
+        <ModelsPicker
+          label={field.label}
+          value={fits}
+          onChange={onFits}
+          catalog={catalog}
+          testId={testId}
+        />
+      );
     case 'text':
       return (
         <TextField
@@ -270,7 +279,7 @@ function FieldInput({
 export interface CountDialogProps {
   readonly part: ItemRow;
   readonly onClose: () => void;
-  readonly onDone: () => void;
+  readonly onDone: (matched: boolean) => void;
 }
 
 /**

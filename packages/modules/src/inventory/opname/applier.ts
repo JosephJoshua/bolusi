@@ -33,6 +33,7 @@ export const inventoryOpnamesTable: ProjectionTableManifest = {
     closed_at: 'integer',
     close_note: 'text',
     missing_as_zero: 'integer',
+    adjusted: 'integer',
   },
   primaryKey: ['id'],
   entityType: INVENTORY_OPNAME_ENTITY,
@@ -124,6 +125,7 @@ export const opnameStartedApplier: Applier = async (db, op) => {
       closedAt: null,
       closeNote: null,
       missingAsZero: 0,
+      adjusted: null,
     })
     .execute();
 };
@@ -218,12 +220,13 @@ export const opnameRecountAskedApplier: Applier = async (db, op) => {
 };
 
 export const opnameApprovedApplier: Applier = async (db, op) => {
-  const payload = payloadOf<{ missingAsZero: boolean; note: string | null }>(op);
+  const payload = payloadOf<{ missingAsZero: boolean; note: string | null; adjusted: number }>(op);
   await setStage(db, op, 'approved', {
     closedBy: op.userId,
     closedAt: op.timestamp,
     closeNote: payload.note,
     missingAsZero: payload.missingAsZero ? 1 : 0,
+    adjusted: payload.adjusted,
   });
 };
 

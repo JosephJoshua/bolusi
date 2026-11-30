@@ -22,10 +22,12 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { PickStep } from '../../screen-kit/screens/pick.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { useSupplierForm } from '../actions.js';
 import { MAX_PURCHASING_NOTE, MAX_SUPPLIER_NAME, MAX_SUPPLIER_PHONE } from '../constants.js';
 import { tp } from '../i18n.js';
+import { supplierOptions } from '../order-form.js';
 import type { SupplierRow } from '../queries.js';
 import { usePurchasingQuery } from '../runtime.js';
 
@@ -215,3 +217,63 @@ const styles = StyleSheet.create({
   fields: { gap: space.lg },
   archive: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
 });
+
+export interface SupplierPickStepProps {
+  readonly chrome: ScreenChrome;
+  readonly value: string | null;
+  readonly onPick: (supplierId: string) => void;
+  readonly onAdd?: (() => void) | undefined;
+  readonly onCancel: () => void;
+  readonly testID?: string | undefined;
+}
+
+/** Find the supplier of an order or a bill by name or number, when there are too many to list. */
+export function SupplierPickStep({
+  chrome,
+  value,
+  onPick,
+  onAdd,
+  onCancel,
+  testID = 'purchasing.supplierPick',
+}: SupplierPickStepProps): React.JSX.Element {
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const query = usePurchasingQuery(
+    async (rt) => (await rt.query('listSuppliers', {})).rows,
+    `suppliers:${String(reloadNonce)}`,
+  );
+  const options = query.status === 'ready' ? supplierOptions(query.data) : [];
+  return query.status === 'ready' ? (
+    <PickStep
+      chrome={chrome}
+      title={tp('purchasing.supplier.pick')}
+      options={options}
+      value={value}
+      onPick={onPick}
+      onCancel={onCancel}
+      searchHint={tp('purchasing.supplier.searchHint')}
+      add={
+        onAdd === undefined ? undefined : { label: tp('purchasing.supplier.add'), onPress: onAdd }
+      }
+      testID={testID}
+    />
+  ) : (
+    <FlowScreen
+      chrome={chrome}
+      title={tp('purchasing.supplier.pick')}
+      onBack={onCancel}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <QueryView
+        query={query}
+        onBack={onCancel}
+        onRetry={() => setReloadNonce((n) => n + 1)}
+        testID={testID}
+      >
+        {() => null}
+      </QueryView>
+    </FlowScreen>
+  );
+}

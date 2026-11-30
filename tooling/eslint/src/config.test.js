@@ -185,3 +185,24 @@ test('runtime-emission-allowlist fires repo-wide on a non-command append (04 §5
     'bolusi/runtime-emission-allowlist',
   );
 });
+
+test('screens reach the table only through the shared TableFrame', async () => {
+  const eslint = new ESLint({
+    overrideConfigFile: true,
+    overrideConfig: configWithoutTypeAwareLane,
+  });
+  const lintAt = async (source, filePath) => {
+    const [result] = await eslint.lintText(source, { filePath });
+    return result.messages.map((message) => message.ruleId);
+  };
+  const raw = "import { DataTable } from '@bolusi/ui-web';\nexport const x = DataTable;\n";
+  const rule = '@typescript-eslint/no-restricted-imports';
+  expect(await lintAt(raw, 'packages/modules/src/notes/desktop/List.tsx')).toContain(rule);
+  expect(await lintAt(raw, 'apps/desktop/src/renderer/Settings.tsx')).toContain(rule);
+  expect(await lintAt(raw, 'packages/modules/src/screen-kit/desktop/table.tsx')).not.toContain(
+    rule,
+  );
+  // The font rule still holds where both blocks apply.
+  const text = "import { Text } from 'react-native';\nexport const y = Text;\n";
+  expect(await lintAt(text, 'packages/modules/src/notes/screens/List.tsx')).toContain(rule);
+});

@@ -97,6 +97,7 @@ function CostLines({
                 <TextButton
                   label={tp('purchasing.action.fillPrice')}
                   onPress={() => onPrice(row)}
+                  edge="end"
                   testID={`${testID}.cost.${row.movementId}.fill`}
                 />
               )}

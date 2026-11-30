@@ -23,7 +23,7 @@ import { INVENTORY_PERMISSION } from '../constants.js';
 import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti } from '../i18n.js';
 import { itemFacts } from '../item-facts.js';
-import { movementChange, movementTitle, stockText } from '../labels.js';
+import { movementLine, stockText } from '../labels.js';
 import { type ItemDetailRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { CountDialog, PartDialog, RusakDialog } from './dialogs.js';
@@ -242,7 +242,7 @@ export function PartPane({
             <Timeline
               entries={row.movements.map((movement) => ({
                 key: movement.id,
-                title: `${movementTitle(movement)} · ${movementChange(movement)}`,
+                title: movementLine(movement),
                 meta: [formatDateTime(movement.at), movement.userName]
                   .filter((part) => part !== null)
                   .join(' · '),
@@ -254,7 +254,8 @@ export function PartPane({
         </Section>
 
         {canManage ? (
-          <div>
+          // The last move on a part, centred at the end like every pane's final action.
+          <div className="flex justify-center">
             {row.archived ? (
               <Button
                 label={ti('inventory.action.restore')}
@@ -266,7 +267,6 @@ export function PartPane({
               <Button
                 label={ti('inventory.action.archive')}
                 variant="dangerText"
-                className="-ml-3"
                 onClick={() => setTask('archive')}
                 disabled={runner.busy}
                 data-testid="inventory.desk.part.archive"
@@ -286,7 +286,7 @@ export function PartPane({
     ];
     if (moves.length === 0) return null;
     return (
-      <div className="-ml-3 flex flex-wrap gap-2" data-testid="inventory.desk.part.rusakActions">
+      <div className="-ml-2 flex flex-wrap gap-2" data-testid="inventory.desk.part.rusakActions">
         {moves.map((move) => (
           <Button
             key={move}
@@ -337,9 +337,9 @@ export function PartPane({
           <CountDialog
             part={row}
             onClose={() => setTask('none')}
-            onDone={() => {
+            onDone={(matched) => {
               setTask('none');
-              setDone(ti('inventory.done.counted'));
+              setDone(ti(matched ? 'inventory.done.countedSame' : 'inventory.done.counted'));
             }}
           />
         );

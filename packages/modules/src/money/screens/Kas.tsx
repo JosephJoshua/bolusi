@@ -4,7 +4,7 @@
  * The board is one screen; each task on it (Tutup kas, cash out or in, settling a difference,
  * a customer paying a debt) is its own step, which the app's Kas surface opens and closes.
  */
-import { formatDate, formatDateTime, formatMoney, formatTime } from '@bolusi/i18n';
+import { formatDate, formatMoney, formatTime, keepNumbersWhole } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -12,6 +12,8 @@ import {
   Button,
   color,
   Columns,
+  bleedMargins,
+  ListRow,
   LoadingState,
   numeric,
   radius,
@@ -21,6 +23,7 @@ import {
   space,
   Text,
   type,
+  useBleed,
 } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
@@ -46,9 +49,13 @@ export interface KasBoardProps {
   readonly onRefund: (balance: NamedBalance) => void;
   /** The day's records; absent for someone who cannot read the store's money. */
   readonly onHistory?: (() => void) | undefined;
+  /** Posisi kas: every drawer and account. */
+  readonly onPositions?: (() => void) | undefined;
   /** Said at the top once something was asked of an owner from here; pressing it clears it. */
   readonly notice?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
+  /** The switch to the place's other sections (Gaji), under the title. */
+  readonly sections?: React.ReactNode;
   /** A tablet beside another pane shows no header of its own; absent on a phone. */
   readonly testID?: string | undefined;
 }
@@ -62,11 +69,14 @@ export function KasBoard({
   onReceive,
   onRefund,
   onHistory,
+  onPositions,
   notice,
   onClearNotice,
+  sections,
   testID = 'money.kas',
 }: KasBoardProps): React.JSX.Element {
   const runtime = useMoneyRuntime();
+  const bleed = useBleed();
   const {
     cash,
     drawers,
@@ -91,6 +101,10 @@ export function KasBoard({
   // of the takings, and on a quiet day nothing else may be there: the drawer then keeps one
   // readable column instead of a wide half-empty page.
   const showsTakings = entriesReady && may.seeExpected;
+  // The board is this drawer's, so its cash reads plain "Tunai" even where the store keeps several.
+  const thisDrawer = drawers.filter((row) => row.ref === cash.ref);
+  // A total under a single line repeats it.
+  const totalled = moneyIn.methods.length + (moneyIn.refunded === 0 ? 0 : 1) > 1;
   const hasSide =
     showsTakings || moves.length > 0 || open.owed.length > 0 || open.owedBack.length > 0;
 
@@ -102,7 +116,13 @@ export function KasBoard({
       avatar={chrome.avatar}
       bottomAction={
         mayCount ? (
-          <Button label={tm('money.kas.count')} onPress={onCount} testID={`${testID}.count`} />
+          // Once today's count is in, counting again is a recount: still there, no longer the lead.
+          <Button
+            label={tm(counted === null ? 'money.kas.count' : 'money.count.recount')}
+            variant={counted === null ? 'primary' : 'secondary'}
+            onPress={onCount}
+            testID={`${testID}.count`}
+          />
         ) : undefined
       }
       banner={
@@ -118,6 +138,7 @@ export function KasBoard({
       wide={hasSide}
       testID={testID}
     >
+      {sections}
       {/* On a tablet what is owed and what moved sit beside the drawer and today's takings. */}
       <Columns
         testID={`${testID}.columns`}
@@ -149,10 +170,12 @@ export function KasBoard({
                       {formatMoney(drawerData.expected)}
                     </RollingText>
                   </>
-                ) : (
-                  <Text style={styles.label}>{tm('money.kas.drawer')}</Text>
-                )}
-                <Text style={styles.muted} testID={`${testID}.lastCount`}>
+                ) : null}
+                {/* A blind count shows no figure: whether the drawer is counted leads instead. */}
+                <Text
+                  style={may.seeExpected ? styles.muted : styles.lead}
+                  testID={`${testID}.lastCount`}
+                >
                   {counted === null
                     ? tm('money.kas.notCounted')
                     : tm('money.kas.counted', { time: formatTime(counted.countedAt) })}
@@ -163,30 +186,47 @@ export function KasBoard({
                     {tm('money.kas.blindHint')}
                   </Text>
                 )}
-                {may.move || (onHistory !== undefined && mayRead) ? (
+                {may.move ? (
                   <View style={styles.drawerAction}>
-                    {may.move ? (
-                      <Button
-                        label={tm('money.kas.move')}
-                        variant="secondary"
-                        size="compact"
-                        onPress={onMove}
-                        testID={`${testID}.move`}
-                      />
-                    ) : null}
-                    {onHistory !== undefined && mayRead ? (
-                      <Button
-                        label={tm('money.history.open')}
-                        variant="secondary"
-                        size="compact"
-                        onPress={onHistory}
-                        testID={`${testID}.history`}
-                      />
-                    ) : null}
+                    <Button
+                      label={tm('money.kas.move')}
+                      variant="secondary"
+                      size="compact"
+                      onPress={onMove}
+                      testID={`${testID}.move`}
+                    />
                   </View>
                 ) : null}
               </View>
             )}
+
+            {/* The store's records and where its money sits, for whoever may read them. */}
+            {mayRead && (onHistory !== undefined || onPositions !== undefined) ? (
+              <View style={styles.links}>
+                <Rows style={bleedMargins(bleed)}>
+                  {onHistory === undefined ? null : (
+                    <ListRow
+                      bleed={bleed}
+                      primaryText={tm('money.history.open')}
+                      secondaryText={tm('money.history.openHint')}
+                      onPress={onHistory}
+                      showChevron
+                      testID={`${testID}.history`}
+                    />
+                  )}
+                  {onPositions === undefined ? null : (
+                    <ListRow
+                      bleed={bleed}
+                      primaryText={tm('money.positions.open')}
+                      secondaryText={tm('money.positions.openHint')}
+                      onPress={onPositions}
+                      showChevron
+                      testID={`${testID}.positions`}
+                    />
+                  )}
+                </Rows>
+              </View>
+            ) : null}
 
             {turnedDown.length === 0 ? null : (
               <Section title={tm('money.kas.turnedDown')} testID={`${testID}.turnedDown`}>
@@ -209,13 +249,15 @@ export function KasBoard({
 
             {difference === null ? null : (
               <Section title={tm('money.kas.difference')} testID={`${testID}.differences`}>
+                {/* Who counted leads and when sits under it, so the date never shares a line with
+                    the words for the difference. */}
                 <AmountRow
-                  label={formatDateTime(difference.countedAt)}
-                  detail={
+                  label={
                     maySettle
-                      ? (runtime.nameOf(difference.countedBy) ?? undefined)
+                      ? (runtime.nameOf(difference.countedBy) ?? tm('money.kas.difference'))
                       : tm('money.kas.waitingOwner')
                   }
+                  detail={`${keepNumbersWhole(formatDate(difference.countedAt))} ${formatTime(difference.countedAt)}`}
                   value={differenceText(difference.difference)}
                   tone={difference.difference < 0 ? 'danger' : 'text'}
                   onPress={maySettle ? () => onSettle(difference) : undefined}
@@ -238,7 +280,7 @@ export function KasBoard({
                       {moneyIn.methods.map((method) => (
                         <AmountRow
                           key={method.account}
-                          label={accountLabel(method.account, accountRows, drawers)}
+                          label={accountLabel(method.account, accountRows, thisDrawer)}
                           value={method.amount}
                           testID={`${testID}.in.${method.account}`}
                         />
@@ -250,12 +292,14 @@ export function KasBoard({
                           testID={`${testID}.in.refunded`}
                         />
                       )}
-                      <AmountRow
-                        label={tm('money.kas.total')}
-                        value={moneyIn.total}
-                        strong
-                        testID={`${testID}.in.total`}
-                      />
+                      {totalled ? (
+                        <AmountRow
+                          label={tm('money.kas.total')}
+                          value={moneyIn.total}
+                          strong
+                          testID={`${testID}.in.total`}
+                        />
+                      ) : null}
                     </Rows>
                   )}
                 </Section>
@@ -263,11 +307,11 @@ export function KasBoard({
               {moves.length === 0 ? null : (
                 <Section title={tm('money.kas.movesToday')} testID={`${testID}.moves`}>
                   <Rows>
-                    {moves.map(({ entry, label, category, delta }) => (
+                    {moves.map(({ entry, label, about, delta }) => (
                       <AmountRow
                         key={entry.id}
-                        label={tm(label)}
-                        detail={[formatTime(entry.createdAt), category, entry.reason]
+                        label={about === null ? tm(label) : `${tm(label)} · ${about}`}
+                        detail={[formatTime(entry.createdAt), entry.reason]
                           .filter(Boolean)
                           .join(' · ')}
                         value={delta}
@@ -340,6 +384,8 @@ const styles = StyleSheet.create({
     marginTop: space.xs,
   },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  lead: { ...type.heading, color: color.text },
   drawers: { marginBottom: space.md },
-  drawerAction: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
+  drawerAction: { marginTop: space.md },
+  links: { marginTop: space.md },
 });

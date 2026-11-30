@@ -22,6 +22,7 @@ import {
   REPAIR_CUSTOMER_ENTITY,
   REPAIR_OP,
   REPAIR_PERMISSION,
+  REPAIR_PRICE_ENTITY,
   REPAIR_TICKET_ENTITY,
   type DeviceLocation,
   type QuoteLineKind,
@@ -46,6 +47,7 @@ import {
   type RecordedRepairType,
 } from './intake-options.js';
 import { sameModelAnySpelling } from './device-models.js';
+import { belowList, listedRow } from './listed-quote.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
 import {
   cancelDrop,
@@ -73,6 +75,7 @@ import type {
   ticketOpenedPayload,
   workPhotosAddedPayload,
 } from './operations.js';
+import { pricesForModels } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
 import { statusCodeFor } from './status-link.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
@@ -115,6 +118,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'invalidOptions',
     'notThisStore',
     'discountOwnerOnly',
+    'belowList',
     'customerAgreementMismatch',
     'downPaymentAboveTotal',
     'downPaymentRecorded',
@@ -153,6 +157,9 @@ export const REPAIR_REFUSALS = defineRefusals(
     'undoChangedSince',
     'undoNotYours',
     'undoExpired',
+    'priceNotFound',
+    'priceRepairType',
+    'priceGrade',
     'checkEmpty',
     'checkTwice',
   ] as const,
@@ -189,6 +196,42 @@ async function requireDiscountPermission(
   }
   const earlier = lineId === undefined ? 0 : await discountsStanding(ctx.db, op, lineId);
   await requireWithinLimit(op, ctx, REPAIR_PERMISSION.discount, earlier + drop);
+}
+
+/**
+ * What the price list asked for these repairs on this phone when the servisan was priced (`at`). A
+ * row changed after that (an owner's edit synced in while the counter priced offline) is not held
+ * against it: the counter priced from what the row said then.
+ */
+async function listFloorAt(
+  db: Db,
+  op: SignedOperation,
+  device: { readonly brand: string; readonly model: string },
+  types: readonly Pick<RecordedRepairType, 'item' | 'grade'>[],
+  at: number,
+): Promise<number> {
+  if (types.length === 0) return 0;
+  const rows = await pricesForModels({ db, tenantId: op.tenantId, storeId: storeOf(op) }, [
+    { brand: device.brand, model: device.model },
+  ]);
+  return types.reduce((sum, type) => {
+    const row = listedRow(rows, type.item, type.grade?.item ?? null);
+    return row === null || row.changedAt > at ? sum : sum + row.amount;
+  }, 0);
+}
+
+/**
+ * A priced servisan's parts and labour never come to less than the list asks for its repairs: a
+ * price comes down only by a discount line, which the discount permission and limit govern. A
+ * servisan at Rp 0 waits for its price, and a warranty claim is free.
+ */
+function requireListFloor(amounts: readonly number[], floor: number): void {
+  if (!belowList(amounts, floor)) return;
+  throw refuse('belowList', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'quoteLines', issue: `parts and labour below the list's ${floor}` },
+    message: `the price is below the list's ${floor}`,
+  });
 }
 
 /**
@@ -999,6 +1042,13 @@ export const ticketOpenedRule: Rule = async (op, ctx) => {
       ctx,
     );
   }
+  // From v3 a servisan names its repairs, which the price list prices.
+  if (op.schemaVersion >= 3 && claimOf === null) {
+    requireListFloor(
+      payload.quoteLines.map((line) => line.amount),
+      await listFloorAt(db, op, payload.device, payload.repairTypes, op.timestamp),
+    );
+  }
   for (const line of payload.quoteLines) {
     if (await idTaken(db, 'repairQuoteLines', line.lineId)) {
       throw alreadyRecorded('quoteLines', line.lineId);
@@ -1662,6 +1712,66 @@ export const intakeOptionsChangedRule: Rule = (op) => {
     );
   }
   return Promise.resolve();
+};
+
+/**
+ * A price row names a repair type the owner's list has had: the price list follows that list, and a
+ * row priced for a type no version ever offered would never be quoted. Any version counts, as a
+ * type the owner renamed or took off may still be on an offline device's list.
+ */
+export const priceSavedRule: Rule = async (op, { db }) => {
+  const { repairType, grade } = payloadOf<{ repairType: string; grade: string | null }>(op);
+  const { lists } = await readIntakeOptionSettings(db, op.tenantId, null);
+  const versions = await listVersions(db, op, 'repairTypes', lists.repairTypes);
+  if (!versions.some((items) => items.some((item) => item.id === repairType))) {
+    throw refuse('priceRepairType', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'repairType', issue: `${repairType} was never a repair type` },
+    });
+  }
+  if (grade === null) return;
+  const grades = await listVersions(db, op, 'grades', lists.grades);
+  if (!grades.some((items) => items.some((item) => item.id === grade))) {
+    throw refuse('priceGrade', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'grade', issue: `${grade} was never a part grade` },
+    });
+  }
+};
+
+/** Whether the price list holds this row, removed or not. */
+async function priceExists(db: Db, tenantId: string, priceId: string, active: boolean) {
+  let query = db
+    .selectFrom('repairPrices')
+    .select('id')
+    .where('tenantId', '=', tenantId)
+    .where('id', '=', priceId);
+  if (active) query = query.where('removed', '=', 0);
+  return (await query.executeTakeFirst()) !== undefined;
+}
+
+function priceNotFound(priceId: string): DomainError {
+  return refuse('priceNotFound', {
+    code: 'ENTITY_NOT_FOUND',
+    details: { entityType: REPAIR_PRICE_ENTITY, entityId: priceId },
+  });
+}
+
+/** Only a row on the list can come off it. */
+export const priceRemovedRule: Rule = async (op, { db }) => {
+  if (!(await priceExists(db, op.tenantId, op.entityId, true))) throw priceNotFound(op.entityId);
+};
+
+/**
+ * A store sets prices for itself only, and only for rows the list has (a row since removed still
+ * counts: the store may have priced it before it heard of the removal).
+ */
+export const storePricesSetRule: Rule = async (op, ctx) => {
+  await ownStoreSettingRule(op, ctx);
+  const { prices } = payloadOf<{ prices: readonly { priceId: string }[] }>(op);
+  for (const { priceId } of prices) {
+    if (!(await priceExists(ctx.db, op.tenantId, priceId, false))) throw priceNotFound(priceId);
+  }
 };
 
 /** A store changes only its own settings: the record it writes is the op's own store. */

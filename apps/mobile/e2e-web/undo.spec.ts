@@ -17,17 +17,19 @@ test('a wrong Tunggu sparepart is taken back from the Batalkan toast', async ({ 
   await page.goto('/?screen=repair&state=technician');
   await toServisan(page);
   await tap(page, 'repair.board.row.t-2');
+  // The alternative to the next step waits in "Lainnya", beside it at the bottom.
+  await tap(page, 'repair.ticket.more.open');
   await tap(page, 'repair.ticket.action.waitForParts');
   await page.getByTestId('repair.note.waitForParts.text.field').fill('Baterai');
   await tap(page, 'repair.note.waitForParts.primary');
 
   const toast = page.getByTestId('toast').filter({ visible: true });
   await expect(toast).toContainText('Ditandai tunggu sparepart.');
-  await expect(page.getByTestId('repair.ticket.action.resume').first()).toBeVisible();
+  await expect(page.getByTestId('repair.ticket.status')).toContainText('Tunggu sparepart');
   await shoot(page, 'offered');
 
   await tap(page, 'toast.action');
   await expect(toast).toHaveCount(0);
-  await expect(page.getByTestId('repair.ticket.action.waitForParts').first()).toBeVisible();
+  await expect(page.getByTestId('repair.ticket.status')).toContainText('Dikerjakan');
   await shoot(page, 'taken-back');
 });

@@ -10,7 +10,8 @@ import {
   MONEY_PERMISSION,
   paymentAccountIdOf,
 } from '../../money/constants.js';
-import { drawersHandler, paymentAccountsHandler } from '../../money/queries.js';
+import { seesExpected } from '../../money/kas.js';
+import { cashBalance, drawersHandler, paymentAccountsHandler } from '../../money/queries.js';
 import type { MoneyDatabase } from '../../money/schema.js';
 import { userNames } from '../../shared/user-names.js';
 import { OWNER_FUNDS, PURCHASING_PERMISSION } from '../constants.js';
@@ -34,6 +35,8 @@ export interface PaymentRow {
    * money, or an account not known here.
    */
   readonly accountName: string | null;
+  /** The store has more than one drawer, so its unnamed main one reads "Laci utama", as Kas says. */
+  readonly severalDrawers: boolean;
   readonly reference: string | null;
   readonly note: string | null;
   readonly createdBy: string;
@@ -98,7 +101,7 @@ export async function paymentRows(
   if (where.billId !== undefined) query = query.where('billId', '=', where.billId);
   if (where.paymentId !== undefined) query = query.where('id', '=', where.paymentId);
   const rows = await query.orderBy('createdAt').orderBy('id').execute();
-  const [names, accounts] = await Promise.all([
+  const [names, accounts, drawers] = await Promise.all([
     userNames(
       qctx.db,
       rows.flatMap((row) => [row.createdBy, row.voidedBy]),
@@ -107,6 +110,12 @@ export async function paymentRows(
       qctx,
       rows.map((row) => row.source),
     ),
+    rows.length === 0
+      ? Promise.resolve(0)
+      : drawersHandler(
+          { includeInactive: false },
+          qctx as unknown as QueryContext<MoneyDatabase>,
+        ).then((page) => page.rows.length),
   ]);
   return rows.map((row) => ({
     id: row.id,
@@ -116,6 +125,7 @@ export async function paymentRows(
     source: row.source,
     sourceKind: accounts.get(row.source)?.drawer === true ? 'cash' : sourceKindOf(row.source),
     accountName: accounts.get(row.source)?.name ?? null,
+    severalDrawers: drawers > 1,
     reference: row.reference,
     note: row.note,
     createdBy: row.createdBy,
@@ -170,6 +180,8 @@ export interface PaymentSourceRow {
   readonly kind: PaymentSourceKind;
   /** The drawer's or bank account's name; null for the main drawer until an owner names it. */
   readonly name: string | null;
+  /** A drawer's cash by its book, for whoever sees it (`seesExpected`); null otherwise. */
+  readonly balance: number | null;
 }
 
 /**
@@ -186,6 +198,7 @@ export const paymentSourcesQuery = {
     qctx: Qctx,
   ): Promise<QueryPage<PaymentSourceRow>> => {
     const moneyCtx = qctx as unknown as QueryContext<MoneyDatabase>;
+    const seesCash = seesExpected((permission) => qctx.hasPermission(permission));
     const drawers = (await drawersHandler({ includeInactive: false }, moneyCtx)).rows.filter(
       (drawer) => drawer.usable && drawer.active,
     );
@@ -196,17 +209,21 @@ export const paymentSourcesQuery = {
       : [];
     return {
       rows: [
-        ...drawers.map((drawer) => ({
-          source: drawer.ref,
-          kind: 'cash' as const,
-          name: drawer.name,
-        })),
+        ...(await Promise.all(
+          drawers.map(async (drawer) => ({
+            source: drawer.ref,
+            kind: 'cash' as const,
+            name: drawer.name,
+            balance: seesCash ? await cashBalance(moneyCtx, drawer.ref) : null,
+          })),
+        )),
         ...banks.map((account) => ({
           source: `account:${account.id}`,
           kind: 'bank' as const,
           name: account.name,
+          balance: null,
         })),
-        { source: OWNER_FUNDS, kind: 'owner', name: null },
+        { source: OWNER_FUNDS, kind: 'owner', name: null, balance: null },
       ],
       nextCursor: null,
     };

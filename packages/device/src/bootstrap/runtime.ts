@@ -40,6 +40,7 @@ import {
   type ProjectionApply,
   type SigningKeyPort,
   type SyncSchedulerPort,
+  type DecisionPrompt,
 } from '@bolusi/core';
 import { createClientOpStore, type ClientDatabase } from '@bolusi/db-client';
 
@@ -116,7 +117,7 @@ export interface AppRuntime {
    * was refused for want of one, resolving whether a decision session opened. Late-bound like the
    * scheduler, because the prompt mounts with the shell. Null: the refusal reaches the screen.
    */
-  bindDecisionPrompt(prompt: ((userId: string) => Promise<boolean>) | null): void;
+  bindDecisionPrompt(prompt: DecisionPrompt | null): void;
 }
 
 /**
@@ -137,7 +138,7 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
   // transaction, so the media drain only ever uploads evidence a signed op committed to (06 §4).
   // Pulled ops never pass through here, and a foreign device's media has no local row anyway.
   let mediaAttached: (() => void) | null = null;
-  let decisionPrompt: ((userId: string) => Promise<boolean>) | null = null;
+  let decisionPrompt: DecisionPrompt | null = null;
   const applyProjection: ProjectionApply = async (op) => {
     await projectAppended(op);
     // A type the device does not hold folds in the signed-in person's store instead (person-access).
@@ -185,7 +186,7 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
     bindSyncScheduler(next: SyncSchedulerPort | null): void {
       boundScheduler = next;
     },
-    bindDecisionPrompt(prompt: ((userId: string) => Promise<boolean>) | null): void {
+    bindDecisionPrompt(prompt: DecisionPrompt | null): void {
       decisionPrompt = prompt;
     },
     bindMediaAttached(notify: (() => void) | null): void {

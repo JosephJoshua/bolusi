@@ -78,7 +78,6 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
       label: column.label,
       aliases: column.aliases,
       width: WIDTH[column.kind],
-      align: column.kind === 'stock' ? 'end' : 'start',
       numeric: column.kind === 'stock',
       multiple: list,
       maxLength: MAX_LENGTH[column.kind] ?? (column.kind === 'field' ? MAX_FIELD_VALUE : undefined),
@@ -200,7 +199,6 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
         rowProblems={entry.refused}
         disabled={saving}
         historyKey={entry.saves}
-        hint={ti('inventory.bulk.hint.sheet')}
         aside={
           blocked > 0 ? (
             <span className="font-semibold text-danger" data-testid={`${testId}.blocked`}>

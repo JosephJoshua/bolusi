@@ -189,6 +189,8 @@ describe('Settings on the PC', () => {
       id,
       name,
       detail: 'Perangkat toko · disinkronkan 5 menit lalu',
+      whose: 'Perangkat toko',
+      when: 'Disinkronkan 5 menit lalu',
       isThis: false,
       blocked: false,
       lastSyncAt: Date.UTC(2026, 10, 25, 1, 0),
@@ -383,7 +385,7 @@ describe('Settings on the PC', () => {
           custom: false,
           permissionIds: [],
           ownerRole: false,
-          limits: { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0 },
+          limits: { priceDrop: 50_000, refund: 0, credit: 100_000, stockLoss: 0, advance: 0 },
         },
       ],
     };
@@ -421,7 +423,7 @@ describe('Settings on the PC', () => {
     expect(callsTo('staff.setLimits').at(-1)).toEqual([
       OWNER.id,
       'r-manager',
-      { priceDrop: 50_000, refund: 25_000, credit: 100_000, stockLoss: 0 },
+      { priceDrop: 50_000, refund: 25_000, credit: 100_000, stockLoss: 0, advance: 0 },
     ]);
   });
 
@@ -613,7 +615,7 @@ describe('the approval PIN on the PC', () => {
     await screen.findByTestId('desktop.approvalAsk');
     typePin('730264');
     await waitFor(() =>
-      expect(byTestId('desktop.approvalAsk.message').textContent).toBe('PIN persetujuan salah.'),
+      expect(byTestId('desktop.approvalAsk.message').textContent).toBe('PIN salah. Coba lagi.'),
     );
     typePin('730265');
     await screen.findByTestId('toast');
@@ -875,7 +877,7 @@ describe('repair settings on the PC', () => {
     expect(screen.queryByTestId('desktop.settings.discard')).toBeNull();
 
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Ganti pengguna' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Ganti karyawan' }));
     await screen.findByTestId('desktop.settings.discard');
     fireEvent.click(byTestId('desktop.settings.discard.cancel'));
     expect((byTestId('repair.desk.fees.beforeWork') as HTMLInputElement).value).toBe('35.000');

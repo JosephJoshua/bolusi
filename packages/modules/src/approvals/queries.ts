@@ -22,6 +22,8 @@ export interface ApprovalRow {
   readonly kind: string;
   readonly targetType: string;
   readonly targetId: string;
+  /** The target's name when it is a person (a kasbon for an employee); null otherwise. */
+  readonly targetName: string | null;
   readonly input: Readonly<Record<string, unknown>>;
   readonly amount: number;
   readonly reason: string;
@@ -72,7 +74,7 @@ async function rowsOf(
 ): Promise<ApprovalRow[]> {
   const names = await userNames(
     qctx.db,
-    rows.flatMap((row) => [row.requestedBy, row.decidedBy]),
+    rows.flatMap((row) => [row.requestedBy, row.decidedBy, row.targetId]),
   );
   const out: ApprovalRow[] = [];
   for (const row of rows) {
@@ -107,6 +109,7 @@ async function rowsOf(
       kind: row.kind,
       targetType: row.targetType,
       targetId: row.targetId,
+      targetName: names.get(row.targetId) ?? null,
       input,
       amount: Number(row.amount),
       reason: row.reason,

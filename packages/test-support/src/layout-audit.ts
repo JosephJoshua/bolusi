@@ -8,8 +8,8 @@
  * - `text-clipped`: a label cut off or ellipsized. Only a long user-entered value in a list row may
  *   ellipsize, and it says so with `dataSet={{ ellipsis: 'value' }}` (`data-ellipsis`).
  * - `text-overlap`: two pieces of visible text drawn over each other.
- * - `value-split`: an amount ("Rp 50.000"), a code ("PO-W4M-0002") or a phone number broken
- *   across lines.
+ * - `value-split`: an amount ("Rp 50.000"), a code ("PO-W4M-0002"), a phone number or a date
+ *   ("20/07/2026") broken across lines.
  * - `page-overflow`: the page scrolls sideways.
  * - `side-scroll`: a box inside it (a dialog, a form) scrolls sideways because its content does not
  *   fit, hiding part of it. A row meant to scroll sideways (a chip row, a photo strip, a wide table)
@@ -18,6 +18,22 @@
  * - `contrast`: text under 4.5:1 (3:1 for large text) against what is behind it.
  * - `target-size`: a control smaller than the platform's floor.
  * - `two-primaries`: more than one button filled with the primary colour in view.
+ * - `stranded-action`: a short button pushed onto a line of its own under the text it belongs to,
+ *   at the left with most of the width empty beside it: it costs a whole row of a phone's height.
+ *   Text and its action share one row (`InlineAction`), the text wrapping and the button at the end.
+ * - `row-misaligned`: cells side by side whose matching lines sit at different heights (a value
+ *   beside an action drawn lower than its neighbour's value).
+ * - `stacked-tabs`: two tab bars one above the other. A screen has one level of tabs; a second
+ *   choice is a filter or a segmented control beside it.
+ * - `nested-scroll`: a region that scrolls the same way inside another that does, both showing
+ *   scrollbars. One list scrolls; what is around it stays put or scrolls with the page. A boxed
+ *   picker (radio group or listbox) is a control and may scroll its own rows.
+ * - `cramped-edge`: a button touching the edge of the panel, card or bar it sits in, or the
+ *   control right under it: everything gets at least `space.sm` of room.
+ * - `uneven-choice`: one choice among options (radio buttons side by side) that wrapped onto more
+ *   lines with options of different widths. It stays on one line, or its options stand as equal
+ *   cells or as a list of rows.
+ * - `column-misaligned`: a table column's title not ending where its right-aligned values end.
  */
 
 export type LayoutRule =
@@ -29,7 +45,14 @@ export type LayoutRule =
   | 'type-ladder'
   | 'contrast'
   | 'target-size'
-  | 'two-primaries';
+  | 'two-primaries'
+  | 'stranded-action'
+  | 'row-misaligned'
+  | 'stacked-tabs'
+  | 'nested-scroll'
+  | 'cramped-edge'
+  | 'uneven-choice'
+  | 'column-misaligned';
 
 export interface LayoutIssue {
   readonly rule: LayoutRule;
@@ -118,9 +141,10 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
     texts.push(el);
   }
 
-  // An amount, a code like PO-W4M-0002 or K7Q-0012, a phone number like 0812-3456-7890.
+  // An amount, a code like PO-W4M-0002 or K7Q-0012, a phone number like 0812-3456-7890, a date
+  // like 20/07/2026.
   const WHOLE_VALUES =
-    /[−-]?Rp[\s\u00A0]?[\d.,]+|\b[A-Z0-9]{2,4}[-\u2011][A-Z0-9]{3,4}(?:[-\u2011]\d{2,})?\b|\b0\d{3}[-\u2011]\d{3,4}[-\u2011]\d{3,5}\b/g;
+    /[−-]?Rp[\s\u00A0]?[\d.,]+|\b[A-Z0-9]{2,4}[-\u2011][A-Z0-9]{3,4}(?:[-\u2011]\d{2,})?\b|\b0\d{3}[-\u2011]\d{3,4}[-\u2011]\d{3,5}\b|\b\d{2}\/\u2060?\d{2}\/\u2060?\d{4}\b/g;
   const ladder = new Set<number>();
   for (const size of options.ladder) {
     ladder.add(Math.round(size * 10));
@@ -300,6 +324,269 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       primaries.map(name).join(' / '),
       `${String(primaries.length)} filled buttons`,
     );
+  }
+
+  // A short button alone at the start of its own line, under the text before it.
+  const textOf = (el: Element): string => (el.textContent ?? '').trim();
+  for (const el of controls) {
+    if (!el.matches('button, [role=button]') || !shown(el)) continue;
+    if (el.closest('[data-qa-ignore]') !== null) continue;
+    // The button with the wrappers that hold only it: the item that sits in the row.
+    let item: Element = el;
+    while (
+      item.parentElement !== null &&
+      [...item.parentElement.children].filter(shown).length === 1
+    ) {
+      item = item.parentElement;
+    }
+    const parent = item.parentElement;
+    if (parent === null) continue;
+    const style = getComputedStyle(parent);
+    const box = el.getBoundingClientRect();
+    const edge = parent.getBoundingClientRect();
+    const siblings = [...parent.children].filter((node) => node !== item && shown(node));
+    const before = siblings.filter(
+      (node) => node.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const prev = before.at(-1);
+    if (prev === undefined || textOf(prev) === '' || prev.matches('button, [role=button]'))
+      continue;
+    if (prev.querySelector('button, [role=button], input, textarea') !== null) continue;
+    // A list row's description column (a payment line with its amount beside it) carries its own
+    // row action under the description; the row is as tall as its two lines either way.
+    const outer = parent.parentElement;
+    if (
+      outer !== null &&
+      getComputedStyle(outer).flexDirection === 'row' &&
+      [...outer.children].some((node) => node !== parent && shown(node) && textOf(node) !== '')
+    ) {
+      continue;
+    }
+    // Its text: a message, not a row of its own (a total beside its amount).
+    if (
+      getComputedStyle(prev).flexDirection === 'row' &&
+      texts.filter((t) => prev.contains(t)).length > 1
+    ) {
+      continue;
+    }
+    const line = item.getBoundingClientRect();
+    const sameLine = siblings.filter((node) => {
+      const b = node.getBoundingClientRect();
+      return b.top < line.bottom - 1 && b.bottom > line.top + 1;
+    });
+    if (sameLine.length > 0) continue;
+    if (item.getBoundingClientRect().top < prev.getBoundingClientRect().bottom - 1) continue;
+    const padLeft = parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+    const atStart = box.left - (edge.left + padLeft) < 2;
+    const inner = edge.width - padLeft - parseFloat(style.paddingRight);
+    if (atStart && box.width < inner * 0.5) {
+      report(
+        'stranded-action',
+        name(el),
+        `${String(Math.round(box.width))}px button on its own line of ${String(Math.round(inner))}px`,
+      );
+    }
+  }
+
+  // Cells laid side by side: their n-th lines of the same size should start at the same height.
+  // A button's label is not one of the cell's lines: an action at the end of a label is not a value.
+  const leafTexts = (cell: Element): Element[] =>
+    texts.filter((t) => cell.contains(t) && t.closest('button, [role=button], a[href]') === null);
+  const rows = new Set<Element>();
+  for (const el of texts) {
+    for (let node = el.parentElement; node !== null; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.display === 'flex' && style.flexDirection === 'row') rows.add(node);
+    }
+  }
+  for (const row of rows) {
+    const cells = [...row.children].filter(
+      (node) => shown(node) && node.closest('[data-qa-ignore]') === null,
+    );
+    const lines = new Map<number, Element[]>();
+    for (const cell of cells) {
+      const top = Math.round(cell.getBoundingClientRect().top);
+      const key = [...lines.keys()].find((k) => Math.abs(k - top) <= 1) ?? top;
+      lines.set(key, [...(lines.get(key) ?? []), cell]);
+    }
+    for (const line of lines.values()) {
+      const stacks = line.map(leafTexts).filter((stack) => stack.length >= 2);
+      if (stacks.length < 2) continue;
+      const first = stacks[0]!;
+      for (const other of stacks.slice(1)) {
+        for (let k = 0; k < Math.min(first.length, other.length); k += 1) {
+          const a = first[k]!;
+          const b = other[k]!;
+          if (getComputedStyle(a).fontSize !== getComputedStyle(b).fontSize) break;
+          const ba = a.getBoundingClientRect();
+          const bb = b.getBoundingClientRect();
+          const mid = (r: DOMRect): number => r.top + r.height / 2;
+          if (Math.abs(ba.top - bb.top) > 2 && Math.abs(mid(ba) - mid(bb)) > 2) {
+            report(
+              'row-misaligned',
+              `${name(a)} / ${name(b)}`,
+              `${String(Math.round(Math.abs(ba.top - bb.top)))}px apart`,
+            );
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // A single choice never wraps into ragged lines: side-by-side options that spill onto another
+  // line must at least be equal cells (the phone's option grid) or rows of one (a radio list).
+  const choiceGroups = new Set<Element>();
+  for (const radio of document.body.querySelectorAll('[role=radio]')) {
+    if (radio.parentElement !== null && shown(radio)) choiceGroups.add(radio.parentElement);
+  }
+  for (const group of choiceGroups) {
+    if (group.closest('[data-qa-ignore], [aria-hidden=true]') !== null) continue;
+    const boxes = [...group.children]
+      .filter((el) => el.matches('[role=radio]') && shown(el))
+      .map((el) => el.getBoundingClientRect());
+    const lines: DOMRect[][] = [];
+    for (const box of boxes) {
+      const line = lines.find((l) => Math.abs((l[0]?.top ?? 0) - box.top) <= 2);
+      if (line === undefined) lines.push([box]);
+      else line.push(box);
+    }
+    if (lines.length < 2) continue;
+    const ragged = lines.some(
+      (line) =>
+        line.length > 1 &&
+        Math.max(...line.map((b) => b.width)) - Math.min(...line.map((b) => b.width)) > 2,
+    );
+    if (ragged) {
+      report('uneven-choice', name(group), `${String(lines.length)} lines of unequal options`);
+    }
+  }
+
+  // One level of tabs: a tab bar straight under another (sharing their width) is a second level.
+  const tabBars = [...document.body.querySelectorAll('[role=tablist]')].filter(
+    (el) => shown(el) && el.closest('[data-qa-ignore]') === null,
+  );
+  for (const a of tabBars) {
+    for (const b of tabBars) {
+      if (a === b || a.contains(b) || b.contains(a)) continue;
+      const ra = a.getBoundingClientRect();
+      const rb = b.getBoundingClientRect();
+      const overlapX = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
+      const gap = rb.top - ra.bottom;
+      if (gap >= -1 && gap < 64 && overlapX > Math.min(ra.width, rb.width) * 0.5) {
+        report('stacked-tabs', `${name(a)} / ${name(b)}`, `${String(Math.round(gap))}px apart`);
+      }
+    }
+  }
+
+  // A scroller inside a scroller on the same axis, both with something to scroll.
+  const scrolls = (el: Element, axis: 'x' | 'y'): boolean => {
+    const style = getComputedStyle(el);
+    const overflow = axis === 'y' ? style.overflowY : style.overflowX;
+    if (overflow !== 'auto' && overflow !== 'scroll') return false;
+    return axis === 'y'
+      ? el.scrollHeight > el.clientHeight + 1
+      : el.scrollWidth > el.clientWidth + 1;
+  };
+  const barShown = (el: Element, axis: 'x' | 'y'): boolean =>
+    axis === 'y'
+      ? (el as HTMLElement).offsetWidth - el.clientWidth > 0
+      : (el as HTMLElement).offsetHeight - el.clientHeight > 0;
+  for (const el of document.body.querySelectorAll('*')) {
+    if (!(el instanceof HTMLElement) || !shown(el)) continue;
+    // A boxed picker (a long list of suppliers to choose one from) is a control, not a region of
+    // the page: it scrolls its own rows under its search field.
+    if (el.matches('[role=radiogroup], [role=listbox]')) continue;
+    for (const axis of ['y'] as const) {
+      if (!scrolls(el, axis) || !barShown(el, axis)) continue;
+      for (let up = el.parentElement; up !== null && up !== document.body; up = up.parentElement) {
+        if (scrolls(up, axis) && barShown(up, axis)) {
+          report('nested-scroll', `${name(el).slice(0, 60)}`, 'scrolls inside a scrolling region');
+          break;
+        }
+      }
+    }
+  }
+
+  // A drawn button (a rounded shape with a border or its own fill) flush against the edge of the
+  // panel it sits in, or against the drawn button under it. Rows of a list are not drawn buttons.
+  const fillOf = (el: Element): string => {
+    for (let node: Element | null = el; node !== null; node = node.parentElement) {
+      const fill = rgba(getComputedStyle(node).backgroundColor);
+      if (fill !== null && fill[3] > 0.6) return fill.slice(0, 3).join(',');
+    }
+    return '255,255,255';
+  };
+  const ownFill = (el: Element): boolean =>
+    el.parentElement !== null && fillOf(el) !== fillOf(el.parentElement);
+  const bordered = (el: Element): boolean => {
+    const style = getComputedStyle(el);
+    return parseFloat(style.borderTopWidth) > 0 && parseFloat(style.borderBottomWidth) > 0;
+  };
+  const drawnButton = (el: Element): boolean =>
+    parseFloat(getComputedStyle(el).borderTopLeftRadius) > 0 && (bordered(el) || ownFill(el));
+  const isPanel = (el: Element): boolean => bordered(el) || ownFill(el);
+  const drawn = [...controls].filter(
+    (el) =>
+      el.matches('button, [role=button]') &&
+      shown(el) &&
+      el.closest(
+        '[data-qa-ignore], [role=tablist], [role=menu], [role=listbox], [role=radiogroup]',
+      ) === null &&
+      drawnButton(el) &&
+      // A button scrolled under a sticky header or out of view is not on screen to crowd anything.
+      onTop(el, el.getBoundingClientRect()),
+  );
+  for (const el of drawn) {
+    const box = el.getBoundingClientRect();
+    let panel: Element | null = el.parentElement;
+    while (panel !== null && panel !== document.body && !isPanel(panel))
+      panel = panel.parentElement;
+    if (panel !== null && panel !== document.body) {
+      const edge = panel.getBoundingClientRect();
+      const room = [box.top - edge.top, edge.bottom - box.bottom];
+      if (box.width < edge.width - 1) room.push(box.left - edge.left, edge.right - box.right);
+      if (room.some((d) => d >= -0.5 && d < 4)) {
+        report('cramped-edge', name(el), 'touches the edge of its panel');
+        continue;
+      }
+    }
+    const below = drawn.find((other) => {
+      if (other === el) return false;
+      const b = other.getBoundingClientRect();
+      const overlapX = Math.min(b.right, box.right) - Math.max(b.left, box.left);
+      const gap = b.top - box.bottom;
+      return overlapX > 8 && gap >= -0.5 && gap < 4;
+    });
+    if (below !== undefined)
+      report('cramped-edge', `${name(el)} / ${name(below)}`, 'no room under it');
+  }
+
+  for (const grid of document.querySelectorAll('[role=grid]')) {
+    const rows = [...grid.querySelectorAll('[role=row]')];
+    const head = rows.find((row) => row.querySelector(':scope > [role=columnheader]') !== null);
+    const body = rows.find(
+      (row) => shown(row) && row.querySelector(':scope > [role=gridcell]') !== null,
+    );
+    if (head === undefined || body === undefined) continue;
+    const titles = [...head.children];
+    const cells = [...body.children];
+    if (titles.length !== cells.length) continue;
+    titles.forEach((title, i) => {
+      if (getComputedStyle(title).justifyContent !== 'flex-end') return;
+      const label = title.firstElementChild ?? title;
+      const cell = cells[i]!;
+      if (!shown(label) || !shown(cell)) return;
+      // Its drawn content, not the box: a sort button's padding is not part of the title.
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const gap = Math.abs(
+        range.getBoundingClientRect().right - cell.getBoundingClientRect().right,
+      );
+      if (gap > 2) {
+        report('column-misaligned', name(title), `${String(Math.round(gap))}px off its values`);
+      }
+    });
   }
 
   return issues;

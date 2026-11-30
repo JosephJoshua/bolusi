@@ -40,7 +40,7 @@ afterEach(() => {
 const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
 /** Where the store takes more than cash, the counter picks each payment's method itself. */
 function pick(line: string, method = 'Tunai'): void {
-  fireEvent.click(within(byTestId(`${line}.methods`)).getByRole('button', { name: method }));
+  fireEvent.click(within(byTestId(`${line}.methods`)).getByRole('radio', { name: method }));
 }
 /** An element's text without spaces: amounts print "Rp" and the figure apart. */
 const text = (id: string): string => byTestId(id).textContent!.replace(/\s/g, '');
@@ -71,6 +71,17 @@ async function countDrawer(amount: string): Promise<void> {
   fireEvent.change(byTestId('money.desk.count.note'), { target: { value: 'Dihitung dua kali' } });
   fireEvent.click(byTestId('money.desk.count.submit'));
   await waitFor(() => expect(screen.queryByTestId('money.desk.count')).toBeNull());
+}
+
+/** The cancel button shows on the chosen row only: choose rows, newest first, until one offers it. */
+async function voidButtonFor(table: HTMLElement, name: RegExp): Promise<HTMLElement> {
+  await within(table).findAllByRole('row');
+  for (const row of within(table).getAllByRole('row')) {
+    fireEvent.click(row);
+    const [button] = within(table).queryAllByRole('button', { name });
+    if (button !== undefined) return button;
+  }
+  throw new Error(`No row offers ${String(name)}`);
 }
 
 describe('Kas on the PC', () => {
@@ -185,8 +196,42 @@ describe('Kas on the PC', () => {
       .getByText(/Beli lakban/)
       .closest('[data-testid^="money.desk.kas.moves."]')!;
     expect(move.textContent!.replace(/\s/g, '')).toMatch(
-      /^Biayatoko.*ATK&kebersihan·Belilakban\u2212Rp25\.000$/,
+      /^Biayatoko·ATK&kebersihan\d{2}\.\d{2}·Belilakban\u2212Rp25\.000$/,
     );
+  });
+
+  it('an owner pays a cost from the bank, leaving the drawer as it was', async () => {
+    await openKas();
+    fireEvent.click(byTestId('money.desk.kas.move'));
+    await screen.findByTestId('money.desk.move');
+    fireEvent.click(byTestId('money.desk.move.kind.expense'));
+    // The counter pays costs from the drawer only.
+    expect(screen.queryByTestId('money.desk.move.through')).toBeNull();
+    cleanup();
+
+    await openKas('Andi Pratama');
+    const before = byTestId('money.desk.kas.expected').textContent;
+    fireEvent.click(byTestId('money.desk.kas.move'));
+    await screen.findByTestId('money.desk.move');
+    fireEvent.click(byTestId('money.desk.move.kind.expense'));
+    // Bank accounts only: nothing is paid out of QRIS or a card machine.
+    expect(byTestId('money.desk.move.through').textContent).toBe('Tunai · Laci utamaTransfer BRI');
+    fireEvent.click(within(byTestId('money.desk.move.through')).getByText('Transfer BRI'));
+    expect(byTestId('money.desk.move.throughNote').textContent).toBe('Uang di laci tidak berubah.');
+    // Another kind starts from the drawer again: the bank never carries over unseen.
+    fireEvent.click(byTestId('money.desk.move.kind.income'));
+    expect(screen.queryByTestId('money.desk.move.throughNote')).toBeNull();
+    fireEvent.click(byTestId('money.desk.move.kind.expense'));
+    expect(screen.queryByTestId('money.desk.move.throughNote')).toBeNull();
+    fireEvent.click(within(byTestId('money.desk.move.through')).getByText('Transfer BRI'));
+    // More than the drawer holds: the bank pays it.
+    fireEvent.change(byTestId('money.desk.move.amount'), { target: { value: '9000000' } });
+    fireEvent.change(byTestId('money.desk.move.reason'), { target: { value: 'Sewa ruko' } });
+    fireEvent.click(byTestId('money.desk.move.category.utilities'));
+    fireEvent.click(byTestId('money.desk.move.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.move')).toBeNull());
+    expect(byTestId('money.desk.kas.expected').textContent).toBe(before);
+    expect(screen.queryByText(/Sewa ruko/)).toBeNull();
   });
 
   it('takes a debt paid later, then an owner cancels it in Riwayat and the debt is back', async () => {
@@ -231,10 +276,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(byTestId('money.desk.kas.tabs.history'));
     const table = await screen.findByTestId('money.desk.history.table');
     // Newest first: the payment just taken.
-    const [voidButton] = await within(table).findAllByRole('button', {
-      name: /^Batalkan pembayaran Rp\s?200\.000 pukul/,
-    });
-    fireEvent.click(voidButton!);
+    fireEvent.click(await voidButtonFor(table, /^Batalkan pembayaran Rp\s?200\.000 pukul/));
     await screen.findByTestId('money.desk.void');
     expect(text('money.desk.void.amount')).toBe('Rp200.000');
     // An owner has no limit to show.
@@ -318,7 +360,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     const methods = within(byTestId('money.desk.receive.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('button', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
     fireEvent.click(await screen.findByTestId('money.desk.receive.pay.line0.showQr'));
     expect(text('money.desk.receive.qris.amount')).toBe('Rp450.000');
     fireEvent.click(await screen.findByTestId('money.desk.receive.qris.simulate'));
@@ -354,7 +396,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     const methods = within(byTestId('money.desk.receive.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('button', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '1000' },
     });
@@ -388,10 +430,7 @@ describe('Kas on the PC', () => {
     fireEvent.mouseDown(byTestId('money.desk.kas.tabs.history'), { button: 0 });
     fireEvent.click(byTestId('money.desk.kas.tabs.history'));
     const table = await screen.findByTestId('money.desk.history.table');
-    const [voidButton] = await within(table).findAllByRole('button', {
-      name: /^Batalkan pembayaran/,
-    });
-    fireEvent.click(voidButton!);
+    fireEvent.click(await voidButtonFor(table, /^Batalkan pembayaran/));
     await screen.findByTestId('money.desk.void');
   }
 
@@ -567,7 +606,7 @@ describe('Kas categories in PC Settings', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Kas' }));
     fireEvent.click(await screen.findByTestId('money.desk.kas.move'));
     fireEvent.click(await screen.findByTestId('money.desk.move.kind.expense'));
-    const offered = byTestId('money.desk.move.categories').textContent;
+    const offered = byTestId('money.desk.move.category').textContent;
     expect(offered).toContain('Sewa tempat');
     expect(offered).toContain('Lainnya');
   });

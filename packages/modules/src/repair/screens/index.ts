@@ -2,6 +2,7 @@
 // with its action steps, the intake wizard, the handover and the owner's settings, over a `RepairRuntime` the app binds.
 export { NoTicketOpen, RepairBoard, type BoardBulk, type RepairBoardProps } from './RepairBoard.js';
 export { AssignManyStep } from './TicketSteps.js';
+export { PricesSurface, type PricesSurfaceProps } from './PricesSurface.js';
 export { TicketDetail, type TicketDetailProps } from './TicketDetail.js';
 export { IntakeWizard, type IntakeWizardProps } from './IntakeWizard.js';
 export type { DiscardGuard, StepBack } from '../../screen-kit/index.js';
@@ -22,6 +23,7 @@ export {
   PrinterProblem,
   RepairRuntimeProvider,
   moneyRuntimeOf,
+  payRuntimeOf,
   servisanCustomers,
   useRepairRuntime,
   type RepairPrinting,

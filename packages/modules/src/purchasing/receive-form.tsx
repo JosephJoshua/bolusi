@@ -261,7 +261,7 @@ export function notaStatus(state: NotaScanState): NotaStatus {
     case 'idle':
       return {
         text: null,
-        hint: tp('purchasing.receive.nota.takeHint'),
+        hint: null,
         problem: false,
         action: 'take',
       };

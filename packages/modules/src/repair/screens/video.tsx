@@ -28,7 +28,8 @@ export function OwnershipVideoTile({
     <View style={styles.row} testID={testID}>
       <TileGrid>
         <PhotoSlot
-          label={tn('repair.video.label')}
+          // The section names it a video; the tile says whether it is there yet.
+          label={tn(video === null ? 'repair.video.notRecorded' : 'repair.video.recorded')}
           emptyIcon="video"
           actionLabel={tn(video === null ? 'repair.video.record' : 'repair.video.play')}
           image={
@@ -82,7 +83,8 @@ export function TicketVideoSection({
 
 const styles = StyleSheet.create({
   row: { gap: space.xs },
-  retake: { alignSelf: 'flex-start' },
+  // The link's own padding sits outside the content edge, so its icon lines up with the tile.
+  retake: { alignSelf: 'flex-start', marginLeft: -space.sm },
   column: { gap: space.sm },
   recorded: {
     flex: 1,

@@ -13,7 +13,13 @@
     "cashMoveVoided": "Cash record cancelled",
     "categoriesChanged": "Kas categories changed",
     "supplierPaid": "Supplier payment",
-    "supplierPaymentVoided": "Supplier payment cancelled"
+    "supplierPaymentVoided": "Supplier payment cancelled",
+    "kasbonGranted": "Kasbon given",
+    "kasbonGrantedVoided": "Kasbon cancelled",
+    "kasbonSettled": "Kasbon installment",
+    "kasbonSettledVoided": "Kasbon installment cancelled",
+    "salaryPaid": "Pay paid",
+    "salaryPaidVoided": "Payout cancelled"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -49,6 +55,7 @@
     "categoryNotUsable": "This category can’t be used for this record.",
     "categoryListInvalid": "The category list can’t be saved. Check for empty or repeated names.",
     "incomeNotAllowed": "You may not record other money in.",
+    "accountMoneyNotAllowed": "You may not record money through QRIS, EDC or a bank.",
     "payoutNotFound": "Cash leaves the drawer only as the owner’s supplier payment records it."
   },
   "method": {
@@ -111,15 +118,19 @@
     "receive": "Take payment",
     "settle": "Settle",
     "nothingOwed": "Every customer has paid.",
-    "supplierPaid": "Supplier payment"
+    "supplierPaid": "Supplier payment",
+    "kasbonGranted": "Kasbon",
+    "kasbonSettled": "Kasbon installment",
+    "salaryPaid": "Pay"
   },
   "moveKind": {
     "withdrawal": "To the owner",
     "expense": "Store expense",
     "deposit": "Bank deposit",
-    "float": "Add change money",
-    "transfer": "Move to another drawer",
-    "transferIn": "Moved in from another drawer",
+    "float": "Add change",
+    "transfer": "Move drawer",
+    "transferOut": "Out to drawer",
+    "transferIn": "In from drawer",
     "income": "Other money in"
   },
   "count": {
@@ -135,6 +146,9 @@
     "reasonHint": "Write why it is off first."
   },
   "move": {
+    "drawerUntouched": "The cash in the drawer does not change.",
+    "paidFrom": "Paid from",
+    "receivedIn": "Received in",
     "kind": "Type",
     "account": "Into account",
     "reason": "Description",
@@ -146,7 +160,8 @@
     "to": "To drawer",
     "hintTo": "Pick the drawer to move the cash to.",
     "category": "Category",
-    "hintCategory": "Choose a category."
+    "hintCategory": "Choose a category.",
+    "inDrawer": "Drawer: {drawer}"
   },
   "settle": {
     "title": "Cash difference",
@@ -171,6 +186,7 @@
     "keep": "Stay here"
   },
   "history": {
+    "openHint": "Money records by day",
     "open": "History",
     "title": "Cash history",
     "today": "Today",
@@ -187,7 +203,12 @@
       "record": "Record"
     },
     "voidLabel": "Cancel the {amount} payment at {time}",
-    "voidCashLabel": "Cancel the cash record of {amount} at {time}"
+    "voidCashLabel": "Cancel the cash record of {amount} at {time}",
+    "filter": {
+      "kind": "Type",
+      "staff": "Recorded by"
+    },
+    "searchHint": "Search ticket number, note or name"
   },
   "void": {
     "title": "Payment cancellation",
@@ -215,6 +236,7 @@
   },
   "methods": {
     "title": "Payment methods",
+    "listTitle": "QRIS, EDC and transfer",
     "summary": "QRIS, EDC and transfer accounts",
     "add": "Add method",
     "addTitle": "Add method",
@@ -352,8 +374,7 @@
     "namePlaceholder": "E.g. Accessories drawer",
     "usedBy": "Used by",
     "everyone": "Every role",
-    "someRoles": "Pick roles",
-    "ownersHint": "Owners can always use every drawer.",
+    "someRoles": "Some roles",
     "roleRequired": "Pick at least one role.",
     "activeCaption": "When switched off, the drawer can’t be picked. Past records stay."
   },
@@ -375,11 +396,30 @@
     "expense": "Store costs",
     "income": "Other money in",
     "add": "Add",
-    "addTitle": "Add category",
+    "addTitle": "New category",
     "editTitle": "Edit category",
+    "nameExpense": "Store cost category name",
+    "nameIncome": "Other income category name",
     "namePlaceholder": "E.g. Shop rent",
     "nameTaken": "A category with this name already exists.",
-    "activeCaption": "When switched off, the category can’t be picked. Past records keep its name.",
-    "otherHint": "Other is always offered too."
+    "activeCaption": "When switched off, the category can’t be picked. Past records keep its name."
+  },
+  "positions": {
+    "title": "Money position",
+    "open": "Money position",
+    "today": "Today",
+    "week": "7 days",
+    "month": "30 days",
+    "in": "In {amount}",
+    "out": "Out {amount}",
+    "drawers": "Cash in drawers now",
+    "accounts": "QRIS, EDC and transfer",
+    "none": "No drawers or payment methods yet.",
+    "now": "Now",
+    "inHeader": "In",
+    "outHeader": "Out",
+    "period": "Money in and out",
+    "accountsHint": "Bolusi can’t see account balances. Check them in the bank’s app.",
+    "openHint": "Drawers, QRIS, EDC and transfer"
   }
 }

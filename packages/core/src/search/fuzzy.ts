@@ -247,6 +247,22 @@ export function synonymSimilarity(alternatives: readonly string[], term: string)
   return best;
 }
 
+/**
+ * The best phrase synonym (its folded words joined) against a record's joined neighbours. Joined, a
+ * phrase is long enough for word-level tolerance to let one shared word carry it ("tidak nyala" in
+ * "tidak bisa"), so a phrase allows one typo in all and must match whole.
+ */
+export function phraseSynonymSimilarity(phrases: readonly string[], term: string): number {
+  let best = 0;
+  for (const phrase of phrases) {
+    if (phrase === term) return SYNONYM_WEIGHT;
+    if (Math.abs(phrase.length - term.length) > 1) continue;
+    const edits = alignDistance(phrase, term, 'whole', 1);
+    if (edits <= 1) best = Math.max(best, SYNONYM_WEIGHT * 0.95 * closeness(edits, phrase.length));
+  }
+  return best;
+}
+
 /** Best similarity of query word `i` against any target term, or a phrase synonym of it. */
 function bestWord(query: CompiledQuery, i: number, target: Words): number {
   let best = 0;
@@ -256,7 +272,8 @@ function bestWord(query: CompiledQuery, i: number, target: Words): number {
   }
   const phrases = query.synonyms[i]!.phrases;
   if (phrases.length > 0) {
-    for (const term of target.compact) best = Math.max(best, synonymSimilarity(phrases, term));
+    for (const term of target.compact)
+      best = Math.max(best, phraseSynonymSimilarity(phrases, term));
   }
   return best;
 }
@@ -272,7 +289,8 @@ function phraseScore(query: CompiledQuery, target: Words): number {
     for (const term of target.terms) best = Math.max(best, synonymSimilarity(alternatives, term));
   }
   if (phrases.length > 0) {
-    for (const term of target.compact) best = Math.max(best, synonymSimilarity(phrases, term));
+    for (const term of target.compact)
+      best = Math.max(best, phraseSynonymSimilarity(phrases, term));
   }
   return best;
 }

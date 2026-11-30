@@ -1,0 +1,68 @@
+// The pay screens' runtime port (04 §7), as purchasing's: screens read and write through the
+// module's commands and queries, which the platform binds over the composed runtime. Kasbon and pay
+// leave through Kas, so the store's payment accounts come from the money port beside it.
+import type { ReactNode } from 'react';
+
+import type { ModulePort } from '@bolusi/core';
+
+import type { ApprovalsPort } from '../approvals/runtime.js';
+import type { MoneyPort } from '../money/runtime.js';
+import {
+  createRuntimeContext,
+  useLiveQuery,
+  type LiveSource,
+  type QueryState,
+} from '../screen-kit/index.js';
+
+import type { PayModule } from './manifest.js';
+import type { OwnPayResult } from './queries.js';
+
+export type { OwnPayResult };
+
+/** Someone who works at this store, by name. */
+export interface PayPerson {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** The pay module's port as the platform binds it, with the store's staff. */
+export interface PayPort extends ModulePort<PayModule> {
+  /** Active colleagues who are paid here (they hold `pay.own`), by name. */
+  staff(): Promise<readonly PayPerson[]>;
+  /**
+   * "Gaji saya": the signed-in person's own statement, read from the server (no device holds a
+   * colleague's pay for them). Absent where the device has no server to ask.
+   */
+  readonly own?: ((at: number) => Promise<OwnPayResult>) | undefined;
+}
+
+export interface PayRuntime extends PayPort, LiveSource {
+  /** The store's drawer and bank accounts, which kasbon and pay leave from. */
+  readonly money: MoneyPort;
+  /** A kasbon above a Manajer's limit is asked of an owner. */
+  readonly approvals: ApprovalsPort;
+  /** A colleague's name ("given by"); null for someone this device does not know. */
+  nameOf(userId: string): string | null;
+}
+
+const PayRuntimeContext = createRuntimeContext<PayRuntime>('pay');
+
+export function PayRuntimeProvider({
+  runtime,
+  children,
+}: {
+  readonly runtime: PayRuntime;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  return <PayRuntimeContext.Provider runtime={runtime}>{children}</PayRuntimeContext.Provider>;
+}
+
+export const usePayRuntime = PayRuntimeContext.useRuntime;
+
+/** A pay read kept live across local and pulled changes (04 §7). */
+export function usePayQuery<TData>(
+  run: (runtime: PayRuntime) => Promise<TData>,
+  key: string,
+): QueryState<TData> {
+  return useLiveQuery(usePayRuntime(), run, key);
+}

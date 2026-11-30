@@ -113,7 +113,13 @@ describe('supplier bills on the PC', () => {
     expect(byTestId('purchasing.desk.billForm.hint').textContent).toBe(
       'Pilih supplier terlebih dahulu.',
     );
-    fireEvent.click(await screen.findByRole('radio', { name: /Toko Abadi/ }));
+    // Seven suppliers: a search above them finds one by name, typos and all.
+    await screen.findByRole('radio', { name: /Cahaya Cell/ });
+    fireEvent.change(byTestId('purchasing.desk.billForm.supplier.search'), {
+      target: { value: 'toko abdi' },
+    });
+    await waitFor(() => expect(screen.queryByRole('radio', { name: /Cahaya Cell/ })).toBeNull());
+    fireEvent.click(screen.getByRole('radio', { name: /Toko Abadi/ }));
     const search = byTestId('purchasing.desk.billForm.part.search');
     fireEvent.change(search, { target: { value: '6941059648208' } });
     fireEvent.keyDown(search, { key: 'Enter' });
@@ -180,7 +186,7 @@ describe('supplier bills on the PC', () => {
     // A transfer takes its reference; the drawer does not.
     fireEvent.click(await within(byTestId('purchasing.desk.pay')).findByText('BCA Toko'));
     expect(byTestId('purchasing.desk.pay.reference')).toBeTruthy();
-    fireEvent.click(byTestId('purchasing.desk.pay.source.cash'));
+    fireEvent.click(within(byTestId('purchasing.desk.pay.source')).getByText('Laci utama'));
     expect(screen.queryByTestId('purchasing.desk.pay.reference')).toBeNull();
     fireEvent.click(byTestId('purchasing.desk.pay.submit'));
     await waitFor(() => expect(screen.queryByTestId('purchasing.desk.pay')).toBeNull());

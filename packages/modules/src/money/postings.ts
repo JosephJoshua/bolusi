@@ -71,6 +71,12 @@ export function postingsFor(input: PostingInput): Posting[] {
         : [dr(SYSTEM_ACCOUNT.cashOverShort, -amount), cr(drawer, -amount)];
     case 'supplier_paid':
       return [dr(SYSTEM_ACCOUNT.payable, amount), cr(account ?? CASH_ACCOUNT, amount)];
+    case 'kasbon_granted':
+      return [dr(SYSTEM_ACCOUNT.staffAdvances, amount), cr(account ?? CASH_ACCOUNT, amount)];
+    case 'kasbon_settled':
+      return [dr(account ?? CASH_ACCOUNT, amount), cr(SYSTEM_ACCOUNT.staffAdvances, amount)];
+    case 'salary_paid':
+      return [dr(SYSTEM_ACCOUNT.salaries, amount), cr(account ?? CASH_ACCOUNT, amount)];
   }
 }
 

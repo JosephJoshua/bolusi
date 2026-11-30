@@ -411,13 +411,41 @@ export function TicketPane({
             )}
             {pending ? <Chip label={t('sync.chip.pending')} icon={CloudOff} /> : null}
           </div>
-          <IconButton
-            icon={X}
-            label={tn('repair.desk.closeTicket')}
-            className="-mr-2 ml-auto shrink-0"
-            onClick={onClose}
-            data-testid="repair.desk.ticket.close"
-          />
+          {/* Printing and the rarer moves ("Lainnya") wait quietly beside close, so the action row
+              below holds only buttons and never loses a line to an icon. */}
+          <div className="-mr-2 ml-auto flex shrink-0 items-center gap-1">
+            {printing === undefined ? null : (
+              <IconButton
+                icon={Printer}
+                label={tn('repair.print.title')}
+                onClick={() => {
+                  setDone(null);
+                  setStep({ kind: 'print' });
+                }}
+                disabled={runner.busy}
+                data-testid="repair.desk.ticket.action.print"
+              />
+            )}
+            {more.length === 0 ? null : (
+              <Menu
+                trigger={
+                  <IconButton
+                    icon={Ellipsis}
+                    label={tn('repair.action.more')}
+                    disabled={runner.busy}
+                    data-testid="repair.desk.ticket.more"
+                  />
+                }
+                items={more}
+              />
+            )}
+            <IconButton
+              icon={X}
+              label={tn('repair.desk.closeTicket')}
+              onClick={onClose}
+              data-testid="repair.desk.ticket.close"
+            />
+          </div>
         </div>
         <div>
           <div className="flex items-baseline gap-2">
@@ -462,12 +490,10 @@ export function TicketPane({
         ) : null}
         {layout.next === null &&
         layout.alternative === null &&
-        more.length === 0 &&
-        printing === undefined &&
         messageKind === null &&
         claimAction === null ? null : (
-          // The next step leads; printing and the rarer moves ("Lainnya") wait quietly at the end.
-          // A narrow pane wraps them rather than push the last one out of sight.
+          // The next step leads. A narrow pane wraps the buttons rather than push the last one out
+          // of sight.
           <div className="flex flex-wrap items-center gap-2">
             {layout.next === null ? null : (
               <Button
@@ -506,33 +532,6 @@ export function TicketPane({
                 data-testid="repair.desk.ticket.action.warrantyClaim"
               />
             )}
-            <div className="-mr-2 ml-auto flex items-center gap-1">
-              {printing === undefined ? null : (
-                <IconButton
-                  icon={Printer}
-                  label={tn('repair.print.title')}
-                  onClick={() => {
-                    setDone(null);
-                    setStep({ kind: 'print' });
-                  }}
-                  disabled={runner.busy}
-                  data-testid="repair.desk.ticket.action.print"
-                />
-              )}
-              {more.length === 0 ? null : (
-                <Menu
-                  trigger={
-                    <IconButton
-                      icon={Ellipsis}
-                      label={tn('repair.action.more')}
-                      disabled={runner.busy}
-                      data-testid="repair.desk.ticket.more"
-                    />
-                  }
-                  items={more}
-                />
-              )}
-            </div>
           </div>
         )}
         {banner}
@@ -581,6 +580,8 @@ export function TicketPane({
             label={tn('repair.ticket.technician')}
             value={row.technicianName ?? tn('repair.ticket.unassigned')}
             action={contextual('assign', row)}
+            // Its action ends at the pane's right edge, with every other "Ubah".
+            wide
             testId="repair.desk.ticket.technician"
           />
           {row.estimatedReadyAt === null ? null : (
@@ -595,6 +596,7 @@ export function TicketPane({
               label={tn(row.reduced > 0 ? 'repair.price.billed' : 'repair.cancelFee.title')}
               value={cancelFeeText((row.cancelFee ?? 0) - row.reduced)}
               action={contextual('changeCancelFee', row)}
+              wide
               testId="repair.desk.ticket.cancelFeeFact"
             />
           ) : null}
@@ -638,13 +640,12 @@ export function TicketPane({
         {[...FINAL_ACTIONS]
           .filter((action) => actions.includes(action))
           .map((action) => (
-            <div key={action} className="border-t border-border pt-6">
-              {/* Kept apart at the end: final for the repair, or taking a handover back, so it
-                  never reads as the next step. */}
+            <div key={action} className="flex justify-center border-t border-border pt-6">
+              {/* Kept apart and centred at the end, as on the phone: final for the repair, or
+                  taking a handover back, so it never reads as the next step. */}
               <Button
                 label={label(action)}
                 variant="dangerText"
-                className="-ml-2"
                 onClick={() => perform(action, row)}
                 disabled={runner.busy}
                 data-testid={`repair.desk.ticket.action.${action}`}

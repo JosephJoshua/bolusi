@@ -135,6 +135,7 @@ export function SwitcherScreen({
               error: {
                 title: t('core.errors.UNEXPECTED'),
                 errorCode: state.code,
+                detailsLabel: t('core.status.supportDetails'),
                 retryLabel: t('core.action.retry'),
                 onRetry,
                 testID: 'switcher-error',
@@ -160,7 +161,11 @@ export function SwitcherScreen({
   return (
     <AppShell
       title={t('auth.switcher.title')}
-      {...(onBack !== null ? { onBack, backLabel: t('core.action.back') } : {})}
+      // Opened from a session it is a step with a back arrow, titled like every other step; as the
+      // lock it is the top of the app.
+      {...(onBack !== null
+        ? { onBack, backLabel: t('core.action.back'), titleVariant: 'detail' as const }
+        : {})}
       syncChip={
         <SyncChip
           state={syncChip}

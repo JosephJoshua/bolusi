@@ -14,7 +14,8 @@ import {
 } from './kas.js';
 import { categoryChoices, useMoneyCategories } from './category-settings.js';
 import { CASH_MOVE_KINDS, MONEY_PERMISSION, hasCategory, type CashMoveKind } from './constants.js';
-import { useCashDrawer } from './drawers.js';
+import { drawerLabel, useCashDrawer } from './drawers.js';
+import { tm } from './i18n.js';
 import { rupiah } from './payment-entry.js';
 import type { CashCountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
@@ -79,6 +80,9 @@ export function useCashCount(onDone: () => void) {
   };
 }
 
+/** The drawer itself, among the accounts a cost or other income may go through. */
+export const DRAWER_CHOICE = 'drawer';
+
 /** Taking money out of the drawer or putting it in, to a bank account where it goes to one. */
 export function useCashMove(onDone: () => void) {
   const runtime = useMoneyRuntime();
@@ -99,6 +103,16 @@ export function useCashMove(onDone: () => void) {
       (option !== 'transfer' || targets.length > 0) &&
       (option !== 'income' || runtime.hasPermission(MONEY_PERMISSION.recordIncome)),
   );
+  // A cost or other income may go through a bank account instead of the drawer, for those who may
+  // record one (`money.record_account_money`, owners). QRIS and card machines only take payments.
+  const [through, setThrough] = useState<string | null>(null);
+  const throughAccounts =
+    hasCategory(kind) &&
+    runtime.hasPermission(MONEY_PERMISSION.recordAccountMoney) &&
+    accounts.status === 'ready'
+      ? accounts.data.filter((row) => row.kind === 'transfer')
+      : [];
+  const via = throughAccounts.some((row) => `account:${row.id}` === through) ? through : null;
   const lists = useMoneyCategories();
   // The category picked for each kind: undefined until one is, null for "Lainnya".
   const [picked, setPicked] = useState<Readonly<Partial<Record<CashMoveKind, string | null>>>>({});
@@ -117,12 +131,19 @@ export function useCashMove(onDone: () => void) {
     amount,
     reason,
     accounts: accounts.status === 'ready' ? accounts.data : [],
-    drawer: drawer.status === 'ready' ? drawer.data.expected : null,
+    // Money through an account is not the drawer's, so the drawer's cash does not limit it.
+    drawer: via === null && drawer.status === 'ready' ? drawer.data.expected : null,
     blind: countsBlind(runtime),
     to: to?.ref ?? null,
     category,
   });
   const { depositAccount, missing } = check;
+  // Where several drawers are kept, the form says which one the money moves in or out of: it was
+  // picked on the board behind it.
+  const fromDrawer =
+    via === null && cash.several && cash.current !== null
+      ? tm('money.move.inDrawer', { drawer: drawerLabel(cash.current) })
+      : null;
   const submit = (): void => {
     if (missing !== null || amount === null) return;
     void runner
@@ -137,7 +158,7 @@ export function useCashMove(onDone: () => void) {
               : depositAccount === null
                 ? null
                 : `account:${depositAccount.id}`,
-          drawer: cash.ref,
+          drawer: via ?? cash.ref,
           category: category ?? null,
         }),
       )
@@ -154,11 +175,39 @@ export function useCashMove(onDone: () => void) {
     setCategory: (id: string | null) => setPicked((current) => ({ ...current, [kind]: id })),
     cash,
     drawer,
+    /** The line naming the drawer ("Laci: Laci utama") where the store keeps several; else null. */
+    fromDrawer,
+    /**
+     * Where a cost is paid from or other income goes: this drawer (`DRAWER_CHOICE`) or an
+     * account. Empty when there is no choice to make.
+     */
+    throughChoices:
+      throughAccounts.length === 0
+        ? []
+        : [
+            {
+              value: DRAWER_CHOICE,
+              label: tm('money.method.cashIn', {
+                drawer: cash.current === null ? tm('money.drawer.main') : drawerLabel(cash.current),
+              }),
+            },
+            ...throughAccounts.map((row) => ({ value: `account:${row.id}`, label: row.name })),
+          ],
+    /** The question the choice answers: "Dibayar dari" a cost, "Diterima di" income. */
+    throughLabel: tm(kind === 'income' ? 'money.move.receivedIn' : 'money.move.paidFrom'),
+    through: via ?? DRAWER_CHOICE,
+    /** Said under the choice once an account is picked: the drawer's cash does not change. */
+    throughNote: via === null ? null : tm('money.move.drawerUntouched'),
+    setThrough: (value: string) => setThrough(value === DRAWER_CHOICE ? null : value),
     kinds,
     targets,
     to,
     kind,
-    setKind,
+    /** A new kind starts from the drawer again, so an account picked for a cost never carries over. */
+    setKind: (next: CashMoveKind) => {
+      setKind(next);
+      setThrough(null);
+    },
     account,
     setAccount,
     digits,

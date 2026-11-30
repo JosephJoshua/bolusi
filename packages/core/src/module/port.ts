@@ -13,6 +13,7 @@ import type {
   CommandHandlerResult,
   CommandOutcome,
 } from '../runtime/execute.js';
+import { DomainError } from '../errors/domain-error.js';
 import { refusalKeyOf } from './op-rules.js';
 import type { ModuleRuntime } from './runtime.js';
 
@@ -93,9 +94,9 @@ export function bindModulePort<M extends ModuleOperations, DB>(
     run: async (name, input) => {
       const execute = (): Promise<CommandOutcome<unknown>> =>
         runtime.commands.execute(commands[name]!, input, ctx);
-      const outcome = await retryAfterDecision(execute, () => {
+      const outcome = await retryAfterDecision(execute, (about) => {
         const ask = runtime.askDecision?.() ?? null;
-        return ask === null ? Promise.resolve(false) : ask(identity.userId);
+        return ask === null ? Promise.resolve(false) : ask(identity.userId, about);
       });
       // A screen awaits the result to navigate (the new ticket's id); a handler that returned none
       // is a module bug, surfaced here rather than as `undefined` deep in a screen.
@@ -118,18 +119,32 @@ export function bindModulePort<M extends ModuleOperations, DB>(
 export const DECISION_NEEDS_PIN = 'platform.refusal.decisionNeedsPin';
 
 /**
+ * Asks `userId` for their approval PIN and resolves whether a decision session opened. `about` is
+ * the op type the decision was refused on (`repair.ticket_cancelled`), so the prompt can say what
+ * is being approved; null when unknown.
+ */
+export type DecisionPrompt = (userId: string, about: string | null) => Promise<boolean>;
+
+/** The op type a decision refusal names, for the prompt's "what is being approved" line. */
+function decisionAbout(error: unknown): string | null {
+  const about = error instanceof DomainError ? error.details?.['opType'] : undefined;
+  return typeof about === 'string' ? about : null;
+}
+
+/**
  * Run `attempt`; when it is refused for want of the approval PIN, `ask` for it, and run once more if
  * a decision session opened. Every app runs its commands through this, so no screen has to remember
  * to ask. A second refusal reaches the caller.
  */
 export async function retryAfterDecision<T>(
   attempt: () => Promise<T>,
-  ask: () => Promise<boolean>,
+  ask: (about: string | null) => Promise<boolean>,
 ): Promise<T> {
   try {
     return await attempt();
   } catch (error) {
-    if (refusalKeyOf(error) !== DECISION_NEEDS_PIN || !(await ask())) throw error;
+    if (refusalKeyOf(error) !== DECISION_NEEDS_PIN || !(await ask(decisionAbout(error))))
+      throw error;
     return attempt();
   }
 }

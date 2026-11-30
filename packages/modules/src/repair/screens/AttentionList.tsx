@@ -80,6 +80,7 @@ const ICON: Readonly<Record<AttentionCount, IconName>> = {
   belowZero: 'parts',
   partlyReceived: 'buy',
   opnameWaiting: 'count',
+  opnameUnapplied: 'warning',
   refused: 'rejected',
 };
 
@@ -370,7 +371,7 @@ function RequestRow({
   const { request, ticket } = row;
   const description = describeRepairApproval(request);
   const kind = ta(approvalKindKey(request.kind));
-  const on = ticket === null ? null : ticketLine(ticket);
+  const on = ticket === null ? request.targetName : ticketLine(ticket);
   const asked = ta('approvals.row.askedBy', {
     name: request.requestedByName ?? '–',
     reason: request.reason,

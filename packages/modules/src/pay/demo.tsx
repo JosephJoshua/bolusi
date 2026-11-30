@@ -1,0 +1,515 @@
+/**
+ * A `PayPort` over in-memory demo pay for the browser preview and the PC demo, built by the repair
+ * demo beside its ledger. Uses the module's own pure pieces (the payout figures, the commission on
+ * a profit) and mirrors the rules closely enough that a reviewer sees the same flow and refusals.
+ */
+import { DomainError } from '@bolusi/core';
+
+import { payoutFigures, type PayoutFigures } from './commands.js';
+import { commissionOn, type EarnedServisan } from './commission.js';
+import { PAY_PERMISSION, SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
+import type {
+  AdjustmentRow,
+  AdvanceRow,
+  KasbonStatement,
+  PayoutRow,
+  PayPeople,
+  PayStatement,
+  PayTerms,
+  RepaymentRow,
+} from './queries.js';
+import { monthOf } from './queries.js';
+import { PAY_REFUSALS } from './rules.js';
+import type { PayPerson, PayPort } from './runtime.js';
+
+type Input = Record<string, unknown>;
+/** A demo record that a cancel marks in place. */
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+export interface DemoPayOptions {
+  readonly now: number;
+  readonly actor: () => {
+    readonly userId: string;
+    readonly permissions: readonly string[];
+    readonly limits?: Readonly<Record<string, number>>;
+  };
+  /** The store's people, by id and name; owners among them are not paid through Gaji. */
+  readonly staff: readonly PayPerson[];
+  readonly owners: readonly string[];
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly notify: () => void;
+}
+
+const DAY = 86_400_000;
+
+export function demoPayRuntime(options: DemoPayOptions): PayPort & {
+  subscribe: (listener: () => void) => () => void;
+} {
+  const { now, actor, staff, owners, notify } = options;
+  let ids = 0;
+  let ticks = 0;
+  const clock = (): number => now + (ticks += 1) * 60_000;
+  const newId = (prefix: string): string => `${prefix}-${String((ids += 1))}`;
+  const can = (id: string): boolean => actor().permissions.includes(id);
+  const userId = (input: Input): string => String(input['userId']);
+
+  let storeRate: number | null = 10;
+  const terms = new Map<string, PayTerms>([
+    ['u-siti', { salary: 2_500_000, commissionPercent: null }],
+    ['u-budi', { salary: 2_000_000, commissionPercent: 15 }],
+    ['u-maria', { salary: 3_500_000, commissionPercent: null }],
+  ]);
+  const advances: Mutable<AdvanceRow & { userId: string }>[] = [
+    {
+      id: 'kb-1',
+      userId: 'u-siti',
+      amount: 1_500_000,
+      account: 'cash',
+      reason: 'Biaya sekolah anak',
+      installment: 500_000,
+      createdBy: 'u-andi',
+      createdAt: now - 40 * DAY,
+      voidedAt: null,
+      voidReason: null,
+    },
+  ];
+  const repayments: Mutable<RepaymentRow & { userId: string }>[] = [
+    {
+      id: 'kr-1',
+      userId: 'u-siti',
+      amount: 500_000,
+      via: SALARY_REPAYMENT,
+      payoutId: 'po-1',
+      note: null,
+      createdBy: 'u-andi',
+      createdAt: now - 28 * DAY,
+      voidedAt: null,
+      voidReason: null,
+    },
+  ];
+  const lastMonth = monthOf(now - 28 * DAY);
+  const payouts: Mutable<PayoutRow & { userId: string }>[] = [
+    {
+      id: 'po-1',
+      userId: 'u-siti',
+      month: lastMonth,
+      salary: 2_500_000,
+      commission: 0,
+      deduction: 500_000,
+      paid: 2_000_000,
+      account: 'cash',
+      note: null,
+      createdBy: 'u-andi',
+      createdAt: now - 28 * DAY,
+      voidedAt: null,
+      voidReason: null,
+    },
+    {
+      id: 'po-2',
+      userId: 'u-budi',
+      month: lastMonth,
+      salary: 2_000_000,
+      commission: 180_000,
+      deduction: 0,
+      paid: 2_180_000,
+      account: 'cash',
+      note: null,
+      createdBy: 'u-andi',
+      createdAt: now - 28 * DAY,
+      voidedAt: null,
+      voidReason: null,
+    },
+  ];
+  const adjustments: (AdjustmentRow & { userId: string })[] = [];
+  /** Servisan handed over and paid this month, by technician: number, charge and part cost. */
+  const handedOver: {
+    ticketId: string;
+    ticketNumber: string;
+    device: string;
+    customer: string | null;
+    technicianId: string;
+    earnedAt: number;
+    revenue: number;
+    partCost: number | null;
+  }[] = [
+    ['t-201', 'WMN-0201', 'Samsung Galaxy A55', 'Yohanes Wenda', 9, 450_000, 180_000],
+    ['t-202', 'WMN-0202', 'Oppo A78', 'Maria Rumbiak', 8, 250_000, 90_000],
+    ['t-203', 'WMN-0203', 'Xiaomi Redmi Note 13', 'Petrus Kambu', 8, 350_000, 150_000],
+    ['t-204', 'WMN-0204', 'Vivo Y36', 'Agustina Mandacan', 7, 200_000, 0],
+    ['t-205', 'WMN-0205', 'iPhone 11', 'Fransiskus Yoku', 6, 850_000, 420_000],
+    ['t-206', 'WMN-0206', 'Samsung Galaxy A15', 'Ester Ayomi', 5, 300_000, 110_000],
+    ['t-207', 'WMN-0207', 'Realme C55', 'Daniel Sawaki', 4, 180_000, 60_000],
+    ['t-209', 'WMN-0209', 'Infinix Hot 40', 'Lukas Tabuni', 2, 300_000, null],
+  ].map(([ticketId, ticketNumber, device, customer, days, revenue, partCost]) => ({
+    ticketId: ticketId as string,
+    ticketNumber: ticketNumber as string,
+    device: device as string,
+    customer: customer as string,
+    technicianId: 'u-budi',
+    earnedAt: now - (days as number) * DAY,
+    revenue: revenue as number,
+    partCost: partCost as number | null,
+  }));
+
+  const percentOf = (id: string): number | null => {
+    if (storeRate === null) return null;
+    return terms.get(id)?.commissionPercent ?? storeRate;
+  };
+  const lastPaidAt = (id: string): number =>
+    payouts
+      .filter((row) => row.userId === id && row.voidedAt === null)
+      .reduce((latest, row) => Math.max(latest, row.createdAt), 0);
+  const earned = (id: string): EarnedServisan[] => {
+    const percent = percentOf(id);
+    if (percent === null) return [];
+    return handedOver
+      .filter((row) => row.technicianId === id)
+      .map((row) => ({
+        ...row,
+        percent,
+        commission:
+          row.partCost === null ? null : commissionOn(row.revenue - row.partCost, percent),
+      }));
+  };
+  /** What is owed: commission earned and changed by hand since the last payout that stands. */
+  const commission = (id: string) => {
+    const since = lastPaidAt(id);
+    const rows = earned(id).filter((row) => row.earnedAt > since);
+    const earnedSum = rows.reduce((sum, row) => sum + (row.commission ?? 0), 0);
+    const adjusted = adjustments
+      .filter((row) => row.userId === id && row.createdAt > since)
+      .reduce((sum, row) => sum + row.amount, 0);
+    return {
+      earned: earnedSum,
+      adjusted,
+      paid: 0,
+      owed: earnedSum + adjusted,
+      pending: earned(id).filter((row) => row.commission === null).length,
+    };
+  };
+  const kasbon = (id: string): KasbonStatement => {
+    const mine = advances.filter((row) => row.userId === id);
+    const back = repayments.filter((row) => row.userId === id);
+    const out = mine
+      .filter((row) => row.voidedAt === null)
+      .reduce((sum, row) => sum + row.amount, 0);
+    const repaid = back
+      .filter((row) => row.voidedAt === null)
+      .reduce((sum, row) => sum + row.amount, 0);
+    const balance = Math.max(0, out - repaid);
+    // Oldest first, as the module allocates: the installments of the kasbon still open.
+    let left = repaid;
+    let installment = 0;
+    for (const row of [...mine]
+      .filter((r) => r.voidedAt === null)
+      .sort((a, b) => a.createdAt - b.createdAt)) {
+      const covered = Math.min(left, row.amount);
+      left -= covered;
+      if (covered < row.amount) installment += row.installment;
+    }
+    return {
+      balance,
+      installment: Math.min(installment, balance),
+      advances: [...mine].sort((a, b) => b.createdAt - a.createdAt),
+      repayments: [...back].sort((a, b) => b.createdAt - a.createdAt),
+    };
+  };
+  const statement = (id: string, at: number): PayStatement => {
+    const month = monthOf(at);
+    const own = terms.get(id) ?? null;
+    const since = lastPaidAt(id);
+    const mine = payouts
+      .filter((row) => row.userId === id)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    return {
+      userId: id,
+      terms: own,
+      percent: percentOf(id),
+      storePercent: storeRate,
+      commission: commission(id),
+      servisan: earned(id)
+        .filter((row) => row.earnedAt > since || row.commission === null)
+        .reverse(),
+      adjustments: adjustments
+        .filter((row) => row.userId === id)
+        .sort((a, b) => b.createdAt - a.createdAt),
+      payouts: mine,
+      ...(can(PAY_PERMISSION.advances) ? { kasbon: kasbon(id) } : {}),
+      month,
+      paidThisMonth: mine.some((row) => row.month === month && row.voidedAt === null),
+    };
+  };
+  const paidFigures = (id: string, at: number): PayoutFigures | null => {
+    const row = payouts.find(
+      (payout) => payout.userId === id && payout.month === monthOf(at) && payout.voidedAt === null,
+    );
+    return row === undefined
+      ? null
+      : {
+          salary: row.salary,
+          commission: row.commission,
+          deduction: row.deduction,
+          paid: row.paid,
+        };
+  };
+  const done = <T,>(result: T): T => {
+    notify();
+    return result;
+  };
+  const requireStaff = (id: string): void => {
+    if (id === actor().userId) {
+      throw PAY_REFUSALS.refuse('self', { code: 'PERMISSION_DENIED' });
+    }
+  };
+  const require = (permission: string): void => {
+    if (!can(permission)) throw new DomainError('PERMISSION_DENIED', { permissionId: permission });
+  };
+
+  const queries: Record<string, (input: Input) => unknown> = {
+    payPeople: (input) => {
+      require(PAY_PERMISSION.read);
+      const at = Number(input['at']);
+      const people = (input['userIds'] as string[]).map((id) => {
+        const c = commission(id);
+        return {
+          userId: id,
+          terms: terms.get(id) ?? null,
+          percent: percentOf(id),
+          commissionOwed: c.owed,
+          commissionPending: c.pending,
+          ...(can(PAY_PERMISSION.advances)
+            ? { kasbon: { balance: kasbon(id).balance, installment: kasbon(id).installment } }
+            : {}),
+          paidThisMonth: statement(id, at).paidThisMonth,
+          paid: paidFigures(id, at),
+        };
+      });
+      const board: PayPeople = { storeCommission: storeRate, month: monthOf(at), people };
+      return [board];
+    },
+    payPerson: (input) => {
+      require(PAY_PERMISSION.read);
+      return [statement(userId(input), Number(input['at']))];
+    },
+    kasbon: (input) => {
+      require(PAY_PERMISSION.advances);
+      return [kasbon(userId(input))];
+    },
+    kasbonBalances: (input) => {
+      require(PAY_PERMISSION.advances);
+      return (input['userIds'] as string[]).map((id) => ({
+        userId: id,
+        balance: kasbon(id).balance,
+        installment: kasbon(id).installment,
+      }));
+    },
+  };
+
+  const commands: Record<string, (input: Input) => unknown> = {
+    setTerms: (input) => {
+      require(PAY_PERMISSION.manage);
+      requireStaff(userId(input));
+      terms.set(userId(input), {
+        salary: Number(input['salary']),
+        commissionPercent:
+          input['commissionPercent'] === null || input['commissionPercent'] === undefined
+            ? null
+            : Number(input['commissionPercent']),
+      });
+      return done(null);
+    },
+    setStoreCommission: (input) => {
+      require(PAY_PERMISSION.manage);
+      storeRate = input['commissionPercent'] === null ? null : Number(input['commissionPercent']);
+      return done(null);
+    },
+    giveAdvance: (input) => {
+      require(PAY_PERMISSION.advances);
+      requireStaff(userId(input));
+      const amount = Number(input['amount']);
+      const limit = actor().limits?.[PAY_PERMISSION.advances];
+      if (limit !== undefined && amount > limit) {
+        throw PAY_REFUSALS.refuse('overLimit', { code: 'PERMISSION_DENIED' });
+      }
+      const id = newId('kb');
+      advances.push({
+        id,
+        userId: userId(input),
+        amount,
+        account: String(input['account']),
+        reason: String(input['reason']),
+        installment: Number(input['installment']),
+        createdBy: actor().userId,
+        createdAt: clock(),
+        voidedAt: null,
+        voidReason: null,
+      });
+      return done({ advanceId: id });
+    },
+    repayAdvance: (input) => {
+      require(PAY_PERMISSION.advances);
+      const amount = Number(input['amount']);
+      if (amount > kasbon(userId(input)).balance) {
+        throw PAY_REFUSALS.refuse('aboveBalance', { code: 'VALIDATION_FAILED' });
+      }
+      const id = newId('kr');
+      repayments.push({
+        id,
+        userId: userId(input),
+        amount,
+        via: String(input['account']),
+        payoutId: null,
+        note: (input['note'] as string | null) ?? null,
+        createdBy: actor().userId,
+        createdAt: clock(),
+        voidedAt: null,
+        voidReason: null,
+      });
+      return done({ repaymentId: id });
+    },
+    writeOffAdvance: (input) => {
+      require(PAY_PERMISSION.manage);
+      const balance = kasbon(userId(input)).balance;
+      repayments.push({
+        id: newId('kr'),
+        userId: userId(input),
+        amount: balance,
+        via: WRITTEN_OFF,
+        payoutId: null,
+        note: String(input['reason']),
+        createdBy: actor().userId,
+        createdAt: clock(),
+        voidedAt: null,
+        voidReason: null,
+      });
+      return done(null);
+    },
+    voidAdvance: (input) => {
+      require(PAY_PERMISSION.manage);
+      const row = advances.find((r) => r.id === input['id']);
+      if (row === undefined) throw PAY_REFUSALS.refuse('advanceNotFound');
+      if (kasbon(row.userId).balance < row.amount) {
+        throw PAY_REFUSALS.refuse('advanceSettled', { code: 'VALIDATION_FAILED' });
+      }
+      row.voidedAt = clock();
+      row.voidReason = String(input['reason']);
+      return done(null);
+    },
+    voidRepayment: (input) => {
+      require(PAY_PERMISSION.advances);
+      const row = repayments.find((r) => r.id === input['id']);
+      if (row === undefined) throw PAY_REFUSALS.refuse('repaymentNotFound');
+      row.voidedAt = clock();
+      row.voidReason = String(input['reason']);
+      return done(null);
+    },
+    payMonth: (input) => {
+      require(PAY_PERMISSION.pay);
+      const id = userId(input);
+      requireStaff(id);
+      const at = Number(input['at']);
+      const now = statement(id, at);
+      if (now.paidThisMonth) throw PAY_REFUSALS.refuse('monthPaid', { code: 'VALIDATION_FAILED' });
+      const figures = payoutFigures({
+        salary: Number(input['salary']),
+        owed: now.commission.owed,
+        deduction: Number(input['deduction']),
+        kasbon: kasbon(id).balance,
+      });
+      const payoutId = newId('po');
+      const createdAt = clock();
+      payouts.push({
+        id: payoutId,
+        userId: id,
+        month: String(input['month']),
+        ...figures,
+        account: String(input['account']),
+        note: (input['note'] as string | null) ?? null,
+        createdBy: actor().userId,
+        createdAt,
+        voidedAt: null,
+        voidReason: null,
+      });
+      if (figures.deduction > 0) {
+        repayments.push({
+          id: newId('kr'),
+          userId: id,
+          amount: figures.deduction,
+          via: SALARY_REPAYMENT,
+          payoutId,
+          note: null,
+          createdBy: actor().userId,
+          createdAt,
+          voidedAt: null,
+          voidReason: null,
+        });
+      }
+      return done({ payoutId, ...figures });
+    },
+    voidPayout: (input) => {
+      require(PAY_PERMISSION.manage);
+      const row = payouts.find((r) => r.id === input['payoutId']);
+      if (row === undefined) throw PAY_REFUSALS.refuse('payoutNotFound');
+      const at = clock();
+      row.voidedAt = at;
+      row.voidReason = String(input['reason']);
+      const repayment = repayments.find((r) => r.id === input['repaymentId']);
+      if (repayment !== undefined) {
+        repayment.voidedAt = at;
+        repayment.voidReason = String(input['reason']);
+      }
+      return done(null);
+    },
+    adjustCommission: (input) => {
+      require(PAY_PERMISSION.manage);
+      requireStaff(userId(input));
+      adjustments.push({
+        id: newId('ka'),
+        userId: userId(input),
+        amount: Number(input['amount']),
+        reason: String(input['reason']),
+        createdBy: actor().userId,
+        createdAt: clock(),
+      });
+      return done(null);
+    },
+  };
+
+  const port = {
+    get userId() {
+      return actor().userId;
+    },
+    query: (name: string, input: Input) => {
+      try {
+        return Promise.resolve({ rows: queries[name]!(input), nextCursor: null });
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    },
+    run: (name: string, input: Input) => {
+      try {
+        return Promise.resolve(commands[name]!(input));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    },
+    hasPermission: can,
+    colleagueHasPermission: (id: string, permission: string) =>
+      permission === PAY_PERMISSION.manage
+        ? owners.includes(id)
+        : permission === PAY_PERMISSION.own,
+    limitOf: (permission: string) => (can(permission) ? (actor().limits?.[permission] ?? null) : 0),
+    newId: () => newId('pay'),
+    staff: () => Promise.resolve(staff),
+    // "Gaji saya", as the server answers it: the signed-in person's own, kasbon and all.
+    own: (at: number) => {
+      const id = actor().userId;
+      return Promise.resolve({
+        ok: true as const,
+        statement: { ...statement(id, at), kasbon: kasbon(id) },
+      });
+    },
+    subscribe: options.subscribe,
+  };
+  return port as unknown as PayPort & { subscribe: (listener: () => void) => () => void };
+}

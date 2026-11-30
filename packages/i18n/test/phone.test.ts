@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatPhone, keepCodeWhole, keepNumbersWhole } from '../src/index.js';
+import { formatPhone, keepCodeWhole, joinFactsWhole, keepNumbersWhole } from '../src/index.js';
 
 describe('formatPhone', () => {
   it('groups Indonesian mobile numbers in fours', () => {
@@ -33,7 +33,11 @@ describe('keepNumbersWhole', () => {
     expect(keepNumbersWhole('Harga diubah · Servisan K7Q-0039')).toBe(
       'Harga diubah · Servisan K7Q\u20110039',
     );
+    expect(keepNumbersWhole('Diterima dari PO-W4M-0002')).toBe(
+      'Diterima dari PO\u2011W4M\u20110002',
+    );
     expect(keepNumbersWhole('Wi-Fi rusak')).toBe('Wi-Fi rusak');
+    expect(keepNumbersWhole('COD-ABC')).toBe('COD-ABC');
   });
 
   it('still lets the words around and between numbers wrap', () => {
@@ -47,5 +51,13 @@ describe('keepNumbersWhole', () => {
 describe('keepCodeWhole', () => {
   it('makes every hyphen in a code non-breaking', () => {
     expect(keepCodeWhole('PO-W4M-0002')).toBe('PO‑W4M‑0002');
+  });
+});
+
+describe('joinFactsWhole', () => {
+  it('wraps only between facts, the separator leading the fact after it', () => {
+    expect(joinFactsWhole(['Xiaomi Redmi Note 12', '', 'Yosua Wonda'])).toBe(
+      'Xiaomi\u00A0Redmi\u00A0Note\u00A012 ·\u00A0Yosua\u00A0Wonda',
+    );
   });
 });

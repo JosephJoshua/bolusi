@@ -23,7 +23,8 @@
     "opnameRejected": "Stock opname dibatalkan",
     "opnameStockAdjusted": "Stok disesuaikan dari stock opname",
     "stockDamaged": "Sparepart dipindah ke Rusak",
-    "rusakRestored": "Sparepart dikembalikan dari Rusak"
+    "rusakRestored": "Sparepart dikembalikan dari Rusak",
+    "stockReturned": "Sparepart diretur ke supplier"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -78,6 +79,7 @@
     "noFilterMatches": "Tidak ada barang yang cocok dengan filter ini.",
     "allCategories": "Semua",
     "noCategory": "Tanpa kategori",
+    "more": "Lainnya",
     "manageCategories": "Atur kategori",
     "filter": "Filter",
     "filterCount": "Filter ({count})",
@@ -149,6 +151,7 @@
     "fits": "Cocok untuk",
     "history": "Riwayat",
     "noHistory": "Belum ada keluar masuk stok di toko ini.",
+    "noDetails": "Belum ada detail. Ketuk Ubah untuk menambahkan.",
     "title": "Detail barang",
     "category": "Kategori",
     "barcode": "Barcode",
@@ -157,6 +160,7 @@
   },
   "movement": {
     "counted": "Dikoreksi menjadi {count}",
+    "countedSame": "Dicek, cocok: {count}",
     "taken": "Diambil untuk {use}",
     "putBack": "Dikembalikan dari {use}",
     "received": "Diterima dari {source}",
@@ -164,6 +168,9 @@
     "transferIn": "Diterima dari {transfer}",
     "transferBack": "Kembali dari {transfer}",
     "transferArrivedLate": "Akhirnya sampai, {transfer}",
+    "supplierReturn": "Retur ke supplier, {return}",
+    "returnReplaced": "Pengganti retur {return}",
+    "returnRefused": "Ditolak supplier, {return}",
     "opname": "Stock opname {opname}: {count}",
     "toRusak": "Dipindah ke Rusak",
     "fromRusak": "Dikembalikan dari Rusak ke stok",
@@ -207,6 +214,7 @@
     "added": "Barang ditambahkan.",
     "saved": "Perubahan disimpan.",
     "counted": "Stok dikoreksi.",
+    "countedSame": "Stok cocok dan sudah dicatat.",
     "archived": "Barang diarsipkan.",
     "restored": "Barang aktif kembali.",
     "taken": "Sparepart diambil.",
@@ -282,7 +290,14 @@
     "noOptions": "Belum ada pilihan. Pilihan baru juga dapat ditulis saat mengisi barang.",
     "kindLabel": "Jenis kolom",
     "formatHintPc": "Tambahkan ke nama:",
-    "optionsPlaceholder": "Tulis pilihan, lalu Enter"
+    "optionsPlaceholder": "Tulis pilihan, lalu Enter",
+    "searchHint": "Cari kategori atau kolom",
+    "kindColumn": "Jenis",
+    "shown": {
+      "part": "Sparepart",
+      "other": "Bukan sparepart",
+      "archived": "Diarsipkan"
+    }
   },
   "desk": {
     "col": {
@@ -292,14 +307,8 @@
       "stock": "Stok"
     },
     "filter": {
-      "category": "Kategori",
-      "clear": "Hapus filter",
-      "reset": "Hapus semua filter",
-      "search": "Cari",
-      "noMatches": "Tidak ada yang cocok",
-      "chosen": "{count} dipilih"
+      "category": "Kategori"
     },
-    "results": "{count} barang",
     "closePart": "Tutup barang"
   },
   "cost": {
@@ -339,8 +348,7 @@
     "hint": {
       "name": "Kosongkan untuk nama otomatis: {format}",
       "fits": "Pisahkan dengan koma, misalnya Redmi Note 10, Redmi Note 10S",
-      "list": "Pisahkan dengan koma",
-      "sheet": "Ketik langsung, atau salin dari Excel lalu tempel dengan Ctrl+V. Judul kolom ikut dikenali."
+      "list": "Pisahkan dengan koma"
     },
     "row": "Baris {n}",
     "deleteRow": "Hapus baris",
@@ -354,7 +362,7 @@
     "section": "Kiriman",
     "list": {
       "new": "Kirim ke toko lain",
-      "open": "Belum selesai",
+      "open": "Berjalan",
       "all": "Semua",
       "emptyOpen": "Tidak ada kiriman yang belum selesai.",
       "emptyAll": "Belum ada kiriman antar toko.",
@@ -379,14 +387,16 @@
       "cancelled": "Dibatalkan {date} oleh {name}",
       "lines": "Sparepart",
       "arrivedOf": "{arrived} dari {sent} sampai",
-      "missing": "Belum sampai {count}",
+      "missing": "{count} belum sampai",
       "extra": "Lebih {count}",
       "notSent": "Tidak terkirim",
-      "overHint": "Tercatat sampai lebih banyak dari yang dikirim. Pemilik toko pengirim perlu menyelesaikannya.",
-      "missingHint": "Pemilik toko pengirim dapat mengembalikan yang belum sampai ke stok atau mencatatnya hilang.",
+      "overHint": "Tercatat sampai lebih banyak dari yang dikirim.",
       "history": "Riwayat",
       "arrival": "Diterima",
-      "line": "{name} × {qty}"
+      "line": "{name}\u00a0×\u00a0{qty}",
+      "backCount": "{count} kembali ke stok",
+      "lostCount": "{count} hilang",
+      "entry": "{label}: {count} sparepart"
     },
     "outcome": {
       "back": "Kembali ke stok",
@@ -407,6 +417,8 @@
       "title": "Kirim sparepart",
       "store": "Toko tujuan",
       "noStores": "Belum ada toko lain di usaha ini.",
+      "pickStore": "Pilih toko tujuan",
+      "storeSearchHint": "Cari nama toko",
       "lines": "Sparepart",
       "addPart": "Tambah sparepart",
       "noParts": "Belum ada sparepart.",
@@ -419,26 +431,26 @@
     },
     "receive": {
       "title": "Terima kiriman",
-      "hint": "Isi jumlah yang benar-benar sampai.",
       "arrived": "Sampai",
       "save": "Masukkan ke stok",
       "nothing": "Isi jumlah yang sampai terlebih dahulu.",
-      "note": "Catatan (opsional)"
+      "note": "Catatan (opsional)",
+      "sent": "Dikirim {count}",
+      "waiting": "Masih ditunggu {count}"
     },
     "settle": {
       "title": "Selesaikan kiriman",
-      "hintMissing": "Untuk yang belum sampai: kembalikan ke stok toko ini atau catat hilang.",
-      "hintOver": "Yang tercatat sampai di toko tujuan dikurangi dari stok toko ini.",
       "back": "Kembali ke stok",
       "lost": "Hilang",
       "arrived": "Ternyata sampai",
-      "open": "Belum sampai {count}",
+      "open": "{count} belum sampai",
       "over": "Lebih {count}",
       "reason": "Alasan hilang",
       "save": "Simpan",
       "nothing": "Isi jumlah terlebih dahulu.",
       "tooMany": "Melebihi yang belum sampai.",
-      "needReason": "Tulis alasan terlebih dahulu."
+      "needReason": "Tulis alasan terlebih dahulu.",
+      "overCaption": "Dikurangi dari stok toko ini"
     },
     "done": {
       "sent": "Sparepart dikirim.",
@@ -458,7 +470,16 @@
         "stage": "Status",
         "date": "Tanggal"
       },
-      "close": "Tutup kiriman"
+      "close": "Tutup kiriman",
+      "searchHint": "Cari nomor kiriman, toko, atau pengirim",
+      "filter": {
+        "direction": "Arah",
+        "out": "Dikirim",
+        "in": "Diterima",
+        "store": "Toko",
+        "stage": "Status",
+        "sent": "Tanggal kirim"
+      }
     }
   },
   "pick": {
@@ -547,7 +568,10 @@
       "closed": "Penghitungan sudah selesai.",
       "countRusak": "Jumlah rusak {name}",
       "rusak": "Rusak",
-      "countedRusak": "Rusak {count}"
+      "countedRusak": "Rusak {count}",
+      "col": {
+        "count": "Jumlah"
+      }
     },
     "submit": {
       "action": "Selesai hitung",
@@ -585,7 +609,6 @@
       "recount": "Minta hitung ulang",
       "expectedShort": "Stok {count}",
       "countedShort": "Dihitung {count}",
-      "pickHint": "Ketuk barang untuk minta hitung ulang.",
       "rusak": "Rusak"
     },
     "recount": {
@@ -596,7 +619,7 @@
     },
     "approve": {
       "action": "Setujui",
-      "title": "Setujui stock opname",
+      "title": "Setujui opname",
       "missingAsZero": "Anggap 0",
       "missingAsZeroCaption": "{count} barang yang belum dihitung masih punya stok. Tanpa ini, stoknya tidak berubah.",
       "adjust": "{count} barang disesuaikan ke jumlah yang dihitung.",
@@ -629,7 +652,8 @@
       "recount": "Hitung ulang diminta.",
       "approved": "Stock opname disetujui. Stok sudah disesuaikan.",
       "rejected": "Stock opname dibatalkan.",
-      "printed": "Lembar hitung dicetak"
+      "printed": "Lembar hitung dicetak",
+      "applied": "Perubahan stok diterapkan."
     },
     "paper": {
       "print": "Cetak lembar",
@@ -670,6 +694,11 @@
       "rusak": "Jumlah rusak",
       "rusakAdd": "Hitung yang rusak",
       "rusakHint": "Sparepart rusak yang disimpan terpisah."
+    },
+    "unapplied": {
+      "mine": "{count} perubahan stok belum diterapkan.",
+      "other": "{count} perubahan stok belum masuk dari perangkat {name}.",
+      "apply": "Terapkan"
     }
   },
   "rusak": {
@@ -695,7 +724,7 @@
     "moveTitle": "Pilih kategori untuk {count} barang",
     "moveAsk": "Pindahkan {count} barang ke {name}?",
     "moved": "{count} barang dipindahkan ke {name}.",
-    "losing": "Isian {count} barang tidak ada di kategori {name} dan akan dihapus.",
+    "losing": "Nilai kolom pada {count} barang tidak ada di kategori {name} dan akan dihapus.",
     "moveConfirm": "Pindahkan",
     "archiveTitle": "Arsipkan {count} barang?",
     "archived": "{count} barang diarsipkan.",

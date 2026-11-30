@@ -36,7 +36,11 @@ import { notaPhotosMigration } from './040-nota-photos.js';
 import { opnameCountPlacesMigration } from './041-opname-count-places.js';
 import { moneyCategoriesMigration } from './042-money-categories.js';
 import { conflictAuthorsMigration } from './043-conflict-authors.js';
-import { supplierWordsMigration } from './044-supplier-words.js';
+import { supplierReturnsMigration } from './044-supplier-returns.js';
+import { repairPricesMigration } from './045-repair-prices.js';
+import { opnameAdjustedMigration } from './046-opname-adjusted.js';
+import { staffPayMigration } from './047-staff-pay.js';
+import { supplierWordsMigration } from './048-supplier-words.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -77,6 +81,10 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   opnameCountPlacesMigration,
   moneyCategoriesMigration,
   conflictAuthorsMigration,
+  supplierReturnsMigration,
+  repairPricesMigration,
+  opnameAdjustedMigration,
+  staffPayMigration,
   supplierWordsMigration,
 ];
 

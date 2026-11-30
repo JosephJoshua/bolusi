@@ -1,7 +1,7 @@
 // One order beside the orders list: the supplier, each part with how many came, and every delivery.
 // A draft is finished and placed from here; a placed order is received and sent to the supplier;
 // either can be cancelled. Live like the phone's: a sync redraws it.
-import { formatDate, formatDateTime, t } from '@bolusi/i18n';
+import { formatDate, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -20,7 +20,7 @@ import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { useOrderActions } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl } from '../order-message.js';
-import { STAGE_CHIP, orderActions, showsReceived } from '../order-form.js';
+import { STAGE_CHIP, orderActions, receiptEntry, showsReceived } from '../order-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import type { OrderDetailRow, ReceiptCostRow } from '../queries.js';
 import { OrderCostsSection, PriceDialog } from './costs.js';
@@ -235,7 +235,9 @@ export function OrderPane({
               </p>
             )}
             {row.stage === 'over' ? (
-              <p className="text-body text-warning">{tp('purchasing.order.overHint')}</p>
+              <div data-testid={`${testId}.overHint`}>
+                <Banner tone="warning" message={tp('purchasing.order.overHint')} />
+              </div>
             ) : null}
           </div>
         )}
@@ -310,26 +312,13 @@ export function OrderPane({
 
         {row.receipts.length === 0 ? null : (
           <Section title={tp('purchasing.order.receipts')} testId={`${testId}.receipts`}>
-            <Timeline
-              entries={row.receipts.map((receipt) => ({
-                key: receipt.id,
-                title: receipt.lines
-                  .map((line) =>
-                    tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }),
-                  )
-                  .join(', '),
-                meta: [formatDateTime(receipt.at), receipt.userName]
-                  .filter((part) => part !== null)
-                  .join(' · '),
-                ...(receipt.note === null ? {} : { detail: receipt.note }),
-              }))}
-              testId={`${testId}.timeline`}
-            />
+            <Timeline entries={row.receipts.map(receiptEntry)} testId={`${testId}.timeline`} />
           </Section>
         )}
 
         {actions.includes('cancel') ? (
-          <div>
+          // The last move on an order, centred at the end like every pane's final action.
+          <div className="flex justify-center">
             <Button
               label={tp(
                 row.stage === 'draft'
@@ -337,7 +326,6 @@ export function OrderPane({
                   : 'purchasing.action.cancel',
               )}
               variant="dangerText"
-              className="-ml-3"
               onClick={() => setTask('cancel')}
               disabled={runner.busy}
               data-testid={`${testId}.cancel`}

@@ -33,11 +33,10 @@
  *   unauthorized  — `unauthorized`: the signed-in user may not sign off this work (02-permissions).
  *                   Distinct from empty, with a back CTA, per §5.
  */
-import { t, translateErrorCode } from '@bolusi/i18n';
+import { hasKey, t, translateErrorCode } from '@bolusi/i18n';
 import {
   AppShell,
   Button,
-  EmptyState,
   ErrorState,
   LoadingState,
   UnauthorizedState,
@@ -45,6 +44,9 @@ import {
   color,
   radius,
   space,
+  type,
+  Text,
+  TextButton,
 } from '@bolusi/ui';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -155,31 +157,17 @@ export function SignaturePadScreen({
       avatar={avatar}
       bottomAction={
         state.kind === 'ready' || state.kind === 'saving' ? (
-          <View style={styles.actions}>
-            <Button
-              // "Hapus" — the catalog's word for erase (`core.action.delete`). Secondary, and above
-              // the primary rather than beside it: §3.1 keeps a destructive-feeling control away
-              // from the one that commits, because at a counter the two get pressed by feel.
-              label={t('core.action.delete')}
-              variant="secondary"
-              onPress={onClear}
-              // Nothing to clear is nothing to press. §3.1's disabled state still announces itself
-              // to accessibility, so this reads as "not yet" rather than as a dead control.
-              disabled={!hasStrokes || state.kind === 'saving'}
-              testID="signature-clear"
-            />
-            <Button
-              label={t('core.action.save')}
-              onPress={onSave}
-              // An unsigned pad cannot be saved: a blank white PNG is a valid file that would sit
-              // in the record as an acknowledgement nobody gave (see `signature.ts`'s `refused_empty`,
-              // which is the same rule enforced again where it cannot be bypassed by a UI bug).
-              disabled={!hasStrokes || state.kind === 'saving'}
-              // LOCAL work (§3.1): rasterise, encode, hash, move, insert. Never a network wait.
-              busy={state.kind === 'saving'}
-              testID="signature-save"
-            />
-          </View>
+          <Button
+            label={t('core.action.save')}
+            onPress={onSave}
+            // An unsigned pad cannot be saved: a blank white PNG is a valid file that would sit
+            // in the record as an acknowledgement nobody gave (see `signature.ts`'s `refused_empty`,
+            // which is the same rule enforced again where it cannot be bypassed by a UI bug).
+            disabled={!hasStrokes || state.kind === 'saving'}
+            // LOCAL work (§3.1): rasterise, encode, hash, move, insert. Never a network wait.
+            busy={state.kind === 'saving'}
+            testID="signature-save"
+          />
         ) : undefined
       }
       testID="signature-screen"
@@ -190,6 +178,7 @@ export function SignaturePadScreen({
         onStrokeEnd,
         onRetry,
         onBack,
+        onClear,
         onPadLayout,
       })}
     </AppShell>
@@ -206,6 +195,7 @@ function content(
     readonly onStrokeEnd: () => void;
     readonly onRetry: () => void;
     readonly onBack: () => void;
+    readonly onClear: () => void;
     readonly onPadLayout: ((pad: PadSize) => void) | undefined;
   },
 ): ReactNode {
@@ -240,9 +230,14 @@ function content(
         <ErrorState
           // A code the catalog covers reads its real message, not "Terjadi kesalahan" (129 item 10;
           // the same fix task 125 made in CaptureScreen). Uncovered codes still degrade to UNEXPECTED
-          // inside `translateErrorCode` (07-i18n §4.2).
-          title={translateErrorCode(state.code)}
+          // inside `translateErrorCode` (07-i18n §4.2); here they say the signature was not saved.
+          title={
+            hasKey(`core.errors.${state.code}`)
+              ? translateErrorCode(state.code)
+              : t('core.signature.notSaved')
+          }
           errorCode={state.code}
+          detailsLabel={t('core.status.supportDetails')}
           retryLabel={t('core.action.retry')}
           onRetry={handlers.onRetry}
           testID="signature-failed"
@@ -253,13 +248,20 @@ function content(
     case 'saving':
       return (
         <View style={styles.pad} testID="signature-pad">
-          {/* §5's Empty, BEHIND the drawing surface so the first touch reaches the pad and not a
-              prompt that has to be dismissed. It disappears the moment there is ink. */}
+          {/* The empty pad says what to do, BEHIND the drawing surface so the first touch reaches the
+              pad and not a prompt that has to be dismissed. It disappears the moment there is ink. */}
           {hasStrokes ? null : (
-            <View style={styles.prompt} testID="signature-empty">
-              <EmptyState title={t('core.status.empty')} testID="signature-empty-state" />
+            <View style={styles.prompt} testID="signature-empty" pointerEvents="none">
+              <Text style={styles.promptText} testID="signature-empty-state">
+                {t('core.signature.hint')}
+              </Text>
             </View>
           )}
+          {/* The line people sign on, like the one on a paper form: it stays under the ink. */}
+          <View style={styles.baseline} pointerEvents="none" testID="signature-baseline">
+            <Text style={styles.baselineMark}>×</Text>
+            <View style={styles.baselineRule} />
+          </View>
           <View
             style={styles.surface}
             testID="signature-surface"
@@ -309,6 +311,17 @@ function content(
               />
             ))}
           </View>
+          {/* "Hapus" erases the ink only, so it sits in the pad's corner once there is ink, quiet
+              and away from "Simpan" in the bottom bar. */}
+          {hasStrokes && state.kind === 'ready' ? (
+            <View style={styles.clear}>
+              <TextButton
+                label={t('core.signature.clear')}
+                onPress={handlers.onClear}
+                testID="signature-clear"
+              />
+            </View>
+          ) : null}
         </View>
       );
   }
@@ -348,5 +361,22 @@ const styles = StyleSheet.create({
     transformOrigin: 'left center',
     borderRadius: radius.full,
   },
-  actions: { gap: space.sm },
+  clear: { position: 'absolute', top: space.xs, right: space.xs },
+  baseline: {
+    position: 'absolute',
+    left: space.xl,
+    right: space.xl,
+    bottom: '25%',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    columnGap: space.sm,
+  },
+  baselineMark: { ...type.heading, color: color.textMuted },
+  baselineRule: {
+    flex: 1,
+    height: border.hairline,
+    backgroundColor: color.border,
+    marginBottom: space.xs,
+  },
+  promptText: { ...type.bodySm, color: color.textMuted, textAlign: 'center', padding: space.lg },
 });

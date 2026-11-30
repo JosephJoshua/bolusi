@@ -16,7 +16,13 @@ import type { MoneyEntryRow, PaymentAccountRow } from '../src/money/queries.js';
 import { billOverdue, type BillDetailRow, type BillRow } from '../src/purchasing/bills/queries.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import { allocate } from '../src/purchasing/payments/balances.js';
-import { sourceLabel } from '../src/purchasing/payments/pay-form.js';
+import {
+  billChip,
+  billRowLines,
+  paymentLine,
+  severalDrawers,
+  sourceLabel,
+} from '../src/purchasing/payments/pay-form.js';
 import type { PaymentSourceRow } from '../src/purchasing/payments/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -396,11 +402,12 @@ describe('paying from another drawer', () => {
     const sources = (await h.purchasingQuery('paymentSources', {}, h.ownerId))
       .rows as PaymentSourceRow[];
     expect(sources.filter((row) => row.kind === 'cash')).toEqual([
-      { source: 'cash', kind: 'cash', name: null },
-      { source: ref, kind: 'cash', name: 'Laci aksesoris' },
+      // What each drawer holds now, so the form warns before a payment it cannot cover.
+      { source: 'cash', kind: 'cash', name: null, balance: 50_000 },
+      { source: ref, kind: 'cash', name: 'Laci aksesoris', balance: 200_000 },
     ]);
     // Among other drawers the main one reads as Kas names it.
-    expect(sources.map((row) => sourceLabel(row, sources))).toEqual([
+    expect(sources.map((row) => sourceLabel(row, severalDrawers(sources)))).toEqual([
       'Laci utama',
       'Laci aksesoris',
       'Uang pribadi pemilik',
@@ -437,6 +444,11 @@ describe('paying from another drawer', () => {
     await h.purchasing('voidSupplierPayment', { paymentId, reason: 'Salah laci' }, h.ownerId);
     expect(await drawerOf(h, ref)).toBe(200_000);
     await expectBalancedBooks(h);
+
+    // Paid from the main drawer, the payment names it as the picker did: "Laci utama".
+    await pay(h, { supplierId, billId, amount: 10_000, source: 'cash' });
+    const fromMain = (await bill(h, billId)).payments.find((row) => row.source === 'cash')!;
+    expect(paymentLine(fromMain)).toContain('Laci utama');
   });
 
   test('a drawer the payer does not use is refused, on both sides of the payment', async () => {
@@ -590,5 +602,45 @@ describe('allocate', () => {
       ]),
     );
     expect(allocate([...bills].reverse(), [...payments].reverse())).toEqual(once);
+  });
+});
+
+describe('how a bill reads in the list', () => {
+  const DAY = 86_400_000;
+  const today = Date.UTC(2026, 7, 10) - 9 * 3_600_000;
+  const bill = {
+    billNumber: 'TG-W4M-0002',
+    status: 'open' as const,
+    balance: 1_390_000,
+    total: 1_500_000,
+  };
+
+  test('a partly paid bill says what is left, then when it falls due, its number and the nota', () => {
+    const lines = billRowLines({ ...bill, dueOn: today - 8 * DAY }, 'Nota SJ-0912', today);
+    expect(lines.owed).toBe('Sisa Rp 1.390.000');
+    // Each part is kept whole: no space or hyphen inside one can break the line.
+    expect(lines.meta.split(' · ')).toEqual([
+      expect.stringMatching(/^Jatuh tempo \d\d\/\d\d\/2026$/),
+      'TG‑W4M‑0002',
+      'Nota SJ‑0912',
+    ]);
+    expect(billChip({ ...bill, dueOn: today - 8 * DAY }, today).key).toBe(
+      'purchasing.bill.statusLate',
+    );
+  });
+
+  test('an unpaid bill shows its total once, on the row, not again as what is left', () => {
+    const lines = billRowLines({ ...bill, total: 1_390_000, dueOn: today }, 'Nota SJ-0912', today);
+    expect(lines.owed).toBeNull();
+    expect(lines.meta).toMatch(/^Jatuh\u00a0tempo/);
+  });
+
+  test('a settled bill leaves the amount and due date to its chip', () => {
+    const lines = billRowLines({ ...bill, balance: 0, dueOn: today }, 'Nota SJ-0912', today);
+    expect(lines.owed).toBeNull();
+    expect(lines.meta).toBe('TG‑W4M‑0002 · Nota SJ‑0912');
+    expect(billChip({ ...bill, balance: 0, dueOn: today }, today).key).toBe(
+      'purchasing.bill.settled',
+    );
   });
 });
