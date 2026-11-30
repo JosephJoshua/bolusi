@@ -8,7 +8,7 @@ import idCatalog from '../money/i18n/id.json' with { type: 'json' };
 import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { methodStores, methodSummary } from '../src/money/methods.js';
 import { historyEmptyKey, shiftDay } from '../src/money/day-records.js';
-import { MONEY_PERMISSION } from '../src/money/constants.js';
+import { DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from '../src/money/constants.js';
 import { turnedDownLines } from '../src/money/void-ask.js';
 import { refundLimitText } from '../src/money/refund.js';
 import { createDrawerChoice, pickDrawer } from '../src/money/drawer-choice.js';
@@ -360,7 +360,16 @@ describe('history', () => {
 
   test('Metode offers the drawers first, then each account, by the names Riwayat uses', () => {
     const drawers: DrawerRow[] = [
-      { ref: 'cash', name: null, main: true, roleIds: [], active: true, usable: true },
+      {
+        ref: 'cash',
+        name: null,
+        main: true,
+        roleIds: [],
+        active: true,
+        usable: true,
+        cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
+        cashOutLimitSet: false,
+      },
       {
         ref: 'account:acc',
         name: 'Laci aksesoris',
@@ -368,6 +377,8 @@ describe('history', () => {
         roleIds: [],
         active: true,
         usable: true,
+        cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
+        cashOutLimitSet: false,
       },
     ];
     expect(

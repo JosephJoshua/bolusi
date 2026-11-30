@@ -72,6 +72,8 @@ test('an owner adds a cost category, then files a cost and other money in from K
   await fill(page, 'money.move.amount', '1500000');
   await fill(page, 'money.move.reason', 'Sewa November');
   await tap(page, 'money.move.category.utilities');
+  // A cost from the bank carries its receipt too.
+  await tap(page, 'money.move.receipt.press');
   await shoot(page, 'move-expense-bank');
   await tap(page, 'money.move.primary');
   // Not one of the drawer's moves: it shows on the bank's line in Posisi kas.
