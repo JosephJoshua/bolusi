@@ -1156,6 +1156,10 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const read = purchasingFor(userId).readNota;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
     },
+    'purchasing.loadPhoto': (userId: string, ref: ThumbnailRef) => {
+      const load = purchasingFor(userId).loadPhoto;
+      return load === undefined ? Promise.resolve({ kind: 'unavailable' }) : load(ref);
+    },
     'repair.ticketSyncStatuses': (userId: string, ticketIds: readonly string[]) =>
       repairFor(userId).ticketSyncStatuses(ticketIds),
     'repair.technicians': (userId: string) => repairFor(userId).technicians(),

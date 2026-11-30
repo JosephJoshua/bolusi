@@ -95,6 +95,8 @@ export {
   type PhotoViewerLabels,
   type ViewerPhoto,
 } from './components/Photo.js';
+export { PageView, type PageViewLabels } from './components/PageView.js';
+export { PickButton, type PickButtonOption } from './components/PickButton.js';
 export { Pagination, pageWindow, type PaginationLabels } from './components/Pagination.js';
 export { OverflowText } from './components/OverflowText.js';
 export { QrCode } from './components/QrCode.js';
