@@ -13,6 +13,7 @@ import {
   type QueryPage,
   type TablePage,
 } from '@bolusi/core';
+import type { MediaRefMime, ThumbnailRef } from '@bolusi/schemas';
 
 import type { InventoryDatabase } from '../inventory/schema.js';
 import { deviceCode } from '../shared/device-code.js';
@@ -79,7 +80,12 @@ export interface OrderDetailRow extends OrderRow {
   /** Newest first. */
   readonly receipts: readonly ReceiptRow[];
   /** Photos of the supplier's nota taken while receiving it, newest first. */
-  readonly notaPhotos: readonly { readonly mediaId: string; readonly addedAt: number }[];
+  /** Photos of the supplier's nota, newest first; a signed ref shows one without trusting bytes. */
+  readonly notaPhotos: readonly {
+    readonly mediaId: string;
+    readonly addedAt: number;
+    readonly ref: ThumbnailRef;
+  }[];
   /** The supplier's own words for the parts on this order, kept from earlier receipts. */
   readonly supplierWords: readonly { readonly word: string; readonly itemId: string }[];
 }
@@ -367,7 +373,7 @@ export async function getOrderHandler(
   const people = await userNames(qctx.db, [row.createdBy, ...receipts.map((r) => r.userId)]);
   const notaPhotos = await qctx.db
     .selectFrom('purchasingNotaPhotos')
-    .select(['mediaId', 'addedAt'])
+    .select(['mediaId', 'addedAt', 'mediaSha256', 'mediaMime'])
     .where('tenantId', '=', qctx.tenantId)
     .where('orderId', '=', row.id)
     .orderBy('addedAt', 'desc')
@@ -417,6 +423,12 @@ export async function getOrderHandler(
         notaPhotos: notaPhotos.map((photo) => ({
           mediaId: photo.mediaId,
           addedAt: Number(photo.addedAt),
+          ref: {
+            kind: 'signed' as const,
+            mediaId: photo.mediaId,
+            sha256: photo.mediaSha256,
+            mime: photo.mediaMime as MediaRefMime,
+          },
         })),
         supplierWords,
       },

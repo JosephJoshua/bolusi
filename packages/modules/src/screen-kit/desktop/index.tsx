@@ -148,7 +148,7 @@ export function TaskDialog({
         readonly testId: string;
       }
     | undefined;
-  readonly size?: 'sm' | 'md' | 'lg';
+  readonly size?: 'sm' | 'md' | 'lg' | 'xl';
   readonly children: ReactNode;
   readonly testId: string;
 }): React.JSX.Element {
@@ -198,7 +198,7 @@ export function TaskDialog({
         }
       >
         <form
-          className="flex flex-col gap-4"
+          className={size === 'xl' ? 'flex min-h-0 flex-1 flex-col gap-4' : 'flex flex-col gap-4'}
           onSubmit={(event) => {
             event.preventDefault();
             // A destructive task is never one Enter away: it takes the button.

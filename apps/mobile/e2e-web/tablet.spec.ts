@@ -126,3 +126,21 @@ test('sideways, an empty board leaves the pane beside it blank: one empty state,
   await expect(page.getByTestId('repair.board.noTicketOpen')).toHaveText('');
   await shoot(page, 'board-empty-sideways');
 });
+
+test('sideways, a nota page sits beside the lines read off it', async ({ page }) => {
+  await page.setViewportSize(SIDEWAYS);
+  await openItems(page, 'orders');
+  await page
+    .locator('[data-testid^="purchasing.orders.row."]')
+    .filter({ hasText: 'Mitra Ponsel' })
+    .filter({ hasText: 'Dipesan' })
+    .first()
+    .click();
+  await tap(page, 'purchasing.order.receive');
+  await tap(page, 'purchasing.receive.nota.take');
+  await expect(page.getByTestId('purchasing.receive.nota.status').first()).toContainText(
+    'dari 1 halaman',
+  );
+  await expect(page.getByTestId('purchasing.receive.nota.two')).toBeVisible();
+  await shoot(page, 'nota-sideways');
+});

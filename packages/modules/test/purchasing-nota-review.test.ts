@@ -1,0 +1,126 @@
+// What the receive form shows of a nota read page by page: where the reading stands in one line,
+// every line read as a row with the part it is, and what is left to look at.
+import type { NotaLine, ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
+import { initI18n } from '@bolusi/i18n';
+import { beforeAll, describe, expect, test } from 'vitest';
+
+import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
+import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
+import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
+import { matchNota } from '../src/purchasing/nota-match.js';
+import {
+  notaStatus,
+  notaTotals,
+  notaView,
+  type NotaPageStage,
+} from '../src/purchasing/receive-form.js';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerPurchasingCatalog({ id: idCatalog, en: enCatalog });
+});
+
+const REF: ThumbnailRef = { kind: 'legacy', mediaId: 'm' };
+const part = (itemId: string, name: string, received = 0) => ({
+  itemId,
+  name,
+  qty: 2,
+  received,
+  unitCost: null,
+});
+const line = (text: string, over: Partial<NotaLine> = {}): NotaLine => ({
+  text,
+  qty: 2,
+  unitRp: 100_000,
+  lineRp: 200_000,
+  sure: true,
+  ...over,
+});
+const page = (lines: NotaLine[], totalRp: number | null = null): ReadNotaRes => ({
+  reading: { supplier: null, number: null, date: null, lines, totalRp },
+  lineChecks: lines.map(() => true),
+  totalCheck: null,
+});
+const pages = (...stages: NotaPageStage[]) =>
+  stages.map((stage, index) => ({ mediaId: `m${index}`, ref: REF, stage }));
+
+const ORDER = [
+  part('lcd', 'LCD iPhone 11 Incell Hitam'),
+  part('bat', 'Baterai Samsung A55'),
+  part('cam', 'Kamera belakang Redmi Note 13'),
+  part('done', 'Backdoor Redmi Note 8', 2),
+];
+
+describe('where the nota stands', () => {
+  test('nothing asked, a page being read, a page waiting for the device to go online', () => {
+    expect(notaStatus([], null)).toMatchObject({ text: null, action: 'take' });
+    expect(notaStatus(pages('read', 'reading'), null)).toMatchObject({
+      text: 'Membaca nota…',
+      action: null,
+    });
+    expect(notaStatus(pages('later'), null)).toMatchObject({ problem: true, action: 'again' });
+    expect(notaStatus(pages('read', 'later', 'unavailable'), null).text).toBe(
+      'Halaman 2, 3 belum terbaca. Fotonya sudah disimpan di pesanan.',
+    );
+  });
+
+  test('a stop for the whole nota wins over pages read', () => {
+    expect(notaStatus(pages('read', 'budget'), null)).toMatchObject({
+      action: null,
+      problem: true,
+    });
+    expect(notaStatus(pages('denied'), null).action).toBeNull();
+  });
+
+  test('read pages say how many lines and how many to look at, and offer another page', () => {
+    const match = matchNota(ORDER, [
+      page([line('lcd iphone 11 incell hitam'), line('tempered glass')]),
+      page([line('baterai samsung a55', { sure: false })], 600_000),
+    ]);
+    const view = notaView(ORDER, pages('read', 'read'), match, new Set());
+    expect(view.status).toMatchObject({
+      text: '3 baris terbaca dari 2 halaman. 2 perlu dicek.',
+      action: 'add',
+      problem: false,
+    });
+    expect(notaTotals(view.summary)).toEqual({
+      text: 'Total nota Rp 600.000, sama dengan jumlah baris.',
+      off: false,
+    });
+  });
+});
+
+describe('the lines as rows', () => {
+  const match = matchNota(ORDER, [
+    page([line('lcd iphone 11 incell hitam'), line('tempered glass')]),
+    page([line('baterai samsung a55', { sure: false })]),
+  ]);
+
+  test('page by page, each with its part, the unclear and the unmatched marked', () => {
+    const view = notaView(ORDER, pages('read', 'read'), match, new Set());
+    expect(
+      view.rows.map((row) => [row.number, row.key, row.itemId, row.partName, row.check]),
+    ).toEqual([
+      [1, '0.0', 'lcd', 'LCD iPhone 11 Incell Hitam', false],
+      [2, '0.1', null, null, true],
+      [3, '1.0', 'bat', 'Baterai Samsung A55', true],
+    ]);
+    // Still to come and on no line: it starts at 0. A part already all in is not expected.
+    expect(view.missing.map((one) => one.itemId)).toEqual(['cam']);
+  });
+
+  test('a line a person said is right is no longer marked', () => {
+    const view = notaView(ORDER, pages('read', 'read'), match, new Set(['1.0', '0.1']));
+    expect(view.rows.filter((row) => row.check)).toEqual([]);
+    expect(view.summary?.toCheck).toBe(0);
+    expect(view.status.text).toBe('3 baris terbaca dari 2 halaman. Semua cocok dengan pesanan.');
+  });
+
+  test('a total the lines do not make is said with both amounts', () => {
+    const off = matchNota(ORDER, [page([line('a')]), page([line('b')], 900_000)]);
+    expect(notaTotals(notaView(ORDER, pages('read', 'read'), off, new Set()).summary)).toEqual({
+      text: 'Total nota Rp 900.000, jumlah baris Rp 400.000. Cek lagi.',
+      off: true,
+    });
+  });
+});

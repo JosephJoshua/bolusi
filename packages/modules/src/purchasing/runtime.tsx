@@ -11,6 +11,7 @@ import type { NotaReadOutcome } from './nota-match.js';
 import type { OrderFilter, OrderRow } from './queries.js';
 import {
   type PhotoCapture,
+  type ThumbnailLoader,
   createRuntimeContext,
   useLiveQuery,
   type LiveSource,
@@ -25,6 +26,8 @@ export type PurchasingRuntime = ModulePort<PurchasingModule> &
     readonly capturePhoto?: PhotoCapture | undefined;
     /** Ask the server to read a nota photo kept on an order (docs/ai.md); absent ⇒ no reading. */
     readonly readNota?: ((mediaId: string) => Promise<NotaReadOutcome>) | undefined;
+    /** Show a photo kept on an order, checked against its signed hash; absent ⇒ none is shown. */
+    readonly loadPhoto?: ThumbnailLoader | undefined;
   };
 
 const PurchasingRuntimeContext = createRuntimeContext<PurchasingRuntime>('purchasing');

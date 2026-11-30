@@ -1,17 +1,8 @@
 // Buying's tasks on the counter PC, each a dialog over the orders: write or finish an order, receive
 // what came, and keep the suppliers. The rules and the form's state are the phone's (`order-form`).
 import { formatPhone, t } from '@bolusi/i18n';
-import {
-  Button,
-  Chip,
-  Dialog,
-  IconButton,
-  Spinner,
-  Tabs,
-  TextArea,
-  TextField,
-} from '@bolusi/ui-web';
-import { Camera, ChevronRight, Plus, TriangleAlert, X } from 'lucide-react';
+import { Button, Dialog, IconButton, Tabs, TextArea, TextField } from '@bolusi/ui-web';
+import { Camera, ChevronRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
@@ -19,6 +10,7 @@ import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
+import { NotaReview } from './nota-review.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { useSaveOrder, useSupplierForm } from '../actions.js';
 import {
@@ -42,13 +34,7 @@ import {
   type OrderDraft,
 } from '../order-form.js';
 import type { OrderDetailRow, SupplierRow } from '../queries.js';
-import {
-  notaActionLabel,
-  notaLineNote,
-  notaStatus,
-  useReceiveForm,
-  type NotaScan,
-} from '../receive-form.js';
+import { useReceiveForm } from '../receive-form.js';
 import { usePurchasingQuery } from '../runtime.js';
 import { parseRupiah } from '../../shared/rupiah.js';
 
@@ -209,10 +195,14 @@ export interface ReceiveDialogProps {
   readonly onDone: () => void;
 }
 
-/** Terima barang: how many of each part came, starting at what is still to come. */
+/**
+ * Terima barang: how many of each part came, starting at what is still to come. Once a nota photo
+ * is taken it fills the window: the page beside the lines read off it (`nota-review.tsx`).
+ */
 export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): React.JSX.Element {
   const form = useReceiveForm(order, onDone);
   const lines = receiveLines(order.lines, form.counts);
+  const reviewing = form.nota !== null && form.nota.pages.length > 0;
   return (
     <TaskDialog
       title={tp('purchasing.receive.title')}
@@ -225,24 +215,35 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
       onSubmit={form.save}
       submitDisabled={form.total === 0}
       hint={form.total === 0 ? tp('purchasing.receive.nothing') : null}
-      size="md"
+      size={reviewing ? 'xl' : 'md'}
       testId="purchasing.desk.receive"
     >
-      {form.nota === null ? null : (
-        <NotaBlock nota={form.nota} testId="purchasing.desk.receive.nota" />
-      )}
-      {lines.shown.map((line, index) => {
-        const seen = form.nota?.lineOf(line.itemId) ?? null;
-        const mark = notaLineNote(seen);
-        // A part the nota seems not to list, beside nota lines no part took: one may be this part.
-        const unplaced =
-          seen === 'missing' && form.nota?.state.stage === 'read'
-            ? form.nota.state.match.extra
-            : [];
-        return (
-          // The count and its price side by side: the price waits until something came.
-          <div key={line.itemId} className="flex flex-col gap-1">
-            <div className="grid grid-cols-[minmax(0,1fr)_12rem] items-start gap-4">
+      {reviewing ? (
+        <NotaReview
+          form={form}
+          nota={form.nota!}
+          order={order}
+          testId="purchasing.desk.receive.nota"
+        />
+      ) : (
+        <>
+          {form.nota === null ? null : (
+            <Button
+              label={tp('purchasing.receive.nota.take')}
+              icon={Camera}
+              variant="secondary"
+              size="sm"
+              className="self-start"
+              onClick={form.nota.take}
+              data-testid="purchasing.desk.receive.nota.take"
+            />
+          )}
+          {lines.shown.map((line, index) => (
+            // The count and its price side by side: the price waits until something came.
+            <div
+              key={line.itemId}
+              className="grid grid-cols-[minmax(0,1fr)_12rem] items-start gap-4"
+            >
               <QtyField
                 label={line.name}
                 value={form.counts[line.itemId] ?? 0}
@@ -264,115 +265,26 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
                 data-testid={`purchasing.desk.receive.line.${line.itemId}.price`}
               />
             </div>
-            {mark === null ? null : (
-              <div
-                className="flex flex-wrap items-center gap-2"
-                data-testid={`purchasing.desk.receive.line.${line.itemId}.nota`}
-              >
-                <span className="text-small text-text-muted">{mark.text}</span>
-                {mark.check ? (
-                  <Chip
-                    label={tp('purchasing.receive.nota.check')}
-                    icon={TriangleAlert}
-                    tone="warning"
-                  />
-                ) : null}
-              </div>
-            )}
-            {unplaced.length === 0 ? null : (
-              <div
-                className="flex flex-wrap items-center gap-2"
-                data-testid={`purchasing.desk.receive.line.${line.itemId}.nota.pick`}
-              >
-                <span className="text-small text-text-muted">
-                  {tp('purchasing.receive.nota.pick')}
-                </span>
-                {unplaced.map((extra, at) => (
-                  <Button
-                    key={at}
-                    label={extra.text}
-                    icon={Plus}
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => form.nota?.assign(line.itemId, at)}
-                    data-testid={`purchasing.desk.receive.line.${line.itemId}.nota.pick.${at}`}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })}
-      {lines.complete === null ? null : (
-        <p className="text-small text-text-muted" data-testid="purchasing.desk.receive.complete">
-          {lines.complete}
-        </p>
-      )}
-      {form.nota?.state.stage === 'read' && form.nota.state.match.extra.length > 0 ? (
-        <div className="flex flex-col gap-1" data-testid="purchasing.desk.receive.nota.extra">
-          <p className="text-body font-semibold text-text">{tp('purchasing.receive.nota.extra')}</p>
-          {form.nota.state.match.extra.map((extra, index) => (
-            <p key={index} className="text-small text-text-muted">
-              {extra.text}
-            </p>
           ))}
-        </div>
-      ) : null}
-      <TextArea
-        label={tp('purchasing.receive.note')}
-        value={form.note}
-        onChange={(event) => form.setNote(event.target.value)}
-        maxLength={MAX_PURCHASING_NOTE}
-        rows={2}
-        data-testid="purchasing.desk.receive.note"
-      />
-    </TaskDialog>
-  );
-}
-
-/** "Isi dari foto nota" and, once asked, where the reading stands with its one next step. */
-function NotaBlock({ nota, testId }: { readonly nota: NotaScan; readonly testId: string }) {
-  const status = notaStatus(nota.state);
-  return (
-    <div className="flex flex-col items-start gap-1" data-testid={testId}>
-      {status.text === null ? (
-        <Button
-          label={tp('purchasing.receive.nota.take')}
-          icon={Camera}
-          variant="secondary"
-          size="sm"
-          onClick={nota.take}
-          data-testid={`${testId}.take`}
-        />
-      ) : (
-        // Where the reading stands, with its one next step at the end of the same line.
-        <div className="flex w-full items-center gap-2">
-          {nota.state.stage === 'reading' ? <Spinner /> : null}
-          <p
-            className={
-              status.problem
-                ? 'min-w-0 flex-1 text-body text-warning'
-                : 'min-w-0 flex-1 text-body text-text'
-            }
-            data-testid={`${testId}.status`}
-          >
-            {status.text}
-          </p>
-          {status.action === null ? null : (
-            <Button
-              label={notaActionLabel(status.action)}
-              icon={status.action === 'again' ? undefined : Camera}
-              variant="text"
-              size="sm"
-              className="-my-1 shrink-0"
-              onClick={status.action === 'again' ? nota.again : nota.take}
-              data-testid={`${testId}.${status.action}`}
-            />
+          {lines.complete === null ? null : (
+            <p
+              className="text-small text-text-muted"
+              data-testid="purchasing.desk.receive.complete"
+            >
+              {lines.complete}
+            </p>
           )}
-        </div>
+          <TextArea
+            label={tp('purchasing.receive.note')}
+            value={form.note}
+            onChange={(event) => form.setNote(event.target.value)}
+            maxLength={MAX_PURCHASING_NOTE}
+            rows={2}
+            data-testid="purchasing.desk.receive.note"
+          />
+        </>
       )}
-      {status.hint === null ? null : <p className="text-small text-text-muted">{status.hint}</p>}
-    </div>
+    </TaskDialog>
   );
 }
 

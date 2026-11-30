@@ -9,8 +9,12 @@ import { NotaReading, type ReadNotaRes } from '@bolusi/schemas';
 import type { AiRequest } from './gateway.js';
 import type { AiPart } from './providers.js';
 
-/** A nota rarely has more lines than this; the reply budget covers them. */
-const MAX_OUTPUT_TOKENS = 4_000;
+/**
+ * One photo is one page of a nota (or one fold of a long roll), read on its own; a full page of
+ * small print runs to a couple of hundred lines, about 40 tokens each. The budget reserves this and
+ * settles on what the reply used.
+ */
+const MAX_OUTPUT_TOKENS = 12_000;
 
 const SYSTEM = `You read photos of supplier invoices ("nota") from phone-part suppliers in Indonesia.
 Copy what is printed or handwritten. Never guess, correct, translate or expand anything.
@@ -26,6 +30,8 @@ Rules:
 - "totalRp" is the grand total printed on the nota (after any discount), or null.
 - "supplier" is the shop name printed at the top, "number" the nota number, "date" as YYYY-MM-DD.
 - Skip lines that are not items: subtotal, discount, payment, change, signatures, notes.
+- The photo may be one page of a longer nota or one fold of a long printed roll. Read only what
+  is in this photo. A page without the shop's name or the grand total gives null for them.
 - If the photo is not a nota, return an empty "lines" and nulls.`;
 
 /** The shape the model must answer in, the same as `NotaReading`. */

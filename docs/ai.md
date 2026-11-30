@@ -49,20 +49,30 @@ quantity times price and the lines against the total. Matching lines to the
 store's items happens on the device. A photo is read once: the reading is kept in
 `ai_reads`, so asking again costs nothing.
 
+Notas run to hundreds of lines, so this is the server's vision model reading each
+page, never on-device text recognition (that is for small things such as an
+IMEI). A nota is one photo per page, or per fold of a long roll: each page is read
+alone (its reply budget fits a full page of small print) and the pages are matched
+as one nota, the total taken from the page that prints it. An order holds up to
+500 parts.
+
 In Terima barang, "Isi dari foto nota" keeps the photo on the order first
 (`purchasing.nota_photographed`, so one taken offline uploads with its op), then
-asks the server to read it every few seconds for two minutes; a form opened later
-picks up a photo taken since the last delivery. `purchasing/nota-match.ts` matches
-each line to one part of the order with the search's fuzzy match, in both
-directions. The form is only filled: a part on no nota line drops to 0, and a
-loose match, an unsure line, a line whose sums are off or a total that does not
-add up is marked "Cek lagi". Lines on no part of the order are listed apart.
-Nothing is saved until the person saves the receipt.
+asks the server to read it every few seconds for two minutes; "Tambah halaman"
+adds the next page. A form opened later picks up the pages taken since the last
+delivery. `purchasing/nota-match.ts` matches every line to one part of the order
+with the search's fuzzy match, in both directions. The form is only filled; the
+person checks it on the nota's own screen (`receive-form.tsx` holds its rules for
+both): the page on one side (above on a phone) and every line read as a row with
+its part, count and price on the other. A row shows its page; a part on no nota
+line drops to 0 and is listed under the rows; a loose match, an unsure line, a
+line whose sums are off and a line on no part are marked, with the reason, until
+the person changes the part or says the line is right, and "Perlu dicek" lists
+only those. Nothing is saved until the person saves the receipt.
 
 Each supplier's own words are learned from receiving. When a receipt is saved from
 a nota, each part's nota line is kept, folded by `notaWord`, as that supplier's word
 for the part (`purchasing.supplier_words_kept`, table `purchasing_supplier_words`);
 a later receipt that takes the same words as another part moves them. A nota line
-written so is that part outright on the next nota. A part the nota seems to miss
-offers the nota lines no part took, so the person can put one on it, and that pick
+written so is that part outright on the next nota. A line the person puts on a part
 is kept the same way.

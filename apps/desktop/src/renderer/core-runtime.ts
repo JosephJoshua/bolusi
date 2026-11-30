@@ -120,6 +120,7 @@ export function createCoreRepairRuntime(deps: {
     // The PC's camera, as for a servisan's photos; the core asks the server to read it.
     capturePhoto: (request) => runtime.capturePhoto(request),
     readNota: (mediaId) => call('purchasing.readNota', mediaId),
+    loadPhoto: (ref) => call('purchasing.loadPhoto', ref),
   };
 
   // Gaji: the same person, permissions and change feed; the staff it is for are read in the core.
