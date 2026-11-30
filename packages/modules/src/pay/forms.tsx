@@ -1,0 +1,693 @@
+// What every pay screen reads and does, the same on the phone and the PC: the store's people with
+// their pay, one person's statement, and the steps (kasbon out and back, the monthly payout, a
+// person's salary and rate, the store's rate, commission by hand, cancelling a mistake). Each app
+// only draws the form; every rule here is the one the op's rule checks again on save.
+import { useEffect, useState } from 'react';
+
+import { APPROVAL_PERMISSION } from '../approvals/constants.js';
+import { CASH_ACCOUNT } from '../money/constants.js';
+import { digitsOf, rupiah } from '../money/payment-entry.js';
+import type { PaymentAccountRow } from '../money/queries.js';
+import { useActionRunner, type QueryState } from '../screen-kit/index.js';
+
+import { payoutFigures, type PayoutFigures } from './commands.js';
+import {
+  MAX_COMMISSION_PERCENT,
+  MAX_PAY_AMOUNT,
+  PAY_APPROVAL_KIND,
+  PAY_PERMISSION,
+} from './constants.js';
+import type { PayKey } from './i18n.js';
+import type { KasbonStatement, PayStatement, PayTerms } from './queries.js';
+import { usePayQuery, usePayRuntime, type PayPerson, type PayRuntime } from './runtime.js';
+
+/** What this person may see and do with pay here; for showing actions, the rules decide. */
+export interface PayAbilities {
+  /** Salaries, commission and payouts. */
+  readonly view: boolean;
+  /** Kasbon: give, take repayments, see balances. */
+  readonly kasbon: boolean;
+  /** Pay the month. */
+  readonly pay: boolean;
+  /** Salaries and rates, writing off kasbon, commission by hand, cancelling a payout. */
+  readonly manage: boolean;
+}
+
+export function payAbilities(hasPermission: (permissionId: string) => boolean): PayAbilities {
+  return {
+    view: hasPermission(PAY_PERMISSION.read),
+    kasbon: hasPermission(PAY_PERMISSION.advances),
+    pay: hasPermission(PAY_PERMISSION.pay),
+    manage: hasPermission(PAY_PERMISSION.manage),
+  };
+}
+
+/** Whether the Gaji section shows: for whoever reads pay or keeps kasbon. */
+export function opensPay(runtime: { hasPermission(permissionId: string): boolean }): boolean {
+  const can = payAbilities((id) => runtime.hasPermission(id));
+  return can.view || can.kasbon;
+}
+
+/**
+ * Whether "Gaji saya" shows: for whoever is paid here, where a server can be asked. Owners are not
+ * paid through Gaji, so they have none.
+ */
+export function opensOwnPay(runtime: {
+  readonly own?: unknown;
+  hasPermission(permissionId: string): boolean;
+}): boolean {
+  return (
+    runtime.own !== undefined &&
+    runtime.hasPermission(PAY_PERMISSION.own) &&
+    !runtime.hasPermission(PAY_PERMISSION.manage)
+  );
+}
+
+/** `2026-11` as people say it: "November 2026". */
+export function monthLabel(month: string, t: (key: PayKey) => string): string {
+  const [year = '', index = ''] = month.split('-');
+  return `${t(`pay.month.m${index}` as PayKey)} ${year}`;
+}
+
+/** Typed digits as whole rupiah within what a record takes; null when empty or too much. */
+export function payAmount(digits: string): number | null {
+  const amount = rupiah(digits);
+  return amount === null || amount > MAX_PAY_AMOUNT ? null : amount;
+}
+
+/** Keep a keystroke when it still reads as an amount. */
+export function typedDigits(text: string): string | null {
+  return digitsOf(text);
+}
+
+/** The drawer and this store's bank accounts: where kasbon and pay leave from or come back to. */
+export interface PayAccountChoice {
+  readonly ref: string;
+  /** The drawer reads in the reader's own words; a bank by the name the store gave it. */
+  readonly name: string | null;
+}
+
+export function payAccountChoices(accounts: readonly PaymentAccountRow[]): PayAccountChoice[] {
+  return [
+    { ref: CASH_ACCOUNT, name: null },
+    ...accounts
+      .filter((row) => row.kind === 'transfer' && row.active)
+      .map((row) => ({ ref: `account:${row.id}`, name: row.name })),
+  ];
+}
+
+function usePayAccounts() {
+  const accounts = usePayQuery(
+    async (rt) => (await rt.money.query('paymentAccounts', {})).rows,
+    'payAccounts',
+  );
+  return payAccountChoices(accounts.status === 'ready' ? accounts.data : []);
+}
+
+// ── the people ─────────────────────────────────────────────────────────────────────────────────
+
+export interface PayRow {
+  readonly person: PayPerson;
+  /** Null for a reader who sees kasbon only, or before an owner set it. */
+  readonly terms: PayTerms | null;
+  readonly percent: number | null;
+  /** Null for a reader who sees kasbon only. */
+  readonly commissionOwed: number | null;
+  readonly commissionPending: number;
+  /** Null for a reader who does not keep kasbon. */
+  readonly kasbon: { readonly balance: number; readonly installment: number } | null;
+  readonly paidThisMonth: boolean;
+  /** What this month's payout paid, once it is paid (readers of pay only). */
+  readonly paid: PayoutFigures | null;
+  /** Kasbon asked of an owner for this person and still waiting, in total. */
+  readonly asked: number;
+}
+
+export interface PayBoard {
+  readonly month: string;
+  readonly storeCommission: number | null;
+  readonly rows: readonly PayRow[];
+}
+
+/**
+ * The people paid here, without the reader themself (their own pay is in "Gaji saya") and without
+ * the owners, who are not paid through Gaji.
+ */
+async function payeesOf(rt: PayRuntime): Promise<readonly PayPerson[]> {
+  return (await rt.staff()).filter(
+    (person) =>
+      person.id !== rt.userId && !rt.colleagueHasPermission(person.id, PAY_PERMISSION.manage),
+  );
+}
+
+/** A kasbon asked of an owner and still waiting: for whom, how much, and who asked. */
+export interface WaitingKasbon {
+  readonly userId: string;
+  readonly amount: number;
+  readonly requestedBy: string;
+}
+
+/** Kasbon requests still waiting that this reader asked or may answer, for the people shown. */
+export async function readWaitingKasbon(rt: PayRuntime): Promise<readonly WaitingKasbon[]> {
+  if (!rt.hasPermission(APPROVAL_PERMISSION.use)) return [];
+  const { rows } = await rt.approvals.query('approvalRequests', {});
+  return rows
+    .filter((row) => row.kind === PAY_APPROVAL_KIND.advance && row.status === 'waiting')
+    .map((row) => ({ userId: row.targetId, amount: row.amount, requestedBy: row.requestedBy }));
+}
+
+function askedFor(waiting: readonly WaitingKasbon[], userId: string): number {
+  return waiting.filter((row) => row.userId === userId).reduce((sum, row) => sum + row.amount, 0);
+}
+
+export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard> {
+  const people = await payeesOf(rt);
+  const can = payAbilities((id) => rt.hasPermission(id));
+  const userIds = people.map((person) => person.id);
+  const waiting = await readWaitingKasbon(rt);
+  if (can.view) {
+    const board = (await rt.query('payPeople', { userIds, at })).rows[0]!;
+    const byId = new Map(board.people.map((row) => [row.userId, row]));
+    return {
+      month: board.month,
+      storeCommission: board.storeCommission,
+      rows: people.map((person) => {
+        const row = byId.get(person.id);
+        return {
+          person,
+          terms: row?.terms ?? null,
+          percent: row?.percent ?? null,
+          commissionOwed: row?.commissionOwed ?? 0,
+          commissionPending: row?.commissionPending ?? 0,
+          kasbon: row?.kasbon ?? null,
+          paidThisMonth: row?.paidThisMonth ?? false,
+          paid: row?.paid ?? null,
+          asked: askedFor(waiting, person.id),
+        };
+      }),
+    };
+  }
+  const balances = (await rt.query('kasbonBalances', { userIds })).rows;
+  const byId = new Map(balances.map((row) => [row.userId, row]));
+  const now = new Date(at);
+  return {
+    month: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
+    storeCommission: null,
+    rows: people.map((person) => ({
+      person,
+      terms: null,
+      percent: null,
+      commissionOwed: null,
+      commissionPending: 0,
+      kasbon: byId.get(person.id) ?? { balance: 0, installment: 0 },
+      paidThisMonth: false,
+      paid: null,
+      asked: askedFor(waiting, person.id),
+    })),
+  };
+}
+
+export function usePayBoard(now: () => number) {
+  const runtime = usePayRuntime();
+  const board = usePayQuery((rt) => readPayBoard(rt, now()), 'payBoard');
+  return { board, can: payAbilities((id) => runtime.hasPermission(id)) };
+}
+
+/** One person's pay as this reader may see it: the statement, or their kasbon alone. */
+export type PersonPay =
+  | { readonly kind: 'statement'; readonly statement: PayStatement }
+  | { readonly kind: 'kasbon'; readonly kasbon: KasbonStatement };
+
+export function usePersonPay(userId: string, now: () => number) {
+  const runtime = usePayRuntime();
+  const can = payAbilities((id) => runtime.hasPermission(id));
+  const pay = usePayQuery(async (rt): Promise<PersonPay> => {
+    if (can.view) {
+      return {
+        kind: 'statement',
+        statement: (await rt.query('payPerson', { userId, at: now() })).rows[0]!,
+      };
+    }
+    return { kind: 'kasbon', kasbon: (await rt.query('kasbon', { userId })).rows[0]! };
+  }, `payPerson:${userId}`);
+  const waiting = usePayQuery(
+    async (rt) => (await readWaitingKasbon(rt)).filter((row) => row.userId === userId),
+    `payWaiting:${userId}`,
+  );
+  return {
+    pay,
+    can,
+    name: runtime.nameOf(userId),
+    waiting: waiting.status === 'ready' ? waiting.data : [],
+  };
+}
+
+/** Why "Gaji saya" could not be read: no connection, or anything else. */
+export type OwnPayFailure = 'offline' | 'failed';
+
+/**
+ * "Gaji saya": the signed-in person's own pay, read from the server each time it opens (no device
+ * keeps it), with a retry when the connection or the server let it down.
+ */
+export function useOwnPay(now: () => number): {
+  readonly pay:
+    QueryState<PayStatement> | { readonly status: 'failed'; readonly why: OwnPayFailure };
+  readonly retry: () => void;
+} {
+  const runtime = usePayRuntime();
+  const [attempt, setAttempt] = useState(0);
+  const [pay, setPay] = useState<
+    QueryState<PayStatement> | { readonly status: 'failed'; readonly why: OwnPayFailure }
+  >({ status: 'loading' });
+  useEffect(() => {
+    let live = true;
+    setPay({ status: 'loading' });
+    const own = runtime.own;
+    if (own === undefined) {
+      setPay({ status: 'failed', why: 'offline' });
+      return undefined;
+    }
+    own(now()).then(
+      (result) => {
+        if (!live) return;
+        setPay(
+          result.ok
+            ? { status: 'ready', data: result.statement }
+            : { status: 'failed', why: result.reason },
+        );
+      },
+      () => {
+        if (live) setPay({ status: 'failed', why: 'failed' });
+      },
+    );
+    return () => {
+      live = false;
+    };
+    // `now` is the screen's clock: read once per opening, not a reason to read again.
+  }, [runtime, attempt]);
+  return { pay, retry: () => setAttempt((n) => n + 1) };
+}
+
+/** The person's kasbon from whichever read the reader has. */
+export function kasbonOf(pay: PersonPay): KasbonStatement | null {
+  return pay.kind === 'kasbon' ? pay.kasbon : (pay.statement.kasbon ?? null);
+}
+
+// ── kasbon out ─────────────────────────────────────────────────────────────────────────────────
+
+export type MissingKey = PayKey;
+
+/**
+ * Giving a kasbon: who, how much, how much comes off each month, from where, and why. Above the
+ * giver's limit (a Manajer), the same form asks an owner instead.
+ */
+export function useKasbonForm(
+  initialUserId: string | null,
+  onDone: (
+    outcome: 'given' | 'asked',
+    given: { readonly userId: string; readonly amount: number },
+  ) => void,
+) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const accounts = usePayAccounts();
+  const people = usePayQuery(payeesOf, 'payees');
+  const [userId, setUserId] = useState<string | null>(initialUserId);
+  const [digits, setDigits] = useState('');
+  const [installmentDigits, setInstallmentDigits] = useState('');
+  const [account, setAccount] = useState<string>(CASH_ACCOUNT);
+  const [reason, setReason] = useState('');
+  const amount = payAmount(digits);
+  const installment = payAmount(installmentDigits);
+  const limit = runtime.limitOf(PAY_PERMISSION.advances);
+  const overLimit = amount !== null && limit !== null && amount > limit;
+  // What the person already owes, so the giver sees it before adding to it.
+  const current = usePayQuery(
+    async (rt) =>
+      userId === null
+        ? null
+        : ((await rt.query('kasbonBalances', { userIds: [userId] })).rows[0]?.balance ?? 0),
+    `payKasbonNow:${userId ?? ''}`,
+  );
+  /** Months until it is paid off at this installment; null until both are typed. */
+  const months =
+    amount !== null && amount > 0 && installment !== null && installment > 0
+      ? Math.ceil(amount / installment)
+      : null;
+  const missing: MissingKey | null =
+    userId === null
+      ? 'pay.kasbon.missingPerson'
+      : amount === null || amount === 0
+        ? 'pay.kasbon.missingAmount'
+        : installment === null || installment === 0
+          ? 'pay.kasbon.missingInstallment'
+          : installment > amount
+            ? 'pay.kasbon.installmentTooHigh'
+            : reason.trim() === ''
+              ? 'pay.kasbon.missingReason'
+              : null;
+  const submit = (): void => {
+    if (missing !== null || userId === null || amount === null || installment === null) return;
+    const input = { userId, amount, installment, account, reason: reason.trim() };
+    void runner
+      .run(async () => {
+        if (overLimit) {
+          await runtime.approvals.run('requestApproval', {
+            kind: PAY_APPROVAL_KIND.advance,
+            input,
+            reason: reason.trim(),
+          });
+          return 'asked' as const;
+        }
+        await runtime.run('giveAdvance', input);
+        return 'given' as const;
+      })
+      .then((outcome) => {
+        if (outcome !== undefined) onDone(outcome, { userId, amount });
+      });
+  };
+  return {
+    runner,
+    accounts,
+    people: people.status === 'ready' ? people.data : [],
+    userId,
+    setUserId,
+    digits,
+    setDigits,
+    installmentDigits,
+    setInstallmentDigits,
+    account,
+    setAccount,
+    reason,
+    setReason,
+    amount,
+    installment,
+    limit,
+    overLimit,
+    current: current.status === 'ready' ? current.data : null,
+    months,
+    missing,
+    dirty: digits !== '' || installmentDigits !== '' || reason.trim() !== '',
+    submit,
+  };
+}
+
+// ── kasbon back ────────────────────────────────────────────────────────────────────────────────
+
+/** Kasbon paid back into Kas before payday: at most what is still owed. */
+export function useRepayForm(userId: string, balance: number, onDone: (amount: number) => void) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const accounts = usePayAccounts();
+  const [digits, setDigits] = useState('');
+  const [account, setAccount] = useState<string>(CASH_ACCOUNT);
+  const [note, setNote] = useState('');
+  const amount = payAmount(digits);
+  const missing: MissingKey | null =
+    amount === null || amount === 0
+      ? 'pay.repay.missingAmount'
+      : amount > balance
+        ? 'pay.repay.aboveBalance'
+        : null;
+  const submit = (): void => {
+    if (missing !== null || amount === null) return;
+    void runner
+      .run(() =>
+        runtime.run('repayAdvance', {
+          userId,
+          amount,
+          account,
+          note: note.trim() === '' ? null : note.trim(),
+        }),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone(amount);
+      });
+  };
+  return {
+    runner,
+    accounts,
+    digits,
+    setDigits,
+    account,
+    setAccount,
+    note,
+    setNote,
+    amount,
+    missing,
+    dirty: digits !== '' || note.trim() !== '',
+    submit,
+  };
+}
+
+// ── the monthly payout ─────────────────────────────────────────────────────────────────────────
+
+/**
+ * Paying the month: the salary set, all the commission owed, less the kasbon installment. The
+ * installment can be changed, with a note saying why; the payout is never below nothing.
+ */
+export function usePayMonthForm(
+  statement: PayStatement,
+  at: number,
+  onDone: (paid: number) => void,
+) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const accounts = usePayAccounts();
+  const salary = statement.terms?.salary ?? 0;
+  const kasbon = statement.kasbon ?? { balance: 0, installment: 0 };
+  const usual = payoutFigures({
+    salary,
+    owed: statement.commission.owed,
+    deduction: kasbon.installment,
+    kasbon: kasbon.balance,
+  });
+  const [deductionDigits, setDeductionDigits] = useState<string | null>(null);
+  const [account, setAccount] = useState<string>(CASH_ACCOUNT);
+  const [note, setNote] = useState('');
+  const typed = deductionDigits === null ? usual.deduction : (payAmount(deductionDigits) ?? 0);
+  const figures: PayoutFigures = payoutFigures({
+    salary,
+    owed: statement.commission.owed,
+    deduction: typed,
+    kasbon: kasbon.balance,
+  });
+  const changed = figures.deduction !== usual.deduction;
+  const missing: MissingKey | null =
+    statement.terms === null
+      ? 'pay.payout.missingTerms'
+      : statement.paidThisMonth
+        ? 'pay.payout.paid'
+        : typed > figures.deduction
+          ? 'pay.payout.deductionTooHigh'
+          : changed && note.trim() === ''
+            ? 'pay.payout.missingNote'
+            : null;
+  const submit = (): void => {
+    if (missing !== null) return;
+    void runner
+      .run(() =>
+        runtime.run('payMonth', {
+          userId: statement.userId,
+          month: statement.month,
+          salary,
+          deduction: figures.deduction,
+          account,
+          note: note.trim() === '' ? null : note.trim(),
+          at,
+        }),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone(figures.paid);
+      });
+  };
+  return {
+    runner,
+    accounts,
+    figures,
+    usual,
+    kasbon,
+    deductionDigits: deductionDigits ?? String(usual.deduction),
+    setDeductionDigits,
+    account,
+    setAccount,
+    note,
+    setNote,
+    changed,
+    missing,
+    dirty: changed || note.trim() !== '',
+    submit,
+  };
+}
+
+// ── a person's terms and the store's rate ──────────────────────────────────────────────────────
+
+/** Typed digits as a percent the rules take; null when empty or above 100. */
+export function percentOf(digits: string): number | null {
+  if (digits === '') return null;
+  const value = Number(digits);
+  return Number.isInteger(value) && value <= MAX_COMMISSION_PERCENT ? value : null;
+}
+
+/** A person's monthly salary and whether their commission follows the store's rate. */
+export function useTermsForm(userId: string, terms: PayTerms | null, onDone: () => void) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const [salaryDigits, setSalaryDigits] = useState(terms === null ? '' : String(terms.salary));
+  const [own, setOwn] = useState(terms?.commissionPercent !== null && terms !== null);
+  const [percentDigits, setPercentDigits] = useState(
+    terms?.commissionPercent === null || terms === null ? '' : String(terms.commissionPercent),
+  );
+  const salary = payAmount(salaryDigits);
+  const percent = percentOf(percentDigits);
+  const missing: MissingKey | null =
+    salary === null
+      ? 'pay.terms.missingSalary'
+      : own && percent === null
+        ? 'pay.terms.missingPercent'
+        : null;
+  const submit = (): void => {
+    if (missing !== null || salary === null) return;
+    void runner
+      .run(() =>
+        runtime.run('setTerms', { userId, salary, commissionPercent: own ? percent : null }),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    salaryDigits,
+    setSalaryDigits,
+    own,
+    setOwn,
+    percentDigits,
+    setPercentDigits,
+    missing,
+    dirty:
+      salaryDigits !== (terms === null ? '' : String(terms.salary)) ||
+      own !== (terms?.commissionPercent !== null && terms !== null),
+    submit,
+  };
+}
+
+/** The store's commission: off, or a percent of each servisan's profit. */
+export function useStoreCommissionForm(current: number | null, onDone: () => void) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const [on, setOn] = useState(current !== null);
+  const [percentDigits, setPercentDigits] = useState(current === null ? '' : String(current));
+  const percent = percentOf(percentDigits);
+  const missing: MissingKey | null = on && percent === null ? 'pay.terms.missingPercent' : null;
+  const submit = (): void => {
+    if (missing !== null) return;
+    void runner
+      .run(() => runtime.run('setStoreCommission', { commissionPercent: on ? percent : null }))
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    on,
+    setOn,
+    percentDigits,
+    setPercentDigits,
+    missing,
+    dirty: on !== (current !== null) || percentDigits !== (current === null ? '' : String(current)),
+    submit,
+  };
+}
+
+// ── commission by hand ─────────────────────────────────────────────────────────────────────────
+
+/** An owner adds to or takes off someone's commission, with a reason (a warranty redo). */
+export function useAdjustForm(userId: string, onDone: () => void) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const [direction, setDirection] = useState<'add' | 'deduct'>('deduct');
+  const [digits, setDigits] = useState('');
+  const [reason, setReason] = useState('');
+  const amount = payAmount(digits);
+  const missing: MissingKey | null =
+    amount === null || amount === 0
+      ? 'pay.adjust.missingAmount'
+      : reason.trim() === ''
+        ? 'pay.adjust.missingReason'
+        : null;
+  const submit = (): void => {
+    if (missing !== null || amount === null) return;
+    void runner
+      .run(() =>
+        runtime.run('adjustCommission', {
+          userId,
+          amount: direction === 'add' ? amount : -amount,
+          reason: reason.trim(),
+        }),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    direction,
+    setDirection,
+    digits,
+    setDigits,
+    reason,
+    setReason,
+    missing,
+    dirty: digits !== '' || reason.trim() !== '',
+    submit,
+  };
+}
+
+// ── cancelling a mistake ───────────────────────────────────────────────────────────────────────
+
+/** What is being cancelled or written off. */
+export type PayUndo =
+  | { readonly kind: 'advance'; readonly id: string; readonly amount: number }
+  | { readonly kind: 'repayment'; readonly id: string; readonly amount: number }
+  | {
+      readonly kind: 'payout';
+      readonly id: string;
+      readonly repaymentId: string | null;
+      readonly amount: number;
+    }
+  | { readonly kind: 'writeOff'; readonly userId: string; readonly amount: number };
+
+/** Every cancel and the write-off take a reason; the rules say whether it may still be done. */
+export function useUndoForm(undo: PayUndo, onDone: () => void) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState('');
+  const missing: MissingKey | null = reason.trim() === '' ? 'pay.undo.missingReason' : null;
+  const submit = (): void => {
+    if (missing !== null) return;
+    const why = reason.trim();
+    void runner
+      .run(() => {
+        switch (undo.kind) {
+          case 'advance':
+            return runtime.run('voidAdvance', { id: undo.id, reason: why });
+          case 'repayment':
+            return runtime.run('voidRepayment', { id: undo.id, reason: why });
+          case 'payout':
+            return runtime.run('voidPayout', {
+              payoutId: undo.id,
+              repaymentId: undo.repaymentId,
+              paid: undo.amount,
+              reason: why,
+            });
+          case 'writeOff':
+            return runtime.run('writeOffAdvance', { userId: undo.userId, reason: why });
+        }
+      })
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return { runner, reason, setReason, missing, dirty: reason.trim() !== '', submit };
+}

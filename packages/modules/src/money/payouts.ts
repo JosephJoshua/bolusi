@@ -1,7 +1,8 @@
-// Payouts: money paid out for another module's record (a supplier payment, purchasing). That
-// module keeps what the money was for and who it went to; the money ledger keeps how much left and
-// through which account (the drawer, a bank account, the owner's own money), so Kas reads
-// "Bayar supplier", the account and an amount, nothing more.
+// Payouts: money moved for another module's record (a supplier payment, purchasing; a kasbon, its
+// repayment or a month's pay, pay). That module keeps what the money was for and who it went to;
+// the money ledger keeps how much moved and through which account (the drawer, a bank account, the
+// owner's own money), so Kas reads "Bayar supplier" or "Kasbon", the account and an amount,
+// nothing more.
 //
 // The ledger's side is recorded under the record's own id and only as that record says: the same
 // account, the same amount, by the same person, still standing. So nobody takes money out this way
@@ -22,13 +23,21 @@ export interface PayoutLookup {
 
 export interface PayoutRecord {
   readonly amount: number;
-  /** The ledger account it is paid from: `cash`, `account:<uuid>` or the owner's capital. */
+  /**
+   * The ledger account it moves: `cash`, `account:<uuid>`, the owner's capital, or for a kasbon
+   * held back from pay or written off, the salaries or expense account.
+   */
   readonly account: string;
   readonly userId: string;
   readonly voided: boolean;
 }
 
 export interface MoneyPayoutSource {
+  /**
+   * Who may record the ledger's side, and cancel it: the paying module's own permission for the
+   * record, so whoever may make the record moves its money with it.
+   */
+  readonly permission: string;
   /** The record in this store, or null when there is none. */
   find(db: Kysely<never>, lookup: PayoutLookup): Promise<PayoutRecord | null>;
 }

@@ -227,10 +227,7 @@ export function SettingsPage({
           className="min-w-0 flex-1 overflow-y-auto px-6 pt-6"
           data-testid="desktop.settings.page"
         >
-          <div
-            key={`${current}.${locale}`}
-            className="mx-auto flex min-h-full w-full max-w-4xl flex-col"
-          >
+          <div key={`${current}.${locale}`} className="flex min-h-full w-full max-w-4xl flex-col">
             <Page
               page={current}
               person={person}

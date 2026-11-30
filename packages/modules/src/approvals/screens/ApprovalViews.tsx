@@ -1,7 +1,7 @@
 // The phone's approval pieces: the requests on a record (a servisan's page), and the full-screen
 // step that answers one (approve or reject, with a note) or takes it back. What a request is
 // about reads in its own module's words, handed in as a `ApprovalDescription`.
-import { formatDateTime, formatMoney } from '@bolusi/i18n';
+import { formatMoney, formatRelative, keepNumbersWhole } from '@bolusi/i18n';
 import {
   bleedMargins,
   Chip,
@@ -104,15 +104,24 @@ export function ApprovalSection({
   );
 }
 
+/** The record a request is on, as its answer card names it: "K7Q-0012", "Petrus · Samsung A54". */
+export interface ApprovalSubject {
+  readonly reference: string;
+  readonly line: string | null;
+}
+
 /**
  * One request, full screen. The approver answers it ("Setujui" records the decision itself, as
- * theirs); the asker can take it back while it waits.
+ * theirs); the asker can take it back while it waits. The card says what is asked and on which
+ * record first, then the amount at the size of a price being decided, then why and who asked.
  */
 export function ApprovalStep({
   chrome,
   port,
   request,
   description,
+  subject,
+  now = Date.now(),
   onDone,
   onCancel,
   testID = 'approvals.step',
@@ -121,6 +130,10 @@ export function ApprovalStep({
   readonly port: ApprovalsPort;
   readonly request: ApprovalRow;
   readonly description: ApprovalDescription;
+  /** The record it is on; left out where the screen around it already names it. */
+  readonly subject?: ApprovalSubject | undefined;
+  /** The clock "6 menit lalu" is counted against. */
+  readonly now?: number | undefined;
   /** Closes the step, with what happened in words. */
   readonly onDone: (notice: string) => void;
   readonly onCancel: () => void;
@@ -128,10 +141,11 @@ export function ApprovalStep({
 }): React.JSX.Element {
   const { runner, note, setNote, confirmWithdraw, setConfirmWithdraw, decides, beyond, act } =
     useApprovalDecision(port, request, onDone);
+  const kind = ta(approvalKindKey(request.kind));
   return (
     <FlowScreen
       chrome={chrome}
-      title={ta('approvals.step.title')}
+      title={ta('approvals.section.title')}
       onBack={onCancel}
       question={decides ? ta('approvals.step.question') : undefined}
       primaryLabel={decides ? ta('approvals.action.approve') : undefined}
@@ -172,32 +186,42 @@ export function ApprovalStep({
       }
       testID={testID}
     >
+      <View style={styles.header}>
+        <Text style={styles.what} accessibilityRole="header" testID={`${testID}.what`}>
+          {subject === undefined ? kind : `${kind} ${keepNumbersWhole(subject.reference)}`}
+        </Text>
+        <ApprovalStatusChip status={request.status} testID={`${testID}.status`} />
+      </View>
+      {subject?.line === null || subject === undefined ? null : (
+        <Text style={styles.subject} testID={`${testID}.subject`}>
+          {subject.line}
+        </Text>
+      )}
       <View style={styles.box}>
-        <View style={styles.header}>
-          <Text style={styles.kind}>{ta(approvalKindKey(request.kind))}</Text>
-          <ApprovalStatusChip status={request.status} testID={`${testID}.status`} />
-        </View>
-        <Text style={styles.title}>{description.title}</Text>
+        <Text style={styles.label}>{description.title}</Text>
         {description.amount === null ? null : (
           <Text style={styles.amount} testID={`${testID}.amount`}>
             {description.amount}
           </Text>
         )}
-        <Text style={styles.label}>
-          {ta('approvals.step.askedBy', {
-            name: request.requestedByName ?? '–',
-            time: formatDateTime(request.requestedAt),
-          })}
-        </Text>
+        {description.notes.map((line) => (
+          <Text key={line} style={styles.note}>
+            {line}
+          </Text>
+        ))}
+      </View>
+      <View style={styles.reasonBlock}>
+        <Text style={styles.label}>{ta('approvals.step.reason')}</Text>
         <Text style={styles.reason} testID={`${testID}.reason`}>
           {request.reason}
         </Text>
-      </View>
-      {description.notes.map((line) => (
-        <Text key={line} style={styles.note}>
-          {line}
+        <Text style={styles.meta} testID={`${testID}.asked`}>
+          {ta('approvals.step.askedBy', {
+            name: request.requestedByName ?? '–',
+            time: formatRelative(Math.max(0, now - request.requestedAt)),
+          })}
         </Text>
-      ))}
+      </View>
       {decides ? (
         <View style={styles.gap}>
           <TextInput
@@ -224,19 +248,28 @@ export function ApprovalStep({
 }
 
 const styles = StyleSheet.create({
-  box: { padding: space.md, borderRadius: radius.sm, backgroundColor: color.surfaceAlt },
+  // At a large font the chip drops under the heading rather than squeezing the number apart.
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: space.sm,
   },
-  kind: { ...type.caption, color: color.textMuted, flexShrink: 1 },
-  title: { ...type.bodyBold, color: color.text, marginTop: space.xs },
+  what: { ...type.heading, color: color.text, flexGrow: 1, flexShrink: 1 },
+  subject: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  box: {
+    padding: space.lg,
+    borderRadius: radius.sm,
+    backgroundColor: color.surfaceAlt,
+    marginTop: space.lg,
+  },
+  label: { ...type.caption, color: color.textMuted },
   amount: { ...type.title, color: color.text, marginTop: space.xs, ...numeric },
-  label: { ...type.caption, color: color.textMuted, marginTop: space.md },
+  note: { ...type.caption, color: color.textMuted, marginTop: space.xs },
+  reasonBlock: { marginTop: space.xl, gap: space.xs },
   reason: { ...type.bodySm, color: color.text },
-  note: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
+  meta: { ...type.caption, color: color.textMuted },
   gap: { marginTop: space.xl },
   withdraw: { marginTop: space.xl, alignItems: 'flex-start', marginLeft: -space.sm },
 });

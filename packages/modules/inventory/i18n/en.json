@@ -79,6 +79,7 @@
     "noFilterMatches": "No items match these filters.",
     "allCategories": "All",
     "noCategory": "No category",
+    "more": "More",
     "manageCategories": "Categories",
     "filter": "Filter",
     "filterCount": "Filter ({count})",
@@ -150,6 +151,7 @@
     "fits": "Fits",
     "history": "History",
     "noHistory": "No stock movements in this store yet.",
+    "noDetails": "No details yet. Tap Edit to add them.",
     "title": "Item details",
     "category": "Category",
     "barcode": "Barcode",
@@ -158,6 +160,7 @@
   },
   "movement": {
     "counted": "Corrected to {count}",
+    "countedSame": "Checked, matches: {count}",
     "taken": "Taken for {use}",
     "putBack": "Put back from {use}",
     "received": "Received on {source}",
@@ -211,6 +214,7 @@
     "added": "Item added.",
     "saved": "Changes saved.",
     "counted": "Stock corrected.",
+    "countedSame": "Stock matches and the check is recorded.",
     "archived": "Item archived.",
     "restored": "Item is active again.",
     "taken": "Part taken.",
@@ -286,7 +290,14 @@
     "noOptions": "No choices yet. New ones can also be typed when filling in an item.",
     "kindLabel": "Field type",
     "formatHintPc": "Add to the name:",
-    "optionsPlaceholder": "Type a choice, then Enter"
+    "optionsPlaceholder": "Type a choice, then Enter",
+    "searchHint": "Search categories or fields",
+    "kindColumn": "Type",
+    "shown": {
+      "part": "Parts",
+      "other": "Not parts",
+      "archived": "Archived"
+    }
   },
   "desk": {
     "col": {
@@ -296,14 +307,8 @@
       "stock": "Stock"
     },
     "filter": {
-      "category": "Category",
-      "clear": "Clear filter",
-      "reset": "Clear all filters",
-      "search": "Search",
-      "noMatches": "No matches",
-      "chosen": "{count} chosen"
+      "category": "Category"
     },
-    "results": "{count} items",
     "closePart": "Close item"
   },
   "cost": {
@@ -465,7 +470,16 @@
         "stage": "Status",
         "date": "Date"
       },
-      "close": "Close transfer"
+      "close": "Close transfer",
+      "searchHint": "Search transfer number, store or sender",
+      "filter": {
+        "direction": "Direction",
+        "out": "Sent",
+        "in": "Received",
+        "store": "Store",
+        "stage": "Status",
+        "sent": "Sent on"
+      }
     }
   },
   "pick": {

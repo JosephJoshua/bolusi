@@ -16,14 +16,43 @@ import {
   type PriceKind,
 } from './flows.js';
 import { tn } from './i18n.js';
-import { discountLimitHint } from './labels.js';
-import { useRepairRuntime } from './runtime.js';
+import { discountLimitHint, repairTypeLabel } from './labels.js';
+import { listedLines, type ListedLine } from './listed-quote.js';
+import { useRepairQuery, useRepairRuntime } from './runtime.js';
 
 /** The kinds of line this person may add; a discount too where one may be asked of an owner. */
 export function usePriceKinds(askable = false): readonly PriceKind[] {
   const runtime = useRepairRuntime();
   const discount = askable || runtime.hasPermission(REPAIR_PERMISSION.discount);
   return useMemo(() => priceKinds(discount), [discount]);
+}
+
+/**
+ * The list's lines for a servisan that charges nothing yet (taken in at Rp 0 to be checked first):
+ * its first price comes from the list, like an intake's. Empty once it charges, and for a claim.
+ */
+export function useListedForTicket(ticketId: string): readonly ListedLine[] {
+  const listed = useRepairQuery(async (rt) => {
+    const ticket = (await rt.query('getTicket', { ticketId })).rows[0];
+    if (ticket === undefined || ticket.claimOfTicketId !== null) return [];
+    const charged = ticket.quoteLines.some(
+      (line) => line.amount > 0 && (line.status === 'intake' || line.status === 'applied'),
+    );
+    if (charged || ticket.repairTypes.length === 0) return [];
+    const prices = await rt.query('pricesForModels', {
+      models: [{ brand: ticket.deviceBrand, model: ticket.deviceModel }],
+    });
+    return listedLines(
+      prices.rows,
+      ticket.repairTypes.map((type) => ({
+        repairType: type.item,
+        grade: type.grade?.item ?? null,
+        title: repairTypeLabel(type),
+        graded: type.grade !== null,
+      })),
+    );
+  }, `listedForTicket:${ticketId}`);
+  return listed.status === 'ready' ? listed.data : [];
 }
 
 export interface PriceChangeFacts {
@@ -52,6 +81,7 @@ export function usePriceChange(
   const { ticketId, mode, discounted } = facts;
   const { kind, description, amount, reason } = form;
   const kinds = usePriceKinds(done.onAsked !== undefined);
+  const listed = useListedForTicket(ticketId);
   const holdsDiscount = runtime.hasPermission(REPAIR_PERMISSION.discount);
   // A limited role (a manager) sees how far they may discount before it goes to an owner.
   const discountLimit = runtime.limitOf(REPAIR_PERMISSION.discount);
@@ -96,6 +126,8 @@ export function usePriceChange(
       kind !== 'discount' || !holdsDiscount || discountLimit === null
         ? null
         : discountLimitHint(discountLimit, discounted),
+    /** The list's prices for the servisan's repairs while it charges nothing yet, to start from. */
+    listed,
     /** Why it goes to an owner, while it does. */
     askedBecause: asking ? tn(askedBecauseKey(holdsDiscount)) : null,
     submit,

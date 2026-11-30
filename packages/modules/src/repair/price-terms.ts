@@ -46,11 +46,19 @@ export function priceTitle(typeLabel: string, gradeLabel: string | null): string
 
 /** "Samsung Galaxy A12, Galaxy M12, Oppo A16": every phone, its brand once per run. */
 export function priceModelsText(models: readonly PriceModel[]): string {
+  // In order, brand by brand and A04 before A12 before A115, so a phone is found by reading along.
   // A brand is said once for its run of phones, and so is a series word the run shares:
   // "Samsung Galaxy A04, A04s, A04e, Oppo A16".
-  return models
-    .map((model, i) => {
-      const before = models[i - 1];
+  return [...models]
+    .sort(
+      (a, b) =>
+        // A phone typed without a brand goes last.
+        Number(a.brand === '') - Number(b.brand === '') ||
+        a.brand.localeCompare(b.brand, 'id', { sensitivity: 'base' }) ||
+        a.model.localeCompare(b.model, 'id', { numeric: true, sensitivity: 'base' }),
+    )
+    .map((model, i, sorted) => {
+      const before = sorted[i - 1];
       if (i === 0 || model.brand === '' || before?.brand !== model.brand) {
         return priceModelLabel(model);
       }

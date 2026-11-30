@@ -56,6 +56,7 @@ import {
   type RoleChange,
   type StaffControls,
 } from '@bolusi/device/bootstrap/staff';
+import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
 import { createFetchNotaReader } from '@bolusi/device/bootstrap/ai-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
@@ -85,7 +86,13 @@ import { systemTimer } from '@bolusi/device/ports/timer';
 import { createIdleTicker, type IdleTicker } from '@bolusi/device/session/idle-ticker';
 import type { UserWorkspace } from '@bolusi/device/state/user-workspaces';
 import { DEFAULT_LOCALE, setLocale, type Locale } from '@bolusi/i18n';
-import { approvalsModule, inventoryModule, moneyModule, purchasingModule } from '@bolusi/modules';
+import {
+  approvalsModule,
+  inventoryModule,
+  moneyModule,
+  payModule,
+  purchasingModule,
+} from '@bolusi/modules';
 import { QrisError, type QrisPort } from '@bolusi/modules/money';
 import { repairModule } from '@bolusi/modules/repair';
 import type { ThumbnailRef, VideoMediaRef } from '@bolusi/modules/screen-kit';
@@ -125,6 +132,7 @@ import { nodeRealtimeSocket } from './websocket.js';
 type RepairRuntime = ReturnType<typeof createSessionRepairRuntime>;
 type InventoryRuntime = NonNullable<RepairRuntime['inventory']>;
 type PurchasingRuntime = NonNullable<RepairRuntime['purchasing']>;
+type PayPort = NonNullable<RepairRuntime['pay']>;
 
 import { nodeColumnAead, nodeCryptoPort } from './crypto.js';
 import { createDesktopMediaFiles, createDesktopPhonePhotoFiles } from './media-files.js';
@@ -254,6 +262,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const qrisFor = createFetchQris({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const ownPayFor = createFetchOwnPay({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -470,6 +484,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         readBase64: (uri) => Promise.resolve(uri.slice(uri.indexOf(',') + 1)),
       },
       qris: qrisFor,
+      ownPay: ownPayFor,
       readNota: notaReaderFor,
       statusSite: deps.apiBaseUrl,
     });
@@ -509,6 +524,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     const purchasing = repairFor(userId).purchasing;
     if (purchasing === undefined) throw new Error('buying is not running on this PC');
     return purchasing;
+  }
+
+  function payFor(userId: string): PayPort {
+    const pay = repairFor(userId).pay;
+    if (pay === undefined) throw new Error('pay is not running on this PC');
+    return pay;
   }
 
   /** Who a photo or signature from the window is stamped with: the person signed in now. */
@@ -1091,6 +1112,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       untyped(repairFor(userId).approvals.query)(knownName(approvalsModule.queries, name), input),
     'approvals.run': (userId: string, name: string, input: unknown) =>
       untyped(repairFor(userId).approvals.run)(knownName(approvalsModule.commands, name), input),
+    // Salaries, commission and kasbon ("Gaji"), and the store's staff they are for.
+    'pay.query': (userId: string, name: string, input: unknown) =>
+      untyped(payFor(userId).query)(knownName(payModule.queries, name), input),
+    'pay.run': (userId: string, name: string, input: unknown) =>
+      untyped(payFor(userId).run)(knownName(payModule.commands, name), input),
+    'pay.staff': (userId: string) => payFor(userId).staff(),
+    'pay.own': (userId: string, at: number) =>
+      payFor(userId).own?.(at) ?? Promise.resolve({ ok: false, reason: 'failed' } as const),
     // Conflicts the server flagged (a cash record dated before a count), for an owner to check.
     'conflicts.query': (userId: string, name: string, input: unknown) =>
       untyped(conflictsFor(userId).query)(knownName(platformModule.queries, name), input),

@@ -18,7 +18,7 @@ import type { ItemRow } from '../queries.js';
 export interface CountStepProps {
   readonly chrome: ScreenChrome;
   readonly part: ItemRow;
-  readonly onDone: () => void;
+  readonly onDone: (matched: boolean) => void;
   readonly onCancel: () => void;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   readonly testID?: string | undefined;
@@ -80,6 +80,7 @@ export function CountStep({
           decreaseLabel={ti('inventory.stepper.decrease')}
           increaseLabel={ti('inventory.stepper.increase')}
           caption={caption}
+          captionTone={needsReason ? 'warning' : 'muted'}
           testID={`${testID}.counted`}
         />
         <TextInput

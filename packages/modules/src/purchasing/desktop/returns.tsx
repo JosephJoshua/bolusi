@@ -105,7 +105,7 @@ export function returnColumns(): ColumnDef<ReturnRow, unknown>[] {
       ),
     },
     {
-      id: 'parts',
+      id: 'open',
       accessorFn: (row) => row.open,
       header: tp('purchasing.desk.col.parts'),
       meta: { track: 'minmax(200px, 2fr)', fold: 2 },
@@ -118,6 +118,7 @@ export function returnColumns(): ColumnDef<ReturnRow, unknown>[] {
       accessorFn: (row) => row.open > 0,
       header: tp('purchasing.desk.col.stage'),
       meta: { track: 'minmax(150px, auto)' },
+      enableSorting: false,
       cell: ({ row: { original: row } }) => {
         const chip = returnChip(row);
         return (

@@ -14,7 +14,7 @@ import {
   categoriesChangedApplier,
   entryRecordedApplier,
   paymentVoidedApplier,
-  supplierPaymentVoidedApplier,
+  payoutVoidedApplier,
 } from './applier.js';
 import {
   CASH_MOVE_KINDS,
@@ -37,7 +37,7 @@ import {
 } from './constants.js';
 import { zCategoryId, zCategoryItems } from './categories.js';
 import { zDocument, type MoneyDocument, type MoneyDocumentSources } from './documents.js';
-import type { MoneyPayoutSources } from './payouts.js';
+import type { MoneyPayoutSources, PayoutKind } from './payouts.js';
 import {
   accountSavedRule,
   categoriesChangedRule,
@@ -167,8 +167,23 @@ export const cashAdjustedPayload = z
 /** Where a payout is paid from: the drawer, a bank account, or the owner's own money. */
 export const zPayoutAccount = z.union([zAccountRef, z.literal(SYSTEM_ACCOUNT.ownerCapital)]);
 
-/** Money paid to a supplier, under the supplier payment's own id (payouts.ts). */
+/** Money paid out for another module's record, under that record's own id (payouts.ts). */
 export const supplierPaidPayload = z.object({ amount: zAmount, account: zPayoutAccount }).strict();
+
+/**
+ * Kasbon paid back, under pay's repayment id: into the drawer or a bank, held back from pay (the
+ * salaries account) or written off (an expense).
+ */
+export const kasbonSettledPayload = z
+  .object({
+    amount: zAmount,
+    account: z.union([
+      zAccountRef,
+      z.literal(SYSTEM_ACCOUNT.salaries),
+      z.literal(SYSTEM_ACCOUNT.expense),
+    ]),
+  })
+  .strict();
 
 const NOT_REVERSIBLE = 'Not reversible: money moved. A mistake is corrected by a new record.';
 
@@ -188,6 +203,35 @@ export function createMoneyOperations(
       : [{ entityType: source.entityType, entityId: document.id }];
   };
   const entry = { entityType: MONEY_ENTRY_ENTITY, apply: entryRecordedApplier, concerns } as const;
+  function payoutOperations(
+    kind: PayoutKind,
+    recordType: string,
+    voidType: string,
+    reversal: { readonly record: string; readonly voided: string },
+  ): Record<string, OperationDeclaration<MoneyDatabase>> {
+    const permission = payouts[kind].permission;
+    return {
+      [recordType]: {
+        ...entry,
+        schemaVersion: 1,
+        payload: kind === 'kasbon_settled' ? kasbonSettledPayload : supplierPaidPayload,
+        reversal: reversal.record,
+        rule: rules.payoutRule(kind),
+        permission,
+        read: MONEY_PERMISSION.read,
+      },
+      [voidType]: {
+        schemaVersion: 1,
+        payload: paymentVoidedPayload,
+        reversal: reversal.voided,
+        apply: payoutVoidedApplier(kind),
+        rule: rules.payoutVoidedRule(kind),
+        permission,
+        read: MONEY_PERMISSION.read,
+        entityType: MONEY_ENTRY_ENTITY,
+      },
+    };
+  }
   return {
     [MONEY_OP.accountSaved]: {
       schemaVersion: 1,
@@ -310,26 +354,23 @@ export function createMoneyOperations(
       permission: MONEY_PERMISSION.adjustCash,
       read: MONEY_PERMISSION.read,
     },
-    // Paying a supplier is the owner's decision, made on the supplier payment; the rule holds this
-    // to exactly that payment, so moving the store's money is all this op's own permission says.
-    [MONEY_OP.supplierPaid]: {
-      ...entry,
-      schemaVersion: 1,
-      payload: supplierPaidPayload,
-      reversal: 'Cancelled with its supplier payment by money.supplier_payment_voided.',
-      rule: rules.supplierPaidRule,
-      permission: MONEY_PERMISSION.moveCash,
-      read: MONEY_PERMISSION.read,
-    },
-    [MONEY_OP.supplierPaymentVoided]: {
-      schemaVersion: 1,
-      payload: paymentVoidedPayload,
-      reversal: 'Not reversible: pay the supplier again if the payment was real.',
-      apply: supplierPaymentVoidedApplier,
-      rule: rules.supplierPaymentVoidedRule,
-      permission: MONEY_PERMISSION.moveCash,
-      read: MONEY_PERMISSION.read,
-      entityType: MONEY_ENTRY_ENTITY,
-    },
+    // Money moved for another module's record: who may is that record's own permission, and the
+    // rule holds each to exactly its record.
+    ...payoutOperations('supplier_paid', MONEY_OP.supplierPaid, MONEY_OP.supplierPaymentVoided, {
+      record: 'Cancelled with its supplier payment by money.supplier_payment_voided.',
+      voided: 'Not reversible: pay the supplier again if the payment was real.',
+    }),
+    ...payoutOperations('kasbon_granted', MONEY_OP.kasbonGranted, MONEY_OP.kasbonGrantedVoided, {
+      record: 'Cancelled with its kasbon by money.kasbon_granted_voided.',
+      voided: 'Not reversible: give the kasbon again if it was real.',
+    }),
+    ...payoutOperations('kasbon_settled', MONEY_OP.kasbonSettled, MONEY_OP.kasbonSettledVoided, {
+      record: 'Cancelled with its repayment by money.kasbon_settled_voided.',
+      voided: 'Not reversible: record the repayment again if it was real.',
+    }),
+    ...payoutOperations('salary_paid', MONEY_OP.salaryPaid, MONEY_OP.salaryPaidVoided, {
+      record: 'Cancelled with its payout by money.salary_paid_voided.',
+      voided: 'Not reversible: pay the month again if the payout was real.',
+    }),
   };
 }

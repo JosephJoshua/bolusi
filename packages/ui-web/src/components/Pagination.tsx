@@ -70,92 +70,97 @@ export function Pagination({
       >
         {labels.range(from, to, total)}
       </p>
-      <RadixMenu.Root>
-        <RadixMenu.Trigger asChild>
-          <button
-            type="button"
-            data-testid={`${testId ?? 'pagination'}.size`}
-            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xs px-2 text-small text-text-muted transition-colors hover:bg-surface-alt hover:text-text"
-          >
-            {labels.perPage(pageSize)}
-            <ChevronDown size={14} aria-hidden />
-          </button>
-        </RadixMenu.Trigger>
-        <RadixMenu.Portal>
-          <RadixMenu.Content
-            side="top"
-            align="start"
-            sideOffset={4}
-            className="z-50 min-w-40 origin-(--radix-dropdown-menu-content-transform-origin) rounded-sm border border-border bg-surface p-1 shadow-lg data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out"
-          >
-            {pageSizes.map((size) => (
-              <RadixMenu.Item
-                key={size}
-                onSelect={() => onPageSizeChange(size)}
-                className="flex h-9 cursor-pointer select-none items-center gap-3 rounded-xs px-2 text-body text-text outline-none data-[highlighted]:bg-surface-alt"
-              >
-                <span className="flex w-4 justify-center text-primary">
-                  {size === pageSize ? <Check size={14} aria-hidden /> : null}
-                </span>
-                {labels.perPage(size)}
-              </RadixMenu.Item>
-            ))}
-          </RadixMenu.Content>
-        </RadixMenu.Portal>
-      </RadixMenu.Root>
-      <div className="ml-auto flex items-center gap-1">
-        <Tooltip label={labels.previous}>
-          <button
-            type="button"
-            aria-label={labels.previous}
-            disabled={page <= 1}
-            onClick={() => onPageChange(page - 1)}
-            className={clsx(step, 'text-text enabled:hover:bg-surface-alt')}
-          >
-            <ChevronLeft size={16} aria-hidden />
-          </button>
-        </Tooltip>
-        {pageWindow(page, pageCount).map((entry, index) =>
-          entry === 'gap' ? (
-            <span
-              key={`gap-${String(index)}`}
-              aria-hidden
-              className="px-1 text-small text-text-muted"
-            >
-              …
-            </span>
-          ) : (
+      {/* A list that fits the smallest page needs no page size, and one page needs no steps. */}
+      {total <= Math.min(...pageSizes) && pageSize >= Math.min(...pageSizes) ? null : (
+        <RadixMenu.Root>
+          <RadixMenu.Trigger asChild>
             <button
-              key={entry}
               type="button"
-              aria-label={labels.page(entry)}
-              aria-current={entry === page ? 'page' : undefined}
-              onClick={() => onPageChange(entry)}
-              data-testid={`${testId ?? 'pagination'}.page.${String(entry)}`}
-              className={clsx(
-                step,
-                entry === page
-                  ? 'bg-info-bg text-primary'
-                  : 'text-text-muted hover:bg-surface-alt hover:text-text',
-              )}
+              data-testid={`${testId ?? 'pagination'}.size`}
+              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xs px-2 text-small text-text-muted transition-colors hover:bg-surface-alt hover:text-text"
             >
-              {entry}
+              {labels.perPage(pageSize)}
+              <ChevronDown size={14} aria-hidden />
             </button>
-          ),
-        )}
-        <Tooltip label={labels.next}>
-          <button
-            type="button"
-            aria-label={labels.next}
-            disabled={page >= pageCount}
-            onClick={() => onPageChange(page + 1)}
-            data-testid={`${testId ?? 'pagination'}.next`}
-            className={clsx(step, 'text-text enabled:hover:bg-surface-alt')}
-          >
-            <ChevronRight size={16} aria-hidden />
-          </button>
-        </Tooltip>
-      </div>
+          </RadixMenu.Trigger>
+          <RadixMenu.Portal>
+            <RadixMenu.Content
+              side="top"
+              align="start"
+              sideOffset={4}
+              className="z-50 min-w-40 origin-(--radix-dropdown-menu-content-transform-origin) rounded-sm border border-border bg-surface p-1 shadow-lg data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out"
+            >
+              {pageSizes.map((size) => (
+                <RadixMenu.Item
+                  key={size}
+                  onSelect={() => onPageSizeChange(size)}
+                  className="flex h-9 cursor-pointer select-none items-center gap-3 rounded-xs px-2 text-body text-text outline-none data-[highlighted]:bg-surface-alt"
+                >
+                  <span className="flex w-4 justify-center text-primary">
+                    {size === pageSize ? <Check size={14} aria-hidden /> : null}
+                  </span>
+                  {labels.perPage(size)}
+                </RadixMenu.Item>
+              ))}
+            </RadixMenu.Content>
+          </RadixMenu.Portal>
+        </RadixMenu.Root>
+      )}
+      {pageCount === 1 ? null : (
+        <div className="ml-auto flex items-center gap-1">
+          <Tooltip label={labels.previous}>
+            <button
+              type="button"
+              aria-label={labels.previous}
+              disabled={page <= 1}
+              onClick={() => onPageChange(page - 1)}
+              className={clsx(step, 'text-text enabled:hover:bg-surface-alt')}
+            >
+              <ChevronLeft size={16} aria-hidden />
+            </button>
+          </Tooltip>
+          {pageWindow(page, pageCount).map((entry, index) =>
+            entry === 'gap' ? (
+              <span
+                key={`gap-${String(index)}`}
+                aria-hidden
+                className="px-1 text-small text-text-muted"
+              >
+                …
+              </span>
+            ) : (
+              <button
+                key={entry}
+                type="button"
+                aria-label={labels.page(entry)}
+                aria-current={entry === page ? 'page' : undefined}
+                onClick={() => onPageChange(entry)}
+                data-testid={`${testId ?? 'pagination'}.page.${String(entry)}`}
+                className={clsx(
+                  step,
+                  entry === page
+                    ? 'bg-info-bg text-primary'
+                    : 'text-text-muted hover:bg-surface-alt hover:text-text',
+                )}
+              >
+                {entry}
+              </button>
+            ),
+          )}
+          <Tooltip label={labels.next}>
+            <button
+              type="button"
+              aria-label={labels.next}
+              disabled={page >= pageCount}
+              onClick={() => onPageChange(page + 1)}
+              data-testid={`${testId ?? 'pagination'}.next`}
+              className={clsx(step, 'text-text enabled:hover:bg-surface-alt')}
+            >
+              <ChevronRight size={16} aria-hidden />
+            </button>
+          </Tooltip>
+        </div>
+      )}
     </nav>
   );
 }

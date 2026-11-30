@@ -209,7 +209,15 @@
     "copyFailed": "Pesan tidak dapat disalin.",
     "emptyHint": "Pesanan ke supplier akan muncul di sini.",
     "suppliersHint": "Supplier dipakai di semua toko.",
-    "currency": "Rp"
+    "currency": "Rp",
+    "searchHint": "Cari supplier atau nomor",
+    "filter": {
+      "supplier": "Supplier",
+      "stage": "Status",
+      "ordered": "Tanggal pesan",
+      "billed": "Tanggal tagihan",
+      "sent": "Tanggal kirim"
+    }
   },
   "price": {
     "title": "Harga beli",
@@ -337,12 +345,7 @@
   "return": {
     "title": "Retur",
     "new": "Retur baru",
-    "emptyOpen": "Tidak ada retur yang masih di supplier.",
     "emptyAll": "Belum ada retur ke supplier.",
-    "filter": {
-      "open": "Di supplier",
-      "all": "Semua retur"
-    },
     "stage": {
       "open": "Di supplier",
       "settled": "Selesai"

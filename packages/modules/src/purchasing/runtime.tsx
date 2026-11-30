@@ -107,11 +107,7 @@ export const loadReturnPages = (
   pages: number,
   pageSize: number,
 ): Promise<{ readonly rows: readonly ReturnRow[]; readonly hasMore: boolean }> =>
-  loadPages(
-    (offset) =>
-      rt.query('listReturns', { filter: 'all', supplierId: null, limit: pageSize, offset }),
-    pages,
-  );
+  loadPages((offset) => rt.query('listReturns', { filter: 'all', limit: pageSize, offset }), pages);
 
 /** The store's name for the order message; null while it loads or when it has none. */
 export function useOrderStoreName(): string | null {

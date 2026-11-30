@@ -133,6 +133,11 @@ export const PURCHASING_KEYS = [
   'purchasing.desk.copied',
   'purchasing.desk.copyFailed',
   'purchasing.desk.emptyHint',
+  'purchasing.desk.searchHint',
+  'purchasing.desk.filter.supplier',
+  'purchasing.desk.filter.stage',
+  'purchasing.desk.filter.ordered',
+  'purchasing.desk.filter.billed',
   'purchasing.desk.suppliersHint',
   'purchasing.receive.price',
   'purchasing.receive.nota.take',
@@ -294,10 +299,7 @@ export const PURCHASING_KEYS = [
   'purchasing.view.returns',
   'purchasing.return.title',
   'purchasing.return.new',
-  'purchasing.return.emptyOpen',
   'purchasing.return.emptyAll',
-  'purchasing.return.filter.open',
-  'purchasing.return.filter.all',
   'purchasing.return.stage.open',
   'purchasing.return.stage.settled',
   'purchasing.return.parts',
@@ -363,6 +365,7 @@ export const PURCHASING_KEYS = [
   'purchasing.return.settle.needAmount',
   'purchasing.return.pickPart',
   'purchasing.return.pickOne',
+  'purchasing.desk.filter.sent',
 ] as const;
 
 export type PurchasingKey = (typeof PURCHASING_KEYS)[number];

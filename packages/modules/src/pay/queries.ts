@@ -11,6 +11,7 @@ import type { QueryContext, QueryPage } from '@bolusi/core';
 import { zUuid } from '@bolusi/schemas';
 
 import { advanceBalance } from './advances.js';
+import type { PayoutFigures } from './commands.js';
 import {
   commissionBalance,
   earnedServisan,
@@ -94,6 +95,8 @@ export interface PayPersonRow {
   readonly kasbon?: { readonly balance: number; readonly installment: number };
   /** Their payout for the month `at` falls in, if any; `month` is that month. */
   readonly paidThisMonth: boolean;
+  /** What that payout paid, when there is one. */
+  readonly paid: PayoutFigures | null;
 }
 
 export interface PayPeople {
@@ -118,20 +121,28 @@ async function payPeopleHandler(
   const terms = await termsOf(qctx, input.userIds);
   const earned = await earnedServisan(dbOf(qctx), scopeOf(qctx), { until: at, technicianId: null });
   const seesKasbon = qctx.hasPermission(PAY_PERMISSION.advances);
-  const paid = new Set(
+  const paid = new Map<string, PayoutFigures>(
     input.userIds.length === 0
       ? []
       : (
           await qctx.db
             .selectFrom('payPayouts')
-            .select(['userId'])
+            .select(['userId', 'salary', 'commission', 'deduction', 'paid'])
             .where('tenantId', '=', qctx.tenantId)
             .where('storeId', '=', qctx.storeId ?? '')
             .where('month', '=', month)
             .where('voidedAt', 'is', null)
             .where('userId', 'in', input.userIds)
             .execute()
-        ).map((row) => row.userId),
+        ).map((row) => [
+          row.userId,
+          {
+            salary: Number(row.salary),
+            commission: Number(row.commission),
+            deduction: Number(row.deduction),
+            paid: Number(row.paid),
+          },
+        ]),
   );
   const people: PayPersonRow[] = [];
   for (const userId of input.userIds) {
@@ -145,6 +156,7 @@ async function payPeopleHandler(
       commissionPending: balance.pending,
       ...(seesKasbon ? { kasbon: await advanceBalance(qctx.db, scopeOf(qctx), userId) } : {}),
       paidThisMonth: paid.has(userId),
+      paid: paid.get(userId) ?? null,
     });
   }
   return { rows: [{ storeCommission: percent, month, people }], nextCursor: null };
@@ -188,6 +200,8 @@ export interface PayStatement {
   readonly userId: string;
   readonly terms: PayTerms | null;
   readonly percent: number | null;
+  /** The store's rate now; null while commission is off. */
+  readonly storePercent: number | null;
   readonly commission: {
     readonly earned: number;
     readonly adjusted: number;
@@ -263,6 +277,7 @@ async function payPersonHandler(
     userId: input.userId,
     terms,
     percent: percent === null ? null : (terms?.commissionPercent ?? percent),
+    storePercent: percent,
     commission,
     servisan: earned
       .filter((row) => row.earnedAt > lastPaidAt || row.commission === null)
@@ -277,6 +292,32 @@ async function payPersonHandler(
   };
   return { rows: [statement], nextCursor: null };
 }
+
+/**
+ * Someone's own statement, read on the server for "Gaji saya" (server routes/pay.ts): a device
+ * holds nobody's pay unless its people may read everyone's, so each person asks for theirs live.
+ * The same figures as `payPerson`, with their kasbon always on it.
+ */
+export async function ownStatement(
+  db: unknown,
+  scope: { readonly tenantId: string; readonly storeId: string; readonly userId: string },
+  at: number,
+): Promise<PayStatement> {
+  const qctx: Qctx = {
+    db: db as Qctx['db'],
+    tenantId: scope.tenantId,
+    storeId: scope.storeId,
+    userId: scope.userId,
+    hasPermission: (permission) => permission === PAY_PERMISSION.advances,
+    rolesHeld: () => [],
+  };
+  return (await payPersonHandler({ userId: scope.userId, at }, qctx)).rows[0]!;
+}
+
+/** The own statement, or why it could not be read: no connection, or anything else. */
+export type OwnPayResult =
+  | { readonly ok: true; readonly statement: PayStatement }
+  | { readonly ok: false; readonly reason: 'offline' | 'failed' };
 
 export const payPersonQuery = {
   name: 'payPerson',

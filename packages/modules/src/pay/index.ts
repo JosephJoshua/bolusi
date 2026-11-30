@@ -18,6 +18,8 @@ export type {
 } from './commands.js';
 export {
   monthOf,
+  ownStatement,
+  type OwnPayResult,
   type AdjustmentRow,
   type AdvanceRow,
   type KasbonBalanceRow,

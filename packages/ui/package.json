@@ -25,6 +25,10 @@
       "types": "./dist/qr.d.ts",
       "default": "./dist/qr.js"
     },
+    "./grid": {
+      "types": "./dist/grid.d.ts",
+      "default": "./dist/grid.js"
+    },
     "./direction": {
       "types": "./dist/direction.d.ts",
       "default": "./dist/direction.js"

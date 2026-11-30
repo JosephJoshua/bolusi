@@ -10,8 +10,9 @@
 //
 // A toast belongs to the screen its step lands on (the PC passes the page and the open servisan,
 // the phone its tab): it survives the step closing behind it, and goes as soon as the person moves
-// to another screen, so a note never follows them about. Quick steps in a row stack (newest nearest the bottom, at most
-// `TOAST_STACK`), each going after its own window. Each app draws them (`ToastHost` on the phone
+// to another screen, so a note never follows them about. A new note replaces earlier plain ones; toasts still offering
+// Batalkan stack under it (newest nearest the bottom, at most `TOAST_STACK`), each going after its
+// own window. Each app draws them (`ToastHost` on the phone
 // and on the PC) from `useShownToasts`.
 import {
   createContext,
@@ -110,15 +111,19 @@ export function ToastProvider({
       failed: undefined,
     };
     const touched = new Set(offer.subjects ?? []);
+    // Only a toast with Batalkan still to offer, or a failed one still to read, stays under a new
+    // one: three counts in a row leave one "Stok dikoreksi.", never three.
     setHeld((current) =>
       [
-        ...current.map((toast) =>
-          toast.offer.undo !== undefined &&
-          !toast.undoing &&
-          (toast.offer.subjects ?? []).some((id) => touched.has(id))
-            ? { ...toast, offer: { ...toast.offer, undo: undefined } }
-            : toast,
-        ),
+        ...current
+          .map((toast) =>
+            toast.offer.undo !== undefined &&
+            !toast.undoing &&
+            (toast.offer.subjects ?? []).some((id) => touched.has(id))
+              ? { ...toast, offer: { ...toast.offer, undo: undefined } }
+              : toast,
+          )
+          .filter((toast) => toast.offer.undo !== undefined || toast.failed !== undefined),
         next,
       ].slice(-TOAST_STACK),
     );

@@ -209,7 +209,15 @@
     "copyFailed": "The message couldn’t be copied.",
     "emptyHint": "Orders to suppliers show up here.",
     "suppliersHint": "Suppliers are shared by every store.",
-    "currency": "Rp"
+    "currency": "Rp",
+    "searchHint": "Search supplier or number",
+    "filter": {
+      "supplier": "Supplier",
+      "stage": "Status",
+      "ordered": "Order date",
+      "billed": "Bill date",
+      "sent": "Sent on"
+    }
   },
   "price": {
     "title": "Buy price",
@@ -337,12 +345,7 @@
   "return": {
     "title": "Return",
     "new": "New return",
-    "emptyOpen": "No returns are still with a supplier.",
     "emptyAll": "No returns to suppliers yet.",
-    "filter": {
-      "open": "With supplier",
-      "all": "All returns"
-    },
     "stage": {
       "open": "With supplier",
       "settled": "Settled"

@@ -15,13 +15,15 @@
     "no": "Tidak",
     "undo": "Batalkan",
     "clearSearch": "Hapus pencarian",
-    "change": "Ganti"
+    "change": "Ganti",
+    "help": "Keterangan"
   },
   "status": {
     "loading": "Memuat…",
     "empty": "Belum ada data",
     "saved": "Tersimpan",
-    "noMatches": "Tidak ada yang cocok. Coba kata lain."
+    "noMatches": "Tidak ada yang cocok. Coba kata lain.",
+    "supportDetails": "Lihat detail untuk laporan"
   },
   "time": {
     "justNow": "baru saja",
@@ -41,7 +43,7 @@
     "staffPinsSummary": "Buka kunci atau buat PIN baru",
     "staffPinsLocked": "{count} PIN terkunci",
     "notificationsSummary": "Atur di pengaturan HP",
-    "notifyConflict": "Data yang perlu diputuskan pemilik",
+    "notifyConflict": "Perlu keputusan pemilik",
     "notifyDevice": "Masalah perangkat toko",
     "deviceName": "Nama HP",
     "store": "Toko",
@@ -137,13 +139,15 @@
     "denied": "Kamera belum diizinkan. Izinkan di Pengaturan Windows › Privasi › Kamera, lalu coba lagi.",
     "failed": "Kamera tidak dapat dinyalakan. Tutup aplikasi lain yang memakai kamera, lalu coba lagi.",
     "saveFailed": "Foto belum dapat disimpan. Coba lagi.",
-    "fromFile": "Pilih berkas foto"
+    "fromFile": "Pilih berkas foto",
+    "notSaved": "Foto belum dapat disimpan."
   },
   "signature": {
-    "hint": "Minta pelanggan menandatangani di kotak ini.",
+    "hint": "Minta pelanggan tanda tangan di sini.",
     "clear": "Hapus",
     "use": "Simpan tanda tangan",
-    "saveFailed": "Tanda tangan belum dapat disimpan. Coba lagi."
+    "saveFailed": "Tanda tangan belum dapat disimpan. Coba lagi.",
+    "notSaved": "Tanda tangan belum dapat disimpan."
   },
   "handoff": {
     "usePhone": "Gunakan HP",
@@ -189,6 +193,35 @@
     "message": "Data yang belum disimpan akan hilang.",
     "confirm": "Tutup",
     "keep": "Lanjutkan mengisi"
+  },
+  "table": {
+    "columns": "Kolom",
+    "tooNarrow": "Tidak muat di layar ini",
+    "range": "{from}–{to} dari {total}",
+    "perPage": "{size} per halaman",
+    "previous": "Halaman sebelumnya",
+    "next": "Halaman berikutnya",
+    "page": "Halaman {page}",
+    "pages": "Halaman",
+    "filter": {
+      "clear": "Hapus filter",
+      "reset": "Hapus semua filter",
+      "search": "Cari",
+      "noMatches": "Tidak ada yang cocok",
+      "chosen": "{count} dipilih",
+      "from": "Dari",
+      "to": "Sampai",
+      "range": "{from} – {to}",
+      "since": "Sejak {from}",
+      "until": "Sampai {to}",
+      "today": "Hari ini",
+      "last7": "7 hari terakhir",
+      "last30": "30 hari terakhir",
+      "thisMonth": "Bulan ini",
+      "empty": "Tidak ada yang cocok dengan filter"
+    },
+    "noMatches": "Tidak ada yang cocok dengan pencarian",
+    "clearSearch": "Hapus pencarian"
   },
   "bulk": {
     "selected": "{count} dipilih",

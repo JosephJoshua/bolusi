@@ -1,16 +1,18 @@
 // Supplier returns in the preview app: the same reads and commands as the real module, held in
 // memory, so the Retur screens can be walked through without a database. Like the rest of the
 // purchasing preview, it does not move the inventory preview's stock.
-import { DomainError } from '@bolusi/core';
+import { DomainError, tablePage } from '@bolusi/core';
 
 import type { StockPlace } from '../../inventory/constants.js';
 import type { ReturnOutcome } from '../constants.js';
 import type { PaymentPart } from '../payments/balances.js';
-import type {
-  ReturnCreditRow,
-  ReturnDetailRow,
-  ReturnRow,
-  ReturnSettlementRow,
+import {
+  RETURN_TABLE,
+  listReturnsInput,
+  type ReturnCreditRow,
+  type ReturnDetailRow,
+  type ReturnRow,
+  type ReturnSettlementRow,
 } from './queries.js';
 import type { ReturnLineState } from './state.js';
 
@@ -189,14 +191,18 @@ export function demoReturns(options: DemoReturnsOptions) {
     creditParts: (): readonly PaymentPart[] => credits,
     queries: {
       listReturns: (input: Input) => {
-        const all = [...returns].sort((a, b) => b.sentAt - a.sentAt).map(row);
-        const rows = input['filter'] === 'open' ? all.filter((r) => r.open > 0) : all;
-        const offset = Number(input['offset'] ?? 0);
-        const limit = Number(input['limit'] ?? 100);
-        return Promise.resolve({
-          rows: rows.slice(offset, offset + limit),
-          nextCursor: offset + limit < rows.length ? String(offset + limit) : null,
-        });
+        const query = listReturnsInput.parse(input);
+        const rows = [...returns]
+          .filter(
+            (ret) =>
+              (query.supplierIds.length === 0 || query.supplierIds.includes(ret.supplierId)) &&
+              (query.sentFrom === null || ret.sentAt >= query.sentFrom) &&
+              (query.sentBefore === null || ret.sentAt < query.sentBefore),
+          )
+          .sort((a, b) => b.sentAt - a.sentAt)
+          .map(row)
+          .filter((r) => query.filter === 'all' || r.open > 0);
+        return Promise.resolve(tablePage(rows, query, RETURN_TABLE));
       },
       getReturn: (input: Input) => {
         const found = returns.find((ret) => ret.id === input['returnId']);

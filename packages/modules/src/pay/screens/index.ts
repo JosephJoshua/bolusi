@@ -1,2 +1,14 @@
 // The pay module's React Native surface: importable only from apps/mobile (screens split).
 export { PAY_KEYS, registerPayCatalog, tpay } from '../i18n.js';
+export { PaySurface, type PaySurfaceProps } from './PaySurface.js';
+export { OwnPay, type OwnPayProps } from './PayScreens.js';
+export {
+  PayRuntimeProvider,
+  usePayRuntime,
+  type OwnPayResult,
+  type PayRuntime,
+  type PayPort,
+} from '../runtime.js';
+export { opensOwnPay, opensPay, payAbilities } from '../forms.js';
+export { PAY_PERMISSION } from '../constants.js';
+export { describePayApproval, isPayApproval } from '../approval-copy.js';

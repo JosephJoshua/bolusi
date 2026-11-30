@@ -4,9 +4,9 @@
  */
 import { formatDate, formatMoney, t, translateErrorCode } from '@bolusi/i18n';
 import {
-  ActionChip,
   Amount,
   AppShell,
+  BottomActions,
   Button,
   Chip,
   color,
@@ -96,7 +96,6 @@ export function OrderList({
   const runtime = usePurchasingRuntime();
   const bills = opensBills(runtime) && filter === 'bills';
   const returns = filter === 'returns';
-  const orders = !bills && !returns;
   const [pages, setPages] = useState(1);
   const [reloadNonce, setReloadNonce] = useState(0);
   // The day the list was read on: overdue counts from its start.
@@ -147,6 +146,7 @@ export function OrderList({
           error: {
             title: translateErrorCode(query.code),
             errorCode: query.code,
+            detailsLabel: t('core.status.supportDetails'),
             retryLabel: t('core.action.retry'),
             onRetry: () => setReloadNonce((n) => n + 1),
           },
@@ -229,11 +229,26 @@ export function OrderList({
             />
           ) : undefined
         ) : (
-          <Button
-            label={tp(bills ? 'purchasing.bill.new' : 'purchasing.list.new')}
-            variant={selectedId === null ? 'primary' : 'secondary'}
-            onPress={bills ? onNewBill : onNewOrder}
-            testID={bills ? `${testID}.newBill` : `${testID}.new`}
+          // The suppliers' list beside the new order: no row of the list spent on it.
+          <BottomActions
+            primary={
+              <Button
+                label={tp(bills ? 'purchasing.bill.new' : 'purchasing.list.new')}
+                variant={selectedId === null ? 'primary' : 'secondary'}
+                onPress={bills ? onNewBill : onNewOrder}
+                testID={bills ? `${testID}.newBill` : `${testID}.new`}
+              />
+            }
+            more={
+              bills ? null : (
+                <Button
+                  label={tp('purchasing.supplier.listTitle')}
+                  variant="secondary"
+                  onPress={onOpenSuppliers}
+                  testID={`${testID}.suppliers`}
+                />
+              )
+            }
           />
         )
       }
@@ -270,16 +285,6 @@ export function OrderList({
           testID={`${testID}.filter`}
         />
       </View>
-      {!orders ? null : (
-        <View style={styles.chips}>
-          <ActionChip
-            label={tp('purchasing.supplier.listTitle')}
-            icon="store"
-            onPress={onOpenSuppliers}
-            testID={`${testID}.suppliers`}
-          />
-        </View>
-      )}
       <List
         key={bills ? `bills:${billFilter}` : returns ? 'returns' : filter}
         state={listState}
@@ -452,7 +457,6 @@ const styles = StyleSheet.create({
   chipLine: { flexDirection: 'row' },
   // The filters across the width, the suppliers' list under them at the start.
   views: { marginBottom: space.sm },
-  chips: { marginBottom: space.xs, gap: space.sm },
   row: {
     minHeight: touch.rowMin,
     marginHorizontal: -space.lg,
