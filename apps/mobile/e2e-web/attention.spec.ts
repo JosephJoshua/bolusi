@@ -10,8 +10,8 @@ import { expect, shoot as check, test } from './qa';
 
 const shoot = (page: Page, name: string) => check(page, 'attention', name);
 
-async function open(page: Page, role: string, frame = ''): Promise<void> {
-  await page.goto(`/?screen=repair&state=${role}${frame}`);
+async function open(page: Page, role: string, query = ''): Promise<void> {
+  await page.goto(`/?screen=repair&state=${role}${query}`);
   await expect(page.getByTestId('attention')).toBeVisible();
 }
 
@@ -47,7 +47,7 @@ test('a counter has no Perlu dicek and opens on Servisan', async ({ page }) => {
 
 test('on a wide tablet Perlu dicek sits beside the rail', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await open(page, 'owner', '&frame=tablet');
+  await open(page, 'owner');
   await shoot(page, 'tablet-attention');
 });
 

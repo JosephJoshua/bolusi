@@ -31,6 +31,7 @@ import {
 } from './queries.js';
 import { zOptionalText } from '../shared/optional-text.js';
 import { billedCosts } from './bills/landed.js';
+import { MAX_NOTA_WORD, notaWord } from './nota-match.js';
 import { orderActions } from './order-form.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 
@@ -353,6 +354,14 @@ export const receiveOrderInput = z
       .min(1)
       .max(MAX_ORDER_LINES),
     note: zOptionalText(MAX_PURCHASING_NOTE),
+    /**
+     * The supplier's nota line each part was received by, when the form was filled from a nota:
+     * kept as that supplier's words for the part, so its next nota matches at once.
+     */
+    notaWords: z
+      .array(z.object({ itemId: z.string().min(1), text: z.string().max(MAX_NOTA_WORD) }).strict())
+      .max(MAX_ORDER_LINES)
+      .default([]),
   })
   .strict();
 export type ReceiveOrderInput = z.input<typeof receiveOrderInput>;
@@ -399,6 +408,23 @@ export async function receiveOrderHandler(
     if (unitCost !== null) {
       ops.push(stockCostedOp(ctx, { movementId: stock.entityId, itemId: line.itemId, unitCost }));
     }
+  }
+  // Only words for parts that came, each word once (the last part given it wins).
+  const came = new Set(arrived.map((line) => line.itemId));
+  const words = new Map<string, string>();
+  for (const { itemId, text } of input.notaWords) {
+    const word = notaWord(text);
+    if (word !== '' && came.has(itemId)) words.set(word, itemId);
+  }
+  if (words.size > 0) {
+    ops.push(
+      ctx.op({
+        type: PURCHASING_OP.supplierWordsKept,
+        entityType: PURCHASING_SUPPLIER_ENTITY,
+        entityId: order.supplierId,
+        payload: { words: [...words].map(([word, itemId]) => ({ word, itemId })) },
+      }),
+    );
   }
   return { ops, result: { receiptId } };
 }
