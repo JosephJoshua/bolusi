@@ -43,6 +43,7 @@ import { INVENTORY_REFUSALS } from './rules.js';
 import { itemDocument } from './search.js';
 import { demoOpnames } from './opname/demo.js';
 import { DEMO_STORE_ID, demoTransfers } from './transfers/demo.js';
+import { demoSynonyms } from '../shared/demo-search-words.js';
 
 const I = INVENTORY_PERMISSION;
 
@@ -452,7 +453,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
               itemDocument({ ...r, barcode: item.barcode, values: item.values, tags: item.tags }),
             ),
           )
-            .search(text, shown.length)
+            .search(text, shown.length, demoSynonyms())
             .map((hit) => shown.find(({ row: r }) => r.id === hit.id)!.row);
     const sort = (input['sort'] as string | null | undefined) ?? null;
     if (sort === null) return matching;

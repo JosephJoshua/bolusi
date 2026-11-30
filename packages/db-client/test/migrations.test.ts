@@ -72,8 +72,6 @@ const SPEC_TABLES = [
   'repair_intake_options',
   'repair_phone_check_items',
   'repair_phone_checks',
-  'repair_price_costs_kept',
-  'repair_price_margin',
   'repair_price_models',
   'repair_prices',
   'repair_quote_lines',
@@ -86,6 +84,7 @@ const SPEC_TABLES = [
   'repair_ticket_photos',
   'repair_tickets',
   'roles_directory',
+  'search_words',
   'sync_state',
   'user_pin_verifiers',
   'user_prefs',
@@ -288,7 +287,7 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 47, name: 'staff_pay', applied_at: 1_700_000_000_000 },
       { version: 48, name: 'cash_out_controls', applied_at: 1_700_000_000_000 },
       { version: 49, name: 'supplier_words', applied_at: 1_700_000_000_000 },
-      { version: 50, name: 'price_margins', applied_at: 1_700_000_000_000 },
+      { version: 50, name: 'search_words', applied_at: 1_700_000_000_000 },
     ]);
   });
 });

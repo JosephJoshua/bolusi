@@ -32,9 +32,7 @@
     "phonesChecked": "Phones in the store checked",
     "priceSaved": "Repair price saved",
     "priceRemoved": "Repair price removed",
-    "storePricesSet": "Store prices changed",
-    "priceMarginSet": "Minimum margin changed",
-    "priceCostKept": "Price kept"
+    "storePricesSet": "Store prices changed"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -61,7 +59,7 @@
     "assignShort": "Choose",
     "reassignShort": "Change",
     "backToTicket": "Back to the repair",
-    "applyUnconfirmed": "Not yet agreed",
+    "applyUnconfirmed": "Not yet",
     "agreedYes": "Agreed",
     "takeOver": "Take over",
     "more": "More",
@@ -85,7 +83,6 @@
       "active": "In progress",
       "mine": "Mine",
       "pickup": "Ready for pickup",
-      "pickupCount": "Ready for pickup ({count})",
       "returned": "Returned",
       "unassigned": "Unassigned",
       "cancelled": "Cancelled",
@@ -1053,7 +1050,10 @@
   "attention": {
     "title": "To check",
     "requests": "Approvals ({count})",
-    "elsewhere": "Elsewhere",
+    "seeAll": "See all ({count})",
+    "today": "Today {time}",
+    "yesterday": "Yesterday {time}",
+    "elsewhere": "Also waiting",
     "uncollected": "Phones not collected",
     "belowZero": "Stock below zero",
     "partlyReceived": "Orders partly received",
@@ -1062,10 +1062,9 @@
     "empty": "Nothing to check.",
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
     "col": {
-      "request": "Request",
-      "ticket": "Repair",
-      "asked": "Asked",
-      "taken": "Taken"
+      "what": "What",
+      "meta": "Who and when",
+      "value": "Amount"
     },
     "searchHint": "Search ticket, customer or requester",
     "filter": {
@@ -1073,32 +1072,33 @@
     },
     "wrongGrades": "Part grade differs ({count})",
     "countChanges": {
-      "title": "Cash changed after a count ({count})",
-      "hint": "Dated before the drawer was counted, but it came in after.",
+      "title": "Cash records that arrived late ({count})",
       "check": "Mark as checked",
-      "confirm": "Mark as checked?",
-      "confirmBody": "This record no longer shows in To check.",
-      "checkAll": "Mark all as checked",
+      "checkAll": "Mark all",
       "checkAllAsk": "Mark {count} records as checked?",
       "checkAllBody": "None of these records show in To check again.",
-      "checkedAll": "{count} records marked as checked."
+      "checkedAll": "{count} records marked as checked.",
+      "checked": "Marked as checked.",
+      "checkTicked": "Mark as checked ({count})"
+    },
+    "fact": {
+      "recordedAt": "Recorded",
+      "arrivedAt": "Synced",
+      "by": "By",
+      "expected": "Expected",
+      "counted": "Counted",
+      "countedAt": "Counted at"
     },
     "loweredCounts": {
       "title": "Stock lowered by a count ({count})",
-      "hint": "Fewer were counted than recorded. Check the reason.",
       "counted": "Counted {counted} of {expected}",
-      "value": "−{count}"
+      "value": "Short {count}"
     },
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
     "belowList": {
       "title": "Priced below the list ({count})",
-      "hint": "The first price is below the price list. Check the reason.",
       "listed": "list {amount}"
-    },
-    "margins": {
-      "title": "Below the minimum margin ({count})",
-      "hint": "The part costs more now."
     }
   },
   "bulk": {
@@ -1213,24 +1213,6 @@
       "add": "Add",
       "banner": "{count} repairs are not on the price list yet.",
       "view": "View"
-    },
-    "margin": {
-      "title": "Minimum margin",
-      "label": "Margin limit (%)",
-      "hint": "When a part costs more and a price’s margin falls under this limit, the price goes to Perlu dicek.",
-      "invalid": "Enter 1 to 90, or leave it empty.",
-      "off": "Leave empty to turn off",
-      "value": "{percent}%",
-      "save": "Save",
-      "saved": "Minimum margin saved.",
-      "detail": "{part} now {cost} · {margin}% margin (minimum {minimum}%)",
-      "now": "Price now {amount}",
-      "use": "Use {amount}",
-      "keep": "Keep price",
-      "applied": "Price changed to {amount}.",
-      "kept": "The price stays as it is.",
-      "ask": "Raise the price to keep a {minimum}% margin?",
-      "field": "Margin limit"
     }
   }
 }

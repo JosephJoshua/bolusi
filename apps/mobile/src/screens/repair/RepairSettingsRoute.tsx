@@ -1,8 +1,8 @@
 /**
  * The repair settings reached from Settings: the intake lists (`intakeOptions` route), the
  * cancellation fees (`cancelFees`), when a phone left in the store is flagged (`uncollectedDays`),
- * what the slips print (`printSettings`), and this phone's paper
- * (`printPaper`, anyone who prints). Like `RepairHome` it binds the runtime provider and publishes the
+ * what the slips print (`printSettings`), this phone's paper (`printPaper`, anyone who prints),
+ * and the main owner's search words (`searchWords`). Like `RepairHome` it binds the runtime provider and publishes the
  * surface's back/leave to the shell, so hardware back and a header tap go through the screen's
  * discard confirm instead of dropping edits.
  */
@@ -15,13 +15,19 @@ import {
   UncollectedDaysScreen,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
+import { SearchWordsScreen } from '@bolusi/modules/search-words/screens';
 import type { ReactNode } from 'react';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 import { useRouteSurfaceNav } from '../../navigation/useRouteSurfaceNav.js';
 
 export type RepairSettingsPage =
-  'intakeOptions' | 'cancelFees' | 'uncollectedDays' | 'printSettings' | 'printPaper';
+  | 'intakeOptions'
+  | 'cancelFees'
+  | 'uncollectedDays'
+  | 'printSettings'
+  | 'printPaper'
+  | 'searchWords';
 
 export interface RepairSettingsRouteProps {
   readonly page: RepairSettingsPage;
@@ -60,6 +66,13 @@ export function RepairSettingsRoute({
         />
       ) : page === 'uncollectedDays' ? (
         <UncollectedDaysScreen
+          chrome={{ syncChip, avatar: null }}
+          onClose={onClose}
+          onRegisterDiscardGuard={registerDiscardGuard}
+        />
+      ) : page === 'searchWords' ? (
+        <SearchWordsScreen
+          port={runtime.searchWords}
           chrome={{ syncChip, avatar: null }}
           onClose={onClose}
           onRegisterDiscardGuard={registerDiscardGuard}

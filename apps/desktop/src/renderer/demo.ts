@@ -1,5 +1,7 @@
 // Demo data for the desktop build, which runs the counter screens over the in-memory repair demo
 // before the offline core is wired in. Names here are seeded data, not interface copy.
+import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
+import { createDemoAiLimitControls } from '@bolusi/device/models/ai-limits/demo';
 import {
   DECISION_NEEDS_PIN,
   RuleRefusal,
@@ -11,7 +13,7 @@ import type { ProofKind } from '@bolusi/device/models/approval-pin/model';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import { deviceList } from '@bolusi/device/models/devices/model';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
-import { demoRepairRuntime, type DemoRepairRole } from '@bolusi/modules/repair/demo';
+import { demoBusy, demoRepairRuntime, type DemoRepairRole } from '@bolusi/modules/repair/demo';
 import type { RepairRuntime } from '@bolusi/modules/repair/desktop';
 
 import type { CapturedMedia } from '@bolusi/modules/screen-kit';
@@ -105,9 +107,20 @@ async function signaturePng({ strokes, pad }: DrawnSignature): Promise<Uint8Arra
   return new Uint8Array(await blob.arrayBuffer());
 }
 
+/** The page setting that fills the demo's Perlu dicek (`busy=1`), set by the layout check. */
+export const DEMO_BUSY_KEY = 'bolusi.demo.attention';
+
 /** A fresh store's worth of servisan for this person; switching people starts over. */
 export function demoRuntimeFor(person: DemoPerson, capture: PcCapture): RepairRuntime {
-  const runtime = demoRepairRuntime(person.role, { now: Date.now(), volume: 'store' });
+  const runtime = demoRepairRuntime(person.role, {
+    now: Date.now(),
+    volume: 'store',
+    // The layout check fills Perlu dicek, to see it at volume: the file page keeps no query, so it
+    // asks through a page setting.
+    ...(demoBusy(window.localStorage.getItem(DEMO_BUSY_KEY) ?? '')
+      ? { busyAttention: true, flaggedCash: ['m-1', 'm-2', 'm-3', 'm-4', 'm-5', 'm-6', 'm-7'] }
+      : {}),
+  });
   return {
     ...runtime,
     capturePhoto: async (request) => {
@@ -448,4 +461,10 @@ export interface DemoApproval {
   readonly owners: readonly ConfirmingOwner[];
   /** Refuses a decision while no approval PIN proves the person. */
   readonly guard: (command: string) => void;
+}
+
+/** "Batas biaya AI" for an owner: the whole business, or a store owner's own store. */
+export function demoAiLimitsFor(person: DemoPerson): AiLimitControls | undefined {
+  if (person.role !== 'owner' && person.role !== 'storeOwner') return undefined;
+  return createDemoAiLimitControls(person.role === 'storeOwner');
 }

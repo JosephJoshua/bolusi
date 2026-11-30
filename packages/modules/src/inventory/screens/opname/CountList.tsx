@@ -7,7 +7,6 @@
  */
 import { t } from '@bolusi/i18n';
 import {
-  ActionChip,
   AppShell,
   Banner,
   Chip,
@@ -41,6 +40,7 @@ import {
   type SheetFilter,
 } from '../../opname/view.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
+import { useShopSynonyms } from '../../../screen-kit/shop-words.js';
 
 export interface CountListProps {
   readonly chrome: ScreenChrome;
@@ -95,7 +95,11 @@ export function CountList({
   const opname = loaded?.sheet?.opname ?? initial;
   const editable = opname.stage === 'counting' && runtime.hasPermission(INVENTORY_PERMISSION.count);
   const searching = text.trim() !== '';
-  const shown = useMemo(() => sheetLinesShown(lines, filter, text), [lines, filter, text]);
+  const synonyms = useShopSynonyms();
+  const shown = useMemo(
+    () => sheetLinesShown(lines, filter, text, synonyms),
+    [lines, filter, text, synonyms],
+  );
   const entries = useMemo(
     () => sheetEntries(shown, loaded?.categories ?? [], searching),
     [shown, loaded, searching],
@@ -200,27 +204,26 @@ export function CountList({
       testID={testID}
     >
       <View style={styles.search}>
-        <View style={styles.searchField}>
-          <SearchField
-            placeholder={ti('inventory.opname.sheet.search')}
-            accessibilityLabel={ti('inventory.opname.sheet.search')}
-            clearLabel={ti('inventory.pick.clear')}
-            value={text}
-            onChangeText={(next) => {
-              setUnknownCode(null);
-              onText(next);
-            }}
-            testID={`${testID}.search`}
-          />
-        </View>
-        {runtime.scanCode === undefined || !editable ? null : (
-          <ActionChip
-            label={ti('inventory.list.scan')}
-            icon="scan"
-            onPress={() => void scan()}
-            testID={`${testID}.scan`}
-          />
-        )}
+        <SearchField
+          placeholder={ti('inventory.opname.sheet.search')}
+          accessibilityLabel={ti('inventory.opname.sheet.search')}
+          clearLabel={ti('inventory.pick.clear')}
+          value={text}
+          onChangeText={(next) => {
+            setUnknownCode(null);
+            onText(next);
+          }}
+          scan={
+            runtime.scanCode === undefined || !editable
+              ? undefined
+              : {
+                  label: ti('inventory.list.scan'),
+                  onPress: () => void scan(),
+                  testID: `${testID}.scan`,
+                }
+          }
+          testID={`${testID}.search`}
+        />
       </View>
       <View style={styles.filters}>
         <SegmentedControl<SheetFilter>
@@ -317,8 +320,7 @@ const CountRow = memo(function CountRow({
 });
 
 const styles = StyleSheet.create({
-  search: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.sm },
-  searchField: { flex: 1 },
+  search: { marginBottom: space.sm },
   filters: { marginBottom: space.xs },
   group: {
     ...type.caption,

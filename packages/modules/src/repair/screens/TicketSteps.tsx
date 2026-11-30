@@ -978,7 +978,7 @@ export function PriceChangeStep({
           {form.askedBecause}
         </Text>
       ) : mode === 'change' ? (
-        // Agreement often comes later, by phone; saying so keeps "Belum setuju" from reading as a dead end.
+        // Agreement often comes later, by phone; saying so keeps "Belum" from reading as a dead end.
         <Text style={[repairStyles.caption, repairStyles.gap]} testID={`${testID}.waitsHint`}>
           {tn('repair.price.waitsHint')}
         </Text>

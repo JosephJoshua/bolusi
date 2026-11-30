@@ -77,6 +77,7 @@ import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import { PinScreen } from './src/screens/pin/PinScreen.js';
 import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
+import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { DevicesScreen } from './src/screens/settings/DevicesScreen.js';
 import { RenameDeviceScreen } from './src/screens/settings/RenameDeviceScreen.js';
 import { SettingsScreen } from './src/screens/settings/SettingsScreen.js';
@@ -117,6 +118,7 @@ import { channelId } from './src/bootstrap/notifications.js';
 import { openNotificationSettings } from './src/push/notification-settings.js';
 import type { PushRouteRequest } from './src/push/router.js';
 import { errorCodeOrUnexpected, type PinAttemptRow } from '@bolusi/core';
+import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
@@ -149,6 +151,7 @@ import {
 import { managesCategories, managesPaymentMethods, opensKas } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { opensParts } from '@bolusi/modules/inventory';
+import { managesSearchWords } from '@bolusi/modules/search-words';
 import { ti } from '@bolusi/modules/inventory/screens';
 import { parseNoteDraft, type NoteDraft, type NotesRuntime } from '@bolusi/modules/notes/screens';
 import { formatRelative, t, type Locale } from '@bolusi/i18n';
@@ -322,6 +325,8 @@ export interface AppProps {
    * someone who may block devices here. Online only. Absent for everyone else, and then the row too.
    */
   readonly devices?: DeviceControls | undefined;
+  /** "Batas biaya AI", for someone who sets limits; REJECTS with a `StaffAdminError`. */
+  readonly aiLimits?: AiLimitControls | undefined;
   readonly locale: Locale;
   readonly deviceInfo: DeviceInfo;
   /**
@@ -1606,6 +1611,35 @@ export default function App(props: AppProps): React.JSX.Element {
                               : []),
                           ],
                         },
+                        {
+                          section: t('core.settings.business'),
+                          testID: 'settings-section-business',
+                          rows: [
+                            ...(props.repair !== undefined &&
+                            managesSearchWords(props.repair.searchWords)
+                              ? [
+                                  {
+                                    icon: 'search' as const,
+                                    title: t('platform.searchWords.title'),
+                                    summary: t('platform.searchWords.summary'),
+                                    onOpen: () => setRoute('searchWords'),
+                                    testID: 'settings-search-words',
+                                  },
+                                ]
+                              : []),
+                            ...(props.aiLimits === undefined
+                              ? []
+                              : [
+                                  {
+                                    icon: 'money' as const,
+                                    title: t('auth.aiLimits.title'),
+                                    summary: t('auth.aiLimits.settingsSummary'),
+                                    onOpen: () => setRoute('aiLimits'),
+                                    testID: 'settings-ai-limits',
+                                  },
+                                ]),
+                          ],
+                        },
                       ]}
                       syncChip={chip}
                       pendingCount={props.sync.pendingOperationCount}
@@ -1618,7 +1652,8 @@ export default function App(props: AppProps): React.JSX.Element {
                     shellZone.route === 'cancelFees' ||
                     shellZone.route === 'uncollectedDays' ||
                     shellZone.route === 'printSettings' ||
-                    shellZone.route === 'printPaper') &&
+                    shellZone.route === 'printPaper' ||
+                    shellZone.route === 'searchWords') &&
                   props.repair !== undefined
                 ) {
                   return (
@@ -1669,6 +1704,16 @@ export default function App(props: AppProps): React.JSX.Element {
                         setRoute(setupReturn);
                         setSetupReturn('home');
                       }}
+                      onRegisterSurfaceNav={registerSurfaceNav}
+                    />
+                  );
+                }
+                if (shellZone.route === 'aiLimits' && props.aiLimits !== undefined) {
+                  // The owner's "Batas biaya AI": this month's AI cost and its limits, online.
+                  return (
+                    <AiLimitsScreen
+                      controls={props.aiLimits}
+                      onClose={() => setRoute('settings')}
                       onRegisterSurfaceNav={registerSurfaceNav}
                     />
                   );
@@ -2129,6 +2174,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'printPaper',
   'paymentMethods',
   'moneyCategories',
+  'searchWords',
   'deviceSetup',
 ]);
 

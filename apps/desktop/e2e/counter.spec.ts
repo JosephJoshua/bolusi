@@ -296,6 +296,8 @@ test('a part in another Kualitas shows on its servisan and in Perlu dicek until 
   });
 
   await page.getByTestId('nav.attention').click();
+  // Each section is a tab; requests lead, so the part's own tab is picked.
+  await page.getByRole('tab', { name: /Kualitas sparepart berbeda/ }).click();
   const table = page.getByTestId('repair.desk.attention.wrongGrades');
   await expect(table).toContainText('K7Q-0011');
   await table.getByText('K7Q-0011').click();
@@ -885,47 +887,16 @@ test('an owner checks a servisan whose first price came in below the list', asyn
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
-  const flagged = page.getByTestId('repair.desk.attention.belowList.t-3');
-  await expect(page.getByTestId('repair.desk.attention.belowLists')).toContainText(
-    'Harga di bawah daftar (1)',
-  );
+  // Its own tab in Perlu dicek; the row opens beside the table, with marking it checked there.
+  await page.getByRole('tab', { name: 'Harga di bawah daftar (1)' }).click();
+  const flagged = page.getByTestId('repair.desk.attention.belowLists.row.t-3');
   await expect(flagged).toContainText('K7Q-0010');
+  await flagged.click();
+  await expect(page.getByTestId('repair.desk.attention.flagged')).toBeVisible();
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'e2e/artifacts/attention-below-list.png' });
-  await page.getByTestId('repair.desk.attention.belowList.t-3.check').click();
+  await page.getByTestId('repair.desk.attention.flagged.check').click();
   await expect(flagged).toHaveCount(0);
-});
-
-test('the owner answers a price whose part now costs too much for the margin', async () => {
-  await page.setViewportSize({ width: 1366, height: 768 });
-  await page.getByTestId('desktop.person').click();
-  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
-  await page.getByTestId('nav.attention').click();
-  const section = page.getByTestId('repair.desk.attention.margins');
-  await expect(section).toContainText('Margin di bawah minimum (2)');
-  await expect(page.getByTestId('repair.desk.attention.margins.p-3')).toContainText(
-    'LCD Samsung A14 Original kini Rp 430.000 · margin\u00a017%',
-  );
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: 'e2e/artifacts/attention-margins.png' });
-  // Take the price that keeps the margin: the list's row changes.
-  await page.getByTestId('repair.desk.attention.margins.p-3.use').click();
-  await expect(page.getByTestId('repair.desk.attention.margins.p-3')).toHaveCount(0);
-  // Keep the other as it is.
-  await page.getByTestId('repair.desk.attention.margins.p-14.keep').click();
-  await expect(section).toHaveCount(0);
-
-  // The minimum is set on the price list.
-  await page.getByTestId('nav.prices').click();
-  await expect(page.getByTestId('repair.desk.prices.margin')).toHaveText('Margin minimum 30%');
-  await page.getByTestId('repair.desk.prices.margin').click();
-  const dialog = page.getByTestId('repair.desk.prices.marginDialog');
-  await expect(dialog).toBeVisible();
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: 'e2e/artifacts/prices-margin.png' });
-  await dialog.locator('input').fill('25');
-  await page.getByTestId('repair.desk.prices.marginDialog.submit').click();
-  await expect(page.getByTestId('repair.desk.prices.margin')).toHaveText('Margin minimum 25%');
 });
 
 test('the owner fills the list from repairs it has no price for yet', async () => {

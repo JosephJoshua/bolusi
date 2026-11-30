@@ -567,5 +567,63 @@
       "wrong": "Your approval PIN is wrong.",
       "notSet": "Make your own approval PIN first, under Account."
     }
+  },
+  "aiLimits": {
+    "title": "AI spending limits",
+    "settingsSummary": "This month’s AI cost and its limits",
+    "intro": "Past 80% of a limit, AI uses cheaper models. At 100%, AI stops.",
+    "business": "Whole business",
+    "businessHint": "20% of this limit is kept for reading notas and paper.",
+    "stores": "By store",
+    "features": "By feature",
+    "people": "By person",
+    "ownHint": "No limit of its own; the business limit applies.",
+    "level": {
+      "cheaper": "Using cheaper models",
+      "stopped": "Stopped, limit used up"
+    },
+    "edit": "Change",
+    "editTitle": "{name} limit",
+    "field": "Monthly limit",
+    "emptyBusiness": "Leave empty to use the default limit of {amount}.",
+    "emptyOwn": "Leave empty to follow only the business limit.",
+    "save": "Save",
+    "saved": "{title} saved.",
+    "removed": "{title} removed.",
+    "feature": {
+      "scan": "Reading notas and paper",
+      "scanReread": "Rereading doubtful lines",
+      "assistant": "Assistant",
+      "router": "Sorting requests",
+      "writing": "Writing messages and summaries",
+      "nightlyLook": "Nightly check"
+    },
+    "months": {
+      "jan": "January",
+      "feb": "February",
+      "mar": "March",
+      "apr": "April",
+      "may": "May",
+      "jun": "June",
+      "jul": "July",
+      "aug": "August",
+      "sep": "September",
+      "oct": "October",
+      "nov": "November",
+      "dec": "December"
+    },
+    "failure": {
+      "offline": "AI limits need the internet. Connect this device, then try again.",
+      "denied": "You cannot change this limit. Ask the main owner.",
+      "rateLimited": "Too many changes today. Try again tomorrow.",
+      "unexpected": "The limit was not saved. Try again shortly.",
+      "lastOwner": "The limit was not saved. Try again shortly."
+    },
+    "offlineTitle": "Not connected to the internet",
+    "offlineHint": "AI costs and limits show once this device is online.",
+    "ofLimit": "spent of {limit} · {percent}%",
+    "usedThisMonth": "Spent this month: {spent}",
+    "businessTitle": "Whole business limit",
+    "unlimited": "spent · no limit of its own"
   }
 }

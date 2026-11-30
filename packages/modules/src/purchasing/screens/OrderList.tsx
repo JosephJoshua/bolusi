@@ -2,7 +2,7 @@
  * OrderList — this store's orders to suppliers: the ones still running (drafts, and orders waiting
  * on parts) or the ones done. Each row says who it is from, how far it has arrived and its stage.
  */
-import { formatDate, formatMoney, t, translateErrorCode } from '@bolusi/i18n';
+import { formatDate, t, translateErrorCode } from '@bolusi/i18n';
 import {
   Amount,
   AppShell,
@@ -18,6 +18,7 @@ import {
   touch,
   type,
   ValueText,
+  Progress,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -35,7 +36,7 @@ import {
   BILL_VIEW_LABEL,
   type BelanjaView,
   BILL_LIST_FILTERS,
-  billChip,
+  billChipIn,
   billRowLines,
   wholeParts,
 } from '../payments/pay-form.js';
@@ -199,13 +200,14 @@ export function OrderList({
       ) : (
         <BillListRow
           row={listed.row}
+          view={billFilter}
           selected={listed.row.id === selectedId}
           today={today}
           onOpen={openBill}
           testID={`${testID}.bill.${listed.row.id}`}
         />
       ),
-    [open, openBill, openReturn, selectedId, testID, today],
+    [billFilter, open, openBill, openReturn, selectedId, testID, today],
   );
   const pick = (next: BelanjaTab): void => {
     setPages(1);
@@ -305,11 +307,10 @@ type ListedRow =
   | { readonly kind: 'bill'; readonly row: BillRow }
   | { readonly kind: 'return'; readonly row: ReturnRow };
 
-/** "Dipesan · 2 dari 5 diterima": how far an order has come, in one line. */
-export function orderProgress(row: OrderRow): string {
-  const parts = tp('purchasing.list.parts', { count: row.lineCount });
-  if (row.stage === 'draft' || row.stage === 'ordered') return parts;
-  return `${parts} · ${tp('purchasing.list.progress', { received: row.receivedQty, ordered: row.orderedQty })}`;
+/** "4 dari 9 diterima" once anything has arrived; before that an order has no progress to show. */
+function receivedText(row: OrderRow): string | null {
+  if (row.stage === 'draft' || row.stage === 'ordered') return null;
+  return tp('purchasing.list.progress', { received: row.receivedQty, ordered: row.orderedQty });
 }
 
 interface OrderListRowProps {
@@ -328,6 +329,7 @@ const OrderListRow = memo(function OrderListRow({
 }: OrderListRowProps): React.JSX.Element {
   const stage = STAGE_CHIP[row.stage];
   const meta = `${row.orderNumber} · ${formatDate(row.orderedAt ?? row.createdAt)}`;
+  const received = receivedText(row);
   return (
     <Pressable
       testID={testID}
@@ -335,55 +337,10 @@ const OrderListRow = memo(function OrderListRow({
       accessibilityLabel={[
         row.supplierName,
         tp(`purchasing.stage.${row.stage}`),
-        orderProgress(row),
+        tp('purchasing.list.parts', { count: row.lineCount }),
+        receivedText(row),
         meta,
-      ].join(', ')}
-      accessibilityState={{ selected }}
-      onPress={() => onOpen(row.id)}
-      android_ripple={{ color: color.surfaceAlt }}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface },
-      ]}
-    >
-      <View style={styles.rowTop}>
-        <ValueText lines={2} style={styles.name}>
-          {row.supplierName}
-        </ValueText>
-        <Chip label={tp(`purchasing.stage.${row.stage}`)} icon={stage.icon} tone={stage.tone} />
-      </View>
-      <Text style={styles.details}>{orderProgress(row)}</Text>
-      <Text style={styles.meta}>{meta}</Text>
-    </Pressable>
-  );
-});
-
-interface BillListRowProps {
-  readonly row: BillRow;
-  readonly selected: boolean;
-  /** The start of today, which a due date has passed when it is before. */
-  readonly today: number;
-  readonly onOpen: (billId: string) => void;
-  readonly testID: string;
-}
-
-/** A bill in the list: whose, its total, what is left to pay and by when, and its nota. */
-const BillListRow = memo(function BillListRow({
-  row,
-  selected,
-  today,
-  onOpen,
-  testID,
-}: BillListRowProps): React.JSX.Element {
-  const voided = row.status === 'void';
-  const chip = billChip(row, today);
-  const { owed, meta } = billRowLines(row, notaText(row), today);
-  // One layout for every bill: the supplier and total, where it stands, what is owed, the nota.
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={[row.supplierName, formatMoney(row.total), tp(chip.key), owed, meta]
+      ]
         .filter((part) => part !== null)
         .join(', ')}
       accessibilityState={{ selected }}
@@ -398,12 +355,75 @@ const BillListRow = memo(function BillListRow({
         <ValueText lines={2} style={styles.name}>
           {row.supplierName}
         </ValueText>
-        <Amount value={row.total} tone={voided ? 'struck' : 'text'} />
+        <Chip label={tp(`purchasing.stage.${row.stage}`)} icon={stage.icon} tone={stage.tone} />
       </View>
-      <View style={styles.chipLine}>
-        <Chip label={tp(chip.key)} icon={chip.icon} tone={chip.tone} />
+      <View style={styles.progressLine}>
+        <Text style={styles.details}>{tp('purchasing.list.parts', { count: row.lineCount })}</Text>
+        {received === null ? null : (
+          <Progress
+            done={row.receivedQty}
+            total={row.orderedQty}
+            unit={tp('purchasing.list.progressUnit')}
+            label={received}
+            testID={`${testID}.progress`}
+          />
+        )}
       </View>
-      {owed === null ? null : <Text style={[styles.details, styles.owed]}>{owed}</Text>}
+      <Text style={styles.meta}>{meta}</Text>
+    </Pressable>
+  );
+});
+
+interface BillListRowProps {
+  readonly row: BillRow;
+  /** The view it is listed in: its chip is left out where the view already says it. */
+  readonly view: BillListFilter;
+  readonly selected: boolean;
+  /** The start of today, which a due date has passed when it is before. */
+  readonly today: number;
+  readonly onOpen: (billId: string) => void;
+  readonly testID: string;
+}
+
+/** A bill in the list: whose, its total, what is left to pay and by when, and its nota. */
+const BillListRow = memo(function BillListRow({
+  row,
+  view,
+  selected,
+  today,
+  onOpen,
+  testID,
+}: BillListRowProps): React.JSX.Element {
+  const voided = row.status === 'void';
+  const chip = billChipIn(row, today, view);
+  const { amount, spoken, meta } = billRowLines(row, notaText(row), today);
+  // One layout for every bill: the supplier and what is left, where it stands, then its details.
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={[row.supplierName, spoken, chip === null ? null : tp(chip.key), meta]
+        .filter((part) => part !== null)
+        .join(', ')}
+      accessibilityState={{ selected }}
+      onPress={() => onOpen(row.id)}
+      android_ripple={{ color: color.surfaceAlt }}
+      style={({ pressed }) => [
+        styles.row,
+        { backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface },
+      ]}
+    >
+      <View style={styles.rowTop}>
+        <ValueText lines={2} style={styles.name}>
+          {row.supplierName}
+        </ValueText>
+        <Amount value={amount} tone={voided ? 'struck' : row.balance === 0 ? 'muted' : 'text'} />
+      </View>
+      {chip === null ? null : (
+        <View style={styles.chipLine}>
+          <Chip label={tp(chip.key)} icon={chip.icon} tone={chip.tone} />
+        </View>
+      )}
       <Text style={styles.meta}>{meta}</Text>
     </Pressable>
   );
@@ -466,7 +486,13 @@ const styles = StyleSheet.create({
   },
   rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   name: { ...type.bodyBold, color: color.text, flex: 1 },
+  progressLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.md,
+    rowGap: space.xs,
+  },
   details: { ...type.bodySm, color: color.text },
-  owed: { fontWeight: '600' },
   meta: { ...type.caption, color: color.textMuted },
 });

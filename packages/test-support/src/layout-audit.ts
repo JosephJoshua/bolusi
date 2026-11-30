@@ -144,7 +144,7 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
   // An amount, a code like PO-W4M-0002 or K7Q-0012, a phone number like 0812-3456-7890, a date
   // like 20/07/2026.
   const WHOLE_VALUES =
-    /[−-]?Rp[\s\u00A0]?[\d.,]+|\b[A-Z0-9]{2,4}[-\u2011][A-Z0-9]{3,4}(?:[-\u2011]\d{2,})?\b|\b0\d{3}[-\u2011]\d{3,4}[-\u2011]\d{3,5}\b|\b\d{2}\/\u2060?\d{2}\/\u2060?\d{4}\b/g;
+    /[−-]?Rp[\s\u00A0]?[\d.,]+|\b[A-Z0-9]{2,4}[-\u2011]\u2060?[A-Z0-9]{3,4}(?:[-\u2011]\u2060?\d{2,})?\b|\b0\d{3}[-\u2011]\u2060?\d{3,4}[-\u2011]\u2060?\d{3,5}\b|\b\d{2}\/\u2060?\d{2}\/\u2060?\d{4}\b/g;
   const ladder = new Set<number>();
   for (const size of options.ladder) {
     ladder.add(Math.round(size * 10));
@@ -577,12 +577,17 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       const label = title.firstElementChild ?? title;
       const cell = cells[i]!;
       if (!shown(label) || !shown(cell)) return;
-      // Its drawn content, not the box: a sort button's padding is not part of the title.
-      const range = document.createRange();
-      range.selectNodeContents(label);
-      const gap = Math.abs(
-        range.getBoundingClientRect().right - cell.getBoundingClientRect().right,
-      );
+      // Its words, not the box: a sort button's padding and its unseen arrow are not the title.
+      const words = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+      let end = Number.NEGATIVE_INFINITY;
+      for (let node = words.nextNode(); node !== null; node = words.nextNode()) {
+        if ((node.textContent ?? '').trim() === '') continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        end = Math.max(end, range.getBoundingClientRect().right);
+      }
+      if (end === Number.NEGATIVE_INFINITY) return;
+      const gap = Math.abs(end - cell.getBoundingClientRect().right);
       if (gap > 2) {
         report('column-misaligned', name(title), `${String(Math.round(gap))}px off its values`);
       }

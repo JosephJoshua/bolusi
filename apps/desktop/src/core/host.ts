@@ -15,6 +15,7 @@ import {
   readDeviceId,
   readDeviceSetupFor,
   readSyncState,
+  StaffAdminError,
   type ApprovalPinProof,
   type ClockPort,
   type CommandIdentity,
@@ -57,7 +58,9 @@ import {
   type StaffControls,
 } from '@bolusi/device/bootstrap/staff';
 import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
-import { createFetchNotaReader } from '@bolusi/device/bootstrap/ai-transport';
+import { createFetchAiLimits, createFetchNotaReader } from '@bolusi/device/bootstrap/ai-transport';
+import { createAiLimitControls, type AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
+import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
@@ -95,7 +98,11 @@ import {
 } from '@bolusi/modules';
 import { QrisError, type QrisPort } from '@bolusi/modules/money';
 import { repairModule } from '@bolusi/modules/repair';
-import type { ThumbnailRef, VideoMediaRef } from '@bolusi/modules/screen-kit';
+import {
+  searchWordsOperations,
+  type ThumbnailRef,
+  type VideoMediaRef,
+} from '@bolusi/modules/screen-kit';
 import {
   MEDIA_EXTENSION,
   VIDEO_MAX_SIZE_BYTES,
@@ -250,6 +257,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
   });
   const staffAdmin = createFetchStaffAdmin({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const aiLimits = createFetchAiLimits({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -576,6 +589,13 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       thisDeviceId: deviceId,
       now: () => clock.now(),
     });
+  }
+
+  /** "Batas biaya AI" as the person signed in now: someone who sets limits. */
+  function aiLimitsFor(userId: string): AiLimitControls {
+    const current = actingSession(session, userId);
+    if (!current.snapshot().canSetLimits) throw new StaffAdminError('denied');
+    return createAiLimitControls({ port: aiLimits, session: current });
   }
 
   /** The approval PIN of the person signed in now. */
@@ -1025,6 +1045,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'devices.list': (userId: string) => devicesFor(userId).load(),
     'devices.block': (userId: string, deviceId: string) => devicesFor(userId).block(deviceId),
 
+    // ── Batas biaya AI (online only; the server's month and limits, as the signed-in owner) ───
+    'aiLimits.load': (userId: string) => aiLimitsFor(userId).load(),
+    'aiLimits.set': (userId: string, target: AiLimitRow, monthlyRp: number | null) =>
+      aiLimitsFor(userId).set(target, monthlyRp),
+
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.
     async 'device.rename'(userId: string, name: string) {
       actingDeviceAdmin(session, userId);
@@ -1125,6 +1150,17 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       untyped(conflictsFor(userId).query)(knownName(platformModule.queries, name), input),
     'conflicts.run': (userId: string, name: string, input: unknown) =>
       untyped(conflictsFor(userId).run)(knownName(platformModule.commands, name), input),
+    // The owner's search words, which every search uses; the main owner saves them.
+    'searchWords.query': (userId: string, name: string, input: unknown) =>
+      untyped(repairFor(userId).searchWords.query)(
+        knownName(searchWordsOperations.queries, name),
+        input,
+      ),
+    'searchWords.run': (userId: string, name: string, input: unknown) =>
+      untyped(repairFor(userId).searchWords.run)(
+        knownName(searchWordsOperations.commands, name),
+        input,
+      ),
     // The parts list and each servisan's parts, for the same person.
     'inventory.query': (userId: string, name: string, input: unknown) =>
       untyped(inventoryFor(userId).query)(knownName(inventoryModule.queries, name), input),
@@ -1140,6 +1176,10 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'purchasing.readNota': (userId: string, mediaId: string) => {
       const read = purchasingFor(userId).readNota;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
+    },
+    'purchasing.loadPhoto': (userId: string, ref: ThumbnailRef) => {
+      const load = purchasingFor(userId).loadPhoto;
+      return load === undefined ? Promise.resolve({ kind: 'unavailable' }) : load(ref);
     },
     'repair.ticketSyncStatuses': (userId: string, ticketIds: readonly string[]) =>
       repairFor(userId).ticketSyncStatuses(ticketIds),

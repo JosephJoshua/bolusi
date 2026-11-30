@@ -53,6 +53,7 @@ import {
   DEMO_REPAIR_ROLES,
   demoRepairRuntime,
   demoRoleOf,
+  demoBusy,
   demoFlaggedCash,
   demoTicketCount,
   type DemoRepairRole,
@@ -65,6 +66,7 @@ import {
   STAFF_MANY,
   StaffDemo,
 } from './staff-demo.js';
+import { AiLimitsDemo } from './ai-limits-demo.js';
 import { DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
 import {
   DEMO_DEVICE_INFO,
@@ -392,7 +394,17 @@ function AppMode({
       ? undefined
       : demoRepairRuntime(repairRole, {
           tickets: demoTicketCount(typeof window === 'undefined' ? '' : window.location.search),
-          flaggedCash: demoFlaggedCash(typeof window === 'undefined' ? '' : window.location.search),
+          ...(demoBusy(typeof window === 'undefined' ? '' : window.location.search)
+            ? {
+                volume: 'store' as const,
+                busyAttention: true,
+                flaggedCash: ['m-1', 'm-2', 'm-3', 'm-4', 'm-5', 'm-6', 'm-7'],
+              }
+            : {
+                flaggedCash: demoFlaggedCash(
+                  typeof window === 'undefined' ? '' : window.location.search,
+                ),
+              }),
         }),
   );
   // "Switch user" works: any PIN opens the chosen person, who acts on the same demo tickets.
@@ -863,6 +875,23 @@ export const ENTRIES: readonly HarnessEntry[] = [
     render: () => (
       <ApproxFrame screen="devices" state={state}>
         <DevicesDemo {...props} />
+      </ApproxFrame>
+    ),
+  })),
+
+  // Batas biaya AI (owner) — the month against every limit; a store owner's own store; offline.
+  ...(
+    [
+      ['ready', {}],
+      ['store', { storesOnly: true }],
+      ['offline', { offline: true }],
+    ] as const
+  ).map(([state, props]) => ({
+    screen: 'ai-limits',
+    state,
+    render: () => (
+      <ApproxFrame screen="ai-limits" state={state}>
+        <AiLimitsDemo {...props} />
       </ApproxFrame>
     ),
   })),

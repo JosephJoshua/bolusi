@@ -1,37 +1,35 @@
 /**
- * AttentionList — Perlu dicek, the first place of an owner or Manajer: the requests they may
- * answer, oldest first, each opening straight on its answer; the servisans holding a part in another
- * Kualitas than agreed; then what else waits on them across
- * the store, as counts that open the list where it is worked off. Only what has something in it
- * shows; with nothing waiting the screen says so.
+ * AttentionList — Perlu dicek, the first place of an owner or Manajer. Its sections come in the one
+ * order the PC shows too (`ATTENTION_SECTIONS`): the requests they may answer, oldest first, each
+ * opening straight on its answer; the servisans holding a part in another Kualitas than agreed; the
+ * cash records and stock counts the server flagged, each opening on what it is with "Tandai sudah
+ * dicek" there. Every row is drawn one way (`AttentionRow`). Then what else waits on them across the
+ * store, as counts that open the list where it is worked off. Only what has something in it shows;
+ * with nothing waiting the screen says so.
  */
-import { formatMoney, formatRelative, t } from '@bolusi/i18n';
+import { t } from '@bolusi/i18n';
 import {
-  AmountRow,
   AppShell,
   Banner,
   Button,
   ConfirmSheet,
-  Sheet,
   EmptyState,
+  Fact,
+  FactGrid,
   FreshGlow,
-  Icon,
-  ListRow,
   Rows,
+  Sheet,
   Text,
   TextButton,
   bleedMargins,
   bleedPadding,
   color,
   numeric,
-  size,
   space,
   touch,
   type,
   useBleed,
-  type IconName,
 } from '@bolusi/ui';
-import { approvalKindKey, ta } from '../../approvals/i18n.js';
 import { refusedMessage, useTick } from '../../screen-kit/index.js';
 import {
   ActionErrorBanner,
@@ -39,34 +37,25 @@ import {
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import { describeRepairApproval } from '../approval-copy.js';
 import {
   ATTENTION_COUNTS,
   ATTENTION_COUNT_KEY,
-  FLAGGED_COPY,
+  ATTENTION_SECTION_COPY,
   attentionCount,
   attentionEmpty,
+  attentionGroups,
   readAttention,
   useMarkAllCountsChecked,
   useMarkCountChecked,
   type AttentionCount,
+  type AttentionItem,
+  type AttentionLine,
   type AttentionRequest,
   type FlaggedRow,
-  type WrongGradeTicket,
 } from '../attention.js';
-import { wrongGradeLines } from '../part-grade-notice.js';
-import type { TicketSummaryRow } from '../queries.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { tn } from '../i18n.js';
 import { useRepairQuery } from '../runtime.js';
-import { usePriceGrades, usePriceTypes } from '../price-list.js';
-import {
-  marginDetail,
-  marginPhones,
-  marginTitle,
-  useMarginAnswers,
-  type PriceMarginRow,
-} from '../price-margins.js';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -83,16 +72,6 @@ export interface AttentionListProps {
   readonly onOpenSyncStatus: () => void;
   readonly testID?: string | undefined;
 }
-
-const ICON: Readonly<Record<AttentionCount, IconName>> = {
-  missing: 'phoneDevice',
-  uncollected: 'clock',
-  belowZero: 'parts',
-  partlyReceived: 'buy',
-  opnameWaiting: 'count',
-  opnameUnapplied: 'warning',
-  refused: 'rejected',
-};
 
 export function AttentionList({
   chrome,
@@ -113,8 +92,8 @@ export function AttentionList({
   );
   const bleed = useBleed();
   const readAt = now();
-  // Which section a sheet was opened from names the sheet, so each kind's tests find their own.
-  const [checking, setChecking] = useState<{ section: string; row: FlaggedRow } | null>(null);
+  // The flagged record open, and the section it was opened from, which names its sheet.
+  const [opened, setOpened] = useState<{ section: string; row: FlaggedRow } | null>(null);
   const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
   const checkAll = useMarkAllCountsChecked(() => setReloadNonce((n) => n + 1));
   const [askingAll, setAskingAll] = useState<{
@@ -122,11 +101,14 @@ export function AttentionList({
     rows: readonly FlaggedRow[];
   } | null>(null);
   const [refusedIn, setRefusedIn] = useState<string | null>(null);
-  // A price under the owner's margin, opened to take the new price or keep it.
-  const [pricing, setPricing] = useState<PriceMarginRow | null>(null);
-  const answers = useMarginAnswers(() => setReloadNonce((n) => n + 1));
-  const types = usePriceTypes('business');
-  const grades = usePriceGrades();
+  // The sections opened past their first rows, so a long one does not bury the ones under it.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+
+  const open = (item: AttentionItem, section: string): void => {
+    if (item.section === 'requests') onOpenRequest(item.request);
+    else if (item.section === 'wrongGrades') onOpenTicket(item.ticket.ticket.id);
+    else setOpened({ section, row: item.flagged });
+  };
 
   return (
     <AppShell
@@ -134,44 +116,11 @@ export function AttentionList({
       titleVariant="root"
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
-      // Requests, flagged cash and the counts can outgrow the screen at a large font.
+      // Requests, flagged records and the counts can outgrow the screen at a large font.
       scrollable
       overlay={
-        pricing !== null ? (
-          <Sheet
-            title={`${marginTitle(pricing, types, grades?.all ?? null)} · ${marginPhones(pricing)}`}
-            subtitle={tn('repair.prices.margin.now', { amount: formatMoney(pricing.row.amount) })}
-            closeLabel={t('core.action.close')}
-            onClose={() => setPricing(null)}
-            testID={`${testID}.margins.sheet`}
-          >
-            <View style={styles.sheet}>
-              <Text style={styles.sheetDetail}>{marginDetail(pricing)}</Text>
-              <Text style={styles.sheetAsk}>
-                {tn('repair.prices.margin.ask', { minimum: pricing.minimum })}
-              </Text>
-              <Button
-                label={tn('repair.prices.margin.use', { amount: formatMoney(pricing.suggested) })}
-                onPress={() => {
-                  const row = pricing;
-                  setPricing(null);
-                  answers.apply(row);
-                }}
-                testID={`${testID}.margins.sheet.use`}
-              />
-              <Button
-                label={tn('repair.prices.margin.keep')}
-                variant="secondary"
-                onPress={() => {
-                  const row = pricing;
-                  setPricing(null);
-                  answers.keep(row);
-                }}
-                testID={`${testID}.margins.sheet.keep`}
-              />
-            </View>
-          </Sheet>
-        ) : askingAll !== null ? (
+        askingAll !== null ? (
+          // Marking many at once cannot be taken back, so it asks; one at a time is a step of its own.
           <ConfirmSheet
             title={tn('repair.attention.countChanges.checkAllAsk', {
               count: askingAll.rows.length,
@@ -189,21 +138,25 @@ export function AttentionList({
             onCancel={() => setAskingAll(null)}
             testID={`${askingAll.section}.checkAllAsk`}
           />
-        ) : checking === null ? null : (
-          <ConfirmSheet
-            title={tn('repair.attention.countChanges.confirm')}
-            message={tn('repair.attention.countChanges.confirmBody')}
-            confirmLabel={tn('repair.attention.countChanges.check')}
-            tone="primary"
-            onConfirm={() => {
-              const asked = checking;
-              setChecking(null);
-              void check.mark(asked.row);
-            }}
-            cancelLabel={t('core.action.cancel')}
-            onCancel={() => setChecking(null)}
-            testID={`${checking.section}.confirm`}
-          />
+        ) : opened === null ? null : (
+          <Sheet
+            title={opened.row.line.what}
+            closeLabel={t('core.action.close')}
+            onClose={() => setOpened(null)}
+            testID={`${opened.section}.open`}
+          >
+            <FlaggedDetail row={opened.row} testID={`${opened.section}.open`} />
+            <Button
+              label={tn('repair.attention.countChanges.check')}
+              onPress={() => {
+                const row = opened.row;
+                setOpened(null);
+                void check.mark(row);
+              }}
+              disabled={check.runner.busy}
+              testID={`${opened.section}.check`}
+            />
+          </Sheet>
         )
       }
       testID={testID}
@@ -224,7 +177,7 @@ export function AttentionList({
               />
             );
           }
-          const wrongGrades = attention.wrongGrades ?? [];
+          const groups = attentionGroups(attention, readAt);
           const lists = ATTENTION_COUNTS.map((key) => ({
             key,
             count: attentionCount(key, attention, refused),
@@ -236,95 +189,20 @@ export function AttentionList({
                 onDismiss={check.runner.clearError}
                 testID={`${testID}.countChanges.error`}
               />
-              {attention.requests.length === 0 ? null : (
-                <Section
-                  first
-                  title={tn('repair.attention.requests', { count: attention.requests.length })}
-                  testID={`${testID}.requests`}
-                >
-                  <Rows style={bleedMargins(bleed)}>
-                    {attention.requests.map((row) => (
-                      <RequestRow
-                        key={row.request.id}
-                        row={row}
-                        readAt={readAt}
-                        onOpen={onOpenRequest}
-                        testID={`${testID}.request.${row.request.id}`}
-                      />
-                    ))}
-                  </Rows>
-                </Section>
-              )}
-              {wrongGrades.length === 0 ? null : (
-                <Section
-                  first={attention.requests.length === 0}
-                  title={tn('repair.attention.wrongGrades', { count: wrongGrades.length })}
-                  testID={`${testID}.wrongGrades`}
-                >
-                  <Rows style={bleedMargins(bleed)}>
-                    {wrongGrades.map((row) => (
-                      <WrongGradeRow
-                        key={row.ticket.id}
-                        row={row}
-                        onOpen={onOpenTicket}
-                        testID={`${testID}.wrongGrade.${row.ticket.id}`}
-                      />
-                    ))}
-                  </Rows>
-                </Section>
-              )}
-              {(attention.margins ?? []).length === 0 ? null : (
-                <Section
-                  first={attention.requests.length === 0 && wrongGrades.length === 0}
-                  title={tn('repair.attention.margins.title', {
-                    count: (attention.margins ?? []).length,
-                  })}
-                  testID={`${testID}.margins`}
-                >
-                  <ActionErrorBanner
-                    errorCode={answers.runner.errorCode}
-                    onDismiss={answers.runner.clearError}
-                    testID={`${testID}.margins.error`}
-                  />
-                  <Text style={styles.hint}>{tn('repair.attention.margins.hint')}</Text>
-                  <Rows>
-                    {(attention.margins ?? []).map((row) => (
-                      <AmountRow
-                        key={row.id}
-                        label={`${marginTitle(row, types, grades?.all ?? null)} · ${marginPhones(row)}`}
-                        detail={marginDetail(row)}
-                        value={formatMoney(row.row.amount)}
-                        tone="text"
-                        onPress={answers.runner.busy ? undefined : () => setPricing(row)}
-                        testID={`${testID}.margin.${row.id}`}
-                      />
-                    ))}
-                  </Rows>
-                </Section>
-              )}
-              {attention.flagged.map((group, n) => {
-                const copy = FLAGGED_COPY[group.kind];
+              {groups.map((group, n) => {
+                const copy = ATTENTION_SECTION_COPY[group.section];
                 const section = `${testID}.${copy.id}s`;
+                const flagged = group.items.flatMap((item) =>
+                  'flagged' in item ? [item.flagged] : [],
+                );
+                const shown = expanded.has(section)
+                  ? group.items
+                  : group.items.slice(0, SECTION_ROWS);
                 return (
                   <Section
-                    key={group.kind}
-                    first={
-                      n === 0 &&
-                      attention.requests.length === 0 &&
-                      wrongGrades.length === 0 &&
-                      (attention.margins ?? []).length === 0
-                    }
-                    title={tn(copy.title, { count: group.rows.length })}
-                    action={
-                      group.rows.length < 2 ? undefined : (
-                        <TextButton
-                          label={tn('repair.attention.countChanges.checkAll')}
-                          onPress={() => setAskingAll({ section, rows: group.rows })}
-                          disabled={check.runner.busy || checkAll.bulk.busy}
-                          testID={`${section}.checkAll`}
-                        />
-                      )
-                    }
+                    key={group.section}
+                    first={n === 0}
+                    title={tn(copy.title, { count: group.items.length })}
                     testID={section}
                   >
                     {checkAll.bulk.refused.length === 0 || refusedIn !== section ? null : (
@@ -336,48 +214,60 @@ export function AttentionList({
                         testID={`${section}.refused`}
                       />
                     )}
-                    <Text style={styles.hint}>{tn(copy.hint)}</Text>
-                    <Rows>
-                      {group.rows.map((row) => (
-                        <AmountRow
-                          key={row.conflictId}
-                          label={row.label}
-                          detail={row.detail}
-                          value={row.value}
-                          tone={row.struck ? 'struck' : 'text'}
-                          onPress={
-                            check.runner.busy ? undefined : () => setChecking({ section, row })
-                          }
-                          freshId={row.conflictId}
-                          testID={`${testID}.${copy.id}.${row.entityId}`}
+                    <Rows style={bleedMargins(bleed)}>
+                      {shown.map((item) => (
+                        <AttentionRow
+                          key={item.id}
+                          line={item.line}
+                          freshId={'flagged' in item ? item.flagged.conflictId : item.id}
+                          onPress={check.runner.busy ? undefined : () => open(item, section)}
+                          testID={`${testID}.${copy.id}.${item.id}`}
                         />
                       ))}
                     </Rows>
+                    {/* Under the rows, on their left edge, so neither the heading nor the link is
+                        squeezed beside the other. */}
+                    {shown.length === group.items.length && flagged.length < 2 ? null : (
+                      <View style={styles.sectionActions}>
+                        {shown.length === group.items.length ? null : (
+                          <TextButton
+                            label={tn('repair.attention.seeAll', { count: group.items.length })}
+                            onPress={() => setExpanded((open) => new Set(open).add(section))}
+                            testID={`${section}.seeAll`}
+                          />
+                        )}
+                        {flagged.length < 2 ? null : (
+                          // At the right end, also when it is the only one.
+                          <View style={styles.end}>
+                            <TextButton
+                              label={tn('repair.attention.countChanges.checkAll')}
+                              accessibilityLabel={tn('repair.attention.countChanges.checkAllAsk', {
+                                count: flagged.length,
+                              })}
+                              onPress={() => setAskingAll({ section, rows: flagged })}
+                              disabled={check.runner.busy || checkAll.bulk.busy}
+                              testID={`${section}.checkAll`}
+                            />
+                          </View>
+                        )}
+                      </View>
+                    )}
                   </Section>
                 );
               })}
               {lists.length === 0 ? null : (
                 <Section
-                  first={
-                    attention.requests.length === 0 &&
-                    wrongGrades.length === 0 &&
-                    attention.flagged.length === 0 &&
-                    (attention.margins ?? []).length === 0
-                  }
+                  first={groups.length === 0}
                   title={tn('repair.attention.elsewhere')}
                   testID={`${testID}.lists`}
                 >
                   <Rows style={bleedMargins(bleed)}>
                     {lists.map((list) => (
-                      <ListRow
+                      <CountRow
                         key={list.key}
-                        leading={
-                          <Icon name={ICON[list.key]} size={size.iconInline} color={color.text} />
-                        }
-                        primaryText={tn(ATTENTION_COUNT_KEY[list.key])}
-                        trailing={<Text style={styles.count}>{String(list.count)}</Text>}
+                        label={tn(ATTENTION_COUNT_KEY[list.key])}
+                        count={list.count}
                         onPress={() => onOpenList(list.key)}
-                        bleed={bleed}
                         testID={`${testID}.list.${list.key}`}
                       />
                     ))}
@@ -392,36 +282,30 @@ export function AttentionList({
   );
 }
 
-/** `A-0012 · Budi · Samsung Galaxy A14`: which servisan a row is on. */
-function ticketLine(ticket: TicketSummaryRow): string {
-  return [
-    ticket.ticketNumber,
-    ticket.customerName,
-    [ticket.deviceBrand, ticket.deviceModel].filter((s) => s !== '').join(' '),
-  ]
-    .filter((s) => s !== '')
-    .join(' · ');
-}
-
-/** One servisan holding a part in another Kualitas: the servisan, what was taken, what was agreed. */
-function WrongGradeRow({
-  row,
-  onOpen,
+/**
+ * One row of Perlu dicek, whatever its section: what happened in bold with its value top-aligned
+ * beside it, what it is on under it, then who and when, muted. The whole row opens it.
+ */
+function AttentionRow({
+  line,
+  freshId,
+  onPress,
   testID,
 }: {
-  readonly row: WrongGradeTicket;
-  readonly onOpen: (ticketId: string) => void;
+  readonly line: AttentionLine;
+  readonly freshId: string;
+  readonly onPress: (() => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   const bleed = useBleed();
-  const on = ticketLine(row.ticket);
-  const lines = wrongGradeLines(row.parts, row.agreed);
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={[on, lines.taken, lines.agreed].join(', ')}
-      onPress={() => onOpen(row.ticket.id)}
+      accessibilityLabel={[line.what, line.value, line.on, line.note, line.meta]
+        .filter((part) => part !== null)
+        .join(', ')}
+      onPress={onPress}
       android_ripple={{ color: color.surfaceAlt }}
       style={({ pressed }) => [
         styles.row,
@@ -429,88 +313,156 @@ function WrongGradeRow({
         { backgroundColor: pressed ? color.surfaceAlt : color.surface },
       ]}
     >
-      <Text style={styles.ticket}>{on}</Text>
-      <Text style={styles.on}>{lines.taken}</Text>
-      <Text style={styles.asked}>{lines.agreed}</Text>
+      <FreshGlow id={freshId} testID={`${testID}.fresh`} />
+      <LineText line={line} testID={testID} />
     </Pressable>
+  );
+}
+
+/** The three lines of an `AttentionLine`, shared by a row and a flagged record's sheet. */
+function LineText({
+  line,
+  testID,
+}: {
+  readonly line: AttentionLine;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <View style={styles.first}>
+        <Text
+          style={[
+            styles.what,
+            line.tone === 'warning' ? styles.warning : null,
+            line.tone === 'struck' ? styles.struck : null,
+          ]}
+        >
+          {line.what}
+        </Text>
+        {line.value === null ? null : (
+          <Text
+            style={[styles.value, line.tone === 'struck' ? styles.struck : null]}
+            testID={`${testID}.value`}
+          >
+            {line.value}
+          </Text>
+        )}
+      </View>
+      {line.on === null ? null : <Text style={styles.on}>{line.on}</Text>}
+      {line.note === null ? null : <Text style={styles.note}>{line.note}</Text>}
+      {line.meta === '' ? null : <Text style={styles.meta}>{line.meta}</Text>}
+    </>
   );
 }
 
 /**
- * One request: what it is and what it is worth on the first line, the servisan it is on under it,
- * then who asked, why, and how long ago. Tapping opens the answer itself.
+ * A flagged record opened: its value, what it is on and why, then the facts the row has no room
+ * for (when it was made against when it came in, or the count against what it should have been),
+ * before it is marked checked.
  */
-function RequestRow({
+function FlaggedDetail({
   row,
-  readAt,
-  onOpen,
   testID,
 }: {
-  readonly row: AttentionRequest;
-  readonly readAt: number;
-  readonly onOpen: (row: AttentionRequest) => void;
+  readonly row: FlaggedRow;
+  readonly testID: string;
+}): React.JSX.Element {
+  const { line } = row;
+  return (
+    <View style={styles.detail}>
+      <View style={styles.detailLines}>
+        {line.value === null ? null : <Text style={styles.detailValue}>{line.value}</Text>}
+        {line.on === null ? null : <Text style={styles.on}>{line.on}</Text>}
+        {line.note === null ? null : <Text style={styles.note}>{line.note}</Text>}
+      </View>
+      <FactGrid>
+        {row.facts.map((fact, n) => (
+          <Fact
+            key={fact.label}
+            label={fact.label}
+            value={fact.value}
+            testID={`${testID}.fact.${String(n)}`}
+          />
+        ))}
+      </FactGrid>
+    </View>
+  );
+}
+
+/** What else waits, with how many: the number is the news, so it leads in weight. */
+function CountRow({
+  label,
+  count,
+  onPress,
+  testID,
+}: {
+  readonly label: string;
+  readonly count: number;
+  readonly onPress: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const bleed = useBleed();
-  const { request, ticket } = row;
-  const description = describeRepairApproval(request);
-  const kind = ta(approvalKindKey(request.kind));
-  const on = ticket === null ? request.targetName : ticketLine(ticket);
-  const asked = ta('approvals.row.askedBy', {
-    name: request.requestedByName ?? '–',
-    reason: request.reason,
-  });
-  const age = formatRelative(Math.max(0, readAt - request.requestedAt));
-  const label = [kind, description.amount ?? '', on ?? '', asked, age]
-    .filter((s) => s !== '')
-    .join(', ');
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={() => onOpen(row)}
+      accessibilityLabel={`${label}, ${String(count)}`}
+      onPress={onPress}
       android_ripple={{ color: color.surfaceAlt }}
       style={({ pressed }) => [
-        styles.row,
+        styles.countRow,
         bleedPadding(bleed),
         { backgroundColor: pressed ? color.surfaceAlt : color.surface },
       ]}
     >
-      <FreshGlow id={request.id} testID={`${testID}.fresh`} />
-      <View style={styles.line}>
-        <Text style={styles.kind}>{kind}</Text>
-        {description.amount === null ? null : (
-          <Text style={styles.amount} testID={`${testID}.amount`}>
-            {description.amount}
-          </Text>
-        )}
-      </View>
-      {on === null ? null : <Text style={styles.on}>{on}</Text>}
-      <View style={styles.line}>
-        <Text style={styles.asked}>{asked}</Text>
-        <Text style={styles.age}>{age}</Text>
-      </View>
+      <Text style={styles.countLabel}>{label}</Text>
+      <Text style={styles.count} testID={`${testID}.count`}>
+        {String(count)}
+      </Text>
     </Pressable>
   );
 }
 
+/** The rows a section shows before "Lihat semua", so the sections under a long one stay near. */
+const SECTION_ROWS = 5;
+
 const styles = StyleSheet.create({
-  sheet: { gap: space.md, paddingBottom: space.lg },
-  sheetDetail: { ...type.body, color: color.textMuted },
-  sheetAsk: { ...type.bodyBold, color: color.text },
   row: {
     minHeight: touch.rowMin,
     paddingVertical: space.md,
     gap: space.xs,
   },
-  line: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  kind: { ...type.bodyBold, color: color.text, flex: 1 },
-  ticket: { ...type.bodyBold, color: color.text },
-  amount: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
-  on: { ...type.bodySm, color: color.text },
-  asked: { ...type.bodySm, color: color.textMuted, flex: 1 },
-  age: { ...type.caption, color: color.textMuted },
+  first: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  what: { ...type.bodyBold, color: color.text, flex: 1 },
+  warning: { color: color.warning },
+  struck: { color: color.textMuted, textDecorationLine: 'line-through' },
+  value: { ...type.bodyBold, color: color.text, ...numeric },
+  // What it is on is context, muted; the reason after it is what the owner reads, in text colour.
+  on: { ...type.bodySm, color: color.textMuted },
+  note: { ...type.bodySm, color: color.text },
+  meta: { ...type.caption, color: color.textMuted },
+  // "Lihat semua" on the rows' left edge (past the button's own padding), "Tandai semua" at the
+  // right end, so the two read as different kinds of step.
+  sectionActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: space.lg,
+    marginTop: space.xs,
+    marginHorizontal: -space.sm,
+  },
+  end: { marginLeft: 'auto' },
+  detail: { gap: space.lg, marginBottom: space.lg },
+  detailLines: { gap: space.xs },
+  detailValue: { ...type.heading, color: color.text, ...numeric },
+  countRow: {
+    minHeight: touch.min,
+    paddingVertical: space.sm,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: space.md,
+  },
+  countLabel: { ...type.bodySm, color: color.text, flex: 1 },
+  // The number is the news, so it leads in weight, on its label's line and size.
   count: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
-  hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
 });

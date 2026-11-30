@@ -735,6 +735,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(5),
       payload: { note: null },
     },
+    {
+      type: 'platform.search_words_changed',
+      entityType: 'search_words',
+      entityId: world.tenantId,
+      storeId: null,
+      payload: { groups: [['aki', 'baterai']] },
+    },
 
     // notes
     {
@@ -1253,21 +1260,6 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(0x811),
       storeId: null,
       payload: {},
-    },
-    // the owner's minimum margin, and a row's price kept though its part costs more
-    {
-      type: 'repair.price_margin_set',
-      entityType: 'repair_price_margin',
-      entityId: world.tenantId,
-      storeId: null,
-      payload: { percent: 35 },
-    },
-    {
-      type: 'repair.price_cost_kept',
-      entityType: 'repair_price_cost',
-      entityId: id(0x810),
-      storeId: null,
-      payload: { cost: 320_000 },
     },
     opened(cancelledTicket, formatTicketNumber(world.deviceId, 2), id(0x210)),
     // A check of the shelves: the first phone found, the second not.

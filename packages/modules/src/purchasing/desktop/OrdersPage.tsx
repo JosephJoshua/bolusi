@@ -18,6 +18,8 @@ import {
   type Crumb,
   LIST_PANE,
   listPaneGrid,
+  Progress,
+  RecordNumber,
 } from '@bolusi/ui-web';
 import { Plus, ShoppingCart, Store } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -48,7 +50,7 @@ import {
 } from '../bills/queries.js';
 import { RETURN_COLUMNS, type ReturnColumn, type ReturnRow } from '../returns/queries.js';
 import { dayStart } from '../../money/kas.js';
-import { BILL_FILTER_EMPTY, BILL_FILTER_LABEL, BILL_LIST_FILTERS } from '../payments/pay-form.js';
+import { BILL_FILTER_EMPTY, BILL_LIST_FILTERS, BILL_VIEW_LABEL } from '../payments/pay-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { BillDialog, BillPane, billColumns } from './bills.js';
 import { OrderDialog, SuppliersDialog } from './dialogs.js';
@@ -360,8 +362,7 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
       <div className="flex min-h-0 flex-1 flex-col @container">
         <div className={listPaneGrid(selectedId !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
-            {/* One line: the views, and for bills which of them right beside the tabs (no second bar),
-              where a servisan pane laid over the list's right side never hides it. */}
+            {/* The views; which bills sits first in the table's filter row. */}
             <div className="flex items-center gap-6 px-6 shadow-[inset_0_-1px_0_var(--b-border)]">
               <div className="min-w-0">
                 <Tabs<BelanjaTab>
@@ -390,22 +391,6 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
                   testId={`${testId}.views`}
                 />
               </div>
-              {bills ? (
-                <Segmented
-                  label={tp('purchasing.bill.tab')}
-                  size="sm"
-                  options={BILL_LIST_FILTERS.map((value) => ({
-                    value,
-                    label: tp(BILL_FILTER_LABEL[value]),
-                  }))}
-                  value={billFilter}
-                  onChange={(value) => {
-                    setBillsView(changeView(billsView, { page: 1 }));
-                    setBillFilter(value);
-                  }}
-                  testId={`${testId}.billFilter`}
-                />
-              ) : null}
             </div>
             {returns ? (
               <TableFrame
@@ -436,6 +421,24 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
             ) : bills ? (
               <TableFrame
                 key="bills"
+                // Which bills, first in the filter row: it scrolls there when a bill is open beside it.
+                lead={
+                  <Segmented
+                    label={tp('purchasing.bill.tab')}
+                    size="sm"
+                    keepWidth
+                    options={BILL_LIST_FILTERS.map((value) => ({
+                      value,
+                      label: tp(BILL_VIEW_LABEL[value]),
+                    }))}
+                    value={billFilter}
+                    onChange={(value) => {
+                      setBillsView(changeView(billsView, { page: 1 }));
+                      setBillFilter(value);
+                    }}
+                    testId={`${testId}.billFilter`}
+                  />
+                }
                 view={billsView}
                 onViewChange={setBillsView}
                 rows={loadedBills?.rows ?? []}
@@ -565,7 +568,7 @@ function orderColumns(): Column[] {
       id: 'supplier',
       accessorFn: (row) => row.supplierName,
       header: tp('purchasing.desk.col.supplier'),
-      meta: { track: 'minmax(220px, 3fr)' },
+      meta: { track: 'minmax(160px, 3fr)' },
       cell: ({ row: { original: row } }) => (
         <OverflowText text={row.supplierName} className="text-body font-semibold text-text" />
       ),
@@ -574,10 +577,10 @@ function orderColumns(): Column[] {
       id: 'order',
       accessorFn: (row) => row.orderNumber,
       header: tp('purchasing.desk.col.order'),
-      meta: { track: 'minmax(150px, 1fr)', fold: 1 },
+      meta: { track: 'minmax(150px, 1fr)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="tabular whitespace-nowrap text-body text-text">{row.orderNumber}</span>
+          <RecordNumber value={row.orderNumber} />
           <span className="tabular text-small text-text-muted">
             {formatDate(row.orderedAt ?? row.createdAt)}
           </span>
@@ -588,19 +591,22 @@ function orderColumns(): Column[] {
       id: 'parts',
       accessorFn: (row) => row.lineCount,
       header: tp('purchasing.desk.col.parts'),
-      meta: { track: 'minmax(180px, 2fr)', fold: 2 },
+      meta: { track: 'minmax(180px, 2fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
-        <span className="flex min-w-0 flex-col">
-          <span className="tabular whitespace-nowrap text-body text-text">
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-body text-text">
             {tp('purchasing.list.parts', { count: row.lineCount })}
           </span>
           {row.receivedQty > 0 ? (
-            <span className="tabular whitespace-nowrap text-small text-text-muted">
-              {tp('purchasing.list.progress', {
+            <Progress
+              done={row.receivedQty}
+              total={row.orderedQty}
+              unit={tp('purchasing.list.progressUnit')}
+              label={tp('purchasing.list.progress', {
                 received: row.receivedQty,
                 ordered: row.orderedQty,
               })}
-            </span>
+            />
           ) : null}
         </span>
       ),

@@ -777,21 +777,6 @@ export interface RepairPhoneChecks {
   tenantId: string;
 }
 
-export interface RepairPriceCostsKept {
-  cost: number;
-  keptAt: number;
-  keptBy: string;
-  priceId: string;
-  tenantId: string;
-}
-
-export interface RepairPriceMargin {
-  percent: number | null;
-  tenantId: string;
-  updatedAt: number;
-  updatedBy: string;
-}
-
 export interface RepairPriceModels {
   modelKey: string;
   priceId: string;
@@ -953,6 +938,13 @@ export interface RolesDirectory {
   scopeType: string;
 }
 
+export interface SearchWords {
+  groupsJson: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface SyncState {
   backfill: string | null;
   backoffUntil: number | null;
@@ -1072,8 +1064,6 @@ export interface DB {
   repairIntakeOptions: RepairIntakeOptions;
   repairPhoneCheckItems: RepairPhoneCheckItems;
   repairPhoneChecks: RepairPhoneChecks;
-  repairPriceCostsKept: RepairPriceCostsKept;
-  repairPriceMargin: RepairPriceMargin;
   repairPriceModels: RepairPriceModels;
   repairPrices: RepairPrices;
   repairQuoteLines: RepairQuoteLines;
@@ -1086,6 +1076,7 @@ export interface DB {
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
   rolesDirectory: RolesDirectory;
+  searchWords: SearchWords;
   syncState: SyncState;
   userPinVerifiers: UserPinVerifiers;
   userPrefs: UserPrefs;

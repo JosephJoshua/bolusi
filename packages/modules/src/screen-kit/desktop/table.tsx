@@ -3,7 +3,7 @@
 // its facets and the rows of the current page; this owns how they behave, so every list searches,
 // filters, sorts, pages and hides columns the same way (servisan, Barang, Belanja, Kas…).
 import { formatDate, formatNumber, t } from '@bolusi/i18n';
-import { FuzzyIndex } from '@bolusi/core';
+import { FuzzyIndex, type Synonyms } from '@bolusi/core';
 import {
   Button,
   ColumnsMenu,
@@ -20,15 +20,20 @@ import { FilterX, SearchX } from 'lucide-react';
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 
 import { DAY_PRESETS, presetRange, type DayRange } from '../days.js';
+import { useShopSynonyms } from '../shop-words.js';
 import { changeView, pageCount, PAGE_SIZES, type TableView } from '../table-view.js';
 
 /** Filter options matching typed text, best first, with the app's typo-tolerant search. */
-export function fuzzyOptions(options: readonly FilterOption[], text: string): FilterOption[] {
+export function fuzzyOptions(
+  options: readonly FilterOption[],
+  text: string,
+  synonyms: Synonyms,
+): FilterOption[] {
   const index = new FuzzyIndex(
     options.map((option, rank) => ({ id: option.value, text: [option.label], rank: -rank })),
   );
   const byValue = new Map(options.map((option) => [option.value, option]));
-  return index.search(text, options.length).map((hit) => byValue.get(hit.id)!);
+  return index.search(text, options.length, synonyms).map((hit) => byValue.get(hit.id)!);
 }
 
 const filterLabels = () => ({
@@ -51,6 +56,7 @@ export function ChoiceFacet({
   readonly onChange: (selected: string[]) => void;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
+  const synonyms = useShopSynonyms();
   return (
     <OptionsFilter
       label={label}
@@ -59,7 +65,7 @@ export function ChoiceFacet({
       onChange={onChange}
       summarize={(count) => t('core.table.filter.chosen', { count })}
       labels={filterLabels()}
-      match={fuzzyOptions}
+      match={(choices, text) => fuzzyOptions(choices, text, synonyms)}
       testId={testId}
     />
   );
@@ -174,6 +180,8 @@ export interface TableFrameProps<T, V extends TableView<unknown>> {
   /** Shown instead of the empty state while the read failed or is not allowed. */
   readonly problem?: ReactNode;
   readonly rowHeight?: number;
+  /** Cells sit at the top of a tall row, for rows of several lines. */
+  readonly rowAlign?: 'center' | 'start' | undefined;
   readonly label: string;
   readonly testId: string;
   readonly bodyRef?: RefObject<HTMLDivElement | null> | undefined;
@@ -202,6 +210,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
   empty,
   problem,
   rowHeight,
+  rowAlign,
   label,
   testId,
   bodyRef,
@@ -306,6 +315,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
           ))
         }
         {...(rowHeight === undefined ? {} : { rowHeight })}
+        {...(rowAlign === undefined ? {} : { rowAlign })}
         label={label}
         testId={testId}
       />

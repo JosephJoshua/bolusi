@@ -1,7 +1,7 @@
 // One stock opname on the counter PC: what it counts and how far it is, the count sheet, and for
 // whoever runs it the review. Its next step sits on the right: end the counting, approve, or cancel.
 import { formatDateTime, formatMoney } from '@bolusi/i18n';
-import { Banner, Button, Chip, Menu, Segmented } from '@bolusi/ui-web';
+import { Banner, Button, Chip, Menu, Progress, RecordNumber, Segmented } from '@bolusi/ui-web';
 import { CheckCheck, ClipboardCheck, FileText, Keyboard, Printer } from 'lucide-react';
 import { useState } from 'react';
 
@@ -165,9 +165,7 @@ export function OpnameWork({
       <div className="flex flex-wrap items-start gap-x-6 gap-y-3 px-6 pt-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="tabular text-title font-semibold text-text">
-              {opname.opnameNumber}
-            </span>
+            <RecordNumber value={opname.opnameNumber} size="title" />
             <span data-testid={`${testId}.stage`}>
               <Chip
                 label={ti(`inventory.opname.stage.${opname.stage}`)}
@@ -176,8 +174,15 @@ export function OpnameWork({
               />
             </span>
             <span className="break-words text-body text-text">
-              {opnameScopeText(opname, categories)} · {opnameProgressText(opname)}
+              {opnameScopeText(opname, categories)}
             </span>
+            <Progress
+              done={opname.countedCount}
+              total={opname.partCount}
+              unit={ti('inventory.opname.progressUnit')}
+              label={opnameProgressText(opname)}
+              testId={`${testId}.progress`}
+            />
             {review === null ? null : (
               <span className="flex flex-wrap gap-x-3 text-body" data-testid={`${testId}.totals`}>
                 <span className="whitespace-nowrap text-text-muted">

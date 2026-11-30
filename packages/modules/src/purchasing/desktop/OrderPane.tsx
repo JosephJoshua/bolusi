@@ -11,6 +11,7 @@ import {
   Section,
   StatePanel,
   Timeline,
+  RecordNumber,
 } from '@bolusi/ui-web';
 import { SearchX, Send, X } from 'lucide-react';
 import { useState } from 'react';
@@ -157,8 +158,8 @@ export function OrderPane({
             <h2 className="text-title font-bold text-text" data-testid={`${testId}.supplier`}>
               {row.supplierName}
             </h2>
-            <p className="tabular text-body text-text-muted" data-testid={`${testId}.number`}>
-              {row.orderNumber}
+            <p>
+              <RecordNumber value={row.orderNumber} muted testId={`${testId}.number`} />
             </p>
           </div>
           <IconButton

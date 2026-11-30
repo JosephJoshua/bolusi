@@ -946,21 +946,6 @@ export interface RepairPhoneChecks {
   tenantId: string;
 }
 
-export interface RepairPriceCostsKept {
-  cost: Int8;
-  keptAt: Int8;
-  keptBy: string;
-  priceId: string;
-  tenantId: string;
-}
-
-export interface RepairPriceMargin {
-  percent: number | null;
-  tenantId: string;
-  updatedAt: Int8;
-  updatedBy: string;
-}
-
 export interface RepairPriceModels {
   modelKey: string;
   priceId: string;
@@ -1139,6 +1124,13 @@ export interface Roles {
   tenantId: string;
 }
 
+export interface SearchWords {
+  groupsJson: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface Stores {
   createdAt: Int8;
   id: string;
@@ -1295,8 +1287,6 @@ export interface DB {
   repairIntakeOptions: RepairIntakeOptions;
   repairPhoneCheckItems: RepairPhoneCheckItems;
   repairPhoneChecks: RepairPhoneChecks;
-  repairPriceCostsKept: RepairPriceCostsKept;
-  repairPriceMargin: RepairPriceMargin;
   repairPriceModels: RepairPriceModels;
   repairPrices: RepairPrices;
   repairQuoteLines: RepairQuoteLines;
@@ -1311,6 +1301,7 @@ export interface DB {
   roleLimits: RoleLimits;
   rolePermissions: RolePermissions;
   roles: Roles;
+  searchWords: SearchWords;
   stores: Stores;
   systemDeviceChainState: SystemDeviceChainState;
   tenantOpCounters: TenantOpCounters;

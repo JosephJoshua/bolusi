@@ -16,7 +16,6 @@ import {
   StatePanel,
   Switch,
   Tabs,
-  TextField,
   type CellProblem,
   type ColumnDef,
   type Crumb,
@@ -51,7 +50,6 @@ import {
 } from '../price-gaps.js';
 import { PRICE_GAP_DAYS } from '../price-gaps.queries.js';
 import { linesByType, priceGrid, type PriceGridLine } from '../price-grid.js';
-import { usePriceMargin, usePriceMarginForm } from '../price-margins.js';
 import type { PriceColumn } from '../price-sheet.js';
 import { MAX_PRICE_PAGE, type PriceRow } from '../prices.queries.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
@@ -582,10 +580,6 @@ function PriceSheetPage({
   const [gapsHidden, setGapsHidden] = useState(false);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
   const [adjusting, setAdjusting] = useState(false);
-  const [marginOpen, setMarginOpen] = useState(false);
-  const [marginReload, setMarginReload] = useState(0);
-  // Undefined for whoever does not set it, and while it is read.
-  const margin = usePriceMargin(marginReload);
   // Prices a change would have taken to nothing or past the limit, left as they were.
   const [skipped, setSkipped] = useState(0);
   const priced = sheet.rows.filter((row) => (sheet.read.get(row.id)?.amount ?? 0) > 0).length;
@@ -668,19 +662,6 @@ function PriceSheetPage({
         trailLabel={t('core.nav.trail')}
         actions={
           <>
-            {margin === undefined ? null : (
-              // The owner's minimum margin: under it a dearer part sends a price to Perlu dicek.
-              <Button
-                label={
-                  margin === null
-                    ? tn('repair.prices.margin.title')
-                    : `${tn('repair.prices.margin.title')} ${tn('repair.prices.margin.value', { percent: margin })}`
-                }
-                variant="text"
-                onClick={() => setMarginOpen(true)}
-                data-testid={`${testId}.margin`}
-              />
-            )}
             <Button
               label={tn('repair.prices.adjust.action')}
               icon={Percent}
@@ -801,17 +782,6 @@ function PriceSheetPage({
           testId={`${testId}.adjust`}
         />
       ) : null}
-      {marginOpen && margin !== undefined ? (
-        <PriceMarginDialog
-          saved={margin}
-          onClose={() => setMarginOpen(false)}
-          onSaved={() => {
-            setMarginOpen(false);
-            setMarginReload((n) => n + 1);
-          }}
-          testId={`${testId}.marginDialog`}
-        />
-      ) : null}
       <PriceGapsDialog
         open={gapsOpen}
         gaps={gaps}
@@ -859,53 +829,6 @@ function PriceSheetPage({
         testId={`${testId}.leave`}
       />
     </div>
-  );
-}
-
-/** The owner's minimum margin, typed as a whole percent; empty turns the check off. */
-function PriceMarginDialog({
-  saved,
-  onClose,
-  onSaved,
-  testId,
-}: {
-  readonly saved: number | null;
-  readonly onClose: () => void;
-  readonly onSaved: () => void;
-  readonly testId: string;
-}): React.JSX.Element {
-  const form = usePriceMarginForm(saved);
-  return (
-    <TaskDialog
-      title={tn('repair.prices.margin.title')}
-      description={tn('repair.prices.margin.hint')}
-      runner={form.runner}
-      dirty={form.dirty}
-      discard={{
-        title: tn('repair.prices.discard.title'),
-        message: tn('repair.prices.discard.message'),
-        confirm: tn('repair.prices.discard.confirm'),
-        keep: tn('repair.prices.discard.keep'),
-      }}
-      onClose={onClose}
-      submitLabel={tn('repair.prices.margin.save')}
-      onSubmit={() => form.save(onSaved)}
-      submitDisabled={form.percent === undefined}
-      hint={form.percent === undefined ? tn('repair.prices.margin.invalid') : null}
-      testId={testId}
-    >
-      <div className="max-w-[200px]">
-        <TextField
-          label={tn('repair.prices.margin.label')}
-          placeholder={tn('repair.prices.margin.off')}
-          value={form.text}
-          onChange={(event) => form.setText(event.target.value)}
-          inputMode="numeric"
-          autoFocus
-          data-testid={`${testId}.percent`}
-        />
-      </div>
-    </TaskDialog>
   );
 }
 

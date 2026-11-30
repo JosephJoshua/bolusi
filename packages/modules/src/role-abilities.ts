@@ -209,12 +209,14 @@ export const LIMITED_ABILITIES = [
 ] as const satisfies readonly RoleAbilityId[];
 
 /**
- * Held by every role: each person's own PIN and language, and approval requests (what someone may
- * ask for and decide is the decision's own permission).
+ * Held by every role: each person's own PIN and language, the business's search words (every
+ * search uses them), and approval requests (what someone may ask for and decide is the decision's
+ * own permission).
  */
 export const ROLE_BASE_PERMISSIONS: readonly string[] = [
   AUTH_PERMISSION.pinChange,
   PLATFORM_PERMISSION.setLocale,
+  PLATFORM_PERMISSION.readSearchWords,
   APPROVAL_PERMISSION.use,
   // Each person's own pay statement.
   PAY_PERMISSION.own,

@@ -9,11 +9,9 @@ import {
   MAX_LINE_AMOUNT,
   REPAIR_OP,
   REPAIR_PRICE_ENTITY,
-  REPAIR_PRICE_MARGIN_ENTITY,
-  REPAIR_PRICE_COST_ENTITY,
   REPAIR_STORE_PRICES_ENTITY,
 } from './constants.js';
-import { MAX_PRICE_MARGIN, MAX_PRICE_MODELS, MAX_STORE_PRICES, zOptionId } from './operations.js';
+import { MAX_PRICE_MODELS, MAX_STORE_PRICES, zOptionId } from './operations.js';
 import { zPartFit } from '../inventory/operations.js';
 
 /** Rows one save may hold: a run of the PC's sheet, saved in turn. */
@@ -115,50 +113,6 @@ export async function setStorePricesHandler(
         entityType: REPAIR_STORE_PRICES_ENTITY,
         entityId: ctx.storeId,
         payload: { prices: [...byRow].map(([priceId, amount]) => ({ priceId, amount })) },
-      }),
-    ],
-    result: null,
-  };
-}
-
-export const setPriceMarginInput = z
-  .object({ percent: z.number().int().min(1).max(MAX_PRICE_MARGIN).nullable() })
-  .strict();
-export type SetPriceMarginInput = z.input<typeof setPriceMarginInput>;
-
-/** Set the lowest margin the list's prices should keep; null stops the check. */
-export async function setPriceMarginHandler(
-  input: z.output<typeof setPriceMarginInput>,
-  ctx: CommandContext,
-): Promise<CommandHandlerResult<null>> {
-  return {
-    ops: [
-      ctx.op({
-        type: REPAIR_OP.priceMarginSet,
-        entityType: REPAIR_PRICE_MARGIN_ENTITY,
-        entityId: ctx.tenantId,
-        payload: { percent: input.percent },
-      }),
-    ],
-    result: null,
-  };
-}
-
-export const keepPriceCostInput = z.object({ priceId: zUuidV7, cost: zMoneyIdr.min(1) }).strict();
-export type KeepPriceCostInput = z.input<typeof keepPriceCostInput>;
-
-/** Keep a row's price though its part now costs this much: asked again only above it. */
-export async function keepPriceCostHandler(
-  input: z.output<typeof keepPriceCostInput>,
-  ctx: CommandContext,
-): Promise<CommandHandlerResult<null>> {
-  return {
-    ops: [
-      ctx.op({
-        type: REPAIR_OP.priceCostKept,
-        entityType: REPAIR_PRICE_COST_ENTITY,
-        entityId: input.priceId,
-        payload: { cost: input.cost },
       }),
     ],
     result: null,

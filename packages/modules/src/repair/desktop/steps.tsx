@@ -917,7 +917,7 @@ export function AssignManyDialog({
 
 /**
  * A new price line after intake. The counter changes the price and answers whether the customer
- * already agreed as the save itself ("Sudah setuju" / "Belum setuju"); a technician only proposes it. A discount
+ * already agreed as the save itself ("Setuju" / "Belum"); a technician only proposes it. A discount
  * the counter may not give (or not that large) goes to an owner instead (`onAsked`), and asks the
  * customer once it is approved.
  */

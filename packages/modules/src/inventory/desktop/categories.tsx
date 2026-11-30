@@ -26,6 +26,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { QueryPanel, TaskDialog, overlayOpen } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 import {
   MAX_CATEGORY_NAME,
@@ -66,17 +67,23 @@ export function CategoriesPage({ onBack }: CategoriesPageProps): React.JSX.Eleme
     () => tableView<typeof NO_KINDS, 'name'>(NO_KINDS),
     { sortable: ['name'] },
   );
+  const synonyms = useShopSynonyms();
   const shown = useMemo(() => {
     const all = query.status === 'ready' ? query.data : [];
     // Archived ones last: they are kept for the items still in them.
     const ordered = [...all.filter((c) => !c.archived), ...all.filter((c) => c.archived)];
-    return viewRows(ordered, view, {
-      id: (row) => row.id,
-      document: (row) => ({ text: [row.name, ...row.fields.map((field) => field.label)] }),
-      matches: (row, facets) => facets.kinds.length === 0 || facets.kinds.includes(kindOf(row)),
-      value: (row) => row.name,
-    });
-  }, [query, view]);
+    return viewRows(
+      ordered,
+      view,
+      {
+        id: (row) => row.id,
+        document: (row) => ({ text: [row.name, ...row.fields.map((field) => field.label)] }),
+        matches: (row, facets) => facets.kinds.length === 0 || facets.kinds.includes(kindOf(row)),
+        value: (row) => row.name,
+      },
+      synonyms,
+    );
+  }, [query, view, synonyms]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {

@@ -1301,6 +1301,9 @@ test('taking a part asks how many right under the part picked', async ({ page })
   await tap(page, 'repair.board.row.t-2');
   await tap(page, 'repair.ticket.parts.take');
   const choices = page.locator('[data-testid^="inventory.take.choice."]');
+  // Pindai sits beside the search: no row of its own.
+  await expect(page.getByTestId('inventory.take.scan').first()).toBeVisible();
+  await shoot(page, 'take-part');
   await choices.last().click();
   // The stepper sits right under the picked row, not at the top of a long list.
   const stepper = page.getByTestId('inventory.take.qty').first();
