@@ -33,6 +33,10 @@
       "types": "./dist/direction.d.ts",
       "default": "./dist/direction.js"
     },
+    "./sign-in-again": {
+      "types": "./dist/sign-in-again.d.ts",
+      "default": "./dist/sign-in-again.js"
+    },
     "./fresh": {
       "types": "./dist/fresh.d.ts",
       "default": "./dist/fresh.js"

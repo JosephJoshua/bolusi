@@ -1,8 +1,9 @@
 // Pieces every desktop module screen shares (React DOM, apps/desktop only): a read's states,
 // a refused action's banner and the dialog frame a task is filled in.
 import { t, translateErrorCode, translateFailure } from '@bolusi/i18n';
+import { PIN_REFUSED, useSignInAgain } from '@bolusi/ui/sign-in-again';
 import { Banner, Button, ConfirmDialog, Dialog, StatePanel } from '@bolusi/ui-web';
-import { CloudOff, FileQuestion, LoaderCircle, Lock } from 'lucide-react';
+import { CloudOff, FileQuestion, KeyRound, LoaderCircle, Lock } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import type { ActionRunner } from '../action.js';
@@ -37,6 +38,7 @@ export function QueryPanel<TData>({
   readonly onRetry: () => void;
   readonly children: (data: TData) => ReactNode;
 }): React.JSX.Element {
+  const signInAgain = useSignInAgain();
   switch (query.status) {
     case 'loading':
       return (
@@ -53,6 +55,18 @@ export function QueryPanel<TData>({
         />
       );
     case 'error':
+      // The server did not take this person's PIN: trying again cannot help, signing in does.
+      if (query.code === PIN_REFUSED && signInAgain !== null) {
+        return (
+          <StatePanel
+            icon={KeyRound}
+            title={translateErrorCode(query.code)}
+            hint={signInAgain.hint}
+            action={<Button label={signInAgain.label} onClick={signInAgain.onPress} />}
+            testId="query.pinRefused"
+          />
+        );
+      }
       // Not kept on this device and not pulled for this person yet: it fills in once online.
       if (query.code === 'NOT_ON_DEVICE') {
         return (

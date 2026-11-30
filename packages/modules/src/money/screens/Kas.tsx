@@ -171,6 +171,8 @@ export function KasBoard({
                   options={cash.drawers.map((row) => ({ value: row.ref, label: drawerLabel(row) }))}
                   value={cash.current?.ref ?? ''}
                   onChange={cash.choose}
+                  // Which drawer the page shows is a filter on it, not an answer: compact cells.
+                  size="compact"
                   testID={`${testID}.drawerPick`}
                 />
               </View>
