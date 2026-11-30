@@ -9,6 +9,8 @@ import {
   MONEY_PERMISSION,
   hasCategory,
   movesOut,
+  PAYOUT_DIRECTION,
+  paymentAccountIdOf,
   PAYOUT_KINDS,
   SYSTEM_ACCOUNT,
   type CashMoveKind,
@@ -178,6 +180,9 @@ export function entryCategory(entry: MoneyEntryRow, lists: MoneyCategoryLists): 
 /** How each kind of payout reads in Kas: a new kind only needs its copy here. */
 export const PAYOUT_LABEL: Readonly<Record<PayoutKind, MoneyKey>> = {
   supplier_paid: 'money.kas.supplierPaid',
+  kasbon_granted: 'money.kas.kasbonGranted',
+  kasbon_settled: 'money.kas.kasbonSettled',
+  salary_paid: 'money.kas.salaryPaid',
 };
 
 const isPayout = (kind: string): kind is PayoutKind =>
@@ -231,8 +236,13 @@ export function drawerMoves(
     } else if (entry.kind === 'cash_adjusted' && here) {
       moves.push({ entry, label: 'money.kas.adjusted', about: null, delta: entry.amount });
     } else if (isPayout(entry.kind) && entry.account === drawer) {
-      // Who was paid and for what is the paying module's; the drawer shows only that it left.
-      moves.push({ entry, label: PAYOUT_LABEL[entry.kind], about: null, delta: -entry.amount });
+      // Who was paid and for what is the paying module's; the drawer shows only that it moved.
+      moves.push({
+        entry,
+        label: PAYOUT_LABEL[entry.kind],
+        about: null,
+        delta: PAYOUT_DIRECTION[entry.kind] === 'out' ? -entry.amount : entry.amount,
+      });
     }
   }
   return moves;
@@ -320,6 +330,37 @@ export function inHistory(entry: Pick<MoneyEntryRow, 'kind'>): boolean {
   return entry.kind !== 'charge_recorded';
 }
 
+/** A drawer or a QRIS, EDC or transfer account, as against the ledger's own accounts. */
+const isPlace = (account: string | null): account is string =>
+  account !== null && (account === CASH_ACCOUNT || paymentAccountIdOf(account) !== null);
+
+/**
+ * The drawers and accounts a record's money went through, for Riwayat's Metode filter: a payment's
+ * method, the drawer a move, count or settlement is of, and where a deposit or transfer went.
+ */
+export function historyPlaces(entry: Pick<MoneyEntryRow, 'account' | 'drawer'>): string[] {
+  return [...new Set([entry.account, entry.drawer].filter(isPlace))];
+}
+
+/**
+ * The Metode choices of a list of records: each place their money went through, named as Riwayat
+ * names it, the drawers first.
+ */
+export function historyPlaceOptions(
+  entries: readonly Pick<MoneyEntryRow, 'account' | 'drawer'>[],
+  accounts: readonly PaymentAccountRow[],
+  drawers: readonly DrawerRow[],
+): { value: string; label: string }[] {
+  const isDrawer = (ref: string) => ref === CASH_ACCOUNT || drawers.some((row) => row.ref === ref);
+  return [...new Set(entries.flatMap(historyPlaces))]
+    .map((value) => ({ value, label: accountLabel(value, accounts, drawers) }))
+    .sort(
+      (a, b) =>
+        Number(isDrawer(b.value)) - Number(isDrawer(a.value)) ||
+        a.label.localeCompare(b.label, 'id'),
+    );
+}
+
 /** How each kind of record reads in the day's history. */
 const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
   charge_reduced: 'money.opType.chargeReduced',
@@ -376,7 +417,9 @@ export function historyLine(
   const signed =
     move !== undefined
       ? move.delta
-      : isPayout(entry.kind) || entry.kind === 'refund_paid' || entry.kind === 'charge_reduced'
+      : (isPayout(entry.kind) && PAYOUT_DIRECTION[entry.kind] === 'out') ||
+          entry.kind === 'refund_paid' ||
+          entry.kind === 'charge_reduced'
         ? -entry.amount
         : entry.amount;
   return {

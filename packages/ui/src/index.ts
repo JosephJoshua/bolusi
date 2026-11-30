@@ -53,7 +53,7 @@ export type { StepDirection, StepTransitionProps } from './step-transition.js';
 export { brandMarkWidth } from './components/BrandMark.js';
 
 // ---- Platform insets (system-window measurements, NOT design tokens — task 205) -----------------
-export { NAV_BAR_INSET } from './platform-insets.js';
+export { BottomInsetProvider, useBottomInset } from './platform-insets.js';
 
 // ---- Room on screen (phone, tablet) -------------------------------------------------------------
 export { ViewportProvider, breakpoint, useViewport, widthClassOf } from './viewport.js';
@@ -101,7 +101,10 @@ export type { ChoiceChipsProps } from './components/ChoiceChips.js';
 export type { ConfirmSheetProps } from './components/ConfirmSheet.js';
 export type { EmptyStateProps } from './components/EmptyState.js';
 export type { AmountProps, AmountRowProps, AmountTone } from './components/Amount.js';
+export type { BottomActionsProps } from './components/BottomActions.js';
+export type { ButtonRowProps } from './components/ButtonRow.js';
 export type { FactProps } from './components/Fact.js';
+export type { InlineActionProps } from './components/InlineAction.js';
 export type { OutcomeStateProps, OutcomeTone } from './components/OutcomeState.js';
 export type { RollingTextProps } from './components/RollingText.js';
 export type { FreshGlowProps } from './components/FreshGlow.js';

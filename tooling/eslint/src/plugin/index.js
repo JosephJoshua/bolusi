@@ -1,6 +1,7 @@
 import boundaries from './rules/boundaries.js';
 import commandsInHooks from './rules/commands-in-hooks.js';
 import desktopProcesses from './rules/desktop-processes.js';
+import evenChips from './rules/even-chips.js';
 import noClockInHandlers from './rules/no-clock-in-handlers.js';
 import noCutText from './rules/no-cut-text.js';
 import noExcuseComments from './rules/no-excuse-comments.js';
@@ -26,6 +27,7 @@ const plugin = {
     'commands-in-hooks': commandsInHooks,
     'no-cut-text': noCutText,
     'desktop-processes': desktopProcesses,
+    'even-chips': evenChips,
     'no-excuse-comments': noExcuseComments,
     'no-float-money': noFloatMoney,
     'no-hardcoded-strings': noHardcodedStrings,

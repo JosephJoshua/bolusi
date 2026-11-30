@@ -19,6 +19,7 @@ const REQUEST: ApprovalRow = {
   kind: 'repair.downPayment',
   targetType: 'repair_ticket',
   targetId: 't-1',
+  targetName: null,
   input: { ticketId: 't-1', amount: 40_000, reason: 'Salah ketik' },
   amount: 60_000,
   reason: 'Salah ketik',

@@ -129,6 +129,7 @@ export function IntakeOptionsScreen({
       chrome={chrome}
       title={tn('repair.options.title')}
       onBack={onClose}
+      help={tn(can.manageIntakeOptions ? 'repair.options.intro' : 'repair.options.introStore')}
       busy={false}
       errorCode={null}
       onClearError={() => undefined}
@@ -137,16 +138,12 @@ export function IntakeOptionsScreen({
       <QueryView query={settings} onBack={onClose} onRetry={() => undefined} testID={testID}>
         {(data) => (
           <View>
-            <Text style={repairStyles.muted}>
-              {tn(can.manageIntakeOptions ? 'repair.options.intro' : 'repair.options.introStore')}
-            </Text>
             <Rows style={styles.overview}>
               {INTAKE_OPTION_LISTS.map((list) => (
                 <ListRow
                   key={list}
                   primaryText={tn(INTAKE_LIST_KEY[list])}
                   secondaryText={listSummary(data, list)}
-                  showChevron
                   onPress={() => setOpen(list)}
                   testID={`${testID}.open.${list}`}
                 />
@@ -218,6 +215,7 @@ function ListEditor({
       chrome={chrome}
       title={tn(INTAKE_LIST_KEY[list])}
       onBack={leave}
+      help={tn(INTAKE_HINT_KEY[list])}
       primaryLabel={tn('repair.options.save')}
       onPrimary={save}
       busy={runner.busy}
@@ -242,7 +240,6 @@ function ListEditor({
       }
       testID={testID}
     >
-      <Text style={repairStyles.muted}>{tn(INTAKE_HINT_KEY[list])}</Text>
       <View style={styles.rows} testID={`${testID}.rows`}>
         <ReorderableList
           items={state.rows}
@@ -557,32 +554,49 @@ function gradesShown(
 
 /**
  * A repair type's terms under its name: "Garansi 30 hari · Perlu video", or each grade's warranty
- * for one done in grades, "Original 30 hari · KW 7 hari".
+ * for one done in grades, "Original 30 hari · KW 7 hari" ("Original, OEM, KW · Garansi 30 hari"
+ * when they are all the same).
  */
 function termsSummary(row: EditorRow, grades: readonly IntakeOption[]): string {
   const shown = gradesShown(row, grades);
   const days = Number(row.warranty);
+  const gradeDays = shown.map(({ terms }) =>
+    terms.warranty.trim() === '' ? 0 : Number(terms.warranty),
+  );
+  const sameForAll = gradeDays.length > 0 && gradeDays.every((d) => d === gradeDays[0]);
   const warranty =
-    shown.length > 0
+    shown.length > 0 && !(sameForAll && (gradeDays[0] ?? 0) > 0)
       ? shown
-          .map(({ grade, terms }) => {
+          .map(({ grade }, index) => {
             const name = optionLabel('grades', grade);
-            const count = Number(terms.warranty);
-            return terms.warranty.trim() === '' || count === 0
-              ? tn('repair.options.gradeNoWarranty', { grade: name })
-              : tn('repair.options.gradeTerms', { grade: name, count });
+            const count = gradeDays[index] ?? 0;
+            // One grade's terms never break inside, and the dot stays with the pair before it.
+            return whole(
+              count === 0
+                ? tn('repair.options.gradeNoWarranty', { grade: name })
+                : tn('repair.options.gradeTerms', { grade: name, count }),
+            );
           })
-          .join(' · ')
-      : row.warranty.trim() === '' || days === 0
-        ? tn('repair.options.noWarranty')
-        : tn('repair.options.warranty', { count: days });
-  return row.needsVideo ? `${warranty} · ${tn('repair.options.videoShort')}` : warranty;
+          .join('\u00a0· ')
+      : sameForAll && (gradeDays[0] ?? 0) > 0
+        ? // Every grade on the same terms: the grades once, then the warranty once.
+          `${shown.map(({ grade }) => optionLabel('grades', grade)).join(', ')} · ${whole(
+            tn('repair.options.warranty', { count: gradeDays[0] ?? 0 }),
+          )}`
+        : row.warranty.trim() === '' || days === 0
+          ? tn('repair.options.noWarranty')
+          : whole(tn('repair.options.warranty', { count: days }));
+  return row.needsVideo ? `${warranty} · ${whole(tn('repair.options.videoShort'))}` : warranty;
+}
+
+/** One term ("Garansi 30 hari") never breaks inside: a row wraps between terms, not within one. */
+function whole(term: string): string {
+  return term.replace(/ /g, '\u00a0');
 }
 
 const styles = StyleSheet.create({
-  overview: { marginTop: space.lg, marginHorizontal: -space.lg },
+  overview: { marginHorizontal: -space.lg },
   rows: {
-    marginTop: space.lg,
     // Rows run edge to edge so their dividers and pressed state span the screen, like the board.
     marginHorizontal: -space.lg,
   },

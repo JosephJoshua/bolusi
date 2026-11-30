@@ -4,16 +4,26 @@
  * module's own pure pieces (stage, still to come, the order message) and mirrors the commands'
  * checks closely enough that a reviewer sees the same flow and refusals.
  */
-import { DomainError } from '@bolusi/core';
+import { DomainError, tablePage } from '@bolusi/core';
 import type { ReadNotaRes } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import type { DemoInventoryRuntime } from '../inventory/demo.js';
 import { PURCHASING_PERMISSION, type BillStatus, type OrderStatus } from './constants.js';
-import { billOverdue, billTotal, type BillDetailRow, type BillRow } from './bills/queries.js';
 import { allocate } from './payments/balances.js';
 import { sourceKindOf, type PaymentRow, type PaymentSourceRow } from './payments/queries.js';
 import {
+  BILL_TABLE,
+  billOverdue,
+  billTotal,
+  listBillsInput,
+  type BillDetailRow,
+  type BillRow,
+} from './bills/queries.js';
+import {
+  listOrdersInput,
+  ORDER_TABLE,
+  orderKept,
   orderStage,
   stillToCome,
   type OrderDetailRow,
@@ -121,6 +131,28 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       archived: false,
     },
     { id: 'sup-3', name: 'Toko Abadi', phone: null, note: null, archived: false },
+    {
+      id: 'sup-4',
+      name: 'Cahaya Cell Sorong',
+      phone: '0852 4411 2233',
+      note: null,
+      archived: false,
+    },
+    {
+      id: 'sup-5',
+      name: 'Global Part Makassar',
+      phone: '0811 4200 7788',
+      note: null,
+      archived: false,
+    },
+    { id: 'sup-6', name: 'Sinar Ponsel Manokwari', phone: null, note: null, archived: false },
+    {
+      id: 'sup-7',
+      name: 'Jaya Abadi Aksesoris',
+      phone: '0813 4400 5566',
+      note: null,
+      archived: false,
+    },
   ];
   const orders: DemoOrder[] = [];
   const notaPhotos: { mediaId: string; orderId: string; addedAt: number }[] = [];
@@ -213,6 +245,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         : payment.source === DEMO_DRAWER.source
           ? DEMO_DRAWER.name
           : null,
+    // The demo store has the main drawer and the accessories one.
+    severalDrawers: true,
     createdBy: actor().userId,
     createdByName: actor().name,
     voidedByName: payment.voidedAt === null ? null : actor().name,
@@ -354,12 +388,14 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         nextCursor: null,
       }),
     listOrders: (input) => {
-      const open = (input['filter'] ?? 'open') === 'open';
+      const parsed = listOrdersInput.parse(input);
       const rows = orders
         .map(row)
-        .filter((o) => ['draft', 'ordered', 'partial'].includes(o.stage) === open)
+        .filter((o) => parsed.supplierId === null || o.supplierId === parsed.supplierId)
+        .filter((o) => parsed.supplierIds.length === 0 || parsed.supplierIds.includes(o.supplierId))
+        .filter((o) => orderKept(o, parsed))
         .sort((a, b) => b.createdAt - a.createdAt);
-      return Promise.resolve({ rows, nextCursor: null });
+      return Promise.resolve(tablePage(rows, parsed, ORDER_TABLE));
     },
     listBills: (input) => {
       const filter = input['filter'] ?? 'open';
@@ -372,6 +408,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
             input['orderId'] === null ||
             b.orderId === input['orderId'],
         )
+        .filter((b) => {
+          const ids = (input['supplierIds'] as string[] | undefined) ?? [];
+          return ids.length === 0 || ids.includes(b.supplierId);
+        })
         .sort((a, b) => b.billedOn - a.billedOn || b.createdAt - a.createdAt)
         .map(billRow)
         .filter(
@@ -379,7 +419,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
             (filter !== 'unpaid' || row.balance > 0) &&
             (filter !== 'overdue' || billOverdue(row, today)),
         );
-      return Promise.resolve({ rows, nextCursor: null });
+      return Promise.resolve(tablePage(rows, listBillsInput.parse(input), BILL_TABLE));
     },
     paymentSources: () =>
       Promise.resolve({

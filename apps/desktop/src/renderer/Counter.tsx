@@ -9,15 +9,31 @@ import {
   opensTransfers,
   InventoryRuntimeProvider,
   NO_FILTER,
+  PART_SORTABLE,
   PartsSection,
   OpnamePage,
+  partsView,
+  type PartsView,
   TransfersPage,
   ti,
-  type ListFilter,
   type TransferFilter,
 } from '@bolusi/modules/inventory/desktop';
 import { KasPage, MoneyRuntimeProvider, opensKas, tm } from '@bolusi/modules/money/desktop';
+import {
+  GajiPage,
+  OwnPayDialog,
+  PayRuntimeProvider,
+  opensOwnPay,
+  opensPay,
+  tpay,
+} from '@bolusi/modules/pay/desktop';
 import { keptIntakeDraft, startedByOther } from '@bolusi/modules/repair';
+import {
+  changeView,
+  TableViewProvider,
+  useTableView,
+  type TableViewStore,
+} from '@bolusi/modules/screen-kit';
 import {
   OrdersPage,
   opensPurchasing,
@@ -31,9 +47,12 @@ import {
   PricesPage,
   PhoneCheckPage,
   RepairBoardPage,
+  BOARD_SORTABLE,
   boardFilters,
+  onQueue,
   moneyRuntimeOf,
   opensAttention,
+  payRuntimeOf,
   deskDocumentPrinter,
   repairAbilities,
   tn,
@@ -55,6 +74,7 @@ import {
 import {
   ArrowLeftRight,
   Banknote,
+  HandCoins,
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
@@ -62,6 +82,7 @@ import {
   Settings,
   ShoppingCart,
   Tags,
+  Wallet,
   Wrench,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -87,9 +108,15 @@ type Page =
   | { readonly kind: 'transfers' }
   | { readonly kind: 'opname'; readonly unapplied?: boolean }
   | { readonly kind: 'kas' }
+  | { readonly kind: 'pay' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
+
+/** The screen a toast belongs to: the page, and on the board the servisan open beside it. */
+function toastPlace(page: Page, ticketId: string | null): string {
+  return page.kind === 'board' ? `board:${ticketId ?? ''}` : page.kind;
+}
 
 const SIDEBAR_KEY = 'bolusi.sidebar';
 const NARROW_PX = 1280;
@@ -135,21 +162,7 @@ export interface CounterPerson {
   readonly role: string;
 }
 
-export function Counter({
-  storeName,
-  person,
-  nameOf,
-  menuHeader,
-  menuItems,
-  sync,
-  onOpenSyncStatus,
-  refused = 0,
-  settings = {},
-  restoredDraft,
-  onDraftChange,
-  setupPending = false,
-  onSetupDone,
-}: {
+interface CounterProps {
   readonly storeName: string;
   readonly person: CounterPerson;
   /** A colleague's name, for who counted the drawer; null for someone this PC does not know. */
@@ -172,7 +185,37 @@ export function Counter({
   readonly setupPending?: boolean;
   /** The setup was finished or put off; absent where there is none to record (the demo). */
   readonly onSetupDone?: (() => void) | undefined;
-}): React.JSX.Element {
+}
+
+/** Tables remember how each person likes them (sort, rows per page, columns) on this PC. */
+const TABLE_STORE: TableViewStore = {
+  read: (key) => window.localStorage.getItem(`bolusi.${key}`),
+  write: (key, value) => window.localStorage.setItem(`bolusi.${key}`, value),
+};
+
+export function Counter(props: CounterProps): React.JSX.Element {
+  return (
+    <TableViewProvider personId={props.person.userId} store={TABLE_STORE}>
+      <CounterPages {...props} />
+    </TableViewProvider>
+  );
+}
+
+function CounterPages({
+  storeName,
+  person,
+  nameOf,
+  menuHeader,
+  menuItems,
+  sync,
+  onOpenSyncStatus,
+  refused = 0,
+  settings = {},
+  restoredDraft,
+  onDraftChange,
+  setupPending = false,
+  onSetupDone,
+}: CounterProps): React.JSX.Element {
   // Someone who left an intake half done comes back to it, as on the phone. One a colleague left
   // waits on the board instead, for whoever picks it up.
   const startedBy = startedByOther(restoredDraft, person.userId);
@@ -215,7 +258,11 @@ export function Counter({
     } else setClaimAsked(claim);
   };
   // The queue and search the person was on are still there when they come back from an intake.
-  const [filters, setFilters] = useState<BoardFilters | null>(null);
+  const [filters, setFilters] = useTableView<BoardFilters>(
+    'repair.board',
+    () => boardFilters(repairAbilities(repair.hasPermission)),
+    { sortable: BOARD_SORTABLE },
+  );
   const [collapsed, toggleSidebar] = useSidebarCollapsed();
   // The ledger as Kas and the payment settings read it: repair's money port, live on its feed.
   const money = useMemo(() => moneyRuntimeOf(repair, nameOf), [repair, nameOf]);
@@ -224,7 +271,9 @@ export function Counter({
   // Other modules' pages (a stock count sheet) print as the slips do: this PC's printer and paper.
   const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const showsParts = inventory !== undefined && opensParts(inventory);
-  const [partsFilter, setPartsFilter] = useState<ListFilter>(NO_FILTER);
+  const [partsList, setPartsList] = useTableView<PartsView>('inventory.parts', partsView, {
+    sortable: PART_SORTABLE,
+  });
   // Belanja, for whoever orders from suppliers; it picks parts from the same list.
   const purchasing = repair.purchasing;
   const showsPurchasing = opensPurchasing(inventory, purchasing);
@@ -242,6 +291,13 @@ export function Counter({
   const repairTrail = [{ key: 'repair', label: tn('repair.board.title') }];
   // Kas is for whoever counts the drawer or reads the store's money, as on the phone.
   const showsKas = opensKas(money);
+  // Gaji sits under Kas, for whoever reads pay or keeps kasbon; without the drawer it is Kas alone.
+  const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
+  const showsPay = pay !== null && opensPay(pay);
+  // "Gaji saya": everyone paid here reads their own, from the person menu.
+  const showsOwnPay = pay !== null && opensOwnPay(pay);
+  const [ownPayOpen, setOwnPayOpen] = useState(false);
+  const kasTrail = [{ key: 'kas', label: tm('money.kas.title') }];
   // Settings asks before it is left with unsaved changes.
   const leaveGuard = useRef<LeaveGuard | null>(null);
   const leave = (proceed: () => void): void => {
@@ -275,11 +331,13 @@ export function Counter({
     switch (list) {
       case 'missing':
       case 'uncollected':
-        setFilters(boardFilters(repairAbilities(repair.hasPermission), list));
+        setFilters(onQueue(filters, list));
         go({ kind: 'board' });
         return;
       case 'belowZero':
-        setPartsFilter({ ...NO_FILTER, stock: 'belowZero' });
+        setPartsList(
+          changeView(partsList, { text: '', facets: { ...NO_FILTER, stock: 'belowZero' } }),
+        );
         go({ kind: 'parts' });
         return;
       case 'partlyReceived':
@@ -304,11 +362,22 @@ export function Counter({
     ...menuItems.map((item) =>
       item.key === 'lock' ? item : { ...item, onSelect: () => leave(item.onSelect) },
     ),
+    ...(showsOwnPay
+      ? [
+          {
+            key: 'ownPay',
+            label: tpay('pay.own.title'),
+            icon: Wallet,
+            separated: true,
+            onSelect: () => setOwnPayOpen(true),
+          },
+        ]
+      : []),
     {
       key: 'settings',
       label: t('core.settings.title'),
       icon: Settings,
-      separated: true,
+      separated: !showsOwnPay,
       onSelect: () => go({ kind: 'settings' }),
     },
   ];
@@ -376,6 +445,7 @@ export function Counter({
                     page.kind === 'intake' ||
                     (page.kind === 'attention' && !showsAttention) ||
                     (page.kind === 'kas' && !showsKas) ||
+                    (page.kind === 'pay' && !showsPay) ||
                     (page.kind === 'parts' && !showsParts) ||
                     (page.kind === 'purchasing' && !showsPurchasing) ||
                     (page.kind === 'transfers' && !showsTransfers) ||
@@ -391,17 +461,41 @@ export function Counter({
                 },
               ],
             },
-            ...(showsKas
+            // Kas: the drawer, with Gaji for whoever reads pay or keeps kasbon.
+            ...(showsKas && showsPay
               ? [
                   {
-                    key: 'kas',
+                    key: 'kasPlace',
                     label: tm('money.kas.title'),
-                    icon: Banknote,
-                    active: page.kind === 'kas',
-                    onSelect: () => go({ kind: 'kas' }),
+                    items: [
+                      {
+                        key: 'kas',
+                        label: tm('money.kas.title'),
+                        icon: Banknote,
+                        active: page.kind === 'kas',
+                        onSelect: () => go({ kind: 'kas' }),
+                      },
+                      {
+                        key: 'pay',
+                        label: tpay('pay.place.title'),
+                        icon: HandCoins,
+                        active: page.kind === 'pay',
+                        onSelect: () => go({ kind: 'pay' }),
+                      },
+                    ],
                   },
                 ]
-              : []),
+              : showsKas || showsPay
+                ? [
+                    {
+                      key: showsKas ? 'kas' : 'pay',
+                      label: showsKas ? tm('money.kas.title') : tpay('pay.place.title'),
+                      icon: showsKas ? Banknote : HandCoins,
+                      active: page.kind === (showsKas ? 'kas' : 'pay'),
+                      onSelect: () => go({ kind: showsKas ? 'kas' : 'pay' }),
+                    },
+                  ]
+                : []),
             // Barang: the stock, with Belanja for whoever buys from suppliers and Kiriman for
             // whoever sends or receives parts between stores.
             ...(!showsParts
@@ -496,8 +590,8 @@ export function Counter({
       ) : page.kind === 'parts' && showsParts && inventory !== undefined ? (
         <InventoryRuntimeProvider runtime={inventory}>
           <PartsSection
-            filter={partsFilter}
-            onFilterChange={setPartsFilter}
+            view={partsList}
+            onViewChange={setPartsList}
             onRegisterLeaveGuard={registerLeaveGuard}
             place={
               itemSections ? { title: ti('inventory.place.stock'), trail: itemsTrail } : undefined
@@ -545,6 +639,13 @@ export function Counter({
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} />
       ) : page.kind === 'kas' && showsKas ? (
         <KasPage now={Date.now} />
+      ) : page.kind === 'pay' && showsPay ? (
+        <PayRuntimeProvider runtime={pay}>
+          <GajiPage
+            now={Date.now}
+            place={showsKas ? { title: tpay('pay.place.title'), trail: kasTrail } : undefined}
+          />
+        </PayRuntimeProvider>
       ) : page.kind === 'check' ? (
         <PhoneCheckPage
           onCancel={() => setPage({ kind: 'board' })}
@@ -612,11 +713,22 @@ export function Counter({
         onCancel={() => setClaimAsked(null)}
         testId="desktop.claimReplacesIntake"
       />
+      {ownPayOpen && pay !== null ? (
+        <PayRuntimeProvider runtime={pay}>
+          <OwnPayDialog now={Date.now} onClose={() => setOwnPayOpen(false)} />
+        </PayRuntimeProvider>
+      ) : null}
     </AppShell>
   );
   return (
     <MoneyRuntimeProvider runtime={money}>
-      <ToastHost key={person.userId}>{shell}</ToastHost>
+      <ToastHost
+        key={person.userId}
+        place={toastPlace(page, selectedTicketId)}
+        collapsed={collapsed}
+      >
+        {shell}
+      </ToastHost>
     </MoneyRuntimeProvider>
   );
 }

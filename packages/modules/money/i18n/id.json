@@ -13,7 +13,13 @@
     "cashMoveVoided": "Catatan kas dibatalkan",
     "categoriesChanged": "Kategori kas diubah",
     "supplierPaid": "Bayar supplier",
-    "supplierPaymentVoided": "Pembayaran supplier dibatalkan"
+    "supplierPaymentVoided": "Pembayaran supplier dibatalkan",
+    "kasbonGranted": "Kasbon diberikan",
+    "kasbonGrantedVoided": "Kasbon dibatalkan",
+    "kasbonSettled": "Cicilan kasbon",
+    "kasbonSettledVoided": "Cicilan kasbon dibatalkan",
+    "salaryPaid": "Gaji dibayar",
+    "salaryPaidVoided": "Pembayaran gaji dibatalkan"
   },
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
@@ -49,6 +55,7 @@
     "categoryNotUsable": "Kategori ini tidak tersedia untuk catatan ini.",
     "categoryListInvalid": "Daftar kategori tidak dapat disimpan. Periksa nama yang kosong atau sama.",
     "incomeNotAllowed": "Anda tidak memiliki izin mencatat uang masuk lain.",
+    "accountMoneyNotAllowed": "Anda tidak memiliki izin mencatat uang lewat QRIS, EDC, atau bank.",
     "payoutNotFound": "Kas hanya dapat dikeluarkan sesuai pembayaran supplier yang dicatat pemilik."
   },
   "method": {
@@ -111,7 +118,10 @@
     "receive": "Terima bayaran",
     "settle": "Selesaikan",
     "nothingOwed": "Semua pelanggan sudah lunas.",
-    "supplierPaid": "Bayar supplier"
+    "supplierPaid": "Bayar supplier",
+    "kasbonGranted": "Kasbon",
+    "kasbonSettled": "Cicilan kasbon",
+    "salaryPaid": "Gaji"
   },
   "moveKind": {
     "withdrawal": "Setor ke pemilik",
@@ -136,6 +146,9 @@
     "reasonHint": "Tulis alasan selisih terlebih dahulu."
   },
   "move": {
+    "drawerUntouched": "Uang di laci tidak berubah.",
+    "paidFrom": "Dibayar dari",
+    "receivedIn": "Diterima di",
     "kind": "Jenis",
     "account": "Ke rekening",
     "reason": "Keterangan",
@@ -173,6 +186,7 @@
     "keep": "Tetap di sini"
   },
   "history": {
+    "openHint": "Catatan uang per hari",
     "open": "Riwayat",
     "title": "Riwayat kas",
     "today": "Hari ini",
@@ -189,7 +203,12 @@
       "record": "Catatan"
     },
     "voidLabel": "Batalkan pembayaran {amount} pukul {time}",
-    "voidCashLabel": "Batalkan catatan kas {amount} pukul {time}"
+    "voidCashLabel": "Batalkan catatan kas {amount} pukul {time}",
+    "filter": {
+      "kind": "Jenis",
+      "staff": "Dicatat oleh"
+    },
+    "searchHint": "Cari servisan, catatan, atau nama"
   },
   "void": {
     "title": "Pembatalan pembayaran",
@@ -384,5 +403,23 @@
     "namePlaceholder": "Contoh: Sewa tempat",
     "nameTaken": "Kategori dengan nama ini sudah ada.",
     "activeCaption": "Jika dinonaktifkan, kategori tidak dapat dipilih. Catatan lama tetap memakai namanya."
+  },
+  "positions": {
+    "title": "Posisi kas",
+    "open": "Posisi kas",
+    "today": "Hari ini",
+    "week": "7 hari",
+    "month": "30 hari",
+    "in": "Masuk {amount}",
+    "out": "Keluar {amount}",
+    "drawers": "Uang di laci sekarang",
+    "accounts": "QRIS, EDC, dan transfer",
+    "none": "Belum ada laci atau metode pembayaran.",
+    "now": "Sekarang",
+    "inHeader": "Masuk",
+    "outHeader": "Keluar",
+    "period": "Masuk dan keluar",
+    "accountsHint": "Saldo rekening tidak terlihat di Bolusi. Cek di aplikasi bank.",
+    "openHint": "Laci, QRIS, EDC, dan transfer"
   }
 }

@@ -37,6 +37,11 @@ test('the counter finds a price by a phone typed loosely, and narrows to one rep
   // The counter only reads the list: its rows are not buttons.
   await expect(page.getByRole('button', { name: /Redmi Note 10/ })).toHaveCount(0);
 
+  // A phone the list has no price for finds nothing, never a near miss's price.
+  await fill(page, 'repair.prices.search', 'a57');
+  await expect(rowsOf(page)).toHaveCount(0);
+  await shoot(page, 'list-search-none');
+
   await fill(page, 'repair.prices.search', '');
   await tap(page, 'repair.prices.type.battery');
   // Narrowed to one repair, the rows name only their grade, and only battery phones are left.
@@ -114,4 +119,143 @@ test('on a tablet the price list has room for every phone', async ({ page }) => 
   await shoot(page, 'list-tablet');
   await page.setViewportSize({ width: 1280, height: 800 });
   await shoot(page, 'list-tablet-landscape');
+});
+
+/** An intake up to its price step: a Samsung Galaxy A12 in for its screen and battery, both original. */
+async function toIntakePrice(page: Page, role: Role): Promise<void> {
+  await page.goto(`/?screen=repair&state=${role}`);
+  await toServisan(page);
+  await tap(page, 'repair.board.newIntake');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandowen');
+  await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.device.brandChoice.Samsung');
+  await fill(page, 'repair.intake.device.model', 'Galaxy A12');
+  await tap(page, 'repair.intake.primary');
+  await fill(page, 'repair.intake.condition.complaint', 'Layar pecah, baterai cepat habis');
+  await tap(page, 'repair.intake.condition.repairType.screen');
+  await tap(page, 'repair.intake.condition.repairType.battery');
+  await tap(page, 'repair.intake.condition.grade.screen.pick.original');
+  await tap(page, 'repair.intake.condition.grade.battery.pick.original');
+  await tap(page, 'repair.intake.condition.restOk');
+  await tap(page, 'repair.intake.primary');
+  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
+}
+
+test('the price fills in from the list at intake, and comes down only by a discount', async ({
+  page,
+}) => {
+  await toIntakePrice(page, 'owner');
+  // One line per repair the list prices, named as the servisan names it.
+  // One row per repair the list prices, named as the servisan names it.
+  await expect(page.getByTestId('repair.intake.price.lineName.0')).toHaveText(
+    'Ganti layar (Original)',
+  );
+  await expect(page.getByTestId('repair.intake.price.lineAmount.0')).toHaveText('Rp 450.000');
+  await expect(page.getByTestId('repair.intake.price.lineName.1')).toHaveText(
+    'Ganti baterai (Original)',
+  );
+  await expect(page.getByTestId('repair.intake.price.total')).toHaveText('Rp 675.000');
+  await shoot(page, 'intake-listed');
+  // Opened and typed lower, the list's price shows under it with the way down.
+  await tap(page, 'repair.intake.price.edit.0');
+  await fill(page, 'repair.intake.price.amount.0', '400000');
+  await expect(page.getByTestId('repair.intake.price.listed.0')).toContainText(
+    'Di bawah harga daftar (Rp 450.000)',
+  );
+  await shoot(page, 'intake-below');
+  await tap(page, 'repair.intake.price.listed.0.toDiscount');
+  await expect(page.getByTestId('repair.intake.price.amount.0.field')).toHaveValue('450.000');
+  // The discount sits right under it as a row of its own.
+  await expect(page.getByTestId('repair.intake.price.lineAmount.1')).toHaveText('−Rp 50.000');
+  await expect(page.getByTestId('repair.intake.price.total')).toHaveText('Rp 625.000');
+  await shoot(page, 'intake-discount');
+});
+
+test('the counter cannot take a listed price lower', async ({ page }) => {
+  await toIntakePrice(page, 'counter');
+  await tap(page, 'repair.intake.price.edit.0');
+  await fill(page, 'repair.intake.price.amount.0', '400000');
+  await expect(page.getByTestId('repair.intake.price.listed.0')).toContainText(
+    'perlu diskon dari pemilik atau Manajer',
+  );
+  await expect(page.getByTestId('repair.intake.price.listed.0.toDiscount')).toHaveCount(0);
+  await tap(page, 'repair.intake.primary');
+  await expect(
+    page.getByText('Harga di bawah harga daftar.', { exact: true }).first(),
+  ).toBeVisible();
+  await shoot(page, 'intake-below-counter');
+});
+
+test('a servisan taken in at Rp 0 gets its first price from the list', async ({ page }) => {
+  await toIntakePrice(page, 'counter');
+  // The customer wants it checked first: the list's lines out, Rp 0 to start.
+  await tap(page, 'repair.intake.price.remove.1');
+  await tap(page, 'repair.intake.price.remove.0');
+  await expect(page.getByTestId('repair.intake.price.description.0.field')).toHaveValue('');
+  await fill(page, 'repair.intake.price.description.0', 'Cek dulu');
+  await tap(page, 'repair.intake.primary');
+  await expect(page.getByTestId('repair.intake.review.total')).toHaveText('Rp 0');
+  await tap(page, 'repair.intake.primary');
+  await expect(page.getByTestId('repair.print')).toBeVisible();
+  await tap(page, 'repair.print.back');
+  await tap(page, 'repair.ticket.action.changePrice');
+  await expect(page.getByTestId('repair.price.change.listed')).toContainText(
+    'Ganti layar (Original)',
+  );
+  await shoot(page, 'change-listed');
+  await tap(page, 'repair.price.change.listed.screen|original');
+  await expect(page.getByTestId('repair.price.change.description.field')).toHaveValue(
+    'Ganti layar (Original)',
+  );
+  await expect(page.getByTestId('repair.price.change.amount.field')).toHaveValue('450.000');
+  await shoot(page, 'change-picked');
+});
+
+test('the owner raises the prices of one repair by a percentage, and takes it back', async ({
+  page,
+}) => {
+  await openPrices(page, 'owner');
+  await tap(page, 'repair.prices.type.chargingPort');
+  const amounts = page
+    .locator('[data-testid^="repair.prices.row."][data-testid$=".amount"]')
+    .filter({ visible: true });
+  await expect(amounts).toHaveCount(3);
+  await expect(amounts.first()).toContainText('125.000');
+
+  await tap(page, 'repair.prices.adjust');
+  await fill(page, 'repair.prices.adjust.value', '10');
+  await shoot(page, 'adjust');
+  await tap(page, 'repair.prices.adjust.primary');
+  await expect(page.getByTestId('repair.prices.items')).toBeVisible();
+  await expect(amounts.first()).toContainText('138.000');
+  await expect(toast(page)).toContainText('3 harga diubah.');
+  await shoot(page, 'adjusted');
+
+  await toast(page).getByTestId('toast.action').click();
+  await expect(amounts.first()).toContainText('125.000');
+});
+
+test('a store owner raises this store’s prices of one repair by rupiah, and takes it back', async ({
+  page,
+}) => {
+  await openPrices(page, 'storeOwner');
+  await tap(page, 'repair.prices.type.chargingPort');
+  const amounts = page
+    .locator('[data-testid^="repair.prices.row."][data-testid$=".amount"]')
+    .filter({ visible: true });
+  await expect(amounts).toHaveCount(3);
+  await expect(amounts.first()).toContainText('125.000');
+
+  await tap(page, 'repair.prices.adjust');
+  await expect(page.getByText('Berlaku untuk harga toko ini')).toBeVisible();
+  await tap(page, 'repair.prices.adjust.unit.rupiah');
+  await fill(page, 'repair.prices.adjust.value', '5000');
+  await tap(page, 'repair.prices.adjust.primary');
+  await expect(amounts.first()).toContainText('130.000');
+  await expect(toast(page)).toContainText('3 harga diubah.');
+  await shoot(page, 'store-adjusted');
+
+  await toast(page).getByTestId('toast.action').click();
+  await expect(amounts.first()).toContainText('125.000');
 });

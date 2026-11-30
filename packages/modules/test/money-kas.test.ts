@@ -25,6 +25,8 @@ import {
   drawerMoves,
   cashCountView,
   historyLine,
+  historyPlaceOptions,
+  historyPlaces,
   inHistory,
   NEW_CASH_COUNT,
   RECOUNT_CASH,
@@ -35,9 +37,11 @@ import {
   voidKind,
   voidable,
 } from '../src/money/kas.js';
+import { periodRange, positionLines } from '../src/money/positions.js';
 import { BUILT_IN_CATEGORY_LISTS as C } from '../src/money/kas.js';
 import type {
   CashCountRow,
+  DrawerRow,
   MoneyEntryRow,
   OpenBalanceRow,
   PaymentAccountRow,
@@ -328,6 +332,49 @@ describe('history', () => {
     central: false,
     storeIds: [],
   };
+
+  test('Metode: a record goes through its method or drawer, never a ledger account', () => {
+    expect(historyPlaces(entry({ account: 'account:q' }))).toEqual(['account:q']);
+    // A move out of the accessories drawer into the main one goes through both.
+    expect(
+      historyPlaces(entry({ kind: 'cash_moved', account: 'cash', drawer: 'account:acc' })),
+    ).toEqual(['cash', 'account:acc']);
+    expect(historyPlaces(entry({ kind: 'cash_counted', account: null, drawer: 'cash' }))).toEqual([
+      'cash',
+    ]);
+    expect(historyPlaces(entry({ kind: 'charge_reduced', account: 'service_revenue' }))).toEqual(
+      [],
+    );
+  });
+
+  test('Metode offers the drawers first, then each account, by the names Riwayat uses', () => {
+    const drawers: DrawerRow[] = [
+      { ref: 'cash', name: null, main: true, roleIds: [], active: true, usable: true },
+      {
+        ref: 'account:acc',
+        name: 'Laci aksesoris',
+        main: false,
+        roleIds: [],
+        active: true,
+        usable: true,
+      },
+    ];
+    expect(
+      historyPlaceOptions(
+        [
+          entry({ account: 'account:q' }),
+          entry({ kind: 'cash_moved', account: null, drawer: 'account:acc' }),
+          entry({ account: 'cash' }),
+        ],
+        [qris],
+        drawers,
+      ),
+    ).toEqual([
+      { value: 'account:acc', label: 'Tunai · Laci aksesoris' },
+      { value: 'cash', label: 'Tunai · Laci utama' },
+      { value: 'account:q', label: 'QRIS BCA' },
+    ]);
+  });
 
   test('a payment names its servisan and method, even one switched off since', () => {
     const line = historyLine(entry({ account: 'account:q', amount: 150_000 }), [qris], [], C);
@@ -639,5 +686,61 @@ describe('a manager’s refund limit, as the step says it', () => {
     expect(refundLimitText({ ...form, credit: 0, digits: '' })).toBe(
       `Batas pengembalian Anda ${formatMoney(30_000)}.`,
     );
+  });
+});
+
+describe('Posisi kas lines', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerMoneyCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('a drawer leads with its cash now; an account with no figure, only its flow', () => {
+    const { drawers, accounts } = positionLines([
+      {
+        ref: 'cash',
+        kind: 'drawer',
+        name: null,
+        main: true,
+        balance: 50_000,
+        in: 70_000,
+        out: 20_000,
+      },
+      {
+        ref: 'account:q',
+        kind: 'qris',
+        name: 'QRIS BCA',
+        main: false,
+        balance: null,
+        in: 120_000,
+        out: 0,
+      },
+    ]);
+    expect(drawers).toEqual([
+      {
+        ref: 'cash',
+        name: 'Laci utama',
+        value: 50_000,
+        detail: 'Masuk\u00A0Rp\u00A070.000\nKeluar\u00A0Rp\u00A020.000',
+      },
+    ]);
+    expect(accounts).toEqual([
+      {
+        ref: 'account:q',
+        name: 'QRIS BCA',
+        value: null,
+        detail: 'Masuk\u00A0Rp\u00A0120.000\nKeluar\u00A0Rp\u00A00',
+      },
+    ]);
+  });
+
+  test('a period ends with today and starts its days back at midnight', () => {
+    const now = new Date(2026, 10, 28, 15, 30).getTime();
+    expect(periodRange('today', now)).toEqual({
+      from: new Date(2026, 10, 28).getTime(),
+      to: new Date(2026, 10, 29).getTime(),
+    });
+    expect(periodRange('week', now).from).toBe(new Date(2026, 10, 22).getTime());
+    expect(periodRange('month', now).from).toBe(new Date(2026, 9, 30).getTime());
   });
 });

@@ -12,6 +12,8 @@ import {
   Button,
   color,
   Columns,
+  bleedMargins,
+  ListRow,
   LoadingState,
   numeric,
   radius,
@@ -21,6 +23,7 @@ import {
   space,
   Text,
   type,
+  useBleed,
 } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
@@ -46,9 +49,13 @@ export interface KasBoardProps {
   readonly onRefund: (balance: NamedBalance) => void;
   /** The day's records; absent for someone who cannot read the store's money. */
   readonly onHistory?: (() => void) | undefined;
+  /** Posisi kas: every drawer and account. */
+  readonly onPositions?: (() => void) | undefined;
   /** Said at the top once something was asked of an owner from here; pressing it clears it. */
   readonly notice?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
+  /** The switch to the place's other sections (Gaji), under the title. */
+  readonly sections?: React.ReactNode;
   /** A tablet beside another pane shows no header of its own; absent on a phone. */
   readonly testID?: string | undefined;
 }
@@ -62,11 +69,14 @@ export function KasBoard({
   onReceive,
   onRefund,
   onHistory,
+  onPositions,
   notice,
   onClearNotice,
+  sections,
   testID = 'money.kas',
 }: KasBoardProps): React.JSX.Element {
   const runtime = useMoneyRuntime();
+  const bleed = useBleed();
   const {
     cash,
     drawers,
@@ -128,6 +138,7 @@ export function KasBoard({
       wide={hasSide}
       testID={testID}
     >
+      {sections}
       {/* On a tablet what is owed and what moved sit beside the drawer and today's takings. */}
       <Columns
         testID={`${testID}.columns`}
@@ -175,34 +186,47 @@ export function KasBoard({
                     {tm('money.kas.blindHint')}
                   </Text>
                 )}
-                {may.move || (onHistory !== undefined && mayRead) ? (
+                {may.move ? (
                   <View style={styles.drawerAction}>
-                    {may.move ? (
-                      <View style={styles.half}>
-                        <Button
-                          label={tm('money.kas.move')}
-                          variant="secondary"
-                          size="compact"
-                          onPress={onMove}
-                          testID={`${testID}.move`}
-                        />
-                      </View>
-                    ) : null}
-                    {onHistory !== undefined && mayRead ? (
-                      <View style={styles.half}>
-                        <Button
-                          label={tm('money.history.open')}
-                          variant="secondary"
-                          size="compact"
-                          onPress={onHistory}
-                          testID={`${testID}.history`}
-                        />
-                      </View>
-                    ) : null}
+                    <Button
+                      label={tm('money.kas.move')}
+                      variant="secondary"
+                      size="compact"
+                      onPress={onMove}
+                      testID={`${testID}.move`}
+                    />
                   </View>
                 ) : null}
               </View>
             )}
+
+            {/* The store's records and where its money sits, for whoever may read them. */}
+            {mayRead && (onHistory !== undefined || onPositions !== undefined) ? (
+              <View style={styles.links}>
+                <Rows style={bleedMargins(bleed)}>
+                  {onHistory === undefined ? null : (
+                    <ListRow
+                      bleed={bleed}
+                      primaryText={tm('money.history.open')}
+                      secondaryText={tm('money.history.openHint')}
+                      onPress={onHistory}
+                      showChevron
+                      testID={`${testID}.history`}
+                    />
+                  )}
+                  {onPositions === undefined ? null : (
+                    <ListRow
+                      bleed={bleed}
+                      primaryText={tm('money.positions.open')}
+                      secondaryText={tm('money.positions.openHint')}
+                      onPress={onPositions}
+                      showChevron
+                      testID={`${testID}.positions`}
+                    />
+                  )}
+                </Rows>
+              </View>
+            ) : null}
 
             {turnedDown.length === 0 ? null : (
               <Section title={tm('money.kas.turnedDown')} testID={`${testID}.turnedDown`}>
@@ -362,8 +386,6 @@ const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   lead: { ...type.heading, color: color.text },
   drawers: { marginBottom: space.md },
-  drawerAction: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
-  // The two fill the row together, or each takes a full row where a large font does not fit them
-  // side by side: never a label wrapped inside its button, never a ragged edge.
-  half: { flexGrow: 1, flexBasis: 'auto' },
+  drawerAction: { marginTop: space.md },
+  links: { marginTop: space.md },
 });

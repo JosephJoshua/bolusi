@@ -1,6 +1,7 @@
 /**
  * Kas categories on the phone: the business owner adds a store cost category in Pengaturan, then
- * files a cost under it and records other money in from Kas, each naming its category.
+ * files a cost under it and records other money in from Kas, each naming its category, and pays
+ * a cost from the bank rather than the drawer.
  */
 import type { Page } from '@playwright/test';
 
@@ -61,4 +62,25 @@ test('an owner adds a cost category, then files a cost and other money in from K
   await expect(moves).toContainText('Jual barang bekas');
   await moves.scrollIntoViewIfNeeded();
   await shoot(page, 'kas-moves');
+
+  // The rent goes out of the bank, not the drawer: an owner picks the account it was paid from.
+  await tap(page, 'money.kas.move');
+  await tap(page, 'money.move.kind.expense');
+  await page.getByTestId('money.move.through').getByText('Transfer BRI').first().click();
+  await fill(page, 'money.move.amount', '1500000');
+  await fill(page, 'money.move.reason', 'Sewa November');
+  await tap(page, 'money.move.category.utilities');
+  await shoot(page, 'move-expense-bank');
+  await tap(page, 'money.move.primary');
+  // Not one of the drawer's moves: it shows on the bank's line in Posisi kas.
+  await expect(moves).not.toContainText('Sewa November');
+  await tap(page, 'money.kas.positions');
+  await expect(page.getByTestId('money.positions.accounts')).toContainText(
+    'Keluar\u00a0Rp\u00a01.500.000',
+  );
+  await page
+    .getByTestId('money.positions.accounts')
+    .getByText('Transfer BRI')
+    .scrollIntoViewIfNeeded();
+  await shoot(page, 'positions-bank-cost');
 });

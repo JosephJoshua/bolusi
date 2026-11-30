@@ -79,6 +79,7 @@
     "noFilterMatches": "Tidak ada barang yang cocok dengan filter ini.",
     "allCategories": "Semua",
     "noCategory": "Tanpa kategori",
+    "more": "Lainnya",
     "manageCategories": "Atur kategori",
     "filter": "Filter",
     "filterCount": "Filter ({count})",
@@ -150,6 +151,7 @@
     "fits": "Cocok untuk",
     "history": "Riwayat",
     "noHistory": "Belum ada keluar masuk stok di toko ini.",
+    "noDetails": "Belum ada detail. Ketuk Ubah untuk menambahkan.",
     "title": "Detail barang",
     "category": "Kategori",
     "barcode": "Barcode",
@@ -158,6 +160,7 @@
   },
   "movement": {
     "counted": "Dikoreksi menjadi {count}",
+    "countedSame": "Dicek, cocok: {count}",
     "taken": "Diambil untuk {use}",
     "putBack": "Dikembalikan dari {use}",
     "received": "Diterima dari {source}",
@@ -211,6 +214,7 @@
     "added": "Barang ditambahkan.",
     "saved": "Perubahan disimpan.",
     "counted": "Stok dikoreksi.",
+    "countedSame": "Stok cocok dan sudah dicatat.",
     "archived": "Barang diarsipkan.",
     "restored": "Barang aktif kembali.",
     "taken": "Sparepart diambil.",
@@ -286,7 +290,14 @@
     "noOptions": "Belum ada pilihan. Pilihan baru juga dapat ditulis saat mengisi barang.",
     "kindLabel": "Jenis kolom",
     "formatHintPc": "Tambahkan ke nama:",
-    "optionsPlaceholder": "Tulis pilihan, lalu Enter"
+    "optionsPlaceholder": "Tulis pilihan, lalu Enter",
+    "searchHint": "Cari kategori atau kolom",
+    "kindColumn": "Jenis",
+    "shown": {
+      "part": "Sparepart",
+      "other": "Bukan sparepart",
+      "archived": "Diarsipkan"
+    }
   },
   "desk": {
     "col": {
@@ -296,14 +307,8 @@
       "stock": "Stok"
     },
     "filter": {
-      "category": "Kategori",
-      "clear": "Hapus filter",
-      "reset": "Hapus semua filter",
-      "search": "Cari",
-      "noMatches": "Tidak ada yang cocok",
-      "chosen": "{count} dipilih"
+      "category": "Kategori"
     },
-    "results": "{count} barang",
     "closePart": "Tutup barang"
   },
   "cost": {
@@ -357,7 +362,7 @@
     "section": "Kiriman",
     "list": {
       "new": "Kirim ke toko lain",
-      "open": "Belum selesai",
+      "open": "Berjalan",
       "all": "Semua",
       "emptyOpen": "Tidak ada kiriman yang belum selesai.",
       "emptyAll": "Belum ada kiriman antar toko.",
@@ -382,14 +387,16 @@
       "cancelled": "Dibatalkan {date} oleh {name}",
       "lines": "Sparepart",
       "arrivedOf": "{arrived} dari {sent} sampai",
-      "missing": "Belum sampai {count}",
+      "missing": "{count} belum sampai",
       "extra": "Lebih {count}",
       "notSent": "Tidak terkirim",
-      "overHint": "Tercatat sampai lebih banyak dari yang dikirim. Pemilik toko pengirim perlu menyelesaikannya.",
-      "missingHint": "Pemilik toko pengirim dapat mengembalikan yang belum sampai ke stok atau mencatatnya hilang.",
+      "overHint": "Tercatat sampai lebih banyak dari yang dikirim.",
       "history": "Riwayat",
       "arrival": "Diterima",
-      "line": "{name} × {qty}"
+      "line": "{name}\u00a0×\u00a0{qty}",
+      "backCount": "{count} kembali ke stok",
+      "lostCount": "{count} hilang",
+      "entry": "{label}: {count} sparepart"
     },
     "outcome": {
       "back": "Kembali ke stok",
@@ -410,6 +417,8 @@
       "title": "Kirim sparepart",
       "store": "Toko tujuan",
       "noStores": "Belum ada toko lain di usaha ini.",
+      "pickStore": "Pilih toko tujuan",
+      "storeSearchHint": "Cari nama toko",
       "lines": "Sparepart",
       "addPart": "Tambah sparepart",
       "noParts": "Belum ada sparepart.",
@@ -422,26 +431,26 @@
     },
     "receive": {
       "title": "Terima kiriman",
-      "hint": "Isi jumlah yang benar-benar sampai.",
       "arrived": "Sampai",
       "save": "Masukkan ke stok",
       "nothing": "Isi jumlah yang sampai terlebih dahulu.",
-      "note": "Catatan (opsional)"
+      "note": "Catatan (opsional)",
+      "sent": "Dikirim {count}",
+      "waiting": "Masih ditunggu {count}"
     },
     "settle": {
       "title": "Selesaikan kiriman",
-      "hintMissing": "Untuk yang belum sampai: kembalikan ke stok toko ini atau catat hilang.",
-      "hintOver": "Yang tercatat sampai di toko tujuan dikurangi dari stok toko ini.",
       "back": "Kembali ke stok",
       "lost": "Hilang",
       "arrived": "Ternyata sampai",
-      "open": "Belum sampai {count}",
+      "open": "{count} belum sampai",
       "over": "Lebih {count}",
       "reason": "Alasan hilang",
       "save": "Simpan",
       "nothing": "Isi jumlah terlebih dahulu.",
       "tooMany": "Melebihi yang belum sampai.",
-      "needReason": "Tulis alasan terlebih dahulu."
+      "needReason": "Tulis alasan terlebih dahulu.",
+      "overCaption": "Dikurangi dari stok toko ini"
     },
     "done": {
       "sent": "Sparepart dikirim.",
@@ -461,7 +470,16 @@
         "stage": "Status",
         "date": "Tanggal"
       },
-      "close": "Tutup kiriman"
+      "close": "Tutup kiriman",
+      "searchHint": "Cari nomor kiriman, toko, atau pengirim",
+      "filter": {
+        "direction": "Arah",
+        "out": "Dikirim",
+        "in": "Diterima",
+        "store": "Toko",
+        "stage": "Status",
+        "sent": "Tanggal kirim"
+      }
     }
   },
   "pick": {

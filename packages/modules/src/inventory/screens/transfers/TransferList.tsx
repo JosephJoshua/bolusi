@@ -85,6 +85,7 @@ export function TransferList({
           error: {
             title: translateErrorCode(query.code),
             errorCode: query.code,
+            detailsLabel: t('core.status.supportDetails'),
             retryLabel: t('core.action.retry'),
             onRetry: () => setReloadNonce((n) => n + 1),
           },
@@ -141,6 +142,7 @@ export function TransferList({
       {place.sections}
       <View style={styles.chips}>
         <SegmentedControl<TransferFilter>
+          layout="scroll"
           options={[
             { value: 'open', label: ti('inventory.transfer.list.open') },
             { value: 'all', label: ti('inventory.transfer.list.all') },
@@ -214,15 +216,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     gap: space.xs,
   },
-  // A stage chip that does not fit beside the store moves under it, never squeezing either.
-  rowTop: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: space.sm,
-  },
-  name: { ...type.bodyBold, color: color.text, flexShrink: 1 },
+  // The stage chip sits under the store on every row at every width, as on the transfer itself,
+  // so it never jumps between beside and under.
+  rowTop: { alignItems: 'flex-start', gap: space.xs },
+  name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.text },
   meta: { ...type.caption, color: color.textMuted },
 });

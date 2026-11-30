@@ -77,7 +77,7 @@ function useStepLeave(
   return { onBack: () => discard.requestLeave(onCancel), overlay: discard.overlay };
 }
 
-function AmountField({
+export function AmountField({
   label,
   digits,
   onChange,
@@ -100,6 +100,7 @@ function AmountField({
       }}
       keyboardType="number-pad"
       selectTextOnFocus
+      prefix={tm('money.pay.currency')}
       errorMessage={errorMessage}
       testID={testID}
     />
@@ -107,7 +108,7 @@ function AmountField({
 }
 
 /** A label and its amount on one line. */
-function Line({
+export function Line({
   label,
   value,
   strong = false,
@@ -270,6 +271,22 @@ export function MoveCashStep({
         onChange={setKind}
         testID={`${testID}.kind`}
       />
+      {move.throughChoices.length === 0 ? null : (
+        <View style={styles.gap}>
+          <Text style={styles.fieldLabel}>{move.throughLabel}</Text>
+          <SegmentedControl
+            options={move.throughChoices}
+            value={move.through}
+            onChange={move.setThrough}
+            testID={`${testID}.through`}
+          />
+          {move.throughNote === null ? null : (
+            <Text style={styles.throughNote} testID={`${testID}.throughNote`}>
+              {move.throughNote}
+            </Text>
+          )}
+        </View>
+      )}
       {categories.length === 0 ? null : (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.category')}</Text>
@@ -760,6 +777,7 @@ const styles = StyleSheet.create({
   },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   fromDrawer: { ...type.bodyBold, color: color.text, marginBottom: space.lg },
+  throughNote: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   fact: { ...type.body, color: color.text },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   heading: { ...type.heading, color: color.text },

@@ -23,6 +23,7 @@ export {
   PrinterProblem,
   RepairRuntimeProvider,
   moneyRuntimeOf,
+  payRuntimeOf,
   servisanCustomers,
   useRepairRuntime,
   type RepairPrinting,

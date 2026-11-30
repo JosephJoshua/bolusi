@@ -99,7 +99,14 @@ const styles = StyleSheet.create({
     paddingTop: space.md,
   },
   // On a tablet the tabs sit under the content's column, not at the far edges of the screen.
-  tabs: { flexDirection: 'row', width: '100%', maxWidth: size.contentMax, alignSelf: 'center' },
+  // A gutter on each side, so a label that wraps at a large font never runs to the screen's edge.
+  tabs: {
+    flexDirection: 'row',
+    width: '100%',
+    maxWidth: size.contentMax,
+    alignSelf: 'center',
+    paddingHorizontal: space.xs,
+  },
   railTabs: { gap: space.xs },
   railTab: {
     minHeight: size.header + space.lg,
@@ -110,9 +117,9 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: size.header,
     paddingVertical: space.xs,
+    paddingHorizontal: space.xs,
     alignItems: 'center',
-    // Icons on one line even when a label wraps to two at a large font; each label wraps under
-    // its own icon.
+    // Icons line up across the bar even when one label wraps to a second line at a large font.
     justifyContent: 'flex-start',
     gap: space.xs,
   },

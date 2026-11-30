@@ -1,0 +1,121 @@
+/**
+ * Gaji driven through the real phone screens in a browser, over the in-memory demo
+ * (`packages/modules/src/pay/demo.ts`): an owner reads the store's people, opens a person's pay,
+ * gives a kasbon, pays the month and sets salary and commission; a Manajer over the store limit
+ * asks an owner instead. A screenshot per step into `artifacts/pay/`, each checked against the
+ * design guide.
+ *
+ * HONEST CEILING: a browser approximation of the phone. The number pad is device QA.
+ */
+import type { Page } from '@playwright/test';
+
+import { expect, shoot as check, test } from './qa';
+
+// The store's own clock (WIT), so times read as the store sees them.
+test.use({ timezoneId: 'Asia/Jayapura' });
+
+const shoot = (page: Page, name: string) => check(page, 'pay', name);
+
+const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
+
+const toast = (page: Page) => page.getByTestId('toast').filter({ visible: true }).last();
+
+const fill = (page: Page, testID: string, value: string) =>
+  page.getByTestId(`${testID}.field`).first().fill(value);
+
+async function openPay(page: Page, role: string): Promise<void> {
+  await page.goto(`/?screen=repair&state=${role}`);
+  await expect(page.getByTestId('shell-tabs.kas').first()).toBeVisible();
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'kas.sections.pay');
+  await expect(page.getByTestId('pay.list')).toBeVisible();
+}
+
+test('an owner reads the people, and a person with a kasbon', async ({ page }) => {
+  await openPay(page, 'owner');
+  await expect(page.getByTestId('pay.list.row.u-siti')).toBeVisible();
+  await shoot(page, '01-list');
+
+  await tap(page, 'pay.list.row.u-siti');
+  await expect(page.getByTestId('pay.person.kasbon')).toBeVisible();
+  await shoot(page, '02-siti');
+  await page.getByTestId('pay.person.payouts').scrollIntoViewIfNeeded();
+  await shoot(page, '03-siti-history');
+});
+
+test('an owner pays a technician the month, commission included', async ({ page }) => {
+  await openPay(page, 'owner');
+  await tap(page, 'pay.list.row.u-budi');
+  await expect(page.getByTestId('pay.person.servisan')).toBeVisible();
+  await shoot(page, '04-budi');
+
+  await tap(page, 'pay.person.pay');
+  await expect(page.getByTestId('pay.payout')).toBeVisible();
+  await shoot(page, '05-payout');
+  await tap(page, 'pay.payout.primary');
+  await expect(toast(page)).toContainText('Budi');
+  await shoot(page, '06-paid');
+
+  await tap(page, 'pay.person.more.open');
+  await expect(page.getByTestId('pay.person.more')).toBeVisible();
+  await shoot(page, '06b-more');
+});
+
+test('an owner gives a kasbon, and sets salary and commission', async ({ page }) => {
+  await openPay(page, 'owner');
+  await tap(page, 'pay.list.giveKasbon');
+  await expect(page.getByTestId('pay.kasbon.people')).toBeVisible();
+  await tap(page, 'pay.kasbon.person.u-maria');
+  await fill(page, 'pay.kasbon.amount', '1000000');
+  await fill(page, 'pay.kasbon.installment', '250000');
+  await fill(page, 'pay.kasbon.reason', 'Biaya sekolah anak');
+  await shoot(page, '07-kasbon');
+  await tap(page, 'pay.kasbon.primary');
+  await expect(toast(page)).toContainText('Maria');
+  await shoot(page, '08-kasbon-given');
+
+  await tap(page, 'pay.list.row.u-budi');
+  await tap(page, 'pay.person.setTerms');
+  await expect(page.getByTestId('pay.terms')).toBeVisible();
+  await shoot(page, '09-terms');
+});
+
+test('an owner sets the store commission', async ({ page }) => {
+  await openPay(page, 'owner');
+  await tap(page, 'pay.list.setCommission');
+  await expect(page.getByTestId('pay.storeCommission')).toBeVisible();
+  await shoot(page, '10-store-commission');
+});
+
+test('a Manajer over the store limit asks an owner', async ({ page }) => {
+  await openPay(page, 'manager');
+  await shoot(page, '11-manager-list');
+  await tap(page, 'pay.list.giveKasbon');
+  await tap(page, 'pay.kasbon.person.u-siti');
+  await fill(page, 'pay.kasbon.amount', '2000000');
+  await fill(page, 'pay.kasbon.installment', '500000');
+  await fill(page, 'pay.kasbon.reason', 'Sewa kamar');
+  await expect(page.getByTestId('pay.kasbon.limit')).toContainText('1.000.000');
+  await shoot(page, '12-manager-over-limit');
+  await tap(page, 'pay.kasbon.primary');
+  await expect(toast(page)).toContainText('Siti');
+  await expect(page.getByTestId('pay.list.row.u-siti.asked')).toBeVisible();
+  await shoot(page, '13-manager-asked');
+  await tap(page, 'pay.list.row.u-siti');
+  await expect(page.getByTestId('pay.person.asked')).toBeVisible();
+  await shoot(page, '13b-manager-siti-waiting');
+});
+
+test('a technician reads their own pay from Pengaturan', async ({ page }) => {
+  await page.goto('/?screen=repair&state=technician');
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await expect(page.getByTestId('settings-own-pay')).toBeVisible();
+  await shoot(page, '14-settings-own-pay');
+  await tap(page, 'settings-own-pay');
+  await expect(page.getByTestId('pay.own.summary')).toBeVisible();
+  await expect(page.getByTestId('pay.own.payouts')).toBeVisible();
+  await shoot(page, '15-own-pay');
+  await tap(page, 'pay.own.back');
+  await expect(page.getByTestId('settings-screen')).toBeVisible();
+});

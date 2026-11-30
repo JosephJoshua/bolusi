@@ -50,6 +50,7 @@ export function ValuePicker({
       <p className="mb-2 text-small font-semibold text-text">{label}</p>
       <div className="flex flex-wrap gap-2">
         {shown.map((option) => (
+          // eslint-disable-next-line bolusi/even-chips -- a value typed in place joins these chips in the same row
           <ToggleChip
             key={option}
             label={option}

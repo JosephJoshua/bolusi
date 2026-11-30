@@ -13,6 +13,7 @@ import { APPROVAL_PERMISSION } from './approvals/constants.js';
 import { INVENTORY_PERMISSION } from './inventory/constants.js';
 import { MONEY_PERMISSION } from './money/constants.js';
 import { NOTES_PERMISSION } from './notes/constants.js';
+import { PAY_PERMISSION } from './pay/constants.js';
 import { PURCHASING_PERMISSION } from './purchasing/constants.js';
 import { REPAIR_PERMISSION } from './repair/constants.js';
 
@@ -69,6 +70,9 @@ export const ROLE_ABILITY_GROUPS = [
       { id: 'moneyCash', permissionIds: [M.moveCash, M.countCash], requires: ['moneyView'] },
       // "Uang masuk lain": money in that no customer paid (owner decision 2026-11-28).
       { id: 'moneyIncome', permissionIds: [M.recordIncome], requires: ['moneyCash'] },
+      // Costs and other income through a QRIS, EDC or bank account: owners only by default, as
+      // no count checks an account (owner decision 2026-11-28).
+      { id: 'moneyAccountMoney', permissionIds: [M.recordAccountMoney], requires: ['moneyCash'] },
       { id: 'moneyRefund', permissionIds: [M.refund], requires: ['moneyView'] },
       { id: 'moneyVoid', permissionIds: [M.voidPayment], requires: ['moneyView'] },
       { id: 'moneyCredit', permissionIds: [M.extendCredit], requires: ['moneyView'] },
@@ -104,6 +108,16 @@ export const ROLE_ABILITY_GROUPS = [
       // within the role's stock loss limit.
       { id: 'stockOpname', permissionIds: [I.manageOpname], requires: ['stockCount'] },
       { id: 'stockOpnameApprove', permissionIds: [I.approveOpname], requires: ['stockOpname'] },
+    ],
+  },
+  {
+    id: 'pay',
+    abilities: [
+      // Kasbon: see balances, hand one out, take a repayment. Salaries stay hidden.
+      { id: 'payKasbon', permissionIds: [PAY_PERMISSION.advances] },
+      { id: 'payView', permissionIds: [PAY_PERMISSION.read] },
+      // "Bayar gaji" takes the month's kasbon installment, so it keeps kasbon too.
+      { id: 'payPay', permissionIds: [PAY_PERMISSION.pay], requires: ['payView', 'payKasbon'] },
     ],
   },
   {
@@ -173,6 +187,7 @@ export const PRESET_ROLE_ABILITIES = {
     'moneyRefund',
     'moneyVoid',
     'moneyCredit',
+    'payKasbon',
     'aiScan',
   ],
   staff: ['notes'],
@@ -190,6 +205,7 @@ export const LIMITED_ABILITIES = [
   'moneyVoid',
   'moneyCredit',
   'stockOpnameApprove',
+  'payKasbon',
 ] as const satisfies readonly RoleAbilityId[];
 
 /**
@@ -200,6 +216,8 @@ export const ROLE_BASE_PERMISSIONS: readonly string[] = [
   AUTH_PERMISSION.pinChange,
   PLATFORM_PERMISSION.setLocale,
   APPROVAL_PERMISSION.use,
+  // Each person's own pay statement.
+  PAY_PERMISSION.own,
 ];
 
 /**
@@ -226,6 +244,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   PURCHASING_PERMISSION.bills,
   // Money leaving the business to suppliers (owner decision 2026-11-25).
   PURCHASING_PERMISSION.paySuppliers,
+  // Salaries, commission rates, commission by hand, cancelling pay and writing off kasbon.
+  PAY_PERMISSION.manage,
 ];
 
 const BY_ID = new Map(ROLE_ABILITIES.map((ability) => [ability.id, ability]));
@@ -326,10 +346,13 @@ export const RISKY_ABILITIES: ReadonlySet<string> = new Set<RoleAbilityId>([
   'moneyCredit',
   'moneyAdjust',
   'moneyAccounts',
+  'moneyAccountMoney',
   'stockCount',
   'stockCorrect',
   'stockReturn',
   'stockOpnameApprove',
+  'payKasbon',
+  'payPay',
 ]);
 
 /** The switches behind which some module declares a dangerous permission. */

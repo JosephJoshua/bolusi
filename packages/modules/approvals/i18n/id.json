@@ -28,7 +28,8 @@
     "repairCancelFeeCharged": "Ubah biaya pembatalan",
     "moneyVoidPayment": "Batalkan pembayaran",
     "moneyRefund": "Kembalikan uang",
-    "moneyReduceCharge": "Kurangi tagihan"
+    "moneyReduceCharge": "Kurangi tagihan",
+    "payAdvance": "Kasbon"
   },
   "status": {
     "waiting": "Menunggu",
@@ -49,6 +50,7 @@
   "step": {
     "title": "Permintaan persetujuan",
     "askedBy": "Diminta {name} · {time}",
+    "reason": "Alasan",
     "question": "Setujui permintaan ini?",
     "note": "Catatan (opsional)",
     "beyondLimit": "Di atas batas Anda {amount}. Hanya pemilik toko yang dapat menyetujui."

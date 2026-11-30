@@ -4,9 +4,9 @@
  */
 import { formatDate, formatMoney, t, translateErrorCode } from '@bolusi/i18n';
 import {
-  ActionChip,
   Amount,
   AppShell,
+  BottomActions,
   Button,
   Chip,
   color,
@@ -27,14 +27,16 @@ import { opensBills } from '../constants.js';
 import { tp } from '../i18n.js';
 import { STAGE_CHIP } from '../order-form.js';
 import type { OrderRow } from '../queries.js';
-import { dueText, notaText, type BelanjaTab } from '../bills/bill-form.js';
+import { notaText, type BelanjaTab } from '../bills/bill-form.js';
 import type { BillListFilter, BillRow } from '../bills/queries.js';
 import { dayStart } from '../../money/kas.js';
 import {
   BILL_FILTER_EMPTY,
-  BILL_FILTER_LABEL,
+  BILL_VIEW_LABEL,
+  type BelanjaView,
   BILL_LIST_FILTERS,
-  billStanding,
+  billChip,
+  billRowLines,
 } from '../payments/pay-form.js';
 import {
   loadBillPages,
@@ -127,6 +129,7 @@ export function OrderList({
           error: {
             title: translateErrorCode(query.code),
             errorCode: query.code,
+            detailsLabel: t('core.status.supportDetails'),
             retryLabel: t('core.action.retry'),
             onRetry: () => setReloadNonce((n) => n + 1),
           },
@@ -188,55 +191,61 @@ export function OrderList({
       bottomAction={
         // Offline with the orders not on this device, a new one could not pick a supplier either.
         query.status === 'error' && query.code === 'NOT_ON_DEVICE' ? undefined : (
-          <Button
-            label={tp(bills ? 'purchasing.bill.new' : 'purchasing.list.new')}
-            variant={selectedId === null ? 'primary' : 'secondary'}
-            onPress={bills ? onNewBill : onNewOrder}
-            testID={bills ? `${testID}.newBill` : `${testID}.new`}
+          // The suppliers' list beside the new order: no row of the list spent on it.
+          <BottomActions
+            primary={
+              <Button
+                label={tp(bills ? 'purchasing.bill.new' : 'purchasing.list.new')}
+                variant={selectedId === null ? 'primary' : 'secondary'}
+                onPress={bills ? onNewBill : onNewOrder}
+                testID={bills ? `${testID}.newBill` : `${testID}.new`}
+              />
+            }
+            more={
+              bills ? null : (
+                <Button
+                  label={tp('purchasing.supplier.listTitle')}
+                  variant="secondary"
+                  onPress={onOpenSuppliers}
+                  testID={`${testID}.suppliers`}
+                />
+              )
+            }
           />
         )
       }
       testID={testID}
     >
       {place.sections}
-      <View style={styles.chips}>
-        <SegmentedControl<BelanjaTab>
+      {/* One row of views that scrolls sideways: the orders' two, then the bills' three. */}
+      <View style={styles.views}>
+        <SegmentedControl<BelanjaView>
           options={[
             { value: 'open', label: tp('purchasing.list.open') },
             { value: 'done', label: tp('purchasing.list.done') },
             ...(opensBills(runtime)
-              ? [{ value: 'bills' as const, label: tp('purchasing.bill.tab') }]
+              ? BILL_LIST_FILTERS.map((value) => ({
+                  value,
+                  label: tp(BILL_VIEW_LABEL[value]),
+                }))
               : []),
           ]}
-          value={bills ? 'bills' : filter === 'done' ? 'done' : 'open'}
-          onChange={pick}
+          value={bills ? billFilter : filter === 'done' ? 'done' : 'open'}
+          onChange={(next) => {
+            if (next === 'open' || next === 'done') {
+              pick(next);
+              return;
+            }
+            setPages(1);
+            onBillFilter(next);
+            if (!bills) onFilter('bills');
+          }}
           size="compact"
+          layout="scroll"
+          bleed
           testID={`${testID}.filter`}
         />
-        <ActionChip
-          label={tp('purchasing.supplier.listTitle')}
-          icon="store"
-          onPress={onOpenSuppliers}
-          testID={`${testID}.suppliers`}
-        />
       </View>
-      {bills ? (
-        <View style={styles.chips}>
-          <SegmentedControl
-            size="compact"
-            options={BILL_LIST_FILTERS.map((value) => ({
-              value,
-              label: tp(BILL_FILTER_LABEL[value]),
-            }))}
-            value={billFilter}
-            onChange={(next) => {
-              setPages(1);
-              onBillFilter(next);
-            }}
-            testID={`${testID}.billFilter`}
-          />
-        </View>
-      ) : null}
       <List
         key={bills ? `bills:${billFilter}` : filter}
         state={listState}
@@ -327,25 +336,16 @@ const BillListRow = memo(function BillListRow({
   testID,
 }: BillListRowProps): React.JSX.Element {
   const voided = row.status === 'void';
-  const meta = `${row.billNumber} · ${notaText(row)}`;
-  const standing = billStanding(row, today);
-  const owedLine = [standing.owed, standing.late ?? dueText(row)]
-    .filter((part) => part !== null)
-    .join(' · ');
+  const chip = billChip(row, today);
+  const { owed, meta } = billRowLines(row, notaText(row), today);
+  // One layout for every bill: the supplier and total, where it stands, what is owed, the nota.
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={[
-        row.supplierName,
-        formatMoney(row.total),
-        voided
-          ? tp('purchasing.bill.statusVoid')
-          : standing.settled
-            ? tp('purchasing.bill.settled')
-            : owedLine,
-        meta,
-      ].join(', ')}
+      accessibilityLabel={[row.supplierName, formatMoney(row.total), tp(chip.key), owed, meta]
+        .filter((part) => part !== null)
+        .join(', ')}
       accessibilityState={{ selected }}
       onPress={() => onOpen(row.id)}
       android_ripple={{ color: color.surfaceAlt }}
@@ -360,19 +360,10 @@ const BillListRow = memo(function BillListRow({
         </ValueText>
         <Amount value={row.total} tone={voided ? 'struck' : 'text'} />
       </View>
-      {voided ? (
-        <View style={styles.chipLine}>
-          <Chip label={tp('purchasing.bill.statusVoid')} icon="remove" tone="neutral" />
-        </View>
-      ) : standing.settled ? (
-        <View style={styles.chipLine}>
-          <Chip label={tp('purchasing.bill.settled')} icon="check" tone="success" />
-        </View>
-      ) : (
-        <Text style={[styles.details, standing.late === null ? null : styles.late]}>
-          {owedLine}
-        </Text>
-      )}
+      <View style={styles.chipLine}>
+        <Chip label={tp(chip.key)} icon={chip.icon} tone={chip.tone} />
+      </View>
+      {owed === null ? null : <Text style={[styles.details, styles.owed]}>{owed}</Text>}
       <Text style={styles.meta}>{meta}</Text>
     </Pressable>
   );
@@ -381,7 +372,7 @@ const BillListRow = memo(function BillListRow({
 const styles = StyleSheet.create({
   chipLine: { flexDirection: 'row' },
   // The filters across the width, the suppliers' list under them at the start.
-  chips: { marginBottom: space.xs, gap: space.sm },
+  views: { marginBottom: space.sm },
   row: {
     minHeight: touch.rowMin,
     marginHorizontal: -space.lg,
@@ -392,6 +383,6 @@ const styles = StyleSheet.create({
   rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   name: { ...type.bodyBold, color: color.text, flex: 1 },
   details: { ...type.bodySm, color: color.text },
-  late: { color: color.warning },
+  owed: { fontWeight: '600' },
   meta: { ...type.caption, color: color.textMuted },
 });

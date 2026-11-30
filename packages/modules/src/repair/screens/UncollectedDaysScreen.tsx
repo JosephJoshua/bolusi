@@ -3,14 +3,14 @@
  * flagged as not collected, so the counter calls the customer. The store owner sets it here; until
  * then it is two months. Leaving with an unsaved change asks first.
  */
-import { ConfirmSheet, TextInput, Text } from '@bolusi/ui';
+import { ConfirmSheet, TextInput } from '@bolusi/ui';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { type DiscardGuard } from '../../screen-kit/index.js';
 
 import { tn } from '../i18n.js';
-import { FlowScreen, QueryView, repairStyles, type RepairChrome } from './parts.js';
+import { FlowScreen, QueryView, type RepairChrome } from './parts.js';
 import { useUncollectedLimit } from '../runtime.js';
 import { useUncollectedDaysForm } from '../settings-forms.js';
 
@@ -77,6 +77,7 @@ function DaysForm({
       chrome={chrome}
       title={tn('repair.uncollected.title')}
       onBack={() => (dirty ? setPendingLeave(() => onClose) : onClose())}
+      help={tn('repair.uncollected.intro')}
       primaryLabel={tn('repair.uncollected.save')}
       onPrimary={() => form.save(onClose)}
       primaryDisabled={form.days === null}
@@ -105,8 +106,7 @@ function DaysForm({
       }
       testID={testID}
     >
-      <Text style={repairStyles.muted}>{tn('repair.uncollected.intro')}</Text>
-      <View style={repairStyles.gap}>
+      <View>
         <TextInput
           label={tn('repair.uncollected.days')}
           value={form.text}

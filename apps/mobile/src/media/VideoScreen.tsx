@@ -140,6 +140,7 @@ export function VideoScreen({
           <ErrorState
             title={translateErrorCode(state.code)}
             errorCode={state.code}
+            detailsLabel={t('core.status.supportDetails')}
             retryLabel={t('core.action.retry')}
             onRetry={onRetry}
             testID="video-failed"

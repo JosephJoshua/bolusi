@@ -14,6 +14,7 @@ import {
   type,
   Text,
   Rows,
+  InlineAction,
 } from '@bolusi/ui';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
@@ -22,7 +23,7 @@ import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
-import { receiveHint } from '../order-form.js';
+import { receiveHint, receiveLines } from '../order-form.js';
 import type { OrderDetailRow } from '../queries.js';
 import {
   notaActionLabel,
@@ -49,6 +50,7 @@ export function ReceiveStep({
 }: ReceiveStepProps): React.JSX.Element {
   const form = useReceiveForm(order, onDone);
   const { runner, counts, prices } = form;
+  const lines = receiveLines(order.lines, counts);
 
   return (
     <FlowScreen
@@ -64,10 +66,9 @@ export function ReceiveStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={styles.hint}>{tp('purchasing.receive.hint')}</Text>
       {form.nota === null ? null : <NotaBlock nota={form.nota} testID={`${testID}.nota`} />}
       <Rows>
-        {order.lines.map((line) => (
+        {lines.shown.map((line) => (
           <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
             <Text style={styles.name}>{line.name}</Text>
             <NotaLineNote
@@ -102,6 +103,11 @@ export function ReceiveStep({
           </View>
         ))}
       </Rows>
+      {lines.complete === null ? null : (
+        <Text style={styles.complete} testID={`${testID}.complete`}>
+          {lines.complete}
+        </Text>
+      )}
       <NotaExtra nota={form.nota} testID={`${testID}.nota.extra`} />
       <View style={styles.noteField}>
         <TextInput
@@ -124,35 +130,43 @@ function NotaBlock({ nota, testID }: { readonly nota: NotaScan; readonly testID:
   return (
     <View style={styles.nota} testID={testID}>
       {status.text === null ? (
-        <Button
-          label={tp('purchasing.receive.nota.take')}
-          onPress={nota.take}
-          variant="secondary"
-          size="compact"
-          testID={`${testID}.take`}
-        />
+        <View style={styles.take}>
+          <Button
+            label={tp('purchasing.receive.nota.take')}
+            onPress={nota.take}
+            variant="secondary"
+            size="compact"
+            testID={`${testID}.take`}
+          />
+        </View>
       ) : (
-        <View style={styles.notaStatus}>
-          {nota.state.stage === 'reading' ? <ActivityIndicator color={color.primary} /> : null}
-          <Text
-            style={[styles.notaText, status.problem ? styles.notaProblem : null]}
-            testID={`${testID}.status`}
+        // Where the reading stands, with its one next step at the end of the same line.
+        <View style={styles.notaLine}>
+          <InlineAction
+            action={
+              status.action === null ? null : (
+                <TextButton
+                  label={notaActionLabel(status.action)}
+                  icon={status.action === 'again' ? undefined : 'camera'}
+                  onPress={act}
+                  testID={`${testID}.${status.action}`}
+                />
+              )
+            }
           >
-            {status.text}
-          </Text>
+            <View style={styles.notaStatus}>
+              {nota.state.stage === 'reading' ? <ActivityIndicator color={color.primary} /> : null}
+              <Text
+                style={[styles.notaText, status.problem ? styles.notaProblem : null]}
+                testID={`${testID}.status`}
+              >
+                {status.text}
+              </Text>
+            </View>
+          </InlineAction>
         </View>
       )}
       {status.hint === null ? null : <Text style={styles.hint}>{status.hint}</Text>}
-      {status.text !== null && status.action !== null ? (
-        <View style={styles.notaAction}>
-          <TextButton
-            label={notaActionLabel(status.action)}
-            icon={status.action === 'again' ? undefined : 'camera'}
-            onPress={act}
-            testID={`${testID}.${status.action}`}
-          />
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -196,16 +210,18 @@ function NotaExtra({ nota, testID }: { readonly nota: NotaScan | null; readonly 
 
 const styles = StyleSheet.create({
   nota: { marginBottom: space.md, gap: space.xs, alignItems: 'flex-start' },
+  notaLine: { alignSelf: 'stretch' },
   notaStatus: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'stretch' },
   notaText: { ...type.body, color: color.text, flexShrink: 1 },
   notaProblem: { color: color.warning },
-  notaAction: { marginLeft: -space.sm },
   lineNote: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   lineNoteText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   extra: { marginTop: space.lg, gap: space.xs },
   extraTitle: { ...type.bodyBold, color: color.text },
   noteField: { marginTop: space.xl },
   hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
+  take: { alignSelf: 'stretch' },
+  complete: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   line: {
     paddingVertical: space.md,
     gap: space.sm,
