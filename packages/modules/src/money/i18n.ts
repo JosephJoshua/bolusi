@@ -359,6 +359,15 @@ export const MONEY_KEYS = [
   'money.kas.supplierPaid',
   'money.opType.supplierPaid',
   'money.opType.supplierPaymentVoided',
+  'money.opType.kasbonGranted',
+  'money.opType.kasbonGrantedVoided',
+  'money.opType.kasbonSettled',
+  'money.opType.kasbonSettledVoided',
+  'money.opType.salaryPaid',
+  'money.opType.salaryPaidVoided',
+  'money.kas.kasbonGranted',
+  'money.kas.kasbonSettled',
+  'money.kas.salaryPaid',
   'money.refusal.payoutNotFound',
 ] as const;
 

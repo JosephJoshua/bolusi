@@ -44,6 +44,7 @@ import { notesModule } from './notes/manifest.js';
 import { payModule } from './pay/manifest.js';
 import { purchasingModule } from './purchasing/manifest.js';
 import { supplierPaymentPayout } from './purchasing/payments/payout.js';
+import { kasbonGrantedPayout, kasbonSettledPayout, salaryPaidPayout } from './pay/payout.js';
 import {
   returnRefusedSource,
   returnReplacementSource,
@@ -81,6 +82,9 @@ export { purchasingModule, payModule };
 const moneyDocumentSources = { [REPAIR_DOCUMENT_KIND]: repairMoneyDocument };
 export const moneyModule = createMoneyModule(moneyDocumentSources, {
   supplier_paid: supplierPaymentPayout,
+  kasbon_granted: kasbonGrantedPayout,
+  kasbon_settled: kasbonSettledPayout,
+  salary_paid: salaryPaidPayout,
 });
 
 /**

@@ -6,8 +6,10 @@
  */
 
 import { useIntakeDraft, useOpenTicket } from '../intake-draft.js';
+import { useListedQuote } from '../intake-prices.js';
 import {
   ConfirmSheet,
+  Fact,
   StepHeader,
   StepTransition,
   Text,
@@ -122,7 +124,8 @@ export function IntakeWizard({
   // Null while loading: a restored draft's DP method waits for them rather than becoming cash.
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? [];
-  const problems = stepProblems(draft, step, options, accounts);
+  const quote = useListedQuote(draft, setDraft, options);
+  const problems = stepProblems(draft, step, options, accounts, quote.floor);
   const dirty = intakeDirty(draft);
   const update = (patch: Partial<IntakeDraft>): void => setDraft((d) => ({ ...d, ...patch }));
   // The review shows the photos as a strip that opens full screen, like a saved ticket.
@@ -247,6 +250,17 @@ export function IntakeWizard({
     openTicket(draft, options, accounts);
   };
 
+  // Help for the step sits behind the header's info button, never as a line on the page.
+  const stepHelp =
+    step === 'photos'
+      ? [tn('repair.photo.intakeHint'), needsVideo ? tn('repair.video.hint') : null]
+          .filter((line) => line !== null)
+          .join(' ')
+      : draft.claimOf === null
+        ? undefined
+        : step === 'device'
+          ? tn('repair.warrantyClaim.sameDevice')
+          : tn('repair.warrantyClaim.intakeNote', { number: draft.claimOf.ticketNumber });
   const back = (): void => (stepIndex === 0 ? requestLeave(onCancel) : goTo(stepIndex - 1));
   const problemText = (problem: IntakeProblem): string | undefined =>
     showProblems && problems.includes(problem) ? tn(INTAKE_PROBLEM_KEY[problem]) : undefined;
@@ -256,6 +270,7 @@ export function IntakeWizard({
       chrome={chrome}
       title={tn(draft.claimOf === null ? 'repair.action.newIntake' : 'repair.warrantyClaim.title')}
       onBack={back}
+      help={stepHelp}
       scrollKey={step}
       primaryLabel={
         missingPhoto !== null
@@ -321,10 +336,12 @@ export function IntakeWizard({
           ) : null}
           {draft.claimOf !== null && (step === 'customer' || step === 'review') ? (
             // Said where the intake starts and again before it opens, not on every step.
-            <View style={[repairStyles.gap, styles.check]} testID={`${testID}.claim`}>
-              <Text style={repairStyles.caption}>
-                {tn('repair.warrantyClaim.intakeNote', { number: draft.claimOf.ticketNumber })}
-              </Text>
+            <View style={styles.check}>
+              <Fact
+                label={tn('repair.warrantyClaim.of')}
+                value={draft.claimOf.ticketNumber}
+                testID={`${testID}.claim`}
+              />
               {claimWarrantyEnded(draft.claimOf, now()) ? (
                 <Text style={repairStyles.warning} testID={`${testID}.claim.ended`}>
                   {tn('repair.warrantyClaim.ended')}
@@ -411,6 +428,7 @@ export function IntakeWizard({
             draft={draft}
             update={update}
             options={options}
+            listed={quote.listed}
             lineError={problemText('incompleteLine')}
             accounts={accounts}
             referenceError={problemText('downPaymentReference')}

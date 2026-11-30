@@ -179,6 +179,7 @@
   },
   "customer": {
     "change": "Ganti pelanggan",
+    "changeShort": "Ganti",
     "existing": "Pelanggan terdaftar",
     "name": "Nama pelanggan",
     "phone": "No. HP",
@@ -321,7 +322,13 @@
     "billed": "Tagihan",
     "givenBack": "Sudah dikembalikan",
     "owedBack": "Lebih bayar",
-    "editTitle": "Harga baru"
+    "editTitle": "Harga baru",
+    "listed": "Harga daftar {amount}",
+    "toDiscount": "Jadikan diskon {amount}",
+    "fromList": "Dari daftar harga",
+    "belowListed": "Di bawah harga daftar ({amount})",
+    "discountByOwner": "Harga lebih rendah perlu diskon dari pemilik atau Manajer.",
+    "editLine": "Ubah"
   },
   "problem": {
     "complaint": "Keluhan belum diisi.",
@@ -339,7 +346,8 @@
     "ownershipVideo": "Video kepemilikan belum direkam.",
     "customerPhone": "Nomor HP belum benar. Periksa kembali.",
     "deviceImei": "IMEI belum benar. Cocokkan dengan 15 angka di *#06#.",
-    "grade": "Pilih kualitas sparepart terlebih dahulu."
+    "grade": "Pilih kualitas sparepart terlebih dahulu.",
+    "belowList": "Harga di bawah harga daftar."
   },
   "ready": {
     "today": "Hari ini",
@@ -514,7 +522,7 @@
     "pattern": "Pola",
     "pinField": "PIN",
     "passwordField": "Kata sandi",
-    "patternHint": "Gambar pola seperti di HP pelanggan.",
+    "patternHint": "Gambar pola HP pelanggan",
     "patternShort": "Hubungkan minimal 4 titik, lalu gambar kembali.",
     "patternRedo": "Gambar ulang",
     "patternLabel": "Pola kunci layar"
@@ -782,7 +790,8 @@
     "checkTwice": "Ada HP yang tercatat dua kali. Ulangi cek.",
     "priceNotFound": "Harga ini tidak ada di daftar harga.",
     "priceRepairType": "Jenis servisan ini tidak ada di pengaturan servisan.",
-    "priceGrade": "Kualitas sparepart ini tidak ada di pengaturan servisan."
+    "priceGrade": "Kualitas sparepart ini tidak ada di pengaturan servisan.",
+    "belowList": "Harga di bawah harga daftar. Harga hanya bisa diturunkan dengan diskon."
   },
   "paper": {
     "title": "Kertas nota",
@@ -793,7 +802,7 @@
     "title": "HP belum diambil",
     "summary": "Tandai HP yang lama tidak diambil",
     "intro": "HP yang selesai atau dibatalkan tetapi belum diambil akan ditandai setelah jumlah hari ini.",
-    "days": "Jumlah hari",
+    "days": "Tandai setelah (hari)",
     "save": "Simpan",
     "saved": "Batas hari disimpan.",
     "hint": "Isi 1 sampai 365 hari."
@@ -874,12 +883,12 @@
     "of": "Klaim garansi dari",
     "claims": "Klaim garansi",
     "open": "Buka",
-    "intakeNote": "Dari {number}. Jenis servisan dan garansi mengikuti servisan tersebut.",
+    "intakeNote": "Jenis servisan dan garansi mengikuti {number}.",
     "ended": "Garansi sudah habis. Hanya pemilik yang dapat membuka klaim ini.",
     "replaceTitle": "Mulai klaim garansi?",
     "replaceMessage": "Data yang belum disimpan akan dihapus.",
     "replaceConfirm": "Mulai klaim",
-    "sameDevice": "Klaim hanya untuk HP ini."
+    "sameDevice": "Garansi hanya berlaku untuk HP ini."
   },
   "pastRepairs": {
     "title": "Servisan lain pelanggan ini",
@@ -958,9 +967,9 @@
     "play": "Putar",
     "recordNext": "Rekam video kepemilikan",
     "recorded": "Sudah direkam",
+    "notRecorded": "Belum direkam",
     "recordedAt": "Direkam {at}",
     "noCamera": "Rekam melalui HP toko: buka servisan ini di HP.",
-    "label": "Video",
     "expired": "Video kepemilikan sudah terhapus. Silakan rekam ulang."
   },
   "approval": {
@@ -1149,7 +1158,7 @@
       "unknownGrade": "\"{grade}\" tidak ada di daftar kualitas sparepart."
     },
     "grade": "Kualitas",
-    "noGrade": "Semua",
+    "noGrade": "Semua kualitas",
     "adjust": {
       "action": "Ubah harga",
       "title": "Ubah {count} harga",

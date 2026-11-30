@@ -9,9 +9,12 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import { tn } from './i18n.js';
 import { CASH_ACCOUNT, MONEY_APPROVAL_KIND } from '../money/constants.js';
 import { tm } from '../money/i18n.js';
+import { describePayApproval, isPayApproval } from '../pay/approval-copy.js';
 import { REPAIR_APPROVAL_KIND } from './constants.js';
 
 export function describeRepairApproval(row: ApprovalRow): ApprovalDescription {
+  // A kasbon asked of an owner waits in Perlu dicek beside the servisan's requests.
+  if (isPayApproval(row)) return describePayApproval(row);
   const input = row.input;
   if (row.kind === REPAIR_APPROVAL_KIND.discount) {
     return {

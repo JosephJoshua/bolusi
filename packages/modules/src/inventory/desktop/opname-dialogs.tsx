@@ -1,7 +1,7 @@
 // Stock opname's tasks on the counter PC, each a dialog: start one, end the counting, send parts back
 // for a recount, approve, or cancel. Their rules and commands live in the shared opname/actions.
 import { formatMoney } from '@bolusi/i18n';
-import { Banner, ChoiceList, Switch, TextArea, ToggleChip } from '@bolusi/ui-web';
+import { Banner, ChoiceList, ChipGrid, Switch, TextArea } from '@bolusi/ui-web';
 import type { DocumentPrinter } from '../../screen-kit/index.js';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { ti } from '../i18n.js';
@@ -92,21 +92,18 @@ export function StartOpnameDialog({
         />
       </div>
       {draft.whole ? null : (
-        <div role="group" aria-label={ti('inventory.opname.start.categories')}>
+        <div>
           <p className="mb-2 text-small font-semibold text-text">
             {ti('inventory.opname.start.categories')}
           </p>
-          <div className="flex flex-wrap gap-2" data-testid={`${testId}.categories`}>
-            {categories.map((category) => (
-              <ToggleChip
-                key={category.id}
-                label={category.name}
-                selected={draft.categoryIds.includes(category.id)}
-                onToggle={() => toggleCategory(category.id)}
-                testId={`${testId}.category.${category.id}`}
-              />
-            ))}
-          </div>
+          <ChipGrid
+            label={ti('inventory.opname.start.categories')}
+            options={categories.map((category) => ({ value: category.id, label: category.name }))}
+            isSelected={(id) => draft.categoryIds.includes(id)}
+            onToggle={toggleCategory}
+            testId={`${testId}.categories`}
+            testIdOf={(id) => `${testId}.category.${id}`}
+          />
         </div>
       )}
       <NoteField

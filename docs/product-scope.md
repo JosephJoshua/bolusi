@@ -776,11 +776,17 @@ with BPJS and PPh 21 comes later and builds on these records.
 - **Leaving:** the last payout takes what it can; only the owner writes off the
   rest of a kasbon, with a reason.
 - **Who sees it:** pay records are owners' (a role switch for others). Each
-  employee sees only their own statement. Commission needs part costs, so on a
-  store device it is read after the server PIN check.
+  employee sees only their own statement, "Gaji saya" (Pengaturan on the phone,
+  the person menu on the PC): read live from the server as that person, never
+  kept on a store device, so it needs internet.
 - **Server-enforced:** commission paid is never more than the server's own
-  figure, salary never more than the set salary, one payout per person per
-  month, and the ledger posts each step (kasbon as money the staff owe).
+  figure, salary never more than the set salary (less only with a note), one
+  payout per person per month, and the ledger posts each step.
+- **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
+  a month's pay going out each show in Kas and its books (kasbon as money the
+  staff owe; an installment held back from pay and a write-off move no cash).
+  The money side records only with its pay record, under the same id, and a
+  device that sees the drawer never pays out more than it holds.
 
 ## Customers follow their repair online (2026-10-28)
 
@@ -817,11 +823,18 @@ Agreed with Joseph:
   One business-wide list that the main owner edits; a store owner may set this store's own price.
 - Everyone who sees servisan looks prices up in Servisan › Harga (phone) or Daftar harga (PC),
   found by phone with the fuzzy search. The PC edits the list as a sheet that takes paste from
-  Excel; the phone adds one row at a time with "Simpan & tambah lagi" and copies a row to other
+  Excel; the phone adds one row at a time with "Tambah lagi" and copies a row to other
   phones.
 - At intake the price fills in by itself. The counter may raise it; anything lower is a discount
   under the usual limits, checked on the server. Phones with no price are typed by hand, and
   check-first jobs keep the proposal flow. No "mulai dari" ranges.
+  As built: each picked repair the list prices gets its own line (the grade's row, else the row
+  for any grade, the store's price over the list's). The server refuses a priced intake whose parts
+  and labour come to less than the list for its repairs; going lower takes a discount line
+  ("Jadikan diskon" does it in one tap). A Rp 0 intake is allowed, and its later price change
+  offers the list's lines to pick from; a first price there below the list is flagged in Perlu
+  dicek with the margin flag (step three), not refused. A row changed after an offline intake was priced is not
+  held against it.
 - Prices stay fixed. When a part's buy price rises and the margin falls under the owner's minimum,
   the row goes to Perlu dicek with a suggested price to accept in one tap. Nothing is priced from
   cost automatically, since staff could work the cost back out. Suggestions from past servisan

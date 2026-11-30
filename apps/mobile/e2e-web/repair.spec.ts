@@ -523,6 +523,13 @@ test('the owner renames, adds and hides condition checks, and the summary follow
   await shoot(page, 'options-overview');
   await tap(page, 'repair.options.open.checks');
   await shoot(page, 'options-checks');
+  // The list's help is behind the header's info button, not a line over the rows.
+  await tap(page, 'repair.options.list.checks.help');
+  await expect(page.getByTestId('repair.options.list.checks.helpText')).toBeVisible();
+  // The sheet rises in (at most 220 ms): shoot it once it has landed.
+  await page.waitForTimeout(400);
+  await shoot(page, 'options-help');
+  await tap(page, 'repair.options.list.checks.helpSheet.close');
 
   const list = 'repair.options.list.checks';
   await tap(page, `${list}.row.camera`);
@@ -643,7 +650,7 @@ test('the owner sets each repair type’s warranty and which ones need a video',
   const list = 'repair.options.list.repairTypes';
   // Each type says its terms without opening it.
   await expect(page.getByTestId(`${list}.row.screen`)).toContainText(
-    'Original 30 hari · OEM 30 hari · KW 30 hari',
+    'Original, OEM, KW · Garansi 30 hari',
   );
   await expect(page.getByTestId(`${list}.row.software`)).toContainText('Garansi 7 hari');
   await expect(page.getByTestId(`${list}.row.unlock`)).toContainText('Perlu video');
@@ -798,7 +805,7 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText('· garansi s/d');
   await tap(page, 'repair.ticket.action.warrantyClaim');
   // The same customer and phone, and the claim says where its warranty comes from.
-  await expect(page.getByTestId('repair.intake.claim')).toContainText('Dari K7Q-0005');
+  await expect(page.getByTestId('repair.intake.claim')).toContainText('K7Q-0005');
   await expect(page.getByTestId('repair.intake.claim.ended')).toHaveCount(0);
   await shoot(page, 'claim-intake');
   await tap(page, 'repair.intake.primary');
@@ -809,7 +816,12 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
       .getByTestId('repair.intake.device.modelMatch')
       .or(page.getByTestId('repair.intake.device.claimDevice')),
   ).toContainText('Redmi Note 12');
-  await expect(page.getByTestId('repair.intake.device.claimDevice.note')).toBeVisible();
+  // Why the phone is fixed is one tap away, behind the header's info button.
+  await tap(page, 'repair.intake.help');
+  await expect(page.getByTestId('repair.intake.helpText')).toHaveText(
+    'Garansi hanya berlaku untuk HP ini.',
+  );
+  await tap(page, 'repair.intake.helpSheet.close');
   await expect(page.getByTestId('repair.intake.device.imei')).toHaveText('356789104455660');
   await expect(page.getByTestId('repair.intake.device.imei.field')).toHaveCount(0);
   await shoot(page, 'claim-device');
@@ -1160,6 +1172,9 @@ async function openedWhatsApp(page: Page): Promise<URL> {
   const request = page
     .context()
     .waitForEvent('request', (r) => r.url().startsWith('https://wa.me/'));
+  if (!(await page.getByTestId('repair.ticket.action.message').isVisible())) {
+    await tap(page, 'repair.ticket.more.open');
+  }
   await tap(page, 'repair.ticket.action.message');
   return new URL((await request).url());
 }
@@ -1190,6 +1205,7 @@ test('the counter sees a phone nobody collected and messages the customer on Wha
 test('the counter asks the customer about a price change on WhatsApp', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.row.t-2');
+  await tap(page, 'repair.ticket.more.open');
   await expect(page.getByTestId('repair.ticket.action.message')).toHaveText('Tanya pelanggan');
   await shoot(page, 'message-price-change');
   const text = (await openedWhatsApp(page)).searchParams.get('text') ?? '';
@@ -1332,9 +1348,13 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   await expect(page.getByText('Tidak ditemukan saat cek').first()).toBeVisible();
   await shoot(page, 'board-missing');
   await page.getByText('Tidak ditemukan saat cek').first().click();
-  await expect(page.getByText('Sudah ketemu', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('repair.ticket.missing')).toBeVisible();
   await shoot(page, 'ticket-missing');
-  await page.getByText('Sudah ketemu', { exact: true }).click();
-  await expect(page.getByText('Sudah ketemu', { exact: true })).toBeHidden();
+  // With no next step waiting, clearing the flag stands in the bar itself, beside "Lainnya".
+  await tap(page, 'repair.ticket.more.open');
+  await shoot(page, 'ticket-missing-more');
+  await tap(page, 'repair.ticket.more.close');
+  await tap(page, 'repair.ticket.action.foundIt');
+  await expect(page.getByTestId('repair.ticket.missing')).toBeHidden();
   await expect(page.getByText('HP ditandai sudah ketemu.')).toBeVisible();
 });

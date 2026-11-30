@@ -301,5 +301,6 @@ const styles = StyleSheet.create({
   qty: { ...type.bodySm, color: color.textMuted, ...numeric },
   short: { color: color.warning },
   over: { color: color.danger },
-  cancel: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
+  // Kept apart and centred at the end, like cancelling a servisan: never read as the next step.
+  cancel: { marginTop: space['2xl'], alignItems: 'center' },
 });

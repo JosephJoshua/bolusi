@@ -317,7 +317,8 @@ export function OrderPane({
         )}
 
         {actions.includes('cancel') ? (
-          <div>
+          // The last move on an order, centred at the end like every pane's final action.
+          <div className="flex justify-center">
             <Button
               label={tp(
                 row.stage === 'draft'
@@ -325,7 +326,6 @@ export function OrderPane({
                   : 'purchasing.action.cancel',
               )}
               variant="dangerText"
-              edge="start"
               onClick={() => setTask('cancel')}
               disabled={runner.busy}
               data-testid={`${testId}.cancel`}

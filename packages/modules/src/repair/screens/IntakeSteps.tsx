@@ -4,7 +4,6 @@
  */
 import { formatMoney, formatNumber, formatPhone, keepNumbersWhole, t } from '@bolusi/i18n';
 import {
-  Button,
   Card,
   ChipRow,
   ListRow,
@@ -12,10 +11,12 @@ import {
   PhotoSlot,
   SegmentedControl,
   TextButton,
+  InlineAction,
   TextInput,
   ToggleChip,
   border,
   color,
+  numeric,
   space,
   type,
   Text,
@@ -58,6 +59,8 @@ import {
   restOfChecksOk,
   toggled,
   signedAmount,
+  listedAsDiscount,
+  withoutLine,
   type IntakeDraft,
   type IntakeStep,
   type QuoteLineDraft,
@@ -69,6 +72,8 @@ import type { IntakeOption, IntakeOptionLists } from '../intake-options.js';
 import {
   CatalogPhoto,
   DownPaymentRows,
+  Fact,
+  FactGrid,
   Field,
   ModelPhoto,
   PhotoThumb,
@@ -78,6 +83,7 @@ import {
 import { useRepairQuery } from '../runtime.js';
 import { type PriceKind } from '../flows.js';
 import { usePriceKinds } from '../price-change.js';
+import type { ListedLine } from '../listed-quote.js';
 import { OwnershipVideoTile } from './video.js';
 import { GradePicker } from './GradePicker.js';
 
@@ -125,18 +131,22 @@ export function CustomerStep({
   if (customer.kind === 'existing') {
     return (
       <Card testID={`${testID}.picked`}>
-        <Text style={repairStyles.heading}>{customer.name}</Text>
-        {customer.phone === null ? null : (
-          <Text style={repairStyles.muted}>{keepNumbersWhole(formatPhone(customer.phone))}</Text>
-        )}
-        <View style={repairStyles.gap}>
-          <Button
-            label={tn('repair.customer.change')}
-            variant="secondary"
-            onPress={() => update({ customer: { kind: 'new', name: '', phone: '' } })}
-            testID={`${testID}.change`}
-          />
-        </View>
+        {/* The way back to typing a new customer sits beside the picked one, not a row under it. */}
+        <InlineAction
+          action={
+            <TextButton
+              label={tn('repair.customer.changeShort')}
+              accessibilityLabel={tn('repair.customer.change')}
+              onPress={() => update({ customer: { kind: 'new', name: '', phone: '' } })}
+              testID={`${testID}.change`}
+            />
+          }
+        >
+          <Text style={repairStyles.heading}>{customer.name}</Text>
+          {customer.phone === null ? null : (
+            <Text style={repairStyles.muted}>{keepNumbersWhole(formatPhone(customer.phone))}</Text>
+          )}
+        </InlineAction>
       </Card>
     );
   }
@@ -225,13 +235,26 @@ export function DeviceStep({
 
   return (
     <View>
-      {/* A claim is for the phone its servisan repaired: shown, never retyped. */}
+      {/* A claim is for the phone its servisan repaired: shown as labelled facts, never retyped. */}
       {claim ? (
-        matched === null ? (
-          <Text style={styles.reviewStrong} testID={`${testID}.claimDevice`}>
-            {device.brand} {device.model}
-          </Text>
-        ) : null
+        <FactGrid>
+          {matched === null ? (
+            <Fact
+              label={tn('repair.device.model')}
+              value={`${device.brand} ${device.model}`}
+              wide
+              testID={`${testID}.claimDevice`}
+            />
+          ) : null}
+          {fixedImei === '' ? null : (
+            <Fact
+              label={tn('repair.device.imei')}
+              value={fixedImei}
+              wide
+              testID={`${testID}.imei`}
+            />
+          )}
+        </FactGrid>
       ) : (
         <>
           <TextInput
@@ -286,11 +309,7 @@ export function DeviceStep({
           </View>
         </View>
       ) : null}
-      {claim ? (
-        <Text style={[repairStyles.muted, repairStyles.gap]} testID={`${testID}.claimDevice.note`}>
-          {tn('repair.warrantyClaim.sameDevice')}
-        </Text>
-      ) : (
+      {claim ? null : (
         <View style={repairStyles.gap}>
           <TextInput
             label={tn('repair.device.brand')}
@@ -359,9 +378,7 @@ export function DeviceStep({
             errorMessage={imeiScan.problem ?? imeiError}
             testID={`${testID}.imei`}
           />
-        ) : (
-          <Field label={tn('repair.device.imei')} value={fixedImei} testID={`${testID}.imei`} />
-        )}
+        ) : null}
         {fixedImei === '' && imeiScan.scan !== undefined ? (
           <View style={styles.inlineAction}>
             <TextButton
@@ -451,9 +468,13 @@ function ScreenLockField({
         </View>
       ) : null}
       {kind === 'pattern' ? (
-        <View style={styles.suggestions}>
+        // Set apart from the lock buttons above, close to the pad it explains.
+        <View style={styles.patternBlock}>
           <Text
-            style={tooShort || error !== undefined ? styles.patternProblem : repairStyles.muted}
+            style={[
+              tooShort || error !== undefined ? styles.patternProblem : repairStyles.muted,
+              styles.patternHint,
+            ]}
             testID={`${testID}.pattern.hint`}
           >
             {tooShort ? tn('repair.lock.patternShort') : (error ?? tn('repair.lock.patternHint'))}
@@ -646,8 +667,7 @@ export function PhotosStep({
 }): React.JSX.Element {
   return (
     <View>
-      <Text style={repairStyles.muted}>{tn('repair.photo.intakeHint')}</Text>
-      <View style={repairStyles.gap}>
+      <View>
         <TileGrid testID={`${testID}.grid`}>
           {angles.map((angle) => {
             const slot = angle.id;
@@ -675,7 +695,6 @@ export function PhotosStep({
       {needsVideo ? (
         <View style={styles.videoSection} testID={`${testID}.video`}>
           <Text style={styles.sectionTitle}>{tn('repair.video.title')}</Text>
-          <Text style={repairStyles.muted}>{tn('repair.video.hint')}</Text>
           <OwnershipVideoTile
             video={draft.ownershipVideo}
             onRecord={onRecordVideo}
@@ -696,6 +715,97 @@ function amountText(amount: number): string {
 }
 
 /**
+ * Under a line the list filled and the counter changed: the list's price in words, and the way
+ * down, a discount, on its own line for those who may give one.
+ */
+function ListedPrice({
+  line,
+  listed,
+  mayDiscount,
+  onDiscount,
+  testID,
+}: {
+  readonly line: QuoteLineDraft;
+  readonly listed: ListedLine | undefined;
+  readonly mayDiscount: boolean;
+  readonly onDiscount: (listAmount: number) => void;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (listed === undefined || line.amount === listed.amount) return null;
+  // Rp 0 is a price still to come (checked first), not a lower one.
+  const below = line.amount > 0 && line.amount < listed.amount;
+  const amount = formatMoney(listed.amount);
+  return (
+    <View style={styles.listed} testID={testID}>
+      <Text style={below ? styles.listedBelow : styles.listedNote}>
+        {tn(below ? 'repair.price.belowListed' : 'repair.price.listed', { amount })}
+      </Text>
+      {!below ? null : mayDiscount ? (
+        <View style={styles.inlineAction}>
+          <TextButton
+            label={tn('repair.price.toDiscount', {
+              amount: formatMoney(listed.amount - line.amount),
+            })}
+            onPress={() => onDiscount(listed.amount)}
+            testID={`${testID}.toDiscount`}
+          />
+        </View>
+      ) : (
+        <Text style={styles.listedNote}>{tn('repair.price.discountByOwner')}</Text>
+      )}
+    </View>
+  );
+}
+
+/**
+ * A line the list filled (or the discount made from it) as one row: what it is and what it costs,
+ * so the counter reads the whole bill at a glance. "Ubah" opens it as a full line.
+ */
+function CompactLine({
+  line,
+  testID,
+  index,
+  children,
+  onEdit,
+  onRemove,
+}: {
+  readonly line: QuoteLineDraft;
+  readonly testID: string;
+  readonly index: number;
+  readonly children?: React.ReactNode;
+  readonly onEdit: () => void;
+  readonly onRemove: () => void;
+}): React.JSX.Element {
+  return (
+    <Card testID={`${testID}.line.${index}`}>
+      <View style={styles.compactRow}>
+        <Text style={styles.compactName} testID={`${testID}.lineName.${index}`}>
+          {line.description}
+        </Text>
+        <Text style={styles.compactAmount} testID={`${testID}.lineAmount.${index}`}>
+          {formatMoney(signedAmount(line.kind, line.amount))}
+        </Text>
+      </View>
+      {children}
+      <View style={styles.compactActions}>
+        <TextButton
+          label={tn('repair.price.editLine')}
+          onPress={onEdit}
+          testID={`${testID}.edit.${index}`}
+        />
+        <TextButton
+          label={t('core.action.delete')}
+          icon="remove"
+          tone="danger"
+          onPress={onRemove}
+          testID={`${testID}.remove.${index}`}
+        />
+      </View>
+    </Card>
+  );
+}
+
+/**
  * Price lines edited where they stand, so nothing typed waits on a separate "add" press to count.
  * With no lines yet one empty line is shown; it joins the draft only once something is typed.
  */
@@ -707,8 +817,11 @@ export function PriceStep({
   downPaymentError,
   accounts,
   referenceError,
+  listed,
   testID,
 }: StepProps & {
+  /** The list's price for each picked repair it prices, by a line's `listed`. */
+  readonly listed: ReadonlyMap<string, ListedLine>;
   readonly lineError: string | undefined;
   readonly downPaymentError: string | undefined;
   /** The store's payment methods besides cash, for how the DP came in. */
@@ -719,57 +832,95 @@ export function PriceStep({
   const lines = draft.lines.length === 0 ? [EMPTY_LINE] : draft.lines;
   const setLine = (index: number, patch: Partial<QuoteLineDraft>): void =>
     update({ lines: lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) });
+  // Lines opened with "Ubah": the rest of the list's lines stay one row each.
+  const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
+  const fromList = (line: QuoteLineDraft | undefined): boolean => line?.listed !== undefined;
+  const compact = (line: QuoteLineDraft, index: number): boolean =>
+    !opened.has(index) &&
+    line.description.trim() !== '' &&
+    (fromList(line) || (line.kind === 'discount' && fromList(lines[index - 1])));
+  const remove = (index: number): void => {
+    setOpened(new Set());
+    update(withoutLine({ ...draft, lines }, index));
+  };
+  const listedPrice = (line: QuoteLineDraft, index: number): React.JSX.Element => (
+    <ListedPrice
+      line={line}
+      listed={line.listed === undefined ? undefined : listed.get(line.listed)}
+      mayDiscount={kinds.includes('discount')}
+      onDiscount={(listAmount) =>
+        update({
+          lines: listedAsDiscount(lines, index, listAmount, tn(PRICE_KIND_KEY.discount)),
+        })
+      }
+      testID={`${testID}.listed.${index}`}
+    />
+  );
 
   return (
     <View>
       {lines.map((line, index) => (
         <View key={index} style={index === 0 ? undefined : repairStyles.gap}>
-          <Card testID={`${testID}.line.${index}`}>
-            <SegmentedControl
-              options={kinds.map((value) => ({
-                value,
-                label: tn(PRICE_KIND_KEY[value]),
-              }))}
-              value={line.kind as PriceKind}
-              onChange={(kind) => setLine(index, { kind })}
-              size="compact"
-              testID={`${testID}.kind.${index}`}
-            />
-            <View style={repairStyles.gap}>
-              <TextInput
-                label={tn('repair.price.description')}
-                value={line.description}
-                onChangeText={(description) => setLine(index, { description })}
-                errorMessage={
-                  line.description.trim() === '' && line.amount !== 0 ? lineError : undefined
-                }
-                testID={`${testID}.description.${index}`}
+          {compact(line, index) ? (
+            <CompactLine
+              line={line}
+              index={index}
+              testID={testID}
+              onEdit={() => setOpened((open) => new Set(open).add(index))}
+              onRemove={() => remove(index)}
+            >
+              {listedPrice(line, index)}
+            </CompactLine>
+          ) : (
+            <Card testID={`${testID}.line.${index}`}>
+              <SegmentedControl
+                options={kinds.map((value) => ({
+                  value,
+                  label: tn(PRICE_KIND_KEY[value]),
+                }))}
+                value={line.kind as PriceKind}
+                onChange={(kind) => setLine(index, { kind })}
+                size="compact"
+                testID={`${testID}.kind.${index}`}
               />
-            </View>
-            <View style={repairStyles.gap}>
-              <TextInput
-                label={tn('repair.price.amount')}
-                value={amountText(line.amount)}
-                onChangeText={(text) => {
-                  if (acceptsRupiahText(text)) setLine(index, { amount: parseRupiah(text) ?? 0 });
-                }}
-                keyboardType="number-pad"
-                selectTextOnFocus
-                testID={`${testID}.amount.${index}`}
-              />
-            </View>
-            {lines.length > 1 ? (
-              <View style={styles.remove}>
-                <TextButton
-                  label={t('core.action.delete')}
-                  icon="remove"
-                  tone="danger"
-                  onPress={() => update({ lines: lines.filter((_, i) => i !== index) })}
-                  testID={`${testID}.remove.${index}`}
+              <View style={repairStyles.gap}>
+                <TextInput
+                  label={tn('repair.price.description')}
+                  value={line.description}
+                  onChangeText={(description) => setLine(index, { description })}
+                  errorMessage={
+                    line.description.trim() === '' && line.amount !== 0 ? lineError : undefined
+                  }
+                  testID={`${testID}.description.${index}`}
                 />
               </View>
-            ) : null}
-          </Card>
+              <View style={repairStyles.gap}>
+                <TextInput
+                  label={tn('repair.price.amount')}
+                  value={amountText(line.amount)}
+                  onChangeText={(text) => {
+                    if (acceptsRupiahText(text)) setLine(index, { amount: parseRupiah(text) ?? 0 });
+                  }}
+                  keyboardType="number-pad"
+                  selectTextOnFocus
+                  testID={`${testID}.amount.${index}`}
+                />
+                {listedPrice(line, index)}
+              </View>
+              {/* A list line may go even alone: the customer may want it checked first, at Rp 0. */}
+              {lines.length > 1 || line.listed !== undefined ? (
+                <View style={styles.remove}>
+                  <TextButton
+                    label={t('core.action.delete')}
+                    icon="remove"
+                    tone="danger"
+                    onPress={() => remove(index)}
+                    testID={`${testID}.remove.${index}`}
+                  />
+                </View>
+              ) : null}
+            </Card>
+          )}
         </View>
       ))}
       <View style={repairStyles.gap}>
@@ -996,6 +1147,19 @@ const CHECK_ROW_TEXT = 340;
 const CHECK_ROW_CHROME = 2 * space.lg + space.md;
 
 const styles = StyleSheet.create({
+  // The list's price under the amount, the way down on its own line under it.
+  listed: { marginTop: space.xs, alignItems: 'flex-start' },
+  listedNote: { ...type.caption, color: color.textMuted },
+  listedBelow: { ...type.caption, color: color.warning },
+  compactRow: { flexDirection: 'row', alignItems: 'flex-start', columnGap: space.md },
+  compactName: { ...type.body, color: color.text, flex: 1, fontWeight: '600' },
+  compactAmount: { ...type.body, ...numeric, color: color.text, fontWeight: '700' },
+  compactActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: space.sm,
+    marginHorizontal: -space.sm,
+  },
   // A text action sits flush with the field's label above it.
   inlineAction: { flexDirection: 'row', marginTop: space.xs, marginLeft: -space.sm },
   // The divider gets real room on both sides: tight against the pills it read as cramped.
@@ -1014,6 +1178,8 @@ const styles = StyleSheet.create({
   suggestions: { marginTop: space.sm },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   patternProblem: { ...type.bodySm, color: color.danger },
+  patternBlock: { marginTop: space.xl },
+  patternHint: { marginBottom: space.sm },
   patternPad: { alignItems: 'center' },
   patternActions: { alignItems: 'center', marginTop: space.xs },
   modelMatch: {
