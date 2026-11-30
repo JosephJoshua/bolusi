@@ -44,7 +44,9 @@ export interface ChipRowProps {
 }
 
 /** How far an edge fades: wide enough to read as "more", narrow enough to leave a chip readable. */
-const FADE = space['2xl'];
+const FADE = space['3xl'];
+/** Where the fade reaches the row's background: the outer part hides the cut chip edge entirely. */
+const SOLID_FROM = 0.55;
 
 const styles = StyleSheet.create({
   frame: { flexGrow: 0 },
@@ -82,6 +84,19 @@ function EdgeFade({
 }): React.JSX.Element {
   // A gradient id is a document-wide name on the web: one per row, in characters a url() accepts.
   const id = `chipRowFade${useId().replace(/[^A-Za-z0-9]/g, '')}${side}`;
+  // Clear at the inner edge, solid well before the outer one.
+  const stops: readonly (readonly [number, number])[] =
+    side === 'start'
+      ? [
+          [0, 1],
+          [1 - SOLID_FROM, 1],
+          [1, 0],
+        ]
+      : [
+          [0, 0],
+          [SOLID_FROM, 1],
+          [1, 1],
+        ];
   return (
     <View
       pointerEvents="none"
@@ -91,8 +106,9 @@ function EdgeFade({
       <Svg width="100%" height="100%">
         <Defs>
           <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor={background} stopOpacity={side === 'start' ? 1 : 0} />
-            <Stop offset="1" stopColor={background} stopOpacity={side === 'start' ? 0 : 1} />
+            {stops.map(([offset, opacity]) => (
+              <Stop key={offset} offset={offset} stopColor={background} stopOpacity={opacity} />
+            ))}
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
