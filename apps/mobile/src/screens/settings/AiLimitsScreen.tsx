@@ -9,21 +9,16 @@ import { useDoneNote } from '@bolusi/modules/screen-kit';
 import { staffAdminFailure, type StaffAdminFailure } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import {
-  acceptsAiLimitText,
-  aiLimitFieldHint,
   aiLimitsFailure,
-  parseAiLimit,
   type AiLimitRow,
   type AiLimitsView,
 } from '@bolusi/device/models/ai-limits/model';
-import { formatMoney, t } from '@bolusi/i18n';
+import { t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
-  Button,
   Chip,
   List,
-  TextInput,
   color,
   radius,
   space,
@@ -35,6 +30,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useLatestCallback } from '../../hooks/useLatestCallback.js';
+import { AiLimitForm } from './AiLimitForm.js';
 import type { SurfaceNav } from '../../navigation/surface.js';
 
 export interface AiLimitsScreenProps {
@@ -117,7 +113,7 @@ export function AiLimitsScreen({
 
   if (editing !== null) {
     return (
-      <LimitForm
+      <AiLimitForm
         key={editing.key}
         target={editing}
         onBack={() => setEditing(null)}
@@ -266,89 +262,6 @@ function LimitRowView({
   );
 }
 
-function LimitForm({
-  target,
-  onBack,
-  onSave,
-}: {
-  readonly target: AiLimitRow;
-  readonly onBack: () => void;
-  /** REJECTS with a `StaffAdminError`. */
-  readonly onSave: (monthlyRp: number | null) => Promise<void>;
-}): React.JSX.Element {
-  const [text, setText] = useState(target.limitRp === null ? '' : String(target.limitRp));
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
-  const value = parseAiLimit(text);
-  const save = (): void => {
-    if (busy) return;
-    if (value === target.limitRp) {
-      onBack();
-      return;
-    }
-    setBusy(true);
-    setFailure(null);
-    onSave(value).catch((error: unknown) => {
-      setBusy(false);
-      setFailure(staffAdminFailure(error));
-    });
-  };
-  return (
-    <AppShell
-      scrollable
-      title={target.title}
-      titleVariant="detail"
-      onBack={() => {
-        if (!busy) onBack();
-      }}
-      backLabel={t('core.action.back')}
-      syncChip={null}
-      avatar={<View testID="ai-limits-no-avatar" />}
-      banner={
-        failure === null ? undefined : (
-          <Banner
-            variant={failure === 'offline' ? 'warning' : 'danger'}
-            message={aiLimitsFailure(failure)}
-            testID="ai-limits-failure"
-          />
-        )
-      }
-      bottomAction={
-        <Button
-          label={t('auth.aiLimits.save')}
-          onPress={save}
-          busy={busy}
-          testID="ai-limits-save"
-        />
-      }
-      testID="ai-limits-form"
-    >
-      <View style={styles.form}>
-        <Text style={styles.spent}>
-          {t('auth.aiLimits.usedThisMonth', { spent: formatMoney(target.spentRp) })}
-        </Text>
-        <View>
-          <TextInput
-            label={t('auth.aiLimits.field')}
-            // Shown as money while typing ("Rp 50.000"), so there is nothing to read back.
-            value={value === null ? '' : formatMoney(value)}
-            onChangeText={(next) => {
-              if (busy || !acceptsAiLimitText(next)) return;
-              setFailure(null);
-              setText(next.replace(/\D/g, ''));
-            }}
-            keyboardType="number-pad"
-            selectTextOnFocus
-            disabled={busy}
-            testID="ai-limits-amount"
-          />
-          <Text style={styles.hint}>{aiLimitFieldHint(target)}</Text>
-        </View>
-      </View>
-    </AppShell>
-  );
-}
-
 const styles = StyleSheet.create({
   list: { flex: 1, marginHorizontal: -space.lg },
   intro: {
@@ -375,7 +288,6 @@ const styles = StyleSheet.create({
   name: { ...type.bodyBold, color: color.text, flexShrink: 1 },
   amounts: { ...type.bodySm, color: color.textMuted },
   used: { ...type.bodySm, color: color.text, fontWeight: '600' },
-  spent: { ...type.body, color: color.textMuted },
   track: {
     height: 6,
     marginTop: space.xs,
@@ -387,5 +299,4 @@ const styles = StyleSheet.create({
   fillCheaper: { backgroundColor: color.warning },
   fillStopped: { backgroundColor: color.danger },
   hint: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  form: { paddingTop: space.md, gap: space.lg },
 });
