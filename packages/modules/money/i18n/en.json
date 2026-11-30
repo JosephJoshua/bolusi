@@ -102,6 +102,7 @@
     "counted": "Drawer counted at {time}",
     "count": "Count drawer",
     "move": "Cash out/in",
+    "moveHint": "Costs, deposits, drawer moves",
     "waitingOwner": "Waiting for an owner",
     "inToday": "In today",
     "nothingIn": "No money in yet today.",

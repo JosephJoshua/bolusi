@@ -287,7 +287,8 @@ describe('Kas on the PC', () => {
     const owed = await screen.findByTestId('money.desk.kas.owed.t-9');
     const inBefore = Number(text('money.desk.kas.in.total.value').replace(/\D/g, ''));
     expect(owed.textContent).toContain('Yulianus Wenda');
-    expect(owed.textContent).toContain('K7Q-0004');
+    // The code and "Sejak …" each stay whole on screen.
+    expect(owed.textContent).toContain('K7Q-\u20600004 ·\u00A0Sejak\u00A0');
     fireEvent.click(byTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     expect(text('money.desk.receive.owed')).toBe('Rp450.000');

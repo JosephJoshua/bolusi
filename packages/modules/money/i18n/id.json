@@ -102,6 +102,7 @@
     "counted": "Sudah tutup kas pukul {time}",
     "count": "Tutup kas",
     "move": "Uang keluar/masuk",
+    "moveHint": "Biaya, setoran, pindah laci",
     "waitingOwner": "Menunggu pemilik",
     "inToday": "Masuk hari ini",
     "nothingIn": "Belum ada uang masuk hari ini.",

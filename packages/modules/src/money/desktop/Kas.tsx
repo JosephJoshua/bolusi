@@ -67,7 +67,7 @@ import { useKasDay } from '../kas-day.js';
 import { turnedDownLines, useAskedAbout, useOnVoidDecided, useVoidRequests } from '../void-ask.js';
 import { approvalByLine } from '../../approvals/copy.js';
 import type { CashCountRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
-import { BUILT_IN_CATEGORY_LISTS, targetOf, type MoneyTarget } from '../kas.js';
+import { BUILT_IN_CATEGORY_LISTS, owedDetail, targetOf, type MoneyTarget } from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
 
 import {
@@ -437,12 +437,7 @@ function Today({
                   <Line
                     key={row.documentId}
                     label={row.customer ?? row.documentLabel}
-                    detail={[
-                      row.customer === null ? null : row.documentLabel,
-                      tm('money.kas.since', { date: formatDate(row.since) }),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    detail={owedDetail(row)}
                     value={formatMoney(row.balance)}
                     action={
                       may.receive ? (
@@ -508,33 +503,39 @@ function Line({
   readonly action?: ReactNode;
   readonly testId: string;
 }): React.JSX.Element {
+  // The label, amount and action share the first line; the detail runs the card's full width
+  // under them, so its facts don't wrap in a narrow column beside a one-line amount.
   return (
     <div
       className={[
-        'flex min-h-11 items-start gap-4 py-2',
+        'grid min-h-11 grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-x-4 py-2',
         strong ? 'pt-3' : 'border-b border-border last:border-b-0',
       ].join(' ')}
       data-testid={testId}
     >
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span
-          className={
-            strong ? 'text-body font-semibold text-text' : 'break-words text-body text-text'
-          }
-        >
-          {label}
-        </span>
-        {detail === undefined || detail === '' ? null : (
-          <span className="break-words text-small text-text-muted">{detail}</span>
-        )}
-      </div>
       <span
-        className="tabular whitespace-nowrap text-body font-semibold text-text"
+        className={[
+          'col-start-1 row-start-1',
+          strong ? 'text-body font-semibold text-text' : 'break-words text-body text-text',
+        ].join(' ')}
+      >
+        {label}
+      </span>
+      {/* Read in the order label, detail, amount; drawn with the detail on the second line. */}
+      {detail === undefined || detail === '' ? null : (
+        <span className="col-span-3 row-start-2 break-words text-small text-text-muted">
+          {detail}
+        </span>
+      )}
+      <span
+        className="tabular col-start-2 row-start-1 whitespace-nowrap text-body font-semibold text-text"
         data-testid={`${testId}.value`}
       >
         {value}
       </span>
-      {action === undefined ? null : <div className="flex shrink-0 justify-end">{action}</div>}
+      {action === undefined ? null : (
+        <div className="col-start-3 row-start-1 flex justify-end">{action}</div>
+      )}
     </div>
   );
 }
