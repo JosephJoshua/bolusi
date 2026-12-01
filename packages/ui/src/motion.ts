@@ -112,6 +112,22 @@ export function useEntrance({
 }
 
 /**
+ * A chart growing up from its baseline once, when it is first drawn: its marks rise into place
+ * while they fade in, so the eye sees where they came from.
+ */
+export function useGrowIn(): Animated.WithAnimatedValue<object> {
+  const progress = useArrival(motion.duration.slow);
+  return useMemo(
+    () => ({
+      opacity: progress,
+      transformOrigin: 'bottom',
+      transform: [{ scaleY: progress.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }],
+    }),
+    [progress],
+  );
+}
+
+/**
  * A mark that lands with a small overshoot: the disc of a success screen, a fresh stamp. Plays once
  * on mount, after `delay`.
  */

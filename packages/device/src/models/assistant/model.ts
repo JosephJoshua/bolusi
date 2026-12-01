@@ -8,7 +8,7 @@ import {
   type ChartSpec,
   type MeasureRes,
 } from '@bolusi/schemas';
-import { formatMoney, formatNumber, t } from '@bolusi/i18n';
+import { formatMoney, formatNumber, formatShortAmount, t } from '@bolusi/i18n';
 
 import { aiMonthName } from '../ai-limits/model.js';
 
@@ -62,11 +62,32 @@ export interface AssistantDays {
     readonly value: number;
     readonly share: number;
   }[];
+  /** The same days as chart points (`TrendChart`): what pointing at each one says. */
+  readonly points: readonly DayPoint[];
+  /** Short axis amounts: "1,2 jt", "12". */
+  readonly tick: (value: number) => string;
+  /** A count, whose axis steps stay whole. */
+  readonly whole: boolean;
   /** "Tertinggi Rp 1.305.000 (27 Nov)", over the chart's top line. */
   readonly peak: string;
   /** "1 Nov" and "30 Nov" under the first and last column. */
   readonly first: string;
   readonly last: string;
+}
+
+/** One day of a day chart, as `TrendChart` (`@bolusi/ui/chart`) draws and reads it. */
+export interface DayPoint {
+  readonly key: string;
+  readonly value: number;
+  readonly compare: null;
+  /** "27 Nov". */
+  readonly axisLabel: string;
+  readonly tip: {
+    readonly title: string;
+    readonly value: string;
+    readonly compare: null;
+    readonly change: null;
+  };
 }
 
 /** The longest period drawn as day columns; a longer one keeps its rows only. */
@@ -151,6 +172,23 @@ function dayColumns(result: MeasureRes): AssistantDays | null {
         share: peak === 0 ? 0 : Math.max(0, value) / peak,
       };
     }),
+    points: days.map((day) => {
+      const value = byDay.get(day) ?? 0;
+      return {
+        key: day,
+        value,
+        compare: null,
+        axisLabel: shortDay(day),
+        tip: {
+          title: dayName(day),
+          value: amount(result.unit, value),
+          compare: null,
+          change: null,
+        },
+      };
+    }),
+    whole: result.unit !== 'rupiah',
+    tick: result.unit === 'rupiah' ? formatShortAmount : (value) => formatNumber(value),
     peak: t('auth.assistant.peak', { amount: amount(result.unit, peak), day: shortDay(peakDay) }),
     first: shortDay(days[0] ?? result.from),
     last: shortDay(days[days.length - 1] ?? result.to),

@@ -101,6 +101,29 @@ export interface GalleryState {
 
 const noop = (): void => undefined;
 
+/** Two weeks of a figure, with the two weeks before beside it, for the chart states. */
+function trendDemo(l: GalleryLabels, days: number, compare: boolean) {
+  const shape = [4, 6, 5, 9, 7, 3, 0, 8, 11, 6, 10, 12, 9, 14, 7, 5, 9, 13, 8, 6, 11];
+  return Array.from({ length: days }, (_, i) => {
+    const value = (shape[i % shape.length] ?? 0) * 150_000;
+    const before = compare ? (shape[(i + 5) % shape.length] ?? 0) * 140_000 : null;
+    return {
+      key: `d${String(i)}`,
+      value,
+      compare: before,
+      axisLabel: String(i + 1),
+      tip: {
+        title: `${l.title} ${String(i + 1)}`,
+        value: String(value),
+        compare: before === null ? null : `${l.secondaryText} ${String(before)}`,
+        change: before === null ? null : l.hint,
+      },
+    };
+  });
+}
+
+const tickText = (value: number): string => String(value / 1_000_000);
+
 const BUTTON_VARIANTS = ['primary', 'secondary', 'destructive'] as const;
 
 /** §3.1: all four states are mandatory for ALL three variants, plus the compact size — generated. */
@@ -750,6 +773,75 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
           value="00020101021226670016COM.NOBUBANK.WWW01189360050300000898240214123456789012345204599953033605405150005802ID5911TOKO BOLUSI6007MANOKWARI6304ABCD"
           accessibilityLabel={l.primaryText}
           size={200}
+        />
+      ),
+    },
+  ],
+
+  TrendChart: [
+    {
+      id: 'area',
+      render: (l) => (
+        <componentInventory.TrendChart
+          kind="area"
+          points={trendDemo(l, 21, true)}
+          formatTick={tickText}
+          accessibilityLabel={l.title}
+          legend={{ value: l.primaryText, compare: l.secondaryText }}
+          onSelect={noop}
+          selectLabel={l.action}
+        />
+      ),
+    },
+    {
+      id: 'columns',
+      render: (l) => (
+        <componentInventory.TrendChart
+          kind="columns"
+          points={trendDemo(l, 7, true)}
+          formatTick={tickText}
+          accessibilityLabel={l.title}
+          legend={{ value: l.primaryText, compare: l.secondaryText }}
+        />
+      ),
+    },
+    {
+      id: 'small',
+      render: (l) => (
+        <componentInventory.TrendChart
+          kind="area"
+          size="small"
+          points={trendDemo(l, 14, false)}
+          formatTick={tickText}
+          accessibilityLabel={l.title}
+        />
+      ),
+    },
+    {
+      id: 'empty',
+      render: (l) => (
+        <componentInventory.TrendChart
+          kind="columns"
+          points={trendDemo(l, 7, false).map((p) => ({ ...p, value: 0 }))}
+          formatTick={tickText}
+          accessibilityLabel={l.title}
+        />
+      ),
+    },
+  ],
+
+  RankChart: [
+    {
+      id: 'ranked',
+      render: (l) => (
+        <componentInventory.RankChart
+          onSelect={noop}
+          rows={[
+            { key: 'a', label: l.primaryText, value: 9, valueText: '9', detail: l.hint },
+            { key: 'b', label: l.secondaryText, value: 5, valueText: '5' },
+            { key: 'c', label: l.title, value: 2, valueText: '2' },
+            { key: 'rest', label: l.message, value: 3, valueText: '3', rest: true },
+          ]}
         />
       ),
     },

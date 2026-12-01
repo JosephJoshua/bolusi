@@ -40,6 +40,7 @@ export {
   formatSignedMoney,
   formatPhone,
   formatNumber,
+  formatShortAmount,
   keepCodeWhole,
   joinFactsWhole,
   keepNumbersWhole,
