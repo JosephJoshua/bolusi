@@ -66,6 +66,8 @@ export interface AttentionPageProps {
   /** This person's own changes the server refused, still to be looked at. */
   readonly refused: number;
   readonly onOpenList: (list: AttentionCount) => void;
+  /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
+  readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
 }
@@ -77,6 +79,7 @@ export function AttentionPage({
   now,
   refused,
   onOpenList,
+  onOpenOrder,
   onOpenSyncStatus,
   onStartClaim,
 }: AttentionPageProps): React.JSX.Element {
@@ -370,6 +373,13 @@ export function AttentionPage({
                   row={open.flagged}
                   busy={check.runner.busy}
                   onCheck={() => void check.mark(open.flagged)}
+                  onOpenOrder={
+                    onOpenOrder === undefined || open.flagged.orderId === undefined
+                      ? null
+                      : () => {
+                          if (open.flagged.orderId !== undefined) onOpenOrder(open.flagged.orderId);
+                        }
+                  }
                   onClose={close}
                 />
               ) : (
@@ -416,11 +426,14 @@ function FlaggedPane({
   row,
   busy,
   onCheck,
+  onOpenOrder,
   onClose,
 }: {
   readonly row: FlaggedRow;
   readonly busy: boolean;
   readonly onCheck: () => void;
+  /** Opens the supplier order a delivery came on, to send the extra back; null when none. */
+  readonly onOpenOrder: (() => void) | null;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const { line } = row;
@@ -493,7 +506,15 @@ function FlaggedPane({
           ))}
         </FactGrid>
       </div>
-      <footer className="flex justify-end border-t border-border px-6 py-3">
+      <footer className="flex justify-end gap-2 border-t border-border px-6 py-3">
+        {onOpenOrder === null ? null : (
+          <Button
+            label={tn('repair.attention.orderOver.open')}
+            variant="secondary"
+            onClick={onOpenOrder}
+            data-testid={`${testId}.openOrder`}
+          />
+        )}
         <Button
           label={tn('repair.attention.countChanges.check')}
           variant="primary"

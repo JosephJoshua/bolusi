@@ -200,3 +200,34 @@ test('an owner opens a store cost its nota does not back, sees the nota, and mar
   await page.getByTestId('attention.notaMismatchs.check').click();
   await expect(page.getByTestId('attention.notaMismatchs')).toHaveCount(0);
 });
+
+test('an owner opens a delivery that came in over its order, sends the extra back from the order', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.orderOvers');
+  await page.mouse.move(180, 300);
+  await page.mouse.wheel(0, 3000);
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('Belanja diterima lebih');
+  const row = page.getByTestId('attention.orderOver.rcpt-over');
+  await expect(row).toContainText('Lebih 1');
+  await expect(row).toContainText('Datang satu lagi, katanya susulan');
+  await shoot(page, 'phone-order-over');
+  await row.click();
+  await expect(page.getByTestId('attention.orderOvers.open')).toBeVisible();
+  await page.waitForTimeout(400);
+  await expect(page.getByTestId('attention.orderOvers.open.fact.1')).toContainText('3');
+  await shoot(page, 'phone-order-over-open');
+
+  // The order opens under Barang, where the extra goes back to the supplier.
+  await page.getByTestId('attention.orderOvers.open.openOrder').click();
+  await expect(page.getByTestId('purchasing.order.overHint')).toBeVisible();
+  await shoot(page, 'phone-order-over-order');
+  await page.getByTestId('purchasing.order.overHint.action').click();
+  const form = page.getByTestId('purchasing.returnForm');
+  await expect(form).toBeVisible();
+  await expect(form).toContainText('Sumber Jaya Sparepart');
+  await shoot(page, 'phone-order-over-return');
+});

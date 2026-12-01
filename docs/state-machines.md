@@ -111,6 +111,9 @@ stateDiagram-v2
 
 `partial`, `received` and `over` are folded from deliveries; two phones
 receiving offline never clash. A delivery recorded before a cancel still counts.
+A delivery that brings a part above the order is flagged by the server
+(`purchasing:order_over`) and waits in Perlu dicek until marked checked; the
+order offers "Retur kelebihan", a return prefilled with the extra.
 
 - **Bill:** `open` → `void` (owner). Payments on a voided bill become the
   supplier's credit, which pays their next bills by due date.

@@ -7,12 +7,13 @@ export {
 } from './manifest.js';
 export * from './constants.js';
 export type * from './schema.js';
-export { PURCHASING_REFUSALS } from './rules.js';
+export { PURCHASING_REFUSALS, receiptMakesOrderOver } from './rules.js';
 export { purchaseReceiptSource } from './stock-source.js';
 export { orderMessage, orderMessageUrl } from './order-message.js';
 export type { NotaReadOutcome } from './nota-match.js';
 export {
   ORDER_FILTERS,
+  cameOver,
   orderStage,
   stillToCome,
   type GetOrderInput,

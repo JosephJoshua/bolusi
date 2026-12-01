@@ -13,6 +13,7 @@ import { INVENTORY_PERMISSION } from '../src/inventory/constants.js';
 import { APPROVALS_VIEW_MAX } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { DEMO_COST_ENTRY_ID, DEMO_COST_NOTA_ID } from '../src/money/demo.js';
+import { DEMO_OVER_RECEIPT_ID } from '../src/purchasing/demo.js';
 import { attentionGroups, attentionTime, readAttention } from '../src/repair/attention.js';
 import { DEMO_NOW, demoRepairRuntime } from '../src/repair/demo.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
@@ -126,5 +127,36 @@ describe('a store cost its nota does not back', () => {
   test('a Kasir, who cannot mark it checked, is not shown it', async () => {
     const attention = await readAttention(demoRepairRuntime('counter'), DEMO_NOW);
     expect(attention.flagged.find((row) => row.kind === 'nota')).toBeUndefined();
+  });
+});
+
+describe('a delivery that came in over its order', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('reads as the part over and by how many, and opens its order', async () => {
+    const attention = await readAttention(demoRepairRuntime('owner'), DEMO_NOW);
+    const group = attention.flagged.find((row) => row.kind === 'order');
+    expect(group?.rows).toHaveLength(1);
+    const row = group!.rows[0]!;
+    expect(row.entityId).toBe(DEMO_OVER_RECEIPT_ID);
+    expect(row.line.value).toBe('Lebih 1');
+    expect(row.line.on).toMatch(/^PO-.+ · /);
+    expect(row.line.note).toBe('Datang satu lagi, katanya susulan');
+    expect(row.orderId).toBeDefined();
+    expect(row.facts.slice(0, 2)).toEqual([
+      { label: 'Dipesan', value: '2' },
+      { label: 'Datang', value: '3' },
+    ]);
+    expect(attentionGroups(attention, DEMO_NOW).map((g) => g.section)).toContain('order');
+  });
+
+  test('nobody who cannot mark it checked is shown it', async () => {
+    for (const role of ['counter', 'technician'] as const) {
+      const attention = await readAttention(demoRepairRuntime(role), DEMO_NOW);
+      expect(attention.flagged.find((row) => row.kind === 'order')).toBeUndefined();
+    }
   });
 });
