@@ -858,7 +858,7 @@ export function PriceChangeStep({
   /** Set where a discount may be asked of an owner (changing the price, not proposing it). */
   readonly onAsked?: (() => void) | undefined;
   /** Opens "Kurangi tagihan" for this servisan, offered when the new total is below its bill. */
-  readonly onReduce?: (() => void) | undefined;
+  readonly onReduce?: ((amount: number) => void) | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const [kind, setKind] = useState<PriceKind>('part');

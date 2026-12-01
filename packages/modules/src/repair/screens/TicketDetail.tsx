@@ -163,7 +163,7 @@ type Step =
   | { readonly kind: 'putBackPart'; readonly part: UsedPartRow }
   | { readonly kind: 'approval'; readonly requestId: string }
   | { readonly kind: 'refund' }
-  | { readonly kind: 'reduce' };
+  | { readonly kind: 'reduce'; readonly suggested?: number };
 
 export interface TicketDetailProps {
   readonly ticketId: string;
@@ -401,7 +401,7 @@ export function TicketDetail({
           mode="change"
           discounted={discountsStanding(ticket?.quoteLines ?? [])}
           onAsked={asked}
-          onReduce={() => setStep({ kind: 'reduce' })}
+          onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
         />
       );
     case 'proposePrice':
@@ -410,7 +410,7 @@ export function TicketDetail({
           {...stepProps}
           mode="propose"
           discounted={discountsStanding(ticket?.quoteLines ?? [])}
-          onReduce={() => setStep({ kind: 'reduce' })}
+          onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
         />
       );
     case 'proposal':
@@ -539,7 +539,7 @@ export function TicketDetail({
           {step.kind === 'refund' ? (
             <RefundStep {...moneyStep} />
           ) : (
-            <ReduceChargeStep {...moneyStep} />
+            <ReduceChargeStep {...moneyStep} suggested={step.suggested} />
           )}
         </MoneyRuntimeProvider>
       );

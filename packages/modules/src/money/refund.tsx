@@ -292,10 +292,33 @@ export interface ReduceChargeForm {
 }
 
 /**
- * An owner lowers a bill already charged; the whole debt is filled in. With `done.onAsked` the step
+ * What "Kurangi tagihan" fills in: the debt, as far as this person may take off; or a suggested
+ * amount (how far a new price falls below the bill), which may pass the debt, leaving money owed
+ * back, but never the bill itself. Past this person's own limit the form asks an owner.
+ */
+export function reduceStartDigits(facts: {
+  readonly owed: number;
+  readonly max: number;
+  readonly chargedMax: number;
+  readonly suggested?: number | undefined;
+}): string {
+  const start =
+    facts.suggested === undefined
+      ? Math.min(facts.owed, facts.max)
+      : Math.min(facts.suggested, facts.chargedMax);
+  return start > 0 ? String(start) : '';
+}
+
+/**
+ * An owner lowers a bill already charged; the whole debt is filled in, or `suggested`. With `done.onAsked` the step
  * can send an approval request (on a servisan).
  */
-export function useReduceCharge(target: MoneyTarget, done: MoneyFormDone): ReduceChargeForm {
+export function useReduceCharge(
+  target: MoneyTarget,
+  done: MoneyFormDone,
+  /** What to fill in instead of the whole debt, e.g. how far a new price falls below the bill. */
+  suggested?: number,
+): ReduceChargeForm {
   const runtime = useMoneyRuntime();
   const askable = done.onAsked !== undefined;
   const { runner, save } = useSaveOrAsk<ReduceChargeInput>('reduceCharge', done);
@@ -311,7 +334,7 @@ export function useReduceCharge(target: MoneyTarget, done: MoneyFormDone): Reduc
     money === null || limit === null
       ? chargedMax
       : Math.max(0, Math.min(chargedMax, limit - money.reduced));
-  const digits = typed ?? (owed > 0 ? String(Math.min(owed, max)) : '');
+  const digits = typed ?? reduceStartDigits({ owed, max, chargedMax, suggested });
   const amount = rupiah(digits);
   const most = mayAsk ? chargedMax : max;
   const problem: ReduceProblem | null =

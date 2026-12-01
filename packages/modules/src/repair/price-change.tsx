@@ -15,6 +15,7 @@ import {
   askedBecauseKey,
   asksApproval,
   priceKinds,
+  belowBillBy,
   signedAmount,
   type PriceKind,
 } from './flows.js';
@@ -106,8 +107,11 @@ export function usePriceChange(
   done: {
     readonly onDone: () => void;
     readonly onAsked?: (() => void) | undefined;
-    /** Opens "Kurangi tagihan" for this servisan, where the person may lower a bill. */
-    readonly onReduce?: (() => void) | undefined;
+    /**
+     * Opens "Kurangi tagihan" for this servisan, where the person may lower a bill, filled in with
+     * how far the new total falls below it.
+     */
+    readonly onReduce?: ((amount: number) => void) | undefined;
   },
 ) {
   const runtime = useRepairRuntime();
@@ -122,11 +126,12 @@ export function usePriceChange(
   const complete = description.trim() !== '' && amount !== null && reason.trim() !== '';
   const bill = useChargedBill(ticketId);
   // Below the bill already recorded the change cannot be saved: the bill itself is lowered instead.
-  const belowBill =
-    bill !== null && amount !== null && bill.quoteTotal + signedAmount(kind, amount) < bill.billed;
+  const shortfall = belowBillBy(bill, kind, amount);
+  const belowBill = shortfall > 0;
+  const onReduce = done.onReduce;
   const reduce =
-    belowBill && done.onReduce !== undefined && runtime.hasPermission(MONEY_PERMISSION.refund)
-      ? done.onReduce
+    belowBill && onReduce !== undefined && runtime.hasPermission(MONEY_PERMISSION.refund)
+      ? () => onReduce(shortfall)
       : null;
   const asking =
     !belowBill &&
