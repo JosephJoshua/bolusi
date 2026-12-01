@@ -69,6 +69,10 @@ export const moneyEntriesTable: ProjectionTableManifest = {
     voided_by: 'text',
     voided_at: 'integer',
     void_reason: 'text',
+    provider: 'text',
+    checked_outcome: 'text',
+    checked_by: 'text',
+    checked_at: 'integer',
     category: 'text',
     receipt_json: 'text',
   },
@@ -168,6 +172,7 @@ interface EntryPayload {
   readonly countId?: string | null;
   readonly replaces?: string;
   readonly drawer?: string;
+  readonly provider?: string;
   readonly category?: string | null;
   readonly receipt?: object | null;
 }
@@ -235,6 +240,10 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       voidedBy: null,
       voidedAt: null,
       voidReason: null,
+      provider: payload.provider ?? null,
+      checkedOutcome: null,
+      checkedBy: null,
+      checkedAt: null,
       category: kind === 'cash_moved' ? (payload.category ?? null) : null,
       receiptJson:
         kind === 'cash_moved' && payload.receipt != null ? JSON.stringify(payload.receipt) : null,
@@ -306,6 +315,26 @@ export const cashMoveVoidedApplier = voidedApplier('cash_moved', 'entry');
  */
 export const payoutVoidedApplier = (kind: PayoutKind): ProjectionApplier<MoneyDatabase> =>
   voidedApplier(kind, 'entry');
+
+/**
+ * A payment ticked off against the statement: the latest check stands, and a null one takes the
+ * answer back. A check on a payment this
+ * store does not have changes nothing; the rule refuses it.
+ */
+export const paymentCheckedApplier: ProjectionApplier<MoneyDatabase> = async (db, op) => {
+  const { outcome } = payloadOf<{ outcome: string | null }>(op);
+  await db
+    .updateTable('moneyEntries')
+    .set(
+      outcome === null
+        ? { checkedOutcome: null, checkedBy: null, checkedAt: null }
+        : { checkedOutcome: outcome, checkedBy: op.userId, checkedAt: op.timestamp },
+    )
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .where('kind', '=', 'payment_received')
+    .execute();
+};
 
 /** A store's own account, or a central one: the latest save is the account. */
 export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, op) => {

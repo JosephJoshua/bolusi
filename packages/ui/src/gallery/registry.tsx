@@ -442,6 +442,10 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
   ],
 
   /** One choice from a short set; the selected option is filled AND announced. */
+  CountBadge: [
+    { id: 'default', render: () => <componentInventory.CountBadge count={12} /> },
+    { id: 'selected', render: () => <componentInventory.CountBadge count={3} selected /> },
+  ],
   SegmentedControl: [
     {
       id: 'first-selected',

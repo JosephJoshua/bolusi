@@ -3,7 +3,7 @@
 // (or bill, on Tagihan, or return, on Retur) is F2; the suppliers are a dialog away. Each table
 // searches by supplier and number, filters by supplier and date, sorts from its headers and pages
 // in the shared frame.
-import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
+import { notHere, useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { formatDate, t } from '@bolusi/i18n';
 import {
   Button,
@@ -187,8 +187,8 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
   );
   const loadedReturns = returnQuery.status === 'ready' ? returnQuery.data : null;
   const loaded = query.status === 'ready' ? query.data : null;
-  // Offline with the orders not on this PC: nothing to add to or pick from.
-  const notHere = query.status === 'error' && query.code === 'NOT_ON_DEVICE';
+  // The orders not on this PC (offline, or the PIN not taken): nothing to add to or pick from.
+  const missing = notHere(query);
   const shown = bills ? loadedBills : returns ? loadedReturns : loaded;
   const stale =
     shown !== null && shown.scope !== (bills ? billScope : returns ? returnScope : orderScope);
@@ -214,14 +214,14 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
         event.preventDefault();
         if (returns) {
           if (sendsReturns) setTask('newReturn');
-        } else if (!notHere) setTask(bills ? 'newBill' : 'new');
+        } else if (!missing) setTask(bills ? 'newBill' : 'new');
       } else if (event.key === 'Escape' && selectedId !== null && !typingInField(event.target)) {
         closePane();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [selectedId, notHere, bills, returns, sendsReturns]);
+  }, [selectedId, missing, bills, returns, sendsReturns]);
 
   const columns = useMemo(orderColumns, []);
   const columnsOfBills = useMemo(() => billColumns(today), [today]);
@@ -310,7 +310,7 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
               label={tp('purchasing.supplier.listTitle')}
               icon={Store}
               onClick={() => setTask('suppliers')}
-              disabled={notHere}
+              disabled={missing}
               data-testid={`${testId}.openSuppliers`}
             />
             {returns ? (
@@ -340,7 +340,7 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
                 icon={Plus}
                 shortcut="F2"
                 onClick={() => setTask('new')}
-                disabled={notHere}
+                disabled={missing}
                 data-testid={`${testId}.new`}
               />
             )}

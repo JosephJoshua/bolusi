@@ -4,7 +4,14 @@
  * text the board shows one view of the queue. Technicians open on their own queue, everyone else on
  * all active repairs. A denied read is the Unauthorized state, never an empty board (FR-1036).
  */
-import { formatDateTime, formatMoney, joinFactsWhole, t, translateErrorCode } from '@bolusi/i18n';
+import {
+  formatDateTime,
+  formatMoney,
+  joinFactsWhole,
+  keepNumbersWhole,
+  t,
+  translateErrorCode,
+} from '@bolusi/i18n';
 import {
   Amount,
   AppShell,
@@ -24,6 +31,7 @@ import {
   size,
   space,
   SyncStatusChip,
+  resolveSyncChip,
   Text,
   TextButton,
   touch,
@@ -64,7 +72,9 @@ import {
   pointsToPickup,
   uncollectedBefore,
   uncollectedDays,
+  VIEW_STATUS,
   type BoardView,
+  type TicketStatus,
 } from '../flows.js';
 import { statusLabel } from '../labels.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
@@ -331,6 +341,7 @@ export function RepairBoard({
         selected={row.id === selectedTicketId}
         showCancel={showCancel}
         showTechnician={!viewNamesTechnician}
+        viewStatus={searching ? null : (VIEW_STATUS[view] ?? null)}
         waitedDays={
           flagUncollected && loaded !== null
             ? uncollectedDays(row, loaded.uncollectedLimit, loaded.readAt)
@@ -351,6 +362,8 @@ export function RepairBoard({
       selectedTicketId,
       showCancel,
       viewNamesTechnician,
+      searching,
+      view,
       flagUncollected,
       flagMissing,
       loaded,
@@ -494,6 +507,8 @@ interface TicketRowProps {
   readonly showCancel: boolean;
   /** False in a view whose name already says whose the rows are. */
   readonly showTechnician: boolean;
+  /** The status the view's name already says; a row in it shows no chip for it. */
+  readonly viewStatus: TicketStatus | null;
   /** Days a finished phone has waited past the store's limit; null when it is not flagged. */
   readonly waitedDays: number | null;
   readonly syncStatuses: readonly OperationSyncStatus[];
@@ -519,6 +534,7 @@ function sameRow(prev: TicketRowProps, next: TicketRowProps): boolean {
     prev.selected === next.selected &&
     prev.showCancel === next.showCancel &&
     prev.showTechnician === next.showTechnician &&
+    prev.viewStatus === next.viewStatus &&
     prev.waitedDays === next.waitedDays &&
     prev.approvalWaiting === next.approvalWaiting &&
     prev.tick === next.tick &&
@@ -545,6 +561,7 @@ const TicketRow = memo(function TicketRow({
   selected,
   showCancel,
   showTechnician,
+  viewStatus,
   waitedDays,
   syncStatuses,
   approvalWaiting,
@@ -566,6 +583,8 @@ const TicketRow = memo(function TicketRow({
       : null;
   const details = [device, who].filter((s) => s !== null && s !== '').join(' · ');
   const reason = showCancel ? row.outcomeNote : null;
+  // Not yet sent is a quiet mark beside the number; a refusal keeps its chip, to open and fix.
+  const syncKind = resolveSyncChip(syncStatuses);
   // A cancelled servisan costs the customer its fee, never the repair price (none before fees).
   const amount = amountOwed(row);
   const feeChanged =
@@ -587,6 +606,7 @@ const TicketRow = memo(function TicketRow({
     approvalWaiting ? tn('repair.board.approvalWaiting') : '',
     missing ? tn('repair.board.missing') : '',
     waitedDays === null ? '' : tn('repair.board.waited', { days: waitedDays }),
+    syncKind === 'pending' ? t('sync.chip.pending') : '',
   ]
     .filter((s) => s !== '')
     .join(', ');
@@ -625,22 +645,35 @@ const TicketRow = memo(function TicketRow({
         </View>
         {/* The number sits under the amount, so chips below never push it onto a line of its own. */}
         <View style={styles.detailsRow}>
-          {/* The phone, then the person marked by an icon rather than a dot: the pair wraps between
-              them, never inside a name ("Yosua / Wonda") or after a dangling "·". */}
+          {/* The phone, then the person on a line of their own on every row, marked by an icon. */}
           <View style={styles.facts}>
-            {device === '' ? null : <Text style={styles.details}>{joinFactsWhole([device])}</Text>}
+            {/* The model may wrap between words ("Xiaomi Redmi / Note 12") but never inside a
+                model number: kept whole, a long model ran under the number at 360 dp. */}
+            {device === '' ? null : (
+              <Text style={[styles.details, styles.device]}>{keepNumbersWhole(device)}</Text>
+            )}
             {who === null ? null : (
               <View style={styles.who}>
                 <Icon name="staff" size={size.iconChip} color={color.textMuted} />
-                <Text style={styles.details}>{joinFactsWhole([who])}</Text>
+                <Text style={[styles.details, styles.whoText]}>{joinFactsWhole([who])}</Text>
               </View>
             )}
           </View>
-          <Text style={styles.number} testID={`${testID}.number`}>
-            {showCancel && row.cancelledAt !== null
-              ? `${formatDateTime(row.cancelledAt)} · ${row.ticketNumber}`
-              : row.ticketNumber}
-          </Text>
+          <View style={styles.numberRow}>
+            {syncKind === 'pending' ? (
+              <Icon
+                name="syncOffline"
+                size={size.iconChip}
+                color={color.textMuted}
+                testID={`${syncTestID}.pending`}
+              />
+            ) : null}
+            <Text style={styles.number} testID={`${testID}.number`}>
+              {showCancel && row.cancelledAt !== null
+                ? `${formatDateTime(row.cancelledAt)} · ${row.ticketNumber}`
+                : row.ticketNumber}
+            </Text>
+          </View>
         </View>
         {reason === null || reason === '' ? null : (
           <ValueText lines={2} style={styles.reason} testID={`${testID}.reason`}>
@@ -648,7 +681,9 @@ const TicketRow = memo(function TicketRow({
           </ValueText>
         )}
         <View style={styles.footer}>
-          <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
+          {ticketStatus(row) === viewStatus ? null : (
+            <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
+          )}
           {feeChanged ? (
             <Chip
               label={tn('repair.board.feeChanged')}
@@ -689,13 +724,15 @@ const TicketRow = memo(function TicketRow({
               testID={`${testID}.uncollected`}
             />
           )}
-          <SyncStatusChip
-            syncStatuses={syncStatuses}
-            pendingLabel={t('sync.chip.pending')}
-            rejectedLabel={t('sync.chip.rejected')}
-            onPressRejected={onOpenSyncStatus}
-            testID={syncTestID}
-          />
+          {syncKind === 'rejected' ? (
+            <SyncStatusChip
+              syncStatuses={syncStatuses}
+              pendingLabel={t('sync.chip.pending')}
+              rejectedLabel={t('sync.chip.rejected')}
+              onPressRejected={onOpenSyncStatus}
+              testID={syncTestID}
+            />
+          ) : null}
         </View>
       </View>
     </Pressable>
@@ -764,13 +801,16 @@ const styles = StyleSheet.create({
     marginTop: space.sm,
   },
   detailsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
-  facts: {
-    flex: 1,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: space.md,
-  },
+  facts: { flex: 1 },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  number: { ...type.caption, color: color.textMuted, marginLeft: 'auto', flexShrink: 0 },
+  device: { flexShrink: 1 },
+  whoText: { flexShrink: 1 },
+  numberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    marginLeft: 'auto',
+    flexShrink: 0,
+  },
+  number: { ...type.caption, color: color.textMuted },
 });

@@ -87,6 +87,40 @@ export function foldColumns(
   return folded;
 }
 
+/** How far past its minimum a flexible column may grow, per `fr`, before the rest is left over. */
+const GROWTH_PER_FR = 80;
+
+/**
+ * The grid template for `width`: a flexible track (`minmax(160px, 2fr)`, `1fr`) grows from its
+ * minimum by its share of the room, but no further than `GROWTH_PER_FR` per `fr`. On a wide screen
+ * the room past that stays after the last column, so a row's facts sit together instead of spread
+ * hundreds of pixels apart. Each grown track keeps its minimum, so a column sized by its content
+ * (`auto`) can still take room back from them.
+ */
+export function fitTracks(tracks: readonly string[], width: number): string {
+  const flexible = tracks.map((track) => {
+    const match = /^(?:minmax\((\d+)px,\s*)?([\d.]+)fr\)?$/.exec(track.trim());
+    return match === null ? null : { min: Number(match[1] ?? 0), fr: Number(match[2]) };
+  });
+  if (width <= 0 || flexible.every((track) => track === null)) return tracks.join(' ');
+  const room =
+    width -
+    ROW_PADDING -
+    SCROLLBAR -
+    COLUMN_GAP * Math.max(0, tracks.length - 1) -
+    tracks.reduce((sum, track) => sum + trackMinimum(track), 0);
+  const frs = flexible.reduce((sum, track) => sum + (track?.fr ?? 0), 0);
+  // Every column's cap is in proportion to its `fr`, so they all reach it together.
+  const perFr = frs > 0 ? Math.max(0, Math.min(room / frs, GROWTH_PER_FR)) : 0;
+  return tracks
+    .map((track, i) => {
+      const flex = flexible[i];
+      if (flex === null || flex === undefined) return track;
+      return `minmax(${String(flex.min)}px, ${String(Math.floor(flex.min + perFr * flex.fr))}px)`;
+    })
+    .join(' ');
+}
+
 export type { ColumnDef, SortingState };
 
 export interface DataTableProps<T> {
@@ -288,7 +322,10 @@ export function DataTable<T>({
   });
 
   const visibleColumns = table.getVisibleLeafColumns();
-  const template = visibleColumns.map((column) => column.columnDef.meta?.track ?? '1fr').join(' ');
+  const template = fitTracks(
+    visibleColumns.map((column) => column.columnDef.meta?.track ?? '1fr'),
+    width,
+  );
   const modelRows = table.getRowModel().rows;
   // A new PC's first sync is still bringing the rows: an empty table then is loading, not news.
   const arriving = useDataArriving();
@@ -401,7 +438,7 @@ export function DataTable<T>({
           <div
             key={group.id}
             role="row"
-            className="grid items-center gap-x-3 bg-surface-alt px-6"
+            className="grid items-center justify-start gap-x-3 bg-surface-alt px-6"
             style={{ gridTemplateColumns: template }}
           >
             {group.headers.map((header) => {
@@ -489,7 +526,7 @@ export function DataTable<T>({
             <div
               key={index}
               aria-hidden
-              className="grid items-center gap-x-3 border-b border-border px-6"
+              className="grid items-center justify-start gap-x-3 border-b border-border px-6"
               style={{ gridTemplateColumns: template, height: rowHeight }}
             >
               {visibleColumns.map((column) => (
@@ -520,7 +557,7 @@ export function DataTable<T>({
                   }}
                   onDoubleClick={activateOnClick ? undefined : () => onActivate?.(row.original)}
                   className={clsx(
-                    'absolute inset-x-0 grid cursor-pointer gap-x-3 border-b border-border px-6 transition-colors',
+                    'absolute inset-x-0 grid cursor-pointer justify-start gap-x-3 border-b border-border px-6 transition-colors',
                     rowAlign === 'start' ? 'items-start pt-3' : 'items-center',
                     selected || ticked ? 'bg-info-bg' : 'hover:bg-surface-alt',
                   )}

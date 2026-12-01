@@ -648,7 +648,7 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await page
     .getByRole('navigation')
-    .getByRole('button', { name: 'Stock opname', exact: true })
+    .getByRole('button', { name: 'Stok opname', exact: true })
     .first()
     .click();
   const sheet = page.getByTestId('inventory.desk.opname.work.sheet');
@@ -888,7 +888,10 @@ test('an owner checks a servisan whose first price came in below the list', asyn
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   // Its own tab in Perlu dicek; the row opens beside the table, with marking it checked there.
-  await page.getByRole('tab', { name: 'Harga di bawah daftar (1)' }).click();
+  const tab = page.getByRole('tab', { name: /Harga di bawah daftar/ });
+  // The count is a badge beside the label, never "(1)" in it.
+  await expect(tab).toHaveText('Harga di bawah daftar1');
+  await tab.click();
   const flagged = page.getByTestId('repair.desk.attention.belowLists.row.t-3');
   await expect(flagged).toContainText('K7Q-0010');
   await flagged.click();

@@ -99,17 +99,16 @@ export function useDebtReceipt(balance: NamedBalance): DebtReceipt {
     paidByQr,
     input,
     hint:
-      // Too much, or a method still to pick, is said once, under the payment.
-      paidByQr ||
-      input !== null ||
-      payment.entry.overpaid > 0 ||
-      Object.values(payment.entry.problems).includes('pick')
+      // Too much is said once, under the payment; a method still to pick, here.
+      paidByQr || input !== null || payment.entry.overpaid > 0
         ? null
-        : Object.values(payment.entry.problems).includes('qr')
-          ? tm('money.receive.waitQr')
-          : payment.entry.blocked
-            ? tm('money.qris.blockedHint')
-            : tm('money.receive.hint'),
+        : Object.values(payment.entry.problems).includes('pick')
+          ? tm('money.pay.problem.pick')
+          : Object.values(payment.entry.problems).includes('qr')
+            ? tm('money.receive.waitQr')
+            : payment.entry.blocked
+              ? tm('money.qris.blockedHint')
+              : tm('money.receive.hint'),
   };
 }
 

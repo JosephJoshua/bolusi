@@ -88,6 +88,7 @@
     "deviceNamePlaceholder": "For example: Counter phone 1",
     "ownerField": "Whose phone?",
     "ownerShared": "Store",
+    "ownerPersonal": "Personal",
     "ownerSelf": "Mine",
     "ownerSharedHint": "Everyone at the store can sign in.",
     "ownerSelfHint": "Only you can sign in.",
@@ -423,6 +424,8 @@
       "moneyRefundHint": "Give money back to customers",
       "moneyVoid": "Cancel payments",
       "moneyVoidHint": "Remove a payment recorded by mistake",
+      "moneyCheck": "Check statements",
+      "moneyCheckHint": "Tick transfer, QRIS and card payments off against the bank statement",
       "moneyCredit": "Pay later",
       "moneyCreditHint": "Hand a phone back before it is paid",
       "moneyAdjust": "Settle cash differences",
@@ -464,7 +467,9 @@
       "syncProblems": "Sync problems",
       "syncProblemsHint": "See and settle clashing changes",
       "aiScan": "Read paper with AI",
-      "aiScanHint": "Supplier notas and count sheets, using the AI budget"
+      "aiScanHint": "Supplier notas and count sheets, using the AI budget",
+      "aiAsk": "Ask AI",
+      "aiAskHint": "Questions about the business’s figures, using the AI budget"
     },
     "risky": "Risky · {hint}"
   },

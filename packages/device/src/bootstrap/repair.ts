@@ -7,7 +7,7 @@
  */
 import type { CommandIdentity } from '@bolusi/core';
 import type { ClientDatabase } from '@bolusi/db-client';
-import { MONEY_ENTRY_ENTITY, type QrisPort } from '@bolusi/modules/money';
+import { MONEY_ENTRY_ENTITY, type QrisPort, type ReceiptReader } from '@bolusi/modules/money';
 import type { OwnPayResult } from '@bolusi/modules/pay';
 import {
   REPAIR_DOCUMENT_KIND,
@@ -17,6 +17,7 @@ import {
   tn,
 } from '@bolusi/modules/repair';
 import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
+import type { CountSheetReadOutcome } from '@bolusi/modules/inventory';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
 import type { PhotoCapture } from '@bolusi/modules/screen-kit';
 import type { Kysely } from 'kysely';
@@ -98,6 +99,11 @@ export function createSessionRepairRuntime(deps: {
   /** The server's nota reader for a user (`ai-transport.ts`); absent ⇒ receiving reads no nota. */
   readonly readNota?:
     ((userId: string) => (mediaId: string) => Promise<NotaReadOutcome>) | undefined;
+  /** The server's count-sheet reader for a user (`ai-transport.ts`); absent ⇒ no sheet is read. */
+  readonly readCountSheet?:
+    ((userId: string) => (mediaId: string) => Promise<CountSheetReadOutcome>) | undefined;
+  /** The server's receipt reader for a user (`ai-transport.ts`); absent ⇒ no receipt is read. */
+  readonly readReceipt?: ((userId: string) => ReceiptReader) | undefined;
   /** The server this device syncs with, which serves customers' status pages. */
   readonly statusSite?: string | null;
 }): RepairRuntime {
@@ -125,6 +131,9 @@ export function createSessionRepairRuntime(deps: {
     identity,
     searchModels: (text, limit) => catalogModelSearch(repair!)(text, limit),
     scanCode: deps.scanCode,
+    capturePhoto: deps.media.capturePhoto,
+    readCountSheet: deps.readCountSheet?.(identity.userId),
+    loadPhoto: deps.media.loadThumbnail,
   });
   // Orders to suppliers ("Belanja"), signed with the name the slips print.
   const purchasing = createPurchasingRuntime({
@@ -152,6 +161,7 @@ export function createSessionRepairRuntime(deps: {
     inventory,
     purchasing,
     qris: deps.qris?.(identity.userId),
+    readReceipt: deps.readReceipt?.(identity.userId),
     ownPay: deps.ownPay?.(identity.userId),
     statusSite: deps.statusSite ?? null,
     scanCode: deps.scanCode,

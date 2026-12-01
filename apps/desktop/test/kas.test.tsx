@@ -287,7 +287,8 @@ describe('Kas on the PC', () => {
     const owed = await screen.findByTestId('money.desk.kas.owed.t-9');
     const inBefore = Number(text('money.desk.kas.in.total.value').replace(/\D/g, ''));
     expect(owed.textContent).toContain('Yulianus Wenda');
-    expect(owed.textContent).toContain('K7Q-0004');
+    // The code and "Sejak …" each stay whole on screen.
+    expect(owed.textContent).toContain('K7Q-\u20600004 ·\u00A0Sejak\u00A0');
     fireEvent.click(byTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     expect(text('money.desk.receive.owed')).toBe('Rp450.000');
@@ -467,8 +468,10 @@ describe('Kas on the PC', () => {
     fireEvent.click(await screen.findByTestId('money.desk.receive.qris.done'));
     await waitFor(() => expect(text('money.desk.receive.owed')).toBe('Rp350.000'));
     fireEvent.click(byTestId('money.desk.receive.pay.add'));
-    expect(byTestId('money.desk.receive.pay.line0.amount')).toHaveProperty('value', '350.000');
+    // The new line asks for its method before anything else.
+    expect(screen.queryByTestId('money.desk.receive.pay.line0.amount')).toBeNull();
     pick('money.desk.receive.pay.line0');
+    expect(byTestId('money.desk.receive.pay.line0.amount')).toHaveProperty('value', '350.000');
     fireEvent.click(byTestId('money.desk.receive.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.receive')).toBeNull());
     await waitFor(() => expect(screen.queryByTestId('money.desk.kas.owed.t-9')).toBeNull());
@@ -528,6 +531,46 @@ describe('Kas on the PC', () => {
     expect(screen.queryByTestId('money.desk.void.limit')).toBeNull();
     expect(byTestId('money.desk.void.asks').textContent).toBe('Perlu persetujuan pemilik toko.');
     expect(byTestId('money.desk.void.submit').textContent).toBe('Minta persetujuan');
+  });
+
+  it('lets an owner tick payments taken by hand off against the statement', async () => {
+    await openKas('Andi Pratama');
+    fireEvent.mouseDown(byTestId('money.desk.kas.tabs.checks'), { button: 0 });
+    fireEvent.click(byTestId('money.desk.kas.tabs.checks'));
+    const table = await screen.findByTestId('money.desk.checks.table');
+    // Transfers, EDC and QRIS taken by hand; cash is counted in the drawer, not here.
+    await within(table).findAllByText(/^Transfer BRI\s·/);
+    expect(within(table).getByText(/^EDC Mandiri\s·/)).toBeTruthy();
+    expect(within(table).queryByText(/Tunai/)).toBeNull();
+    // One already flagged stays, with who flagged it, and can only be found now.
+    expect(within(table).getAllByText(/^Ditandai\soleh/)).toHaveLength(1);
+    expect(within(table).getByText(/Ditandai\soleh\sAndi\sPratama/)).toBeTruthy();
+    // The day's cash tasks stay on their own tabs.
+    expect(screen.queryByTestId('money.desk.kas.count')).toBeNull();
+
+    fireEvent.click(within(table).getByRole('button', { name: /^Cocok: EDC Mandiri/ }));
+    // Found: it moves down with today's finds, and can still be flagged if that was a slip.
+    expect(await within(table).findByText(/^Dicocokkan\soleh\sAndi\sPratama/)).toBeTruthy();
+    expect(within(table).queryByRole('button', { name: /^Cocok: EDC Mandiri/ })).toBeNull();
+    expect(
+      within(table).getByRole('button', { name: /^Tidak ada di mutasi: EDC Mandiri/ }),
+    ).toBeTruthy();
+    // The note names the payment by its nota, as its row leads with it.
+    expect(await screen.findByText(/^K7Q-\u2060?0101: cocok\.$/)).toBeTruthy();
+    // The answers wait a moment while the list closes up under the pointer.
+    const flag = () =>
+      within(table).getByRole('button', {
+        name: /^Tidak ada di mutasi: Transfer BRI Rp\s?480\.000/,
+      });
+    expect(flag().hasAttribute('disabled')).toBe(true);
+    await waitFor(() => expect(flag().hasAttribute('disabled')).toBe(false));
+    fireEvent.click(flag());
+    await waitFor(() => expect(within(table).getAllByText(/^Ditandai\soleh/)).toHaveLength(2));
+  });
+
+  it('keeps the statement check from the counter', async () => {
+    await openKas();
+    expect(screen.queryByTestId('money.desk.kas.tabs.checks')).toBeNull();
   });
 
   it('moves between days in Riwayat', async () => {

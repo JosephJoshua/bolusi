@@ -47,6 +47,7 @@ export { ReorderableList } from './ReorderableList.js';
 export { RowDivider, Rows } from './Rows.js';
 export { SearchField } from './SearchField.js';
 export { SegmentedControl } from './SegmentedControl.js';
+export { CountBadge } from './CountBadge.js';
 export { CheckGrid } from './OptionGrid.js';
 export { Sheet } from './Sheet.js';
 export { StepHeader } from './StepHeader.js';

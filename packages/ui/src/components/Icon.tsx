@@ -60,6 +60,8 @@ export const ICON_GLYPHS = Object.freeze({
   settings: 'cog-outline',
   /** A PIN that is locked, or the screen lock. */
   lock: 'lock-outline',
+  /** A PIN the server did not take: sign in again (not "no access", which is the lock). */
+  key: 'key-outline',
   /** Settings: PIN rows (change your own, manage staff PINs). */
   pin: 'dialpad',
   /** Settings: how far a limited role (a manager) may go. */

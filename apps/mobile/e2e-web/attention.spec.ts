@@ -96,7 +96,8 @@ test('an owner sees a count that lowered stock, with who counted and why, and ma
   const section = page.getByTestId('attention.loweredCounts');
   await section.scrollIntoViewIfNeeded();
   await expect(section).toBeVisible();
-  await expect(section).toContainText('Stok berkurang saat dihitung (1)');
+  await expect(section).toContainText('Stok berkurang saat dihitung');
+  await expect(page.getByTestId('attention.loweredCounts.count')).toHaveText('1');
   const row = section.locator('[data-testid^="attention.loweredCount."]').first();
   await expect(row).toContainText('Dihitung 2 dari 3');
   await expect(row).toContainText('Pecah 1 saat dipasang');
@@ -160,7 +161,9 @@ test('a busy store: every section full, in the same order as the PC', async ({ p
     'attention.loweredCounts',
     'attention.lists',
   ]);
-  await expect(page.getByTestId('attention.requests')).toContainText('Persetujuan (13)');
+  await expect(page.getByTestId('attention.requests')).toContainText('Persetujuan');
+  // The count is a badge beside the title, never "(13)" in it.
+  await expect(page.getByTestId('attention.requests.count')).toHaveText('13');
   await shoot(page, 'phone-busy');
   await page.getByTestId('attention.countChanges').scrollIntoViewIfNeeded();
   await shoot(page, 'phone-busy-cash');

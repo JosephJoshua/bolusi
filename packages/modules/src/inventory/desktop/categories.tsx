@@ -203,9 +203,9 @@ export function CategoriesPage({ onBack }: CategoriesPageProps): React.JSX.Eleme
           key={open === 'new' ? 'new' : open.id}
           category={open === 'new' ? undefined : open}
           onClose={() => setOpen(null)}
-          onDone={(saved) => {
+          onDone={(saved, undo) => {
             setOpen(null);
-            if (saved !== null) setNotice(saved);
+            if (saved !== null) setNotice(saved, undo);
           }}
         />
       )}
@@ -267,7 +267,7 @@ export interface CategoryDialogProps {
   readonly category?: CategoryRow | undefined;
   readonly onClose: () => void;
   /** Saved, with the notice to show (how many names changed), or null when nothing changed. */
-  readonly onDone: (notice: string | null) => void;
+  readonly onDone: (notice: string | null, undo?: () => Promise<void>) => void;
 }
 
 export function CategoryDialog({
@@ -284,7 +284,7 @@ export function CategoryDialog({
   const labelled = draft.fields.filter((f) => f.label.trim() !== '');
 
   const finish = (outcome: Awaited<ReturnType<typeof form.save>>): void => {
-    if (outcome.status === 'saved') onDone(outcome.notice);
+    if (outcome.status === 'saved') onDone(outcome.notice, outcome.undo);
     if (outcome.status !== 'blocked') return;
     // The first thing to fix gets the keyboard, scrolled into sight in a long dialog.
     const target =

@@ -123,6 +123,36 @@ test('a printed sheet is typed in', async ({ page }) => {
   await expect(page.getByTestId('inventory.opname.count.typing')).toHaveCount(0);
 });
 
+for (const [size, viewport] of Object.entries(SIZES)) {
+  test(`a printed sheet is filled from a photo of it (${size})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openOpnames(page);
+    await openCurrent(page);
+    await tap(page, 'inventory.opname.detail.typePaper');
+    await page.locator('[data-testid^="inventory.opname.paper.sheet."]').first().click();
+    await shoot(page, `${size}-08b-typing`);
+    await tap(page, 'inventory.opname.count.fromPhoto');
+    await expect(page.getByTestId('inventory.opname.scan.row.10')).toBeVisible();
+    // The row read unclearly shows its strip of the photo, why, and boxes to type what it says.
+    await expect(page.getByTestId('inventory.opname.scan.row.5.strip')).toBeVisible();
+    await shoot(page, `${size}-09-scan`);
+    await tap(page, 'inventory.opname.scan.filter.check');
+    await shoot(page, `${size}-09b-scan-check`);
+    await tap(page, 'inventory.opname.scan.filter.all');
+    await page.getByTestId('inventory.opname.scan.row.5').scrollIntoViewIfNeeded();
+    await shoot(page, `${size}-10-scan-unclear`);
+    await tap(page, 'inventory.opname.scan.row.5.confirm');
+    await expect(page.getByTestId('inventory.opname.scan.primary')).toContainText(
+      'Simpan 10 baris',
+    );
+    await tap(page, 'inventory.opname.scan.primary');
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Hitungan dari foto disimpan' }),
+    ).toBeVisible();
+    await shoot(page, `${size}-11-scan-saved`);
+  });
+}
+
 test('the print step offers what to print', async ({ page }) => {
   await openOpnames(page);
   await openCurrent(page);
@@ -184,7 +214,7 @@ test('the owner approves, and the next opname starts', async ({ page }) => {
   await page.getByRole('button', { name: 'Kembali' }).first().click();
   await page.getByRole('tab', { name: 'Perlu dicek' }).click();
   const waiting = page.getByTestId('attention.list.opnameWaiting');
-  await expect(waiting).toContainText('Stock opname menunggu persetujuan');
+  await expect(waiting).toContainText('Stok opname menunggu persetujuan');
   await waiting.scrollIntoViewIfNeeded();
   await shoot(page, 'phone-14a-attention');
   await waiting.click();
@@ -196,7 +226,7 @@ test('the owner approves, and the next opname starts', async ({ page }) => {
   await shoot(page, 'phone-14-approve');
   await tap(page, 'inventory.opname.approve.primary');
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Stock opname disetujui.',
+    'Stok opname disetujui.',
   );
   await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText('Disetujui');
   await shoot(page, 'phone-15-approved');

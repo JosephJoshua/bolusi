@@ -13,6 +13,7 @@ import {
 } from '@bolusi/ui-web';
 import {
   Ban,
+  Camera,
   CheckCheck,
   ClipboardCheck,
   Ellipsis,
@@ -27,6 +28,7 @@ import type { DocumentPrinter } from '../../screen-kit/index.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useApplyOpname } from '../opname/actions.js';
+import { useSheetScanOffered } from '../opname/sheet-scan-form.js';
 import type { OpnameRow, OpnameSheetPrintRow } from '../opname/queries.js';
 import {
   OPNAME_STAGE_CHIP,
@@ -45,10 +47,12 @@ import {
   SubmitOpnameDialog,
 } from './opname-dialogs.js';
 import { OpnameReview } from './OpnameReview.js';
+import { SheetScanDialog } from './SheetScanDialog.js';
 import { STAGE_ICON } from './stage.js';
 
 type Tab = 'count' | 'review';
-type Task = 'submit' | 'approve' | 'reject' | 'print' | { readonly recount: readonly string[] };
+type Task =
+  'submit' | 'approve' | 'reject' | 'print' | 'scan' | { readonly recount: readonly string[] };
 
 export interface OpnameWorkProps {
   readonly opname: OpnameRow;
@@ -119,57 +123,69 @@ export function OpnameWork({
   ) : null;
   const counting = opname.stage === 'counting' && counts;
   const papers = loaded?.papers ?? [];
+  const scans = useSheetScanOffered();
   // Print a sheet, or pick a printed one to type in: one menu, its label saying which is open.
   const paperTools =
     counting && (printer !== null || papers.length > 0) ? (
-      <Menu
-        align="end"
-        trigger={
+      <>
+        {/* A printed sheet being typed in can be filled from a photo of it instead. */}
+        {typing !== null && scans ? (
           <Button
-            label={
-              typing === null
-                ? ti('inventory.opname.paper.menu')
-                : ti('inventory.opname.paper.typing', {
-                    date: sheetPrintedText(typing.printedAt, Date.now()),
-                  })
-            }
-            icon={typing === null ? FileText : Keyboard}
-            data-testid={`${testId}.paper`}
+            label={ti('inventory.opname.scan.action')}
+            icon={Camera}
+            onClick={() => setTask('scan')}
+            data-testid={`${testId}.scan`}
           />
-        }
-        items={[
-          ...(printer === null
-            ? []
-            : [
-                {
-                  key: 'print',
-                  label: ti('inventory.opname.paper.print'),
-                  icon: Printer,
-                  onSelect: () => setTask('print'),
-                },
-              ]),
-          ...papers.map((paper, i) => ({
-            key: paper.sheetId,
-            label: ti('inventory.opname.paper.sheetLabel', {
-              date: formatDateTime(paper.printedAt),
-              name: paper.printedByName ?? '',
-            }),
-            icon: Keyboard,
-            separated: i === 0 && printer !== null,
-            onSelect: () => setTyping(paper),
-          })),
-          ...(typing === null
-            ? []
-            : [
-                {
-                  key: 'live',
-                  label: ti('inventory.opname.paper.live'),
-                  separated: true,
-                  onSelect: () => setTyping(null),
-                },
-              ]),
-        ]}
-      />
+        ) : null}
+        <Menu
+          align="end"
+          trigger={
+            <Button
+              label={
+                typing === null
+                  ? ti('inventory.opname.paper.menu')
+                  : ti('inventory.opname.paper.typing', {
+                      date: sheetPrintedText(typing.printedAt, Date.now()),
+                    })
+              }
+              icon={typing === null ? FileText : Keyboard}
+              data-testid={`${testId}.paper`}
+            />
+          }
+          items={[
+            ...(printer === null
+              ? []
+              : [
+                  {
+                    key: 'print',
+                    label: ti('inventory.opname.paper.print'),
+                    icon: Printer,
+                    onSelect: () => setTask('print'),
+                  },
+                ]),
+            ...papers.map((paper, i) => ({
+              key: paper.sheetId,
+              label: ti('inventory.opname.paper.sheetLabel', {
+                date: formatDateTime(paper.printedAt),
+                name: paper.printedByName ?? '',
+              }),
+              icon: Keyboard,
+              separated: i === 0 && printer !== null,
+              onSelect: () => setTyping(paper),
+            })),
+            ...(typing === null
+              ? []
+              : [
+                  {
+                    key: 'live',
+                    label: ti('inventory.opname.paper.live'),
+                    separated: true,
+                    onSelect: () => setTyping(null),
+                  },
+                ]),
+          ]}
+        />
+      </>
     ) : null;
   const done = (notice: InventoryKey): void => {
     setTask(null);
@@ -359,6 +375,19 @@ export function OpnameWork({
           printer={printer}
           onClose={() => setTask(null)}
           onDone={() => done('inventory.opname.done.printed')}
+        />
+      ) : task === 'scan' && typing !== null && loaded?.sheet != null ? (
+        <SheetScanDialog
+          opname={opname}
+          lines={loaded.sheet.lines}
+          categories={categories}
+          sheetId={typing.sheetId}
+          sheetLabel={ti('inventory.opname.paper.sheetLabel', {
+            date: formatDateTime(typing.printedAt),
+            name: typing.printedByName ?? '',
+          })}
+          onClose={() => setTask(null)}
+          onDone={() => done('inventory.opname.scan.done')}
         />
       ) : task === 'reject' ? (
         <RejectOpnameDialog

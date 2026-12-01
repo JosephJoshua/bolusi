@@ -6,8 +6,8 @@
  * Three layouts:
  * - `fill` (default), an answer in a form or a place's sections: the options share the full width in
  *   equal cells, as many to a row as fit every label on one line, so short answers sit in one row
- *   across the screen and long ones fall to two columns or a stack. A row the options do not fill
- *   stretches its cells, so the control always ends on the content's right edge (`OptionGrid`).
+ *   across the screen and long ones fall to two columns or a stack, never a lone cell under a full
+ *   row (`OptionGrid`).
  * - `scroll`, a list's views with counts ("Antrean (12)"): one compact row that scrolls sideways in
  *   a `ChipRow`, so a long set keeps one line's height; the edge with more fades, and the picked
  *   option is scrolled into sight.
@@ -19,10 +19,12 @@
  */
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useRef } from 'react';
 
 import { ChipRow, useRevealInRow } from './ChipRow.js';
+import { CountBadge } from './CountBadge.js';
 import { OptionGrid, type GridOption } from './OptionGrid.js';
-import { border, color, numeric, radius, size as sizes, space, touch, type } from '../tokens.js';
+import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
 
 /** Grows a compact pill's touch height to the §1.4 floor without growing what is drawn. */
 const COMPACT_SLOP = (touch.min - sizes.control) / 2;
@@ -70,12 +72,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexDirection: 'row',
     columnGap: space.xs,
-  },
-  count: {
-    minWidth: sizes.iconChip,
-    paddingHorizontal: space.xs,
-    borderRadius: radius.full,
-    alignItems: 'center',
   },
   // No lineHeight on a pill's one line of text: with it, Android 15+ dropped the last word of
   // "Tidak dicek" while the measured box still held it (RN issue #57110; QA runs 1 to 5). The pill's
@@ -147,23 +143,11 @@ function PillRow<V extends string>({
           {option.label}
         </Text>
         {option.count === undefined ? null : (
-          <View
+          <CountBadge
+            count={option.count}
+            selected={selected}
             testID={`${testID}.${option.value}.count`}
-            style={[
-              styles.count,
-              { backgroundColor: selected ? color.onPrimary : color.surfaceAlt },
-            ]}
-          >
-            <Text
-              style={[
-                styles.compactLabel,
-                numeric,
-                { color: selected ? color.primary : color.textMuted },
-              ]}
-            >
-              {String(option.count)}
-            </Text>
-          </View>
+          />
         )}
       </Option>
     );
@@ -182,18 +166,27 @@ function PillRow<V extends string>({
   );
 }
 
-/** One option's pressable; inside a scrolling row the picked one asks to be in sight. */
+/**
+ * One option's pressable; inside a scrolling row the picked one asks to be in sight: when it is
+ * laid out, and when it becomes the picked one (a tap on a chip half under the fade).
+ */
 function Option({
   selected,
   ...props
 }: React.ComponentProps<typeof Pressable> & { readonly selected: boolean }): React.JSX.Element {
   const reveal = useRevealInRow();
+  const box = useRef<{ x: number; width: number } | null>(null);
+  useEffect(() => {
+    if (selected && reveal !== null && box.current !== null)
+      reveal(box.current.x, box.current.width);
+  }, [selected, reveal]);
   const onLayout =
-    selected && reveal !== null
-      ? (event: LayoutChangeEvent) => {
+    reveal === null
+      ? undefined
+      : (event: LayoutChangeEvent) => {
           const { x, width } = event.nativeEvent.layout;
-          reveal(x, width);
-        }
-      : undefined;
+          box.current = { x, width };
+          if (selected) reveal(x, width);
+        };
   return <Pressable {...props} onLayout={onLayout} />;
 }

@@ -125,3 +125,161 @@ export const ReadNotaRes = z.object({
   totalCheck: z.boolean().nullable(),
 });
 export type ReadNotaRes = z.infer<typeof ReadNotaRes>;
+
+// ============ POST /v1/ai/read/count-sheet ============
+/** Read a filled stock-opname count sheet from a photo already uploaded from this store. */
+export const ReadCountSheetReq = z.object({ mediaId: z.string().uuid() }).strict();
+
+/** The most pieces one row of a count sheet may carry. */
+export const COUNT_SHEET_MAX = 100_000;
+
+/**
+ * One numbered row of the printed sheet with what was written in its boxes. The row number is the
+ * one printed beside the part, so the device puts each count on the part the sheet listed there.
+ */
+export const CountSheetLine = z
+  .object({
+    row: z.number().int().min(1).max(10_000),
+    /**
+     * The part's name as printed on the row, so the device can tell a row whose number now belongs
+     * to another part (a part added or renamed since the sheet was printed).
+     */
+    name: z.string().max(200),
+    /** The count written in the "Jumlah" box; null when the box is empty or unreadable. */
+    count: z.number().int().min(0).max(COUNT_SHEET_MAX).nullable(),
+    /** The count written in the "Rusak" box; null when it is empty. */
+    damaged: z.number().int().min(0).max(COUNT_SHEET_MAX).nullable(),
+    /** False when a box is blurred, crossed out, overwritten or ambiguous: the row is counted again. */
+    sure: z.boolean(),
+    /** Where the row sits down the photo, in thousandths of its height from the top edge. */
+    top: z.number().int().min(0).max(1000).nullable(),
+  })
+  .strict();
+export type CountSheetLine = z.infer<typeof CountSheetLine>;
+
+/** What one photo of a count sheet says: its printed reference and each row read. */
+export const CountSheetReading = z
+  .object({
+    /** The opname number printed at the top of the sheet, to tell a sheet of another opname. */
+    reference: z.string().max(100).nullable(),
+    lines: z.array(CountSheetLine).max(1000),
+  })
+  .strict();
+export type CountSheetReading = z.infer<typeof CountSheetReading>;
+
+/**
+ * The reading with each row the server could not take marked: a row number read twice keeps
+ * neither, since which part it belongs to is then a guess.
+ */
+export const ReadCountSheetRes = z.object({
+  reading: CountSheetReading,
+  /** Row numbers read more than once on the photo. */
+  repeatedRows: z.array(z.number().int().min(1)),
+});
+export type ReadCountSheetRes = z.infer<typeof ReadCountSheetRes>;
+
+// ============ POST /v1/ai/read/receipt ============
+/** A category the person may file the cost under, as their form offers it. */
+export const ReceiptCategoryChoice = z
+  .object({ id: z.string().min(1).max(100), name: z.string().min(1).max(100) })
+  .strict();
+export type ReceiptCategoryChoice = z.infer<typeof ReceiptCategoryChoice>;
+
+/**
+ * Read a shop's receipt (struk) for a store cost from a photo already uploaded from this store,
+ * with the business's cost categories so one can be suggested.
+ */
+export const ReadReceiptReq = z
+  .object({
+    mediaId: z.string().uuid(),
+    categories: z.array(ReceiptCategoryChoice).max(60),
+  })
+  .strict();
+export type ReadReceiptReq = z.infer<typeof ReadReceiptReq>;
+
+/** What a receipt says, as the model read it. Every field may be missing from the paper. */
+export const ReceiptReading = z
+  .object({
+    /** The shop's name as printed. */
+    shop: z.string().max(200).nullable(),
+    /** `YYYY-MM-DD`. */
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable(),
+    /** What was bought, in a few plain Indonesian words ("Bensin motor", "Galon air"). */
+    what: z.string().max(100).nullable(),
+    /** The amount paid, in rupiah. */
+    totalRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
+    /** False when the total is blurred, overwritten, handwritten over, or could be read two ways. */
+    sure: z.boolean(),
+    /** One of the categories asked with, or null when none fits. */
+    categoryId: z.string().max(100).nullable(),
+  })
+  .strict();
+export type ReceiptReading = z.infer<typeof ReceiptReading>;
+
+export const ReadReceiptRes = z.object({ reading: ReceiptReading });
+export type ReadReceiptRes = z.infer<typeof ReadReceiptRes>;
+
+// ============ POST /v1/ai/measure ============
+/**
+ * The business catalog the assistant and saved charts ask (docs/ai.md): a named measure over a
+ * date range, broken down one way. The server writes the SQL; a model only ever picks from these.
+ */
+export const AI_MEASURES = [
+  'repair.received',
+  'repair.returned',
+  'repair.cancelled',
+  'money.payments',
+  'money.refunds',
+] as const;
+export type AiMeasure = (typeof AI_MEASURES)[number];
+
+export const AI_BREAKDOWNS = ['total', 'store', 'day', 'technician'] as const;
+export type AiBreakdown = (typeof AI_BREAKDOWNS)[number];
+
+/** The longest range one question covers, so a query stays cheap. */
+export const AI_MEASURE_MAX_DAYS = 400;
+
+const zDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const MeasureReq = z
+  .object({
+    measure: z.enum(AI_MEASURES),
+    /** Store days (WIT), both ends included. */
+    from: zDay,
+    to: zDay,
+    by: z.enum(AI_BREAKDOWNS),
+    /** Only these stores; absent, every store the person may read it in. */
+    storeIds: z.array(z.string().uuid()).min(1).max(100).optional(),
+  })
+  .strict();
+export type MeasureReq = z.infer<typeof MeasureReq>;
+
+export const MeasureRes = z.object({
+  measure: z.enum(AI_MEASURES),
+  unit: z.enum(['count', 'rupiah']),
+  from: zDay,
+  to: zDay,
+  by: z.enum(AI_BREAKDOWNS),
+  /** The stores the figures cover: those asked, or every one the person may read it in. */
+  stores: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
+  /** One row per store, day or technician (one row for `total`), largest first; days in order. */
+  rows: z.array(z.object({ key: z.string(), label: z.string(), value: z.number().int() })),
+  total: z.number().int(),
+});
+export type MeasureRes = z.infer<typeof MeasureRes>;
+
+// ============ POST /v1/ai/ask ============
+/** An owner's question about the business's figures, in their own words. */
+export const AskReq = z.object({ question: z.string().trim().min(1).max(500) }).strict();
+export type AskReq = z.infer<typeof AskReq>;
+
+export const AskRes = z.object({
+  /** The answer in Indonesian, worded from `results` only; null when nothing could answer it. */
+  answer: z.string().nullable(),
+  /** The figures the answer was worded from, to show beside it. */
+  results: z.array(MeasureRes),
+});
+export type AskRes = z.infer<typeof AskRes>;

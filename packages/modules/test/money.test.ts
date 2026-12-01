@@ -1086,3 +1086,168 @@ describe('the drawer', () => {
     expect((await read([])).rows).toEqual([]);
   });
 });
+
+describe('owners tick non-cash payments off against the statement', () => {
+  async function paidByHand(harness: RepairHarness) {
+    const document = await openTicket(harness);
+    const transfer = (await harness.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BCA 123' },
+      harness.storeOwnerId,
+    )) as { accountId: string };
+    const { entryIds } = (await harness.money(
+      'receivePayments',
+      {
+        document,
+        payments: [
+          { account: `account:${transfer.accountId}`, amount: 40_000 },
+          { account: 'cash', amount: 10_000 },
+        ],
+      },
+      harness.cashierId,
+    )) as { entryIds: string[] };
+    return { document, transferId: entryIds[0]!, cashId: entryIds[1]! };
+  }
+  const open = async (harness: RepairHarness) =>
+    (await harness.moneyQuery('paymentChecks', {}, harness.storeOwnerId)).rows as MoneyEntryRow[];
+
+  test('a transfer waits on the list until an owner finds it; a missing one stays flagged', async () => {
+    h = await openRepairHarness(520);
+    const { transferId, cashId } = await paidByHand(h);
+    // Cash is counted in the drawer, not on a statement.
+    expect((await open(h)).map((row) => row.id)).toEqual([transferId]);
+    await expectRefused(
+      h.money('checkPayment', { entryId: transferId, outcome: 'matched' }, h.cashierId),
+      'PERMISSION_DENIED',
+    );
+    await expectRefused(
+      h.money('checkPayment', { entryId: cashId, outcome: 'matched' }, h.storeOwnerId),
+      'INVALID_TRANSITION',
+      'notCheckable',
+    );
+
+    await h.money('checkPayment', { entryId: transferId, outcome: 'missing' }, h.storeOwnerId);
+    const [flagged] = await open(h);
+    expect(flagged).toMatchObject({
+      id: transferId,
+      checkedOutcome: 'missing',
+      checkedBy: h.storeOwnerId,
+      createdBy: h.cashierId,
+    });
+    await expectRefused(
+      h.money('checkPayment', { entryId: transferId, outcome: 'missing' }, h.storeOwnerId),
+      'INVALID_TRANSITION',
+      'alreadyChecked',
+    );
+    // Found after all: matched, off the list, still listed when asking for everything.
+    await h.money('checkPayment', { entryId: transferId, outcome: 'matched' }, h.storeOwnerId);
+    expect(await open(h)).toEqual([]);
+    const all = await h.moneyQuery('paymentChecks', { open: false }, h.storeOwnerId);
+    expect(all.rows).toMatchObject([{ id: transferId, checkedOutcome: 'matched' }]);
+    // Found today: listed again to look over, until the day it was found has passed.
+    const [found] = all.rows as MoneyEntryRow[];
+    const owner = h;
+    const since = async (at: number) =>
+      (await owner.moneyQuery('paymentChecks', { matchedSince: at }, owner.storeOwnerId)).rows;
+    expect(await since(found!.checkedAt!)).toMatchObject([{ id: transferId }]);
+    expect(await since(found!.checkedAt! + 1)).toEqual([]);
+    // And it can still be flagged missing, if it was a slip.
+    await h.money('checkPayment', { entryId: transferId, outcome: 'missing' }, h.storeOwnerId);
+    expect(await since(found!.checkedAt!)).toEqual([]);
+    expect(await open(h)).toMatchObject([{ id: transferId, checkedOutcome: 'missing' }]);
+    await expectBalancedBooks(h);
+  });
+
+  test('an answer given by mistake is taken back, and the payment waits for a check again', async () => {
+    h = await openRepairHarness(9564);
+    const { transferId } = await paidByHand(h);
+    await h.money('checkPayment', { entryId: transferId, outcome: 'matched' }, h.storeOwnerId);
+    expect(await open(h)).toEqual([]);
+    // Batalkan: back to unchecked, with no one named as having checked it.
+    await h.money('checkPayment', { entryId: transferId, outcome: null }, h.storeOwnerId);
+    expect(await open(h)).toMatchObject([
+      { id: transferId, checkedOutcome: null, checkedBy: null, checkedAt: null },
+    ]);
+    await expectRefused(
+      h.money('checkPayment', { entryId: transferId, outcome: null }, h.storeOwnerId),
+      'INVALID_TRANSITION',
+      'alreadyChecked',
+    );
+    await expectRefused(
+      h.money('checkPayment', { entryId: transferId, outcome: null }, h.cashierId),
+      'PERMISSION_DENIED',
+    );
+    await expectBalancedBooks(h);
+  });
+
+  test('a voided payment leaves the list and can no longer be checked', async () => {
+    h = await openRepairHarness(521);
+    const { transferId } = await paidByHand(h);
+    await h.money('checkPayment', { entryId: transferId, outcome: 'missing' }, h.storeOwnerId);
+    await h.money('voidPayment', { entryId: transferId, reason: 'Tidak masuk' }, h.storeOwnerId);
+    expect(await open(h)).toEqual([]);
+    await expectRefused(
+      h.money('checkPayment', { entryId: transferId, outcome: 'matched' }, h.storeOwnerId),
+      'INVALID_TRANSITION',
+      'alreadyVoided',
+    );
+  });
+
+  test('a device cannot record a payment as confirmed by a provider', async () => {
+    h = await openRepairHarness(522);
+    const document = await openTicket(h);
+    const { paymentOp } = await import('../src/money/index.js');
+    const ctx = h.runtime.commands.createContext(h.cashierId);
+    const forged = h.runtime.commands.execute(
+      {
+        permission: 'money.receive',
+        input: { parse: (x: unknown) => x },
+        handler: (_input: unknown, c: typeof ctx) => {
+          const op = paymentOp(c, document, {
+            account: 'cash',
+            amount: 10_000,
+            reference: null,
+            tendered: null,
+          });
+          return { ops: [{ ...op, payload: { ...op.payload, provider: 'xendit' } }], result: null };
+        },
+      } as never,
+      {} as never,
+      ctx,
+    );
+    await expectRefused(forged, 'VALIDATION_FAILED', 'providerConfirmed');
+  });
+
+  test('cash into an extra drawer is counted, never checked against a statement', async () => {
+    h = await openRepairHarness(524);
+    const { drawer } = (await h.money('saveDrawer', { name: 'Laci aksesoris' }, h.ownerId)) as {
+      drawer: string;
+    };
+    const document = await openTicket(h);
+    const { entryIds } = (await h.money(
+      'receivePayments',
+      { document, payments: [{ account: drawer, amount: 20_000 }] },
+      h.storeOwnerId,
+    )) as { entryIds: string[] };
+    expect(await open(h)).toEqual([]);
+    await expectRefused(
+      h.money('checkPayment', { entryId: entryIds[0]!, outcome: 'matched' }, h.storeOwnerId),
+      'INVALID_TRANSITION',
+      'notCheckable',
+    );
+  });
+
+  test('on a shared device an owner ticks payments off only with a PIN the server checked', async () => {
+    let proven = true;
+    h = await openRepairHarness(523, undefined, { decisionProven: () => proven });
+    const { transferId } = await paidByHand(h);
+    proven = false;
+    await expectRefused(
+      h.money('checkPayment', { entryId: transferId, outcome: 'missing' }, h.storeOwnerId),
+      'PERMISSION_DENIED',
+    );
+    proven = true;
+    await h.money('checkPayment', { entryId: transferId, outcome: 'missing' }, h.storeOwnerId);
+    expect((await open(h))[0]?.checkedOutcome).toBe('missing');
+  });
+});

@@ -43,6 +43,8 @@ export {
 } from './motion.js';
 export type { EntranceFrom, EntranceOptions, Wipe } from './motion.js';
 export { FRESH_MS, markFresh, useFresh } from './fresh.js';
+export { PIN_REFUSED, SignInAgainContext, useSignInAgain } from './sign-in-again.js';
+export type { SignInAgain } from './sign-in-again.js';
 export { setDataArriving, useDataArriving } from './arrival.js';
 export { useChangeDirection } from './direction.js';
 export type { ChangeDirection } from './direction.js';
@@ -127,6 +129,7 @@ export type { QrCodeProps } from './components/QrCode.js';
 export type { QuantityStepperProps } from './components/QuantityStepper.js';
 export type { SearchFieldProps } from './components/SearchField.js';
 export type { SegmentedControlProps, SegmentedOption } from './components/SegmentedControl.js';
+export type { CountBadgeProps } from './components/CountBadge.js';
 export type { CheckGridProps, GridOption } from './components/OptionGrid.js';
 export type { ReorderableListProps } from './components/ReorderableList.js';
 export type { SheetProps } from './components/Sheet.js';
