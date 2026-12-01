@@ -124,9 +124,12 @@ or the budget is spent the cost stays unchecked and is read on a later run.
 ## The assistant's catalog
 
 Every figure the assistant states, and every saved chart, comes from a named measure in
-`apps/server/src/ai/catalog.ts` (servisan masuk, diambil, batal; pembayaran; refund), never
-from SQL a model wrote. `POST /v1/ai/measure` runs one over store days (WIT), broken down by
-store, day or technician. It covers only the stores where the person has "Tanya AI"
+`apps/server/src/ai/catalog.ts` (servisan masuk, diambil, batal; pembayaran; refund; biaya toko
+and uang masuk lain from Kas; sparepart terpakai from Barang), never from SQL a model wrote.
+`POST /v1/ai/measure` runs one over store days (WIT), broken down by what that measure takes:
+store, day, technician, phone brand (servisan), Kas category (biaya, uang masuk) or part
+(sparepart). Per brand or per part, the ten largest rows are listed and the rest folded into
+one row such as "12 sparepart lain"; a category reads as the owner named it. It covers only the stores where the person has "Tanya AI"
 (`platform.ai_ask`, owners and Manajer by default) and the measure's own read permission;
 naming another store is refused.
 
