@@ -218,6 +218,8 @@ export const pricesSetApplier: Applier = async (db, op) => {
 export const storePricesSetApplier: Applier = async (db, op) => {
   const { prices } = payloadOf<StorePricesSetPayload>(op);
   const storeId = storeOf(op);
+  // The rows live under the entity a re-fold clears; an op for another store's entity has none.
+  if (op.entityId !== storeId) return;
   for (const { itemId, categoryId, price } of prices) {
     await db
       .deleteFrom('salesStorePrices')

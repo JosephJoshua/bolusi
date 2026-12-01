@@ -398,6 +398,36 @@ describe('sell prices', () => {
     ).rejects.toThrow();
   });
 
+  test('an item taken off the list can lose its prices, but gets no new ones', async () => {
+    const h = await harness(45);
+    const softcase = await item(h);
+    await h.sales(
+      'setPrices',
+      { itemId: softcase, prices: [{ categoryId: h.tenantId, price: 35_000 }] },
+      h.ownerId,
+    );
+    await h.runInventory(
+      'editItem',
+      { itemId: softcase, archived: true, name: 'Softcase iPhone 13', code: null, fits: [] },
+      h.storeOwnerId,
+    );
+    await expectRefused(
+      h.sales(
+        'setPrices',
+        { itemId: softcase, prices: [{ categoryId: h.tenantId, price: 30_000 }] },
+        h.ownerId,
+      ),
+      'ENTITY_NOT_FOUND',
+      'sales.refusal.itemNotFound',
+    );
+    await h.sales(
+      'setPrices',
+      { itemId: softcase, prices: [{ categoryId: h.tenantId, price: null }] },
+      h.ownerId,
+    );
+    expect((await prices(h, softcase))[0]).toMatchObject({ price: null, listPrice: null });
+  });
+
   test("the server refuses a store price op aimed at another store's prices", async () => {
     const h = await harness(44);
     const softcase = await item(h);

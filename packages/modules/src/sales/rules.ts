@@ -118,57 +118,81 @@ export const customerBonLimitSetRule: Rule = async (op, { db }) => {
   if (bonLimit !== null && bonLimit > 0) requirePhone(customer, 'bonLimit');
 };
 
-/** Every category given is on the list; Umum is the business's id and always is. */
+interface PriceRow {
+  readonly categoryId: string;
+  readonly price: number | null;
+}
+
+/**
+ * Every category priced is on the list; Umum is the business's id and always is. Clearing a price
+ * only needs the category to have existed, so a price left on one taken off the list can go.
+ */
 async function requireCategories(
   db: Db,
   op: SignedOperation,
-  categoryIds: readonly string[],
+  rows: readonly PriceRow[],
 ): Promise<void> {
-  const asked = [...new Set(categoryIds)].filter((id) => id !== op.tenantId);
-  if (asked.length === 0) return;
-  const listed = await db
-    .selectFrom('salesPriceCategories')
-    .select('id')
-    .where('tenantId', '=', op.tenantId)
-    .where('archived', '=', 0)
-    .where('id', 'in', asked)
-    .execute();
-  if (listed.length === asked.length) return;
-  throw refuse('categoryNotFound', {
-    code: 'VALIDATION_FAILED',
-    details: { field: 'prices', issue: 'a category is not on the list' },
-  });
+  const ids = (setting: boolean): string[] => [
+    ...new Set(
+      rows
+        .filter((row) => (row.price !== null) === setting)
+        .map((row) => row.categoryId)
+        .filter((id) => id !== op.tenantId),
+    ),
+  ];
+  for (const setting of [true, false]) {
+    const asked = ids(setting);
+    if (asked.length === 0) continue;
+    let query = db
+      .selectFrom('salesPriceCategories')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('id', 'in', asked);
+    if (setting) query = query.where('archived', '=', 0);
+    if ((await query.execute()).length === asked.length) continue;
+    throw refuse('categoryNotFound', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'prices', issue: 'a category is not on the list' },
+    });
+  }
 }
 
-/** Every item priced is on the business's list and still sold. */
+/**
+ * Every item priced is on the business's list and still sold. Clearing a price only needs the item
+ * to exist, so an item taken off the list can lose its prices.
+ */
 async function requireItems(
   db: Db,
   op: SignedOperation,
-  itemIds: readonly string[],
+  rows: readonly { readonly itemId: string; readonly price: number | null }[],
 ): Promise<void> {
-  const asked = [...new Set(itemIds)];
-  const found = await db
-    .selectFrom('inventoryItems')
-    .select('id')
-    .where('tenantId', '=', op.tenantId)
-    .where('archived', '=', 0)
-    .where('id', 'in', asked)
-    .execute();
-  if (found.length === asked.length) return;
-  throw refuse('itemNotFound', {
-    code: 'ENTITY_NOT_FOUND',
-    details: { field: 'prices', issue: 'an item is not on the list' },
-  });
+  for (const setting of [true, false]) {
+    const asked = [
+      ...new Set(rows.filter((row) => (row.price !== null) === setting).map((row) => row.itemId)),
+    ];
+    if (asked.length === 0) continue;
+    let query = db
+      .selectFrom('inventoryItems')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('id', 'in', asked);
+    if (setting) query = query.where('archived', '=', 0);
+    if ((await query.execute()).length === asked.length) continue;
+    throw refuse('itemNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { field: 'prices', issue: 'an item is not on the list' },
+    });
+  }
 }
 
 export const pricesSetRule: Rule = async (op, { db }) => {
   const { prices } = payloadOf<PricesSetPayload>(op);
-  await requireItems(db, op, [op.entityId]);
-  await requireCategories(
+  await requireItems(
     db,
     op,
-    prices.map((row) => row.categoryId),
+    prices.map((row) => ({ itemId: op.entityId, price: row.price })),
   );
+  await requireCategories(db, op, prices);
 };
 
 export const storePricesSetRule: Rule = async (op, { db }) => {
@@ -179,14 +203,6 @@ export const storePricesSetRule: Rule = async (op, { db }) => {
     });
   }
   const { prices } = payloadOf<StorePricesSetPayload>(op);
-  await requireItems(
-    db,
-    op,
-    prices.map((row) => row.itemId),
-  );
-  await requireCategories(
-    db,
-    op,
-    prices.map((row) => row.categoryId),
-  );
+  await requireItems(db, op, prices);
+  await requireCategories(db, op, prices);
 };
