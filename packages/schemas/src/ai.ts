@@ -279,6 +279,8 @@ export const MeasureRes = z.object({
   by: z.enum(AI_BREAKDOWNS),
   /** The stores the figures cover: those asked, or every one the person may read it in. */
   stores: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
+  /** True when only the stores asked for were counted, not every store the person may read. */
+  scoped: z.literal(true).optional(),
   /**
    * One row per store, day, technician, phone brand, category or part (one row for `total`),
    * largest first; days in order.
@@ -298,5 +300,55 @@ export const AskRes = z.object({
   answer: z.string().nullable(),
   /** The figures the answer was worded from, to show beside it. */
   results: z.array(MeasureRes),
+  /** The store day (WIT) it was asked on, so a figure kept as a chart keeps "this month". */
+  today: zDay.optional(),
 });
 export type AskRes = z.infer<typeof AskRes>;
+
+// ============ /v1/ai/charts ============
+/**
+ * The days a saved chart covers, counted again each time it is opened: this month or week so far,
+ * the last N store days up to today, or a fixed range.
+ */
+export const ChartPeriod = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('month') }).strict(),
+  z.object({ kind: z.literal('week') }).strict(),
+  z
+    .object({ kind: z.literal('days'), days: z.number().int().min(1).max(AI_MEASURE_MAX_DAYS) })
+    .strict(),
+  z.object({ kind: z.literal('range'), from: zDay, to: zDay }).strict(),
+]);
+export type ChartPeriod = z.infer<typeof ChartPeriod>;
+
+/** What a saved chart asks: a figure of the catalog, never a model. */
+export const ChartSpec = z
+  .object({
+    measure: z.enum(AI_MEASURES),
+    by: z.enum(AI_BREAKDOWNS),
+    period: ChartPeriod,
+    /** Only these stores; absent, every store the person may read it in when it is opened. */
+    storeIds: z.array(z.string().uuid()).min(1).max(100).optional(),
+  })
+  .strict();
+export type ChartSpec = z.infer<typeof ChartSpec>;
+
+/** The most charts one person keeps. */
+export const AI_CHARTS_MAX = 12;
+
+/** POST /v1/ai/charts: keep a chart, after the person's others. */
+export const SaveChartReq = ChartSpec;
+export type SaveChartReq = ChartSpec;
+export const SaveChartRes = z.object({ id: z.string().uuid() });
+export type SaveChartRes = z.infer<typeof SaveChartRes>;
+
+/**
+ * GET /v1/ai/charts: the person's saved charts in their order, each counted now. `result` is null
+ * when the person may no longer read that figure in any of its stores.
+ */
+export const ChartsRes = z.object({
+  today: zDay,
+  charts: z.array(
+    z.object({ id: z.string().uuid(), spec: ChartSpec, result: MeasureRes.nullable() }),
+  ),
+});
+export type ChartsRes = z.infer<typeof ChartsRes>;

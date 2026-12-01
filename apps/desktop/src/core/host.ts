@@ -61,6 +61,7 @@ import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
 import {
   createFetchAiLimits,
   createFetchAssistant,
+  createFetchCharts,
   createFetchCountSheetReader,
   createFetchReceiptReader,
   createFetchNotaReader,
@@ -118,6 +119,7 @@ import {
   MEDIA_EXTENSION,
   VIDEO_MAX_SIZE_BYTES,
   isVideoMime,
+  type ChartSpec,
   type HandoffAsk,
   type HandoffPageLabels,
   type MediaRef,
@@ -270,6 +272,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
   });
   const staffAdmin = createFetchStaffAdmin({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const charts = createFetchCharts({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -642,7 +650,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   function assistantFor(userId: string): AssistantControls {
     const current = actingSession(session, userId);
     if (!current.snapshot().canAskAi) throw new StaffAdminError('denied');
-    return createAssistantControls({ port: assistant, session: current });
+    return createAssistantControls({ port: assistant, charts, session: current });
   }
 
   /** The approval PIN of the person signed in now. */
@@ -1099,6 +1107,10 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
 
     // ── Tanya AI (online only; answered on the server, as the signed-in person) ────────────────
     'assistant.ask': (userId: string, question: string) => assistantFor(userId).ask(question),
+    'assistant.charts': (userId: string) => assistantFor(userId).charts(),
+    'assistant.saveChart': (userId: string, spec: ChartSpec) =>
+      assistantFor(userId).saveChart(spec),
+    'assistant.removeChart': (userId: string, id: string) => assistantFor(userId).removeChart(id),
 
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.
     async 'device.rename'(userId: string, name: string) {

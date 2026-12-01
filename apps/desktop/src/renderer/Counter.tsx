@@ -86,7 +86,7 @@ import {
   Tags,
   Wallet,
   Wrench,
-  MessageCircleQuestion,
+  LayoutDashboard,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -98,6 +98,7 @@ import { BAR_CONTROL, TitleBar } from './TitleBar.js';
 import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { AssistantPage } from './assistant/AssistantPage.js';
+import { BerandaPage } from './assistant/BerandaPage.js';
 import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
 
 type Page =
@@ -115,8 +116,9 @@ type Page =
   | { readonly kind: 'kas' }
   | { readonly kind: 'pay' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
-  // "Tanya AI", for an owner or Manajer.
+  // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
   | { readonly kind: 'assistant' }
+  | { readonly kind: 'beranda' }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
 
@@ -233,6 +235,7 @@ function CounterPages({
   // Whoever answers requests starts on Perlu dicek, as on the phone.
   const repair = useRepairRuntime();
   const showsAttention = opensAttention(repair);
+  // Beranda heads the sidebar; the day still starts on Perlu dicek, as on the phone.
   const home: Page = showsAttention ? { kind: 'attention' } : { kind: 'board' };
   const [page, setPage] = useState<Page>(() =>
     setupPending ? { kind: 'setup' } : ownDraft ? { kind: 'intake' } : home,
@@ -434,6 +437,18 @@ function CounterPages({
           collapsed={collapsed}
           onToggle={toggleSidebar}
           nav={[
+            ...(assistant === undefined
+              ? []
+              : [
+                  {
+                    key: 'beranda',
+                    label: t('auth.charts.title'),
+                    icon: LayoutDashboard,
+                    // Tanya AI opens from Beranda, so the sidebar keeps one place for both.
+                    active: page.kind === 'beranda' || page.kind === 'assistant',
+                    onSelect: () => go({ kind: 'beranda' }),
+                  },
+                ]),
             ...(showsAttention
               ? [
                   {
@@ -572,17 +587,6 @@ function CounterPages({
                       ],
                     },
                   ]),
-            ...(assistant === undefined
-              ? []
-              : [
-                  {
-                    key: 'assistant',
-                    label: t('auth.assistant.title'),
-                    icon: MessageCircleQuestion,
-                    active: page.kind === 'assistant',
-                    onSelect: () => go({ kind: 'assistant' }),
-                  },
-                ]),
             {
               key: 'settings',
               label: t('core.settings.title'),
@@ -604,7 +608,9 @@ function CounterPages({
           }}
         />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
-        <AssistantPage controls={assistant} />
+        <AssistantPage controls={assistant} onBack={() => go({ kind: 'beranda' })} />
+      ) : page.kind === 'beranda' && assistant !== undefined ? (
+        <BerandaPage controls={assistant} onAsk={() => go({ kind: 'assistant' })} />
       ) : page.kind === 'settings' ? (
         <SettingsPage
           key={`${page.section ?? 'settings'}.${settingsVisit}`}

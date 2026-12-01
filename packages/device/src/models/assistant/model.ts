@@ -1,10 +1,18 @@
 // "Tanya AI" (docs/ai.md, "The assistant's catalog"): an owner's question, the answer the server
 // worded, and beside it each figure the answer came from, so every number can be checked. Both apps
 // draw these; the wording of periods, stores and amounts lives here once.
-import { AI_REST_ROW_KEY, type AiMeasure, type AskRes, type MeasureRes } from '@bolusi/schemas';
+import {
+  AI_REST_ROW_KEY,
+  type AiMeasure,
+  type AskRes,
+  type ChartSpec,
+  type MeasureRes,
+} from '@bolusi/schemas';
 import { formatMoney, formatNumber, t } from '@bolusi/i18n';
 
 import { aiMonthName } from '../ai-limits/model.js';
+
+import { chartSpec } from './spec.js';
 
 /** The longest question the server takes. */
 export const ASSISTANT_QUESTION_MAX = 500;
@@ -64,10 +72,15 @@ export interface AssistantDays {
 /** The longest period drawn as day columns; a longer one keeps its rows only. */
 export const ASSISTANT_DAYS_MAX = 62;
 
+/** A figure of an answer, with what keeping it on Beranda saves. */
+export interface AnsweredFigure extends AssistantFigure {
+  readonly spec: ChartSpec;
+}
+
 export interface AssistantAnswer {
   /** Null when nothing could answer it. */
   readonly answer: string | null;
-  readonly figures: readonly AssistantFigure[];
+  readonly figures: readonly AnsweredFigure[];
 }
 
 /** Why there is no answer, as the screen says it. */
@@ -194,7 +207,10 @@ export function assistantAnswer(res: AskRes): AssistantAnswer {
   return {
     // An amount never breaks after "Rp", however the model spaced it.
     answer: res.answer === null ? null : res.answer.replace(/\bRp\s+(?=\d)/g, 'Rp\u00A0'),
-    figures: res.results.map(assistantFigure),
+    figures: res.results.map((result, index) => ({
+      ...assistantFigure(result, index),
+      spec: chartSpec(result, res.today),
+    })),
   };
 }
 

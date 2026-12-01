@@ -292,6 +292,7 @@ export async function runMeasure(
     to: query.to,
     by: query.by,
     stores: stores.map((store) => ({ id: store.id, name: store.name })),
+    ...(query.storeIds === undefined ? {} : { scoped: true }),
     rows: foldTail(query.by, sorted),
     total: raw.reduce((sum, row) => sum + row.value, 0),
   };

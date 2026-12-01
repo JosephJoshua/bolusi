@@ -451,12 +451,15 @@ for (const [width, height] of [
       'terpakai dari Rp 750.000 · 55%',
     );
 
-    // Tanya AI: a question from an example, answered beside the figures it came from.
+    // Beranda holds the charts kept before; Tanya AI opens from it, with a way back.
     await page
       .getByRole('navigation')
-      .getByRole('button', { name: 'Tanya AI', exact: true })
+      .getByRole('button', { name: 'Beranda', exact: true })
       .first()
       .click();
+    await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(2);
+    await page.getByTestId('desktop.beranda.ask').click();
+    // Tanya AI: a question from an example, answered beside the figures it came from.
     await expect(page.getByTestId('desktop.assistant')).toBeVisible();
     await check(`assistant-empty-${size}`);
     await page.getByTestId('desktop.assistant.example').first().click();
@@ -483,6 +486,18 @@ for (const [width, height] of [
         await check(`assistant-month-rows-${size}`);
       }
     }
+    // The last answer's figure kept on Beranda, which holds it beside the ones kept before.
+    await page.getByTestId('desktop.assistant.save').first().click();
+    await expect(page.getByTestId('desktop.assistant.saved')).toContainText('Tersimpan di Beranda');
+    await check(`assistant-saved-${size}`);
+    await page.getByRole('button', { name: 'Beranda', exact: true }).first().click();
+    await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(3);
+    await check(`beranda-${size}`);
+    await page.getByTestId('desktop.beranda.remove').last().click();
+    await expect(page.getByTestId('desktop.beranda.removeConfirm')).toBeVisible();
+    await check(`beranda-remove-${size}`);
+    await page.getByRole('button', { name: 'Hapus', exact: true }).last().click();
+    await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(2);
 
     // The owner's stock opname: the open one's count sheet, then its review.
     await page

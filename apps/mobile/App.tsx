@@ -81,6 +81,7 @@ import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen } from './src/screens/assistant/AssistantScreen.js';
+import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
 import { DevicesScreen } from './src/screens/settings/DevicesScreen.js';
 import { RenameDeviceScreen } from './src/screens/settings/RenameDeviceScreen.js';
 import { SettingsScreen } from './src/screens/settings/SettingsScreen.js';
@@ -999,14 +1000,18 @@ export default function App(props: AppProps): React.JSX.Element {
   );
   // Perlu dicek leads for whoever answers requests: it is where their day starts.
   const showsAttention = props.repair !== undefined && opensAttention(props.repair);
+  // Beranda leads for whoever may ask Tanya AI (owners and Manajer): their charts at a glance.
+  const showsBeranda = props.assistant !== undefined;
   const homeTabs: readonly HomeTab[] = [
+    ...(showsBeranda ? (['beranda'] as const) : []),
     ...(showsAttention ? (['attention'] as const) : []),
     'repair',
     ...(showsKas ? (['kas'] as const) : []),
     ...(showsItems ? (['items'] as const) : []),
   ];
-  // A tab taken away (a grant changed) or another person's pick falls back to the first place.
-  const startTab: HomeTab = homeTabs[0] ?? 'repair';
+  // A tab taken away (a grant changed) or another person's pick falls back to the first place
+  // where work waits: Beranda leads the tabs, but the day starts on Perlu dicek or Servisan.
+  const startTab: HomeTab = homeTabs.find((one) => one !== 'beranda') ?? 'repair';
   const tab: HomeTab =
     currentUser !== null && homeTab.userId === currentUser.id && homeTabs.includes(homeTab.tab)
       ? homeTab.tab
@@ -1057,7 +1062,7 @@ export default function App(props: AppProps): React.JSX.Element {
     const placeNav = (): SurfaceNav | null =>
       shown === 'repair'
         ? repairNavRef.current
-        : shown === 'attention'
+        : shown === 'attention' || shown === 'beranda'
           ? null
           : placeNavRef.current[shown];
     // The first place at its own top level: back leaves the app, as on any home screen.
@@ -1970,7 +1975,7 @@ export default function App(props: AppProps): React.JSX.Element {
                     // look at the drawer. Barang stays mounted once opened, so its filter and a
                     // half-written order survive too. Kas holds nothing worth keeping.
                     const tabsShow =
-                      tab === 'attention'
+                      tab === 'attention' || tab === 'beranda'
                         ? true
                         : tab === 'repair'
                           ? repairTabs
@@ -1992,6 +1997,18 @@ export default function App(props: AppProps): React.JSX.Element {
                       !tabsAsRail && tab === place ? tabs : null;
                     return (
                       <RailFrame rail={tabsAsRail ? tabs : null}>
+                        {tab === 'beranda' && props.assistant !== undefined ? (
+                          <View style={FILL}>
+                            <ShellTabsProvider tabs={bottomTabs('beranda')}>
+                              <BerandaScreen
+                                controls={props.assistant}
+                                syncChip={homeSyncChip}
+                                avatar={homeAvatar}
+                                onAsk={() => leaveHome(() => setRoute('assistant'))}
+                              />
+                            </ShellTabsProvider>
+                          </View>
+                        ) : null}
                         {tab === 'attention' ? (
                           <View style={FILL}>
                             <ShellTabsProvider tabs={bottomTabs('attention')}>
@@ -2211,11 +2228,13 @@ function sameMediaRef(a: NoteDraft['mediaRef'], b: NoteDraft['mediaRef']): boole
 }
 
 /** The home surface's tabs, shown when the person may see Kas. */
-type HomeTab = 'attention' | 'repair' | 'kas' | 'items';
+type HomeTab = 'beranda' | 'attention' | 'repair' | 'kas' | 'items';
 
 /** A place's tab: its name, read at render so it follows the language, and its icon. */
 function homeTabItem(key: HomeTab): TabBarTab<HomeTab> {
   switch (key) {
+    case 'beranda':
+      return { key, label: t('auth.charts.title'), icon: 'beranda' };
     case 'attention':
       return { key, label: tn('repair.attention.title'), icon: 'attention' };
     case 'repair':
