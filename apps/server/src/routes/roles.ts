@@ -9,8 +9,12 @@ import { CreateRoleReq, UpdateRoleReq } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { Hono } from 'hono';
 
-import { resolveActingUser } from '../auth/acting-user.js';
-import { isTenantAdmin, rolesConferOwnerPowers } from '../auth/permissions.js';
+import { resolveActingUser, type ActingUser } from '../auth/acting-user.js';
+import {
+  isTenantAdmin,
+  requireDecisionProof,
+  rolesConferOwnerPowers,
+} from '../auth/permissions.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
@@ -37,15 +41,11 @@ interface EditableRole {
 }
 
 /** Only the main owner edits roles; anyone else is denied, and the denial is on record. */
-async function requireMainOwner(
-  db: TenantDb,
-  acting: {
-    readonly userId: string;
-    readonly tenantId: string;
-    readonly deviceStoreId: string | null;
-  },
-): Promise<void> {
-  if (await isTenantAdmin(db, acting.tenantId, acting.userId)) return;
+async function requireMainOwner(db: TenantDb, acting: ActingUser): Promise<void> {
+  if (await isTenantAdmin(db, acting.tenantId, acting.userId)) {
+    requireDecisionProof(acting, PERM.roleManage);
+    return;
+  }
   throw new PermissionDeniedError({
     actorUserId: acting.userId,
     permissionId: PERM.roleManage,

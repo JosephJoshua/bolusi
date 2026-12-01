@@ -20,8 +20,6 @@
 import { sql, type RawBuilder } from 'kysely';
 
 import {
-  canonicalizeJcs,
-  type JsonValue,
   type ProjectionApplier,
   type ProjectionOperation,
   type ProjectionTableManifest,
@@ -50,6 +48,7 @@ import {
 import { catalogKeys } from './device-models.js';
 import type { RecordedRepairType } from './intake-options.js';
 import type { RepairDatabase } from './schema.js';
+import { canonicalJson } from '../shared/canonical-json.js';
 
 type Db = Parameters<ProjectionApplier<RepairDatabase>>[0];
 
@@ -409,16 +408,6 @@ function storeIdOf(op: ProjectionOperation): string {
 
 function payloadOf<T>(op: ProjectionOperation): T {
   return op.payload as unknown as T;
-}
-
-/**
- * JSON for a projection column, in canonical key order. An op's payload reaches an applier with its
- * keys in whatever order its path produced: the order the command built them on the writing device,
- * sorted on a device that rebuilt it from the signed text or pulled it. Plain `JSON.stringify` would
- * store different bytes for the same op, and devices would not converge.
- */
-function canonicalJson(value: unknown): string {
-  return canonicalizeJcs(value as JsonValue);
 }
 
 async function recordEvent(db: Db, op: ProjectionOperation, detail: object): Promise<void> {

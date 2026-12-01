@@ -337,7 +337,8 @@
       "unavailable": "Xendit belum dapat dihubungi. Coba lagi nanti.",
       "refused": "Pembayaran ini tidak dapat dicatat.",
       "unexpected": "Terjadi kesalahan. Coba lagi.",
-      "chargeOpen": "Tagihan ini masih memiliki QR yang belum dibayar. Batalkan terlebih dahulu."
+      "chargeOpen": "Tagihan ini masih memiliki QR yang belum dibayar. Batalkan terlebih dahulu.",
+      "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     },
     "showKey": "Tampilkan kunci",
     "hideKey": "Sembunyikan kunci",

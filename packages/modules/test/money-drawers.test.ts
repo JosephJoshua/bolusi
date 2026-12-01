@@ -402,6 +402,44 @@ describe('Posisi kas: where the store’s money sits', () => {
   });
 });
 
+describe('an adjustment names the drawer that was counted', () => {
+  test('one naming another drawer is refused, so it cannot correct a drawer nobody counted', async () => {
+    h = await openRepairHarness(911);
+    const accessories = await accessoriesDrawer(h);
+    await h.money('countCash', { counted: 19_000, drawer: accessories }, h.managerId);
+    const count = (await drawer(h, accessories, h.ownerId))!.counts[0]!;
+    await h.money('adjustCash', { amount: 19_000, countId: count.id, reason: 'Lebih' }, h.ownerId);
+    const ops = await h.ownOps();
+    const adjusted = ops.find((op) => op.type === 'money.cash_adjusted')!;
+    expect(adjusted.payload).toMatchObject({ drawer: accessories });
+
+    // Judged on records that have the count but not this adjustment yet.
+    const judge = await openRepairHarness(912, {
+      tenantId: h.tenantId,
+      storeId: h.storeId,
+      users: [
+        h.cashierId,
+        h.technicianId,
+        h.technician2Id,
+        h.zeroUserId,
+        h.ownerId,
+        h.storeOwnerId,
+      ],
+    });
+    try {
+      let arrival = 1;
+      for (const op of ops) if (op !== adjusted) await judge.deliverPulled(op, arrival++);
+      await judge.checkRule(adjusted);
+      await expectRefused(
+        judge.checkRule({ ...adjusted, payload: { ...adjusted.payload, drawer: 'cash' } }),
+        'countNotFound',
+      );
+    } finally {
+      await judge.close();
+    }
+  });
+});
+
 describe('costs and other income through a QRIS, EDC or bank account', () => {
   async function bank(harness: RepairHarness): Promise<string> {
     const { accountId } = (await harness.money(

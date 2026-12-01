@@ -145,3 +145,51 @@ test('a take-over of someone who already lost the servisan is refused', async ()
   await push(second);
   expect(refused).toEqual(['repair.ticket_claimed:repair.refusal.takenElsewhere']);
 });
+
+test('finishing a servisan someone else holds takes it over, so it is theirs who finished it', async () => {
+  const { first, second, server, other, push, pull, refused, ticketId } = await unclaimed(961);
+  await first.run('startWork', { ticketId, beforePhotos: [first.photo(30)] }, first.technician2Id);
+  await push(first);
+  await pull(second);
+  await second.run(
+    'markRepaired',
+    { ticketId, afterPhotos: [second.photo(31)], note: '' },
+    second.technicianId,
+  );
+  await push(second);
+  expect(refused).toEqual([]);
+  await pull(other);
+  for (const h of [server, other]) {
+    expect(await ticketOf(h, ticketId)).toMatchObject({
+      technicianId: second.technicianId,
+      outcome: 'repaired',
+    });
+  }
+  const claims = (await second.ownOps()).filter((op) => op.type === 'repair.ticket_claimed');
+  expect(claims.map((op) => op.payload)).toEqual([{ from: first.technician2Id }]);
+});
+
+test('finishing offline loses to a take-over that reached the server first', async () => {
+  const { first, second, server, push, pull, refused, ticketId } = await unclaimed(971);
+  await first.run('startWork', { ticketId, beforePhotos: [first.photo(30)] }, first.technicianId);
+  await push(first);
+  await pull(second);
+  // The bench finishes offline while the counter hands the servisan to someone else.
+  await first.run(
+    'markRepaired',
+    { ticketId, afterPhotos: [first.photo(31)], note: '' },
+    first.technicianId,
+  );
+  await second.run(
+    'assignTechnician',
+    { ticketId, technicianId: second.technician2Id },
+    second.cashierId,
+  );
+  await push(second);
+  await push(first);
+  expect(refused).toEqual(['repair.marked_repaired:repair.refusal.takenElsewhere']);
+  expect(await ticketOf(server, ticketId)).toMatchObject({
+    technicianId: second.technician2Id,
+    outcome: 'in_repair',
+  });
+});

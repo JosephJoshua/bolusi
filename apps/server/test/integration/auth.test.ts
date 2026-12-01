@@ -99,6 +99,24 @@ describe('bearerAuth 401 codes', () => {
     }
   });
 
+  test('a control session on a device-only route is 401 AUTH_TOKEN_INVALID, never a 500', async () => {
+    const h = makeTestApp();
+    const fx = makeFixture('ctrl-on-push');
+    h.tokenStore.add(fx.controlToken, {
+      kind: 'control',
+      userId: fx.userId,
+      tenantId: fx.tenantId,
+      expiresAt: h.clock.now() + 60_000,
+    });
+    const res = await h.app.request(SYNC_PUSH, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${fx.controlToken}`, 'Content-Type': 'application/json' },
+      body: pushBody(fx.deviceId),
+    });
+    expect(res.status).toBe(401);
+    expect((await readError(res)).error.code).toBe('AUTH_TOKEN_INVALID');
+  });
+
   test('valid control-session token authenticates (not 401) and carries no device context', async () => {
     const h = makeTestApp();
     const fx = makeFixture('valid-ctrl');
@@ -108,17 +126,14 @@ describe('bearerAuth 401 codes', () => {
       tenantId: fx.tenantId,
       expiresAt: h.clock.now() + 60_000,
     });
-    // Sync push is DEVICE-only (task 16). A control session PASSES bearerAuth (controlSession
-    // context set — otherwise verifyToken would 401 AUTH_TOKEN_INVALID), so it is NOT rejected at
-    // the auth layer; the device-only handler then rejects it (no device to push as). The point
-    // under test is the auth outcome + that no device context is set (the access log omits deviceId).
-    const res = await h.app.request(SYNC_PUSH, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${fx.controlToken}`, 'Content-Type': 'application/json' },
-      body: pushBody(fx.deviceId),
+    // A control session PASSES bearerAuth (controlSession context set — otherwise verifyToken would
+    // 401 AUTH_TOKEN_INVALID), so a route that takes control sessions answers it past the auth
+    // layer. The point under test is the auth outcome + that no device context is set (the access
+    // log omits deviceId).
+    const res = await h.app.request('http://srv.test/v1/devices', {
+      headers: { Authorization: `Bearer ${fx.controlToken}` },
     });
     expect(res.status).not.toBe(401); // authenticated past bearerAuth
-    expect((await readError(res)).error.code).not.toBe('AUTH_TOKEN_INVALID');
     // A control-session request carries no device, so the access log omits deviceId.
     expect(h.accessLogs.at(-1)?.deviceId).toBeUndefined();
   });

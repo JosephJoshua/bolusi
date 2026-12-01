@@ -66,6 +66,7 @@ const FAILURE_KEY_ROLES = {
   denied: 'auth.roles.failure.denied',
   lastOwner: 'auth.roles.failure.lastOwner',
   rateLimited: 'auth.roles.failure.rateLimited',
+  needsApprovalPin: 'auth.roles.failure.needsApprovalPin',
   unexpected: 'auth.roles.failure.unexpected',
 } as const satisfies Record<StaffAdminFailure, string>;
 

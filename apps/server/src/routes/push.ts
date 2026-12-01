@@ -8,6 +8,7 @@
 // (forTenant/RLS), so a device can never register a token for another device or tenant.
 import { Hono } from 'hono';
 
+import { requireDevice } from '../auth/principal.js';
 import { provenActingUser } from '../auth/acting-user.js';
 import { isUniqueViolation } from '../db-errors.js';
 import type { ServerDeps } from '../deps.js';
@@ -29,7 +30,7 @@ export function createPushRouter(deps: ServerDeps) {
 
   return new Hono<AppEnv>().post('/tokens', zJson(zPushTokenRegisterBody), (c) =>
     withIdentityErrors(c, async () => {
-      const device = c.get('device');
+      const device = requireDevice(c);
       const body = c.req.valid('json');
 
       // The token binds to the AUTHENTICATED device (api/04-push §2). A body deviceId that is not the

@@ -79,6 +79,9 @@ behind adapters. Node tests do not establish native performance or correctness.
 - A command's ops are stamped after the newest op the device holds on each record they write to
   (core `commandTimestamp`), so a void, an answer or a cancel made on a phone whose clock runs
   behind the record's phone still folds after that record.
+- An applier reads only its own entity's rows, or names in its payload what it needs from
+  another (a cash adjustment names its drawer), and stores JSON with `canonicalJson`
+  (`bolusi/canonical-json-in-appliers`), so every device folds the same bytes.
 - A projection version bump rebuilds on the device in the background, re-folding one
   entity at a time from the op log. Appliers write only their own entity's rows, so
   screens and commands keep working while it runs.
