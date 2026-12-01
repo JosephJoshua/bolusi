@@ -1,10 +1,22 @@
 /**
  * One Tanya AI figure as a card (docs/ai.md): what it counts, over which days and stores, its total,
- * and its breakdown drawn as bars or day columns. The answer screen and Beranda both show it.
+ * and its breakdown drawn as a ranking or a day chart (`TrendChart`, `RankChart`). The answer screen and Beranda both show it.
  */
 import type { AssistantFigure } from '@bolusi/device/models/assistant/model';
 import { t } from '@bolusi/i18n';
-import { Icon, Text, color, numeric, radius, size, space, touch, type } from '@bolusi/ui';
+import {
+  Icon,
+  RankChart,
+  Text,
+  TrendChart,
+  color,
+  numeric,
+  radius,
+  size,
+  space,
+  touch,
+  type,
+} from '@bolusi/ui';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -22,15 +34,25 @@ export function FigureCard({
   const rows = figure.days === null || dayRows ? figure.rows : [];
   return (
     <View style={styles.figure} testID={`assistant-figure-${figure.key}`}>
-      <View style={styles.figureHead}>
-        {/* The total moves under the title when both do not fit one line, never cut. */}
-        <Text style={styles.figureName}>{figure.title}</Text>
-        <Text style={styles.total}>{figure.totalText}</Text>
-      </View>
+      {/* The total on its own line under the title, the same on every card. */}
+      <Text style={styles.figureName}>{figure.title}</Text>
+      <Text style={styles.total}>{figure.totalText}</Text>
       {figure.filter === null ? null : <Text style={styles.filter}>{figure.filter}</Text>}
       {/* Its own line, the full width, so the period and stores never squeeze the title. */}
       <Text style={styles.figureMeta}>{figure.meta}</Text>
-      {figure.days === null ? null : <DayColumns days={figure.days} figureKey={figure.key} />}
+      {figure.days === null ? null : (
+        <View style={styles.days}>
+          <TrendChart
+            resting={figure.days.resting}
+            kind={figure.days.kind}
+            points={figure.days.points}
+            formatTick={figure.days.tick}
+            whole={figure.days.whole}
+            accessibilityLabel={`${figure.title}, ${figure.days.peak}`}
+            testID={`assistant-days-${figure.key}`}
+          />
+        </View>
+      )}
       {figure.days === null || figure.rows.length === 0 ? null : (
         // A full-width row, as on the PC: the days' rows open right under it.
         <Pressable
@@ -46,56 +68,29 @@ export function FigureCard({
           <Icon name={dayRows ? 'collapse' : 'expand'} size={size.iconChip} color={color.primary} />
         </Pressable>
       )}
-      {rows.map((row) => (
-        <View key={row.key} style={styles.row}>
-          <View style={styles.rowLine}>
-            <Text style={[styles.rowLabel, row.quiet && styles.rest]}>{row.label}</Text>
-            <Text style={[styles.rowValue, row.quiet && styles.rest]}>{row.value}</Text>
-          </View>
-          {!figure.bars || row.share === 0 ? null : (
-            <View style={[styles.bar, { width: `${row.share * 100}%` }]} />
-          )}
-        </View>
-      ))}
-      {footer}
-    </View>
-  );
-}
-
-/** One column per day, the tallest reaching the top line, which carries its amount. */
-function DayColumns({
-  days,
-  figureKey,
-}: {
-  readonly days: NonNullable<AssistantFigure['days']>;
-  readonly figureKey: string;
-}): React.JSX.Element {
-  return (
-    <View style={styles.days} testID={`assistant-days-${figureKey}`}>
-      <Text style={styles.axis}>{days.peak}</Text>
-      <View>
-        <View
-          style={styles.columns}
-          accessible
-          accessibilityLabel={days.columns.map((column) => column.label).join(', ')}
-        >
-          {days.columns.map((column) => (
-            <View key={column.day} style={styles.columnSlot}>
-              {/* A day with nothing keeps a stub on the line, so it reads as none, not as missing. */}
-              {column.share === 0 ? (
-                <View style={styles.none} />
-              ) : (
-                <View style={[styles.column, { height: `${column.share * 100}%` }]} />
-              )}
+      {rows.length === 0 ? null : figure.bars ? (
+        <RankChart
+          rows={rows.map((row) => ({
+            key: row.key,
+            label: row.label,
+            // Each row's bar is its share of the largest, as the chart measures it.
+            value: row.share,
+            valueText: row.value,
+            rest: row.quiet,
+          }))}
+          testID={`assistant-rows-${figure.key}`}
+        />
+      ) : (
+        rows.map((row) => (
+          <View key={row.key} style={styles.row}>
+            <View style={styles.rowLine}>
+              <Text style={[styles.rowLabel, row.quiet && styles.rest]}>{row.label}</Text>
+              <Text style={[styles.rowValue, row.quiet && styles.rest]}>{row.value}</Text>
             </View>
-          ))}
-        </View>
-        <View style={styles.baseline} />
-      </View>
-      <View style={styles.dayEnds}>
-        <Text style={styles.axis}>{days.first}</Text>
-        <Text style={styles.axis}>{days.last}</Text>
-      </View>
+          </View>
+        ))
+      )}
+      {footer}
     </View>
   );
 }
@@ -108,16 +103,10 @@ const styles = StyleSheet.create({
     borderColor: color.border,
     gap: space.xs,
   },
-  figureHead: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    columnGap: space.md,
-  },
-  figureName: { ...type.bodyBold, color: color.text, flexGrow: 1, flexShrink: 1 },
+  figureName: { ...type.bodyBold, color: color.text },
   figureMeta: { ...type.bodySm, color: color.textMuted },
   filter: { ...type.bodySm, color: color.text },
-  total: { ...type.heading, color: color.text, ...numeric },
+  total: { ...type.title, color: color.text, ...numeric },
   row: {
     gap: space.xs,
     paddingTop: space.xs,
@@ -128,7 +117,6 @@ const styles = StyleSheet.create({
   rowValue: { ...type.body, color: color.text, ...numeric },
   rest: { color: color.textMuted },
   rowLine: { flexDirection: 'row', gap: space.md },
-  bar: { height: 6, minWidth: 2, borderRadius: 3, backgroundColor: color.primary },
   toggle: {
     minHeight: touch.min,
     flexDirection: 'row',
@@ -140,24 +128,5 @@ const styles = StyleSheet.create({
   },
   toggleLabel: { ...type.bodyBold, color: color.primary, flex: 1 },
   pressed: { opacity: 0.6 },
-  days: { gap: space.xs, paddingVertical: space.xs },
-  axis: { ...type.caption, color: color.textMuted, ...numeric },
-  columns: {
-    height: 96,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 2,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.border,
-  },
-  baseline: { height: 1, backgroundColor: color.border },
-  columnSlot: { flex: 1, height: '100%', justifyContent: 'flex-end' },
-  none: { height: 2, backgroundColor: color.textMuted, opacity: 0.4 },
-  column: {
-    minHeight: 2,
-    borderTopLeftRadius: 2,
-    borderTopRightRadius: 2,
-    backgroundColor: color.primary,
-  },
-  dayEnds: { flexDirection: 'row', justifyContent: 'space-between' },
+  days: { gap: space.sm, paddingVertical: space.xs },
 });

@@ -445,7 +445,18 @@ test('Tanya AI: an example question is answered beside the figures it came from'
     await page.locator('[data-testid^="assistant-figure-"]').last().scrollIntoViewIfNeeded();
     await check(page, 'screens', `assistant-${example}`);
     if (example === 'month') {
-      // The days' own rows open under the columns.
+      // Pressing the chart reads the day under the finger; sliding moves the readout along.
+      const plot = page.locator('[data-testid$=".plot"]').last();
+      await plot.scrollIntoViewIfNeeded();
+      const box = await plot.boundingBox();
+      if (box === null) throw new Error('the month chart is not drawn');
+      await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.86, box.y + box.height / 2, { steps: 6 });
+      await page.mouse.up();
+      await expect(page.locator('[data-testid$=".tip"]').last()).toContainText('November 2026');
+      await check(page, 'screens', 'assistant-month-touched');
+      // The days' own rows open under the chart.
       await page.locator('[data-testid^="assistant-day-rows-"]').last().click();
       await expect(page.getByText('27 Nov', { exact: true }).last()).toBeVisible();
       await check(page, 'screens', 'assistant-month-rows');

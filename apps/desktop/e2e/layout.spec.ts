@@ -490,9 +490,20 @@ for (const [width, height] of [
       await expect(lastTurn().getByTestId('desktop.assistant.figure')).toHaveCount(1);
       await check(`assistant-${name}-${size}`);
       if (name === 'month') {
-        // The days' own rows open under the columns.
+        // Hovering the chart reads the day under the mouse, with a crosshair and a readout.
+        const plot = lastTurn().getByTestId('desktop.assistant.days-plot');
+        await plot.scrollIntoViewIfNeeded();
+        const box = await plot.boundingBox();
+        if (box === null) throw new Error('the month chart is not drawn');
+        await page.mouse.move(box.x + box.width * 0.85, box.y + box.height / 2);
+        await expect(lastTurn().getByTestId('desktop.assistant.days-tip')).toContainText(
+          'November 2026',
+        );
+        await check(`assistant-month-hover-${size}`);
+        await page.mouse.move(0, 0);
+        // The days' own rows open under the chart.
         await lastTurn().getByTestId('desktop.assistant.dayRows').click();
-        await expect(lastTurn().getByText('27 Nov', { exact: true })).toBeVisible();
+        await expect(lastTurn().getByText('27 Nov', { exact: true }).last()).toBeVisible();
         await check(`assistant-month-rows-${size}`);
       }
     }

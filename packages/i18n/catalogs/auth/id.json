@@ -693,6 +693,7 @@
     "dayRows": "Rincian per hari",
     "dayRowsHide": "Tutup rincian",
     "peak": "Tertinggi {amount} ({day})",
+    "peakDay": "Tertinggi · {day}",
     "asOf": "Per {day}",
     "filter": {
       "brand": "Merek {words}",
