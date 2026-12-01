@@ -120,3 +120,8 @@ to four catalog queries (never SQL), the server counts each as the person (a que
 not ask is left out), and the model words the answer from those results only. The results
 come back beside the answer so each figure can be checked. A question no measure answers
 gets one sentence saying so, without a second call.
+
+"Tanya AI" opens from the account menu on the phone and from the sidebar on the PC, for
+someone who holds the switch. The answer sits above "Sumber angka", one card per figure it was
+worded from (what it counts, the days, the stores, the total and its breakdown). Asking needs
+the internet; with none, the screen says so and the question stays to ask again.

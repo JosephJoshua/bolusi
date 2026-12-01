@@ -97,6 +97,14 @@ const MATRIX: readonly Row[] = [
     testId: 'ai-limits-list.error',
     text: 'Belum terhubung internet',
   },
+  // Tanya AI: examples to start from; asking with no connection says so.
+  {
+    screen: 'assistant',
+    state: 'ready',
+    testId: 'assistant-screen',
+    text: 'Pembayaran bulan ini?',
+  },
+  { screen: 'assistant', state: 'offline', testId: 'assistant-screen', text: 'Tanya AI' },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'savedHere', testId: 'sync-counter-ops' },
   // task 147: ops sent, 3 photos queued. The headline reads "Foto & video belum disinkronkan" (Photos and videos not synced
@@ -393,6 +401,18 @@ test('the note editor body wraps a long note instead of clipping it to one line'
   expect(await body.evaluate((el) => el.scrollHeight)).toBeGreaterThan(twoLines);
 
   await shoot(page, 'notes-editor-long-body');
+});
+
+test('Tanya AI: an example question is answered beside the figures it came from', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  await page.getByTestId('assistant-example-week').click();
+  await page.getByTestId('assistant-ask').click();
+  await expect(page.getByTestId('assistant-answer')).toContainText('Rp\u00A018.450.000');
+  await check(page, 'screens', 'assistant-answered');
+  await page.locator('[data-testid^="assistant-figure-"]').last().scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'assistant-figures');
 });
 
 test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({

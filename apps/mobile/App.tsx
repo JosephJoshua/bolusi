@@ -78,6 +78,7 @@ import { PinScreen } from './src/screens/pin/PinScreen.js';
 import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
+import { AssistantScreen } from './src/screens/assistant/AssistantScreen.js';
 import { DevicesScreen } from './src/screens/settings/DevicesScreen.js';
 import { RenameDeviceScreen } from './src/screens/settings/RenameDeviceScreen.js';
 import { SettingsScreen } from './src/screens/settings/SettingsScreen.js';
@@ -119,6 +120,7 @@ import { openNotificationSettings } from './src/push/notification-settings.js';
 import type { PushRouteRequest } from './src/push/router.js';
 import { errorCodeOrUnexpected, type PinAttemptRow } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
+import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
@@ -332,6 +334,8 @@ export interface AppProps {
   readonly devices?: DeviceControls | undefined;
   /** "Batas biaya AI", for someone who sets limits; REJECTS with a `StaffAdminError`. */
   readonly aiLimits?: AiLimitControls | undefined;
+  /** "Tanya AI"; absent for someone who may not ask, so the account menu has no row for it. */
+  readonly assistant?: AssistantControls | undefined;
   readonly locale: Locale;
   readonly deviceInfo: DeviceInfo;
   /**
@@ -1727,6 +1731,12 @@ export default function App(props: AppProps): React.JSX.Element {
                     />
                   );
                 }
+                if (shellZone.route === 'assistant' && props.assistant !== undefined) {
+                  // "Tanya AI": a question about the figures, answered on the server.
+                  return (
+                    <AssistantScreen controls={props.assistant} onClose={() => setRoute('home')} />
+                  );
+                }
                 if (shellZone.route === 'aiLimits' && props.aiLimits !== undefined) {
                   // The owner's "Batas biaya AI": this month's AI cost and its limits, online.
                   return (
@@ -2075,6 +2085,17 @@ export default function App(props: AppProps): React.JSX.Element {
               }}
               testID="account-menu-switch-user"
             />
+            {props.assistant === undefined ? null : (
+              <ListRow
+                leading={<Icon name="search" size={size.iconInline} color={color.text} />}
+                primaryText={t('auth.assistant.title')}
+                onPress={() => {
+                  setAccountMenu(false);
+                  leaveHome(() => setRoute('assistant'));
+                }}
+                testID="account-menu-assistant"
+              />
+            )}
             <ListRow
               leading={<Icon name="settings" size={size.iconInline} color={color.text} />}
               primaryText={t('core.settings.title')}

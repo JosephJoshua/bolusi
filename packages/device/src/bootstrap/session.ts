@@ -153,6 +153,11 @@ export interface AppSessionSnapshot {
    */
   readonly canDecideConflicts: boolean;
   /**
+   * Does the ACTIVE user hold `platform.ai_ask` here? Gates "Tanya AI", a UX gate: the server
+   * counts only the stores where they hold it and may read what is counted.
+   */
+  readonly canAskAi: boolean;
+  /**
    * Does the ACTIVE user hold `auth.device_enroll` here? Gates renaming this device in Settings, a UX
    * gate like the others: the server decides.
    */
@@ -457,6 +462,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
         canManageStaff: actingUserHolds(AUTH_PERMISSION.userCreate),
         canSetLimits: actingUserHolds(AUTH_PERMISSION.limitManage),
         canDecideConflicts: actingUserHolds(PLATFORM_PERMISSION.conflictAcknowledge),
+        canAskAi: actingUserHolds(PLATFORM_PERMISSION.aiAsk),
         canRenameDevice: actingUserHolds(AUTH_PERMISSION.deviceEnroll),
         canBlockDevices: actingUserHolds(AUTH_PERMISSION.deviceRevoke),
         tenantAdmin: actingUserHolds(AUTH_PERMISSION.roleManage),

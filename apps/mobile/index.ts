@@ -41,6 +41,7 @@ import { createFetchPinVerifierUpload } from '@bolusi/device/bootstrap/pin-verif
 import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
 import {
   createFetchAiLimits,
+  createFetchAssistant,
   createFetchCountSheetReader,
   createFetchReceiptReader,
   createFetchNotaReader,
@@ -707,6 +708,11 @@ function buildRootProps(): RootProps {
       personSession,
     }),
     aiLimits: createFetchAiLimits({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
+      personSession,
+    }),
+    assistant: createFetchAssistant({
       baseUrl: apiBaseUrl(),
       deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
       personSession,

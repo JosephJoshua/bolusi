@@ -84,6 +84,7 @@ import {
   Tags,
   Wallet,
   Wrench,
+  MessageCircleQuestion,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -94,6 +95,8 @@ import { PrinterReminder } from './setup/PrinterReminder.js';
 import { BAR_CONTROL, TitleBar } from './TitleBar.js';
 import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
+import { AssistantPage } from './assistant/AssistantPage.js';
+import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
 
 type Page =
   | { readonly kind: 'attention' }
@@ -110,6 +113,8 @@ type Page =
   | { readonly kind: 'kas' }
   | { readonly kind: 'pay' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
+  // "Tanya AI", for an owner or Manajer.
+  | { readonly kind: 'assistant' }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
 
@@ -178,6 +183,8 @@ interface CounterProps {
   readonly refused?: number | undefined;
   /** What Settings may do for this person besides the repair settings; the demo has only staff. */
   readonly settings?: SettingsAccess | undefined;
+  /** "Tanya AI"; absent for someone who may not ask, so the sidebar has no entry for it. */
+  readonly assistant?: AssistantControls | undefined;
   /** This PC's unfinished intake, kept across a lock, a restart or a switch to someone else. */
   readonly restoredDraft: IntakeDraft | null;
   readonly onDraftChange: (draft: IntakeDraft | null) => void;
@@ -211,6 +218,7 @@ function CounterPages({
   onOpenSyncStatus,
   refused = 0,
   settings = {},
+  assistant,
   restoredDraft,
   onDraftChange,
   setupPending = false,
@@ -558,6 +566,17 @@ function CounterPages({
                       ],
                     },
                   ]),
+            ...(assistant === undefined
+              ? []
+              : [
+                  {
+                    key: 'assistant',
+                    label: t('auth.assistant.title'),
+                    icon: MessageCircleQuestion,
+                    active: page.kind === 'assistant',
+                    onSelect: () => go({ kind: 'assistant' }),
+                  },
+                ]),
             {
               key: 'settings',
               label: t('core.settings.title'),
@@ -578,6 +597,8 @@ function CounterPages({
             setPage({ kind: 'settings', section });
           }}
         />
+      ) : page.kind === 'assistant' && assistant !== undefined ? (
+        <AssistantPage controls={assistant} />
       ) : page.kind === 'settings' ? (
         <SettingsPage
           key={`${page.section ?? 'settings'}.${settingsVisit}`}

@@ -60,11 +60,16 @@ import {
 import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
 import {
   createFetchAiLimits,
+  createFetchAssistant,
   createFetchCountSheetReader,
   createFetchReceiptReader,
   createFetchNotaReader,
 } from '@bolusi/device/bootstrap/ai-transport';
 import { createAiLimitControls, type AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
+import {
+  createAssistantControls,
+  type AssistantControls,
+} from '@bolusi/device/bootstrap/assistant';
 import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
@@ -268,6 +273,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
     ...fetchOptions,
   });
+  const assistant = createFetchAssistant({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
   const aiLimits = createFetchAiLimits({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
@@ -418,6 +429,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       canReset: snapshot.canReset,
       canManageStaff: snapshot.canManageStaff,
       canSetLimits: snapshot.canSetLimits,
+      canAskAi: snapshot.canAskAi,
       canRenameDevice: snapshot.canRenameDevice,
       canBlockDevices: snapshot.canBlockDevices,
       tenantAdmin: snapshot.tenantAdmin,
@@ -616,6 +628,13 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     const current = actingSession(session, userId);
     if (!current.snapshot().canSetLimits) throw new StaffAdminError('denied');
     return createAiLimitControls({ port: aiLimits, session: current });
+  }
+
+  /** "Tanya AI" as the person signed in now: someone who may ask. */
+  function assistantFor(userId: string): AssistantControls {
+    const current = actingSession(session, userId);
+    if (!current.snapshot().canAskAi) throw new StaffAdminError('denied');
+    return createAssistantControls({ port: assistant, session: current });
   }
 
   /** The approval PIN of the person signed in now. */
@@ -1069,6 +1088,9 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'aiLimits.load': (userId: string) => aiLimitsFor(userId).load(),
     'aiLimits.set': (userId: string, target: AiLimitRow, monthlyRp: number | null) =>
       aiLimitsFor(userId).set(target, monthlyRp),
+
+    // ── Tanya AI (online only; answered on the server, as the signed-in person) ────────────────
+    'assistant.ask': (userId: string, question: string) => assistantFor(userId).ask(question),
 
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.
     async 'device.rename'(userId: string, name: string) {
