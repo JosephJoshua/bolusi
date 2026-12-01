@@ -156,6 +156,18 @@ for (const [width, height] of [
         await page.getByRole('button', { name: 'Kembali', exact: true }).click();
         await page.getByRole('button', { name: 'Keluar', exact: true }).click();
         await expect(page.getByTestId('money.desk.move')).toBeHidden();
+        // So does a bank deposit above it: the counter is not an owner.
+        await page.getByTestId('money.desk.kas.move').click();
+        await page.getByTestId('money.desk.move.kind.deposit').click();
+        await page.getByTestId('money.desk.move.reason').fill('Setor hasil minggu ini');
+        await page.getByTestId('money.desk.move.amount').fill('1500000');
+        await expect(page.getByTestId('money.desk.move.askHint')).toContainText(
+          'Perlu persetujuan pemilik',
+        );
+        await check(`kas-deposit-ask-${size}`);
+        await page.getByRole('button', { name: 'Kembali', exact: true }).click();
+        await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+        await expect(page.getByTestId('money.desk.move')).toBeHidden();
       }
     }
 

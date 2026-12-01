@@ -170,7 +170,7 @@
     "hintCategory": "Choose a category.",
     "inDrawer": "Drawer: {drawer}",
     "ask": "Ask for approval",
-    "askHint": "Above the drawer limit of {amount}. Once the store owner approves, record it in Kas.",
+    "askHint": "Above the drawer limit of {amount}. Needs the owner’s approval.",
     "askBlocked": "Above the drawer limit of {amount}. Ask the store owner to record it.",
     "receipt": "Receipt photo",
     "receiptHint": "If there is no receipt, photograph what was bought.",

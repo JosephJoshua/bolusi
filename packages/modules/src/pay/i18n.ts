@@ -88,7 +88,6 @@ export const PAY_KEYS = [
   'pay.person.servisanEmpty',
   'pay.person.profit',
   'pay.person.waitingPrice',
-  'pay.person.advance',
   'pay.person.repaidSalary',
   'pay.person.repaidBy',
   'pay.person.writtenOff',
