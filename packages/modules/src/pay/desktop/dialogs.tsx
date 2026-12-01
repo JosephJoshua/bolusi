@@ -3,9 +3,10 @@
 // by hand, and cancelling a mistake. The rules and the form state are the phone's (../forms.tsx);
 // only the layout differs.
 import { formatMoney } from '@bolusi/i18n';
-import { Banner, ChoiceList, Segmented, Switch, TextField } from '@bolusi/ui-web';
+import { Banner, Segmented, Switch, TextField } from '@bolusi/ui-web';
 
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
+import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { AmountField, AmountLine } from '../../money/desktop/parts.js';
 import { drawerSourceLabel } from '../../money/kas.js';
 
@@ -160,11 +161,12 @@ export function KasbonDialog({
           <legend className="mb-1 text-small font-semibold text-text">
             {tpay('pay.kasbon.person')}
           </legend>
-          <ChoiceList
-            options={form.people.map((person) => ({ value: person.id, label: person.name }))}
+          <PickList
+            options={form.people.map((person) => ({ id: person.id, title: person.name }))}
             value={form.userId}
             onChange={form.setUserId}
             label={tpay('pay.kasbon.person')}
+            searchHint={tpay('pay.kasbon.personSearch')}
             testId={`${testId}.person`}
           />
         </fieldset>
