@@ -902,6 +902,30 @@ test('an owner checks a servisan whose first price came in below the list', asyn
   await expect(flagged).toHaveCount(0);
 });
 
+test('an owner checks a store cost against its nota', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page.getByTestId('nav.attention').click();
+  const tab = page.getByRole('tab', { name: /Biaya tidak sesuai nota/ });
+  await tab.click();
+  const flagged = page.getByTestId('repair.desk.attention.notaMismatchs.row.m-cost');
+  await expect(flagged).toContainText('Total nota');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/attention-nota-list.png' });
+  // It opens beside the table with the nota photo under its facts.
+  await flagged.click();
+  await expect(page.getByTestId('repair.desk.attention.flagged.photo')).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/attention-nota-open.png' });
+  await page.getByTestId('repair.desk.attention.flagged.photo').click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/attention-nota-zoomed.png' });
+  await page.keyboard.press('Escape');
+  await page.getByTestId('repair.desk.attention.flagged.check').click();
+  await expect(flagged).toHaveCount(0);
+});
+
 test('the owner fills the list from repairs it has no price for yet', async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();

@@ -516,7 +516,8 @@ export async function averageCosts(
 /**
  * What the missing pieces are worth at average cost: the amount a limited approver's stock loss
  * limit counts. Parts found do not make up for parts missing, so a gain never hides a loss. A part
- * with no cost yet counts as nothing.
+ * with no cost yet adds nothing here; `unpricedLoss` says when one is missing, and then no limit
+ * covers the loss (an unknown worth is never taken as Rp 0).
  */
 export function lossValue(
   adjustments: readonly {
@@ -532,4 +533,18 @@ export function lossValue(
     if (missing > 0) total += missing * (averages.get(line.itemId) ?? 0);
   }
   return total;
+}
+
+/** Whether some missing part has no average cost yet, so the loss's worth is unknown. */
+export function unpricedLoss(
+  adjustments: readonly {
+    readonly itemId: string;
+    readonly counted: number;
+    readonly expected: number;
+  }[],
+  averages: ReadonlyMap<string, number | null>,
+): boolean {
+  return adjustments.some(
+    (line) => line.expected > line.counted && (averages.get(line.itemId) ?? null) === null,
+  );
 }

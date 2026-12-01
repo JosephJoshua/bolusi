@@ -46,6 +46,62 @@ const ANSWER: AskRes = {
   ],
 };
 
+const BOTH = [
+  { id: STORE_2, name: 'Toko Abepura' },
+  { id: STORE, name: 'Toko Sentani' },
+];
+
+/** A month's store costs by category, as an owner asks "untuk apa saja". */
+const COSTS: AskRes = {
+  answer:
+    'Biaya kedua toko bulan ini (1–30 November 2026) sebesar Rp 4.385.000, terbesar untuk listrik ' +
+    '& air Rp 1.850.000, lalu bensin & transportasi Rp 1.120.000 dan makan & minum Rp 760.000.',
+  results: [
+    {
+      measure: 'money.costs',
+      unit: 'rupiah',
+      from: '2026-11-01',
+      to: '2026-11-30',
+      by: 'category',
+      stores: BOTH,
+      rows: [
+        { key: 'utilities', label: 'Listrik & air', value: 1_850_000 },
+        { key: 'transport', label: 'Bensin & transportasi', value: 1_120_000 },
+        { key: 'meals', label: 'Makan & minum', value: 760_000 },
+        { key: 'supplies', label: 'ATK & kebersihan', value: 410_000 },
+        { key: '', label: 'Lainnya', value: 245_000 },
+      ],
+      total: 4_385_000,
+    },
+  ],
+};
+
+/** A month's parts used, by part. */
+const PARTS: AskRes = {
+  answer:
+    'Bulan ini (1–30 November 2026) sparepart yang paling banyak terpakai adalah LCD iPhone 11 ' +
+    '(18 buah), Baterai Samsung A55 (14 buah) dan Konektor cas Type-C (11 buah), dari total 96 ' +
+    'sparepart yang terpakai.',
+  results: [
+    {
+      measure: 'inventory.used',
+      unit: 'count',
+      from: '2026-11-01',
+      to: '2026-11-30',
+      by: 'item',
+      stores: BOTH,
+      rows: [
+        { key: 'i-1', label: 'LCD iPhone 11', value: 18 },
+        { key: 'i-2', label: 'Baterai Samsung A55', value: 14 },
+        { key: 'i-3', label: 'Konektor cas Type-C', value: 11 },
+        { key: 'i-4', label: 'LCD Xiaomi Redmi Note 10/10S OEM + frame', value: 9 },
+        { key: '*', label: '12 sparepart lain', value: 44 },
+      ],
+      total: 96,
+    },
+  ],
+};
+
 /** Answers every question with one week of two stores; "stok" is a question it cannot answer. */
 export function createDemoAssistantControls(): AssistantControls {
   return {
@@ -57,6 +113,8 @@ export function createDemoAssistantControls(): AssistantControls {
           answer: { answer: 'Stok barang belum bisa ditanyakan ke asisten.', figures: [] },
         };
       }
+      if (/biaya/i.test(question)) return { kind: 'answered', answer: assistantAnswer(COSTS) };
+      if (/sparepart/i.test(question)) return { kind: 'answered', answer: assistantAnswer(PARTS) };
       return { kind: 'answered', answer: assistantAnswer(ANSWER) };
     },
   };

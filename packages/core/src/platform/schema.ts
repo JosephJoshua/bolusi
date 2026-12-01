@@ -58,6 +58,8 @@ export interface ConflictsTable {
   acknowledgementOpId: string | null;
   /** JSON list of who made the changes it is about; null on one detected before it said. */
   authorsJson: string | null;
+  /** JSON of what a store cost's nota says (`ConflictNotaFacts`); null for every other conflict. */
+  notaJson: string | null;
 }
 
 /**

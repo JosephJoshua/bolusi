@@ -42,11 +42,31 @@ export const conflictDetectedPayloadV1 = z
   .strict();
 
 /**
- * `platform.conflict_detected` payload (01 §6). `.strict()` per 04 §3. `authors` are who made the
+ * `platform.conflict_detected` v2 (01 §6). `.strict()` per 04 §3. `authors` are who made the
  * changes it is about: none of them may mark it checked, but the main owner (rules.ts).
  */
-export const conflictDetectedPayload = conflictDetectedPayloadV1
+export const conflictDetectedPayloadV2 = conflictDetectedPayloadV1
   .extend({ authors: z.array(z.string().min(1)).min(1).max(2) })
+  .strict();
+
+/**
+ * What the photo of a store cost's nota says, beside the cost it was checked against (server
+ * ai/cost-nota-check.ts): its total and its date, each null where the paper did not show it.
+ */
+export const conflictNotaFacts = z
+  .object({
+    totalRp: z.number().int().min(0).nullable(),
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable(),
+  })
+  .strict();
+export type ConflictNotaFacts = z.infer<typeof conflictNotaFacts>;
+
+/** `platform.conflict_detected` payload (01 §6): v2 and, for a nota check, what the nota says. */
+export const conflictDetectedPayload = conflictDetectedPayloadV2
+  .extend({ nota: conflictNotaFacts.nullable() })
   .strict();
 
 /** `platform.conflict_acknowledged` payload (01 §6): `note | null`. */
@@ -72,9 +92,9 @@ export const searchWordsChangedPayload = z.object({ groups: shopWordsSchema }).s
 export const platformOperations: Readonly<Record<string, OperationDeclaration<PlatformDatabase>>> =
   {
     [PLATFORM_OP.conflictDetected]: {
-      schemaVersion: 2,
+      schemaVersion: 3,
       payload: conflictDetectedPayload,
-      payloadByVersion: { 1: conflictDetectedPayloadV1 },
+      payloadByVersion: { 1: conflictDetectedPayloadV1, 2: conflictDetectedPayloadV2 },
       // 01 §5.4 / I-7: "Conflict records are never deleted; `acknowledged` and `auto_resolved` are
       // terminal; an owner decision is expressed only as a new operation." There is no undo.
       reversal:

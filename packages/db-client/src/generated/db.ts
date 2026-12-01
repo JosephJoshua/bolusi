@@ -64,6 +64,7 @@ export interface Conflicts {
   entityId: string;
   entityType: string;
   id: string | null;
+  notaJson: string | null;
   opAId: string;
   opBId: string;
   severity: string;

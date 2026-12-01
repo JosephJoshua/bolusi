@@ -193,11 +193,23 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           }),
         ]),
     entry({
+      id: DEMO_COST_ENTRY_ID,
       kind: 'cash_moved',
       subKind: 'expense',
       amount: 25_000,
       reason: 'Bensin antar sparepart',
       createdAt: today(1),
+      receipt: {
+        mediaId: DEMO_COST_NOTA_ID,
+        sha256: 'c'.repeat(64),
+        mime: 'image/jpeg',
+        type: 'image',
+        sizeBytes: 48_000,
+        capturedAt: today(1),
+        location: null,
+        userId: 'u-siti',
+        deviceId: 'd-demo',
+      },
     }),
   ];
   // The float came in before last night's count, which found 10.000 short.
@@ -778,6 +790,11 @@ export function demoQris(options: {
   };
 }
 
+/** Today's store cost in the demo ledger, which the demo's nota check finds above its nota. */
+export const DEMO_COST_ENTRY_ID = 'm-cost';
+/** Its nota photo; the demo draws it as a small fuel nota. */
+export const DEMO_COST_NOTA_ID = '0193a000-0000-7000-8000-00000000c057';
+
 /**
  * The platform's conflicts as the demo's Perlu dicek reads them: the given records flagged (cash
  * changed after a count unless a flag names another key), until an owner marks them checked.
@@ -790,6 +807,8 @@ export function demoCountConflicts(options: {
     readonly entityType?: string;
     /** Who made the flagged change; nobody but the main owner checks their own. */
     readonly authors?: readonly string[];
+    /** What the nota says, for a store cost flagged by the nota check. */
+    readonly nota?: ConflictRow['nota'];
   }[];
   readonly actor: () => string;
   readonly hasPermission: (permission: string) => boolean;
@@ -810,6 +829,7 @@ export function demoCountConflicts(options: {
     acknowledgedAt: null,
     acknowledgementOpId: null,
     authors: flag.authors ?? [],
+    nota: flag.nota ?? null,
   }));
   const query = (async (
     name: string,

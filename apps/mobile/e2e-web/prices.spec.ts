@@ -165,7 +165,8 @@ test('the price fills in from the list at intake, and comes down only by a disco
   );
   await shoot(page, 'intake-below');
   await tap(page, 'repair.intake.price.listed.0.toDiscount');
-  await expect(page.getByTestId('repair.intake.price.amount.0.field')).toHaveValue('450.000');
+  // Back at the list's price, the line folds to one row.
+  await expect(page.getByTestId('repair.intake.price.lineAmount.0')).toHaveText('Rp 450.000');
   // The discount sits right under it as a row of its own.
   await expect(page.getByTestId('repair.intake.price.lineAmount.1')).toHaveText('−Rp 50.000');
   await expect(page.getByTestId('repair.intake.price.total')).toHaveText('Rp 625.000');
@@ -177,14 +178,19 @@ test('the counter cannot take a listed price lower', async ({ page }) => {
   await tap(page, 'repair.intake.price.edit.0');
   await fill(page, 'repair.intake.price.amount.0', '400000');
   await expect(page.getByTestId('repair.intake.price.listed.0')).toContainText(
-    'perlu diskon dari pemilik atau Manajer',
+    'Diskon perlu pemilik atau Manajer',
   );
   await expect(page.getByTestId('repair.intake.price.listed.0.toDiscount')).toHaveCount(0);
-  await tap(page, 'repair.intake.primary');
-  await expect(
-    page.getByText('Harga di bawah harga daftar.', { exact: true }).first(),
-  ).toBeVisible();
+  // Lanjut waits, and says why right above it.
+  await expect(page.getByTestId('repair.intake.primary')).toBeDisabled();
+  await expect(page.getByTestId('repair.intake.primaryHint')).toHaveText(
+    'Kembalikan ke harga daftar.',
+  );
   await shoot(page, 'intake-below-counter');
+  // One tap puts the list's price back.
+  await tap(page, 'repair.intake.price.listed.0.restore');
+  await expect(page.getByTestId('repair.intake.price.lineAmount.0')).toHaveText('Rp 450.000');
+  await expect(page.getByTestId('repair.intake.primary')).toBeEnabled();
 });
 
 test('a servisan taken in at Rp 0 gets its first price from the list', async ({ page }) => {

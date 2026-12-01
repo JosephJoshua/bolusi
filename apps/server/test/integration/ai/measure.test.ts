@@ -69,7 +69,12 @@ async function ticket(
   storeId: string,
   by: string,
   createdAt: number,
-  over: { technicianId?: string; returnedAt?: number; cancelledAt?: number } = {},
+  over: {
+    technicianId?: string;
+    returnedAt?: number;
+    cancelledAt?: number;
+    deviceBrand?: string;
+  } = {},
 ) {
   await h.idb.db
     .insertInto('repairTickets')
@@ -79,7 +84,7 @@ async function ticket(
       storeId,
       ticketNumber: `K-${String(Math.random()).slice(2, 8)}`,
       customerId: uuidv7(createdAt),
-      deviceBrand: 'Samsung',
+      deviceBrand: over.deviceBrand ?? 'Samsung',
       deviceModel: 'A55',
       deviceColor: 'Hitam',
       complaint: 'LCD',
@@ -293,4 +298,239 @@ test('a question no measure answers says so without a second call; the counter m
   expect(res.body).toStrictEqual({ answer: 'Stok belum bisa ditanyakan.', results: [] });
   expect(calls).toHaveLength(1);
   expect((await ask(device.token, cashier, 'Berapa omzet?')).status).toBe(403);
+});
+
+async function cashMove(
+  tenantId: string,
+  storeId: string,
+  by: string,
+  at: number,
+  amount: number,
+  subKind: 'expense' | 'income',
+  category: string | null,
+) {
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: uuidv7(at),
+      tenantId,
+      storeId,
+      kind: 'cash_moved',
+      subKind,
+      category,
+      amount: String(amount),
+      createdAt: String(at),
+      createdBy: by,
+    })
+    .execute();
+}
+
+test('store costs and other income add up by category, named as Kas names them', async () => {
+  const { p, storeA, device, manager, cashier } = await setup();
+  await cashMove(p.tenantId, storeA, cashier, NOV30, 20_000, 'expense', 'transport');
+  await cashMove(p.tenantId, storeA, cashier, NOV30 + HOUR, 30_000, 'expense', 'transport');
+  await cashMove(p.tenantId, storeA, cashier, NOV30 + 2 * HOUR, 15_000, 'expense', null);
+  await cashMove(p.tenantId, storeA, cashier, NOV30 + 3 * HOUR, 40_000, 'income', 'scrap');
+  // The owner renamed one category: its rows read as the owner typed it.
+  await h.idb.db
+    .insertInto('moneyCategories')
+    .values({
+      tenantId: p.tenantId,
+      kind: 'income',
+      itemsJson: JSON.stringify([{ id: 'scrap', name: 'Jual LCD bekas', active: true }]),
+      updatedAt: String(NOV30),
+      updatedBy: p.ownerUserId,
+    })
+    .execute();
+
+  const costs = await measure(device.token, manager, {
+    measure: 'money.costs',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'category',
+  });
+  expect(costs.status).toBe(200);
+  expect(costs.body).toMatchObject({ unit: 'rupiah', total: 65_000 });
+  expect(costs.body.rows).toStrictEqual([
+    { key: 'transport', label: 'Bensin & transportasi', value: 50_000 },
+    { key: '', label: 'Lainnya', value: 15_000 },
+  ]);
+
+  const income = await measure(device.token, manager, {
+    measure: 'money.income',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'category',
+  });
+  expect(income.body.rows).toStrictEqual([
+    { key: 'scrap', label: 'Jual LCD bekas', value: 40_000 },
+  ]);
+  // Costs are not a customer's payment, nor the other way round.
+  const payments = await measure(device.token, manager, {
+    measure: 'money.payments',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'total',
+  });
+  expect(payments.body.total).toBe(0);
+});
+
+test('parts used count what was taken less what came back, by part', async () => {
+  const { p, storeA, device, manager, cashier } = await setup();
+  const item = async (name: string) => {
+    const id = uuidv7(NOV30 + Math.floor(Math.random() * 1000));
+    await h.idb.db
+      .insertInto('inventoryItems')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        name,
+        nameAuto: 0,
+        archived: 0,
+        fieldValues: '{}',
+        createdAt: String(NOV30),
+        createdBy: p.ownerUserId,
+        updatedAt: String(NOV30),
+        updatedBy: p.ownerUserId,
+      })
+      .execute();
+    return id;
+  };
+  const lcd = await item('LCD iPhone 11');
+  const battery = await item('Baterai Samsung A55');
+  let n = 0;
+  const move = (itemId: string, kind: string, qty: number) =>
+    h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id: uuidv7(NOV30 + (n += 1)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        itemId,
+        kind,
+        qty,
+        at: String(NOV30 + n * HOUR),
+        userId: manager,
+        useKind: kind === 'received' ? null : 'repair_ticket',
+        useId: kind === 'received' ? null : uuidv7(NOV30),
+        useLabel: kind === 'received' ? null : 'K-0001',
+      })
+      .execute();
+  await move(lcd, 'taken', -2);
+  await move(lcd, 'put_back', 1);
+  await move(battery, 'taken', -3);
+  // Stock coming in is not use; a part taken and put back is not used.
+  await move(battery, 'received', 10);
+  const pin = await item('Konektor cas Type-C');
+  await move(pin, 'taken', -1);
+  await move(pin, 'put_back', 1);
+
+  const parts = await measure(device.token, manager, {
+    measure: 'inventory.used',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'item',
+  });
+  expect(parts.status).toBe(200);
+  expect(parts.body).toMatchObject({ unit: 'count', total: 4 });
+  expect(parts.body.rows).toStrictEqual([
+    { key: battery, label: 'Baterai Samsung A55', value: 3 },
+    { key: lcd, label: 'LCD iPhone 11', value: 1 },
+  ]);
+  // Parts have no category; the counter, without "Tanya AI", may not ask.
+  expect(
+    (
+      await measure(device.token, manager, {
+        measure: 'inventory.used',
+        from: '2026-11-30',
+        to: '2026-11-30',
+        by: 'category',
+      })
+    ).status,
+  ).toBe(422);
+  expect(
+    (
+      await measure(device.token, cashier, {
+        measure: 'inventory.used',
+        from: '2026-11-30',
+        to: '2026-11-30',
+        by: 'total',
+      })
+    ).status,
+  ).toBe(403);
+});
+
+test('servisan by phone brand: one row however the counter spelled it', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const brand = (deviceBrand: string, at: number) =>
+    ticket(p.tenantId, storeA, manager, at, { deviceBrand });
+  await brand('Samsung', NOV30);
+  await brand('samsung ', NOV30 + HOUR);
+  await brand('Samsung', NOV30 + 2 * HOUR);
+  await brand('iPhone', NOV30 + 3 * HOUR);
+
+  const brands = await measure(device.token, manager, {
+    measure: 'repair.received',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'brand',
+  });
+  expect(brands.body.rows).toStrictEqual([
+    { key: 'samsung', label: 'Samsung', value: 3 },
+    { key: 'iphone', label: 'iPhone', value: 1 },
+  ]);
+});
+
+test('a planned breakdown its measure does not take is dropped, the rest still counted', async () => {
+  const { p, storeA, device, manager, cashier } = await setup();
+  await cashMove(p.tenantId, storeA, cashier, NOV30, 20_000, 'expense', 'meals');
+  plan = {
+    queries: [
+      {
+        measure: 'money.costs',
+        from: '2026-11-30',
+        to: '2026-11-30',
+        by: 'technician',
+        storeIds: null,
+      },
+      {
+        measure: 'money.costs',
+        from: '2026-11-30',
+        to: '2026-11-30',
+        by: 'category',
+        storeIds: null,
+      },
+    ],
+    cannot: null,
+  };
+  const res = await ask(device.token, manager, 'Biaya toko hari ini untuk apa saja?');
+  expect(res.status).toBe(200);
+  expect(res.body.results).toHaveLength(1);
+  expect(res.body.results[0]).toMatchObject({ by: 'category', rows: [{ label: 'Makan & minum' }] });
+  // The planner was told which breakdowns each measure takes.
+  expect(calls[0]!.system).toContain('money.costs');
+  expect(calls[0]!.system).toContain('"category" (per cost or income category)');
+});
+
+test('a long list of brands keeps the largest and adds the rest into one row', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const brands = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
+  let at = NOV30;
+  for (const [n, name] of brands.entries()) {
+    // Brand A has 12 servisan, B 11, … L 1.
+    for (let k = 0; k < brands.length - n; k += 1) {
+      await ticket(p.tenantId, storeA, manager, (at += 1000), { deviceBrand: `Merek ${name}` });
+    }
+  }
+  const res = await measure(device.token, manager, {
+    measure: 'repair.received',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'brand',
+  });
+  expect(res.body.rows).toHaveLength(10);
+  expect(res.body.rows[0]).toStrictEqual({ key: 'merek a', label: 'Merek A', value: 12 });
+  // J, K and L: 3 + 2 + 1.
+  expect(res.body.rows[9]).toStrictEqual({ key: '*', label: '3 merek lain', value: 6 });
+  expect(res.body.total).toBe(78);
 });

@@ -76,6 +76,9 @@ behind adapters. Node tests do not establish native performance or correctness.
   (a cancel) is not undone by an earlier-judged op folded after it, and a change
   folded before the record it changes exists is not lost (repair replays it from
   the ticket's history entries when the ticket is opened).
+- A command's ops are stamped after the newest op the device holds on each record they write to
+  (core `commandTimestamp`), so a void, an answer or a cancel made on a phone whose clock runs
+  behind the record's phone still folds after that record.
 - A projection version bump rebuilds on the device in the background, re-folding one
   entity at a time from the op log. Appliers write only their own entity's rows, so
   screens and commands keep working while it runs.

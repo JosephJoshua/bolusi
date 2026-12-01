@@ -917,7 +917,7 @@ export function AssignManyDialog({
 
 /**
  * A new price line after intake. The counter changes the price and answers whether the customer
- * already agreed as the save itself ("Sudah" / "Belum"); a technician only proposes it. A discount
+ * already agreed as the save itself ("Setuju" / "Belum"); a technician only proposes it. A discount
  * the counter may not give (or not that large) goes to an owner instead (`onAsked`), and asks the
  * customer once it is approved.
  */
@@ -985,8 +985,8 @@ export function PriceChangeDialog({
             </>
           ) : (
             <>
-              {form.complete ? null : (
-                <p className="mr-auto text-small text-text-muted">{tn('repair.hint.priceLine')}</p>
+              {form.hint === null ? null : (
+                <p className="mr-auto text-small text-text-muted">{form.hint}</p>
               )}
               <CancelButton onClick={leave.requestClose} />
               <Button

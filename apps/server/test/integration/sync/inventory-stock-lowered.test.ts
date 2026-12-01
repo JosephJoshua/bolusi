@@ -213,6 +213,14 @@ test('a count that lowers stock is flagged for the owner, whoever counted', asyn
   expect((await flagged()).sort()).toEqual([id(0x11), id(0x12)]);
 });
 
+test('a count below what the store held is flagged, though the phone sent it as matching', async () => {
+  const s = await store(7204);
+  await s.pushPc([part, counted(0x40, T0 + 1_000, { counted: 10, expected: 0 })]);
+  // A phone that never pulled the 10 (or a modified one) counts 4 and says it showed 4.
+  await s.pushPhone([counted(0x41, T0 + 2_000, { counted: 4, expected: 4 })]);
+  expect(await flagged()).toEqual([id(0x41)]);
+});
+
 test('a count that matches or finds more is not', async () => {
   const s = await store(7202);
   await s.pushPc([part, counted(0x20, T0 + 1_000, { counted: 4, expected: 0 })]);

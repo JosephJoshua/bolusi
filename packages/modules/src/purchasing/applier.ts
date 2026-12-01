@@ -221,6 +221,7 @@ export const orderEditedApplier: Applier = async (db, op) => {
   await writeOrderLines(db, op, payload.lines);
 };
 
+/** A cancel stays final: placing folded after it (an earlier phone clock) leaves it cancelled. */
 export const orderPlacedApplier: Applier = async (db, op) => {
   await db
     .updateTable('purchasingOrders')
@@ -232,6 +233,7 @@ export const orderPlacedApplier: Applier = async (db, op) => {
     })
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
+    .where('status', '<>', 'cancelled')
     .execute();
 };
 

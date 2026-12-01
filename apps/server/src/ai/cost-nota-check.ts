@@ -1,0 +1,366 @@
+// The server's check of every store cost's nota (docs/ai.md, "Checking every Biaya toko nota",
+// Joseph 2026-12-01). A Kasir records a cost with a photo of its nota; once both the cost and the
+// photo have reached the server, the server reads the photo once (the same receipt reading the Kas
+// form uses, kept in `ai_reads`) and compares it with what was recorded. A cost larger than the
+// nota's total, or a nota dated well before the cost, is flagged for the owner in Perlu dicek as a
+// significant conflict that carries what the nota says. Nothing is refused or changed: the owner
+// looks and decides.
+//
+// It runs after the tenant's own uploads complete and after a push brings a cost, never on a timer,
+// so a business with no new costs pays nothing. Each run takes a few unchecked costs; one the AI
+// could not read now (no key, the budget spent, every model failing) stays unchecked and is tried
+// on a later run. The calls are charged to the cost's store and the business, never to a person, so
+// no person's limit can switch the check off.
+import {
+  PLATFORM_ENTITY,
+  PLATFORM_OP,
+  type CryptoPort,
+  type ProjectionRegistry,
+} from '@bolusi/core';
+import {
+  createServerProjectionEngine,
+  type DB,
+  type ForTenant,
+  type TenantDb,
+} from '@bolusi/db-server';
+import { MONEY_CONFLICT_KEY, MONEY_OP, NOTA_OLD_DAYS } from '@bolusi/modules/money';
+import { ReadReceiptRes, type ReceiptReading } from '@bolusi/schemas';
+import { sql } from 'kysely';
+
+import { streamToBytes, type BlobStore } from '../media/blob-store.js';
+import { lockTenantCounter } from '../oplog/server-seq.js';
+import { appendSystemOp } from '../oplog/system-op.js';
+import { announceChange, type AnnounceDeps } from '../realtime/announce.js';
+import type { SurfacedConflict } from '../sync/conflict-detection.js';
+import { loadSystemIdentity, type SystemKeyStore } from '../sync/conflict-wiring.js';
+import type { TenantQueue } from '../sync/tenant-queue.js';
+
+import { AiBudgetError } from './budget.js';
+import { AiUnavailableError, type AiGateway } from './gateway.js';
+import { checkReceipt, receiptRequest } from './receipt.js';
+
+/** Costs recorded longer ago than this are not read: the check starts from when it shipped. */
+export const NOTA_CHECK_WINDOW_MS = 14 * 86_400_000;
+/** At most this many notas are read per run, so one run stays short. */
+const BATCH = 10;
+/** A claim older than this was dropped mid-read (a restart); the cost is read again. */
+const STALE_CLAIM_MS = 10 * 60_000;
+const STORE_OFFSET_MS = 9 * 3_600_000;
+const DAY_MS = 86_400_000;
+const READABLE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+export interface CostNotaCheckDeps extends AnnounceDeps {
+  readonly forTenant: ForTenant;
+  readonly tenantPushQueue: TenantQueue;
+  readonly now: () => number;
+  readonly serverCrypto: CryptoPort;
+  readonly newOpLogId: () => string;
+  readonly projections: ProjectionRegistry<DB>;
+  readonly ai?: AiGateway | undefined;
+  readonly systemKeyStore?: SystemKeyStore | undefined;
+  readonly onConflictSurfaced?: ((conflict: SurfacedConflict) => Promise<void>) | undefined;
+  readonly blobStore: BlobStore;
+}
+
+/** What a nota says against the cost it was attached to; null when it backs the cost. */
+export function notaMismatch(
+  reading: ReceiptReading,
+  cost: { readonly amount: number; readonly createdAt: number },
+): { readonly totalRp: number | null; readonly date: string | null } | null {
+  // A total the model could not read clearly says nothing about the amount.
+  const over = reading.sure && reading.totalRp !== null && cost.amount > reading.totalRp;
+  const old =
+    reading.date !== null &&
+    storeDayNumber(cost.createdAt) - dayNumber(reading.date) > NOTA_OLD_DAYS;
+  return over || old ? { totalRp: reading.totalRp, date: reading.date } : null;
+}
+
+function dayNumber(day: string): number {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  return Math.floor(Date.UTC(y, m - 1, d) / DAY_MS);
+}
+
+function storeDayNumber(at: number): number {
+  return Math.floor((at + STORE_OFFSET_MS) / DAY_MS);
+}
+
+interface Candidate {
+  readonly entryId: string;
+  readonly storeId: string;
+  readonly amount: number;
+  readonly createdAt: number;
+  readonly createdBy: string;
+  readonly mediaId: string;
+}
+
+/**
+ * Read the unchecked notas of one tenant's recent store costs and flag the ones that do not back
+ * their cost. Never throws for one nota: its trouble is logged and it is tried on a later run.
+ */
+export async function checkCostNotas(deps: CostNotaCheckDeps, tenantId: string): Promise<void> {
+  const ai = deps.ai;
+  const keyStore = deps.systemKeyStore;
+  // Without AI there is nothing to read with; without the system key a flag cannot be signed.
+  if (ai === undefined || keyStore === undefined) return;
+  const now = deps.now();
+  const claimed = await deps.forTenant(tenantId, (db) => claim(db, tenantId, now));
+  for (const cost of claimed) {
+    try {
+      await checkOne(deps, ai, keyStore, tenantId, cost);
+    } catch (error) {
+      // Not read: give the claim back so a later run tries again.
+      await deps
+        .forTenant(tenantId, (db) =>
+          db
+            .deleteFrom('costNotaChecks')
+            .where('entryId', '=', cost.entryId)
+            .where('outcome', '=', 'reading')
+            .execute(),
+        )
+        .catch(() => undefined);
+      if (!(error instanceof AiBudgetError) && !(error instanceof AiUnavailableError)) {
+        console.error('cost nota check failed', { tenantId, entryId: cost.entryId, error });
+      }
+    }
+  }
+}
+
+/**
+ * Claim up to {@link BATCH} store costs whose nota has uploaded and that no run has checked, so two
+ * runs at once never read (or flag) the same nota twice.
+ */
+async function claim(db: TenantDb, tenantId: string, now: number): Promise<readonly Candidate[]> {
+  await db
+    .deleteFrom('costNotaChecks')
+    .where('outcome', '=', 'reading')
+    .where('checkedAt', '<', String(now - STALE_CLAIM_MS))
+    .execute();
+  const rows = await db
+    .selectFrom('moneyEntries as e')
+    // The photo the cost carries (its mediaRef, kept as JSON on the entry).
+    .innerJoin('media as m', (join) =>
+      join.on(sql<boolean>`m.id = (e.receipt_json::jsonb ->> 'mediaId')::uuid`),
+    )
+    .leftJoin('costNotaChecks as k', 'k.entryId', 'e.id')
+    .select([
+      'e.id as entryId',
+      'e.storeId as storeId',
+      'e.amount as amount',
+      'e.createdAt as createdAt',
+      'e.createdBy as createdBy',
+      'm.id as mediaId',
+      'm.mimeType as mimeType',
+    ])
+    .where('e.kind', '=', 'cash_moved')
+    .where('e.subKind', '=', 'expense')
+    .where('e.voidedAt', 'is', null)
+    .where('e.createdAt', '>=', String(now - NOTA_CHECK_WINDOW_MS))
+    .where('m.status', '=', 'complete')
+    .where('k.entryId', 'is', null)
+    .orderBy('e.createdAt')
+    .limit(BATCH)
+    .execute();
+  if (rows.length === 0) return [];
+  // A photo the model cannot take (a video) is settled unread at once, so it never blocks the batch.
+  const taken = await db
+    .insertInto('costNotaChecks')
+    .values(
+      rows.map((row) => ({
+        tenantId,
+        entryId: row.entryId,
+        mediaId: row.mediaId,
+        outcome: READABLE_MIME.has(row.mimeType) ? 'reading' : 'unread',
+        checkedAt: String(now),
+      })),
+    )
+    .onConflict((oc) => oc.columns(['tenantId', 'entryId']).doNothing())
+    .returning('entryId')
+    .execute();
+  const mine = new Set(taken.map((row) => row.entryId));
+  return rows
+    .filter((row) => mine.has(row.entryId) && READABLE_MIME.has(row.mimeType))
+    .map((row) => ({
+      entryId: row.entryId,
+      storeId: row.storeId,
+      amount: Number(row.amount),
+      createdAt: Number(row.createdAt),
+      createdBy: row.createdBy,
+      mediaId: row.mediaId,
+    }));
+}
+
+async function checkOne(
+  deps: CostNotaCheckDeps,
+  ai: AiGateway,
+  keyStore: SystemKeyStore,
+  tenantId: string,
+  cost: Candidate,
+): Promise<void> {
+  const reading = await readNota(deps, ai, keyStore, tenantId, cost);
+  const nota = reading === null ? null : notaMismatch(reading, cost);
+  if (nota === null) {
+    await deps.forTenant(tenantId, (db) =>
+      settle(db, cost.entryId, reading === null ? 'unread' : 'matches', deps.now()),
+    );
+    return;
+  }
+
+  // The flag: a significant conflict on the cost, signed by the system device like any other.
+  const conflictId = await deps.tenantPushQueue(tenantId, () =>
+    deps.forTenant(tenantId, async (db) => {
+      // The push pipeline's lock order: the tenant counter, then the system chain (system-op.ts).
+      await lockTenantCounter(db, tenantId);
+      const entry = await db
+        .selectFrom('moneyEntries')
+        .select('voidedAt')
+        .where('id', '=', cost.entryId)
+        .executeTakeFirst();
+      const recorded = await db
+        .selectFrom('operations')
+        .select('id')
+        .where('entityId', '=', cost.entryId)
+        .where('type', '=', MONEY_OP.cashMoved)
+        .executeTakeFirst();
+      // Voided while the nota was read: nothing is left to look at.
+      if (entry === undefined || entry.voidedAt !== null || recorded === undefined) {
+        await settle(db, cost.entryId, 'matches', deps.now());
+        return null;
+      }
+      const identity = await loadSystemIdentity(db, tenantId, keyStore);
+      const { op } = await appendSystemOp(
+        db,
+        { crypto: deps.serverCrypto, now: deps.now, newId: deps.newOpLogId },
+        {
+          tenantId,
+          ...identity,
+          storeId: cost.storeId,
+          type: PLATFORM_OP.conflictDetected,
+          entityType: PLATFORM_ENTITY.conflict,
+          entityId: deps.newOpLogId(),
+          schemaVersion: 3,
+          payload: {
+            entityType: 'money.entry',
+            entityId: cost.entryId,
+            conflictKey: MONEY_CONFLICT_KEY.notaMismatch,
+            severity: 'significant',
+            opAId: recorded.id,
+            opBId: recorded.id,
+            authors: [cost.createdBy],
+            nota,
+          },
+          timestamp: deps.now(),
+        },
+      );
+      const engine = createServerProjectionEngine<DB>(db, tenantId, deps.projections, {
+        batchWatermarks: true,
+      });
+      await engine.applyPulledOp(op);
+      await engine.advancePulledWatermarks();
+      await settle(db, cost.entryId, 'flagged', deps.now());
+      return op.entityId;
+    }),
+  );
+  if (conflictId === null) return;
+  announceChange(deps, [{ tenantId, storeId: cost.storeId }]);
+  await deps.onConflictSurfaced?.({
+    conflictId,
+    tenantId,
+    storeId: cost.storeId,
+    category: 'conflict',
+  });
+}
+
+/** The nota as the receipt reader reads it, kept so it is never paid for twice; null if unreadable. */
+async function readNota(
+  deps: CostNotaCheckDeps,
+  ai: AiGateway,
+  keyStore: SystemKeyStore,
+  tenantId: string,
+  cost: Candidate,
+): Promise<ReceiptReading | null> {
+  const found = await deps.forTenant(tenantId, async (db) => {
+    const kept = await db
+      .selectFrom('aiReads')
+      .select('result')
+      .where('mediaId', '=', cost.mediaId)
+      .where('kind', '=', 'receipt')
+      .executeTakeFirst();
+    const media = await db
+      .selectFrom('media')
+      .select(['mimeType', 'storageKey'])
+      .where('id', '=', cost.mediaId)
+      .executeTakeFirst();
+    const identity = kept === undefined ? await loadSystemIdentity(db, tenantId, keyStore) : null;
+    return { kept: kept?.result, media, systemUserId: identity?.systemUserId ?? null };
+  });
+  if (found.kept !== undefined) {
+    const parsed = ReadReceiptRes.safeParse(found.kept);
+    return parsed.success ? parsed.data.reading : null;
+  }
+  if (found.media?.storageKey == null || found.systemUserId === null) return null;
+  const bytes = await streamToBytes(await deps.blobStore.getStream(found.media.storageKey));
+  const result = await ai.run(
+    // The store and the business pay; no person's limit may switch the check off.
+    { tenantId, storeId: cost.storeId, userId: null },
+    'scan',
+    receiptRequest(
+      {
+        kind: 'image',
+        mimeType: found.media.mimeType,
+        base64: Buffer.from(bytes).toString('base64'),
+      },
+      [],
+    ),
+  );
+  const body = checkReceipt(result.value, []);
+  await deps.forTenant(tenantId, (db) =>
+    db
+      .insertInto('aiReads')
+      .values({
+        tenantId,
+        mediaId: cost.mediaId,
+        kind: 'receipt',
+        result: JSON.stringify(body),
+        model: result.model,
+        costMrp: String(result.costMilliRp),
+        readBy: found.systemUserId!,
+        createdAt: String(deps.now()),
+      })
+      .onConflict((oc) => oc.columns(['tenantId', 'mediaId', 'kind']).doNothing())
+      .execute(),
+  );
+  return body.reading;
+}
+
+async function settle(
+  db: TenantDb,
+  entryId: string,
+  outcome: 'matches' | 'flagged' | 'unread',
+  now: number,
+): Promise<void> {
+  await db
+    .updateTable('costNotaChecks')
+    .set({ outcome, checkedAt: String(now) })
+    .where('entryId', '=', entryId)
+    .execute();
+}
+
+/** Starts a run in the background; one run per tenant at a time, a request arriving mid-run reruns. */
+export function costNotaChecker(deps: CostNotaCheckDeps): (tenantId: string) => void {
+  const running = new Map<string, boolean>();
+  const start = (tenantId: string): void => {
+    if (running.has(tenantId)) {
+      running.set(tenantId, true);
+      return;
+    }
+    running.set(tenantId, false);
+    void checkCostNotas(deps, tenantId)
+      .catch((error: unknown) => console.error('cost nota check failed', { tenantId, error }))
+      .finally(() => {
+        const again = running.get(tenantId) === true;
+        running.delete(tenantId);
+        if (again) start(tenantId);
+      });
+  };
+  return start;
+}

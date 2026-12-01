@@ -9,9 +9,12 @@ import { initI18n } from '@bolusi/i18n';
 import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
 import { APPROVAL_PERMISSION } from '../src/approvals/constants.js';
+import { INVENTORY_PERMISSION } from '../src/inventory/constants.js';
 import { APPROVALS_VIEW_MAX } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
-import { attentionTime, readAttention } from '../src/repair/attention.js';
+import { DEMO_COST_ENTRY_ID, DEMO_COST_NOTA_ID } from '../src/money/demo.js';
+import { attentionGroups, attentionTime, readAttention } from '../src/repair/attention.js';
+import { DEMO_NOW, demoRepairRuntime } from '../src/repair/demo.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
 
 const COUNT = APPROVALS_VIEW_MAX * 2 + 5;
@@ -51,6 +54,35 @@ describe('Perlu dicek', () => {
   });
 });
 
+describe('transfers to settle', () => {
+  function withInventory(settles: boolean, stages: readonly string[]) {
+    const asked: unknown[] = [];
+    const { rt } = runtime();
+    const inventory = {
+      userId: 'u-owner',
+      hasPermission: (id: string) => settles && id === INVENTORY_PERMISSION.settleTransfer,
+      query: async (name: string, input: unknown) => {
+        expect(name).toBe('listTransfers');
+        asked.push(input);
+        return { rows: stages.map((stage, n) => ({ id: `tr-${String(n)}`, stage })) };
+      },
+    };
+    return { rt: { ...rt, inventory } as unknown as RepairRuntime, asked };
+  }
+
+  test('counts the sent transfers that came over, for whoever settles them', async () => {
+    const { rt, asked } = withInventory(true, ['sent', 'over', 'partial', 'over']);
+    expect((await readAttention(rt, 0)).transfersOver).toBe(2);
+    expect(asked).toEqual([{ direction: 'out', filter: 'open' }]);
+  });
+
+  test('tells nobody who cannot settle them', async () => {
+    const { rt, asked } = withInventory(false, ['over']);
+    expect((await readAttention(rt, 0)).transfersOver).toBeNull();
+    expect(asked).toEqual([]);
+  });
+});
+
 describe('attentionTime', () => {
   beforeAll(() => {
     initI18n({ locale: 'id' });
@@ -67,5 +99,32 @@ describe('attentionTime', () => {
     expect(attentionTime(new Date(2025, 11, 31, 23, 0).getTime(), now).replace(/\u2060/g, '')).toBe(
       '31/12/2025 23.00',
     );
+  });
+});
+
+describe('a store cost its nota does not back', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('reads as its cost with what the nota says, and opens on the nota’s facts', async () => {
+    const attention = await readAttention(demoRepairRuntime('owner'), DEMO_NOW);
+    const group = attention.flagged.find((row) => row.kind === 'nota');
+    expect(group?.rows).toHaveLength(1);
+    const row = group!.rows[0]!;
+    expect(row.entityId).toBe(DEMO_COST_ENTRY_ID);
+    expect(row.line.value?.replace(/ /g, ' ')).toBe('−Rp 25.000');
+    expect(row.line.note?.replace(/ /g, ' ')).toBe('Total nota Rp 20.000, selisih Rp 5.000');
+    // The total is on the row already; the opened record adds the rest.
+    expect(row.facts.map((fact) => fact.label)).toEqual(['Tanggal nota', 'Dicatat', 'Oleh']);
+    expect(row.photo?.mediaId).toBe(DEMO_COST_NOTA_ID);
+    // Its own section, after the cash that came in late and before the counts.
+    expect(attentionGroups(attention, DEMO_NOW).map((g) => g.section)).toContain('nota');
+  });
+
+  test('a Kasir, who cannot mark it checked, is not shown it', async () => {
+    const attention = await readAttention(demoRepairRuntime('counter'), DEMO_NOW);
+    expect(attention.flagged.find((row) => row.kind === 'nota')).toBeUndefined();
   });
 });

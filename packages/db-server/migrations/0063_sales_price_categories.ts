@@ -1,5 +1,5 @@
 // Price categories and each customer's category and bon limit (product-scope.md, "POS: selling
-// goods"). Mirrors client migration 52.
+// goods"). Mirrors client migration 53.
 //
 // The permissions are seeded here and granted to the system-default roles of existing tenants as
 // the presets hold them (role-abilities.ts), as provisioning grants them to new ones.

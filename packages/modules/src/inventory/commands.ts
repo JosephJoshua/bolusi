@@ -518,10 +518,9 @@ export async function moveFromRusakHandler(
   input: z.output<typeof moveRusakInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ movementId: string }>> {
-  const part = await loadPart(ctx, input.itemId);
-  if (input.qty > part.rusak) {
-    throw new DomainError('VALIDATION_FAILED', { field: 'qty', issue: 'more than in Rusak' });
-  }
+  // No more than Rusak holds: the op's rule (rules.ts movedFromRusakRule) refuses it here and on
+  // the server alike.
+  await loadPart(ctx, input.itemId);
   return moveOp(ctx, INVENTORY_OP.movedFromRusak, input);
 }
 

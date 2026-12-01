@@ -106,12 +106,30 @@ amount only from a total read clearly, and says beside the photo when the receip
 total differs from the amount typed or the receipt is not from today. Nothing is
 saved until the person saves.
 
+### Checking every Biaya toko nota
+
+Agreed with Joseph 2026-12-01: the server reads the nota of every store cost,
+whoever recorded it (`apps/server/src/ai/cost-nota-check.ts`). It runs when a push
+brings a cost and when an upload completes, never on a timer, and reads only costs
+of the last 14 days whose photo has fully arrived, each once (`cost_nota_checks`).
+A reading the Kas form already made is reused from `ai_reads`. The call is charged
+to the store and the business, never to a person's limit, so a Kasir without the
+switch is still checked. A cost above a total read clearly, or a nota dated more
+than two store days before the cost, raises a significant `money.nota_mismatch`
+conflict that carries what the nota says. Perlu dicek shows it on the phone and the
+PC as "Biaya tidak sesuai nota" with the nota photo, and the owner marks it checked.
+A cost below its nota (part of a shared nota) is not flagged. When the AI is down
+or the budget is spent the cost stays unchecked and is read on a later run.
+
 ## The assistant's catalog
 
 Every figure the assistant states, and every saved chart, comes from a named measure in
-`apps/server/src/ai/catalog.ts` (servisan masuk, diambil, batal; pembayaran; refund), never
-from SQL a model wrote. `POST /v1/ai/measure` runs one over store days (WIT), broken down by
-store, day or technician. It covers only the stores where the person has "Tanya AI"
+`apps/server/src/ai/catalog.ts` (servisan masuk, diambil, batal; pembayaran; refund; biaya toko
+and uang masuk lain from Kas; sparepart terpakai from Barang), never from SQL a model wrote.
+`POST /v1/ai/measure` runs one over store days (WIT), broken down by what that measure takes:
+store, day, technician, phone brand (servisan), Kas category (biaya, uang masuk) or part
+(sparepart). Per brand or per part, the ten largest rows are listed and the rest folded into
+one row such as "12 sparepart lain"; a category reads as the owner named it. It covers only the stores where the person has "Tanya AI"
 (`platform.ai_ask`, owners and Manajer by default) and the measure's own read permission;
 naming another store is refused.
 

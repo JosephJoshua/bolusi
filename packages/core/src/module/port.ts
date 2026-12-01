@@ -119,16 +119,34 @@ export function bindModulePort<M extends ModuleOperations, DB>(
 export const DECISION_NEEDS_PIN = 'platform.refusal.decisionNeedsPin';
 
 /**
- * Asks `userId` for their approval PIN and resolves whether a decision session opened. `about` is
- * the op type the decision was refused on (`repair.ticket_cancelled`), so the prompt can say what
- * is being approved; null when unknown.
+ * What a decision refused for want of the approval PIN was: the op type (`repair.ticket_opened`),
+ * and the decision permission it used (`repair.discount`) with the amount its limit was checked for
+ * when there was one, so the prompt can say what is being approved.
  */
-export type DecisionPrompt = (userId: string, about: string | null) => Promise<boolean>;
+export interface DecisionAbout {
+  readonly opType: string;
+  readonly permissionId: string | null;
+  readonly amount: number | null;
+}
 
-/** The op type a decision refusal names, for the prompt's "what is being approved" line. */
-function decisionAbout(error: unknown): string | null {
-  const about = error instanceof DomainError ? error.details?.['opType'] : undefined;
-  return typeof about === 'string' ? about : null;
+/**
+ * Asks `userId` for their approval PIN and resolves whether a decision session opened. `about` says
+ * what is being approved; null when unknown.
+ */
+export type DecisionPrompt = (userId: string, about: DecisionAbout | null) => Promise<boolean>;
+
+/** What a decision refusal names, for the prompt's "what is being approved" line. */
+export function decisionAbout(error: unknown): DecisionAbout | null {
+  const details = error instanceof DomainError ? error.details : undefined;
+  const opType = details?.['opType'];
+  if (typeof opType !== 'string') return null;
+  const permissionId = details?.['decisionPermissionId'];
+  const amount = details?.['decisionAmount'];
+  return {
+    opType,
+    permissionId: typeof permissionId === 'string' ? permissionId : null,
+    amount: typeof amount === 'number' && Number.isSafeInteger(amount) ? amount : null,
+  };
 }
 
 /**
@@ -138,7 +156,7 @@ function decisionAbout(error: unknown): string | null {
  */
 export async function retryAfterDecision<T>(
   attempt: () => Promise<T>,
-  ask: (about: string | null) => Promise<boolean>,
+  ask: (about: DecisionAbout | null) => Promise<boolean>,
 ): Promise<T> {
   try {
     return await attempt();

@@ -239,7 +239,9 @@ describe('Kas on the PC', () => {
     fireEvent.mouseDown(byTestId('money.desk.kas.tabs.history'), { button: 0 });
     fireEvent.click(byTestId('money.desk.kas.tabs.history'));
     const table = await screen.findByTestId('money.desk.history.table');
-    fireEvent.click(await within(table).findByRole('button', { name: 'Lihat nota' }));
+    // The demo's own fuel cost has a nota too: open this one's.
+    const row = (await within(table).findByText(/Beli lakban/)).closest('[role="row"]')!;
+    fireEvent.click(within(row as HTMLElement).getByRole('button', { name: 'Lihat nota' }));
     expect((await screen.findByTestId('photoViewer')).textContent).toContain('Nota');
   });
 

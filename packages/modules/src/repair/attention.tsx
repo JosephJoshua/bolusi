@@ -2,9 +2,11 @@
 // requests they may answer come first, one row each, then the servisans holding a part in another
 // Kualitas than agreed; then the cash records and stock counts the server flagged; the rest are
 // counts that open the list where they are worked off (phones a check did not find, phones not
-// collected, stock below zero, orders partly in, a stock opname waiting on this approver). Every
-// part is read only for whoever may act on it, so nobody is shown a number they cannot act on.
+// collected, stock below zero, orders partly in, transfers the sending owner must settle, a stock
+// opname waiting on this approver). Every part is read only for whoever may act on it, so nobody is
+// shown a number they cannot act on.
 import { normalizeText } from '@bolusi/core';
+import type { MediaRef } from '@bolusi/schemas';
 import {
   formatDate,
   formatDateTime,
@@ -22,6 +24,7 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
+import { MONEY_CONFLICT_KEY, NOTA_OLD_DAYS } from '../money/constants.js';
 import { waitsOnApprover } from '../inventory/opname/view.js';
 import type { TakenFieldValueRow } from '../inventory/queries.js';
 import { opensPurchasing } from '../purchasing/constants.js';
@@ -94,6 +97,11 @@ export interface Attention {
   readonly missing: number | null;
   readonly belowZero: number | null;
   readonly partlyReceived: number | null;
+  /**
+   * Transfers this store sent where more is accounted for than was sent: only the sending owner
+   * settles them, so they wait on whoever may settle.
+   */
+  readonly transfersOver: number | null;
   /** The store's stock opname, when its counting ended and it waits on this person to approve it. */
   readonly opnameWaiting: number | null;
   /** Approved opnames whose stock changes did not all arrive, for whoever approves them. */
@@ -104,10 +112,10 @@ export interface Attention {
 
 /**
  * The kinds of record the server flags for an owner: cash that came in after a count it predates,
- * counts that lowered stock, and servisan whose first price came in below the price list. Each is
- * checked off the same way.
+ * store costs their nota does not back, counts that lowered stock, and servisan whose first price
+ * came in below the price list. Each is checked off the same way.
  */
-export const FLAGGED_KINDS = ['cash', 'stock', 'price'] as const;
+export const FLAGGED_KINDS = ['cash', 'nota', 'stock', 'price'] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
 /**
@@ -122,6 +130,8 @@ export interface AttentionLine {
   readonly on: string | null;
   /** Why: the reason given or what was agreed, in text colour under `on`; null when none. */
   readonly note: string | null;
+  /** The note is what went wrong (a cost above its nota), so it reads in warning colour. */
+  readonly noteWarns?: true | undefined;
   /** Who and when, muted: "Siti Rahayu · 20 menit lalu". */
   readonly meta: string;
   /** `warning` marks what went wrong (a part in another Kualitas); `struck` a voided record. */
@@ -141,6 +151,8 @@ export interface FlaggedRow {
   /** What the opened record shows beyond its row: when it was made and when it came in, or the
    * count against what it should have been. */
   readonly facts: readonly { readonly label: string; readonly value: string }[];
+  /** The photo the owner checks it against (a store cost's nota); null when there is none. */
+  readonly photo: MediaRef | null;
 }
 
 export interface FlaggedGroup {
@@ -190,6 +202,7 @@ function cashRow(change: CountChange, readAt: number): FlaggedRow {
     conflictId: change.conflictId,
     entityId: change.entry.id,
     label,
+    photo: null,
     at: change.entry.createdAt,
     line: {
       what: label,
@@ -210,12 +223,75 @@ function cashRow(change: CountChange, readAt: number): FlaggedRow {
   };
 }
 
+/** A `YYYY-MM-DD` the AI read off a nota, as the device's date reads it. */
+function notaDay(day: string): number {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  return new Date(y, m - 1, d).getTime();
+}
+
+/**
+ * A store cost its nota does not back: the cost as a cash row reads it, with what is wrong under
+ * it ("Total nota Rp 40.000", "Nota tanggal 09/09/2024") and the nota's facts in the opened record.
+ */
+function notaRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  const nota = change.nota ?? { totalRp: null, date: null };
+  const total = nota.totalRp === null ? null : formatMoney(nota.totalRp);
+  const date = nota.date === null ? null : keepNumbersWhole(formatDate(notaDay(nota.date)));
+  const over = nota.totalRp !== null && change.entry.amount > nota.totalRp;
+  const old =
+    nota.date !== null &&
+    dayStart(change.entry.createdAt) - notaDay(nota.date) > NOTA_OLD_DAYS * 24 * 60 * 60 * 1000;
+  const gapDays = Math.round(
+    (dayStart(change.entry.createdAt) - notaDay(nota.date ?? '1970-01-01')) / (24 * 60 * 60 * 1000),
+  );
+  const wrong = [
+    ...(over && total !== null
+      ? [
+          tn('repair.attention.notaMismatch.total', {
+            amount: total,
+            gap: formatMoney(change.entry.amount - (nota.totalRp ?? 0)),
+          }),
+        ]
+      : []),
+    ...(old && date !== null
+      ? [tn('repair.attention.notaMismatch.date', { date, days: gapDays })]
+      : []),
+  ];
+  const by = change.entry.createdByName;
+  return {
+    ...row,
+    photo: change.entry.receipt,
+    // What went wrong, said with how far off it is, in warning colour.
+    line: {
+      ...row.line,
+      note: wrong.length === 0 ? null : wrong.join(' · '),
+      noteWarns: true,
+    },
+    // What the row already says is not said again; the rest of the nota is.
+    facts: [
+      ...(total === null || over
+        ? []
+        : [{ label: tn('repair.attention.fact.notaTotal'), value: total }]),
+      ...(date === null || old
+        ? []
+        : [{ label: tn('repair.attention.fact.notaDate'), value: date }]),
+      {
+        label: tn('repair.attention.fact.recordedAt'),
+        value: wholeDateTime(change.entry.createdAt),
+      },
+      ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
+    ],
+  };
+}
+
 function stockRow({ conflictId, movement }: LoweredCount, readAt: number): FlaggedRow {
   const counted = movement.counted ?? 0;
   return {
     conflictId,
     entityId: movement.id,
     label: movement.itemName,
+    photo: null,
     at: movement.at,
     line: {
       what: movement.itemName,
@@ -245,6 +321,7 @@ function priceRow(
   return {
     conflictId,
     entityId: ticket.id,
+    photo: null,
     label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim(), repairs]
       .filter((part) => part !== '')
       .join(' · '),
@@ -269,8 +346,9 @@ function priceRow(
 
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
-  const [cash, stock, price] = await Promise.all([
+  const [cash, nota, stock, price] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
     readLoweredCounts(rt.inventory, rt.conflicts),
     readBelowList(rt, rt.conflicts),
   ]);
@@ -278,6 +356,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
   const byTime = (rows: FlaggedRow[]): FlaggedRow[] => rows.sort((a, b) => a.at - b.at);
   const groups: FlaggedGroup[] = [
     { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
+    { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
     { kind: 'stock', rows: byTime((stock ?? []).map((count) => stockRow(count, now))) },
     { kind: 'price', rows: byTime((price ?? []).map((ticket) => priceRow(ticket, now))) },
   ];
@@ -351,6 +430,14 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     partlyReceived = open.filter((order) => order.stage === 'partial').length;
   }
 
+  // Only "over" waits on the sender: what is still on its way waits on the receiving store.
+  const transfersOver =
+    inventory?.hasPermission(INVENTORY_PERMISSION.settleTransfer) === true
+      ? (await inventory.query('listTransfers', { direction: 'out', filter: 'open' })).rows.filter(
+          (row) => row.stage === 'over',
+        ).length
+      : null;
+
   const approvesOpnames = inventory?.hasPermission(INVENTORY_PERMISSION.approveOpname) === true;
   const opnameWaiting =
     approvesOpnames && inventory !== undefined ? await readOpnameWaiting(inventory) : null;
@@ -370,6 +457,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     missing,
     belowZero,
     partlyReceived,
+    transfersOver,
     opnameWaiting,
     opnameUnapplied,
     flagged,
@@ -438,6 +526,7 @@ export const ATTENTION_COUNTS = [
   'uncollected',
   'belowZero',
   'partlyReceived',
+  'transfersOver',
   'opnameWaiting',
   'opnameUnapplied',
   'refused',
@@ -449,6 +538,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   uncollected: 'repair.attention.uncollected',
   belowZero: 'repair.attention.belowZero',
   partlyReceived: 'repair.attention.partlyReceived',
+  transfersOver: 'repair.attention.transfersOver',
   opnameWaiting: 'repair.attention.opnameWaiting',
   opnameUnapplied: 'repair.attention.opnameUnapplied',
   refused: 'repair.attention.refused',
@@ -465,6 +555,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.belowZero ?? 0;
     case 'partlyReceived':
       return attention.partlyReceived ?? 0;
+    case 'transfersOver':
+      return attention.transfersOver ?? 0;
     case 'opnameWaiting':
       return attention.opnameWaiting ?? 0;
     case 'opnameUnapplied':
@@ -557,7 +649,14 @@ export function ticketLine(
  * on an answer first, then a part in another Kualitas, then the cash records and counts flagged.
  * The counts of what else waits come after all of them.
  */
-export const ATTENTION_SECTIONS = ['requests', 'wrongGrades', 'cash', 'stock', 'price'] as const;
+export const ATTENTION_SECTIONS = [
+  'requests',
+  'wrongGrades',
+  'cash',
+  'nota',
+  'stock',
+  'price',
+] as const;
 export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
 
 /** Each section's title and the testID segment of its rows (its section adds an "s"). */
@@ -567,6 +666,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   requests: { title: 'repair.attention.requests', id: 'request' },
   wrongGrades: { title: 'repair.attention.wrongGrades', id: 'wrongGrade' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
+  nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
   price: { title: 'repair.attention.belowList.title', id: 'belowList' },
 };

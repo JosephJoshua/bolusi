@@ -410,6 +410,33 @@ describe('stock opname', () => {
     expect(await onHand(h, lcd)).toBe(4);
   });
 
+  test('a missing part with no buy price yet is never Rp 0 to a limited approver', async () => {
+    const h = await harness(8107);
+    // Stock from a count only: no receipt has priced it.
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 50);
+    const opname = await start(h);
+    h.advance(1_000);
+    await count(h, opname.opnameId, [{ itemId: lcd, counted: 0 }], h.storeOwnerId);
+    await h.runInventory('submitOpname', { opnameId: opname.opnameId }, h.storeOwnerId);
+    const seen = await review(h, opname.opnameId);
+    expect([seen.lossValue, seen.unpricedLoss]).toEqual([0, true]);
+    await expectRefused(
+      h.runInventory(
+        'approveOpname',
+        { opnameId: opname.opnameId, missingAsZero: false, note: null },
+        h.managerId,
+      ),
+      'PERMISSION_DENIED',
+      'inventory.refusal.overStockLossLimit',
+    );
+    // An owner has no limit, so an unknown worth is theirs to approve.
+    await h.runInventory(
+      'approveOpname',
+      { opnameId: opname.opnameId, missingAsZero: false, note: null },
+      h.ownerId,
+    );
+  });
+
   test('only the approver posts adjustments, each matching its count', async () => {
     const h = await harness(8107);
     const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 10);

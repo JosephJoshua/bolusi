@@ -1,10 +1,10 @@
-// Client migration 52 — price categories and each customer's category and bon limit (`sales`).
+// Client migration 53 — price categories and each customer's category and bon limit (`sales`).
 //
-// Mirrors server migration 0062.
+// Mirrors server migration 0063.
 import type { ClientMigration } from './types.js';
 
 export const salesPriceCategoriesMigration: ClientMigration = {
-  version: 52,
+  version: 53,
   name: 'sales_price_categories',
   statements: [
     `CREATE TABLE sales_price_categories (
