@@ -716,7 +716,7 @@ describe('review round 2 (2026-10-31)', () => {
 
 describe('folding in another order', () => {
   test('a cancel stamped before the order was placed still stands', async () => {
-    // The counter placed the order; the owner's phone, its clock behind, cancelled it after.
+    // The counter placed the order; the owner's phone, not having seen that, cancelled the draft.
     const pc = await harness(7300);
     const phone = await openRepairHarness(7299, {
       tenantId: pc.tenantId,
@@ -746,9 +746,11 @@ describe('folding in another order', () => {
       { orderId, supplierId, note: null, lines, place: true },
       pc.storeOwnerId,
     );
+    // The phone pulled the draft but not yet the place; its clock sits between the two.
     let seq = 1;
-    for (const op of await pc.ownOps()) await phone.deliverPulled(op, seq++);
-    // The phone's clock sits between the draft and the place.
+    for (const op of await pc.ownOps()) {
+      if (op.type !== 'purchasing.order_placed') await phone.deliverPulled(op, seq++);
+    }
     phone.advance(drafted + 30_000 - phone.now());
     await phone.purchasing(
       'cancelOrder',
