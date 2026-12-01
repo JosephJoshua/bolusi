@@ -531,7 +531,7 @@ export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, draw
  * Cash out for the owner or a store cost above the drawer's limit is a store owner's: they record
  * it themselves (proven by their approval PIN on a shared device), or approved the counter's
  * request for exactly this record beforehand (`MONEY_APPROVAL_KIND.cashOut`, a permit on the entry
- * id): the same kind, from the same drawer, and no more than they approved.
+ * id): asked by this same person, the same kind, from the same drawer, and no more than they approved.
  */
 async function requireCashOutAllowed(
   ctx: Pick<Parameters<Rule>[1], 'db' | 'holdsPermission'>,
@@ -551,6 +551,7 @@ async function requireCashOutAllowed(
     storeId: storeOf(op),
     kind: MONEY_APPROVAL_KIND.cashOut,
     targetId: op.entityId,
+    requestedBy: op.userId,
   });
   const permitted = permits.some((input) => {
     const asked = input as {
