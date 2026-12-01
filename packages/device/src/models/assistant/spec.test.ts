@@ -1,4 +1,5 @@
 // Keeping a Tanya AI figure: the period it saves moves with the calendar when it ran up to today.
+import type { MeasureRes } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import { savedCharts } from './charts.js';
@@ -27,7 +28,7 @@ test('a period up to today keeps moving; one that ended before stays fixed', () 
 });
 
 test('a chart keeps its stores only when the question chose them', () => {
-  const result = {
+  const result: MeasureRes = {
     measure: 'repair.received',
     unit: 'count',
     from: '2026-12-01',
@@ -39,7 +40,7 @@ test('a chart keeps its stores only when the question chose them', () => {
     ],
     rows: [],
     total: 0,
-  } as const;
+  };
   expect(chartSpec(result, '2026-12-02')).toEqual({
     measure: 'repair.received',
     by: 'store',
