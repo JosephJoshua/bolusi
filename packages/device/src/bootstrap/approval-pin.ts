@@ -11,8 +11,11 @@ export interface ApprovalPinControls {
    * the server took it; REJECTS with a `StaffAdminError`.
    */
   readonly set: (pin: string, proof?: ApprovalPinProof) => Promise<void>;
-  /** Whether the signed-in person has one; REJECTS with a `StaffAdminError` (offline, say). */
-  readonly isSet: () => Promise<boolean>;
+  /**
+   * Whether the signed-in person has one, and whether this is a phone they set up as their own (no
+   * proof needed); REJECTS with a `StaffAdminError` (offline, say).
+   */
+  readonly isSet: () => Promise<{ readonly set: boolean; readonly ownPhone: boolean }>;
   /** Clear a colleague's forgotten one, confirmed with the signed-in owner's own approval PIN. */
   readonly clear: (targetUserId: string, ownPin: string) => Promise<void>;
 }

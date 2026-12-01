@@ -30,12 +30,13 @@ export function useApprovalPinHost(deps: {
   const userId = snapshot !== null && !snapshot.locked ? (snapshot.session?.userId ?? null) : null;
   const users = snapshot?.users ?? null;
   const tenantAdmin = snapshot?.tenantAdmin ?? false;
-  const personalDevice = snapshot?.personalDevice ?? false;
   const [mode, setMode] = useState<'ask' | 'setup' | null>(null);
   // What the waiting decision is, said on the prompt; null when unknown.
   const [about, setAbout] = useState<DecisionAbout | null>(null);
   // Whether they may have one already: "the current one" is offered as a proof only then.
   const [mayHaveOne, setMayHaveOne] = useState(true);
+  // A phone they set up as their own needs no proof; one someone else set up for them does.
+  const [ownPhone, setOwnPhone] = useState(false);
   const pending = useRef<((ok: boolean) => void) | null>(null);
 
   const finish = useCallback((ok: boolean) => {
@@ -87,13 +88,15 @@ export function useApprovalPinHost(deps: {
         ? () => {
             // Unknown (offline): offered, and the server says if it is wrong.
             void port.isSet().then(
-              (set) => {
+              ({ set, ownPhone: own }) => {
                 setMayHaveOne(set);
+                setOwnPhone(own);
                 setAbout(null);
                 setMode('setup');
               },
               () => {
                 setMayHaveOne(true);
+                setOwnPhone(false);
                 setAbout(null);
                 setMode('setup');
               },
@@ -109,7 +112,7 @@ export function useApprovalPinHost(deps: {
             about: mode === 'ask' ? decisionAboutText(about) : null,
             person: { id: person.id, name: person.name, roleKeys: person.roleKeys },
             port,
-            proofKinds: proofKindsFor({ personalDevice, tenantAdmin, mayHaveOne }),
+            proofKinds: proofKindsFor({ personalDevice: ownPhone, tenantAdmin, mayHaveOne }),
             owners,
             onDone: finish,
           },
