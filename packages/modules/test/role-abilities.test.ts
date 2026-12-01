@@ -11,6 +11,7 @@ import {
   normalizeRolePermissions,
   OWNER_ONLY_PERMISSIONS,
   permissionsFor,
+  PRESET_ROLE_ABILITIES,
   ROLE_ABILITIES,
   ROLE_BASE_PERMISSIONS,
   toggleAbility,
@@ -92,4 +93,14 @@ test('the editor marks exactly the switches behind which a module declares a dan
   // Discounts and cancels are risky; seeing the servisan list is not.
   expect(RISKY_ABILITIES.has('repairDiscount')).toBe(true);
   expect(RISKY_ABILITIES.has('repairView')).toBe(false);
+});
+
+test('store prices are their own risky switch, on no preset and apart from the settings', () => {
+  expect(RISKY_ABILITIES.has('repairStorePrices')).toBe(true);
+  expect(permissionsFor(new Set(['repairView', 'repairSettings']))).not.toContain(
+    'repair.set_store_prices',
+  );
+  for (const abilities of Object.values(PRESET_ROLE_ABILITIES)) {
+    expect(abilities as readonly string[]).not.toContain('repairStorePrices');
+  }
 });

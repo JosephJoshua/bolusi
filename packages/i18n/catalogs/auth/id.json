@@ -414,6 +414,8 @@
       "repairWarrantyHint": "Klaim di luar masa garansi atau garansi berbayar",
       "repairSettings": "Pengaturan servisan toko",
       "repairSettingsHint": "Pilihan formulir, biaya pembatalan, cetakan, dan HP tidak diambil",
+      "repairStorePrices": "Harga toko",
+      "repairStorePricesHint": "Mengganti harga daftar untuk toko ini",
       "moneyView": "Lihat kas",
       "moneyViewHint": "Saldo kas dan riwayat pembayaran",
       "moneyReceive": "Terima pembayaran",

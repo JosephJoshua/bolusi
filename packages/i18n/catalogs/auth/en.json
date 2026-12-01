@@ -414,6 +414,8 @@
       "repairWarrantyHint": "Claims after the warranty ends, or paid ones",
       "repairSettings": "Store repair settings",
       "repairSettingsHint": "Form options, cancel fees, printing and uncollected phones",
+      "repairStorePrices": "Store prices",
+      "repairStorePricesHint": "Replace the price list’s prices for this store",
       "moneyView": "See cash",
       "moneyViewHint": "Cash balance and payment history",
       "moneyReceive": "Take payments",
