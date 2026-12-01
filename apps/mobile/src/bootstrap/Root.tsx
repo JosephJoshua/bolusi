@@ -82,7 +82,8 @@ import { isBlockedSyncState } from '@bolusi/device/bootstrap/blocked-wipe';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
 import { renameDevice } from '@bolusi/device/bootstrap/device-info';
 import { createAiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
-import type { AiLimitsPort } from '@bolusi/device/bootstrap/ai-transport';
+import type { AiLimitsPort, AssistantPort } from '@bolusi/device/bootstrap/ai-transport';
+import { createAssistantControls } from '@bolusi/device/bootstrap/assistant';
 import { createDeviceControls } from '@bolusi/device/bootstrap/devices';
 import { createStaffControls } from '@bolusi/device/bootstrap/staff';
 import type { UserWorkspace } from '@bolusi/device/state/user-workspaces';
@@ -311,6 +312,8 @@ export interface RootProps {
   readonly staffAdmin?: StaffAdminPort | undefined;
   /** "Batas biaya AI": the server's month and limits (`/v1/ai/usage`, `/v1/ai/limits`). */
   readonly aiLimits?: AiLimitsPort | undefined;
+  /** "Tanya AI" on the server, as the signed-in person. */
+  readonly assistant?: AssistantPort | undefined;
   /**
    * The in-app camera's native seams (06 §2.1; task 130) — `expo-camera`'s permission call, its
    * `CameraView`, and the still renderer. Injected for exactly the reason `createMedia` is: none of
@@ -364,6 +367,7 @@ export function Root({
   uploadPinVerifier,
   staffAdmin,
   aiLimits,
+  assistant,
   capturePlatform,
   scanPlatform,
   videoPlatform,
@@ -1392,6 +1396,12 @@ export function Root({
                   await client.settle();
                 },
               })
+        }
+        // "Tanya AI" from the account menu, for someone who may ask: answered on the server, as them.
+        assistant={
+          session === null || assistant === undefined || sessionSnapshot?.canAskAi !== true
+            ? undefined
+            : createAssistantControls({ port: assistant, session })
         }
         // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
         aiLimits={

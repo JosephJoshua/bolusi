@@ -425,6 +425,20 @@ for (const [width, height] of [
       'terpakai dari Rp 750.000 · 55%',
     );
 
+    // Tanya AI: a question from an example, answered beside the figures it came from.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Tanya AI', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('desktop.assistant')).toBeVisible();
+    await check(`assistant-empty-${size}`);
+    await page.getByTestId('desktop.assistant.example').first().click();
+    await page.getByTestId('desktop.assistant.ask').click();
+    await expect(page.getByTestId('desktop.assistant.answer')).toContainText('Rp\u00A018.450.000');
+    await expect(page.getByTestId('desktop.assistant.figure')).toHaveCount(2);
+    await check(`assistant-${size}`);
+
     // The owner's stock opname: the open one's count sheet, then its review.
     await page
       .getByRole('navigation')

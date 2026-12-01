@@ -128,6 +128,7 @@ export function session(over: Partial<SessionView> = {}): SessionView {
     canReset: true,
     canManageStaff: true,
     canSetLimits: true,
+    canAskAi: false,
     canRenameDevice: true,
     canBlockDevices: true,
     tenantAdmin: true,

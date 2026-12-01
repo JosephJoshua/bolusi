@@ -4,6 +4,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 import {
   createFetchAiLimits,
+  createFetchAssistant,
   createFetchCountSheetReader,
   createFetchNotaReader,
   createFetchReceiptReader,
@@ -178,5 +179,51 @@ describe('AI limits', () => {
     await expect(garbled.usage({ actingUserId: 'u' })).rejects.toMatchObject({
       reason: 'unexpected',
     });
+  });
+});
+
+describe('Tanya AI', () => {
+  const ask = (fetchImpl: typeof fetch) =>
+    createFetchAssistant({
+      baseUrl: 'https://api.example.com',
+      deviceToken: () => Promise.resolve('bdt_secret'),
+      personSession: () => Promise.resolve('bps_proof'),
+      fetchImpl,
+    });
+  const RES = { answer: 'Tidak ada servisan.', results: [] };
+
+  test('asks as the person signed in and returns the answer with its figures', async () => {
+    const doFetch = vi.fn(async () => jsonResponse(200, RES));
+    const outcome = await ask(doFetch as unknown as typeof fetch)({
+      actingUserId: 'u-owner',
+      question: 'Berapa servisan hari ini?',
+    });
+    expect(outcome).toEqual({ kind: 'answered', res: RES });
+    const [url, init] = (doFetch.mock.calls[0] as unknown as [string, RequestInit])!;
+    expect(url).toBe('https://api.example.com/v1/ai/ask');
+    expect(JSON.parse(String(init.body))).toEqual({ question: 'Berapa servisan hari ini?' });
+    expect((init.headers as Record<string, string>)['X-Acting-User']).toBe('u-owner');
+  });
+
+  test('no connection, a refusal, a spent budget and a broken answer each say why', async () => {
+    const run = (fetchImpl: () => Promise<Response>) =>
+      ask(fetchImpl as unknown as typeof fetch)({ actingUserId: 'u', question: 'q' });
+    expect(
+      await run(async () => {
+        throw new TypeError('network');
+      }),
+    ).toEqual({ kind: 'offline' });
+    expect(
+      await run(async () => jsonResponse(403, { error: { code: 'PERMISSION_DENIED' } })),
+    ).toEqual({ kind: 'denied' });
+    expect(await run(async () => jsonResponse(429, { error: { code: 'AI_BUDGET_USED' } }))).toEqual(
+      {
+        kind: 'budget',
+      },
+    );
+    expect(await run(async () => jsonResponse(200, { answer: 1 }))).toEqual({
+      kind: 'unavailable',
+    });
+    expect(await run(async () => jsonResponse(504, {}))).toEqual({ kind: 'offline' });
   });
 });

@@ -8,9 +8,11 @@
 import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome } from '@bolusi/modules/inventory';
 import type { ReceiptReadOutcome } from '@bolusi/modules/money';
+import type { AssistantFailure } from '../models/assistant/model.js';
 import { StaffAdminError } from '@bolusi/core';
 import {
   AiUsageRes,
+  AskRes,
   PERSON_SESSION_HEADER,
   ReadCountSheetRes,
   ReadNotaRes,
@@ -172,5 +174,53 @@ export function createFetchAiLimits(config: AiTransportConfig): AiLimitsPort {
     setLimit: async ({ actingUserId, change }) => {
       await call(actingUserId, { method: 'PUT', body: JSON.stringify(change) }, '/v1/ai/limits');
     },
+  };
+}
+
+/** An answer is two model calls and a count; one that has not come by then is not waited for. */
+export const AI_ASK_TIMEOUT_MS = 90_000;
+
+/** What asking "Tanya AI" a question came to. */
+export type AskOutcome =
+  { readonly kind: 'answered'; readonly res: AskRes } | { readonly kind: AssistantFailure };
+
+/** "Tanya AI": a question answered from the business's figures, asked as the signed-in person. */
+export type AssistantPort = (input: {
+  readonly actingUserId: string;
+  readonly question: string;
+}) => Promise<AskOutcome>;
+
+export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
+  const doFetch = config.fetchImpl ?? fetch;
+  return async ({ actingUserId, question }) => {
+    const token = await config.deviceToken();
+    if (token === null) return { kind: 'denied' };
+    const proof = (await config.personSession?.(actingUserId)) ?? null;
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), AI_ASK_TIMEOUT_MS);
+    let response: Response;
+    try {
+      response = await doFetch(`${config.baseUrl}/v1/ai/ask`, {
+        method: 'POST',
+        signal: abort.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'X-Acting-User': actingUserId,
+          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+        },
+        body: JSON.stringify({ question }),
+      });
+    } catch {
+      return { kind: 'offline' };
+    } finally {
+      clearTimeout(timer);
+    }
+    if (response.ok) {
+      const parsed = AskRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'answered', res: parsed.data } : { kind: 'unavailable' };
+    }
+    const outcome = await outcomeOf(response);
+    return outcome.kind === 'notYet' ? { kind: 'offline' } : outcome;
   };
 }
