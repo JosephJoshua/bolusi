@@ -64,6 +64,8 @@ export interface AssistantDays {
   readonly whole: boolean;
   /** "Tertinggi Rp 1.305.000 (27 Nov)", said over the chart and read out for it. */
   readonly peak: string;
+  /** The same, as the phone's readout shows it until a day is touched: "Tertinggi, 27 Nov". */
+  readonly resting: { readonly title: string; readonly value: string };
 }
 
 /** One day of a day chart, as `TrendChart` (`@bolusi/ui/chart`) draws and reads it. */
@@ -176,6 +178,10 @@ function dayColumns(result: MeasureRes): AssistantDays | null {
     whole: result.unit !== 'rupiah',
     tick: result.unit === 'rupiah' ? formatShortAmount : (value) => formatNumber(value),
     peak: t('auth.assistant.peak', { amount: amount(result.unit, peak), day: shortDay(peakDay) }),
+    resting: {
+      title: t('auth.assistant.peakDay', { day: shortDay(peakDay) }),
+      value: amount(result.unit, peak),
+    },
   };
 }
 

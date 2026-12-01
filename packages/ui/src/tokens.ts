@@ -177,7 +177,7 @@ export const chart = Object.freeze({
   /** The readout beside a pointed point. */
   tipMax: 240,
   /** A tick label's room under the axis, per label, at font scale 1. */
-  axisLabel: 72,
+  axisLabel: 60,
 } as const);
 
 /**

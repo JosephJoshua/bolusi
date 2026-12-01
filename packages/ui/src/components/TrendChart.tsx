@@ -2,9 +2,10 @@
  * TrendChart — a figure over time (a day, week or month of Uang masuk; servisan per day), drawn as
  * a line with a gradient wash under it or as columns, with what it is compared with in grey.
  *
- * Touch it and a readout follows the finger: press and slide across to read every day, the
- * crosshair snapping to the nearest point; the readout stays after the finger lifts and offers
- * "Lihat rincian" when the chart can open a point. Vertical drags still scroll the page. The PC's
+ * Touch it and the readout over it follows the finger: press and slide across to read every day,
+ * the crosshair snapping to the nearest point. The readout sits above the chart, never under the
+ * finger or over the line, stays after the finger lifts, and offers "Lihat rincian" when the chart
+ * can open a point. Vertical drags still scroll the page. The PC's
  * TrendChart is the same chart with hover (`@bolusi/ui-web`); both use `@bolusi/ui/chart`.
  */
 import { useMemo, useRef, useState } from 'react';
@@ -28,14 +29,14 @@ import {
   nearestIndex,
   niceTicks,
   smoothPath,
-  tipLeft,
   trendMax,
   yOf,
   type PlotBox,
   type TrendPoint,
 } from '../chart.js';
 import { useGrowIn } from '../motion.js';
-import { Text, useFontScale } from '../text.js';
+import { Text } from '../text.js';
+import { useViewport } from '../viewport.js';
 import { chart, color, numeric, radius, space, touch, type } from '../tokens.js';
 
 export interface TrendChartProps {
@@ -52,6 +53,11 @@ export interface TrendChartProps {
   readonly size?: 'small' | 'full';
   /** Already-localized: what the blue and the grey are, shown when there is a comparison. */
   readonly legend?: { readonly value: string; readonly compare: string } | null;
+  /**
+   * Already-localized: what the readout over the chart says until a point is touched ("Tertinggi,
+   * 27 Nov" over "Rp 1.305.000"). Touching a point puts that point's figures in its place.
+   */
+  readonly resting?: { readonly title: string; readonly value: string } | null;
   /** Opens a point (its day's payments). Without it the readout has no button. */
   readonly onSelect?: ((key: string) => void) | undefined;
   /** Already-localized: the readout's button, "Lihat rincian". */
@@ -69,15 +75,21 @@ export function TrendChart({
   accessibilityLabel,
   size = 'full',
   legend = null,
+  resting = null,
   onSelect,
   selectLabel,
   testID = 'ui.trendChart',
 }: TrendChartProps): React.JSX.Element {
   const small = size === 'small';
-  const fontScale = useFontScale();
-  const [width, setWidth] = useState(0);
+  const fontScale = useViewport().textScale;
+  const [frame, setFrame] = useState(0);
+  // The axis amounts stand in a gutter of their own at the left, as wide as the widest of them.
+  const [ticksWide, setTicksWide] = useState<Record<number, number>>({});
+  const gutter = small
+    ? 0
+    : Math.max(0, ...Object.values(ticksWide)) + (Object.keys(ticksWide).length > 0 ? space.sm : 0);
+  const width = Math.max(0, frame - gutter);
   const [active, setActive] = useState(-1);
-  const [tipWidth, setTipWidth] = useState(0);
   const grow = useGrowIn();
   const gradientId = useRef(`trend${String(Math.random()).slice(2, 8)}`).current;
 
@@ -85,7 +97,7 @@ export function TrendChart({
   const box: PlotBox = {
     width,
     height: small ? chart.small : chart.plot,
-    top: small ? chart.dot : tickLine,
+    top: small ? chart.dot : tickLine / 2,
   };
   const drawingHeight = box.top + box.height + (small ? chart.dot : 0);
   const ticks = useMemo(() => niceTicks(trendMax(points), 4, whole), [points, whole]);
@@ -95,7 +107,7 @@ export function TrendChart({
   const hasCompare = points.some((p) => p.compare !== null);
 
   const xOf = (i: number): number =>
-    kind === 'columns' ? bandCentre(i, count, width) : lineX(i, count, width);
+    gutter + (kind === 'columns' ? bandCentre(i, count, width) : lineX(i, count, width));
   const shape =
     width === 0
       ? null
@@ -108,7 +120,7 @@ export function TrendChart({
 
   // A press and a slide read the points; a drag that starts upright is the page's scroll.
   const start = useRef<{ x: number; y: number; sliding: boolean } | null>(null);
-  const pick = (x: number): void => setActive(nearestIndex(x, count, width, kind));
+  const pick = (x: number): void => setActive(nearestIndex(x - gutter, count, width, kind));
   const responder = small
     ? {}
     : {
@@ -140,11 +152,6 @@ export function TrendChart({
 
   const shown = active >= 0 ? points[active] : undefined;
   const activeX = active >= 0 ? xOf(active) : 0;
-  // The readout sits beside the point, never over it: left of it on the right half.
-  const tipX =
-    activeX > width / 2
-      ? Math.max(0, activeX - tipWidth - space.md)
-      : tipLeft(activeX + space.md + tipWidth / 2, tipWidth, width);
   const labelRoom = width / (chart.axisLabel * fontScale);
   const labelled = small ? [] : axisLabelIndices(count, labelRoom);
   const barWidth = columnWidth(count, width);
@@ -157,8 +164,38 @@ export function TrendChart({
           <LegendKey tone={chart.compare} label={legend.compare} />
         </View>
       ) : null}
+      {small ? null : (
+        // The readout: the touched point, else the resting line. Two lines either way, so the
+        // chart under it never jumps.
+        <View style={styles.readout} testID={`${testID}.tip`}>
+          <View style={styles.readoutText}>
+            <Text style={styles.readoutTitle}>
+              {shown === undefined
+                ? (resting?.title ?? '')
+                : [shown.tip.title, shown.tip.compare].filter(Boolean).join(' · ')}
+            </Text>
+            <Text style={styles.readoutValue}>
+              {shown === undefined ? (resting?.value ?? '') : shown.tip.value}
+              {shown?.tip.change == null ? null : (
+                <Text style={styles.readoutChange}>{`  ${shown.tip.change}`}</Text>
+              )}
+            </Text>
+          </View>
+          {shown === undefined || onSelect === undefined || selectLabel === undefined ? null : (
+            <Pressable
+              onPress={() => onSelect(shown.key)}
+              accessibilityRole="button"
+              hitSlop={space.sm}
+              style={({ pressed }) => [styles.open, pressed && styles.pressed]}
+              testID={`${testID}.open`}
+            >
+              <Text style={styles.openLabel}>{selectLabel}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
       <View
-        onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+        onLayout={(e: LayoutChangeEvent) => setFrame(e.nativeEvent.layout.width)}
         style={{ height: drawingHeight }}
         accessible
         accessibilityRole={small ? 'image' : 'adjustable'}
@@ -182,19 +219,9 @@ export function TrendChart({
         testID={`${testID}.plot`}
         {...responder}
       >
-        {small
-          ? null
-          : ticks.map((tick) => (
-              <Text
-                key={tick}
-                style={[styles.tick, { bottom: drawingHeight - yOf(tick, top, box) }]}
-              >
-                {formatTick(tick)}
-              </Text>
-            ))}
         {shape === null ? null : (
           <Animated.View style={[StyleSheet.absoluteFill, grow]} pointerEvents="none">
-            <Svg width={width} height={drawingHeight}>
+            <Svg width={frame} height={drawingHeight}>
               <Defs>
                 <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                   <Stop offset="0" stopColor={color.primary} stopOpacity={chart.washTop} />
@@ -208,8 +235,8 @@ export function TrendChart({
               {(small ? [0] : ticks).map((tick) => (
                 <Line
                   key={tick}
-                  x1={0}
-                  x2={width}
+                  x1={gutter}
+                  x2={frame}
                   y1={yOf(tick, top, box)}
                   y2={yOf(tick, top, box)}
                   stroke={chart.grid}
@@ -302,33 +329,25 @@ export function TrendChart({
             </Svg>
           </Animated.View>
         )}
-        {shown === undefined ? null : (
-          <View
-            style={[styles.tip, { left: tipX, opacity: tipWidth === 0 ? 0 : 1 }]}
-            onLayout={(e) => setTipWidth(e.nativeEvent.layout.width)}
-            testID={`${testID}.tip`}
-          >
-            <Text style={styles.tipTitle}>{shown.tip.title}</Text>
-            <Text style={styles.tipValue}>{shown.tip.value}</Text>
-            {shown.tip.compare === null ? null : (
-              <Text style={styles.tipTitle}>{shown.tip.compare}</Text>
-            )}
-            {shown.tip.change === null ? null : (
-              <Text style={styles.tipChange}>{shown.tip.change}</Text>
-            )}
-            {onSelect === undefined || selectLabel === undefined ? null : (
-              <Pressable
-                onPress={() => onSelect(shown.key)}
-                accessibilityRole="button"
-                hitSlop={space.md}
-                style={({ pressed }) => [styles.tipButton, pressed && styles.pressed]}
-                testID={`${testID}.open`}
+        {small
+          ? null
+          : ticks.map((tick) => (
+              <Text
+                key={tick}
+                onLayout={(e: LayoutChangeEvent) => {
+                  const wide = Math.ceil(e.nativeEvent.layout.width);
+                  setTicksWide((now) => (now[tick] === wide ? now : { ...now, [tick]: wide }));
+                }}
+                style={[
+                  styles.tick,
+                  { top: yOf(tick, top, box) - tickLine / 2 },
+                  // Right-aligned to the gutter's edge, at its own width, so it measures true.
+                  gutter > 0 ? { right: frame - gutter + space.sm } : { left: 0 },
+                ]}
               >
-                <Text style={styles.tipAction}>{selectLabel}</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
+                {formatTick(tick)}
+              </Text>
+            ))}
       </View>
       {labelled.length === 0 ? null : (
         <View style={[styles.axis, { height: tickLine }]}>
@@ -346,10 +365,10 @@ export function TrendChart({
                   styles.axisLabel,
                   { width: chart.axisLabel * fontScale },
                   first && kind === 'area'
-                    ? { left: 0, textAlign: 'left' }
+                    ? { left: gutter, textAlign: 'left' }
                     : last && kind === 'area'
                       ? { right: 0, textAlign: 'right' }
-                      : { left: Math.max(0, Math.min(width - half * 2, x - half)) },
+                      : { left: Math.max(gutter, Math.min(frame - half * 2, x - half)) },
                 ]}
               >
                 {p.axisLabel}
@@ -383,7 +402,12 @@ const styles = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   legendLine: { width: space.lg, height: chart.line, borderRadius: radius.full },
   legendLabel: { ...type.caption, color: color.textMuted },
-  tick: { ...type.caption, ...numeric, color: color.textMuted, position: 'absolute', left: 0 },
+  tick: {
+    ...type.caption,
+    ...numeric,
+    color: color.textMuted,
+    position: 'absolute',
+  },
   axis: { position: 'relative' },
   axisLabel: {
     ...type.caption,
@@ -393,19 +417,23 @@ const styles = StyleSheet.create({
     top: 0,
     textAlign: 'center',
   },
-  tip: {
-    position: 'absolute',
-    top: 0,
-    maxWidth: chart.tipMax,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    borderRadius: radius.sm,
-    backgroundColor: color.inverseSurface,
+  readout: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: type.caption.lineHeight + type.bodyBold.lineHeight,
   },
-  tipTitle: { ...type.caption, color: color.onInverse },
-  tipValue: { ...type.bodyBold, ...numeric, color: color.onInverse },
-  tipChange: { ...type.caption, color: color.onInverse, fontWeight: '600' },
-  tipButton: { marginTop: space.xs, minHeight: touch.min - space.lg, justifyContent: 'center' },
-  tipAction: { ...type.caption, color: color.inverseAction, fontWeight: '600' },
+  readoutText: { flex: 1 },
+  readoutTitle: { ...type.caption, color: color.textMuted },
+  readoutValue: { ...type.bodyBold, ...numeric, color: color.text },
+  readoutChange: { ...type.caption, color: color.textMuted, fontWeight: '600' },
+  open: {
+    minHeight: touch.min - space.sm,
+    justifyContent: 'center',
+    paddingHorizontal: space.md,
+    borderRadius: radius.sm,
+    backgroundColor: color.infoBg,
+  },
+  openLabel: { ...type.caption, color: color.primary, fontWeight: '600' },
   pressed: { opacity: 0.6 },
 });

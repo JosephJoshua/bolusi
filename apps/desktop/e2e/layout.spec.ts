@@ -480,7 +480,16 @@ for (const [width, height] of [
       await expect(page.getByTestId('desktop.assistant.figure')).toHaveCount(1);
       await check(`assistant-${name}-${size}`);
       if (name === 'month') {
-        // The days' own rows open under the columns.
+        // Hovering the chart reads the day under the mouse, with a crosshair and a readout.
+        const plot = page.getByTestId('desktop.assistant.days-plot');
+        await plot.scrollIntoViewIfNeeded();
+        const box = await plot.boundingBox();
+        if (box === null) throw new Error('the month chart is not drawn');
+        await page.mouse.move(box.x + box.width * 0.85, box.y + box.height / 2);
+        await expect(page.getByTestId('desktop.assistant.days-tip')).toContainText('November 2026');
+        await check(`assistant-month-hover-${size}`);
+        await page.mouse.move(0, 0);
+        // The days' own rows open under the chart.
         await page.getByTestId('desktop.assistant.dayRows').click();
         await expect(page.getByText('27 Nov', { exact: true })).toBeVisible();
         await check(`assistant-month-rows-${size}`);

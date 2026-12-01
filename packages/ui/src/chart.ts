@@ -186,9 +186,9 @@ export function axisLabelIndices(count: number, room: number): readonly number[]
   const step = Math.ceil((count - 1) / gaps);
   const picked: number[] = [];
   for (let i = 0; i < count - 1; i += step) picked.push(i);
-  // The last label replaces a neighbour that would crowd it.
+  // The last label replaces a neighbour closer than a whole step, which would touch it.
   const last = count - 1;
-  if (picked.length > 1 && last - (picked[picked.length - 1] ?? 0) < step * 0.6) picked.pop();
+  if (picked.length > 1 && last - (picked[picked.length - 1] ?? 0) < step) picked.pop();
   picked.push(last);
   return picked;
 }

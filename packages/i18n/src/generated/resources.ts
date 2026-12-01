@@ -947,6 +947,7 @@ const source = {
         dayRows: 'Rincian per hari',
         dayRowsHide: 'Tutup rincian',
         peak: 'Tertinggi {amount} ({day})',
+        peakDay: 'Tertinggi, {day}',
       },
       charts: {
         title: 'Beranda',
@@ -2142,6 +2143,7 @@ export const resources = {
           dayRows: 'Day by day',
           dayRowsHide: 'Hide day by day',
           peak: 'Highest {amount} ({day})',
+          peakDay: 'Highest, {day}',
         },
         charts: {
           title: 'Home',

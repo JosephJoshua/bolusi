@@ -686,7 +686,8 @@
     "answerLabel": "AI answer",
     "dayRows": "Day by day",
     "dayRowsHide": "Hide day by day",
-    "peak": "Highest {amount} ({day})"
+    "peak": "Highest {amount} ({day})",
+    "peakDay": "Highest, {day}"
   },
   "charts": {
     "title": "Home",

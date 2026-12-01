@@ -60,7 +60,11 @@ export function TrendChart({
 }: TrendChartProps): React.JSX.Element {
   const small = size === 'small';
   const frame = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+  const [frameWidth, setWidth] = useState(0);
+  // The axis amounts stand in a gutter of their own at the left, as wide as the widest of them.
+  const ticksRef = useRef<HTMLDivElement>(null);
+  const [gutter, setGutter] = useState(0);
+  const width = Math.max(0, frameWidth - gutter);
   const [active, setActive] = useState(-1);
   const gradient = useId().replace(/:/g, '');
 
@@ -73,10 +77,21 @@ export function TrendChart({
     return () => observer.disconnect();
   }, []);
 
+  useLayoutEffect(() => {
+    const el = ticksRef.current;
+    if (el === null) return;
+    const widest = Math.max(
+      0,
+      ...[...el.children].map((child) => (child as HTMLElement).offsetWidth),
+    );
+    const next = widest === 0 ? 0 : widest + 8;
+    if (next !== gutter) setGutter(next);
+  });
+
   const box: PlotBox = {
     width,
     height: small ? chart.small : chart.plotWide,
-    top: small ? chart.dot : TICK_LINE,
+    top: small ? chart.dot : TICK_LINE / 2,
   };
   const height = box.top + box.height + (small ? chart.dot : 0);
   const floor = box.top + box.height;
@@ -84,7 +99,7 @@ export function TrendChart({
   const ticks = useMemo(() => niceTicks(trendMax(points), 4, whole), [points, whole]);
   const top = ticks[ticks.length - 1] ?? 1;
   const xOf = (i: number): number =>
-    kind === 'columns' ? bandCentre(i, count, width) : lineX(i, count, width);
+    gutter + (kind === 'columns' ? bandCentre(i, count, width) : lineX(i, count, width));
   const line = points.map((p, i) => [xOf(i), yOf(p.value, top, box)] as const);
   const compare = points.flatMap((p, i) =>
     p.compare === null ? [] : [[xOf(i), yOf(p.compare, top, box)] as const],
@@ -134,7 +149,7 @@ export function TrendChart({
             ? undefined
             : (e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
-                setActive(nearestIndex(e.clientX - rect.left, count, width, kind));
+                setActive(nearestIndex(e.clientX - rect.left - gutter, count, width, kind));
               }
         }
         onPointerLeave={small ? undefined : () => setActive(-1)}
@@ -144,23 +159,29 @@ export function TrendChart({
         }}
         data-testid={`${testId}-plot`}
       >
-        {small
-          ? null
-          : ticks.map((tick) => (
+        {small ? null : (
+          <div
+            ref={ticksRef}
+            className="pointer-events-none absolute inset-y-0 left-0"
+            style={{ width: Math.max(0, gutter - 8) }}
+          >
+            {ticks.map((tick) => (
               <span
                 key={tick}
-                className="pointer-events-none absolute left-0 text-small text-text-muted tabular-nums"
+                className="absolute right-0 text-small text-text-muted tabular-nums whitespace-nowrap"
                 style={{
-                  bottom: height - yOf(tick, top, box),
+                  top: yOf(tick, top, box) - TICK_LINE / 2,
                   lineHeight: `${String(TICK_LINE)}px`,
                 }}
               >
                 {formatTick(tick)}
               </span>
             ))}
-        {width === 0 ? null : (
+          </div>
+        )}
+        {frameWidth === 0 ? null : (
           <svg
-            width={width}
+            width={frameWidth}
             height={height}
             className="pointer-events-none absolute inset-0 origin-bottom animate-grow-in"
             aria-hidden
@@ -178,8 +199,8 @@ export function TrendChart({
             {(small ? [0] : ticks).map((tick) => (
               <line
                 key={tick}
-                x1={0}
-                x2={width}
+                x1={gutter}
+                x2={frameWidth}
                 y1={yOf(tick, top, box)}
                 y2={yOf(tick, top, box)}
                 stroke={chart.grid}
@@ -271,7 +292,7 @@ export function TrendChart({
           <Readout
             point={shown}
             x={activeX}
-            room={width}
+            room={frameWidth}
             hint={onSelect === undefined ? undefined : selectHint}
             testId={`${testId}-tip`}
           />
@@ -290,10 +311,13 @@ export function TrendChart({
                 style={
                   edge
                     ? i === 0
-                      ? { left: 0 }
+                      ? { left: gutter }
                       : { right: 0 }
                     : {
-                        left: Math.max(0, Math.min(width - AXIS_LABEL, xOf(i) - AXIS_LABEL / 2)),
+                        left: Math.max(
+                          gutter,
+                          Math.min(frameWidth - AXIS_LABEL, xOf(i) - AXIS_LABEL / 2),
+                        ),
                         width: AXIS_LABEL,
                         textAlign: 'center',
                       }
