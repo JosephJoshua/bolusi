@@ -8,6 +8,8 @@ import {
   type AiMeasure,
   type AskRes,
   type ChartSpec,
+  type ConversationRes,
+  type ConversationsRes,
   type MeasureRes,
 } from '@bolusi/schemas';
 import { formatMoney, formatNumber, t } from '@bolusi/i18n';
@@ -97,6 +99,11 @@ export interface AssistantAnswer {
   /** Null when nothing could answer it. */
   readonly answer: string | null;
   readonly figures: readonly AnsweredFigure[];
+  /** Questions to ask next, or the choices of a question back; tapping one asks it. */
+  readonly followUps: readonly string[];
+  /** The conversation and turn it was kept as, when the server kept it. */
+  readonly conversationId: string | null;
+  readonly turnId: string | null;
 }
 
 /** Why there is no answer, as the screen says it. */
@@ -244,7 +251,77 @@ export function assistantAnswer(res: AskRes): AssistantAnswer {
       ...assistantFigure(result, index),
       spec: chartSpec(result, res.today),
     })),
+    followUps: res.followUps ?? [],
+    conversationId: res.conversationId ?? null,
+    turnId: res.turnId ?? null,
   };
+}
+
+/** One question of a conversation and what came back. */
+export interface AssistantTurn {
+  readonly key: string;
+  readonly question: string;
+  /** Null while it is being answered. */
+  readonly outcome: AssistantOutcome | null;
+  /** Its answer is no longer shown: the person may not read a figure it came from any more. */
+  readonly hidden: boolean;
+  /** The person's thumbs up (true) or down (false), if given. */
+  readonly helpful: boolean | null;
+}
+
+/** A kept conversation, as the history lists it. */
+export interface AssistantConversation {
+  readonly id: string;
+  readonly title: string;
+  /** "Hari ini", "Kemarin" or "28 November 2026", by the device's own day. */
+  readonly when: string;
+}
+
+/** The device's own day of an epoch-ms time, `2026-11-30`. */
+function localDay(at: number): string {
+  const date = new Date(at);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** When a conversation was last asked in, as the history says it. */
+export function conversationWhen(updatedAt: number, now: number): string {
+  const day = localDay(updatedAt);
+  if (day === localDay(now)) return t('auth.assistant.history.today');
+  if (day === localDay(now - 86_400_000)) return t('auth.assistant.history.yesterday');
+  return dayName(day);
+}
+
+export function assistantConversations(
+  res: ConversationsRes,
+  now: number,
+): readonly AssistantConversation[] {
+  return res.conversations.map((one) => ({
+    id: one.id,
+    title: one.title,
+    when: conversationWhen(one.updatedAt, now),
+  }));
+}
+
+/** A reopened conversation's turns, each answered as it was then. */
+export function conversationTurns(res: ConversationRes): readonly AssistantTurn[] {
+  return res.turns.map((turn) => ({
+    key: turn.id,
+    question: turn.question,
+    outcome: {
+      kind: 'answered',
+      answer: assistantAnswer({
+        answer: turn.answer,
+        results: turn.results,
+        today: turn.today,
+        followUps: turn.followUps,
+        conversationId: res.id,
+        turnId: turn.id,
+      }),
+    },
+    hidden: turn.hidden === true,
+    helpful: turn.helpful,
+  }));
 }
 
 /** Why no answer came, as the screen says it. */

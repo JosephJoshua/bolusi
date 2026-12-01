@@ -82,7 +82,7 @@ export function useSavedCharts<C extends { readonly id: string }, F extends stri
   };
 }
 
-function useLive(): { readonly current: boolean } {
+export function useLive(): { readonly current: boolean } {
   const live = useRef(true);
   useEffect(() => {
     live.current = true;

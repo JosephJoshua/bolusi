@@ -62,6 +62,7 @@ import {
   createFetchAiLimits,
   createFetchAssistant,
   createFetchCharts,
+  createFetchConversations,
   createFetchCountSheetReader,
   createFetchReceiptReader,
   createFetchNotaReader,
@@ -278,6 +279,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const charts = createFetchCharts({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const conversations = createFetchConversations({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -650,7 +657,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   function assistantFor(userId: string): AssistantControls {
     const current = actingSession(session, userId);
     if (!current.snapshot().canAskAi) throw new StaffAdminError('denied');
-    return createAssistantControls({ port: assistant, charts, session: current });
+    return createAssistantControls({ port: assistant, charts, conversations, session: current });
   }
 
   /** The approval PIN of the person signed in now. */
@@ -1106,7 +1113,19 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       aiLimitsFor(userId).set(target, monthlyRp),
 
     // ── Tanya AI (online only; answered on the server, as the signed-in person) ────────────────
-    'assistant.ask': (userId: string, question: string) => assistantFor(userId).ask(question),
+    'assistant.ask': (userId: string, question: string, conversationId?: string) =>
+      assistantFor(userId).ask(question, conversationId),
+    'assistant.conversations': (userId: string) => assistantFor(userId).conversations(),
+    'assistant.openConversation': (userId: string, id: string) =>
+      assistantFor(userId).openConversation(id),
+    'assistant.removeConversation': (userId: string, id: string) =>
+      assistantFor(userId).removeConversation(id),
+    'assistant.rateTurn': (
+      userId: string,
+      conversationId: string,
+      turnId: string,
+      helpful: boolean,
+    ) => assistantFor(userId).rateTurn(conversationId, turnId, helpful),
     'assistant.charts': (userId: string) => assistantFor(userId).charts(),
     'assistant.saveChart': (userId: string, spec: ChartSpec) =>
       assistantFor(userId).saveChart(spec),

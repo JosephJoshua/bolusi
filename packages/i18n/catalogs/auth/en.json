@@ -700,6 +700,28 @@
       "technician": "Technician {words}",
       "part": "{words}",
       "supplier": "Supplier {words}"
+    },
+    "newChat": "New conversation",
+    "stop": "Stop",
+    "stopped": "Question stopped.",
+    "followUp": "Ask next",
+    "placeholderFollowUp": "Ask a follow-up",
+    "helpful": "Helpful answer",
+    "notHelpful": "Unhelpful answer",
+    "rated": "Thanks for the feedback.",
+    "hidden": "This answer is no longer shown because you may no longer see its figures.",
+    "history": {
+      "title": "History",
+      "open": "Open history",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "empty": "No conversations yet.",
+      "kept": "Conversations are kept {days} days after the last question.",
+      "delete": "Delete conversation",
+      "confirmDelete": "Delete this conversation?",
+      "confirmDeleteBody": "Its questions and answers can’t be opened again.",
+      "gone": "This conversation was deleted.",
+      "loading": "Loading history…"
     }
   },
   "charts": {

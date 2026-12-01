@@ -700,6 +700,85 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('DELETE', (ctx) => `/v1/ai/charts/${ctx.tenantBUserId}`),
   },
+  'GET /v1/ai/conversations': {
+    // A conversation is the acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/conversations',
+      init: {
+        method: 'GET',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "a conversation is the person's own; its figures are checked per store when opened",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/ai/conversations'),
+  },
+  'GET /v1/ai/conversations/:id': {
+    // A conversation is the acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/ai/conversations/${ctx.tenantBUserId}`,
+      init: {
+        method: 'GET',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "a conversation is the person's own; its figures are checked per store when opened",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', (ctx) => `/v1/ai/conversations/${ctx.tenantBUserId}`),
+  },
+  'DELETE /v1/ai/conversations/:id': {
+    // A conversation is the acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/ai/conversations/${ctx.tenantBUserId}`,
+      init: {
+        method: 'DELETE',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "a conversation is the person's own; its figures are checked per store when opened",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'DELETE',
+      (ctx) => `/v1/ai/conversations/${ctx.tenantBUserId}`,
+    ),
+  },
+  'PUT /v1/ai/conversations/:id/turns/:turnId/feedback': {
+    // A conversation is the acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/ai/conversations/${ctx.tenantBUserId}/turns/${ctx.tenantBUserId}/feedback`,
+      init: {
+        method: 'PUT',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ helpful: true }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "a conversation is the person's own; its figures are checked per store when opened",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'PUT',
+      (ctx) => `/v1/ai/conversations/${ctx.tenantBUserId}/turns/${ctx.tenantBUserId}/feedback`,
+    ),
+  },
   'POST /v1/ai/read/receipt': {
     // Read as the acting person; another business's person is not one of this device's.
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },

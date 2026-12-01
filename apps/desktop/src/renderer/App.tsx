@@ -17,9 +17,12 @@ import type { AiLimitsView } from '@bolusi/device/models/ai-limits/model';
 import type {
   AssistantControls,
   ChartsOutcome,
+  ConversationsOutcome,
+  OpenConversationOutcome,
   RemoveChartOutcome,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
+import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
 import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
 import type { DeviceList } from '@bolusi/device/models/devices/model';
@@ -395,10 +398,32 @@ function LiveCounter({
     (): AssistantControls | undefined =>
       canAskAi
         ? {
-            ask: (question) =>
+            ask: (question, conversationId) =>
               client
-                .call<AssistantOutcome>('assistant.ask', userId, question)
+                .call<AssistantOutcome>('assistant.ask', userId, question, conversationId)
                 .catch((): AssistantOutcome => ({ kind: 'unavailable' })),
+            conversations: () =>
+              client
+                .call<ConversationsOutcome>('assistant.conversations', userId)
+                .catch((): ConversationsOutcome => ({ kind: 'unavailable' })),
+            openConversation: (id) =>
+              client
+                .call<OpenConversationOutcome>('assistant.openConversation', userId, id)
+                .catch((): OpenConversationOutcome => ({ kind: 'unavailable' })),
+            removeConversation: (id) =>
+              client
+                .call<'removed' | ChartsFailure>('assistant.removeConversation', userId, id)
+                .catch((): ChartsFailure => 'unavailable'),
+            rateTurn: (conversationId, turnId, helpful) =>
+              client
+                .call<'rated' | ChartsFailure>(
+                  'assistant.rateTurn',
+                  userId,
+                  conversationId,
+                  turnId,
+                  helpful,
+                )
+                .catch((): ChartsFailure => 'unavailable'),
             charts: () =>
               client
                 .call<ChartsOutcome>('assistant.charts', userId)
