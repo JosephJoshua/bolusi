@@ -48,6 +48,12 @@ export interface MoneyDocumentSource {
    */
   charge(db: Kysely<never>, lookup: DocumentLookup): Promise<DocumentCharge | null>;
   /**
+   * What the document costs as its records stand now, even before it can be charged (a repair's
+   * quoted price while it is worked on): a DP is never more than this, less what was paid. 0 when
+   * there is no price yet.
+   */
+  price(db: Kysely<never>, lookup: DocumentLookup): Promise<number>;
+  /**
    * Whether the customer has what the document is for (the phone went home). Money still on a
    * delivered document is then a debt or owed back, even when its charge was never recorded.
    */

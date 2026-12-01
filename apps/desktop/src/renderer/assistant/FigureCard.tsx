@@ -36,7 +36,10 @@ export function FigureCard({
       {/* The total on its own line under the title, the same on every card. */}
       <p className="break-words text-body font-semibold text-text">{figure.title}</p>
       <p className="tabular text-title font-semibold text-text">{figure.totalText}</p>
-      <p className="break-words text-small text-text-muted">{`${figure.period} · ${figure.stores}`}</p>
+      {figure.filter === null ? null : (
+        <p className="break-words text-small text-text">{figure.filter}</p>
+      )}
+      <p className="break-words text-small text-text-muted">{figure.meta}</p>
       {figure.days === null ? null : (
         <div className="flex flex-col gap-2 py-1">
           <TrendChart

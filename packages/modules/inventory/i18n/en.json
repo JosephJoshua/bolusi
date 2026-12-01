@@ -221,7 +221,8 @@
     "archived": "Item archived.",
     "restored": "Item is active again.",
     "taken": "Part taken.",
-    "putBack": "Part put back in stock."
+    "putBack": "Part put back in stock.",
+    "pricesSaved": "Sell prices saved."
   },
   "discard": {
     "title": "Leave without saving?",

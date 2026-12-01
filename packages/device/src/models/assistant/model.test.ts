@@ -2,7 +2,7 @@
 import { AI_REST_ROW_KEY } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
-import { assistantAnswer, periodName } from './model.js';
+import { assistantAnswer, conversationTurns, conversationWhen, periodName } from './model.js';
 
 const STORE = '01920000-0000-7000-8000-0000000000a1';
 
@@ -183,4 +183,79 @@ test('a period longer than the chart holds keeps its rows only', () => {
     ],
   });
   expect(view.figures[0]?.days).toBeNull();
+});
+
+test('a narrowed figure says what it was narrowed to; one read at a day end says "Per"', () => {
+  const view = assistantAnswer({
+    answer: 'Ada 2 servisan Samsung di toko.',
+    results: [
+      {
+        measure: 'repair.open',
+        unit: 'count',
+        from: '2026-11-30',
+        to: '2026-11-30',
+        by: 'total',
+        stores: [{ id: STORE, name: 'Sorong Kota' }],
+        filter: { technician: 'Andi', brand: 'Samsung' },
+        snapshot: true,
+        rows: [{ key: '', label: 'Total', value: 2 }],
+        total: 2,
+      },
+    ],
+  });
+  expect(view.figures[0]).toMatchObject({
+    title: 'Servisan di toko',
+    period: 'Per 30 November 2026',
+    filter: 'Merek Samsung · Teknisi Andi',
+  });
+  expect(view.figures[0]?.spec.filter).toEqual({ technician: 'Andi', brand: 'Samsung' });
+});
+
+test("a conversation is listed by the device's own day it was last asked in", () => {
+  const now = new Date(2026, 10, 30, 9, 0).getTime();
+  expect(conversationWhen(new Date(2026, 10, 30, 0, 5).getTime(), now)).toBe('Hari ini');
+  expect(conversationWhen(new Date(2026, 10, 29, 23, 55).getTime(), now)).toBe('Kemarin');
+  expect(conversationWhen(new Date(2026, 10, 27, 12, 0).getTime(), now)).toBe('27 November 2026');
+});
+
+test('a reopened conversation answers each turn as it was, and keeps a hidden one hidden', () => {
+  const conversation = '01920000-0000-7000-8000-0000000000c1';
+  const turns = conversationTurns({
+    id: conversation,
+    title: 'Berapa servisan masuk?',
+    turns: [
+      {
+        id: '01920000-0000-7000-8000-0000000000d1',
+        question: 'Berapa servisan masuk?',
+        answer: 'Ada 3 servisan.',
+        results: [],
+        today: '2026-11-30',
+        followUps: ['Bagaimana dengan kemarin?'],
+        helpful: true,
+        askedAt: 0,
+      },
+      {
+        id: '01920000-0000-7000-8000-0000000000d2',
+        question: 'Berapa biaya toko?',
+        answer: null,
+        results: [],
+        hidden: true,
+        today: '2026-11-30',
+        followUps: [],
+        helpful: null,
+        askedAt: 0,
+      },
+    ],
+  });
+  expect(turns.map((turn) => [turn.key, turn.hidden, turn.helpful])).toEqual([
+    ['01920000-0000-7000-8000-0000000000d1', false, true],
+    ['01920000-0000-7000-8000-0000000000d2', true, null],
+  ]);
+  const first = turns[0]?.outcome;
+  expect(first?.kind === 'answered' ? first.answer : null).toMatchObject({
+    answer: 'Ada 3 servisan.',
+    followUps: ['Bagaimana dengan kemarin?'],
+    conversationId: conversation,
+    turnId: '01920000-0000-7000-8000-0000000000d1',
+  });
 });

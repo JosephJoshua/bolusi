@@ -459,46 +459,93 @@ for (const [width, height] of [
       .click();
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(2);
     await page.getByTestId('desktop.beranda.ask').click();
-    // Tanya AI: a question from an example, answered beside the figures it came from.
+    // Tanya AI: a conversation. An example asks at once, answered beside the figures it came from,
+    // with earlier conversations listed beside it.
     await expect(page.getByTestId('desktop.assistant')).toBeVisible();
+    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(2);
     await check(`assistant-empty-${size}`);
+    const lastTurn = () => page.getByTestId('desktop.assistant.turn').last();
     await page.getByTestId('desktop.assistant.example').first().click();
-    await page.getByTestId('desktop.assistant.ask').click();
-    await expect(page.getByTestId('desktop.assistant.answer')).toContainText('Rp\u00A018.450.000');
-    await expect(page.getByTestId('desktop.assistant.figure')).toHaveCount(2);
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
+      'Rp\u00A018.450.000',
+    );
+    await expect(lastTurn().getByTestId('desktop.assistant.figure')).toHaveCount(2);
+    await expect(page.getByTestId('desktop.assistant.followUp')).toHaveCount(3);
+    // The conversation is kept, at the top of the history.
+    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(3);
     await check(`assistant-${size}`);
-    // A month's costs by category, and the parts used most, each one figure with its rows.
+    // A month's costs by category, and the parts used most, each one figure with its rows, asked
+    // on in the same conversation.
     for (const [question, name, said] of [
       ['Berapa pembayaran masuk bulan ini?', 'month', '27 November'],
       ['Biaya toko bulan ini untuk apa saja?', 'costs', 'listrik'],
-      ['Sparepart apa yang paling banyak terpakai bulan ini?', 'parts', 'LCD iPhone 11'],
+      // Stock on hand of one part, the card saying what it was narrowed to.
+      ['Berapa stok LCD iPhone 11 di tiap toko?', 'stock', '14 LCD iPhone 11'],
+      ['Sparepart apa yang paling banyak terpakai bulan ini?', 'parts', 'Baterai Samsung A55'],
     ] as const) {
       const field = page.getByTestId('desktop.assistant.question');
       await field.locator('textarea').or(field).first().fill(question);
       await page.getByTestId('desktop.assistant.ask').click();
-      await expect(page.getByTestId('desktop.assistant.answer')).toContainText(said);
-      await expect(page.getByTestId('desktop.assistant.figure')).toHaveCount(1);
+      await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(said);
+      await expect(lastTurn().getByTestId('desktop.assistant.figure')).toHaveCount(1);
       await check(`assistant-${name}-${size}`);
       if (name === 'month') {
         // Hovering the chart reads the day under the mouse, with a crosshair and a readout.
-        const plot = page.getByTestId('desktop.assistant.days-plot');
+        const plot = lastTurn().getByTestId('desktop.assistant.days-plot');
         await plot.scrollIntoViewIfNeeded();
         const box = await plot.boundingBox();
         if (box === null) throw new Error('the month chart is not drawn');
         await page.mouse.move(box.x + box.width * 0.85, box.y + box.height / 2);
-        await expect(page.getByTestId('desktop.assistant.days-tip')).toContainText('November 2026');
+        await expect(lastTurn().getByTestId('desktop.assistant.days-tip')).toContainText(
+          'November 2026',
+        );
         await check(`assistant-month-hover-${size}`);
         await page.mouse.move(0, 0);
         // The days' own rows open under the chart.
-        await page.getByTestId('desktop.assistant.dayRows').click();
-        await expect(page.getByText('27 Nov', { exact: true }).last()).toBeVisible();
+        await lastTurn().getByTestId('desktop.assistant.dayRows').click();
+        await expect(lastTurn().getByText('27 Nov', { exact: true }).last()).toBeVisible();
         await check(`assistant-month-rows-${size}`);
       }
     }
+    await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(5);
+    // Thumbs up on the last answer, thanked once.
+    await lastTurn().getByTestId('desktop.assistant.helpful').click();
+    await expect(lastTurn()).toContainText('Terima kasih.');
     // The last answer's figure kept on Beranda, which holds it beside the ones kept before.
-    await page.getByTestId('desktop.assistant.save').first().click();
+    await lastTurn().getByTestId('desktop.assistant.save').first().click();
     await expect(page.getByTestId('desktop.assistant.saved')).toContainText('Tersimpan di Beranda');
     await check(`assistant-saved-${size}`);
+    // A question that could be read several ways is asked back, its choices to tap.
+    await page.getByTestId('desktop.assistant.new').click();
+    await expect(page.getByTestId('desktop.assistant.examples')).toBeVisible();
+    const field = page.getByTestId('desktop.assistant.question');
+    await field.locator('textarea').or(field).first().fill('Servisan?');
+    await page.getByTestId('desktop.assistant.ask').click();
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
+      'Servisan yang mana',
+    );
+    await expect(page.getByTestId('desktop.assistant.followUp')).toHaveCount(3);
+    await check(`assistant-clarify-${size}`);
+    // A question stopped before its answer never gets one.
+    await page.getByTestId('desktop.assistant.followUp').first().click();
+    await page.getByTestId('desktop.assistant.stop').click();
+    await expect(lastTurn().getByTestId('desktop.assistant.stopped')).toBeVisible();
+    await page.waitForTimeout(800);
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toHaveCount(0);
+    // An earlier conversation opens with its questions and answers, to ask on in.
+    await page.getByTestId('desktop.assistant.conversation').last().click();
+    await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(2);
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
+      'Baterai Samsung A55',
+    );
+    await check(`assistant-history-${size}`);
+    // Deleting one asks first.
+    await page.getByTestId('desktop.assistant.conversation').last().hover();
+    await page.getByTestId('desktop.assistant.delete').last().click();
+    await expect(page.getByTestId('desktop.assistant.confirmDelete')).toBeVisible();
+    await check(`assistant-delete-${size}`);
+    await page.getByRole('button', { name: 'Hapus', exact: true }).last().click();
+    await expect(page.getByTestId('desktop.assistant.examples')).toBeVisible();
     await page.getByRole('button', { name: 'Beranda', exact: true }).first().click();
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(3);
     await check(`beranda-${size}`);

@@ -364,7 +364,7 @@ function Page({
       return <MoneyCategoriesSettings />;
     case 'priceCategories':
       return (
-        <SalesRuntimeProvider runtime={sales!}>
+        <SalesRuntimeProvider runtime={sales}>
           <PriceCategoriesSettings onDirtyChange={onDirtyChange} />
         </SalesRuntimeProvider>
       );

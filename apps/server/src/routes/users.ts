@@ -18,6 +18,7 @@ import {
   storeApprovalPin,
 } from '../auth/approval-pins.js';
 import { endPersonSessionsOf, usableOnDevice } from '../auth/person-sessions.js';
+import { requireDevice } from '../auth/principal.js';
 import { verifyPassword } from '../crypto/index.js';
 import {
   countActiveTenantAdmins,
@@ -695,7 +696,8 @@ export function createUsersRouter(deps: ServerDeps) {
       )
 
       // ---- GET /v1/users/:userId/approval-pin: whether one's own is set, so setting it up offers
-      // "the current one" as a proof only when there is one. Nobody learns another's. ----
+      // "the current one" as a proof only when there is one, and whether this phone is one the person
+      // set up as their own, where it takes no proof. Nobody learns another's. ----
       .get('/:userId/approval-pin', (c) =>
         withIdentityErrors(c, async () => {
           const targetUserId = c.req.param('userId');
@@ -705,9 +707,13 @@ export function createUsersRouter(deps: ServerDeps) {
             const acting = await provenActingUser(c, db, t);
             if (acting === null) throw new IdentityError('ACTING_USER_INVALID');
             if (acting.userId !== targetUserId) throw new ApiError('PERMISSION_DENIED');
-            return hasApprovalPin(db, targetUserId);
+            const phone = await personalPhoneOf(db, requireDevice(c).deviceId);
+            return {
+              set: await hasApprovalPin(db, targetUserId),
+              ownPhone: setUpAsOwn(phone, targetUserId),
+            };
           });
-          return c.json({ userId: targetUserId, set });
+          return c.json({ userId: targetUserId, ...set });
         }),
       )
 
@@ -830,13 +836,11 @@ async function requireApprovalPinProof(
   },
 ): Promise<void> {
   const { proof, userId, now } = params;
+  const phone = await personalPhoneOf(db, params.device.deviceId);
   if (proof === undefined) {
-    const row = await db
-      .selectFrom('devices')
-      .select('personalUserId')
-      .where('id', '=', params.device.deviceId)
-      .executeTakeFirst();
-    if (row?.personalUserId !== userId) throw new ApiError('PERMISSION_DENIED');
+    // Only on a phone the person set up as their own: whoever set one up for them holds it until
+    // it is handed over, and must not choose the approval PIN that decisions are signed with.
+    if (!setUpAsOwn(phone, userId)) throw new ApiError('PERMISSION_DENIED');
     return;
   }
   if (proof.kind === 'current') {
@@ -861,9 +865,11 @@ async function requireApprovalPinProof(
     deps.identityRateStore.refund(key, windowMs, now);
     return;
   }
-  // An owner confirms it on the spot: one who works here, with owner powers over this person.
+  // An owner confirms it on the spot: one who works here, with owner powers over this person, and
+  // not the one who set this phone up for them.
   if (
     proof.userId === userId ||
+    (phone?.personalUserId === userId && phone.enrolledBy === proof.userId) ||
     !(await usableOnDevice(db, params.device, proof.userId)) ||
     !(await holdsOwnerPowers(db, proof.userId)) ||
     !(await mayManageOwnerPin(db, params.tenantId, proof.userId, userId))
@@ -873,6 +879,27 @@ async function requireApprovalPinProof(
   if (!(await approvalPinMatches(deps, db, proof.userId, proof.pin, now))) {
     throw new ApiError('AUTH_INVALID_CREDENTIALS');
   }
+}
+
+/** Whose own phone a device is, and who set it up; null for an unknown device. */
+async function personalPhoneOf(
+  db: TenantDb,
+  deviceId: string,
+): Promise<{ readonly personalUserId: string | null; readonly enrolledBy: string | null } | null> {
+  const row = await db
+    .selectFrom('devices')
+    .select(['personalUserId', 'enrolledBy'])
+    .where('id', '=', deviceId)
+    .executeTakeFirst();
+  return row ?? null;
+}
+
+/** Whether `userId` set this phone up as their own (no proof needed for their approval PIN there). */
+function setUpAsOwn(
+  phone: { readonly personalUserId: string | null; readonly enrolledBy: string | null } | null,
+  userId: string,
+): boolean {
+  return phone !== null && phone.personalUserId === userId && phone.enrolledBy === userId;
 }
 
 /** Upsert a user's PIN verifier row from a validated PinVerifier. */

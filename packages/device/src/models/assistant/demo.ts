@@ -5,7 +5,12 @@ import { AI_CHARTS_MAX, type AskRes, type ChartSpec, type MeasureRes } from '@bo
 import type { AssistantControls } from '../../bootstrap/assistant.js';
 
 import { savedCharts } from './charts.js';
-import { assistantAnswer } from './model.js';
+import {
+  assistantAnswer,
+  assistantConversations,
+  conversationTurns,
+  type AssistantOutcome,
+} from './model.js';
 import { chartSpec } from './spec.js';
 
 const STORE = '01920000-0000-7000-8000-00000000d001';
@@ -46,6 +51,11 @@ const ANSWER: AskRes = {
       total: 18_450_000,
     },
   ],
+  followUps: [
+    'Bagaimana dengan minggu lalu?',
+    'Siapa teknisi yang paling banyak menyelesaikan servisan?',
+    'Berapa servisan yang masih di toko?',
+  ],
 };
 
 const BOTH = [
@@ -78,6 +88,7 @@ const MONTH: AskRes = {
       total: PAYMENT_DAYS.reduce((sum, value) => sum + value, 0),
     },
   ],
+  followUps: ['Bagaimana dengan bulan lalu?', 'Berapa pembayaran masuk per toko?'],
 };
 
 /** A month's store costs by category, as an owner asks "untuk apa saja". */
@@ -103,6 +114,7 @@ const COSTS: AskRes = {
       total: 4_385_000,
     },
   ],
+  followUps: ['Biaya mana yang paling naik dari bulan lalu?', 'Berapa uang masuk lain bulan ini?'],
 };
 
 /** A month's parts used, by part. */
@@ -129,22 +141,83 @@ const PARTS: AskRes = {
       total: 96,
     },
   ],
+  followUps: [
+    'Berapa stok baterai Samsung A55 sekarang?',
+    'Sparepart apa yang paling banyak terpakai bulan lalu?',
+  ],
+};
+
+/** Stock on hand of one part in each store, as the owner named it. */
+const STOCK: AskRes = {
+  answer:
+    'Per 30 November 2026 ada 14 LCD iPhone 11 di stok: 9 di Toko Sentani dan 5 di Toko Abepura.',
+  results: [
+    {
+      measure: 'inventory.stock',
+      unit: 'count',
+      from: '2026-11-30',
+      to: '2026-11-30',
+      by: 'store',
+      stores: BOTH,
+      filter: { part: 'LCD iPhone 11' },
+      snapshot: true,
+      rows: [
+        { key: STORE, label: 'Toko Sentani', value: 9 },
+        { key: STORE_2, label: 'Toko Abepura', value: 5 },
+      ],
+      total: 14,
+    },
+  ],
+  followUps: [
+    'Berapa LCD iPhone 11 yang terpakai bulan ini?',
+    'Berapa tagihan supplier bulan ini?',
+  ],
 };
 
 /** The demo's "today": the end of the month the canned answers cover. */
 const DEMO_TODAY = '2026-11-30';
 
 /** Every canned figure, so a saved chart in the demo opens with one of them. */
-const FIGURES: readonly MeasureRes[] = [ANSWER, MONTH, COSTS, PARTS].flatMap((one) => one.results);
+const FIGURES: readonly MeasureRes[] = [ANSWER, MONTH, COSTS, PARTS, STOCK].flatMap(
+  (one) => one.results,
+);
+
+interface DemoConversation {
+  readonly id: string;
+  updatedAt: number;
+  readonly turns: { readonly id: string; readonly question: string; readonly res: AskRes }[];
+}
+
+/** The canned answer a question gets; "gaji" it cannot answer, "servisan" alone it asks back. */
+function demoAnswer(question: string): AskRes {
+  if (/gaji/i.test(question)) {
+    return { answer: 'Gaji karyawan belum bisa ditanyakan ke asisten.', results: [] };
+  }
+  if (/^\s*servisan\s*\??\s*$/i.test(question)) {
+    return {
+      answer: 'Servisan yang mana yang Anda maksud?',
+      results: [],
+      followUps: [
+        'Berapa servisan masuk minggu ini?',
+        'Berapa servisan yang masih di toko?',
+        'Berapa servisan batal bulan ini?',
+      ],
+    };
+  }
+  if (/stok/i.test(question)) return STOCK;
+  if (/pembayaran.*bulan/i.test(question)) return MONTH;
+  if (/biaya/i.test(question)) return COSTS;
+  if (/sparepart/i.test(question)) return PARTS;
+  return ANSWER;
+}
 
 /**
- * Answers every question with one week of two stores; "stok" is a question it cannot answer.
+ * Answers every question with one week of two stores; "gaji" is a question it cannot answer.
  * Beranda starts with `charts` saved (the month's payments, the costs), or none.
  */
 export function createDemoAssistantControls({
   charts = 'some',
 }: { readonly charts?: 'some' | 'none' } = {}): AssistantControls {
-  const answer = (res: AskRes) => assistantAnswer({ ...res, today: DEMO_TODAY });
   let next = 0;
   let saved: { id: string; spec: ChartSpec }[] =
     charts === 'none'
@@ -153,20 +226,100 @@ export function createDemoAssistantControls({
           id: `01920000-0000-7000-8000-0000000c000${String((next += 1))}`,
           spec: chartSpec(res.results[0] as MeasureRes, DEMO_TODAY),
         }));
-  return {
-    ask: async (question) => {
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      if (/stok/i.test(question)) {
-        return {
-          kind: 'answered',
-          answer: { answer: 'Stok barang belum bisa ditanyakan ke asisten.', figures: [] },
-        };
-      }
-      if (/pembayaran.*bulan/i.test(question)) return { kind: 'answered', answer: answer(MONTH) };
-      if (/biaya/i.test(question)) return { kind: 'answered', answer: answer(COSTS) };
-      if (/sparepart/i.test(question)) return { kind: 'answered', answer: answer(PARTS) };
-      return { kind: 'answered', answer: answer(ANSWER) };
+  let turns = 0;
+  const demoTurnId = () =>
+    `01920000-0000-7000-8000-0000000e${String((turns += 1)).padStart(4, '0')}`;
+  // Conversations live in memory, newest first, two kept from earlier days.
+  const now = Date.now();
+  const conversations: DemoConversation[] = [
+    {
+      id: '01920000-0000-7000-8000-0000000a0002',
+      updatedAt: now - 86_400_000,
+      turns: [{ id: demoTurnId(), question: 'Berapa pembayaran masuk bulan ini?', res: MONTH }],
     },
+    {
+      id: '01920000-0000-7000-8000-0000000a0001',
+      updatedAt: now - 3 * 86_400_000,
+      turns: [
+        { id: demoTurnId(), question: 'Biaya toko bulan ini untuk apa saja?', res: COSTS },
+        {
+          id: demoTurnId(),
+          question: 'Sparepart apa yang paling banyak terpakai bulan ini?',
+          res: PARTS,
+        },
+      ],
+    },
+  ];
+  const conversationRes = (one: DemoConversation) => ({
+    id: one.id,
+    title: one.turns[0]?.question ?? '',
+    turns: one.turns.map((turn) => ({
+      id: turn.id,
+      question: turn.question,
+      answer: turn.res.answer,
+      results: turn.res.results,
+      today: DEMO_TODAY,
+      followUps: turn.res.followUps ?? [],
+      helpful: null,
+      askedAt: one.updatedAt,
+    })),
+  });
+  return {
+    ask: async (question, conversationId) => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      const res = demoAnswer(question);
+      let conversation = conversations.find((one) => one.id === conversationId);
+      if (conversation === undefined) {
+        conversation = {
+          id: `01920000-0000-7000-8000-0000000a${String(conversations.length + 1).padStart(4, '0')}`,
+          updatedAt: Date.now(),
+          turns: [],
+        };
+        conversations.unshift(conversation);
+      }
+      const turnId = demoTurnId();
+      conversation.turns.push({ id: turnId, question, res });
+      conversation.updatedAt = Date.now();
+      const outcome: AssistantOutcome = {
+        kind: 'answered',
+        answer: assistantAnswer({
+          ...res,
+          today: DEMO_TODAY,
+          conversationId: conversation.id,
+          turnId,
+        }),
+      };
+      return outcome;
+    },
+    conversations: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return {
+        kind: 'listed',
+        conversations: assistantConversations(
+          {
+            conversations: conversations.map((one) => ({
+              id: one.id,
+              title: one.turns[0]?.question ?? '',
+              updatedAt: one.updatedAt,
+            })),
+          },
+          Date.now(),
+        ),
+      };
+    },
+    openConversation: async (id) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const one = conversations.find((each) => each.id === id);
+      if (one === undefined) return { kind: 'gone' };
+      const res = conversationRes(one);
+      return { kind: 'opened', id: res.id, title: res.title, turns: conversationTurns(res) };
+    },
+    removeConversation: async (id) => {
+      const at = conversations.findIndex((one) => one.id === id);
+      if (at >= 0) conversations.splice(at, 1);
+      return 'removed';
+    },
+    rateTurn: async () => 'rated',
     charts: async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
       return {

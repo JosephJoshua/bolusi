@@ -37,8 +37,9 @@ export function FigureCard({
       {/* The total on its own line under the title, the same on every card. */}
       <Text style={styles.figureName}>{figure.title}</Text>
       <Text style={styles.total}>{figure.totalText}</Text>
+      {figure.filter === null ? null : <Text style={styles.filter}>{figure.filter}</Text>}
       {/* Its own line, the full width, so the period and stores never squeeze the title. */}
-      <Text style={styles.figureMeta}>{`${figure.period} · ${figure.stores}`}</Text>
+      <Text style={styles.figureMeta}>{figure.meta}</Text>
       {figure.days === null ? null : (
         <View style={styles.days}>
           <TrendChart
@@ -104,6 +105,7 @@ const styles = StyleSheet.create({
   },
   figureName: { ...type.bodyBold, color: color.text },
   figureMeta: { ...type.bodySm, color: color.textMuted },
+  filter: { ...type.bodySm, color: color.text },
   total: { ...type.title, color: color.text, ...numeric },
   row: {
     gap: space.xs,

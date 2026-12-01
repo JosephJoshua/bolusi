@@ -86,6 +86,7 @@ import type {
   AiLimitsPort,
   AssistantPort,
   ChartsPort,
+  ConversationsPort,
 } from '@bolusi/device/bootstrap/ai-transport';
 import { createAssistantControls } from '@bolusi/device/bootstrap/assistant';
 import { createDeviceControls } from '@bolusi/device/bootstrap/devices';
@@ -321,6 +322,8 @@ export interface RootProps {
   readonly assistant?: AssistantPort | undefined;
   /** Beranda's saved charts on the server, as the signed-in person. */
   readonly charts?: ChartsPort | undefined;
+  /** Tanya AI's conversations on the server, as the signed-in person. */
+  readonly conversations?: ConversationsPort | undefined;
   /**
    * The in-app camera's native seams (06 §2.1; task 130) — `expo-camera`'s permission call, its
    * `CameraView`, and the still renderer. Injected for exactly the reason `createMedia` is: none of
@@ -376,6 +379,7 @@ export function Root({
   aiLimits,
   assistant,
   charts,
+  conversations,
   capturePlatform,
   scanPlatform,
   videoPlatform,
@@ -1429,9 +1433,10 @@ export function Root({
           session === null ||
           assistant === undefined ||
           charts === undefined ||
+          conversations === undefined ||
           sessionSnapshot?.canAskAi !== true
             ? undefined
-            : createAssistantControls({ port: assistant, charts, session })
+            : createAssistantControls({ port: assistant, charts, conversations, session })
         }
         // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
         aiLimits={

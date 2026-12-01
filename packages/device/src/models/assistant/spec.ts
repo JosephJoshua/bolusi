@@ -24,5 +24,6 @@ export function chartSpec(result: MeasureRes, today: string | undefined): ChartS
     by: result.by,
     period: chartPeriod(result.from, result.to, today),
     ...(result.scoped === true ? { storeIds: result.stores.map((store) => store.id) } : {}),
+    ...(result.filter === undefined ? {} : { filter: result.filter }),
   };
 }

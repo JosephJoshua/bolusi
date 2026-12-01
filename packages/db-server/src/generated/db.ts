@@ -24,6 +24,7 @@ export type JsonPrimitive = boolean | number | string | null;
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
 export interface AiCalls {
+  account: Generated<string>;
   cachedTokens: Generated<number>;
   costMrp: Generated<Int8>;
   createdAt: Int8;
@@ -32,6 +33,7 @@ export interface AiCalls {
   id: string;
   inputTokens: Generated<number>;
   latencyMs: number | null;
+  listMrp: Generated<Int8>;
   model: string;
   outputTokens: Generated<number>;
   reservedMrp: Int8;
@@ -48,6 +50,15 @@ export interface AiCharts {
   position: number;
   spec: Json;
   tenantId: string;
+  userId: string;
+}
+
+export interface AiConversations {
+  createdAt: Int8;
+  id: string;
+  tenantId: string;
+  title: string;
+  updatedAt: Int8;
   userId: string;
 }
 
@@ -69,6 +80,20 @@ export interface AiReads {
   readBy: string;
   result: Json;
   tenantId: string;
+}
+
+export interface AiTurns {
+  answer: string | null;
+  conversationId: string;
+  createdAt: Int8;
+  followUps: Json;
+  helpful: boolean | null;
+  id: string;
+  queries: Json;
+  question: string;
+  results: Json;
+  tenantId: string;
+  today: string;
 }
 
 export interface ApprovalRequests {
@@ -1289,8 +1314,10 @@ export interface UserStores {
 export interface DB {
   aiCalls: AiCalls;
   aiCharts: AiCharts;
+  aiConversations: AiConversations;
   aiLimits: AiLimits;
   aiReads: AiReads;
+  aiTurns: AiTurns;
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;

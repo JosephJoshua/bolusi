@@ -9,7 +9,14 @@ import type { AiFeature } from '@bolusi/schemas';
 
 import { CircuitBreakers } from './breaker.js';
 import { chooseTier, reserveCall, settleCall, type AiCaller } from './budget.js';
-import { AI_MODELS, AI_ROUTES, costMilliRp, type AiModel, type AiTokens } from './models.js';
+import {
+  AI_MODELS,
+  AI_ROUTES,
+  costMilliRp,
+  type AiAccount,
+  type AiModel,
+  type AiTokens,
+} from './models.js';
 import {
   AiProviderError,
   AiReplyError,
@@ -31,7 +38,7 @@ export interface AiRequest<T> {
 export interface AiResult<T> {
   readonly value: T;
   readonly model: string;
-  /** Thousandths of a Rupiah, every attempt included. */
+  /** Thousandths of a Rupiah the business paid, every attempt included; 0 on a free key. */
   readonly costMilliRp: number;
 }
 
@@ -46,6 +53,8 @@ export class AiUnavailableError extends Error {
 export interface AiGatewayDeps {
   readonly forTenant: ForTenant;
   readonly providers: AiProviders;
+  /** Providers' free keys, tried before every paid one; their calls cost the business nothing. */
+  readonly freeProviders?: AiProviders;
   readonly rpPerUsd: number;
   readonly now: () => number;
   readonly newId: () => string;
@@ -76,6 +85,11 @@ function estimateInputTokens(
   return Math.ceil(chars / 3) + images * IMAGE_TOKENS;
 }
 
+/** What the business pays for a call at `list` price: nothing on a free key. */
+function billed(account: AiAccount, list: number): number {
+  return account === 'free' ? 0 : list;
+}
+
 const NO_TOKENS: AiTokens = { input: 0, cachedInput: 0, output: 0 };
 
 export function createAiGateway(deps: AiGatewayDeps): AiGateway {
@@ -95,17 +109,28 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
       let spent = 0;
       let lastError: string | undefined;
 
-      for (const modelId of tier === 'usual' ? route.models : route.economy) {
+      // Free keys first, in the route's order, then the paid ones: every model tried is one the
+      // route already trusts with this feature, so a free answer is never a worse one.
+      const models = tier === 'usual' ? route.models : route.economy;
+      const attempts = [
+        ...models.map((id) => ({ id, account: 'free' as const })),
+        ...models.map((id) => ({ id, account: 'paid' as const })),
+      ];
+      for (const { id: modelId, account } of attempts) {
         const model: AiModel = AI_MODELS[modelId];
-        const provider = deps.providers[model.provider];
+        const provider = (account === 'free' ? deps.freeProviders : deps.providers)?.[
+          model.provider
+        ];
         if (provider === undefined || (needsImages && !model.images)) continue;
+        // A free key's quota runs out on its own, so it has its own breaker.
+        const breaker = account === 'free' ? `${model.id}:free` : model.id;
         let messages = request.messages;
         if (
           estimateInputTokens(request.system, messages, request.jsonSchema) > model.maxInputTokens
         ) {
           continue;
         }
-        if (!breakers.allow(model.id)) continue;
+        if (!breakers.allow(breaker)) continue;
 
         let verdict: 'proved' | 'failed' | 'unproved' = 'unproved';
         try {
@@ -118,15 +143,18 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
             };
             const id = deps.newId();
             const at = deps.now();
-            const worst = costMilliRp(
-              model,
-              {
-                input: estimateInputTokens(request.system, messages, request.jsonSchema),
-                cachedInput: 0,
-                output: request.maxOutputTokens,
-              },
-              deps.rpPerUsd,
-              at,
+            const worst = billed(
+              account,
+              costMilliRp(
+                model,
+                {
+                  input: estimateInputTokens(request.system, messages, request.jsonSchema),
+                  cachedInput: 0,
+                  output: request.maxOutputTokens,
+                },
+                deps.rpPerUsd,
+                at,
+              ),
             );
             await deps.forTenant(caller.tenantId, (db) =>
               reserveCall(db, {
@@ -134,6 +162,7 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
                 caller,
                 feature,
                 model: model.id,
+                account,
                 worstMilliRp: worst,
                 now: at,
               }),
@@ -151,13 +180,15 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
               tokens = reply.tokens;
             } catch (error) {
               const failedTokens = error instanceof AiReplyError ? error.tokens : NO_TOKENS;
-              const cost = costMilliRp(model, failedTokens, deps.rpPerUsd, at);
+              const list = costMilliRp(model, failedTokens, deps.rpPerUsd, at);
+              const cost = billed(account, list);
               spent += cost;
               const failure = `${model.id}: ${(error as Error).message}`;
               lastError = failure;
               await deps.forTenant(caller.tenantId, (db) =>
                 settleCall(db, id, {
                   costMilliRp: cost,
+                  listMilliRp: list,
                   tokens: failedTokens,
                   latencyMs: deps.now() - at,
                   error: failure,
@@ -170,7 +201,8 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
               break;
             }
 
-            const cost = costMilliRp(model, tokens, deps.rpPerUsd, at);
+            const list = costMilliRp(model, tokens, deps.rpPerUsd, at);
+            const cost = billed(account, list);
             spent += cost;
             let value: T;
             try {
@@ -181,6 +213,7 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
               await deps.forTenant(caller.tenantId, (db) =>
                 settleCall(db, id, {
                   costMilliRp: cost,
+                  listMilliRp: list,
                   tokens,
                   latencyMs: deps.now() - at,
                   error: failure,
@@ -205,6 +238,7 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
             await deps.forTenant(caller.tenantId, (db) =>
               settleCall(db, id, {
                 costMilliRp: cost,
+                listMilliRp: list,
                 tokens,
                 latencyMs: deps.now() - at,
                 now: deps.now(),
@@ -214,9 +248,9 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
             return { value, model: model.id, costMilliRp: spent };
           }
         } finally {
-          if (verdict === 'proved') breakers.success(model.id);
-          else if (verdict === 'failed') breakers.failure(model.id);
-          else breakers.release(model.id);
+          if (verdict === 'proved') breakers.success(breaker);
+          else if (verdict === 'failed') breakers.failure(breaker);
+          else breakers.release(breaker);
         }
       }
       throw new AiUnavailableError(lastError);

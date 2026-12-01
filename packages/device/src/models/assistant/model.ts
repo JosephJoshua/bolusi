@@ -2,10 +2,14 @@
 // worded, and beside it each figure the answer came from, so every number can be checked. Both apps
 // draw these; the wording of periods, stores and amounts lives here once.
 import {
+  AI_FILTERS,
   AI_REST_ROW_KEY,
+  type AiFilters,
   type AiMeasure,
   type AskRes,
   type ChartSpec,
+  type ConversationRes,
+  type ConversationsRes,
   type MeasureRes,
 } from '@bolusi/schemas';
 import { formatMoney, formatNumber, formatShortAmount, t } from '@bolusi/i18n';
@@ -23,6 +27,7 @@ export const ASSISTANT_EXAMPLES = [
   { id: 'month', question: () => t('auth.assistant.example.month') },
   { id: 'costs', question: () => t('auth.assistant.example.costs') },
   { id: 'parts', question: () => t('auth.assistant.example.parts') },
+  { id: 'stock', question: () => t('auth.assistant.example.stock') },
 ] as const;
 
 /** One figure the answer was worded from, as a card shows it. */
@@ -30,10 +35,23 @@ export interface AssistantFigure {
   readonly key: string;
   /** "Servisan masuk". */
   readonly title: string;
-  /** "30 November 2026", "1–30 November 2026", "30 November – 1 Desember 2026". */
+  /**
+   * "30 November 2026", "1–30 November 2026", "30 November – 1 Desember 2026"; "Per 30 November
+   * 2026" for what stood at the end of a day (stock on hand).
+   */
   readonly period: string;
+  /**
+   * What it was narrowed to, "Merek Samsung · Teknisi Andi" (a part by its own words, under a title
+   * that already says "Sparepart"), or null for everything.
+   */
+  readonly filter: string | null;
   /** "Sorong Kota", "Sorong Kota, Sentani", or "Belum ada toko". */
   readonly stores: string;
+  /**
+   * The line under the title: the period, then the stores, unless the rows already name each
+   * store ("1–30 November 2026 · Sorong Kota, Sentani", or "1–30 November 2026" per store).
+   */
+  readonly meta: string;
   /** "3" or "Rp 150.000". */
   readonly totalText: string;
   /** The breakdown, largest first (days in order); empty for a total. */
@@ -98,6 +116,11 @@ export interface AssistantAnswer {
   /** Null when nothing could answer it. */
   readonly answer: string | null;
   readonly figures: readonly AnsweredFigure[];
+  /** Questions to ask next, or the choices of a question back; tapping one asks it. */
+  readonly followUps: readonly string[];
+  /** The conversation and turn it was kept as, when the server kept it. */
+  readonly conversationId: string | null;
+  readonly turnId: string | null;
 }
 
 /** Why there is no answer, as the screen says it. */
@@ -126,6 +149,16 @@ export function periodName(from: string, to: string): string {
   if (fy === ty && fm === tm) return `${String(Number(fd))}–${dayName(to)}`;
   if (fy === ty) return `${dayName(from).replace(` ${fy ?? ''}`, '')} – ${dayName(to)}`;
   return `${dayName(from)} – ${dayName(to)}`;
+}
+
+/** A filter as the card says it, in the catalog's order. */
+export function filterName(filter: AiFilters | undefined): string | null {
+  if (filter === undefined) return null;
+  const parts = AI_FILTERS.flatMap((name) => {
+    const words = filter[name];
+    return words === undefined ? [] : [t(`auth.assistant.filter.${name}`, { words })];
+  });
+  return parts.length === 0 ? null : parts.join(' · ');
 }
 
 function amount(unit: MeasureRes['unit'], value: number): string {
@@ -198,15 +231,22 @@ export function assistantFigure(result: MeasureRes, index: number): AssistantFig
     days === null
       ? result.rows
       : days.points.map((point) => ({ key: point.key, label: point.key, value: point.value }));
+  const stores =
+    result.stores.length === 0
+      ? t('auth.assistant.noStores')
+      : // A store's name never breaks across lines; the list breaks between names.
+        result.stores.map((store) => store.name.replace(/ /g, '\u00A0')).join(', ');
+  const period =
+    result.snapshot === true
+      ? t('auth.assistant.asOf', { day: dayName(result.to) })
+      : periodName(result.from, result.to);
   return {
     key: `${String(index)}:${result.measure}:${result.by}`,
     title: measureName(result.measure),
-    period: periodName(result.from, result.to),
-    stores:
-      result.stores.length === 0
-        ? t('auth.assistant.noStores')
-        : // A store's name never breaks across lines; the list breaks between names.
-          result.stores.map((store) => store.name.replace(/ /g, '\u00A0')).join(', '),
+    period,
+    filter: filterName(result.filter),
+    stores,
+    meta: result.by === 'store' && result.stores.length > 0 ? period : `${period} · ${stores}`,
     totalText: amount(result.unit, result.total),
     rows:
       result.by === 'total'
@@ -239,7 +279,86 @@ export function assistantAnswer(res: AskRes): AssistantAnswer {
       ...assistantFigure(result, index),
       spec: chartSpec(result, res.today),
     })),
+    followUps: res.followUps ?? [],
+    conversationId: res.conversationId ?? null,
+    turnId: res.turnId ?? null,
   };
+}
+
+/** One question of a conversation and what came back. */
+export interface AssistantTurn {
+  readonly key: string;
+  readonly question: string;
+  /** Null while it is being answered. */
+  readonly outcome: AssistantOutcome | null;
+  /** Its answer is no longer shown: the person may not read a figure it came from any more. */
+  readonly hidden: boolean;
+  /** The person's thumbs up (true) or down (false), if given. */
+  readonly helpful: boolean | null;
+}
+
+/** A kept conversation, as the history lists it. */
+export interface AssistantConversation {
+  readonly id: string;
+  readonly title: string;
+  /** "Hari ini", "Kemarin" or "28 November 2026", by the device's own day. */
+  readonly when: string;
+}
+
+/** The device's own day of an epoch-ms time, `2026-11-30`. */
+function localDay(at: number): string {
+  const date = new Date(at);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** When a conversation was last asked in, as the history says it. */
+export function conversationWhen(updatedAt: number, now: number): string {
+  const day = localDay(updatedAt);
+  if (day === localDay(now)) return t('auth.assistant.history.today');
+  if (day === localDay(now - 86_400_000)) return t('auth.assistant.history.yesterday');
+  return dayName(day);
+}
+
+export function assistantConversations(
+  res: ConversationsRes,
+  now: number,
+): readonly AssistantConversation[] {
+  return res.conversations.map((one) => ({
+    id: one.id,
+    title: one.title,
+    when: conversationWhen(one.updatedAt, now),
+  }));
+}
+
+/** A reopened conversation's turns, each answered as it was then. */
+export function conversationTurns(res: ConversationRes): readonly AssistantTurn[] {
+  return res.turns.map((turn) => ({
+    key: turn.id,
+    question: turn.question,
+    outcome: {
+      kind: 'answered',
+      answer: assistantAnswer({
+        answer: turn.answer,
+        results: turn.results,
+        today: turn.today,
+        followUps: turn.followUps,
+        conversationId: res.id,
+        turnId: turn.id,
+      }),
+    },
+    hidden: turn.hidden === true,
+    helpful: turn.helpful,
+  }));
+}
+
+/** Where an answer was kept on the server, to ask on in and rate; null when it was not kept. */
+export function assistantKept(
+  outcome: AssistantOutcome,
+): { readonly conversationId: string; readonly turnId: string } | null {
+  if (outcome.kind !== 'answered') return null;
+  const { conversationId, turnId } = outcome.answer;
+  return conversationId === null || turnId === null ? null : { conversationId, turnId };
 }
 
 /** Why no answer came, as the screen says it. */

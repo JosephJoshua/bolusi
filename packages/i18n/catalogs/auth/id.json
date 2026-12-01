@@ -372,7 +372,7 @@
     "deleted": "{role} dihapus.",
     "inUse": "Masih ada karyawan dengan jabatan ini. Lepaskan jabatan tersebut terlebih dahulu.",
     "nothing": "Belum ada hak",
-    "holders": "Dipakai\u00a0{count}\u00a0orang",
+    "holders": "Dipakai {count} orang",
     "problem": {
       "missing": "Isi nama jabatan.",
       "tooLong": "Nama jabatan maksimal {max} huruf.",
@@ -659,7 +659,8 @@
       "repair": {
         "received": "Servisan masuk",
         "returned": "Servisan diambil",
-        "cancelled": "Servisan batal"
+        "cancelled": "Servisan batal",
+        "open": "Servisan di toko"
       },
       "money": {
         "payments": "Pembayaran masuk",
@@ -668,7 +669,11 @@
         "income": "Uang masuk lain"
       },
       "inventory": {
-        "used": "Sparepart terpakai"
+        "used": "Sparepart terpakai",
+        "stock": "Stok sparepart"
+      },
+      "purchasing": {
+        "bought": "Tagihan supplier"
       }
     },
     "failure": {
@@ -681,13 +686,46 @@
       "week": "Berapa servisan masuk per toko minggu ini?",
       "month": "Berapa pembayaran masuk bulan ini?",
       "costs": "Biaya toko bulan ini untuk apa saja?",
-      "parts": "Sparepart apa yang paling banyak terpakai bulan ini?"
+      "parts": "Sparepart apa yang paling banyak terpakai bulan ini?",
+      "stock": "Berapa stok LCD iPhone 11 di tiap toko?"
     },
     "answerLabel": "Jawaban AI",
     "dayRows": "Rincian per hari",
     "dayRowsHide": "Tutup rincian",
     "peak": "Tertinggi {amount} ({day})",
-    "peakDay": "Tertinggi · {day}"
+    "peakDay": "Tertinggi · {day}",
+    "asOf": "Per {day}",
+    "filter": {
+      "brand": "Merek {words}",
+      "model": "Model {words}",
+      "technician": "Teknisi {words}",
+      "part": "{words}",
+      "supplier": "Supplier {words}"
+    },
+    "newChat": "Percakapan baru",
+    "stop": "Hentikan",
+    "stopped": "Jawaban dihentikan.",
+    "followUp": "Pertanyaan lanjutan",
+    "placeholderFollowUp": "Tanya lanjutan",
+    "helpful": "Jawaban membantu",
+    "notHelpful": "Jawaban kurang membantu",
+    "rated": "Terima kasih.",
+    "hidden": "Jawaban ini tidak ditampilkan lagi karena Anda tidak lagi diizinkan melihat angkanya.",
+    "history": {
+      "title": "Riwayat",
+      "open": "Buka riwayat",
+      "today": "Hari ini",
+      "yesterday": "Kemarin",
+      "empty": "Belum ada percakapan.",
+      "kept": "Percakapan disimpan {days} hari sejak pertanyaan terakhir.",
+      "delete": "Hapus percakapan",
+      "confirmDelete": "Hapus percakapan ini?",
+      "confirmDeleteBody": "Percakapan ini akan dihapus dan tidak dapat dibuka lagi.",
+      "gone": "Percakapan ini sudah dihapus.",
+      "loading": "Memuat riwayat…"
+    },
+    "askAgain": "Tanya lagi",
+    "welcome": "Tanyakan angka usaha Anda"
   },
   "charts": {
     "title": "Beranda",
