@@ -36,8 +36,7 @@ export function createTenantRouter(deps: ServerDeps) {
         const acting = await resolveActingUser(c, db, deps.now());
         // tenant_configure is tenant-scoped → only a tenant-wide grant satisfies it.
         await requirePermission(db, {
-          userId: acting.userId,
-          tenantId,
+          actor: acting,
           storeId: acting.deviceStoreId,
           permissionId: PERM.tenantConfigure,
         });

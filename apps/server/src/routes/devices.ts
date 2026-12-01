@@ -2,14 +2,19 @@
 // the app chain; the per-endpoint auth matrix (§4.5) is enforced here.
 import type { TenantDb } from '@bolusi/db-server';
 import { Hono } from 'hono';
-import type { Context } from 'hono';
 
 import { resolveActingUser } from '../auth/acting-user.js';
-import { requirePermission, storesGranting } from '../auth/permissions.js';
+import { requireDevice } from '../auth/principal.js';
+import {
+  holdsOwnerPowers,
+  isTenantAdmin,
+  requirePermission,
+  storesGranting,
+} from '../auth/permissions.js';
 import { mintToken, sha256Hex } from '../crypto/index.js';
 import { isUniqueViolation } from '../db-errors.js';
 import type { ServerDeps } from '../deps.js';
-import type { AppEnv, DevicePrincipal } from '../env.js';
+import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { appendAudit } from '../identity/audit.js';
 import { PermissionDeniedError } from '../identity/denial-audit.js';
@@ -27,13 +32,6 @@ import { tenantIdFromContext } from '../tenant.js';
 
 const LAST_SEEN_THROTTLE_MS = 5 * 60 * 1000;
 const LOWERCASE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/** Require a device-token principal; a control session on a device-only route → 401 (api/02-auth §4.5). */
-function requireDevice(c: Context<AppEnv>): DevicePrincipal {
-  const device = c.get('device');
-  if (device === undefined) throw new ApiError('AUTH_TOKEN_INVALID');
-  return device;
-}
 
 /** Throttled lastSeenAt write (api/02-auth §8): at most once per 5 min per device — no hot row. */
 async function touchLastSeen(db: TenantDb, deviceId: string, now: number): Promise<void> {
@@ -195,8 +193,7 @@ export function createDevicesRouter(deps: ServerDeps) {
                   .executeTakeFirst();
                 if (store === undefined) throw new ApiError('PERMISSION_DENIED');
                 await requirePermission(db, {
-                  userId: control.userId,
-                  tenantId,
+                  actor: { userId: control.userId, tenantId, provesDecisions: true },
                   storeId: body.storeId,
                   permissionId: PERM.deviceEnroll,
                 });
@@ -233,8 +230,7 @@ export function createDevicesRouter(deps: ServerDeps) {
                     .executeTakeFirst();
                   if (replaced === undefined) throw new ApiError('NOT_FOUND');
                   await requirePermission(db, {
-                    userId: control.userId,
-                    tenantId,
+                    actor: { userId: control.userId, tenantId, provesDecisions: true },
                     storeId: replaced.storeId,
                     permissionId: PERM.deviceRevoke,
                   });
@@ -462,8 +458,7 @@ export function createDevicesRouter(deps: ServerDeps) {
           return withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
             await requirePermission(db, {
-              userId: acting.userId,
-              tenantId: acting.tenantId,
+              actor: acting,
               storeId,
               permissionId: PERM.deviceEnroll,
             });
@@ -505,18 +500,34 @@ export function createDevicesRouter(deps: ServerDeps) {
             const acting = await resolveActingUser(c, db, deps.now());
             const target = await db
               .selectFrom('devices')
-              .select(['id', 'storeId', 'kind'])
+              .select(['id', 'storeId', 'kind', 'personalUserId'])
               .where('id', '=', deviceId)
               .executeTakeFirst();
             // The server's own signer is not a phone or PC anyone holds: blocking it would stop the
             // events the server signs, so it reads as absent here, as it is absent from the list.
             if (target === undefined || target.kind === 'system') throw new ApiError('NOT_FOUND');
             await requirePermission(db, {
-              userId: acting.userId,
-              tenantId,
+              actor: acting,
               storeId: target.storeId,
               permissionId: PERM.deviceRevoke,
             });
+            // Nobody blocks the device they are using (product-scope "Blocking a lost device"), and
+            // an owner's own phone is the main owner's to block, as that owner's account is: a store
+            // owner or manager cannot wipe a peer owner's phone and its unsent work.
+            const restricted =
+              deviceId === c.get('device')?.deviceId ||
+              (target.personalUserId !== null &&
+                target.personalUserId !== acting.userId &&
+                (await holdsOwnerPowers(db, target.personalUserId)) &&
+                !(await isTenantAdmin(db, tenantId, acting.userId)));
+            if (restricted) {
+              throw new PermissionDeniedError({
+                actorUserId: acting.userId,
+                permissionId: PERM.deviceRevoke,
+                scopeStoreId: target.storeId,
+                reason: 'restriction_violated',
+              });
+            }
             // §9: 20 revocations / tenant / hour, charged only after authorisation: a stolen device
             // sending refused revokes must not spend the budget the owner needs to revoke it.
             enforce(

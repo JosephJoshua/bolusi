@@ -34,8 +34,7 @@ export function createPayRouter(deps: ServerDeps) {
         // Pay is a store's: read at the store of the device the person is signed in to.
         if (acting.deviceStoreId === null) throw new ApiError('PERMISSION_DENIED');
         await requirePermission(db, {
-          userId: acting.userId,
-          tenantId,
+          actor: acting,
           storeId: acting.deviceStoreId,
           permissionId: PAY_PERMISSION.own,
         });
