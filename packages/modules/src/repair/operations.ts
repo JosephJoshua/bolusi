@@ -15,6 +15,9 @@ import {
   storeUncollectedDaysChangedApplier,
   priceRemovedApplier,
   priceSavedApplier,
+  priceMarginSetApplier,
+  priceCostKeptApplier,
+  pricePartSetApplier,
   storePricesSetApplier,
   customerDetailsCorrectedApplier,
   customerRegisteredApplier,
@@ -59,6 +62,8 @@ import {
   REPAIR_STORE_CANCEL_FEES_ENTITY,
   REPAIR_STORE_INTAKE_OPTIONS_ENTITY,
   REPAIR_STORE_PRICES_ENTITY,
+  REPAIR_PRICE_MARGIN_ENTITY,
+  REPAIR_PRICE_COST_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
@@ -96,6 +101,9 @@ import {
   partGradesCheckedRule,
   statusLinkMadeRule,
   storePricesSetRule,
+  priceMarginSetRule,
+  priceCostKeptRule,
+  pricePartSetRule,
   phonesCheckedRule,
   technicianAssignedRule,
   ticketCancelledRule,
@@ -107,7 +115,7 @@ import {
   workStartedRule,
 } from './rules.js';
 import type { RepairDatabase } from './schema.js';
-import { MAX_PART_FITS } from '../inventory/constants.js';
+import { INVENTORY_PERMISSION, MAX_PART_FITS } from '../inventory/constants.js';
 import { zPartFit } from '../inventory/operations.js';
 import { STATUS_CODE_PATTERN, STATUS_NONCE_PATTERN } from './status-link.js';
 
@@ -574,6 +582,20 @@ export const storePricesSetPayload = z
   })
   .strict();
 
+/** The highest minimum margin an owner may set: above it no price is ever enough. */
+export const MAX_PRICE_MARGIN = 90;
+
+/** The lowest margin the list's prices should keep, whole percent; null checks none. */
+export const priceMarginSetPayload = z
+  .object({ percent: z.number().int().min(1).max(MAX_PRICE_MARGIN).nullable() })
+  .strict();
+
+/** A row's price kept though its part costs this much now (whole rupiah a piece). */
+export const priceCostKeptPayload = z.object({ cost: zMoneyIdr.min(1) }).strict();
+
+/** The sparepart a row's margin watches, set by the owner; null learns it from servisan again. */
+export const pricePartSetPayload = z.object({ itemId: zUuidV7.nullable() }).strict();
+
 const NO_UNDO = 'Corrected by a later op on the same ticket; the original stays in the log.';
 
 export const repairOperations: Readonly<Record<string, OperationDeclaration<RepairDatabase>>> = {
@@ -958,6 +980,40 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     permission: REPAIR_PERMISSION.setStorePrices,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_STORE_PRICES_ENTITY,
+  },
+  [REPAIR_OP.priceMarginSet]: {
+    schemaVersion: 1,
+    payload: priceMarginSetPayload,
+    reversal: 'Reversed by setting the earlier margin again, or null to check none.',
+    apply: priceMarginSetApplier,
+    rule: priceMarginSetRule,
+    permission: REPAIR_PERMISSION.managePrices,
+    // With the list's prices a margin gives the part costs away, so only cost readers hold it.
+    read: INVENTORY_PERMISSION.readCost,
+    entityType: REPAIR_PRICE_MARGIN_ENTITY,
+    scope: 'tenant',
+  },
+  [REPAIR_OP.priceCostKept]: {
+    schemaVersion: 1,
+    payload: priceCostKeptPayload,
+    reversal: 'Corrected by saving a new price for the row, or keeping it at a later cost.',
+    apply: priceCostKeptApplier,
+    rule: priceCostKeptRule,
+    permission: REPAIR_PERMISSION.managePrices,
+    read: INVENTORY_PERMISSION.readCost,
+    entityType: REPAIR_PRICE_COST_ENTITY,
+    scope: 'tenant',
+  },
+  [REPAIR_OP.pricePartSet]: {
+    schemaVersion: 1,
+    payload: pricePartSetPayload,
+    reversal: 'Corrected by setting another part, or null to learn it from servisan again.',
+    apply: pricePartSetApplier,
+    rule: pricePartSetRule,
+    permission: REPAIR_PERMISSION.managePrices,
+    read: INVENTORY_PERMISSION.readCost,
+    entityType: REPAIR_PRICE_COST_ENTITY,
+    scope: 'tenant',
   },
   [REPAIR_OP.phonesChecked]: {
     schemaVersion: 1,

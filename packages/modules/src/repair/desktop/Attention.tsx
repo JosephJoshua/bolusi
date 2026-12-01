@@ -2,7 +2,8 @@
 // (`ATTENTION_SECTIONS`), as tabs over one table at a time that fills the page and keeps its header.
 // Every section's table has the same columns: what, on what, who and when, and the value. A request
 // or a part in another Kualitas opens its servisan beside the table; a flagged cash record or stock
-// count opens beside it too, with "Tandai sudah dicek" there, and ticked rows are marked together.
+// count opens beside it too, with "Tandai sudah dicek" there, and ticked rows are marked together;
+// a price under the owner's margin opens beside it with its answers.
 // What else waits sits under the table as links to the page where it is worked off. One search
 // runs over the section open, and requests filter by kind, in the shared table.
 import { t } from '@bolusi/i18n';
@@ -54,6 +55,8 @@ import { tn } from '../i18n.js';
 import { describeRepairApproval } from '../approval-copy.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
 import type { IntakeDraft } from '../flows.js';
+import { useMarginAnswers } from '../price-margins.js';
+import { MarginPane } from './MarginPane.js';
 import { TicketPane } from './TicketPane.js';
 
 export interface AttentionPageProps {
@@ -103,6 +106,12 @@ export function AttentionPage({
   const [view, setView] = useTableView('repair.attention.items', () =>
     tableView<typeof NO_KINDS>(NO_KINDS),
   );
+  // A price under the margin is read again once its part is named, so its pane shows the row as it
+  // is now, and closes once the row has left the section.
+  const shownOpen =
+    open?.section === 'margins'
+      ? (groups.flatMap((group) => group.items).find((item) => item.id === open.id) ?? null)
+      : open;
   const items = current?.items;
   // The kind filter narrows only requests; every other section reads whole.
   const kindFiltered = current?.section === 'requests' && view.facets.kinds.length > 0;
@@ -146,6 +155,10 @@ export function AttentionPage({
     setTicked(new Set());
     reload();
   });
+  const answers = useMarginAnswers(() => {
+    setOpen(null);
+    reload();
+  });
   const [askingAll, setAskingAll] = useState<readonly FlaggedRow[] | null>(null);
   const close = (): void => {
     setOpen(null);
@@ -184,7 +197,7 @@ export function AttentionPage({
         )}
       </PageHeader>
       <div className="flex min-h-0 flex-1 flex-col @container">
-        <div className={listPaneGrid(open !== null)}>
+        <div className={listPaneGrid(shownOpen !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
             {query.status !== 'ready' ? (
               <QueryPanel query={query} onRetry={reload}>
@@ -276,7 +289,7 @@ export function AttentionPage({
                         }
                         filtered={kindFiltered}
                         onResetFilters={() => setView(changeView(view, { facets: NO_KINDS }))}
-                        selectedId={open?.section === current.section ? open.id : null}
+                        selectedId={shownOpen?.section === current.section ? shownOpen.id : null}
                         onSelect={(item) => {
                           if (item.section === 'requests' && isPayApproval(item.request.request))
                             setDeciding(item.request.request);
@@ -357,26 +370,35 @@ export function AttentionPage({
               }}
             />
           )}
-          {open === null ? null : (
+          {shownOpen === null ? null : (
             <div className={LIST_PANE}>
-              {'flagged' in open ? (
+              {'flagged' in shownOpen ? (
                 <FlaggedPane
-                  key={open.id}
-                  row={open.flagged}
+                  key={shownOpen.id}
+                  row={shownOpen.flagged}
                   busy={check.runner.busy}
-                  onCheck={() => void check.mark(open.flagged)}
+                  onCheck={() => void check.mark(shownOpen.flagged)}
+                  onClose={close}
+                />
+              ) : shownOpen.section === 'margins' ? (
+                <MarginPane
+                  key={shownOpen.id}
+                  flag={shownOpen.margin}
+                  answers={answers}
+                  now={now}
+                  onChanged={reload}
                   onClose={close}
                 />
               ) : (
                 <TicketPane
                   // A fresh pane per row: a request's opens on that request's answer.
-                  key={open.id}
+                  key={shownOpen.id}
                   ticketId={
-                    open.section === 'requests'
-                      ? open.request.request.targetId
-                      : open.ticket.ticket.id
+                    shownOpen.section === 'requests'
+                      ? shownOpen.request.request.targetId
+                      : shownOpen.ticket.ticket.id
                   }
-                  answerRequestId={open.section === 'requests' ? open.id : undefined}
+                  answerRequestId={shownOpen.section === 'requests' ? shownOpen.id : undefined}
                   now={now}
                   onClose={close}
                   onOpenSyncStatus={onOpenSyncStatus}

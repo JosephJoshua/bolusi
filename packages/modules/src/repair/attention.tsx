@@ -35,6 +35,7 @@ import {
   uncollectedBefore,
 } from './flows.js';
 import { readBelowList, type BelowListTicket } from './below-list-flags.js';
+import { marginDetail, readMarginFlags, type MarginFlag } from './price-margins.js';
 import { tn, type RepairKey } from './i18n.js';
 import {
   GRADE_FIELD_LABEL,
@@ -100,6 +101,8 @@ export interface Attention {
   readonly opnameUnapplied: number | null;
   /** What the server flagged for an owner to look at, by kind; only kinds with something in them. */
   readonly flagged: readonly FlaggedGroup[];
+  /** Price rows whose part now costs too much for the owner's margin; null for whoever does not check them. */
+  readonly margins: readonly MarginFlag[] | null;
 }
 
 /**
@@ -362,6 +365,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
 
   const wrongGrades = can.warrantyException ? await readWrongGrades(rt, now) : null;
   const flagged = await readFlagged(rt, now);
+  const margins = await readMarginFlags(rt, now);
 
   return {
     requests,
@@ -373,6 +377,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     opnameWaiting,
     opnameUnapplied,
     flagged,
+    margins,
   };
 }
 
@@ -479,6 +484,7 @@ export function attentionEmpty(attention: Attention, refused: number): boolean {
   return (
     attention.requests.length === 0 &&
     attention.flagged.length === 0 &&
+    (attention.margins ?? []).length === 0 &&
     (attention.wrongGrades ?? []).length === 0 &&
     ATTENTION_COUNTS.every((key) => attentionCount(key, attention, refused) === 0)
   );
@@ -557,7 +563,14 @@ export function ticketLine(
  * on an answer first, then a part in another Kualitas, then the cash records and counts flagged.
  * The counts of what else waits come after all of them.
  */
-export const ATTENTION_SECTIONS = ['requests', 'wrongGrades', 'cash', 'stock', 'price'] as const;
+export const ATTENTION_SECTIONS = [
+  'requests',
+  'wrongGrades',
+  'cash',
+  'stock',
+  'price',
+  'margins',
+] as const;
 export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
 
 /** Each section's title and the testID segment of its rows (its section adds an "s"). */
@@ -569,6 +582,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
   price: { title: 'repair.attention.belowList.title', id: 'belowList' },
+  margins: { title: 'repair.attention.margins.title', id: 'margin' },
 };
 
 /** One row of a section, with what it opens. */
@@ -590,6 +604,12 @@ export type AttentionItem =
       readonly id: string;
       readonly line: AttentionLine;
       readonly flagged: FlaggedRow;
+    }
+  | {
+      readonly section: 'margins';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly margin: MarginFlag;
     };
 
 export interface AttentionGroup {
@@ -625,6 +645,22 @@ function wrongGradeLine(row: WrongGradeTicket, readAt: number): AttentionLine {
   };
 }
 
+/**
+ * A price under the margin: the repair and its price now, the phones, then the part, what it costs
+ * now and the margin left, in text colour since that is what the owner weighs. No one did anything,
+ * so there is no who and when.
+ */
+export function marginLine({ row, title, phones }: MarginFlag): AttentionLine {
+  return {
+    what: title,
+    value: formatMoney(row.row.amount),
+    on: phones,
+    note: marginDetail(row),
+    meta: '',
+    tone: 'text',
+  };
+}
+
 /** The sections with something in them, in `ATTENTION_SECTIONS` order, each row ready to draw. */
 export function attentionGroups(attention: Attention, readAt: number): readonly AttentionGroup[] {
   const groups: AttentionGroup[] = [
@@ -644,6 +680,15 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         id: ticket.ticket.id,
         line: wrongGradeLine(ticket, readAt),
         ticket,
+      })),
+    },
+    {
+      section: 'margins',
+      items: (attention.margins ?? []).map((margin) => ({
+        section: 'margins' as const,
+        id: margin.row.id,
+        line: marginLine(margin),
+        margin,
       })),
     },
     ...attention.flagged.map((group) => ({
