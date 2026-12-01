@@ -19,14 +19,18 @@ import {
   Button,
   ActionChip,
   TextInput,
+  Icon,
   Text,
   color,
   radius,
   space,
   numeric,
+  size,
+  touch,
   type,
 } from '@bolusi/ui';
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 export interface AssistantScreenProps {
   readonly controls: AssistantControls;
@@ -122,6 +126,9 @@ export function AssistantScreen({ controls, onClose }: AssistantScreenProps): Re
 
 /** One figure: what it counts, over which days and stores, its total, and its breakdown. */
 function FigureCard({ figure }: { readonly figure: AssistantFigure }): React.JSX.Element {
+  // A month of days reads as columns; its rows wait behind "Rincian per hari".
+  const [dayRows, setDayRows] = useState(false);
+  const rows = figure.days === null || dayRows ? figure.rows : [];
   return (
     <View style={styles.figure} testID={`assistant-figure-${figure.key}`}>
       <View style={styles.figureHead}>
@@ -131,12 +138,68 @@ function FigureCard({ figure }: { readonly figure: AssistantFigure }): React.JSX
       </View>
       {/* Its own line, the full width, so the period and stores never squeeze the title. */}
       <Text style={styles.figureMeta}>{`${figure.period} · ${figure.stores}`}</Text>
-      {figure.rows.map((row) => (
+      {figure.days === null ? null : <DayColumns days={figure.days} figureKey={figure.key} />}
+      {figure.days === null || figure.rows.length === 0 ? null : (
+        // A full-width row, as on the PC: the days' rows open right under it.
+        <Pressable
+          onPress={() => setDayRows((open) => !open)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: dayRows }}
+          style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
+          testID={`assistant-day-rows-${figure.key}`}
+        >
+          <Text style={styles.toggleLabel}>
+            {dayRows ? t('auth.assistant.dayRowsHide') : t('auth.assistant.dayRows')}
+          </Text>
+          <Icon name={dayRows ? 'collapse' : 'expand'} size={size.iconChip} color={color.primary} />
+        </Pressable>
+      )}
+      {rows.map((row) => (
         <View key={row.key} style={styles.row}>
-          <Text style={[styles.rowLabel, row.rest && styles.rest]}>{row.label}</Text>
-          <Text style={[styles.rowValue, row.rest && styles.rest]}>{row.value}</Text>
+          <View style={styles.rowLine}>
+            <Text style={[styles.rowLabel, row.quiet && styles.rest]}>{row.label}</Text>
+            <Text style={[styles.rowValue, row.quiet && styles.rest]}>{row.value}</Text>
+          </View>
+          {!figure.bars || row.share === 0 ? null : (
+            <View style={[styles.bar, { width: `${row.share * 100}%` }]} />
+          )}
         </View>
       ))}
+    </View>
+  );
+}
+
+/** One column per day, the tallest reaching the top line, which carries its amount. */
+function DayColumns({
+  days,
+  figureKey,
+}: {
+  readonly days: NonNullable<AssistantFigure['days']>;
+  readonly figureKey: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.days} testID={`assistant-days-${figureKey}`}>
+      <Text style={styles.axis}>{days.peak}</Text>
+      <View>
+        <View
+          style={styles.columns}
+          accessible
+          accessibilityLabel={days.columns.map((column) => column.label).join(', ')}
+        >
+          {days.columns.map((column) => (
+            <View key={column.day} style={styles.columnSlot}>
+              {column.share === 0 ? null : (
+                <View style={[styles.column, { height: `${column.share * 100}%` }]} />
+              )}
+            </View>
+          ))}
+        </View>
+        <View style={styles.baseline} />
+      </View>
+      <View style={styles.dayEnds}>
+        <Text style={styles.axis}>{days.first}</Text>
+        <Text style={styles.axis}>{days.last}</Text>
+      </View>
     </View>
   );
 }
@@ -179,8 +242,7 @@ const styles = StyleSheet.create({
   figureMeta: { ...type.bodySm, color: color.textMuted },
   total: { ...type.heading, color: color.text, ...numeric },
   row: {
-    flexDirection: 'row',
-    gap: space.md,
+    gap: space.xs,
     paddingTop: space.xs,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.border,
@@ -188,4 +250,36 @@ const styles = StyleSheet.create({
   rowLabel: { ...type.body, color: color.text, flex: 1 },
   rowValue: { ...type.body, color: color.text, ...numeric },
   rest: { color: color.textMuted },
+  rowLine: { flexDirection: 'row', gap: space.md },
+  bar: { height: 6, minWidth: 2, borderRadius: 3, backgroundColor: color.primary },
+  toggle: {
+    minHeight: touch.min,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+  },
+  toggleLabel: { ...type.bodyBold, color: color.primary, flex: 1 },
+  pressed: { opacity: 0.6 },
+  days: { gap: space.xs, paddingVertical: space.xs },
+  axis: { ...type.caption, color: color.textMuted, ...numeric },
+  columns: {
+    height: 96,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+  },
+  baseline: { height: 1, backgroundColor: color.border },
+  columnSlot: { flex: 1, height: '100%', justifyContent: 'flex-end' },
+  column: {
+    minHeight: 2,
+    borderTopLeftRadius: 2,
+    borderTopRightRadius: 2,
+    backgroundColor: color.primary,
+  },
+  dayEnds: { flexDirection: 'row', justifyContent: 'space-between' },
 });

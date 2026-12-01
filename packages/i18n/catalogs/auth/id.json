@@ -683,6 +683,9 @@
       "costs": "Biaya toko bulan ini untuk apa saja?",
       "parts": "Sparepart apa yang paling banyak terpakai bulan ini?"
     },
-    "answerLabel": "Jawaban AI"
+    "answerLabel": "Jawaban AI",
+    "dayRows": "Rincian per hari",
+    "dayRowsHide": "Tutup rincian",
+    "peak": "Tertinggi {amount} ({day})"
   }
 }

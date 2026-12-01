@@ -3,6 +3,7 @@
 import { formatDate, formatMoney, keepCodeWhole, keepNumbersWhole } from '@bolusi/i18n';
 
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
+import { drawerSourceLabel } from '../../money/kas.js';
 import { MAX_PAYMENT } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { billOverdue, type BillListFilter, type BillRow } from '../bills/queries.js';
@@ -138,8 +139,8 @@ function dueTextOf(dueOn: number): string {
 
 /**
  * Where a payment came from, as a person reads it: the drawer's name, the bank's name, the owner.
- * The main drawer is "Laci kas" until it is named, or "Laci utama" when the store has other
- * drawers, as Kas names it: the same words in the picker and on the payment afterwards.
+ * A drawer reads as Kas names it (`drawerSourceLabel`): the same words in the picker and on the
+ * payment afterwards.
  */
 export function sourceLabel(
   source: Pick<PaymentSourceRow, 'kind' | 'name'>,
@@ -147,8 +148,7 @@ export function sourceLabel(
 ): string {
   if (source.kind === 'owner') return tp('purchasing.pay.owner');
   if (source.kind === 'bank') return source.name ?? tp('purchasing.pay.source');
-  if (source.name !== null) return source.name;
-  return tp(severalDrawers ? 'purchasing.pay.mainDrawer' : 'purchasing.pay.cash');
+  return drawerSourceLabel({ name: source.name, main: true }, severalDrawers);
 }
 
 /** Whether the sources offered hold more than one drawer. */

@@ -944,6 +944,9 @@ const source = {
           parts: 'Sparepart apa yang paling banyak terpakai bulan ini?',
         },
         answerLabel: 'Jawaban AI',
+        dayRows: 'Rincian per hari',
+        dayRowsHide: 'Tutup rincian',
+        peak: 'Tertinggi {amount} ({day})',
       },
     },
     sync: {
@@ -2106,6 +2109,9 @@ export const resources = {
             parts: 'Which spare parts were used most this month?',
           },
           answerLabel: 'AI answer',
+          dayRows: 'Day by day',
+          dayRowsHide: 'Hide day by day',
+          peak: 'Highest {amount} ({day})',
         },
       },
       sync: {

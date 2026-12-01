@@ -51,6 +51,33 @@ const BOTH = [
   { id: STORE, name: 'Toko Sentani' },
 ];
 
+/** A month's payments day by day, two days with none. */
+const PAYMENT_DAYS: readonly number[] = [
+  610, 540, 720, 480, 905, 1_120, 0, 655, 590, 700, 515, 880, 1_240, 430, 600, 575, 690, 525, 940,
+  1_180, 0, 640, 610, 735, 560, 910, 1_305, 470, 620, 585,
+].map((thousands) => thousands * 1_000);
+
+const MONTH: AskRes = {
+  answer:
+    'Bulan ini (1–30 November 2026) pembayaran masuk di kedua toko sebesar Rp 20.330.000. ' +
+    'Hari terbanyak 27 November (Rp 1.305.000); pada 7 dan 21 November tidak ada pembayaran.',
+  results: [
+    {
+      measure: 'money.payments',
+      unit: 'rupiah',
+      from: '2026-11-01',
+      to: '2026-11-30',
+      by: 'day',
+      stores: BOTH,
+      rows: PAYMENT_DAYS.flatMap((value, index) => {
+        const day = `2026-11-${String(index + 1).padStart(2, '0')}`;
+        return value === 0 ? [] : [{ key: day, label: day, value }];
+      }),
+      total: PAYMENT_DAYS.reduce((sum, value) => sum + value, 0),
+    },
+  ],
+};
+
 /** A month's store costs by category, as an owner asks "untuk apa saja". */
 const COSTS: AskRes = {
   answer:
@@ -112,6 +139,9 @@ export function createDemoAssistantControls(): AssistantControls {
           kind: 'answered',
           answer: { answer: 'Stok barang belum bisa ditanyakan ke asisten.', figures: [] },
         };
+      }
+      if (/pembayaran.*bulan/i.test(question)) {
+        return { kind: 'answered', answer: assistantAnswer(MONTH) };
       }
       if (/biaya/i.test(question)) return { kind: 'answered', answer: assistantAnswer(COSTS) };
       if (/sparepart/i.test(question)) return { kind: 'answered', answer: assistantAnswer(PARTS) };

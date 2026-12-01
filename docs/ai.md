@@ -141,5 +141,10 @@ gets one sentence saying so, without a second call.
 
 "Tanya AI" opens from the account menu on the phone and from the sidebar on the PC, for
 someone who holds the switch. The answer sits above "Sumber angka", one card per figure it was
-worded from (what it counts, the days, the stores, the total and its breakdown). Asking needs
+worded from (what it counts, the days, the stores, the total and its breakdown). A breakdown by
+store, person, brand, category or part carries a bar under each row, measured against the
+largest; a breakdown by day of up to 62 days is drawn as a column for every day (a day with
+none at 0), its rows under "Rincian per hari". Charts are drawn from the figures the server
+counted, never by the model, and look the same on the phone and the PC
+(`device/models/assistant/model.ts` shapes them once). Asking needs
 the internet; with none, the screen says so and the question stays to ask again.

@@ -415,6 +415,7 @@ test('Tanya AI: an example question is answered beside the figures it came from'
   await check(page, 'screens', 'assistant-figures');
   // A month's costs by category, and the parts used most, each one figure with its rows.
   for (const [example, question, said] of [
+    ['month', 'Berapa pembayaran masuk bulan ini?', '27 November'],
     ['costs', 'Biaya toko bulan ini untuk apa saja?', 'listrik'],
     ['parts', 'Sparepart apa yang paling banyak terpakai bulan ini?', 'LCD iPhone 11'],
   ] as const) {
@@ -425,6 +426,15 @@ test('Tanya AI: an example question is answered beside the figures it came from'
     await check(page, 'screens', `assistant-${example}-answer`);
     await page.locator('[data-testid^="assistant-figure-"]').last().scrollIntoViewIfNeeded();
     await check(page, 'screens', `assistant-${example}`);
+    if (example === 'month') {
+      // The days' own rows open under the columns.
+      await page.locator('[data-testid^="assistant-day-rows-"]').first().click();
+      await expect(page.getByText('27 Nov', { exact: true })).toBeVisible();
+      await check(page, 'screens', 'assistant-month-rows');
+      // The end of the list, 30 rows down.
+      await page.getByText('30 Nov', { exact: true }).last().scrollIntoViewIfNeeded();
+      await check(page, 'screens', 'assistant-month-rows-end');
+    }
   }
 });
 

@@ -33,10 +33,36 @@ export interface AssistantFigure {
     readonly key: string;
     readonly label: string;
     readonly value: string;
-    /** The folded tail ("12 sparepart lain"), drawn quieter than a real row. */
-    readonly rest: boolean;
+    /** Drawn quieter: the folded tail ("12 sparepart lain") or a day with none. */
+    readonly quiet: boolean;
+    /** Its length against the largest row, 0 to 1, for the bar under it. */
+    readonly share: number;
   }[];
+  /** Rows per store, person, brand, category or part: each row carries a bar. */
+  readonly bars: boolean;
+  /** A breakdown by day as columns, every day of the period in order (a day with none is 0). */
+  readonly days: AssistantDays | null;
 }
+
+/** A day-by-day column chart: one column per day, the tallest labelled. */
+export interface AssistantDays {
+  readonly columns: readonly {
+    readonly day: string;
+    /** "30 November 2026: 12", what pointing at or reading the column says. */
+    readonly label: string;
+    /** The day's figure, 0 for a day with none. */
+    readonly value: number;
+    readonly share: number;
+  }[];
+  /** "Tertinggi Rp 1.305.000 (27 Nov)", over the chart's top line. */
+  readonly peak: string;
+  /** "1 Nov" and "30 Nov" under the first and last column. */
+  readonly first: string;
+  readonly last: string;
+}
+
+/** The longest period drawn as day columns; a longer one keeps its rows only. */
+export const ASSISTANT_DAYS_MAX = 62;
 
 export interface AssistantAnswer {
   /** Null when nothing could answer it. */
@@ -76,7 +102,61 @@ function amount(unit: MeasureRes['unit'], value: number): string {
   return unit === 'rupiah' ? formatMoney(value) : formatNumber(value);
 }
 
+/** Every store day from `from` to `to`, both included. */
+function daysBetween(from: string, to: string): string[] {
+  const days: string[] = [];
+  const end = Date.parse(`${to}T00:00:00Z`);
+  for (let at = Date.parse(`${from}T00:00:00Z`); at <= end; at += 86_400_000) {
+    days.push(new Date(at).toISOString().slice(0, 10));
+  }
+  return days;
+}
+
+/** `2026-11-30` → "30 Nov". */
+function shortDay(day: string): string {
+  return dayName(day)
+    .split(' ')
+    .slice(0, 2)
+    .map((part, i) => (i === 1 ? part.slice(0, 3) : part))
+    .join(' ');
+}
+
+function dayColumns(result: MeasureRes): AssistantDays | null {
+  if (result.by !== 'day') return null;
+  const days = daysBetween(result.from, result.to);
+  if (days.length < 2 || days.length > ASSISTANT_DAYS_MAX) return null;
+  const byDay = new Map(result.rows.map((row) => [row.key, row.value]));
+  const peak = Math.max(0, ...days.map((day) => byDay.get(day) ?? 0));
+  const peakDay = days.find((day) => (byDay.get(day) ?? 0) === peak) ?? result.from;
+  return {
+    columns: days.map((day) => {
+      const value = byDay.get(day) ?? 0;
+      return {
+        day,
+        label: `${dayName(day)}: ${amount(result.unit, value)}`,
+        value,
+        share: peak === 0 ? 0 : Math.max(0, value) / peak,
+      };
+    }),
+    peak: t('auth.assistant.peak', { amount: amount(result.unit, peak), day: shortDay(peakDay) }),
+    first: shortDay(days[0] ?? result.from),
+    last: shortDay(days[days.length - 1] ?? result.to),
+  };
+}
+
 export function assistantFigure(result: MeasureRes, index: number): AssistantFigure {
+  // Bars measure against the largest named row; the folded rest has no bar.
+  const largest = Math.max(
+    0,
+    ...result.rows.filter((row) => row.key !== AI_REST_ROW_KEY).map((row) => row.value),
+  );
+  const days = dayColumns(result);
+  // Under a day chart every day is a row (a day with none says so), named short: the card
+  // already says the month and year.
+  const rows: readonly MeasureRes['rows'][number][] =
+    days === null
+      ? result.rows
+      : days.columns.map((column) => ({ key: column.day, label: column.day, value: column.value }));
   return {
     key: `${String(index)}:${result.measure}:${result.by}`,
     title: measureName(result.measure),
@@ -90,12 +170,23 @@ export function assistantFigure(result: MeasureRes, index: number): AssistantFig
     rows:
       result.by === 'total'
         ? []
-        : result.rows.map((row) => ({
+        : rows.map((row) => ({
             key: row.key,
-            label: result.by === 'day' ? dayName(row.key) : row.label,
+            label:
+              days !== null
+                ? shortDay(row.key)
+                : result.by === 'day'
+                  ? dayName(row.key)
+                  : row.label,
             value: amount(result.unit, row.value),
-            rest: row.key === AI_REST_ROW_KEY,
+            quiet: row.key === AI_REST_ROW_KEY || (days !== null && row.value === 0),
+            share:
+              largest === 0 || row.key === AI_REST_ROW_KEY
+                ? 0
+                : Math.min(1, Math.max(0, row.value) / largest),
           })),
+    bars: result.by !== 'total' && result.by !== 'day' && result.rows.length > 1,
+    days,
   };
 }
 

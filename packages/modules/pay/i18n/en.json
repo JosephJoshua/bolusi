@@ -81,7 +81,7 @@
     "kasbon": "Kasbon left",
     "installment": "Monthly installment",
     "setTerms": "Set salary and commission",
-    "pay": "Pay {month}",
+    "pay": "Pay salary",
     "paid": "{month} is paid.",
     "repay": "Take installment",
     "writeOff": "Write off remaining kasbon",
@@ -111,9 +111,6 @@
     "cancelAdvance": "Cancel kasbon {amount} ({date})",
     "cancelRepayment": "Cancel kasbon payment {amount} ({date})",
     "cancelPayout": "Cancel the {month} payout"
-  },
-  "account": {
-    "drawer": "Cash drawer"
   },
   "kasbon": {
     "title": "Give kasbon",

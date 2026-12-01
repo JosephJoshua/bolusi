@@ -9,8 +9,11 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import moneyEn from '../money/i18n/en.json' with { type: 'json' };
+import moneyId from '../money/i18n/id.json' with { type: 'json' };
 import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
+import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { BUILT_IN_CATEGORY_LISTS, drawerMoves, historyLine } from '../src/money/kas.js';
 import type { MoneyEntryRow, PaymentAccountRow } from '../src/money/queries.js';
 import { billOverdue, type BillDetailRow, type BillRow } from '../src/purchasing/bills/queries.js';
@@ -31,6 +34,8 @@ import { openRepairHarness, type RepairHarness } from './support/repair-harness.
 beforeAll(() => {
   initI18n({ locale: 'id' });
   registerPurchasingCatalog({ id: idCatalog, en: enCatalog });
+  // A drawer reads as Kas names it, in Kas's own words.
+  registerMoneyCatalog({ id: moneyId, en: moneyEn });
 });
 
 const open: RepairHarness[] = [];
