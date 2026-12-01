@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
+import { countLowersStock } from '../src/inventory/rules.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -357,6 +358,33 @@ describe('the parts list and counts', () => {
     ).resolves.toBeUndefined();
   });
 
+  test('a count is flagged as lowering stock when it finds fewer than the store held, whatever the phone showed', async () => {
+    const h = await harness(6312);
+    const lcd = await addItem(h, 'LCD', 4);
+    await h.runInventory('countStock', { counts: [{ itemId: lcd, counted: 6 }] }, h.storeOwnerId);
+    const found = (await h.ownOps()).at(-1)!;
+    expect(await countLowersStock(h.db as never, found)).toBe(false);
+    const as = (payload: object, n: number) => ({
+      ...found,
+      entityId: `0b5e0f2a-6c1d-4e7b-9a3f-2d8c4b6e1c0${String(n)}`,
+      timestamp: found.timestamp + 1_000,
+      payload: { ...(found.payload as object), ...payload },
+    });
+    // A phone that had not heard of the 6 (or claims it held nothing) counts 5: parts written off.
+    expect(await countLowersStock(h.db as never, as({ counted: 5, expected: 5 }, 1))).toBe(true);
+    expect(await countLowersStock(h.db as never, as({ counted: 5, expected: 0 }, 2))).toBe(true);
+    // Lower than the phone showed is flagged as before; matching the shelf is not.
+    expect(await countLowersStock(h.db as never, as({ counted: 6, expected: 7 }, 3))).toBe(true);
+    expect(await countLowersStock(h.db as never, as({ counted: 6, expected: 6 }, 4))).toBe(false);
+    // Judged as of its moment: before the 6 was counted the store held 4.
+    expect(
+      await countLowersStock(h.db as never, {
+        ...as({ counted: 4, expected: 4 }, 5),
+        timestamp: found.timestamp - 1,
+      }),
+    ).toBe(false);
+  });
+
   /**
    * Two phones in one store that synced once, then went offline. The harness clocks put every
    * change on `early` before every change on `late`, as when one happened first in the shop.
@@ -436,6 +464,44 @@ describe('the parts list and counts', () => {
       'INVALID_TRANSITION',
       'inventory.refusal.itemArchived',
     );
+  });
+
+  test('a part taken offline while the servisan was in work stands after another phone cancelled or finished it', async () => {
+    for (const [seed, finish] of [
+      [6311, 'cancel'],
+      [6313, 'repaired'],
+    ] as const) {
+      const { early, late, lcd, s, sync, both } = await twoPhones(seed);
+      await early.runInventory('takePart', { itemId: lcd, qty: 1, use: s.use }, early.technicianId);
+      if (finish === 'cancel') {
+        await late.run(
+          'cancelTicket',
+          { ticketId: s.ticketId, reason: 'Batal', fee: 0 },
+          late.storeOwnerId,
+        );
+      } else {
+        await late.run(
+          'markRepaired',
+          { ticketId: s.ticketId, afterPhotos: [late.photo(2)] },
+          late.technicianId,
+        );
+      }
+      const [take] = (await early.ownOps()).slice(-1);
+      // Judged where the cancel or the finish already landed, as the server would.
+      await expect(late.checkRule(take!)).resolves.toBeUndefined();
+      // The same take, had the phone's clock put it after: refused (its technician corrects nothing).
+      const staff = {
+        holdsPermission: (_userId: string, permissionId: string) =>
+          Promise.resolve(permissionId !== 'inventory.correct_use'),
+      };
+      await expectRefused(
+        late.checkRule({ ...take!, timestamp: Number.MAX_SAFE_INTEGER }, undefined, staff),
+        'INVALID_TRANSITION',
+        'repair.refusal.partsNotInWork',
+      );
+      await sync();
+      expect(await both()).toStrictEqual([4, 4]);
+    }
   });
 
   test('of two counts made offline, the later one stands', async () => {

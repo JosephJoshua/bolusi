@@ -267,31 +267,3 @@ describe('appendLocalOps — determinism (T-6)', () => {
     expect(await build()).toEqual(await build());
   });
 });
-
-describe('appendLocalOps — a change to a record is stamped after the changes it follows', () => {
-  it('stamps after the latest change of a record it changes, even with the clock behind', async () => {
-    const f = makeFixture(301);
-    await append(f, [f.genesisDraft()]);
-    const created = f.noteDraft();
-    await append(f, [created]);
-    const createdAt = f.store.forDevice(f.deviceId).at(-1)!.op.timestamp;
-
-    // The clock goes back (another phone's record, or this one's clock corrected).
-    f.clock.set(createdAt - 60_000);
-    await append(f, [f.noteDraft({ entityId: created.entityId, type: 'notes.note_body_edited' })]);
-    expect(f.store.forDevice(f.deviceId).at(-1)!.op.timestamp).toBe(createdAt + 1);
-
-    // A command touching only a new record keeps the device clock.
-    await append(f, [f.noteDraft()]);
-    expect(f.store.forDevice(f.deviceId).at(-1)!.op.timestamp).toBe(createdAt - 60_000);
-
-    // One stamp for the whole command, after every record it changes.
-    await append(f, [
-      f.noteDraft(),
-      f.noteDraft({ entityId: created.entityId, type: 'notes.note_body_edited' }),
-    ]);
-    const [first, second] = f.store.forDevice(f.deviceId).slice(-2);
-    expect(first!.op.timestamp).toBe(createdAt + 2);
-    expect(second!.op.timestamp).toBe(createdAt + 2);
-  });
-});

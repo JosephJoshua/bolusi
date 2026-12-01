@@ -1,21 +1,18 @@
 // `inventory:stock_lowered`: a single count that set a part's stock lower than the counting device
-// showed. It writes parts off, so whoever counted gives a reason (inventory rules.ts), and the
-// server flags it for the business owner to look at, whoever counted, as an approved opname is
-// not. It never refuses it: a count that finds fewer on the shelf is the truth of the shelf.
-import { INVENTORY_CONFLICT_KEY, INVENTORY_OP, countNeedsReason } from '@bolusi/modules/inventory';
-import type { SignedOperation } from '@bolusi/schemas';
+// showed, or lower than this store held at that moment by the server's own records (a phone that
+// had not pulled a receipt yet, or one sending a low `expected`). It writes parts off, so whoever
+// counted gives a reason when their device saw it (inventory rules.ts), and the server flags it for
+// the business owner to look at, whoever counted, as an approved opname is not. It never refuses
+// it: a count that finds fewer on the shelf is the truth of the shelf.
+import { INVENTORY_CONFLICT_KEY, INVENTORY_OP, countLowersStock } from '@bolusi/modules/inventory';
 
 import type { InvariantCheck } from './conflict-detection.js';
-
-function lowersStock(op: SignedOperation): boolean {
-  const payload = op.payload as { readonly counted: number; readonly expected: number };
-  return countNeedsReason(payload.counted, payload.expected);
-}
 
 export const INVENTORY_STOCK_LOWERED: InvariantCheck = {
   name: 'inventory:stock_lowered',
   appliesTo: [INVENTORY_OP.stockCounted],
   conflictKey: INVENTORY_CONFLICT_KEY.stockLowered,
   severity: 'significant',
-  fires: (_db, op) => Promise.resolve(lowersStock(op)),
+  // The tenant's database holds inventory's tables, which the module's rules read by their own types.
+  fires: (db, op) => countLowersStock(db as unknown as Parameters<typeof countLowersStock>[0], op),
 };

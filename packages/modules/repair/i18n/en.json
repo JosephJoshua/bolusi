@@ -60,7 +60,7 @@
     "reassignShort": "Change",
     "backToTicket": "Back to the repair",
     "applyUnconfirmed": "Not yet",
-    "agreedYes": "Yes",
+    "agreedYes": "Agreed",
     "takeOver": "Take over",
     "more": "More",
     "correctDetails": "Edit details",
@@ -324,9 +324,12 @@
     "editTitle": "New price",
     "listed": "List price {amount}",
     "toDiscount": "Make {amount} a discount",
+    "toDiscountShort": "Make it a discount",
     "fromList": "From the price list",
     "belowListed": "Below the price list ({amount})",
-    "discountByOwner": "A lower price needs a discount from an owner or Manajer.",
+    "belowListedAsk": "Below the price list ({amount}). A discount needs an owner or Manajer.",
+    "restore": "Back to {amount}",
+    "restoreShort": "Put back",
     "editLine": "Edit"
   },
   "problem": {
@@ -409,6 +412,10 @@
     "photo": "Take at least one photo first.",
     "reason": "Write the reason first.",
     "priceLine": "Fill in the description, amount and reason.",
+    "priceDescription": "Fill in the description first.",
+    "priceAmount": "Fill in the price first.",
+    "belowList": "Make it a discount or put the price back.",
+    "belowListRestore": "Put the list price back.",
     "cancelFee": "Enter the cancellation fee first.",
     "discountOwner": "Only an owner can approve a discount.",
     "downPayment": "Enter the amount first.",
@@ -1051,6 +1058,7 @@
     "uncollected": "Phones not collected",
     "belowZero": "Stock below zero",
     "partlyReceived": "Orders partly received",
+    "transfersOver": "Transfers to check",
     "opnameWaiting": "Stock opname waiting for approval",
     "refused": "Your changes refused",
     "empty": "Nothing to check.",
@@ -1081,7 +1089,9 @@
       "by": "By",
       "expected": "Expected",
       "counted": "Counted",
-      "countedAt": "Counted at"
+      "countedAt": "Counted at",
+      "notaTotal": "Nota total",
+      "notaDate": "Nota date"
     },
     "loweredCounts": {
       "title": "Stock lowered by a count",
@@ -1090,6 +1100,13 @@
     },
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
+    "notaMismatch": {
+      "title": "Costs their nota does not match",
+      "total": "Nota total {amount}, {gap} apart",
+      "date": "Nota dated {date}, {days} days before it was recorded",
+      "photo": "Nota photo",
+      "photoHint": "Nota photo · tap to enlarge"
+    },
     "belowList": {
       "title": "Priced below the list",
       "listed": "list {amount}"
@@ -1174,6 +1191,7 @@
     },
     "grade": "Grade",
     "noGrade": "Any grade",
+    "anyGrade": "Any",
     "adjust": {
       "action": "Change prices",
       "title": "Change {count} prices",

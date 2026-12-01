@@ -30,8 +30,11 @@ export interface OpAppendTx {
   readChainHead(deviceId: string): Promise<ChainHead | null>;
   /** Whether an op with this `id` already exists locally — the dedup key (05 §5). */
   hasOp(id: string): Promise<boolean>;
-  /** The latest timestamp of any op this device holds for the entity, or `null` for none. */
-  readEntityTimestamp(entityType: string, entityId: string): Promise<number | null>;
+  /**
+   * The latest `timestamp` among the ops this device holds for one entity, refused ones aside, or
+   * `null` when it holds none: a new op on that entity is stamped after it (`commandTimestamp`).
+   */
+  latestEntityTimestamp(entityType: string, entityId: string): Promise<number | null>;
   /** Insert a completed op row, born `syncStatus = 'local'` (03 §3 birth state). */
   insertOp(row: OpRow): Promise<void>;
 }
@@ -101,22 +104,27 @@ export interface AppendLocalOpsResult {
 }
 
 /**
- * One stamp for the whole command (04 §5.2): the device clock, or just after the latest change this
- * device holds of a record the command changes, whichever is later. Folds order a record's changes
- * by their stamps, so a phone whose clock runs behind another's would otherwise stamp its change
- * (a void, an approval) before the change it acted on, and every fold would apply it to nothing.
+ * The one stamp of a command: the clock, but never at or before an op this device already holds on
+ * an entity the command writes to. Ops are folded per entity in timestamp order, so a void, an
+ * answer or a cancel made right after its record on a device whose clock runs behind the record's
+ * device would otherwise fold first, find nothing, and be lost on every device and the server. The
+ * device has seen the record it acts on, so stamping after it keeps "after" true for everyone.
  */
-async function commandTimestamp(
-  tx: OpAppendTx,
-  drafts: readonly OpDraft[],
+export async function commandTimestamp(
+  tx: Pick<OpAppendTx, 'latestEntityTimestamp'>,
+  drafts: readonly Pick<OpDraft, 'entityType' | 'entityId'>[],
   now: number,
 ): Promise<number> {
-  let timestamp = now;
+  let stamp = now;
+  const seen = new Set<string>();
   for (const draft of drafts) {
-    const latest = await tx.readEntityTimestamp(draft.entityType, draft.entityId);
-    if (latest !== null && latest >= timestamp) timestamp = latest + 1;
+    const key = `${draft.entityType}\u0000${draft.entityId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const latest = await tx.latestEntityTimestamp(draft.entityType, draft.entityId);
+    if (latest !== null && latest >= stamp) stamp = latest + 1;
   }
-  return timestamp;
+  return stamp;
 }
 
 /**
@@ -132,7 +140,7 @@ export async function appendLocalOps(
   const { store, drafts, context, crypto, applyProjection } = options;
 
   return store.transaction(async (tx) => {
-    const timestamp = await commandTimestamp(tx, drafts, options.now());
+    const timestamp = await commandTimestamp(tx, drafts, options.now()); // one stamp (04 §5.2)
     let head = await tx.readChainHead(context.deviceId);
     const appended: AppendedOp[] = [];
 

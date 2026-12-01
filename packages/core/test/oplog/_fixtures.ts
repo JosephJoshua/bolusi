@@ -64,7 +64,7 @@ export class InMemoryOpStore implements OpAppendStore {
         return Promise.resolve(head);
       },
       hasOp: (id: string): Promise<boolean> => Promise.resolve(this.rows.has(id)),
-      readEntityTimestamp: (entityType: string, entityId: string): Promise<number | null> => {
+      latestEntityTimestamp: (entityType: string, entityId: string): Promise<number | null> => {
         let latest: number | null = null;
         for (const { op } of this.rows.values()) {
           if (op.entityType !== entityType || op.entityId !== entityId) continue;

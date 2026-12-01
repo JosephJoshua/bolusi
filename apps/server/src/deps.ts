@@ -60,6 +60,9 @@ import {
   type SystemKeyStore,
 } from './sync/conflict-wiring.js';
 import { uuidv7 } from './uuidv7.js';
+import { costNotaChecker } from './ai/cost-nota-check.js';
+import { LocalDiskBlobStore } from './media/blob-store.js';
+import { resolveMediaStorageDir } from './media/config.js';
 
 /** Body-size caps by route class (api/00 §5.3). */
 export const SYNC_PUSH_PATH = '/v1/sync/push';
@@ -332,6 +335,12 @@ export interface ServerDeps {
   readonly qrisSweep?: boolean;
   /** The AI gateway (ai/gateway.ts). Absent ⇒ no provider key is set and AI features are off. */
   readonly ai?: AiGateway;
+  /**
+   * Start a background check of a tenant's unchecked store-cost notas (ai/cost-nota-check.ts),
+   * called after an upload completes and after a push brings a cost. Absent ⇒ AI or the system key
+   * is missing, and nothing is checked.
+   */
+  readonly costNotaCheck?: (tenantId: string) => void;
   /** TEST-ONLY observability: called with a route key when a stub handler executes. */
   readonly onStub?: (routeKey: string) => void;
   /** TEST-ONLY observability: cumulative decompressed bytes per gzip request (bound witness). */
@@ -428,7 +437,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
           newId: newOpLogId,
         }));
 
-  return {
+  const resolved: ServerDeps = {
     now,
     newRequestId: overrides.newRequestId ?? (() => uuidv7(now())),
     forTenant,
@@ -474,4 +483,15 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.webDir !== undefined ? { webDir: overrides.webDir } : {}),
     ...(overrides.gzipOnProgress !== undefined ? { gzipOnProgress: overrides.gzipOnProgress } : {}),
   };
+  // Every store cost's nota, read once it is on the server (ai/cost-nota-check.ts): needs AI to
+  // read and the system key to sign a flag; without either it is simply off.
+  const costNotaCheck =
+    overrides.costNotaCheck ??
+    (resolved.ai === undefined || resolved.systemKeyStore === undefined
+      ? undefined
+      : costNotaChecker({
+          ...resolved,
+          blobStore: new LocalDiskBlobStore(resolveMediaStorageDir()),
+        }));
+  return costNotaCheck === undefined ? resolved : { ...resolved, costNotaCheck };
 }

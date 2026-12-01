@@ -169,6 +169,7 @@ export function PriceList({
         row={row}
         types={types}
         grades={grades?.all ?? null}
+        graded={(grades?.forType(row.repairType).length ?? 0) > 0}
         showsStore={can.store}
         typeShown={repairType !== null}
         onOpen={opens ? open : undefined}
@@ -276,6 +277,8 @@ interface PriceListRowProps {
   readonly row: PriceRow;
   readonly types: readonly PriceType[] | null;
   readonly grades: readonly PriceType[] | null;
+  /** The row's repair is done in grades: a row that names none says it is for any of them. */
+  readonly graded: boolean;
   /** The person sets this store's prices: a row priced apart says so. */
   readonly showsStore: boolean;
   /** The list is narrowed to this row's repair type, so the row names only the grade. */
@@ -290,12 +293,14 @@ const PriceListRow = memo(function PriceListRow({
   row,
   types,
   grades,
+  graded,
   showsStore,
   typeShown,
   onOpen,
   testID,
 }: PriceListRowProps): React.JSX.Element {
-  const gradeLabel = priceGradeLabel(grades, row.grade);
+  const gradeLabel =
+    priceGradeLabel(grades, row.grade) ?? (graded ? tn('repair.prices.noGrade') : null);
   const title = priceTitle(priceTypeLabel(types, row.repairType), gradeLabel);
   // Narrowed to one repair, its name on every row is noise: the grade is what tells rows apart.
   const what = typeShown ? (gradeLabel ?? '') : title;

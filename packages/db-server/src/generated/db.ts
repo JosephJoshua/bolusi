@@ -117,6 +117,7 @@ export interface Conflicts {
   entityId: string;
   entityType: string;
   id: string;
+  notaJson: string | null;
   opAId: string;
   opBId: string;
   severity: string;
@@ -133,6 +134,14 @@ export interface ControlSessions {
   tenantId: string;
   tokenHash: string;
   userId: string;
+}
+
+export interface CostNotaChecks {
+  checkedAt: Int8;
+  entryId: string;
+  mediaId: string;
+  outcome: string;
+  tenantId: string;
 }
 
 export interface DeviceAnomalies {
@@ -1227,6 +1236,7 @@ export interface DB {
   authSessions: AuthSessions;
   conflicts: Conflicts;
   controlSessions: ControlSessions;
+  costNotaChecks: CostNotaChecks;
   deviceAnomalies: DeviceAnomalies;
   devices: Devices;
   idempotencyKeys: IdempotencyKeys;

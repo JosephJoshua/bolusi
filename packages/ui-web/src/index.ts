@@ -89,6 +89,7 @@ export { setDataArriving } from '@bolusi/ui/arrival';
 export { RollingText } from './components/RollingText.js';
 export {
   CaptureTile,
+  PhotoFace,
   PhotoTile,
   PhotoViewer,
   type PhotoLabels,

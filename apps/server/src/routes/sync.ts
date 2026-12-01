@@ -37,6 +37,7 @@ import { zJson } from '../middleware/validator-hook.js';
 import { personExtraReadSet } from '../sync/read-set.js';
 import type { TenantDb } from '@bolusi/db-server';
 import { runPull } from '../sync/pull.js';
+import { MONEY_OP } from '@bolusi/modules/money';
 import { runPush } from '../sync/push.js';
 
 /** The person a device was set up for, or null for a shared store device. */
@@ -91,6 +92,17 @@ export function createSyncRouter(deps: ServerDeps) {
           { deviceId: device.deviceId, tenantId: device.tenantId },
           c.req.valid('json'),
         );
+        // A store cost whose nota is already here is checked now (ai/cost-nota-check.ts).
+        const accepted = new Set(
+          body.results.filter((result) => result.status === 'accepted').map((result) => result.id),
+        );
+        if (
+          c.req
+            .valid('json')
+            .ops.some((op) => op.type === MONEY_OP.cashMoved && accepted.has(op.id))
+        ) {
+          deps.costNotaCheck?.(device.tenantId);
+        }
         return c.json(body);
       })
       .post('/pull', zJson(zPullRequest), async (c) => {
