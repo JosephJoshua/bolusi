@@ -372,7 +372,7 @@
     "deleted": "{role} dihapus.",
     "inUse": "Masih ada karyawan dengan jabatan ini. Lepaskan jabatan tersebut terlebih dahulu.",
     "nothing": "Belum ada hak",
-    "holders": "Dipakai {count} orang",
+    "holders": "Dipakai\u00a0{count}\u00a0orang",
     "problem": {
       "missing": "Isi nama jabatan.",
       "tooLong": "Nama jabatan maksimal {max} huruf.",
@@ -388,7 +388,7 @@
     },
     "group": {
       "repair": "Servisan",
-      "money": "Uang",
+      "money": "Kas",
       "stock": "Stok",
       "pay": "Gaji",
       "other": "Lainnya"
@@ -475,7 +475,7 @@
       "aiAsk": "Tanya AI",
       "aiAskHint": "Pertanyaan tentang angka usaha, memakai anggaran AI"
     },
-    "risky": "Berisiko · {hint}"
+    "risky": "Berisiko"
   },
   "devices": {
     "title": "Perangkat",

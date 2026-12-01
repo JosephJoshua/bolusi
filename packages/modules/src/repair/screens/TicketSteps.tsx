@@ -882,6 +882,9 @@ export function PriceChangeStep({
       title={form.title}
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
+      // Agreement often comes later, by phone: the header's help says "Belum" is not a dead end,
+      // without a hint row under the form (design guide §4).
+      help={mode === 'change' ? tn('repair.price.waitsHint') : undefined}
       question={form.deciding ? tn('repair.price.alreadyAgreed') : undefined}
       primaryLabel={form.deciding ? tn('repair.action.agreedYes') : form.sendLabel}
       onPrimary={() => form.submit(true)}
@@ -973,16 +976,11 @@ export function PriceChangeStep({
           testID={`${testID}.reason`}
         />
       </View>
-      {form.askedBecause !== null ? (
+      {form.askedBecause === null ? null : (
         <Text style={[repairStyles.caption, repairStyles.gap]} testID={`${testID}.asks`}>
           {form.askedBecause}
         </Text>
-      ) : mode === 'change' ? (
-        // Agreement often comes later, by phone; saying so keeps "Belum" from reading as a dead end.
-        <Text style={[repairStyles.caption, repairStyles.gap]} testID={`${testID}.waitsHint`}>
-          {tn('repair.price.waitsHint')}
-        </Text>
-      ) : null}
+      )}
     </FlowScreen>
   );
 }

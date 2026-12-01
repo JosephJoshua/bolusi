@@ -7,6 +7,7 @@ import { useId } from 'react';
 export function Switch({
   label,
   caption,
+  warning,
   checked,
   onChange,
   disabled = false,
@@ -15,6 +16,11 @@ export function Switch({
 }: {
   readonly label: string;
   readonly caption?: string | undefined;
+  /**
+   * A warning word ("Berisiko") that starts the caption in the warning colour, for a setting that
+   * hands out a risky power: the same place on every row, as on the phone.
+   */
+  readonly warning?: string | undefined;
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
   readonly disabled?: boolean | undefined;
@@ -33,7 +39,12 @@ export function Switch({
       >
         <span className="break-words text-body text-text">{label}</span>
         {caption === undefined ? null : (
-          <span className="break-words text-small text-text-muted">{caption}</span>
+          <span className="break-words text-small text-text-muted">
+            {warning === undefined ? null : (
+              <span className="font-semibold text-warning">{`${warning} · `}</span>
+            )}
+            {caption}
+          </span>
         )}
       </label>
       <button
@@ -48,7 +59,8 @@ export function Switch({
           'relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-150',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2',
           'disabled:cursor-not-allowed disabled:opacity-50',
-          checked ? 'bg-primary' : 'bg-text-muted',
+          // Off is the same light track as on the phone: a dark grey one read as on.
+          checked ? 'bg-primary' : 'bg-border',
         )}
       >
         <span
