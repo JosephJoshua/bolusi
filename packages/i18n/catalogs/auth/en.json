@@ -372,7 +372,7 @@
     "deleted": "{role} deleted.",
     "inUse": "Someone still has this role. Take it off them first to delete it.",
     "nothing": "No access yet",
-    "holders": "Held\u00a0by\u00a0{count}",
+    "holders": "Held by {count}",
     "problem": {
       "missing": "Enter a role name.",
       "tooLong": "A role name has at most {max} characters.",
@@ -659,7 +659,8 @@
       "repair": {
         "received": "Repairs received",
         "returned": "Repairs returned",
-        "cancelled": "Repairs cancelled"
+        "cancelled": "Repairs cancelled",
+        "open": "Repairs in the store"
       },
       "money": {
         "payments": "Payments received",
@@ -668,7 +669,11 @@
         "income": "Other money in"
       },
       "inventory": {
-        "used": "Spare parts used"
+        "used": "Spare parts used",
+        "stock": "Parts in stock"
+      },
+      "purchasing": {
+        "bought": "Supplier bills"
       }
     },
     "failure": {
@@ -681,12 +686,21 @@
       "week": "How many repairs came in per store this week?",
       "month": "How much was paid in this month?",
       "costs": "What did the stores spend on this month?",
-      "parts": "Which spare parts were used most this month?"
+      "parts": "Which spare parts were used most this month?",
+      "stock": "How many iPhone 11 LCDs are in stock at each store?"
     },
     "answerLabel": "AI answer",
     "dayRows": "Day by day",
     "dayRowsHide": "Hide day by day",
-    "peak": "Highest {amount} ({day})"
+    "peak": "Highest {amount} ({day})",
+    "asOf": "As of {day}",
+    "filter": {
+      "brand": "Brand {words}",
+      "model": "Model {words}",
+      "technician": "Technician {words}",
+      "part": "{words}",
+      "supplier": "Supplier {words}"
+    }
   },
   "charts": {
     "title": "Home",

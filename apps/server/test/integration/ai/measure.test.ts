@@ -260,6 +260,7 @@ test('a question is answered from the measures the server counted, as the person
         to: '2026-11-30',
         by: 'store',
         storeIds: null,
+        filter: null,
       },
       {
         measure: 'repair.received',
@@ -267,6 +268,7 @@ test('a question is answered from the measures the server counted, as the person
         to: '2026-11-30',
         by: 'total',
         storeIds: [storeB],
+        filter: null,
       },
       {
         measure: 'repair.received',
@@ -274,6 +276,7 @@ test('a question is answered from the measures the server counted, as the person
         to: '2026-11-30',
         by: 'total',
         storeIds: null,
+        filter: null,
       },
     ],
     cannot: null,
@@ -496,6 +499,7 @@ test('a planned breakdown its measure does not take is dropped, the rest still c
         to: '2026-11-30',
         by: 'technician',
         storeIds: null,
+        filter: null,
       },
       {
         measure: 'money.costs',
@@ -503,6 +507,7 @@ test('a planned breakdown its measure does not take is dropped, the rest still c
         to: '2026-11-30',
         by: 'category',
         storeIds: null,
+        filter: null,
       },
     ],
     cannot: null,
@@ -618,4 +623,254 @@ test('a chart that could not be counted is not kept, and a person keeps at most 
     status: 422,
     body: { error: { code: 'VALIDATION_FAILED', details: { reason: 'chartsFull', max: 12 } } },
   });
+});
+
+async function part(tenantId: string, by: string, name: string): Promise<string> {
+  const id = uuidv7(NOV30 + Math.floor(Math.random() * 100_000));
+  await h.idb.db
+    .insertInto('inventoryItems')
+    .values({
+      id,
+      tenantId,
+      name,
+      nameAuto: 0,
+      archived: 0,
+      fieldValues: '{}',
+      createdAt: String(NOV30),
+      createdBy: by,
+      updatedAt: String(NOV30),
+      updatedBy: by,
+    })
+    .execute();
+  return id;
+}
+
+test('a figure narrowed by brand, model or technician counts only those; a filter it does not take is refused', async () => {
+  const { p, storeA, device, manager } = await setup();
+  await ticket(p.tenantId, storeA, manager, NOV30, { technicianId: manager });
+  await ticket(p.tenantId, storeA, manager, NOV30, { deviceBrand: 'Xiaomi' });
+  await ticket(p.tenantId, storeA, manager, NOV30, { deviceBrand: 'SAMSUNG' });
+  const count = async (filter: Record<string, string>) =>
+    measure(device.token, manager, {
+      measure: 'repair.received',
+      from: '2026-11-30',
+      to: '2026-11-30',
+      by: 'total',
+      filter,
+    });
+  const samsung = await count({ brand: 'samsung' });
+  expect(samsung.status).toBe(200);
+  expect(samsung.body).toMatchObject({ total: 2, filter: { brand: 'samsung' } });
+  expect((await count({ brand: 'samsung', model: 'a55' })).body.total).toBe(2);
+  expect((await count({ model: 'a5' })).body.total).toBe(3);
+  // The technician as the owner names them; a word's "%" matches only itself.
+  expect((await count({ technician: 'm' })).body.total).toBe(1);
+  expect((await count({ brand: '%' })).body.total).toBe(0);
+  // Servisan have no supplier: refused, never counted as if unfiltered.
+  expect((await count({ supplier: 'Jaya' })).status).toBe(422);
+});
+
+test('servisan still in the shop and stock on hand are read at the end of the last day', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const DAY = 24 * HOUR;
+  // In the shop on 30 Nov: one taken in before and still there, one handed back only on 1 Dec.
+  await ticket(p.tenantId, storeA, manager, NOV30 - 3 * DAY);
+  await ticket(p.tenantId, storeA, manager, NOV30 - DAY, { returnedAt: NOV30 + DAY });
+  // Not in the shop: handed back on 29 Nov, cancelled on 30 Nov, taken in on 1 Dec.
+  await ticket(p.tenantId, storeA, manager, NOV30 - 3 * DAY, { returnedAt: NOV30 - DAY });
+  await ticket(p.tenantId, storeA, manager, NOV30 - 2 * DAY, { cancelledAt: NOV30 });
+  await ticket(p.tenantId, storeA, manager, NOV30 + DAY);
+  const open = await measure(device.token, manager, {
+    measure: 'repair.open',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    by: 'total',
+  });
+  expect(open.status).toBe(200);
+  expect(open.body).toMatchObject({
+    total: 2,
+    from: '2026-11-30',
+    to: '2026-11-30',
+    snapshot: true,
+  });
+
+  const lcd = await part(p.tenantId, manager, 'LCD iPhone 11');
+  const battery = await part(p.tenantId, manager, 'Baterai Samsung A55');
+  let n = 0;
+  const move = (itemId: string, kind: string, qty: number, at: number, place = {}) =>
+    h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id: uuidv7(at + (n += 1)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        itemId,
+        kind,
+        qty,
+        at: String(at),
+        userId: manager,
+        ...place,
+      })
+      .execute();
+  await move(lcd, 'received', 10, NOV30 - DAY);
+  await move(lcd, 'taken', -3, NOV30);
+  // Two set apart as "Rusak" leave the usable stock; what came on 1 Dec is not yet there.
+  await move(lcd, 'moved', 2, NOV30, { place: 'rusak', fromPlace: 'stock' });
+  await move(lcd, 'received', 4, NOV30 + DAY);
+  await move(battery, 'received', 6, NOV30);
+  const stock = await measure(device.token, manager, {
+    measure: 'inventory.stock',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'item',
+  });
+  expect(stock.status).toBe(200);
+  expect(stock.body.rows).toStrictEqual([
+    { key: battery, label: 'Baterai Samsung A55', value: 6 },
+    { key: lcd, label: 'LCD iPhone 11', value: 5 },
+  ]);
+  const lcds = await measure(device.token, manager, {
+    measure: 'inventory.stock',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'total',
+    filter: { part: 'lcd iphone' },
+  });
+  expect(lcds.body.total).toBe(5);
+});
+
+test('supplier bills add up by supplier for the owner only, a part narrowing them to its lines', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const owner = p.ownerUserId;
+  const supplier = async (name: string) => {
+    const id = uuidv7(NOV30 + Math.floor(Math.random() * 100_000));
+    await h.idb.db
+      .insertInto('purchasingSuppliers')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        name,
+        archived: 0,
+        createdAt: String(NOV30),
+        createdBy: owner,
+        updatedAt: String(NOV30),
+        updatedBy: owner,
+      })
+      .execute();
+    return id;
+  };
+  const jaya = await supplier('Jaya Cell');
+  const maju = await supplier('Maju Part');
+  const lcd = await part(p.tenantId, owner, 'LCD iPhone 11');
+  const battery = await part(p.tenantId, owner, 'Baterai Samsung A55');
+  const bill = async (
+    supplierId: string,
+    billedOn: number,
+    charges: number,
+    lines: readonly [string, number, number][],
+    status = 'open',
+  ) => {
+    const id = uuidv7(billedOn + Math.floor(Math.random() * 100_000));
+    await h.idb.db
+      .insertInto('purchasingBills')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        supplierId,
+        billNumber: `B-${String(Math.random()).slice(2, 6)}`,
+        billedOn: String(billedOn),
+        charges: String(charges),
+        status,
+        createdAt: String(billedOn),
+        createdBy: owner,
+        updatedAt: String(billedOn),
+        updatedBy: owner,
+      })
+      .execute();
+    let position = 0;
+    for (const [itemId, qty, unitPrice] of lines) {
+      await h.idb.db
+        .insertInto('purchasingBillLines')
+        .values({
+          billId: id,
+          tenantId: p.tenantId,
+          itemId,
+          itemName: 'x',
+          position: (position += 1),
+          qty,
+          unitPrice: String(unitPrice),
+        })
+        .execute();
+    }
+  };
+  // The bill's day, 30 Nov at 00.00 WIT, as a device records it.
+  const day = Date.UTC(2026, 10, 29, 15);
+  await bill(jaya, day, 20_000, [
+    [lcd, 2, 300_000],
+    [battery, 1, 150_000],
+  ]);
+  await bill(maju, day, 0, [[battery, 2, 140_000]]);
+  // A void bill and one from 1 Dec are left out.
+  await bill(maju, day, 0, [[lcd, 9, 1]], 'void');
+  await bill(jaya, day + 24 * HOUR, 0, [[lcd, 1, 1]]);
+  const ownerDevice = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const bought = (userId: string, token: string, body: Record<string, unknown>) =>
+    measure(token, userId, {
+      measure: 'purchasing.bought',
+      from: '2026-11-30',
+      to: '2026-11-30',
+      ...body,
+    });
+  const bySupplier = await bought(owner, ownerDevice.token, { by: 'supplier' });
+  expect(bySupplier.status).toBe(200);
+  expect(bySupplier.body).toMatchObject({ unit: 'rupiah', total: 1_050_000 });
+  expect(bySupplier.body.rows).toStrictEqual([
+    { key: jaya, label: 'Jaya Cell', value: 770_000 },
+    { key: maju, label: 'Maju Part', value: 280_000 },
+  ]);
+  // A part counts only its lines, without the bills' charges.
+  expect(
+    (await bought(owner, ownerDevice.token, { by: 'total', filter: { part: 'baterai' } })).body
+      .total,
+  ).toBe(430_000);
+  expect(
+    (await bought(owner, ownerDevice.token, { by: 'total', filter: { supplier: 'jaya' } })).body
+      .total,
+  ).toBe(770_000);
+  // A Manajer does not read buy prices: no store is counted for them.
+  const managerView = await bought(manager, device.token, { by: 'total' });
+  expect(managerView.body).toMatchObject({ stores: [], total: 0 });
+});
+
+test('a planned filter narrows the figure; one its measure does not take drops that query', async () => {
+  const { p, storeA, device, manager } = await setup();
+  await ticket(p.tenantId, storeA, manager, NOV30);
+  await ticket(p.tenantId, storeA, manager, NOV30, { deviceBrand: 'Xiaomi' });
+  const none = { brand: null, model: null, technician: null, part: null, supplier: null };
+  plan = {
+    queries: [
+      {
+        measure: 'repair.received',
+        from: '2026-11-30',
+        to: '2026-11-30',
+        by: 'total',
+        storeIds: null,
+        filter: { ...none, brand: 'xiaomi', model: ' ' },
+      },
+      {
+        measure: 'repair.received',
+        from: '2026-11-30',
+        to: '2026-11-30',
+        by: 'total',
+        storeIds: null,
+        filter: { ...none, part: 'LCD' },
+      },
+    ],
+    cannot: null,
+  };
+  const res = await ask(device.token, manager, 'Berapa HP Xiaomi masuk hari ini?');
+  expect(res.status).toBe(200);
+  expect(res.body.results).toHaveLength(1);
+  expect(res.body.results[0]).toMatchObject({ total: 1, filter: { brand: 'xiaomi' } });
 });

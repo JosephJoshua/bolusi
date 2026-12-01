@@ -236,6 +236,9 @@ export const AI_MEASURES = [
   'money.costs',
   'money.income',
   'inventory.used',
+  'repair.open',
+  'inventory.stock',
+  'purchasing.bought',
 ] as const;
 export type AiMeasure = (typeof AI_MEASURES)[number];
 
@@ -247,6 +250,7 @@ export const AI_BREAKDOWNS = [
   'brand',
   'category',
   'item',
+  'supplier',
 ] as const;
 export type AiBreakdown = (typeof AI_BREAKDOWNS)[number];
 
@@ -258,6 +262,27 @@ export const AI_MEASURE_MAX_DAYS = 400;
 
 const zDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
+/**
+ * What a figure can be narrowed to, as the owner says it: a phone brand or model, a technician, a
+ * part, a supplier. Each is words matched case-blind against the business's own names, never an id
+ * a model could guess; each measure takes only the filters that fit it.
+ */
+export const AI_FILTERS = ['brand', 'model', 'technician', 'part', 'supplier'] as const;
+export type AiFilter = (typeof AI_FILTERS)[number];
+
+const zFilterWords = z.string().trim().min(1).max(60).optional();
+export const AiFilters = z
+  .object({
+    brand: zFilterWords,
+    model: zFilterWords,
+    technician: zFilterWords,
+    part: zFilterWords,
+    supplier: zFilterWords,
+  } satisfies Record<AiFilter, unknown>)
+  .strict()
+  .refine((filter) => Object.values(filter).some((value) => value !== undefined));
+export type AiFilters = z.infer<typeof AiFilters>;
+
 export const MeasureReq = z
   .object({
     measure: z.enum(AI_MEASURES),
@@ -267,6 +292,8 @@ export const MeasureReq = z
     by: z.enum(AI_BREAKDOWNS),
     /** Only these stores; absent, every store the person may read it in. */
     storeIds: z.array(z.string().uuid()).min(1).max(100).optional(),
+    /** Only what these words name (a brand, a part); absent, everything. */
+    filter: AiFilters.optional(),
   })
   .strict();
 export type MeasureReq = z.infer<typeof MeasureReq>;
@@ -281,6 +308,13 @@ export const MeasureRes = z.object({
   stores: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
   /** True when only the stores asked for were counted, not every store the person may read. */
   scoped: z.literal(true).optional(),
+  /** The filter it was narrowed to, as asked. */
+  filter: AiFilters.optional(),
+  /**
+   * True for a count of what stood at the end of `to` (servisan still in the shop, stock on
+   * hand), not of what happened over the days; `from` is then `to`.
+   */
+  snapshot: z.literal(true).optional(),
   /**
    * One row per store, day, technician, phone brand, category or part (one row for `total`),
    * largest first; days in order.
@@ -328,6 +362,7 @@ export const ChartSpec = z
     period: ChartPeriod,
     /** Only these stores; absent, every store the person may read it in when it is opened. */
     storeIds: z.array(z.string().uuid()).min(1).max(100).optional(),
+    filter: AiFilters.optional(),
   })
   .strict();
 export type ChartSpec = z.infer<typeof ChartSpec>;

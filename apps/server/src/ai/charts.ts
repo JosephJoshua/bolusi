@@ -30,5 +30,6 @@ export function chartQuery(spec: ChartSpec, today: string): MeasureReq {
     by: spec.by,
     ...periodDays(spec.period, today),
     ...(spec.storeIds === undefined ? {} : { storeIds: spec.storeIds }),
+    ...(spec.filter === undefined ? {} : { filter: spec.filter }),
   };
 }

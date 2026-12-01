@@ -178,3 +178,29 @@ test('a period longer than the chart holds keeps its rows only', () => {
   });
   expect(view.figures[0]?.days).toBeNull();
 });
+
+test('a narrowed figure says what it was narrowed to; one read at a day end says "Per"', () => {
+  const view = assistantAnswer({
+    answer: 'Ada 2 servisan Samsung di toko.',
+    results: [
+      {
+        measure: 'repair.open',
+        unit: 'count',
+        from: '2026-11-30',
+        to: '2026-11-30',
+        by: 'total',
+        stores: [{ id: STORE, name: 'Sorong Kota' }],
+        filter: { technician: 'Andi', brand: 'Samsung' },
+        snapshot: true,
+        rows: [{ key: '', label: 'Total', value: 2 }],
+        total: 2,
+      },
+    ],
+  });
+  expect(view.figures[0]).toMatchObject({
+    title: 'Servisan di toko',
+    period: 'Per 30 November 2026',
+    filter: 'Merek Samsung · Teknisi Andi',
+  });
+  expect(view.figures[0]?.spec.filter).toEqual({ technician: 'Andi', brand: 'Samsung' });
+});
