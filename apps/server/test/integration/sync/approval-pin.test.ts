@@ -184,6 +184,13 @@ describe('an approval PIN opens a decision session; a sign-in PIN does not', () 
     expect(res.status).toBe(200);
     const opened = (await res.json()) as DecisionSessionResponse;
     expect(await provesDecision(w.counter, opened.token)).toBe(w.owner);
+    // The agreed ten minutes, plus the five the device keeps for a clock a little behind.
+    const row = await h.db
+      .selectFrom('personSessions')
+      .select(['createdAt', 'expiresAt'])
+      .where('tokenHash', '=', createHash('sha256').update(opened.token).digest('hex'))
+      .executeTakeFirstOrThrow();
+    expect(Number(row.expiresAt) - Number(row.createdAt)).toBe(15 * 60 * 1000);
     const other = await h.seedDeviceIn(w.tenantId, w.storeId, 9302);
     expect(await provesDecision(other, opened.token)).toBeNull();
   });

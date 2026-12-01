@@ -15,6 +15,7 @@ import {
   zQrisOpenChargesResponse,
   type QrisChargeBody,
 } from '@bolusi/schemas';
+import { decisionRefusal } from './decision-refusal.js';
 
 export interface QrisTransportConfig {
   /** Base URL of the server, no trailing slash. */
@@ -81,7 +82,9 @@ export function createFetchQris(config: QrisTransportConfig): (actingUserId: str
       } finally {
         clearTimeout(timer);
       }
-      if (!response.ok) throw new QrisError(await failureOf(response));
+      if (!response.ok) {
+        throw (await decisionRefusal(response)) ?? new QrisError(await failureOf(response));
+      }
       return response.status === 204 ? null : response.json().catch(() => undefined);
     };
     const parsed = <T>(schema: Parser<T>, json: unknown): T => {

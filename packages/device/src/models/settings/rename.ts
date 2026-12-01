@@ -25,5 +25,6 @@ export const RENAME_FAILURE_KEY = {
   // Not a rename outcome; read as any other refusal.
   lastOwner: 'auth.rename.failure.unexpected',
   rateLimited: 'auth.rename.failure.rateLimited',
+  needsApprovalPin: 'auth.rename.failure.needsApprovalPin',
   unexpected: 'auth.rename.failure.unexpected',
 } as const satisfies Record<StaffAdminFailure, string>;

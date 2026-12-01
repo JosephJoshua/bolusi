@@ -219,7 +219,14 @@ export function qrisCalls(current: () => World<XenditPort>, secretKey = TEST_KEY
   const call = async function call(
     method: string,
     path: string,
-    options: { token?: string; as?: string; body?: unknown; proven?: boolean } = {},
+    options: {
+      token?: string;
+      as?: string;
+      body?: unknown;
+      proven?: boolean;
+      /** The person's approval PIN opened a decision session there (an owner's change). */
+      decides?: boolean;
+    } = {},
   ): Promise<Response> {
     const token = options.token ?? current().device;
     const as = options.as ?? current().cashierId;
@@ -231,7 +238,7 @@ export function qrisCalls(current: () => World<XenditPort>, secretKey = TEST_KEY
           // The counter PC is shared: the server checked this person's PIN there.
           ...(options.proven === false
             ? { 'X-Acting-User': as }
-            : await asPerson(current().h, token, as)),
+            : await asPerson(current().h, token, as, { decides: options.decides === true })),
           ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
@@ -239,8 +246,13 @@ export function qrisCalls(current: () => World<XenditPort>, secretKey = TEST_KEY
     );
   };
 
+  // Connecting an account is an owner's decision: on the shared counter, with the approval PIN.
   const connect = (as = current().ownerId, key = secretKey) =>
-    call('PUT', `/v1/money/qris/accounts/${current().accountId}`, { as, body: { secretKey: key } });
+    call('PUT', `/v1/money/qris/accounts/${current().accountId}`, {
+      as,
+      body: { secretKey: key },
+      decides: true,
+    });
 
   function chargeBody(overrides: Record<string, unknown> = {}) {
     return {

@@ -26,6 +26,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { Hono, type Context } from 'hono';
 import type { z } from 'zod';
 
+import { requireDevice } from '../auth/principal.js';
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
 import { answerRequest, planRequest, plannedQueries, storeDay } from '../ai/ask.js';
 import { runMeasure } from '../ai/catalog.js';
@@ -116,7 +117,7 @@ export function createAiRouter(deps: ServerDeps) {
       res: z.ZodType<R>;
     },
   ): Promise<Response> {
-    const device = c.get('device');
+    const device = requireDevice(c);
     const tenantId = tenantIdFromContext(c);
     const storeId = device.storeId;
     if (storeId === null) throw new ApiError('PERMISSION_DENIED');
@@ -125,8 +126,7 @@ export function createAiRouter(deps: ServerDeps) {
     const found = await withTenant(c, async (db) => {
       const acting = await resolveActingUser(c, db, deps.now());
       await requirePermission(db, {
-        userId: acting.userId,
-        tenantId,
+        actor: acting,
         storeId,
         permissionId: PLATFORM_PERMISSION.aiScan,
       });
@@ -289,7 +289,7 @@ export function createAiRouter(deps: ServerDeps) {
             }
             await requirePermissionInStores(
               db,
-              { userId: acting.userId, tenantId, permissionId: PERM.limitManage },
+              { actor: acting, permissionId: PERM.limitManage },
               stores,
             );
 
@@ -379,7 +379,7 @@ export function createAiRouter(deps: ServerDeps) {
       .post('/ask', zJson(AskReq), (c) =>
         withIdentityErrors(c, async () => {
           const tenantId = tenantIdFromContext(c);
-          const storeId = c.get('device').storeId;
+          const storeId = requireDevice(c).storeId;
           if (storeId === null) throw new ApiError('PERMISSION_DENIED');
           const { question } = c.req.valid('json');
           const scope = await withTenant(c, async (db) => {

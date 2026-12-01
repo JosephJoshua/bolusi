@@ -3,6 +3,7 @@
 // amount, and once Xendit confirms the payment the server records it as an ordinary money record
 // that reaches this device by sync. Online only: offline, or with Xendit down, the counter takes
 // QRIS by hand as before. Platform-free: the phone and the PC bind the same port over HTTP.
+import { needsApprovalPin } from '@bolusi/core';
 import type { QrisCharge, QrisChargeBody, QrisConnection } from '@bolusi/schemas';
 
 import { MONEY_PERMISSION } from './constants.js';
@@ -24,6 +25,8 @@ export type QrisFailure =
   | 'unavailable'
   /** The payment itself would be refused (its document, the method switched off). */
   | 'refused'
+  /** An owner's change to the account from a shared device: the approval PIN was not given. */
+  | 'needsApprovalPin'
   | 'unexpected';
 
 export class QrisError extends Error {
@@ -43,10 +46,12 @@ export const QRIS_FAILURES: readonly QrisFailure[] = [
   'chargeOpen',
   'unavailable',
   'refused',
+  'needsApprovalPin',
   'unexpected',
 ];
 
 export function qrisFailure(error: unknown): QrisFailure {
+  if (needsApprovalPin(error)) return 'needsApprovalPin';
   return error instanceof QrisError ? error.reason : 'unexpected';
 }
 
@@ -61,6 +66,7 @@ export const QRIS_FAILURE_KEY: Record<QrisFailure, MoneyKey> = {
   chargeOpen: 'money.qris.failure.chargeOpen',
   unavailable: 'money.qris.failure.unavailable',
   refused: 'money.qris.failure.refused',
+  needsApprovalPin: 'money.qris.failure.needsApprovalPin',
   unexpected: 'money.qris.failure.unexpected',
 };
 

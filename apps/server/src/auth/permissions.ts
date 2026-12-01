@@ -21,8 +21,39 @@ import {
 } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 
+import { ApiError } from '../errors.js';
 import { PermissionDeniedError } from '../identity/denial-audit.js';
-import { permissionRegistry, TENANT_ADMIN_PERMISSION } from '../identity/permissions.js';
+import {
+  PERMISSION_BY_ID,
+  permissionRegistry,
+  TENANT_ADMIN_PERMISSION,
+} from '../identity/permissions.js';
+
+/**
+ * Who an online call acts as (auth/acting-user.ts), and whether it proves their decisions. The
+ * `require*` checks below take one, so no route can check a decision permission without the proof.
+ */
+export interface Actor {
+  readonly userId: string;
+  readonly tenantId: string;
+  readonly provesDecisions: boolean;
+}
+
+/** Whether holding `permissionId` is a decision the person must prove on a shared device. */
+export function isDecisionPermission(permissionId: string | null | undefined): boolean {
+  return permissionId != null && PERMISSION_BY_ID.get(permissionId)?.decision === true;
+}
+
+/**
+ * Throw `DECISION_PIN_REQUIRED` when `permissionId` is a decision (owner decision 2026-11-25) and the
+ * call does not prove the actor's decisions: a sign-in session on a shared device is no proof, as
+ * that PIN's verifier sits on the device. The client asks for the approval PIN and sends it again.
+ */
+export function requireDecisionProof(actor: Actor, permissionId: string): void {
+  if (isDecisionPermission(permissionId) && !actor.provesDecisions) {
+    throw new ApiError('DECISION_PIN_REQUIRED', { permissionId });
+  }
+}
 
 /**
  * The directory slice one user's evaluation reads: the user, their grants and the roles those grants
@@ -173,9 +204,14 @@ export async function storesGranting(
  */
 export async function requirePermissionInStores(
   db: TenantDb,
-  params: Omit<PermissionQuery, 'storeId'>,
+  check: { readonly actor: Actor; readonly permissionId: string },
   storeIds: Iterable<string>,
 ): Promise<void> {
+  const params = {
+    userId: check.actor.userId,
+    tenantId: check.actor.tenantId,
+    permissionId: check.permissionId,
+  };
   const directory = await loadUserDirectory(db, params.tenantId, params.userId);
   const deny = (scopeStoreId: string | null) =>
     new PermissionDeniedError({
@@ -192,6 +228,7 @@ export async function requirePermissionInStores(
   if (checked === 0 && !holdsTenantWide(directory, params.userId, params.permissionId)) {
     throw deny(null);
   }
+  requireDecisionProof(check.actor, check.permissionId);
 }
 
 /**
@@ -201,7 +238,16 @@ export async function requirePermissionInStores(
  * `PermissionDeniedError` carrying the audit context; app.ts `onError` is the single point that
  * writes the `identity_audit` row (mirror of task 44's client single-emitter split).
  */
-export async function requirePermission(db: TenantDb, params: PermissionQuery): Promise<void> {
+export async function requirePermission(
+  db: TenantDb,
+  check: { readonly actor: Actor; readonly storeId: string | null; readonly permissionId: string },
+): Promise<void> {
+  const params: PermissionQuery = {
+    userId: check.actor.userId,
+    tenantId: check.actor.tenantId,
+    storeId: check.storeId,
+    permissionId: check.permissionId,
+  };
   if (!(await hasPermission(db, params))) {
     throw new PermissionDeniedError({
       actorUserId: params.userId,
@@ -210,6 +256,8 @@ export async function requirePermission(db: TenantDb, params: PermissionQuery): 
       reason: 'not_granted',
     });
   }
+  // Held, so asking for the approval PIN is worth it: a refusal never leads anyone to the prompt.
+  requireDecisionProof(check.actor, check.permissionId);
 }
 
 /**

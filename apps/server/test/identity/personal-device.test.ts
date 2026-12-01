@@ -118,6 +118,36 @@ describe('setting a phone up as someone’s own', () => {
     expect(ok.status).toBe(201);
   });
 
+  test('a peer owner is not offered, as their phone decides in their name; the main owner may', async () => {
+    // Two store owners see the same, but a phone set up as Sam's own takes Sam's decisions with no
+    // approval PIN, so only the main owner (who manages owners) may set one up for him.
+    const { p, storeId } = await setup();
+    const sam = await seedUser(h, {
+      tenantId: p.tenantId,
+      name: 'Sam',
+      storeIds: [storeId],
+      roleKeys: ['store_owner'],
+    });
+    const tia = await seedUser(h, {
+      tenantId: p.tenantId,
+      name: 'Tia',
+      storeIds: [storeId],
+      roleKeys: ['store_owner'],
+    });
+    await writeVerifier(sam, p.tenantId);
+    const tiaControl = await seedControlSession(h, { tenantId: p.tenantId, userId: tia });
+    expect((await enrolled(tiaControl, enrollBody(storeId, { personalUserId: sam }))).status).toBe(
+      422,
+    );
+    const ownerControl = await seedControlSession(h, {
+      tenantId: p.tenantId,
+      userId: p.ownerUserId,
+    });
+    expect(
+      (await enrolled(ownerControl, enrollBody(storeId, { personalUserId: sam }))).status,
+    ).toBe(201);
+  });
+
   test('enrolling for someone the store does not offer is refused, and no device is made', async () => {
     const { storeId, ani, control } = await setup();
     const body = enrollBody(storeId, { personalUserId: ani });

@@ -17,6 +17,7 @@ import {
   type PushResponse,
 } from '@bolusi/schemas';
 
+import { requireDevice } from '../auth/principal.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import {
@@ -66,7 +67,7 @@ export function createSyncRouter(deps: ServerDeps) {
     new Hono<AppEnv>()
       .post('/push', zJson(zPushRequest), async (c) => {
         deps.onStub?.('sync.push');
-        const device = c.get('device');
+        const device = requireDevice(c);
         const body: PushResponse = await runPush(
           {
             forTenant: deps.forTenant,
@@ -107,7 +108,7 @@ export function createSyncRouter(deps: ServerDeps) {
       })
       .post('/pull', zJson(zPullRequest), async (c) => {
         deps.onStub?.('sync.pull');
-        const device = c.get('device');
+        const device = requireDevice(c);
         const request = c.req.valid('json');
         const identity = {
           deviceId: device.deviceId,
@@ -140,7 +141,7 @@ export function createSyncRouter(deps: ServerDeps) {
       // what a person pull reads with. Wrong PIN, unknown person, a person not working here, or one
       // without a PIN all answer the same.
       .post('/person-session', zJson(zPersonSessionRequest), async (c) => {
-        const device = c.get('device');
+        const device = requireDevice(c);
         const body = c.req.valid('json');
         const t = deps.now();
         enforce(
@@ -212,7 +213,7 @@ export function createSyncRouter(deps: ServerDeps) {
       // A decision session (auth/approval-pins.ts): the proof a push needs for an owner's or
       // manager's decision on this device, opened only on the person's approval PIN.
       .post('/decision-session', zJson(zDecisionSessionRequest), async (c) => {
-        const device = c.get('device');
+        const device = requireDevice(c);
         const body = c.req.valid('json');
         const t = deps.now();
         enforce(
@@ -249,7 +250,7 @@ export function createSyncRouter(deps: ServerDeps) {
         return c.json(result);
       })
       .delete('/person-session', async (c) => {
-        const device = c.get('device');
+        const device = requireDevice(c);
         const token = c.req.header(PERSON_SESSION_HEADER);
         if (token !== undefined) {
           await deps.forTenant(device.tenantId, (db) =>
