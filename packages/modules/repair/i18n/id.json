@@ -1091,7 +1091,10 @@
       "counted": "Dihitung",
       "countedAt": "Waktu hitung",
       "notaTotal": "Total nota",
-      "notaDate": "Tanggal nota"
+      "notaDate": "Tanggal nota",
+      "receivedAt": "Diterima",
+      "ordered": "Dipesan",
+      "arrived": "Datang"
     },
     "loweredCounts": {
       "title": "Stok berkurang saat dihitung",
@@ -1110,6 +1113,12 @@
     "belowList": {
       "title": "Harga di bawah daftar",
       "listed": "daftar {amount}"
+    },
+    "orderOver": {
+      "title": "Belanja diterima lebih",
+      "value": "Lebih {count}",
+      "arrived": "Datang {received} dari {ordered}",
+      "open": "Buka belanja"
     }
   },
   "bulk": {

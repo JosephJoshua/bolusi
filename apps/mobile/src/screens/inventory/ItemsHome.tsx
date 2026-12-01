@@ -43,7 +43,12 @@ type Section = 'stock' | 'orders' | 'transfers' | 'opname';
 /** What another place may open here: one stock view, or the orders. */
 export type ItemsOpenTarget =
   | { readonly section: 'stock'; readonly stock: PartFilter }
-  | { readonly section: 'orders'; readonly orders: OrderFilter }
+  | {
+      readonly section: 'orders';
+      readonly orders: OrderFilter;
+      /** One order opened over the list (a delivery Perlu dicek flagged). */
+      readonly orderId?: string | undefined;
+    }
   | { readonly section: 'opname'; readonly show: OpnameShow }
   | { readonly section: 'transfers' };
 
@@ -148,6 +153,13 @@ export function ItemsHome({
         : null,
     [open],
   );
+  const showOrder = useMemo(
+    () =>
+      open !== null && open.target.section === 'orders' && open.target.orderId !== undefined
+        ? { nonce: open.nonce, target: open.target.orderId }
+        : null,
+    [open],
+  );
 
   const step = steps[section];
   useEffect(() => {
@@ -220,6 +232,7 @@ export function ItemsHome({
               onRegisterPlaceStep={registerOrdersStep}
               onRegisterDiscardGuard={registerOrdersGuard}
               showOrders={showOrders}
+              showOrder={showOrder}
             />
           </View>
         </PurchasingRuntimeProvider>

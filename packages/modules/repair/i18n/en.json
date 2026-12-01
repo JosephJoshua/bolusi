@@ -1091,7 +1091,10 @@
       "counted": "Counted",
       "countedAt": "Counted at",
       "notaTotal": "Nota total",
-      "notaDate": "Nota date"
+      "notaDate": "Nota date",
+      "receivedAt": "Received",
+      "ordered": "Ordered",
+      "arrived": "Came in"
     },
     "loweredCounts": {
       "title": "Stock lowered by a count",
@@ -1110,6 +1113,12 @@
     "belowList": {
       "title": "Priced below the list",
       "listed": "list {amount}"
+    },
+    "orderOver": {
+      "title": "Orders received over",
+      "value": "{count} over",
+      "arrived": "{received} came of {ordered}",
+      "open": "Open order"
     }
   },
   "bulk": {

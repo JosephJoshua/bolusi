@@ -23,6 +23,7 @@ import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
+import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import { MONEY_CONFLICT_KEY, NOTA_OLD_DAYS } from '../money/constants.js';
 import { waitsOnApprover } from '../inventory/opname/view.js';
@@ -115,7 +116,7 @@ export interface Attention {
  * store costs their nota does not back, counts that lowered stock, and servisan whose first price
  * came in below the price list. Each is checked off the same way.
  */
-export const FLAGGED_KINDS = ['cash', 'nota', 'stock', 'price'] as const;
+export const FLAGGED_KINDS = ['cash', 'nota', 'stock', 'price', 'order'] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
 /**
@@ -153,6 +154,8 @@ export interface FlaggedRow {
   readonly facts: readonly { readonly label: string; readonly value: string }[];
   /** The photo the owner checks it against (a store cost's nota); null when there is none. */
   readonly photo: MediaRef | null;
+  /** The supplier order a delivery came on, which the opened record offers to open. */
+  readonly orderId?: string | undefined;
 }
 
 export interface FlaggedGroup {
@@ -344,13 +347,62 @@ function priceRow(
   };
 }
 
+/**
+ * A delivery that came in above the order: the parts over and by how many, the order and its
+ * supplier, the receiver's note, then who received it and when. Each part's ordered and arrived
+ * counts are in the opened record.
+ */
+function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
+  const { receipt, over } = delivery;
+  const extra = over.reduce((sum, line) => sum + line.received - line.qty, 0);
+  const parts = over.map((line) => line.name).join(', ');
+  return {
+    conflictId: delivery.conflictId,
+    entityId: receipt.id,
+    label: delivery.orderNumber,
+    photo: null,
+    orderId: delivery.orderId,
+    at: receipt.at,
+    line: {
+      what: parts === '' ? delivery.orderNumber : parts,
+      value: extra > 0 ? tn('repair.attention.orderOver.value', { count: extra }) : null,
+      on: `${delivery.orderNumber} · ${delivery.supplierName}`,
+      note: receipt.note,
+      meta: metaLine(receipt.userName, receipt.at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      // One part over (the usual case) reads as two short facts; several name each part.
+      ...(over.length === 1
+        ? [
+            { label: tn('repair.attention.fact.ordered'), value: String(over[0]!.qty) },
+            { label: tn('repair.attention.fact.arrived'), value: String(over[0]!.received) },
+          ]
+        : over.map((line) => ({
+            label: line.name,
+            value: tn('repair.attention.orderOver.arrived', {
+              received: line.received,
+              ordered: line.qty,
+            }),
+          }))),
+      { label: tn('repair.attention.fact.receivedAt'), value: wholeDateTime(receipt.at) },
+      ...(receipt.userName === null
+        ? []
+        : [{ label: tn('repair.attention.fact.by'), value: receipt.userName }]),
+    ],
+  };
+}
+
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
-  const [cash, nota, stock, price] = await Promise.all([
+  const [cash, nota, stock, price, order] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
     readLoweredCounts(rt.inventory, rt.conflicts),
     readBelowList(rt, rt.conflicts),
+    opensPurchasing(rt.inventory, rt.purchasing)
+      ? readOverDeliveries(rt.purchasing, rt.conflicts)
+      : null,
   ]);
   // Oldest first by the time each row shows, as requests are.
   const byTime = (rows: FlaggedRow[]): FlaggedRow[] => rows.sort((a, b) => a.at - b.at);
@@ -359,6 +411,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
     { kind: 'stock', rows: byTime((stock ?? []).map((count) => stockRow(count, now))) },
     { kind: 'price', rows: byTime((price ?? []).map((ticket) => priceRow(ticket, now))) },
+    { kind: 'order', rows: byTime((order ?? []).map((delivery) => orderRow(delivery, now))) },
   ];
   return groups.filter((group) => group.rows.length > 0);
 }
@@ -656,6 +709,7 @@ export const ATTENTION_SECTIONS = [
   'nota',
   'stock',
   'price',
+  'order',
 ] as const;
 export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
 
@@ -669,6 +723,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
   price: { title: 'repair.attention.belowList.title', id: 'belowList' },
+  order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
 };
 
 /** One row of a section, with what it opens. */

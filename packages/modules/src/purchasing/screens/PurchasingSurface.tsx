@@ -38,6 +38,8 @@ import { PayStep, VoidPaymentStep } from './PayStep.js';
 import { BillForm } from './BillForm.js';
 import { PriceStep } from './OrderCosts.js';
 import { OrderDetail } from './OrderDetail.js';
+import { useInventoryRuntime } from '../../inventory/runtime.js';
+import { overReturnFor } from '../over-orders.js';
 import { PickPartStep } from '../../inventory/screens/PickPartStep.js';
 import { OrderForm } from './OrderForm.js';
 import { OrderList } from './OrderList.js';
@@ -49,6 +51,7 @@ import {
   EMPTY_RETURN,
   addReturnLine,
   returnChanged,
+  setReturnSupplier,
   type ReturnDraft,
 } from '../returns/return-form.js';
 
@@ -103,6 +106,8 @@ export interface PurchasingSurfaceProps {
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   /** Another place asks for the orders list (Perlu dicek: orders partly received). */
   readonly showOrders?: PlaceOpen<OrderFilter> | null | undefined;
+  /** Another place asks for one order (Perlu dicek: a delivery that came in over the order). */
+  readonly showOrder?: PlaceOpen<string> | null | undefined;
 }
 
 /** The order, bill or return a view is about, which its toasts stay with. */
@@ -134,6 +139,7 @@ export function PurchasingSurface({
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
   showOrders,
+  showOrder,
 }: PurchasingSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
   const filterStep = useListFilterStep();
@@ -147,6 +153,7 @@ export function PurchasingSurface({
   const [billWriting, setBillWriting] = useState<BillWriting | null>(null);
   const [billDraft, setBillDraft] = useState<BillDraft>(EMPTY_BILL);
   const [returnDraft, setReturnDraft] = useState<ReturnDraft | null>(null);
+  const inventory = useInventoryRuntime();
   const guardRef = useRef<DiscardGuard | null>(null);
   const registerGuard = useCallback(
     (guard: DiscardGuard | null): void => {
@@ -169,6 +176,11 @@ export function PurchasingSurface({
   usePlaceOpen(showOrders, (next) => {
     setFilter(next);
     if (writing === null && billWriting === null && returnDraft === null) setView({ kind: 'list' });
+  });
+  usePlaceOpen(showOrder, (orderId) => {
+    if (writing === null && billWriting === null && returnDraft === null) {
+      setView({ kind: 'order', orderId });
+    }
   });
 
   const closeBillForm = useCallback((): void => {
@@ -353,6 +365,12 @@ export function PurchasingSurface({
         onPrice={(line) => setView({ kind: 'price', orderId: view.orderId, line })}
         onNewBill={(order) => writeBill({ orderId: order.id, from: billDraftFromOrder(order) })}
         onOpenBill={(billId) => openBill(billId)}
+        onReturnOver={(order) => {
+          void overReturnFor(inventory, order).then((draft) => {
+            setReturnDraft(draft);
+            setView({ kind: 'returnForm' });
+          });
+        }}
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
@@ -451,7 +469,7 @@ export function PurchasingSurface({
             chrome={chrome}
             value={returnDraft?.supplierId ?? null}
             onPick={(supplierId) => {
-              setReturnDraft((now) => ({ ...(now ?? EMPTY_RETURN), supplierId }));
+              setReturnDraft((now) => setReturnSupplier(now ?? EMPTY_RETURN, supplierId));
               setView({ kind: 'returnForm' });
             }}
             onAdd={() => setView({ kind: 'returnSupplierForm' })}
@@ -463,7 +481,7 @@ export function PurchasingSurface({
           <SupplierForm
             chrome={chrome}
             onDone={(supplierId) => {
-              setReturnDraft((now) => ({ ...(now ?? EMPTY_RETURN), supplierId }));
+              setReturnDraft((now) => setReturnSupplier(now ?? EMPTY_RETURN, supplierId));
               setView({ kind: 'returnForm' });
             }}
             onCancel={() => setView({ kind: 'returnForm' })}

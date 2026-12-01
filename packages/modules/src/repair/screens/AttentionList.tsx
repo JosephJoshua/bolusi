@@ -12,6 +12,7 @@ import {
   AppShell,
   Banner,
   Button,
+  ButtonRow,
   ConfirmSheet,
   EmptyState,
   Fact,
@@ -73,6 +74,8 @@ export interface AttentionListProps {
   /** A servisan holding parts in another Kualitas than agreed, opened on its notice. */
   readonly onOpenTicket: (ticketId: string) => void;
   readonly onOpenList: (list: AttentionCount) => void;
+  /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
+  readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   readonly onOpenSyncStatus: () => void;
   readonly testID?: string | undefined;
 }
@@ -84,6 +87,7 @@ export function AttentionList({
   onOpenRequest,
   onOpenTicket,
   onOpenList,
+  onOpenOrder,
   onOpenSyncStatus,
   testID = 'attention',
 }: AttentionListProps): React.JSX.Element {
@@ -177,15 +181,29 @@ export function AttentionList({
             closeLabel={t('core.action.close')}
             onClose={() => setOpened(null)}
             footer={
-              <Button
-                label={tn('repair.attention.countChanges.check')}
-                onPress={() => {
-                  const row = opened.row;
-                  setOpened(null);
-                  void check.mark(row);
-                }}
-                disabled={check.runner.busy}
-                testID={`${opened.section}.check`}
+              <FlaggedActions
+                check={
+                  <Button
+                    label={tn('repair.attention.countChanges.check')}
+                    onPress={() => {
+                      const row = opened.row;
+                      setOpened(null);
+                      void check.mark(row);
+                    }}
+                    disabled={check.runner.busy}
+                    testID={`${opened.section}.check`}
+                  />
+                }
+                openOrder={
+                  onOpenOrder === undefined || opened.row.orderId === undefined
+                    ? null
+                    : () => {
+                        const orderId = opened.row.orderId;
+                        setOpened(null);
+                        if (orderId !== undefined) onOpenOrder(orderId);
+                      }
+                }
+                testID={`${opened.section}.open`}
               />
             }
             testID={`${opened.section}.open`}
@@ -448,6 +466,30 @@ function FlaggedDetail({
         ))}
       </FactGrid>
     </View>
+  );
+}
+
+/** The opened record's step, with its supplier order beside it when it came on one. */
+function FlaggedActions({
+  check,
+  openOrder,
+  testID,
+}: {
+  readonly check: React.JSX.Element;
+  readonly openOrder: (() => void) | null;
+  readonly testID: string;
+}): React.JSX.Element {
+  if (openOrder === null) return check;
+  return (
+    <ButtonRow>
+      <Button
+        label={tn('repair.attention.orderOver.open')}
+        variant="secondary"
+        onPress={openOrder}
+        testID={`${testID}.openOrder`}
+      />
+      {check}
+    </ButtonRow>
   );
 }
 

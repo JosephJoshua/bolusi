@@ -61,8 +61,12 @@ import { demoPrices } from './price-demo.js';
 import { priceGaps } from './price-gaps.queries.js';
 import type { PriceRow } from './price-rows.js';
 import { catalogKeys } from './device-models.js';
-import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
-import { demoPurchasingRuntime } from '../purchasing/demo.js';
+import { DEMO_OVER_RECEIPT_ID, demoPurchasingRuntime } from '../purchasing/demo.js';
+import {
+  PURCHASING_CONFLICT_KEY,
+  PURCHASING_PERMISSION,
+  PURCHASING_RECEIPT_ENTITY,
+} from '../purchasing/constants.js';
 import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from '../pay/constants.js';
 import { demoPayRuntime } from '../pay/demo.js';
 import {
@@ -1998,6 +2002,14 @@ export function demoRepairRuntime(
             String(new Date(now).getDate()).padStart(2, '0'),
           ].join('-'),
         },
+      },
+      // A delivery that brought a part in over its order.
+      {
+        entryId: DEMO_OVER_RECEIPT_ID,
+        detectedAt: now - 2 * 60 * 60 * 1000,
+        conflictKey: PURCHASING_CONFLICT_KEY.orderOver,
+        entityType: PURCHASING_RECEIPT_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
       // A servisan taken in to check first, priced afterwards below the list.
       {

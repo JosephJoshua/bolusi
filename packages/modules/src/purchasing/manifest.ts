@@ -87,6 +87,7 @@ import {
   nextOrderNumberQuery,
   orderCostsQuery,
   orderItemsQuery,
+  receiptOrdersQuery,
 } from './queries.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import type { PurchasingDatabase } from './schema.js';
@@ -189,6 +190,7 @@ export const purchasingModuleManifest = {
     getOrder: getOrderQuery,
     orderCosts: orderCostsQuery,
     orderItems: orderItemsQuery,
+    receiptOrders: receiptOrdersQuery,
     nextOrderNumber: nextOrderNumberQuery,
     listBills: listBillsQuery,
     getBill: getBillQuery,
