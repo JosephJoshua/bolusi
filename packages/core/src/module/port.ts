@@ -172,7 +172,7 @@ export async function retryAfterDecision<T>(
  */
 export function askingDecision<P extends object>(
   port: P,
-  ask: (about: string | null) => Promise<boolean>,
+  ask: (about: DecisionAbout | null) => Promise<boolean>,
 ): P {
   const wrapped: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(port)) {

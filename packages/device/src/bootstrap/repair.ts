@@ -5,7 +5,7 @@
  * Node-safe like `notes.ts`: the camera, signature pad and thumbnail loader are injected because
  * they bind native modules.
  */
-import { askingDecision, type CommandIdentity } from '@bolusi/core';
+import { askingDecision, type CommandIdentity, type DecisionAbout } from '@bolusi/core';
 import type { ClientDatabase } from '@bolusi/db-client';
 import { MONEY_ENTRY_ENTITY, type QrisPort, type ReceiptReader } from '@bolusi/modules/money';
 import type { OwnPayResult } from '@bolusi/modules/pay';
@@ -122,7 +122,7 @@ export function createSessionRepairRuntime(deps: {
     deviceId: identity.deviceId,
   });
   const qrisPort = deps.qris?.(identity.userId);
-  const askDecision = (about: string | null): Promise<boolean> => {
+  const askDecision = (about: DecisionAbout | null): Promise<boolean> => {
     const ask = runtime.askDecision?.() ?? null;
     return ask === null ? Promise.resolve(false) : ask(identity.userId, about);
   };

@@ -5,6 +5,7 @@ import { SignInAgainContext } from '@bolusi/modules/screen-kit';
 import {
   derivePinAuthState,
   retryAfterDecision,
+  type DecisionAbout,
   type HeldPhone,
   type StaffDirectory,
 } from '@bolusi/core';
@@ -380,8 +381,8 @@ function LiveCounter({
     [client, grants, userId, storeName, capture, state.statusSite],
   );
 
-  const settings = useSettingsAccess(client, state, session, userId, approval, () =>
-    askDecision.current(),
+  const settings = useSettingsAccess(client, state, session, userId, approval, (about) =>
+    askDecision.current(about),
   );
   // "Tanya AI": the core asks the server as this person; a call that fails is an answer it explains.
   const canAskAi = session.canAskAi;
@@ -548,7 +549,7 @@ function useSettingsAccess(
   userId: string,
   approval: SettingsAccess['approvalPin'],
   /** Asks for the approval PIN when an owner's change was refused for want of it. */
-  askDecision: () => Promise<boolean>,
+  askDecision: (about: DecisionAbout | null) => Promise<boolean>,
 ): SettingsAccess {
   // Read at the ask, so the controls are not rebuilt each time the prompt renders.
   const askDecisionRef = useRef(askDecision);
@@ -577,7 +578,7 @@ function useSettingsAccess(
     const decide = <T,>(method: string, ...args: readonly unknown[]): Promise<T> =>
       retryAfterDecision(
         () => call<T>(method, ...args),
-        () => askDecisionRef.current(),
+        (about) => askDecisionRef.current(about),
       );
     const staff: StaffControls | undefined = canManageStaff
       ? {
