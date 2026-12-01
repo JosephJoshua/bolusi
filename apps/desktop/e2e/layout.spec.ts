@@ -438,6 +438,18 @@ for (const [width, height] of [
     await expect(page.getByTestId('desktop.assistant.answer')).toContainText('Rp\u00A018.450.000');
     await expect(page.getByTestId('desktop.assistant.figure')).toHaveCount(2);
     await check(`assistant-${size}`);
+    // A month's costs by category, and the parts used most, each one figure with its rows.
+    for (const [question, name, said] of [
+      ['Biaya toko bulan ini untuk apa saja?', 'costs', 'listrik'],
+      ['Sparepart apa yang paling banyak terpakai bulan ini?', 'parts', 'LCD iPhone 11'],
+    ] as const) {
+      const field = page.getByTestId('desktop.assistant.question');
+      await field.locator('textarea').or(field).first().fill(question);
+      await page.getByTestId('desktop.assistant.ask').click();
+      await expect(page.getByTestId('desktop.assistant.answer')).toContainText(said);
+      await expect(page.getByTestId('desktop.assistant.figure')).toHaveCount(1);
+      await check(`assistant-${name}-${size}`);
+    }
 
     // The owner's stock opname: the open one's count sheet, then its review.
     await page
