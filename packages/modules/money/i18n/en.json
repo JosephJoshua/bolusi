@@ -483,6 +483,7 @@
     "doneMatched": "{title}: matched.",
     "doneMissing": "{title}: not on the statement.",
     "takenBy": "Taken by {name}",
+    "depositedBy": "Deposited by {name}",
     "none": "Every non-cash payment is checked.",
     "answerLabel": "{answer}: {method} {amount}, {time}",
     "col": {

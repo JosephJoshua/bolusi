@@ -483,6 +483,7 @@
     "doneMatched": "{title}: cocok.",
     "doneMissing": "{title}: tidak ada di mutasi.",
     "takenBy": "Diterima oleh {name}",
+    "depositedBy": "Disetor oleh {name}",
     "none": "Semua pembayaran nontunai sudah dicocokkan.",
     "answerLabel": "{answer}: {method} {amount}, {time}",
     "col": {

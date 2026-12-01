@@ -495,6 +495,17 @@ async function requireAccount(
   return usable.kind;
 }
 
+/**
+ * Whether an entry is ticked off against the bank's statement (Cocokkan mutasi): a payment, or
+ * cash deposited into a bank.
+ */
+export function statementChecked(entry: { kind: string; subKind: string | null }): boolean {
+  return (
+    entry.kind === 'payment_received' ||
+    (entry.kind === 'cash_moved' && entry.subKind === 'deposit')
+  );
+}
+
 /** Whether an account kind is cash in a drawer. */
 function isDrawerKind(kind: MoneyAccountKind | 'cash'): boolean {
   return kind === 'cash' || kind === DRAWER_KIND;
@@ -525,7 +536,12 @@ export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, draw
 async function requireCashOutAllowed(
   ctx: Pick<Parameters<Rule>[1], 'db' | 'holdsPermission'>,
   op: SignedOperation,
-  move: { readonly kind: string; readonly amount: number; readonly drawer: string },
+  move: {
+    readonly kind: string;
+    readonly amount: number;
+    readonly drawer: string;
+    readonly account: string | null;
+  },
 ): Promise<void> {
   if (!isCashOut(move.kind)) return;
   const limit = await drawerCashOutLimit(ctx.db, storeOf(op), move.drawer);
@@ -537,10 +553,16 @@ async function requireCashOutAllowed(
     targetId: op.entityId,
   });
   const permitted = permits.some((input) => {
-    const asked = input as { kind?: unknown; amount?: unknown; drawer?: unknown };
+    const asked = input as {
+      kind?: unknown;
+      amount?: unknown;
+      drawer?: unknown;
+      account?: unknown;
+    };
     return (
       asked.kind === move.kind &&
       (asked.drawer ?? CASH_ACCOUNT) === move.drawer &&
+      (asked.account ?? null) === move.account &&
       typeof asked.amount === 'number' &&
       move.amount <= asked.amount
     );
@@ -885,11 +907,11 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     const { outcome } = payloadOf<{ outcome: string | null }>(op);
     const entry = await db
       .selectFrom('moneyEntries')
-      .select(['kind', 'account', 'voidedBy', 'provider', 'checkedOutcome'])
+      .select(['kind', 'subKind', 'account', 'voidedBy', 'provider', 'checkedOutcome'])
       .where('id', '=', op.entityId)
       .where('storeId', '=', storeOf(op))
       .executeTakeFirst();
-    if (entry === undefined || entry.kind !== 'payment_received') {
+    if (entry === undefined || !statementChecked(entry)) {
       throw refuse('paymentNotFound', {
         code: 'ENTITY_NOT_FOUND',
         details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
@@ -1011,8 +1033,8 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   };
 
   /**
-   * Cash moves in or out of a drawer its author uses. A deposit goes into one of the store's
-   * payment accounts; a transfer into another drawer, which its author must use too, so nobody
+   * Cash moves in or out of a drawer its author uses. A deposit goes into one of the store's bank
+   * accounts; a transfer into another drawer, which its author must use too, so nobody
    * pushes cash into a drawer they have no part in. Other moves touch only the one drawer, but a
    * cost or other income may go through one of the store's bank accounts instead,
    * by those allowed to (owners): no count ever checks an account.
@@ -1057,7 +1079,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       });
     }
     await requireCategory(db, op, kind, category ?? null);
-    await requireCashOutAllowed(ctx, op, { kind, amount, drawer: from });
+    await requireCashOutAllowed(ctx, op, { kind, amount, drawer: from, account });
     // A store cost shows what the money went on: a photo of its receipt, or of what was bought.
     if (kind === 'expense' && (receipt ?? null) === null) {
       throw refuse('receiptRequired', {
@@ -1066,10 +1088,11 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       });
     }
     if (kind === 'deposit') {
-      if (account === null || isDrawerKind(await requireAccount(db, op, account))) {
+      // Into a bank account: QRIS and card machines only take customers' payments.
+      if (account === null || (await requireAccount(db, op, account)) !== 'transfer') {
         throw refuse('accountNotUsable', {
           code: 'VALIDATION_FAILED',
-          details: { field: 'account', issue: 'a deposit names the account it went into' },
+          details: { field: 'account', issue: 'a deposit names the bank account it went into' },
         });
       }
     } else if (kind === 'transfer') {
@@ -1447,7 +1470,11 @@ async function voidedOffDocument(
   return Math.max(total - credit, Math.min(total, Math.max(0, document.owed)));
 }
 
-/** An account stays with the store that made it (or central), and keeps its kind. */
+/**
+ * An account stays with the store that made it (or central), and keeps its kind. A store's main
+ * drawer settings (the id is the store's own) are always that store's: another store that saved
+ * under its id first does not keep the store from its own drawer.
+ */
 async function requireSameAccount(db: Db, op: SignedOperation, kind: string): Promise<void> {
   const existing = await db
     .selectFrom('moneyAccounts')
@@ -1455,6 +1482,7 @@ async function requireSameAccount(db: Db, op: SignedOperation, kind: string): Pr
     .where('id', '=', op.entityId)
     .executeTakeFirst();
   if (existing === undefined) return;
+  if (existing.tenantId === op.tenantId && op.entityId === op.storeId) return;
   if (existing.tenantId !== op.tenantId || existing.storeId !== op.storeId) {
     throw refuse('notThisStore', {
       code: 'PERMISSION_DENIED',
