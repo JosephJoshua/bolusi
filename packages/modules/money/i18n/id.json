@@ -19,7 +19,8 @@
     "kasbonSettled": "Cicilan kasbon",
     "kasbonSettledVoided": "Cicilan kasbon dibatalkan",
     "salaryPaid": "Gaji dibayar",
-    "salaryPaidVoided": "Pembayaran gaji dibatalkan"
+    "salaryPaidVoided": "Pembayaran gaji dibatalkan",
+    "paymentChecked": "Pembayaran dicocokkan"
   },
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
@@ -58,7 +59,10 @@
     "cashOutNeedsApproval": "Uang keluar di atas batas laci ini perlu persetujuan pemilik toko.",
     "payoutNotFound": "Kas hanya dapat dikeluarkan sesuai pembayaran supplier yang dicatat pemilik.",
     "receiptRequired": "Biaya toko perlu foto nota.",
-    "accountMoneyNotAllowed": "Anda tidak memiliki izin mencatat uang lewat QRIS, EDC, atau bank."
+    "accountMoneyNotAllowed": "Anda tidak memiliki izin mencatat uang lewat QRIS, EDC, atau bank.",
+    "providerConfirmed": "Pembayaran yang dikonfirmasi penyedia hanya dicatat oleh server.",
+    "notCheckable": "Pembayaran ini tidak perlu dicocokkan dengan mutasi.",
+    "alreadyChecked": "Pembayaran ini sudah ditandai demikian."
   },
   "method": {
     "cash": "Tunai",
@@ -123,7 +127,8 @@
     "supplierPaid": "Bayar supplier",
     "kasbonGranted": "Kasbon",
     "kasbonSettled": "Cicilan kasbon",
-    "salaryPaid": "Gaji"
+    "salaryPaid": "Gaji",
+    "moveHint": "Biaya, setoran, pindah laci"
   },
   "moveKind": {
     "withdrawal": "Setor ke pemilik",
@@ -466,6 +471,29 @@
     "period": "Masuk dan keluar",
     "accountsHint": "Saldo rekening tidak terlihat di Bolusi. Cek di aplikasi bank.",
     "openHint": "Laci, QRIS, EDC, dan transfer"
+  },
+  "checks": {
+    "title": "Cocokkan mutasi",
+    "summary": "{count} belum dicek",
+    "missingCount": "{count} tidak ada di mutasi",
+    "matched": "Cocok",
+    "notFound": "Tidak ada di mutasi",
+    "flaggedBy": "Ditandai oleh {name}",
+    "doneMatched": "{title}: cocok.",
+    "doneMissing": "{title}: tidak ada di mutasi.",
+    "takenBy": "Diterima oleh {name}",
+    "none": "Semua pembayaran nontunai sudah dicocokkan.",
+    "answerLabel": "{answer}: {method} {amount}, {time}",
+    "col": {
+      "payment": "Pembayaran",
+      "status": "Status"
+    },
+    "open": "Perlu dicek",
+    "missingTitle": "Tidak ada di mutasi",
+    "openTitle": "Belum dicek",
+    "reference": "Ref. {value}",
+    "matchedBy": "Dicocokkan oleh {name}",
+    "matchedTitle": "Sudah cocok hari ini"
   },
   "receiptScan": {
     "reading": "Membaca nota…",

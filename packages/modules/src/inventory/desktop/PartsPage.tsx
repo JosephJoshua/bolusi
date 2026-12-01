@@ -548,7 +548,7 @@ function partColumns(categoryName: (id: string) => string | undefined): Column[]
       id: 'name',
       accessorFn: (row) => row.name,
       header: ti('inventory.desk.col.name'),
-      meta: { track: 'minmax(240px, 3fr)' },
+      meta: { track: 'minmax(240px, 2fr)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           <OverflowText text={row.name} className="text-body font-semibold text-text" />
@@ -562,7 +562,7 @@ function partColumns(categoryName: (id: string) => string | undefined): Column[]
       id: 'category',
       accessorFn: (row) => (row.categoryId === null ? '' : (categoryName(row.categoryId) ?? '')),
       header: ti('inventory.desk.col.category'),
-      meta: { track: 'minmax(120px, 1fr)', fold: 2 },
+      meta: { track: '160px', fold: 2 },
       enableSorting: false,
       cell: ({ getValue }) => (
         <span className="text-body text-text">{String(getValue()) || '–'}</span>
@@ -572,7 +572,7 @@ function partColumns(categoryName: (id: string) => string | undefined): Column[]
       id: 'fits',
       accessorFn: (row) => row.fits ?? '',
       header: ti('inventory.desk.col.fits'),
-      meta: { track: 'minmax(240px, 2fr)', fold: 1 },
+      meta: { track: 'minmax(240px, 3fr)', fold: 1 },
       enableSorting: false,
       cell: ({ row: { original: row } }) =>
         row.fits === null ? (

@@ -75,6 +75,7 @@ export const ROLE_ABILITY_GROUPS = [
       { id: 'moneyAccountMoney', permissionIds: [M.recordAccountMoney], requires: ['moneyCash'] },
       { id: 'moneyRefund', permissionIds: [M.refund], requires: ['moneyView'] },
       { id: 'moneyVoid', permissionIds: [M.voidPayment], requires: ['moneyView'] },
+      { id: 'moneyCheck', permissionIds: [M.checkPayments], requires: ['moneyView'] },
       { id: 'moneyCredit', permissionIds: [M.extendCredit], requires: ['moneyView'] },
       { id: 'moneyAdjust', permissionIds: [M.adjustCash], requires: ['moneyCash'] },
       { id: 'moneyAccounts', permissionIds: [M.manageAccounts], requires: ['moneyView'] },
@@ -131,6 +132,8 @@ export const ROLE_ABILITY_GROUPS = [
       // Reading paper with AI spends the business's AI budget: on for managers, off for the
       // counter and technicians (Joseph 2026-11-28).
       { id: 'aiScan', permissionIds: [PLATFORM_PERMISSION.aiScan] },
+      // Asking the assistant spends the AI budget too: owners and managers (Joseph 2026-11-28).
+      { id: 'aiAsk', permissionIds: [PLATFORM_PERMISSION.aiAsk] },
     ],
   },
 ] as const satisfies readonly RoleAbilityGroup[];
@@ -189,6 +192,7 @@ export const PRESET_ROLE_ABILITIES = {
     'moneyCredit',
     'payKasbon',
     'aiScan',
+    'aiAsk',
   ],
   staff: ['notes'],
 } as const satisfies Record<string, readonly RoleAbilityId[]>;
@@ -345,6 +349,7 @@ export const RISKY_ABILITIES: ReadonlySet<string> = new Set<RoleAbilityId>([
   'moneyCash',
   'moneyRefund',
   'moneyVoid',
+  'moneyCheck',
   'moneyCredit',
   'moneyAdjust',
   'moneyAccounts',

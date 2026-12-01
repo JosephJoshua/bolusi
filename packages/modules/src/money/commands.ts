@@ -24,6 +24,7 @@ import {
   MONEY_OP,
   MONEY_PERMISSION,
   PAYMENT_ACCOUNT_KINDS,
+  PAYMENT_CHECK_OUTCOMES,
   drawerAccountId,
   drawerRef,
   hasCategory,
@@ -265,6 +266,25 @@ export function voidPaymentHandler(
 ): CommandHandlerResult<null> {
   return {
     ops: [voidOp(ctx, input.entryId, input.reason)],
+    result: null,
+  };
+}
+
+export const checkPaymentInput = z
+  .object({ entryId: zUuid, outcome: z.enum(PAYMENT_CHECK_OUTCOMES).nullable() })
+  .strict();
+export type CheckPaymentInput = z.input<typeof checkPaymentInput>;
+
+/**
+ * An owner ticks a non-cash payment off against the statement, or flags it as not there; `null`
+ * takes an answer back (Batalkan), so the payment waits for a check again.
+ */
+export function checkPaymentHandler(
+  input: z.output<typeof checkPaymentInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return {
+    ops: [entryOp(ctx, MONEY_OP.paymentChecked, { outcome: input.outcome }, input.entryId)],
     result: null,
   };
 }

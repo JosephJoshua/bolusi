@@ -10,6 +10,7 @@ import {
   AppShell,
   Banner,
   Button,
+  Chip,
   color,
   ConfirmSheet,
   Columns,
@@ -34,11 +35,12 @@ import { cashOutLine, useOpenCashOuts, useRecordCashOut } from '../cash-out.js';
 
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
-import { accountLabel, dayStart, differenceText, type NamedBalance } from '../kas.js';
+import { accountLabel, owedDetail, dayStart, differenceText, type NamedBalance } from '../kas.js';
 import { useKasDay } from '../kas-day.js';
 import type { CashCountRow } from '../queries.js';
 import { useMoneyRuntime } from '../runtime.js';
 import { useAskedAbout, useVoidRequests } from '../void-ask.js';
+import { checksCount, usePaymentChecks, type PaymentChecksCount } from '../payment-checks.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
 
 export interface KasBoardProps {
@@ -52,6 +54,8 @@ export interface KasBoardProps {
   readonly onRefund: (balance: NamedBalance) => void;
   /** The day's records; absent for someone who cannot read the store's money. */
   readonly onHistory?: (() => void) | undefined;
+  /** Non-cash payments to tick off against the statement (owners). */
+  readonly onChecks?: (() => void) | undefined;
   /** Posisi kas: every drawer and account. */
   readonly onPositions?: (() => void) | undefined;
   /** Said at the top once something was asked of an owner from here; pressing it clears it. */
@@ -72,6 +76,7 @@ export function KasBoard({
   onReceive,
   onRefund,
   onHistory,
+  onChecks,
   onPositions,
   notice,
   onClearNotice,
@@ -79,7 +84,6 @@ export function KasBoard({
   testID = 'money.kas',
 }: KasBoardProps): React.JSX.Element {
   const runtime = useMoneyRuntime();
-  const bleed = useBleed();
   const {
     cash,
     drawers,
@@ -100,6 +104,10 @@ export function KasBoard({
   const since = dayStart(now());
   const turnedDown = useVoidRequests().turnedDown.filter((row) => (row.decidedAt ?? 0) >= since);
   const about = useAskedAbout(turnedDown);
+  // Payments an owner still has to find on the statement: said only while some wait.
+  const checks = usePaymentChecks(1, 0);
+  const toCheck = checks.status === 'ready' ? checksCount(checks.data) : null;
+  const showChecks = onChecks !== undefined && toCheck !== null && toCheck.open > 0;
   // Cash-outs this person asked an owner for: recorded here once approved.
   const cashOuts = useOpenCashOuts();
   const record = useRecordCashOut();
@@ -118,6 +126,15 @@ export function KasBoard({
     <AppShell
       scrollable
       title={tm('money.kas.title')}
+      help={
+        may.seeExpected
+          ? undefined
+          : {
+              text: tm('money.kas.blindHint'),
+              label: t('core.action.help'),
+              closeLabel: t('core.action.close'),
+            }
+      }
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       bottomAction={
@@ -171,7 +188,8 @@ export function KasBoard({
                   options={cash.drawers.map((row) => ({ value: row.ref, label: drawerLabel(row) }))}
                   value={cash.current?.ref ?? ''}
                   onChange={cash.choose}
-                  // Which drawer the page shows is a filter on it, not an answer: compact cells.
+                  // Which drawer the page shows is a filter on it, not an answer: one compact line.
+                  layout="scroll"
                   size="compact"
                   testID={`${testID}.drawerPick`}
                 />
@@ -184,7 +202,9 @@ export function KasBoard({
                 {may.seeExpected ? (
                   <>
                     <Text style={styles.label}>{tm('money.kas.expected')}</Text>
+                    {/* Another drawer's figure is just there: only a change in this drawer rolls. */}
                     <RollingText
+                      key={cash.current?.ref}
                       value={drawerData.expected}
                       style={styles.expected}
                       testID={`${testID}.expected`}
@@ -193,7 +213,8 @@ export function KasBoard({
                     </RollingText>
                   </>
                 ) : null}
-                {/* A blind count shows no figure: whether the drawer is counted leads instead. */}
+                {/* A blind count shows no figure: whether the drawer is counted leads instead. Why
+                    there is no figure sits behind the header's help. */}
                 <Text
                   style={may.seeExpected ? styles.muted : styles.lead}
                   testID={`${testID}.lastCount`}
@@ -202,53 +223,8 @@ export function KasBoard({
                     ? tm('money.kas.notCounted')
                     : tm('money.kas.counted', { time: formatTime(counted.countedAt) })}
                 </Text>
-                {/* A blind count hides what the drawer should hold; until it is counted, say why. */}
-                {may.seeExpected || counted !== null ? null : (
-                  <Text style={styles.muted} testID={`${testID}.blindHint`}>
-                    {tm('money.kas.blindHint')}
-                  </Text>
-                )}
-                {may.move ? (
-                  <View style={styles.drawerAction}>
-                    <Button
-                      label={tm('money.kas.move')}
-                      variant="secondary"
-                      size="compact"
-                      onPress={onMove}
-                      testID={`${testID}.move`}
-                    />
-                  </View>
-                ) : null}
               </View>
             )}
-
-            {/* The store's records and where its money sits, for whoever may read them. */}
-            {mayRead && (onHistory !== undefined || onPositions !== undefined) ? (
-              <View style={styles.links}>
-                <Rows style={bleedMargins(bleed)}>
-                  {onHistory === undefined ? null : (
-                    <ListRow
-                      bleed={bleed}
-                      primaryText={tm('money.history.open')}
-                      secondaryText={tm('money.history.openHint')}
-                      onPress={onHistory}
-                      showChevron
-                      testID={`${testID}.history`}
-                    />
-                  )}
-                  {onPositions === undefined ? null : (
-                    <ListRow
-                      bleed={bleed}
-                      primaryText={tm('money.positions.open')}
-                      secondaryText={tm('money.positions.openHint')}
-                      onPress={onPositions}
-                      showChevron
-                      testID={`${testID}.positions`}
-                    />
-                  )}
-                </Rows>
-              </View>
-            ) : null}
 
             {turnedDown.length === 0 ? null : (
               <Section title={tm('money.kas.turnedDown')} testID={`${testID}.turnedDown`}>
@@ -342,6 +318,18 @@ export function KasBoard({
                 />
               </Section>
             )}
+
+            {/* After what needs attention: moving cash, then the store's records and where its money
+                sits. The rows read the column's own bleed, so on a tablet they stop at the gap
+                between the columns. */}
+            <KasLinks
+              onMove={may.move ? onMove : undefined}
+              onHistory={mayRead ? onHistory : undefined}
+              onPositions={mayRead ? onPositions : undefined}
+              checks={showChecks && toCheck !== null ? toCheck : null}
+              onChecks={onChecks}
+              testID={testID}
+            />
           </>
         }
         end={
@@ -407,12 +395,7 @@ export function KasBoard({
                       <AmountRow
                         key={row.documentId}
                         label={row.customer ?? row.documentLabel}
-                        detail={[
-                          row.customer === null ? null : row.documentLabel,
-                          tm('money.kas.since', { date: formatDate(row.since) }),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
+                        detail={owedDetail(row)}
                         value={row.balance}
                         onPress={mayReceive ? () => onReceive(row) : undefined}
                         testID={`${testID}.owed.${row.documentId}`}
@@ -448,6 +431,7 @@ export function KasBoard({
 }
 
 const styles = StyleSheet.create({
+  checksOpen: { ...type.bodySm, color: color.textMuted },
   drawer: {
     padding: space.lg,
     borderRadius: radius.md,
@@ -463,6 +447,94 @@ const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   lead: { ...type.heading, color: color.text },
   drawers: { marginBottom: space.md },
-  drawerAction: { marginTop: space.md },
   links: { marginTop: space.md },
 });
+
+/** The board's rows that open something: Cocokkan mutasi, moving cash, Riwayat, Posisi kas. */
+function KasLinks({
+  onMove,
+  onHistory,
+  onPositions,
+  checks,
+  onChecks,
+  testID,
+}: {
+  readonly onMove: (() => void) | undefined;
+  readonly onHistory: (() => void) | undefined;
+  readonly onPositions: (() => void) | undefined;
+  /** Payments an owner still has to find on the statement: listed only while some wait. */
+  readonly checks: PaymentChecksCount | null;
+  readonly onChecks: (() => void) | undefined;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  const bleed = useBleed();
+  if (
+    onMove === undefined &&
+    onHistory === undefined &&
+    onPositions === undefined &&
+    checks === null
+  ) {
+    return null;
+  }
+  return (
+    <View style={styles.links}>
+      <Rows style={bleedMargins(bleed)}>
+        {checks === null ? null : (
+          <ListRow
+            bleed={bleed}
+            primaryText={tm('money.checks.title')}
+            // What is missing leads, in red: money that may never have come in.
+            secondaryAside={
+              <>
+                {checks.missing === 0 ? null : (
+                  <Chip
+                    icon="rejected"
+                    tone="danger"
+                    label={tm('money.checks.missingCount', { count: String(checks.missing) })}
+                    testID={`${testID}.checks.missing`}
+                  />
+                )}
+                {checks.unchecked === 0 ? null : (
+                  <Text style={styles.checksOpen} testID={`${testID}.checks.unchecked`}>
+                    {tm('money.checks.summary', {
+                      count: `${String(checks.unchecked)}${checks.more ? '+' : ''}`,
+                    })}
+                  </Text>
+                )}
+              </>
+            }
+            onPress={onChecks}
+            testID={`${testID}.checks.open`}
+          />
+        )}
+        {onMove === undefined ? null : (
+          <ListRow
+            bleed={bleed}
+            primaryText={tm('money.kas.move')}
+            secondaryText={tm('money.kas.moveHint')}
+            onPress={onMove}
+            testID={`${testID}.move`}
+          />
+        )}
+        {onHistory === undefined ? null : (
+          <ListRow
+            bleed={bleed}
+            primaryText={tm('money.history.open')}
+            secondaryText={tm('money.history.openHint')}
+            onPress={onHistory}
+            testID={`${testID}.history`}
+          />
+        )}
+        {onPositions === undefined ? null : (
+          <ListRow
+            bleed={bleed}
+            primaryText={tm('money.positions.open')}
+            secondaryText={tm('money.positions.openHint')}
+            onPress={onPositions}
+            testID={`${testID}.positions`}
+          />
+        )}
+      </Rows>
+    </View>
+  );
+}

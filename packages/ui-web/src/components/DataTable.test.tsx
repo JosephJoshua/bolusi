@@ -3,7 +3,29 @@ import { useState } from 'react';
 import { markFresh } from '@bolusi/ui/fresh';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { DataTable, foldColumns, type ColumnDef } from './DataTable.js';
+import { DataTable, fitTracks, foldColumns, type ColumnDef } from './DataTable.js';
+
+describe('fitTracks', () => {
+  const tracks = ['96px', 'minmax(140px, 1fr)', 'minmax(160px, 2fr)', '116px'];
+  // Minimums 512 + 3 gaps of 12 + 48 padding + 16 scrollbar = 612.
+
+  it('shares the room by fr while there is little of it', () => {
+    // 90 px of room: 30 to the 1fr column, 60 to the 2fr one.
+    expect(fitTracks(tracks, 702)).toBe('96px minmax(140px, 170px) minmax(160px, 220px) 116px');
+  });
+
+  it('stops growing a column at its cap and leaves the rest after the last column', () => {
+    // A 1920 px screen: each grows 80 px per fr and no more, so the facts stay together.
+    expect(fitTracks(tracks, 1920)).toBe('96px minmax(140px, 220px) minmax(160px, 320px) 116px');
+  });
+
+  it('keeps the tracks as given before the table is measured, and leaves auto columns alone', () => {
+    expect(fitTracks(tracks, 0)).toBe(tracks.join(' '));
+    expect(fitTracks(['minmax(140px, auto)', '1fr'], 1000)).toBe(
+      'minmax(140px, auto) minmax(0px, 80px)',
+    );
+  });
+});
 
 describe('foldColumns', () => {
   const columns = [
