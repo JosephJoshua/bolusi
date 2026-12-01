@@ -9,6 +9,7 @@ import { initI18n } from '@bolusi/i18n';
 import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
 import { APPROVAL_PERMISSION } from '../src/approvals/constants.js';
+import { INVENTORY_PERMISSION } from '../src/inventory/constants.js';
 import { APPROVALS_VIEW_MAX } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { attentionTime, readAttention } from '../src/repair/attention.js';
@@ -48,6 +49,35 @@ describe('Perlu dicek', () => {
     expect(attention.requests).toHaveLength(COUNT);
     expect(attention.requests.every((row) => row.ticket !== null)).toBe(true);
     expect(pages).toEqual([APPROVALS_VIEW_MAX, APPROVALS_VIEW_MAX, 5]);
+  });
+});
+
+describe('transfers to settle', () => {
+  function withInventory(settles: boolean, stages: readonly string[]) {
+    const asked: unknown[] = [];
+    const { rt } = runtime();
+    const inventory = {
+      userId: 'u-owner',
+      hasPermission: (id: string) => settles && id === INVENTORY_PERMISSION.settleTransfer,
+      query: async (name: string, input: unknown) => {
+        expect(name).toBe('listTransfers');
+        asked.push(input);
+        return { rows: stages.map((stage, n) => ({ id: `tr-${String(n)}`, stage })) };
+      },
+    };
+    return { rt: { ...rt, inventory } as unknown as RepairRuntime, asked };
+  }
+
+  test('counts the sent transfers that came over, for whoever settles them', async () => {
+    const { rt, asked } = withInventory(true, ['sent', 'over', 'partial', 'over']);
+    expect((await readAttention(rt, 0)).transfersOver).toBe(2);
+    expect(asked).toEqual([{ direction: 'out', filter: 'open' }]);
+  });
+
+  test('tells nobody who cannot settle them', async () => {
+    const { rt, asked } = withInventory(false, ['over']);
+    expect((await readAttention(rt, 0)).transfersOver).toBeNull();
+    expect(asked).toEqual([]);
   });
 });
 

@@ -44,7 +44,8 @@ type Section = 'stock' | 'orders' | 'transfers' | 'opname';
 export type ItemsOpenTarget =
   | { readonly section: 'stock'; readonly stock: PartFilter }
   | { readonly section: 'orders'; readonly orders: OrderFilter }
-  | { readonly section: 'opname'; readonly show: OpnameShow };
+  | { readonly section: 'opname'; readonly show: OpnameShow }
+  | { readonly section: 'transfers' };
 
 export interface ItemsHomeProps {
   readonly inventory: InventoryRuntime;

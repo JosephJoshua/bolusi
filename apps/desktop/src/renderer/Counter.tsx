@@ -352,6 +352,9 @@ function CounterPages({
         setOrdersFilter('open');
         go({ kind: 'purchasing' });
         return;
+      case 'transfersOver':
+        go({ kind: 'transfers' });
+        return;
       case 'opnameWaiting':
         // The page opens on the store's open opname.
         go({ kind: 'opname' });

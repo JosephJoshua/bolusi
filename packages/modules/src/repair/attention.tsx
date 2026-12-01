@@ -2,8 +2,9 @@
 // requests they may answer come first, one row each, then the servisans holding a part in another
 // Kualitas than agreed; then the cash records and stock counts the server flagged; the rest are
 // counts that open the list where they are worked off (phones a check did not find, phones not
-// collected, stock below zero, orders partly in, a stock opname waiting on this approver). Every
-// part is read only for whoever may act on it, so nobody is shown a number they cannot act on.
+// collected, stock below zero, orders partly in, transfers the sending owner must settle, a stock
+// opname waiting on this approver). Every part is read only for whoever may act on it, so nobody is
+// shown a number they cannot act on.
 import { normalizeText } from '@bolusi/core';
 import {
   formatDate,
@@ -94,6 +95,11 @@ export interface Attention {
   readonly missing: number | null;
   readonly belowZero: number | null;
   readonly partlyReceived: number | null;
+  /**
+   * Transfers this store sent where more is accounted for than was sent: only the sending owner
+   * settles them, so they wait on whoever may settle.
+   */
+  readonly transfersOver: number | null;
   /** The store's stock opname, when its counting ended and it waits on this person to approve it. */
   readonly opnameWaiting: number | null;
   /** Approved opnames whose stock changes did not all arrive, for whoever approves them. */
@@ -351,6 +357,14 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     partlyReceived = open.filter((order) => order.stage === 'partial').length;
   }
 
+  // Only "over" waits on the sender: what is still on its way waits on the receiving store.
+  const transfersOver =
+    inventory?.hasPermission(INVENTORY_PERMISSION.settleTransfer) === true
+      ? (await inventory.query('listTransfers', { direction: 'out', filter: 'open' })).rows.filter(
+          (row) => row.stage === 'over',
+        ).length
+      : null;
+
   const approvesOpnames = inventory?.hasPermission(INVENTORY_PERMISSION.approveOpname) === true;
   const opnameWaiting =
     approvesOpnames && inventory !== undefined ? await readOpnameWaiting(inventory) : null;
@@ -370,6 +384,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     missing,
     belowZero,
     partlyReceived,
+    transfersOver,
     opnameWaiting,
     opnameUnapplied,
     flagged,
@@ -438,6 +453,7 @@ export const ATTENTION_COUNTS = [
   'uncollected',
   'belowZero',
   'partlyReceived',
+  'transfersOver',
   'opnameWaiting',
   'opnameUnapplied',
   'refused',
@@ -449,6 +465,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   uncollected: 'repair.attention.uncollected',
   belowZero: 'repair.attention.belowZero',
   partlyReceived: 'repair.attention.partlyReceived',
+  transfersOver: 'repair.attention.transfersOver',
   opnameWaiting: 'repair.attention.opnameWaiting',
   opnameUnapplied: 'repair.attention.opnameUnapplied',
   refused: 'repair.attention.refused',
@@ -465,6 +482,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.belowZero ?? 0;
     case 'partlyReceived':
       return attention.partlyReceived ?? 0;
+    case 'transfersOver':
+      return attention.transfersOver ?? 0;
     case 'opnameWaiting':
       return attention.opnameWaiting ?? 0;
     case 'opnameUnapplied':
