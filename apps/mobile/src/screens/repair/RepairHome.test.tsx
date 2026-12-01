@@ -1269,7 +1269,7 @@ describe('changing the price', () => {
       await press(counter, 'repair.ticket.action.changePrice');
       // Both answers wait on a complete line, and the screen says what "not yet" does.
       expect(counter.all('repair.price.change.unconfirmed')[0]!.props['disabled']).toBe(true);
-      expect(counter.query('repair.price.change.waitsHint')).not.toBeNull();
+      expect(counter.query('repair.price.change.help')).not.toBeNull();
       type(counter, 'repair.price.change.description', description);
       type(counter, 'repair.price.change.amount', '20000');
       type(counter, 'repair.price.change.reason', 'Tambahan');

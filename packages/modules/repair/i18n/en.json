@@ -309,7 +309,7 @@
     "alreadyAgreed": "Has the customer agreed?",
     "changeReason": "Reason for the change",
     "waitingEvent": "Price change waiting for the customer",
-    "waitsHint": "If not, the total changes once the customer agrees.",
+    "waitsHint": "Pick Not yet if the customer has not agreed. The total changes once they agree.",
     "downPayment": "Down payment",
     "downPaymentInput": "Down payment (if any)",
     "balance": "Left to pay",

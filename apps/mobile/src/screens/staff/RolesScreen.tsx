@@ -15,7 +15,8 @@ import {
 } from '@bolusi/core';
 import type { RoleChange } from '@bolusi/device/bootstrap/staff';
 import {
-  abilityCaption,
+  abilityHint,
+  abilityWarning,
   abilityLabel,
   editableRoles,
   groupTitle,
@@ -256,7 +257,8 @@ export function RolesScreen({
             ) : (
               <ListRow
                 primaryText={roleName(role)}
-                secondaryText={`${roleHint(role)} · ${t('auth.roles.holders', {
+                // The count on a line of its own, so a long hint never leaves it after a lone "·".
+                secondaryText={`${roleHint(role)}\n${t('auth.roles.holders', {
                   count: directory === null ? 0 : roleHolders(directory, role.id),
                 })}`}
                 onPress={() => {
@@ -488,7 +490,6 @@ function RoleEditor({
       }
     >
       <View style={styles.form} testID={`roles-editor-${role.id}`}>
-        <Text style={styles.intro}>{t('auth.roles.intro')}</Text>
         {role.custom ? (
           <TextInput
             label={t('auth.roles.name')}
@@ -513,7 +514,8 @@ function RoleEditor({
                 <SwitchRow
                   key={ability.id}
                   label={abilityLabel(ability.id)}
-                  caption={abilityCaption(ability.id)}
+                  caption={abilityHint(ability.id)}
+                  warning={abilityWarning(ability.id)}
                   value={draft.on.has(ability.id)}
                   onValueChange={(value) =>
                     edit((current) => switchAbility(current, ability.id, value))
@@ -557,7 +559,6 @@ function RoleEditor({
 const styles = StyleSheet.create({
   list: { flex: 1, marginHorizontal: -space.lg },
   form: { paddingTop: space.md, gap: space.xl },
-  intro: { ...type.body, color: color.textMuted },
   label: { ...type.bodyBold, color: color.text },
   hint: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   rows: {
