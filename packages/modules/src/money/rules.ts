@@ -53,6 +53,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'notChargeable',
     'chargeMismatch',
     'aboveCharged',
+    'aboveOwed',
     'accountNotUsable',
     'referenceRequired',
     'tenderedTooLow',
@@ -828,7 +829,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       });
     }
     await requireFreshEntry(db, op);
-    await requireDocument(db, op, document);
+    const { source, lookup } = await requireDocument(db, op, document);
     const kind = await requireAccount(db, op, account);
     const drawer = isDrawerKind(kind);
     if (drawer) await requireDrawerUse(ctx, op, account);
@@ -849,6 +850,35 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       });
     }
     if (replaces !== undefined) await requireReplaceable(db, op, document, account, replaces);
+    // A DP (a payment before the bill is charged) is no more than is still owed on the price: one
+    // above a price lowered since, or taken twice on two phones, is money the store has to hand back.
+    // With no price yet, any DP is taken. Once charged, what the customer really paid is recorded
+    // even past the bill (a transfer of too much, a handover paid on two phones), as credit owed back.
+    const store = storeOf(op);
+    if ((await documentTotal(db, store, document, 'charge_recorded')) > 0) return;
+    const price = await source.price(db as unknown as Kysely<never>, lookup);
+    if (price <= 0) return;
+    const { refunded, paidIn } = await givenBackAndPaidIn(db, store, document, undefined);
+    const replaced =
+      replaces === undefined
+        ? 0
+        : Number(
+            (
+              await db
+                .selectFrom('moneyEntries')
+                .select('amount')
+                .where('id', '=', replaces)
+                .where('storeId', '=', store)
+                .executeTakeFirst()
+            )?.amount ?? 0,
+          );
+    const owed = price - (paidIn - replaced - refunded);
+    if (amount > owed) {
+      throw refuse('aboveOwed', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'amount', issue: `at most ${Math.max(0, owed)}` },
+      });
+    }
   };
 
   /**
