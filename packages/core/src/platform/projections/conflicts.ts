@@ -29,6 +29,8 @@ export interface ConflictDetectedPayload {
   readonly opBId: string;
   /** Who made the changes it is about (v2); absent on a v1 detection. */
   readonly authors?: readonly string[];
+  /** What a store cost's nota says (v3); null or absent for every other conflict. */
+  readonly nota?: { readonly totalRp: number | null; readonly date: string | null } | null;
 }
 
 /** `platform.conflict_acknowledged` payload (01 §6): the owner's decision note, or null. */
@@ -61,11 +63,12 @@ export const conflictsTable: ProjectionTableManifest = {
     acknowledged_at: 'integer',
     acknowledgement_op_id: 'text',
     authors_json: 'text',
+    nota_json: 'text',
   },
   primaryKey: ['id'],
   entityType: PLATFORM_ENTITY.conflict,
   entityIdColumn: 'id',
-  projectionVersion: 2,
+  projectionVersion: 3,
 };
 
 /**
@@ -102,6 +105,7 @@ export const conflictDetectedApplier: ProjectionApplier<PlatformDatabase> = asyn
       acknowledgedAt: null,
       acknowledgementOpId: null,
       authorsJson: payload.authors === undefined ? null : JSON.stringify(payload.authors),
+      notaJson: payload.nota == null ? null : JSON.stringify(payload.nota),
     })
     .execute();
 };

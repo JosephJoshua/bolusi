@@ -1,6 +1,7 @@
-// "Berubah setelah dihitung": the counter's cash records the server got after a count of their
-// drawer that they predate (server sync/money-conflicts.ts). Each moved what that count showed, so
-// an owner looks at it and marks it checked. Shared by Perlu dicek on the phone and the PC.
+// The money records the server flagged for an owner, shared by Perlu dicek on the phone and the PC:
+// cash records it got after a count of their drawer that they predate (server
+// sync/money-conflicts.ts), each of which moved what that count showed, and store costs whose nota
+// does not back them (server ai/cost-nota-check.ts). An owner looks at each and marks it checked.
 import {
   PLATFORM_PERMISSION,
   mayCheckConflict,
@@ -22,7 +23,12 @@ export interface CountChange {
   readonly detectedAt: number;
   readonly entry: MoneyEntryRow;
   readonly line: HistoryLine;
+  /** What the cost's nota says, for a cost flagged against its nota; null otherwise. */
+  readonly nota: { readonly totalRp: number | null; readonly date: string | null } | null;
 }
+
+/** The kinds of money record the server flags, by the conflict that flags them. */
+export type FlaggedMoneyKey = (typeof MONEY_CONFLICT_KEY)[keyof typeof MONEY_CONFLICT_KEY];
 
 /** The most a screen lists at once; an owner who checks them as they come never nears it. */
 const SHOWN_MAX = 50;
@@ -35,6 +41,7 @@ const SHOWN_MAX = 50;
 export async function readCountChanges(
   money: ModulePort<MoneyModule>,
   conflicts: ConflictsPort | undefined,
+  conflictKey: FlaggedMoneyKey = MONEY_CONFLICT_KEY.beforeCount,
 ): Promise<readonly CountChange[] | null> {
   if (
     conflicts === undefined ||
@@ -45,7 +52,7 @@ export async function readCountChanges(
   }
   const flagged = (
     await conflicts.query('listConflicts', {
-      conflictKey: MONEY_CONFLICT_KEY.beforeCount,
+      conflictKey,
       status: 'surfaced',
       limit: SHOWN_MAX,
     })
@@ -74,6 +81,7 @@ export async function readCountChanges(
             detectedAt: row.detectedAt,
             entry,
             line: historyLine(entry, accounts.rows, drawers.rows, lists),
+            nota: row.nota,
           },
         ];
   });

@@ -1088,7 +1088,9 @@
       "by": "Oleh",
       "expected": "Seharusnya",
       "counted": "Dihitung",
-      "countedAt": "Waktu hitung"
+      "countedAt": "Waktu hitung",
+      "notaTotal": "Total nota",
+      "notaDate": "Tanggal nota"
     },
     "loweredCounts": {
       "title": "Stok berkurang saat dihitung",
@@ -1097,6 +1099,13 @@
     },
     "missing": "HP tidak ditemukan",
     "opnameUnapplied": "Stok opname belum diterapkan",
+    "notaMismatch": {
+      "title": "Biaya tidak sesuai nota",
+      "total": "Total nota {amount}, selisih {gap}",
+      "date": "Nota tanggal {date}, {days} hari sebelum dicatat",
+      "photo": "Foto nota",
+      "photoHint": "Foto nota · ketuk untuk memperbesar"
+    },
     "belowList": {
       "title": "Harga di bawah daftar",
       "listed": "daftar {amount}"

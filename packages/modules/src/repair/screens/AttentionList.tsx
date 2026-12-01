@@ -17,6 +17,7 @@ import {
   Fact,
   FactGrid,
   FreshGlow,
+  PhotoViewer,
   Rows,
   Sheet,
   Text,
@@ -25,12 +26,14 @@ import {
   bleedPadding,
   color,
   numeric,
+  radius,
   space,
   touch,
   type,
   useBleed,
 } from '@bolusi/ui';
-import { refusedMessage, useTick } from '../../screen-kit/index.js';
+import { capturedThumbnailRef, refusedMessage, useTick } from '../../screen-kit/index.js';
+import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import {
   ActionErrorBanner,
   QueryView,
@@ -55,7 +58,8 @@ import {
 } from '../attention.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { tn } from '../i18n.js';
-import { useRepairQuery } from '../runtime.js';
+import { useRepairQuery, useRepairThumbnail } from '../runtime.js';
+import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -94,6 +98,8 @@ export function AttentionList({
   const readAt = now();
   // The flagged record open, and the section it was opened from, which names its sheet.
   const [opened, setOpened] = useState<{ section: string; row: FlaggedRow } | null>(null);
+  // Its photo full screen, to zoom into the figures; closing it lands back on the sheet.
+  const [zoomed, setZoomed] = useState(false);
   const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
   const checkAll = useMarkAllCountsChecked(() => setReloadNonce((n) => n + 1));
   const [askingAll, setAskingAll] = useState<{
@@ -107,7 +113,10 @@ export function AttentionList({
   const open = (item: AttentionItem, section: string): void => {
     if (item.section === 'requests') onOpenRequest(item.request);
     else if (item.section === 'wrongGrades') onOpenTicket(item.ticket.ticket.id);
-    else setOpened({ section, row: item.flagged });
+    else {
+      setZoomed(false);
+      setOpened({ section, row: item.flagged });
+    }
   };
 
   return (
@@ -138,23 +147,53 @@ export function AttentionList({
             onCancel={() => setAskingAll(null)}
             testID={`${askingAll.section}.checkAllAsk`}
           />
-        ) : opened === null ? null : (
+        ) : opened === null ? null : zoomed && opened.row.photo !== null ? (
+          <PhotoViewer
+            photos={[
+              { key: opened.row.photo.mediaId, label: tn('repair.attention.notaMismatch.photo') },
+            ]}
+            initialIndex={0}
+            renderImage={() =>
+              opened.row.photo === null ? null : (
+                <FlaggedPhoto
+                  photo={opened.row.photo}
+                  testID={`${opened.section}.open.photoFull`}
+                />
+              )
+            }
+            onClose={() => setZoomed(false)}
+            labels={{
+              close: t('core.action.close'),
+              share: t('core.action.close'),
+              // One photo: the line under its title names the record it belongs to.
+              position: () => opened.row.line.what,
+              shareFailed: '',
+            }}
+            testID={`${opened.section}.open.viewer`}
+          />
+        ) : (
           <Sheet
             title={opened.row.line.what}
             closeLabel={t('core.action.close')}
             onClose={() => setOpened(null)}
+            footer={
+              <Button
+                label={tn('repair.attention.countChanges.check')}
+                onPress={() => {
+                  const row = opened.row;
+                  setOpened(null);
+                  void check.mark(row);
+                }}
+                disabled={check.runner.busy}
+                testID={`${opened.section}.check`}
+              />
+            }
             testID={`${opened.section}.open`}
           >
-            <FlaggedDetail row={opened.row} testID={`${opened.section}.open`} />
-            <Button
-              label={tn('repair.attention.countChanges.check')}
-              onPress={() => {
-                const row = opened.row;
-                setOpened(null);
-                void check.mark(row);
-              }}
-              disabled={check.runner.busy}
-              testID={`${opened.section}.check`}
+            <FlaggedDetail
+              row={opened.row}
+              onZoom={() => setZoomed(true)}
+              testID={`${opened.section}.open`}
             />
           </Sheet>
         )
@@ -350,7 +389,9 @@ function LineText({
         )}
       </View>
       {line.on === null ? null : <Text style={styles.on}>{line.on}</Text>}
-      {line.note === null ? null : <Text style={styles.note}>{line.note}</Text>}
+      {line.note === null ? null : (
+        <Text style={[styles.note, line.noteWarns === true && styles.noteWarns]}>{line.note}</Text>
+      )}
       {line.meta === '' ? null : <Text style={styles.meta}>{line.meta}</Text>}
     </>
   );
@@ -363,9 +404,11 @@ function LineText({
  */
 function FlaggedDetail({
   row,
+  onZoom,
   testID,
 }: {
   readonly row: FlaggedRow;
+  readonly onZoom: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const { line } = row;
@@ -374,8 +417,26 @@ function FlaggedDetail({
       <View style={styles.detailLines}>
         {line.value === null ? null : <Text style={styles.detailValue}>{line.value}</Text>}
         {line.on === null ? null : <Text style={styles.on}>{line.on}</Text>}
-        {line.note === null ? null : <Text style={styles.note}>{line.note}</Text>}
+        {line.note === null ? null : (
+          <Text style={[styles.note, line.noteWarns === true && styles.noteWarns]}>
+            {line.note}
+          </Text>
+        )}
       </View>
+      {row.photo === null ? null : (
+        <View style={styles.photoBlock}>
+          <Text style={styles.photoLabel}>{tn('repair.attention.notaMismatch.photoHint')}</Text>
+          <Pressable
+            accessibilityRole="imagebutton"
+            accessibilityLabel={tn('repair.attention.notaMismatch.photo')}
+            onPress={onZoom}
+            style={styles.photo}
+            testID={`${testID}.photo`}
+          >
+            <FlaggedPhoto photo={row.photo} testID={`${testID}.photoImage`} />
+          </Pressable>
+        </View>
+      )}
       <FactGrid>
         {row.facts.map((fact, n) => (
           <Fact
@@ -388,6 +449,18 @@ function FlaggedDetail({
       </FactGrid>
     </View>
   );
+}
+
+/** The photo a flagged record is checked against, whole, hash-checked before it shows. */
+function FlaggedPhoto({
+  photo,
+  testID,
+}: {
+  readonly photo: MediaRef;
+  readonly testID: string;
+}): React.JSX.Element {
+  const state = useRepairThumbnail(capturedThumbnailRef(photo));
+  return <ThumbnailView state={state} full testID={testID} />;
 }
 
 /** What else waits, with how many: the number is the news, so it leads in weight. */
@@ -441,6 +514,7 @@ const styles = StyleSheet.create({
   // What it is on is context, muted; the reason after it is what the owner reads, in text colour.
   on: { ...type.bodySm, color: color.textMuted },
   note: { ...type.bodySm, color: color.text },
+  noteWarns: { color: color.warning, fontWeight: '600' },
   meta: { ...type.caption, color: color.textMuted },
   // "Lihat semua" on the rows' left edge (past the button's own padding), "Tandai semua" at the
   // right end, so the two read as different kinds of step.
@@ -456,6 +530,14 @@ const styles = StyleSheet.create({
   detail: { gap: space.lg, marginBottom: space.lg },
   detailLines: { gap: space.xs },
   detailValue: { ...type.heading, color: color.text, ...numeric },
+  photoBlock: { gap: space.xs },
+  photoLabel: { ...type.caption, color: color.textMuted },
+  photo: {
+    height: 320,
+    backgroundColor: color.surfaceAlt,
+    borderRadius: radius.sm,
+    overflow: 'hidden',
+  },
   countRow: {
     minHeight: touch.min,
     paddingVertical: space.sm,

@@ -16,6 +16,8 @@ import {
   listPaneGrid,
   OverflowText,
   PageHeader,
+  PhotoFace,
+  PhotoViewer,
   SearchField,
   StatePanel,
   Tabs,
@@ -53,6 +55,9 @@ import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { tn } from '../i18n.js';
 import { describeRepairApproval } from '../approval-copy.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
+import { photoLabels, usePhotoState } from './parts.js';
+import { capturedThumbnailRef } from '../../screen-kit/index.js';
+import type { MediaRef } from '@bolusi/schemas';
 import type { IntakeDraft } from '../flows.js';
 import { TicketPane } from './TicketPane.js';
 
@@ -457,9 +462,25 @@ function FlaggedPane({
               <p className="break-words text-body text-text-muted">{line.on}</p>
             )}
             {line.note === null ? null : (
-              <p className="break-words text-body text-text">{line.note}</p>
+              <p
+                className={
+                  line.noteWarns === true
+                    ? 'break-words text-body font-semibold text-warning'
+                    : 'break-words text-body text-text'
+                }
+              >
+                {line.note}
+              </p>
             )}
           </div>
+        )}
+        {row.photo === null ? null : (
+          <FlaggedPhoto
+            photo={row.photo}
+            record={row.label}
+            detail={line.on ?? line.meta}
+            testId={`${testId}.photo`}
+          />
         )}
         <FactGrid>
           {row.facts.map((fact, n) => (
@@ -485,6 +506,55 @@ function FlaggedPane({
   );
 }
 
+/**
+ * The photo a flagged record is checked against (a store cost's nota), whole and large enough to
+ * read its figures; pressing it opens the viewer to zoom further.
+ */
+function FlaggedPhoto({
+  photo,
+  record,
+  detail,
+  testId,
+}: {
+  readonly photo: MediaRef;
+  /** The record it is the photo of and what it was for, which the viewer names under it. */
+  readonly record: string;
+  readonly detail: string;
+  readonly testId: string;
+}): React.JSX.Element {
+  const state = usePhotoState(capturedThumbnailRef(photo));
+  const [open, setOpen] = useState(false);
+  const caption = tn('repair.attention.notaMismatch.photo');
+  return (
+    <figure className="flex flex-col gap-1">
+      <figcaption className="text-small text-text-muted">{caption}</figcaption>
+      <button
+        type="button"
+        aria-label={`${tn('repair.photo.open')}: ${caption}`}
+        onClick={() => setOpen(true)}
+        data-testid={testId}
+        className="h-[360px] w-full cursor-zoom-in overflow-hidden rounded-sm border border-border bg-surface-alt"
+      >
+        <PhotoFace state={state} labels={photoLabels()} alt={caption} whole />
+      </button>
+      <PhotoViewer
+        photos={[{ key: photo.mediaId, caption, group: record, state }]}
+        index={open ? 0 : null}
+        onIndexChange={() => undefined}
+        onClose={() => setOpen(false)}
+        labels={{
+          ...photoLabels(),
+          close: t('core.action.close'),
+          previous: tn('repair.desk.photoPrevious'),
+          next: tn('repair.desk.photoNext'),
+          download: tn('repair.desk.photoDownload'),
+          position: () => detail,
+        }}
+      />
+    </figure>
+  );
+}
+
 /** What happened, bold, then what it is on and why, each one line. The first line is bold, warning-coloured for what went wrong, struck for a voided record. */
 function WhatCell({ line }: { readonly line: AttentionLine }): React.JSX.Element {
   return (
@@ -503,7 +573,14 @@ function WhatCell({ line }: { readonly line: AttentionLine }): React.JSX.Element
         <OverflowText text={line.on} className="text-small text-text-muted" />
       )}
       {line.note === null ? null : (
-        <OverflowText text={line.note} className="text-small text-text" />
+        <OverflowText
+          text={line.note}
+          className={
+            line.noteWarns === true
+              ? 'text-small font-semibold text-warning'
+              : 'text-small text-text'
+          }
+        />
       )}
     </span>
   );

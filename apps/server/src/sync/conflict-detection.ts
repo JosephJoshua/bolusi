@@ -231,7 +231,7 @@ export async function detectConflicts(
       type: PLATFORM_OP.conflictDetected,
       entityType: PLATFORM_ENTITY.conflict,
       entityId: deps.newId(),
-      schemaVersion: 2,
+      schemaVersion: 3,
       payload: {
         entityType: pair.entityType,
         entityId: pair.entityId,
@@ -240,6 +240,7 @@ export async function detectConflicts(
         opAId: pair.opAId,
         opBId: pair.opBId,
         authors: pair.authors,
+        nota: null,
       },
       // Server time of detection (01 §5.4 `detectedAt`) — the applier reads it off the envelope.
       timestamp: deps.now(),

@@ -75,7 +75,17 @@ export type MoneyOpType = (typeof MONEY_OP)[keyof typeof MONEY_OP];
  * The conflict the server records when a change to a drawer reaches it after a count of that drawer
  * that it predates: the count's expected cash moves after it was made ("berubah setelah dihitung").
  */
-export const MONEY_CONFLICT_KEY = { beforeCount: 'money.before_count' } as const;
+export const MONEY_CONFLICT_KEY = {
+  beforeCount: 'money.before_count',
+  /**
+   * A store cost whose nota photo, read by the server, does not back it: the amount is more than the
+   * nota's total, or the nota is dated well before the cost ("nota tidak cocok").
+   */
+  notaMismatch: 'money.nota_mismatch',
+} as const;
+
+/** A nota dated more than this many store days before its cost is flagged as old. */
+export const NOTA_OLD_DAYS = 2;
 
 /**
  * The counter's changes that put cash into or take it out of a drawer, so can move a count's
