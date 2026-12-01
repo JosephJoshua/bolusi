@@ -132,8 +132,8 @@ export function columnWidth(count: number, width: number): number {
 }
 
 /**
- * Which points carry their label under the axis: the first, then every `step`th after it on an
- * even rhythm (every 7th day), as many as `room` labels fit across.
+ * Which points carry their label under the axis: the last (today, or the period's end), then
+ * every `step`th before it on an even rhythm (every 7th day), as many as `room` labels fit across.
  */
 export function axisLabelIndices(count: number, room: number): readonly number[] {
   if (count <= 0) return [];
@@ -141,8 +141,30 @@ export function axisLabelIndices(count: number, room: number): readonly number[]
   if (count <= fit) return Array.from({ length: count }, (_, i) => i);
   const step = Math.ceil(count / fit);
   const picked: number[] = [];
-  for (let i = 0; i < count; i += step) picked.push(i);
+  for (let i = (count - 1) % step; i < count; i += step) picked.push(i);
   return picked;
+}
+
+/**
+ * The labels whose boxes (each `width` wide, starting at `left(i)`) do not touch the next one kept,
+ * walking back from the last: an edge label pulled in to stay inside drops its crowded neighbour.
+ */
+export function keepApart(
+  indices: readonly number[],
+  left: (index: number) => number,
+  width: number,
+): readonly number[] {
+  const kept: number[] = [];
+  let edge = Infinity;
+  for (let k = indices.length - 1; k >= 0; k -= 1) {
+    const i = indices[k] ?? 0;
+    const at = left(i);
+    if (at + width <= edge) {
+      kept.unshift(i);
+      edge = at;
+    }
+  }
+  return kept;
 }
 
 /** The highest value drawn, the comparison included. */

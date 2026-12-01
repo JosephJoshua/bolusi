@@ -22,6 +22,7 @@ import { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop, Svg } from 're
 import {
   areaPath,
   axisLabelIndices,
+  keepApart,
   bandCentre,
   columnPath,
   columnWidth,
@@ -99,7 +100,8 @@ export function TrendChart({
     height: small ? chart.small : chart.plot,
     top: small ? chart.dot : tickLine / 2,
   };
-  const drawingHeight = box.top + box.height + (small ? chart.dot : 0);
+  // Room under the floor for a mark on it (a day with none), so it is never cut in half.
+  const drawingHeight = box.top + box.height + chart.dot + chart.line;
   const ticks = useMemo(() => niceTicks(trendMax(points), 4, whole), [points, whole]);
   const top = ticks[ticks.length - 1] ?? 1;
   const floor = box.top + box.height;
@@ -153,7 +155,12 @@ export function TrendChart({
   const shown = active >= 0 ? points[active] : undefined;
   const activeX = active >= 0 ? xOf(active) : 0;
   const labelRoom = width / (chart.axisLabel * fontScale);
-  const labelled = small ? [] : axisLabelIndices(count, labelRoom);
+  const labelWidth = chart.axisLabel * fontScale;
+  const labelLeft = (i: number): number =>
+    Math.max(0, Math.min(frame - labelWidth, xOf(i) - labelWidth / 2));
+  const labelled = small
+    ? []
+    : keepApart(axisLabelIndices(count, labelRoom), labelLeft, labelWidth);
   const barWidth = columnWidth(count, width);
 
   return (
@@ -273,6 +280,8 @@ export function TrendChart({
                         cy={floor}
                         r={chart.zero}
                         fill={chart.compare}
+                        stroke={color.surface}
+                        strokeWidth={chart.line}
                       />
                     ),
                   )}
@@ -343,30 +352,31 @@ export function TrendChart({
         )}
         {small
           ? null
-          : ticks.map((tick) => (
-              <Text
-                key={tick}
-                onLayout={(e: LayoutChangeEvent) => {
-                  const wide = Math.ceil(e.nativeEvent.layout.width);
-                  setTicksWide((now) => (now[tick] === wide ? now : { ...now, [tick]: wide }));
-                }}
-                style={[
-                  styles.tick,
-                  { top: yOf(tick, top, box) - tickLine / 2 },
-                  // Right-aligned to the gutter's edge, at its own width, so it measures true.
-                  gutter > 0 ? { right: frame - gutter + space.sm } : { left: 0 },
-                ]}
-              >
-                {formatTick(tick)}
-              </Text>
-            ))}
+          : ticks
+              .filter((tick) => tick > 0)
+              .map((tick) => (
+                <Text
+                  key={tick}
+                  onLayout={(e: LayoutChangeEvent) => {
+                    const wide = Math.ceil(e.nativeEvent.layout.width);
+                    setTicksWide((now) => (now[tick] === wide ? now : { ...now, [tick]: wide }));
+                  }}
+                  style={[
+                    styles.tick,
+                    { top: yOf(tick, top, box) - tickLine / 2 },
+                    // Right-aligned to the gutter's edge, at its own width, so it measures true.
+                    gutter > 0 ? { right: frame - gutter + space.sm } : { left: 0 },
+                  ]}
+                >
+                  {formatTick(tick)}
+                </Text>
+              ))}
       </View>
       {labelled.length === 0 ? null : (
         <View style={[styles.axis, { height: tickLine }]}>
           {labelled.map((i) => {
             const p = points[i];
             if (p === undefined) return null;
-            const labelWidth = chart.axisLabel * fontScale;
             return (
               <Text
                 key={p.key}
@@ -374,7 +384,7 @@ export function TrendChart({
                   styles.axisLabel,
                   {
                     width: labelWidth,
-                    left: Math.max(0, Math.min(frame - labelWidth, xOf(i) - labelWidth / 2)),
+                    left: labelLeft(i),
                   },
                 ]}
               >

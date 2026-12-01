@@ -169,7 +169,7 @@ export const chart = Object.freeze({
   line: 2,
   dot: 5,
   /** The mark on the floor for a day with none. */
-  zero: 2.5,
+  zero: 3,
   /** The drawing's height without its labels: a card's small chart and a full one. */
   small: 72,
   plot: 168,

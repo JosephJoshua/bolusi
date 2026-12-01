@@ -6,6 +6,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent }
 import {
   areaPath,
   axisLabelIndices,
+  keepApart,
   bandCentre,
   columnPath,
   columnWidth,
@@ -50,6 +51,8 @@ export interface TrendChartProps {
 const TICK_LINE = 20;
 /** A label under the axis, in px, so they never touch. */
 const AXIS_LABEL = 64;
+/** A window shorter than this draws the lower chart. */
+const SHORT_WINDOW = 640;
 
 export function TrendChart({
   points,
@@ -72,6 +75,8 @@ export function TrendChart({
   const [gutter, setGutter] = useState(0);
   const width = Math.max(0, frameWidth - gutter);
   const [active, setActive] = useState(-1);
+  // A short window (a small laptop) keeps the chart low, so its days stay above the fold.
+  const short = typeof window !== 'undefined' && window.innerHeight < SHORT_WINDOW;
   const gradient = useId().replace(/:/g, '');
 
   useLayoutEffect(() => {
@@ -99,10 +104,13 @@ export function TrendChart({
     // Taller as the card widens, so a wide window does not flatten the days into noise.
     height: small
       ? chart.small
-      : Math.round(Math.max(chart.plot, Math.min(chart.plotWide, width * 0.3))),
+      : short
+        ? chart.plot
+        : Math.round(Math.max(chart.plot, Math.min(chart.plotWide, width * 0.3))),
     top: small ? chart.dot : TICK_LINE / 2,
   };
-  const height = box.top + box.height + (small ? chart.dot : 0);
+  // Room under the floor for a mark on it (a day with none), so it is never cut in half.
+  const height = box.top + box.height + chart.dot + chart.line;
   const floor = box.top + box.height;
   const count = points.length;
   const ticks = useMemo(() => niceTicks(trendMax(points), 4, whole), [points, whole]);
@@ -115,7 +123,11 @@ export function TrendChart({
   );
   const hasCompare = compare.length > 0;
   const barWidth = columnWidth(count, width);
-  const labelled = small ? [] : axisLabelIndices(count, width / AXIS_LABEL);
+  const labelLeft = (i: number): number =>
+    Math.max(0, Math.min(frameWidth - AXIS_LABEL, xOf(i) - AXIS_LABEL / 2));
+  const labelled = small
+    ? []
+    : keepApart(axisLabelIndices(count, width / AXIS_LABEL), labelLeft, AXIS_LABEL);
   const shown = active >= 0 ? points[active] : undefined;
   const activeX = active >= 0 ? xOf(active) : 0;
 
@@ -196,18 +208,20 @@ export function TrendChart({
             className="pointer-events-none absolute inset-y-0 left-0"
             style={{ width: Math.max(0, gutter - 8) }}
           >
-            {ticks.map((tick) => (
-              <span
-                key={tick}
-                className="absolute right-0 text-small text-text-muted tabular-nums whitespace-nowrap"
-                style={{
-                  top: yOf(tick, top, box) - TICK_LINE / 2,
-                  lineHeight: `${String(TICK_LINE)}px`,
-                }}
-              >
-                {formatTick(tick)}
-              </span>
-            ))}
+            {ticks
+              .filter((tick) => tick > 0)
+              .map((tick) => (
+                <span
+                  key={tick}
+                  className="absolute right-0 text-small text-text-muted tabular-nums whitespace-nowrap"
+                  style={{
+                    top: yOf(tick, top, box) - TICK_LINE / 2,
+                    lineHeight: `${String(TICK_LINE)}px`,
+                  }}
+                >
+                  {formatTick(tick)}
+                </span>
+              ))}
           </div>
         )}
         {frameWidth === 0 ? null : (
@@ -269,6 +283,8 @@ export function TrendChart({
                       cy={floor}
                       r={chart.zero}
                       fill={chart.compare}
+                      stroke={color.surface}
+                      strokeWidth={chart.line}
                     />
                   ),
                 )}
@@ -342,7 +358,7 @@ export function TrendChart({
                 key={p.key}
                 className="absolute top-0 whitespace-nowrap text-center"
                 style={{
-                  left: Math.max(0, Math.min(frameWidth - AXIS_LABEL, xOf(i) - AXIS_LABEL / 2)),
+                  left: labelLeft(i),
                   width: AXIS_LABEL,
                 }}
               >

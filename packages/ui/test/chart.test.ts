@@ -7,6 +7,7 @@ import {
   columnWidth,
   nearestIndex,
   niceTicks,
+  keepApart,
   linePath,
   tipLeft,
   yOf,
@@ -85,9 +86,17 @@ describe('axisLabelIndices', () => {
     expect(axisLabelIndices(7, 8)).toEqual([0, 1, 2, 3, 4, 5, 6]);
   });
 
-  it('labels a month on an even rhythm from the first day, never more than fit', () => {
-    expect(axisLabelIndices(30, 5)).toEqual([0, 6, 12, 18, 24]);
-    expect(axisLabelIndices(31, 4)).toEqual([0, 8, 16, 24]);
+  it('labels a month on an even rhythm ending on its last day, never more than fit', () => {
+    expect(axisLabelIndices(30, 5)).toEqual([5, 11, 17, 23, 29]);
+    expect(axisLabelIndices(31, 4)).toEqual([6, 14, 22, 30]);
+  });
+});
+
+describe('keepApart', () => {
+  it('drops a label the pulled-in last label would touch', () => {
+    // The last label sits at 70, pulled in from 90; the one at 60 would overlap it.
+    const left = (i: number) => [0, 30, 60, 70][i] ?? 0;
+    expect(keepApart([0, 1, 2, 3], left, 20)).toEqual([0, 1, 3]);
   });
 });
 

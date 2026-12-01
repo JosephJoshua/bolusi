@@ -491,7 +491,7 @@ for (const [width, height] of [
         await page.mouse.move(0, 0);
         // The days' own rows open under the chart.
         await page.getByTestId('desktop.assistant.dayRows').click();
-        await expect(page.getByText('27 Nov', { exact: true })).toBeVisible();
+        await expect(page.getByText('27 Nov', { exact: true }).last()).toBeVisible();
         await check(`assistant-month-rows-${size}`);
       }
     }
