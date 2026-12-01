@@ -623,7 +623,8 @@ Designed so a later warehouse is just another place stock moves between.
 
 - **Who:** "Kirim sparepart antar toko" lets a person send (owners and the
   Manajer preset by default). At the receiving store, whoever may receive
-  supplier deliveries receives. Only the sending store's owner settles.
+  supplier deliveries receives; the Kasir preset does too, so a store with no
+  Manajer on shift can count in what arrived (2026-12-01). Only the sending store's owner settles.
 - **Sending:** no request step. A send works offline and the parts leave the
   sender's stock at once; while on the way they belong to neither store.
 - **Receiving:** count what came, in as many arrivals as it takes, never more
@@ -774,7 +775,7 @@ with BPJS and PPh 21 comes later and builds on these records.
 - **Commission:** a percentage of the profit on a servisan: what the customer
   paid, less refunds, less the cost of its parts. It goes to the technician on
   the servisan when it is handed over (after Ganti teknisi, whoever finished
-  it), and is earned once the phone has gone home fully paid; with "Bayar nanti",
+  it; marking Selesai on someone else's servisan takes it over, 2026-12-01), and is earned once the phone has gone home fully paid; with "Bayar nanti",
   once the debt is paid. Cancel fees and warranty claims earn nothing. A refund,
   a reversed handover or a part price typed later changes it after the fact. A
   servisan whose parts have no price yet waits until they do. The owner may add
