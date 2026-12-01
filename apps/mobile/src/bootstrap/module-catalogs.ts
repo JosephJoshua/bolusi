@@ -22,6 +22,9 @@ import { registerPurchasingCatalog } from '@bolusi/modules/purchasing/screens';
 import idPayCatalog from '@bolusi/modules/pay/i18n/id.json';
 import enPayCatalog from '@bolusi/modules/pay/i18n/en.json';
 import { registerPayCatalog } from '@bolusi/modules/pay/screens';
+import idSalesCatalog from '@bolusi/modules/sales/i18n/id.json';
+import enSalesCatalog from '@bolusi/modules/sales/i18n/en.json';
+import { registerSalesCatalog } from '@bolusi/modules/sales/screens';
 
 type ModuleCatalogTree = Readonly<Record<string, unknown>>;
 
@@ -69,6 +72,11 @@ export const CLIENT_SCREEN_MODULES: readonly ClientScreenModule[] = [
     moduleId: 'pay',
     register: registerPayCatalog,
     catalogs: { id: idPayCatalog, en: enPayCatalog },
+  },
+  {
+    moduleId: 'sales',
+    register: registerSalesCatalog,
+    catalogs: { id: idSalesCatalog, en: enSalesCatalog },
   },
 ];
 

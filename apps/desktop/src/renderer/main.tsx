@@ -16,6 +16,9 @@ import { registerPurchasingCatalog } from '@bolusi/modules/purchasing/desktop';
 import idPayCatalog from '@bolusi/modules/pay/i18n/id.json';
 import enPayCatalog from '@bolusi/modules/pay/i18n/en.json';
 import { registerPayCatalog } from '@bolusi/modules/pay/desktop';
+import idSalesCatalog from '@bolusi/modules/sales/i18n/id.json';
+import enSalesCatalog from '@bolusi/modules/sales/i18n/en.json';
+import { registerSalesCatalog } from '@bolusi/modules/sales/desktop';
 import { registerRepairCatalog } from '@bolusi/modules/repair/desktop';
 import { applyTheme, TooltipProvider } from '@bolusi/ui-web';
 import { StrictMode } from 'react';
@@ -32,6 +35,7 @@ registerApprovalsCatalog({ id: idApprovalsCatalog, en: enApprovalsCatalog });
 registerInventoryCatalog({ id: idInventoryCatalog, en: enInventoryCatalog });
 registerPurchasingCatalog({ id: idPurchasingCatalog, en: enPurchasingCatalog });
 registerPayCatalog({ id: idPayCatalog, en: enPayCatalog });
+registerSalesCatalog({ id: idSalesCatalog, en: enSalesCatalog });
 applyTheme();
 
 const root = document.getElementById('root');

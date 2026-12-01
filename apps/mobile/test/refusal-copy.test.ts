@@ -33,6 +33,7 @@ test('the modules with rules are the ones expected (the denominator)', () => {
     'platform',
     'purchasing',
     'repair',
+    'sales',
   ]);
 });
 

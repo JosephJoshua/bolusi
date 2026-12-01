@@ -856,6 +856,33 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: customer,
       payload: { name: 'Yohanis Wenda', phone: '081234567890' },
     },
+    // sales: the business's price categories, then the customer at Reseller with their own bon
+    // limit
+    {
+      type: 'sales.price_categories_set',
+      entityType: 'sales_price_categories',
+      entityId: world.tenantId,
+      storeId: null,
+      payload: {
+        umum: { name: 'Umum', bonLimit: 0 },
+        others: [
+          { id: id(0x900), name: 'Reseller', bonLimit: 500_000 },
+          { id: id(0x901), name: 'Grosir', bonLimit: 2_000_000 },
+        ],
+      },
+    },
+    {
+      type: 'sales.customer_category_set',
+      entityType: 'sales_customer',
+      entityId: customer,
+      payload: { categoryId: id(0x900) },
+    },
+    {
+      type: 'sales.customer_bon_limit_set',
+      entityType: 'sales_customer',
+      entityId: customer,
+      payload: { bonLimit: 1_000_000 },
+    },
     opened(ticket, formatTicketNumber(world.deviceId, 1), id(0x200), [screen]),
     onTicket('repair.down_payment_received', { amount: 100_000 }),
     onTicket('repair.down_payment_corrected', { amount: 150_000, reason: 'Salah ketik' }),

@@ -69,6 +69,18 @@
       "types": "./dist/pay/desktop/index.d.ts",
       "default": "./dist/pay/desktop/index.js"
     },
+    "./sales": {
+      "types": "./dist/sales/index.d.ts",
+      "default": "./dist/sales/index.js"
+    },
+    "./sales/screens": {
+      "types": "./dist/sales/screens/index.d.ts",
+      "default": "./dist/sales/screens/index.js"
+    },
+    "./sales/desktop": {
+      "types": "./dist/sales/desktop/index.d.ts",
+      "default": "./dist/sales/desktop/index.js"
+    },
     "./purchasing": {
       "types": "./dist/purchasing/index.d.ts",
       "default": "./dist/purchasing/index.js"
@@ -129,6 +141,8 @@
     "./inventory/i18n/en.json": "./inventory/i18n/en.json",
     "./pay/i18n/id.json": "./pay/i18n/id.json",
     "./pay/i18n/en.json": "./pay/i18n/en.json",
+    "./sales/i18n/id.json": "./sales/i18n/id.json",
+    "./sales/i18n/en.json": "./sales/i18n/en.json",
     "./purchasing/i18n/id.json": "./purchasing/i18n/id.json",
     "./purchasing/i18n/en.json": "./purchasing/i18n/en.json",
     "./money/i18n/id.json": "./money/i18n/id.json",
@@ -142,6 +156,7 @@
     "repair/i18n",
     "inventory/i18n",
     "pay/i18n",
+    "sales/i18n",
     "purchasing/i18n",
     "money/i18n",
     "approvals/i18n"
