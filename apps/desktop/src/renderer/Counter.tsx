@@ -19,6 +19,7 @@ import {
   type TransferFilter,
 } from '@bolusi/modules/inventory/desktop';
 import { KasPage, MoneyRuntimeProvider, opensKas, tm } from '@bolusi/modules/money/desktop';
+import { SalesRuntimeProvider } from '@bolusi/modules/sales/desktop';
 import {
   GajiPage,
   OwnPayDialog,
@@ -53,6 +54,7 @@ import {
   moneyRuntimeOf,
   opensAttention,
   payRuntimeOf,
+  salesRuntimeOf,
   deskDocumentPrinter,
   repairAbilities,
   tn,
@@ -279,6 +281,7 @@ function CounterPages({
   const money = useMemo(() => moneyRuntimeOf(repair, nameOf), [repair, nameOf]);
   // Parts, for whoever may read the list; their filter is still there when they come back.
   const inventory = repair.inventory;
+  const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
   // Other modules' pages (a stock count sheet) print as the slips do: this PC's printer and paper.
   const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const showsParts = inventory !== undefined && opensParts(inventory);
@@ -619,14 +622,16 @@ function CounterPages({
         />
       ) : page.kind === 'parts' && showsParts && inventory !== undefined ? (
         <InventoryRuntimeProvider runtime={inventory}>
-          <PartsSection
-            view={partsList}
-            onViewChange={setPartsList}
-            onRegisterLeaveGuard={registerLeaveGuard}
-            place={
-              itemSections ? { title: ti('inventory.place.stock'), trail: itemsTrail } : undefined
-            }
-          />
+          <SalesRuntimeProvider runtime={sales}>
+            <PartsSection
+              view={partsList}
+              onViewChange={setPartsList}
+              onRegisterLeaveGuard={registerLeaveGuard}
+              place={
+                itemSections ? { title: ti('inventory.place.stock'), trail: itemsTrail } : undefined
+              }
+            />
+          </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
       ) : page.kind === 'purchasing' &&
         showsPurchasing &&

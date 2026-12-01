@@ -135,6 +135,8 @@ class Model {
   readonly refunded = [0, 0];
   readonly reduced = [0, 0];
   readonly charged = [0, 0];
+  /** Per servisan: its quoted price, which a DP before the charge never goes past. */
+  readonly price = [0, 0];
   seq = 0;
 
   bal(account: string): number {
@@ -198,6 +200,12 @@ async function runSteps(seed: number, steps: readonly Step[]): Promise<void> {
   for (const [i, d] of docs.entries()) {
     const money = (await h.moneyQuery('documentMoney', { kind: d.kind, id: d.id }, owner)).rows[0];
     m.charged[i] = money.charged;
+    const ticket = await h.db
+      .selectFrom('repairTickets')
+      .select('quoteTotal')
+      .where('id', '=', d.id)
+      .executeTakeFirstOrThrow();
+    m.price[i] = Number(ticket.quoteTotal);
     expect(money.paid).toBe(0);
   }
 
@@ -226,7 +234,11 @@ async function runSteps(seed: number, steps: readonly Step[]): Promise<void> {
             owner,
           ),
         );
-        expect(out.refused, why).toBe(false);
+        // Before the charge it is a DP: no more than is still owed on the price.
+        const owed = m.price[s.doc]! - (m.paidIn(s.doc) - m.refunded[s.doc]!);
+        const accepts = m.charged[s.doc]! > 0 || m.price[s.doc]! <= 0 || s.amount <= owed;
+        expect(out.refused, why).toBe(!accepts);
+        if (!accepts) break;
         const [id] = (out.result as { entryIds: string[] }).entryIds;
         m.payments.push({ id: id!, doc: s.doc, account, amount: s.amount, voided: false });
         m.add(account, s.amount);

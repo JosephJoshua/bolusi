@@ -1066,7 +1066,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       sessionFor(userId).openDecision(approvalPin),
     'approvalPin.set': (userId: string, pin: string, proof?: ApprovalPinProof) =>
       approvalPinFor(userId).set(pin, proof),
-    'approvalPin.isSet': (userId: string) => approvalPinFor(userId).isSet(),
+    // A PC is never someone's own phone: only whether one is set crosses to the page.
+    'approvalPin.isSet': async (userId: string) => (await approvalPinFor(userId).isSet()).set,
     'approvalPin.clear': (userId: string, targetUserId: string, ownPin: string) =>
       approvalPinFor(userId).clear(targetUserId, ownPin),
     // The screen locks even when `session_ended` cannot be written; the lost record is logged.

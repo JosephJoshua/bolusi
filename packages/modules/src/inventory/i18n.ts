@@ -210,6 +210,7 @@ export const INVENTORY_KEYS = [
   'inventory.done.restored',
   'inventory.done.taken',
   'inventory.done.putBack',
+  'inventory.done.pricesSaved',
   'inventory.discard.title',
   'inventory.discard.message',
   'inventory.discard.confirm',

@@ -50,5 +50,26 @@
   },
   "amount": {
     "currency": "Rp"
+  },
+  "prices": {
+    "title": "Sell prices",
+    "notSet": "Not set",
+    "fromUmum": "Same as Umum",
+    "storeOwn": "This store’s price",
+    "storeOverList": "This store’s price (business price {list})",
+    "editList": "Change business prices",
+    "editStore": "Change store prices",
+    "listTitle": "Business prices",
+    "listLead": "Applies in every store.",
+    "storeTitle": "This store’s prices",
+    "storeLead": "Applies in this store only.",
+    "emptyMeans": "If empty: {amount}",
+    "category": "Category",
+    "price": "Price",
+    "save": "Save",
+    "saved": "Sell prices saved.",
+    "discard": "The prices you typed will be lost.",
+    "storeNow": "This store charges {amount}",
+    "belowCost": "Below cost ({cost})"
   }
 }
