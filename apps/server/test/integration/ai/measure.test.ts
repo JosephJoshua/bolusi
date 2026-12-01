@@ -295,7 +295,11 @@ test('a question no measure answers says so without a second call; the counter m
   const { device, manager, cashier } = await setup();
   plan = { queries: [], cannot: 'Stok belum bisa ditanyakan.' };
   const res = await ask(device.token, manager, 'Stok LCD berapa?');
-  expect(res.body).toStrictEqual({ answer: 'Stok belum bisa ditanyakan.', results: [] });
+  expect(res.body).toStrictEqual({
+    answer: 'Stok belum bisa ditanyakan.',
+    results: [],
+    today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+  });
   expect(calls).toHaveLength(1);
   expect((await ask(device.token, cashier, 'Berapa omzet?')).status).toBe(403);
 });
@@ -533,4 +537,85 @@ test('a long list of brands keeps the largest and adds the rest into one row', a
   // J, K and L: 3 + 2 + 1.
   expect(res.body.rows[9]).toStrictEqual({ key: '*', label: '3 merek lain', value: 6 });
   expect(res.body.total).toBe(78);
+});
+
+async function charts(token: string, userId: string, method = 'GET', body?: unknown, id = '') {
+  const res = await h.app.request(`http://srv.test/v1/ai/charts${id === '' ? '' : `/${id}`}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(await asPerson(h, token, userId)),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const text = await res.text();
+  return { status: res.status, body: (text === '' ? null : JSON.parse(text)) as never };
+}
+
+test('a saved chart is counted again each time it is opened, only for whoever saved it', async () => {
+  h.clock.set(NOV30);
+  const { p, storeA, device, manager, cashier } = await setup();
+  await payment(p.tenantId, storeA, manager, NOV30, 100_000);
+
+  const month = { measure: 'money.payments', by: 'day', period: { kind: 'month' } };
+  const saved = await charts(device.token, manager, 'POST', month);
+  expect(saved.status).toBe(201);
+  const week = { measure: 'repair.received', by: 'store', period: { kind: 'week' } };
+  expect((await charts(device.token, manager, 'POST', week)).status).toBe(201);
+
+  const first = await charts(device.token, manager);
+  expect(first.status).toBe(200);
+  expect(first.body).toMatchObject({
+    today: '2026-11-30',
+    charts: [
+      {
+        id: (saved.body as { id: string }).id,
+        spec: month,
+        result: { from: '2026-11-01', to: '2026-11-30', total: 100_000 },
+      },
+      { spec: week, result: { from: '2026-11-30', to: '2026-11-30' } },
+    ],
+  });
+
+  // A day later the same chart counts the new day too, with no model call.
+  h.clock.set(NOV30 + 24 * HOUR);
+  await payment(p.tenantId, storeA, manager, NOV30 + 24 * HOUR, 50_000);
+  const next = await charts(device.token, manager);
+  expect(next.body).toMatchObject({
+    today: '2026-12-01',
+    charts: [{ result: { from: '2026-12-01', to: '2026-12-01', total: 50_000 } }, {}],
+  });
+  expect(calls).toHaveLength(0);
+
+  // The owner sees none of the manager's charts and cannot remove them; the counter may not ask.
+  const id = (saved.body as { id: string }).id;
+  expect((await charts(device.token, p.ownerUserId)).body).toMatchObject({ charts: [] });
+  expect((await charts(device.token, p.ownerUserId, 'DELETE', undefined, id)).status).toBe(404);
+  expect((await charts(device.token, cashier)).status).toBe(403);
+  expect((await charts(device.token, cashier, 'POST', month)).status).toBe(403);
+
+  // Removed, it is gone; a bad id is simply not found.
+  expect((await charts(device.token, manager, 'DELETE', undefined, id)).status).toBe(204);
+  expect((await charts(device.token, manager)).body).toMatchObject({ charts: [{ spec: week }] });
+  expect((await charts(device.token, manager, 'DELETE', undefined, 'nope')).status).toBe(404);
+});
+
+test('a chart that could not be counted is not kept, and a person keeps at most twelve', async () => {
+  h.clock.set(NOV30);
+  const { device, manager } = await setup();
+  const misfit = { measure: 'money.payments', by: 'technician', period: { kind: 'month' } };
+  expect((await charts(device.token, manager, 'POST', misfit)).status).toBe(422);
+  const long = { measure: 'money.payments', by: 'total', period: { kind: 'days', days: 401 } };
+  expect((await charts(device.token, manager, 'POST', long)).status).toBe(422);
+
+  const one = { measure: 'repair.received', by: 'total', period: { kind: 'days', days: 7 } };
+  for (let i = 0; i < 12; i += 1) {
+    expect((await charts(device.token, manager, 'POST', one)).status).toBe(201);
+  }
+  const full = await charts(device.token, manager, 'POST', one);
+  expect(full).toMatchObject({
+    status: 422,
+    body: { error: { code: 'VALIDATION_FAILED', details: { reason: 'chartsFull', max: 12 } } },
+  });
 });

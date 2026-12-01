@@ -138,6 +138,8 @@ export const ICON_GLYPHS = Object.freeze({
   buy: 'cart-outline',
   /** Perlu dicek: what waits on an owner or Manajer. */
   attention: 'clipboard-alert-outline',
+  /** Beranda: the owner's saved charts. */
+  beranda: 'view-dashboard-outline',
   /** QuantityStepper: one fewer. (`add` is one more.) */
   decrease: 'minus',
   /** Stock: a count of what is on the shelf. */

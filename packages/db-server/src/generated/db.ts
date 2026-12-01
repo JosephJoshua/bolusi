@@ -42,6 +42,15 @@ export interface AiCalls {
   userId: string | null;
 }
 
+export interface AiCharts {
+  createdAt: Int8;
+  id: string;
+  position: number;
+  spec: Json;
+  tenantId: string;
+  userId: string;
+}
+
 export interface AiLimits {
   monthlyRp: Int8;
   scope: string;
@@ -1279,6 +1288,7 @@ export interface UserStores {
 
 export interface DB {
   aiCalls: AiCalls;
+  aiCharts: AiCharts;
   aiLimits: AiLimits;
   aiReads: AiReads;
   approvalRequests: ApprovalRequests;

@@ -638,6 +638,68 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/measure'),
   },
+  'GET /v1/ai/charts': {
+    // Saved charts are the acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/charts',
+      init: {
+        method: 'GET',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'a chart is counted only over the stores the acting person may read, checked per store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/ai/charts'),
+  },
+  'POST /v1/ai/charts': {
+    // Saved charts are the acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/charts',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({
+          measure: 'repair.received',
+          by: 'total',
+          period: { kind: 'month' },
+        }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'a chart is counted only over the stores the acting person may read, checked per store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/charts'),
+  },
+  'DELETE /v1/ai/charts/:id': {
+    // Saved charts are the acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/ai/charts/${ctx.tenantBUserId}`,
+      init: {
+        method: 'DELETE',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'a chart is counted only over the stores the acting person may read, checked per store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('DELETE', (ctx) => `/v1/ai/charts/${ctx.tenantBUserId}`),
+  },
   'POST /v1/ai/read/receipt': {
     // Read as the acting person; another business's person is not one of this device's.
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },

@@ -8,7 +8,11 @@
 // nothing.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import {
+  AI_CHARTS_MAX,
   AI_FEATURES,
+  ChartSpec,
+  type ChartsRes,
+  SaveChartReq,
   AiUsageRes,
   PutAiLimitReq,
   ReadCountSheetReq,
@@ -30,6 +34,7 @@ import { requireDevice } from '../auth/principal.js';
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
 import { answerRequest, planRequest, plannedQueries, storeDay } from '../ai/ask.js';
 import { runMeasure } from '../ai/catalog.js';
+import { chartQuery } from '../ai/charts.js';
 import { checkCountSheet, countSheetRequest } from '../ai/count-sheet.js';
 import { AiUnavailableError, type AiRequest } from '../ai/gateway.js';
 import { checkNota, notaRequest } from '../ai/nota.js';
@@ -51,12 +56,15 @@ import { withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
 import { zJson } from '../middleware/validator-hook.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
+import { uuidv7 } from '../uuidv7.js';
 
 const toRp = (milli: number): number => Math.ceil(milli / 1000);
 
 /** The photo types a model is sent; the media upload already checked the bytes are what they say. */
 /** What a kept reading is of; the `ai_reads.kind` check holds the same list. */
 type AiReadKind = 'nota' | 'countSheet' | 'receipt';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const READABLE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
@@ -374,6 +382,90 @@ export function createAiRouter(deps: ServerDeps) {
           }),
         ),
       )
+      // The person's saved charts, each counted now as them (ai/charts.ts): no model, no cost. A
+      // chart whose figure they may no longer read in any of its stores comes back without one.
+      .get('/charts', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const today = storeDay(deps.now());
+            const rows = await db
+              .selectFrom('aiCharts')
+              .select(['id', 'spec'])
+              .where('userId', '=', scope.userId)
+              .orderBy('position')
+              .orderBy('createdAt')
+              .execute();
+            const charts: ChartsRes['charts'][number][] = [];
+            for (const row of rows) {
+              const spec = ChartSpec.safeParse(row.spec);
+              // A spec this server no longer understands is left out, never counted wrongly.
+              if (!spec.success) continue;
+              let result: MeasureRes | null = null;
+              try {
+                result = await runMeasure(db, chartQuery(spec.data, today), scope.readable);
+              } catch (error) {
+                if (!(error instanceof ApiError)) throw error;
+              }
+              charts.push({ id: row.id, spec: spec.data, result });
+            }
+            return c.json({ today, charts } satisfies ChartsRes);
+          }),
+        ),
+      )
+      // Keeps a chart after the person's others: one they may count now, up to AI_CHARTS_MAX.
+      .post('/charts', zJson(SaveChartReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const spec = c.req.valid('json');
+            const now = deps.now();
+            // Refused here as it would be when opened: a figure they may not read, or a range too long.
+            await runMeasure(db, chartQuery(spec, storeDay(now)), scope.readable);
+            const kept = await db
+              .selectFrom('aiCharts')
+              .select((eb) => [
+                eb.fn.countAll<string>().as('count'),
+                eb.fn.max('position').as('last'),
+              ])
+              .where('userId', '=', scope.userId)
+              .executeTakeFirstOrThrow();
+            if (Number(kept.count) >= AI_CHARTS_MAX) {
+              throw new ApiError('VALIDATION_FAILED', { reason: 'chartsFull', max: AI_CHARTS_MAX });
+            }
+            const id = uuidv7(now);
+            await db
+              .insertInto('aiCharts')
+              .values({
+                tenantId: tenantIdFromContext(c),
+                id,
+                userId: scope.userId,
+                spec: JSON.stringify(spec),
+                position: (kept.last ?? -1) + 1,
+                createdAt: String(now),
+              })
+              .execute();
+            return c.json({ id }, 201);
+          }),
+        ),
+      )
+      // Removes one of the person's own saved charts; another person's is not found.
+      .delete('/charts/:id', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const id = c.req.param('id');
+            if (!UUID.test(id)) throw new ApiError('NOT_FOUND');
+            const removed = await db
+              .deleteFrom('aiCharts')
+              .where('userId', '=', scope.userId)
+              .where('id', '=', id)
+              .executeTakeFirst();
+            if (Number(removed.numDeletedRows) === 0) throw new ApiError('NOT_FOUND');
+            return c.body(null, 204);
+          }),
+        ),
+      )
       // An owner's question, answered from the catalog only (ai/ask.ts): the model plans which
       // measures to ask, the server counts them as the person, the model words the answer.
       .post('/ask', zJson(AskReq), (c) =>
@@ -409,9 +501,11 @@ export function createAiRouter(deps: ServerDeps) {
             }
             return out;
           });
-          if (results.length === 0) return c.json({ answer: plan.cannot, results: [] });
+          if (results.length === 0) {
+            return c.json({ answer: plan.cannot, results: [], today: context.today });
+          }
           const answer = await assistantCall(caller, answerRequest(question, results, context));
-          return c.json({ answer, results });
+          return c.json({ answer, results, today: context.today });
         }),
       )
       .post('/read/receipt', zJson(ReadReceiptReq), (c) => {

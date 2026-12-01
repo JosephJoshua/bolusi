@@ -105,6 +105,15 @@ const MATRIX: readonly Row[] = [
     text: 'Berapa pembayaran masuk bulan ini?',
   },
   { screen: 'assistant', state: 'offline', testId: 'assistant-screen', text: 'Tanya AI' },
+  // Beranda: saved charts counted now; none yet; with no connection it says so.
+  { screen: 'beranda', state: 'ready', testId: 'beranda-screen', text: 'Pembayaran masuk' },
+  { screen: 'beranda', state: 'empty', testId: 'beranda-empty', text: 'Belum ada grafik' },
+  {
+    screen: 'beranda',
+    state: 'offline',
+    testId: 'beranda-screen',
+    text: 'Belum terhubung internet. Grafik muncul lagi setelah terhubung.',
+  },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'savedHere', testId: 'sync-counter-ops' },
   // task 147: ops sent, 3 photos queued. The headline reads "Foto & video belum disinkronkan" (Photos and videos not synced
@@ -436,6 +445,44 @@ test('Tanya AI: an example question is answered beside the figures it came from'
       await check(page, 'screens', 'assistant-month-rows-end');
     }
   }
+});
+
+test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after asking', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  const field = page.getByTestId('assistant-question.field').first();
+  await field.fill('Biaya toko bulan ini untuk apa saja?');
+  await page.getByTestId('assistant-ask').click();
+  await expect(page.getByTestId('assistant-answer')).toContainText('listrik');
+  const save = page.locator('[data-testid^="assistant-save-"]').first();
+  await save.scrollIntoViewIfNeeded();
+  await save.click();
+  await expect(page.locator('[data-testid$=".saved"]').first()).toContainText(
+    'Tersimpan di Beranda',
+  );
+  await check(page, 'screens', 'assistant-saved');
+
+  await open(page, 'beranda', 'ready');
+  await expect(page.getByText('Bulan ini').first()).toBeVisible();
+  await check(page, 'screens', 'beranda-charts');
+  // The lower card's rows and its footer, scrolled into view.
+  await page.getByText('Lainnya', { exact: true }).scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'beranda-lower');
+  await page.locator('[data-testid^="beranda-remove-"]').first().click();
+  await expect(page.getByTestId('beranda-remove-confirm')).toBeVisible();
+  // The sheet slides up; shoot it once its last button has settled inside the screen.
+  const cancel = page.getByTestId('beranda-remove-confirm.cancel');
+  await expect
+    .poll(async () => {
+      const before = (await cancel.boundingBox())?.y;
+      await page.waitForTimeout(100);
+      return before === (await cancel.boundingBox())?.y;
+    })
+    .toBe(true);
+  await check(page, 'screens', 'beranda-remove');
+  await page.getByTestId('beranda-remove-confirm.confirm').click();
+  await expect(page.getByText('Pembayaran masuk')).toHaveCount(0);
 });
 
 test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({

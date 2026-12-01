@@ -687,5 +687,35 @@
     "dayRows": "Day by day",
     "dayRowsHide": "Hide day by day",
     "peak": "Highest {amount} ({day})"
+  },
+  "charts": {
+    "title": "Home",
+    "save": "Save to Home",
+    "saved": "Saved to Home",
+    "saveFailed": {
+      "offline": "Not connected. Try saving again later.",
+      "full": "Home already holds 12 charts. Remove one first.",
+      "denied": "You cannot save this chart.",
+      "unavailable": "The chart could not be saved. Try again."
+    },
+    "remove": "Remove",
+    "removeTitle": "Remove this chart from Home?",
+    "removeBody": "{title} no longer shows on Home. Its figures stay.",
+    "gone": "You can no longer see this figure.",
+    "empty": "No charts yet",
+    "emptyBody": "Ask about your business in Tanya AI, then save its chart here.",
+    "openAssistant": "Open Tanya AI",
+    "failure": {
+      "offline": "Not connected. Charts show again once connected.",
+      "denied": "You cannot open Home.",
+      "unavailable": "Charts could not be opened. Try again."
+    },
+    "retry": "Try again",
+    "period": {
+      "month": "This month",
+      "week": "This week",
+      "today": "Today",
+      "days": "Last {days} days"
+    }
   }
 }

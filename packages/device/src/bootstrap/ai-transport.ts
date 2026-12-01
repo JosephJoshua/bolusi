@@ -13,10 +13,12 @@ import { StaffAdminError } from '@bolusi/core';
 import {
   AiUsageRes,
   AskRes,
+  ChartsRes,
   PERSON_SESSION_HEADER,
   ReadCountSheetRes,
   ReadNotaRes,
   ReadReceiptRes,
+  type ChartSpec,
   type PutAiLimitReq,
   type ReceiptCategoryChoice,
 } from '@bolusi/schemas';
@@ -225,5 +227,82 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
     }
     const outcome = await outcomeOf(response);
     return outcome.kind === 'notYet' ? { kind: 'offline' } : outcome;
+  };
+}
+
+/** Why Beranda's charts or a save did not come through, as the screens say it. */
+export type ChartsFailure = 'offline' | 'denied' | 'unavailable';
+
+/** Saved charts on Beranda, kept on the server and counted there each time, as the person. */
+export interface ChartsPort {
+  list(input: {
+    readonly actingUserId: string;
+  }): Promise<
+    { readonly kind: 'listed'; readonly res: ChartsRes } | { readonly kind: ChartsFailure }
+  >;
+  save(input: {
+    readonly actingUserId: string;
+    readonly spec: ChartSpec;
+  }): Promise<'saved' | 'full' | ChartsFailure>;
+  remove(input: {
+    readonly actingUserId: string;
+    readonly id: string;
+  }): Promise<'removed' | ChartsFailure>;
+}
+
+export function createFetchCharts(config: AiTransportConfig): ChartsPort {
+  const doFetch = config.fetchImpl ?? fetch;
+  const call = async (
+    actingUserId: string,
+    init: RequestInit,
+    path: string,
+  ): Promise<Response | ChartsFailure> => {
+    const token = await config.deviceToken();
+    if (token === null) return 'denied';
+    const proof = (await config.personSession?.(actingUserId)) ?? null;
+    let response: Response;
+    try {
+      response = await doFetch(`${config.baseUrl}/v1/ai/charts${path}`, {
+        ...init,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'X-Acting-User': actingUserId,
+          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+        },
+      });
+    } catch {
+      return 'offline';
+    }
+    if (response.ok) return response;
+    if (response.status === 401 || response.status === 403) return 'denied';
+    if (response.status === 502 || response.status === 503 || response.status === 504) {
+      return 'offline';
+    }
+    return response;
+  };
+  return {
+    list: async ({ actingUserId }) => {
+      const response = await call(actingUserId, { method: 'GET' }, '');
+      if (typeof response === 'string') return { kind: response };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = ChartsRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+    },
+    save: async ({ actingUserId, spec }) => {
+      const response = await call(actingUserId, { method: 'POST', body: JSON.stringify(spec) }, '');
+      if (typeof response === 'string') return response;
+      if (response.ok) return 'saved';
+      const json = (await response.json().catch(() => null)) as {
+        readonly error?: { readonly details?: { readonly reason?: unknown } };
+      } | null;
+      return json?.error?.details?.reason === 'chartsFull' ? 'full' : 'unavailable';
+    },
+    remove: async ({ actingUserId, id }) => {
+      const response = await call(actingUserId, { method: 'DELETE' }, `/${encodeURIComponent(id)}`);
+      if (typeof response === 'string') return response;
+      // Already gone is what was asked.
+      return response.ok || response.status === 404 ? 'removed' : 'unavailable';
+    },
   };
 }
