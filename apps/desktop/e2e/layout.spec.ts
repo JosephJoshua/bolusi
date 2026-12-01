@@ -499,7 +499,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(5);
     // Thumbs up on the last answer, thanked once.
     await lastTurn().getByTestId('desktop.assistant.helpful').click();
-    await expect(lastTurn()).toContainText('Terima kasih atas masukannya.');
+    await expect(lastTurn()).toContainText('Terima kasih.');
     // The last answer's figure kept on Beranda, which holds it beside the ones kept before.
     await lastTurn().getByTestId('desktop.assistant.save').first().click();
     await expect(page.getByTestId('desktop.assistant.saved')).toContainText('Tersimpan di Beranda');

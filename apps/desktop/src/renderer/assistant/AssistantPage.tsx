@@ -42,7 +42,8 @@ import {
   MessageCircleQuestion,
   MessageSquarePlus,
   Plus,
-  Search,
+  RotateCcw,
+  SendHorizontal,
   Square,
   ThumbsDown,
   ThumbsUp,
@@ -245,14 +246,41 @@ function Conversation({
 }): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null);
   const asked = chat.turns.length;
-  // A new question scrolls into view with its "Menghitung…"; the answer then reads from the top.
+  // The latest question and its answer take at least the whole view, so a new question scrolls to
+  // its top with "Menghitung…" under it, and the answer then reads down from there.
+  const [viewport, setViewport] = useState(0);
   useEffect(() => {
+    const element = scroller.current;
+    if (element === null) return undefined;
+    const observer = new ResizeObserver(() => setViewport(element.clientHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (asked < 2) return;
     const at = scroller.current?.querySelector(`[data-turn="${String(asked - 1)}"]`);
     if (at instanceof HTMLElement) at.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [asked]);
   const last = chat.turns[chat.turns.length - 1];
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
+  const followUpList =
+    followUps.length === 0 || chat.asking ? null : (
+      <div className="flex flex-col gap-2" data-testid={`${TEST_ID}.followUps`}>
+        <p className="text-small font-semibold text-text-muted">{t('auth.assistant.followUp')}</p>
+        <div className="flex flex-wrap gap-2">
+          {followUps.map((question) => (
+            <Suggestion
+              key={question}
+              icon="next"
+              label={question}
+              onAsk={chat.ask}
+              testId={`${TEST_ID}.followUp`}
+            />
+          ))}
+        </div>
+      </div>
+    );
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
@@ -268,12 +296,12 @@ function Conversation({
               <span className="flex size-12 items-center justify-center rounded-full bg-info-bg text-primary">
                 <MessageCircleQuestion size={24} aria-hidden />
               </span>
-              <p className="text-heading font-semibold text-text">{t('auth.assistant.intro')}</p>
+              <p className="text-heading font-semibold text-text">{t('auth.assistant.welcome')}</p>
               <div className="flex max-w-2xl flex-wrap justify-center gap-2">
                 {ASSISTANT_EXAMPLES.map((example) => (
                   <Suggestion
                     key={example.id}
-                    icon="search"
+                    icon="ask"
                     label={example.question()}
                     onAsk={chat.ask}
                     testId={`${TEST_ID}.example`}
@@ -282,33 +310,27 @@ function Conversation({
               </div>
             </div>
           )}
-          {chat.turns.map((turn, index) => (
-            <Turn
-              key={turn.key}
-              turn={turn}
-              index={index}
-              onRate={(helpful) => chat.rate(turn.key, helpful)}
-              figureFooter={figureFooter}
-            />
-          ))}
-          {followUps.length === 0 || chat.asking ? null : (
-            <div className="flex flex-col gap-2" data-testid={`${TEST_ID}.followUps`}>
-              <p className="text-small font-semibold text-text-muted">
-                {t('auth.assistant.followUp')}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {followUps.map((question) => (
-                  <Suggestion
-                    key={question}
-                    icon="next"
-                    label={question}
-                    onAsk={chat.ask}
-                    testId={`${TEST_ID}.followUp`}
-                  />
-                ))}
+          {chat.turns.map((turn, index) => {
+            const latest = index === chat.turns.length - 1;
+            return (
+              <div
+                key={turn.key}
+                className="flex scroll-mt-4 flex-col gap-6"
+                data-turn={index}
+                // The view less the page's bottom padding.
+                style={latest && index > 0 ? { minHeight: Math.max(0, viewport - 24) } : undefined}
+              >
+                <Turn
+                  turn={turn}
+                  asking={chat.asking}
+                  onAsk={chat.ask}
+                  onRate={(helpful) => chat.rate(turn.key, helpful)}
+                  figureFooter={figureFooter}
+                />
+                {latest ? followUpList : null}
               </div>
-            </div>
-          )}
+            );
+          })}
         </div>
       </div>
       <form
@@ -321,11 +343,7 @@ function Conversation({
         <div className="mx-auto flex max-w-3xl items-end gap-3">
           <TextArea
             className="min-w-0 flex-1"
-            label={
-              chat.turns.length === 0
-                ? t('auth.assistant.field')
-                : t('auth.assistant.placeholderFollowUp')
-            }
+            label={t('auth.assistant.field')}
             placeholder={t('auth.assistant.placeholder')}
             value={chat.question}
             maxLength={ASSISTANT_QUESTION_MAX}
@@ -353,7 +371,7 @@ function Conversation({
             <Button
               type="submit"
               variant="primary"
-              icon={Search}
+              icon={SendHorizontal}
               label={t('auth.assistant.ask')}
               disabled={!chat.canAsk}
               data-testid={`${TEST_ID}.ask`}
@@ -371,12 +389,12 @@ function Suggestion({
   onAsk,
   testId,
 }: {
-  readonly icon: 'search' | 'next';
+  readonly icon: 'ask' | 'next';
   readonly label: string;
   readonly onAsk: (question: string) => void;
   readonly testId: string;
 }): React.JSX.Element {
-  const Glyph = icon === 'search' ? Search : CornerDownRight;
+  const Glyph = icon === 'ask' ? MessageCircleQuestion : CornerDownRight;
   return (
     <button
       type="button"
@@ -392,22 +410,20 @@ function Suggestion({
 
 function Turn({
   turn,
-  index,
+  asking,
+  onAsk,
   onRate,
   figureFooter,
 }: {
   readonly turn: ChatTurn<AssistantOutcome>;
-  readonly index: number;
+  readonly asking: boolean;
+  readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
   readonly figureFooter: Parameters<typeof Conversation>[0]['figureFooter'];
 }): React.JSX.Element {
   const outcome = turn.outcome;
   return (
-    <article
-      className="flex scroll-mt-4 flex-col gap-3"
-      data-turn={index}
-      data-testid={`${TEST_ID}.turn`}
-    >
+    <article className="flex flex-col gap-3" data-testid={`${TEST_ID}.turn`}>
       <p
         className="max-w-[85%] self-end whitespace-pre-wrap rounded-lg rounded-br-sm bg-info-bg px-4 py-2 text-body text-text"
         data-testid={`${TEST_ID}.asked`}
@@ -416,9 +432,18 @@ function Turn({
       </p>
       {outcome === null ? (
         turn.stopped ? (
-          <p className="text-small text-text-muted" data-testid={`${TEST_ID}.stopped`}>
-            {t('auth.assistant.stopped')}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3" data-testid={`${TEST_ID}.stopped`}>
+            <p className="text-small text-text-muted">{t('auth.assistant.stopped')}</p>
+            {asking ? null : (
+              <Button
+                variant="text"
+                icon={RotateCcw}
+                label={t('auth.assistant.askAgain')}
+                onClick={() => onAsk(turn.question)}
+                data-testid={`${TEST_ID}.askAgain`}
+              />
+            )}
+          </div>
         ) : (
           <p
             className="flex items-center gap-2 text-small text-text-muted"

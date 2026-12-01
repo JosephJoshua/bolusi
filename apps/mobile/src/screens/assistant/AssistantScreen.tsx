@@ -35,6 +35,7 @@ import {
   Button,
   ConfirmSheet,
   Icon,
+  InlineAction,
   ListRow,
   Text,
   TextButton,
@@ -140,21 +141,19 @@ export function AssistantScreen({ controls, onClose }: AssistantScreenProps): Re
       bottomAction={
         inHistory ? undefined : (
           <View style={styles.composer}>
-            <TextInput
-              label={
-                chat.turns.length === 0
-                  ? t('auth.assistant.field')
-                  : t('auth.assistant.placeholderFollowUp')
-              }
-              placeholder={t('auth.assistant.placeholder')}
-              value={chat.question}
-              onChangeText={chat.setQuestion}
-              multiline="fit"
-              maxLength={ASSISTANT_QUESTION_MAX}
-              autoCapitalize="sentences"
-              onSubmitEditing={chat.submit}
-              testID="assistant-question"
-            />
+            <View style={styles.composerField}>
+              <TextInput
+                label={t('auth.assistant.field')}
+                placeholder={t('auth.assistant.placeholder')}
+                value={chat.question}
+                onChangeText={chat.setQuestion}
+                multiline="fit"
+                maxLength={ASSISTANT_QUESTION_MAX}
+                autoCapitalize="sentences"
+                onSubmitEditing={chat.submit}
+                testID="assistant-question"
+              />
+            </View>
             {chat.asking ? (
               <Button
                 label={t('auth.assistant.stop')}
@@ -228,11 +227,14 @@ function Conversation({
   readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
 }): React.JSX.Element {
   const scroller = useRef<ScrollView>(null);
-  const tops = useRef(new Map<number, number>());
+  // The latest question and its answer take at least the whole view, so a new question can sit at
+  // its top with "Menghitung…" under it, and the answer then reads down from there.
+  const [viewport, setViewport] = useState(0);
   const asked = turns.length;
-  // A new question scrolls up to the top with its "Menghitung…"; the answer then reads from there.
-  const [follow, setFollow] = useState<number | null>(null);
-  useEffect(() => setFollow(asked - 1), [asked]);
+  const scrollTo = useRef<number | null>(null);
+  useEffect(() => {
+    scrollTo.current = asked - 1;
+  }, [asked]);
   const last = turns[turns.length - 1];
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
@@ -242,6 +244,7 @@ function Conversation({
       style={styles.scroll}
       contentContainerStyle={styles.page}
       keyboardShouldPersistTaps="handled"
+      onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
       testID="assistant-conversation"
     >
       {turns.length > 0 ? null : (
@@ -250,13 +253,13 @@ function Conversation({
             <Icon name="ask" size={size.iconInline + 4} color={color.primary} />
           </View>
           <Text style={styles.welcomeText} accessibilityRole="header">
-            {t('auth.assistant.intro')}
+            {t('auth.assistant.welcome')}
           </Text>
           <View style={styles.suggestions}>
             {ASSISTANT_EXAMPLES.map((example) => (
               <Suggestion
                 key={example.id}
-                icon="search"
+                icon="ask"
                 label={example.question()}
                 onPress={() => onAsk(example.question())}
                 testID={`assistant-example-${example.id}`}
@@ -265,38 +268,46 @@ function Conversation({
           </View>
         </View>
       )}
-      {turns.map((turn, index) => (
-        <View
-          key={turn.key}
-          onLayout={(event) => {
-            tops.current.set(index, event.nativeEvent.layout.y);
-            if (follow === index) {
-              scroller.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: true });
-              setFollow(null);
+      {turns.map((turn, index) => {
+        const latest = index === turns.length - 1;
+        return (
+          <View
+            key={turn.key}
+            style={
+              latest ? [styles.latest, index > 0 ? { minHeight: viewport - space.md } : null] : null
             }
-          }}
-        >
-          <Turn
-            turn={turn}
-            onRate={(helpful) => onRate(turn.key, helpful)}
-            figureFooter={figureFooter}
-          />
-        </View>
-      ))}
-      {followUps.length === 0 || asking ? null : (
-        <View style={styles.followUps} testID="assistant-follow-ups">
-          <Text style={styles.followUpsLabel}>{t('auth.assistant.followUp')}</Text>
-          {followUps.map((question, index) => (
-            <Suggestion
-              key={question}
-              icon="followUp"
-              label={question}
-              onPress={() => onAsk(question)}
-              testID={`assistant-follow-up-${String(index)}`}
+            onLayout={(event) => {
+              if (scrollTo.current !== index) return;
+              scrollTo.current = null;
+              if (index > 0) {
+                scroller.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: true });
+              }
+            }}
+          >
+            <Turn
+              turn={turn}
+              asking={asking}
+              onAsk={onAsk}
+              onRate={(helpful) => onRate(turn.key, helpful)}
+              figureFooter={figureFooter}
             />
-          ))}
-        </View>
-      )}
+            {!latest || followUps.length === 0 || asking ? null : (
+              <View style={styles.followUps} testID="assistant-follow-ups">
+                <Text style={styles.followUpsLabel}>{t('auth.assistant.followUp')}</Text>
+                {followUps.map((question, i) => (
+                  <Suggestion
+                    key={question}
+                    icon="followUp"
+                    label={question}
+                    onPress={() => onAsk(question)}
+                    testID={`assistant-follow-up-${String(i)}`}
+                  />
+                ))}
+              </View>
+            )}
+          </View>
+        );
+      })}
     </ScrollView>
   );
 }
@@ -308,7 +319,7 @@ function Suggestion({
   onPress,
   testID,
 }: {
-  readonly icon: 'search' | 'followUp';
+  readonly icon: 'ask' | 'followUp';
   readonly label: string;
   readonly onPress: () => void;
   readonly testID: string;
@@ -328,10 +339,14 @@ function Suggestion({
 
 function Turn({
   turn,
+  asking,
+  onAsk,
   onRate,
   figureFooter,
 }: {
   readonly turn: ChatTurn<AssistantOutcome>;
+  readonly asking: boolean;
+  readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
   readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
 }): React.JSX.Element {
@@ -345,9 +360,21 @@ function Turn({
       </View>
       {outcome === null ? (
         turn.stopped ? (
-          <Text style={styles.muted} testID="assistant-stopped">
-            {t('auth.assistant.stopped')}
-          </Text>
+          <InlineAction
+            action={
+              asking ? null : (
+                <TextButton
+                  label={t('auth.assistant.askAgain')}
+                  icon="retry"
+                  onPress={() => onAsk(turn.question)}
+                  testID="assistant-ask-again"
+                />
+              )
+            }
+            testID="assistant-stopped"
+          >
+            <Text style={styles.muted}>{t('auth.assistant.stopped')}</Text>
+          </InlineAction>
         ) : (
           <View style={styles.asking} accessibilityLiveRegion="polite" testID="assistant-asking">
             <ActivityIndicator size="small" color={color.primary} />
@@ -374,7 +401,7 @@ function Turn({
             )}
           </View>
           {outcome.answer.figures.length === 0 ? null : (
-            <Text style={styles.heading} accessibilityRole="header">
+            <Text style={styles.sources} accessibilityRole="header">
               {t('auth.assistant.figures')}
             </Text>
           )}
@@ -474,14 +501,15 @@ function HistoryList({
                 opening === conversation.id ? (
                   <ActivityIndicator size="small" color={color.primary} />
                 ) : (
-                  <TextButton
-                    label={t('core.action.delete')}
+                  <Pressable
+                    accessibilityRole="button"
                     accessibilityLabel={t('auth.assistant.history.delete')}
-                    tone="danger"
                     onPress={() => onRemove(conversation)}
-                    edge="end"
+                    style={({ pressed }) => [styles.thumb, pressed ? styles.pressed : null]}
                     testID="assistant-delete"
-                  />
+                  >
+                    <Icon name="discard" size={size.iconInline} color={color.textMuted} />
+                  </Pressable>
                 )
               }
               testID="assistant-conversation"
@@ -543,8 +571,9 @@ const styles = StyleSheet.create({
     maxWidth: 720,
     alignSelf: 'center',
   },
-  composer: { gap: space.sm },
-  welcome: { alignItems: 'center', gap: space.md, paddingTop: space.xl },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
+  composerField: { flex: 1 },
+  welcome: { alignItems: 'center', gap: space.md, paddingTop: space.md },
   welcomeIcon: {
     width: touch.min,
     height: touch.min,
@@ -569,6 +598,7 @@ const styles = StyleSheet.create({
   },
   suggestionLabel: { ...type.bodySm, color: color.text, flexShrink: 1 },
   pressed: { opacity: 0.6 },
+  latest: { gap: space.xl },
   followUps: { gap: space.sm },
   followUpsLabel: { ...type.caption, color: color.textMuted, fontWeight: '700' },
   turn: { gap: space.md },
@@ -612,7 +642,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rated: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
-  heading: { ...type.heading, color: color.text },
+  sources: { ...type.caption, color: color.textMuted, fontWeight: '700', marginBottom: -space.xs },
   kept: { ...type.bodySm, color: color.textMuted },
   save: { alignItems: 'flex-start', gap: space.xs, paddingTop: space.xs },
   saveFailed: { ...type.bodySm, color: color.danger },

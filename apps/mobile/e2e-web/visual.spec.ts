@@ -473,7 +473,7 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await check(page, 'screens', 'assistant-clarify');
   // Thumbs up, thanked once.
   await page.getByTestId('assistant-helpful').last().click();
-  await expect(page.getByText('Terima kasih atas masukannya.')).toBeVisible();
+  await expect(page.getByText('Terima kasih.')).toBeVisible();
   // A question stopped before its answer never gets one.
   await page.getByTestId('assistant-follow-up-0').click();
   await expect(page.getByTestId('assistant-stop')).toBeVisible();

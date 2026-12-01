@@ -703,12 +703,12 @@
     },
     "newChat": "New conversation",
     "stop": "Stop",
-    "stopped": "Question stopped.",
-    "followUp": "Ask next",
+    "stopped": "Answer stopped.",
+    "followUp": "Follow-up questions",
     "placeholderFollowUp": "Ask a follow-up",
     "helpful": "Helpful answer",
     "notHelpful": "Unhelpful answer",
-    "rated": "Thanks for the feedback.",
+    "rated": "Thank you.",
     "hidden": "This answer is no longer shown because you may no longer see its figures.",
     "history": {
       "title": "History",
@@ -719,10 +719,12 @@
       "kept": "Conversations are kept {days} days after the last question.",
       "delete": "Delete conversation",
       "confirmDelete": "Delete this conversation?",
-      "confirmDeleteBody": "Its questions and answers can’t be opened again.",
+      "confirmDeleteBody": "This conversation will be deleted and can’t be opened again.",
       "gone": "This conversation was deleted.",
       "loading": "Loading history…"
-    }
+    },
+    "askAgain": "Ask again",
+    "welcome": "Ask about your business figures"
   },
   "charts": {
     "title": "Home",

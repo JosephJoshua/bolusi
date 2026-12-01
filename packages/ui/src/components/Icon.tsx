@@ -166,8 +166,10 @@ export const ICON_GLYPHS = Object.freeze({
   /** Tanya AI: an answer did not help, not yet said / said. */
   notHelpful: 'thumb-down-outline',
   notHelpfulChosen: 'thumb-down',
-  /** Tanya AI's welcome: ask a question. */
+  /** Tanya AI's welcome and suggested questions: ask a question. */
   ask: 'message-question-outline',
+  /** Tanya AI: deletes a kept conversation, after asking. */
+  discard: 'trash-can-outline',
 } as const);
 
 export type IconName = keyof typeof ICON_GLYPHS;
