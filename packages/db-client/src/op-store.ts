@@ -89,6 +89,15 @@ function makeTx(db: Kysely<ClientDatabase>): OpAppendTx {
       return head === undefined ? null : { seq: head.seq, hash: head.hash };
     },
 
+    async readEntityTimestamp(entityType: string, entityId: string): Promise<number | null> {
+      const rows = await sql<{ latest: number | null }>`
+        SELECT MAX(timestamp_ms) AS latest FROM operations
+        WHERE entity_type = ${entityType} AND entity_id = ${entityId}
+      `.execute(db);
+      const latest = rows.rows[0]?.latest;
+      return latest === null || latest === undefined ? null : Number(latest);
+    },
+
     async hasOp(id: string): Promise<boolean> {
       // The dedup key (05 §5): a pre-existing id is inert — not inserted, not projected.
       const rows = await sql<{ one: number }>`

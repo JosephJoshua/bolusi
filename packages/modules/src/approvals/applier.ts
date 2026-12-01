@@ -5,6 +5,7 @@ import type { ProjectionApplier, ProjectionTableManifest } from '@bolusi/core';
 
 import { APPROVAL_ENTITY, APPROVAL_OP, type ApprovalStatus } from './constants.js';
 import type { ApprovalsDatabase } from './schema.js';
+import { canonicalJson } from '../shared/canonical-json.js';
 
 export const approvalRequestsTable: ProjectionTableManifest = {
   columns: {
@@ -52,7 +53,7 @@ export const requestedApplier: ProjectionApplier<ApprovalsDatabase> = async (db,
       kind: payload.kind,
       targetType: payload.target.entityType,
       targetId: payload.target.entityId,
-      inputJson: JSON.stringify(payload.input),
+      inputJson: canonicalJson(payload.input),
       amount: payload.amount,
       reason: payload.reason,
       basis: payload.basis,

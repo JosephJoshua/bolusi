@@ -127,6 +127,14 @@ class SqliteOpStore implements OpAppendStore {
           const head = rows.rows[0];
           return head === undefined ? null : { seq: head.seq, hash: head.hash };
         },
+        readEntityTimestamp: async (entityType: string, entityId: string) => {
+          const rows = await sql<{ latest: number | null }>`
+            SELECT MAX(timestamp_ms) AS latest FROM operations
+            WHERE entity_type = ${entityType} AND entity_id = ${entityId}
+          `.execute(this.db);
+          const latest = rows.rows[0]?.latest;
+          return latest === null || latest === undefined ? null : Number(latest);
+        },
         hasOp: async (id: string) => {
           const rows = await sql<{ one: number }>`
             SELECT 1 AS one FROM operations WHERE id = ${id} LIMIT 1

@@ -30,6 +30,8 @@ export interface OpAppendTx {
   readChainHead(deviceId: string): Promise<ChainHead | null>;
   /** Whether an op with this `id` already exists locally — the dedup key (05 §5). */
   hasOp(id: string): Promise<boolean>;
+  /** The latest timestamp of any op this device holds for the entity, or `null` for none. */
+  readEntityTimestamp(entityType: string, entityId: string): Promise<number | null>;
   /** Insert a completed op row, born `syncStatus = 'local'` (03 §3 birth state). */
   insertOp(row: OpRow): Promise<void>;
 }
@@ -99,6 +101,25 @@ export interface AppendLocalOpsResult {
 }
 
 /**
+ * One stamp for the whole command (04 §5.2): the device clock, or just after the latest change this
+ * device holds of a record the command changes, whichever is later. Folds order a record's changes
+ * by their stamps, so a phone whose clock runs behind another's would otherwise stamp its change
+ * (a void, an approval) before the change it acted on, and every fold would apply it to nothing.
+ */
+async function commandTimestamp(
+  tx: OpAppendTx,
+  drafts: readonly OpDraft[],
+  now: number,
+): Promise<number> {
+  let timestamp = now;
+  for (const draft of drafts) {
+    const latest = await tx.readEntityTimestamp(draft.entityType, draft.entityId);
+    if (latest !== null && latest >= timestamp) timestamp = latest + 1;
+  }
+  return timestamp;
+}
+
+/**
  * Append one command's ops locally, atomically with projection application (04 §5.1).
  *
  * @throws {GenesisRuleError} if the first op on the device is not a valid genesis op.
@@ -111,7 +132,7 @@ export async function appendLocalOps(
   const { store, drafts, context, crypto, applyProjection } = options;
 
   return store.transaction(async (tx) => {
-    const timestamp = options.now(); // one stamp for the whole command (04 §5.2)
+    const timestamp = await commandTimestamp(tx, drafts, options.now());
     let head = await tx.readChainHead(context.deviceId);
     const appended: AppendedOp[] = [];
 

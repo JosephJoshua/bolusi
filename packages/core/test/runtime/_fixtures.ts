@@ -207,6 +207,7 @@ export class FaultInjectingStore implements OpAppendStore {
       fn({
         readChainHead: (deviceId) => tx.readChainHead(deviceId),
         hasOp: (id) => tx.hasOp(id),
+        readEntityTimestamp: (entityType, entityId) => tx.readEntityTimestamp(entityType, entityId),
         insertOp: (row) => {
           const error = this.fault();
           return error === null ? tx.insertOp(row) : Promise.reject(error);
