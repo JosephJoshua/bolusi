@@ -1,0 +1,18 @@
+{
+  "opType": {
+    "priceCategoriesSet": "Price categories set",
+    "customerCategorySet": "Customer price category set",
+    "customerBonLimitSet": "Customer bon limit set"
+  },
+  "refusal": {
+    "otherBusiness": "This list belongs to another business.",
+    "sameName": "Two price categories cannot share a name.",
+    "listedTwice": "A price category is listed twice.",
+    "customerNotFound": "This customer is not in this store.",
+    "categoryNotFound": "This price category is no longer on the list.",
+    "needsPhone": "Add the customer’s phone number first."
+  },
+  "category": {
+    "umum": "Umum"
+  }
+}

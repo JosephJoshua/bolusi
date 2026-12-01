@@ -1137,6 +1137,37 @@ export interface Roles {
   tenantId: string;
 }
 
+export interface SalesCustomerBonLimits {
+  bonLimit: Int8 | null;
+  customerId: string;
+  id: string;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface SalesCustomerCategories {
+  categoryId: string | null;
+  customerId: string;
+  id: string;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface SalesPriceCategories {
+  archived: number;
+  bonLimit: Int8;
+  id: string;
+  name: string;
+  position: number;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface SearchWords {
   groupsJson: string;
   tenantId: string;
@@ -1315,6 +1346,9 @@ export interface DB {
   roleLimits: RoleLimits;
   rolePermissions: RolePermissions;
   roles: Roles;
+  salesCustomerBonLimits: SalesCustomerBonLimits;
+  salesCustomerCategories: SalesCustomerCategories;
+  salesPriceCategories: SalesPriceCategories;
   searchWords: SearchWords;
   stores: Stores;
   systemDeviceChainState: SystemDeviceChainState;
