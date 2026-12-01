@@ -26,6 +26,8 @@ export const INVENTORY_KEYS = [
   'inventory.refusal.wrongSource',
   'inventory.refusal.categoryNotFound',
   'inventory.refusal.categoryInvalid',
+  'inventory.refusal.optionInvalid',
+  'inventory.refusal.optionTaken',
   'inventory.opType.stockSent',
   'inventory.opType.transferSent',
   'inventory.opType.transferReceived',

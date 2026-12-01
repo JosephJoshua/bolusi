@@ -171,13 +171,19 @@ async function requireItems(
       ...new Set(rows.filter((row) => (row.price !== null) === setting).map((row) => row.itemId)),
     ];
     if (asked.length === 0) continue;
+    // A price belongs to an item, or to a product whose options share it (an option may override).
     let query = db
       .selectFrom('inventoryItems')
-      .select('id')
+      .select(['id', 'productId'])
       .where('tenantId', '=', op.tenantId)
-      .where('id', 'in', asked);
+      .where((eb) => eb.or([eb('id', 'in', asked), eb('productId', 'in', asked)]));
     if (setting) query = query.where('archived', '=', 0);
-    if ((await query.execute()).length === asked.length) continue;
+    const found = new Set<string>();
+    for (const row of await query.execute()) {
+      found.add(row.id);
+      if (row.productId !== null) found.add(row.productId);
+    }
+    if (asked.every((id) => found.has(id))) continue;
     throw refuse('itemNotFound', {
       code: 'ENTITY_NOT_FOUND',
       details: { field: 'prices', issue: 'an item is not on the list' },
