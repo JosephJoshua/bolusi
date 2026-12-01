@@ -1,3 +1,6 @@
 // The sales module's React DOM pieces for the counter PC app (apps/desktop only).
 export { registerSalesCatalog, tsales } from '../i18n.js';
+export { SalesRuntimeProvider, useSalesRuntime, type SalesRuntime } from '../runtime.js';
+export { managesPriceCategories } from '../category-settings.js';
+export { PriceCategoriesSettings, type PriceCategoriesSettingsProps } from './PriceCategories.js';
 export { SALES_PERMISSION } from '../constants.js';

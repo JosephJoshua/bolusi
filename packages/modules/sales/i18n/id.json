@@ -14,5 +14,35 @@
   },
   "category": {
     "umum": "Umum"
+  },
+  "currency": "Rp",
+  "categories": {
+    "title": "Kategori harga",
+    "intro": "Barang dapat diberi harga berbeda per kategori. Batas bon berlaku untuk tiap pelanggan di kategori itu; isi 0 jika tanpa bon.",
+    "summary": "Umum, Reseller, Grosir dan batas bonnya",
+    "name": "Nama kategori",
+    "namePlaceholder": "Contoh: Langganan",
+    "bon": "Batas bon",
+    "add": "Tambah kategori",
+    "remove": "Hapus",
+    "removeTitle": "Hapus kategori {name}?",
+    "removeMessage": "Setelah disimpan, pelanggan di kategori ini kembali ke harga dan batas bon Umum.",
+    "removeConfirm": "Hapus",
+    "save": "Simpan",
+    "saved": "Kategori harga disimpan.",
+    "nameRequired": "Tulis nama kategori.",
+    "nameTaken": "Nama ini sudah dipakai kategori lain.",
+    "bonTooHigh": "Batas bon terlalu besar.",
+    "bonPlaceholder": "0",
+    "removeNamed": "Hapus {name}"
+  },
+  "discard": {
+    "title": "Keluar tanpa menyimpan?",
+    "message": "Perubahan kategori harga akan hilang.",
+    "confirm": "Keluar",
+    "keep": "Tetap di sini"
+  },
+  "settings": {
+    "section": "Penjualan"
   }
 }
