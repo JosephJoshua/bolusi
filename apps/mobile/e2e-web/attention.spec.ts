@@ -170,3 +170,33 @@ test('a busy store: every section full, in the same order as the PC', async ({ p
   await page.getByTestId('attention.lists').scrollIntoViewIfNeeded();
   await shoot(page, 'phone-busy-lists');
 });
+
+test('an owner opens a store cost its nota does not back, sees the nota, and marks it checked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const row = page.getByTestId('attention.notaMismatch.m-cost');
+  await page.mouse.move(180, 300);
+  await page.mouse.wheel(0, 2000);
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('Total nota');
+  await row.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-nota-mismatch');
+  await row.click();
+  await expect(page.getByTestId('attention.notaMismatchs.open')).toBeVisible();
+  await expect(page.getByTestId('attention.notaMismatchs.open.photo')).toBeVisible();
+  // Past the sheet's entrance.
+  await page.waitForTimeout(400);
+  await shoot(page, 'phone-nota-mismatch-open');
+  await page.getByTestId('attention.notaMismatchs.open.photo').scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-nota-mismatch-open-photo');
+  // The nota full screen, to read its figures; closing it lands back on the record.
+  await page.getByTestId('attention.notaMismatchs.open.photo').click();
+  await expect(page.getByTestId('attention.notaMismatchs.open.viewer')).toBeVisible();
+  await shoot(page, 'phone-nota-mismatch-zoomed');
+  await page.getByTestId('attention.notaMismatchs.open.viewer.close').click();
+  await expect(page.getByTestId('attention.notaMismatchs.open')).toBeVisible();
+  await page.getByTestId('attention.notaMismatchs.check').click();
+  await expect(page.getByTestId('attention.notaMismatchs')).toHaveCount(0);
+});

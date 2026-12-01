@@ -1081,7 +1081,9 @@
       "by": "By",
       "expected": "Expected",
       "counted": "Counted",
-      "countedAt": "Counted at"
+      "countedAt": "Counted at",
+      "notaTotal": "Nota total",
+      "notaDate": "Nota date"
     },
     "loweredCounts": {
       "title": "Stock lowered by a count",
@@ -1090,6 +1092,13 @@
     },
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
+    "notaMismatch": {
+      "title": "Costs their nota does not match",
+      "total": "Nota total {amount}, {gap} apart",
+      "date": "Nota dated {date}, {days} days before it was recorded",
+      "photo": "Nota photo",
+      "photoHint": "Nota photo · tap to enlarge"
+    },
     "belowList": {
       "title": "Priced below the list",
       "listed": "list {amount}"
