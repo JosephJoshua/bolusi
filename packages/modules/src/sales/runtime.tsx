@@ -20,17 +20,21 @@ export interface SalesRuntime extends SalesPort, LiveSource {}
 
 const SalesRuntimeContext = createRuntimeContext<SalesRuntime>('sales');
 
+/** Provides the sales runtime; with none (an app or build without selling) it passes through. */
 export function SalesRuntimeProvider({
   runtime,
   children,
 }: {
-  readonly runtime: SalesRuntime;
+  readonly runtime: SalesRuntime | null;
   readonly children: ReactNode;
 }): React.JSX.Element {
+  if (runtime === null) return <>{children}</>;
   return <SalesRuntimeContext.Provider runtime={runtime}>{children}</SalesRuntimeContext.Provider>;
 }
 
 export const useSalesRuntime = SalesRuntimeContext.useRuntime;
+/** The sales runtime where the app provides one (another module's screen), else null. */
+export const useOptionalSalesRuntime = SalesRuntimeContext.useOptionalRuntime;
 
 /** A sales read kept live across local and pulled changes (04 §7). */
 export function useSalesQuery<TData>(

@@ -41,6 +41,10 @@ import { movementLine, stockText } from '../labels.js';
 import { type ItemDetailRow, type ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { PartCost } from './PartCost.js';
+import { SALES_PERMISSION } from '../../sales/constants.js';
+import type { PriceList } from '../../sales/item-prices.js';
+import { useOptionalSalesRuntime } from '../../sales/runtime.js';
+import { ItemPrices } from '../../sales/screens/ItemPrices.js';
 
 export interface PartDetailProps {
   readonly itemId: string;
@@ -50,6 +54,8 @@ export interface PartDetailProps {
   readonly onCount: (part: ItemRow) => void;
   /** Damaged parts into Rusak, or back into stock. */
   readonly onRusak: (part: ItemRow, move: RusakMove) => void;
+  /** Changes one of the item's sell price lists, where the app wires selling. */
+  readonly onEditPrices?: ((part: ItemDetailRow, list: PriceList) => void) | undefined;
   /** What the last step did ("Jumlah stok disimpan."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
@@ -65,6 +71,7 @@ export function PartDetail({
   onEdit,
   onCount,
   onRusak,
+  onEditPrices,
   notice,
   onClearNotice,
   hideBack = false,
@@ -75,6 +82,9 @@ export function PartDetail({
   const canCount = runtime.hasPermission(INVENTORY_PERMISSION.count);
   const canRestore = runtime.hasPermission(INVENTORY_PERMISSION.restoreRusak);
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
+  // Sell prices where the app wires selling too, for people who may see them.
+  const sales = useOptionalSalesRuntime();
+  const seesPrices = sales?.hasPermission(SALES_PERMISSION.read) ?? false;
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
@@ -220,6 +230,14 @@ export function PartDetail({
                 ) : null}
               </Card>
 
+              {seesPrices ? (
+                <ItemPrices
+                  itemId={row.id}
+                  onEdit={(list) => onEditPrices?.(row, list)}
+                  onBack={onBack}
+                  testID={testID}
+                />
+              ) : null}
               {seesCosts ? <PartCost itemId={row.id} onBack={onBack} testID={testID} /> : null}
 
               {facts.length === 0 && !canManage ? null : (

@@ -50,5 +50,25 @@
   },
   "amount": {
     "currency": "Rp"
+  },
+  "prices": {
+    "title": "Harga jual",
+    "notSet": "Belum diatur",
+    "fromUmum": "Ikut harga Umum",
+    "storeOwn": "Harga toko ini",
+    "storeOverList": "Harga toko ini (harga usaha {list})",
+    "editList": "Ubah harga usaha",
+    "editStore": "Ubah harga toko",
+    "listTitle": "Harga usaha",
+    "listLead": "Berlaku di semua toko.",
+    "storeTitle": "Harga toko ini",
+    "storeLead": "Hanya berlaku di toko ini.",
+    "emptyMeans": "Jika kosong: {amount}",
+    "category": "Kategori",
+    "price": "Harga",
+    "save": "Simpan",
+    "saved": "Harga jual disimpan.",
+    "discard": "Harga yang sudah diketik akan hilang.",
+    "storeNow": "Toko ini memakai {amount}"
   }
 }

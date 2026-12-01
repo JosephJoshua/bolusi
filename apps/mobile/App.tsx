@@ -2034,6 +2034,7 @@ export default function App(props: AppProps): React.JSX.Element {
                               <ItemsHome
                                 inventory={itemsRuntime}
                                 purchasing={props.repair.purchasing}
+                                sales={salesRuntime}
                                 printer={documentPrinter}
                                 syncChip={homeSyncChip}
                                 avatar={homeAvatar}

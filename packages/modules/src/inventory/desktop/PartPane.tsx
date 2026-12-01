@@ -28,6 +28,9 @@ import { type ItemDetailRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { CountDialog, PartDialog, RusakDialog } from './dialogs.js';
 import { PartCostSection } from './PartCost.js';
+import { SALES_PERMISSION } from '../../sales/constants.js';
+import { ItemPricesSection } from '../../sales/desktop/ItemPrices.js';
+import { useOptionalSalesRuntime } from '../../sales/runtime.js';
 
 export interface PartPaneProps {
   readonly itemId: string;
@@ -50,6 +53,9 @@ export function PartPane({
   const canCount = runtime.hasPermission(INVENTORY_PERMISSION.count);
   const canRestore = runtime.hasPermission(INVENTORY_PERMISSION.restoreRusak);
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
+  // Sell prices where the app wires selling too, for people who may see them.
+  const sales = useOptionalSalesRuntime();
+  const seesPrices = sales?.hasPermission(SALES_PERMISSION.read) ?? false;
   const [reloadNonce, setReloadNonce] = useState(0);
   const [task, setTask] = useState<Task>('none');
   const { note: done, say: setDone } = useDoneNote();
@@ -196,6 +202,7 @@ export function PartPane({
     const facts = itemFacts(row);
     return (
       <>
+        {seesPrices ? <ItemPricesSection itemId={row.id} /> : null}
         {seesCosts ? <PartCostSection itemId={row.id} /> : null}
 
         {facts.length === 0 && !canManage ? null : (

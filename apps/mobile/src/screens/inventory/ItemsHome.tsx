@@ -32,6 +32,7 @@ import {
   type PlaceStep,
   useToastScope,
 } from '@bolusi/modules/screen-kit';
+import { SalesRuntimeProvider, type SalesRuntime } from '@bolusi/modules/sales/screens';
 import { SegmentedControl, space } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -56,6 +57,8 @@ export interface ItemsHomeProps {
   readonly inventory: InventoryRuntime;
   /** Belanja's runtime; its section shows only for whoever may buy. */
   readonly purchasing?: PurchasingRuntime | undefined;
+  /** Selling's runtime: an item then shows its sell prices. */
+  readonly sales?: SalesRuntime | null | undefined;
   /** Prints a stock opname's paper count sheet from this phone; null where it cannot print. */
   readonly printer: DocumentPrinter | null;
   readonly syncChip: ReactNode;
@@ -70,6 +73,7 @@ export interface ItemsHomeProps {
 export function ItemsHome({
   inventory,
   purchasing,
+  sales = null,
   printer,
   syncChip,
   avatar,
@@ -215,13 +219,15 @@ export function ItemsHome({
   return (
     <InventoryRuntimeProvider runtime={inventory}>
       <View style={section === 'stock' ? styles.fill : styles.hidden}>
-        <PartsSurface
-          chrome={chrome}
-          place={place}
-          onRegisterPlaceStep={registerStockStep}
-          onRegisterDiscardGuard={registerStockGuard}
-          showStock={showStock}
-        />
+        <SalesRuntimeProvider runtime={sales}>
+          <PartsSurface
+            chrome={chrome}
+            place={place}
+            onRegisterPlaceStep={registerStockStep}
+            onRegisterDiscardGuard={registerStockGuard}
+            showStock={showStock}
+          />
+        </SalesRuntimeProvider>
       </View>
       {buys && purchasing !== undefined ? (
         <PurchasingRuntimeProvider runtime={purchasing}>
