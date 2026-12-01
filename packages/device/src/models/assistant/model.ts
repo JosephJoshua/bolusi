@@ -2,7 +2,9 @@
 // worded, and beside it each figure the answer came from, so every number can be checked. Both apps
 // draw these; the wording of periods, stores and amounts lives here once.
 import {
+  AI_FILTERS,
   AI_REST_ROW_KEY,
+  type AiFilters,
   type AiMeasure,
   type AskRes,
   type ChartSpec,
@@ -23,6 +25,7 @@ export const ASSISTANT_EXAMPLES = [
   { id: 'month', question: () => t('auth.assistant.example.month') },
   { id: 'costs', question: () => t('auth.assistant.example.costs') },
   { id: 'parts', question: () => t('auth.assistant.example.parts') },
+  { id: 'stock', question: () => t('auth.assistant.example.stock') },
 ] as const;
 
 /** One figure the answer was worded from, as a card shows it. */
@@ -30,10 +33,23 @@ export interface AssistantFigure {
   readonly key: string;
   /** "Servisan masuk". */
   readonly title: string;
-  /** "30 November 2026", "1–30 November 2026", "30 November – 1 Desember 2026". */
+  /**
+   * "30 November 2026", "1–30 November 2026", "30 November – 1 Desember 2026"; "Per 30 November
+   * 2026" for what stood at the end of a day (stock on hand).
+   */
   readonly period: string;
+  /**
+   * What it was narrowed to, "Merek Samsung · Teknisi Andi" (a part by its own words, under a title
+   * that already says "Sparepart"), or null for everything.
+   */
+  readonly filter: string | null;
   /** "Sorong Kota", "Sorong Kota, Sentani", or "Belum ada toko". */
   readonly stores: string;
+  /**
+   * The line under the title: the period, then the stores, unless the rows already name each
+   * store ("1–30 November 2026 · Sorong Kota, Sentani", or "1–30 November 2026" per store).
+   */
+  readonly meta: string;
   /** "3" or "Rp 150.000". */
   readonly totalText: string;
   /** The breakdown, largest first (days in order); empty for a total. */
@@ -111,6 +127,16 @@ export function periodName(from: string, to: string): string {
   return `${dayName(from)} – ${dayName(to)}`;
 }
 
+/** A filter as the card says it, in the catalog's order. */
+export function filterName(filter: AiFilters | undefined): string | null {
+  if (filter === undefined) return null;
+  const parts = AI_FILTERS.flatMap((name) => {
+    const words = filter[name];
+    return words === undefined ? [] : [t(`auth.assistant.filter.${name}`, { words })];
+  });
+  return parts.length === 0 ? null : parts.join(' · ');
+}
+
 function amount(unit: MeasureRes['unit'], value: number): string {
   return unit === 'rupiah' ? formatMoney(value) : formatNumber(value);
 }
@@ -170,15 +196,22 @@ export function assistantFigure(result: MeasureRes, index: number): AssistantFig
     days === null
       ? result.rows
       : days.columns.map((column) => ({ key: column.day, label: column.day, value: column.value }));
+  const stores =
+    result.stores.length === 0
+      ? t('auth.assistant.noStores')
+      : // A store's name never breaks across lines; the list breaks between names.
+        result.stores.map((store) => store.name.replace(/ /g, '\u00A0')).join(', ');
+  const period =
+    result.snapshot === true
+      ? t('auth.assistant.asOf', { day: dayName(result.to) })
+      : periodName(result.from, result.to);
   return {
     key: `${String(index)}:${result.measure}:${result.by}`,
     title: measureName(result.measure),
-    period: periodName(result.from, result.to),
-    stores:
-      result.stores.length === 0
-        ? t('auth.assistant.noStores')
-        : // A store's name never breaks across lines; the list breaks between names.
-          result.stores.map((store) => store.name.replace(/ /g, '\u00A0')).join(', '),
+    period,
+    filter: filterName(result.filter),
+    stores,
+    meta: result.by === 'store' && result.stores.length > 0 ? period : `${period} · ${stores}`,
     totalText: amount(result.unit, result.total),
     rows:
       result.by === 'total'

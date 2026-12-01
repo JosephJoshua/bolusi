@@ -24,6 +24,7 @@ export type JsonPrimitive = boolean | number | string | null;
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
 export interface AiCalls {
+  account: Generated<string>;
   cachedTokens: Generated<number>;
   costMrp: Generated<Int8>;
   createdAt: Int8;
@@ -32,6 +33,7 @@ export interface AiCalls {
   id: string;
   inputTokens: Generated<number>;
   latencyMs: number | null;
+  listMrp: Generated<Int8>;
   model: string;
   outputTokens: Generated<number>;
   reservedMrp: Int8;

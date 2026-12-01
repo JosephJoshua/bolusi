@@ -8,6 +8,13 @@ import type { AiFeature } from '@bolusi/schemas';
 
 export type AiProviderId = 'gemini' | 'qwen' | 'deepseek';
 
+/**
+ * Which of a provider's keys a call goes out on. A free key (Google AI Studio's free tier) costs
+ * nothing but has a small daily quota, and its provider may train on and read what it is sent.
+ * Every feature tries free keys first (Joseph, 2026-12-01, scans included).
+ */
+export type AiAccount = 'free' | 'paid';
+
 export interface AiPrice {
   /** First day (UTC, `YYYY-MM-DD`) this price applies; the first entry has none. */
   readonly from?: string;

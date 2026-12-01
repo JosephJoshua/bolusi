@@ -427,6 +427,8 @@ test('Tanya AI: an example question is answered beside the figures it came from'
     ['month', 'Berapa pembayaran masuk bulan ini?', '27 November'],
     ['costs', 'Biaya toko bulan ini untuk apa saja?', 'listrik'],
     ['parts', 'Sparepart apa yang paling banyak terpakai bulan ini?', 'LCD iPhone 11'],
+    // Stock on hand of one part: the card says what it was narrowed to, and on which day.
+    ['stock', 'Berapa stok LCD iPhone 11 di tiap toko?', '14 LCD iPhone 11'],
   ] as const) {
     await page.getByTestId('assistant-question.field').first().fill(question);
     await page.getByTestId('assistant-ask').click();
@@ -443,6 +445,10 @@ test('Tanya AI: an example question is answered beside the figures it came from'
       // The end of the list, 30 rows down.
       await page.getByText('30 Nov', { exact: true }).last().scrollIntoViewIfNeeded();
       await check(page, 'screens', 'assistant-month-rows-end');
+    }
+    if (example === 'stock') {
+      await expect(page.getByText('LCD iPhone 11', { exact: true })).toBeVisible();
+      await expect(page.getByText('Per 30 November 2026', { exact: true })).toBeVisible();
     }
   }
 });

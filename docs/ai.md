@@ -39,6 +39,16 @@ a row is skipped for a minute. Providers are switched on by setting their keys
 (`AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY`, `AI_DEEPSEEK_API_KEY`) with
 `AI_RP_PER_USD`; with no key, AI is off.
 
+Free keys (`AI_GEMINI_FREE_API_KEY` for Google AI Studio's free tier,
+`AI_QWEN_FREE_API_KEY` for a Model Studio account's free quota) are tried before
+any paid key, in the route's own model order, for every feature including scans
+(Joseph, 2026-12-01). The free tier lets the provider train on and read what it
+is sent; Joseph accepted that. A free call costs the business Rp 0, so limits
+count only real spending. Each `ai_calls` row says which key paid (`account`),
+what was paid (`cost_mrp`) and the listed price (`list_mrp`). A spent free quota
+(HTTP 429) hands over to the paid key, and the free key has its own breaker. A
+free key's project must have no billing, or the provider charges it.
+
 ## Reading paper
 
 `POST /v1/ai/read/nota` reads a supplier's nota from a photo the store already
@@ -124,14 +134,25 @@ or the budget is spent the cost stays unchecked and is read on a later run.
 ## The assistant's catalog
 
 Every figure the assistant states, and every saved chart, comes from a named measure in
-`apps/server/src/ai/catalog.ts` (servisan masuk, diambil, batal; pembayaran; refund; biaya toko
-and uang masuk lain from Kas; sparepart terpakai from Barang), never from SQL a model wrote.
-`POST /v1/ai/measure` runs one over store days (WIT), broken down by what that measure takes:
-store, day, technician, phone brand (servisan), Kas category (biaya, uang masuk) or part
-(sparepart). Per brand or per part, the ten largest rows are listed and the rest folded into
-one row such as "12 sparepart lain"; a category reads as the owner named it. It covers only the stores where the person has "Tanya AI"
-(`platform.ai_ask`, owners and Manajer by default) and the measure's own read permission;
-naming another store is refused.
+`apps/server/src/ai/catalog.ts`, never from SQL a model wrote: servisan masuk, diambil, batal and
+still in the shop; pembayaran; refund; biaya toko and uang masuk lain from Kas; sparepart terpakai
+and stock on hand from Barang; supplier bills from Belanja. `POST /v1/ai/measure` runs one over
+store days (WIT), broken down by what that measure takes: store, day, technician, phone brand
+(servisan), Kas category (biaya, uang masuk), part (sparepart, stock) or supplier (bills). Per
+brand, part or supplier, the ten largest rows are listed and the rest folded into one row such
+as "12 sparepart lain"; a category reads as the owner named it. Servisan in the shop and stock
+on hand are read at the end of the last day ("Per 30 November"), not over the days.
+
+A figure can be narrowed by `filter`: phone brand, model words and technician for servisan, part
+words for parts used, stock and bills, supplier for bills. Filters are the owner's words matched
+case-blind against the business's own names (every word somewhere in the name), never ids a model
+could guess; a filter a measure does not take is refused rather than ignored. The card says what
+it was narrowed to ("Merek Samsung · Teknisi Andi"), and a saved chart keeps its filter.
+
+It covers only the stores where the person has "Tanya AI" (`platform.ai_ask`, owners and Manajer
+by default) and the measure's own read permission: supplier bills carry buy prices, so they need
+"Tagihan supplier" (owners by default). Naming another store is refused. Not in the catalog yet:
+supplier debts, Kas balances, profit and margin, staff pay.
 
 `POST /v1/ai/ask` answers a question in a short fixed loop (`ai/ask.ts`): the model plans up
 to four catalog queries (never SQL), the server counts each as the person (a query they may

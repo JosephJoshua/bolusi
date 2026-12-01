@@ -52,6 +52,10 @@ const zConfig = z.object({
   AI_GEMINI_API_KEY: z.string().min(1).optional(),
   AI_QWEN_API_KEY: z.string().min(1).optional(),
   AI_DEEPSEEK_API_KEY: z.string().min(1).optional(),
+  // OPTIONAL. Free keys (Google AI Studio's free tier, a Model Studio account's free quota), tried
+  // before the paid ones; their calls cost nothing. A free key's project must have no billing.
+  AI_GEMINI_FREE_API_KEY: z.string().min(1).optional(),
+  AI_QWEN_FREE_API_KEY: z.string().min(1).optional(),
   AI_RP_PER_USD: z.coerce.number().positive().optional(),
 });
 
@@ -79,6 +83,8 @@ export type ServerConfig = {
     readonly geminiApiKey?: string;
     readonly qwenApiKey?: string;
     readonly deepseekApiKey?: string;
+    readonly geminiFreeApiKey?: string;
+    readonly qwenFreeApiKey?: string;
     readonly rpPerUsd: number;
   };
 };
@@ -101,10 +107,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       );
     }
   }
-  const { AI_GEMINI_API_KEY, AI_QWEN_API_KEY, AI_DEEPSEEK_API_KEY, AI_RP_PER_USD } = parsed.data;
-  const anyAiKey = [AI_GEMINI_API_KEY, AI_QWEN_API_KEY, AI_DEEPSEEK_API_KEY].some(
-    (key) => key !== undefined,
-  );
+  const {
+    AI_GEMINI_API_KEY,
+    AI_QWEN_API_KEY,
+    AI_DEEPSEEK_API_KEY,
+    AI_GEMINI_FREE_API_KEY,
+    AI_QWEN_FREE_API_KEY,
+    AI_RP_PER_USD,
+  } = parsed.data;
+  const anyAiKey = [
+    AI_GEMINI_API_KEY,
+    AI_QWEN_API_KEY,
+    AI_DEEPSEEK_API_KEY,
+    AI_GEMINI_FREE_API_KEY,
+    AI_QWEN_FREE_API_KEY,
+  ].some((key) => key !== undefined);
   if (anyAiKey && AI_RP_PER_USD === undefined) {
     throw new Error(
       'Invalid server configuration (security-guide §10): AI_RP_PER_USD: required with an AI provider key',
@@ -139,6 +156,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
             ...(AI_GEMINI_API_KEY === undefined ? {} : { geminiApiKey: AI_GEMINI_API_KEY }),
             ...(AI_QWEN_API_KEY === undefined ? {} : { qwenApiKey: AI_QWEN_API_KEY }),
             ...(AI_DEEPSEEK_API_KEY === undefined ? {} : { deepseekApiKey: AI_DEEPSEEK_API_KEY }),
+            ...(AI_GEMINI_FREE_API_KEY === undefined
+              ? {}
+              : { geminiFreeApiKey: AI_GEMINI_FREE_API_KEY }),
+            ...(AI_QWEN_FREE_API_KEY === undefined ? {} : { qwenFreeApiKey: AI_QWEN_FREE_API_KEY }),
           },
         }
       : {}),

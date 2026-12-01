@@ -27,8 +27,9 @@ export function FigureCard({
         <Text style={styles.figureName}>{figure.title}</Text>
         <Text style={styles.total}>{figure.totalText}</Text>
       </View>
+      {figure.filter === null ? null : <Text style={styles.filter}>{figure.filter}</Text>}
       {/* Its own line, the full width, so the period and stores never squeeze the title. */}
-      <Text style={styles.figureMeta}>{`${figure.period} · ${figure.stores}`}</Text>
+      <Text style={styles.figureMeta}>{figure.meta}</Text>
       {figure.days === null ? null : <DayColumns days={figure.days} figureKey={figure.key} />}
       {figure.days === null || figure.rows.length === 0 ? null : (
         // A full-width row, as on the PC: the days' rows open right under it.
@@ -115,6 +116,7 @@ const styles = StyleSheet.create({
   },
   figureName: { ...type.bodyBold, color: color.text, flexGrow: 1, flexShrink: 1 },
   figureMeta: { ...type.bodySm, color: color.textMuted },
+  filter: { ...type.bodySm, color: color.text },
   total: { ...type.heading, color: color.text, ...numeric },
   row: {
     gap: space.xs,
