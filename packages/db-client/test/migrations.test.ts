@@ -84,6 +84,9 @@ const SPEC_TABLES = [
   'repair_ticket_photos',
   'repair_tickets',
   'roles_directory',
+  'sales_customer_bon_limits',
+  'sales_customer_categories',
+  'sales_price_categories',
   'search_words',
   'sync_state',
   'user_pin_verifiers',
@@ -156,6 +159,9 @@ const SPEC_INDEXES = [
   'idx_repair_tickets_device_counter',
   'idx_repair_tickets_number',
   'idx_repair_tickets_store_created',
+  'idx_sales_customer_bon_limits_customer',
+  'idx_sales_customer_categories_customer',
+  'idx_sales_price_categories_tenant',
 ];
 
 let driver: DbDriver;
