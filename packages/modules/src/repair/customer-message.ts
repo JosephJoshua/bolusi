@@ -11,17 +11,23 @@ import { tn, type RepairKey } from './i18n.js';
 import type { QuoteLineRow, TicketDetailRow } from './queries.js';
 import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
 import { statusLink } from './status-link.js';
+import { reviewAsked } from './reminders.js';
 
 export { whatsAppNumber, whatsAppUrl };
 
-export type CustomerMessageKind = 'statusLink' | 'ready' | 'priceChange';
+export type CustomerMessageKind = 'statusLink' | 'ready' | 'priceChange' | 'review';
 
 /** The button that writes each message: send the link, tell the customer, or ask them. */
 export const MESSAGE_ACTION_KEY: Readonly<Record<CustomerMessageKind, RepairKey>> = {
   statusLink: 'repair.message.sendLink',
   ready: 'repair.message.notify',
   priceChange: 'repair.message.ask',
+  review: 'repair.message.askReview',
 };
+
+/** The messages whose tap is recorded: a reminder to collect, and the review ask. */
+export const RECORDED_MESSAGE: Readonly<Partial<Record<CustomerMessageKind, 'pickup' | 'review'>>> =
+  { ready: 'pickup', review: 'review' };
 
 /** The servisan's status page under `site`; null without a link code or a site. */
 function linkOf(ticket: Pick<TicketDetailRow, 'statusCode'>, site: string | null): string | null {
@@ -37,12 +43,30 @@ function linkOf(ticket: Pick<TicketDetailRow, 'statusCode'>, site: string | null
 export function customerMessageKind(
   ticket: Pick<
     TicketDetailRow,
-    'location' | 'outcome' | 'pendingProposals' | 'customerPhone' | 'statusCode'
+    | 'location'
+    | 'outcome'
+    | 'pendingProposals'
+    | 'customerPhone'
+    | 'statusCode'
+    | 'claimOfTicketId'
+    | 'events'
   >,
   can: Pick<RepairAbilities, 'intake' | 'quoteChange'>,
   site: string | null = null,
+  reviewLink: string | null = null,
 ): CustomerMessageKind | null {
-  if (ticket.location !== 'in_store' || whatsAppNumber(ticket.customerPhone) === null) return null;
+  if (whatsAppNumber(ticket.customerPhone) === null) return null;
+  if (ticket.location !== 'in_store') {
+    // After pickup, when this customer is due a review ask (the caller passes the link only then);
+    // a claim's customer is not asked to praise a repair that came back.
+    return can.intake &&
+      reviewLink !== null &&
+      ticket.outcome === 'repaired' &&
+      ticket.claimOfTicketId === null &&
+      !reviewAsked(ticket.events)
+      ? 'review'
+      : null;
+  }
   if (ticket.outcome === 'cancelled') return can.intake ? 'ready' : null;
   if (ticket.pendingProposals > 0) return can.quoteChange ? 'priceChange' : null;
   if (ticket.outcome === 'repaired') return can.intake ? 'ready' : null;
@@ -56,10 +80,27 @@ export function customerMessageUrl(
   storeName: string | null,
   site: string | null = null,
   link: (number: string, text: string) => string = whatsAppUrl,
+  reviewLink: string | null = null,
 ): string | null {
   const number = whatsAppNumber(ticket.customerPhone);
-  return number === null ? null : link(number, customerMessage(kind, ticket, storeName, site));
+  return number === null
+    ? null
+    : link(number, customerMessage(kind, ticket, storeName, site, reviewLink));
 }
+
+const READY_OPENING = {
+  repaired: {
+    first: { plain: 'repair.message.ready', at: 'repair.message.readyAt' },
+    reminder: { plain: 'repair.message.reminder', at: 'repair.message.reminderAt' },
+  },
+  cancelled: {
+    first: { plain: 'repair.message.cancelled', at: 'repair.message.cancelledAt' },
+    reminder: {
+      plain: 'repair.message.reminderCancelled',
+      at: 'repair.message.reminderCancelledAt',
+    },
+  },
+} as const satisfies Record<string, Record<string, { plain: RepairKey; at: RepairKey }>>;
 
 function device(ticket: Pick<TicketDetailRow, 'deviceBrand' | 'deviceModel'>): string {
   return [ticket.deviceBrand.trim(), ticket.deviceModel.trim()].filter((s) => s !== '').join(' ');
@@ -99,6 +140,7 @@ export function customerMessage(
   ticket: TicketDetailRow,
   storeName: string | null,
   site: string | null = null,
+  reviewLink: string | null = null,
 ): string {
   // "Kak Yakobus", not "Kak Yakobus Mandowen": the first name is how the counter greets them.
   const name = ticket.customerName.trim().split(/\s+/)[0] ?? '';
@@ -128,13 +170,23 @@ export function customerMessage(
       tn('repair.message.askAgree'),
     ].join('\n');
   }
+  if (kind === 'review') {
+    return [
+      storeName === null
+        ? tn('repair.message.review', { name, device: phone })
+        : tn('repair.message.reviewAt', { name, device: phone, store: storeName }),
+      ...(reviewLink === null ? [] : [tn('repair.message.reviewLink', { link: reviewLink })]),
+      tn('repair.message.thanks'),
+    ].join('\n');
+  }
+  // Told before since it was ready: the next message reminds rather than announces.
+  const key =
+    READY_OPENING[ticket.outcome === 'cancelled' ? 'cancelled' : 'repaired'][
+      ticket.reminders > 0 ? 'reminder' : 'first'
+    ];
   const opening =
-    ticket.outcome === 'cancelled'
-      ? storeName === null
-        ? tn('repair.message.cancelled', { name, device: phone })
-        : tn('repair.message.cancelledAt', { name, device: phone, store: storeName })
-      : storeName === null
-        ? tn('repair.message.ready', { name, device: phone })
-        : tn('repair.message.readyAt', { name, device: phone, store: storeName });
+    storeName === null
+      ? tn(key.plain, { name, device: phone })
+      : tn(key.at, { name, device: phone, store: storeName });
   return [opening, number, ...owedLines(ticket), ...track, tn('repair.message.thanks')].join('\n');
 }

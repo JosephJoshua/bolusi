@@ -26,6 +26,7 @@ import {
 import { CircleCheck, ImagePlus, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import type { ReminderSettings } from '../reminders.js';
 import { repairAbilities, type RepairAbilities } from '../flows.js';
 import { tn, type RepairKey } from '../i18n.js';
 import {
@@ -49,11 +50,7 @@ import {
   type RowProblem,
 } from '../options-editor.js';
 import { useOptionsEditor } from '../options-editor-form.js';
-import {
-  useCancelFeesForm,
-  usePrintSettingsForm,
-  useUncollectedDaysForm,
-} from '../settings-forms.js';
+import { useCancelFeesForm, usePrintSettingsForm, useRemindersForm } from '../settings-forms.js';
 import { type PrintSettingsForm } from '../print-settings-form.js';
 import type { CancelFees, PrintSettings } from '../queries.js';
 import {
@@ -63,6 +60,7 @@ import {
   usePrintStoreName,
   useRepairRuntime,
   useRepairThumbnail,
+  useReminderSettings,
   useUncollectedLimit,
 } from '../runtime.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -672,50 +670,106 @@ function FeesForm({
   );
 }
 
-// ── HP belum diambil ───────────────────────────────────────────────────────────────────────────
+// ── Pengingat pelanggan ────────────────────────────────────────────────────────────────────────
 
 export function UncollectedSettings({ onDirtyChange }: RepairSettingsProps): React.JSX.Element {
   const [reload, setReload] = useState(0);
   const limit = useUncollectedLimit(reload);
+  const reminders = useReminderSettings(reload);
+  const both =
+    limit.status !== 'ready'
+      ? limit
+      : reminders.status !== 'ready'
+        ? reminders
+        : { status: 'ready' as const, data: { days: limit.data.days, reminders: reminders.data } };
   return (
     <SettingsPanel
       title={tn('repair.uncollected.title')}
-      lead={tn('repair.uncollected.intro')}
+      lead={tn('repair.uncollected.summary')}
       testId="repair.desk.uncollected"
     >
-      <QueryPanel query={limit} onRetry={() => setReload((n) => n + 1)}>
-        {(saved) => <UncollectedForm saved={saved.days} onDirtyChange={onDirtyChange} />}
+      <QueryPanel query={both} onRetry={() => setReload((n) => n + 1)}>
+        {(saved) => (
+          <UncollectedForm
+            savedDays={saved.days}
+            savedReminders={saved.reminders}
+            onDirtyChange={onDirtyChange}
+          />
+        )}
       </QueryPanel>
     </SettingsPanel>
   );
 }
 
 function UncollectedForm({
-  saved,
+  savedDays,
+  savedReminders,
   onDirtyChange,
 }: {
-  readonly saved: number;
+  readonly savedDays: number;
+  readonly savedReminders: ReminderSettings;
   readonly onDirtyChange: RepairSettingsProps['onDirtyChange'];
 }): React.JSX.Element {
-  const form = useUncollectedDaysForm(saved);
+  const form = useRemindersForm(savedDays, savedReminders);
   const { runner, dirty } = form;
   useReportDirty(dirty, onDirtyChange);
   const testId = 'repair.desk.uncollected';
 
   return (
-    <div className="flex flex-1 flex-col gap-4">
+    <div className="flex flex-1 flex-col gap-6">
       <Card>
-        <div className="max-w-xs">
-          <TextField
-            label={tn('repair.uncollected.days')}
-            hint={tn('repair.uncollected.hint')}
-            value={form.text}
-            onChange={(event) => form.setText(event.target.value)}
-            inputMode="numeric"
-            error={form.attempted && form.days === null ? tn('repair.uncollected.hint') : undefined}
-            data-testid={`${testId}.days`}
-          />
-        </div>
+        <Section title={tn('repair.reminders.pickupTitle')} testId={`${testId}.pickup`}>
+          <div className="grid max-w-xl grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-4">
+            {form.draft.pickupDays.map((text, index) => (
+              <TextField
+                key={index}
+                label={tn('repair.reminders.pickupDay', { number: index + 1 })}
+                value={text}
+                onChange={(event) => form.setPickupDay(index, event.target.value)}
+                inputMode="numeric"
+                error={form.errorAt('pickupDays', index)}
+                data-testid={`${testId}.pickup.${index}`}
+              />
+            ))}
+          </div>
+          <div className="max-w-xs">
+            <TextField
+              label={tn('repair.uncollected.days')}
+              hint={tn('repair.uncollected.intro')}
+              value={form.daysText}
+              onChange={(event) => form.setDaysText(event.target.value)}
+              inputMode="numeric"
+              error={form.daysError}
+              data-testid={`${testId}.days`}
+            />
+          </div>
+        </Section>
+      </Card>
+      <Card>
+        <Section title={tn('repair.reminders.reviewTitle')} testId={`${testId}.review`}>
+          <div className="grid max-w-xl gap-4">
+            <TextField
+              label={tn('repair.reminders.reviewLink')}
+              hint={tn('repair.reminders.reviewLinkHint')}
+              placeholder={tn('repair.reminders.reviewLinkPlaceholder')}
+              value={form.draft.reviewLink}
+              onChange={(event) => form.setReviewLink(event.target.value)}
+              inputMode="url"
+              error={form.errorAt('reviewLink')}
+              data-testid={`${testId}.reviewLink`}
+            />
+            <div className="max-w-xs">
+              <TextField
+                label={tn('repair.reminders.reviewDays')}
+                value={form.draft.reviewDays}
+                onChange={(event) => form.setReviewDays(event.target.value)}
+                inputMode="numeric"
+                error={form.errorAt('reviewDays')}
+                data-testid={`${testId}.reviewDays`}
+              />
+            </div>
+          </div>
+        </Section>
       </Card>
       <ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />
       <FormFooter>
@@ -725,7 +779,7 @@ function UncollectedForm({
           saved={form.notice}
           onSave={() => form.save()}
           onDiscard={form.discard}
-          saveLabel={tn('repair.uncollected.save')}
+          saveLabel={tn('repair.reminders.save')}
           testId={testId}
         />
       </FormFooter>

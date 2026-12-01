@@ -18,6 +18,7 @@ import {
   REPAIR_STORE_CANCEL_FEES_ENTITY,
   REPAIR_STORE_INTAKE_OPTIONS_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
+  REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   MAX_CHECKED_PHONES,
@@ -27,6 +28,7 @@ import {
   type WorkPhotoStage,
 } from './constants.js';
 import { findDeviceModelQuery } from './device-models.js';
+import { sameReminderSettings, type ReminderSettings } from './reminders.js';
 import {
   INTAKE_OPTION_LISTS,
   MAX_OPTIONS,
@@ -50,6 +52,7 @@ import {
   zIntakePhotosV2,
   zOptionId,
   zRecordedOption,
+  storeRemindersChangedPayload,
 } from './operations.js';
 import {
   cancelFeesQuery,
@@ -62,6 +65,7 @@ import {
   searchCustomersQuery,
   standardCancelFee,
   uncollectedDaysQuery,
+  reminderSettingsQuery,
   type CancelFees,
   type PrintSettings,
   type TicketDetailRow,
@@ -807,6 +811,54 @@ export async function setUncollectedDaysHandler(
     ],
     result: { days: input.days },
   };
+}
+
+export const setReminderSettingsInput = storeRemindersChangedPayload;
+export type SetReminderSettingsInput = z.input<typeof setReminderSettingsInput>;
+
+/** Set when this store reminds customers about a phone, and the review ask after pickup. */
+export async function setReminderSettingsHandler(
+  input: z.output<typeof setReminderSettingsInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<ReminderSettings>> {
+  if (ctx.storeId === null) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      { field: 'pickupDays', issue: 'this device has no store' },
+      'a store-less device cannot set its reminders',
+    );
+  }
+  const current = (await ctx.query(reminderSettingsQuery, {})).rows[0]!;
+  if (sameReminderSettings(current, input)) throw nothingChanged('pickupDays');
+  return {
+    ops: [
+      ctx.op({
+        type: REPAIR_OP.storeRemindersChanged,
+        entityType: REPAIR_STORE_REMINDERS_ENTITY,
+        entityId: ctx.storeId,
+        payload: { ...input },
+      }),
+    ],
+    result: input,
+  };
+}
+
+export const recordReminderInput = z
+  .object({ ticketId: z.string().min(1), about: z.enum(['pickup', 'review']) })
+  .strict();
+export type RecordReminderInput = z.input<typeof recordReminderInput>;
+
+/**
+ * Log that WhatsApp was opened to remind the customer about their phone, or to ask for a review
+ * after pickup. The person still presses send; the board counts the reminder from this tap.
+ */
+export async function recordReminderHandler(
+  input: z.output<typeof recordReminderInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  const type = input.about === 'pickup' ? REPAIR_OP.pickupReminded : REPAIR_OP.reviewAsked;
+  return { ops: [ticketOp(ctx, ticket.id, type, {})], result: { ticketId: ticket.id } };
 }
 
 const quoteChangeFields = {
