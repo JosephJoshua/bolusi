@@ -857,6 +857,57 @@ Agreed with Joseph:
 - Built in three steps: the list itself; the price at intake with the server floor; then
   suggestions, the gap list and the margin flag.
 
+## POS: selling goods (2026-12-01)
+
+Agreed with Joseph on 2026-11-29 and 2026-12-01. Stores sell accessories and
+spareparts today in Olsera; Bolusi replaces it. Every money and stock rule is
+checked by the server, and the whole sale works offline.
+
+- **Products with options:** a product such as "Softcase iPhone 13" has options
+  (Hitam, Biru); each option is a physical unit with its own stock. Prices belong to
+  the product and an option may override them. Per category field the owner marks
+  options as stocked ("stok per warna") or a note only ("catatan saja"). Phone model
+  makes a separate product; one product may fit several models. Lists show every
+  price and option stock without a click. Services ("Pasang tempered glass",
+  "Ongkir") are Jasa items with no stock.
+- **Prices:** one business-wide list of 2 to 3 price categories (Umum, Reseller,
+  Grosir). Every product has a price per category; an empty one falls back to Umum.
+  The main owner sets business prices and a store owner may override them for the
+  store; Manajer and Kasir cannot. Every change keeps who and when. No quantity
+  breaks. "Cek harga" shows all category prices and highlights a customer's.
+- **Customers:** one list shared with Servisan, matched by phone number. A sale may
+  be anonymous (Umum) or name a customer. New customers start as Umum; only an owner
+  or Manajer moves someone to another category, logged. Bon, Reseller and Grosir need
+  a phone number.
+- **The sale:** scan or search into a cart; prices come from the customer's category
+  and are never typed. Discounts below it need a reason: within the Manajer limit,
+  else "Minta persetujuan". No free-typed lines; an owner or Manajer can add a new
+  item from the cart. Selling past the stock Bolusi shows warns and goes to Perlu
+  dicek. Payment is cash, QRIS, EDC, transfer, split, or bon for a named customer
+  within its limit (default per category, owners raise it). Money lands in the
+  device's drawer. Carts can be held on the device; deleting one needs no approval,
+  and leftovers show at Tutup kas. Sales happen on the PC and on phones, and the
+  Jakarta Gudang sells to outside konter on the same screen.
+- **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
+  they are two counters.
+- **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
+  (Bluetooth), plus a WhatsApp receipt link. No PPN.
+- **Corrections:** a sale is never edited. "Batalkan penjualan" works until that
+  drawer's Tutup kas and always needs Manajer or owner approval; later it is a
+  return. Returns refund or exchange with approval, within 7 days unless an owner
+  allows later; warranty days are set per category, and an anonymous warranty is
+  found by receipt number. A warranty claim swaps the same item: the new one leaves
+  stock, the faulty one goes to Rusak, no money moves.
+- **AI order reading:** "Isi dari pesan" in the cart reads a pasted WhatsApp order
+  or chat screenshot. The model only copies lines, quantities and colours; the
+  device matches them with Bolusi's search and learns each buyer's words. The cart is
+  filled for review and nothing is sold until Bayar. It uses the "Baca kertas dengan
+  AI" switch.
+- **Later:** Olsera import, barcode labels, minimum stock and reorder list.
+- **Build order:** customers and price categories; options, sell prices and Cek
+  harga; the sale with payments and receipts; corrections and bon payments; AI
+  order reading.
+
 ## Blocking a lost device (2026-11-25)
 
 - Pengaturan › Perangkat (phone and PC) lists the store's devices with their last
@@ -915,7 +966,7 @@ phase/task workflow is retired.
 
 Agent mode is deferred to V2; payroll and tax/e-Faktur/PPN remain separate later
 scope decisions. Attendance, wholesale delivery, continuous GPS, chat, full
-reporting, desktop and standalone retail POS also remain later scope discussions.
+reporting, and desktop also remain later scope discussions.
 Their ideas and milestone context are retained in [product direction](product-direction.md).
 
 Vouchers/store credit/loyalty points, voice input/messages, delivery of repaired
