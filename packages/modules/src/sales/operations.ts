@@ -10,20 +10,28 @@ import {
   customerBonLimitSetApplier,
   customerCategorySetApplier,
   priceCategoriesSetApplier,
+  pricesSetApplier,
+  storePricesSetApplier,
 } from './applier.js';
 import {
   MAX_BON_LIMIT,
   MAX_CATEGORY_NAME,
   MAX_PRICE_CATEGORIES,
+  MAX_PRICES_PER_SAVE,
+  MAX_SELL_PRICE,
   SALES_CUSTOMER_ENTITY,
   SALES_OP,
   SALES_PERMISSION,
   SALES_PRICE_CATEGORIES_ENTITY,
+  SALES_PRICES_ENTITY,
+  SALES_STORE_PRICES_ENTITY,
 } from './constants.js';
 import {
   customerBonLimitSetRule,
   customerCategorySetRule,
   priceCategoriesSetRule,
+  pricesSetRule,
+  storePricesSetRule,
 } from './rules.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -49,6 +57,44 @@ export const customerCategorySetPayload = z.object({ categoryId: zUuid.nullable(
 
 /** Null gives the customer their category's limit again. */
 export const customerBonLimitSetPayload = z.object({ bonLimit: zBonLimit.nullable() }).strict();
+
+export const zSellPrice = z.number().int().min(1).max(MAX_SELL_PRICE);
+
+/**
+ * One item's prices on the business's list, by category (Umum's is the business's id). Null clears
+ * one: that category then buys at Umum's price. Categories left out keep what they had.
+ */
+export const pricesSetPayload = z
+  .object({
+    prices: z
+      .array(z.object({ categoryId: zUuid, price: zSellPrice.nullable() }).strict())
+      .min(1)
+      .max(MAX_PRICE_CATEGORIES)
+      .refine((prices) => new Set(prices.map((p) => p.categoryId)).size === prices.length, {
+        message: 'a category is listed twice',
+      }),
+  })
+  .strict();
+export type PricesSetPayload = z.infer<typeof pricesSetPayload>;
+
+/**
+ * What this store charges apart from the business's list, by item and category. Null charges the
+ * list's price again. Rows left out keep what they had.
+ */
+export const storePricesSetPayload = z
+  .object({
+    prices: z
+      .array(z.object({ itemId: zUuid, categoryId: zUuid, price: zSellPrice.nullable() }).strict())
+      .min(1)
+      .max(MAX_PRICES_PER_SAVE)
+      .refine(
+        (prices) =>
+          new Set(prices.map((p) => `${p.itemId}:${p.categoryId}`)).size === prices.length,
+        { message: 'a price is listed twice' },
+      ),
+  })
+  .strict();
+export type StorePricesSetPayload = z.infer<typeof storePricesSetPayload>;
 
 const P = SALES_PERMISSION;
 
@@ -83,5 +129,26 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.setBonLimit,
     read: P.read,
     entityType: SALES_CUSTOMER_ENTITY,
+  },
+  [SALES_OP.pricesSet]: {
+    schemaVersion: 1,
+    payload: pricesSetPayload,
+    scope: 'tenant',
+    reversal: 'Reversed by setting the earlier prices again, or null to clear one.',
+    apply: pricesSetApplier,
+    rule: pricesSetRule,
+    permission: P.setPrices,
+    read: P.read,
+    entityType: SALES_PRICES_ENTITY,
+  },
+  [SALES_OP.storePricesSet]: {
+    schemaVersion: 1,
+    payload: storePricesSetPayload,
+    reversal: 'Reversed by setting the earlier prices again, or null to follow the list.',
+    apply: storePricesSetApplier,
+    rule: storePricesSetRule,
+    permission: P.setStorePrices,
+    read: P.read,
+    entityType: SALES_STORE_PRICES_ENTITY,
   },
 };

@@ -9,8 +9,10 @@ import {
   SALES_CUSTOMER_ENTITY,
   SALES_OP,
   SALES_PRICE_CATEGORIES_ENTITY,
+  SALES_PRICES_ENTITY,
+  SALES_STORE_PRICES_ENTITY,
 } from './constants.js';
-import { zBonLimit, zCategoryName } from './operations.js';
+import { pricesSetPayload, storePricesSetPayload, zBonLimit, zCategoryName } from './operations.js';
 
 export const setPriceCategoriesInput = z
   .object({
@@ -59,7 +61,7 @@ function requireStore(ctx: CommandContext, field: string): void {
   throw new DomainError(
     'VALIDATION_FAILED',
     { field, issue: 'this device has no store' },
-    'a store-less device has no customers',
+    'a store-less device has no customers or store prices',
   );
 }
 
@@ -105,6 +107,49 @@ export function setCustomerBonLimitHandler(
         entityType: SALES_CUSTOMER_ENTITY,
         entityId: input.customerId,
         payload: { bonLimit: input.bonLimit },
+      }),
+    ],
+    result: null,
+  };
+}
+
+export const setPricesInput = z.object({ itemId: zUuid }).extend(pricesSetPayload.shape).strict();
+export type SetPricesInput = z.input<typeof setPricesInput>;
+
+/** Set one item's prices on the business's list; a null clears that category's. */
+export function setPricesHandler(
+  input: z.output<typeof setPricesInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.pricesSet,
+        entityType: SALES_PRICES_ENTITY,
+        entityId: input.itemId,
+        payload: { prices: input.prices },
+      }),
+    ],
+    result: null,
+  };
+}
+
+export const setStorePricesInput = storePricesSetPayload;
+export type SetStorePricesInput = z.input<typeof setStorePricesInput>;
+
+/** Set what this store charges apart from the list; a null follows the list again. */
+export function setStorePricesHandler(
+  input: z.output<typeof setStorePricesInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  requireStore(ctx, 'prices');
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.storePricesSet,
+        entityType: SALES_STORE_PRICES_ENTITY,
+        entityId: ctx.storeId!,
+        payload: { prices: input.prices },
       }),
     ],
     result: null,

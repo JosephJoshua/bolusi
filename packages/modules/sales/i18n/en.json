@@ -2,7 +2,9 @@
   "opType": {
     "priceCategoriesSet": "Price categories set",
     "customerCategorySet": "Customer price category set",
-    "customerBonLimitSet": "Customer bon limit set"
+    "customerBonLimitSet": "Customer bon limit set",
+    "pricesSet": "Sell prices set",
+    "storePricesSet": "Store sell prices set"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -10,7 +12,9 @@
     "listedTwice": "A price category is listed twice.",
     "customerNotFound": "This customer is not in this store.",
     "categoryNotFound": "This price category is no longer on the list.",
-    "needsPhone": "Add the customer’s phone number first."
+    "needsPhone": "Add the customer’s phone number first.",
+    "itemNotFound": "This item is not on the list.",
+    "otherStore": "These prices belong to another store."
   },
   "category": {
     "umum": "Umum"

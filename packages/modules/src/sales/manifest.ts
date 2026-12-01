@@ -1,11 +1,13 @@
 // The `sales` module manifest: selling goods over the counter (product-scope.md, "POS: selling
-// goods"). This part holds the price categories and each customer's category and bon limit.
+// goods"). It holds the price categories, each customer's category and bon limit, and sell prices.
 import { defineModule, type ModuleDefinition, type ModuleManifest } from '@bolusi/core';
 
 import {
   salesCustomerBonLimitsTable,
   salesCustomerCategoriesTable,
   salesPriceCategoriesTable,
+  salesPricesTable,
+  salesStorePricesTable,
 } from './applier.js';
 import {
   setCustomerBonLimitHandler,
@@ -14,10 +16,14 @@ import {
   setCustomerCategoryInput,
   setPriceCategoriesHandler,
   setPriceCategoriesInput,
+  setPricesHandler,
+  setPricesInput,
+  setStorePricesHandler,
+  setStorePricesInput,
 } from './commands.js';
 import { SALES_MODULE_ID, SALES_PERMISSION, SALES_TABLE } from './constants.js';
 import { SALES_OPERATIONS } from './operations.js';
-import { customerTermsQuery, priceCategoriesQuery } from './queries.js';
+import { customerTermsQuery, itemPricesQuery, priceCategoriesQuery } from './queries.js';
 import { SALES_REFUSALS } from './rules.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -25,7 +31,8 @@ export const SALES_PERMISSIONS = {
   [SALES_PERMISSION.read]: {
     scope: 'store',
     isDangerous: false,
-    description: 'Can see the price categories and which category each customer buys at.',
+    description:
+      'Can see the price categories, sell prices and which category each customer buys at.',
   },
   [SALES_PERMISSION.manageCategories]: {
     scope: 'tenant',
@@ -46,6 +53,19 @@ export const SALES_PERMISSIONS = {
     decision: true,
     description: 'Can give a customer their own bon limit.',
   },
+  [SALES_PERMISSION.setPrices]: {
+    scope: 'tenant',
+    isDangerous: true,
+    decision: true,
+    description: "Can set the sell prices on the business's list.",
+  },
+  [SALES_PERMISSION.setStorePrices]: {
+    scope: 'store',
+    // A store price under the list is a discount on every sale of that item.
+    isDangerous: true,
+    decision: true,
+    description: "Can set the store's own sell prices apart from the business's list.",
+  },
 } as const;
 
 const P = SALES_PERMISSION;
@@ -62,6 +82,8 @@ export const salesModuleManifest = {
       [SALES_TABLE.priceCategories]: salesPriceCategoriesTable,
       [SALES_TABLE.customerCategories]: salesCustomerCategoriesTable,
       [SALES_TABLE.customerBonLimits]: salesCustomerBonLimitsTable,
+      [SALES_TABLE.prices]: salesPricesTable,
+      [SALES_TABLE.storePrices]: salesStorePricesTable,
     },
   },
 
@@ -83,11 +105,22 @@ export const salesModuleManifest = {
       input: setCustomerBonLimitInput,
       handler: setCustomerBonLimitHandler,
     },
+    setPrices: {
+      permission: P.setPrices,
+      input: setPricesInput,
+      handler: setPricesHandler,
+    },
+    setStorePrices: {
+      permission: P.setStorePrices,
+      input: setStorePricesInput,
+      handler: setStorePricesHandler,
+    },
   },
 
   queries: {
     priceCategories: priceCategoriesQuery,
     customerTerms: customerTermsQuery,
+    itemPrices: itemPricesQuery,
   },
 } as const satisfies ModuleManifest<SalesDatabase>;
 

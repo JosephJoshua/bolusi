@@ -5,6 +5,7 @@
 // A customer's category and bon limit are kept as history, one row per change, so who moved a
 // customer to Grosir and when stays on record.
 
+import type { InventoryItemsTable } from '../inventory/schema.js';
 import type { RepairCustomersTable } from '../repair/schema.js';
 
 /** One price category as the list was last saved. Umum's id is the tenant id. */
@@ -46,10 +47,37 @@ export interface SalesCustomerBonLimitsTable {
   setAt: number;
 }
 
+/** One item's price for one category on the business's list. The op log keeps every change. */
+export interface SalesPricesTable {
+  tenantId: string;
+  itemId: string;
+  /** Umum's is the tenant id. */
+  categoryId: string;
+  /** Integer IDR. */
+  price: number;
+  setBy: string;
+  setAt: number;
+}
+
+/** One item's price for one category in one store, over the business's list. */
+export interface SalesStorePricesTable {
+  tenantId: string;
+  storeId: string;
+  itemId: string;
+  categoryId: string;
+  price: number;
+  setBy: string;
+  setAt: number;
+}
+
 export interface SalesDatabase {
   salesPriceCategories: SalesPriceCategoriesTable;
   salesCustomerCategories: SalesCustomerCategoriesTable;
   salesCustomerBonLimits: SalesCustomerBonLimitsTable;
+  salesPrices: SalesPricesTable;
+  salesStorePrices: SalesStorePricesTable;
+  /** Read only: what is priced is the business's item list (inventory owns it). */
+  inventoryItems: InventoryItemsTable;
   /** Read only: the store's customers are the list Servisan keeps (repair owns it). */
   repairCustomers: RepairCustomersTable;
 }

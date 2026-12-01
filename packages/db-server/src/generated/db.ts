@@ -1168,6 +1168,25 @@ export interface SalesPriceCategories {
   updatedBy: string;
 }
 
+export interface SalesPrices {
+  categoryId: string;
+  itemId: string;
+  price: Int8;
+  setAt: Int8;
+  setBy: string;
+  tenantId: string;
+}
+
+export interface SalesStorePrices {
+  categoryId: string;
+  itemId: string;
+  price: Int8;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SearchWords {
   groupsJson: string;
   tenantId: string;
@@ -1349,6 +1368,8 @@ export interface DB {
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
   salesPriceCategories: SalesPriceCategories;
+  salesPrices: SalesPrices;
+  salesStorePrices: SalesStorePrices;
   searchWords: SearchWords;
   stores: Stores;
   systemDeviceChainState: SystemDeviceChainState;
