@@ -143,6 +143,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'notReturned',
     'notCancelled',
     'feeBelowCharged',
+    'priceBelowCharged',
     'takenElsewhere',
     'handoverHasClaim',
     'claimSamePhone',
@@ -454,6 +455,28 @@ export function checkTotal(current: number, change: number): void {
       details: { field: 'amount', issue: 'the total price would be negative' },
       message: `the total price cannot be ${total}`,
     });
+  }
+}
+
+/**
+ * Once a servisan is charged (it went home and a handover was taken back), its price never goes
+ * below what the bill still says: the handover would charge nothing more and refund nothing, so the
+ * lower price would never reach the ledger. A lower bill is money's "Kurangi tagihan" instead.
+ */
+async function requireNotBelowCharged(
+  db: Db,
+  op: SignedOperation,
+  ticket: TicketState,
+  change: number,
+): Promise<void> {
+  if (change >= 0) return;
+  const money = db as unknown as Kysely<never>;
+  const document = { kind: REPAIR_DOCUMENT_KIND, id: ticket.id };
+  const charged = await documentTotal(money, storeOf(op), document, 'charge_recorded');
+  if (charged === 0) return;
+  const billed = charged - (await documentTotal(money, storeOf(op), document, 'charge_reduced'));
+  if (ticket.quoteTotal + change < billed) {
+    throw invalidTransition(ticket, op.type, 'priceBelowCharged', 'the bill is already charged');
   }
 }
 
@@ -1432,6 +1455,7 @@ export const quoteChangeProposedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(db, op);
   requireOpen(ticket, op.type);
   checkTotal(ticket.quoteTotal, line.amount);
+  await requireNotBelowCharged(db, op, ticket, line.amount);
   await requireFreshLine(db, ticket, line.lineId, op.type);
 };
 
@@ -1459,6 +1483,7 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(db, op);
   requireOpen(ticket, op.type);
   checkTotal(ticket.quoteTotal, line.amount);
+  await requireNotBelowCharged(db, op, ticket, line.amount);
   await requireClaimChargePermission(op, holdsPermission, ticket, line.amount);
   if (!line.fromProposal) {
     await requireFreshLine(db, ticket, line.lineId, op.type);

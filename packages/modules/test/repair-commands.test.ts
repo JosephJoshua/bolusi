@@ -1065,6 +1065,37 @@ describe('correcting a saved servisan', () => {
 });
 
 describe('undoing a handover', () => {
+  test('a charged servisan taken back is not discounted below its bill; it is lowered in Kas', async () => {
+    h = await openRepairHarness(34);
+    const { ticketId } = await open(h);
+    await h.run('startWork', { ticketId, beforePhotos: [h.photo(20)] }, h.technicianId);
+    await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(21)] }, h.technicianId);
+    await h.run('returnDevice', (await paidHandover(h, ticketId)) as never, h.cashierId);
+    await h.run('undoHandover', { ticketId, reason: 'Salah servisan' }, h.ownerId);
+    const line = (kind: string, amount: number) => ({
+      ticketId,
+      kind,
+      description: kind,
+      amount,
+      reason: 'Langganan',
+      customerAgreed: true,
+    });
+    // The handover would charge nothing more and refund nothing: the price and bill would part.
+    await expectCode(
+      h.run('changeQuote', line('discount', -200_000), h.ownerId),
+      'INVALID_TRANSITION',
+      'priceBelowCharged',
+    );
+    // A raise first leaves room for a discount down to the bill, which the next handover charges.
+    await h.run('changeQuote', line('labour', 300_000), h.ownerId);
+    await h.run('changeQuote', line('discount', -200_000), h.ownerId);
+    await expectCode(
+      h.run('changeQuote', line('discount', -100_001), h.ownerId),
+      'INVALID_TRANSITION',
+      'priceBelowCharged',
+    );
+  });
+
   test('an owner takes a mistaken handover back; it can then be handed over properly', async () => {
     h = await openRepairHarness(33);
     const { ticketId } = await open(h);

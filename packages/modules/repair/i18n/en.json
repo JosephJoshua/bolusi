@@ -789,6 +789,7 @@
     "repairTypeTerms": "The owner changed this repair type. Pick the repair types again.",
     "intakePhotoMissing": "Take photos of the phone from every angle the store asks for first.",
     "feeBelowCharged": "The bill was already recorded on another device. Change the bill again.",
+    "priceBelowCharged": "This servisan’s bill is already recorded. Lower the bill in Kas instead.",
     "notCancelled": "This repair isn’t cancelled.",
     "undoChangedSince": "This servisan has changed since, so it can’t be undone.",
     "undoNotYours": "Only the person who made this change can undo it.",
