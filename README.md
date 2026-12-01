@@ -14,6 +14,7 @@ work, not completed features.
 
 - [Development](docs/development.md): install, run, test, and troubleshoot.
 - [Architecture](docs/architecture.md): implementation map and important limits.
+- [State machines](docs/state-machines.md): every record's states, who moves it, and preset roles.
 - [Product direction](docs/product-direction.md): the full vision, milestones,
   later feature ideas and how to refine each scope before implementation.
 - [Product scope](docs/product-scope.md): accepted repair-first requirements and
