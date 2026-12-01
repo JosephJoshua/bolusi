@@ -1058,6 +1058,7 @@
     "uncollected": "Phones not collected",
     "belowZero": "Stock below zero",
     "partlyReceived": "Orders partly received",
+    "transfersOver": "Transfers to check",
     "opnameWaiting": "Stock opname waiting for approval",
     "refused": "Your changes refused",
     "empty": "Nothing to check.",

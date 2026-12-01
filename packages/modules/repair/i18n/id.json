@@ -1058,6 +1058,7 @@
     "uncollected": "HP belum diambil",
     "belowZero": "Stok di bawah nol",
     "partlyReceived": "Belanja diterima sebagian",
+    "transfersOver": "Kiriman perlu diperiksa",
     "opnameWaiting": "Stok opname menunggu persetujuan",
     "refused": "Perubahan Anda ditolak",
     "empty": "Tidak ada yang perlu dicek.",
