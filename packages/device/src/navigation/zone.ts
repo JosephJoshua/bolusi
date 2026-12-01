@@ -45,6 +45,8 @@ export const SHELL_ROUTES = [
   'printPaper',
   'paymentMethods',
   'moneyCategories',
+  // "Kategori harga": the business's price categories and their bon limits, from Settings.
+  'priceCategories',
   'searchWords',
   'renameDevice',
   'devices',
@@ -203,6 +205,7 @@ export function backTarget(zone: Zone): BackTarget | null {
       if (zone.route === 'printPaper') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'paymentMethods') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'moneyCategories') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'priceCategories') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'searchWords') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'renameDevice') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'devices') return { kind: 'shellRoute', route: 'settings' };

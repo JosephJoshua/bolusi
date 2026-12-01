@@ -22,6 +22,8 @@ interface FieldFrameProps {
   readonly error?: string | undefined;
   /** Beside the label, such as "Opsional" or a text button. */
   readonly labelAside?: ReactNode;
+  /** Keeps the label for screen readers only, for a field in a list whose header names it. */
+  readonly labelHidden?: boolean | undefined;
   readonly className?: string | undefined;
 }
 
@@ -31,17 +33,24 @@ export function FieldFrame({
   hint,
   error,
   labelAside,
+  labelHidden = false,
   className,
   children,
 }: FieldFrameProps & { readonly id: string; readonly children: ReactNode }): React.JSX.Element {
   return (
     <div className={clsx('flex flex-col gap-1', className)}>
-      <div className="flex min-h-6 items-center justify-between gap-2">
-        <label htmlFor={id} className="text-small font-semibold text-text">
+      {labelHidden ? (
+        <label htmlFor={id} className="sr-only">
           {label}
         </label>
-        {labelAside}
-      </div>
+      ) : (
+        <div className="flex min-h-6 items-center justify-between gap-2">
+          <label htmlFor={id} className="text-small font-semibold text-text">
+            {label}
+          </label>
+          {labelAside}
+        </div>
+      )}
       {children}
       {error === undefined ? (
         hint === undefined ? null : (
@@ -107,6 +116,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
     hint,
     error,
     labelAside,
+    labelHidden,
     className,
     prefix,
     suffix,
@@ -144,6 +154,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       hint={hint}
       error={error}
       labelAside={labelAside}
+      labelHidden={labelHidden}
       className={className}
     >
       {prefix === undefined && suffix === undefined ? (

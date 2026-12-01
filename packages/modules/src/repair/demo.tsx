@@ -69,6 +69,8 @@ import {
 } from '../purchasing/constants.js';
 import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from '../pay/constants.js';
 import { demoPayRuntime } from '../pay/demo.js';
+import { SALES_PERMISSION } from '../sales/constants.js';
+import { demoSalesPort } from '../sales/demo.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
   NOTHING_HIDDEN,
@@ -134,6 +136,7 @@ export const DEMO_REPAIR_ROLES = {
       PLATFORM_PERMISSION.aiScan,
       ...Object.values(PAY_PERMISSION),
       PLATFORM_PERMISSION.manageSearchWords,
+      ...Object.values(SALES_PERMISSION),
     ],
   },
   counter: {
@@ -153,6 +156,7 @@ export const DEMO_REPAIR_ROLES = {
       M.moveCash,
       M.countCash,
       PAY_PERMISSION.own,
+      SALES_PERMISSION.read,
     ],
   },
   technician: {
@@ -192,6 +196,8 @@ export const DEMO_REPAIR_ROLES = {
       M.extendCredit,
       PAY_PERMISSION.own,
       PAY_PERMISSION.advances,
+      SALES_PERMISSION.read,
+      SALES_PERMISSION.setCustomerCategory,
     ],
     /** Per servisan (kasbon: per kasbon), as the store owner set them in "Batas wewenang". */
     limits: {
@@ -227,6 +233,8 @@ export const DEMO_REPAIR_ROLES = {
         (id) => id !== M.manageCentralAccounts && id !== M.manageCategories,
       ),
       ...Object.values(PAY_PERMISSION),
+      // Price categories are the business owner's alone.
+      ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),
     ],
   },
 } as const;
@@ -2348,6 +2356,20 @@ export function demoRepairRuntime(
       colleagueHasPermission: () => false,
       limitOf: (id: string) => demoLimitOf(actor, permitted, id),
       newId: () => `a-new-${String(Math.random()).slice(2, 10)}`,
+      get userId() {
+        return actor.userId;
+      },
+    },
+    sales: {
+      ...demoSalesPort({
+        tenantId: '01920000-0000-7000-8000-0000000000de',
+        hasPermission: (id) => permitted.has(id),
+        notify,
+      }),
+      hasPermission: (id: string) => permitted.has(id),
+      colleagueHasPermission: () => false,
+      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      newId: () => `s-new-${String(Math.random()).slice(2, 10)}`,
       get userId() {
         return actor.userId;
       },
