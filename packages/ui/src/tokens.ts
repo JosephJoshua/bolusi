@@ -168,6 +168,8 @@ export const chart = Object.freeze({
   dimmed: 0.38,
   line: 2,
   dot: 5,
+  /** The mark on the floor for a day with none. */
+  zero: 2.5,
   /** The drawing's height without its labels: a card's small chart and a full one. */
   small: 72,
   plot: 168,

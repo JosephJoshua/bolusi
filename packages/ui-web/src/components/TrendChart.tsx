@@ -12,7 +12,7 @@ import {
   lineX,
   nearestIndex,
   niceTicks,
-  smoothPath,
+  linePath,
   trendMax,
   yOf,
   type PlotBox,
@@ -35,6 +35,11 @@ export interface TrendChartProps {
   readonly size?: 'small' | 'full';
   /** What the blue and the grey are, shown when there is a comparison. */
   readonly legend?: { readonly value: string; readonly compare: string } | null;
+  /**
+   * What the readout over the chart says until a point is pointed at ("Tertinggi · 27 November
+   * 2026" over "Rp 1.305.000"); pointing puts that point's figures in its place.
+   */
+  readonly resting?: { readonly title: string; readonly value: string } | null;
   /** Opens a point (its day's payments); the readout then says how ("Klik untuk rincian"). */
   readonly onSelect?: ((key: string) => void) | undefined;
   readonly selectHint?: string;
@@ -54,6 +59,7 @@ export function TrendChart({
   label,
   size = 'full',
   legend = null,
+  resting = null,
   onSelect,
   selectHint,
   testId = 'trend-chart',
@@ -90,7 +96,10 @@ export function TrendChart({
 
   const box: PlotBox = {
     width,
-    height: small ? chart.small : chart.plotWide,
+    // Taller as the card widens, so a wide window does not flatten the days into noise.
+    height: small
+      ? chart.small
+      : Math.round(Math.max(chart.plot, Math.min(chart.plotWide, width * 0.3))),
     top: small ? chart.dot : TICK_LINE / 2,
   };
   const height = box.top + box.height + (small ? chart.dot : 0);
@@ -133,6 +142,28 @@ export function TrendChart({
           <LegendKey tone={chart.compare} label={legend.compare} />
         </div>
       ) : null}
+      {small ? null : (
+        // The readout: the pointed point, else the resting line. Two lines either way, so the
+        // chart under it never jumps, and it never covers the line.
+        <div className="flex min-h-11 flex-col justify-center" data-testid={`${testId}-tip`}>
+          <span className="text-small text-text-muted">
+            {shown === undefined
+              ? (resting?.title ?? '')
+              : [shown.tip.title, shown.tip.compare].filter(Boolean).join(' · ')}
+          </span>
+          <span className="flex flex-wrap items-baseline gap-x-3">
+            <span className="text-body font-semibold tabular-nums text-text">
+              {shown === undefined ? (resting?.value ?? '') : shown.tip.value}
+            </span>
+            {shown?.tip.change == null ? null : (
+              <span className="text-small font-semibold text-text-muted">{shown.tip.change}</span>
+            )}
+            {shown === undefined || onSelect === undefined || selectHint === undefined ? null : (
+              <span className="text-small text-primary">{selectHint}</span>
+            )}
+          </span>
+        </div>
+      )}
       <div
         ref={frame}
         className={clsx(
@@ -213,7 +244,7 @@ export function TrendChart({
                 <path d={areaPath(line, floor)} fill={`url(#${gradient})`} />
                 {compare.length > 1 ? (
                   <path
-                    d={smoothPath(compare)}
+                    d={linePath(compare)}
                     stroke={chart.compare}
                     strokeWidth={chart.line}
                     fill="none"
@@ -222,13 +253,25 @@ export function TrendChart({
                   />
                 ) : null}
                 <path
-                  d={smoothPath(line)}
+                  d={linePath(line)}
                   stroke={color.primary}
                   strokeWidth={chart.line}
                   fill="none"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
+                {points.map((p, i) =>
+                  p.value > 0 ? null : (
+                    // A day with none: a quiet mark on the floor, so the drop reads as none.
+                    <circle
+                      key={p.key}
+                      cx={xOf(i)}
+                      cy={floor}
+                      r={chart.zero}
+                      fill={chart.compare}
+                    />
+                  ),
+                )}
               </>
             ) : (
               points.map((p, i) => {
@@ -288,40 +331,20 @@ export function TrendChart({
             )}
           </svg>
         )}
-        {shown === undefined ? null : (
-          <Readout
-            point={shown}
-            x={activeX}
-            room={frameWidth}
-            hint={onSelect === undefined ? undefined : selectHint}
-            testId={`${testId}-tip`}
-          />
-        )}
       </div>
       {labelled.length === 0 ? null : (
         <div className="relative h-5 text-small text-text-muted tabular-nums">
           {labelled.map((i) => {
             const p = points[i];
             if (p === undefined) return null;
-            const edge = kind === 'area' && (i === 0 || i === count - 1);
             return (
               <span
                 key={p.key}
-                className="absolute top-0 whitespace-nowrap"
-                style={
-                  edge
-                    ? i === 0
-                      ? { left: gutter }
-                      : { right: 0 }
-                    : {
-                        left: Math.max(
-                          gutter,
-                          Math.min(frameWidth - AXIS_LABEL, xOf(i) - AXIS_LABEL / 2),
-                        ),
-                        width: AXIS_LABEL,
-                        textAlign: 'center',
-                      }
-                }
+                className="absolute top-0 whitespace-nowrap text-center"
+                style={{
+                  left: Math.max(0, Math.min(frameWidth - AXIS_LABEL, xOf(i) - AXIS_LABEL / 2)),
+                  width: AXIS_LABEL,
+                }}
               >
                 {p.axisLabel}
               </span>
@@ -329,37 +352,6 @@ export function TrendChart({
           })}
         </div>
       )}
-    </div>
-  );
-}
-
-/** The readout beside the pointed point, never over it: left of it on the right half. */
-function Readout({
-  point,
-  x,
-  room,
-  hint,
-  testId,
-}: {
-  readonly point: TrendPoint;
-  readonly x: number;
-  readonly room: number;
-  readonly hint: string | undefined;
-  readonly testId: string;
-}): React.JSX.Element {
-  const right = x > room / 2;
-  return (
-    <div
-      role="status"
-      className="pointer-events-none absolute top-0 flex max-w-60 flex-col rounded-sm bg-inverse-surface px-3 py-2 text-small text-on-inverse shadow-md"
-      style={right ? { right: room - x + 12 } : { left: x + 12 }}
-      data-testid={testId}
-    >
-      <span>{point.tip.title}</span>
-      <span className="text-body font-semibold tabular-nums">{point.tip.value}</span>
-      {point.tip.compare === null ? null : <span>{point.tip.compare}</span>}
-      {point.tip.change === null ? null : <span className="font-semibold">{point.tip.change}</span>}
-      {hint === undefined ? null : <span className="mt-1 text-inverse-action">{hint}</span>}
     </div>
   );
 }

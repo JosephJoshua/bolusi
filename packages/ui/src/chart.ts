@@ -96,57 +96,16 @@ export function yOf(value: number, top: number, box: PlotBox): number {
 }
 
 /**
- * A smooth line through the points that never swings past them (monotone cubic, Fritsch and
- * Carlson): a day with nothing stays on the floor instead of dipping under it.
+ * A straight line through the points: a day's figure is a figure, never a curve between days that
+ * suggests takings nobody had. Round joins keep it soft to the eye.
  */
-export function smoothPath(points: readonly (readonly [number, number])[]): string {
-  const n = points.length;
-  if (n === 0) return '';
-  const at = (i: number): readonly [number, number] => points[i] ?? [0, 0];
-  if (n === 1) return `M${fmt(at(0)[0])} ${fmt(at(0)[1])}`;
-  const slopes: number[] = [];
-  for (let i = 0; i < n - 1; i += 1) {
-    const dx = at(i + 1)[0] - at(i)[0];
-    slopes.push(dx === 0 ? 0 : (at(i + 1)[1] - at(i)[1]) / dx);
-  }
-  const tangents: number[] = [slopes[0] ?? 0];
-  for (let i = 1; i < n - 1; i += 1) {
-    const a = slopes[i - 1] ?? 0;
-    const b = slopes[i] ?? 0;
-    tangents.push(a * b <= 0 ? 0 : (a + b) / 2);
-  }
-  tangents.push(slopes[n - 2] ?? 0);
-  for (let i = 0; i < n - 1; i += 1) {
-    const s = slopes[i] ?? 0;
-    if (s === 0) {
-      tangents[i] = 0;
-      tangents[i + 1] = 0;
-      continue;
-    }
-    const a = (tangents[i] ?? 0) / s;
-    const b = (tangents[i + 1] ?? 0) / s;
-    const h = a * a + b * b;
-    if (h > 9) {
-      const k = 3 / Math.sqrt(h);
-      tangents[i] = k * a * s;
-      tangents[i + 1] = k * b * s;
-    }
-  }
-  let d = `M${fmt(at(0)[0])} ${fmt(at(0)[1])}`;
-  for (let i = 0; i < n - 1; i += 1) {
-    const [x0, y0] = at(i);
-    const [x1, y1] = at(i + 1);
-    const third = (x1 - x0) / 3;
-    d += `C${fmt(x0 + third)} ${fmt(y0 + (tangents[i] ?? 0) * third)} ${fmt(x1 - third)} ${fmt(
-      y1 - (tangents[i + 1] ?? 0) * third,
-    )} ${fmt(x1)} ${fmt(y1)}`;
-  }
-  return d;
+export function linePath(points: readonly (readonly [number, number])[]): string {
+  return points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${fmt(x)} ${fmt(y)}`).join('');
 }
 
-/** The area under a smooth line, down to `floor`. */
+/** The area under the line, down to `floor`. */
 export function areaPath(points: readonly (readonly [number, number])[], floor: number): string {
-  const line = smoothPath(points);
+  const line = linePath(points);
   const first = points[0];
   const last = points[points.length - 1];
   if (line === '' || first === undefined || last === undefined) return '';
@@ -173,23 +132,16 @@ export function columnWidth(count: number, width: number): number {
 }
 
 /**
- * Which points carry their label under the axis: the first and last always, and as many evenly
- * spaced between as `room` labels fit across.
+ * Which points carry their label under the axis: the first, then every `step`th after it on an
+ * even rhythm (every 7th day), as many as `room` labels fit across.
  */
 export function axisLabelIndices(count: number, room: number): readonly number[] {
   if (count <= 0) return [];
-  if (count === 1) return [0];
-  const fit = Math.max(2, Math.floor(room));
+  const fit = Math.max(1, Math.floor(room));
   if (count <= fit) return Array.from({ length: count }, (_, i) => i);
-  const gaps = fit - 1;
-  // Whole steps, so the labels fall on a rhythm the eye can follow (every 7th day).
-  const step = Math.ceil((count - 1) / gaps);
+  const step = Math.ceil(count / fit);
   const picked: number[] = [];
-  for (let i = 0; i < count - 1; i += step) picked.push(i);
-  // The last label replaces a neighbour closer than a whole step, which would touch it.
-  const last = count - 1;
-  if (picked.length > 1 && last - (picked[picked.length - 1] ?? 0) < step) picked.pop();
-  picked.push(last);
+  for (let i = 0; i < count; i += step) picked.push(i);
   return picked;
 }
 

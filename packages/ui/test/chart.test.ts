@@ -7,7 +7,7 @@ import {
   columnWidth,
   nearestIndex,
   niceTicks,
-  smoothPath,
+  linePath,
   tipLeft,
   yOf,
 } from '../src/chart.js';
@@ -44,20 +44,14 @@ describe('nearestIndex', () => {
   });
 });
 
-describe('smoothPath', () => {
-  it('never dips under a flat stretch of zeros between two peaks', () => {
-    const floor = 100;
-    const points = [
-      [0, 20],
-      [10, floor],
-      [20, floor],
-      [30, 20],
-    ] as const;
-    const ys = [...smoothPath(points).matchAll(/[\d.]+ ([\d.]+)/g)].map((m) => Number(m[1]));
-    expect(Math.max(...ys)).toBeLessThanOrEqual(floor);
-  });
-
-  it('closes the area down to the baseline', () => {
+describe('linePath', () => {
+  it('joins the days with straight lines and closes the area down to the baseline', () => {
+    expect(
+      linePath([
+        [0, 10],
+        [50, 5],
+      ]),
+    ).toBe('M0 10L50 5');
     expect(
       areaPath(
         [
@@ -66,7 +60,7 @@ describe('smoothPath', () => {
         ],
         80,
       ),
-    ).toMatch(/L50 80L0 80Z$/);
+    ).toBe('M0 10L50 5L50 80L0 80Z');
   });
 });
 
@@ -91,13 +85,9 @@ describe('axisLabelIndices', () => {
     expect(axisLabelIndices(7, 8)).toEqual([0, 1, 2, 3, 4, 5, 6]);
   });
 
-  it('labels a month on an even rhythm and always the last day, never crowding it', () => {
-    const picked = axisLabelIndices(31, 5);
-    expect(picked[0]).toBe(0);
-    expect(picked[picked.length - 1]).toBe(30);
-    expect(picked.length).toBeLessThanOrEqual(5);
-    const gaps = picked.slice(1).map((at, i) => at - (picked[i] ?? 0));
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(Math.max(...gaps.slice(0, -1)) * 0.6);
+  it('labels a month on an even rhythm from the first day, never more than fit', () => {
+    expect(axisLabelIndices(30, 5)).toEqual([0, 6, 12, 18, 24]);
+    expect(axisLabelIndices(31, 4)).toEqual([0, 8, 16, 24]);
   });
 });
 

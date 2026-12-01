@@ -179,7 +179,7 @@ function dayColumns(result: MeasureRes): AssistantDays | null {
     tick: result.unit === 'rupiah' ? formatShortAmount : (value) => formatNumber(value),
     peak: t('auth.assistant.peak', { amount: amount(result.unit, peak), day: shortDay(peakDay) }),
     resting: {
-      title: t('auth.assistant.peakDay', { day: shortDay(peakDay) }),
+      title: t('auth.assistant.peakDay', { day: dayName(peakDay) }),
       value: amount(result.unit, peak),
     },
   };

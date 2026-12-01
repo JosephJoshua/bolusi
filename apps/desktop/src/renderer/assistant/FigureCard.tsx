@@ -33,15 +33,14 @@ export function FigureCard({
       )}
       data-testid={testId ?? `${TEST_ID}.figure`}
     >
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <p className="min-w-0 grow break-words text-body font-semibold text-text">{figure.title}</p>
-        <p className="tabular text-heading font-semibold text-text">{figure.totalText}</p>
-      </div>
+      {/* The total on its own line under the title, the same on every card. */}
+      <p className="break-words text-body font-semibold text-text">{figure.title}</p>
+      <p className="tabular text-title font-semibold text-text">{figure.totalText}</p>
       <p className="break-words text-small text-text-muted">{`${figure.period} · ${figure.stores}`}</p>
       {figure.days === null ? null : (
         <div className="flex flex-col gap-2 py-1">
-          <p className="tabular text-small text-text-muted">{figure.days.peak}</p>
           <TrendChart
+            resting={figure.days.resting}
             kind={figure.days.kind}
             points={figure.days.points}
             formatTick={figure.days.tick}

@@ -28,7 +28,7 @@ import {
   lineX,
   nearestIndex,
   niceTicks,
-  smoothPath,
+  linePath,
   trendMax,
   yOf,
   type PlotBox,
@@ -248,7 +248,7 @@ export function TrendChart({
                   <Path d={areaPath(shape.line, floor)} fill={`url(#${gradientId})`} />
                   {shape.compare.length > 1 ? (
                     <Path
-                      d={smoothPath(shape.compare)}
+                      d={linePath(shape.compare)}
                       stroke={chart.compare}
                       strokeWidth={chart.line}
                       fill="none"
@@ -257,13 +257,25 @@ export function TrendChart({
                     />
                   ) : null}
                   <Path
-                    d={smoothPath(shape.line)}
+                    d={linePath(shape.line)}
                     stroke={color.primary}
                     strokeWidth={chart.line}
                     fill="none"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
+                  {points.map((p, i) =>
+                    p.value > 0 ? null : (
+                      // A day with none: a quiet mark on the floor, so the drop reads as none.
+                      <Circle
+                        key={p.key}
+                        cx={xOf(i)}
+                        cy={floor}
+                        r={chart.zero}
+                        fill={chart.compare}
+                      />
+                    ),
+                  )}
                 </>
               ) : (
                 points.map((p, i) => {
@@ -352,23 +364,18 @@ export function TrendChart({
       {labelled.length === 0 ? null : (
         <View style={[styles.axis, { height: tickLine }]}>
           {labelled.map((i) => {
-            const first = i === 0;
-            const last = i === count - 1 && count > 1;
-            const x = xOf(i);
             const p = points[i];
             if (p === undefined) return null;
-            const half = (chart.axisLabel * fontScale) / 2;
+            const labelWidth = chart.axisLabel * fontScale;
             return (
               <Text
                 key={p.key}
                 style={[
                   styles.axisLabel,
-                  { width: chart.axisLabel * fontScale },
-                  first && kind === 'area'
-                    ? { left: gutter, textAlign: 'left' }
-                    : last && kind === 'area'
-                      ? { right: 0, textAlign: 'right' }
-                      : { left: Math.max(gutter, Math.min(frame - half * 2, x - half)) },
+                  {
+                    width: labelWidth,
+                    left: Math.max(0, Math.min(frame - labelWidth, xOf(i) - labelWidth / 2)),
+                  },
                 ]}
               >
                 {p.axisLabel}
@@ -421,11 +428,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    minHeight: type.caption.lineHeight + type.bodyBold.lineHeight,
+    minHeight: type.caption.lineHeight + type.bodySm.lineHeight,
   },
   readoutText: { flex: 1 },
   readoutTitle: { ...type.caption, color: color.textMuted },
-  readoutValue: { ...type.bodyBold, ...numeric, color: color.text },
+  readoutValue: { ...type.bodySm, ...numeric, color: color.text, fontWeight: '600' },
   readoutChange: { ...type.caption, color: color.textMuted, fontWeight: '600' },
   open: {
     minHeight: touch.min - space.sm,

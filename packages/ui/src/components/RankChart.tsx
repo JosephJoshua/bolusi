@@ -72,7 +72,7 @@ const styles = StyleSheet.create({
   value: { ...type.bodyBold, ...numeric, color: color.text },
   quiet: { color: color.textMuted, fontWeight: '400' },
   detail: { ...type.caption, color: color.textMuted },
-  track: { height: chart.bar },
+  track: { height: chart.bar, marginBottom: space.xs },
   bar: {
     height: chart.bar,
     minWidth: chart.bar,

@@ -40,9 +40,9 @@ export function RankChart({
               <span className="text-small text-text-muted">{row.detail}</span>
             )}
             {share === 0 ? null : (
-              <span className="block h-2">
+              <span className="mb-1 block h-2">
                 <span
-                  className="block h-2 min-w-2 rounded-full bg-gradient-to-r from-primary/70 to-primary transition-[filter] group-hover:brightness-110"
+                  className="block h-2 min-w-2 rounded-full bg-primary"
                   style={{ width: `${String(share * 100)}%` }}
                 />
               </span>

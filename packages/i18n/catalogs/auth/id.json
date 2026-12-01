@@ -687,7 +687,7 @@
     "dayRows": "Rincian per hari",
     "dayRowsHide": "Tutup rincian",
     "peak": "Tertinggi {amount} ({day})",
-    "peakDay": "Tertinggi, {day}"
+    "peakDay": "Tertinggi · {day}"
   },
   "charts": {
     "title": "Beranda",

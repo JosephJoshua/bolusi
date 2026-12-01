@@ -34,11 +34,9 @@ export function FigureCard({
   const rows = figure.days === null || dayRows ? figure.rows : [];
   return (
     <View style={styles.figure} testID={`assistant-figure-${figure.key}`}>
-      <View style={styles.figureHead}>
-        {/* The total moves under the title when both do not fit one line, never cut. */}
-        <Text style={styles.figureName}>{figure.title}</Text>
-        <Text style={styles.total}>{figure.totalText}</Text>
-      </View>
+      {/* The total on its own line under the title, the same on every card. */}
+      <Text style={styles.figureName}>{figure.title}</Text>
+      <Text style={styles.total}>{figure.totalText}</Text>
       {/* Its own line, the full width, so the period and stores never squeeze the title. */}
       <Text style={styles.figureMeta}>{`${figure.period} · ${figure.stores}`}</Text>
       {figure.days === null ? null : (
@@ -104,15 +102,9 @@ const styles = StyleSheet.create({
     borderColor: color.border,
     gap: space.xs,
   },
-  figureHead: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    columnGap: space.md,
-  },
-  figureName: { ...type.bodyBold, color: color.text, flexGrow: 1, flexShrink: 1 },
+  figureName: { ...type.bodyBold, color: color.text },
   figureMeta: { ...type.bodySm, color: color.textMuted },
-  total: { ...type.heading, color: color.text, ...numeric },
+  total: { ...type.title, color: color.text, ...numeric },
   row: {
     gap: space.xs,
     paddingTop: space.xs,
