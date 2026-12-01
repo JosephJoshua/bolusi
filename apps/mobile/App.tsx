@@ -32,6 +32,8 @@ import { RepairHome, type RepairOpenTarget } from './src/screens/repair/RepairHo
 import { AttentionHome, type AttentionTarget } from './src/screens/repair/AttentionHome.js';
 import { KasHome } from './src/screens/money/KasHome.js';
 import { PaymentMethodsRoute } from './src/screens/money/PaymentMethodsRoute.js';
+import { PriceCategoriesRoute } from './src/screens/sales/PriceCategoriesRoute.js';
+import { managesPriceCategories, tsales } from '@bolusi/modules/sales/screens';
 import { ItemsHome, type ItemsOpenTarget } from './src/screens/inventory/ItemsHome.js';
 import { ToastProvider, type PlaceOpen } from '@bolusi/modules/screen-kit';
 import { systemClock } from '@bolusi/device/ports/clock';
@@ -140,6 +142,7 @@ import {
   moneyRuntimeOf,
   payRuntimeOf,
   phoneDocumentPrinter,
+  salesRuntimeOf,
   tn,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
@@ -969,6 +972,11 @@ export default function App(props: AppProps): React.JSX.Element {
   const showsOwnPay = payRuntime !== null && opensOwnPay(payRuntime);
   const canManageAccounts = moneyRuntime !== null && managesPaymentMethods(moneyRuntime);
   const canManageCategories = moneyRuntime !== null && managesCategories(moneyRuntime);
+  const salesRuntime = useMemo(
+    () => (props.repair === undefined ? null : salesRuntimeOf(props.repair)),
+    [props.repair],
+  );
+  const canManagePriceCategories = salesRuntime !== null && managesPriceCategories(salesRuntime);
   const currentUser = useMemo(() => {
     if (props.session === null) return null;
     const found = (props.users ?? []).find((user) => user.id === props.session?.userId);
@@ -1640,6 +1648,21 @@ export default function App(props: AppProps): React.JSX.Element {
                           ],
                         },
                         {
+                          section: tsales('sales.settings.section'),
+                          testID: 'settings-section-sales',
+                          rows: canManagePriceCategories
+                            ? [
+                                {
+                                  icon: 'list' as const,
+                                  title: tsales('sales.categories.title'),
+                                  summary: tsales('sales.categories.summary'),
+                                  onOpen: () => setRoute('priceCategories'),
+                                  testID: 'settings-price-categories',
+                                },
+                              ]
+                            : [],
+                        },
+                        {
                           section: t('core.settings.business'),
                           testID: 'settings-section-business',
                           rows: [
@@ -1713,6 +1736,16 @@ export default function App(props: AppProps): React.JSX.Element {
                     <PaymentMethodsRoute
                       page={shellZone.route}
                       runtime={moneyRuntime}
+                      syncChip={routeSyncChip}
+                      onClose={backToSettings}
+                      onRegisterSurfaceNav={registerSurfaceNav}
+                    />
+                  );
+                }
+                if (shellZone.route === 'priceCategories' && salesRuntime !== null) {
+                  return (
+                    <PriceCategoriesRoute
+                      runtime={salesRuntime}
                       syncChip={routeSyncChip}
                       onClose={backToSettings}
                       onRegisterSurfaceNav={registerSurfaceNav}
@@ -2233,6 +2266,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'printPaper',
   'paymentMethods',
   'moneyCategories',
+  'priceCategories',
   'searchWords',
   'deviceSetup',
 ]);

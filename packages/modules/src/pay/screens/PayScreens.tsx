@@ -112,7 +112,8 @@ export function PersonPay({
 
   const nextStep = payable ? (
     <Button
-      label={tpay('pay.person.pay', { month: monthText(statement.month) })}
+      // The month is the payout's heading; on the button it wrapped the dock at a large font.
+      label={tpay('pay.person.pay')}
       onPress={() => onPay(statement, now())}
       testID={`${testID}.pay`}
     />

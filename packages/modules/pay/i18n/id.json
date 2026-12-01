@@ -81,7 +81,7 @@
     "kasbon": "Sisa kasbon",
     "installment": "Cicilan per bulan",
     "setTerms": "Atur gaji dan komisi",
-    "pay": "Bayar gaji {month}",
+    "pay": "Bayar gaji",
     "paid": "Gaji {month} sudah dibayar.",
     "repay": "Terima cicilan",
     "writeOff": "Hapus sisa kasbon",
@@ -112,9 +112,6 @@
     "cancelRepayment": "Batalkan pembayaran kasbon {amount} ({date})",
     "cancelPayout": "Batalkan pembayaran gaji {month}"
   },
-  "account": {
-    "drawer": "Laci kas"
-  },
   "kasbon": {
     "title": "Beri kasbon",
     "person": "Karyawan",
@@ -129,8 +126,8 @@
     "overLimit": "Melebihi batas kasbon Anda ({limit}). Perlu persetujuan pemilik.",
     "limit": "Batas kasbon Anda {limit}.",
     "missingPerson": "Pilih karyawan.",
-    "missingAmount": "Tulis jumlah kasbon.",
-    "missingInstallment": "Tulis cicilan per bulan.",
+    "missingAmount": "Isi jumlah kasbon.",
+    "missingInstallment": "Isi cicilan per bulan.",
     "installmentTooHigh": "Cicilan tidak boleh lebih dari kasbonnya.",
     "missingReason": "Tulis keperluannya.",
     "done": "Kasbon dicatat.",
@@ -147,7 +144,7 @@
     "note": "Catatan (opsional)",
     "save": "Terima {amount}",
     "saveEmpty": "Terima cicilan",
-    "missingAmount": "Tulis jumlah yang dibayar.",
+    "missingAmount": "Isi jumlah yang dibayar.",
     "aboveBalance": "Melebihi sisa kasbon.",
     "done": "Pembayaran kasbon dicatat.",
     "doneFor": "Pembayaran kasbon {amount} dari {name} dicatat."
@@ -182,8 +179,8 @@
     "own": "Khusus",
     "percent": "Persen dari laba",
     "save": "Simpan",
-    "missingSalary": "Tulis gaji per bulan.",
-    "missingPercent": "Tulis persen dari 0 sampai 100.",
+    "missingSalary": "Isi gaji per bulan.",
+    "missingPercent": "Isi persen dari 0 sampai 100.",
     "done": "Gaji {name} disimpan.",
     "ownHint": "Berlaku untuk servisan yang selesai setelah disimpan."
   },
@@ -202,7 +199,7 @@
     "amount": "Jumlah",
     "reason": "Alasan",
     "save": "Simpan",
-    "missingAmount": "Tulis jumlahnya.",
+    "missingAmount": "Isi jumlahnya.",
     "missingReason": "Tulis alasannya.",
     "done": "Komisi diubah."
   },

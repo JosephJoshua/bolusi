@@ -1,6 +1,7 @@
 // One choice from a list that comes from the outside world (the printers on this PC), as full-width
-// rows with a radio mark. Arrow keys move between rows, as in any radio group; a long list scrolls
-// inside its frame instead of pushing the page down.
+// rows with a radio mark. Arrow keys move between rows, as in any radio group. The rows stand at
+// their full height, so the page or dialog around them is the one thing that scrolls (a list in a
+// scrolling dialog is a nested scroll); only a searchable long list scrolls in its own frame.
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import { clsx } from 'clsx';
 import { Check } from 'lucide-react';
@@ -25,8 +26,9 @@ export function ChoiceList<T extends string>({
   /** The question the rows answer, read aloud. */
   readonly label: string;
   /**
-   * How many one-line rows show before the list scrolls in its frame (a long list in a dialog);
-   * half of the next row peeks out so the scroll shows. Absent: up to the frame's own height.
+   * How many one-line rows show before the list scrolls in its frame (a searchable long list, whose
+   * search box stays in view); half of the next row peeks out so the scroll shows. Absent: every
+   * row shows.
    */
   readonly visibleRows?: number | undefined;
   readonly testId?: string | undefined;
@@ -44,7 +46,10 @@ export function ChoiceList<T extends string>({
       }}
       aria-label={label}
       data-testid={testId}
-      className="flex max-h-72 flex-col overflow-y-auto rounded-sm border border-border bg-surface"
+      className={clsx(
+        'flex flex-col rounded-sm border border-border bg-surface',
+        visibleRows === undefined ? null : 'overflow-y-auto',
+      )}
       style={
         visibleRows === undefined
           ? undefined

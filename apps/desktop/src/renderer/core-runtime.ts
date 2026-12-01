@@ -144,6 +144,20 @@ export function createCoreRepairRuntime(deps: {
     own: (at) => call('pay.own', at),
   };
 
+  // Price categories: the same person, permissions and change feed.
+  const sales: NonNullable<RepairRuntime['sales']> = {
+    userId,
+    query: ((name: string, input: unknown) => call('sales.query', name, input)) as NonNullable<
+      RepairRuntime['sales']
+    >['query'],
+    run: runVia('sales.run') as NonNullable<RepairRuntime['sales']>['run'],
+    hasPermission: (permission) => granted.has(permission),
+    colleagueHasPermission: (colleague, permission) =>
+      deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
+    limitOf,
+    newId,
+  };
+
   const runtime: RepairRuntime = {
     userId,
     query,
@@ -225,6 +239,7 @@ export function createCoreRepairRuntime(deps: {
     inventory,
     purchasing,
     pay,
+    sales,
     ticketSyncStatuses: (ticketIds) => call('repair.ticketSyncStatuses', ticketIds),
     technicians: () => call('repair.technicians'),
     loadThumbnail: (ref) => call('repair.loadThumbnail', ref),

@@ -260,7 +260,7 @@ describe('Kas on the PC', () => {
     await screen.findByTestId('money.desk.move');
     fireEvent.click(byTestId('money.desk.move.kind.expense'));
     // Bank accounts only: nothing is paid out of QRIS or a card machine.
-    expect(byTestId('money.desk.move.through').textContent).toBe('Tunai · Laci utamaTransfer BRI');
+    expect(byTestId('money.desk.move.through').textContent).toBe('Laci kasTransfer BRI');
     fireEvent.click(within(byTestId('money.desk.move.through')).getByText('Transfer BRI'));
     expect(byTestId('money.desk.move.throughNote').textContent).toBe('Uang di laci tidak berubah.');
     // Another kind starts from the drawer again: the bank never carries over unseen.

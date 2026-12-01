@@ -24,6 +24,7 @@ export {
   RepairRuntimeProvider,
   moneyRuntimeOf,
   payRuntimeOf,
+  salesRuntimeOf,
   servisanCustomers,
   useRepairRuntime,
   type RepairPrinting,
