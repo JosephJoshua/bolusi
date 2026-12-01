@@ -1,0 +1,16 @@
+// The `sales` module's platform-free public surface.
+export {
+  salesModule,
+  SALES_PERMISSIONS,
+  type SalesModule,
+  type SalesModuleManifest,
+} from './manifest.js';
+export * from './constants.js';
+export type * from './schema.js';
+export { SALES_REFUSALS } from './rules.js';
+export type {
+  SetCustomerBonLimitInput,
+  SetCustomerCategoryInput,
+  SetPriceCategoriesInput,
+} from './commands.js';
+export type { CustomerTermsRow, PriceCategoryRow } from './queries.js';

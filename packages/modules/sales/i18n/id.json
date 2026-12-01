@@ -1,0 +1,18 @@
+{
+  "opType": {
+    "priceCategoriesSet": "Kategori harga diatur",
+    "customerCategorySet": "Kategori harga pelanggan diubah",
+    "customerBonLimitSet": "Batas bon pelanggan diubah"
+  },
+  "refusal": {
+    "otherBusiness": "Daftar ini milik usaha lain.",
+    "sameName": "Dua kategori harga tidak boleh bernama sama.",
+    "listedTwice": "Ada kategori harga yang tercantum dua kali.",
+    "customerNotFound": "Pelanggan ini tidak ada di toko ini.",
+    "categoryNotFound": "Kategori harga ini sudah tidak ada di daftar.",
+    "needsPhone": "Isi nomor HP pelanggan dulu."
+  },
+  "category": {
+    "umum": "Umum"
+  }
+}
