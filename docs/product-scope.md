@@ -623,7 +623,8 @@ Designed so a later warehouse is just another place stock moves between.
 
 - **Who:** "Kirim sparepart antar toko" lets a person send (owners and the
   Manajer preset by default). At the receiving store, whoever may receive
-  supplier deliveries receives. Only the sending store's owner settles.
+  supplier deliveries receives; the Kasir preset does too, so a store with no
+  Manajer on shift can count in what arrived (2026-12-01). Only the sending store's owner settles.
 - **Sending:** no request step. A send works offline and the parts leave the
   sender's stock at once; while on the way they belong to neither store.
 - **Receiving:** count what came, in as many arrivals as it takes, never more
