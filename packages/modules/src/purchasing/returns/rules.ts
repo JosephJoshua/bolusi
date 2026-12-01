@@ -6,7 +6,9 @@
 //   number is the recording device's own (shared/device-number.ts). Its parts leave stock in the
 //   same save (`inventory.stock_returned`, checked against it by stock.ts).
 // - A settlement settles only parts still out on a return of this store, never more than are out:
-//   two owners settling the same parts offline, the later one is refused.
+//   two owners settling the same parts offline, the later one is refused. Out means parts that
+//   really left stock for it (`inventory.stock_returned`), so a return recorded without them
+//   brings nothing back and credits nothing.
 // - Parts are settled as credited only by whoever records the store's bills: credit is money. The
 //   credit note follows in the same save under the settlement's id.
 // - A credit note names a supplier, and a standing bill of theirs when it lowers one. For a return
@@ -15,8 +17,10 @@
 //   check of what is still out: two owners crediting the same parts offline, the later settlement
 //   is refused and so is its credit.
 import type { SignedOperation } from '@bolusi/schemas';
+import type { Kysely } from 'kysely';
 
 import type { OpRule } from '@bolusi/core';
+import type { InventoryDatabase } from '../../inventory/schema.js';
 import {
   PURCHASING_CREDIT_ENTITY,
   PURCHASING_ORDER_ENTITY,
@@ -59,6 +63,25 @@ export async function requireReturn(
     });
   }
   return state;
+}
+
+/** How many of each part really left stock for a return: its `sent` movements. */
+async function leftFor(
+  db: Db,
+  op: SignedOperation,
+  returnId: string,
+): Promise<Map<string, number>> {
+  const rows = await (db as unknown as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryMovements')
+    .select(['itemId', (eb) => eb.fn.sum<number | string>('qty').as('qty')])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('useId', '=', returnId)
+    .where('kind', '=', 'sent')
+    .groupBy('itemId')
+    .execute();
+  // Parts leaving are negative movements.
+  return new Map(rows.map((row) => [row.itemId, -Number(row.qty)]));
 }
 
 export const returnSentRule: Rule = async (op, { db }) => {
@@ -125,6 +148,7 @@ export const returnSettledRule: Rule = async (op, { db, holdsPermission }) => {
   if (taken !== undefined) throw alreadyRecorded('settlementId');
   const payload = payloadOf<ReturnSettled>(op);
   const state = await requireReturn(db, op, payload.returnId);
+  const left = await leftFor(db, op, payload.returnId);
   for (const line of payload.lines) {
     const out = state.lines.find((candidate) => candidate.itemId === line.itemId);
     if (out === undefined) {
@@ -133,10 +157,12 @@ export const returnSettledRule: Rule = async (op, { db, holdsPermission }) => {
         details: { field: 'lines', issue: 'a part the return does not hold' },
       });
     }
-    if (line.qty > out.open) {
+    const settled = out.replaced + out.refused + out.credited;
+    const open = Math.min(out.open, (left.get(line.itemId) ?? 0) - settled);
+    if (line.qty > open) {
       throw refuse('moreThanOut', {
         code: 'VALIDATION_FAILED',
-        details: { field: 'lines', issue: `only ${String(out.open)} still out` },
+        details: { field: 'lines', issue: `only ${String(Math.max(0, open))} still out` },
       });
     }
   }

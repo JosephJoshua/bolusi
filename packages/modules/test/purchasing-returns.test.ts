@@ -183,6 +183,29 @@ describe('sending parts back', () => {
 });
 
 describe('settling a return', () => {
+  test('only parts that really left come back', async () => {
+    const h = await harness(7611);
+    const { supplierId, itemId } = await setUp(h);
+    const { returnId } = await send(h, supplierId, [{ itemId, qty: 2 }]);
+    // A device that recorded the return but never took the parts out of stock.
+    const moved = (await h.ownOps()).find((op) => op.type === 'inventory.stock_returned')!;
+    await h.db.deleteFrom('inventoryMovements').where('id', '=', moved.entityId).execute();
+    const before = await part(h, itemId);
+    for (const outcome of ['refused', 'replaced'] as const) {
+      await expectRefused(
+        h.purchasing(
+          'settleReturn',
+          { returnId, outcome, lines: [{ itemId, qty: 1 }], note: null },
+          h.ownerId,
+        ),
+        'VALIDATION_FAILED',
+        'purchasing.refusal.moreThanOut',
+      );
+    }
+    const after = await part(h, itemId);
+    expect([after.onHand, after.rusak]).toEqual([before.onHand, before.rusak]);
+  });
+
   test('replaced parts come into stock, refused ones go back to Rusak; the return closes', async () => {
     const h = await harness(7604);
     const { supplierId, itemId } = await setUp(h);
