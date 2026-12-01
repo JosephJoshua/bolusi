@@ -454,6 +454,14 @@ for (const [width, height] of [
     await page.getByTestId('inventory.desk.opname.work.review.filter.all').click();
     await expect(page.getByTestId('inventory.desk.opname.work.review.table')).toBeVisible();
     await check(`opname-review-${size}`);
+    // Cancelling it waits behind "Lainnya", away from the next step, and asks first.
+    await page.getByTestId('inventory.desk.opname.work.more').click();
+    await expect(page.getByRole('menuitem', { name: 'Batalkan opname' })).toBeVisible();
+    await check(`opname-more-${size}`);
+    await page.getByRole('menuitem', { name: 'Batalkan opname' }).click();
+    await expect(page.getByTestId('inventory.desk.opname.reject')).toBeVisible();
+    await check(`opname-reject-${size}`);
+    await page.keyboard.press('Escape');
     await page.getByTestId('inventory.desk.opname.history.open').click();
     await expect(page.getByTestId('inventory.desk.opname.history')).toBeVisible();
     await check(`opname-history-${size}`);
