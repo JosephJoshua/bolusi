@@ -161,8 +161,9 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
     async approvalPinSet({ actingUserId }) {
       const json = (await call(actingUserId, 'GET', `/v1/users/${actingUserId}/approval-pin`)) as {
         set?: unknown;
+        ownPhone?: unknown;
       };
-      return json.set === true;
+      return { set: json.set === true, ownPhone: json.ownPhone === true };
     },
 
     async clearApprovalPin({ actingUserId, targetUserId, pin }) {

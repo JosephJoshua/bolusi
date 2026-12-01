@@ -372,7 +372,7 @@
     "deleted": "{role} dihapus.",
     "inUse": "Masih ada karyawan dengan jabatan ini. Lepaskan jabatan tersebut terlebih dahulu.",
     "nothing": "Belum ada hak",
-    "holders": "Dipakai\u00a0{count}\u00a0orang",
+    "holders": "Dipakai {count} orang",
     "problem": {
       "missing": "Isi nama jabatan.",
       "tooLong": "Nama jabatan maksimal {max} huruf.",
@@ -659,7 +659,8 @@
       "repair": {
         "received": "Servisan masuk",
         "returned": "Servisan diambil",
-        "cancelled": "Servisan batal"
+        "cancelled": "Servisan batal",
+        "open": "Servisan di toko"
       },
       "money": {
         "payments": "Pembayaran masuk",
@@ -668,7 +669,11 @@
         "income": "Uang masuk lain"
       },
       "inventory": {
-        "used": "Sparepart terpakai"
+        "used": "Sparepart terpakai",
+        "stock": "Stok sparepart"
+      },
+      "purchasing": {
+        "bought": "Tagihan supplier"
       }
     },
     "failure": {
@@ -681,12 +686,21 @@
       "week": "Berapa servisan masuk per toko minggu ini?",
       "month": "Berapa pembayaran masuk bulan ini?",
       "costs": "Biaya toko bulan ini untuk apa saja?",
-      "parts": "Sparepart apa yang paling banyak terpakai bulan ini?"
+      "parts": "Sparepart apa yang paling banyak terpakai bulan ini?",
+      "stock": "Berapa stok LCD iPhone 11 di tiap toko?"
     },
     "answerLabel": "Jawaban AI",
     "dayRows": "Rincian per hari",
     "dayRowsHide": "Tutup rincian",
-    "peak": "Tertinggi {amount} ({day})"
+    "peak": "Tertinggi {amount} ({day})",
+    "asOf": "Per {day}",
+    "filter": {
+      "brand": "Merek {words}",
+      "model": "Model {words}",
+      "technician": "Teknisi {words}",
+      "part": "{words}",
+      "supplier": "Supplier {words}"
+    }
   },
   "charts": {
     "title": "Beranda",

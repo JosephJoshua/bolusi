@@ -471,7 +471,9 @@ for (const [width, height] of [
     for (const [question, name, said] of [
       ['Berapa pembayaran masuk bulan ini?', 'month', '27 November'],
       ['Biaya toko bulan ini untuk apa saja?', 'costs', 'listrik'],
-      ['Sparepart apa yang paling banyak terpakai bulan ini?', 'parts', 'LCD iPhone 11'],
+      // Stock on hand of one part, the card saying what it was narrowed to.
+      ['Berapa stok LCD iPhone 11 di tiap toko?', 'stock', '14 LCD iPhone 11'],
+      ['Sparepart apa yang paling banyak terpakai bulan ini?', 'parts', 'Baterai Samsung A55'],
     ] as const) {
       const field = page.getByTestId('desktop.assistant.question');
       await field.locator('textarea').or(field).first().fill(question);

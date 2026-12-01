@@ -131,14 +131,39 @@ const PARTS: AskRes = {
   ],
 };
 
+/** Stock on hand of one part in each store, as the owner named it. */
+const STOCK: AskRes = {
+  answer:
+    'Per 30 November 2026 ada 14 LCD iPhone 11 di stok: 9 di Toko Sentani dan 5 di Toko Abepura.',
+  results: [
+    {
+      measure: 'inventory.stock',
+      unit: 'count',
+      from: '2026-11-30',
+      to: '2026-11-30',
+      by: 'store',
+      stores: BOTH,
+      filter: { part: 'LCD iPhone 11' },
+      snapshot: true,
+      rows: [
+        { key: STORE, label: 'Toko Sentani', value: 9 },
+        { key: STORE_2, label: 'Toko Abepura', value: 5 },
+      ],
+      total: 14,
+    },
+  ],
+};
+
 /** The demo's "today": the end of the month the canned answers cover. */
 const DEMO_TODAY = '2026-11-30';
 
 /** Every canned figure, so a saved chart in the demo opens with one of them. */
-const FIGURES: readonly MeasureRes[] = [ANSWER, MONTH, COSTS, PARTS].flatMap((one) => one.results);
+const FIGURES: readonly MeasureRes[] = [ANSWER, MONTH, COSTS, PARTS, STOCK].flatMap(
+  (one) => one.results,
+);
 
 /**
- * Answers every question with one week of two stores; "stok" is a question it cannot answer.
+ * Answers every question with one week of two stores; "gaji" is a question it cannot answer.
  * Beranda starts with `charts` saved (the month's payments, the costs), or none.
  */
 export function createDemoAssistantControls({
@@ -156,12 +181,13 @@ export function createDemoAssistantControls({
   return {
     ask: async (question) => {
       await new Promise((resolve) => setTimeout(resolve, 600));
-      if (/stok/i.test(question)) {
+      if (/gaji/i.test(question)) {
         return {
           kind: 'answered',
-          answer: { answer: 'Stok barang belum bisa ditanyakan ke asisten.', figures: [] },
+          answer: { answer: 'Gaji karyawan belum bisa ditanyakan ke asisten.', figures: [] },
         };
       }
+      if (/stok/i.test(question)) return { kind: 'answered', answer: answer(STOCK) };
       if (/pembayaran.*bulan/i.test(question)) return { kind: 'answered', answer: answer(MONTH) };
       if (/biaya/i.test(question)) return { kind: 'answered', answer: answer(COSTS) };
       if (/sparepart/i.test(question)) return { kind: 'answered', answer: answer(PARTS) };

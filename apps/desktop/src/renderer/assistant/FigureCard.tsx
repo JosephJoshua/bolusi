@@ -36,7 +36,10 @@ export function FigureCard({
         <p className="min-w-0 grow break-words text-body font-semibold text-text">{figure.title}</p>
         <p className="tabular text-heading font-semibold text-text">{figure.totalText}</p>
       </div>
-      <p className="break-words text-small text-text-muted">{`${figure.period} · ${figure.stores}`}</p>
+      {figure.filter === null ? null : (
+        <p className="break-words text-small text-text">{figure.filter}</p>
+      )}
+      <p className="break-words text-small text-text-muted">{figure.meta}</p>
       {figure.days === null ? null : <DayColumns days={figure.days} />}
       {figure.days === null || figure.rows.length === 0 ? null : (
         // A full-width row, not a lone button: the days' rows open right under it.

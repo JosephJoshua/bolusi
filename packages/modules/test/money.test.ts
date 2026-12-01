@@ -165,6 +165,35 @@ describe('payments', () => {
     expect((await documentMoney(h, document)).entries[0]).toMatchObject({ createdByName: 'Dewi' });
   });
 
+  test('a DP is never more than is still owed on the price, even after the price drops', async () => {
+    h = await openRepairHarness(531);
+    const document = await openTicket(h);
+    const dp = (amount: number) =>
+      h!.money(
+        'receivePayments',
+        { document, payments: [{ account: 'cash', amount }] },
+        h!.cashierId,
+      );
+    await expectRefused(dp(TOTAL + 1), 'VALIDATION_FAILED', 'aboveOwed');
+    await dp(500_000);
+    // A second DP, say on another phone, only up to what is left.
+    await expectRefused(dp(TOTAL - 500_000 + 1), 'VALIDATION_FAILED', 'aboveOwed');
+    // The owner lowers the price below what was paid: no further DP is taken.
+    await h.run(
+      'changeQuote',
+      {
+        ticketId: document.id,
+        kind: 'discount',
+        description: 'Diskon',
+        amount: -400_000,
+        reason: 'Langganan',
+        customerAgreed: true,
+      },
+      h.ownerId,
+    );
+    await expectRefused(dp(1), 'VALIDATION_FAILED', 'aboveOwed');
+  });
+
   test('a DP paid ahead leaves the servisan in credit, and a split pays the rest', async () => {
     h = await openRepairHarness(503);
     const document = await openTicket(h);
@@ -318,17 +347,23 @@ describe('refunds and voids are guarded', () => {
       { kind: 'transfer', name: 'BRI toko' },
       h.storeOwnerId,
     )) as { accountId: string };
+    const pay = (amount: number) =>
+      h!.money(
+        'receivePayments',
+        { document, payments: [{ account: `account:${accountId}`, amount }] },
+        h!.cashierId,
+      );
+    // Before the charge a payment is a DP, which is never more than the price.
+    await expectRefused(pay(TOTAL + 300_000), 'VALIDATION_FAILED', 'aboveOwed');
     // A transfer nobody can see yet: it must not come back out of the drawer as cash.
-    await h.money(
-      'receivePayments',
-      { document, payments: [{ account: `account:${accountId}`, amount: TOTAL + 300_000 }] },
-      h.cashierId,
-    );
+    await pay(TOTAL);
     const refund = (account: string, amount: number, userId = h!.cashierId) =>
       h!.money('refund', { document, account, amount, reason: 'Kelebihan bayar' }, userId);
     // Before the charge, everything paid is still a DP: only an owner hands it back.
     await expectRefused(refund(`account:${accountId}`, 300_000), 'PERMISSION_DENIED', 'notCharged');
     await charge(h, document, TOTAL, h.cashierId);
+    // Once charged, what the customer really sent is recorded even past the bill.
+    await pay(300_000);
     await expectRefused(refund('cash', 300_000), 'PERMISSION_DENIED', 'refundAboveCredit');
     await expectRefused(
       refund(`account:${accountId}`, 300_001),

@@ -28,6 +28,7 @@
     "notChargeable": "Can’t bill yet. The repair isn’t finished.",
     "chargeMismatch": "This was changed on another device, so the bill wasn’t recorded.",
     "aboveCharged": "The reduction is more than the bill.",
+    "aboveOwed": "The down payment is more than what is still owed.",
     "accountNotUsable": "This payment method isn’t available in this store.",
     "referenceRequired": "Enter the approval code from the EDC slip.",
     "tenderedTooLow": "The cash received is less than the payment.",
