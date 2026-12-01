@@ -220,7 +220,8 @@ export function useApproveOpname(opname: OpnameRow, onDone: () => void): Approve
       ? problem
       : limit !== null && countedHere
         ? 'ownCount'
-        : limit !== null && loss !== null && loss > limit
+        : limit !== null &&
+            ((loss !== null && loss > limit) || outlook?.review?.unpricedLoss === true)
           ? 'overLimit'
           : null;
   return {

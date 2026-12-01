@@ -22,6 +22,7 @@ import {
   latestCounts,
   loadOpnameHead,
   lossValue,
+  unpricedLoss,
   opnameCounts,
   opnameLines,
   opnameRecounts,
@@ -427,6 +428,11 @@ export interface OpnameReview {
    */
   readonly lossValue: number | null;
   readonly gainValue: number | null;
+  /**
+   * Some missing part has no average cost yet, so no stock loss limit covers the approval; null for
+   * a reader who may not see costs, as `lossValue`.
+   */
+  readonly unpricedLoss: boolean | null;
 }
 
 export const opnameReviewInput = z
@@ -501,6 +507,7 @@ export async function opnameReviewHandler(
           .length,
         lossValue: seesCost ? lossValue(adjustments, averages) : null,
         gainValue: seesCost ? gain : null,
+        unpricedLoss: seesCost ? unpricedLoss(adjustments, averages) : null,
       },
     ],
     nextCursor: null,

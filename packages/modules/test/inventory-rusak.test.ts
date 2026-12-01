@@ -3,7 +3,7 @@
 // usable, still the store's at what they cost. Only an owner brings them back into stock.
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
-import { DomainError } from '@bolusi/core';
+import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 
 import enCatalog from '../inventory/i18n/en.json' with { type: 'json' };
@@ -142,6 +142,25 @@ describe('bringing parts back from Rusak', () => {
       'Dikembalikan dari Rusak ke stok',
       '+1',
     ]);
+  });
+
+  test('the server refuses more out of Rusak than it held then, whatever the device checked', async () => {
+    const h = await harness(7405);
+    const lcd = await lcdWith(h, 5);
+    await h.runInventory('moveToRusak', { itemId: lcd, qty: 2, note: 'Retak' }, h.storeOwnerId);
+    await h.runInventory('moveFromRusak', { itemId: lcd, qty: 2, note: 'Bagus' }, h.storeOwnerId);
+    const back = (await h.ownOps()).at(-1)!;
+    // A device that skipped the check sends 20 out of a Rusak that held 2 when it moved them.
+    const forged = {
+      ...back,
+      entityId: '0b5e0f2a-6c1d-4e7b-9a3f-2d8c4b6e1b01',
+      payload: { ...(back.payload as object), qty: 20 },
+    };
+    const err = await h.checkRule(forged as never).then(
+      () => new Error('expected a refusal'),
+      (e: unknown) => e,
+    );
+    expect(refusalKeyOf(err)).toBe('inventory.refusal.moreThanInRusak');
   });
 });
 
