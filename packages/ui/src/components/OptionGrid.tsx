@@ -62,6 +62,11 @@ export interface OptionGridProps<V extends string> {
   readonly role: 'radio' | 'checkbox';
   /** `compact`: a 36 dp cell for a control that is not the screen's subject. */
   readonly size?: 'regular' | 'compact' | undefined;
+  /**
+   * Names and other values that must stay on one line ("Siti Rahayu", never "Siti / Rahayu",
+   * design guide §9): the set takes fewer columns, or stacks, instead of wrapping a label.
+   */
+  readonly wholeLabels?: boolean | undefined;
   readonly testID: string;
 }
 
@@ -141,6 +146,7 @@ export function OptionGrid<V extends string>({
   onPress,
   role,
   size = 'regular',
+  wholeLabels = false,
   testID,
 }: OptionGridProps<V>): React.JSX.Element {
   const compact = size === 'compact';
@@ -163,7 +169,7 @@ export function OptionGrid<V extends string>({
   // over, as words differ in width): a set that would stack can keep sharing a row with its labels
   // on two lines ("Tanggal / lain") when every word still fits.
   const widestWord =
-    role === 'radio'
+    role === 'radio' && !wholeLabels
       ? Math.max(
           ...labels.flatMap((label) =>
             label
