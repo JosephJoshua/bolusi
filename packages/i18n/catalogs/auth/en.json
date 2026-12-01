@@ -648,7 +648,6 @@
     "total": "Total",
     "noStores": "No stores yet",
     "noAnswer": "No answer for this question yet.",
-    "checkHint": "Check the figures below.",
     "measure": {
       "repair": {
         "received": "Repairs received",
@@ -657,7 +656,12 @@
       },
       "money": {
         "payments": "Payments received",
-        "refunds": "Refunds"
+        "refunds": "Refunds",
+        "costs": "Store costs",
+        "income": "Other money in"
+      },
+      "inventory": {
+        "used": "Spare parts used"
       }
     },
     "failure": {
@@ -667,9 +671,10 @@
       "unavailable": "AI cannot answer right now. Try again shortly."
     },
     "example": {
-      "week": "Repairs received this week, per store?",
-      "month": "Payments this month?",
-      "cancelled": "Repairs cancelled yesterday?"
+      "week": "How many repairs came in per store this week?",
+      "month": "How much was paid in this month?",
+      "costs": "What did the stores spend on this month?",
+      "parts": "Which spare parts were used most this month?"
     },
     "answerLabel": "AI answer"
   }

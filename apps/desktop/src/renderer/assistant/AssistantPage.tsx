@@ -2,8 +2,10 @@
 // own words. The answer the server worded sits beside the figures it came from, so every number can
 // be checked. Online only; the shared hook holds the question and the answer, the shared model the
 // words.
+import { clsx } from 'clsx';
 import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
 import {
+  ASSISTANT_EXAMPLES,
   ASSISTANT_QUESTION_MAX,
   assistantFailure,
   type AssistantFigure,
@@ -15,13 +17,6 @@ import { Banner, Button, PageHeader, TextArea } from '@bolusi/ui-web';
 import { CircleAlert, Search, WifiOff } from 'lucide-react';
 
 const TEST_ID = 'desktop.assistant';
-
-/** Questions to start from, shown until the first is asked. */
-const EXAMPLES = [
-  'auth.assistant.example.week',
-  'auth.assistant.example.month',
-  'auth.assistant.example.cancelled',
-] as const;
 
 export function AssistantPage({
   controls,
@@ -71,20 +66,22 @@ export function AssistantPage({
               />
             </div>
             {ask.asked !== null ? null : (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-small text-text-muted">{t('auth.assistant.intro')}</span>
-                {EXAMPLES.map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className="rounded-full bg-surface-alt px-3 py-1 text-small text-text hover:bg-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-                    onClick={() => ask.setQuestion(t(key))}
-                    data-testid={`${TEST_ID}.example`}
-                  >
-                    <Search className="mr-1.5 inline size-3.5 align-[-2px]" aria-hidden />
-                    {t(key)}
-                  </button>
-                ))}
+              <div className="flex flex-col gap-2">
+                <p className="text-small text-text-muted">{t('auth.assistant.intro')}</p>
+                <div className="flex flex-wrap gap-2">
+                  {ASSISTANT_EXAMPLES.map((example) => (
+                    <button
+                      key={example.id}
+                      type="button"
+                      className="rounded-full bg-surface-alt px-3 py-1 text-small text-text hover:bg-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                      onClick={() => ask.setQuestion(example.question())}
+                      data-testid={`${TEST_ID}.example`}
+                    >
+                      <Search className="mr-1.5 inline size-3.5 align-[-2px]" aria-hidden />
+                      {example.question()}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </form>
@@ -110,9 +107,6 @@ export function AssistantPage({
                 <p className="text-body text-text">
                   {outcome.answer.answer ?? t('auth.assistant.noAnswer')}
                 </p>
-                {outcome.answer.figures.length === 0 ? null : (
-                  <p className="text-small text-text-muted">{t('auth.assistant.checkHint')}</p>
-                )}
               </section>
               {outcome.answer.figures.length === 0 ? null : (
                 <section className="flex flex-col gap-2">
@@ -141,10 +135,8 @@ function FigureCard({ figure }: { readonly figure: AssistantFigure }): React.JSX
       className="flex flex-col gap-1 rounded-md border border-border bg-surface p-4"
       data-testid={`${TEST_ID}.figure`}
     >
-      <div className="flex items-baseline gap-3">
-        <p className="min-w-0 flex-1 break-words text-body font-semibold text-text">
-          {figure.title}
-        </p>
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <p className="min-w-0 grow break-words text-body font-semibold text-text">{figure.title}</p>
         <p className="tabular text-heading font-semibold text-text">{figure.totalText}</p>
       </div>
       <p className="break-words text-small text-text-muted">{`${figure.period} · ${figure.stores}`}</p>
@@ -152,8 +144,19 @@ function FigureCard({ figure }: { readonly figure: AssistantFigure }): React.JSX
         <ul className="mt-1 divide-y divide-border border-t border-border">
           {figure.rows.map((row) => (
             <li key={row.key} className="flex items-baseline gap-3 py-1.5">
-              <span className="min-w-0 flex-1 break-words text-body text-text">{row.label}</span>
-              <span className="tabular text-body text-text">{row.value}</span>
+              <span
+                className={clsx(
+                  'min-w-0 flex-1 break-words text-body',
+                  row.rest ? 'text-text-muted' : 'text-text',
+                )}
+              >
+                {row.label}
+              </span>
+              <span
+                className={clsx('tabular text-body', row.rest ? 'text-text-muted' : 'text-text')}
+              >
+                {row.value}
+              </span>
             </li>
           ))}
         </ul>

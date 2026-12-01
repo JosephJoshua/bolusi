@@ -6,11 +6,20 @@ import {
   type AiBreakdown,
   type AiMeasure,
   AI_MEASURE_MAX_DAYS,
+  AI_REST_ROW_KEY,
   type MeasureReq,
   type MeasureRes,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
-import { MONEY_PERMISSION } from '@bolusi/modules/money';
+import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
+import {
+  MONEY_PERMISSION,
+  categoryList,
+  type CategoryKind,
+  type MoneyCategory,
+} from '@bolusi/modules/money';
+// The business's language is Indonesian: a built-in category is named as Kas names it there.
+import MONEY_ID_CATALOG from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql, type RawBuilder } from 'kysely';
 
@@ -24,6 +33,8 @@ const DAY_MS = 86_400_000;
 interface RawRow {
   readonly key: string;
   readonly value: number;
+  /** The row's name where the query already knows it (a brand as the counter wrote it). */
+  readonly label?: string;
 }
 
 interface MeasureArgs {
@@ -55,6 +66,9 @@ function keyOf(
     store: RawBuilder<unknown>;
     at: RawBuilder<unknown>;
     technician?: RawBuilder<unknown>;
+    brand?: RawBuilder<unknown>;
+    category?: RawBuilder<unknown>;
+    item?: RawBuilder<unknown>;
   },
 ): RawBuilder<string> {
   switch (by) {
@@ -66,6 +80,13 @@ function keyOf(
       return dayOf(columns.at);
     case 'technician':
       return sql<string>`COALESCE(${columns.technician ?? sql`NULL`}::text, '')`;
+    // One brand however the counter cased or spaced it: "samsung " and "Samsung" are one row.
+    case 'brand':
+      return sql<string>`lower(btrim(COALESCE(${columns.brand ?? sql`NULL`}::text, '')))`;
+    case 'category':
+      return sql<string>`COALESCE(${columns.category ?? sql`NULL`}::text, '')`;
+    case 'item':
+      return sql<string>`COALESCE(${columns.item ?? sql`NULL`}::text, '')`;
   }
 }
 
@@ -80,39 +101,80 @@ function ticketCount(
       store: sql.ref('t.store_id'),
       at: atColumn,
       technician: sql.ref('t.technician_id'),
+      brand: sql.ref('t.device_brand'),
     });
     const rows = await db
       .selectFrom('repairTickets as t')
-      .select([key.as('key'), sql<string>`COUNT(*)`.as('value')])
+      .select([
+        key.as('key'),
+        sql<string>`COUNT(*)`.as('value'),
+        // The spelling most of the brand's servisan were written with names its row.
+        sql<string>`mode() WITHIN GROUP (ORDER BY btrim(t.device_brand))`.as('label'),
+      ])
       .where('t.storeId', 'in', [...args.storeIds])
       .where(sql<boolean>`${atColumn} >= ${args.fromMs} AND ${atColumn} < ${args.beforeMs}`)
       .where(where)
       .groupBy(sql`1`)
       .execute();
-    return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
+    return rows.map((row) => ({
+      key: row.key,
+      value: Number(row.value),
+      ...(args.by === 'brand' ? { label: row.label } : {}),
+    }));
   };
 }
 
-/** Money entries of one kind added up, voided ones left out. */
-function entrySum(kind: 'payment_received' | 'refund_paid') {
+/**
+ * Money entries of one kind added up, voided ones left out; a `subKind` picks a store cost or
+ * other income among cash moves.
+ */
+function entrySum(kind: 'payment_received' | 'refund_paid' | 'cash_moved', subKind?: CategoryKind) {
   return async (db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> => {
-    const key = keyOf(args.by, { store: sql.ref('e.store_id'), at: sql.ref('e.created_at') });
-    const rows = await db
+    const key = keyOf(args.by, {
+      store: sql.ref('e.store_id'),
+      at: sql.ref('e.created_at'),
+      category: sql.ref('e.category'),
+    });
+    let query = db
       .selectFrom('moneyEntries as e')
       .select([key.as('key'), sql<string>`COALESCE(SUM(e.amount), 0)`.as('value')])
       .where('e.storeId', 'in', [...args.storeIds])
       .where('e.kind', '=', kind)
       .where('e.voidedAt', 'is', null)
       .where('e.createdAt', '>=', String(args.fromMs))
-      .where('e.createdAt', '<', String(args.beforeMs))
-      .groupBy(sql`1`)
-      .execute();
+      .where('e.createdAt', '<', String(args.beforeMs));
+    if (subKind !== undefined) query = query.where('e.subKind', '=', subKind);
+    const rows = await query.groupBy(sql`1`).execute();
     return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
   };
 }
 
-const REPAIR_BREAKDOWNS = ['total', 'store', 'day', 'technician'] as const;
+/** Parts taken for servisan (and any other use) less those put back, counted in pieces. */
+async function partsUsed(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const key = keyOf(args.by, {
+    store: sql.ref('m.store_id'),
+    at: sql.ref('m.at'),
+    item: sql.ref('m.item_id'),
+  });
+  const rows = await db
+    .selectFrom('inventoryMovements as m')
+    .select([key.as('key'), sql<string>`COALESCE(-SUM(m.qty), 0)`.as('value')])
+    .where('m.storeId', 'in', [...args.storeIds])
+    .where('m.kind', 'in', ['taken', 'put_back'])
+    .where('m.useKind', 'is not', null)
+    .where('m.at', '>=', String(args.fromMs))
+    .where('m.at', '<', String(args.beforeMs))
+    .groupBy(sql`1`)
+    // A part taken and put back within the range was not used.
+    .having(sql<boolean>`-SUM(m.qty) <> 0`)
+    .execute();
+  return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
+}
+
+const REPAIR_BREAKDOWNS = ['total', 'store', 'day', 'technician', 'brand'] as const;
 const MONEY_BREAKDOWNS = ['total', 'store', 'day'] as const;
+const CATEGORY_BREAKDOWNS = ['total', 'store', 'day', 'category'] as const;
+const PART_BREAKDOWNS = ['total', 'store', 'day', 'item'] as const;
 
 export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   // Servisan taken in.
@@ -148,7 +210,32 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     breakdowns: MONEY_BREAKDOWNS,
     run: entrySum('refund_paid'),
   },
+  // Biaya toko: what the stores spent from Kas on running costs, by the category it was filed under.
+  'money.costs': {
+    unit: 'rupiah',
+    permission: MONEY_PERMISSION.read,
+    breakdowns: CATEGORY_BREAKDOWNS,
+    run: entrySum('cash_moved', 'expense'),
+  },
+  // Uang masuk lain: money in that is not a customer's payment (scrap sold, cashback).
+  'money.income': {
+    unit: 'rupiah',
+    permission: MONEY_PERMISSION.read,
+    breakdowns: CATEGORY_BREAKDOWNS,
+    run: entrySum('cash_moved', 'income'),
+  },
+  'inventory.used': {
+    unit: 'count',
+    permission: INVENTORY_PERMISSION.read,
+    breakdowns: PART_BREAKDOWNS,
+    run: partsUsed,
+  },
 };
+
+/** Which breakdowns a measure takes, for the planner and the screens. */
+export function measureBreakdowns(measure: AiMeasure): readonly AiBreakdown[] {
+  return MEASURES[measure].breakdowns;
+}
 
 /** A store day's first instant, epoch ms. */
 function dayStart(day: string): number {
@@ -186,9 +273,13 @@ export async function runMeasure(
     .where('id', 'in', storeIds.length === 0 ? [''] : [...storeIds])
     .orderBy('name')
     .execute();
-  const labels = await labelsOf(db, query.by, raw, stores);
-  const rows = raw
-    .map((row) => ({ key: row.key, label: labels.get(row.key) ?? row.key, value: row.value }))
+  const labels = await labelsOf(db, query.measure, query.by, raw, stores);
+  const sorted = raw
+    .map((row) => ({
+      key: row.key,
+      label: row.label ?? labels.get(row.key) ?? row.key,
+      value: row.value,
+    }))
     .sort((a, b) =>
       query.by === 'day'
         ? a.key.localeCompare(b.key)
@@ -201,14 +292,42 @@ export async function runMeasure(
     to: query.to,
     by: query.by,
     stores: stores.map((store) => ({ id: store.id, name: store.name })),
-    rows,
+    rows: foldTail(query.by, sorted),
     total: raw.reduce((sum, row) => sum + row.value, 0),
   };
+}
+
+/** The most rows a breakdown by part or brand lists; the rest are added into one last row. */
+export const MEASURE_ROWS_MAX = 10;
+/** What the rest row counts, by breakdown. */
+const REST_NOUN: Partial<Record<AiBreakdown, string>> = { item: 'sparepart', brand: 'merek' };
+
+/**
+ * A long tail (a hundred parts in a month) kept short: the largest rows, then "12 sparepart lain"
+ * holding the rest, so a card stays readable and the answer's model reads a small result.
+ */
+function foldTail(
+  by: AiBreakdown,
+  rows: readonly { key: string; label: string; value: number }[],
+): { key: string; label: string; value: number }[] {
+  const noun = REST_NOUN[by];
+  if (noun === undefined || rows.length <= MEASURE_ROWS_MAX) return [...rows];
+  const kept = rows.slice(0, MEASURE_ROWS_MAX - 1);
+  const rest = rows.slice(MEASURE_ROWS_MAX - 1);
+  return [
+    ...kept,
+    {
+      key: AI_REST_ROW_KEY,
+      label: `${String(rest.length)} ${noun} lain`,
+      value: rest.reduce((sum, row) => sum + row.value, 0),
+    },
+  ];
 }
 
 /** What each row is called: a store's or a technician's name, a day as it is, or "Total". */
 async function labelsOf(
   db: TenantDb,
+  measure: AiMeasure,
   by: AiBreakdown,
   rows: readonly RawRow[],
   stores: readonly { id: string; name: string }[],
@@ -228,5 +347,52 @@ async function labelsOf(
           : await db.selectFrom('users').select(['id', 'name']).where('id', 'in', ids).execute();
       return new Map([['', 'Belum ada teknisi'], ...users.map((u) => [u.id, u.name] as const)]);
     }
+    case 'brand':
+      return new Map([['', 'Tanpa merek']]);
+    case 'category':
+      return categoryLabels(db, measure === 'money.income' ? 'income' : 'expense');
+    case 'item': {
+      const ids = rows.map((row) => row.key).filter((key) => key !== '');
+      const items =
+        ids.length === 0
+          ? []
+          : await db
+              .selectFrom('inventoryItems')
+              .select(['id', 'name'])
+              .where('id', 'in', ids)
+              .execute();
+      return new Map(items.map((item) => [item.id, item.name] as const));
+    }
   }
+}
+
+/**
+ * A category's name as the business keeps it: the owner's typed name, else the built-in's
+ * Indonesian name; a record filed under none reads as "Lainnya", as Kas shows it.
+ */
+async function categoryLabels(
+  db: TenantDb,
+  kind: CategoryKind,
+): Promise<ReadonlyMap<string, string>> {
+  const saved = await db
+    .selectFrom('moneyCategories')
+    .select('itemsJson')
+    .where('kind', '=', kind)
+    .executeTakeFirst();
+  const items = categoryList(
+    kind,
+    saved === undefined ? null : (JSON.parse(saved.itemsJson) as MoneyCategory[]),
+  );
+  return new Map([
+    ['', MONEY_ID_CATALOG.category.other],
+    ...items.map(
+      (item) =>
+        [
+          item.id,
+          item.name ??
+            (MONEY_ID_CATALOG.category as Record<string, string | undefined>)[item.id] ??
+            item.id,
+        ] as const,
+    ),
+  ]);
 }

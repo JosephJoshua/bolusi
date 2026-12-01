@@ -904,14 +904,19 @@ const source = {
         total: 'Total',
         noStores: 'Belum ada toko',
         noAnswer: 'Belum ada jawaban untuk pertanyaan ini.',
-        checkHint: 'Periksa angka di bawah.',
         measure: {
           repair: {
             received: 'Servisan masuk',
             returned: 'Servisan diambil',
             cancelled: 'Servisan batal',
           },
-          money: { payments: 'Pembayaran masuk', refunds: 'Pengembalian dana' },
+          money: {
+            payments: 'Pembayaran masuk',
+            refunds: 'Pengembalian dana',
+            costs: 'Biaya toko',
+            income: 'Uang masuk lain',
+          },
+          inventory: { used: 'Sparepart terpakai' },
         },
         failure: {
           offline: 'Perlu internet untuk bertanya. Sambungkan ke internet, lalu coba lagi.',
@@ -920,9 +925,10 @@ const source = {
           unavailable: 'AI sedang tidak dapat menjawab. Coba lagi sebentar lagi.',
         },
         example: {
-          week: 'Servisan masuk minggu ini per toko?',
-          month: 'Pembayaran bulan ini?',
-          cancelled: 'Servisan batal kemarin?',
+          week: 'Berapa servisan masuk per toko minggu ini?',
+          month: 'Berapa pembayaran masuk bulan ini?',
+          costs: 'Biaya toko bulan ini untuk apa saja?',
+          parts: 'Sparepart apa yang paling banyak terpakai bulan ini?',
         },
         answerLabel: 'Jawaban AI',
       },
@@ -2047,14 +2053,19 @@ export const resources = {
           total: 'Total',
           noStores: 'No stores yet',
           noAnswer: 'No answer for this question yet.',
-          checkHint: 'Check the figures below.',
           measure: {
             repair: {
               received: 'Repairs received',
               returned: 'Repairs returned',
               cancelled: 'Repairs cancelled',
             },
-            money: { payments: 'Payments received', refunds: 'Refunds' },
+            money: {
+              payments: 'Payments received',
+              refunds: 'Refunds',
+              costs: 'Store costs',
+              income: 'Other money in',
+            },
+            inventory: { used: 'Spare parts used' },
           },
           failure: {
             offline: 'Asking needs the internet. Connect to the internet, then try again.',
@@ -2063,9 +2074,10 @@ export const resources = {
             unavailable: 'AI cannot answer right now. Try again shortly.',
           },
           example: {
-            week: 'Repairs received this week, per store?',
-            month: 'Payments this month?',
-            cancelled: 'Repairs cancelled yesterday?',
+            week: 'How many repairs came in per store this week?',
+            month: 'How much was paid in this month?',
+            costs: 'What did the stores spend on this month?',
+            parts: 'Which spare parts were used most this month?',
           },
           answerLabel: 'AI answer',
         },

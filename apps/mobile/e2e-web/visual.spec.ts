@@ -102,7 +102,7 @@ const MATRIX: readonly Row[] = [
     screen: 'assistant',
     state: 'ready',
     testId: 'assistant-screen',
-    text: 'Pembayaran bulan ini?',
+    text: 'Berapa pembayaran masuk bulan ini?',
   },
   { screen: 'assistant', state: 'offline', testId: 'assistant-screen', text: 'Tanya AI' },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
@@ -413,6 +413,19 @@ test('Tanya AI: an example question is answered beside the figures it came from'
   await check(page, 'screens', 'assistant-answered');
   await page.locator('[data-testid^="assistant-figure-"]').last().scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-figures');
+  // A month's costs by category, and the parts used most, each one figure with its rows.
+  for (const [example, question, said] of [
+    ['costs', 'Biaya toko bulan ini untuk apa saja?', 'listrik'],
+    ['parts', 'Sparepart apa yang paling banyak terpakai bulan ini?', 'LCD iPhone 11'],
+  ] as const) {
+    await page.getByTestId('assistant-question.field').first().fill(question);
+    await page.getByTestId('assistant-ask').click();
+    await expect(page.getByTestId('assistant-answer')).toContainText(said);
+    await page.getByTestId('assistant-answer').scrollIntoViewIfNeeded();
+    await check(page, 'screens', `assistant-${example}-answer`);
+    await page.locator('[data-testid^="assistant-figure-"]').last().scrollIntoViewIfNeeded();
+    await check(page, 'screens', `assistant-${example}`);
+  }
 });
 
 test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({

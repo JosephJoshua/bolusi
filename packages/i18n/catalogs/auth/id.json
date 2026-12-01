@@ -648,7 +648,6 @@
     "total": "Total",
     "noStores": "Belum ada toko",
     "noAnswer": "Belum ada jawaban untuk pertanyaan ini.",
-    "checkHint": "Periksa angka di bawah.",
     "measure": {
       "repair": {
         "received": "Servisan masuk",
@@ -657,7 +656,12 @@
       },
       "money": {
         "payments": "Pembayaran masuk",
-        "refunds": "Pengembalian dana"
+        "refunds": "Pengembalian dana",
+        "costs": "Biaya toko",
+        "income": "Uang masuk lain"
+      },
+      "inventory": {
+        "used": "Sparepart terpakai"
       }
     },
     "failure": {
@@ -667,9 +671,10 @@
       "unavailable": "AI sedang tidak dapat menjawab. Coba lagi sebentar lagi."
     },
     "example": {
-      "week": "Servisan masuk minggu ini per toko?",
-      "month": "Pembayaran bulan ini?",
-      "cancelled": "Servisan batal kemarin?"
+      "week": "Berapa servisan masuk per toko minggu ini?",
+      "month": "Berapa pembayaran masuk bulan ini?",
+      "costs": "Biaya toko bulan ini untuk apa saja?",
+      "parts": "Sparepart apa yang paling banyak terpakai bulan ini?"
     },
     "answerLabel": "Jawaban AI"
   }
