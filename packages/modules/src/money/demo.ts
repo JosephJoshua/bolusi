@@ -168,6 +168,16 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             createdAt: now - 26 * HOUR,
             ...document('t-demo-c', 'K7Q-0098'),
           }),
+          // Cash taken to the bank: the owner finds it on the statement too.
+          entry({
+            kind: 'cash_moved',
+            subKind: 'deposit',
+            account: `account:${transfer.id}`,
+            amount: 1_500_000,
+            reason: 'Setor hasil minggu ini',
+            createdBy: 'u-andi',
+            createdAt: now - 30 * HOUR,
+          }),
           entry({
             kind: 'payment_received',
             account: `account:${transfer.id}`,
@@ -473,7 +483,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             entries
               .filter(
                 (e) =>
-                  e.kind === 'payment_received' &&
+                  (e.kind === 'payment_received' ||
+                    (e.kind === 'cash_moved' && e.subKind === 'deposit')) &&
                   e.voidedAt === null &&
                   e.account?.startsWith('account:') === true &&
                   e.provider === null &&

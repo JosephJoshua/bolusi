@@ -16,6 +16,7 @@ import { NOTES_PERMISSION } from './notes/constants.js';
 import { PAY_PERMISSION } from './pay/constants.js';
 import { PURCHASING_PERMISSION } from './purchasing/constants.js';
 import { REPAIR_PERMISSION } from './repair/constants.js';
+import { SALES_PERMISSION } from './sales/constants.js';
 
 const R = REPAIR_PERMISSION;
 const M = MONEY_PERMISSION;
@@ -112,6 +113,19 @@ export const ROLE_ABILITY_GROUPS = [
     ],
   },
   {
+    id: 'sales',
+    abilities: [
+      { id: 'salesView', permissionIds: [SALES_PERMISSION.read] },
+      // Reseller or Grosir is a standing discount, so moving a customer is a decision (owners and
+      // Manajer, Joseph 2026-12-01).
+      {
+        id: 'salesCustomerCategory',
+        permissionIds: [SALES_PERMISSION.setCustomerCategory],
+        requires: ['salesView'],
+      },
+    ],
+  },
+  {
     id: 'pay',
     abilities: [
       // Kasbon: see balances, hand one out, take a repayment. Salaries stay hidden.
@@ -163,6 +177,7 @@ export const PRESET_ROLE_ABILITIES = {
     'moneyView',
     'moneyReceive',
     'moneyCash',
+    'salesView',
   ],
   technician: ['repairView', 'repairWork', 'stockView', 'stockUse'],
   // The counter's and the technician's work, plus the owners' daily decisions within limits.
@@ -193,6 +208,8 @@ export const PRESET_ROLE_ABILITIES = {
     'moneyVoid',
     'moneyCredit',
     'payKasbon',
+    'salesView',
+    'salesCustomerCategory',
     'aiScan',
     'aiAsk',
   ],
@@ -254,6 +271,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   PURCHASING_PERMISSION.paySuppliers,
   // Salaries, commission rates, commission by hand, cancelling pay and writing off kasbon.
   PAY_PERMISSION.manage,
+  // A customer's own bon limit: owners raise it (owner decision 2026-11-29).
+  SALES_PERMISSION.setBonLimit,
 ];
 
 const BY_ID = new Map(ROLE_ABILITIES.map((ability) => [ability.id, ability]));
@@ -362,6 +381,7 @@ export const RISKY_ABILITIES: ReadonlySet<string> = new Set<RoleAbilityId>([
   'stockOpnameApprove',
   'payKasbon',
   'payPay',
+  'salesCustomerCategory',
 ]);
 
 /** The switches behind which some module declares a dangerous permission. */

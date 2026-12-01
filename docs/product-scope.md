@@ -232,12 +232,12 @@ silent edits, and each one names who did it and what it was before.
   made it, so the business owner sees each write-off in Perlu dicek as "Stok
   berkurang saat dihitung" (part, counted against recorded, who, reason) until
   they tap "Tandai sudah dicek". An approved stock opname is not flagged.
-- **Large cash-outs need a store owner** (2026-11-28): "Setor ke pemilik" or
-  "Biaya toko" above the drawer's limit (default Rp 500.000, set per drawer by
+- **Large cash-outs need a store owner** (2026-11-28): "Setor ke pemilik",
+  "Biaya toko" or (2026-12-01) "Setor ke bank" above the drawer's limit (default Rp 500.000, set per drawer by
   the store owner) is refused on the server unless a store owner saves it or
   approved that very record first. Staff tap "Minta persetujuan" instead; once
-  approved, Kas offers to record exactly the approved kind, amount and drawer,
-  once. A Manajer cannot approve it.
+  approved, Kas offers to record exactly the approved kind, amount and drawer
+  (and a deposit's bank account), once. A Manajer cannot approve it.
 - **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
   the store owner's included, is refused on the server without a photo of its
   receipt (or of what was bought when there is none). An approved one is
@@ -430,7 +430,9 @@ book for repairs and starts the store's money ledger.
   until an owner (or whom they give it to) ticks each off against the bank
   statement: "Cocok", or "Tidak ada di mutasi", which keeps it listed, flagged
   with who took it, until found or cancelled. Xendit-confirmed payments skip
-  the list; only the server can mark a payment provider-confirmed.
+  the list; only the server can mark a payment provider-confirmed. Every
+  "Setor ke bank" is listed the same way (2026-12-01); a deposit goes only
+  into a bank account, never a QRIS or card machine.
 - **Refunds are owners':** the counter gives back only what a customer paid
   beyond their bill, through the method they paid with (a cancelled servisan's
   DP less its fee, an overpayment). Anything more, a lower bill or a cancelled
@@ -780,9 +782,10 @@ with BPJS and PPh 21 comes later and builds on these records.
   a reversed handover or a part price typed later changes it after the fact. A
   servisan whose parts have no price yet waits until they do. The owner may add
   or deduct by hand with a reason (work that came back under warranty).
-- **Kasbon:** an owner or Manajer gives it from a drawer or a bank account,
-  with a reason and a monthly installment; never to themselves. It is one
-  balance per person. The person may repay into Kas any time.
+- **Kasbon:** an owner or Manajer gives it from a drawer they use or a bank
+  account, with a reason and a monthly installment; never to themselves. It is
+  one balance per person. The person may repay into Kas any time; only an
+  owner records a repayment into a bank account or cancels a repayment.
 - **Monthly pay ("Bayar gaji"):** once per person per month: salary +
   commission owed up to that moment − installment = paid, from a drawer or a
   bank account. The owner may change the installment that month with a note.
@@ -858,6 +861,57 @@ Agreed with Joseph:
 - Built in three steps: the list itself; the price at intake with the server floor; then
   suggestions, the gap list and the margin flag.
 
+## POS: selling goods (2026-12-01)
+
+Agreed with Joseph on 2026-11-29 and 2026-12-01. Stores sell accessories and
+spareparts today in Olsera; Bolusi replaces it. Every money and stock rule is
+checked by the server, and the whole sale works offline.
+
+- **Products with options:** a product such as "Softcase iPhone 13" has options
+  (Hitam, Biru); each option is a physical unit with its own stock. Prices belong to
+  the product and an option may override them. Per category field the owner marks
+  options as stocked ("stok per warna") or a note only ("catatan saja"). Phone model
+  makes a separate product; one product may fit several models. Lists show every
+  price and option stock without a click. Services ("Pasang tempered glass",
+  "Ongkir") are Jasa items with no stock.
+- **Prices:** one business-wide list of 2 to 3 price categories (Umum, Reseller,
+  Grosir). Every product has a price per category; an empty one falls back to Umum.
+  The main owner sets business prices and a store owner may override them for the
+  store; Manajer and Kasir cannot. Every change keeps who and when. No quantity
+  breaks. "Cek harga" shows all category prices and highlights a customer's.
+- **Customers:** one list shared with Servisan, matched by phone number. A sale may
+  be anonymous (Umum) or name a customer. New customers start as Umum; only an owner
+  or Manajer moves someone to another category, logged. Bon, Reseller and Grosir need
+  a phone number.
+- **The sale:** scan or search into a cart; prices come from the customer's category
+  and are never typed. Discounts below it need a reason: within the Manajer limit,
+  else "Minta persetujuan". No free-typed lines; an owner or Manajer can add a new
+  item from the cart. Selling past the stock Bolusi shows warns and goes to Perlu
+  dicek. Payment is cash, QRIS, EDC, transfer, split, or bon for a named customer
+  within its limit (default per category, owners raise it). Money lands in the
+  device's drawer. Carts can be held on the device; deleting one needs no approval,
+  and leftovers show at Tutup kas. Sales happen on the PC and on phones, and the
+  Jakarta Gudang sells to outside konter on the same screen.
+- **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
+  they are two counters.
+- **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
+  (Bluetooth), plus a WhatsApp receipt link. No PPN.
+- **Corrections:** a sale is never edited. "Batalkan penjualan" works until that
+  drawer's Tutup kas and always needs Manajer or owner approval; later it is a
+  return. Returns refund or exchange with approval, within 7 days unless an owner
+  allows later; warranty days are set per category, and an anonymous warranty is
+  found by receipt number. A warranty claim swaps the same item: the new one leaves
+  stock, the faulty one goes to Rusak, no money moves.
+- **AI order reading:** "Isi dari pesan" in the cart reads a pasted WhatsApp order
+  or chat screenshot. The model only copies lines, quantities and colours; the
+  device matches them with Bolusi's search and learns each buyer's words. The cart is
+  filled for review and nothing is sold until Bayar. It uses the "Baca kertas dengan
+  AI" switch.
+- **Later:** Olsera import, barcode labels, minimum stock and reorder list.
+- **Build order:** customers and price categories; options, sell prices and Cek
+  harga; the sale with payments and receipts; corrections and bon payments; AI
+  order reading.
+
 ## Blocking a lost device (2026-11-25)
 
 - Pengaturan › Perangkat (phone and PC) lists the store's devices with their last
@@ -916,7 +970,7 @@ phase/task workflow is retired.
 
 Agent mode is deferred to V2; payroll and tax/e-Faktur/PPN remain separate later
 scope decisions. Attendance, wholesale delivery, continuous GPS, chat, full
-reporting, desktop and standalone retail POS also remain later scope discussions.
+reporting, and desktop also remain later scope discussions.
 Their ideas and milestone context are retained in [product direction](product-direction.md).
 
 Vouchers/store credit/loyalty points, voice input/messages, delivery of repaired

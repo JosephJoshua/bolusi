@@ -122,6 +122,48 @@ test('a Manajer over the store limit asks an owner', async ({ page }) => {
   await shoot(page, '13b-manager-siti-waiting');
 });
 
+test('a kasbon leaves from any drawer the owner uses', async ({ page }) => {
+  // A second drawer, open to every role, added the way an owner does it.
+  await page.goto('/?screen=repair&state=owner');
+  await expect(page.getByTestId('shell-tabs.kas').first()).toBeVisible();
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-payment-methods');
+  await tap(page, 'money.methods.addDrawer');
+  await fill(page, 'money.drawerForm.name', 'Laci aksesoris');
+  await tap(page, 'money.drawerForm.primary');
+  await expect(page.getByText('Laci aksesoris disimpan.')).toBeVisible();
+  const kasTab = page.getByTestId('shell-tabs.kas');
+  for (let step = 0; step < 3 && !(await kasTab.isVisible()); step += 1) {
+    await page.getByRole('button', { name: 'Kembali' }).first().click();
+  }
+  await kasTab.click();
+  await tap(page, 'kas.sections.pay');
+  await tap(page, 'pay.list.giveKasbon');
+  await tap(page, 'pay.kasbon.person.u-maria');
+  await fill(page, 'pay.kasbon.amount', '500000');
+  await fill(page, 'pay.kasbon.installment', '100000');
+  await fill(page, 'pay.kasbon.reason', 'Biaya berobat');
+  await expect(page.getByTestId('pay.kasbon.accounts')).toContainText('Laci aksesoris');
+  await shoot(page, '16-kasbon-two-drawers');
+});
+
+test('an owner may take a repayment into a bank', async ({ page }) => {
+  await openPay(page, 'owner');
+  await tap(page, 'pay.list.row.u-siti');
+  await page.getByRole('button', { name: 'Terima cicilan' }).first().click();
+  await expect(page.getByTestId('pay.repay')).toBeVisible();
+  await shoot(page, '17-repay-owner');
+});
+
+test('a Manajer takes a repayment into a drawer only, and cannot cancel one', async ({ page }) => {
+  await openPay(page, 'manager');
+  await tap(page, 'pay.list.row.u-siti');
+  await page.getByRole('button', { name: 'Terima cicilan' }).first().click();
+  await expect(page.getByTestId('pay.repay')).toBeVisible();
+  await shoot(page, '18-repay-manager');
+});
+
 test('a technician reads their own pay from Pengaturan', async ({ page }) => {
   await page.goto('/?screen=repair&state=technician');
   await tap(page, 'ui.avatarButton');

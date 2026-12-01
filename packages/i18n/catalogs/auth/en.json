@@ -372,7 +372,7 @@
     "deleted": "{role} deleted.",
     "inUse": "Someone still has this role. Take it off them first to delete it.",
     "nothing": "No access yet",
-    "holders": "Held by {count}",
+    "holders": "Held\u00a0by\u00a0{count}",
     "problem": {
       "missing": "Enter a role name.",
       "tooLong": "A role name has at most {max} characters.",
@@ -388,8 +388,9 @@
     },
     "group": {
       "repair": "Repairs",
-      "money": "Money",
+      "money": "Cash",
       "stock": "Stock",
+      "sales": "Sales",
       "pay": "Pay",
       "other": "Other"
     },
@@ -460,6 +461,10 @@
       "stockOpnameHint": "Start a count of the whole store, ask for recounts, cancel",
       "stockOpnameApprove": "Approve stock opname",
       "stockOpnameApproveHint": "Set stock to what was counted, within the stock loss limit",
+      "salesView": "See price categories",
+      "salesViewHint": "Price categories and each customer’s category",
+      "salesCustomerCategory": "Change customer category",
+      "salesCustomerCategoryHint": "Put a customer in Reseller, Grosir or another category",
       "payKasbon": "Kasbon",
       "payKasbonHint": "Give kasbon and take repayments",
       "payView": "See pay",
@@ -475,7 +480,7 @@
       "aiAsk": "Ask AI",
       "aiAskHint": "Questions about the business’s figures, using the AI budget"
     },
-    "risky": "Risky · {hint}"
+    "risky": "Risky"
   },
   "devices": {
     "title": "Devices",

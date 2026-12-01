@@ -14,7 +14,7 @@ import { processPushBatch } from '../../../src/oplog/pipeline.js';
 import type { SystemSigner } from '../../../src/oplog/system-op.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
 import { buildConflictDetection } from '../../../src/sync/conflict-wiring.js';
-import { grantRole, provenIdentity, seedDevice, seedWorld } from '../oplog/helpers.js';
+import { grantRole, provenIdentity, seedDevice, seedUser, seedWorld } from '../oplog/helpers.js';
 
 let db: Kysely<DB>;
 let closeDb: (() => Promise<void>) | undefined;
@@ -119,6 +119,17 @@ async function store(seed: number) {
           updatedAt: BigInt(T0),
         })
         .execute(),
+    /** Someone who works at the store, so may be given a kasbon. */
+    staff: async (userId: string) => {
+      await seedUser(db, pc.tenantId, userId);
+      await grantRole(db, {
+        tenantId: pc.tenantId,
+        userId,
+        roleId: id(2),
+        roleName: 'technician',
+        permissionIds: ['pay.own'],
+      });
+    },
     pushPc: (specs: OpSpec[]) => push(pc, pcChain, specs),
     pushPhone: (specs: OpSpec[]) => push(phone, phoneChain, specs),
   };
@@ -199,4 +210,28 @@ test('a count of one drawer is moved only by late changes to that drawer', async
     { ...cashOut(0x33, T0 + 2_000), payload: { ...cashOut(0, 0).payload, drawer: back } },
   ]);
   expect(await flagged()).toEqual([id(0x33)]);
+});
+
+test('a kasbon given from the drawer, dated before a count it reached the server after, is flagged', async () => {
+  const s = await store(7105);
+  const staff = id(0x50);
+  await s.staff(staff);
+  await s.pushPc([count(0x51, T0 + 600_000)]);
+  await s.pushPhone([
+    {
+      type: 'pay.advance_granted',
+      entityType: 'pay_advance',
+      entityId: id(0x52),
+      timestamp: T0 + 1_000,
+      payload: {
+        userId: staff,
+        amount: 40_000,
+        account: 'cash',
+        reason: 'Sekolah',
+        installment: 10_000,
+      },
+    },
+    money('money.kasbon_granted', 0x52, T0 + 1_000, { amount: 40_000, account: 'cash' }),
+  ]);
+  expect(await flagged()).toEqual([id(0x52)]);
 });

@@ -3,8 +3,9 @@
 //
 // - Terms, rates and pay go only to people who work at the store (every role holds `pay.own`).
 // - Nobody hands themselves a kasbon or pays themselves.
-// - Kasbon comes from the drawer or a bank account the store uses, and its installment is never
-//   more than it. Kasbon comes back only up to what is open; writing it off is the owners'.
+// - Kasbon and pay move through a drawer the author uses, or a bank account the store uses; only
+//   owners record a repayment into a bank (no count checks it). An installment is never more
+//   than its kasbon. Kasbon comes back only up to what is open; writing it off is the owners'.
 // - One payout per person per month, for a month around now. Its salary is never more than the set
 //   salary; its commission never more than the server's own figure (commission.ts), and a take-back
 //   never more than what is owed back; its kasbon installment never more than the balance; what
@@ -17,8 +18,18 @@ import type { Kysely } from 'kysely';
 import { defineRefusals, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { CASH_ACCOUNT, paymentAccountIdOf } from '../money/constants.js';
-import { settledCountAfter, usableAccount } from '../money/rules.js';
+import {
+  CASH_ACCOUNT,
+  DRAWER_KIND,
+  MONEY_PERMISSION,
+  paymentAccountIdOf,
+} from '../money/constants.js';
+import {
+  isDrawerAccount,
+  requireDrawerUse,
+  settledCountAfter,
+  usableAccount,
+} from '../money/rules.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { advanceBalance } from './advances.js';
 import { commissionBalance, type CommissionDb } from './commission.js';
@@ -61,6 +72,7 @@ export const PAY_REFUSALS = defineRefusals('pay', [
   'writeOffOwners',
   'otherStore',
   'overLimit',
+  'bankOwners',
 ] as const);
 const { refuse } = PAY_REFUSALS;
 
@@ -89,27 +101,42 @@ function requireOther(op: SignedOperation, userId: string): void {
   });
 }
 
-/** The drawer, or a bank (transfer) account this store uses. */
+/**
+ * A drawer of this store the author may use, or a bank (transfer) account this store uses. Money
+ * said to have come into a bank is the owners' to record (`money.record_account_money`): no count
+ * checks an account, so a repayment "by transfer" would otherwise clear a kasbon unseen.
+ */
 export async function requirePayAccount(
-  db: Db,
+  ctx: Parameters<Rule>[1],
   op: SignedOperation,
   account: string,
+  direction: 'out' | 'in',
 ): Promise<void> {
-  if (account === CASH_ACCOUNT) return;
+  const moneyCtx = { ...ctx, db: ctx.db as unknown as Kysely<MoneyDatabase> };
   const accountId = paymentAccountIdOf(account);
   const found =
-    accountId === null
-      ? null
-      : await usableAccount(
-          db as unknown as Kysely<MoneyDatabase>,
-          op.tenantId,
-          op.storeId ?? '',
-          accountId,
-        );
+    account === CASH_ACCOUNT
+      ? ({ kind: DRAWER_KIND } as const)
+      : accountId === null
+        ? null
+        : await usableAccount(moneyCtx.db, op.tenantId, op.storeId ?? '', accountId);
+  if (found?.kind === DRAWER_KIND) {
+    await requireDrawerUse(moneyCtx, op, account);
+    return;
+  }
   if (found?.kind !== 'transfer') {
     throw refuse('accountNotUsable', {
       code: 'VALIDATION_FAILED',
-      details: { field: 'account', issue: 'not the drawer or a bank account this store uses' },
+      details: { field: 'account', issue: 'not a drawer or a bank account this store uses' },
+    });
+  }
+  if (
+    direction === 'in' &&
+    !(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.recordAccountMoney))
+  ) {
+    throw refuse('bankOwners', {
+      code: 'PERMISSION_DENIED',
+      details: { permissionId: MONEY_PERMISSION.recordAccountMoney },
     });
   }
 }
@@ -140,15 +167,9 @@ async function requireDrawerOpen(
   at: number,
   entityType: string,
 ): Promise<void> {
-  if (account !== CASH_ACCOUNT) return;
-  if (
-    await settledCountAfter(
-      db as unknown as Kysely<MoneyDatabase>,
-      op.storeId ?? '',
-      CASH_ACCOUNT,
-      at,
-    )
-  ) {
+  const moneyDb = db as unknown as Kysely<MoneyDatabase>;
+  if (!(await isDrawerAccount(moneyDb, op, account))) return;
+  if (await settledCountAfter(moneyDb, op.storeId ?? '', account, at)) {
     throw refuse('drawerSettled', {
       code: 'INVALID_TRANSITION',
       details: { entityType, entityId: op.entityId },
@@ -184,7 +205,7 @@ export const advanceGrantedRule: Rule = async (op, ctx) => {
   await requireNew(ctx.db, 'payAdvances', op);
   requireOther(op, payload.userId);
   await requireStaff(ctx, payload.userId);
-  await requirePayAccount(ctx.db, op, payload.account);
+  await requirePayAccount(ctx, op, payload.account, 'out');
   if (payload.installment > payload.amount) {
     throw refuse('installmentAboveAmount', {
       code: 'VALIDATION_FAILED',
@@ -253,7 +274,7 @@ export const advanceSettledRule: Rule = async (op, ctx) => {
       });
     }
   } else {
-    await requirePayAccount(ctx.db, op, payload.via);
+    await requirePayAccount(ctx, op, payload.via, 'in');
   }
   const { balance } = await advanceBalance(ctx.db, scopeOf(op), payload.userId);
   if (payload.amount > balance) {
@@ -382,7 +403,7 @@ export const paidRule: Rule = async (op, ctx) => {
   await requireNew(db, 'payPayouts', op);
   requireOther(op, payload.userId);
   await requireStaff(ctx, payload.userId);
-  await requirePayAccount(db, op, payload.account);
+  await requirePayAccount(ctx, op, payload.account, 'out');
   if (!payableMonth(payload.month, op.timestamp)) {
     throw refuse('monthOutOfRange', {
       code: 'VALIDATION_FAILED',

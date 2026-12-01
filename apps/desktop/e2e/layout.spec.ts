@@ -156,6 +156,18 @@ for (const [width, height] of [
         await page.getByRole('button', { name: 'Kembali', exact: true }).click();
         await page.getByRole('button', { name: 'Keluar', exact: true }).click();
         await expect(page.getByTestId('money.desk.move')).toBeHidden();
+        // So does a bank deposit above it: the counter is not an owner.
+        await page.getByTestId('money.desk.kas.move').click();
+        await page.getByTestId('money.desk.move.kind.deposit').click();
+        await page.getByTestId('money.desk.move.reason').fill('Setor hasil minggu ini');
+        await page.getByTestId('money.desk.move.amount').fill('1500000');
+        await expect(page.getByTestId('money.desk.move.askHint')).toContainText(
+          'Perlu persetujuan pemilik',
+        );
+        await check(`kas-deposit-ask-${size}`);
+        await page.getByRole('button', { name: 'Kembali', exact: true }).click();
+        await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+        await expect(page.getByTestId('money.desk.move')).toBeHidden();
       }
     }
 
@@ -226,6 +238,20 @@ for (const [width, height] of [
     await check(`move-bank-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('money.desk.move')).toHaveCount(0);
+    // A bank deposit names its bank, and every deposit waits in Cocokkan mutasi.
+    await page.getByTestId('money.desk.kas.move').click();
+    await page.getByTestId('money.desk.move.kind.deposit').click();
+    await page.getByTestId('money.desk.move.reason').fill('Setor hasil minggu ini');
+    await page.getByTestId('money.desk.move.amount').fill('1000000');
+    await check(`move-deposit-${size}`);
+    await page.getByTestId('money.desk.move').getByRole('button', { name: 'Kembali' }).click();
+    // Kembali on a filled form asks before throwing it away.
+    await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+    await expect(page.getByTestId('money.desk.move')).toHaveCount(0);
+    await page.getByTestId('money.desk.kas.tabs.checks').click();
+    await expect(page.getByTestId('money.desk.checks')).toContainText('Setor ke bank');
+    await check(`checks-deposit-${size}`);
+    await page.getByTestId('money.desk.kas.tabs.today').click();
     // The owner's price list is a sheet to type or paste into.
     await page
       .getByRole('navigation')

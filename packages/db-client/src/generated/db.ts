@@ -943,6 +943,37 @@ export interface RolesDirectory {
   scopeType: string;
 }
 
+export interface SalesCustomerBonLimits {
+  bonLimit: number | null;
+  customerId: string;
+  id: string | null;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface SalesCustomerCategories {
+  categoryId: string | null;
+  customerId: string;
+  id: string | null;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface SalesPriceCategories {
+  archived: number;
+  bonLimit: number;
+  id: string | null;
+  name: string;
+  position: number;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface SearchWords {
   groupsJson: string;
   tenantId: string;
@@ -1081,6 +1112,9 @@ export interface DB {
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
   rolesDirectory: RolesDirectory;
+  salesCustomerBonLimits: SalesCustomerBonLimits;
+  salesCustomerCategories: SalesCustomerCategories;
+  salesPriceCategories: SalesPriceCategories;
   searchWords: SearchWords;
   syncState: SyncState;
   userPinVerifiers: UserPinVerifiers;

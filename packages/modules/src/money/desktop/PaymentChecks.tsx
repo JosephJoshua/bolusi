@@ -63,24 +63,23 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
           const line = lineFor(entry);
           return (
             <span className="block min-w-0">
-              <span className="flex min-w-0 items-center gap-3 whitespace-nowrap">
-                <span className="text-body font-semibold text-text">{line.title}</span>
-                {line.checkedBy === null ? null : (
-                  <span
-                    className={`inline-flex min-w-0 items-center gap-1 text-small ${
-                      line.state === 'missing' ? 'text-danger' : 'text-text-muted'
-                    }`}
-                    data-testid={`${testId}.checked.${entry.id}`}
-                  >
-                    {line.state === 'missing' ? (
-                      <CircleAlert size={14} className="shrink-0 text-danger" aria-hidden />
-                    ) : (
-                      <CircleCheck size={14} className="shrink-0 text-success" aria-hidden />
-                    )}
-                    <OverflowText text={line.checkedBy} />
-                  </span>
-                )}
-              </span>
+              <OverflowText text={line.title} className="text-body font-semibold text-text" />
+              {/* Its own line, so the date it was answered is never cut beside a long title. */}
+              {line.checkedBy === null ? null : (
+                <span
+                  className={`flex min-w-0 items-center gap-1 text-small ${
+                    line.state === 'missing' ? 'text-danger' : 'text-text-muted'
+                  }`}
+                  data-testid={`${testId}.checked.${entry.id}`}
+                >
+                  {line.state === 'missing' ? (
+                    <CircleAlert size={14} className="shrink-0 text-danger" aria-hidden />
+                  ) : (
+                    <CircleCheck size={14} className="shrink-0 text-success" aria-hidden />
+                  )}
+                  <OverflowText text={line.checkedBy} />
+                </span>
+              )}
               {/* What the owner looks for on the statement at full strength; who took it quieter. */}
               <OverflowText
                 text={line.facts.join(' \u00b7 ')}
@@ -189,8 +188,9 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
                 testId={`${testId}.empty`}
               />
             }
-            // Three lines a payment: for whom, by what and when, and who took and flagged it.
-            rowHeight={76}
+            // Three lines a payment (for whom, by what and when, who took it), and a fourth for
+            // who answered it while any shown payment has an answer.
+            rowHeight={rows.some((row) => row.checkedOutcome !== null) ? 96 : 76}
             rowAlign="start"
             label={tm('money.checks.title')}
             testId={`${testId}.table`}

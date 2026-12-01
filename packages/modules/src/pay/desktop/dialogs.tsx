@@ -83,11 +83,19 @@ function AccountChoice({
   readonly onChange: (ref: string) => void;
   readonly testId: string;
 }): React.JSX.Element | null {
-  if (accounts.length < 2) return null;
+  const only = accounts.length === 1 ? accounts[0]! : null;
+  // Nothing to choose: the one place the money moves is a fact, not a control.
+  if (only !== null) {
+    return (
+      <AmountLine label={label} value={only.name ?? tpay('pay.account.drawer')} testId={testId} />
+    );
+  }
+  if (accounts.length === 0) return null;
+  // Side by side while the names fit (Segmented stacks them when they do not).
   return (
     <fieldset className="flex flex-col gap-2" data-testid={testId}>
       <legend className="mb-1 text-small font-semibold text-text">{label}</legend>
-      <ChoiceList
+      <Segmented
         options={accounts.map((account) => ({
           value: account.ref,
           label: account.name ?? tpay('pay.account.drawer'),
@@ -95,7 +103,6 @@ function AccountChoice({
         value={value}
         onChange={onChange}
         label={label}
-        testId={testId}
       />
     </fieldset>
   );
@@ -223,6 +230,7 @@ export function RepayDialog({
   readonly onDone: (amount: number) => void;
 }): React.JSX.Element {
   const form = useRepayForm(userId, balance, onDone);
+  const name = usePayRuntime().nameOf(userId) ?? null;
   const testId = 'pay.desk.repay';
   return (
     <PayDialog
@@ -240,6 +248,13 @@ export function RepayDialog({
       hint={form.missing === null ? null : tpay(form.missing)}
       testId={testId}
     >
+      {name === null ? null : (
+        <AmountLine
+          label={tpay('pay.kasbon.person')}
+          value={nameWhole(name)}
+          testId={`${testId}.person`}
+        />
+      )}
       <AmountLine label={tpay('pay.repay.owed')} value={formatMoney(balance)} />
       <AmountField
         label={tpay('pay.repay.amount')}

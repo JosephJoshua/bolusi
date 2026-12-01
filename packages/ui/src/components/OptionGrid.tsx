@@ -38,8 +38,15 @@ const CELL_EXTRA = {
   radio: 2 * PAD + 2 * border.focus,
   checkbox: 2 * space.md + 2 * border.hairline + sizes.iconChip + ICON_GAP,
 } as const;
+/**
+ * A radio cell's least room either side of its label when the set would otherwise stack: three
+ * short answers at a large font ("Sparepart", "Jasa", "Diskon") keep sharing one row. The cells are
+ * still equal shares of the width, so a label shorter than the widest keeps more room than this.
+ */
+const TIGHT_PAD = space.xs;
+const TIGHT_EXTRA = 2 * TIGHT_PAD + 2 * border.focus;
 /** Padding that keeps a radio cell's inside the same whichever outline it is drawn with. */
-const radioPad = (outline: number): number => PAD + border.focus - outline;
+const radioPad = (outline: number, pad: number = PAD): number => pad + border.focus - outline;
 
 export interface GridOption<V extends string> {
   readonly value: V;
@@ -167,9 +174,19 @@ export function OptionGrid<V extends string>({
           ),
         )
       : null;
-  const columns = ready
+  const roomy = ready
     ? pickColumns(width, widestLabel, widestWord, CELL_EXTRA[role], options.length)
     : 0;
+  // A radio set that would stack tries once more with the least side room before giving each its row.
+  const tight =
+    roomy === 1 &&
+    role === 'radio' &&
+    options.length > 1 &&
+    pickColumns(width, widestLabel, widestWord, TIGHT_EXTRA, options.length) > 1;
+  const columns = tight
+    ? pickColumns(width, widestLabel, widestWord, TIGHT_EXTRA, options.length)
+    : roomy;
+  const pad = tight ? TIGHT_PAD : PAD;
   // Whole pixels: a fractional basis can push the last cell of a full row onto the next line.
   const basis = columns > 0 ? Math.floor((width - (columns - 1) * GAP) / columns) : undefined;
 
@@ -198,6 +215,11 @@ export function OptionGrid<V extends string>({
               compact ? styles.compactCell : null,
               role === 'checkbox' ? styles.checkCell : null,
               role === 'radio' && selected ? styles.pickedRadio : null,
+              tight
+                ? {
+                    paddingHorizontal: radioPad(selected ? border.focus : border.hairline, pad),
+                  }
+                : null,
               // A width, not a flex basis: on Android a basis set after the first layout never
               // reached the native cells, which stayed at their natural width.
               basis === undefined ? styles.natural : { width: basis, flexGrow: 0, flexShrink: 0 },
