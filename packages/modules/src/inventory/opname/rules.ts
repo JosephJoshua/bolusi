@@ -31,6 +31,7 @@ import {
   latestCounts,
   loadOpnameHead,
   lossValue,
+  unpricedLoss,
   opnameCounts,
   opnameLines,
   opnameOpen,
@@ -289,8 +290,14 @@ export const opnameApprovedRule: Rule = async (op, ctx) => {
     });
   }
   const loss = lossValue(adjustments, averages);
-  if (!(await ctx.withinLimit(op.userId, INVENTORY_PERMISSION.approveOpname, loss))) {
-    throw refuse('overStockLossLimit', { code: 'PERMISSION_DENIED', details: { amount: loss } });
+  // A missing part with no cost yet has an unknown worth: only an approver with no limit covers it.
+  const unpriced = unpricedLoss(adjustments, averages);
+  const judged = unpriced ? Number.MAX_SAFE_INTEGER : loss;
+  if (!(await ctx.withinLimit(op.userId, INVENTORY_PERMISSION.approveOpname, judged))) {
+    throw refuse('overStockLossLimit', {
+      code: 'PERMISSION_DENIED',
+      details: { amount: loss, unpriced },
+    });
   }
 };
 
