@@ -20,3 +20,4 @@ export const Defs = host('Defs');
 export const LinearGradient = host('LinearGradient');
 export const Stop = host('Stop');
 export const Rect = host('Rect');
+export const Line = host('Line');

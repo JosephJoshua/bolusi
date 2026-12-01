@@ -693,6 +693,7 @@
     "dayRows": "Day by day",
     "dayRowsHide": "Hide day by day",
     "peak": "Highest {amount} ({day})",
+    "peakDay": "Highest · {day}",
     "asOf": "As of {day}",
     "filter": {
       "brand": "Brand {words}",

@@ -918,6 +918,25 @@ checked by the server, and the whole sale works offline.
   harga; the sale with payments and receipts; corrections and bon payments; AI
   order reading.
 
+## Beranda: the owner view (2026-12-01)
+
+Beranda is the first place for owners and Manajer: in ten seconds, is today going well, is
+anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzzfjE49Qx4mN4.
+
+- It leads with Uang masuk hari ini, Servisan masih di toko (with how many are late) and
+  Perlu dicek. Every figure says its comparison in words and opens what it is made of, down
+  to the real list. Saved Tanya AI charts sit below the built-in cards.
+- No profit figure until bookkeeping exists; money in and money out are shown apart.
+- A servisan is late once it has been in the store unfinished for more than the store's
+  days (a store setting, 3 by default); those waiting for a part are counted apart.
+- Running low means below a part's minimum stock. Bolusi suggests each minimum from the
+  last 30 days of use (about a week's worth); the owner can change any of them.
+- A Manajer sees Uang masuk and Kas balances for their own stores. Buy prices, stock value
+  and supplier debt stay owner-only.
+- Owners open the app on Beranda; Manajer keep opening on Perlu dicek; staff are unchanged.
+- Figures are counted on the server for what the person may read, never stored on the
+  device. Offline, Beranda says so and the real lists still work.
+
 ## Blocking a lost device (2026-11-25)
 
 - Pengaturan › Perangkat (phone and PC) lists the store's devices with their last
