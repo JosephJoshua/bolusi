@@ -415,8 +415,13 @@ export function demoDevicesFor(person: DemoPerson): DeviceControls | undefined {
   };
 }
 
-/** The decisions the demo PC asks the approval PIN for, as the real core does for every one. */
-const DEMO_DECISIONS: ReadonlySet<string> = new Set(['cancelTicket']);
+/**
+ * The decisions the demo PC asks the approval PIN for, as the real core does for every one, with
+ * what its refusal names for the prompt.
+ */
+const DEMO_DECISIONS: ReadonlyMap<string, { opType: string }> = new Map([
+  ['cancelTicket', { opType: 'repair.ticket_cancelled' }],
+]);
 
 /**
  * The demo's approval PIN: any PIN but 000000 is the right one, and it proves the person's
@@ -442,8 +447,9 @@ export function demoApprovalPinFor(person: DemoPerson): DemoApproval | undefined
       (other) => other.userId !== person.userId && other.roleKey.endsWith('owner'),
     ).map((other) => ({ userId: other.userId, name: other.name })),
     guard: (name) => {
-      if (DEMO_DECISIONS.has(name) && Date.now() >= until) {
-        throw new RuleRefusal('PERMISSION_DENIED', DECISION_NEEDS_PIN);
+      const decision = DEMO_DECISIONS.get(name);
+      if (decision !== undefined && Date.now() >= until) {
+        throw new RuleRefusal('PERMISSION_DENIED', DECISION_NEEDS_PIN, decision);
       }
     },
   };

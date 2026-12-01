@@ -509,7 +509,7 @@ test('the counter asks to cancel: the fee in Rupiah with its reason, then the wa
   await shoot(page, 'cancel-waiting');
 });
 
-test('a discount shows its amount at the size of a price', async ({ page }) => {
+test('a discount shows the amount it takes off the bill', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.row.t-1');
   await tap(page, 'repair.ticket.action.changePrice');
