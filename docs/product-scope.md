@@ -774,7 +774,7 @@ with BPJS and PPh 21 comes later and builds on these records.
 - **Commission:** a percentage of the profit on a servisan: what the customer
   paid, less refunds, less the cost of its parts. It goes to the technician on
   the servisan when it is handed over (after Ganti teknisi, whoever finished
-  it), and is earned once the phone has gone home fully paid; with "Bayar nanti",
+  it; marking Selesai on someone else's servisan takes it over, 2026-12-01), and is earned once the phone has gone home fully paid; with "Bayar nanti",
   once the debt is paid. Cancel fees and warranty claims earn nothing. A refund,
   a reversed handover or a part price typed later changes it after the fact. A
   servisan whose parts have no price yet waits until they do. The owner may add

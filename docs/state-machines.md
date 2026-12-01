@@ -186,13 +186,13 @@ Each employee can do the whole job on a phone or a PC: every place above has a
 phone screen (`<module>/screens`) and a PC page (`<module>/desktop`) over one
 shared hook.
 
-## Open questions (2026-12-01)
+## Flow decisions (2026-12-01)
 
-Put to Joseph; record the answers here or in product scope.
+Put to Joseph after this map was drawn; he agreed to 1, 2, 4 and 5.
 
-1. Selesai on a servisan someone else holds leaves it with them, so commission
-   goes to the holder, not "whoever finished it".
-2. A phone never collected has no end state besides handover.
-3. A warranty claim can be opened only at the store that did the repair.
-4. The Kasir preset cannot receive supplier deliveries or transfers.
-5. An order that came over its quantity warns forever and is not in Perlu dicek.
+1. Selesai on a servisan someone else holds takes it over, so the commission
+   goes to whoever finished it.
+2. A phone never collected gets an owner-only end state besides handover.
+3. Not wanted: warranty claims stay at the store that did the repair.
+4. The Kasir preset receives supplier deliveries and transfers.
+5. An order that came over its quantity waits in Perlu dicek until checked.
