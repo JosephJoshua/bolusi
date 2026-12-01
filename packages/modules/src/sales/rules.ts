@@ -7,10 +7,16 @@
 // - Reseller, Grosir and any bon need the customer's phone number, so the store can reach whoever
 //   buys cheaper or owes it money.
 // - Only a category still on the list can be given; Umum is given as null.
+// - Sell prices are set for items on the business's list, and only for categories on the
+//   category list (Umum by the business's id). A store's own prices are only its own.
 import type { SignedOperation } from '@bolusi/schemas';
 import { defineRefusals, normalizeText, type OpRule } from '@bolusi/core';
 
-import type { PriceCategoriesSetPayload } from './operations.js';
+import type {
+  PriceCategoriesSetPayload,
+  PricesSetPayload,
+  StorePricesSetPayload,
+} from './operations.js';
 import type { SalesDatabase } from './schema.js';
 
 type Rule = OpRule<SalesDatabase>;
@@ -24,6 +30,8 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'customerNotFound',
   'categoryNotFound',
   'needsPhone',
+  'itemNotFound',
+  'otherStore',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -108,4 +116,77 @@ export const customerBonLimitSetRule: Rule = async (op, { db }) => {
   const customer = await requireCustomer(db, op);
   const { bonLimit } = payloadOf<{ bonLimit: number | null }>(op);
   if (bonLimit !== null && bonLimit > 0) requirePhone(customer, 'bonLimit');
+};
+
+/** Every category given is on the list; Umum is the business's id and always is. */
+async function requireCategories(
+  db: Db,
+  op: SignedOperation,
+  categoryIds: readonly string[],
+): Promise<void> {
+  const asked = [...new Set(categoryIds)].filter((id) => id !== op.tenantId);
+  if (asked.length === 0) return;
+  const listed = await db
+    .selectFrom('salesPriceCategories')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('archived', '=', 0)
+    .where('id', 'in', asked)
+    .execute();
+  if (listed.length === asked.length) return;
+  throw refuse('categoryNotFound', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'prices', issue: 'a category is not on the list' },
+  });
+}
+
+/** Every item priced is on the business's list and still sold. */
+async function requireItems(
+  db: Db,
+  op: SignedOperation,
+  itemIds: readonly string[],
+): Promise<void> {
+  const asked = [...new Set(itemIds)];
+  const found = await db
+    .selectFrom('inventoryItems')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('archived', '=', 0)
+    .where('id', 'in', asked)
+    .execute();
+  if (found.length === asked.length) return;
+  throw refuse('itemNotFound', {
+    code: 'ENTITY_NOT_FOUND',
+    details: { field: 'prices', issue: 'an item is not on the list' },
+  });
+}
+
+export const pricesSetRule: Rule = async (op, { db }) => {
+  const { prices } = payloadOf<PricesSetPayload>(op);
+  await requireItems(db, op, [op.entityId]);
+  await requireCategories(
+    db,
+    op,
+    prices.map((row) => row.categoryId),
+  );
+};
+
+export const storePricesSetRule: Rule = async (op, { db }) => {
+  if (op.entityId !== op.storeId) {
+    throw refuse('otherStore', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'entityId', issue: 'not this store' },
+    });
+  }
+  const { prices } = payloadOf<StorePricesSetPayload>(op);
+  await requireItems(
+    db,
+    op,
+    prices.map((row) => row.itemId),
+  );
+  await requireCategories(
+    db,
+    op,
+    prices.map((row) => row.categoryId),
+  );
 };

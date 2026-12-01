@@ -349,8 +349,8 @@ export async function openRepairHarness(
                 ),
                 ...Object.values(B),
                 ...Object.values(W),
-                // The category list is the business owner's alone (a tenant-wide permission).
-                ...Object.values(S).filter((id) => id !== S.manageCategories),
+                // The category list and the list prices are the business owner's alone.
+                ...Object.values(S).filter((id) => id !== S.manageCategories && id !== S.setPrices),
               ]),
             ],
             [
