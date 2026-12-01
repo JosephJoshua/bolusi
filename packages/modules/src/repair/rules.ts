@@ -75,7 +75,7 @@ import type {
   ticketOpenedPayload,
   workPhotosAddedPayload,
 } from './operations.js';
-import { pricesForModels } from './price-rows.js';
+import { pricesForModels, type PriceRow } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
 import { statusCodeFor } from './status-link.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
@@ -198,10 +198,68 @@ async function requireDiscountPermission(
   await requireWithinLimit(op, ctx, REPAIR_PERMISSION.discount, earlier + drop);
 }
 
+/** The payloads of one entity's ops of one type up to `at`, oldest first. */
+async function payloadsUntil<T>(db: Db, type: string, entityId: string, at: number): Promise<T[]> {
+  const { rows } = await sql<{ signedCoreJcs: string }>`
+    SELECT signed_core_jcs AS "signedCoreJcs" FROM operations
+    WHERE type = ${type} AND entity_id = ${entityId} AND timestamp_ms <= ${at}
+    ORDER BY timestamp_ms, device_id, seq
+  `.execute(db);
+  // A chain link whose text was cleared (least-privilege sync) says nothing about a price.
+  return rows
+    .filter((row) => row.signedCoreJcs !== '')
+    .map((row) => (JSON.parse(row.signedCoreJcs) as { payload: T }).payload);
+}
+
+/**
+ * What a row charged this store at `at`: the list's amount the row was last saved with by then, and
+ * the store's own price set by then over it. Null when the row did not exist yet.
+ */
+async function rowAmountAt(
+  db: Db,
+  op: SignedOperation,
+  row: { readonly id: string },
+  at: number,
+): Promise<number | null> {
+  const saved = await payloadsUntil<{ amount: number }>(db, REPAIR_OP.priceSaved, row.id, at);
+  const list = saved.at(-1)?.amount;
+  if (list === undefined) return null;
+  const sets = await payloadsUntil<{ prices: { priceId: string; amount: number | null }[] }>(
+    db,
+    REPAIR_OP.storePricesSet,
+    storeOf(op),
+    at,
+  );
+  let store: number | null = null;
+  for (const set of sets) {
+    const price = set.prices.find((p) => p.priceId === row.id);
+    if (price !== undefined) store = price.amount;
+  }
+  return store ?? list;
+}
+
+/**
+ * The row that holds a repair to the list. A type recorded with no grade where the list prices it
+ * only by grade is held to its cheapest grade, so leaving the grade out never escapes the list.
+ */
+function floorRow<T extends PriceRow>(
+  rows: readonly T[],
+  type: Pick<RecordedRepairType, 'item' | 'grade'>,
+): T | null {
+  const grade = type.grade?.item ?? null;
+  const row = listedRow(rows, type.item, grade);
+  if (row !== null || grade !== null) return row;
+  const graded = rows.filter((r) => r.repairType === type.item);
+  return graded.reduce<T | null>(
+    (low, r) => (low === null || r.amount < low.amount ? r : low),
+    null,
+  );
+}
+
 /**
  * What the price list asked for these repairs on this phone when the servisan was priced (`at`). A
  * row changed after that (an owner's edit synced in while the counter priced offline) is not held
- * against it: the counter priced from what the row said then.
+ * against it: the counter priced from what the row said then, so the row counts as it stood at `at`.
  */
 async function listFloorAt(
   db: Db,
@@ -214,10 +272,13 @@ async function listFloorAt(
   const rows = await pricesForModels({ db, tenantId: op.tenantId, storeId: storeOf(op) }, [
     { brand: device.brand, model: device.model },
   ]);
-  return types.reduce((sum, type) => {
-    const row = listedRow(rows, type.item, type.grade?.item ?? null);
-    return row === null || row.changedAt > at ? sum : sum + row.amount;
-  }, 0);
+  let floor = 0;
+  for (const type of types) {
+    const row = floorRow(rows, type);
+    if (row === null) continue;
+    floor += row.changedAt <= at ? row.amount : ((await rowAmountAt(db, op, row, at)) ?? 0);
+  }
+  return floor;
 }
 
 /**
