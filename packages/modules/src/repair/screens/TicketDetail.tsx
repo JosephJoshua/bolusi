@@ -401,6 +401,7 @@ export function TicketDetail({
           mode="change"
           discounted={discountsStanding(ticket?.quoteLines ?? [])}
           onAsked={asked}
+          onReduce={() => setStep({ kind: 'reduce' })}
         />
       );
     case 'proposePrice':
@@ -409,6 +410,7 @@ export function TicketDetail({
           {...stepProps}
           mode="propose"
           discounted={discountsStanding(ticket?.quoteLines ?? [])}
+          onReduce={() => setStep({ kind: 'reduce' })}
         />
       );
     case 'proposal':

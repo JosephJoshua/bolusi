@@ -415,7 +415,7 @@
       "repairSettings": "Pengaturan servisan toko",
       "repairSettingsHint": "Pilihan formulir, biaya pembatalan, cetakan, dan HP tidak diambil",
       "repairStorePrices": "Harga toko",
-      "repairStorePricesHint": "Mengganti harga daftar untuk toko ini",
+      "repairStorePricesHint": "Harga khusus toko ini di Daftar harga",
       "moneyView": "Lihat kas",
       "moneyViewHint": "Saldo kas dan riwayat pembayaran",
       "moneyReceive": "Terima pembayaran",

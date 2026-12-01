@@ -415,7 +415,7 @@
       "repairSettings": "Store repair settings",
       "repairSettingsHint": "Form options, cancel fees, printing and uncollected phones",
       "repairStorePrices": "Store prices",
-      "repairStorePricesHint": "Replace the price list’s prices for this store",
+      "repairStorePricesHint": "This store’s own prices in the price list",
       "moneyView": "See cash",
       "moneyViewHint": "Cash balance and payment history",
       "moneyReceive": "Take payments",

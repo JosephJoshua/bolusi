@@ -1120,6 +1120,7 @@ export function TicketPane({
             discounted={discountsStanding(row.quoteLines)}
             onDone={() => finishStep(undefined)}
             onAsked={asked}
+            onReduce={() => setStep({ kind: 'reduce' })}
           />
         );
       case 'proposePrice':
@@ -1129,6 +1130,7 @@ export function TicketPane({
             mode="propose"
             discounted={discountsStanding(row.quoteLines)}
             onDone={() => finishStep(undefined)}
+            onReduce={() => setStep({ kind: 'reduce' })}
           />
         );
       case 'proposal':

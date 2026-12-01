@@ -847,6 +847,7 @@ export function PriceChangeStep({
   discounted,
   onDone,
   onAsked,
+  onReduce,
   onCancel,
   onRegisterDiscardGuard,
   testID = `repair.price.${mode}`,
@@ -856,6 +857,8 @@ export function PriceChangeStep({
   readonly discounted: number;
   /** Set where a discount may be asked of an owner (changing the price, not proposing it). */
   readonly onAsked?: (() => void) | undefined;
+  /** Opens "Kurangi tagihan" for this servisan, offered when the new total is below its bill. */
+  readonly onReduce?: (() => void) | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const [kind, setKind] = useState<PriceKind>('part');
@@ -867,7 +870,7 @@ export function PriceChangeStep({
   const form = usePriceChange(
     { ticketId, mode, discounted },
     { kind, description, amount, reason },
-    { onDone, onAsked },
+    { onDone, onAsked, onReduce },
   );
   const discard = useDiscardConfirm({
     dirty:
@@ -884,10 +887,19 @@ export function PriceChangeStep({
       overlay={discard.overlay}
       // Agreement often comes later, by phone: the header's help says "Belum" is not a dead end,
       // without a hint row under the form (design guide §4).
-      help={mode === 'change' ? tn('repair.price.waitsHint') : undefined}
+      help={
+        mode === 'change' && form.belowBillLine === null ? tn('repair.price.waitsHint') : undefined
+      }
       question={form.deciding ? tn('repair.price.alreadyAgreed') : undefined}
-      primaryLabel={form.deciding ? tn('repair.action.agreedYes') : form.sendLabel}
-      onPrimary={() => form.submit(true)}
+      // Below a charged bill, the way on is lowering the bill itself.
+      primaryLabel={
+        form.reduce !== null
+          ? form.reduceLabel
+          : form.deciding
+            ? tn('repair.action.agreedYes')
+            : form.sendLabel
+      }
+      onPrimary={form.reduce ?? (() => form.submit(true))}
       secondary={
         form.deciding
           ? {
@@ -898,7 +910,7 @@ export function PriceChangeStep({
             }
           : undefined
       }
-      primaryDisabled={!form.complete}
+      primaryDisabled={form.reduce === null && !form.complete}
       primaryHint={form.hint ?? undefined}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
@@ -964,6 +976,15 @@ export function PriceChangeStep({
         {form.limitLine === null ? null : (
           <Text style={repairStyles.caption} testID={`${testID}.discountLimit`}>
             {form.limitLine}
+          </Text>
+        )}
+        {form.belowBillLine !== null ? (
+          <Text style={styles.belowBill} testID={`${testID}.belowBill`}>
+            {form.belowBillLine}
+          </Text>
+        ) : form.billLine === null ? null : (
+          <Text style={repairStyles.caption} testID={`${testID}.billed`}>
+            {form.billLine}
           </Text>
         )}
       </View>
@@ -1077,6 +1098,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surfaceAlt,
   },
   proposalDescription: { ...type.bodyBold, color: color.text, marginTop: space.xs },
+  belowBill: { ...type.caption, color: color.warning, marginTop: space.xs },
   amountEcho: {
     ...type.body,
     ...numeric,
