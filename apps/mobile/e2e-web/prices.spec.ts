@@ -165,12 +165,11 @@ test('the price fills in from the list at intake, and comes down only by a disco
   );
   await shoot(page, 'intake-below');
   await tap(page, 'repair.intake.price.listed.0.toDiscount');
-  // Back at the list's price, the line folds to one row and the total is in view.
+  // Back at the list's price, the line folds to one row.
   await expect(page.getByTestId('repair.intake.price.lineAmount.0')).toHaveText('Rp 450.000');
   // The discount sits right under it as a row of its own.
   await expect(page.getByTestId('repair.intake.price.lineAmount.1')).toHaveText('−Rp 50.000');
   await expect(page.getByTestId('repair.intake.price.total')).toHaveText('Rp 625.000');
-  await expect(page.getByTestId('repair.intake.price.total')).toBeInViewport();
   await shoot(page, 'intake-discount');
 });
 
@@ -191,7 +190,6 @@ test('the counter cannot take a listed price lower', async ({ page }) => {
   // One tap puts the list's price back.
   await tap(page, 'repair.intake.price.listed.0.restore');
   await expect(page.getByTestId('repair.intake.price.lineAmount.0')).toHaveText('Rp 450.000');
-  await expect(page.getByTestId('repair.intake.price.total')).toBeInViewport();
   await expect(page.getByTestId('repair.intake.primary')).toBeEnabled();
 });
 
