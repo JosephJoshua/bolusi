@@ -170,7 +170,7 @@
     "hintCategory": "Pilih kategori.",
     "inDrawer": "Laci: {drawer}",
     "ask": "Minta persetujuan",
-    "askHint": "Melebihi batas laci {amount}. Setelah pemilik toko setuju, catat di Kas.",
+    "askHint": "Melebihi batas laci {amount}. Perlu persetujuan pemilik.",
     "askBlocked": "Melebihi batas laci {amount}. Minta pemilik toko mencatatnya.",
     "receipt": "Foto nota",
     "receiptHint": "Jika tidak ada nota, foto barang yang dibeli.",
@@ -483,6 +483,7 @@
     "doneMatched": "{title}: cocok.",
     "doneMissing": "{title}: tidak ada di mutasi.",
     "takenBy": "Diterima oleh {name}",
+    "depositedBy": "Disetor oleh {name}",
     "none": "Semua pembayaran nontunai sudah dicocokkan.",
     "answerLabel": "{answer}: {method} {amount}, {time}",
     "col": {

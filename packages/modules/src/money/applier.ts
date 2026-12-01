@@ -320,8 +320,8 @@ export const payoutVoidedApplier = (kind: PayoutKind): ProjectionApplier<MoneyDa
   voidedApplier(kind, 'entry');
 
 /**
- * A payment ticked off against the statement: the latest check stands, and a null one takes the
- * answer back. A check on a payment this
+ * A payment or a bank deposit ticked off against the statement: the latest check stands, and a
+ * null one takes the answer back. A check on a payment this
  * store does not have changes nothing; the rule refuses it.
  */
 export const paymentCheckedApplier: ProjectionApplier<MoneyDatabase> = async (db, op) => {
@@ -335,7 +335,12 @@ export const paymentCheckedApplier: ProjectionApplier<MoneyDatabase> = async (db
     )
     .where('id', '=', op.entityId)
     .where('storeId', '=', storeIdOf(op))
-    .where('kind', '=', 'payment_received')
+    .where((eb) =>
+      eb.or([
+        eb('kind', '=', 'payment_received'),
+        eb.and([eb('kind', '=', 'cash_moved'), eb('subKind', '=', 'deposit')]),
+      ]),
+    )
     .execute();
 };
 
@@ -379,8 +384,17 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     return;
   }
   // An account belongs to the store that made it (or stays central): a save from anywhere else is
-  // not one a real device writes, and the rule refuses it.
-  if (existing.storeId !== op.storeId) return;
+  // not one a real device writes, and the rule refuses it. The one exception is a store's own main
+  // drawer (its id is the store's): that is always the store's, even if another store saved it first.
+  if (existing.storeId !== op.storeId) {
+    if (op.entityId !== op.storeId) return;
+    await db
+      .updateTable('moneyAccounts')
+      .set({ ...values, storeId: op.storeId, createdAt: op.timestamp })
+      .where('id', '=', op.entityId)
+      .execute();
+    return;
+  }
   await db.updateTable('moneyAccounts').set(values).where('id', '=', op.entityId).execute();
 };
 

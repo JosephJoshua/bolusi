@@ -5,9 +5,9 @@
 import { useEffect, useState } from 'react';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
-import { CASH_ACCOUNT } from '../money/constants.js';
+import { CASH_ACCOUNT, MONEY_PERMISSION } from '../money/constants.js';
 import { digitsOf, rupiah } from '../money/payment-entry.js';
-import type { PaymentAccountRow } from '../money/queries.js';
+import type { DrawerRow, PaymentAccountRow } from '../money/queries.js';
 import { useActionRunner, type QueryState } from '../screen-kit/index.js';
 
 import { payoutFigures, type PayoutFigures } from './commands.js';
@@ -80,28 +80,50 @@ export function typedDigits(text: string): string | null {
   return digitsOf(text);
 }
 
-/** The drawer and this store's bank accounts: where kasbon and pay leave from or come back to. */
+/**
+ * The drawers this person uses and this store's bank accounts: where kasbon and pay leave from or
+ * come back to. Money back into a bank is the owners' to record (pay rules.ts), so a repayment
+ * offers banks only to them.
+ */
 export interface PayAccountChoice {
   readonly ref: string;
-  /** The drawer reads in the reader's own words; a bank by the name the store gave it. */
+  /** The main drawer, unnamed, reads in the reader's own words; the rest by the store's name. */
   readonly name: string | null;
 }
 
-export function payAccountChoices(accounts: readonly PaymentAccountRow[]): PayAccountChoice[] {
+export function payAccountChoices(
+  drawers: readonly DrawerRow[],
+  accounts: readonly PaymentAccountRow[],
+  banks: boolean,
+): PayAccountChoice[] {
+  const usable = drawers.filter((row) => row.usable && row.active);
   return [
-    { ref: CASH_ACCOUNT, name: null },
-    ...accounts
-      .filter((row) => row.kind === 'transfer' && row.active)
-      .map((row) => ({ ref: `account:${row.id}`, name: row.name })),
+    ...(usable.length === 0
+      ? [{ ref: CASH_ACCOUNT, name: null }]
+      : usable.map((row) => ({ ref: row.ref, name: row.name }))),
+    ...(banks
+      ? accounts
+          .filter((row) => row.kind === 'transfer' && row.active)
+          .map((row) => ({ ref: `account:${row.id}`, name: row.name }))
+      : []),
   ];
 }
 
-function usePayAccounts() {
-  const accounts = usePayQuery(
-    async (rt) => (await rt.money.query('paymentAccounts', {})).rows,
-    'payAccounts',
-  );
-  return payAccountChoices(accounts.status === 'ready' ? accounts.data : []);
+function usePayAccounts(direction: 'out' | 'in') {
+  const runtime = usePayRuntime();
+  const banks = direction === 'out' || runtime.hasPermission(MONEY_PERMISSION.recordAccountMoney);
+  const accounts = usePayQuery(async (rt) => {
+    const [drawers, methods] = await Promise.all([
+      rt.money.hasPermission(MONEY_PERMISSION.read)
+        ? rt.money.query('drawers', {}).then((page) => page.rows)
+        : Promise.resolve([]),
+      rt.money.query('paymentAccounts', {}).then((page) => page.rows),
+    ]);
+    return { drawers, methods };
+  }, 'payAccounts');
+  return accounts.status === 'ready'
+    ? payAccountChoices(accounts.data.drawers, accounts.data.methods, banks)
+    : payAccountChoices([], [], false);
 }
 
 // ── the people ─────────────────────────────────────────────────────────────────────────────────
@@ -310,7 +332,7 @@ export function useKasbonForm(
 ) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
-  const accounts = usePayAccounts();
+  const accounts = usePayAccounts('out');
   const people = usePayQuery(payeesOf, 'payees');
   const [userId, setUserId] = useState<string | null>(initialUserId);
   const [digits, setDigits] = useState('');
@@ -398,7 +420,7 @@ export function useKasbonForm(
 export function useRepayForm(userId: string, balance: number, onDone: (amount: number) => void) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
-  const accounts = usePayAccounts();
+  const accounts = usePayAccounts('in');
   const [digits, setDigits] = useState('');
   const [account, setAccount] = useState<string>(CASH_ACCOUNT);
   const [note, setNote] = useState('');
@@ -453,7 +475,7 @@ export function usePayMonthForm(
 ) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
-  const accounts = usePayAccounts();
+  const accounts = usePayAccounts('out');
   const salary = statement.terms?.salary ?? 0;
   const kasbon = statement.kasbon ?? { balance: 0, installment: 0 };
   const usual = payoutFigures({

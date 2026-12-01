@@ -1,5 +1,5 @@
-// Cash out for the owner or a store cost above the drawer's limit, the same on the phone and the
-// PC. Whoever is not a store owner asks first; once the owner approves, the asker records exactly
+// Cash out for the owner, a store cost or a bank deposit above the drawer's limit, the same on the
+// phone and the PC. Whoever is not a store owner asks first; once the owner approves, the asker records exactly
 // that cash-out from Kas, under the id the owner approved (rules.ts `requireCashOutAllowed`). The
 // screens ask exactly when saving would be refused, by the same limit the rule reads.
 import {
@@ -74,6 +74,8 @@ export interface CashOutRequest {
   readonly amount: number;
   readonly reason: string;
   readonly drawer: string;
+  /** A deposit's bank account; null for any other kind. */
+  readonly account: string | null;
   readonly category: string | null;
   readonly status: ApprovalRow['status'];
   readonly decidedByName: string | null;
@@ -87,11 +89,13 @@ function requestOf(row: ApprovalRow): CashOutRequest | null {
     amount?: unknown;
     reason?: unknown;
     drawer?: unknown;
+    account?: unknown;
     category?: unknown;
   };
   if (
     typeof input.entryId !== 'string' ||
-    (input.kind !== 'withdrawal' && input.kind !== 'expense') ||
+    typeof input.kind !== 'string' ||
+    !isCashOut(input.kind) ||
     typeof input.amount !== 'number' ||
     typeof input.reason !== 'string'
   ) {
@@ -100,10 +104,11 @@ function requestOf(row: ApprovalRow): CashOutRequest | null {
   return {
     id: row.id,
     entryId: input.entryId,
-    kind: input.kind,
+    kind: input.kind as CashMoveKind,
     amount: input.amount,
     reason: input.reason,
     drawer: typeof input.drawer === 'string' ? input.drawer : CASH_ACCOUNT,
+    account: typeof input.account === 'string' ? input.account : null,
     category: typeof input.category === 'string' ? input.category : null,
     status: row.status,
     decidedByName: row.decidedByName,
@@ -163,6 +168,7 @@ export function cashOutRequest(
     readonly amount: number;
     readonly reason: string;
     readonly drawer: string;
+    readonly account: string | null;
     readonly category: string | null;
   },
 ) {
@@ -174,6 +180,7 @@ export function cashOutRequest(
       amount: move.amount,
       reason: move.reason,
       drawer: move.drawer,
+      account: move.account,
       category: move.category,
     },
     reason: move.reason,
@@ -204,7 +211,7 @@ export function useRecordCashOut() {
         kind: request.kind,
         amount: request.amount,
         reason: request.reason,
-        account: null,
+        account: request.account,
         drawer: request.drawer,
         category: request.category,
         entryId: request.entryId,

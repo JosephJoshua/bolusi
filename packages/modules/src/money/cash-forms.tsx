@@ -213,6 +213,12 @@ export function useCashMove(onDone: () => void) {
     via === null && cash.several && cash.current !== null
       ? tm('money.move.inDrawer', { drawer: drawerLabel(cash.current) })
       : null;
+  const target =
+    kind === 'transfer'
+      ? (to?.ref ?? null)
+      : depositAccount === null
+        ? null
+        : `account:${depositAccount.id}`;
   const submit = (): void => {
     if (missing !== null || amount === null || blocked) return;
     if (ask.asking) {
@@ -225,6 +231,7 @@ export function useCashMove(onDone: () => void) {
               amount,
               reason,
               drawer: cash.ref,
+              account: target,
               category: category ?? null,
             }),
           ),
@@ -242,12 +249,7 @@ export function useCashMove(onDone: () => void) {
           kind,
           amount,
           reason,
-          account:
-            kind === 'transfer'
-              ? (to?.ref ?? null)
-              : depositAccount === null
-                ? null
-                : `account:${depositAccount.id}`,
+          account: target,
           drawer: via ?? cash.ref,
           category: category ?? null,
           receipt: needsReceipt ? receipt : null,

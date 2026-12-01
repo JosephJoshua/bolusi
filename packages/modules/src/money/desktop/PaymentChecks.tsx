@@ -200,8 +200,9 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
                 testId={`${testId}.empty`}
               />
             }
-            // Three lines a payment: for whom, by what and when, and who took and flagged it.
-            rowHeight={76}
+            // Three lines a payment (for whom, by what and when, who took it), and a fourth for
+            // who answered it while any shown payment has an answer.
+            rowHeight={rows.some((row) => row.checkedOutcome !== null) ? 96 : 76}
             rowAlign="start"
             label={tm('money.checks.title')}
             testId={`${testId}.table`}

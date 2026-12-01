@@ -232,12 +232,12 @@ silent edits, and each one names who did it and what it was before.
   made it, so the business owner sees each write-off in Perlu dicek as "Stok
   berkurang saat dihitung" (part, counted against recorded, who, reason) until
   they tap "Tandai sudah dicek". An approved stock opname is not flagged.
-- **Large cash-outs need a store owner** (2026-11-28): "Setor ke pemilik" or
-  "Biaya toko" above the drawer's limit (default Rp 500.000, set per drawer by
+- **Large cash-outs need a store owner** (2026-11-28): "Setor ke pemilik",
+  "Biaya toko" or (2026-12-01) "Setor ke bank" above the drawer's limit (default Rp 500.000, set per drawer by
   the store owner) is refused on the server unless a store owner saves it or
   approved that very record first. Staff tap "Minta persetujuan" instead; once
-  approved, Kas offers to record exactly the approved kind, amount and drawer,
-  once. A Manajer cannot approve it.
+  approved, Kas offers to record exactly the approved kind, amount and drawer
+  (and a deposit's bank account), once. A Manajer cannot approve it.
 - **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
   the store owner's included, is refused on the server without a photo of its
   receipt (or of what was bought when there is none). An approved one is
@@ -430,7 +430,9 @@ book for repairs and starts the store's money ledger.
   until an owner (or whom they give it to) ticks each off against the bank
   statement: "Cocok", or "Tidak ada di mutasi", which keeps it listed, flagged
   with who took it, until found or cancelled. Xendit-confirmed payments skip
-  the list; only the server can mark a payment provider-confirmed.
+  the list; only the server can mark a payment provider-confirmed. Every
+  "Setor ke bank" is listed the same way (2026-12-01); a deposit goes only
+  into a bank account, never a QRIS or card machine.
 - **Refunds are owners':** the counter gives back only what a customer paid
   beyond their bill, through the method they paid with (a cancelled servisan's
   DP less its fee, an overpayment). Anything more, a lower bill or a cancelled
@@ -780,9 +782,10 @@ with BPJS and PPh 21 comes later and builds on these records.
   a reversed handover or a part price typed later changes it after the fact. A
   servisan whose parts have no price yet waits until they do. The owner may add
   or deduct by hand with a reason (work that came back under warranty).
-- **Kasbon:** an owner or Manajer gives it from a drawer or a bank account,
-  with a reason and a monthly installment; never to themselves. It is one
-  balance per person. The person may repay into Kas any time.
+- **Kasbon:** an owner or Manajer gives it from a drawer they use or a bank
+  account, with a reason and a monthly installment; never to themselves. It is
+  one balance per person. The person may repay into Kas any time; only an
+  owner records a repayment into a bank account or cancels a repayment.
 - **Monthly pay ("Bayar gaji"):** once per person per month: salary +
   commission owed up to that moment − installment = paid, from a drawer or a
   bank account. The owner may change the installment that month with a note.

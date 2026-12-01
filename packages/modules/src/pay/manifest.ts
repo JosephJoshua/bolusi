@@ -117,7 +117,7 @@ export const payModuleManifest = {
       handler: writeOffAdvanceHandler,
     },
     voidAdvance: { permission: P.manage, input: voidInput, handler: voidAdvanceHandler },
-    voidRepayment: { permission: P.advances, input: voidInput, handler: voidRepaymentHandler },
+    voidRepayment: { permission: P.manage, input: voidInput, handler: voidRepaymentHandler },
     payMonth: { permission: P.pay, input: payMonthInput, handler: payMonthHandler },
     voidPayout: { permission: P.manage, input: voidPayoutInput, handler: voidPayoutHandler },
   },

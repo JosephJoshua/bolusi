@@ -68,7 +68,7 @@ function useStepLeave(
   return { onBack: () => discard.requestLeave(onCancel), overlay: discard.overlay };
 }
 
-/** The drawer or a bank account, as chips; one choice is always picked. */
+/** The drawer or a bank account, as chips; one choice is always picked, and a lone one is a fact. */
 function AccountChips({
   label,
   accounts,
@@ -82,6 +82,15 @@ function AccountChips({
   readonly onChange: (ref: string) => void;
   readonly testID: string;
 }): React.JSX.Element {
+  const only = accounts.length === 1 ? accounts[0]! : null;
+  // Nothing to choose: the one place the money moves is a fact, not a control.
+  if (only !== null) {
+    return (
+      <View style={styles.gap}>
+        <Line label={label} value={only.name ?? drawerSourceLabel(null, false)} testID={testID} />
+      </View>
+    );
+  }
   return (
     <View style={styles.gap}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -256,6 +265,7 @@ export function RepayStep({
   readonly onDone: (amount: number) => void;
 }): React.JSX.Element {
   const form = useRepayForm(userId, balance, onDone);
+  const name = usePayRuntime().nameOf(userId) ?? null;
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
   const { runner, amount, missing } = form;
 
@@ -278,6 +288,13 @@ export function RepayStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {name === null ? null : (
+        <Line
+          label={tpay('pay.kasbon.person')}
+          value={nameWhole(name)}
+          testID={`${testID}.person`}
+        />
+      )}
       <Line label={tpay('pay.repay.owed')} value={formatMoney(balance)} strong />
       <View style={styles.gap}>
         <AmountField
