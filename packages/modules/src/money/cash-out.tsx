@@ -2,7 +2,13 @@
 // PC. Whoever is not a store owner asks first; once the owner approves, the asker records exactly
 // that cash-out from Kas, under the id the owner approved (rules.ts `requireCashOutAllowed`). The
 // screens ask exactly when saving would be refused, by the same limit the rule reads.
-import { formatDateTime, formatMoney, formatTime, keepNumbersWhole } from '@bolusi/i18n';
+import {
+  formatDateTime,
+  formatMoney,
+  formatTime,
+  joinFactsWhole,
+  keepNumbersWhole,
+} from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
 
@@ -233,14 +239,15 @@ export function cashOutLine(request: CashOutRequest): { label: MoneyKey; detail:
     request.status === 'approved'
       ? request.decidedByName === null
         ? null
-        : // A name never splits across lines.
-          tm('money.cashOut.approvedBy', { name: request.decidedByName.replace(/ /g, '\u00A0') })
+        : // "Disetujui Andi Pratama" stays whole: a narrow row wraps before it, never inside it.
+          joinFactsWhole([tm('money.cashOut.approvedBy', { name: request.decidedByName })])
       : sameDay(request.requestedAt, Date.now())
         ? formatTime(request.requestedAt)
         : keepNumbersWhole(formatDateTime(request.requestedAt));
   return {
     label: CASH_MOVE_LABEL[request.kind],
-    detail: [request.reason, status].filter((part) => part !== null).join(' · '),
+    // The separator leads the fact after it, so no line ends on a dangling "·".
+    detail: [request.reason, status].filter((part) => part !== null).join(' ·\u00A0'),
   };
 }
 

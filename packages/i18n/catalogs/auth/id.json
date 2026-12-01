@@ -424,6 +424,8 @@
       "moneyRefundHint": "Mengembalikan uang ke pelanggan",
       "moneyVoid": "Batalkan pembayaran",
       "moneyVoidHint": "Membatalkan pembayaran yang salah dicatat",
+      "moneyCheck": "Cocokkan mutasi",
+      "moneyCheckHint": "Menandai pembayaran transfer, QRIS, dan EDC yang ada di mutasi bank",
       "moneyCredit": "Bayar nanti",
       "moneyCreditHint": "Menyerahkan HP sebelum lunas",
       "moneyAdjust": "Sesuaikan selisih kas",
@@ -465,7 +467,9 @@
       "syncProblems": "Masalah sinkronisasi",
       "syncProblemsHint": "Melihat dan menandai perubahan yang bentrok",
       "aiScan": "Baca kertas dengan AI",
-      "aiScanHint": "Nota supplier dan lembar hitung, memakai anggaran AI"
+      "aiScanHint": "Nota supplier dan lembar hitung, memakai anggaran AI",
+      "aiAsk": "Tanya AI",
+      "aiAskHint": "Pertanyaan tentang angka usaha, memakai anggaran AI"
     },
     "risky": "Berisiko · {hint}"
   },

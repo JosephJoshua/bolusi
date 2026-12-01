@@ -11,6 +11,7 @@ import {
   KasPositions,
   MoneyRuntimeProvider,
   MoveCashStep,
+  PaymentChecksStep,
   ReceiveDebtStep,
   ReduceChargeStep,
   RefundStep,
@@ -35,7 +36,7 @@ import {
   tpay,
   type PayRuntime,
 } from '@bolusi/modules/pay/screens';
-import { useToastScope, type PlaceStep } from '@bolusi/modules/screen-kit';
+import { useListFilterStep, useToastScope, type PlaceStep } from '@bolusi/modules/screen-kit';
 import { SegmentedControl, space } from '@bolusi/ui';
 
 import { ta } from '@bolusi/modules/approvals/screens';
@@ -52,6 +53,7 @@ type KasView =
   | { readonly kind: 'reduce'; readonly target: MoneyTarget }
   | { readonly kind: 'refund'; readonly target: MoneyTarget }
   | { readonly kind: 'history' }
+  | { readonly kind: 'checks' }
   | { readonly kind: 'positions' }
   | { readonly kind: 'void'; readonly entry: MoneyEntryRow };
 
@@ -92,6 +94,7 @@ export function KasHome({
     payGuard.current = guard;
   }, []);
   const [view, setView] = useState<KasView>({ kind: 'board' });
+  const historyFilter = useListFilterStep();
   // The day Riwayat shows, kept here so it is still there back from a payment.
   const [historyDay, setHistoryDay] = useState<number | null>(null);
   // Said in Riwayat once an owner has been asked to cancel a payment.
@@ -148,13 +151,15 @@ export function KasHome({
     }
     onRegisterSurfaceNav?.({
       handleBack: () => {
-        leave(() => setView({ kind: view.kind === 'void' ? 'history' : 'board' }));
+        // Riwayat's filter is a step of its own: back closes it first.
+        if (view.kind === 'history' && historyFilter.close !== null) historyFilter.close();
+        else leave(() => setView({ kind: view.kind === 'void' ? 'history' : 'board' }));
         return true;
       },
       requestLeave: leave,
     });
     return () => onRegisterSurfaceNav?.(null);
-  }, [view, onRegisterSurfaceNav, leave, section, payStep]);
+  }, [view, onRegisterSurfaceNav, leave, section, payStep, historyFilter.close]);
 
   const sections =
     paid && showsDrawer ? (
@@ -196,12 +201,15 @@ export function KasHome({
               setHistoryDay(null);
               toHistory();
             }}
+            onChecks={() => setView({ kind: 'checks' })}
             onPositions={() => setView({ kind: 'positions' })}
             notice={boardNotice}
             onClearNotice={() => setBoardNotice(null)}
             sections={sections}
           />
         );
+      case 'checks':
+        return <PaymentChecksStep chrome={stepChrome} now={now} onBack={toBoard} />;
       case 'positions':
         return <KasPositions chrome={stepChrome} now={now} onBack={toBoard} />;
       case 'count':
@@ -275,6 +283,7 @@ export function KasHome({
             day={historyDay}
             onDay={setHistoryDay}
             onBack={toBoard}
+            onFilterStep={historyFilter.onStep}
             onVoid={(entry) => {
               setNotice(null);
               setView({ kind: 'void', entry });

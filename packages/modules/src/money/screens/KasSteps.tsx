@@ -252,6 +252,44 @@ export function MoveCashStep({
     testID,
   );
 
+  // A store cost's receipt: first where it fills the form (AI reading), else last, as proof.
+  const receiptBlock = move.needsReceipt ? (
+    <View style={styles.gap}>
+      {/* The tile and, in the half beside it, what to photograph without a receipt. */}
+      <TileGrid min={2} testID={`${testID}.receiptTiles`}>
+        <PhotoSlot
+          label={tm('money.move.receipt')}
+          actionLabel={tm(
+            move.receipt === null ? 'money.move.receiptTake' : 'money.move.receiptRetake',
+          )}
+          image={
+            move.receipt === null ? null : (
+              <ReceiptThumb receipt={move.receipt} testID={`${testID}.receiptThumb`} />
+            )
+          }
+          onPress={move.takeReceipt}
+          testID={`${testID}.receipt`}
+        />
+        <View style={styles.receiptSide}>
+          {move.receiptNote === null ? null : (
+            <Text
+              style={move.receiptNote.warning ? styles.receiptWarning : styles.receiptHint}
+              testID={`${testID}.receiptNote`}
+            >
+              {move.receiptNote.text}
+            </Text>
+          )}
+          {/* Once a receipt is read, what it said takes the hint's place. */}
+          {move.receiptScans && move.receipt !== null ? null : (
+            <Text style={styles.receiptHint}>
+              {tm(move.receiptScans ? 'money.move.receiptHintScan' : 'money.move.receiptHint')}
+            </Text>
+          )}
+        </View>
+      </TileGrid>
+    </View>
+  ) : null;
+
   return (
     <FlowScreen
       chrome={chrome}
@@ -283,6 +321,7 @@ export function MoveCashStep({
         size="compact"
         testID={`${testID}.kind`}
       />
+      {move.receiptScans ? receiptBlock : null}
       {move.throughChoices.length === 0 ? null : (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{move.throughLabel}</Text>
@@ -360,6 +399,12 @@ export function MoveCashStep({
             {cashMoveHint(move)}
           </Text>
         ) : null}
+        {/* The receipt's own total, where it differs from the amount or was read unclearly. */}
+        {move.amountNote === null ? null : (
+          <Text style={[styles.hint, styles.receiptWarning]} testID={`${testID}.amountNote`}>
+            {move.amountNote}
+          </Text>
+        )}
       </View>
       <View style={styles.gap}>
         <TextInput
@@ -370,27 +415,7 @@ export function MoveCashStep({
           testID={`${testID}.reason`}
         />
       </View>
-      {move.needsReceipt ? (
-        <View style={styles.gap}>
-          {/* The tile and, in the half beside it, what to photograph without a receipt. */}
-          <TileGrid min={2} testID={`${testID}.receiptTiles`}>
-            <PhotoSlot
-              label={tm('money.move.receipt')}
-              actionLabel={tm(
-                move.receipt === null ? 'money.move.receiptTake' : 'money.move.receiptRetake',
-              )}
-              image={
-                move.receipt === null ? null : (
-                  <ReceiptThumb receipt={move.receipt} testID={`${testID}.receiptThumb`} />
-                )
-              }
-              onPress={move.takeReceipt}
-              testID={`${testID}.receipt`}
-            />
-            <Text style={[styles.hint, styles.besideTile]}>{tm('money.move.receiptHint')}</Text>
-          </TileGrid>
-        </View>
-      ) : null}
+      {move.receiptScans ? null : receiptBlock}
     </FlowScreen>
   );
 }
@@ -836,7 +861,9 @@ const styles = StyleSheet.create({
   },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   hint: { ...type.caption, color: color.textMuted, marginTop: space.sm },
-  besideTile: { marginTop: 0 },
+  receiptSide: { flexShrink: 1, gap: space.xs },
+  receiptHint: { ...type.caption, color: color.textMuted },
+  receiptWarning: { ...type.caption, fontWeight: '600', color: color.warning },
   fromDrawer: { ...type.bodyBold, color: color.text, marginBottom: space.lg },
   throughNote: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   fact: { ...type.body, color: color.text },

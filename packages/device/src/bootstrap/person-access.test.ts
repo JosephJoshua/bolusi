@@ -159,6 +159,9 @@ function harness(readSet: readonly string[] | null = [REPAIR]) {
   };
 }
 
+/** Lets a sync started without being waited for run to its end. */
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
 /** Grants as the device's directory holds them. */
 const holding =
   (...reads: string[]) =>
@@ -242,6 +245,54 @@ describe('a person who may read more than the device', () => {
     expect(h.access.status()).toBe('refused');
     expect(h.opens).toHaveLength(1);
     expect(h.access.readHere(COSTS)).toBe(false);
+  });
+
+  test('a screen asking again after a failed check tries the server now, backing off', async () => {
+    const h = harness();
+    h.goOffline();
+    await h.access.begin(owner);
+    await h.access.sync();
+    const tried = h.opens.length;
+
+    // The read asks: one try now, not waited for, so a slow network never holds the screen.
+    expect(await h.access.whenHere(COSTS)).toBe(false);
+    await settle();
+    expect(h.opens).toHaveLength(tried + 1);
+    // Asking again straight away sends nothing; after the gap it does, and the gap doubles.
+    expect(await h.access.whenHere(COSTS)).toBe(false);
+    expect(h.opens).toHaveLength(tried + 1);
+    h.advance(3000);
+    await h.access.whenHere(COSTS);
+    await settle();
+    expect(h.opens).toHaveLength(tried + 2);
+    h.advance(3000);
+    await h.access.whenHere(COSTS);
+    expect(h.opens).toHaveLength(tried + 2);
+
+    // Back online: the next try opens it, and the read finds the data.
+    h.goOnline();
+    h.advance(3000);
+    await h.access.whenHere(COSTS);
+    await settle();
+    expect(h.access.status()).toBe('open');
+    expect(await h.access.whenHere(COSTS)).toBe(true);
+  });
+
+  test('a refused PIN is not sent again when a screen asks: signing in again does it', async () => {
+    const h = harness();
+    h.failOpen('AUTH_INVALID_CREDENTIALS');
+    await h.access.begin(owner);
+    await h.access.sync();
+    h.advance(10_000);
+    expect(await h.access.whenHere(COSTS)).toBe(false);
+    expect(h.opens).toHaveLength(1);
+    expect(h.access.status()).toBe('refused');
+
+    h.failOpen(null);
+    await h.access.begin(owner);
+    await h.access.sync();
+    expect(h.access.status()).toBe('open');
+    expect(h.access.readHere(COSTS)).toBe(true);
   });
 
   test('a session the server ended drops the store', async () => {

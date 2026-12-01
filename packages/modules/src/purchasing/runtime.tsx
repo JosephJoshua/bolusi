@@ -79,14 +79,33 @@ async function loadPages<TRow>(
   return { rows, hasMore: next !== null };
 }
 
+/** What a phone list narrows by: the words searched and the suppliers picked. */
+export interface ListFind {
+  readonly text: string;
+  readonly supplierIds: readonly string[];
+}
+
+export const FIND_ALL: ListFind = { text: '', supplierIds: [] };
+
 /** The first `pages` pages of orders. */
 export const loadOrderPages = (
   rt: PurchasingRuntime,
   filter: OrderFilter,
   pages: number,
   pageSize: number,
+  find: ListFind = FIND_ALL,
 ): Promise<{ readonly rows: readonly OrderRow[]; readonly hasMore: boolean }> =>
-  loadPages((offset) => rt.query('listOrders', { filter, limit: pageSize, offset }), pages);
+  loadPages(
+    (offset) =>
+      rt.query('listOrders', {
+        filter,
+        text: find.text,
+        supplierIds: [...find.supplierIds],
+        limit: pageSize,
+        offset,
+      }),
+    pages,
+  );
 
 /**
  * The first `pages` pages of the store's bills in one of the list's views: still owed or overdue
@@ -98,9 +117,19 @@ export const loadBillPages = (
   today: number,
   pages: number,
   pageSize: number,
+  find: ListFind = FIND_ALL,
 ): Promise<{ readonly rows: readonly BillRow[]; readonly hasMore: boolean }> =>
   loadPages(
-    (offset) => rt.query('listBills', { filter, today, orderId: null, limit: pageSize, offset }),
+    (offset) =>
+      rt.query('listBills', {
+        filter,
+        today,
+        orderId: null,
+        text: find.text,
+        supplierIds: [...find.supplierIds],
+        limit: pageSize,
+        offset,
+      }),
     pages,
   );
 
@@ -109,8 +138,19 @@ export const loadReturnPages = (
   rt: PurchasingRuntime,
   pages: number,
   pageSize: number,
+  find: ListFind = FIND_ALL,
 ): Promise<{ readonly rows: readonly ReturnRow[]; readonly hasMore: boolean }> =>
-  loadPages((offset) => rt.query('listReturns', { filter: 'all', limit: pageSize, offset }), pages);
+  loadPages(
+    (offset) =>
+      rt.query('listReturns', {
+        filter: 'all',
+        text: find.text,
+        supplierIds: [...find.supplierIds],
+        limit: pageSize,
+        offset,
+      }),
+    pages,
+  );
 
 /** The store's name for the order message; null while it loads or when it has none. */
 export function useOrderStoreName(): string | null {

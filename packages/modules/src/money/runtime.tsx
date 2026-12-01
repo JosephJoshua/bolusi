@@ -18,6 +18,7 @@ import type { ApprovalsPort } from '../approvals/runtime.js';
 import type { DrawerChoice } from './drawer-choice.js';
 import type { MoneyModule } from './manifest.js';
 import type { QrisPort } from './qris.js';
+import type { ReceiptReader } from './receipt-scan.js';
 
 /** A store of the business, by name. */
 export interface MoneyStore {
@@ -41,6 +42,11 @@ export interface MoneyPort extends ModulePort<MoneyModule> {
   readonly drawerChoice: DrawerChoice;
   /** QRIS through Xendit; absent on a device that cannot reach the server (a demo). */
   readonly qris?: QrisPort;
+  /**
+   * The server reading a store cost's receipt photo, with the categories it may suggest
+   * (`POST /v1/ai/read/receipt`); absent where the device cannot ask it.
+   */
+  readonly readReceipt?: ReceiptReader;
 }
 
 export interface MoneyRuntime extends MoneyPort, LiveSource {

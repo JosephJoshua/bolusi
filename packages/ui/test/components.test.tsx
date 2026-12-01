@@ -13,6 +13,7 @@ import { EmptyState } from '../src/components/EmptyState.js';
 import { ErrorState } from '../src/components/ErrorState.js';
 import { FreshnessCell } from '../src/components/FreshnessCell.js';
 import { setDataArriving } from '../src/arrival.js';
+import { SignInAgainContext } from '../src/sign-in-again.js';
 import { List } from '../src/components/List.js';
 import { ListRow } from '../src/components/ListRow.js';
 import { Progress } from '../src/components/Progress.js';
@@ -53,10 +54,10 @@ describe('Button (§3.1)', () => {
     expect(onPress).toHaveBeenCalledOnce();
   });
 
-  test('busy replaces the label with a spinner', () => {
+  test('busy shows a spinner over the label, which keeps its place so the button never shrinks', () => {
     const r = render(<Button testID="b" label="Simpan" onPress={vi.fn()} busy />);
     expect(r.query('b.spinner')).not.toBeNull();
-    expect(r.query('b.label')).toBeNull();
+    expect(r.styleOf('b.label')['opacity']).toBe(0);
   });
 
   test('busy keeps the button width-stable: same height and padding as default', () => {
@@ -281,6 +282,42 @@ describe('empty / error / unauthorized are three distinct components (§3.8, §5
       />,
     );
     expect(failed.query('ui.errorState.details')).not.toBeNull();
+  });
+
+  test('ErrorState offers signing in again, not a retry, for a PIN the server refused', () => {
+    const onPress = vi.fn();
+    const onRetry = vi.fn();
+    const refused = render(
+      <SignInAgainContext.Provider
+        value={{ label: 'Masuk lagi', hint: 'PIN Anda mungkin sudah diganti.', onPress }}
+      >
+        <ErrorState
+          title="Server tidak menerima PIN Anda"
+          errorCode="PIN_REFUSED"
+          detailsLabel="Lihat detail untuk laporan"
+          retryLabel="Coba lagi"
+          onRetry={onRetry}
+        />
+      </SignInAgainContext.Provider>,
+    );
+    expect(refused.query('ui.errorState.retry')).toBeNull();
+    expect(refused.query('ui.errorState.details')).toBeNull();
+    expect(refused.query('ui.errorState.hint')).not.toBeNull();
+    fire(refused.get('ui.errorState.signInAgain'), 'onPress');
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(onRetry).not.toHaveBeenCalled();
+
+    // Outside a signed-in shell there is nothing to sign in to: the usual retry stays.
+    const bare = render(
+      <ErrorState
+        title="Server tidak menerima PIN Anda"
+        errorCode="PIN_REFUSED"
+        detailsLabel="Lihat detail untuk laporan"
+        retryLabel="Coba lagi"
+        onRetry={onRetry}
+      />,
+    );
+    expect(bare.query('ui.errorState.retry')).not.toBeNull();
   });
 
   test('EmptyState renders its CTA only when onCreate is supplied — the screen owns that decision', () => {

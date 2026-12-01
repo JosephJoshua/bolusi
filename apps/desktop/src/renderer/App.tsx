@@ -1,6 +1,7 @@
 // What the window shows: opening the data, registering the PC, choosing who is here and their PIN,
 // then the counter. Which one is a pure function of the core's state (the phone's `resolveZone`), so
 // a lock or a blocked PC can never leave someone's work on screen.
+import { SignInAgainContext } from '@bolusi/modules/screen-kit';
 import {
   derivePinAuthState,
   retryAfterDecision,
@@ -382,6 +383,20 @@ function LiveCounter({
     [users],
   );
   const [syncOpen, setSyncOpen] = useState(false);
+  // A read the server refused this person's PIN for offers the lock screen, where the PIN they
+  // enter goes to the server afresh.
+  const signInAgain = useMemo(
+    () => ({
+      label: t('core.action.signInAgain'),
+      hint: t('core.pinRefused.hint'),
+      // A PIN changed on another device comes down with the next sync, so the lock screen knows it.
+      onPress: () => {
+        void client.call('sync.requestManual').catch(() => undefined);
+        void client.call('session.lock').catch(() => undefined);
+      },
+    }),
+    [client],
+  );
 
   // The intake in progress belongs to this PC (Joseph, 2026-10-31): it survives a lock, a switch
   // to a colleague and a restart, and whoever signs in next may carry on with it. One kept in this
@@ -418,44 +433,46 @@ function LiveCounter({
   );
 
   return (
-    <RepairRuntimeProvider runtime={runtime}>
-      <Counter
-        storeName={storeName}
-        person={{ userId, name: user?.name ?? '', role: roleOf(user) }}
-        nameOf={nameOf}
-        menuItems={[
-          { key: 'switch', label: t('core.account.switchUser'), icon: Users, onSelect: onSwitch },
-          {
-            key: 'lock',
-            label: t('auth.pc.lock'),
-            icon: Lock,
-            onSelect: () => void client.call('session.lock').catch(() => undefined),
-          },
-        ]}
-        sync={
-          state.sync === null ? null : (
-            <SyncStatusButton
-              input={state.sync}
-              open={syncOpen}
-              onOpenChange={setSyncOpen}
-              onSyncNow={() => void client.call('sync.requestManual').catch(() => undefined)}
-              onMarkRejectedHandled={(opIds) =>
-                void client.call('sync.markRejectedHandled', opIds).catch(() => undefined)
-              }
-              onReenrol={onReenrol}
-            />
-          )
-        }
-        onOpenSyncStatus={() => setSyncOpen(true)}
-        refused={state.sync?.rejected.length ?? 0}
-        settings={settings}
-        restoredDraft={restoredDraft}
-        onDraftChange={onDraftChange}
-        setupPending={state.setupFor === userId}
-        onSetupDone={() => void client.call('device.finishSetup').catch(() => undefined)}
-      />
-      {decision.prompt}
-    </RepairRuntimeProvider>
+    <SignInAgainContext.Provider value={signInAgain}>
+      <RepairRuntimeProvider runtime={runtime}>
+        <Counter
+          storeName={storeName}
+          person={{ userId, name: user?.name ?? '', role: roleOf(user) }}
+          nameOf={nameOf}
+          menuItems={[
+            { key: 'switch', label: t('core.account.switchUser'), icon: Users, onSelect: onSwitch },
+            {
+              key: 'lock',
+              label: t('auth.pc.lock'),
+              icon: Lock,
+              onSelect: () => void client.call('session.lock').catch(() => undefined),
+            },
+          ]}
+          sync={
+            state.sync === null ? null : (
+              <SyncStatusButton
+                input={state.sync}
+                open={syncOpen}
+                onOpenChange={setSyncOpen}
+                onSyncNow={() => void client.call('sync.requestManual').catch(() => undefined)}
+                onMarkRejectedHandled={(opIds) =>
+                  void client.call('sync.markRejectedHandled', opIds).catch(() => undefined)
+                }
+                onReenrol={onReenrol}
+              />
+            )
+          }
+          onOpenSyncStatus={() => setSyncOpen(true)}
+          refused={state.sync?.rejected.length ?? 0}
+          settings={settings}
+          restoredDraft={restoredDraft}
+          onDraftChange={onDraftChange}
+          setupPending={state.setupFor === userId}
+          onSetupDone={() => void client.call('device.finishSetup').catch(() => undefined)}
+        />
+        {decision.prompt}
+      </RepairRuntimeProvider>
+    </SignInAgainContext.Provider>
   );
 }
 

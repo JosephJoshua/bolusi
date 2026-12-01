@@ -22,6 +22,7 @@ const source = {
         clearSearch: 'Hapus pencarian',
         change: 'Ganti',
         help: 'Keterangan',
+        signInAgain: 'Masuk lagi',
       },
       status: {
         loading: 'Memuat…',
@@ -62,6 +63,7 @@ const source = {
       notOnDevice: {
         hint: 'Data ini tidak disimpan di perangkat ini dan akan muncul saat terhubung internet.',
       },
+      pinRefused: { hint: 'Mungkin PIN sudah diganti di perangkat lain.' },
       opType: { unknown: 'Perubahan' },
       errors: {
         INVALID_TRANSITION:
@@ -79,6 +81,7 @@ const source = {
         CLOCK_AHEAD:
           'Jam di perangkat ini terlalu cepat. Aktifkan tanggal & jam otomatis, lalu coba lagi.',
         NOT_ON_DEVICE: 'Perlu internet untuk membuka ini.',
+        PIN_REFUSED: 'PIN Anda tidak diterima server.',
         IDEMPOTENCY_CONFLICT: 'Permintaan ini bentrok dengan permintaan sebelumnya. Coba lagi.',
         RATE_LIMITED: 'Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi.',
         UNEXPECTED: 'Terjadi kesalahan. Coba lagi.',
@@ -239,6 +242,13 @@ const source = {
         checkAll: 'Pilih semua',
         checkRow: 'Pilih {name}',
         refused: '{count} tidak bisa diubah:',
+      },
+      list: {
+        sort: 'Urutkan',
+        filterTitle: 'Filter',
+        filter: 'Filter',
+        show: 'Terapkan',
+        clearFilters: 'Reset',
       },
     },
     auth: {
@@ -667,6 +677,8 @@ const source = {
           moneyRefundHint: 'Mengembalikan uang ke pelanggan',
           moneyVoid: 'Batalkan pembayaran',
           moneyVoidHint: 'Membatalkan pembayaran yang salah dicatat',
+          moneyCheck: 'Cocokkan mutasi',
+          moneyCheckHint: 'Menandai pembayaran transfer, QRIS, dan EDC yang ada di mutasi bank',
           moneyCredit: 'Bayar nanti',
           moneyCreditHint: 'Menyerahkan HP sebelum lunas',
           moneyAdjust: 'Sesuaikan selisih kas',
@@ -709,6 +721,8 @@ const source = {
           syncProblemsHint: 'Melihat dan menandai perubahan yang bentrok',
           aiScan: 'Baca kertas dengan AI',
           aiScanHint: 'Nota supplier dan lembar hitung, memakai anggaran AI',
+          aiAsk: 'Tanya AI',
+          aiAskHint: 'Pertanyaan tentang angka usaha, memakai anggaran AI',
         },
         risky: 'Berisiko · {hint}',
       },
@@ -1112,6 +1126,7 @@ export const resources = {
           clearSearch: 'Clear search',
           change: 'Change',
           help: 'About this screen',
+          signInAgain: 'Sign in again',
         },
         status: {
           loading: 'Loading…',
@@ -1150,6 +1165,7 @@ export const resources = {
         language: { id: 'Bahasa Indonesia', en: 'English' },
         unauthorized: { askOwner: 'Ask your store owner for access.' },
         notOnDevice: { hint: 'This isn’t kept on this device. It shows up once you’re online.' },
+        pinRefused: { hint: 'It may have been changed on another device.' },
         opType: { unknown: 'Change' },
         errors: {
           INVALID_TRANSITION:
@@ -1168,6 +1184,7 @@ export const resources = {
           CLOCK_AHEAD:
             'This device’s clock is ahead. Turn on automatic date and time in settings, then try again.',
           NOT_ON_DEVICE: 'Needs internet to open this.',
+          PIN_REFUSED: 'The server did not accept your PIN.',
           IDEMPOTENCY_CONFLICT: 'This request clashed with an earlier one. Try again.',
           RATE_LIMITED: 'Too many requests. Wait a moment, then try again.',
           UNEXPECTED: 'Something went wrong. Try again.',
@@ -1329,6 +1346,13 @@ export const resources = {
           checkAll: 'Select all',
           checkRow: 'Select {name}',
           refused: '{count} could not be changed:',
+        },
+        list: {
+          sort: 'Sort by',
+          filterTitle: 'Filter',
+          filter: 'Filter',
+          show: 'Apply',
+          clearFilters: 'Reset',
         },
       },
       auth: {
@@ -1759,6 +1783,8 @@ export const resources = {
             moneyRefundHint: 'Give money back to customers',
             moneyVoid: 'Cancel payments',
             moneyVoidHint: 'Remove a payment recorded by mistake',
+            moneyCheck: 'Check statements',
+            moneyCheckHint: 'Tick transfer, QRIS and card payments off against the bank statement',
             moneyCredit: 'Pay later',
             moneyCreditHint: 'Hand a phone back before it is paid',
             moneyAdjust: 'Settle cash differences',
@@ -1801,6 +1827,8 @@ export const resources = {
             syncProblemsHint: 'See and settle clashing changes',
             aiScan: 'Read paper with AI',
             aiScanHint: 'Supplier notas and count sheets, using the AI budget',
+            aiAsk: 'Ask AI',
+            aiAskHint: 'Questions about the business’s figures, using the AI budget',
           },
           risky: 'Risky · {hint}',
         },

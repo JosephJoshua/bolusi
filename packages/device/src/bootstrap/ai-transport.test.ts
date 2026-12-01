@@ -6,6 +6,7 @@ import {
   createFetchAiLimits,
   createFetchCountSheetReader,
   createFetchNotaReader,
+  createFetchReceiptReader,
 } from './ai-transport.js';
 
 const MEDIA = '01920000-0000-7000-8000-0000000000f1';
@@ -97,6 +98,30 @@ describe('reading a count sheet photo', () => {
     expect(url).toBe('https://api.example.com/v1/ai/read/count-sheet');
     doFetch.mockImplementation(async () => jsonResponse(200, RESULT));
     expect(await read(MEDIA)).toEqual({ kind: 'unavailable' });
+  });
+
+  test('a receipt is read with the categories the form offers', async () => {
+    const receipt = {
+      reading: {
+        shop: 'SPBU',
+        date: '2026-11-30',
+        what: 'Bensin motor',
+        totalRp: 50_000,
+        sure: true,
+        categoryId: 'transport',
+      },
+    };
+    const doFetch = vi.fn(async () => jsonResponse(200, receipt));
+    const read = createFetchReceiptReader({
+      baseUrl: 'https://api.example.com',
+      deviceToken: () => Promise.resolve('bdt_secret'),
+      fetchImpl: doFetch as unknown as typeof fetch,
+    })('u-manager');
+    const categories = [{ id: 'transport', name: 'Transportasi' }];
+    expect(await read(MEDIA, categories)).toEqual({ kind: 'read', result: receipt });
+    const [url, init] = doFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.example.com/v1/ai/read/receipt');
+    expect(JSON.parse(init.body as string)).toStrictEqual({ categories, mediaId: MEDIA });
   });
 });
 

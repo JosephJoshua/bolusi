@@ -58,6 +58,8 @@ interface AmountRowBase {
   readonly label: string;
   /** A line under the label: who, which servisan, when. */
   readonly detail?: string | undefined;
+  /** `danger` when the line under the label is a problem to act on ("1 tidak ada di mutasi"). */
+  readonly detailTone?: 'muted' | 'danger' | undefined;
   /** The amount, or the words for one ("Kurang Rp 5.000") when a number alone would mislead. */
   readonly value: number | string;
   readonly signed?: boolean | undefined;
@@ -72,6 +74,7 @@ interface AmountRowBase {
 export function AmountRow({
   label,
   detail,
+  detailTone = 'muted',
   value,
   signed = false,
   tone = 'text',
@@ -91,7 +94,9 @@ export function AmountRow({
         <View style={styles.rowText}>
           <Text style={strong ? styles.rowLabelStrong : styles.rowLabel}>{label}</Text>
           {detail === undefined || detail === '' ? null : (
-            <Text style={styles.rowDetail}>{detail}</Text>
+            <Text style={[styles.rowDetail, detailTone === 'danger' && styles.danger]}>
+              {detail}
+            </Text>
           )}
         </View>
         <Text

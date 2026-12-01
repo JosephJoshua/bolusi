@@ -19,7 +19,8 @@
     "kasbonSettled": "Kasbon installment",
     "kasbonSettledVoided": "Kasbon installment cancelled",
     "salaryPaid": "Pay paid",
-    "salaryPaidVoided": "Payout cancelled"
+    "salaryPaidVoided": "Payout cancelled",
+    "paymentChecked": "Payment checked"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -58,7 +59,10 @@
     "cashOutNeedsApproval": "Taking out more than this drawer’s limit needs the store owner’s approval.",
     "payoutNotFound": "Cash leaves the drawer only as the owner’s supplier payment records it.",
     "receiptRequired": "A store cost needs a photo of its receipt.",
-    "accountMoneyNotAllowed": "You may not record money through QRIS, EDC or a bank."
+    "accountMoneyNotAllowed": "You may not record money through QRIS, EDC or a bank.",
+    "providerConfirmed": "Payments a provider confirmed are recorded only by the server.",
+    "notCheckable": "This payment needs no check against the statement.",
+    "alreadyChecked": "This payment is already marked that way."
   },
   "method": {
     "cash": "Cash",
@@ -123,7 +127,8 @@
     "supplierPaid": "Supplier payment",
     "kasbonGranted": "Kasbon",
     "kasbonSettled": "Kasbon installment",
-    "salaryPaid": "Pay"
+    "salaryPaid": "Pay",
+    "moveHint": "Costs, deposits, drawer moves"
   },
   "moveKind": {
     "withdrawal": "To the owner",
@@ -173,7 +178,8 @@
     "receiptTake": "Take photo",
     "receiptRetake": "Retake",
     "photoUnavailable": "Not on this device yet",
-    "photoMismatch": "Photo damaged"
+    "photoMismatch": "Photo damaged",
+    "receiptHintScan": "Photograph the receipt to fill the amount, note and category. Without one, photograph what was bought."
   },
   "settle": {
     "title": "Cash difference",
@@ -228,7 +234,14 @@
       "staff": "Recorded by",
       "method": "Method"
     },
-    "searchHint": "Search ticket number, note or name"
+    "searchHint": "Search ticket number, note or name",
+    "searchShort": "Search records",
+    "noMatches": "No matching records.",
+    "sort": {
+      "newest": "Newest",
+      "oldest": "Oldest",
+      "largest": "Largest amount"
+    }
   },
   "void": {
     "title": "Payment cancellation",
@@ -458,5 +471,39 @@
     "period": "Money in and out",
     "accountsHint": "Bolusi can’t see account balances. Check them in the bank’s app.",
     "openHint": "Drawers, QRIS, EDC and transfer"
+  },
+  "checks": {
+    "title": "Check statement",
+    "summary": "{count} not checked yet",
+    "missingCount": "{count} not on the statement",
+    "matched": "Found",
+    "notFound": "Not on statement",
+    "flaggedBy": "Flagged by {name}",
+    "doneMatched": "{title}: matched.",
+    "doneMissing": "{title}: not on the statement.",
+    "takenBy": "Taken by {name}",
+    "none": "Every non-cash payment is checked.",
+    "answerLabel": "{answer}: {method} {amount}, {time}",
+    "col": {
+      "payment": "Payment",
+      "status": "Status"
+    },
+    "open": "To check",
+    "missingTitle": "Not on the statement",
+    "openTitle": "Not checked yet",
+    "reference": "Ref. {value}",
+    "matchedBy": "Matched by {name}",
+    "matchedTitle": "Matched today"
+  },
+  "receiptScan": {
+    "reading": "Reading the receipt…",
+    "later": "The receipt is read once the device is online.",
+    "budget": "This month’s AI limit is used up. Fill it in yourself.",
+    "unavailable": "The receipt cannot be read now. Fill it in yourself.",
+    "empty": "The receipt could not be read. Fill it in yourself.",
+    "unclear": "The receipt’s total is unclear, perhaps {amount}. Check the amount.",
+    "otherTotal": "The receipt’s total is {amount}. Check the amount.",
+    "otherDay": "This receipt is dated {date}, not today.",
+    "filled": "Filled from the receipt. Check before saving."
   }
 }

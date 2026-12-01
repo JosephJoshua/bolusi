@@ -7,7 +7,7 @@
  */
 import type { CommandIdentity } from '@bolusi/core';
 import type { ClientDatabase } from '@bolusi/db-client';
-import { MONEY_ENTRY_ENTITY, type QrisPort } from '@bolusi/modules/money';
+import { MONEY_ENTRY_ENTITY, type QrisPort, type ReceiptReader } from '@bolusi/modules/money';
 import type { OwnPayResult } from '@bolusi/modules/pay';
 import {
   REPAIR_DOCUMENT_KIND,
@@ -102,6 +102,8 @@ export function createSessionRepairRuntime(deps: {
   /** The server's count-sheet reader for a user (`ai-transport.ts`); absent ⇒ no sheet is read. */
   readonly readCountSheet?:
     ((userId: string) => (mediaId: string) => Promise<CountSheetReadOutcome>) | undefined;
+  /** The server's receipt reader for a user (`ai-transport.ts`); absent ⇒ no receipt is read. */
+  readonly readReceipt?: ((userId: string) => ReceiptReader) | undefined;
   /** The server this device syncs with, which serves customers' status pages. */
   readonly statusSite?: string | null;
 }): RepairRuntime {
@@ -159,6 +161,7 @@ export function createSessionRepairRuntime(deps: {
     inventory,
     purchasing,
     qris: deps.qris?.(identity.userId),
+    readReceipt: deps.readReceipt?.(identity.userId),
     ownPay: deps.ownPay?.(identity.userId),
     statusSite: deps.statusSite ?? null,
     scanCode: deps.scanCode,

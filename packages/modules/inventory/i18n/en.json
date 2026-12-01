@@ -66,6 +66,7 @@
   "list": {
     "title": "Items",
     "searchHint": "Search name, code, phone",
+    "searchShort": "Search items",
     "clearSearch": "Clear search",
     "emptyHint": "Items you add will show here.",
     "noMatches": "No items found. Try other words.",
@@ -231,7 +232,14 @@
     "stock": "Stock",
     "tags": "Tags",
     "show": "Apply",
-    "clear": "Clear filters"
+    "clear": "Reset",
+    "category": "Category",
+    "sort": {
+      "nameAsc": "Name A–Z",
+      "nameDesc": "Name Z–A",
+      "stockAsc": "Lowest stock",
+      "stockDesc": "Highest stock"
+    }
   },
   "category": {
     "listTitle": "Categories",
@@ -372,7 +380,8 @@
       "progress": "{arrived} of {sent} arrived",
       "progressUnit": "arrived",
       "pick": "Pick a transfer to see it.",
-      "otherStore": "Another store"
+      "otherStore": "Another store",
+      "searchShort": "Search transfers"
     },
     "stage": {
       "sent": "On the way",

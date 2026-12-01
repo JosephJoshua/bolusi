@@ -66,6 +66,7 @@
   "list": {
     "title": "Barang",
     "searchHint": "Cari nama, kode, HP",
+    "searchShort": "Cari barang",
     "clearSearch": "Hapus pencarian",
     "emptyHint": "Barang yang ditambahkan akan muncul di sini.",
     "noMatches": "Barang tidak ditemukan. Coba kata lain.",
@@ -231,7 +232,14 @@
     "stock": "Stok",
     "tags": "Label",
     "show": "Terapkan",
-    "clear": "Hapus filter"
+    "clear": "Reset",
+    "category": "Kategori",
+    "sort": {
+      "nameAsc": "Nama A–Z",
+      "nameDesc": "Nama Z–A",
+      "stockAsc": "Stok sedikit",
+      "stockDesc": "Stok banyak"
+    }
   },
   "category": {
     "listTitle": "Kategori",
@@ -372,7 +380,8 @@
       "progress": "{arrived} dari {sent} sampai",
       "progressUnit": "sampai",
       "pick": "Pilih kiriman untuk melihat detailnya.",
-      "otherStore": "Toko lain"
+      "otherStore": "Toko lain",
+      "searchShort": "Cari kiriman"
     },
     "stage": {
       "sent": "Dalam perjalanan",

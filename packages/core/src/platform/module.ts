@@ -86,6 +86,12 @@ export const platformModuleManifest = {
       description:
         "Can have AI read a photo of paper, such as a supplier's nota, into a form to check. It spends the business's AI budget.",
     },
+    [PLATFORM_PERMISSION.aiAsk]: {
+      scope: 'store',
+      isDangerous: false,
+      description:
+        "Can ask the AI assistant about the business's figures, answered only from what they may read. It spends the business's AI budget.",
+    },
     [PLATFORM_PERMISSION.readSearchWords]: {
       scope: 'store',
       isDangerous: false,

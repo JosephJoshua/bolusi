@@ -1,11 +1,11 @@
-// Reading a supplier's nota, and an opname count sheet, over HTTP (docs/ai.md): only people with the "read paper with AI" switch
+// Reading a supplier's nota, an opname count sheet and a cost's receipt over HTTP (docs/ai.md): only people with the "read paper with AI" switch
 // at the store may, only a photo this store uploaded is read, the server's arithmetic marks lines
 // that do not add up, the same photo is never paid for twice, and a used-up budget says which.
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import type { CountSheetReading, NotaReading } from '@bolusi/schemas';
+import type { CountSheetReading, NotaReading, ReceiptReading } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { AiBudgetError } from '../../../src/ai/budget.js';
@@ -35,7 +35,7 @@ const READING: NotaReading = {
 let h: IdentityHarness;
 let dir: string;
 let calls: { feature: string; request: AiRequest<unknown> }[];
-let answer: () => Promise<NotaReading | CountSheetReading>;
+let answer: () => Promise<NotaReading | CountSheetReading | ReceiptReading>;
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'bolusi-ai-read-'));
@@ -109,7 +109,13 @@ async function photo(tenantId: string, storeId: string, deviceId: string, userId
   return id;
 }
 
-async function read(token: string, userId: string, mediaId: string, paper = 'nota') {
+async function read(
+  token: string,
+  userId: string,
+  mediaId: string,
+  paper = 'nota',
+  extra: Record<string, unknown> = {},
+) {
   const res = await h.app.request(`http://srv.test/v1/ai/read/${paper}`, {
     method: 'POST',
     headers: {
@@ -117,7 +123,7 @@ async function read(token: string, userId: string, mediaId: string, paper = 'not
       Authorization: `Bearer ${token}`,
       ...(await asPerson(h, token, userId)),
     },
-    body: JSON.stringify({ mediaId }),
+    body: JSON.stringify({ mediaId, ...extra }),
   });
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
@@ -199,4 +205,36 @@ test('a count sheet is read on its own: a row read twice is marked, and the nota
 
   // The counter, without the switch, may not.
   expect((await read(device.token, cashier, mediaId, 'count-sheet')).status).toBe(403);
+});
+
+test('a receipt is read with the categories offered, and a category not offered is dropped', async () => {
+  const { p, storeA, device, manager, cashier } = await setup();
+  const mediaId = await photo(p.tenantId, storeA, device.deviceId, manager);
+  const receipt: ReceiptReading = {
+    shop: 'SPBU 84.981.01',
+    date: '2026-11-30',
+    what: 'Bensin motor',
+    totalRp: 30_000,
+    sure: true,
+    categoryId: 'transport',
+  };
+  answer = () => Promise.resolve(receipt);
+  const categories = [{ id: 'transport', name: 'Transportasi' }];
+
+  const res = await read(device.token, manager, mediaId, 'receipt', { categories });
+  expect(res.status).toBe(200);
+  expect(res.body).toStrictEqual({ reading: receipt });
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.feature).toBe('scan');
+  expect(JSON.stringify(calls[0]!.request.messages)).toContain('transport: Transportasi');
+  // Kept: the same receipt again costs nothing.
+  expect(await read(device.token, manager, mediaId, 'receipt', { categories })).toStrictEqual(res);
+  expect(calls).toHaveLength(1);
+
+  const other = await photo(p.tenantId, storeA, device.deviceId, manager);
+  const none = await read(device.token, manager, other, 'receipt', { categories: [] });
+  expect(none.body).toStrictEqual({ reading: { ...receipt, categoryId: null } });
+  // Without the categories the request does not fit; the counter, without the switch, may not.
+  expect((await read(device.token, manager, other, 'receipt')).status).toBe(422);
+  expect((await read(device.token, cashier, other, 'receipt', { categories })).status).toBe(403);
 });

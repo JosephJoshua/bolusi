@@ -4,6 +4,7 @@
 //
 // Whether the user may take or put back now is the owning module's call (the servisan pane knows
 // its state); the stock rules check it again on save and on the server.
+import { isNotHereCode } from '@bolusi/core';
 import { formatMoney, t } from '@bolusi/i18n';
 import { Button, SearchField, Section, Segmented, OverflowText } from '@bolusi/ui-web';
 import { Check, TriangleAlert } from 'lucide-react';
@@ -192,8 +193,9 @@ export function UsedPartsSection({
       );
     }
     if (read.status !== 'error') return null;
-    // Buy prices are read live: on a store PC without internet they wait for it.
-    return read.code === 'NOT_ON_DEVICE' ? (
+    // Buy prices are read live: on a store PC without them yet (offline, or the PIN not taken by the
+    // server) they wait.
+    return isNotHereCode(read.code) ? (
       <p className="pt-2 text-small text-text-muted" data-testid={`${testId}.cost.offline`}>
         {ti('inventory.useCost.offline')}
       </p>

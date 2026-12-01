@@ -56,7 +56,8 @@ for (const [width, height] of [
 ] as const) {
   test(`the main screens keep the layout rules at ${String(width)}×${String(height)}`, async () => {
     const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
-    const args = ['--no-sandbox'];
+    // A fake webcam, for the photos the screens take.
+    const args = ['--no-sandbox', '--use-fake-device-for-media-stream'];
     app = await electron.launch(
       INSTALLED === undefined
         ? { args: [...args, `${import.meta.dirname}/..`], env }
@@ -190,6 +191,23 @@ for (const [width, height] of [
       .getByRole('button', { name: 'Kas', exact: true })
       .first()
       .click();
+    // An owner's store cost filled from its receipt photo, read by AI.
+    await page.getByTestId('money.desk.kas.move').click();
+    await page.getByTestId('money.desk.move.kind.expense').click();
+    await page.getByTestId('money.desk.move.receipt').click();
+    const camera = page.getByTestId('desktop.camera');
+    await camera.getByTestId('desktop.camera.shoot').click();
+    await camera.getByTestId('desktop.camera.use').click();
+    await expect(camera).toBeHidden();
+    await expect(page.getByTestId('money.desk.move.receiptNote')).toContainText('Diisi dari nota');
+    await expect(page.getByTestId('money.desk.move.reason')).toHaveValue('Bensin motor');
+    await check(`kas-receipt-read-${size}`);
+    await page.getByTestId('money.desk.move.amount').fill('45000');
+    await expect(page.getByTestId('money.desk.move.amountNote')).toContainText('Total di nota');
+    await check(`kas-receipt-other-${size}`);
+    await page.getByRole('button', { name: 'Kembali', exact: true }).click();
+    await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+    await expect(page.getByTestId('money.desk.move')).toBeHidden();
     await page.getByTestId('money.desk.kas.tabs.positions').click();
     await page.getByTestId('money.desk.positions.drawers').waitFor();
     await check(`positions-${size}`);
@@ -478,5 +496,19 @@ for (const [width, height] of [
     }
     await expect(page.getByTestId('repair.desk.attention.countChanges.checkTicked')).toBeVisible();
     await check(`perlu-dicek-busy-ticked-${size}`);
+
+    // Cocokkan mutasi: the hand-taken transfer, QRIS and EDC payments, one flagged as missing.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Kas', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('money.desk.kas.tabs.checks').click();
+    await expect(page.getByTestId('money.desk.checks.table')).toBeVisible();
+    await check(`payment-checks-${size}`);
+    // Found: it moves down with today's finds, still open to a "Tidak ada di mutasi".
+    await page.getByRole('button', { name: /^Cocok: EDC Mandiri/ }).click();
+    await expect(page.getByText(/^Dicocokkan\soleh/)).toBeVisible();
+    await check(`payment-checks-found-${size}`);
   });
 }

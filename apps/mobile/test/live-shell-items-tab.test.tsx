@@ -184,6 +184,22 @@ describe('the Barang tab', () => {
     expect(selected(shown, 'shell-tabs.repair')).toEqual({ selected: true });
   });
 
+  test('gives the Belanja filter the whole screen; hardware back closes it, not the list', async () => {
+    const shown = await signedIn(KEEPS_AND_BUYS);
+    await press(shown, 'shell-tabs.items');
+    await press(shown, 'items.sections.orders');
+    await waitUntil(() => shown.query('purchasing.orders.filterOpen') !== null);
+    await press(shown, 'purchasing.orders.filterOpen');
+    expect(shown.query('purchasing.orders.filterStep')).not.toBeNull();
+    expect(shown.query('shell-tabs')).toBeNull();
+
+    expect(__emitHardwareBack()).toBe(true);
+    await settle();
+    expect(shown.query('purchasing.orders.filterStep')).toBeNull();
+    expect(shown.query('purchasing.orders.filterOpen')).not.toBeNull();
+    expect(shown.query('shell-tabs')).not.toBeNull();
+  });
+
   test('keeps category setup out of the chip row: it opens from the filters and backs out to them', async () => {
     const shown = await signedIn(SETS_UP, 'tenant');
     await press(shown, 'shell-tabs.items');
