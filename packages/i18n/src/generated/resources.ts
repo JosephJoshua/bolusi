@@ -419,6 +419,7 @@ const source = {
           lastOwner: 'Harus tetap ada satu pemilik utama.',
           rateLimited: 'Terlalu banyak perubahan karyawan hari ini. Coba lagi besok.',
           unexpected: 'Perubahan belum tersimpan. Coba lagi sebentar lagi.',
+          needsApprovalPin: 'Belum disetujui. Perubahan ini perlu PIN persetujuan Anda.',
         },
         you: 'Anda',
         noPin: 'Belum ada PIN',
@@ -568,6 +569,7 @@ const source = {
           lastOwner: 'Harus tetap ada satu pemilik utama.',
           rateLimited: 'Terlalu banyak perubahan hari ini. Coba lagi besok.',
           unexpected: 'Batas belum tersimpan. Coba lagi sebentar lagi.',
+          needsApprovalPin: 'Belum disetujui. Perubahan ini perlu PIN persetujuan Anda.',
         },
       },
       setup: {
@@ -601,6 +603,7 @@ const source = {
           denied: 'Hanya pemilik toko yang dapat mengganti nama perangkat.',
           rateLimited: 'Terlalu banyak percobaan. Coba lagi nanti.',
           unexpected: 'Nama belum tersimpan. Coba lagi sebentar lagi.',
+          needsApprovalPin: 'Belum disetujui. Perubahan ini perlu PIN persetujuan Anda.',
         },
       },
       roles: {
@@ -640,6 +643,7 @@ const source = {
           lastOwner: 'Harus tetap ada satu pemilik utama.',
           rateLimited: 'Terlalu banyak perubahan hari ini. Coba lagi besok.',
           unexpected: 'Perubahan belum tersimpan. Coba lagi sebentar lagi.',
+          needsApprovalPin: 'Belum disetujui. Perubahan ini perlu PIN persetujuan Anda.',
         },
         group: { repair: 'Servisan', money: 'Uang', stock: 'Stok', pay: 'Gaji', other: 'Lainnya' },
         ability: {
@@ -756,6 +760,7 @@ const source = {
           denied: 'Hanya pemilik toko yang dapat memblokir perangkat.',
           rateLimited: 'Terlalu banyak perangkat diblokir dalam satu jam. Coba lagi nanti.',
           unexpected: 'Belum berhasil. Coba lagi sebentar lagi.',
+          needsApprovalPin: 'Belum disetujui. Perubahan ini perlu PIN persetujuan Anda.',
         },
       },
       approval: {
@@ -879,6 +884,7 @@ const source = {
           rateLimited: 'Terlalu banyak perubahan hari ini. Coba lagi besok.',
           unexpected: 'Batas belum tersimpan. Coba lagi sebentar lagi.',
           lastOwner: 'Batas belum tersimpan. Coba lagi sebentar lagi.',
+          needsApprovalPin: 'Belum disetujui. Perubahan ini perlu PIN persetujuan Anda.',
         },
         offlineTitle: 'Belum terhubung internet',
         offlineHint: 'Biaya dan batas AI muncul setelah perangkat ini terhubung internet.',
@@ -1558,6 +1564,7 @@ export const resources = {
             lastOwner: 'The business must keep one main owner.',
             rateLimited: 'Too many staff changes today. Try again tomorrow.',
             unexpected: 'The change wasn’t saved. Try again in a moment.',
+            needsApprovalPin: 'Not approved. This change needs your approval PIN.',
           },
           you: 'You',
           noPin: 'No PIN yet',
@@ -1708,6 +1715,7 @@ export const resources = {
             lastOwner: 'There must always be one main owner.',
             rateLimited: 'Too many changes today. Try again tomorrow.',
             unexpected: 'The limits weren’t saved. Try again in a moment.',
+            needsApprovalPin: 'Not approved. This change needs your approval PIN.',
           },
         },
         setup: {
@@ -1741,6 +1749,7 @@ export const resources = {
             denied: 'Only a store owner can rename a device.',
             rateLimited: 'Too many tries. Try again later.',
             unexpected: 'The name wasn’t saved. Try again in a moment.',
+            needsApprovalPin: 'Not approved. This change needs your approval PIN.',
           },
         },
         roles: {
@@ -1779,6 +1788,7 @@ export const resources = {
             lastOwner: 'There must always be a main owner.',
             rateLimited: 'Too many changes today. Try again tomorrow.',
             unexpected: 'The change wasn’t saved. Try again in a moment.',
+            needsApprovalPin: 'Not approved. This change needs your approval PIN.',
           },
           group: { repair: 'Repairs', money: 'Money', stock: 'Stock', pay: 'Pay', other: 'Other' },
           ability: {
@@ -1894,6 +1904,7 @@ export const resources = {
             denied: 'Only the store owner can block devices.',
             rateLimited: 'Too many devices blocked in one hour. Try again later.',
             unexpected: 'That didn’t work. Try again in a moment.',
+            needsApprovalPin: 'Not approved. This change needs your approval PIN.',
           },
         },
         approval: {
@@ -2016,6 +2027,7 @@ export const resources = {
             rateLimited: 'Too many changes today. Try again tomorrow.',
             unexpected: 'The limit was not saved. Try again shortly.',
             lastOwner: 'The limit was not saved. Try again shortly.',
+            needsApprovalPin: 'Not approved. This change needs your approval PIN.',
           },
           offlineTitle: 'Not connected to the internet',
           offlineHint: 'AI costs and limits show once this device is online.',

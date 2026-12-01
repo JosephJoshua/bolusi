@@ -14,6 +14,7 @@ import { sql, type Kysely } from 'kysely';
 
 import { parseLimitAmounts, type LimitAmounts } from '../authz/limits.js';
 import { STORE_ID_META_KEY } from '../authz/directory.js';
+import { needsApprovalPin } from '../module/op-rules.js';
 import { AUTH_PERMISSION } from './operations.js';
 import { holdsMainOwnerRole } from './repo.js';
 
@@ -307,6 +308,8 @@ export type StaffAdminFailure =
   | 'lastOwner'
   /** Too many staff changes today. */
   | 'rateLimited'
+  /** An owner's decision from a shared device: the approval PIN was not given. */
+  | 'needsApprovalPin'
   | 'unexpected';
 
 export class StaffAdminError extends Error {
@@ -318,6 +321,7 @@ export class StaffAdminError extends Error {
 
 /** The failure reason of anything a staff call threw. */
 export function staffAdminFailure(error: unknown): StaffAdminFailure {
+  if (needsApprovalPin(error)) return 'needsApprovalPin';
   return error instanceof StaffAdminError ? error.reason : 'unexpected';
 }
 

@@ -163,7 +163,8 @@
       "denied": "Anda tidak dapat mengubah karyawan ini. Minta pemilik utama.",
       "lastOwner": "Harus tetap ada satu pemilik utama.",
       "rateLimited": "Terlalu banyak perubahan karyawan hari ini. Coba lagi besok.",
-      "unexpected": "Perubahan belum tersimpan. Coba lagi sebentar lagi."
+      "unexpected": "Perubahan belum tersimpan. Coba lagi sebentar lagi.",
+      "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     },
     "you": "Anda",
     "noPin": "Belum ada PIN",
@@ -306,7 +307,8 @@
       "denied": "Anda tidak dapat mengubah batas ini. Minta pemilik utama.",
       "lastOwner": "Harus tetap ada satu pemilik utama.",
       "rateLimited": "Terlalu banyak perubahan hari ini. Coba lagi besok.",
-      "unexpected": "Batas belum tersimpan. Coba lagi sebentar lagi."
+      "unexpected": "Batas belum tersimpan. Coba lagi sebentar lagi.",
+      "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     }
   },
   "setup": {
@@ -342,7 +344,8 @@
       "offline": "Perlu internet untuk mengganti nama. Hubungkan HP, lalu ulangi.",
       "denied": "Hanya pemilik toko yang dapat mengganti nama perangkat.",
       "rateLimited": "Terlalu banyak percobaan. Coba lagi nanti.",
-      "unexpected": "Nama belum tersimpan. Coba lagi sebentar lagi."
+      "unexpected": "Nama belum tersimpan. Coba lagi sebentar lagi.",
+      "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     }
   },
   "roles": {
@@ -380,7 +383,8 @@
       "denied": "Hanya pemilik utama yang dapat mengubah jabatan.",
       "lastOwner": "Harus tetap ada satu pemilik utama.",
       "rateLimited": "Terlalu banyak perubahan hari ini. Coba lagi besok.",
-      "unexpected": "Perubahan belum tersimpan. Coba lagi sebentar lagi."
+      "unexpected": "Perubahan belum tersimpan. Coba lagi sebentar lagi.",
+      "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     },
     "group": {
       "repair": "Servisan",
@@ -500,7 +504,8 @@
       "offline": "Perlu internet untuk membuka daftar perangkat. Hubungkan perangkat ini, lalu ulangi.",
       "denied": "Hanya pemilik toko yang dapat memblokir perangkat.",
       "rateLimited": "Terlalu banyak perangkat diblokir dalam satu jam. Coba lagi nanti.",
-      "unexpected": "Belum berhasil. Coba lagi sebentar lagi."
+      "unexpected": "Belum berhasil. Coba lagi sebentar lagi.",
+      "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     }
   },
   "approval": {
@@ -622,7 +627,8 @@
       "denied": "Anda tidak dapat mengubah batas ini. Minta pemilik utama.",
       "rateLimited": "Terlalu banyak perubahan hari ini. Coba lagi besok.",
       "unexpected": "Batas belum tersimpan. Coba lagi sebentar lagi.",
-      "lastOwner": "Batas belum tersimpan. Coba lagi sebentar lagi."
+      "lastOwner": "Batas belum tersimpan. Coba lagi sebentar lagi.",
+      "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     },
     "offlineTitle": "Belum terhubung internet",
     "offlineHint": "Biaya dan batas AI muncul setelah perangkat ini terhubung internet.",

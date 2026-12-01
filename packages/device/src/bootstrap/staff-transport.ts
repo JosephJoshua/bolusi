@@ -15,6 +15,8 @@ import {
   type StaffAdminPort,
 } from '@bolusi/core';
 
+import { decisionRefusal } from './decision-refusal.js';
+
 export interface StaffTransportConfig {
   /** Base URL of the server, no trailing slash. */
   readonly baseUrl: string;
@@ -60,7 +62,7 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
       // fetch rejects only when no answer came back: no connection, DNS, a dropped socket.
       throw new StaffAdminError('offline');
     }
-    if (!response.ok) throw await refused(response);
+    if (!response.ok) throw (await decisionRefusal(response)) ?? (await refused(response));
     return response.json().catch(() => null);
   };
 

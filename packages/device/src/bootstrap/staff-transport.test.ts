@@ -1,6 +1,6 @@
 // The staff fetch adapter: the wire the server's user endpoints expect, made as the acting owner on
 // the device bearer, and the closed failure set the screens explain. `fetch` is injected.
-import { StaffAdminError, staffAdminFailure } from '@bolusi/core';
+import { askingDecision, StaffAdminError, staffAdminFailure } from '@bolusi/core';
 import { describe, expect, test, vi } from 'vitest';
 
 import { createFetchStaffAdmin } from './staff-transport.js';
@@ -258,5 +258,50 @@ describe('the device list wire', () => {
       method: 'POST',
       headers: { 'X-Acting-User': 'u-owner' },
     });
+  });
+});
+
+describe('an owner’s decision from a shared device', () => {
+  const needsPin = () =>
+    jsonResponse(403, { error: { code: 'DECISION_PIN_REQUIRED', message: 'x' } });
+
+  test('the server asking for the approval PIN is its own failure, not a refusal of the owner', async () => {
+    const doFetch = vi.fn(async () => needsPin());
+    const error = await admin(doFetch as unknown as typeof fetch)
+      .setActive({ actingUserId: 'u-owner', userId: 'u-1', active: false })
+      .catch((e: unknown) => e);
+    expect(staffAdminFailure(error)).toBe('needsApprovalPin');
+  });
+
+  test('asked through the prompt, the change is sent once more once a decision session opened', async () => {
+    let answers = [needsPin(), jsonResponse(200, { userId: 'u-1' })];
+    const doFetch = vi.fn(async () => answers.shift()!);
+    const ask = vi.fn(async () => true);
+    const port = askingDecision(admin(doFetch as unknown as typeof fetch), ask);
+    await port.setActive({ actingUserId: 'u-owner', userId: 'u-1', active: false });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(doFetch).toHaveBeenCalledTimes(2);
+
+    // Declined: nothing is sent again, and the screen reads why.
+    answers = [needsPin()];
+    doFetch.mockClear();
+    const declined = askingDecision(admin(doFetch as unknown as typeof fetch), async () => false);
+    const error = await declined
+      .setActive({ actingUserId: 'u-owner', userId: 'u-1', active: false })
+      .catch((e: unknown) => e);
+    expect(doFetch).toHaveBeenCalledTimes(1);
+    expect(staffAdminFailure(error)).toBe('needsApprovalPin');
+  });
+
+  test('a plain refusal never asks for the approval PIN', async () => {
+    const doFetch = vi.fn(async () =>
+      jsonResponse(403, { error: { code: 'PERMISSION_DENIED', message: 'x' } }),
+    );
+    const ask = vi.fn(async () => true);
+    const error = await askingDecision(admin(doFetch as unknown as typeof fetch), ask)
+      .setActive({ actingUserId: 'u-owner', userId: 'u-1', active: false })
+      .catch((e: unknown) => e);
+    expect(ask).not.toHaveBeenCalled();
+    expect(staffAdminFailure(error)).toBe('denied');
   });
 });

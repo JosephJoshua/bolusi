@@ -38,7 +38,7 @@
  * capture wrapper resets the deadline on interaction so the lock fires on IDLE rather than on
  * elapsed time. The DECISION is still 14's — nothing here re-derives a deadline.
  */
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import App from '../../App.js';
@@ -103,6 +103,7 @@ import { createIdleTicker } from '@bolusi/device/session/idle-ticker';
 import { consoleDiagnostics } from '@bolusi/device/ports/diagnostics';
 import type { MediaClient } from '@bolusi/device/media/client';
 import {
+  askingDecision,
   changedRemotely,
   finishDeviceSetup,
   readDeviceId,
@@ -957,6 +958,25 @@ export function Root({
     offline: syncRef.current?.isOffline() ?? false,
   });
   approvalAskRef.current = approval.ask;
+  /**
+   * The owner's online changes (staff, roles, limits, devices, AI limits) through the same prompt:
+   * one the server takes only with the approval PIN on this shared phone asks for it and is sent
+   * once more (core port.ts `askingDecision`).
+   */
+  const decidingStaffAdmin = useMemo(
+    () =>
+      staffAdmin === undefined || sessionUserId === null
+        ? staffAdmin
+        : askingDecision(staffAdmin, (about) => approvalAskRef.current(sessionUserId, about)),
+    [staffAdmin, sessionUserId],
+  );
+  const decidingAiLimits = useMemo(
+    () =>
+      aiLimits === undefined || sessionUserId === null
+        ? aiLimits
+        : askingDecision(aiLimits, (about) => approvalAskRef.current(sessionUserId, about)),
+    [aiLimits, sessionUserId],
+  );
 
   /** The code scanner for the items list and form. It reads a code and stores nothing. */
   const scan = useScanHost(scanPlatformFixed);
@@ -1384,7 +1404,7 @@ export function Root({
           session === null || staffAdmin === undefined || sessionSnapshot?.canManageStaff !== true
             ? undefined
             : createStaffControls({
-                port: staffAdmin,
+                port: decidingStaffAdmin ?? staffAdmin,
                 tenantAdmin: sessionSnapshot.tenantAdmin,
                 canSetLimits: sessionSnapshot.canSetLimits,
                 load: () => session.listStaff(),
@@ -1407,7 +1427,7 @@ export function Root({
         aiLimits={
           session === null || aiLimits === undefined || sessionSnapshot?.canSetLimits !== true
             ? undefined
-            : createAiLimitControls({ port: aiLimits, session })
+            : createAiLimitControls({ port: decidingAiLimits ?? aiLimits, session })
         }
         // Settings › Perangkat (owner decision 2026-11-25), for someone who may block devices here:
         // the server's list of this store's devices, and its revoke, made as the signed-in owner.
@@ -1419,7 +1439,7 @@ export function Root({
           sessionSnapshot?.canBlockDevices !== true
             ? undefined
             : createDeviceControls({
-                port: staffAdmin,
+                port: decidingStaffAdmin ?? staffAdmin,
                 session,
                 thisDeviceId: app.deviceId,
                 now: () => systemClock.now(),
@@ -1433,7 +1453,10 @@ export function Root({
           sessionSnapshot?.canRenameDevice !== true
             ? undefined
             : async (name) => {
-                await renameDevice(app, staffAdmin, { actingUserId: sessionUserId, name });
+                await renameDevice(app, decidingStaffAdmin ?? staffAdmin, {
+                  actingUserId: sessionUserId,
+                  name,
+                });
                 setDeviceInfo(await readDeviceInfoStable(app));
               }
         }

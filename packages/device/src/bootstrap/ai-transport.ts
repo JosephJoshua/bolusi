@@ -20,6 +20,7 @@ import {
   type PutAiLimitReq,
   type ReceiptCategoryChoice,
 } from '@bolusi/schemas';
+import { decisionRefusal } from './decision-refusal.js';
 
 export interface AiTransportConfig {
   /** Base URL of the server, no trailing slash. */
@@ -156,6 +157,8 @@ export function createFetchAiLimits(config: AiTransportConfig): AiLimitsPort {
       throw new StaffAdminError('offline');
     }
     if (response.ok) return response.json().catch(() => null);
+    const decision = await decisionRefusal(response);
+    if (decision !== null) throw decision;
     if (response.status === 401 || response.status === 403) throw new StaffAdminError('denied');
     if (response.status === 429) throw new StaffAdminError('rateLimited');
     if (response.status === 502 || response.status === 503 || response.status === 504) {

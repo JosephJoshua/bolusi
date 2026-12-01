@@ -5,7 +5,7 @@
  * Node-safe like `notes.ts`: the camera, signature pad and thumbnail loader are injected because
  * they bind native modules.
  */
-import type { CommandIdentity } from '@bolusi/core';
+import { askingDecision, type CommandIdentity } from '@bolusi/core';
 import type { ClientDatabase } from '@bolusi/db-client';
 import { MONEY_ENTRY_ENTITY, type QrisPort, type ReceiptReader } from '@bolusi/modules/money';
 import type { OwnPayResult } from '@bolusi/modules/pay';
@@ -121,6 +121,11 @@ export function createSessionRepairRuntime(deps: {
     storeId: identity.storeId,
     deviceId: identity.deviceId,
   });
+  const qrisPort = deps.qris?.(identity.userId);
+  const askDecision = (about: string | null): Promise<boolean> => {
+    const ask = runtime.askDecision?.() ?? null;
+    return ask === null ? Promise.resolve(false) : ask(identity.userId, about);
+  };
   // The parts a servisan draws on, and the parts list the shell opens from the account menu. Its
   // "fits" picker searches repair's phone catalog, bound once the repair runtime exists.
   let repair: RepairRuntime | null = null;
@@ -160,7 +165,9 @@ export function createSessionRepairRuntime(deps: {
     printing,
     inventory,
     purchasing,
-    qris: deps.qris?.(identity.userId),
+    // Connecting an account is an owner's decision: from a shared device the server asks for the
+    // approval PIN, which the prompt this runtime's commands use asks for.
+    qris: qrisPort === undefined ? undefined : askingDecision(qrisPort, askDecision),
     readReceipt: deps.readReceipt?.(identity.userId),
     ownPay: deps.ownPay?.(identity.userId),
     statusSite: deps.statusSite ?? null,

@@ -30,6 +30,7 @@ const STAFF_FAILURES = Object.keys({
   denied: true,
   lastOwner: true,
   rateLimited: true,
+  needsApprovalPin: true,
   unexpected: true,
 } satisfies Record<StaffAdminFailure, true>) as readonly StaffAdminFailure[];
 

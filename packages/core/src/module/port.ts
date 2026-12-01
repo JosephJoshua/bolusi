@@ -14,7 +14,7 @@ import type {
   CommandOutcome,
 } from '../runtime/execute.js';
 import { DomainError } from '../errors/domain-error.js';
-import { refusalKeyOf } from './op-rules.js';
+import { needsApprovalPin } from './op-rules.js';
 import type { ModuleRuntime } from './runtime.js';
 
 /** The commands and queries of a defined module, as `defineModule` returns them. */
@@ -115,8 +115,7 @@ export function bindModulePort<M extends ModuleOperations, DB>(
   };
 }
 
-/** The refusal of a decision made on a shared device without the approval PIN (core runtime.ts). */
-export const DECISION_NEEDS_PIN = 'platform.refusal.decisionNeedsPin';
+export { DECISION_NEEDS_PIN } from './op-rules.js';
 
 /**
  * What a decision refused for want of the approval PIN was: the op type (`repair.ticket_opened`),
@@ -161,10 +160,32 @@ export async function retryAfterDecision<T>(
   try {
     return await attempt();
   } catch (error) {
-    if (refusalKeyOf(error) !== DECISION_NEEDS_PIN || !(await ask(decisionAbout(error))))
-      throw error;
+    if (!needsApprovalPin(error) || !(await ask(decisionAbout(error)))) throw error;
     return attempt();
   }
+}
+
+/**
+ * `port` with each of its calls run through `retryAfterDecision`: an online call the server refused
+ * for want of the approval PIN (an owner's change made from a shared device) asks for it and is sent
+ * once more. Every app wraps the ports of such calls with this, so no screen has to remember to ask.
+ */
+export function askingDecision<P extends object>(
+  port: P,
+  ask: (about: string | null) => Promise<boolean>,
+): P {
+  const wrapped: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(port)) {
+    wrapped[name] =
+      typeof value === 'function'
+        ? (...args: unknown[]) =>
+            retryAfterDecision(
+              () => (value as (...a: unknown[]) => Promise<unknown>).apply(port, args),
+              ask,
+            )
+        : value;
+  }
+  return wrapped as P;
 }
 
 /** `ModulePort.limitOf` from an allowance: 0 when not held, null when not limited. */
