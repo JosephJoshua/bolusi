@@ -631,7 +631,7 @@ const source = {
         deleted: '{role} dihapus.',
         inUse: 'Masih ada karyawan dengan jabatan ini. Lepaskan jabatan tersebut terlebih dahulu.',
         nothing: 'Belum ada hak',
-        holders: 'Dipakai {count} orang',
+        holders: 'Dipakai {count} orang',
         problem: {
           missing: 'Isi nama jabatan.',
           tooLong: 'Nama jabatan maksimal {max} huruf.',
@@ -647,7 +647,7 @@ const source = {
         },
         group: {
           repair: 'Servisan',
-          money: 'Uang',
+          money: 'Kas',
           stock: 'Stok',
           sales: 'Penjualan',
           pay: 'Gaji',
@@ -739,7 +739,7 @@ const source = {
           aiAsk: 'Tanya AI',
           aiAskHint: 'Pertanyaan tentang angka usaha, memakai anggaran AI',
         },
-        risky: 'Berisiko · {hint}',
+        risky: 'Berisiko',
       },
       devices: {
         title: 'Perangkat',
@@ -1148,8 +1148,8 @@ const source = {
     },
     permission: {},
     role: {
-      main_owner: { name: 'Pemilik Utama' },
-      store_owner: { name: 'Pemilik Toko' },
+      main_owner: { name: 'Pemilik utama' },
+      store_owner: { name: 'Pemilik toko' },
       staff: { name: 'Staf' },
       cashier: { name: 'Kasir' },
       technician: { name: 'Teknisi' },
@@ -1793,7 +1793,7 @@ export const resources = {
           deleted: '{role} deleted.',
           inUse: 'Someone still has this role. Take it off them first to delete it.',
           nothing: 'No access yet',
-          holders: 'Held by {count}',
+          holders: 'Held by {count}',
           problem: {
             missing: 'Enter a role name.',
             tooLong: 'A role name has at most {max} characters.',
@@ -1809,7 +1809,7 @@ export const resources = {
           },
           group: {
             repair: 'Repairs',
-            money: 'Money',
+            money: 'Cash',
             stock: 'Stock',
             sales: 'Sales',
             pay: 'Pay',
@@ -1901,7 +1901,7 @@ export const resources = {
             aiAsk: 'Ask AI',
             aiAskHint: 'Questions about the business’s figures, using the AI budget',
           },
-          risky: 'Risky · {hint}',
+          risky: 'Risky',
         },
         devices: {
           title: 'Devices',
@@ -2327,8 +2327,8 @@ export const resources = {
       },
       permission: {},
       role: {
-        main_owner: { name: 'Main Owner' },
-        store_owner: { name: 'Store Owner' },
+        main_owner: { name: 'Main owner' },
+        store_owner: { name: 'Store owner' },
         staff: { name: 'Staff' },
         cashier: { name: 'Cashier' },
         technician: { name: 'Technician' },

@@ -309,7 +309,7 @@
     "alreadyAgreed": "Has the customer agreed?",
     "changeReason": "Reason for the change",
     "waitingEvent": "Price change waiting for the customer",
-    "waitsHint": "If not, the total changes once the customer agrees.",
+    "waitsHint": "Pick Not yet if the customer has not agreed. The total changes once they agree.",
     "downPayment": "Down payment",
     "downPaymentInput": "Down payment (if any)",
     "balance": "Left to pay",
@@ -1091,7 +1091,10 @@
       "counted": "Counted",
       "countedAt": "Counted at",
       "notaTotal": "Nota total",
-      "notaDate": "Nota date"
+      "notaDate": "Nota date",
+      "receivedAt": "Received",
+      "ordered": "Ordered",
+      "arrived": "Came in"
     },
     "loweredCounts": {
       "title": "Stock lowered by a count",
@@ -1110,6 +1113,12 @@
     "belowList": {
       "title": "Priced below the list",
       "listed": "list {amount}"
+    },
+    "orderOver": {
+      "title": "Orders received over",
+      "value": "{count} over",
+      "arrived": "{received} came of {ordered}",
+      "open": "Open order"
     }
   },
   "bulk": {

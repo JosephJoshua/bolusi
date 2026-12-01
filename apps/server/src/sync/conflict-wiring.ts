@@ -48,6 +48,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { SystemSigner } from '../oplog/system-op.js';
 import { INVENTORY_STOCK_LOWERED } from './inventory-conflicts.js';
 import { MONEY_CHANGED_AFTER_COUNT } from './money-conflicts.js';
+import { PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
 import { REPAIR_BELOW_LIST } from './repair-conflicts.js';
 
 /** The production `detectConflicts` closure shape — what the pipeline's optional dep expects. */
@@ -169,6 +170,7 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       MONEY_CHANGED_AFTER_COUNT,
       INVENTORY_STOCK_LOWERED,
       REPAIR_BELOW_LIST,
+      PURCHASING_ORDER_OVER,
     ],
     systemIdentity,
   };

@@ -7,8 +7,8 @@
 // - Only a placed order is received. A receipt a phone recorded before someone cancelled the order
 //   (by phone time) still counts: the parts are on the shelf, so refusing it would leave the stock
 //   wrong. Receiving more than was ordered is allowed (two phones offline, or the supplier sent
-//   extra); the order then reads "Diterima lebih" for the owner to sort out once nothing is
-//   still to come. An order that came in full cannot be cancelled.
+//   extra); the order then reads "Diterima lebih", and the server flags the delivery for the
+//   owner in Perlu dicek (receiptMakesOrderOver). An order that came in full cannot be cancelled.
 // - An order number is the drafting device's own (shared/device-number.ts).
 import type { Kysely } from 'kysely';
 
@@ -332,3 +332,34 @@ export const orderReceivedRule: Rule = async (op, { db }) => {
     });
   }
 };
+
+/**
+ * Whether an accepted delivery brought one of its parts in above what the order asked for, counting
+ * every delivery on the order so far. Read after the delivery is folded, so it counts itself; a
+ * later delivery of other parts on an order already over does not flag it again.
+ */
+export async function receiptMakesOrderOver(db: Db, op: SignedOperation): Promise<boolean> {
+  const payload = payloadOf<{
+    readonly orderId: string;
+    readonly lines: readonly { readonly itemId: string }[];
+  }>(op);
+  const brought = new Set(payload.lines.map((line) => line.itemId));
+  const ordered = await db
+    .selectFrom('purchasingOrderLines')
+    .select(['itemId', 'qty'])
+    .where('tenantId', '=', op.tenantId)
+    .where('orderId', '=', payload.orderId)
+    .execute();
+  const came = await db
+    .selectFrom('purchasingReceiptLines as l')
+    .innerJoin('purchasingReceipts as r', 'r.id', 'l.receiptId')
+    .select(['l.itemId', (eb) => eb.fn.sum<number>('l.qty').as('qty')])
+    .where('r.tenantId', '=', op.tenantId)
+    .where('r.orderId', '=', payload.orderId)
+    .groupBy('l.itemId')
+    .execute();
+  const arrived = new Map(came.map((row) => [row.itemId, Number(row.qty)]));
+  return ordered.some(
+    (line) => brought.has(line.itemId) && (arrived.get(line.itemId) ?? 0) > Number(line.qty),
+  );
+}

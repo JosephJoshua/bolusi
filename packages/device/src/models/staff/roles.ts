@@ -50,10 +50,9 @@ export function abilityHint(abilityId: string): string {
   return t(`auth.roles.ability.${abilityId}Hint` as TranslationKey);
 }
 
-/** A switch's caption: its hint, marked first when it hands out a risky power. */
-export function abilityCaption(abilityId: string): string {
-  const hint = abilityHint(abilityId);
-  return RISKY_ABILITIES.has(abilityId) ? t('auth.roles.risky', { hint }) : hint;
+/** The warning chip beside a switch that hands out a risky power ("Berisiko"), else none. */
+export function abilityWarning(abilityId: string): string | undefined {
+  return RISKY_ABILITIES.has(abilityId) ? t('auth.roles.risky') : undefined;
 }
 
 /** The roles the editor offers: every store role but the owners'. */

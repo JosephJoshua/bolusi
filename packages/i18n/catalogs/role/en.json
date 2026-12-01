@@ -1,9 +1,9 @@
 {
   "main_owner": {
-    "name": "Main Owner"
+    "name": "Main owner"
   },
   "store_owner": {
-    "name": "Store Owner"
+    "name": "Store owner"
   },
   "staff": {
     "name": "Staff"

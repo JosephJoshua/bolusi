@@ -110,6 +110,9 @@ type Line = { itemId: string; qty: number; unitCost?: number | null };
 
 const DAY = 86_400_000;
 
+/** The demo delivery that brought a part in over its order, which the demo flags in Perlu dicek. */
+export const DEMO_OVER_RECEIPT_ID = 'rcpt-over';
+
 export function demoPurchasingRuntime(options: DemoPurchasingOptions): PurchasingRuntime {
   const { now, actor, inventory } = options;
   let ids = 0;
@@ -396,8 +399,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     lines: readonly Line[],
     at: number,
     note: string | null,
+    receiptId?: string,
   ): string => {
-    const id = newId('rcpt');
+    const id = receiptId ?? newId('rcpt');
     receipts.push({
       id,
       orderId: order.id,
@@ -512,6 +516,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           })),
         );
       return Promise.resolve({ rows, nextCursor: null });
+    },
+    receiptOrders: (input) => {
+      const ids = new Set(input['receiptIds'] as readonly string[]);
+      return Promise.resolve({
+        rows: receipts
+          .filter((receipt) => ids.has(receipt.id))
+          .map((receipt) => ({ receiptId: receipt.id, orderId: receipt.orderId })),
+        nextCursor: null,
+      });
     },
     getOrder: (input) => {
       const order = orders.find((o) => o.id === input['orderId']);
@@ -732,6 +745,20 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       null,
     );
     await make('sup-1', [[5, 2]], 'ordered', 0);
+    // Two of a part on the shelf ordered, both in, then one more the supplier sent after.
+    const stocked = Math.max(
+      0,
+      parts.findIndex((part) => part.onHand >= 3),
+    );
+    const over = await make('sup-1', [[stocked, 2]], 'ordered', 4);
+    receive(over, [{ itemId: over.lines[0]!.itemId, qty: 2 }], now - 3 * DAY, null);
+    receive(
+      over,
+      [{ itemId: over.lines[0]!.itemId, qty: 1 }],
+      now - 2 * 3_600_000,
+      'Datang satu lagi, katanya susulan',
+      DEMO_OVER_RECEIPT_ID,
+    );
     // A month's restock: every part, so its nota runs over two pages.
     await make(
       'sup-2',

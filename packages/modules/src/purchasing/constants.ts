@@ -67,6 +67,12 @@ export const PURCHASING_OP = {
   supplierCredited: 'purchasing.supplier_credited',
 } as const;
 
+/**
+ * A delivery that brought some part of an order in above what was ordered. The server flags it for
+ * the owner to look at in Perlu dicek, who may send the extra back (server sync/purchasing-conflicts.ts).
+ */
+export const PURCHASING_CONFLICT_KEY = { orderOver: 'purchasing.order_over' } as const;
+
 export const PURCHASING_PERMISSION = {
   /** "Belanja sparepart": keep suppliers, order parts from them and receive what arrives. */
   buy: 'purchasing.buy',

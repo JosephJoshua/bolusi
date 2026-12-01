@@ -372,7 +372,7 @@
     "deleted": "{role} deleted.",
     "inUse": "Someone still has this role. Take it off them first to delete it.",
     "nothing": "No access yet",
-    "holders": "Held by {count}",
+    "holders": "Held\u00a0by\u00a0{count}",
     "problem": {
       "missing": "Enter a role name.",
       "tooLong": "A role name has at most {max} characters.",
@@ -388,7 +388,7 @@
     },
     "group": {
       "repair": "Repairs",
-      "money": "Money",
+      "money": "Cash",
       "stock": "Stock",
       "sales": "Sales",
       "pay": "Pay",
@@ -480,7 +480,7 @@
       "aiAsk": "Ask AI",
       "aiAskHint": "Questions about the business’s figures, using the AI budget"
     },
-    "risky": "Risky · {hint}"
+    "risky": "Risky"
   },
   "devices": {
     "title": "Devices",

@@ -38,7 +38,7 @@ import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import { STAGE_CHIP, orderActions, receiptEntry, showsReceived } from '../order-form.js';
 import { wholeParts } from '../payments/pay-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
-import type { OrderDetailRow, ReceiptCostRow } from '../queries.js';
+import { cameOver, type OrderDetailRow, type ReceiptCostRow } from '../queries.js';
 import { OrderCosts } from './OrderCosts.js';
 import { opensBills } from '../constants.js';
 import { OrderBills } from './OrderBills.js';
@@ -55,6 +55,8 @@ export interface OrderDetailProps {
   readonly onOpenBill: (billId: string) => void;
   /** Fill in or fix a delivered part's buy price (for those who may see buy prices). */
   readonly onPrice: (line: ReceiptCostRow) => void;
+  /** Send back to the supplier what came in over the order. */
+  readonly onReturnOver: (order: OrderDetailRow) => void;
   /** What the last step did ("Pesanan dipesan."), shown until dismissed. */
   readonly notice: PurchasingKey | null;
   readonly onClearNotice: () => void;
@@ -72,6 +74,7 @@ export function OrderDetail({
   onNewBill,
   onOpenBill,
   onPrice,
+  onReturnOver,
   notice,
   onClearNotice,
   hideBack = false,
@@ -153,10 +156,16 @@ export function OrderDetail({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       pageBanner={
-        order?.stage === 'over' ? (
+        order !== undefined && cameOver(order.lines) ? (
           <Banner
             variant="warning"
             message={tp('purchasing.order.overHint')}
+            {...(runtime.hasPermission(INVENTORY_PERMISSION.returnParts)
+              ? {
+                  actionLabel: tp('purchasing.order.returnOver'),
+                  onAction: () => onReturnOver(order),
+                }
+              : {})}
             testID={`${testID}.overHint`}
           />
         ) : undefined

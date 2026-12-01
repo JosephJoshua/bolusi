@@ -99,9 +99,16 @@ export interface OrdersPageProps {
   /** Running, done, the bills or the returns, owned by the app so it survives a trip to another page. */
   readonly filter: BelanjaTab;
   readonly onFilterChange: (filter: BelanjaTab) => void;
+  /** The order to open beside the list (Perlu dicek: a delivery that came in over the order). */
+  readonly openOrderId?: string | undefined;
 }
 
-export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): React.JSX.Element {
+export function OrdersPage({
+  filter,
+  onFilterChange,
+  place,
+  openOrderId,
+}: OrdersPageProps): React.JSX.Element {
   const [ordersView, setOrdersView] = useTableView(
     'purchasing.orders',
     () => tableView(NO_FACETS),
@@ -118,7 +125,7 @@ export function OrdersPage({ filter, onFilterChange, place }: OrdersPageProps): 
     { sortable: RETURN_COLUMNS },
   );
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(openOrderId ?? null);
   useToastScope(selectedId);
   const [task, setTask] = useState<'none' | 'new' | 'newBill' | 'newReturn' | 'suppliers'>('none');
   const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
