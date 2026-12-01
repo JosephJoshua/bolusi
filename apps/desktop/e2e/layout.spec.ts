@@ -440,6 +440,7 @@ for (const [width, height] of [
     await check(`assistant-${size}`);
     // A month's costs by category, and the parts used most, each one figure with its rows.
     for (const [question, name, said] of [
+      ['Berapa pembayaran masuk bulan ini?', 'month', '27 November'],
       ['Biaya toko bulan ini untuk apa saja?', 'costs', 'listrik'],
       ['Sparepart apa yang paling banyak terpakai bulan ini?', 'parts', 'LCD iPhone 11'],
     ] as const) {
@@ -449,6 +450,12 @@ for (const [width, height] of [
       await expect(page.getByTestId('desktop.assistant.answer')).toContainText(said);
       await expect(page.getByTestId('desktop.assistant.figure')).toHaveCount(1);
       await check(`assistant-${name}-${size}`);
+      if (name === 'month') {
+        // The days' own rows open under the columns.
+        await page.getByTestId('desktop.assistant.dayRows').click();
+        await expect(page.getByText('27 November 2026', { exact: true })).toBeVisible();
+        await check(`assistant-month-rows-${size}`);
+      }
     }
 
     // The owner's stock opname: the open one's count sheet, then its review.

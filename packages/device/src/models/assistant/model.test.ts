@@ -92,3 +92,81 @@ test('the folded tail of a long breakdown is marked, so a screen draws it quiete
     ],
   });
 });
+
+test('a breakdown by store carries bars against its largest row', () => {
+  const view = assistantAnswer({
+    answer: null,
+    results: [
+      {
+        measure: 'repair.received',
+        unit: 'count',
+        from: '2026-11-24',
+        to: '2026-11-30',
+        by: 'store',
+        stores: [{ id: STORE, name: 'Sorong Kota' }],
+        rows: [
+          { key: 'a', label: 'Sentani', value: 40 },
+          { key: 'b', label: 'Abepura', value: 10 },
+        ],
+        total: 50,
+      },
+    ],
+  });
+  expect(view.figures[0]).toMatchObject({
+    bars: true,
+    days: null,
+    rows: [{ share: 1 }, { share: 0.25 }],
+  });
+});
+
+test('a breakdown by day becomes a column for every day, a day with none at 0', () => {
+  const view = assistantAnswer({
+    answer: null,
+    results: [
+      {
+        measure: 'money.payments',
+        unit: 'rupiah',
+        from: '2026-11-29',
+        to: '2026-12-01',
+        by: 'day',
+        stores: [{ id: STORE, name: 'Sorong Kota' }],
+        rows: [
+          { key: '2026-11-29', label: '2026-11-29', value: 200_000 },
+          { key: '2026-12-01', label: '2026-12-01', value: 50_000 },
+        ],
+        total: 250_000,
+      },
+    ],
+  });
+  const figure = view.figures[0];
+  expect(figure?.bars).toBe(false);
+  expect(figure?.days).toEqual({
+    columns: [
+      { day: '2026-11-29', label: '29 November 2026: Rp 200.000', share: 1 },
+      { day: '2026-11-30', label: '30 November 2026: Rp 0', share: 0 },
+      { day: '2026-12-01', label: '1 Desember 2026: Rp 50.000', share: 0.25 },
+    ],
+    peak: 'Rp 200.000',
+    first: '29 Nov',
+    last: '1 Des',
+  });
+});
+
+test('a period longer than the chart holds keeps its rows only', () => {
+  const view = assistantAnswer({
+    answer: null,
+    results: [
+      {
+        measure: 'repair.received',
+        unit: 'count',
+        from: '2026-01-01',
+        to: '2026-12-01',
+        by: 'day',
+        stores: [],
+        rows: [{ key: '2026-03-01', label: '2026-03-01', value: 1 }],
+        total: 1,
+      },
+    ],
+  });
+  expect(view.figures[0]?.days).toBeNull();
+});
