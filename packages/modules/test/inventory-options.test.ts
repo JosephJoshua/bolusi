@@ -1,0 +1,196 @@
+// Products with options (product-scope.md, "POS: selling goods"): a softcase's colours are options
+// of one product, each an item with its own stock. A category marks one field "stok per pilihan";
+// every option names one value of it, no two options of a product hold the same value, and an
+// option sells at the product's prices unless it has its own.
+import { afterEach, describe, expect, test } from 'vitest';
+
+import { DomainError, refusalKeyOf } from '@bolusi/core';
+
+import { categoryProblem, type CategoryField } from '../src/inventory/categories.js';
+import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+const open: RepairHarness[] = [];
+afterEach(async () => {
+  for (const h of open.splice(0)) await h.close();
+});
+
+async function harness(seed: number): Promise<RepairHarness> {
+  const h = await openRepairHarness(seed);
+  open.push(h);
+  return h;
+}
+
+async function expectRefused(p: Promise<unknown>, refusal: string): Promise<void> {
+  const err = await p.then(
+    () => new Error(`expected ${refusal}, but the call resolved`),
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(DomainError);
+  expect(refusalKeyOf(err)).toBe(refusal);
+}
+
+const CASE_FIELDS: CategoryField[] = [
+  { id: 'hp', label: 'HP', kind: 'phones', options: [] },
+  { id: 'warna', label: 'Warna', kind: 'one', options: ['Hitam', 'Biru'], stocked: true },
+];
+
+const CASES = {
+  name: 'Softcase',
+  isPart: false,
+  fields: CASE_FIELDS,
+  nameFormat: 'Softcase {HP} {Warna}',
+};
+
+/** A product id: never an item's own id. */
+const PRODUCT = '01920000-0000-7000-8000-00000000c0de';
+const IPHONE = [{ brand: 'Apple', model: 'iPhone 13' }];
+
+async function setup(seed: number) {
+  const h = await harness(seed);
+  const categoryId = (
+    (await h.runInventory('addCategory', CASES, h.ownerId)) as { categoryId: string }
+  ).categoryId;
+  const option = async (warna: string, productId: string | null = PRODUCT) =>
+    (
+      (await h.runInventory(
+        'addItem',
+        { nameAuto: true, categoryId, values: { warna: [warna] }, fits: IPHONE, productId },
+        h.ownerId,
+      )) as { itemId: string }
+    ).itemId;
+  return { h, categoryId, option };
+}
+
+describe('a category’s stocked field', () => {
+  test('holds one value, and a category has at most one', () => {
+    const many: CategoryField = {
+      id: 'm',
+      label: 'Bonus',
+      kind: 'many',
+      options: [],
+      stocked: true,
+    };
+    expect(categoryProblem({ ...CASES, fields: [...CASE_FIELDS, many] })).toBe(
+      'more than one stocked field',
+    );
+    expect(
+      categoryProblem({ ...CASES, fields: [CASE_FIELDS[0]!, many], nameFormat: 'Softcase' }),
+    ).toBe('a stocked field holds one value');
+    expect(categoryProblem(CASES)).toBeNull();
+  });
+});
+
+describe('options of a product', () => {
+  test('each colour is its own item, named by the format, sharing the product', async () => {
+    const { h, option } = await setup(61);
+    const hitam = await option('Hitam');
+    const biru = await option('Biru');
+    const rows = await Promise.all(
+      [hitam, biru].map(
+        async (itemId) => (await h.queryInventory('getItem', { itemId }, h.ownerId)).rows[0]!,
+      ),
+    );
+    expect(rows.map((row) => [row['name'], row['productId']])).toEqual([
+      ['Softcase Apple iPhone 13 Hitam', PRODUCT],
+      ['Softcase Apple iPhone 13 Biru', PRODUCT],
+    ]);
+  });
+
+  test('two options of one product never hold the same value; an archived one frees it', async () => {
+    const { h, option } = await setup(62);
+    const hitam = await option('Hitam');
+    await expectRefused(option('hitam'), 'inventory.refusal.optionTaken');
+    const row = (await h.queryInventory('getItem', { itemId: hitam }, h.ownerId)).rows[0]!;
+    await h.runInventory(
+      'editItem',
+      {
+        itemId: hitam,
+        archived: true,
+        nameAuto: true,
+        categoryId: row['categoryId'],
+        values: row['values'],
+        fits: IPHONE,
+      },
+      h.ownerId,
+    );
+    await option('Hitam');
+  });
+
+  test('an option needs a category with a stocked field, one value of it, and a fresh product id', async () => {
+    const { h, option } = await setup(63);
+    await expectRefused(
+      h.runInventory('addItem', { name: 'Softcase polos', productId: PRODUCT }, h.ownerId),
+      'inventory.refusal.optionInvalid',
+    );
+    const lcd = (
+      (await h.runInventory(
+        'addCategory',
+        { name: 'LCD', isPart: true, fields: [], nameFormat: 'LCD' },
+        h.ownerId,
+      )) as { categoryId: string }
+    ).categoryId;
+    await expectRefused(
+      h.runInventory('addItem', { name: 'LCD', categoryId: lcd, productId: PRODUCT }, h.ownerId),
+      'inventory.refusal.optionInvalid',
+    );
+    const lone = await option('Hitam', null);
+    await expectRefused(option('Biru', lone), 'inventory.refusal.optionInvalid');
+  });
+
+  test('an edit that leaves productId out keeps the item an option', async () => {
+    const { h, option } = await setup(64);
+    const hitam = await option('Hitam');
+    const before = (await h.queryInventory('getItem', { itemId: hitam }, h.ownerId)).rows[0]!;
+    await h.runInventory(
+      'editItem',
+      {
+        itemId: hitam,
+        archived: false,
+        nameAuto: true,
+        categoryId: before['categoryId'],
+        values: before['values'],
+        fits: [{ brand: 'Apple', model: 'iPhone 14' }],
+      },
+      h.ownerId,
+    );
+    const row = (await h.queryInventory('getItem', { itemId: hitam }, h.ownerId)).rows[0]!;
+    expect([row['name'], row['productId']]).toEqual(['Softcase Apple iPhone 14 Hitam', PRODUCT]);
+  });
+});
+
+describe('an option’s sell prices', () => {
+  test('follow the product, and an option’s own price stands over it', async () => {
+    const { h, option } = await setup(65);
+    const hitam = await option('Hitam');
+    const biru = await option('Biru');
+    await h.sales(
+      'setPrices',
+      { itemId: PRODUCT, prices: [{ categoryId: h.tenantId, price: 35_000 }] },
+      h.ownerId,
+    );
+    await h.sales(
+      'setPrices',
+      { itemId: biru, prices: [{ categoryId: h.tenantId, price: 40_000 }] },
+      h.ownerId,
+    );
+    const rows = (await h.salesQuery('itemPrices', { itemIds: [hitam, biru] }, h.cashierId)).rows;
+    expect(rows.map((row) => (row['prices'] as { price: number }[])[0]!.price)).toEqual([
+      35_000, 40_000,
+    ]);
+  });
+
+  test('a price for an id that is neither an item nor a product is refused', async () => {
+    const { h } = await setup(66);
+    await expectRefused(
+      h.sales(
+        'setPrices',
+        {
+          itemId: '01920000-0000-7000-8000-00000000dead',
+          prices: [{ categoryId: h.tenantId, price: 35_000 }],
+        },
+        h.ownerId,
+      ),
+      'sales.refusal.itemNotFound',
+    );
+  });
+});

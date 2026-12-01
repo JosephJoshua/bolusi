@@ -7,7 +7,14 @@
 import type { OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { categoryProblem, type CategoryShape } from './categories.js';
+import {
+  categoryProblem,
+  stockedField,
+  valueKey,
+  type CategoryField,
+  type CategoryShape,
+  type FieldValues,
+} from './categories.js';
 import {
   countNeedsReason,
   type OutsideStockSinkKind,
@@ -188,6 +195,61 @@ async function requireCategoryOf(db: Db, op: SignedOperation): Promise<void> {
   }
 }
 
+/**
+ * An option of a product: its category has a stocked field and the option names one value of it,
+ * no other option of the product holds that value, and they all share the category. A product id is
+ * never an item's own id, so a sell price set on the product never lands on one option.
+ */
+async function requireSoundOption(db: Db, op: SignedOperation): Promise<void> {
+  const { productId, categoryId, values } = payloadOf<{
+    productId?: string | null;
+    categoryId: string | null;
+    values: FieldValues;
+  }>(op);
+  if (productId === undefined || productId === null) return;
+  const invalid = (issue: string) =>
+    refuse('optionInvalid', { code: 'VALIDATION_FAILED', details: { field: 'productId', issue } });
+  if (categoryId === null) throw invalid('no category');
+  const category = await db
+    .selectFrom('inventoryCategories')
+    .select('fields')
+    .where('id', '=', categoryId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  const field =
+    category === undefined
+      ? null
+      : stockedField({ fields: JSON.parse(category.fields) as CategoryField[] });
+  if (field === null) throw invalid('category has no stocked field');
+  const value = values[field.id] ?? [];
+  if (value.length !== 1) throw invalid('one option value');
+  const clash = await db
+    .selectFrom('inventoryItems')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('id', '=', productId)
+    .executeTakeFirst();
+  if (clash !== undefined) throw invalid('product id is an item');
+  const others = await db
+    .selectFrom('inventoryItems')
+    .select(['categoryId', 'fieldValues'])
+    .where('tenantId', '=', op.tenantId)
+    .where('productId', '=', productId)
+    .where('id', '!=', op.entityId)
+    .where('archived', '=', 0)
+    .execute();
+  for (const other of others) {
+    if (other.categoryId !== categoryId) throw invalid('options share a category');
+    const held = (JSON.parse(other.fieldValues) as FieldValues)[field.id] ?? [];
+    if (held.some((v) => valueKey(v) === valueKey(value[0]!))) {
+      throw refuse('optionTaken', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'values', issue: 'option taken' },
+      });
+    }
+  }
+}
+
 export const itemAddedRule: Rule = async (op, { db }) => {
   const taken = await db
     .selectFrom('inventoryItems')
@@ -201,11 +263,14 @@ export const itemAddedRule: Rule = async (op, { db }) => {
     });
   }
   await requireCategoryOf(db, op);
+  await requireSoundOption(db, op);
 };
 
 export const itemEditedRule: Rule = async (op, { db }) => {
   await requirePart(db, op, op.entityId);
   await requireCategoryOf(db, op);
+  // Taking an option off the list frees its value for another; an archived option is not checked.
+  if (!payloadOf<{ archived: boolean }>(op).archived) await requireSoundOption(db, op);
 };
 
 /** The payload's shape is checked by its schema; what fields and format must agree on, here. */

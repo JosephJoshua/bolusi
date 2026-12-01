@@ -34,6 +34,8 @@
     "wrongUse": "The repair details don’t match. Try again.",
     "categoryNotFound": "This category doesn’t exist.",
     "categoryInvalid": "This category’s fields or name format aren’t right yet.",
+    "optionInvalid": "This option is incomplete. Pick a category with a stock-per-option field and fill in one value.",
+    "optionTaken": "This product already has that option.",
     "wrongSource": "The order details do not match.",
     "transferNotFound": "This transfer is not in this store.",
     "transferMismatch": "The transfer details do not match.",

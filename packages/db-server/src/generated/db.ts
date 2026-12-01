@@ -284,6 +284,7 @@ export interface InventoryItems {
   id: string;
   name: string;
   nameAuto: number;
+  productId: string | null;
   tenantId: string;
   updatedAt: Int8;
   updatedBy: string;

@@ -136,6 +136,7 @@ export interface InventoryItems {
   id: string | null;
   name: string;
   nameAuto: number;
+  productId: string | null;
   tenantId: string;
   updatedAt: number;
   updatedBy: string;
