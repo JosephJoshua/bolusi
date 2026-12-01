@@ -7,7 +7,7 @@
  * variant = a design-system change first.
  */
 import { Text } from '../text.js';
-import { ActivityIndicator, Animated, Pressable, StyleSheet } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { usePressScale } from '../motion.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
@@ -52,6 +52,8 @@ const LABEL_COLOR = {
 } as const;
 
 const styles = StyleSheet.create({
+  hidden: { opacity: 0 },
+  spinner: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   base: {
     // minHeight, not height: a label that wraps to its second line grows the button instead of
     // touching its edges (a long store name at 1.3x font).
@@ -137,24 +139,26 @@ export function Button({
           },
         ]}
       >
+        {/* Width-stable by construction (§3.1): the label keeps its place while busy, hidden, and the
+            spinner sits over it, so a button never shrinks to the spinner under the thumb. */}
+        <Text
+          testID={testID === undefined ? undefined : `${testID}.label`}
+          style={[
+            compact ? styles.compactLabel : styles.label,
+            { color: disabled ? color.textDisabled : LABEL_COLOR[variant] },
+            busy && styles.hidden,
+          ]}
+        >
+          {label}
+        </Text>
         {busy ? (
-          // Width-stable by construction (§3.1): the row keeps its `paddingHorizontal` and any width
-          // the caller set, and the spinner simply takes the label's place in the same flex row.
-          <ActivityIndicator
-            testID={testID === undefined ? undefined : `${testID}.spinner`}
-            color={disabled ? color.textDisabled : LABEL_COLOR[variant]}
-          />
-        ) : (
-          <Text
-            testID={testID === undefined ? undefined : `${testID}.label`}
-            style={[
-              compact ? styles.compactLabel : styles.label,
-              { color: disabled ? color.textDisabled : LABEL_COLOR[variant] },
-            ]}
-          >
-            {label}
-          </Text>
-        )}
+          <View style={styles.spinner} pointerEvents="none">
+            <ActivityIndicator
+              testID={testID === undefined ? undefined : `${testID}.spinner`}
+              color={disabled ? color.textDisabled : LABEL_COLOR[variant]}
+            />
+          </View>
+        ) : null}
       </Pressable>
     </Animated.View>
   );

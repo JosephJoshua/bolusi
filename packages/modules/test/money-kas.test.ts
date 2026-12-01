@@ -1,6 +1,6 @@
 // The Kas arithmetic the phone and the PC share: money in by method, counts left to settle, today's
 // count and what customers owe or are owed.
-import { formatMoney, initI18n } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, initI18n, joinFactsWhole } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import enCatalog from '../money/i18n/en.json' with { type: 'json' };
@@ -11,6 +11,7 @@ import { historyEmptyKey, shiftDay } from '../src/money/day-records.js';
 import { DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from '../src/money/constants.js';
 import { turnedDownLines } from '../src/money/void-ask.js';
 import { refundLimitText } from '../src/money/refund.js';
+import { checkLine, checksCount } from '../src/money/payment-checks.js';
 import { createDrawerChoice, pickDrawer } from '../src/money/drawer-choice.js';
 import type { ApprovalRow } from '../src/approvals/queries.js';
 
@@ -72,6 +73,11 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     voidedBy: null,
     voidedAt: null,
     voidReason: null,
+    provider: null,
+    checkedOutcome: null,
+    checkedBy: null,
+    checkedByName: null,
+    checkedAt: null,
     drawer: null,
     category: null,
     receipt: null,
@@ -708,6 +714,80 @@ describe('a manager’s refund limit, as the step says it', () => {
     expect(refundLimitText({ ...form, credit: 0, digits: '' })).toBe(
       `Batas pengembalian Anda ${formatMoney(30_000)}.`,
     );
+  });
+});
+
+describe('Cocokkan mutasi', () => {
+  const transfer: PaymentAccountRow = {
+    id: 'a3',
+    kind: 'transfer',
+    name: 'Transfer BRI',
+    active: true,
+    central: false,
+    storeIds: [],
+  };
+  const taken = entry({
+    id: 't1',
+    account: 'account:a3',
+    amount: 480_000,
+    reference: 'Budi S.',
+    documentLabel: 'K-12',
+    createdByName: 'Siti',
+  });
+
+  test('a payment leads with for whom, then what the statement shows, then who took it', () => {
+    const line = checkLine(taken, [transfer], 'Oktovianus Wanimbo Tabuni');
+    // A long name may wrap between its words, never inside one.
+    expect(line.title).toBe('Oktovianus Wanimbo Tabuni');
+    expect(line.method).toBe('Transfer BRI');
+    expect(line.facts).toEqual([
+      joinFactsWhole(['Transfer BRI', formatDateTime(taken.createdAt)]),
+      joinFactsWhole(['K-12', 'Ref. Budi S.']),
+    ]);
+    // Facts wrap whole: no line ends on a "·", and no fact splits across lines.
+    expect(line.facts[1]).toMatch(/^K-\u2060?12 ·\u00a0Ref\.\u00a0Budi\u00a0S\.$/);
+    expect(line.takenBy).toBe('Diterima\u00a0oleh\u00a0Siti');
+    expect(line.state).toBe('open');
+    expect(line.checkedBy).toBeNull();
+    expect(line.answers).toEqual(['matched', 'missing']);
+  });
+
+  test('with no customer the nota leads, and with neither the method', () => {
+    expect(checkLine(taken, [transfer], null).title).toBe('K-12');
+    const bare = checkLine({ ...taken, documentLabel: null }, [transfer], null);
+    expect(bare.title).toBe('Transfer BRI');
+    expect(bare.facts[0]).toBe(joinFactsWhole([formatDateTime(taken.createdAt)]));
+  });
+
+  test('one flagged missing says who flagged it and when, and can only be found now', () => {
+    const flagged = {
+      ...taken,
+      checkedOutcome: 'missing' as const,
+      checkedByName: 'Andi',
+      checkedAt: taken.createdAt,
+    };
+    const line = checkLine(flagged, [transfer], null);
+    expect(line.state).toBe('missing');
+    expect(line.checkedBy).toBe(`Ditandai oleh Andi ·\u00a0${formatDateTime(taken.createdAt)}`);
+    expect(line.answers).toEqual(['matched']);
+    expect(
+      checksCount({
+        rows: [taken, flagged],
+        matched: [],
+        more: false,
+        customers: new Map(),
+        accounts: [],
+      }),
+    ).toEqual({ open: 2, unchecked: 1, missing: 1, more: false });
+  });
+
+  test('one found today says who found it, and can still be flagged missing', () => {
+    const found = { ...taken, checkedOutcome: 'matched' as const, checkedByName: 'Andi' };
+    const line = checkLine(found, [transfer], null);
+    expect(line.state).toBe('matched');
+    const named = checkLine({ ...found, checkedByName: 'Andi Pratama' }, [transfer], null);
+    expect(named.checkedBy).toBe('Dicocokkan oleh Andi\u00a0Pratama');
+    expect(line.answers).toEqual(['missing']);
   });
 });
 

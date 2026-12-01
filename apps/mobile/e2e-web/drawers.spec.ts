@@ -40,6 +40,18 @@ test('an owner adds a drawer for the Manajer, then moves cash into it from Kas',
   await kasTab.click();
   await expect(page.getByTestId('money.kas.drawers')).toBeVisible();
   await shoot(page, 'kas-main-drawer');
+  // The board's last row scrolls clear of the bottom dock.
+  await page.mouse.move(180, 400);
+  await page.mouse.wheel(0, 4000);
+  await shoot(page, 'kas-main-drawer-end');
+  await page.mouse.wheel(0, -4000);
+  // The drawer pills on both tablets, then back to the phone.
+  const phone = page.viewportSize();
+  await page.setViewportSize({ width: 800, height: 1280 });
+  await shoot(page, 'kas-drawers-tablet-upright');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await shoot(page, 'kas-drawers-tablet-sideways');
+  if (phone !== null) await page.setViewportSize(phone);
 
   await tap(page, 'money.kas.move');
   await tap(page, 'money.move.kind.transfer');
@@ -51,6 +63,8 @@ test('an owner adds a drawer for the Manajer, then moves cash into it from Kas',
 
   await page.getByTestId('money.kas.drawers').getByText('Laci aksesoris').click();
   await expect(page.getByTestId('money.kas.expected')).toContainText('50.000');
+  // The figure rolls in as the drawer's balance arrives; shoot it settled.
+  await page.waitForTimeout(400);
   await shoot(page, 'kas-accessories-drawer');
 
   // Posisi kas: both drawers with their cash now, and each account's money in for the period.
