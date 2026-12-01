@@ -198,7 +198,8 @@ export function PriceForm({
                 <SegmentedControl
                   options={[
                     ...gradeChoices.map((grade) => ({ value: grade.id, label: grade.label })),
-                    { value: NO_GRADE, label: tn('repair.prices.noGrade') },
+                    // Under "Kualitas", "Semua" says it, and keeps the grades on one row.
+                    { value: NO_GRADE, label: tn('repair.prices.anyGrade') },
                   ]}
                   value={draft.grade ?? NO_GRADE}
                   onChange={(grade) => set({ grade: grade === NO_GRADE ? null : grade })}

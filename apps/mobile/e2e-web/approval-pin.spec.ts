@@ -27,7 +27,7 @@ test('the prompt says what is being approved, and offline it says so before anyt
 }) => {
   await page.goto('/?screen=approvalPin&state=askAbout');
   await expect(page.getByTestId('approval-ask-context')).toHaveText(
-    'Untuk mencatat: Servisan dibatalkan',
+    'Menyetujui: Diskon Rp\u00a050.000 (Servisan diterima)',
   );
   await shoot(page, 'approval-pin', 'ask-about');
   await page.getByTestId('approval-ask-pad.key.1').click();

@@ -1239,33 +1239,41 @@ const EMPTY_LINE: QuoteLineDraft = { kind: 'part', description: '', amount: 0 };
 
 /**
  * Under a line the list filled and the counter changed, right under its amount: the list's price,
- * and the way down, a discount, for those who may give one.
+ * and the way back to it: a discount for those who may give one, else the list's price again.
  */
 function ListedPrice({
   line,
   listed,
   mayDiscount,
   onDiscount,
+  onRestore,
   testID,
 }: {
   readonly line: QuoteLineDraft;
   readonly listed: ListedLine | undefined;
   readonly mayDiscount: boolean;
   readonly onDiscount: (listAmount: number) => void;
+  readonly onRestore: (listAmount: number) => void;
   readonly testID: string;
 }): React.JSX.Element | null {
   if (listed === undefined || line.amount === listed.amount) return null;
   // Rp 0 is a price still to come (checked first), not a lower one.
   const below = line.amount > 0 && line.amount < listed.amount;
+  const amount = formatMoney(listed.amount);
   return (
     <div
       className="col-span-2 col-start-2 mt-1 flex flex-wrap items-center gap-x-3 text-small"
       data-testid={testID}
     >
       <span className={below ? 'text-warning' : 'text-text-muted'}>
-        {tn(below ? 'repair.price.belowListed' : 'repair.price.listed', {
-          amount: formatMoney(listed.amount),
-        })}
+        {tn(
+          !below
+            ? 'repair.price.listed'
+            : mayDiscount
+              ? 'repair.price.belowListed'
+              : 'repair.price.belowListedAsk',
+          { amount },
+        )}
       </span>
       {!below ? null : mayDiscount ? (
         <Button
@@ -1278,7 +1286,13 @@ function ListedPrice({
           data-testid={`${testID}.toDiscount`}
         />
       ) : (
-        <span className="text-text-muted">{tn('repair.price.discountByOwner')}</span>
+        <Button
+          label={tn('repair.price.restore', { amount })}
+          variant="text"
+          size="sm"
+          onClick={() => onRestore(listed.amount)}
+          data-testid={`${testID}.restore`}
+        />
       )}
     </div>
   );
@@ -1390,6 +1404,7 @@ function PriceFields({
                   line={line}
                   listed={line.listed === undefined ? undefined : listed.get(line.listed)}
                   mayDiscount={kinds.includes('discount')}
+                  onRestore={(amount) => setLine(index, { amount })}
                   onDiscount={(listAmount) =>
                     update({
                       lines: listedAsDiscount(

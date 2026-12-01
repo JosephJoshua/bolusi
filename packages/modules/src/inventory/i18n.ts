@@ -136,6 +136,7 @@ export const INVENTORY_KEYS = [
   'inventory.form.stock',
   'inventory.form.nameRequired',
   'inventory.form.fitsSearch',
+  'inventory.form.fitsSearchMore',
   'inventory.form.removeFit',
   'inventory.form.addTyped',
   'inventory.form.notInCatalog',

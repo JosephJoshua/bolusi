@@ -23,6 +23,7 @@ import {
   platformModule,
   registerModules,
   type AnyModuleDefinition,
+  type DecisionPrompt,
   type DirectoryGrant,
   type DirectoryRole,
   type ModulePermissionManifest,
@@ -212,7 +213,7 @@ export async function openRepairHarness(
     /** Whether the device can prove a person's decision (a shared device with no PIN checked). */
     readonly decisionProven?: (userId: string) => boolean;
     /** The app's approval PIN prompt (core port.ts `retryAfterDecision`). */
-    readonly askDecision?: (userId: string) => Promise<boolean>;
+    readonly askDecision?: DecisionPrompt;
   } = {},
 ): Promise<RepairHarness> {
   const driver = openMemoryDriver();
