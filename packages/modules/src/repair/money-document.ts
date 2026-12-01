@@ -39,6 +39,12 @@ export const repairMoneyDocument: MoneyDocumentSource = {
     return ticket === undefined ? null : ticketCharge(ticket);
   },
 
+  async price(db, lookup) {
+    const ticket = await ticketQuery(db, lookup);
+    if (ticket === undefined) return 0;
+    return ticketCharge(ticket)?.amount ?? Number(ticket.quoteTotal);
+  },
+
   async delivered(db, lookup) {
     return (await ticketQuery(db, lookup))?.location === 'returned';
   },

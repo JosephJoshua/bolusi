@@ -194,9 +194,9 @@ silent edits, and each one names who did it and what it was before.
   servisan is cancelled in Kas under its own rules. The warranty still counts
   from the first handover, the servisan can no longer be cancelled (it can only
   be handed over again), and its customer, brand, model and IMEI stay as on the
-  signed slip. The day is judged by the time the device signs the undo, so an
-  owner's device with its clock set back could undo later; managers stay bound
-  by their limit either way. Accepted: owners already hold the cash decisions.
+  signed slip. The day is judged by the later of when the device signs the undo
+  and when the server receives it, so a phone clock set back cannot stretch it;
+  an undo made offline and synced after the day is refused (Joseph 2026-12-01).
 - **A mistyped cash move is voided by an owner** (adjust cash) with a reason,
   until a later count of the drawer was settled. The void dates back to the move,
   so a count taken after it reads as if the move never happened.
@@ -237,7 +237,8 @@ silent edits, and each one names who did it and what it was before.
   the store owner) is refused on the server unless a store owner saves it or
   approved that very record first. Staff tap "Minta persetujuan" instead; once
   approved, Kas offers to record exactly the approved kind, amount and drawer
-  (and a deposit's bank account), once. A Manajer cannot approve it.
+  (and a deposit's bank account), once, and only to the person who asked
+  (2026-12-01). A Manajer cannot approve it.
 - **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
   the store owner's included, is refused on the server without a photo of its
   receipt (or of what was bought when there is none). An approved one is
@@ -380,9 +381,10 @@ approval PIN that only the server checks and no device stores.
 - **Asked at the decision.** One approval PIN proves the person's decisions on
   that device for 10 minutes, or until they lock or switch. Offline, the
   decision waits or is made on the person's own phone, which never asks.
-- **Set up:** on one's own phone with nothing more; elsewhere with the current
-  approval PIN, the main owner's account password, or an owner confirming with
-  their own approval PIN. Easy PINs and the sign-in PIN are refused.
+- **Set up:** on a phone the person set up as their own with nothing more;
+  elsewhere with the current approval PIN, the main owner's account password,
+  or an owner confirming with their own approval PIN. On a phone someone else
+  set up for them, that person cannot confirm it (Joseph 2026-12-01). Easy PINs and the sign-in PIN are refused.
 - **Forgotten:** set a new one the same way (password or an owner confirming).
   Five wrong tries lock it for 15 minutes on every device.
 - PIN resets and unlocks stay ordinary owner actions: a reset sign-in PIN
@@ -420,7 +422,9 @@ book for repairs and starts the store's money ledger.
   which stores use it). An EDC payment needs the slip's approval code; other
   references are optional.
 - **DP:** a down payment is a real payment with its method, taken at intake or
-  later, and printed on the slips as before.
+  later, and printed on the slips as before. Once there is a price, DPs never
+  add up past what is still owed (Joseph 2026-12-01); a price lowered after the
+  DP is settled at pickup.
 - **Integrated QRIS:** Xendit (Bolusi shows a QR for the exact amount and Xendit
   confirms it). Built after manual payments; each settlement owner (a store or
   the franchise) opens its own Xendit account. Manual QRIS stays available.
