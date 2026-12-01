@@ -944,17 +944,36 @@ test('the owner answers a price whose part now costs too much for the margin', a
   await page.getByTestId('repair.desk.attention.margin.keep').click();
   await expect(tab).toHaveCount(0);
 
-  // The minimum is set on the price list.
+  // The minimum is set on the price list, behind Lainnya.
   await page.getByTestId('nav.prices').click();
-  await expect(page.getByTestId('repair.desk.prices.margin')).toHaveText('Margin minimum 30%');
-  await page.getByTestId('repair.desk.prices.margin').click();
+  const more = page.getByTestId('repair.desk.prices.more');
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Margin minimum 30%' }).click();
   const dialog = page.getByTestId('repair.desk.prices.marginDialog');
   await expect(dialog).toBeVisible();
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'e2e/artifacts/prices-margin.png' });
   await dialog.locator('input').fill('25');
   await page.getByTestId('repair.desk.prices.marginDialog.submit').click();
-  await expect(page.getByTestId('repair.desk.prices.margin')).toHaveText('Margin minimum 25%');
+  await expect(dialog).toHaveCount(0);
+  await more.click();
+  await expect(page.getByRole('menuitem', { name: 'Margin minimum 25%' })).toBeVisible();
+
+  // The part each price watches, put right from the list beside it.
+  await page.getByRole('menuitem', { name: 'Sparepart tiap harga' }).click();
+  const parts = page.getByTestId('repair.desk.prices.parts');
+  const priced = parts.getByTestId('repair.desk.prices.parts.row.p-3');
+  await expect(priced).toContainText('LCD Samsung A14 OLED');
+  await expect(priced).toContainText('Sparepart dipilih');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/prices-margin-parts.png' });
+  await priced.click();
+  const choosing = page.getByTestId('repair.desk.prices.parts.part');
+  await choosing.getByTestId('repair.desk.prices.parts.part.learn').click();
+  await expect(priced).toContainText('LCD Samsung A14 Original');
+  await expect(priced).toContainText('Dipelajari dari 4 servisan');
+  await page.keyboard.press('Escape');
+  await expect(parts).toHaveCount(0);
 });
 
 test('the owner fills the list from repairs it has no price for yet', async () => {

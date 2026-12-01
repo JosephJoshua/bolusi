@@ -657,7 +657,7 @@ function CounterPages({
           onStartClaim={startClaim}
         />
       ) : page.kind === 'prices' ? (
-        <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} />
+        <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} now={Date.now} />
       ) : page.kind === 'kas' && showsKas ? (
         <KasPage now={Date.now} />
       ) : page.kind === 'pay' && showsPay ? (

@@ -393,6 +393,55 @@ export const pricePartChoicesQuery = {
   handler: pricePartChoicesHandler,
 } as const;
 
+/** Every row of the list with the part it watches, for the owner to look over. */
+export const pricePartsInput = z.object({ since: z.number().int().nonnegative() }).strict();
+
+export interface PricePartRow {
+  readonly id: string;
+  readonly row: PriceRow;
+  /** Null while the row has no part: no servisan taught one and none was named. */
+  readonly part: PricePart | null;
+}
+
+export async function pricePartsHandler(
+  input: z.output<typeof pricePartsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<PricePartRow>> {
+  const { storeId } = qctx;
+  if (storeId === null || !qctx.hasPermission(INVENTORY_PERMISSION.readCost)) {
+    return { rows: [], nextCursor: null };
+  }
+  const rows = (await priceRows(qctx).execute()).map(toPriceRow);
+  const parts = await rowParts(qctx, storeId, rows, input.since);
+  return {
+    rows: rows.map((row) => {
+      const part = parts.get(row.id);
+      return {
+        id: row.id,
+        row,
+        part:
+          part === undefined
+            ? null
+            : {
+                priceId: part.priceId,
+                itemId: part.itemId,
+                partName: part.partName,
+                cost: part.cost,
+                uses: part.uses,
+              },
+      };
+    }),
+    nextCursor: null,
+  };
+}
+
+export const pricePartsQuery = {
+  name: 'priceParts',
+  permission: REPAIR_PERMISSION.managePrices,
+  input: pricePartsInput,
+  handler: pricePartsHandler,
+} as const;
+
 export const pricePartQuery = {
   name: 'pricePart',
   permission: REPAIR_PERMISSION.managePrices,

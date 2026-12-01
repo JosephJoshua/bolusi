@@ -129,7 +129,7 @@ export function AttentionList({
       <ShellTabsProvider tabs={null}>
         <PricePartStep
           chrome={chrome}
-          flag={picking}
+          price={{ id: picking.row.id, title: picking.title, phones: picking.phones }}
           now={now}
           onChanged={() => setReloadNonce((n) => n + 1)}
           onBack={() => setPicking(null)}

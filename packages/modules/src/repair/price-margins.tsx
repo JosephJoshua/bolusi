@@ -2,6 +2,7 @@
 // and its form, how a row under it reads in Perlu dicek, the two answers to it (take the price that
 // keeps the margin, or keep the price as it is), and naming the part a row watches when the one
 // learned from servisan is wrong. Each app only draws them.
+import { normalizeText } from '@bolusi/core';
 import { formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
@@ -19,12 +20,17 @@ import { tn } from './i18n.js';
 import { MAX_PRICE_MARGIN } from './operations.js';
 import { optionLabel } from './labels.js';
 import { PRICE_PART_DAYS } from './price-margins.queries.js';
-import type { PriceMarginRow, PricePart, PricePartChoice } from './price-margins.queries.js';
+import type {
+  PriceMarginRow,
+  PricePart,
+  PricePartChoice,
+  PricePartRow,
+} from './price-margins.queries.js';
 import { priceGradeLabel, priceModelsText, priceTitle, priceTypeLabel } from './price-terms.js';
 import type { PriceType } from './price-terms.js';
 import { useRepairQuery, useRepairRuntime, type RepairRuntime } from './runtime.js';
 
-export type { PriceMarginRow, PricePart, PricePartChoice };
+export type { PriceMarginRow, PricePart, PricePartChoice, PricePartRow };
 export { PRICE_PART_DAYS };
 
 /** Whether this person sets the margin and answers its flags: changes the list and sees costs. */
@@ -76,6 +82,13 @@ export async function readMarginFlags(
 }
 
 /** Where a row's part comes from: "Dari 4 servisan", or "Dipilih" when someone named it. */
+/** "Harga beli Rp 450.000", or that none was bought yet. */
+export function costNote(cost: number | null): string {
+  return cost === null
+    ? tn('repair.prices.margin.noCost')
+    : tn('repair.prices.margin.cost', { amount: formatMoney(cost) });
+}
+
 export function partSource(uses: number | null): string {
   return uses === null
     ? tn('repair.prices.margin.chosen')
@@ -337,4 +350,90 @@ export function usePricePartPicker(
         });
     },
   };
+}
+
+/** A price row as the part picker and the parts list name it. */
+export interface PricePartTarget {
+  readonly id: string;
+  /** "Ganti layar (Original)". */
+  readonly title: string;
+  /** "Samsung Galaxy A14". */
+  readonly phones: string;
+}
+
+/** One row of the parts list: the row named, and the part it watches (null: none yet). */
+export interface PricePartListRow extends PricePartTarget {
+  /** What this store charges for the repair. */
+  readonly price: number;
+  readonly part: PricePart | null;
+}
+
+export interface PricePartList {
+  readonly query: QueryState<readonly PricePartListRow[]>;
+  /** As typed: narrows the rows by repair, phone or part. */
+  readonly text: string;
+  readonly setText: (typed: string) => void;
+  /** The rows the text leaves, by repair then phones. */
+  readonly shown: readonly PricePartListRow[];
+  readonly reload: () => void;
+}
+
+function partRank(part: PricePart | null): number {
+  if (part === null) return 2;
+  return part.uses === null ? 1 : 0;
+}
+
+/** Every row of the list with the part its margin watches, for the owner to look over and change. */
+export function usePricePartList(now: () => number): PricePartList {
+  const [reload, setReload] = useState(0);
+  const [text, setText] = useState('');
+  const [since] = useState(() => now() - PRICE_PART_DAYS * 86_400_000);
+  const query = useRepairQuery(
+    async (rt) => {
+      const rows = (await rt.query('priceParts', { since })).rows;
+      const { lists } = (await rt.query('intakeOptionSettings', {})).rows[0]!;
+      const types = lists.repairTypes.map((type) => ({
+        id: type.id,
+        label: optionLabel('repairTypes', type),
+      }));
+      const grades = lists.grades.map((grade) => ({
+        id: grade.id,
+        label: optionLabel('grades', grade),
+      }));
+      return (
+        rows
+          .map((row) => ({
+            id: row.id,
+            title: priceTitle(
+              priceTypeLabel(types, row.row.repairType),
+              priceGradeLabel(grades, row.row.grade),
+            ),
+            phones: priceModelsText(row.row.models),
+            price: row.row.amount,
+            part: row.part,
+          }))
+          // Parts learned from servisan come first, to be looked over; then the parts someone
+          // chose, then the prices with no part yet.
+          .sort(
+            (a, b) =>
+              partRank(a.part) - partRank(b.part) ||
+              a.title.localeCompare(b.title) ||
+              a.phones.localeCompare(b.phones),
+          )
+      );
+    },
+    `priceParts:${String(reload)}`,
+  );
+  const words = normalizeText(text)
+    .split(' ')
+    .filter((word) => word !== '');
+  const rows = query.status === 'ready' ? query.data : [];
+  const shown =
+    words.length === 0
+      ? rows
+      : rows.filter((row) => {
+          const haystack = normalizeText(`${row.title} ${row.phones} ${row.part?.partName ?? ''}`);
+          return words.every((word) => haystack.includes(word));
+        });
+  return { query, text, setText, shown, reload: () => setReload((n) => n + 1) };
 }

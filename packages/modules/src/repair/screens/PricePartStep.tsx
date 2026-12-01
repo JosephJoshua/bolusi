@@ -4,7 +4,7 @@
  * each with what it costs this store. A tap names that part and goes back; "Pelajari dari servisan"
  * lets the servisan decide again.
  */
-import { formatMoney, t } from '@bolusi/i18n';
+import { t } from '@bolusi/i18n';
 import {
   Rows,
   SearchField,
@@ -21,11 +21,16 @@ import { StyleSheet, View } from 'react-native';
 import { PartChoice } from '../../inventory/screens/PartChoice.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tn } from '../i18n.js';
-import { partSource, usePricePartPicker, type MarginFlag } from '../price-margins.js';
+import {
+  costNote,
+  partSource,
+  usePricePartPicker,
+  type PricePartTarget,
+} from '../price-margins.js';
 
 export interface PricePartStepProps {
   readonly chrome: ScreenChrome;
-  readonly flag: MarginFlag;
+  readonly price: PricePartTarget;
   readonly now: () => number;
   /** The part was saved (or put back by Batalkan): read the row again. */
   readonly onChanged: () => void;
@@ -33,23 +38,16 @@ export interface PricePartStepProps {
   readonly testID?: string | undefined;
 }
 
-/** "Harga beli Rp 450.000", or that none was bought yet. */
-function costNote(cost: number | null): string {
-  return cost === null
-    ? tn('repair.prices.margin.noCost')
-    : tn('repair.prices.margin.cost', { amount: formatMoney(cost) });
-}
-
 export function PricePartStep({
   chrome,
-  flag,
+  price,
   now,
   onChanged,
   onBack,
   testID = 'repair.prices.part',
 }: PricePartStepProps): React.JSX.Element {
   const bleed = useBleed();
-  const picker = usePricePartPicker(flag.row.id, now, onChanged);
+  const picker = usePricePartPicker(price.id, now, onChanged);
   const current = picker.current.status === 'ready' ? picker.current.data : null;
   return (
     <FlowScreen
@@ -64,8 +62,8 @@ export function PricePartStep({
     >
       <View style={styles.page}>
         <View style={styles.head}>
-          <Text style={styles.title}>{flag.title}</Text>
-          <Text style={styles.muted}>{flag.phones}</Text>
+          <Text style={styles.title}>{price.title}</Text>
+          <Text style={styles.muted}>{price.phones}</Text>
         </View>
         {current === null ? null : (
           <View style={styles.block} testID={`${testID}.current`}>

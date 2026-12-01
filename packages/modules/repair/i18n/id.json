@@ -1258,7 +1258,15 @@
       "searchHint": "Cari sparepart",
       "partSet": "Sparepart diganti ke {part}.",
       "learnSet": "Sparepart dipelajari lagi dari servisan.",
-      "current": "Dipakai sekarang"
+      "current": "Dipakai sekarang",
+      "parts": "Sparepart tiap harga",
+      "partsHint": "Margin tiap harga dihitung dari harga beli sparepartnya.",
+      "partsSearch": "Cari harga atau sparepart",
+      "partsNone": "Tidak ada harga yang cocok.",
+      "noPart": "Sparepart belum diketahui",
+      "colRepair": "Servisan",
+      "colPrice": "Harga",
+      "colPart": "Sparepart"
     }
   }
 }

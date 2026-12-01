@@ -950,7 +950,6 @@ export interface RepairPhoneChecks {
   tenantId: string;
 }
 
-
 export interface RepairPriceMargin {
   percent: number | null;
   tenantId: string;

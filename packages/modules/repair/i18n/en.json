@@ -1258,7 +1258,15 @@
       "searchHint": "Search parts",
       "partSet": "Part changed to {part}.",
       "learnSet": "The part is learned from repairs again.",
-      "current": "In use"
+      "current": "In use",
+      "parts": "Part per price",
+      "partsHint": "Each price’s margin is worked out from its part’s buy price.",
+      "partsSearch": "Search prices or parts",
+      "partsNone": "No matching prices.",
+      "noPart": "Part not known yet",
+      "colRepair": "Repair",
+      "colPrice": "Price",
+      "colPart": "Part"
     }
   }
 }

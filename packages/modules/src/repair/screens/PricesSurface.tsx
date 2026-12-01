@@ -26,6 +26,8 @@ type View =
 export interface PricesSurfaceProps {
   readonly chrome: ScreenChrome;
   readonly place: PlaceHeader;
+  /** The clock the margin check's half year of servisan is read back from. */
+  readonly now: () => number;
   readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
 }
@@ -33,6 +35,7 @@ export interface PricesSurfaceProps {
 export function PricesSurface({
   chrome,
   place,
+  now,
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
 }: PricesSurfaceProps): React.JSX.Element {
@@ -86,6 +89,7 @@ export function PricesSurface({
     return (
       <PriceMarginStep
         chrome={chrome}
+        now={now}
         onDone={() => setView({ kind: 'list' })}
         onBack={() => setView({ kind: 'list' })}
       />

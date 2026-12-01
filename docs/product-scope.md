@@ -861,7 +861,10 @@ Agreed with Joseph:
   (Joseph, 2026-12-01: learn, owner may override). Its cost is the store's average now. A row
   under the minimum shows in Perlu dicek ("Margin di bawah minimum", its own section) with
   "Gunakan Rp X" (rounded up to Rp 5.000) or "Biarkan harga", which asks again only once the part
-  costs more (or a different part is named).
+  costs more (or a different part is named). "Sparepart tiap harga" (from the minimum on the
+  phone, from "Lainnya" on the PC price list beside the minimum) lists every price with its price,
+  part, part cost and source (learned parts first, searchable) and opens the same picker, so a part
+  learned wrong is put right before any margin falls.
   Only those who change the list and may see part costs see it. Suggestions from past servisan
   prices and part costs (costs shown only to owners) and a "Belum ada harga" list help fill it.
 - Built in three steps: the list itself; the price at intake with the server floor; then

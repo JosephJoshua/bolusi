@@ -102,6 +102,7 @@ import {
   priceMarginsQuery,
   pricePartChoicesQuery,
   pricePartQuery,
+  pricePartsQuery,
 } from './price-margins.queries.js';
 import { priceListQuery, pricesForModelsQuery } from './prices.queries.js';
 import { REPAIR_REFUSALS } from './rules.js';
@@ -462,6 +463,7 @@ export const repairModuleManifest = {
     priceMargin: priceMarginQuery,
     priceMargins: priceMarginsQuery,
     pricePart: pricePartQuery,
+    priceParts: pricePartsQuery,
     pricePartChoices: pricePartChoicesQuery,
     lastPhoneCheck: lastPhoneCheckQuery,
   },

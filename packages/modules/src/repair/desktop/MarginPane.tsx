@@ -14,19 +14,14 @@ import { tn } from '../i18n.js';
 import {
   marginFacts,
   partSource,
+  costNote,
   usePricePartPicker,
   type MarginAnswers,
   type MarginFlag,
+  type PricePartTarget,
 } from '../price-margins.js';
 
 const TEST_ID = 'repair.desk.attention.margin';
-
-/** "Harga beli Rp 450.000", or that none was bought yet. */
-function costNote(cost: number | null): string {
-  return cost === null
-    ? tn('repair.prices.margin.noCost')
-    : tn('repair.prices.margin.cost', { amount: formatMoney(cost) });
-}
 
 export function MarginPane({
   flag,
@@ -107,7 +102,7 @@ export function MarginPane({
       </footer>
       {!picking ? null : (
         <PricePartDialog
-          flag={flag}
+          price={{ id: flag.row.id, title: flag.title, phones: flag.phones }}
           now={now}
           onChanged={onChanged}
           onClose={() => setPicking(false)}
@@ -122,25 +117,27 @@ export function MarginPane({
  * phones, or those the search finds, each with what it costs this store. A click names it.
  */
 export function PricePartDialog({
-  flag,
+  price,
   now,
   onChanged,
   onClose,
+  testIdBase = TEST_ID,
 }: {
-  readonly flag: MarginFlag;
+  readonly price: PricePartTarget;
   readonly now: () => number;
   readonly onChanged: () => void;
   readonly onClose: () => void;
+  readonly testIdBase?: string | undefined;
 }): React.JSX.Element {
-  const picker = usePricePartPicker(flag.row.id, now, onChanged);
+  const picker = usePricePartPicker(price.id, now, onChanged);
   const current = picker.current.status === 'ready' ? picker.current.data : null;
-  const testId = `${TEST_ID}.part`;
+  const testId = `${testIdBase}.part`;
   return (
     <Dialog
       open
       onRequestClose={onClose}
       title={tn('repair.prices.margin.pickTitle')}
-      description={`${flag.title} · ${flag.phones}`}
+      description={`${price.title} · ${price.phones}`}
       closeLabel={t('core.action.close')}
       banner={
         <ActionError errorCode={picker.runner.errorCode} onDismiss={picker.runner.clearError} />

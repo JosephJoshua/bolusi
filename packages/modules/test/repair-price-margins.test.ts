@@ -10,6 +10,7 @@ import {
   type PriceMarginRow,
   type PricePart,
   type PricePartChoice,
+  type PricePartRow,
 } from '../src/repair/price-margins.queries.js';
 import type { PriceRow } from '../src/repair/price-rows.js';
 
@@ -271,6 +272,19 @@ describe('the margin check', () => {
     )) as { priceIds: string[] };
     await h.run('setPricePart', { priceId: others[0]!, itemId: lcd }, h.ownerId);
     expect((await margins()).map((row) => row.id)).toEqual([others[0]]);
+
+    // The list of every price shows each one's part: learned, named, or none yet.
+    const list = (await h.query('priceParts', SINCE, h.ownerId)).rows as PricePartRow[];
+    expect(
+      list.map((entry) => [entry.id, entry.part?.partName ?? null, entry.part?.uses ?? null]),
+    ).toEqual(
+      expect.arrayContaining([
+        [priceId, 'Lem B7000', 1],
+        [others[0], 'LCD Galaxy A14 Original', null],
+      ]),
+    );
+    expect(list).toHaveLength(2);
+    await expect(h.query('priceParts', SINCE, h.cashierId)).rejects.toThrow();
 
     // Only a part on the list, for a row on the list, by whoever changes the list.
     await expect(

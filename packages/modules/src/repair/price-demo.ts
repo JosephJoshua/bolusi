@@ -253,6 +253,27 @@ export function demoPrices({
           nextCursor: null,
         });
       },
+      priceParts: () =>
+        Promise.resolve({
+          rows: prices.map((p) => {
+            const part = partOf(p.id);
+            return {
+              id: p.id,
+              row: row(p),
+              part:
+                part === undefined
+                  ? null
+                  : {
+                      priceId: p.id,
+                      itemId: part.itemId,
+                      partName: part.name,
+                      cost: part.cost,
+                      uses: part.uses,
+                    },
+            };
+          }),
+          nextCursor: null,
+        }),
       pricePart: (input) => {
         const priceId = String(input['priceId']);
         const part = partOf(priceId);

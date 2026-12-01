@@ -300,3 +300,31 @@ test('the owner sets the minimum margin on the price list', async ({ page }) => 
   await expect(page.getByTestId('repair.prices.margin')).toContainText('Margin minimum 25%');
   await shoot(page, 'margin-set');
 });
+
+test('the owner looks over the part each price watches and names the right one', async ({
+  page,
+}) => {
+  await openPrices(page, 'owner');
+  await tap(page, 'repair.prices.margin');
+  await tap(page, 'repair.prices.margin.openParts');
+  const a14 = page.getByTestId('repair.prices.margin.parts.row.p-3');
+  await expect(a14).toContainText('LCD Samsung A14 Original');
+  await expect(a14).toContainText('Dipelajari dari 4 servisan');
+  await expect(a14).toContainText('Rp 430.000');
+  await shoot(page, 'margin-parts');
+  await fill(page, 'repair.prices.margin.parts.search', 'oled');
+  await expect(a14).toHaveCount(0);
+  await fill(page, 'repair.prices.margin.parts.search', 'a14');
+  await a14.click();
+  await expect(page.getByTestId('repair.prices.margin.parts.part.current')).toContainText(
+    'LCD Samsung A14 Original',
+  );
+  await tap(page, 'repair.prices.margin.parts.part.choice.d-2');
+  await expect(toast(page)).toContainText('Sparepart diganti ke LCD Samsung A14 OLED.');
+  await expect(a14).toContainText('LCD Samsung A14 OLED');
+  await expect(a14).toContainText('Sparepart dipilih');
+  await expect(a14).toContainText('Rp 520.000');
+  // Back on the margin form, which keeps the minimum as it was.
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('repair.prices.margin.percent.field')).toHaveValue('30');
+});
