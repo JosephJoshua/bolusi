@@ -99,7 +99,7 @@
     "receipts": "Riwayat terima",
     "created": "Dibuat {date}",
     "ordered": "Dipesan {date}",
-    "overHint": "Ada barang yang diterima melebihi pesanan. Periksa, lalu koreksi stoknya.",
+    "overHint": "Barang datang lebih dari pesanan. Retur ke supplier, atau simpan dan catat di tagihan.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} dari {qty}",
     "receiptTitle": "Diterima: {count} barang",
@@ -108,7 +108,8 @@
     "costLine": "{qty} × {price}",
     "costMissing": "Belum diisi",
     "costTotal": "Total harga beli yang datang",
-    "costUnpriced": "{count} barang belum memiliki harga"
+    "costUnpriced": "{count} barang belum memiliki harga",
+    "returnOver": "Retur kelebihan"
   },
   "cancel": {
     "title": "Batalkan pesanan ini?",
@@ -469,6 +470,7 @@
       "needAmount": "Isi nilai kredit terlebih dahulu."
     },
     "pickPart": "Pilih sparepart",
-    "pickOne": "Pilih retur untuk melihat detailnya."
+    "pickOne": "Pilih retur untuk melihat detailnya.",
+    "overReason": "Lebih dari pesanan {order}"
   }
 }

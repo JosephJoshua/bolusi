@@ -12,6 +12,7 @@ import {
   expect,
   test,
   type ElectronApplication,
+  type Locator,
   type Page,
 } from '@playwright/test';
 
@@ -388,6 +389,23 @@ test('the owner blocks a lost PC from Perangkat; it erases itself and asks to be
     .getByTestId('desktop.settings.devices.confirm')
     .getByRole('button', { name: 'Blokir' })
     .click();
+  // Blocking is an owner's decision: on a shared PC the server takes it only with the approval PIN.
+  // The owner has none yet, so the ask finds that out, they make one (their account password is the
+  // proof), and the block goes through with the session it opens.
+  const ask = counter.getByTestId('desktop.approvalAsk');
+  await expect(ask).toBeVisible();
+  await counter.screenshot({ path: test.info().outputPath('pc-block-asks-approval-pin.png') });
+  await counter.keyboard.type(APPROVAL_PIN);
+  await expect(counter.getByTestId('desktop.approvalAsk.notSet')).toBeVisible({ timeout: 15_000 });
+  await counter.getByTestId('desktop.approvalAsk.create').click();
+  await counter
+    .getByTestId('desktop.approvalSetup.password')
+    .fill(lane.credentials.oneTimePassword);
+  await counter.getByTestId('desktop.approvalSetup.passwordNext').click();
+  await counter.keyboard.type(APPROVAL_PIN);
+  await counter.keyboard.type(APPROVAL_PIN);
+  await expect(counter.getByTestId('desktop.approvalSetup.done')).toBeVisible({ timeout: 15_000 });
+  await counter.getByTestId('desktop.approvalSetup.finish').click();
   await expect(devices.locator('li', { hasText: 'PC Tanpa Kamera' })).toContainText('diblokir');
 
   // The blocked PC hears it at once, erases everything and starts over at registration.
@@ -404,6 +422,7 @@ test('the owner adds a cashier with a first PIN, and changes their own PIN, on t
   await counter.getByTestId('desktop.staff.add.name').fill('Maria Kambu');
   await counter.getByTestId('desktop.staff.add.role.cashier').click();
   await counter.getByTestId('desktop.staff.add.save').click();
+  await approveIfAsked(counter.getByTestId('desktop.staff.added.makePin'));
   await counter.getByTestId('desktop.staff.added.makePin').click();
   await counter.getByTestId('desktop.resetPin.proceed').click();
   await counter.keyboard.type('135790');
@@ -427,6 +446,20 @@ test('the owner adds a cashier with a first PIN, and changes their own PIN, on t
   await counter.keyboard.type('135790');
   await expect(counter.getByTestId('desktop.shell')).toBeVisible();
 });
+
+/** The owner's approval PIN, made the first time an owner's decision asks for it. */
+const APPROVAL_PIN = '864213';
+
+/**
+ * An owner's decision asks for the approval PIN unless the session it opened is still live; give it
+ * if asked, then wait for `next`, what shows once the decision went through.
+ */
+async function approveIfAsked(next: Locator): Promise<void> {
+  const ask = counter.getByTestId('desktop.approvalAsk');
+  await expect(ask.or(next).first()).toBeVisible({ timeout: 15_000 });
+  if (await ask.isVisible()) await counter.keyboard.type(APPROVAL_PIN);
+  await expect(next).toBeVisible({ timeout: 15_000 });
+}
 
 /** Lock the counter and sign in with `pin` as the person shown with `name`, or as the owner. */
 async function signInAs(name: string | null, pin: string): Promise<void> {

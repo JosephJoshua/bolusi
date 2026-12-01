@@ -45,6 +45,7 @@ const CODE_STATUS: Record<HttpErrorCode, ContentfulStatusCode> = {
   PERSON_SESSION_INVALID: 401,
   APPROVAL_PIN_NOT_SET: 409,
   APPROVAL_PIN_WEAK: 422,
+  DECISION_PIN_REQUIRED: 403,
   AI_UNAVAILABLE: 503,
   AI_BUDGET_USED: 409,
 };
@@ -80,6 +81,7 @@ const CODE_MESSAGE: Record<HttpErrorCode, string> = {
   PERSON_SESSION_INVALID: 'Person session missing, ended, or not for this device',
   APPROVAL_PIN_NOT_SET: 'This person has no approval PIN yet',
   APPROVAL_PIN_WEAK: 'This approval PIN is easy to guess or is the sign-in PIN',
+  DECISION_PIN_REQUIRED: 'This change is a decision: open a decision session with the approval PIN',
   AI_UNAVAILABLE: 'No AI model can answer right now',
   AI_BUDGET_USED: 'A monthly AI limit is used up',
 };

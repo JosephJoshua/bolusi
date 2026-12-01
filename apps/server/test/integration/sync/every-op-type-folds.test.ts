@@ -1016,7 +1016,15 @@ function journey(world: ChainWorld): OpSpec[] {
     },
     money('money.cash_move_voided', 0x40b, { reason: 'Kelebihan nol' }),
     money('money.cash_counted', 0x409, { counted: 30_000, note: '' }),
-    money('money.cash_adjusted', 0x40a, { amount: -10_000, countId: id(0x409), reason: 'Kurang' }),
+    {
+      ...money('money.cash_adjusted', 0x40a, {
+        amount: -10_000,
+        countId: id(0x409),
+        reason: 'Kurang',
+        drawer: 'cash',
+      }),
+      schemaVersion: 2,
+    },
     // The owner's own category, then a cost with its receipt and other money in, filed under the
     // lists (v3).
     {

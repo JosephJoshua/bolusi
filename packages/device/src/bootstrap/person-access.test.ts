@@ -676,6 +676,18 @@ describe('an owner’s or manager’s decisions on a shared device', () => {
     expect(h.access.proofs(['cashier-1'])).toEqual([]);
   });
 
+  test('an online call made while a decision session is open carries it, so it proves the decision', async () => {
+    const h = harness();
+    h.serverGrants([]);
+    await h.access.begin(manager);
+    await h.access.sync();
+    expect(await h.access.openDecision('mgr-1', APPROVAL)).toBe('opened');
+    expect(await h.access.sessionFor('mgr-1')).toBe('bpd_1');
+    // Past its ten minutes the call is proven by a sign-in session again, and the server asks.
+    h.advance(TEN_MINUTES + 1);
+    expect(await h.access.sessionFor('mgr-1')).toBe('bps_1');
+  });
+
   test('a sign-in session for reads never stands in for a decision', async () => {
     const h = harness();
     h.serverGrants([COSTS]);

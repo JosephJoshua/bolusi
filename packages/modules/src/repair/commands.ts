@@ -564,7 +564,11 @@ export const markRepairedInput = z
   .strict();
 export type MarkRepairedInput = z.input<typeof markRepairedInput>;
 
-/** Mark the repair done, with at least one `after` photo each time (owner decision). */
+/**
+ * Mark the repair done, with at least one `after` photo each time (owner decision). Whoever finishes
+ * it holds it, so finishing a servisan someone else holds takes it over in the same command, as
+ * starting does: the commission goes to whoever finished it (owner decision 2026-12-01).
+ */
 export async function markRepairedHandler(
   input: z.output<typeof markRepairedInput>,
   ctx: CommandContext,
@@ -572,6 +576,7 @@ export async function markRepairedHandler(
   const ticket = await loadTicket(ctx, input.ticketId);
   return {
     ops: [
+      ...(ticket.technicianId === ctx.userId ? [] : [claimOp(ctx, ticket)]),
       ...workPhotosOp(ctx, ticket.id, 'after', input.afterPhotos),
       ticketOp(ctx, ticket.id, REPAIR_OP.markedRepaired, { note: input.note }),
     ],

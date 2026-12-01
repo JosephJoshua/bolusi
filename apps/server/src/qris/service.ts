@@ -197,8 +197,7 @@ async function requireManages(db: TenantDb, acting: ActingUser, account: Account
     if (account.storeId !== acting.deviceStoreId) throw new ApiError('NOT_FOUND');
   }
   await requirePermission(db, {
-    userId: acting.userId,
-    tenantId: acting.tenantId,
+    actor: acting,
     storeId: account.storeId ?? acting.deviceStoreId,
     permissionId:
       account.storeId === null
@@ -499,8 +498,7 @@ async function connectionOf(ready: Ready, db: TenantDb, tenantId: string, accoun
 /** Taking a payment: the counter's permission in the charge's store. */
 function requireReceives(db: TenantDb, acting: ActingUser, storeId: string): Promise<void> {
   return requirePermission(db, {
-    userId: acting.userId,
-    tenantId: acting.tenantId,
+    actor: acting,
     storeId,
     permissionId: MONEY_PERMISSION.receive,
   });

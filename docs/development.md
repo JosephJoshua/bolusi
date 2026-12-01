@@ -222,6 +222,18 @@ Extended chaos is opt-in: `pnpm chaos:extended`. Reproduce a recorded failure wi
 CHAOS_SEEDS=2693262066 CHAOS_SCALE=4 pnpm chaos
 ```
 
+The money and stock ledgers also have generated tests (fast-check) in
+`packages/modules/test`: `ledger-properties` for the pure arithmetic, and
+`*-model.test.ts`, which run random counter work through the real commands
+against a small reference model, replay the ops in any order, and merge two
+offline devices through a simulated server. They run 10 to 15 cases in CI; run
+more when changing a ledger rule or applier, and reproduce a failure from the
+seed fast-check prints:
+
+```sh
+MODEL_RUNS=500 pnpm exec vitest run --project modules test/money-ledger-model.test.ts
+```
+
 Test behavior and meaningful negative cases, particularly permissions, integrity,
 and data loss. Copy edits and documentation changes do not need new tests. Do not
 add tests that parse guides, require task records, or count checklist coverage.

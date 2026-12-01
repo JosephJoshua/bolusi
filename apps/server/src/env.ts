@@ -19,10 +19,13 @@ export interface ControlPrincipal {
 export interface AppVariables {
   /** UUIDv7 per request (§5.1); echoed as X-Request-Id and in 500 details. */
   requestId: string;
-  /** Set for device-token requests (§3). */
-  device: DevicePrincipal;
+  /**
+   * Set for device-token requests (§3), absent on a control session: a device-only route reads it
+   * through `requireDevice` (auth/principal.ts), so a control session gets a 401, never a 500.
+   */
+  device: DevicePrincipal | undefined;
   /** Set for control-session requests (§3). */
-  controlSession: ControlPrincipal;
+  controlSession: ControlPrincipal | undefined;
 }
 
 export type AppEnv = { Variables: AppVariables };

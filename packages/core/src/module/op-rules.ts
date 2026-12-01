@@ -141,3 +141,21 @@ export function defineRefusals<const R extends string, const D extends string = 
 export function refusalKeyOf(error: unknown): string | null {
   return error instanceof RuleRefusal ? error.refusal : null;
 }
+
+/**
+ * The refusal of a decision made on a shared device without the approval PIN: by the server for a
+ * pushed op (oplog/steps/decision.ts) or an online call (`DECISION_PIN_REQUIRED`), and by the device
+ * before saving (runtime.ts). The app asks for the approval PIN and tries once more (port.ts
+ * `retryAfterDecision`).
+ */
+export const DECISION_NEEDS_PIN = 'platform.refusal.decisionNeedsPin';
+
+/** Whether `error` is that refusal. */
+export function needsApprovalPin(error: unknown): boolean {
+  return refusalKeyOf(error) === DECISION_NEEDS_PIN;
+}
+
+/** An online call the server answered `DECISION_PIN_REQUIRED`, as the same refusal. */
+export function approvalPinRefusal(): RuleRefusal {
+  return new RuleRefusal('PERMISSION_DENIED', DECISION_NEEDS_PIN);
+}

@@ -12,9 +12,11 @@ import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import {
+  PURCHASING_OP,
   orderMessage,
   orderMessageUrl,
   orderStage,
+  receiptMakesOrderOver,
   type OrderDetailRow,
 } from '../src/purchasing/index.js';
 import { receiveHint } from '../src/purchasing/order-form.js';
@@ -488,6 +490,31 @@ describe('two phones receiving one order offline', () => {
       expect(current.stage).toBe('over');
       expect(current.receipts).toHaveLength(2);
     }
+  });
+});
+
+describe('a delivery over the order, flagged for the owner', () => {
+  test('only the delivery that brings a part above the order is flagged, counting earlier ones', async () => {
+    const h = await harness(7113);
+    const { lcd, battery, orderId } = await placed(h);
+    const receive = async (lines: { itemId: string; qty: number }[]) => {
+      await h.purchasing('receiveOrder', { orderId, lines }, h.storeOwnerId);
+      return (await h.ownOps()).find(
+        (op) => op.type === PURCHASING_OP.orderReceived && !seen.has(op.id),
+      )!;
+    };
+    const seen = new Set<string>();
+    const flags = async (lines: { itemId: string; qty: number }[]) => {
+      const op = await receive(lines);
+      seen.add(op.id);
+      return receiptMakesOrderOver(h.db as never, op);
+    };
+    expect(await flags([{ itemId: lcd, qty: 2 }])).toBe(false);
+    expect(await flags([{ itemId: lcd, qty: 1 }])).toBe(false);
+    expect(await flags([{ itemId: lcd, qty: 1 }])).toBe(true);
+    // Another part, within its order, on an order already over: nothing new to look at.
+    expect(await flags([{ itemId: battery, qty: 2 }])).toBe(false);
+    expect((await order(h, orderId)).stage).toBe('over');
   });
 });
 

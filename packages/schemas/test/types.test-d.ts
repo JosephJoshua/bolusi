@@ -100,6 +100,7 @@ export type AssertHttpErrorCodeUnion = Expect<
     // Approval PINs: none set yet, or one easy to guess.
     | 'APPROVAL_PIN_NOT_SET'
     | 'APPROVAL_PIN_WEAK'
+    | 'DECISION_PIN_REQUIRED'
     // AI: no model could answer, or a monthly AI limit is used up.
     | 'AI_UNAVAILABLE'
     | 'AI_BUDGET_USED'

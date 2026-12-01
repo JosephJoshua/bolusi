@@ -436,6 +436,29 @@ export const drawerForMoveQuery = {
   permission: MONEY_PERMISSION.moveCash,
 } as const;
 
+/** The drawer a count of this store was of, read by an adjustment's command to name it. */
+export const countDrawerQuery = {
+  name: 'countDrawer',
+  permission: MONEY_PERMISSION.adjustCash,
+  input: z.object({ countId: zUuid }).strict(),
+  handler: async (
+    input: { readonly countId: string },
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly drawer: string }>> => {
+    const row = await qctx.db
+      .selectFrom('moneyEntries')
+      .select('drawer')
+      .where('id', '=', input.countId)
+      .where('storeId', '=', storeOf(qctx))
+      .where('kind', '=', 'cash_counted')
+      .executeTakeFirst();
+    return {
+      rows: row === undefined ? [] : [{ drawer: row.drawer ?? CASH_ACCOUNT }],
+      nextCursor: null,
+    };
+  },
+} as const;
+
 // ── drawers (the store's cash drawers) ────────────────────────────────────────────────────────
 
 export interface DrawerRow {

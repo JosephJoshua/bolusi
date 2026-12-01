@@ -1182,10 +1182,16 @@ export const workPausedRule: Rule = async (op, { db }) => {
   requireOutcome(await loadTicket(db, op), op.type, ['received', 'in_repair']);
 };
 
-/** Done, with at least one after photo taken since work last (re)started (owner decision). */
+/**
+ * Done, with at least one after photo taken since work last (re)started (owner decision). From v2,
+ * by whoever holds the servisan: someone else takes it over first (markRepaired does).
+ */
 export const markedRepairedRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
   requireOutcome(ticket, op.type, ['in_repair']);
+  if (op.schemaVersion >= 2 && ticket.technicianId !== op.userId) {
+    throw invalidTransition(ticket, op.type, 'takenElsewhere', 'someone else holds it');
+  }
   const startedAt = await lastStartedAt(db, op);
   if (!(await hasWorkPhoto(db, op, 'after', startedAt))) {
     throw missingPhotos(

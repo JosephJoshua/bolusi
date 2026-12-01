@@ -39,8 +39,7 @@ export function createRoleLimitsRouter(deps: ServerDeps) {
           .executeTakeFirst();
         if (store === undefined) throw new ApiError('PERMISSION_DENIED');
         await requirePermission(db, {
-          userId: acting.userId,
-          tenantId,
+          actor: acting,
           storeId: body.storeId,
           permissionId: PERM.limitManage,
         });

@@ -107,7 +107,7 @@ type Page =
   | { readonly kind: 'intake'; readonly claim?: IntakeDraft }
   | { readonly kind: 'parts' }
   | { readonly kind: 'prices' }
-  | { readonly kind: 'purchasing' }
+  | { readonly kind: 'purchasing'; readonly orderId?: string | undefined }
   | { readonly kind: 'transfers' }
   | { readonly kind: 'opname'; readonly unapplied?: boolean }
   | { readonly kind: 'kas' }
@@ -629,6 +629,9 @@ function CounterPages({
         <InventoryRuntimeProvider runtime={inventory}>
           <PurchasingRuntimeProvider runtime={purchasing}>
             <OrdersPage
+              // A fresh page per order asked for, so it opens on that order.
+              key={page.orderId ?? ''}
+              openOrderId={page.orderId}
               filter={ordersFilter}
               onFilterChange={setOrdersFilter}
               place={{ title: tp('purchasing.list.title'), trail: itemsTrail }}
@@ -656,6 +659,10 @@ function CounterPages({
           now={Date.now}
           refused={refused}
           onOpenList={openFromAttention}
+          onOpenOrder={(orderId) => {
+            setOrdersFilter('done');
+            go({ kind: 'purchasing', orderId });
+          }}
           onOpenSyncStatus={onOpenSyncStatus}
           onStartClaim={startClaim}
         />

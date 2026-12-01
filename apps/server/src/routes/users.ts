@@ -25,6 +25,7 @@ import {
   holdsOwnerPowers,
   isTenantAdmin,
   mayManageOwnerPin,
+  requireDecisionProof,
   requirePermission,
   requirePermissionInStores,
   rolesConferOwnerPowers,
@@ -156,14 +157,13 @@ async function targetStoreIds(db: TenantDb, userId: string): Promise<string[]> {
 /** Throw the owner-powers restriction unless the acting user is a tenant admin. */
 async function requireTenantAdmin(
   db: TenantDb,
-  acting: {
-    readonly userId: string;
-    readonly tenantId: string;
-    readonly deviceStoreId: string | null;
-  },
+  acting: ActingUser,
   permissionId: string,
 ): Promise<void> {
-  if (await isTenantAdmin(db, acting.tenantId, acting.userId)) return;
+  if (await isTenantAdmin(db, acting.tenantId, acting.userId)) {
+    requireDecisionProof(acting, permissionId);
+    return;
+  }
   // A handler-declared restriction, not a plain requirePermission miss, so the denial lands in the
   // FR-1045 trail (§7) with its reason.
   throw new PermissionDeniedError({
@@ -276,8 +276,7 @@ export function createUsersRouter(deps: ServerDeps) {
                 .executeTakeFirst();
               if (store === undefined) throw new ApiError('PERMISSION_DENIED');
               await requirePermission(db, {
-                userId: acting.userId,
-                tenantId,
+                actor: acting,
                 storeId,
                 permissionId: PERM.userCreate,
               });
@@ -379,7 +378,7 @@ export function createUsersRouter(deps: ServerDeps) {
             const scopeStores = new Set([...currentStores, ...(body.storeIds ?? [])]);
             await requirePermissionInStores(
               db,
-              { userId: acting.userId, tenantId, permissionId: PERM.userEdit },
+              { actor: acting, permissionId: PERM.userEdit },
               scopeStores,
             );
             // Another owner is the main owner's to change (owner powers, above). Editing yourself is
@@ -478,7 +477,7 @@ export function createUsersRouter(deps: ServerDeps) {
 
             await requirePermissionInStores(
               db,
-              { userId: acting.userId, tenantId, permissionId: PERM.userDeactivate },
+              { actor: acting, permissionId: PERM.userDeactivate },
               await targetStoreIds(db, targetUserId),
             );
             if (targetUserId !== acting.userId && (await holdsOwnerPowers(db, targetUserId))) {
@@ -556,7 +555,7 @@ export function createUsersRouter(deps: ServerDeps) {
             if (target === undefined) throw new ApiError('NOT_FOUND');
             await requirePermissionInStores(
               db,
-              { userId: acting.userId, tenantId, permissionId: PERM.userDeactivate },
+              { actor: acting, permissionId: PERM.userDeactivate },
               await targetStoreIds(db, targetUserId),
             );
             if (targetUserId !== acting.userId && (await holdsOwnerPowers(db, targetUserId))) {
@@ -613,15 +612,13 @@ export function createUsersRouter(deps: ServerDeps) {
             // validation in oplog/steps/scope.ts).
             if (targetUserId === acting.userId) {
               await requirePermission(db, {
-                userId: acting.userId,
-                tenantId,
+                actor: acting,
                 storeId: acting.deviceStoreId,
                 permissionId: PERM.pinChange,
               });
             } else {
               await requirePermission(db, {
-                userId: acting.userId,
-                tenantId,
+                actor: acting,
                 storeId: acting.deviceStoreId,
                 permissionId: PERM.userResetPin,
               });
@@ -783,7 +780,7 @@ export function createUsersRouter(deps: ServerDeps) {
             if (target === undefined) throw new ApiError('NOT_FOUND');
             await requirePermissionInStores(
               db,
-              { userId: acting.userId, tenantId, permissionId: PERM.userResetPin },
+              { actor: acting, permissionId: PERM.userResetPin },
               await targetStoreIds(db, targetUserId),
             );
             // Another owner's is the main owner's to clear, as their sign-in PIN is.

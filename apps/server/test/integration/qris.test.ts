@@ -62,6 +62,16 @@ describe('connecting a QRIS account', () => {
     });
   });
 
+  test('on the shared counter, the owner connects one only with the approval PIN', async () => {
+    const response = await call('PUT', `/v1/money/qris/accounts/${world.accountId}`, {
+      as: world.ownerId,
+      body: { secretKey: TEST_KEY },
+    });
+    expect(response.status).toBe(403);
+    expect(await errorCode(response)).toBe('DECISION_PIN_REQUIRED');
+    expect(world.xendit.webhooks).toEqual([]);
+  });
+
   test('the counter cannot connect one', async () => {
     expect((await connect(world.cashierId)).status).toBe(403);
     expect(world.xendit.webhooks).toEqual([]);
@@ -108,6 +118,7 @@ describe('connecting a QRIS account', () => {
     expect((await call('POST', '/v1/money/qris/charges', { body: shown })).status).toBe(200);
     const response = await call('DELETE', `/v1/money/qris/accounts/${world.accountId}`, {
       as: world.ownerId,
+      decides: true,
     });
     expect(response.status).toBe(204);
     const listed = await call('GET', '/v1/money/qris/accounts');
@@ -328,6 +339,7 @@ describe('recording the payment', () => {
     expect(counter.status).toBe(403);
     const response = await call('POST', `/v1/money/qris/charges/${chargeId}/simulate`, {
       as: world.ownerId,
+      decides: true,
     });
     expect(await response.json()).toMatchObject({ status: 'paid' });
     expect(await paymentOps()).toHaveLength(1);

@@ -150,7 +150,8 @@ export const ROLE_ABILITIES: readonly RoleAbility[] = (
  */
 export const PRESET_ROLE_ABILITIES = {
   // The counter takes phones in, prices, hands back, and runs the cash drawer. Discounts, cancels,
-  // refunds and voids are the owners' (how counter staff kept customers' cash).
+  // refunds and voids are the owners' (how counter staff kept customers' cash). It also counts in
+  // what arrives when no Manajer is on shift, never seeing buy prices (owner decision 2026-12-01).
   cashier: [
     'repairView',
     'repairIntake',
@@ -158,6 +159,7 @@ export const PRESET_ROLE_ABILITIES = {
     'repairHandover',
     'stockView',
     'stockUse',
+    'stockReceive',
     'moneyView',
     'moneyReceive',
     'moneyCash',

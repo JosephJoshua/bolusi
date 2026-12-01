@@ -150,7 +150,14 @@ export async function enroll(
  */
 export async function seedPersonSession(
   h: IdentityHarness,
-  params: { tenantId: string; deviceId: string; userId: string; expiresAt?: number },
+  params: {
+    tenantId: string;
+    deviceId: string;
+    userId: string;
+    expiresAt?: number;
+    /** A decision session, as the approval PIN opens (auth/approval-pins.ts). */
+    decides?: boolean;
+  },
 ): Promise<string> {
   const token = `bps_${uuidv7(h.clock.now()).replace(/-/g, '')}test`;
   await h.idb.db
@@ -163,9 +170,22 @@ export async function seedPersonSession(
       tokenHash: sha256Hex(token),
       createdAt: BigInt(h.clock.now()),
       expiresAt: BigInt(params.expiresAt ?? h.clock.now() + 600_000),
+      provesDecisions: params.decides === true,
     })
     .execute();
   return token;
+}
+
+/**
+ * `asPerson` with a decision session, as after the person entered their approval PIN there: what an
+ * owner's or manager's decision made online from a shared device needs (auth/acting-user.ts).
+ */
+export async function asDecider(
+  h: IdentityHarness,
+  deviceToken: string,
+  userId: string,
+): Promise<Record<string, string>> {
+  return asPerson(h, deviceToken, userId, { decides: true });
 }
 
 /**
@@ -176,6 +196,7 @@ export async function asPerson(
   h: IdentityHarness,
   deviceToken: string,
   userId: string,
+  options: { readonly decides?: boolean } = {},
 ): Promise<Record<string, string>> {
   const device = await h.idb.db
     .selectFrom('devices')
@@ -188,6 +209,7 @@ export async function asPerson(
       tenantId: device.tenantId,
       deviceId: device.id,
       userId,
+      ...(options.decides === true ? { decides: true } : {}),
     }),
   };
 }

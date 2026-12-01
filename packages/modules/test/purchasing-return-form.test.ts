@@ -1,16 +1,24 @@
 // What the Retur screens (phone and PC) work out before they call a command: a part's starting
 // place, counts kept within what its place holds, what still stops a return, and what settling sends.
-import { describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
+
+import { initI18n } from '@bolusi/i18n';
+
+import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
+import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
+import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 
 import type { ReturnDetailRow } from '../src/purchasing/returns/queries.js';
 import {
   EMPTY_RETURN,
   addReturnLine,
+  overReturnDraft,
   placesOf,
   returnInput,
   returnProblem,
   setReturnPlace,
   setReturnQty,
+  setReturnSupplier,
   settleReturnInput,
   settleReturnProblem,
   settleReturnStart,
@@ -134,5 +142,43 @@ describe('settling a return', () => {
       credit: { amount: 150_000, billId: 'bl-1', reference: 'CN-7' },
     });
     expect(settleReturnInput(row, { ...typed, outcome: 'refused' }).credit).toBeNull();
+  });
+});
+
+describe('sending back what came in over an order', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerPurchasingCatalog({ id: idCatalog, en: enCatalog });
+  });
+  const order = {
+    id: 'po-1',
+    orderNumber: 'PO-A1-0007',
+    supplierId: 'sup-1',
+    lines: [
+      { itemId: 'it-1', name: 'LCD Oppo A5s', qty: 2, received: 5 },
+      { itemId: 'it-2', name: 'Kabel fleksibel', qty: 3, received: 3 },
+      { itemId: 'it-3', name: 'Baterai', qty: 1, received: 2 },
+    ],
+  };
+
+  test('starts with the supplier, each extra from good stock within what is held, linked to the order', () => {
+    const draft = overReturnDraft(order, [screen, cable, { ...cable, id: 'it-3', onHand: 0 }]);
+    expect(draft.supplierId).toBe('sup-1');
+    expect(draft.lines.map((line) => [line.itemId, line.qty, line.place])).toEqual([
+      ['it-1', 3, 'stock'],
+      // None left to send: it stays on, and the form says the store no longer holds it.
+      ['it-3', 1, 'stock'],
+    ]);
+    expect(returnProblem(draft)).toBe('notHere');
+    // Why is filled in with the order, which the owner may change.
+    expect(draft.reason).toBe('Lebih dari pesanan PO-A1-0007');
+    expect(returnInput(draft).orderId).toBe('po-1');
+  });
+
+  test('another supplier drops the link to the order, which was not theirs', () => {
+    const draft = overReturnDraft(order, [screen]);
+    expect(setReturnSupplier(draft, 'sup-1').orderId).toBe('po-1');
+    expect(setReturnSupplier(draft, 'sup-2').orderId).toBeNull();
+    expect(returnInput(EMPTY_RETURN).orderId).toBeNull();
   });
 });

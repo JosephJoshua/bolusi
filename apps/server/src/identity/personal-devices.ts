@@ -7,11 +7,14 @@
 // could never sign in on it (a first PIN is only ever the enrolling owner's to make on the phone
 // itself), so offering them would make a phone nobody can use. And a phone set up for someone who
 // sees more, such as a manager setting up the owner's phone, would put data the manager may not see
-// on a phone the manager is holding.
+// on a phone the manager is holding. Nor is another owner offered, except by the main owner (the
+// owner-powers rule deactivation and PIN resets follow): their own phone decides as them with no
+// approval PIN, so a peer owner setting one up for them could set their approval PIN and decide in
+// their name.
 import { computeEffectiveSet } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 
-import { loadUserDirectory } from '../auth/permissions.js';
+import { holdsOwnerPowers, isTenantAdmin, loadUserDirectory } from '../auth/permissions.js';
 
 export interface PersonalChoice {
   readonly id: string;
@@ -43,6 +46,7 @@ export async function personalDeviceChoices(
     return new Set([...effective.tenantScope, ...effective.storeScope]);
   };
   const callerHolds = await permissionsOf(callerUserId);
+  const mainOwner = await isTenantAdmin(db, tenantId, callerUserId);
   const offered: { id: string; name: string }[] = [];
   for (const row of rows) {
     if (row.id === callerUserId) {
@@ -50,6 +54,7 @@ export async function personalDeviceChoices(
       continue;
     }
     if (row.pinUserId === null) continue;
+    if (!mainOwner && (await holdsOwnerPowers(db, row.id))) continue;
     const holds = await permissionsOf(row.id);
     if ([...holds].every((permission) => callerHolds.has(permission))) offered.push(row);
   }

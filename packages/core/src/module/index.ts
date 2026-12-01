@@ -32,7 +32,9 @@ export {
 export { checkOpType, type OpTypeRejection } from './op-type.js';
 
 export {
+  approvalPinRefusal,
   defineRefusals,
+  needsApprovalPin,
   refusalKeyOf,
   RuleRefusal,
   type OpRule,
@@ -54,6 +56,7 @@ export {
 export { createModuleRuntime, type ModuleRuntime, type ModuleRuntimeOptions } from './runtime.js';
 
 export {
+  askingDecision,
   bindModulePort,
   DECISION_NEEDS_PIN,
   type DecisionAbout,

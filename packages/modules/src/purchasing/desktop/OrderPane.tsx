@@ -23,13 +23,17 @@ import { tp, type PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl } from '../order-message.js';
 import { STAGE_CHIP, orderActions, receiptEntry, showsReceived } from '../order-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
-import type { OrderDetailRow, ReceiptCostRow } from '../queries.js';
+import { cameOver, type OrderDetailRow, type ReceiptCostRow } from '../queries.js';
 import { OrderCostsSection, PriceDialog } from './costs.js';
 import { useOrderStoreName, usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { opensBills } from '../constants.js';
 import { billDraftFromOrder } from '../bills/bill-form.js';
 import { BillDialog, OrderBillsSection } from './bills.js';
 import { OrderDialog, ReceiveDialog } from './dialogs.js';
+import { ReturnDialog } from './returns.js';
+import { useInventoryRuntime } from '../../inventory/runtime.js';
+import { overReturnFor } from '../over-orders.js';
+import type { ReturnDraft } from '../returns/return-form.js';
 import { STAGE_ICON } from './stage.js';
 
 export interface OrderPaneProps {
@@ -44,7 +48,8 @@ export interface OrderPaneProps {
 
 type Task =
   | { readonly kind: 'none' | 'edit' | 'receive' | 'cancel' | 'bill' }
-  | { readonly kind: 'price'; readonly line: ReceiptCostRow };
+  | { readonly kind: 'price'; readonly line: ReceiptCostRow }
+  | { readonly kind: 'return'; readonly draft: ReturnDraft };
 
 export function OrderPane({
   orderId,
@@ -65,6 +70,13 @@ export function OrderPane({
   const setTask = (kind: 'none' | 'edit' | 'receive' | 'cancel' | 'bill'): void =>
     setTaskState({ kind });
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
+  const sendsReturns = runtime.hasPermission(INVENTORY_PERMISSION.returnParts);
+  const inventory = useInventoryRuntime();
+  // What came in over the order, on a return to the supplier for the owner to say why.
+  const returnOver = (row: OrderDetailRow): void => {
+    say(null);
+    void overReturnFor(inventory, row).then((draft) => setTaskState({ kind: 'return', draft }));
+  };
   const { note: done, say: setDone } = useDoneNote<PurchasingKey>((key) => tp(key));
   const say = (key: PurchasingKey | null): void => {
     onClearNotice();
@@ -228,16 +240,30 @@ export function OrderPane({
     const placed = showsReceived(row.stage);
     return (
       <>
-        {row.note === null && row.stage !== 'over' ? null : (
+        {row.note === null && !cameOver(row.lines) ? null : (
           <div className="flex flex-col gap-2">
             {row.note === null ? null : (
               <p className="text-body text-text" data-testid={`${testId}.note`}>
                 {row.note}
               </p>
             )}
-            {row.stage === 'over' ? (
+            {cameOver(row.lines) ? (
               <div data-testid={`${testId}.overHint`}>
-                <Banner tone="warning" message={tp('purchasing.order.overHint')} />
+                <Banner
+                  tone="warning"
+                  message={tp('purchasing.order.overHint')}
+                  action={
+                    sendsReturns ? (
+                      <Button
+                        label={tp('purchasing.order.returnOver')}
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => returnOver(row)}
+                        data-testid={`${testId}.returnOver`}
+                      />
+                    ) : undefined
+                  }
+                />
               </div>
             ) : null}
           </div>
@@ -347,6 +373,17 @@ export function OrderPane({
             onDone={() => {
               setTask('none');
               setDone('purchasing.done.priced');
+            }}
+          />
+        );
+      case 'return':
+        return (
+          <ReturnDialog
+            initial={task.draft}
+            onClose={() => setTask('none')}
+            onDone={() => {
+              setTask('none');
+              setDone('purchasing.return.done.sent');
             }}
           />
         );

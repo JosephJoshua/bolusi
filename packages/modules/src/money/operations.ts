@@ -175,16 +175,20 @@ export const cashCountedPayload = z
   })
   .strict();
 
+const cashAdjustedV1Fields = {
+  /** More cash than the book (positive) or less (negative). */
+  amount: zMoneyIdr
+    .min(-MAX_AMOUNT)
+    .max(MAX_AMOUNT)
+    .refine((n) => n !== 0, { message: 'an adjustment changes something' }),
+  countId: zUuid.nullable(),
+  reason: zReason,
+};
+/** v1 named only the count; its drawer was read from the count when folded. */
+export const cashAdjustedPayloadV1 = z.object(cashAdjustedV1Fields).strict();
+/** v2 names the drawer it corrects, so it folds the same whether or not its count is here yet. */
 export const cashAdjustedPayload = z
-  .object({
-    /** More cash than the book (positive) or less (negative). */
-    amount: zMoneyIdr
-      .min(-MAX_AMOUNT)
-      .max(MAX_AMOUNT)
-      .refine((n) => n !== 0, { message: 'an adjustment changes something' }),
-    countId: zUuid.nullable(),
-    reason: zReason,
-  })
+  .object({ ...cashAdjustedV1Fields, drawer: zAccountRef })
   .strict();
 
 /** Where a payout is paid from: the drawer, a bank account, or the owner's own money. */
@@ -382,8 +386,9 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashAdjusted]: {
       ...entry,
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: cashAdjustedPayload,
+      payloadByVersion: { 1: cashAdjustedPayloadV1 },
       reversal: 'Reversed by an opposite money.cash_adjusted.',
       rule: rules.cashAdjustedRule,
       permission: MONEY_PERMISSION.adjustCash,

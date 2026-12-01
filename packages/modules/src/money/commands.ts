@@ -36,6 +36,7 @@ import { zCategoryId } from './categories.js';
 import { zDocument, type MoneyDocument } from './documents.js';
 import { zAccountRef, zAmount, zReason, zRoleId } from './operations.js';
 import {
+  countDrawerQuery,
   documentMoneyQuery,
   drawerForMoveQuery,
   drawersQuery,
@@ -499,10 +500,13 @@ export const adjustCashInput = z
   .strict();
 export type AdjustCashInput = z.input<typeof adjustCashInput>;
 
-export function adjustCashHandler(
+export async function adjustCashHandler(
   input: z.output<typeof adjustCashInput>,
   ctx: CommandContext,
-): CommandHandlerResult<{ entryId: string }> {
-  const op = entryOp(ctx, MONEY_OP.cashAdjusted, input);
+): Promise<CommandHandlerResult<{ entryId: string }>> {
+  // A count not on this device is refused by the rule; the drawer named here is then moot.
+  const drawer =
+    (await ctx.query(countDrawerQuery, { countId: input.countId })).rows[0]?.drawer ?? CASH_ACCOUNT;
+  const op = entryOp(ctx, MONEY_OP.cashAdjusted, { ...input, drawer });
   return { ops: [op], result: { entryId: op.entityId } };
 }
