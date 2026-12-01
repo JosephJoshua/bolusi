@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
 import { seesExpected } from '../money/kas.js';
-import { CASH_ACCOUNT, MONEY_ENTRY_ENTITY, MONEY_OP } from '../money/constants.js';
+import { MONEY_ENTRY_ENTITY, MONEY_OP } from '../money/constants.js';
 import { drawerForMoveQuery } from '../money/queries.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
 import { zOptionalText } from '../shared/optional-text.js';
@@ -45,15 +45,11 @@ async function requireCashInDrawer(
   account: string,
   amount: number,
 ): Promise<void> {
-  if (
-    account !== CASH_ACCOUNT ||
-    !seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission))
-  ) {
-    return;
-  }
-  const drawer = (await ctx.query(drawerForMoveQuery, { counts: 0, drawer: CASH_ACCOUNT })).rows[0]!
-    .expected;
-  if (amount > drawer) {
+  if (!seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission))) return;
+  // A bank account is not a drawer: the query reads only a drawer this person uses.
+  const drawer = (await ctx.query(drawerForMoveQuery, { counts: 0, drawer: account })).rows[0]
+    ?.expected;
+  if (drawer !== undefined && amount > drawer) {
     throw MONEY_REFUSALS.refuseOnDevice('moveAboveDrawer', {
       code: 'VALIDATION_FAILED',
       details: { field: 'amount', issue: `at most ${Math.max(0, drawer)}` },

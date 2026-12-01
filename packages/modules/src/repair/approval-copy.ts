@@ -7,7 +7,13 @@ import { formatMoney } from '@bolusi/i18n';
 import type { ApprovalDescription } from '../approvals/copy.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { tn } from './i18n.js';
-import { CASH_ACCOUNT, MONEY_APPROVAL_KIND } from '../money/constants.js';
+import {
+  CASH_ACCOUNT,
+  isCashOut,
+  MONEY_APPROVAL_KIND,
+  type CashMoveKind,
+} from '../money/constants.js';
+import { CASH_MOVE_LABEL } from '../money/kas.js';
 import { tm } from '../money/i18n.js';
 import { describePayApproval, isPayApproval } from '../pay/approval-copy.js';
 import { REPAIR_APPROVAL_KIND } from './constants.js';
@@ -58,6 +64,14 @@ export function describeRepairApproval(row: ApprovalRow): ApprovalDescription {
       title: tn('repair.approval.reduceCharge'),
       amount: formatMoney(row.amount),
       notes: takenOffWith(row),
+    };
+  }
+  if (row.kind === MONEY_APPROVAL_KIND.cashOut) {
+    const kind = String(input['kind'] ?? '');
+    return {
+      title: isCashOut(kind) ? tm(CASH_MOVE_LABEL[kind as CashMoveKind]) : '',
+      amount: formatMoney(Number(input['amount'] ?? 0)),
+      notes: [],
     };
   }
   if (row.kind === REPAIR_APPROVAL_KIND.downPayment) {

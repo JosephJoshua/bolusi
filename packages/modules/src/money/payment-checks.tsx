@@ -7,7 +7,7 @@ import { useState } from 'react';
 
 import { MONEY_PERMISSION, type PaymentCheckOutcome } from './constants.js';
 import { tm } from './i18n.js';
-import { accountLabel } from './kas.js';
+import { accountLabel, CASH_MOVE_LABEL } from './kas.js';
 import type { MoneyEntryRow, PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime } from './runtime.js';
 import { useActionRunner, useDoneNote, type QueryState } from '../screen-kit/index.js';
@@ -139,7 +139,8 @@ export function checkLine(
 ): CheckLine {
   const state = entry.checkedOutcome ?? 'open';
   const method = accountLabel(entry.account ?? '', accounts, []);
-  const title = customer ?? entry.documentLabel ?? method;
+  const deposit = entry.kind === 'cash_moved';
+  const title = customer ?? entry.documentLabel ?? (deposit ? tm(CASH_MOVE_LABEL.deposit) : method);
   const facts = [
     joinFactsWhole(present([title === method ? null : method, formatDateTime(entry.createdAt)])),
     joinFactsWhole(
@@ -159,7 +160,11 @@ export function checkLine(
     takenBy:
       entry.createdByName === null
         ? null
-        : joinFactsWhole([tm('money.checks.takenBy', { name: entry.createdByName })]),
+        : joinFactsWhole([
+            tm(deposit ? 'money.checks.depositedBy' : 'money.checks.takenBy', {
+              name: entry.createdByName,
+            }),
+          ]),
     // Beside an answer, so narrow: it may wrap between words, though never inside the name.
     checkedBy:
       state === 'open'

@@ -171,7 +171,7 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     reversal: 'Final: a repayment cancelled by mistake is recorded again.',
     apply: repaymentVoidedApplier,
     rule: repaymentVoidedRule,
-    permission: P.advances,
+    permission: P.manage,
     read: P.advances,
     entityType: PAY_REPAYMENT_ENTITY,
   },

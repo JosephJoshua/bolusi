@@ -88,6 +88,18 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await shoot(page, 'kas-waiting');
 });
 
+test('the counter deposits into the bank, asking above the limit', async ({ page }) => {
+  await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'money.kas.move');
+  await tap(page, 'money.move.kind.deposit');
+  await fill(page, 'money.move.amount', '1500000');
+  await fill(page, 'money.move.reason', 'Setor hasil minggu ini');
+  await expect(page.getByTestId('money.move.primary')).toContainText('Minta persetujuan');
+  await shoot(page, 'deposit-ask');
+});
+
 test('the owner sets the limit of a drawer', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);

@@ -744,9 +744,10 @@ export const moneyEntriesQuery = {
 
 // ── paymentChecks (non-cash payments taken by hand, to tick off against the statement) ─────────
 //
-// Transfer, QRIS and EDC payments the counter recorded by hand: the money only exists if the bank's
-// statement shows it. A provider-confirmed payment (Xendit QRIS) is not here; nor is a cancelled
-// one. `open` is what still needs the owner: never checked, or flagged missing.
+// Transfer, QRIS and EDC payments the counter recorded by hand, and cash deposited into a bank
+// ("Setor ke bank"): the money only exists if the bank's statement shows it. A provider-confirmed
+// payment (Xendit QRIS) is not here; nor is a cancelled one. `open` is what still needs the owner:
+// never checked, or flagged missing.
 
 export const paymentChecksInput = z
   .object({
@@ -768,7 +769,12 @@ async function paymentChecksHandler(
     .selectFrom('moneyEntries')
     .selectAll()
     .where('storeId', '=', storeOf(qctx))
-    .where('kind', '=', 'payment_received')
+    .where((eb) =>
+      eb.or([
+        eb('kind', '=', 'payment_received'),
+        eb.and([eb('kind', '=', 'cash_moved'), eb('subKind', '=', 'deposit')]),
+      ]),
+    )
     .where('voidedAt', 'is', null)
     .where('account', 'like', 'account:%')
     // An extra cash drawer is an `account:` too, but its cash is counted, not on a statement.

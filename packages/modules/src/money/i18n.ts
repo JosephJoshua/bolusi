@@ -181,6 +181,7 @@ export const MONEY_KEYS = [
   'money.checks.doneMatched',
   'money.checks.doneMissing',
   'money.checks.takenBy',
+  'money.checks.depositedBy',
   'money.checks.reference',
   'money.checks.none',
   'money.checks.missingTitle',

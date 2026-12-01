@@ -314,14 +314,15 @@ function MonthSummary({
 
 /**
  * Small facts side by side (who, from where), each kept whole: a narrow line wraps between them,
- * never inside a name or amount and never leaving a separator at a line's edge.
+ * never inside a name or amount. Each " ·" stays on the piece before it, so no line starts with one.
  */
 function Pieces({ parts }: { readonly parts: readonly string[] }): React.JSX.Element {
   return (
     <View style={styles.pieces}>
-      {parts.map((part) => (
+      {parts.map((part, i) => (
         <Text key={part} style={styles.meta}>
           {part.length <= 28 ? nameWhole(part) : part}
+          {i === parts.length - 1 ? '' : '\u00a0·'}
         </Text>
       ))}
     </View>
@@ -417,6 +418,17 @@ function KasbonSection({
             <Fact
               label={tpay('pay.person.kasbon')}
               value={formatMoney(kasbon.balance)}
+              // Its own row while it carries "Terima cicilan", so the action has the width.
+              wide={kasbon.balance > 0 && onRepay !== undefined}
+              action={
+                kasbon.balance > 0 && onRepay !== undefined ? (
+                  <TextButton
+                    label={tpay('pay.person.repay')}
+                    onPress={onRepay}
+                    testID={`${testID}.repay`}
+                  />
+                ) : null
+              }
               testID={`${testID}.balance`}
             />
             {kasbon.balance > 0 ? (
@@ -426,24 +438,13 @@ function KasbonSection({
               />
             ) : null}
           </FactGrid>
-          {kasbon.balance > 0 && onRepay !== undefined ? (
-            <View style={styles.actions}>
-              <Button
-                label={tpay('pay.person.repay')}
-                variant="secondary"
-                size="compact"
-                onPress={onRepay}
-                testID={`${testID}.repay`}
-              />
-            </View>
-          ) : null}
           {lines.length === 0 ? null : (
             <Rows testID={`${testID}.lines`}>
               {lines.map((line) =>
                 line.kind === 'advance' ? (
                   <HistoryRow
                     key={line.row.id}
-                    label={tpay('pay.person.advance', { reason: line.row.reason })}
+                    label={line.row.reason}
                     who={[accountName(line.row.account), by(line.row.createdBy)]}
                     at={line.row.createdAt}
                     amount={line.row.amount}
@@ -679,11 +680,10 @@ const styles = StyleSheet.create({
   chipRow: { flexDirection: 'row' },
   // The sheet's rows reach its edges, so their text lines up with the sheet title.
   sheetRows: { marginHorizontal: -space.lg },
-  pieces: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
+  pieces: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs },
   body: { ...type.bodySm, color: color.textMuted },
   status: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   parts: { marginTop: space.md },
-  actions: { flexDirection: 'row', marginTop: space.md, marginBottom: space.sm },
   historyRow: { paddingVertical: space.md, gap: space.xs },
   historyTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   historyLabel: { ...type.bodySm, fontWeight: '600', color: color.text, flex: 1 },
