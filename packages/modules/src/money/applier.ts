@@ -21,6 +21,7 @@ import type { MoneyDocument } from './documents.js';
 import { postingsFor, reversalOf, type Posting } from './postings.js';
 import type { PayoutKind } from './payouts.js';
 import type { MoneyDatabase } from './schema.js';
+import { canonicalJson } from '../shared/canonical-json.js';
 
 type Db = Parameters<ProjectionApplier<MoneyDatabase>>[0];
 
@@ -194,6 +195,8 @@ async function entryDrawer(
 ): Promise<string | null> {
   if (kind === 'cash_moved' || kind === 'cash_counted') return payload.drawer ?? CASH_ACCOUNT;
   if (kind !== 'cash_adjusted') return null;
+  // v2 names its drawer. A v1 adjustment's is its count's, so it folds right only after the count.
+  if (payload.drawer !== undefined) return payload.drawer;
   if (payload.countId === null || payload.countId === undefined) return CASH_ACCOUNT;
   const count = await db
     .selectFrom('moneyEntries')
@@ -246,7 +249,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       checkedAt: null,
       category: kind === 'cash_moved' ? (payload.category ?? null) : null,
       receiptJson:
-        kind === 'cash_moved' && payload.receipt != null ? JSON.stringify(payload.receipt) : null,
+        kind === 'cash_moved' && payload.receipt != null ? canonicalJson(payload.receipt) : null,
     })
     .execute();
   await insertLines(
@@ -350,9 +353,9 @@ export const accountSavedApplier: ProjectionApplier<MoneyDatabase> = async (db, 
     kind: payload.kind,
     name: payload.name,
     active: payload.active ? 1 : 0,
-    storeIdsJson: op.storeId === null ? JSON.stringify([...(payload.storeIds ?? [])].sort()) : null,
+    storeIdsJson: op.storeId === null ? canonicalJson([...(payload.storeIds ?? [])].sort()) : null,
     roleIdsJson:
-      payload.kind === DRAWER_KIND ? JSON.stringify([...(payload.roleIds ?? [])].sort()) : null,
+      payload.kind === DRAWER_KIND ? canonicalJson([...(payload.roleIds ?? [])].sort()) : null,
     cashOutLimit: payload.kind === DRAWER_KIND ? (payload.cashOutLimit ?? null) : null,
     updatedBy: op.userId,
     updatedAt: op.timestamp,
@@ -389,7 +392,7 @@ export const categoriesChangedApplier: ProjectionApplier<MoneyDatabase> = async 
   if (op.entityId !== op.tenantId) return;
   const { kind, items } = payloadOf<{ kind: string; items: readonly object[] }>(op);
   const values = {
-    itemsJson: JSON.stringify(items),
+    itemsJson: canonicalJson(items),
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };
