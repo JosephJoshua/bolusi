@@ -39,32 +39,9 @@ export function ItemPricesSection({
   const [editing, setEditing] = useState<PriceList | null>(null);
   const { note: notice, say: setNotice } = useDoneNote();
   const prices = useItemPrices(itemId, retry);
-  const lines = prices.status === 'ready' ? prices.data : null;
 
   return (
-    <Section
-      title={tsales('sales.prices.title')}
-      action={
-        lines === null || editors.length === 0 ? undefined : (
-          <div className="-my-1 -mr-2 flex gap-1">
-            {editors.map((list) => (
-              <Button
-                key={list}
-                label={tsales(list === 'list' ? 'sales.prices.editList' : 'sales.prices.editStore')}
-                variant="text"
-                size="sm"
-                onClick={() => {
-                  setNotice(null);
-                  setEditing(list);
-                }}
-                data-testid={`${testId}.edit.${list}`}
-              />
-            ))}
-          </div>
-        )
-      }
-      testId={testId}
-    >
+    <Section title={tsales('sales.prices.title')} testId={testId}>
       <QueryPanel query={prices} onRetry={() => setRetry((n) => n + 1)}>
         {(rows) => (
           <>
@@ -82,6 +59,26 @@ export function ItemPricesSection({
                 <PriceRow key={line.categoryId} line={line} cost={cost} first={index === 0} />
               ))}
             </ul>
+            {editors.length === 0 ? null : (
+              // Below the rows, as on the phone: beside the title they overflow a narrow pane.
+              <div className="-ml-2 mt-2 flex flex-wrap gap-x-2">
+                {editors.map((list) => (
+                  <Button
+                    key={list}
+                    label={tsales(
+                      list === 'list' ? 'sales.prices.editList' : 'sales.prices.editStore',
+                    )}
+                    variant="text"
+                    size="sm"
+                    onClick={() => {
+                      setNotice(null);
+                      setEditing(list);
+                    }}
+                    data-testid={`${testId}.edit.${list}`}
+                  />
+                ))}
+              </div>
+            )}
             {editing === null ? null : (
               <PriceDialog
                 itemId={itemId}
