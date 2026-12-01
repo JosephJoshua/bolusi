@@ -491,7 +491,8 @@ function PersonPane({
           <div className="flex flex-wrap items-center gap-2">
             {payable ? (
               <Button
-                label={tpay('pay.person.pay', { month: monthText(statement.month) })}
+                // The month is the payout's heading; on the button it wrapped the dock at a large font.
+                label={tpay('pay.person.pay')}
                 variant="primary"
                 icon={HandCoins}
                 onClick={() => setTask({ kind: 'payout', statement, at: now() })}

@@ -478,7 +478,7 @@
     "summary": "{count} belum dicek",
     "missingCount": "{count} tidak ada di mutasi",
     "matched": "Cocok",
-    "notFound": "Tidak ada di mutasi",
+    "notFound": "Tidak ada",
     "flaggedBy": "Ditandai oleh {name}",
     "doneMatched": "{title}: cocok.",
     "doneMissing": "{title}: tidak ada di mutasi.",
@@ -487,7 +487,8 @@
     "answerLabel": "{answer}: {method} {amount}, {time}",
     "col": {
       "payment": "Pembayaran",
-      "status": "Status"
+      "status": "Status",
+      "answer": "Ada di mutasi?"
     },
     "open": "Perlu dicek",
     "missingTitle": "Tidak ada di mutasi",

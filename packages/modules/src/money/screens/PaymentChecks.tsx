@@ -1,11 +1,22 @@
 /**
  * Cocokkan mutasi on a phone: an owner goes down the transfer, QRIS and EDC payments the counter
- * took by hand, beside the bank statement, and answers each one: "Cocok", or "Tidak ada di mutasi",
+ * took by hand, beside the bank statement, and answers each one: "Cocok", or "Tidak ada" (in mutasi),
  * which keeps it on the list, in its own group at the top with who flagged it, until it turns up
  * or is cancelled. Each answer can be taken back from its toast, and those found today stay at the
  * foot of the list, so a slip seen later can still be put right.
  */
-import { Amount, Button, EmptyState, Icon, Rows, color, space, type, Text } from '@bolusi/ui';
+import {
+  Amount,
+  Button,
+  ButtonRow,
+  EmptyState,
+  Icon,
+  Rows,
+  color,
+  space,
+  type,
+  Text,
+} from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -177,26 +188,26 @@ function CheckRow({
       {/* By what, when and its reference on one line, wrapping between whole facts. */}
       <Text style={styles.fact}>{line.facts.join(' ·\u00a0')}</Text>
       {line.takenBy === null ? null : <Text style={styles.detail}>{line.takenBy}</Text>}
-      {/* "Cocok" first on every open row, so it sits in one column down the list. Both answers are
-          sized to their words: at 360 dp half a row is too narrow for "Tidak ada di mutasi" on one
-          line. An answered payment has one way on, with who answered it and when beside it, where
-          the second answer stands on the open rows. */}
-      <View style={styles.answers}>
-        {/* A payment found today leads with who found it, so its "Tidak ada di mutasi" stands
-            apart from the "Cocok" every row above has in that place. */}
-        {line.state === 'matched' ? null : line.answers.map(answerButton)}
-        {line.checkedBy === null ? null : (
+      {line.answers.length > 1 ? (
+        // Both answers share the row in equal halves, "Cocok" first, so it sits in one column
+        // down the list.
+        <View style={styles.answers}>
+          <ButtonRow>{line.answers.map(answerButton)}</ButtonRow>
+        </View>
+      ) : (
+        // An answered payment: who answered it and when, with its one way on at the end.
+        <View style={styles.answered}>
           <View style={styles.checked} testID={`${testID}.checked`}>
             <Icon
               name={line.state === 'missing' ? 'rejected' : 'success'}
               size={16}
               color={line.state === 'missing' ? color.danger : color.success}
             />
-            <Text style={styles.detail}>{line.checkedBy}</Text>
+            <Text style={styles.checkedText}>{line.checkedBy}</Text>
           </View>
-        )}
-        {line.state === 'matched' ? line.answers.map(answerButton) : null}
-      </View>
+          {line.answers.map(answerButton)}
+        </View>
+      )}
     </View>
   );
 }
@@ -208,22 +219,9 @@ const styles = StyleSheet.create({
   // What the owner looks for on the statement reads at full strength; who took it is quieter.
   fact: { ...type.bodySm, color: color.text, marginTop: space.xs },
   detail: { ...type.caption, color: color.textMuted, marginTop: space.xs, flexShrink: 1 },
-  // Beside the answer while there is room for a name, else on its own line under it.
-  checked: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 160,
-    minWidth: 0,
-  },
-  answers: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: space.sm,
-    marginTop: space.md,
-  },
+  checked: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
+  checkedText: { ...type.caption, color: color.textMuted, flexShrink: 1 },
+  answers: { marginTop: space.md },
+  answered: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.md },
   more: { marginTop: space.lg },
 });

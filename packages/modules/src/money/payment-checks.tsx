@@ -186,11 +186,24 @@ function present(parts: readonly (string | null)[]): string[] {
   return parts.filter((part): part is string => part !== null && part !== '');
 }
 
-/** The button for each answer. */
+/** The button for each answer: short, so both share a row at a large font ("Cocok", "Tidak ada"). */
 export const CHECK_ANSWER_KEY = {
   matched: 'money.checks.matched',
   missing: 'money.checks.notFound',
 } as const satisfies Record<PaymentCheckOutcome, string>;
+
+/** Each answer in full, for a reader that hears the button out of its list ("Tidak ada di mutasi"). */
+export const CHECK_ANSWER_SPOKEN_KEY = {
+  matched: 'money.checks.matched',
+  missing: 'money.checks.missingTitle',
+} as const satisfies Record<PaymentCheckOutcome, string>;
+
+/** Where a payment stands, as the phone's groups and the PC's status column name it. */
+export const CHECK_STATE_KEY = {
+  missing: 'money.checks.missingTitle',
+  open: 'money.checks.openTitle',
+  matched: 'money.checks.matched',
+} as const satisfies Record<CheckLine['state'], string>;
 
 /** Answering payments, shared by the phone and the PC: one at a time, the others wait. */
 export interface CheckAnswers {

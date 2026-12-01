@@ -478,7 +478,7 @@
     "summary": "{count} not checked yet",
     "missingCount": "{count} not on the statement",
     "matched": "Found",
-    "notFound": "Not on statement",
+    "notFound": "Not there",
     "flaggedBy": "Flagged by {name}",
     "doneMatched": "{title}: matched.",
     "doneMissing": "{title}: not on the statement.",
@@ -487,7 +487,8 @@
     "answerLabel": "{answer}: {method} {amount}, {time}",
     "col": {
       "payment": "Payment",
-      "status": "Status"
+      "status": "Status",
+      "answer": "On the statement?"
     },
     "open": "To check",
     "missingTitle": "Not on the statement",

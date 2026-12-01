@@ -10,6 +10,7 @@ import { useActionRunner, usePaperPages, useToast } from '../screen-kit/index.js
 import {
   cashCountView,
   cashMoveCheck,
+  drawerSourceLabel,
   NEW_CASH_COUNT,
   seesExpected,
   settleState,
@@ -277,9 +278,7 @@ export function useCashMove(onDone: () => void) {
         : [
             {
               value: DRAWER_CHOICE,
-              label: tm('money.method.cashIn', {
-                drawer: cash.current === null ? tm('money.drawer.main') : drawerLabel(cash.current),
-              }),
+              label: drawerSourceLabel(cash.current, cash.several),
             },
             ...throughAccounts.map((row) => ({ value: `account:${row.id}`, label: row.name })),
           ],

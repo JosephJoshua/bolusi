@@ -18,6 +18,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AmountField, Line } from '../../money/screens/KasSteps.js';
+import { drawerSourceLabel } from '../../money/kas.js';
 import { type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
@@ -87,7 +88,7 @@ function AccountChips({
       <SegmentedControl
         options={accounts.map((account) => ({
           value: account.ref,
-          label: account.name ?? tpay('pay.account.drawer'),
+          label: account.name ?? drawerSourceLabel(null, false),
         }))}
         value={value}
         onChange={onChange}
@@ -174,6 +175,7 @@ export function KasbonStep({
           <View testID={`${testID}.people`}>
             <SegmentedControl
               options={form.people.map((person) => ({ value: person.id, label: person.name }))}
+              wholeLabels
               value={form.userId ?? ''}
               onChange={form.setUserId}
               testID={`${testID}.person`}

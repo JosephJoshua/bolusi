@@ -5,7 +5,7 @@
  */
 import { formatDate, formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 
-import { accountLabel } from '../money/kas.js';
+import { accountLabel, drawerSourceLabel } from '../money/kas.js';
 
 import { payoutFigures, type PayoutFigures } from './commands.js';
 import { SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
@@ -171,7 +171,7 @@ export function usePayAccountNames(): (account: string) => string {
   );
   const rows = accounts.status === 'ready' ? accounts.data : [];
   return (account: string) =>
-    account === 'cash' ? tpay('pay.account.drawer') : accountLabel(account, rows, []);
+    account === 'cash' ? drawerSourceLabel(null, false) : accountLabel(account, rows, []);
 }
 
 export function repaymentLabel(row: RepaymentRow, nameOf: (account: string) => string): string {

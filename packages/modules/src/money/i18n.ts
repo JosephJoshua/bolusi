@@ -188,6 +188,7 @@ export const MONEY_KEYS = [
   'money.checks.answerLabel',
   'money.checks.col.payment',
   'money.checks.col.status',
+  'money.checks.col.answer',
   'money.checks.open',
   'money.kas.receive',
   'money.kas.settle',
