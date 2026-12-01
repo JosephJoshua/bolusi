@@ -69,6 +69,7 @@
     "save": "Save",
     "saved": "Sell prices saved.",
     "discard": "The prices you typed will be lost.",
-    "storeNow": "This store charges {amount}"
+    "storeNow": "This store charges {amount}",
+    "belowCost": "Below cost ({cost})"
   }
 }

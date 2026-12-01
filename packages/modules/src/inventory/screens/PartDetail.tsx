@@ -45,6 +45,7 @@ import { SALES_PERMISSION } from '../../sales/constants.js';
 import type { PriceList } from '../../sales/item-prices.js';
 import { useOptionalSalesRuntime } from '../../sales/runtime.js';
 import { ItemPrices } from '../../sales/screens/ItemPrices.js';
+import { useAverageCost } from '../average-cost.js';
 
 export interface PartDetailProps {
   readonly itemId: string;
@@ -55,7 +56,8 @@ export interface PartDetailProps {
   /** Damaged parts into Rusak, or back into stock. */
   readonly onRusak: (part: ItemRow, move: RusakMove) => void;
   /** Changes one of the item's sell price lists, where the app wires selling. */
-  readonly onEditPrices?: ((part: ItemDetailRow, list: PriceList) => void) | undefined;
+  readonly onEditPrices?:
+    ((part: ItemDetailRow, list: PriceList, cost: number | null) => void) | undefined;
   /** What the last step did ("Jumlah stok disimpan."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
@@ -85,6 +87,7 @@ export function PartDetail({
   // Sell prices where the app wires selling too, for people who may see them.
   const sales = useOptionalSalesRuntime();
   const seesPrices = sales?.hasPermission(SALES_PERMISSION.read) ?? false;
+  const cost = useAverageCost(itemId);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
@@ -233,7 +236,8 @@ export function PartDetail({
               {seesPrices ? (
                 <ItemPrices
                   itemId={row.id}
-                  onEdit={(list) => onEditPrices?.(row, list)}
+                  onEdit={(list) => onEditPrices?.(row, list, cost)}
+                  cost={cost}
                   onBack={onBack}
                   testID={testID}
                 />

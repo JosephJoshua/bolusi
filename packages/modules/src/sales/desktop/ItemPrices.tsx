@@ -12,6 +12,7 @@ import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { MAX_SELL_PRICE } from '../constants.js';
 import { tsales } from '../i18n.js';
 import {
+  costWarning,
   fieldNote,
   priceEditors,
   priceNote,
@@ -24,7 +25,14 @@ import { useSalesRuntime } from '../runtime.js';
 
 const testId = 'sales.desk.prices';
 
-export function ItemPricesSection({ itemId }: { readonly itemId: string }): React.JSX.Element {
+export function ItemPricesSection({
+  itemId,
+  cost,
+}: {
+  readonly itemId: string;
+  /** The item's average cost for people who may see it, else null: prices under it are flagged. */
+  readonly cost: number | null;
+}): React.JSX.Element {
   const runtime = useSalesRuntime();
   const editors = priceEditors(runtime);
   const [retry, setRetry] = useState(0);
@@ -71,7 +79,7 @@ export function ItemPricesSection({ itemId }: { readonly itemId: string }): Reac
             )}
             <ul>
               {rows.map((line, index) => (
-                <PriceRow key={line.categoryId} line={line} first={index === 0} />
+                <PriceRow key={line.categoryId} line={line} cost={cost} first={index === 0} />
               ))}
             </ul>
             {editing === null ? null : (
@@ -79,6 +87,7 @@ export function ItemPricesSection({ itemId }: { readonly itemId: string }): Reac
                 itemId={itemId}
                 list={editing}
                 lines={rows}
+                cost={cost}
                 onClose={() => setEditing(null)}
                 onDone={(saved) => {
                   setEditing(null);
@@ -95,12 +104,15 @@ export function ItemPricesSection({ itemId }: { readonly itemId: string }): Reac
 
 function PriceRow({
   line,
+  cost,
   first,
 }: {
   readonly line: PriceLine;
+  readonly cost: number | null;
   readonly first: boolean;
 }): React.JSX.Element {
   const note = priceNote(line);
+  const warning = costWarning(line.price, cost);
   return (
     <li
       className={`flex items-start gap-4 py-2 ${first ? '' : 'border-t border-border'}`}
@@ -109,6 +121,14 @@ function PriceRow({
       <div className="min-w-0 flex-1">
         <div className="text-body font-semibold text-text">{line.name}</div>
         {note === null ? null : <div className="text-small text-text-muted">{note}</div>}
+        {warning === null ? null : (
+          <div
+            className="text-small text-warning"
+            data-testid={`${testId}.${line.categoryId}.belowCost`}
+          >
+            {warning}
+          </div>
+        )}
       </div>
       <span
         className={
@@ -131,16 +151,18 @@ function PriceDialog({
   itemId,
   list,
   lines,
+  cost,
   onClose,
   onDone,
 }: {
   readonly itemId: string;
   readonly list: PriceList;
   readonly lines: readonly PriceLine[];
+  readonly cost: number | null;
   readonly onClose: () => void;
   readonly onDone: (notice: string | null) => void;
 }): React.JSX.Element {
-  const form = usePriceForm(itemId, list, lines);
+  const form = usePriceForm(itemId, list, lines, cost);
   const dialogId = `${testId}.form`;
   return (
     <TaskDialog
@@ -167,16 +189,26 @@ function PriceDialog({
         {form.rows.map((row) => (
           <div key={row.categoryId} className={ROW}>
             <span className="pt-2 text-body text-text">{row.name}</span>
-            <MoneyField
-              label={row.name}
-              labelHidden
-              prefix={tsales('sales.amount.currency')}
-              max={MAX_SELL_PRICE}
-              value={row.digits === '' ? null : Number(row.digits)}
-              hint={fieldNote(row) ?? undefined}
-              onChange={(value) => form.set(row.categoryId, value === null ? '' : String(value))}
-              data-testid={`${dialogId}.${row.categoryId}`}
-            />
+            <div className="flex flex-col gap-1">
+              <MoneyField
+                label={row.name}
+                labelHidden
+                prefix={tsales('sales.amount.currency')}
+                max={MAX_SELL_PRICE}
+                value={row.digits === '' ? null : Number(row.digits)}
+                hint={fieldNote(row) ?? undefined}
+                onChange={(value) => form.set(row.categoryId, value === null ? '' : String(value))}
+                data-testid={`${dialogId}.${row.categoryId}`}
+              />
+              {row.belowCost === null ? null : (
+                <p
+                  className="text-small text-warning"
+                  data-testid={`${dialogId}.${row.categoryId}.belowCost`}
+                >
+                  {row.belowCost}
+                </p>
+              )}
+            </div>
           </div>
         ))}
       </div>

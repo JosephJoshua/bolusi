@@ -53,7 +53,13 @@ async function setup(seed: number) {
   return { h, reseller, itemId };
 }
 
-function step(harness: RepairHarness, userId: string, itemId: string, list: 'list' | 'store') {
+function step(
+  harness: RepairHarness,
+  userId: string,
+  itemId: string,
+  list: 'list' | 'store',
+  cost: number | null = null,
+) {
   const onDone = vi.fn();
   const screen = render(
     <SalesRuntimeProvider runtime={salesRuntimeOf(repairRuntimeFor(harness, userId))}>
@@ -62,6 +68,7 @@ function step(harness: RepairHarness, userId: string, itemId: string, list: 'lis
         itemId={itemId}
         itemName="Softcase A15"
         list={list}
+        cost={cost}
         onDone={onDone}
         onCancel={() => undefined}
       />
@@ -108,7 +115,13 @@ test('a store price stands over the list on the section, and clearing it follows
 
   const section = render(
     <SalesRuntimeProvider runtime={salesRuntimeOf(repairRuntimeFor(h, h.cashierId))}>
-      <ItemPrices itemId={itemId} onEdit={() => undefined} onBack={() => undefined} testID="part" />
+      <ItemPrices
+        itemId={itemId}
+        cost={null}
+        onEdit={() => undefined}
+        onBack={() => undefined}
+        testID="part"
+      />
     </SalesRuntimeProvider>,
   );
   await settle();
@@ -139,4 +152,18 @@ test('saving with nothing changed leaves without writing', async () => {
   await press(screen, 'sales.priceStep.primary');
   expect(onDone).toHaveBeenCalledWith(null);
   expect((await h.ownOps()).length).toBe(before);
+});
+
+test('a price typed under the average cost is warned about and still saves', async () => {
+  const { h, reseller, itemId } = await setup(5714);
+  const { screen, onDone } = step(h, h.ownerId, itemId, 'list', 30_000);
+  await settle();
+  type(screen, `sales.priceStep.${h.tenantId}`, '35.000');
+  type(screen, `sales.priceStep.${reseller}`, '25.000');
+  await settle();
+  expect(screen.query(`sales.priceStep.${h.tenantId}.belowCost`)).toBeNull();
+  expect(text(screen, `sales.priceStep.${reseller}.belowCost`)).toContain('Di bawah modal');
+  await press(screen, 'sales.priceStep.primary');
+  expect(onDone).toHaveBeenCalledWith('Harga jual disimpan.');
+  expect((await prices(h, itemId))[1]).toMatchObject({ price: 25_000 });
 });

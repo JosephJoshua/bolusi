@@ -21,6 +21,8 @@ test('an owner sees an item’s sell prices and changes Reseller', async ({ page
   await shoot('step');
 
   await page.getByTestId('sales.priceStep.c-reseller.field').first().fill('99000');
+  await expect(page.getByTestId('sales.priceStep.c-reseller.belowCost').first()).toBeVisible();
+  await shoot('below-cost');
   await page.getByTestId('sales.priceStep.primary').first().click();
   await expect(page.locator('[data-testid="toast"]:visible')).toHaveText(/Harga jual disimpan/);
   await page.getByTestId('inventory.part.prices').first().scrollIntoViewIfNeeded();

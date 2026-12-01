@@ -54,6 +54,15 @@ export function useItemPrices(itemId: string, retry = 0): QueryState<readonly Pr
   );
 }
 
+/**
+ * Said when a price is under what the item costs this store on average (owner decision 2026-12-01:
+ * warn, still allow). `cost` is null for people who may not see buy prices, so they never see it.
+ */
+export function costWarning(price: number | null, cost: number | null): string | null {
+  if (price === null || cost === null || price >= cost) return null;
+  return tsales('sales.prices.belowCost', { cost: formatMoney(cost) });
+}
+
 /** What a line says under its price: a store's own, Umum's, or nothing set. */
 export function priceNote(line: PriceLine): string | null {
   if (line.price === null) return null;
@@ -75,6 +84,8 @@ export interface PriceDraft {
   readonly emptyMeans: number | null;
   /** On the business's list: what this store charges instead, when it has its own price. */
   readonly storeNow: number | null;
+  /** The typed price is under the item's average cost: the warning, else null. */
+  readonly belowCost: string | null;
 }
 
 export interface PriceForm {
@@ -114,7 +125,7 @@ function startOf(list: PriceList, lines: readonly PriceLine[]): Draft[] {
 }
 
 /** One field as kept while typing; what empty means follows Umum's field as it is now. */
-interface Draft extends Omit<PriceDraft, 'emptyMeans'> {
+interface Draft extends Omit<PriceDraft, 'emptyMeans' | 'belowCost'> {
   readonly listPrice: number | null;
 }
 
@@ -122,7 +133,11 @@ interface Draft extends Omit<PriceDraft, 'emptyMeans'> {
  * What an empty field means with the form as typed. On the list: Umum's price. In a store: the
  * list's price for that category, else Umum's as this store charges it.
  */
-function withEmptyMeans(list: PriceList, rows: readonly Draft[]): PriceDraft[] {
+function withEmptyMeans(
+  list: PriceList,
+  rows: readonly Draft[],
+  cost: number | null,
+): PriceDraft[] {
   const umum = rows.find((row) => row.isUmum);
   const umumNow =
     umum === undefined
@@ -130,6 +145,7 @@ function withEmptyMeans(list: PriceList, rows: readonly Draft[]): PriceDraft[] {
       : (priceOf(umum.digits) ?? (list === 'store' ? umum.listPrice : null));
   return rows.map(({ listPrice, ...row }) => ({
     ...row,
+    belowCost: costWarning(priceOf(row.digits), cost),
     emptyMeans:
       list === 'store' ? (listPrice ?? (row.isUmum ? null : umumNow)) : row.isUmum ? null : umumNow,
   }));
@@ -140,6 +156,8 @@ export function usePriceForm(
   itemId: string,
   list: PriceList,
   lines: readonly PriceLine[],
+  /** The item's average cost for people who may see it, else null. */
+  cost: number | null = null,
 ): PriceForm {
   const runtime = useSalesRuntime();
   const runner = useActionRunner();
@@ -173,7 +191,7 @@ export function usePriceForm(
 
   return {
     runner,
-    rows: withEmptyMeans(list, rows),
+    rows: withEmptyMeans(list, rows, cost),
     dirty: changed.length > 0,
     set: (categoryId, digits) =>
       setRows((current) =>

@@ -47,6 +47,7 @@ export const SALES_KEYS = [
   'sales.prices.storeOwn',
   'sales.prices.storeOverList',
   'sales.prices.storeNow',
+  'sales.prices.belowCost',
   'sales.prices.editList',
   'sales.prices.editStore',
   'sales.prices.listTitle',

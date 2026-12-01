@@ -31,6 +31,7 @@ import { PartCostSection } from './PartCost.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
 import { ItemPricesSection } from '../../sales/desktop/ItemPrices.js';
 import { useOptionalSalesRuntime } from '../../sales/runtime.js';
+import { useAverageCost } from '../average-cost.js';
 
 export interface PartPaneProps {
   readonly itemId: string;
@@ -56,6 +57,7 @@ export function PartPane({
   // Sell prices where the app wires selling too, for people who may see them.
   const sales = useOptionalSalesRuntime();
   const seesPrices = sales?.hasPermission(SALES_PERMISSION.read) ?? false;
+  const cost = useAverageCost(itemId);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [task, setTask] = useState<Task>('none');
   const { note: done, say: setDone } = useDoneNote();
@@ -202,7 +204,7 @@ export function PartPane({
     const facts = itemFacts(row);
     return (
       <>
-        {seesPrices ? <ItemPricesSection itemId={row.id} /> : null}
+        {seesPrices ? <ItemPricesSection itemId={row.id} cost={cost} /> : null}
         {seesCosts ? <PartCostSection itemId={row.id} /> : null}
 
         {facts.length === 0 && !canManage ? null : (

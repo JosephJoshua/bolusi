@@ -21,6 +21,7 @@ import { acceptsRupiahText, groupedRupiah } from '../../shared/rupiah.js';
 import { MAX_SELL_PRICE } from '../constants.js';
 import { tsales } from '../i18n.js';
 import {
+  costWarning,
   fieldNote,
   priceEditors,
   priceNote,
@@ -35,11 +36,19 @@ export interface ItemPricesProps {
   readonly itemId: string;
   /** Opens the step that changes one of the item's price lists. */
   readonly onEdit: (list: PriceList) => void;
+  /** The item's average cost for people who may see it, else null: prices under it are flagged. */
+  readonly cost: number | null;
   readonly onBack: () => void;
   readonly testID: string;
 }
 
-export function ItemPrices({ itemId, onEdit, onBack, testID }: ItemPricesProps): React.JSX.Element {
+export function ItemPrices({
+  itemId,
+  onEdit,
+  cost,
+  onBack,
+  testID,
+}: ItemPricesProps): React.JSX.Element {
   const editors = priceEditors(useSalesRuntime());
   const [retry, setRetry] = useState(0);
   const prices = useItemPrices(itemId, retry);
@@ -55,7 +64,13 @@ export function ItemPrices({ itemId, onEdit, onBack, testID }: ItemPricesProps):
         {(lines) => (
           <View>
             {lines.map((line, index) => (
-              <PriceRow key={line.categoryId} line={line} first={index === 0} testID={id} />
+              <PriceRow
+                key={line.categoryId}
+                line={line}
+                cost={cost}
+                first={index === 0}
+                testID={id}
+              />
             ))}
             {editors.length === 0 ? null : (
               <View style={styles.actions}>
@@ -81,14 +96,17 @@ export function ItemPrices({ itemId, onEdit, onBack, testID }: ItemPricesProps):
 
 function PriceRow({
   line,
+  cost,
   first,
   testID,
 }: {
   readonly line: PriceLine;
+  readonly cost: number | null;
   readonly first: boolean;
   readonly testID: string;
 }): React.JSX.Element {
   const note = priceNote(line);
+  const warning = costWarning(line.price, cost);
   return (
     <View
       style={first ? styles.row : [styles.row, styles.divided]}
@@ -97,6 +115,11 @@ function PriceRow({
       <View style={styles.rowText}>
         <Text style={styles.name}>{line.name}</Text>
         {note === null ? null : <Text style={styles.note}>{note}</Text>}
+        {warning === null ? null : (
+          <Text style={styles.warning} testID={`${testID}.${line.categoryId}.belowCost`}>
+            {warning}
+          </Text>
+        )}
       </View>
       <Text
         style={line.price === null ? styles.notSet : styles.price}
@@ -114,6 +137,8 @@ export interface PriceStepProps {
   /** The item's name, over the fields. */
   readonly itemName: string;
   readonly list: PriceList;
+  /** The item's average cost for people who may see it, else null. */
+  readonly cost: number | null;
   /** Saved (with the notice), or nothing changed (null). */
   readonly onDone: (notice: string | null) => void;
   readonly onCancel: () => void;
@@ -126,6 +151,7 @@ export function PriceStep({
   itemId,
   itemName,
   list,
+  cost,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
@@ -162,6 +188,7 @@ export function PriceStep({
       itemId={itemId}
       itemName={itemName}
       list={list}
+      cost={cost}
       title={title}
       lines={prices.data}
       onDone={onDone}
@@ -176,6 +203,7 @@ function PriceForm({
   itemId,
   itemName,
   list,
+  cost,
   title,
   lines,
   onDone,
@@ -186,7 +214,7 @@ function PriceForm({
   readonly title: string;
   readonly lines: readonly PriceLine[];
 }): React.JSX.Element {
-  const form = usePriceForm(itemId, list, lines);
+  const form = usePriceForm(itemId, list, lines, cost);
   const testID = 'sales.priceStep';
   const discard = useDiscardConfirm({
     dirty: form.dirty,
@@ -230,6 +258,11 @@ function PriceForm({
               selectTextOnFocus
               testID={`${testID}.${row.categoryId}`}
             />
+            {row.belowCost === null ? null : (
+              <Text style={styles.warning} testID={`${testID}.${row.categoryId}.belowCost`}>
+                {row.belowCost}
+              </Text>
+            )}
             {fieldNote(row) === null ? null : (
               <Text style={styles.note} testID={`${testID}.${row.categoryId}.note`}>
                 {fieldNote(row)}
@@ -254,6 +287,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: space.xs },
   name: { ...type.body, fontWeight: '600', color: color.text },
   note: { ...type.caption, color: color.textMuted },
+  warning: { ...type.caption, color: color.warning },
   price: { ...type.body, fontWeight: '600', color: color.text, ...numeric, flexShrink: 0 },
   notSet: { ...type.body, color: color.textMuted, flexShrink: 0 },
   item: { ...type.heading, color: color.text, marginBottom: space.lg },

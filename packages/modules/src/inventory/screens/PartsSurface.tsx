@@ -51,7 +51,12 @@ type View =
   | { readonly kind: 'edit'; readonly part: ItemDetailRow }
   | { readonly kind: 'count'; readonly part: ItemRow }
   | { readonly kind: 'rusak'; readonly part: ItemRow; readonly move: RusakMove }
-  | { readonly kind: 'prices'; readonly part: ItemDetailRow; readonly list: PriceList }
+  | {
+      readonly kind: 'prices';
+      readonly part: ItemDetailRow;
+      readonly list: PriceList;
+      readonly cost: number | null;
+    }
   | { readonly kind: 'filter' }
   | { readonly kind: 'categories' }
   | { readonly kind: 'category'; readonly category?: CategoryRow | undefined }
@@ -224,7 +229,7 @@ export function PartsSurface({
         onEdit={(part) => setView({ kind: 'edit', part })}
         onCount={(part) => setView({ kind: 'count', part })}
         onRusak={(part, move) => setView({ kind: 'rusak', part, move })}
-        onEditPrices={(part, list) => setView({ kind: 'prices', part, list })}
+        onEditPrices={(part, list, cost) => setView({ kind: 'prices', part, list, cost })}
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
@@ -293,6 +298,7 @@ export function PartsSurface({
             itemId={view.part.id}
             itemName={view.part.name}
             list={view.list}
+            cost={view.cost}
             onDone={(saved) =>
               openPart(view.part.id, saved === null ? null : 'inventory.done.pricesSaved')
             }
