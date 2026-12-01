@@ -174,7 +174,7 @@ function CategoriesForm({
             <TextInput
               label={tsales('sales.categories.bon')}
               placeholder={tsales('sales.categories.bonPlaceholder')}
-              prefix={tsales('sales.currency')}
+              prefix={tsales('sales.amount.currency')}
               value={groupedRupiah(row.bonDigits)}
               onChangeText={(text) => {
                 if (!acceptsRupiahText(text, MAX_BON_LIMIT)) return;

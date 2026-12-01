@@ -95,7 +95,7 @@ function CategoriesForm({
                 <MoneyField
                   label={tsales('sales.categories.bon')}
                   labelHidden
-                  prefix={tsales('sales.currency')}
+                  prefix={tsales('sales.amount.currency')}
                   max={MAX_BON_LIMIT}
                   value={row.bonDigits === '' ? null : Number(row.bonDigits)}
                   placeholder={tsales('sales.categories.bonPlaceholder')}

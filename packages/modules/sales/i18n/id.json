@@ -15,7 +15,6 @@
   "category": {
     "umum": "Umum"
   },
-  "currency": "Rp",
   "categories": {
     "title": "Kategori harga",
     "intro": "Barang dapat diberi harga berbeda per kategori. Batas bon berlaku untuk tiap pelanggan di kategori itu; isi 0 jika tanpa bon.",
@@ -44,5 +43,8 @@
   },
   "settings": {
     "section": "Penjualan"
+  },
+  "amount": {
+    "currency": "Rp"
   }
 }

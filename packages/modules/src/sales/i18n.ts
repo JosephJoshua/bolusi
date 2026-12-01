@@ -17,7 +17,7 @@ export const SALES_KEYS = [
   'sales.refusal.categoryNotFound',
   'sales.refusal.needsPhone',
   'sales.category.umum',
-  'sales.currency',
+  'sales.amount.currency',
   'sales.settings.section',
   'sales.categories.title',
   'sales.categories.intro',

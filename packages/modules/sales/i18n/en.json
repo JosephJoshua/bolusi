@@ -15,7 +15,6 @@
   "category": {
     "umum": "Umum"
   },
-  "currency": "Rp",
   "categories": {
     "title": "Price categories",
     "intro": "Items can have a different price per category. The bon limit applies to each customer in that category; enter 0 for no bon.",
@@ -44,5 +43,8 @@
   },
   "settings": {
     "section": "Sales"
+  },
+  "amount": {
+    "currency": "Rp"
   }
 }
