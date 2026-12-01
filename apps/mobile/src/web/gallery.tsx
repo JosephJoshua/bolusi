@@ -18,6 +18,7 @@
  * placeholder) — must NOT go through @bolusi/i18n: the catalog is for shipping UI and is guarded by
  * the id/en parity gate (07-i18n §7.3), which pollution with dev copy would corrupt. The REAL screens
  * this harness renders resolve every user-visible label through the catalog, unchanged. */
+import { decisionAboutText } from '@bolusi/device/models/approval-pin/about';
 import {
   formatMoney,
   getLocale,
@@ -512,7 +513,7 @@ const PIN_WRONG_ROW: PinAttemptRow = {
 function approvalPinScreen(
   mode: 'ask' | 'setup',
   state: string = mode,
-  extra: { readonly about?: string; readonly offline?: boolean } = {},
+  extra: { readonly about?: string | null; readonly offline?: boolean } = {},
 ): React.JSX.Element {
   return (
     <ApproxFrame screen="approvalPin" state={state}>
@@ -806,13 +807,27 @@ export const ENTRIES: readonly HarnessEntry[] = [
   {
     screen: 'approvalPin',
     state: 'askAbout',
-    render: () => approvalPinScreen('ask', 'askAbout', { about: 'Servisan dibatalkan' }),
+    render: () =>
+      approvalPinScreen('ask', 'askAbout', {
+        about: decisionAboutText({
+          opType: 'repair.ticket_opened',
+          permissionId: 'repair.discount',
+          amount: 50_000,
+        }),
+      }),
   },
   {
     screen: 'approvalPin',
     state: 'askOffline',
     render: () =>
-      approvalPinScreen('ask', 'askOffline', { about: 'Servisan dibatalkan', offline: true }),
+      approvalPinScreen('ask', 'askOffline', {
+        about: decisionAboutText({
+          opType: 'repair.ticket_cancelled',
+          permissionId: 'repair.cancel',
+          amount: null,
+        }),
+        offline: true,
+      }),
   },
   {
     screen: 'pin',

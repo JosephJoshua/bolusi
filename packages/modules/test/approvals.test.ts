@@ -262,6 +262,29 @@ describe('the approval PIN prompt', () => {
     expect(asked).toEqual([h.ownerId]);
   });
 
+  test('the prompt is told what it approves: the op, and the discount with its size', async () => {
+    const about: unknown[] = [];
+    h = await openRepairHarness(9513, undefined, {
+      decisionProven: () => false,
+      askDecision: (_userId, decision) => {
+        about.push(decision);
+        return Promise.resolve(false);
+      },
+    });
+    const ticketId = await openTicket(h);
+    await expect(
+      portOf(h.ownerId).run('changeQuote', { ...discountLine(ticketId, 50_000), kind: 'discount' }),
+    ).rejects.toThrow();
+    // A cancel is its own decision: the op names it, so nothing is added beside it.
+    await expect(
+      portOf(h.ownerId).run('cancelTicket', { ticketId, reason: 'Batal' }),
+    ).rejects.toThrow();
+    expect(about).toEqual([
+      { opType: 'repair.quote_changed', permissionId: 'repair.discount', amount: 50_000 },
+      { opType: 'repair.ticket_cancelled', permissionId: null, amount: null },
+    ]);
+  });
+
   test('a prompt closed without the PIN, or a session that did not open, leaves it refused', async () => {
     let answer = false;
     const asked: string[] = [];
