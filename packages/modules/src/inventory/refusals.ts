@@ -13,6 +13,9 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   // Buy prices (rules.ts stockCostedRule).
   'notReceived',
   'costNotYours',
+  'costAtAverage',
+  // Rusak (rules.ts movedFromRusakRule).
+  'moreThanInRusak',
   // Transfers between stores (transfers/rules.ts).
   'transferNotFound',
   'transferMismatch',

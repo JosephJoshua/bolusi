@@ -563,6 +563,20 @@ describe('cancelling', () => {
     );
   });
 
+  test('parts back from a cancel come in at the average: nobody types a price on them', async () => {
+    const { a, lcd, transferId } = await sent(7349);
+    await a.runInventory('cancelTransfer', { transferId, reason: 'Salah toko' }, a.storeOwnerId);
+    const back = (await a.ownOps()).find(
+      (op) =>
+        op.type === 'inventory.stock_received' && (op.payload as { itemId: string }).itemId === lcd,
+    )!;
+    await expectRefused(
+      a.runInventory('priceStock', { movementId: back.entityId, unitCost: 1 }, a.ownerId),
+      'VALIDATION_FAILED',
+      'inventory.refusal.costAtAverage',
+    );
+  });
+
   test('once something arrived it cannot be cancelled', async () => {
     const { a, b, sync, lcd, transferId } = await sent(7342);
     await b.runInventory(

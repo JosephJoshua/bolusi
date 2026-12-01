@@ -52,6 +52,7 @@ import {
   stockReturnedRule,
   stockSentRule,
   stockMovedRule,
+  movedFromRusakRule,
 } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
 import type { StockSinkTargets, StockSourceTargets } from './stock-source.js';
@@ -303,7 +304,7 @@ export function inventoryOperations(
       payload: stockMovedPayload,
       reversal: 'Reversed by inventory.stock_damaged.',
       apply: movedFromRusakApplier,
-      rule: stockMovedRule,
+      rule: movedFromRusakRule,
       permission: INVENTORY_PERMISSION.restoreRusak,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,

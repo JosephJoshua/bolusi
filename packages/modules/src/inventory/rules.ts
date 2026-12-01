@@ -15,7 +15,11 @@ import {
   INVENTORY_ITEM_ENTITY,
   INVENTORY_MOVEMENT_ENTITY,
   INVENTORY_PERMISSION,
+  placeQty,
+  RESTOCK_SOURCE_KINDS,
+  type StockPlace,
   type StockSinkKind,
+  type StockSourceKind,
 } from './constants.js';
 import type { PartUseTargets } from './part-use.js';
 import { INVENTORY_REFUSALS } from './refusals.js';
@@ -95,6 +99,75 @@ export async function outOnUse(
     .executeTakeFirst();
   // Takes are negative, so what is out is the negated sum.
   return -Number(row?.net ?? 0);
+}
+
+/**
+ * What this store held of a part in one place just before a moment: the latest count of that place
+ * before it, plus every movement in or out after that count and before the moment. Ordered by when
+ * each happened on the phone, then by id, as queries.ts `stockByPart` reads stock, so a rule judges
+ * the shelf as it was when the change was made, whatever synced since. `before.id` is left out, so a
+ * check run after its own movement was folded reads the same figure.
+ */
+export async function onHandBefore(
+  db: Db,
+  op: Pick<SignedOperation, 'tenantId' | 'storeId'>,
+  itemId: string,
+  place: StockPlace,
+  before: { readonly at: number; readonly id: string },
+): Promise<number> {
+  const rows = await db
+    .selectFrom('inventoryMovements')
+    .select(['id', 'kind', 'qty', 'place', 'fromPlace', 'counted', 'at'])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('itemId', '=', itemId)
+    .where('id', '<>', before.id)
+    .where('at', '<=', before.at)
+    .execute();
+  const earlier = rows
+    .map((row) => ({ ...row, at: Number(row.at), qty: Number(row.qty) }))
+    .filter((row) => row.at < before.at || (row.at === before.at && row.id < before.id))
+    .sort((a, b) => (a.at === b.at ? (a.id < b.id ? -1 : 1) : a.at - b.at));
+  let onHand = 0;
+  for (const row of earlier) {
+    if (row.kind === 'counted') {
+      if (row.place === place) onHand = Number(row.counted ?? onHand + row.qty);
+    } else {
+      onHand += placeQty({ qty: row.qty, place: row.place, fromPlace: row.fromPlace }, place);
+    }
+  }
+  return onHand;
+}
+
+/**
+ * Whether a single count writes parts off: it finds fewer than the counting device showed, or fewer
+ * than this store held at that moment by the records here. The second catches a count a stale or
+ * modified phone sent with a low `expected`; the server flags it for the owner either way
+ * (`inventory:stock_lowered`) and never refuses it, since the shelf is what it is.
+ */
+export async function countLowersStock(db: Db, op: SignedOperation): Promise<boolean> {
+  const payload = payloadOf<{ itemId: string; counted: number; expected: number }>(op);
+  if (countNeedsReason(payload.counted, payload.expected)) return true;
+  const held = await onHandBefore(db, op, payload.itemId, 'stock', {
+    at: op.timestamp,
+    id: op.entityId,
+  });
+  return countNeedsReason(payload.counted, held);
+}
+
+/** Parts out of Rusak never number more than Rusak held when they were moved. */
+export async function requireInRusak(
+  db: Db,
+  op: Pick<SignedOperation, 'tenantId' | 'storeId'>,
+  move: { readonly itemId: string; readonly qty: number; readonly at: number; readonly id: string },
+): Promise<void> {
+  const held = await onHandBefore(db, op, move.itemId, 'rusak', move);
+  if (move.qty > held) {
+    throw refuse('moreThanInRusak', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'qty', issue: `only ${String(held)} in Rusak` },
+    });
+  }
 }
 
 /** An item names a category of this business, if any. An archived one still counts. */
@@ -195,11 +268,18 @@ export const stockCountedRule: Rule = async (op, { db }) => {
   }
 };
 
-/** Parts moved between stock and Rusak: a part of this business, in a fresh movement. */
+/** Parts set aside into Rusak: a part of this business, in a fresh movement. */
 export const stockMovedRule: Rule = async (op, { db }) => {
   await requireFreshMovement(db, op);
   // An archived part can still be set aside or brought back: it is still on the shelf.
   await requirePart(db, op, payloadOf<{ itemId: string }>(op).itemId);
+};
+
+/** Parts brought back out of Rusak: as `stockMovedRule`, and no more than Rusak held. */
+export const movedFromRusakRule: Rule = async (op, ctx) => {
+  await stockMovedRule(op, ctx);
+  const payload = payloadOf<{ itemId: string; qty: number }>(op);
+  await requireInRusak(ctx.db, op, { ...payload, at: op.timestamp, id: op.entityId });
 };
 
 async function checkUse(
@@ -325,7 +405,7 @@ export const stockCostedRule: Rule = async (op, ctx) => {
   const payload = payloadOf<{ readonly itemId: string }>(op);
   const movement = await ctx.db
     .selectFrom('inventoryMovements')
-    .select(['kind', 'itemId', 'userId'])
+    .select(['kind', 'itemId', 'userId', 'useKind'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -338,6 +418,14 @@ export const stockCostedRule: Rule = async (op, ctx) => {
     throw refuse('notReceived', {
       code: 'ENTITY_NOT_FOUND',
       details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: op.entityId },
+    });
+  }
+  // The store's own parts coming back, or a supplier's replacement, come in at the average: a typed
+  // price would move the average and the worth of every part on the shelf (cost.ts `restocks`).
+  if (RESTOCK_SOURCE_KINDS.includes(movement.useKind as StockSourceKind)) {
+    throw refuse('costAtAverage', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'unitCost', issue: 'comes in at the average' },
     });
   }
   if (await ctx.holdsPermission(op.userId, INVENTORY_PERMISSION.readCost)) return;

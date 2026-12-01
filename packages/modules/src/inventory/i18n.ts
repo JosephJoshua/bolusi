@@ -320,6 +320,8 @@ export const INVENTORY_KEYS = [
   'inventory.opType.stockCosted',
   'inventory.refusal.notReceived',
   'inventory.refusal.costNotYours',
+  'inventory.refusal.costAtAverage',
+  'inventory.refusal.moreThanInRusak',
   'inventory.cost.title',
   'inventory.cost.average',
   'inventory.cost.perPiece',
