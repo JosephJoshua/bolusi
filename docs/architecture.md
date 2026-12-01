@@ -76,6 +76,12 @@ behind adapters. Node tests do not establish native performance or correctness.
   (a cancel) is not undone by an earlier-judged op folded after it, and a change
   folded before the record it changes exists is not lost (repair replays it from
   the ticket's history entries when the ticket is opened).
+- A command is stamped after the latest change its device holds of every record it
+  changes (core `oplog/append.ts`), so a phone whose clock runs behind cannot stamp a
+  void or an approval before the record it acted on and have every fold drop it. An
+  applier reads only its own entity's rows, or names in its payload what it needs from
+  another (a cash adjustment names its drawer), and stores JSON with `canonicalJson`
+  (`bolusi/canonical-json-in-appliers`), so every device folds the same bytes.
 - A projection version bump rebuilds on the device in the background, re-folding one
   entity at a time from the op log. Appliers write only their own entity's rows, so
   screens and commands keep working while it runs.

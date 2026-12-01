@@ -128,6 +128,33 @@ describe('cash out above the drawer limit', () => {
     );
   });
 
+  test('an approval for one drawer takes nothing from another', async () => {
+    h = await openRepairHarness(9607);
+    const { drawer: second } = (await h.money(
+      'saveDrawer',
+      { name: 'Laci aksesoris' },
+      h.ownerId,
+    )) as { drawer: string };
+    await float(h, 2_000_000);
+    await h.money(
+      'moveCash',
+      { kind: 'float', amount: 2_000_000, reason: 'Modal', account: null, drawer: second },
+      h.cashierId,
+    );
+    const request = { ...asked('withdrawal', 800_000), drawer: second };
+    await h.approvals('approveRequest', { requestId: await ask(h, request) }, h.storeOwnerId);
+    const { entryId } = request;
+    await refused(
+      h.money('moveCash', take('withdrawal', 800_000, { entryId }), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
+    await h.money(
+      'moveCash',
+      take('withdrawal', 800_000, { entryId, drawer: second }),
+      h.cashierId,
+    );
+  });
+
   test('only a store owner approves a cash-out', async () => {
     h = await openRepairHarness(9604);
     await float(h, 2_000_000);

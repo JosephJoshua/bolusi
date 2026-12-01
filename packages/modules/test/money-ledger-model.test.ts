@@ -206,7 +206,6 @@ async function runSteps(seed: number, steps: readonly Step[]): Promise<void> {
   for (const [n, s] of steps.entries()) {
     const why = context(s, n);
     m.seq += 1;
-    if (process.env.MODEL_TRACE) console.log(why);
     switch (s.t) {
       case 'pay': {
         const account = places[s.via]!;
