@@ -33,7 +33,8 @@
     "zeroAdjustment": "Enter an amount other than zero.",
     "writeOffOwners": "Only an owner can write off a kasbon.",
     "otherStore": "This setting belongs to another store.",
-    "overLimit": "Above your kasbon limit. Ask a store owner to approve it."
+    "overLimit": "Above your kasbon limit. Ask a store owner to approve it.",
+    "bankOwners": "Only an owner can record a repayment into a bank account."
   },
   "place": {
     "title": "Pay"

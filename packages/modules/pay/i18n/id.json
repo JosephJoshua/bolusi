@@ -33,7 +33,8 @@
     "zeroAdjustment": "Masukkan jumlah selain nol.",
     "writeOffOwners": "Hanya pemilik yang dapat menghapus kasbon.",
     "otherStore": "Pengaturan ini milik toko lain.",
-    "overLimit": "Melebihi batas kasbon Anda. Minta persetujuan pemilik toko."
+    "overLimit": "Melebihi batas kasbon Anda. Minta persetujuan pemilik toko.",
+    "bankOwners": "Hanya pemilik yang dapat mencatat pembayaran kasbon ke rekening bank."
   },
   "place": {
     "title": "Gaji"

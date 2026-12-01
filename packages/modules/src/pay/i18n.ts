@@ -39,6 +39,7 @@ export const PAY_KEYS = [
   'pay.refusal.writeOffOwners',
   'pay.refusal.otherStore',
   'pay.refusal.overLimit',
+  'pay.refusal.bankOwners',
   'pay.place.title',
   'pay.month.m01',
   'pay.month.m02',
