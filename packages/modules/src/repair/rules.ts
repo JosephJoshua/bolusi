@@ -290,13 +290,40 @@ async function listFloorAt(
 export async function firstPriceBelowList(db: Db, op: SignedOperation): Promise<boolean> {
   const change = op.payload as { readonly lineId: string; readonly amount: number };
   if (change.amount <= 0) return false;
+  const priced = await pricedAgainstList(db, op);
+  // Only the servisan's first price: one that already had a price kept to the list at intake.
+  if (priced === null || priced.counting.find((line) => line.amount > 0)?.id !== change.lineId) {
+    return false;
+  }
+  return belowList(
+    priced.counting.map((line) => line.amount),
+    await priced.floor(),
+  );
+}
+
+/**
+ * Whether changing a priced servisan's repairs or phone left its price below the list's for what it
+ * now is (a battery job turned into an LCD one, an A10 corrected to an iPhone 14). Not refused: the
+ * counter may have agreed the price before the change, as with a first price; the server flags it.
+ */
+export async function changeBelowList(db: Db, op: SignedOperation): Promise<boolean> {
+  const priced = await pricedAgainstList(db, op);
+  if (priced === null) return false;
+  return belowList(
+    priced.counting.map((line) => line.amount),
+    await priced.floor(),
+  );
+}
+
+/** The op's servisan as the list judges it, after the push is folded; null for a warranty claim. */
+async function pricedAgainstList(db: Db, op: SignedOperation) {
   const ticket = await db
     .selectFrom('repairTickets')
     .select(['id', 'deviceBrand', 'deviceModel', 'repairTypesJson', 'claimOfTicketId'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
-  if (ticket === undefined || ticket.claimOfTicketId !== null) return false;
+  if (ticket === undefined || ticket.claimOfTicketId !== null) return null;
   const lines = await db
     .selectFrom('repairQuoteLines')
     .select(['id', 'amount', 'status', 'createdAt'])
@@ -305,20 +332,17 @@ export async function firstPriceBelowList(db: Db, op: SignedOperation): Promise<
     .orderBy('createdAt')
     .orderBy('id')
     .execute();
-  const counting = lines.filter((line) => line.status === 'intake' || line.status === 'applied');
-  // Only the servisan's first price: one that already had a price kept to the list at intake.
-  if (counting.find((line) => line.amount > 0)?.id !== change.lineId) return false;
-  const floor = await listFloorAt(
-    db,
-    op,
-    { brand: ticket.deviceBrand, model: ticket.deviceModel },
-    JSON.parse(ticket.repairTypesJson) as RecordedRepairType[],
-    op.timestamp,
-  );
-  return belowList(
-    counting.map((line) => line.amount),
-    floor,
-  );
+  return {
+    counting: lines.filter((line) => line.status === 'intake' || line.status === 'applied'),
+    floor: () =>
+      listFloorAt(
+        db,
+        op,
+        { brand: ticket.deviceBrand, model: ticket.deviceModel },
+        JSON.parse(ticket.repairTypesJson) as RecordedRepairType[],
+        op.timestamp,
+      ),
+  };
 }
 
 /**
