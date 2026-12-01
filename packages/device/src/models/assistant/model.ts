@@ -1,13 +1,21 @@
 // "Tanya AI" (docs/ai.md, "The assistant's catalog"): an owner's question, the answer the server
 // worded, and beside it each figure the answer came from, so every number can be checked. Both apps
 // draw these; the wording of periods, stores and amounts lives here once.
-import type { AiMeasure, AskRes, MeasureRes } from '@bolusi/schemas';
+import { AI_REST_ROW_KEY, type AiMeasure, type AskRes, type MeasureRes } from '@bolusi/schemas';
 import { formatMoney, formatNumber, t } from '@bolusi/i18n';
 
 import { aiMonthName } from '../ai-limits/model.js';
 
 /** The longest question the server takes. */
 export const ASSISTANT_QUESTION_MAX = 500;
+
+/** Questions to start from, shown until the first is asked: one per kind of figure it can count. */
+export const ASSISTANT_EXAMPLES = [
+  { id: 'week', question: () => t('auth.assistant.example.week') },
+  { id: 'month', question: () => t('auth.assistant.example.month') },
+  { id: 'costs', question: () => t('auth.assistant.example.costs') },
+  { id: 'parts', question: () => t('auth.assistant.example.parts') },
+] as const;
 
 /** One figure the answer was worded from, as a card shows it. */
 export interface AssistantFigure {
@@ -25,6 +33,8 @@ export interface AssistantFigure {
     readonly key: string;
     readonly label: string;
     readonly value: string;
+    /** The folded tail ("12 sparepart lain"), drawn quieter than a real row. */
+    readonly rest: boolean;
   }[];
 }
 
@@ -74,7 +84,8 @@ export function assistantFigure(result: MeasureRes, index: number): AssistantFig
     stores:
       result.stores.length === 0
         ? t('auth.assistant.noStores')
-        : result.stores.map((store) => store.name).join(', '),
+        : // A store's name never breaks across lines; the list breaks between names.
+          result.stores.map((store) => store.name.replace(/ /g, '\u00A0')).join(', '),
     totalText: amount(result.unit, result.total),
     rows:
       result.by === 'total'
@@ -83,6 +94,7 @@ export function assistantFigure(result: MeasureRes, index: number): AssistantFig
             key: row.key,
             label: result.by === 'day' ? dayName(row.key) : row.label,
             value: amount(result.unit, row.value),
+            rest: row.key === AI_REST_ROW_KEY,
           })),
   };
 }

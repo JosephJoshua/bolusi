@@ -233,11 +233,25 @@ export const AI_MEASURES = [
   'repair.cancelled',
   'money.payments',
   'money.refunds',
+  'money.costs',
+  'money.income',
+  'inventory.used',
 ] as const;
 export type AiMeasure = (typeof AI_MEASURES)[number];
 
-export const AI_BREAKDOWNS = ['total', 'store', 'day', 'technician'] as const;
+export const AI_BREAKDOWNS = [
+  'total',
+  'store',
+  'day',
+  'technician',
+  'brand',
+  'category',
+  'item',
+] as const;
 export type AiBreakdown = (typeof AI_BREAKDOWNS)[number];
+
+/** The key of the row that folds a long tail ("12 sparepart lain") after the largest rows. */
+export const AI_REST_ROW_KEY = '*';
 
 /** The longest range one question covers, so a query stays cheap. */
 export const AI_MEASURE_MAX_DAYS = 400;
@@ -265,7 +279,10 @@ export const MeasureRes = z.object({
   by: z.enum(AI_BREAKDOWNS),
   /** The stores the figures cover: those asked, or every one the person may read it in. */
   stores: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
-  /** One row per store, day or technician (one row for `total`), largest first; days in order. */
+  /**
+   * One row per store, day, technician, phone brand, category or part (one row for `total`),
+   * largest first; days in order.
+   */
   rows: z.array(z.object({ key: z.string(), label: z.string(), value: z.number().int() })),
   total: z.number().int(),
 });

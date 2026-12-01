@@ -5,6 +5,7 @@
  */
 import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
 import {
+  ASSISTANT_EXAMPLES,
   ASSISTANT_QUESTION_MAX,
   assistantFailure,
   type AssistantFigure,
@@ -26,13 +27,6 @@ import {
   type,
 } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
-
-/** Questions to start from, shown until the first is asked. */
-const EXAMPLES = [
-  'auth.assistant.example.week',
-  'auth.assistant.example.month',
-  'auth.assistant.example.cancelled',
-] as const;
 
 export interface AssistantScreenProps {
   readonly controls: AssistantControls;
@@ -87,13 +81,13 @@ export function AssistantScreen({ controls, onClose }: AssistantScreenProps): Re
           <View style={styles.examples}>
             <Text style={styles.intro}>{t('auth.assistant.intro')}</Text>
             <View style={styles.chips}>
-              {EXAMPLES.map((key) => (
+              {ASSISTANT_EXAMPLES.map((example) => (
                 <ActionChip
-                  key={key}
+                  key={example.id}
                   icon="search"
-                  label={t(key)}
-                  onPress={() => ask.setQuestion(t(key))}
-                  testID={`assistant-example-${key.split('.').pop() ?? ''}`}
+                  label={example.question()}
+                  onPress={() => ask.setQuestion(example.question())}
+                  testID={`assistant-example-${example.id}`}
                 />
               ))}
             </View>
@@ -110,9 +104,6 @@ export function AssistantScreen({ controls, onClose }: AssistantScreenProps): Re
               <Text style={styles.answer} testID="assistant-answer">
                 {outcome.answer.answer ?? t('auth.assistant.noAnswer')}
               </Text>
-              {outcome.answer.figures.length === 0 ? null : (
-                <Text style={styles.hint}>{t('auth.assistant.checkHint')}</Text>
-              )}
             </View>
             {outcome.answer.figures.length === 0 ? null : (
               <Text style={styles.heading} accessibilityRole="header">
@@ -134,6 +125,7 @@ function FigureCard({ figure }: { readonly figure: AssistantFigure }): React.JSX
   return (
     <View style={styles.figure} testID={`assistant-figure-${figure.key}`}>
       <View style={styles.figureHead}>
+        {/* The total moves under the title when both do not fit one line, never cut. */}
         <Text style={styles.figureName}>{figure.title}</Text>
         <Text style={styles.total}>{figure.totalText}</Text>
       </View>
@@ -141,8 +133,8 @@ function FigureCard({ figure }: { readonly figure: AssistantFigure }): React.JSX
       <Text style={styles.figureMeta}>{`${figure.period} · ${figure.stores}`}</Text>
       {figure.rows.map((row) => (
         <View key={row.key} style={styles.row}>
-          <Text style={styles.rowLabel}>{row.label}</Text>
-          <Text style={styles.rowValue}>{row.value}</Text>
+          <Text style={[styles.rowLabel, row.rest && styles.rest]}>{row.label}</Text>
+          <Text style={[styles.rowValue, row.rest && styles.rest]}>{row.value}</Text>
         </View>
       ))}
     </View>
@@ -169,7 +161,6 @@ const styles = StyleSheet.create({
   },
   asked: { ...type.bodySm, color: color.textMuted },
   answer: { ...type.body, color: color.text },
-  hint: { ...type.bodySm, color: color.textMuted },
   heading: { ...type.heading, color: color.text, marginTop: space.sm },
   figure: {
     padding: space.md,
@@ -178,8 +169,13 @@ const styles = StyleSheet.create({
     borderColor: color.border,
     gap: space.xs,
   },
-  figureHead: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
-  figureName: { ...type.bodyBold, color: color.text, flex: 1 },
+  figureHead: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: space.md,
+  },
+  figureName: { ...type.bodyBold, color: color.text, flexGrow: 1, flexShrink: 1 },
   figureMeta: { ...type.bodySm, color: color.textMuted },
   total: { ...type.heading, color: color.text, ...numeric },
   row: {
@@ -191,4 +187,5 @@ const styles = StyleSheet.create({
   },
   rowLabel: { ...type.body, color: color.text, flex: 1 },
   rowValue: { ...type.body, color: color.text, ...numeric },
+  rest: { color: color.textMuted },
 });
