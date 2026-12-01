@@ -6,6 +6,8 @@ import { formatMoney } from '@bolusi/i18n';
 import { useMemo } from 'react';
 
 import { ta } from '../approvals/i18n.js';
+import { MONEY_PERMISSION } from '../money/constants.js';
+import { tm } from '../money/i18n.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION } from './constants.js';
@@ -13,12 +15,14 @@ import {
   askedBecauseKey,
   asksApproval,
   priceKinds,
+  belowBillBy,
   signedAmount,
   type PriceKind,
 } from './flows.js';
 import { tn } from './i18n.js';
 import { discountLimitHint, repairTypeLabel } from './labels.js';
 import { listedLines, type ListedLine } from './listed-quote.js';
+import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import { useRepairQuery, useRepairRuntime } from './runtime.js';
 
 /** The kinds of line this person may add; a discount too where one may be asked of an owner. */
@@ -56,6 +60,31 @@ export function useListedForTicket(ticketId: string): readonly ListedLine[] {
   return listed.status === 'ready' ? listed.data : [];
 }
 
+/**
+ * What a charged servisan's bill says now (charged less what was taken off it) and its price, or
+ * null while it is not charged or this person cannot read its money. A servisan is charged once it
+ * went home; one taken back keeps its bill, and its price never goes below it (rules.ts
+ * `requireNotBelowCharged`): lowering it is "Kurangi tagihan".
+ */
+function useChargedBill(
+  ticketId: string,
+): { readonly billed: number; readonly quoteTotal: number } | null {
+  const runtime = useRepairRuntime();
+  const readsMoney = runtime.hasPermission(MONEY_PERMISSION.receive);
+  const bill = useRepairQuery(async (rt) => {
+    if (!readsMoney) return null;
+    const [ticket, money] = await Promise.all([
+      rt.query('getTicket', { ticketId }),
+      rt.money.query('documentMoney', { kind: REPAIR_DOCUMENT_KIND, id: ticketId }),
+    ]);
+    const row = ticket.rows[0];
+    const document = money.rows[0];
+    if (row === undefined || document === undefined || document.charged === 0) return null;
+    return { billed: document.charged - document.reduced, quoteTotal: row.quoteTotal };
+  }, `chargedBill:${ticketId}`);
+  return bill.status === 'ready' ? bill.data : null;
+}
+
 export interface PriceChangeFacts {
   readonly ticketId: string;
   readonly mode: 'change' | 'propose';
@@ -75,7 +104,15 @@ export function usePriceChange(
     readonly amount: number | null;
     readonly reason: string;
   },
-  done: { readonly onDone: () => void; readonly onAsked?: (() => void) | undefined },
+  done: {
+    readonly onDone: () => void;
+    readonly onAsked?: (() => void) | undefined;
+    /**
+     * Opens "Kurangi tagihan" for this servisan, where the person may lower a bill, filled in with
+     * how far the new total falls below it.
+     */
+    readonly onReduce?: ((amount: number) => void) | undefined;
+  },
 ) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
@@ -87,13 +124,23 @@ export function usePriceChange(
   // A limited role (a manager) sees how far they may discount before it goes to an owner.
   const discountLimit = runtime.limitOf(REPAIR_PERMISSION.discount);
   const complete = description.trim() !== '' && amount !== null && reason.trim() !== '';
+  const bill = useChargedBill(ticketId);
+  // Below the bill already recorded the change cannot be saved: the bill itself is lowered instead.
+  const shortfall = belowBillBy(bill, kind, amount);
+  const belowBill = shortfall > 0;
+  const onReduce = done.onReduce;
+  const reduce =
+    belowBill && onReduce !== undefined && runtime.hasPermission(MONEY_PERMISSION.refund)
+      ? () => onReduce(shortfall)
+      : null;
   const asking =
+    !belowBill &&
     done.onAsked !== undefined &&
     kind === 'discount' &&
     asksApproval(holdsDiscount, discountLimit, discounted + (amount ?? 0));
 
   const submit = (customerAgreed: boolean): void => {
-    if (!complete || amount === null) return;
+    if (!complete || amount === null || belowBill) return;
     const line = { ticketId, kind, description, amount: signedAmount(kind, amount), reason };
     void runner
       .run<unknown>(() =>
@@ -115,20 +162,34 @@ export function usePriceChange(
   return {
     runner,
     kinds,
-    complete,
+    /** Whether the save can go ahead: every field filled, and not below a charged bill. */
+    complete: complete && !belowBill,
     /** What the save still waits for: everything at first, then the next field still empty. */
-    hint: complete
+    // Below a charged bill, the line under the amount says why instead.
+    hint: belowBill
       ? null
-      : description.trim() === '' && amount === null && reason.trim() === ''
-        ? tn('repair.hint.priceLine')
-        : description.trim() === ''
-          ? tn('repair.hint.priceDescription')
-          : amount === null
-            ? tn('repair.hint.priceAmount')
-            : tn('repair.hint.reason'),
+      : complete
+        ? null
+        : description.trim() === '' && amount === null && reason.trim() === ''
+          ? tn('repair.hint.priceLine')
+          : description.trim() === ''
+            ? tn('repair.hint.priceDescription')
+            : amount === null
+              ? tn('repair.hint.priceAmount')
+              : tn('repair.hint.reason'),
     asking,
     /** The save is the customer's answer: agreed, or applied before they answer. Asking skips it. */
-    deciding: mode === 'change' && !asking,
+    deciding: mode === 'change' && !asking && !belowBill,
+    /** The bill already recorded on a servisan taken back, while it has one. */
+    billLine:
+      bill === null ? null : tn('repair.price.chargedBill', { amount: formatMoney(bill.billed) }),
+    /** Set while the new total would fall below that bill: why it cannot be saved. */
+    belowBillLine: !belowBill
+      ? null
+      : tn(reduce === null ? 'repair.price.belowBillOwner' : 'repair.price.belowBill'),
+    /** Opens "Kurangi tagihan" in its place, for whoever may lower a bill; null otherwise. */
+    reduce,
+    reduceLabel: tm('money.reduce.action'),
     title: tn(mode === 'change' ? 'repair.price.editTitle' : 'repair.action.proposePrice'),
     /** The save's label where it is not the customer's answer. */
     sendLabel: asking ? ta('approvals.action.ask') : tn('repair.action.proposePrice'),

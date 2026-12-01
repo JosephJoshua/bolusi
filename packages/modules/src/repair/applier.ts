@@ -598,7 +598,74 @@ async function settleHandover(
     .where('id', '=', ticketId)
     .where('storeId', '=', storeId)
     .execute();
+  if (!returned) await replayOutcome(db, ticketId, storeId, updatedAt);
   return { returned, latest: latest?.id ?? null };
+}
+
+/**
+ * The ops that move a servisan's outcome, replayed by `replayOutcome`. A handover is not one: it
+ * needs the phone repaired or cancelled already, which the steps before it say.
+ */
+const OUTCOME_KINDS = [
+  REPAIR_OP.workStarted,
+  REPAIR_OP.workPaused,
+  REPAIR_OP.markedRepaired,
+  REPAIR_OP.ticketCancelled,
+  REPAIR_OP.cancelFeeChanged,
+  REPAIR_OP.changeReverted,
+];
+
+/** What `replayOutcome` writes of a change: the outcome and its facts, never who holds it. */
+const OUTCOME_FIELDS = [
+  'unclaimedOnly',
+  'cancelledOnly',
+  'outcome',
+  'outcomeNote',
+  'readyAt',
+  'cancelFee',
+  'cancelStandardFee',
+  'cancelledBy',
+  'cancelledAt',
+] as const;
+
+/**
+ * A phone taken back into the store works out its outcome again from every step, in fold order.
+ * The server judged each step it holds with the phone in the store, so a reopen signed while a
+ * mistaken handover stood, but judged after its undo, counts: while the phone was out the fold had
+ * skipped it.
+ */
+async function replayOutcome(
+  db: Db,
+  ticketId: string,
+  storeId: string,
+  updatedAt: number,
+): Promise<void> {
+  const events = await db
+    .selectFrom('repairTicketEvents')
+    .select(['kind', 'actorId', 'at', 'detailJson'])
+    .where('ticketId', '=', ticketId)
+    .where('storeId', '=', storeId)
+    .where('kind', 'in', OUTCOME_KINDS)
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  await db
+    .updateTable('repairTickets')
+    .set({ outcome: 'received', outcomeNote: null, readyAt: null })
+    .where('id', '=', ticketId)
+    .where('storeId', '=', storeId)
+    .execute();
+  for (const event of events) {
+    const change = TICKET_CHANGES[event.kind]!({
+      actorId: event.actorId,
+      at: Number(event.at),
+      detail: JSON.parse(event.detailJson) as Record<string, unknown>,
+    });
+    const outcomeOnly: TicketChange = Object.fromEntries(
+      OUTCOME_FIELDS.filter((field) => field in change).map((field) => [field, change[field]]),
+    );
+    await writeTicketChange(db, ticketId, storeId, outcomeOnly, updatedAt);
+  }
 }
 
 /** The handover photo and signature belong to a phone that is out, from its latest handover. */

@@ -840,6 +840,8 @@ Agreed with Joseph:
 
 - A row is a repair type, the phones it covers, an optional part quality (Ori, KW) and a price.
   One business-wide list that the main owner edits; a store owner may set this store's own price.
+  "Harga toko" is its own risky switch, on no preset role (Joseph 2026-12-01), since a store price
+  lowers the floor every intake is held to.
 - Everyone who sees servisan looks prices up in Servisan › Harga (phone) or Daftar harga (PC),
   found by phone with the fuzzy search. The PC edits the list as a sheet that takes paste from
   Excel; the phone adds one row at a time with "Tambah lagi" and copies a row to other

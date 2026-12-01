@@ -10,7 +10,7 @@ import { methodStores, methodSummary } from '../src/money/methods.js';
 import { historyEmptyKey, shiftDay } from '../src/money/day-records.js';
 import { DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from '../src/money/constants.js';
 import { turnedDownLines } from '../src/money/void-ask.js';
-import { refundLimitText } from '../src/money/refund.js';
+import { reduceStartDigits, refundLimitText } from '../src/money/refund.js';
 import { checkLine, checksCount } from '../src/money/payment-checks.js';
 import { createDrawerChoice, pickDrawer } from '../src/money/drawer-choice.js';
 import type { ApprovalRow } from '../src/approvals/queries.js';
@@ -844,5 +844,22 @@ describe('Posisi kas lines', () => {
     });
     expect(periodRange('week', now).from).toBe(new Date(2026, 10, 22).getTime());
     expect(periodRange('month', now).from).toBe(new Date(2026, 9, 30).getTime());
+  });
+});
+
+describe('what Kurangi tagihan fills in', () => {
+  test('the debt, as far as this person may take off', () => {
+    expect(reduceStartDigits({ owed: 450_000, max: 450_000, chargedMax: 450_000 })).toBe('450000');
+    expect(reduceStartDigits({ owed: 450_000, max: 200_000, chargedMax: 450_000 })).toBe('200000');
+    expect(reduceStartDigits({ owed: 0, max: 450_000, chargedMax: 450_000 })).toBe('');
+  });
+  test('a suggested amount instead, which may pass the debt but never the bill', () => {
+    const facts = { owed: 450_000, max: 450_000, chargedMax: 450_000 };
+    expect(reduceStartDigits({ ...facts, suggested: 100_000 })).toBe('100000');
+    // Paid in full: lowering the bill leaves money owed back.
+    expect(reduceStartDigits({ ...facts, owed: 0, suggested: 100_000 })).toBe('100000');
+    // Past a manager's limit it is still filled in; saving asks an owner.
+    expect(reduceStartDigits({ ...facts, max: 50_000, suggested: 100_000 })).toBe('100000');
+    expect(reduceStartDigits({ ...facts, suggested: 600_000 })).toBe('450000');
   });
 });

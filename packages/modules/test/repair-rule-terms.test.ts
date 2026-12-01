@@ -178,3 +178,71 @@ test('an intake taken before the owner asked for another angle still counts', as
 
   expect(await verdict(opened)).toBeNull();
 });
+
+describe('the price list floor a tampered intake cannot slip under', () => {
+  const savePrice = async (h: RepairHarness, amount: number, priceId?: string) =>
+    (
+      (await h.run(
+        'savePrices',
+        {
+          rows: [
+            {
+              ...(priceId === undefined ? {} : { priceId }),
+              repairType: 'screen',
+              models: [{ brand: 'Samsung', model: 'Galaxy A14' }],
+              grade: 'original',
+              amount,
+            },
+          ],
+        } as never,
+        h.ownerId,
+      )) as { priceIds: string[] }
+    ).priceIds[0]!;
+  const lcd = (amount: number) => [{ kind: 'part', description: 'LCD', amount }];
+  const repriced = (op: SignedOperation, amount: number) =>
+    (op.payload as { quoteLines: { amount: number }[] }).quoteLines.map((line) => ({
+      ...line,
+      amount,
+    }));
+
+  test('leaving out the grade of a repair the list prices only by grade still keeps to it', async () => {
+    const { h, sync, verdict, last } = await devices(7106);
+    await savePrice(h, 650_000);
+    await h.run(
+      'openTicket',
+      intake(h, { repairTypes: ['screen'], quoteLines: lcd(650_000) }),
+      h.cashierId,
+    );
+    const opened = await last(REPAIR_OP.ticketOpened);
+    await sync(opened);
+    expect(await verdict(opened)).toBeNull();
+    const noGrade = tampered(opened, {
+      repairTypes: [
+        { item: 'screen', label: null, warrantyDays: 30, needsVideo: false, grade: null },
+      ],
+      quoteLines: repriced(opened, 300_000),
+    });
+    expect(await verdict(noGrade)).toBe('repair.refusal.belowList');
+  });
+
+  test('a row changed after an offline intake holds it to what the row said then', async () => {
+    const { h, sync, verdict, last } = await devices(7107);
+    const priceId = await savePrice(h, 650_000);
+    h.advance(60_000);
+    await savePrice(h, 700_000, priceId);
+    // Priced offline a little before the owner's raise, and synced after it.
+    h.advance(-30_000);
+    await h.run(
+      'openTicket',
+      intake(h, { repairTypes: ['screen'], quoteLines: lcd(650_000) }),
+      h.cashierId,
+    );
+    const opened = await last(REPAIR_OP.ticketOpened);
+    await sync(opened);
+    expect(await verdict(opened)).toBeNull();
+    // Before, a row changed since counted as nothing, so any price went through.
+    expect(await verdict(tampered(opened, { quoteLines: repriced(opened, 100_000) }))).toBe(
+      'repair.refusal.belowList',
+    );
+  });
+});
