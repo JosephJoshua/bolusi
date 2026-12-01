@@ -17,8 +17,9 @@ import {
   type ModuleRuntime,
 } from '@bolusi/core';
 import type { ClientDatabase } from '@bolusi/db-client';
-import { approvalsModule, moneyModule, payModule } from '@bolusi/modules';
+import { approvalsModule, moneyModule, payModule, salesModule } from '@bolusi/modules';
 import { PAY_PERMISSION, PAY_TABLE, type OwnPayResult } from '@bolusi/modules/pay';
+import { SALES_TABLE } from '@bolusi/modules/sales';
 import { APPROVALS_TABLE } from '@bolusi/modules/approvals';
 import {
   createDrawerChoice,
@@ -86,11 +87,12 @@ export interface RepairRuntimeDeps {
 /** Every repair table, the op log for each ticket's sync status, the phone catalog (a
  * download that lands while the device step is open updates its suggestions), the money
  * ledger, whose payments the board and handover show, pay (kasbon and payouts move money too),
- * and the approval requests on servisan. */
+ * sales (price categories), and the approval requests on servisan. */
 const LIVE_TABLES = [
   ...Object.values(REPAIR_TABLE),
   ...Object.values(MONEY_TABLE),
   ...Object.values(PAY_TABLE),
+  ...Object.values(SALES_TABLE),
   APPROVALS_TABLE,
   // Perlu dicek's flagged cash, acknowledged or pulled in from another device.
   CONFLICTS_TABLE,
@@ -162,6 +164,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     },
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),
     pay: payPort(deps),
+    sales: bindModulePort(salesModule, deps.runtime, deps.identity),
     conflicts: bindModulePort(platformModule, deps.runtime, deps.identity),
     searchWords: {
       ...bindModulePort(searchWordsOperations, deps.runtime, deps.identity),
