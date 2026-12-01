@@ -17,6 +17,7 @@ import {
 } from './constants.js';
 import { compactModel } from '../shared/model-key.js';
 import type { InventoryDatabase } from './schema.js';
+import { canonicalJson } from '../shared/canonical-json.js';
 
 type Applier = ProjectionApplier<InventoryDatabase>;
 
@@ -167,7 +168,7 @@ function detailColumns(payload: PartDetails) {
     code: payload.code,
     barcode: payload.barcode,
     categoryId: payload.categoryId,
-    fieldValues: JSON.stringify(payload.values),
+    fieldValues: canonicalJson(payload.values),
     fits: fitsLine(payload.fits),
   };
 }
@@ -274,7 +275,7 @@ function categoryColumns(payload: CategoryDetails) {
   return {
     name: payload.name,
     isPart: payload.isPart ? 1 : 0,
-    fields: JSON.stringify(payload.fields),
+    fields: canonicalJson(payload.fields),
     nameFormat: payload.nameFormat,
   };
 }
