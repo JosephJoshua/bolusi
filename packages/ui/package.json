@@ -21,6 +21,10 @@
       "types": "./dist/pattern.d.ts",
       "default": "./dist/pattern.js"
     },
+    "./chart": {
+      "types": "./dist/chart.d.ts",
+      "default": "./dist/chart.js"
+    },
     "./qr": {
       "types": "./dist/qr.d.ts",
       "default": "./dist/qr.js"

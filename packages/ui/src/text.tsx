@@ -26,6 +26,11 @@ export function FontScaleProvider({ children }: { readonly children: ReactNode }
   return <FontScaleContext.Provider value={fontScale}>{children}</FontScaleContext.Provider>;
 }
 
+/** The system font scale, for drawing that has to make room for text (a chart's axis). */
+export function useFontScale(): number {
+  return useContext(FontScaleContext);
+}
+
 /**
  * Text never cuts itself off: labels, titles, chips and amounts wrap or the layout changes
  * (design guide §9). The one exception, a long value someone typed shown in a list row, is

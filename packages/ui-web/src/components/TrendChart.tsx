@@ -1,0 +1,350 @@
+// A figure over time on the PC: a line with a gradient wash under it, or columns, with what it is
+// compared with in grey. Hovering shows a crosshair and a readout snapped to the nearest point;
+// clicking a point opens it. The keyboard reaches every point (arrows, Home, End; Enter opens).
+// The phone's TrendChart (`@bolusi/ui`) draws the same chart from the same geometry.
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  areaPath,
+  axisLabelIndices,
+  bandCentre,
+  columnPath,
+  columnWidth,
+  lineX,
+  nearestIndex,
+  niceTicks,
+  smoothPath,
+  trendMax,
+  yOf,
+  type PlotBox,
+  type TrendPoint,
+} from '@bolusi/ui/chart';
+import { chart, color } from '@bolusi/ui/tokens';
+import { clsx } from 'clsx';
+
+export interface TrendChartProps {
+  readonly points: readonly TrendPoint[];
+  /** A line over many points (days of a month); columns for a few (days of a week, hours). */
+  readonly kind: 'area' | 'columns';
+  /** An axis amount, short ("1,2 jt", "350 rb", "12"). */
+  readonly formatTick: (value: number) => string;
+  /** A count: the axis steps stay whole. */
+  readonly whole?: boolean;
+  /** The whole chart in one sentence, for screen readers. */
+  readonly label: string;
+  /** `small` is a card's chart: the shape alone, no axis, nothing to point at. */
+  readonly size?: 'small' | 'full';
+  /** What the blue and the grey are, shown when there is a comparison. */
+  readonly legend?: { readonly value: string; readonly compare: string } | null;
+  /** Opens a point (its day's payments); the readout then says how ("Klik untuk rincian"). */
+  readonly onSelect?: ((key: string) => void) | undefined;
+  readonly selectHint?: string;
+  readonly testId?: string;
+}
+
+/** Room for the tick labels above each gridline, in px. */
+const TICK_LINE = 20;
+/** A label under the axis, in px, so they never touch. */
+const AXIS_LABEL = 64;
+
+export function TrendChart({
+  points,
+  kind,
+  formatTick,
+  whole = false,
+  label,
+  size = 'full',
+  legend = null,
+  onSelect,
+  selectHint,
+  testId = 'trend-chart',
+}: TrendChartProps): React.JSX.Element {
+  const small = size === 'small';
+  const frame = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [active, setActive] = useState(-1);
+  const gradient = useId().replace(/:/g, '');
+
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (el === null) return;
+    setWidth(el.clientWidth);
+    const observer = new ResizeObserver(() => setWidth(el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const box: PlotBox = {
+    width,
+    height: small ? chart.small : chart.plotWide,
+    top: small ? chart.dot : TICK_LINE,
+  };
+  const height = box.top + box.height + (small ? chart.dot : 0);
+  const floor = box.top + box.height;
+  const count = points.length;
+  const ticks = useMemo(() => niceTicks(trendMax(points), 4, whole), [points, whole]);
+  const top = ticks[ticks.length - 1] ?? 1;
+  const xOf = (i: number): number =>
+    kind === 'columns' ? bandCentre(i, count, width) : lineX(i, count, width);
+  const line = points.map((p, i) => [xOf(i), yOf(p.value, top, box)] as const);
+  const compare = points.flatMap((p, i) =>
+    p.compare === null ? [] : [[xOf(i), yOf(p.compare, top, box)] as const],
+  );
+  const hasCompare = compare.length > 0;
+  const barWidth = columnWidth(count, width);
+  const labelled = small ? [] : axisLabelIndices(count, width / AXIS_LABEL);
+  const shown = active >= 0 ? points[active] : undefined;
+  const activeX = active >= 0 ? xOf(active) : 0;
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>): void => {
+    const step: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
+    if (e.key in step) {
+      e.preventDefault();
+      setActive((i) => Math.max(0, Math.min(count - 1, (i < 0 ? 0 : i) + (step[e.key] ?? 0))));
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      setActive(e.key === 'Home' ? 0 : count - 1);
+    } else if (e.key === 'Enter' && shown !== undefined) {
+      onSelect?.(shown.key);
+    } else if (e.key === 'Escape') {
+      setActive(-1);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2" data-testid={testId}>
+      {legend !== null && hasCompare && !small ? (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-small text-text-muted">
+          <LegendKey tone={color.primary} label={legend.value} />
+          <LegendKey tone={chart.compare} label={legend.compare} />
+        </div>
+      ) : null}
+      <div
+        ref={frame}
+        className={clsx(
+          'relative outline-none focus-visible:ring-2 focus-visible:ring-primary',
+          !small && onSelect !== undefined && shown !== undefined && 'cursor-pointer',
+        )}
+        style={{ height }}
+        role={small ? 'img' : 'group'}
+        aria-label={label}
+        tabIndex={small ? undefined : 0}
+        onKeyDown={small ? undefined : onKey}
+        onPointerMove={
+          small
+            ? undefined
+            : (e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setActive(nearestIndex(e.clientX - rect.left, count, width, kind));
+              }
+        }
+        onPointerLeave={small ? undefined : () => setActive(-1)}
+        onBlur={() => setActive(-1)}
+        onClick={() => {
+          if (shown !== undefined) onSelect?.(shown.key);
+        }}
+        data-testid={`${testId}-plot`}
+      >
+        {small
+          ? null
+          : ticks.map((tick) => (
+              <span
+                key={tick}
+                className="pointer-events-none absolute left-0 text-small text-text-muted tabular-nums"
+                style={{
+                  bottom: height - yOf(tick, top, box),
+                  lineHeight: `${String(TICK_LINE)}px`,
+                }}
+              >
+                {formatTick(tick)}
+              </span>
+            ))}
+        {width === 0 ? null : (
+          <svg
+            width={width}
+            height={height}
+            className="pointer-events-none absolute inset-0 origin-bottom animate-grow-in"
+            aria-hidden
+          >
+            <defs>
+              <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor={color.primary} stopOpacity={chart.washTop} />
+                <stop offset="1" stopColor={color.primary} stopOpacity={chart.washBottom} />
+              </linearGradient>
+              <linearGradient id={`${gradient}c`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor={color.primary} stopOpacity={1} />
+                <stop offset="1" stopColor={color.primary} stopOpacity={chart.columnFoot} />
+              </linearGradient>
+            </defs>
+            {(small ? [0] : ticks).map((tick) => (
+              <line
+                key={tick}
+                x1={0}
+                x2={width}
+                y1={yOf(tick, top, box)}
+                y2={yOf(tick, top, box)}
+                stroke={chart.grid}
+                strokeWidth={1}
+                shapeRendering="crispEdges"
+              />
+            ))}
+            {kind === 'area' ? (
+              <>
+                <path d={areaPath(line, floor)} fill={`url(#${gradient})`} />
+                {compare.length > 1 ? (
+                  <path
+                    d={smoothPath(compare)}
+                    stroke={chart.compare}
+                    strokeWidth={chart.line}
+                    fill="none"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ) : null}
+                <path
+                  d={smoothPath(line)}
+                  stroke={color.primary}
+                  strokeWidth={chart.line}
+                  fill="none"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </>
+            ) : (
+              points.map((p, i) => {
+                const x = xOf(i) - barWidth / 2;
+                const faded = active >= 0 && active !== i;
+                return (
+                  <g
+                    key={p.key}
+                    opacity={faded ? chart.dimmed : 1}
+                    className="transition-opacity duration-150"
+                  >
+                    {p.value <= 0 ? (
+                      <rect x={x} y={floor - 2} width={barWidth} height={2} fill={chart.compare} />
+                    ) : (
+                      <path
+                        d={columnPath(x, barWidth, yOf(p.value, top, box), floor)}
+                        fill={`url(#${gradient}c)`}
+                      />
+                    )}
+                    {p.compare === null ? null : (
+                      <line
+                        x1={x - 2}
+                        x2={x + barWidth + 2}
+                        y1={yOf(p.compare, top, box)}
+                        y2={yOf(p.compare, top, box)}
+                        stroke={chart.compare}
+                        strokeWidth={chart.line}
+                        strokeLinecap="round"
+                      />
+                    )}
+                  </g>
+                );
+              })
+            )}
+            {shown === undefined ? null : (
+              <>
+                <line
+                  x1={activeX}
+                  x2={activeX}
+                  y1={box.top}
+                  y2={floor}
+                  stroke={color.textMuted}
+                  strokeWidth={1}
+                  shapeRendering="crispEdges"
+                />
+                {kind === 'area' ? (
+                  <circle
+                    cx={activeX}
+                    cy={yOf(shown.value, top, box)}
+                    r={chart.dot}
+                    fill={color.primary}
+                    stroke={color.surface}
+                    strokeWidth={chart.line}
+                  />
+                ) : null}
+              </>
+            )}
+          </svg>
+        )}
+        {shown === undefined ? null : (
+          <Readout
+            point={shown}
+            x={activeX}
+            room={width}
+            hint={onSelect === undefined ? undefined : selectHint}
+            testId={`${testId}-tip`}
+          />
+        )}
+      </div>
+      {labelled.length === 0 ? null : (
+        <div className="relative h-5 text-small text-text-muted tabular-nums">
+          {labelled.map((i) => {
+            const p = points[i];
+            if (p === undefined) return null;
+            const edge = kind === 'area' && (i === 0 || i === count - 1);
+            return (
+              <span
+                key={p.key}
+                className="absolute top-0 whitespace-nowrap"
+                style={
+                  edge
+                    ? i === 0
+                      ? { left: 0 }
+                      : { right: 0 }
+                    : {
+                        left: Math.max(0, Math.min(width - AXIS_LABEL, xOf(i) - AXIS_LABEL / 2)),
+                        width: AXIS_LABEL,
+                        textAlign: 'center',
+                      }
+                }
+              >
+                {p.axisLabel}
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The readout beside the pointed point, never over it: left of it on the right half. */
+function Readout({
+  point,
+  x,
+  room,
+  hint,
+  testId,
+}: {
+  readonly point: TrendPoint;
+  readonly x: number;
+  readonly room: number;
+  readonly hint: string | undefined;
+  readonly testId: string;
+}): React.JSX.Element {
+  const right = x > room / 2;
+  return (
+    <div
+      role="status"
+      className="pointer-events-none absolute top-0 flex max-w-60 flex-col rounded-sm bg-inverse-surface px-3 py-2 text-small text-on-inverse shadow-md"
+      style={right ? { right: room - x + 12 } : { left: x + 12 }}
+      data-testid={testId}
+    >
+      <span>{point.tip.title}</span>
+      <span className="text-body font-semibold tabular-nums">{point.tip.value}</span>
+      {point.tip.compare === null ? null : <span>{point.tip.compare}</span>}
+      {point.tip.change === null ? null : <span className="font-semibold">{point.tip.change}</span>}
+      {hint === undefined ? null : <span className="mt-1 text-inverse-action">{hint}</span>}
+    </div>
+  );
+}
+
+function LegendKey({ tone, label }: { tone: string; label: string }): React.JSX.Element {
+  return (
+    <span className="flex items-center gap-2">
+      <span className="h-0.5 w-4 rounded-full" style={{ backgroundColor: tone }} />
+      {label}
+    </span>
+  );
+}

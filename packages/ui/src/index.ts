@@ -13,6 +13,7 @@
 // ---- Tokens (design-system §1) -----------------------------------------------------------------
 export {
   border,
+  chart,
   color,
   contrastPairs,
   identityPalette,
@@ -76,7 +77,7 @@ export {
 export type { Bleed } from './layout.js';
 
 // ---- Text that follows a live system font size change -----------------------------------------
-export { FontScaleProvider, Text, ValueText, type TextProps } from './text.js';
+export { FontScaleProvider, Text, ValueText, useFontScale, type TextProps } from './text.js';
 
 // ---- Component inventory (design-system §3) ----------------------------------------------------
 export * from './components/index.js';
@@ -84,6 +85,9 @@ export * from './shell/index.js';
 
 // ---- Component types ---------------------------------------------------------------------------
 export type { AvatarProps, AvatarSize } from './components/Avatar.js';
+export type { RankChartProps } from './components/RankChart.js';
+export type { TrendChartProps } from './components/TrendChart.js';
+export type { RankRow, TrendPoint, TrendTip } from './chart.js';
 export type {
   BannerProps,
   BannerCause,

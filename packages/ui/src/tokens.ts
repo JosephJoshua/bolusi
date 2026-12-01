@@ -150,6 +150,37 @@ export const border = Object.freeze({
 } as const);
 
 /**
+ * Charts (`TrendChart`, `RankChart`) on the phone and the PC. Our figure is the one blue, washed
+ * under its line in a gradient that fades to nothing; what it is compared with is grey; gridlines
+ * are one step off the surface so the data stays the loudest thing.
+ */
+export const chart = Object.freeze({
+  /** Gridlines and the baseline. */
+  grid: '#E4E4E7',
+  /** The comparison (last week, last month): a grey line or a grey mark on each column. */
+  compare: '#A1A1AA',
+  /** The gradient under a line, from its top to the baseline. */
+  washTop: 0.26,
+  washBottom: 0,
+  /** Columns fade a little towards the baseline. */
+  columnFoot: 0.72,
+  /** The others while one column is pointed at. */
+  dimmed: 0.38,
+  line: 2,
+  dot: 5,
+  /** The drawing's height without its labels: a card's small chart and a full one. */
+  small: 72,
+  plot: 168,
+  plotWide: 220,
+  /** A ranking's bar. */
+  bar: 8,
+  /** The readout beside a pointed point. */
+  tipMax: 240,
+  /** A tick label's room under the axis, per label, at font scale 1. */
+  axisLabel: 72,
+} as const);
+
+/**
  * Motion, shared by the phone and the counter PC (`@bolusi/ui-web` publishes it as CSS variables).
  * Short and calm: a counter used all day never waits on an animation, so nothing runs past `slow`.
  * Only transform and opacity ever move, on the native driver, so a cheap phone keeps its frames.
