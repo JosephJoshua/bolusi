@@ -713,3 +713,53 @@ describe('review round 2 (2026-10-31)', () => {
     expect(receiveHint({ qty: 5, received: 3 }, 3)).toBe('Lebih 1 dari pesanan.');
   });
 });
+
+describe('folding in another order', () => {
+  test('a cancel stamped before the order was placed still stands', async () => {
+    // The counter placed the order; the owner's phone, its clock behind, cancelled it after.
+    const pc = await harness(7300);
+    const phone = await openRepairHarness(7299, {
+      tenantId: pc.tenantId,
+      storeId: pc.storeId,
+      users: [
+        pc.cashierId,
+        pc.technicianId,
+        pc.technician2Id,
+        pc.zeroUserId,
+        pc.ownerId,
+        pc.storeOwnerId,
+      ],
+    });
+    open.push(phone);
+    const supplierId = await addSupplier(pc);
+    const lcd = await addItem(pc, 'LCD Redmi Note 10');
+    const lines = [{ itemId: lcd, qty: 3 }];
+    const { orderId } = (await pc.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines, place: false },
+      pc.storeOwnerId,
+    )) as { orderId: string };
+    const drafted = pc.now();
+    pc.advance(60_000);
+    await pc.purchasing(
+      'editOrder',
+      { orderId, supplierId, note: null, lines, place: true },
+      pc.storeOwnerId,
+    );
+    let seq = 1;
+    for (const op of await pc.ownOps()) await phone.deliverPulled(op, seq++);
+    // The phone's clock sits between the draft and the place.
+    phone.advance(drafted + 30_000 - phone.now());
+    await phone.purchasing(
+      'cancelOrder',
+      { orderId, reason: 'Salah supplier' },
+      phone.storeOwnerId,
+    );
+    const cancel = (await phone.ownOps()).find((op) => op.type === 'purchasing.order_cancelled')!;
+    const place = (await pc.ownOps()).find((op) => op.type === 'purchasing.order_placed')!;
+    expect(cancel.timestamp).toBeLessThan(place.timestamp);
+    await pc.deliverPulled(cancel, 1_000);
+    expect((await order(pc, orderId)).stage).toBe('cancelled');
+    expect((await order(phone, orderId)).stage).toBe('cancelled');
+  });
+});
