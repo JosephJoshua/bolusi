@@ -386,6 +386,7 @@
       "repair": "Repairs",
       "money": "Money",
       "stock": "Stock",
+      "sales": "Sales",
       "pay": "Pay",
       "other": "Other"
     },
@@ -456,6 +457,10 @@
       "stockOpnameHint": "Start a count of the whole store, ask for recounts, cancel",
       "stockOpnameApprove": "Approve stock opname",
       "stockOpnameApproveHint": "Set stock to what was counted, within the stock loss limit",
+      "salesView": "See price categories",
+      "salesViewHint": "Price categories and each customer’s category",
+      "salesCustomerCategory": "Change customer category",
+      "salesCustomerCategoryHint": "Put a customer in Reseller, Grosir or another category",
       "payKasbon": "Kasbon",
       "payKasbonHint": "Give kasbon and take repayments",
       "payView": "See pay",

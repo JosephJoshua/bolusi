@@ -386,6 +386,7 @@
       "repair": "Servisan",
       "money": "Uang",
       "stock": "Stok",
+      "sales": "Penjualan",
       "pay": "Gaji",
       "other": "Lainnya"
     },
@@ -456,6 +457,10 @@
       "stockOpnameHint": "Mulai hitung stok, minta hitung ulang, batalkan",
       "stockOpnameApprove": "Setujui stok opname",
       "stockOpnameApproveHint": "Ubah stok sesuai hitungan, dalam batas selisih stok",
+      "salesView": "Lihat kategori harga",
+      "salesViewHint": "Kategori harga dan kategori tiap pelanggan",
+      "salesCustomerCategory": "Ubah kategori pelanggan",
+      "salesCustomerCategoryHint": "Memasukkan pelanggan ke Reseller, Grosir, atau kategori lain",
       "payKasbon": "Kasbon",
       "payKasbonHint": "Memberi kasbon dan menerima pembayarannya",
       "payView": "Lihat gaji",

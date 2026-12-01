@@ -43,6 +43,7 @@ import { MONEY_PERMISSION } from '../../src/money/index.js';
 import { PAY_PERMISSION } from '../../src/pay/index.js';
 import { PURCHASING_PERMISSION } from '../../src/purchasing/index.js';
 import { repairModule, REPAIR_PERMISSION } from '../../src/repair/index.js';
+import { salesModule, SALES_PERMISSION } from '../../src/sales/index.js';
 import { DEFAULT_INTAKE_OPTIONS } from '../../src/repair/intake-options.js';
 import { SqliteOpStore } from './harness.js';
 
@@ -66,6 +67,7 @@ const M = MONEY_PERMISSION;
 const I = INVENTORY_PERMISSION;
 const B = PURCHASING_PERMISSION;
 const W = PAY_PERMISSION;
+const S = SALES_PERMISSION;
 
 // Every role asks for and answers approvals (the decision's own permission says what), and sees
 // its own pay.
@@ -163,6 +165,18 @@ export interface RepairHarness {
     input: unknown,
     userId: string,
   ): Promise<{ rows: readonly QueryRow[]; nextCursor: string | null }>;
+  /** Run a sales command as `userId`. */
+  sales<K extends keyof typeof salesModule.commands>(
+    command: K,
+    input: Parameters<(typeof salesModule.commands)[K]['input']['parse']>[0],
+    userId: string,
+  ): Promise<unknown>;
+  /** Run a sales query as `userId`. */
+  salesQuery<K extends keyof typeof salesModule.queries>(
+    query: K,
+    input: unknown,
+    userId: string,
+  ): Promise<{ rows: readonly QueryRow[]; nextCursor: string | null }>;
   /** Run an approvals command as `userId`. */
   approvals<K extends keyof typeof approvalsModule.commands>(
     command: K,
@@ -229,6 +243,7 @@ export async function openRepairHarness(
     moneyModule as unknown as AnyModuleDefinition<ClientDatabase>,
     approvalsModule as unknown as AnyModuleDefinition<ClientDatabase>,
     payModule as unknown as AnyModuleDefinition<ClientDatabase>,
+    salesModule as unknown as AnyModuleDefinition<ClientDatabase>,
     platformModule as unknown as AnyModuleDefinition<ClientDatabase>,
   ]);
   const engine = createProjectionEngine(db, registry.projections);
@@ -258,6 +273,7 @@ export async function openRepairHarness(
       moneyModule as unknown as ModulePermissionManifest,
       approvalsModule as unknown as ModulePermissionManifest,
       payModule as unknown as ModulePermissionManifest,
+      salesModule as unknown as ModulePermissionManifest,
       platformModule as unknown as ModulePermissionManifest,
     ]),
     {
@@ -290,6 +306,7 @@ export async function openRepairHarness(
                 M.countCash,
                 I.read,
                 I.useParts,
+                S.read,
               ]),
             ],
             [TECHNICIAN_ROLE, role([P.read, P.work, I.read, I.useParts])],
@@ -302,6 +319,7 @@ export async function openRepairHarness(
                   ...Object.values(M),
                   ...Object.values(B),
                   ...Object.values(W),
+                  ...Object.values(S),
                   PLATFORM_PERMISSION.manageSearchWords,
                   PLATFORM_PERMISSION.readSearchWords,
                 ],
@@ -330,6 +348,8 @@ export async function openRepairHarness(
                 ),
                 ...Object.values(B),
                 ...Object.values(W),
+                // The category list is the business owner's alone (a tenant-wide permission).
+                ...Object.values(S).filter((id) => id !== S.manageCategories),
               ]),
             ],
             [
@@ -360,6 +380,8 @@ export async function openRepairHarness(
                   I.manageOpname,
                   I.approveOpname,
                   W.advances,
+                  S.read,
+                  S.setCustomerCategory,
                 ]),
                 limits: new Map([[storeId, MANAGER_LIMITS]]),
               },
@@ -526,6 +548,22 @@ export async function openRepairHarness(
         deviceId,
       })) as { rows: readonly QueryRow[]; nextCursor: string | null };
     },
+    sales: async (command, input, userId) => {
+      const outcome = await runtime.commands.execute(
+        salesModule.commands[command] as never,
+        input as never,
+        runtime.commands.createContext(userId),
+      );
+      return (outcome as { result?: unknown }).result;
+    },
+    salesQuery: async (query, input, userId) => {
+      return (await runtime.queries.execute(salesModule.queries[query] as never, input as never, {
+        tenantId,
+        storeId,
+        userId,
+        deviceId,
+      })) as { rows: readonly QueryRow[]; nextCursor: string | null };
+    },
     approvals: async (command, input, userId) => {
       const outcome = await runtime.commands.execute(
         approvalsModule.commands[command] as never,
@@ -572,6 +610,7 @@ export async function openRepairHarness(
             eb('type', 'like', 'purchasing.%'),
             eb('type', 'like', 'approvals.%'),
             eb('type', 'like', 'pay.%'),
+            eb('type', 'like', 'sales.%'),
           ]),
         )
         .orderBy('seq', 'asc')
