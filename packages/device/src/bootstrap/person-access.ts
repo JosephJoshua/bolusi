@@ -640,6 +640,11 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       );
       if (left !== undefined && (target === null || target.token === null)) return left.token;
       if (target === null || target.userId !== userId || port === null) return null;
+      // A decision session proves the person too, and their decisions: an owner's online change
+      // made while it is open needs no second approval PIN (server auth/acting-user.ts).
+      if (target.decision !== null && target.decision.until > deps.clock.now()) {
+        return target.decision.token;
+      }
       if (target.token !== null) {
         // An expired token proves nobody: it is opened again while the PIN is still in memory. A
         // store's pull reads the token each time, so it carries on with the new one.

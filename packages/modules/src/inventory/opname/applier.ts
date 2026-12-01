@@ -13,6 +13,7 @@ import {
   type StockPlace,
 } from '../constants.js';
 import type { InventoryDatabase } from '../schema.js';
+import { canonicalJson } from '../../shared/canonical-json.js';
 
 type Applier = ProjectionApplier<InventoryDatabase>;
 
@@ -114,7 +115,7 @@ export const opnameStartedApplier: Applier = async (db, op) => {
       // Opname ops are store-scoped, so the store is always stamped.
       storeId: op.storeId ?? '',
       opnameNumber: payload.opnameNumber,
-      categoryIds: payload.categoryIds === null ? null : JSON.stringify(payload.categoryIds),
+      categoryIds: payload.categoryIds === null ? null : canonicalJson(payload.categoryIds),
       note: payload.note,
       stage: 'counting' satisfies OpnameStage,
       startedBy: op.userId,

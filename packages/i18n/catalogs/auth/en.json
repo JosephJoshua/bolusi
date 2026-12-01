@@ -163,7 +163,8 @@
       "denied": "You can’t change this person. Ask the main owner.",
       "lastOwner": "The business must keep one main owner.",
       "rateLimited": "Too many staff changes today. Try again tomorrow.",
-      "unexpected": "The change wasn’t saved. Try again in a moment."
+      "unexpected": "The change wasn’t saved. Try again in a moment.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     },
     "you": "You",
     "noPin": "No PIN yet",
@@ -306,7 +307,8 @@
       "denied": "You can’t change these limits. Ask the main owner.",
       "lastOwner": "There must always be one main owner.",
       "rateLimited": "Too many changes today. Try again tomorrow.",
-      "unexpected": "The limits weren’t saved. Try again in a moment."
+      "unexpected": "The limits weren’t saved. Try again in a moment.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     }
   },
   "setup": {
@@ -342,7 +344,8 @@
       "offline": "Renaming needs internet. Connect this phone, then try again.",
       "denied": "Only a store owner can rename a device.",
       "rateLimited": "Too many tries. Try again later.",
-      "unexpected": "The name wasn’t saved. Try again in a moment."
+      "unexpected": "The name wasn’t saved. Try again in a moment.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     }
   },
   "roles": {
@@ -380,7 +383,8 @@
       "denied": "Only the main owner can change roles.",
       "lastOwner": "There must always be a main owner.",
       "rateLimited": "Too many changes today. Try again tomorrow.",
-      "unexpected": "The change wasn’t saved. Try again in a moment."
+      "unexpected": "The change wasn’t saved. Try again in a moment.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     },
     "group": {
       "repair": "Repairs",
@@ -505,7 +509,8 @@
       "offline": "The device list needs the internet. Connect this device, then try again.",
       "denied": "Only the store owner can block devices.",
       "rateLimited": "Too many devices blocked in one hour. Try again later.",
-      "unexpected": "That didn’t work. Try again in a moment."
+      "unexpected": "That didn’t work. Try again in a moment.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     }
   },
   "approval": {
@@ -627,7 +632,8 @@
       "denied": "You cannot change this limit. Ask the main owner.",
       "rateLimited": "Too many changes today. Try again tomorrow.",
       "unexpected": "The limit was not saved. Try again shortly.",
-      "lastOwner": "The limit was not saved. Try again shortly."
+      "lastOwner": "The limit was not saved. Try again shortly.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     },
     "offlineTitle": "Not connected to the internet",
     "offlineHint": "AI costs and limits show once this device is online.",

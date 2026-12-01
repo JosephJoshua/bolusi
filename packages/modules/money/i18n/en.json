@@ -337,7 +337,8 @@
       "unavailable": "Xendit cannot be reached. Try again later.",
       "refused": "This payment cannot be recorded.",
       "unexpected": "Something went wrong. Try again.",
-      "chargeOpen": "This bill still has an unpaid QR. Cancel it first."
+      "chargeOpen": "This bill still has an unpaid QR. Cancel it first.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     },
     "showKey": "Show key",
     "hideKey": "Hide key",

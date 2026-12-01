@@ -66,6 +66,11 @@ export default tseslint.config(
     },
   },
   {
+    name: 'bolusi/canonical-json-in-appliers',
+    files: ['packages/modules/src/**/applier.ts'],
+    rules: { 'bolusi/canonical-json-in-appliers': 'error' },
+  },
+  {
     name: 'bolusi/no-cut-text',
     files: [
       'packages/ui-web/src/**/*.tsx',

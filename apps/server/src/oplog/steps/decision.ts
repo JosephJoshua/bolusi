@@ -14,13 +14,9 @@ import type { TenantDb } from '@bolusi/db-server';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { personOfSession } from '../../auth/person-sessions.js';
-import { PERMISSION_BY_ID } from '../../identity/permissions.js';
 import type { DeviceRecord } from '../types.js';
 
-/** Whether holding `permissionId` is a decision the person must prove on a shared device. */
-export function isDecisionPermission(permissionId: string | null | undefined): boolean {
-  return permissionId != null && PERMISSION_BY_ID.get(permissionId)?.decision === true;
-}
+export { isDecisionPermission } from '../../auth/permissions.js';
 
 /** The people a push proves, resolved once per batch from the person sessions it carries. */
 export interface DecisionProofs {

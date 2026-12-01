@@ -120,6 +120,7 @@ export const FAILURE_KEY = {
   denied: 'auth.staff.failure.denied',
   lastOwner: 'auth.staff.failure.lastOwner',
   rateLimited: 'auth.staff.failure.rateLimited',
+  needsApprovalPin: 'auth.staff.failure.needsApprovalPin',
   unexpected: 'auth.staff.failure.unexpected',
 } as const satisfies Record<StaffAdminFailure, string>;
 

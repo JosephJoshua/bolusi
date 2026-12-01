@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import {
+  asDecider,
   asPerson,
   makeIdentityHarness,
   provision,
@@ -440,7 +441,13 @@ async function storeWithOwners() {
     roleKeys: ['store_owner'],
   });
   const device = await seedDevice(h, { tenantId, storeId: s1, enrolledBy: ownerId });
+  // Owner powers are what these tests are about, so each person's approval PIN opened a decision
+  // session here; the decision gate itself is tested apart (below).
   const as = async (userId: string) => ({
+    ...bearer(device.token),
+    ...(await asDecider(h, device.token, userId)),
+  });
+  const signedIn = async (userId: string) => ({
     ...bearer(device.token),
     ...(await asPerson(h, device.token, userId)),
   });
@@ -450,6 +457,7 @@ async function storeWithOwners() {
     ownerId,
     storeOwner,
     as,
+    signedIn,
     deviceId: device.deviceId,
     cashier: await roleIdOf(h, tenantId, 'cashier'),
     technician: await roleIdOf(h, tenantId, 'technician'),
@@ -605,6 +613,62 @@ test('a store owner deactivates and reactivates a cashier of their store', async
       .executeTakeFirstOrThrow();
     expect(row.status).toBe(status);
   }
+});
+
+// ── Decisions online need the approval PIN on a shared device (owner decision 2026-11-25) ───────
+// A sign-in PIN's verifier sits on the device, so its session proves the person but not their
+// decisions: deactivating someone or making an owner needs the decision session the approval PIN
+// opens. Plain staff work (adding a cashier, a name) does not.
+test('on a shared device, a decision needs the approval PIN; a sign-in session is refused for it alone', async () => {
+  const s = await storeWithOwners();
+  const rina = await seedUser(h, {
+    tenantId: s.tenantId,
+    name: 'Rina',
+    storeIds: [s.s1],
+    roleKeys: ['cashier'],
+  });
+  const code = async (res: Response) =>
+    ((await res.json()) as { error: { code: string } }).error.code;
+
+  const deactivate = (headers: Record<string, string>) =>
+    h.app.request(`http://srv.test/v1/users/${rina}/deactivate`, { method: 'POST', headers });
+  const refused = await deactivate(await s.signedIn(s.storeOwner));
+  expect(refused.status).toBe(403);
+  expect(await code(refused)).toBe('DECISION_PIN_REQUIRED');
+  expect((await deactivate(await s.as(s.storeOwner))).status).toBe(200);
+
+  // Making an owner is the main owner's decision too.
+  const makeOwner = await h.app.request('http://srv.test/v1/users', {
+    method: 'POST',
+    headers: await s.signedIn(s.ownerId),
+    body: newStaff(s.s1, [s.storeOwnerRole]),
+  });
+  expect(makeOwner.status).toBe(403);
+  expect(await code(makeOwner)).toBe('DECISION_PIN_REQUIRED');
+
+  // Adding a cashier is no decision: the sign-in session is enough.
+  const cashier = await h.app.request('http://srv.test/v1/users', {
+    method: 'POST',
+    headers: await s.signedIn(s.storeOwner),
+    body: newStaff(s.s1, [s.cashier]),
+  });
+  expect(cashier.status).toBe(201);
+});
+
+test('someone without the permission is refused as before, never asked for an approval PIN', async () => {
+  const s = await storeWithOwners();
+  const cashier = await seedUser(h, {
+    tenantId: s.tenantId,
+    name: 'Kasir',
+    storeIds: [s.s1],
+    roleKeys: ['cashier'],
+  });
+  const res = await h.app.request(`http://srv.test/v1/users/${s.storeOwner}/deactivate`, {
+    method: 'POST',
+    headers: await s.signedIn(cashier),
+  });
+  expect(res.status).toBe(403);
+  expect(((await res.json()) as { error: { code: string } }).error.code).toBe('PERMISSION_DENIED');
 });
 
 test('LAST_ADMIN_PROTECTED: taking the last main owner role away is refused', async () => {
