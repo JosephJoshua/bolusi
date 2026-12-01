@@ -295,7 +295,11 @@ test('a question no measure answers says so without a second call; the counter m
   const { device, manager, cashier } = await setup();
   plan = { queries: [], cannot: 'Stok belum bisa ditanyakan.' };
   const res = await ask(device.token, manager, 'Stok LCD berapa?');
-  expect(res.body).toStrictEqual({ answer: 'Stok belum bisa ditanyakan.', results: [] });
+  expect(res.body).toStrictEqual({
+    answer: 'Stok belum bisa ditanyakan.',
+    results: [],
+    today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+  });
   expect(calls).toHaveLength(1);
   expect((await ask(device.token, cashier, 'Berapa omzet?')).status).toBe(403);
 });

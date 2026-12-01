@@ -139,8 +139,8 @@ not ask is left out), and the model words the answer from those results only. Th
 come back beside the answer so each figure can be checked. A question no measure answers
 gets one sentence saying so, without a second call.
 
-"Tanya AI" opens from the account menu on the phone and from the sidebar on the PC, for
-someone who holds the switch. The answer sits above "Sumber angka", one card per figure it was
+"Tanya AI" opens from the account menu and from Beranda on the phone, and from Beranda on the
+PC, for someone who holds the switch. The answer sits above "Sumber angka", one card per figure it was
 worded from (what it counts, the days, the stores, the total and its breakdown). A breakdown by
 store, person, brand, category or part carries a bar under each row, measured against the
 largest; a breakdown by day of up to 62 days is drawn as a column for every day (a day with
@@ -148,3 +148,20 @@ none at 0), its rows under "Rincian per hari". Charts are drawn from the figures
 counted, never by the model, and look the same on the phone and the PC
 (`device/models/assistant/model.ts` shapes them once). Asking needs
 the internet; with none, the screen says so and the question stays to ask again.
+
+## Saved charts (Beranda)
+
+Any figure under an answer can be kept with "Simpan ke Beranda". What is kept is only the
+figure's spec (`ChartSpec`: measure, breakdown, period and, when the question named them, its
+stores), never its numbers, in `ai_charts` per person, at most 12. A period that ran up to the
+day it was asked keeps moving ("Bulan ini", "Minggu ini" from Monday, "7 hari terakhir");
+one that ended before stays that range (`device/models/assistant/spec.ts`).
+
+`GET /v1/ai/charts` counts every saved chart again through the catalog, as the person, with no
+model call and no AI cost. A chart they may no longer read comes back without a result and
+says so. Nothing is cached on the device (least-privilege sync), so with no connection
+Beranda says so and offers "Coba lagi". Taking a chart off asks first.
+
+Beranda is the first tab on the phone and the top of the PC sidebar, only for someone with
+Tanya AI; Tanya AI itself opens from it. The app still opens on Perlu dicek (or Servisan),
+because that is where the counter's day starts.

@@ -14,7 +14,12 @@ import type { PinOutcome } from '@bolusi/device/bootstrap/session';
 import { proofKindsFor, type ProofKind } from '@bolusi/device/models/approval-pin/model';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import type { AiLimitsView } from '@bolusi/device/models/ai-limits/model';
-import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
+import type {
+  AssistantControls,
+  ChartsOutcome,
+  RemoveChartOutcome,
+  SaveChartOutcome,
+} from '@bolusi/device/bootstrap/assistant';
 import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
 import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
 import type { DeviceList } from '@bolusi/device/models/devices/model';
@@ -394,6 +399,18 @@ function LiveCounter({
               client
                 .call<AssistantOutcome>('assistant.ask', userId, question)
                 .catch((): AssistantOutcome => ({ kind: 'unavailable' })),
+            charts: () =>
+              client
+                .call<ChartsOutcome>('assistant.charts', userId)
+                .catch((): ChartsOutcome => ({ kind: 'unavailable' })),
+            saveChart: (spec) =>
+              client
+                .call<SaveChartOutcome>('assistant.saveChart', userId, spec)
+                .catch((): SaveChartOutcome => 'unavailable'),
+            removeChart: (id) =>
+              client
+                .call<RemoveChartOutcome>('assistant.removeChart', userId, id)
+                .catch((): RemoveChartOutcome => 'unavailable'),
           }
         : undefined,
     [canAskAi, client, userId],

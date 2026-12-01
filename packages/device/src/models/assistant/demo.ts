@@ -1,10 +1,12 @@
 // "Tanya AI" in the visual harnesses (PC demo, phone web gallery): canned answers through the same
 // controls the apps use on a server, so the screens draw real figures. NODE-SAFE.
-import type { AskRes } from '@bolusi/schemas';
+import { AI_CHARTS_MAX, type AskRes, type ChartSpec, type MeasureRes } from '@bolusi/schemas';
 
 import type { AssistantControls } from '../../bootstrap/assistant.js';
 
+import { savedCharts } from './charts.js';
 import { assistantAnswer } from './model.js';
+import { chartSpec } from './spec.js';
 
 const STORE = '01920000-0000-7000-8000-00000000d001';
 const STORE_2 = '01920000-0000-7000-8000-00000000d002';
@@ -129,8 +131,28 @@ const PARTS: AskRes = {
   ],
 };
 
-/** Answers every question with one week of two stores; "stok" is a question it cannot answer. */
-export function createDemoAssistantControls(): AssistantControls {
+/** The demo's "today": the end of the month the canned answers cover. */
+const DEMO_TODAY = '2026-11-30';
+
+/** Every canned figure, so a saved chart in the demo opens with one of them. */
+const FIGURES: readonly MeasureRes[] = [ANSWER, MONTH, COSTS, PARTS].flatMap((one) => one.results);
+
+/**
+ * Answers every question with one week of two stores; "stok" is a question it cannot answer.
+ * Beranda starts with `charts` saved (the month's payments, the costs), or none.
+ */
+export function createDemoAssistantControls({
+  charts = 'some',
+}: { readonly charts?: 'some' | 'none' } = {}): AssistantControls {
+  const answer = (res: AskRes) => assistantAnswer({ ...res, today: DEMO_TODAY });
+  let next = 0;
+  let saved: { id: string; spec: ChartSpec }[] =
+    charts === 'none'
+      ? []
+      : [MONTH, COSTS].map((res) => ({
+          id: `01920000-0000-7000-8000-0000000c000${String((next += 1))}`,
+          spec: chartSpec(res.results[0] as MeasureRes, DEMO_TODAY),
+        }));
   return {
     ask: async (question) => {
       await new Promise((resolve) => setTimeout(resolve, 600));
@@ -140,12 +162,38 @@ export function createDemoAssistantControls(): AssistantControls {
           answer: { answer: 'Stok barang belum bisa ditanyakan ke asisten.', figures: [] },
         };
       }
-      if (/pembayaran.*bulan/i.test(question)) {
-        return { kind: 'answered', answer: assistantAnswer(MONTH) };
-      }
-      if (/biaya/i.test(question)) return { kind: 'answered', answer: assistantAnswer(COSTS) };
-      if (/sparepart/i.test(question)) return { kind: 'answered', answer: assistantAnswer(PARTS) };
-      return { kind: 'answered', answer: assistantAnswer(ANSWER) };
+      if (/pembayaran.*bulan/i.test(question)) return { kind: 'answered', answer: answer(MONTH) };
+      if (/biaya/i.test(question)) return { kind: 'answered', answer: answer(COSTS) };
+      if (/sparepart/i.test(question)) return { kind: 'answered', answer: answer(PARTS) };
+      return { kind: 'answered', answer: answer(ANSWER) };
+    },
+    charts: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return {
+        kind: 'listed',
+        charts: savedCharts({
+          today: DEMO_TODAY,
+          charts: saved.map(({ id, spec }) => ({
+            id,
+            spec,
+            result:
+              FIGURES.find((one) => one.measure === spec.measure && one.by === spec.by) ?? null,
+          })),
+        }),
+      };
+    },
+    saveChart: async (spec) => {
+      if (saved.length >= AI_CHARTS_MAX) return 'full';
+      next += 1;
+      saved = [
+        ...saved,
+        { id: `01920000-0000-7000-8000-0000000c${String(next).padStart(4, '0')}`, spec },
+      ];
+      return 'saved';
+    },
+    removeChart: async (id) => {
+      saved = saved.filter((one) => one.id !== id);
+      return 'removed';
     },
   };
 }

@@ -685,5 +685,35 @@
     "dayRows": "Rincian per hari",
     "dayRowsHide": "Tutup rincian",
     "peak": "Tertinggi {amount} ({day})"
+  },
+  "charts": {
+    "title": "Beranda",
+    "save": "Simpan ke Beranda",
+    "saved": "Tersimpan di Beranda",
+    "saveFailed": {
+      "offline": "Belum terhubung internet. Coba simpan lagi nanti.",
+      "full": "Beranda sudah berisi 12 grafik. Hapus satu dulu.",
+      "denied": "Anda tidak bisa menyimpan grafik ini.",
+      "unavailable": "Grafik belum bisa disimpan. Coba lagi."
+    },
+    "remove": "Hapus",
+    "removeTitle": "Hapus grafik ini dari Beranda?",
+    "removeBody": "{title} tidak lagi muncul di Beranda. Angkanya tetap ada.",
+    "gone": "Angka ini tidak bisa Anda lihat lagi.",
+    "empty": "Belum ada grafik",
+    "emptyBody": "Tanyakan angka usaha Anda di Tanya AI, lalu simpan grafiknya ke sini.",
+    "openAssistant": "Buka Tanya AI",
+    "failure": {
+      "offline": "Belum terhubung internet. Grafik muncul lagi setelah terhubung.",
+      "denied": "Anda tidak bisa membuka Beranda.",
+      "unavailable": "Grafik belum bisa dibuka. Coba lagi."
+    },
+    "retry": "Coba lagi",
+    "period": {
+      "month": "Bulan ini",
+      "week": "Minggu ini",
+      "today": "Hari ini",
+      "days": "{days} hari terakhir"
+    }
   }
 }

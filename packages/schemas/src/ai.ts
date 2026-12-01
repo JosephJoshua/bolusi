@@ -279,6 +279,8 @@ export const MeasureRes = z.object({
   by: z.enum(AI_BREAKDOWNS),
   /** The stores the figures cover: those asked, or every one the person may read it in. */
   stores: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
+  /** True when only the stores asked for were counted, not every store the person may read. */
+  scoped: z.literal(true).optional(),
   /**
    * One row per store, day, technician, phone brand, category or part (one row for `total`),
    * largest first; days in order.
@@ -298,6 +300,8 @@ export const AskRes = z.object({
   answer: z.string().nullable(),
   /** The figures the answer was worded from, to show beside it. */
   results: z.array(MeasureRes),
+  /** The store day (WIT) it was asked on, so a figure kept as a chart keeps "this month". */
+  today: zDay.optional(),
 });
 export type AskRes = z.infer<typeof AskRes>;
 
@@ -310,7 +314,7 @@ export const ChartPeriod = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('month') }).strict(),
   z.object({ kind: z.literal('week') }).strict(),
   z
-    .object({ kind: z.literal('days'), days: z.number().int().min(2).max(AI_MEASURE_MAX_DAYS) })
+    .object({ kind: z.literal('days'), days: z.number().int().min(1).max(AI_MEASURE_MAX_DAYS) })
     .strict(),
   z.object({ kind: z.literal('range'), from: zDay, to: zDay }).strict(),
 ]);

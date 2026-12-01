@@ -501,9 +501,11 @@ export function createAiRouter(deps: ServerDeps) {
             }
             return out;
           });
-          if (results.length === 0) return c.json({ answer: plan.cannot, results: [] });
+          if (results.length === 0) {
+            return c.json({ answer: plan.cannot, results: [], today: context.today });
+          }
           const answer = await assistantCall(caller, answerRequest(question, results, context));
-          return c.json({ answer, results });
+          return c.json({ answer, results, today: context.today });
         }),
       )
       .post('/read/receipt', zJson(ReadReceiptReq), (c) => {
