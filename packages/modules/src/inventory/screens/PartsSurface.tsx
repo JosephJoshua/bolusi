@@ -35,6 +35,8 @@ import { useInventoryRuntime } from '../runtime.js';
 import { CategoryForm, CategoryList } from './CategoryScreens.js';
 import { CountStep } from './CountStep.js';
 import { RusakStep } from './RusakStep.js';
+import type { PriceList } from '../../sales/item-prices.js';
+import { PriceStep } from '../../sales/screens/ItemPrices.js';
 import type { RusakMove } from '../item-actions.js';
 import { FilterStep } from './FilterStep.js';
 import { PartDetail } from './PartDetail.js';
@@ -49,6 +51,12 @@ type View =
   | { readonly kind: 'edit'; readonly part: ItemDetailRow }
   | { readonly kind: 'count'; readonly part: ItemRow }
   | { readonly kind: 'rusak'; readonly part: ItemRow; readonly move: RusakMove }
+  | {
+      readonly kind: 'prices';
+      readonly part: ItemDetailRow;
+      readonly list: PriceList;
+      readonly cost: number | null;
+    }
   | { readonly kind: 'filter' }
   | { readonly kind: 'categories' }
   | { readonly kind: 'category'; readonly category?: CategoryRow | undefined }
@@ -72,6 +80,7 @@ function shownPart(view: View): string | null {
     case 'edit':
     case 'count':
     case 'rusak':
+    case 'prices':
       return view.part.id;
     default:
       return null;
@@ -176,6 +185,7 @@ export function PartsSurface({
         case 'edit':
         case 'count':
         case 'rusak':
+        case 'prices':
           leave({ kind: 'part', itemId: view.part.id });
           return;
       }
@@ -219,6 +229,7 @@ export function PartsSurface({
         onEdit={(part) => setView({ kind: 'edit', part })}
         onCount={(part) => setView({ kind: 'count', part })}
         onRusak={(part, move) => setView({ kind: 'rusak', part, move })}
+        onEditPrices={(part, list, cost) => setView({ kind: 'prices', part, list, cost })}
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
@@ -275,6 +286,21 @@ export function PartsSurface({
                 view.part.id,
                 matched ? 'inventory.done.countedSame' : 'inventory.done.counted',
               )
+            }
+            onCancel={() => openPart(view.part.id)}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'prices':
+        return (
+          <PriceStep
+            chrome={chrome}
+            itemId={view.part.id}
+            itemName={view.part.name}
+            list={view.list}
+            cost={view.cost}
+            onDone={(saved) =>
+              openPart(view.part.id, saved === null ? null : 'inventory.done.pricesSaved')
             }
             onCancel={() => openPart(view.part.id)}
             onRegisterDiscardGuard={registerGuard}

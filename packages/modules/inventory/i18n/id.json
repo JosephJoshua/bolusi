@@ -221,7 +221,8 @@
     "archived": "Barang diarsipkan.",
     "restored": "Barang aktif kembali.",
     "taken": "Sparepart diambil.",
-    "putBack": "Sparepart dikembalikan ke stok."
+    "putBack": "Sparepart dikembalikan ke stok.",
+    "pricesSaved": "Harga jual disimpan."
   },
   "discard": {
     "title": "Keluar tanpa menyimpan?",
