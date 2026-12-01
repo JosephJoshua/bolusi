@@ -52,27 +52,18 @@ export interface AssistantFigure {
   readonly days: AssistantDays | null;
 }
 
-/** A day-by-day column chart: one column per day, the tallest labelled. */
+/** A day-by-day chart: every day of the period in order, a day with none at 0. */
 export interface AssistantDays {
-  readonly columns: readonly {
-    readonly day: string;
-    /** "30 November 2026: 12", what pointing at or reading the column says. */
-    readonly label: string;
-    /** The day's figure, 0 for a day with none. */
-    readonly value: number;
-    readonly share: number;
-  }[];
-  /** The same days as chart points (`TrendChart`): what pointing at each one says. */
+  /** The days as chart points (`TrendChart`): what pointing at each one says. */
   readonly points: readonly DayPoint[];
+  /** A line over a long period, columns over a short one. */
+  readonly kind: 'area' | 'columns';
   /** Short axis amounts: "1,2 jt", "12". */
   readonly tick: (value: number) => string;
   /** A count, whose axis steps stay whole. */
   readonly whole: boolean;
-  /** "Tertinggi Rp 1.305.000 (27 Nov)", over the chart's top line. */
+  /** "Tertinggi Rp 1.305.000 (27 Nov)", said over the chart and read out for it. */
   readonly peak: string;
-  /** "1 Nov" and "30 Nov" under the first and last column. */
-  readonly first: string;
-  readonly last: string;
 }
 
 /** One day of a day chart, as `TrendChart` (`@bolusi/ui/chart`) draws and reads it. */
@@ -90,7 +81,10 @@ export interface DayPoint {
   };
 }
 
-/** The longest period drawn as day columns; a longer one keeps its rows only. */
+/** The most days drawn as columns; more read better as a line. */
+export const ASSISTANT_COLUMNS_MAX = 14;
+
+/** The longest period drawn as a day chart; a longer one keeps its rows only. */
 export const ASSISTANT_DAYS_MAX = 62;
 
 /** A figure of an answer, with what keeping it on Beranda saves. */
@@ -163,15 +157,6 @@ function dayColumns(result: MeasureRes): AssistantDays | null {
   const peak = Math.max(0, ...days.map((day) => byDay.get(day) ?? 0));
   const peakDay = days.find((day) => (byDay.get(day) ?? 0) === peak) ?? result.from;
   return {
-    columns: days.map((day) => {
-      const value = byDay.get(day) ?? 0;
-      return {
-        day,
-        label: `${dayName(day)}: ${amount(result.unit, value)}`,
-        value,
-        share: peak === 0 ? 0 : Math.max(0, value) / peak,
-      };
-    }),
     points: days.map((day) => {
       const value = byDay.get(day) ?? 0;
       return {
@@ -187,11 +172,10 @@ function dayColumns(result: MeasureRes): AssistantDays | null {
         },
       };
     }),
+    kind: days.length > ASSISTANT_COLUMNS_MAX ? 'area' : 'columns',
     whole: result.unit !== 'rupiah',
     tick: result.unit === 'rupiah' ? formatShortAmount : (value) => formatNumber(value),
     peak: t('auth.assistant.peak', { amount: amount(result.unit, peak), day: shortDay(peakDay) }),
-    first: shortDay(days[0] ?? result.from),
-    last: shortDay(days[days.length - 1] ?? result.to),
   };
 }
 
@@ -207,7 +191,7 @@ export function assistantFigure(result: MeasureRes, index: number): AssistantFig
   const rows: readonly MeasureRes['rows'][number][] =
     days === null
       ? result.rows
-      : days.columns.map((column) => ({ key: column.day, label: column.day, value: column.value }));
+      : days.points.map((point) => ({ key: point.key, label: point.key, value: point.value }));
   return {
     key: `${String(index)}:${result.measure}:${result.by}`,
     title: measureName(result.measure),

@@ -142,16 +142,22 @@ test('a breakdown by day becomes a column for every day, a day with none at 0', 
   });
   const figure = view.figures[0];
   expect(figure?.bars).toBe(false);
-  expect(figure?.days).toEqual({
-    columns: [
-      { day: '2026-11-29', label: '29 November 2026: Rp\u00A0200.000', value: 200_000, share: 1 },
-      { day: '2026-11-30', label: '30 November 2026: Rp\u00A00', value: 0, share: 0 },
-      { day: '2026-12-01', label: '1 Desember 2026: Rp\u00A050.000', value: 50_000, share: 0.25 },
-    ],
-    peak: 'Tertinggi Rp\u00A0200.000 (29 Nov)',
-    first: '29 Nov',
-    last: '1 Des',
+  const days = figure?.days;
+  expect(days?.kind).toBe('columns');
+  expect(days?.whole).toBe(false);
+  expect(days?.peak).toBe('Tertinggi Rp\u00A0200.000 (29 Nov)');
+  expect(days?.points.map((point) => [point.key, point.value, point.axisLabel])).toEqual([
+    ['2026-11-29', 200_000, '29 Nov'],
+    ['2026-11-30', 0, '30 Nov'],
+    ['2026-12-01', 50_000, '1 Des'],
+  ]);
+  expect(days?.points[1]?.tip).toEqual({
+    title: '30 November 2026',
+    value: 'Rp\u00A00',
+    compare: null,
+    change: null,
   });
+  expect(days?.tick(1_500_000)).toBe('1,5\u00A0jt');
   // Every day is a row too, the one with none quieter.
   expect(figure?.rows).toEqual([
     { key: '2026-11-29', label: '29 Nov', value: 'Rp\u00A0200.000', quiet: false, share: 1 },
