@@ -48,6 +48,8 @@
     "numberUsed": "Nomor ini sudah dipakai.",
     "notReceived": "Harga beli hanya untuk barang yang sudah diterima.",
     "costNotYours": "Anda tidak dapat mengubah harga beli ini.",
+    "costAtAverage": "Barang yang kembali masuk dengan harga beli rata-rata.",
+    "moreThanInRusak": "Jumlah melebihi isi Rusak.",
     "opnameNotFound": "Stok opname ini tidak ditemukan di toko ini.",
     "opnameAlreadyOpen": "Toko ini masih punya stok opname yang belum selesai.",
     "opnameClosed": "Stok opname ini sudah selesai.",

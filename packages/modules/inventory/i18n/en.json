@@ -48,6 +48,8 @@
     "numberUsed": "This number is already used.",
     "notReceived": "A buy price only goes on stock that arrived.",
     "costNotYours": "You can’t change this buy price.",
+    "costAtAverage": "A part coming back comes in at the average buy price.",
+    "moreThanInRusak": "That is more than Rusak holds.",
     "opnameNotFound": "This stock opname is not in this store.",
     "opnameAlreadyOpen": "This store still has a stock opname open.",
     "opnameClosed": "This stock opname is already closed.",

@@ -1,0 +1,198 @@
+# State machines and user flows
+
+A map of every record that moves through states, who moves it, and where the
+screens and the server decide the same thing. Rules (`rules.ts`) are the
+transitions; appliers fold what the server accepted. Code is the authority; this
+page says where to look and what the shop sees.
+
+## How a state is decided
+
+| Record                  | State held as                                | Offered on screen by                    | Shared with the rule?                 |
+| ----------------------- | -------------------------------------------- | --------------------------------------- | ------------------------------------- |
+| Servisan                | `outcome` × `location` columns               | `ticketActions` (`repair/flows.ts`)     | No: mirrors `repair/rules.ts` by hand |
+| Price line              | `status` column                              | `ticketActions` (`decidePrice`)         | No                                    |
+| Approval request        | `status` column, `closed` derived on read    | `approvals/queries.ts`                  | Yes (`requireWaiting`, `basis`)       |
+| Supplier order          | `status` + stage folded from deliveries      | `orderActions(orderStage)`              | Yes                                   |
+| Supplier bill / payment | `status` / `voidedAt`; balances folded       | `payments/balances.ts`                  | Yes                                   |
+| Supplier return         | folded from settlements (`returns/state.ts`) | `ReturnState.lines[].open`              | Yes                                   |
+| Transfer                | folded (`transfers/state.ts`)                | `transferActions`                       | Yes                                   |
+| Stock opname            | `stage` column                               | `opnameOpen`, `takesCountAt`, `view.ts` | Yes                                   |
+| Money entry             | `voidedBy`, `checkedOutcome`                 | Kas screens                             | Rules only                            |
+| QRIS charge             | server table (`apps/server/src/qris`)        | `qris-hooks.tsx`                        | Server only                           |
+| Op sync, sync loop      | `packages/core/src/state-machines`           | sync status screen                      | Explicit tables with parity tests     |
+
+Where a fold is shared, a screen cannot offer what the server refuses. The
+servisan is the one large machine whose screen side is written apart from its
+rules: `test/repair-flows.test.ts` runs every offered action through its
+command and checks every accepted one is offered, for each role and state, and
+`staleStep` re-checks an open step against `ticketActions`. Change both together.
+
+## Servisan
+
+Two axes, kept apart so "cancelled, still in the store" is visible.
+
+```mermaid
+stateDiagram-v2
+  [*] --> received: ticket_opened (counter)
+  received --> in_repair: work_started (+before photo, takes it over)
+  received --> waiting_for_parts: work_paused
+  in_repair --> waiting_for_parts: work_paused
+  waiting_for_parts --> in_repair: work_started (resume)
+  in_repair --> repaired: marked_repaired (+after photo)
+  repaired --> in_repair: work_started (reopen)
+  received --> cancelled: ticket_cancelled (owner/Manajer, or approved request)
+  in_repair --> cancelled
+  waiting_for_parts --> cancelled
+  repaired --> cancelled: only if never handed over
+  repaired --> handedOver: device_returned (paid or Bayar nanti, checks done)
+  cancelled --> handedOver: device_returned (fee settled)
+  handedOver --> repaired: handover_reversed (24 h, owner/Manajer)
+  handedOver --> cancelled: handover_reversed (cancelled one)
+```
+
+`handedOver` is `location = returned`; the outcome stays `repaired` or
+`cancelled`. Every work step needs `location = in_store` and not cancelled
+(`requireOpen`).
+
+| Step                    | Server rule demands                                                      | Screen offers it when                      |
+| ----------------------- | ------------------------------------------------------------------------ | ------------------------------------------ |
+| Ambil (claim)           | open; not already yours; v2 names whom it takes from                     | open, not yours, not repaired              |
+| Ganti teknisi           | open; new person holds `repair.work`                                     | open + assign                              |
+| Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo      | same three outcomes                        |
+| Tunggu sparepart        | received or in repair                                                    | same                                       |
+| Selesai                 | in repair; an after photo since the last start                           | in repair                                  |
+| Ubah harga / usul harga | open; owner permission for anything lowering the bill                    | open; counter changes, technician proposes |
+| Batalkan                | open; never handed over before; fee not below the store's beyond limit   | open, never handed over                    |
+| Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed | same                                       |
+| Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim on it  | same                                       |
+| Ubah biaya batal        | cancelled; fee not below what was charged                                | cancelled + cancel permission              |
+| Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min           | the toast after that change                |
+
+Flags read from the record, never stored as a state: **Belum diambil**
+(finished, in the store, waited the store's days), **Tidak ditemukan** (the
+latest Cek HP missed it), **Kualitas lain** (a part in a grade the customer did
+not agree to). A **warranty claim** is a new servisan linking to a repaired one
+that went home; it runs the same machine.
+
+**Price lines:** `intake` at opening; a technician's proposal or a counter
+change waiting for the customer is `proposed`, then `applied` or `declined`.
+A proposal holds back the handover of a repaired phone, not of a cancelled one.
+
+## Approval request
+
+```mermaid
+stateDiagram-v2
+  [*] --> waiting: requested (asker holds the action or may ask)
+  waiting --> approved: approved (not the asker, within limit; runs the action)
+  waiting --> rejected: rejected (not the asker)
+  waiting --> withdrawn: withdrawn (asker only)
+  waiting --> closed: target changed (derived on read)
+```
+
+Kinds: repair discount, cancel, cancel fee, charged cancel fee, Bayar nanti, DP
+fix; money void, refund, cash out, reduce charge; pay kasbon. One waiting request
+per decision and record. `closed` is not stored: a waiting request whose record
+moved on reads as closed and the server refuses answering it.
+
+## Buying, bills and returns
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft
+  draft --> ordered: Pesan
+  draft --> cancelled
+  ordered --> partial: a delivery, something still to come
+  partial --> received: everything came
+  ordered --> received
+  partial --> over: a line came over its quantity
+  ordered --> cancelled: nothing more to wait for
+  partial --> cancelled
+```
+
+`partial`, `received` and `over` are folded from deliveries; two phones
+receiving offline never clash. A delivery recorded before a cancel still counts.
+
+- **Bill:** `open` → `void` (owner). Payments on a voided bill become the
+  supplier's credit, which pays their next bills by due date.
+- **Supplier payment:** recorded → voided (refused once a later count of its
+  drawer was settled).
+- **Return:** parts leave at once; each part is settled `replaced`, `refused` or
+  `credited` (credit needs the bills permission) until nothing is still out.
+
+## Transfers between stores
+
+Folded per part: sent − arrived − back − written off + found. Stage:
+`sent` → `partial` → `done`, `cancelled` (only while untouched), or `over`
+(more accounted for than sent, after an offline arrival crossed a cancel or a
+settlement). The receiving store receives; only the sending owner settles
+`missing` (back on the shelf or written off) and `over` (arrived after all).
+`over` transfers are listed in Perlu dicek for whoever settles them.
+
+## Stock opname
+
+```mermaid
+stateDiagram-v2
+  [*] --> counting: started (one open per store)
+  counting --> submitted: counting ended
+  submitted --> counting: recount asked (by someone else)
+  counting --> rejected: Batalkan opname
+  submitted --> rejected
+  submitted --> approved: approved within stock loss limit, not by a counter (owners excepted)
+```
+
+A count made offline before submit still lands while `submitted`. Approval posts
+one `stock_adjusted` per changed part; an approved opname missing some shows as
+"belum diterapkan" in Perlu dicek.
+
+## Money
+
+Entries are facts; corrections are new entries. A payment is `live` → `voided`
+(owner or Manajer within the refund limit, drawer user), and a non-cash one is
+ticked `matched` or `missing` in Cocokkan mutasi (re-tickable). A cash move is
+voided until a later count of its drawer is settled. A count records what was
+counted; an owner's adjustment settles that count once. Kasbon, its repayments
+and a month's pay each post with their pay record under the same id and are
+voided as a pair.
+
+**QRIS charge** (server): `open` (10 min) → `paid` (webhook, sweep or device
+check records the payment as the system device), `cancelled` by the counter
+(still payable until it expires; a late payment shows as an overpayment), or
+expired. One open QR per bill blocks other methods.
+
+## Platform
+
+- **Op sync:** `local` → `synced` or `rejected` (terminal); a refused change
+  shows to its author until "Tandai sudah dicek". See
+  `core/src/state-machines/op-sync-status.ts`.
+- **Sync loop:** `idle` → `pushing` → `pulling` → `idle`, `backoff` on transport
+  failure (`sync/loop-machine.ts`). Three token refusals over 10 min:
+  `device_unrecognised`, re-enrol offered.
+- **Device:** `active` → `revoked` (Blokir; deactivating someone revokes their
+  personal phone). A revoked device erases itself on its next `DEVICE_REVOKED`.
+- **Person session:** PIN unlock on the device; owner extras pulled after the
+  server's PIN check and dropped on lock, switch or close.
+
+## Who does what (preset roles)
+
+| Place       | Kasir                                                       | Teknisi                                | Manajer                                         | Owner                                   |
+| ----------- | ----------------------------------------------------------- | -------------------------------------- | ----------------------------------------------- | --------------------------------------- |
+| Servisan    | intake, assign, price, handover; asks to cancel or discount | claim, work, propose price, take parts | everything, drops within limits                 | everything                              |
+| Kas         | take payments, move and count own drawer                    | –                                      | + income, refunds, voids, Bayar nanti in limits | + settle counts, accounts               |
+| Barang      | see stock, take parts                                       | see stock, take parts                  | + count, correct, receive, send, opname         | + buy, bills, returns, settle transfers |
+| Perlu dicek | –                                                           | –                                      | requests and counts they may act on             | everything                              |
+| Gaji        | own statement                                               | own statement                          | + kasbon                                        | everything                              |
+
+Each employee can do the whole job on a phone or a PC: every place above has a
+phone screen (`<module>/screens`) and a PC page (`<module>/desktop`) over one
+shared hook.
+
+## Open questions (2026-12-01)
+
+Put to Joseph; record the answers here or in product scope.
+
+1. Selesai on a servisan someone else holds leaves it with them, so commission
+   goes to the holder, not "whoever finished it".
+2. A phone never collected has no end state besides handover.
+3. A warranty claim can be opened only at the store that did the repair.
+4. The Kasir preset cannot receive supplier deliveries or transfers.
+5. An order that came over its quantity warns forever and is not in Perlu dicek.

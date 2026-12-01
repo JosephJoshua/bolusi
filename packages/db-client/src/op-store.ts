@@ -26,6 +26,7 @@ import { sql, type Kysely } from 'kysely';
 
 import {
   insertOpLogRow,
+  PERSON_OP_TABLE,
   type ChainHead,
   type OpAppendStore,
   type OpAppendTx,
@@ -95,6 +96,26 @@ function makeTx(db: Kysely<ClientDatabase>): OpAppendTx {
         SELECT 1 AS one FROM operations WHERE id = ${id} LIMIT 1
       `.execute(db);
       return rows.rows.length > 0;
+    },
+
+    async latestEntityTimestamp(entityType: string, entityId: string): Promise<number | null> {
+      // A signed-in owner's extra records live in the person log (core sync/person-store.ts) while
+      // they are signed in, so a change to one of those is stamped after it too.
+      const personLog = await sql<{ one: number }>`
+        SELECT 1 AS one FROM temp.sqlite_master WHERE type = 'table' AND name = ${PERSON_OP_TABLE}
+      `.execute(db);
+      const tables = personLog.rows.length > 0 ? ['operations', PERSON_OP_TABLE] : ['operations'];
+      let latest: number | null = null;
+      for (const table of tables) {
+        const rows = await sql<{ latest: number | null }>`
+          SELECT max(timestamp_ms) AS latest FROM ${sql.table(table)}
+          WHERE entity_type = ${entityType} AND entity_id = ${entityId}
+            AND sync_status <> 'rejected'
+        `.execute(db);
+        const found = rows.rows[0]?.latest;
+        if (found !== null && found !== undefined) latest = Math.max(latest ?? 0, Number(found));
+      }
+      return latest;
     },
 
     async insertOp(row: OpRow): Promise<void> {

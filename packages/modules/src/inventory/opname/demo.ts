@@ -14,6 +14,7 @@ import {
   foldOpnameLines,
   latestCounts,
   lossValue,
+  unpricedLoss,
   pendingRecounts,
   stockAt,
   type OpnameCount,
@@ -188,6 +189,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       foundQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.counted - a.expected), 0),
       uncountedWithStock: reviewLines.filter((l) => l.counted === null && l.expected !== 0).length,
       lossValue: costs ? lossValue(adjustments, averages) : null,
+      unpricedLoss: costs ? unpricedLoss(adjustments, averages) : null,
       gainValue: costs ? gain : null,
     };
   };
