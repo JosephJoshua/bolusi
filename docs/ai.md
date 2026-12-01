@@ -39,6 +39,16 @@ a row is skipped for a minute. Providers are switched on by setting their keys
 (`AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY`, `AI_DEEPSEEK_API_KEY`) with
 `AI_RP_PER_USD`; with no key, AI is off.
 
+Free keys (`AI_GEMINI_FREE_API_KEY` for Google AI Studio's free tier,
+`AI_QWEN_FREE_API_KEY` for a Model Studio account's free quota) are tried before
+any paid key, in the route's own model order, for every feature including scans
+(Joseph, 2026-12-01). The free tier lets the provider train on and read what it
+is sent; Joseph accepted that. A free call costs the business Rp 0, so limits
+count only real spending. Each `ai_calls` row says which key paid (`account`),
+what was paid (`cost_mrp`) and the listed price (`list_mrp`). A spent free quota
+(HTTP 429) hands over to the paid key, and the free key has its own breaker. A
+free key's project must have no billing, or the provider charges it.
+
 ## Reading paper
 
 `POST /v1/ai/read/nota` reads a supplier's nota from a photo the store already

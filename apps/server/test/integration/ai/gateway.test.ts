@@ -35,10 +35,11 @@ function scripted(answer: (modelId: string) => string | Error): AiProvider & { c
 }
 
 // Rp 16.000 a dollar keeps the sums readable.
-function gateway(providers: AiProviders): AiGateway {
+function gateway(providers: AiProviders, freeProviders: AiProviders = {}): AiGateway {
   return createAiGateway({
     forTenant: h.idb.forTenant,
     providers,
+    freeProviders,
     rpPerUsd: 16_000,
     now: () => h.clock.now(),
     newId: () => uuidv7(h.clock.now()),
@@ -105,6 +106,51 @@ test('a reply is settled at its real cost and logged against the caller', async 
       error: null,
     },
   ]);
+});
+
+test('a free key answers first and costs nothing; its list price is still logged', async () => {
+  const { caller, p } = await setup();
+  const qwen = scripted(() => '{"paid":true}');
+  const freeGemini = scripted(() => '{"free":true}');
+  const result = await gateway({ qwen }, { gemini: freeGemini }).run(caller, 'assistant', ask());
+  // A model the route already trusts for questions, on its free key, before any paid one.
+  expect(result).toStrictEqual({
+    value: { free: true },
+    model: 'gemini-3.8-flash',
+    costMilliRp: 0,
+  });
+  expect(qwen.calls).toHaveLength(0);
+  const rows = await h.idb.forTenant(p.tenantId, (db) =>
+    db
+      .selectFrom('aiCalls')
+      .select(['model', 'account', 'costMrp', 'listMrp', 'status'])
+      .where('tenantId', '=', p.tenantId)
+      .execute(),
+  );
+  // 1.000 in × $0.75/M + 100 out × $3.75/M = $0.001125 → Rp 18.
+  expect(rows).toStrictEqual([
+    {
+      model: 'gemini-3.8-flash',
+      account: 'free',
+      costMrp: '0',
+      listMrp: '18000',
+      status: 'settled',
+    },
+  ]);
+});
+
+test('a spent free quota hands over to the paid key, and its own breaker stops asking', async () => {
+  const { caller } = await setup();
+  const freeGemini = scripted(() => new AiProviderError('HTTP 429', true));
+  const qwen = scripted(() => '{}');
+  const g = gateway({ qwen }, { gemini: freeGemini });
+  for (let i = 0; i < 4; i += 1) {
+    const result = await g.run(caller, 'assistant', ask());
+    expect(result.model).toBe('qwen3.7-plus');
+    expect(result.costMilliRp).toBe(8_960);
+  }
+  expect(freeGemini.calls).toHaveLength(3);
+  expect(qwen.calls).toHaveLength(4);
 });
 
 test('a failing model hands over to the next, and after three failures it is skipped', async () => {
