@@ -325,19 +325,91 @@ export const MeasureRes = z.object({
 export type MeasureRes = z.infer<typeof MeasureRes>;
 
 // ============ POST /v1/ai/ask ============
-/** An owner's question about the business's figures, in their own words. */
-export const AskReq = z.object({ question: z.string().trim().min(1).max(500) }).strict();
+/** The most follow-up questions offered under one answer. */
+export const AI_FOLLOW_UPS_MAX = 3;
+
+/**
+ * An owner's question about the business's figures, in their own words. With `conversationId` it
+ * follows on from that conversation's earlier questions ("dan bulan lalu?"); without, it starts one.
+ */
+export const AskReq = z
+  .object({
+    question: z.string().trim().min(1).max(500),
+    conversationId: z.string().uuid().optional(),
+  })
+  .strict();
 export type AskReq = z.infer<typeof AskReq>;
 
 export const AskRes = z.object({
-  /** The answer in Indonesian, worded from `results` only; null when nothing could answer it. */
+  /**
+   * The answer in Indonesian, worded from `results` only; a question back when the question could
+   * be read two ways; null when nothing could answer it.
+   */
   answer: z.string().nullable(),
   /** The figures the answer was worded from, to show beside it. */
   results: z.array(MeasureRes),
   /** The store day (WIT) it was asked on, so a figure kept as a chart keeps "this month". */
   today: zDay.optional(),
+  /** The conversation it belongs to, to ask the next question in. */
+  conversationId: z.string().uuid().optional(),
+  /** This question and answer within it. */
+  turnId: z.string().uuid().optional(),
+  /** Questions to ask next, or the choices of a question back; tapping one asks it. */
+  followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX).optional(),
 });
 export type AskRes = z.infer<typeof AskRes>;
+
+// ============ /v1/ai/conversations ============
+/** How long a conversation is kept after its last question. */
+export const AI_CONVERSATION_KEEP_DAYS = 90;
+/** The most conversations listed, newest first. */
+export const AI_CONVERSATIONS_LISTED = 50;
+
+/** GET /v1/ai/conversations: the person's own conversations, newest first. */
+export const ConversationsRes = z.object({
+  conversations: z.array(
+    z.object({
+      id: z.string().uuid(),
+      /** Its first question. */
+      title: z.string(),
+      /** Epoch ms of its last question. */
+      updatedAt: z.number().int(),
+    }),
+  ),
+});
+export type ConversationsRes = z.infer<typeof ConversationsRes>;
+
+/** One question and its answer, as it was answered then. */
+export const ConversationTurn = z.object({
+  id: z.string().uuid(),
+  question: z.string(),
+  /**
+   * Null when nothing answered it, or when the person may no longer read a figure it was worded
+   * from (`hidden`): then neither the answer nor its figures are shown again.
+   */
+  answer: z.string().nullable(),
+  results: z.array(MeasureRes),
+  hidden: z.literal(true).optional(),
+  today: zDay,
+  followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX),
+  /** The person's thumbs up (true) or down (false), if given. */
+  helpful: z.boolean().nullable(),
+  /** Epoch ms. */
+  askedAt: z.number().int(),
+});
+export type ConversationTurn = z.infer<typeof ConversationTurn>;
+
+/** GET /v1/ai/conversations/:id: its questions and answers, oldest first. */
+export const ConversationRes = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  turns: z.array(ConversationTurn),
+});
+export type ConversationRes = z.infer<typeof ConversationRes>;
+
+/** PUT /v1/ai/conversations/:id/turns/:turnId/feedback: whether an answer helped. */
+export const TurnFeedbackReq = z.object({ helpful: z.boolean() }).strict();
+export type TurnFeedbackReq = z.infer<typeof TurnFeedbackReq>;
 
 // ============ /v1/ai/charts ============
 /**

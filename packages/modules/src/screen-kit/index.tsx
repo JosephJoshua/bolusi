@@ -99,6 +99,15 @@ export {
 export { useListFilterStep, type OnFilterStep } from './filter-step.js';
 export { useAsk, type AskState } from './ask.js';
 export {
+  useChat,
+  useChatHistory,
+  type ChatHistory,
+  type ChatHistoryState,
+  type ChatKept,
+  type ChatState,
+  type ChatTurn,
+} from './chat.js';
+export {
   useChartSaves,
   useSavedCharts,
   type ChartSaveState,

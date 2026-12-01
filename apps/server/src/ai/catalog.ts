@@ -411,6 +411,11 @@ export function measureBreakdowns(measure: AiMeasure): readonly AiBreakdown[] {
   return MEASURES[measure].breakdowns;
 }
 
+/** The read permission a measure's figures need, in each store they cover. */
+export function measurePermission(measure: AiMeasure): string {
+  return MEASURES[measure].permission;
+}
+
 /** Which filters a measure takes, for the planner. */
 export function measureFilters(measure: AiMeasure): readonly AiFilter[] {
   return MEASURES[measure].filters;

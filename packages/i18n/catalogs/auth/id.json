@@ -700,7 +700,31 @@
       "technician": "Teknisi {words}",
       "part": "{words}",
       "supplier": "Supplier {words}"
-    }
+    },
+    "newChat": "Percakapan baru",
+    "stop": "Hentikan",
+    "stopped": "Jawaban dihentikan.",
+    "followUp": "Pertanyaan lanjutan",
+    "placeholderFollowUp": "Tanya lanjutan",
+    "helpful": "Jawaban membantu",
+    "notHelpful": "Jawaban kurang membantu",
+    "rated": "Terima kasih.",
+    "hidden": "Jawaban ini tidak ditampilkan lagi karena Anda tidak lagi diizinkan melihat angkanya.",
+    "history": {
+      "title": "Riwayat",
+      "open": "Buka riwayat",
+      "today": "Hari ini",
+      "yesterday": "Kemarin",
+      "empty": "Belum ada percakapan.",
+      "kept": "Percakapan disimpan {days} hari sejak pertanyaan terakhir.",
+      "delete": "Hapus percakapan",
+      "confirmDelete": "Hapus percakapan ini?",
+      "confirmDeleteBody": "Percakapan ini akan dihapus dan tidak dapat dibuka lagi.",
+      "gone": "Percakapan ini sudah dihapus.",
+      "loading": "Memuat riwayat…"
+    },
+    "askAgain": "Tanya lagi",
+    "welcome": "Tanyakan angka usaha Anda"
   },
   "charts": {
     "title": "Beranda",

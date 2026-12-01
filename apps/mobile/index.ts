@@ -43,6 +43,7 @@ import {
   createFetchAiLimits,
   createFetchAssistant,
   createFetchCharts,
+  createFetchConversations,
   createFetchCountSheetReader,
   createFetchReceiptReader,
   createFetchNotaReader,
@@ -719,6 +720,11 @@ function buildRootProps(): RootProps {
       personSession,
     }),
     charts: createFetchCharts({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
+      personSession,
+    }),
+    conversations: createFetchConversations({
       baseUrl: apiBaseUrl(),
       deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
       personSession,

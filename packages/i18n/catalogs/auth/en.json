@@ -700,7 +700,31 @@
       "technician": "Technician {words}",
       "part": "{words}",
       "supplier": "Supplier {words}"
-    }
+    },
+    "newChat": "New conversation",
+    "stop": "Stop",
+    "stopped": "Answer stopped.",
+    "followUp": "Follow-up questions",
+    "placeholderFollowUp": "Ask a follow-up",
+    "helpful": "Helpful answer",
+    "notHelpful": "Unhelpful answer",
+    "rated": "Thank you.",
+    "hidden": "This answer is no longer shown because you may no longer see its figures.",
+    "history": {
+      "title": "History",
+      "open": "Open history",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "empty": "No conversations yet.",
+      "kept": "Conversations are kept {days} days after the last question.",
+      "delete": "Delete conversation",
+      "confirmDelete": "Delete this conversation?",
+      "confirmDeleteBody": "This conversation will be deleted and can’t be opened again.",
+      "gone": "This conversation was deleted.",
+      "loading": "Loading history…"
+    },
+    "askAgain": "Ask again",
+    "welcome": "Ask about your business figures"
   },
   "charts": {
     "title": "Home",

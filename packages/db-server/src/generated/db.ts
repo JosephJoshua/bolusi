@@ -53,6 +53,15 @@ export interface AiCharts {
   userId: string;
 }
 
+export interface AiConversations {
+  createdAt: Int8;
+  id: string;
+  tenantId: string;
+  title: string;
+  updatedAt: Int8;
+  userId: string;
+}
+
 export interface AiLimits {
   monthlyRp: Int8;
   scope: string;
@@ -71,6 +80,20 @@ export interface AiReads {
   readBy: string;
   result: Json;
   tenantId: string;
+}
+
+export interface AiTurns {
+  answer: string | null;
+  conversationId: string;
+  createdAt: Int8;
+  followUps: Json;
+  helpful: boolean | null;
+  id: string;
+  queries: Json;
+  question: string;
+  results: Json;
+  tenantId: string;
+  today: string;
 }
 
 export interface ApprovalRequests {
@@ -1291,8 +1314,10 @@ export interface UserStores {
 export interface DB {
   aiCalls: AiCalls;
   aiCharts: AiCharts;
+  aiConversations: AiConversations;
   aiLimits: AiLimits;
   aiReads: AiReads;
+  aiTurns: AiTurns;
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;

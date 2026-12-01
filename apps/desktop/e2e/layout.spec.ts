@@ -459,15 +459,23 @@ for (const [width, height] of [
       .click();
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(2);
     await page.getByTestId('desktop.beranda.ask').click();
-    // Tanya AI: a question from an example, answered beside the figures it came from.
+    // Tanya AI: a conversation. An example asks at once, answered beside the figures it came from,
+    // with earlier conversations listed beside it.
     await expect(page.getByTestId('desktop.assistant')).toBeVisible();
+    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(2);
     await check(`assistant-empty-${size}`);
+    const lastTurn = () => page.getByTestId('desktop.assistant.turn').last();
     await page.getByTestId('desktop.assistant.example').first().click();
-    await page.getByTestId('desktop.assistant.ask').click();
-    await expect(page.getByTestId('desktop.assistant.answer')).toContainText('Rp\u00A018.450.000');
-    await expect(page.getByTestId('desktop.assistant.figure')).toHaveCount(2);
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
+      'Rp\u00A018.450.000',
+    );
+    await expect(lastTurn().getByTestId('desktop.assistant.figure')).toHaveCount(2);
+    await expect(page.getByTestId('desktop.assistant.followUp')).toHaveCount(3);
+    // The conversation is kept, at the top of the history.
+    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(3);
     await check(`assistant-${size}`);
-    // A month's costs by category, and the parts used most, each one figure with its rows.
+    // A month's costs by category, and the parts used most, each one figure with its rows, asked
+    // on in the same conversation.
     for (const [question, name, said] of [
       ['Berapa pembayaran masuk bulan ini?', 'month', '27 November'],
       ['Biaya toko bulan ini untuk apa saja?', 'costs', 'listrik'],
@@ -478,20 +486,55 @@ for (const [width, height] of [
       const field = page.getByTestId('desktop.assistant.question');
       await field.locator('textarea').or(field).first().fill(question);
       await page.getByTestId('desktop.assistant.ask').click();
-      await expect(page.getByTestId('desktop.assistant.answer')).toContainText(said);
-      await expect(page.getByTestId('desktop.assistant.figure')).toHaveCount(1);
+      await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(said);
+      await expect(lastTurn().getByTestId('desktop.assistant.figure')).toHaveCount(1);
       await check(`assistant-${name}-${size}`);
       if (name === 'month') {
         // The days' own rows open under the columns.
-        await page.getByTestId('desktop.assistant.dayRows').click();
-        await expect(page.getByText('27 Nov', { exact: true })).toBeVisible();
+        await lastTurn().getByTestId('desktop.assistant.dayRows').click();
+        await expect(lastTurn().getByText('27 Nov', { exact: true })).toBeVisible();
         await check(`assistant-month-rows-${size}`);
       }
     }
+    await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(5);
+    // Thumbs up on the last answer, thanked once.
+    await lastTurn().getByTestId('desktop.assistant.helpful').click();
+    await expect(lastTurn()).toContainText('Terima kasih.');
     // The last answer's figure kept on Beranda, which holds it beside the ones kept before.
-    await page.getByTestId('desktop.assistant.save').first().click();
+    await lastTurn().getByTestId('desktop.assistant.save').first().click();
     await expect(page.getByTestId('desktop.assistant.saved')).toContainText('Tersimpan di Beranda');
     await check(`assistant-saved-${size}`);
+    // A question that could be read several ways is asked back, its choices to tap.
+    await page.getByTestId('desktop.assistant.new').click();
+    await expect(page.getByTestId('desktop.assistant.examples')).toBeVisible();
+    const field = page.getByTestId('desktop.assistant.question');
+    await field.locator('textarea').or(field).first().fill('Servisan?');
+    await page.getByTestId('desktop.assistant.ask').click();
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
+      'Servisan yang mana',
+    );
+    await expect(page.getByTestId('desktop.assistant.followUp')).toHaveCount(3);
+    await check(`assistant-clarify-${size}`);
+    // A question stopped before its answer never gets one.
+    await page.getByTestId('desktop.assistant.followUp').first().click();
+    await page.getByTestId('desktop.assistant.stop').click();
+    await expect(lastTurn().getByTestId('desktop.assistant.stopped')).toBeVisible();
+    await page.waitForTimeout(800);
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toHaveCount(0);
+    // An earlier conversation opens with its questions and answers, to ask on in.
+    await page.getByTestId('desktop.assistant.conversation').last().click();
+    await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(2);
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
+      'Baterai Samsung A55',
+    );
+    await check(`assistant-history-${size}`);
+    // Deleting one asks first.
+    await page.getByTestId('desktop.assistant.conversation').last().hover();
+    await page.getByTestId('desktop.assistant.delete').last().click();
+    await expect(page.getByTestId('desktop.assistant.confirmDelete')).toBeVisible();
+    await check(`assistant-delete-${size}`);
+    await page.getByRole('button', { name: 'Hapus', exact: true }).last().click();
+    await expect(page.getByTestId('desktop.assistant.examples')).toBeVisible();
     await page.getByRole('button', { name: 'Beranda', exact: true }).first().click();
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(3);
     await check(`beranda-${size}`);

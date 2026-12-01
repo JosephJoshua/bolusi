@@ -1,0 +1,235 @@
+// Tanya AI conversations (docs/ai.md, "Conversations"): each person's own questions and the answers
+// worded then, kept on the server only, so a follow-up reads the earlier questions and a
+// conversation can be opened again. Another person's conversation is never found.
+import {
+  AI_CONVERSATION_KEEP_DAYS,
+  AI_CONVERSATIONS_LISTED,
+  MeasureReq,
+  MeasureRes,
+  type ConversationRes,
+  type ConversationTurn,
+  type ConversationsRes,
+} from '@bolusi/schemas';
+import type { TenantDb } from '@bolusi/db-server';
+import { z } from 'zod';
+
+import { ASK_HISTORY_TURNS, type AskTurn } from './ask.js';
+import { measurePermission } from './catalog.js';
+import { uuidv7 } from '../uuidv7.js';
+
+const DAY_MS = 86_400_000;
+/** A conversation's title: its first question, cut at a word. */
+const TITLE_MAX = 80;
+
+const StoredQueries = z.array(MeasureReq);
+const StoredResults = z.array(MeasureRes);
+const StoredFollowUps = z.array(z.string());
+
+function titleOf(question: string): string {
+  if (question.length <= TITLE_MAX) return question;
+  const cut = question.slice(0, TITLE_MAX);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > TITLE_MAX / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/** Whether the conversation is the person's own. */
+async function owns(db: TenantDb, userId: string, id: string): Promise<boolean> {
+  const row = await db
+    .selectFrom('aiConversations')
+    .select('id')
+    .where('id', '=', id)
+    .where('userId', '=', userId)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
+/** The last questions of the person's own conversation, oldest first; null when not theirs. */
+export async function conversationHistory(
+  db: TenantDb,
+  userId: string,
+  id: string,
+): Promise<AskTurn[] | null> {
+  if (!(await owns(db, userId, id))) return null;
+  const rows = await db
+    .selectFrom('aiTurns')
+    .select(['question', 'answer', 'queries'])
+    .where('conversationId', '=', id)
+    .orderBy('createdAt', 'desc')
+    .limit(ASK_HISTORY_TURNS)
+    .execute();
+  return rows.reverse().map((row) => ({
+    question: row.question,
+    answer: row.answer,
+    queries: StoredQueries.catch([]).parse(row.queries),
+  }));
+}
+
+export interface NewTurn {
+  readonly tenantId: string;
+  readonly userId: string;
+  /** Absent: the question starts a conversation. */
+  readonly conversationId: string | undefined;
+  readonly question: string;
+  readonly answer: string | null;
+  readonly queries: readonly MeasureReq[];
+  readonly results: readonly MeasureRes[];
+  readonly followUps: readonly string[];
+  readonly today: string;
+  readonly now: number;
+}
+
+/**
+ * Keeps a question and its answer, starting its conversation when it has none, and lets go of the
+ * person's conversations untouched for longer than they are kept.
+ */
+export async function keepTurn(
+  db: TenantDb,
+  turn: NewTurn,
+): Promise<{ conversationId: string; turnId: string }> {
+  await db
+    .deleteFrom('aiConversations')
+    .where('userId', '=', turn.userId)
+    .where('updatedAt', '<', String(turn.now - AI_CONVERSATION_KEEP_DAYS * DAY_MS))
+    .execute();
+  const conversationId = turn.conversationId ?? uuidv7(turn.now);
+  if (turn.conversationId === undefined) {
+    await db
+      .insertInto('aiConversations')
+      .values({
+        tenantId: turn.tenantId,
+        id: conversationId,
+        userId: turn.userId,
+        title: titleOf(turn.question),
+        createdAt: String(turn.now),
+        updatedAt: String(turn.now),
+      })
+      .execute();
+  } else {
+    await db
+      .updateTable('aiConversations')
+      .set({ updatedAt: String(turn.now) })
+      .where('id', '=', conversationId)
+      .where('userId', '=', turn.userId)
+      .execute();
+  }
+  const turnId = uuidv7(turn.now);
+  await db
+    .insertInto('aiTurns')
+    .values({
+      tenantId: turn.tenantId,
+      id: turnId,
+      conversationId,
+      question: turn.question,
+      answer: turn.answer,
+      queries: JSON.stringify(turn.queries),
+      results: JSON.stringify(turn.results),
+      followUps: JSON.stringify(turn.followUps),
+      today: turn.today,
+      createdAt: String(turn.now),
+    })
+    .execute();
+  return { conversationId, turnId };
+}
+
+/** The person's own conversations, newest first. */
+export async function listConversations(
+  db: TenantDb,
+  userId: string,
+): Promise<ConversationsRes['conversations']> {
+  const rows = await db
+    .selectFrom('aiConversations')
+    .select(['id', 'title', 'updatedAt'])
+    .where('userId', '=', userId)
+    .orderBy('updatedAt', 'desc')
+    .limit(AI_CONVERSATIONS_LISTED)
+    .execute();
+  return rows.map((row) => ({ id: row.id, title: row.title, updatedAt: Number(row.updatedAt) }));
+}
+
+/**
+ * One of the person's own conversations, oldest question first; null when not theirs. An answer
+ * worded from a figure they may no longer read, in any store it covered, is not shown again.
+ */
+export async function readConversation(
+  db: TenantDb,
+  userId: string,
+  id: string,
+  readable: (permission: string) => Promise<readonly string[]>,
+): Promise<ConversationRes | null> {
+  const conversation = await db
+    .selectFrom('aiConversations')
+    .select(['id', 'title'])
+    .where('id', '=', id)
+    .where('userId', '=', userId)
+    .executeTakeFirst();
+  if (conversation === undefined) return null;
+  const rows = await db
+    .selectFrom('aiTurns')
+    .select(['id', 'question', 'answer', 'results', 'followUps', 'today', 'helpful', 'createdAt'])
+    .where('conversationId', '=', id)
+    .orderBy('createdAt')
+    .execute();
+  const allowed = new Map<string, ReadonlySet<string>>();
+  const mayRead = async (result: MeasureRes): Promise<boolean> => {
+    const permission = measurePermission(result.measure);
+    let stores = allowed.get(permission);
+    if (stores === undefined) {
+      stores = new Set(await readable(permission));
+      allowed.set(permission, stores);
+    }
+    const readableStores = stores;
+    return result.stores.every((store) => readableStores.has(store.id));
+  };
+  const turns: ConversationTurn[] = [];
+  for (const row of rows) {
+    const results = StoredResults.catch([]).parse(row.results);
+    let hidden = false;
+    for (const result of results) {
+      if (!(await mayRead(result))) hidden = true;
+    }
+    turns.push({
+      id: row.id,
+      question: row.question,
+      answer: hidden ? null : row.answer,
+      results: hidden ? [] : results,
+      ...(hidden ? { hidden: true } : {}),
+      today: row.today,
+      followUps: hidden ? [] : StoredFollowUps.catch([]).parse(row.followUps),
+      helpful: row.helpful,
+      askedAt: Number(row.createdAt),
+    });
+  }
+  return { id: conversation.id, title: conversation.title, turns };
+}
+
+/** Removes one of the person's own conversations; false when not theirs. */
+export async function deleteConversation(
+  db: TenantDb,
+  userId: string,
+  id: string,
+): Promise<boolean> {
+  const removed = await db
+    .deleteFrom('aiConversations')
+    .where('id', '=', id)
+    .where('userId', '=', userId)
+    .executeTakeFirst();
+  return Number(removed.numDeletedRows) > 0;
+}
+
+/** Records whether an answer helped; false when the turn is not in the person's conversation. */
+export async function rateTurn(
+  db: TenantDb,
+  userId: string,
+  conversationId: string,
+  turnId: string,
+  helpful: boolean,
+): Promise<boolean> {
+  if (!(await owns(db, userId, conversationId))) return false;
+  const updated = await db
+    .updateTable('aiTurns')
+    .set({ helpful })
+    .where('id', '=', turnId)
+    .where('conversationId', '=', conversationId)
+    .executeTakeFirst();
+  return Number(updated.numUpdatedRows) > 0;
+}

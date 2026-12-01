@@ -20,13 +20,16 @@ let calls: AiRequest<unknown>[];
 let plan: AskPlan;
 beforeEach(async () => {
   calls = [];
-  plan = { queries: [], cannot: null };
+  plan = { queries: [], cannot: null, clarify: null };
   // The plan call asks for JSON; the answer call is plain text, worded from what it was given.
   const ai: AiGateway = {
     async run(_caller, feature, request) {
       expect(feature).toBe('assistant');
       calls.push(request as AiRequest<unknown>);
-      const value = request.jsonSchema === undefined ? 'Jawaban.' : plan;
+      const value =
+        'queries' in ((request.jsonSchema as { properties?: object }).properties ?? {})
+          ? plan
+          : { answer: 'Jawaban.', followUps: ['Bagaimana dengan bulan lalu?'] };
       return { value: value as never, model: 'qwen3.7-plus', costMilliRp: 500 };
     },
   };
@@ -280,6 +283,7 @@ test('a question is answered from the measures the server counted, as the person
       },
     ],
     cannot: null,
+    clarify: null,
   };
   const res = await ask(device.token, manager, 'Berapa servisan masuk hari ini?');
   expect(res.status).toBe(200);
@@ -296,12 +300,15 @@ test('a question is answered from the measures the server counted, as the person
 
 test('a question no measure answers says so without a second call; the counter may not ask', async () => {
   const { device, manager, cashier } = await setup();
-  plan = { queries: [], cannot: 'Stok belum bisa ditanyakan.' };
+  plan = { queries: [], cannot: 'Stok belum bisa ditanyakan.', clarify: null };
   const res = await ask(device.token, manager, 'Stok LCD berapa?');
   expect(res.body).toStrictEqual({
     answer: 'Stok belum bisa ditanyakan.',
     results: [],
     today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    conversationId: expect.any(String),
+    turnId: expect.any(String),
+    followUps: [],
   });
   expect(calls).toHaveLength(1);
   expect((await ask(device.token, cashier, 'Berapa omzet?')).status).toBe(403);
@@ -511,6 +518,7 @@ test('a planned breakdown its measure does not take is dropped, the rest still c
       },
     ],
     cannot: null,
+    clarify: null,
   };
   const res = await ask(device.token, manager, 'Biaya toko hari ini untuk apa saja?');
   expect(res.status).toBe(200);
@@ -868,9 +876,178 @@ test('a planned filter narrows the figure; one its measure does not take drops t
       },
     ],
     cannot: null,
+    clarify: null,
   };
   const res = await ask(device.token, manager, 'Berapa HP Xiaomi masuk hari ini?');
   expect(res.status).toBe(200);
   expect(res.body.results).toHaveLength(1);
   expect(res.body.results[0]).toMatchObject({ total: 1, filter: { brand: 'xiaomi' } });
+});
+
+async function conversations(
+  token: string,
+  userId: string,
+  path = '',
+  method = 'GET',
+  body?: unknown,
+) {
+  const res = await h.app.request(`http://srv.test/v1/ai/conversations${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(await asPerson(h, token, userId)),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, body: res.status === 204 ? null : ((await res.json()) as unknown) };
+}
+
+async function askIn(token: string, userId: string, question: string, conversationId?: string) {
+  const res = await h.app.request('http://srv.test/v1/ai/ask', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(await asPerson(h, token, userId)),
+    },
+    body: JSON.stringify({ question, ...(conversationId === undefined ? {} : { conversationId }) }),
+  });
+  return { status: res.status, body: (await res.json()) as AskRes };
+}
+
+test('a follow-up reads its conversation, which only its person can open, rate or delete', async () => {
+  const { p, storeA, device, manager } = await setup();
+  await ticket(p.tenantId, storeA, manager, NOV30);
+  const none = { brand: null, model: null, technician: null, part: null, supplier: null };
+  const query = {
+    measure: 'repair.received' as const,
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'total' as const,
+    storeIds: null,
+    filter: none,
+  };
+  plan = { queries: [query], cannot: null, clarify: null };
+  const first = await askIn(device.token, manager, 'Berapa servisan masuk hari ini?');
+  expect(first.status).toBe(200);
+  expect(first.body.followUps).toStrictEqual(['Bagaimana dengan bulan lalu?']);
+  const conversationId = first.body.conversationId as string;
+
+  // The follow-up's plan call reads the first question, what it counted and its answer.
+  calls = [];
+  plan = { queries: [{ ...query, by: 'store' }], cannot: null, clarify: null };
+  const second = await askIn(device.token, manager, 'Per toko?', conversationId);
+  expect(second.body.conversationId).toBe(conversationId);
+  const history = calls[0]!.messages
+    .flatMap((message) => message.parts.map((part) => ('text' in part ? part.text : '')))
+    .join('\n');
+  expect(history).toContain('Berapa servisan masuk hari ini?');
+  expect(history).toContain('"by":"total"');
+  expect(history).toContain('Jawaban.');
+
+  // A question that reads two ways is asked back, its choices to tap; nothing is counted.
+  calls = [];
+  plan = {
+    queries: [],
+    cannot: null,
+    clarify: { question: 'Bulan ini atau bulan lalu?', choices: ['Bulan ini', 'Bulan lalu'] },
+  };
+  const back = await askIn(device.token, manager, 'Berapa biayanya?', conversationId);
+  expect(back.body).toMatchObject({
+    answer: 'Bulan ini atau bulan lalu?',
+    results: [],
+    followUps: ['Bulan ini', 'Bulan lalu'],
+  });
+  expect(calls).toHaveLength(1);
+
+  const list = await conversations(device.token, manager);
+  expect(list.body).toMatchObject({
+    conversations: [{ id: conversationId, title: 'Berapa servisan masuk hari ini?' }],
+  });
+  const opened = await conversations(device.token, manager, `/${conversationId}`);
+  expect(opened.status).toBe(200);
+  const turns = (opened.body as { turns: { question: string; results: unknown[] }[] }).turns;
+  expect(turns.map((turn) => turn.question)).toStrictEqual([
+    'Berapa servisan masuk hari ini?',
+    'Per toko?',
+    'Berapa biayanya?',
+  ]);
+  expect(turns[0]!.results).toHaveLength(1);
+
+  const turnId = first.body.turnId as string;
+  expect(
+    (
+      await conversations(
+        device.token,
+        manager,
+        `/${conversationId}/turns/${turnId}/feedback`,
+        'PUT',
+        { helpful: false },
+      )
+    ).status,
+  ).toBe(204);
+
+  // The owner, on the same device, finds none of it.
+  const owner = p.ownerUserId;
+  expect((await conversations(device.token, owner, `/${conversationId}`)).status).toBe(404);
+  expect((await askIn(device.token, owner, 'Per toko?', conversationId)).status).toBe(404);
+  expect(
+    (
+      await conversations(
+        device.token,
+        owner,
+        `/${conversationId}/turns/${turnId}/feedback`,
+        'PUT',
+        { helpful: true },
+      )
+    ).status,
+  ).toBe(404);
+  expect((await conversations(device.token, owner, `/${conversationId}`, 'DELETE')).status).toBe(
+    404,
+  );
+  expect((await conversations(device.token, owner)).body).toStrictEqual({ conversations: [] });
+
+  expect((await conversations(device.token, manager, `/${conversationId}`, 'DELETE')).status).toBe(
+    204,
+  );
+  expect((await conversations(device.token, manager)).body).toStrictEqual({ conversations: [] });
+});
+
+test('an answer from a figure the person may no longer read is not shown again', async () => {
+  const { p, storeA, device, manager } = await setup();
+  await ticket(p.tenantId, storeA, manager, NOV30);
+  plan = {
+    queries: [
+      {
+        measure: 'repair.received',
+        from: '2026-11-30',
+        to: '2026-11-30',
+        by: 'total',
+        storeIds: null,
+        filter: null,
+      },
+    ],
+    cannot: null,
+    clarify: null,
+  };
+  const asked = await askIn(device.token, manager, 'Berapa servisan masuk hari ini?');
+  const conversationId = asked.body.conversationId as string;
+  // The stored figure claims a store the manager may not read (as if moved off it since).
+  await h.idb.db
+    .updateTable('aiTurns')
+    .set({
+      results: JSON.stringify(
+        asked.body.results.map((result) => ({
+          ...result,
+          stores: [...result.stores, { id: p.storeIds[1], name: 'Sentani' }],
+        })),
+      ),
+    })
+    .where('conversationId', '=', conversationId)
+    .execute();
+  const opened = await conversations(device.token, manager, `/${conversationId}`);
+  expect((opened.body as { turns: unknown[] }).turns).toMatchObject([
+    { question: 'Berapa servisan masuk hari ini?', answer: null, results: [], hidden: true },
+  ]);
 });

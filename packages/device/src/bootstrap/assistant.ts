@@ -4,9 +4,21 @@
 import type { ChartSpec } from '@bolusi/schemas';
 
 import { savedCharts, type SavedChart } from '../models/assistant/charts.js';
-import { assistantAnswer, type AssistantOutcome } from '../models/assistant/model.js';
+import {
+  assistantAnswer,
+  assistantConversations,
+  conversationTurns,
+  type AssistantConversation,
+  type AssistantOutcome,
+  type AssistantTurn,
+} from '../models/assistant/model.js';
 
-import type { AssistantPort, ChartsFailure, ChartsPort } from './ai-transport.js';
+import type {
+  AssistantPort,
+  ChartsFailure,
+  ChartsPort,
+  ConversationsPort,
+} from './ai-transport.js';
 import type { AppSessionController } from './session.js';
 
 export type SaveChartOutcome = 'saved' | 'full' | ChartsFailure;
@@ -23,9 +35,37 @@ export function chartsFailure(
   return state.kind === 'loading' || state.kind === 'listed' ? null : state.kind;
 }
 
+export type ConversationsOutcome =
+  | { readonly kind: 'listed'; readonly conversations: readonly AssistantConversation[] }
+  | { readonly kind: ChartsFailure };
+
+export type OpenConversationOutcome =
+  | {
+      readonly kind: 'opened';
+      readonly id: string;
+      readonly title: string;
+      readonly turns: readonly AssistantTurn[];
+    }
+  | { readonly kind: ChartsFailure | 'gone' };
+
 export interface AssistantControls {
-  /** Never rejects: a failure is an outcome the screen explains. */
-  readonly ask: (question: string) => Promise<AssistantOutcome>;
+  /**
+   * Asks, in `conversationId` when it follows on from earlier questions. Never rejects: a failure
+   * is an outcome the screen explains.
+   */
+  readonly ask: (question: string, conversationId?: string) => Promise<AssistantOutcome>;
+  /** The person's own conversations, newest first. Never rejects. */
+  readonly conversations: () => Promise<ConversationsOutcome>;
+  /** A kept conversation, to read and ask on in. Never rejects. */
+  readonly openConversation: (id: string) => Promise<OpenConversationOutcome>;
+  /** Deletes a conversation. Never rejects. */
+  readonly removeConversation: (id: string) => Promise<'removed' | ChartsFailure>;
+  /** Whether an answer helped. Never rejects. */
+  readonly rateTurn: (
+    conversationId: string,
+    turnId: string,
+    helpful: boolean,
+  ) => Promise<'rated' | ChartsFailure>;
   /** Beranda's charts, each counted now. Never rejects. */
   readonly charts: () => Promise<ChartsOutcome>;
   /** Keeps a figure as a chart on Beranda. Never rejects. */
@@ -37,18 +77,54 @@ export interface AssistantControls {
 export function createAssistantControls(deps: {
   readonly port: AssistantPort;
   readonly charts: ChartsPort;
+  readonly conversations: ConversationsPort;
   readonly session: Pick<AppSessionController, 'staffContext'>;
 }): AssistantControls {
   // Unreachable from the screens (they are behind a session), so never sent anonymously.
   const acting = (): string | null => deps.session.staffContext()?.actingUserId ?? null;
   return {
-    ask: async (question) => {
+    ask: async (question, conversationId) => {
       const actingUserId = acting();
       if (actingUserId === null) return { kind: 'denied' };
-      const outcome = await deps.port({ actingUserId, question });
+      const outcome = await deps.port({
+        actingUserId,
+        question,
+        ...(conversationId === undefined ? {} : { conversationId }),
+      });
       return outcome.kind === 'answered'
         ? { kind: 'answered', answer: assistantAnswer(outcome.res) }
         : outcome;
+    },
+    conversations: async () => {
+      const actingUserId = acting();
+      if (actingUserId === null) return { kind: 'denied' };
+      const outcome = await deps.conversations.list({ actingUserId });
+      return outcome.kind === 'listed'
+        ? { kind: 'listed', conversations: assistantConversations(outcome.res, Date.now()) }
+        : outcome;
+    },
+    openConversation: async (id) => {
+      const actingUserId = acting();
+      if (actingUserId === null) return { kind: 'denied' };
+      const outcome = await deps.conversations.open({ actingUserId, id });
+      return outcome.kind === 'opened'
+        ? {
+            kind: 'opened',
+            id: outcome.res.id,
+            title: outcome.res.title,
+            turns: conversationTurns(outcome.res),
+          }
+        : outcome;
+    },
+    removeConversation: async (id) => {
+      const actingUserId = acting();
+      return actingUserId === null ? 'denied' : deps.conversations.remove({ actingUserId, id });
+    },
+    rateTurn: async (conversationId, turnId, helpful) => {
+      const actingUserId = acting();
+      return actingUserId === null
+        ? 'denied'
+        : deps.conversations.rate({ actingUserId, conversationId, turnId, helpful });
     },
     charts: async () => {
       const actingUserId = acting();

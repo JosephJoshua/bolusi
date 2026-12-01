@@ -18,6 +18,9 @@ import {
   ReadCountSheetReq,
   ReadCountSheetRes,
   AskReq,
+  type AskRes,
+  type ConversationsRes,
+  TurnFeedbackReq,
   MeasureReq,
   type MeasureRes,
   ReadReceiptReq,
@@ -35,6 +38,14 @@ import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/
 import { answerRequest, planRequest, plannedQueries, storeDay } from '../ai/ask.js';
 import { runMeasure } from '../ai/catalog.js';
 import { chartQuery } from '../ai/charts.js';
+import {
+  conversationHistory,
+  deleteConversation,
+  keepTurn,
+  listConversations,
+  rateTurn,
+  readConversation,
+} from '../ai/conversations.js';
 import { checkCountSheet, countSheetRequest } from '../ai/count-sheet.js';
 import { AiUnavailableError, type AiRequest } from '../ai/gateway.js';
 import { checkNota, notaRequest } from '../ai/nota.js';
@@ -473,7 +484,7 @@ export function createAiRouter(deps: ServerDeps) {
           const tenantId = tenantIdFromContext(c);
           const storeId = requireDevice(c).storeId;
           if (storeId === null) throw new ApiError('PERMISSION_DENIED');
-          const { question } = c.req.valid('json');
+          const { question, conversationId } = c.req.valid('json');
           const scope = await withTenant(c, async (db) => {
             const found = await askingScope(c, db);
             const stores = await db
@@ -482,11 +493,17 @@ export function createAiRouter(deps: ServerDeps) {
               .where('id', 'in', [...found.storeIds])
               .orderBy('name')
               .execute();
-            return { userId: found.userId, stores };
+            // A follow-up reads its conversation's earlier questions; another person's is not found.
+            const history =
+              conversationId === undefined
+                ? []
+                : await conversationHistory(db, found.userId, conversationId);
+            if (history === null) throw new ApiError('NOT_FOUND');
+            return { userId: found.userId, stores, history };
           });
           const caller = { tenantId, storeId, userId: scope.userId };
           const context = { today: storeDay(deps.now()), stores: scope.stores };
-          const plan = await assistantCall(caller, planRequest(question, context));
+          const plan = await assistantCall(caller, planRequest(question, context, scope.history));
           const queries = plannedQueries(plan);
           // Each query counted as the person; one they may not ask is left out, not answered.
           const results = await withTenant(c, async (db) => {
@@ -501,12 +518,96 @@ export function createAiRouter(deps: ServerDeps) {
             }
             return out;
           });
-          if (results.length === 0) {
-            return c.json({ answer: plan.cannot, results: [], today: context.today });
-          }
-          const answer = await assistantCall(caller, answerRequest(question, results, context));
-          return c.json({ answer, results, today: context.today });
+          // A question that reads two ways is asked back, its choices to tap; one no figure
+          // answers says what cannot be told yet.
+          const worded =
+            results.length > 0
+              ? await assistantCall(
+                  caller,
+                  answerRequest(question, results, context, scope.history),
+                )
+              : plan.clarify !== null && queries.length === 0
+                ? { answer: plan.clarify.question, followUps: plan.clarify.choices }
+                : { answer: plan.cannot, followUps: [] };
+          const kept = await withTenant(c, (db) =>
+            keepTurn(db, {
+              tenantId,
+              userId: scope.userId,
+              conversationId,
+              question,
+              answer: worded.answer,
+              queries,
+              results,
+              followUps: worded.followUps,
+              today: context.today,
+              now: deps.now(),
+            }),
+          );
+          return c.json({
+            answer: worded.answer,
+            results,
+            today: context.today,
+            conversationId: kept.conversationId,
+            turnId: kept.turnId,
+            followUps: worded.followUps,
+          } satisfies AskRes);
         }),
+      )
+      // The person's own conversations with Tanya AI, newest first (ai/conversations.ts).
+      .get('/conversations', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            return c.json({
+              conversations: await listConversations(db, scope.userId),
+            } satisfies ConversationsRes);
+          }),
+        ),
+      )
+      // One conversation opened again: each answer as it was worded, unless the person may no
+      // longer read a figure it came from.
+      .get('/conversations/:id', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const id = c.req.param('id');
+            if (!UUID.test(id)) throw new ApiError('NOT_FOUND');
+            const conversation = await readConversation(db, scope.userId, id, scope.readable);
+            if (conversation === null) throw new ApiError('NOT_FOUND');
+            return c.json(conversation);
+          }),
+        ),
+      )
+      .delete('/conversations/:id', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const id = c.req.param('id');
+            if (!UUID.test(id) || !(await deleteConversation(db, scope.userId, id))) {
+              throw new ApiError('NOT_FOUND');
+            }
+            return c.body(null, 204);
+          }),
+        ),
+      )
+      // Whether an answer helped, so the questions it gets wrong can be found.
+      .put('/conversations/:id/turns/:turnId/feedback', zJson(TurnFeedbackReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const id = c.req.param('id');
+            const turnId = c.req.param('turnId');
+            const { helpful } = c.req.valid('json');
+            if (
+              !UUID.test(id) ||
+              !UUID.test(turnId) ||
+              !(await rateTurn(db, scope.userId, id, turnId, helpful))
+            ) {
+              throw new ApiError('NOT_FOUND');
+            }
+            return c.body(null, 204);
+          }),
+        ),
       )
       .post('/read/receipt', zJson(ReadReceiptReq), (c) => {
         const { mediaId, categories } = c.req.valid('json');

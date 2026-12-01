@@ -186,3 +186,18 @@ Beranda says so and offers "Coba lagi". Taking a chart off asks first.
 Beranda is the first tab on the phone and the top of the PC sidebar, only for someone with
 Tanya AI; Tanya AI itself opens from it. The app still opens on Perlu dicek (or Servisan),
 because that is where the counter's day starts.
+
+## Conversations
+
+Tanya AI is a conversation (Joseph, 2026-12-01). `POST /v1/ai/ask` takes an
+optional `conversationId`. The planner then sees the last 6 questions of that
+conversation, with what was counted for each and the answer, so "and last month?"
+works. A question that could be read two ways gets one question back, with up to 3
+choices to tap. Every answer comes with up to 3 follow-up questions.
+
+Conversations live only on the server (`ai_conversations`, `ai_turns`), are kept
+90 days after their last question, and belong to the person who asked: nobody
+else can open, rate or delete them (404). When a conversation is reopened, a turn
+whose figures the person may no longer read is shown without its answer. The
+rules (one question at a time; stopping drops the late answer; new, load, rate)
+live in `useChat` and `useChatHistory` in screen-kit. Phone and PC only draw them.
