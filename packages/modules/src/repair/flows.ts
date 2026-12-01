@@ -1199,6 +1199,20 @@ export function signedAmount(kind: QuoteLineKind, amount: number): number {
   return kind === 'discount' ? -Math.abs(amount) : amount;
 }
 
+/**
+ * How far a typed price line takes a charged servisan's total below its bill (charged less what
+ * was taken off), which "Kurangi tagihan" then lowers; 0 when it stays at or above it, nothing is
+ * charged, or no amount is typed yet.
+ */
+export function belowBillBy(
+  bill: { readonly billed: number; readonly quoteTotal: number } | null,
+  kind: QuoteLineKind,
+  amount: number | null,
+): number {
+  if (bill === null || amount === null) return 0;
+  return Math.max(0, bill.billed - (bill.quoteTotal + signedAmount(kind, amount)));
+}
+
 // ── intake ──────────────────────────────────────────────────────────────────────────────────
 //
 // Every list the counter picks from (checks, accessories, photo angles, brands, ready-by) is the

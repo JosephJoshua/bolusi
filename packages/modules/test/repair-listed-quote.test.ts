@@ -15,7 +15,7 @@ import {
 } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { pickedRepairs } from '../src/repair/intake-prices.js';
-import { firstPriceBelowList } from '../src/repair/rules.js';
+import { changeBelowList, firstPriceBelowList } from '../src/repair/rules.js';
 import { DEFAULT_INTAKE_OPTIONS } from '../src/repair/intake-options.js';
 import {
   belowList,
@@ -268,5 +268,33 @@ describe('the floor on the server', () => {
       )) as { ticketId: string }
     ).ticketId;
     expect(await price(pricedAtIntake, 10_000)).toBe(false);
+  });
+
+  test("a priced servisan's repairs changed to ones the list asks more for is flagged", async () => {
+    const h = await harness(49);
+    await priced(h);
+    const open = async (amount: number) =>
+      (
+        (await h.run(
+          'openTicket',
+          intake(h, {
+            repairTypes: ['battery'],
+            quoteLines: [{ kind: 'part', description: 'Baterai', amount }],
+          }),
+          h.cashierId,
+        )) as { ticketId: string }
+      ).ticketId;
+    const toScreen = async (ticketId: string) => {
+      await h.run(
+        'setRepairTypes',
+        { ticketId, repairTypes: ['screen'], grades: { screen: 'original' } },
+        h.cashierId,
+      );
+      const ops = await h.ownOps();
+      return changeBelowList(h.db as never, ops[ops.length - 1]!);
+    };
+    // A battery job at 150.000 turned into an LCD the list prices at 650.000.
+    expect(await toScreen(await open(150_000))).toBe(true);
+    expect(await toScreen(await open(700_000))).toBe(false);
   });
 });

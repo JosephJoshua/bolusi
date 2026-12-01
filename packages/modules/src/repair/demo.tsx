@@ -1538,11 +1538,15 @@ export function demoRepairRuntime(
       notify();
       return cancelFees;
     },
-    proposeQuoteChange: (input) => priceLine(input, 'proposed', 'repair.quote_change_proposed'),
+    proposeQuoteChange: (input) => {
+      notBelowCharged(String(input['ticketId']), Number(input['amount']));
+      return priceLine(input, 'proposed', 'repair.quote_change_proposed');
+    },
     // Not agreed yet: the change waits for the customer, like a proposal.
     changeQuote: (input) => {
       chargeOnClaim(String(input['ticketId']), Number(input['amount']));
       withinDiscountLimit(String(input['ticketId']), Number(input['amount']));
+      notBelowCharged(String(input['ticketId']), Number(input['amount']));
       return input['customerAgreed'] === true
         ? priceLine(input, 'applied', 'repair.quote_changed')
         : priceLine({ ...input, customerAgreed: undefined }, 'proposed', 'repair.quote_changed');
@@ -1759,6 +1763,16 @@ export function demoRepairRuntime(
       .reduce((sum, l) => sum - l.amount, 0);
     if (earlier - amount > limit) {
       throw REPAIR_REFUSALS.refuse('overLimit', { code: 'PERMISSION_DENIED' });
+    }
+  }
+
+  /** A charged servisan's price never drops below its bill; that is Kurangi tagihan (rules.ts). */
+  function notBelowCharged(ticketId: string, amount: number): void {
+    if (amount >= 0) return;
+    const money = ledger.documentMoney(ticketId);
+    if (money === undefined || money === null || money.charged === 0) return;
+    if (find(ticketId).quoteTotal + amount < money.charged - money.reduced) {
+      throw REPAIR_REFUSALS.refuse('priceBelowCharged');
     }
   }
 

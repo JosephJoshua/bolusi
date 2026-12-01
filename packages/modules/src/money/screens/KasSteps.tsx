@@ -754,6 +754,7 @@ export function RefundStep({
 export function ReduceChargeStep({
   chrome,
   target,
+  suggested,
   onDone,
   onCancel,
   onAsked,
@@ -761,11 +762,13 @@ export function ReduceChargeStep({
   onRegisterDiscardGuard,
 }: StepProps & {
   readonly target: MoneyTarget;
+  /** What to fill in instead of the whole debt. */
+  readonly suggested?: number | undefined;
   /** Beyond a manager's limit an owner is asked instead, and this runs once asked. */
   readonly onAsked?: (() => void) | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const form = useReduceCharge(target, { onDone, onAsked });
+  const form = useReduceCharge(target, { onDone, onAsked }, suggested);
   const { runner, submit } = form;
   const leave = useStepLeave(
     form.dirty,

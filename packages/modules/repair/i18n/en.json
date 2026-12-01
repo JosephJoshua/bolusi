@@ -330,7 +330,10 @@
     "belowListedAsk": "Below the price list ({amount}). A discount needs an owner or Manajer.",
     "restore": "Back to {amount}",
     "restoreShort": "Put back",
-    "editLine": "Edit"
+    "editLine": "Edit",
+    "chargedBill": "Already billed {amount}.",
+    "belowBill": "The new total is below the bill already recorded. Use Lower the bill instead.",
+    "belowBillOwner": "The new total is below the bill already recorded. Only an owner can use Lower the bill."
   },
   "problem": {
     "complaint": "Enter the complaint.",
@@ -789,6 +792,7 @@
     "repairTypeTerms": "The owner changed this repair type. Pick the repair types again.",
     "intakePhotoMissing": "Take photos of the phone from every angle the store asks for first.",
     "feeBelowCharged": "The bill was already recorded on another device. Change the bill again.",
+    "priceBelowCharged": "The new total is below the bill already recorded. Use Lower the bill instead.",
     "notCancelled": "This repair isn’t cancelled.",
     "undoChangedSince": "This servisan has changed since, so it can’t be undone.",
     "undoNotYours": "Only the person who made this change can undo it.",

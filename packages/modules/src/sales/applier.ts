@@ -4,8 +4,17 @@
 // by the op. Appliers stay total: the rules refuse what must not be recorded.
 import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } from '@bolusi/core';
 
-import { SALES_CUSTOMER_ENTITY, SALES_PRICE_CATEGORIES_ENTITY } from './constants.js';
-import type { PriceCategoriesSetPayload } from './operations.js';
+import {
+  SALES_CUSTOMER_ENTITY,
+  SALES_PRICE_CATEGORIES_ENTITY,
+  SALES_PRICES_ENTITY,
+  SALES_STORE_PRICES_ENTITY,
+} from './constants.js';
+import type {
+  PriceCategoriesSetPayload,
+  PricesSetPayload,
+  StorePricesSetPayload,
+} from './operations.js';
 import type { SalesDatabase } from './schema.js';
 
 type Applier = ProjectionApplier<SalesDatabase>;
@@ -59,11 +68,42 @@ export const salesCustomerBonLimitsTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const salesPricesTable: ProjectionTableManifest = {
+  columns: {
+    tenant_id: 'text',
+    item_id: 'text',
+    category_id: 'text',
+    price: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['tenant_id', 'item_id', 'category_id'],
+  entityType: SALES_PRICES_ENTITY,
+  entityIdColumn: 'item_id',
+  projectionVersion: 1,
+};
+
+export const salesStorePricesTable: ProjectionTableManifest = {
+  columns: {
+    tenant_id: 'text',
+    store_id: 'text',
+    item_id: 'text',
+    category_id: 'text',
+    price: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['tenant_id', 'store_id', 'item_id', 'category_id'],
+  entityType: SALES_STORE_PRICES_ENTITY,
+  entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
 function payloadOf<T>(op: ProjectionOperation): T {
   return op.payload as unknown as T;
 }
 
-/** Customer ops are store-scoped, so the store is always stamped. */
+/** Customer and store price ops are store-scoped, so the store is always stamped. */
 function storeOf(op: ProjectionOperation): string {
   return op.storeId ?? '';
 }
@@ -147,4 +187,59 @@ export const customerBonLimitSetApplier: Applier = async (db, op) => {
       setAt: op.timestamp,
     })
     .execute();
+};
+
+/** The item's prices on the business's list: each one listed is set, or cleared when null. */
+export const pricesSetApplier: Applier = async (db, op) => {
+  const { prices } = payloadOf<PricesSetPayload>(op);
+  for (const { categoryId, price } of prices) {
+    await db
+      .deleteFrom('salesPrices')
+      .where('tenantId', '=', op.tenantId)
+      .where('itemId', '=', op.entityId)
+      .where('categoryId', '=', categoryId)
+      .execute();
+    if (price === null) continue;
+    await db
+      .insertInto('salesPrices')
+      .values({
+        tenantId: op.tenantId,
+        itemId: op.entityId,
+        categoryId,
+        price,
+        setBy: op.userId,
+        setAt: op.timestamp,
+      })
+      .execute();
+  }
+};
+
+/** This store's own prices: each one listed is set, or back to the list's when null. */
+export const storePricesSetApplier: Applier = async (db, op) => {
+  const { prices } = payloadOf<StorePricesSetPayload>(op);
+  const storeId = storeOf(op);
+  // The rows live under the entity a re-fold clears; an op for another store's entity has none.
+  if (op.entityId !== storeId) return;
+  for (const { itemId, categoryId, price } of prices) {
+    await db
+      .deleteFrom('salesStorePrices')
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', storeId)
+      .where('itemId', '=', itemId)
+      .where('categoryId', '=', categoryId)
+      .execute();
+    if (price === null) continue;
+    await db
+      .insertInto('salesStorePrices')
+      .values({
+        tenantId: op.tenantId,
+        storeId,
+        itemId,
+        categoryId,
+        price,
+        setBy: op.userId,
+        setAt: op.timestamp,
+      })
+      .execute();
+  }
 };
