@@ -116,6 +116,16 @@ export function usePriceChange(
     runner,
     kinds,
     complete,
+    /** What the save still waits for: everything at first, then the next field still empty. */
+    hint: complete
+      ? null
+      : description.trim() === '' && amount === null && reason.trim() === ''
+        ? tn('repair.hint.priceLine')
+        : description.trim() === ''
+          ? tn('repair.hint.priceDescription')
+          : amount === null
+            ? tn('repair.hint.priceAmount')
+            : tn('repair.hint.reason'),
     asking,
     /** The save is the customer's answer: agreed, or applied before they answer. Asking skips it. */
     deciding: mode === 'change' && !asking,

@@ -1,7 +1,7 @@
 // The phones a part fits, picked from the phone catalog the intake uses, on the phone and the PC:
 // type a few letters, pick the model. A phone the catalog does not know can still be added as typed.
 import { useLiveQuery, useSettledValue, type LiveSource } from '../screen-kit/index.js';
-import { compactModel } from '../shared/model-key.js';
+import { compactModel, namesModelNumbers } from '../shared/model-key.js';
 
 import { MAX_PART_FITS } from './constants.js';
 import type { PhoneModelOption } from './model-option.js';
@@ -62,18 +62,21 @@ export function useModelOptions(
     `fitModels:${searchText}`,
   );
   const picked = new Set(value.map(fitKey));
+  // A model number typed is that phone's: "A14" never offers the A54 or the A15 a typo away.
   const suggestions = (found.status === 'ready' ? found.data : [])
-    .filter((option) => !picked.has(fitKey(option)))
+    .filter((option) => !picked.has(fitKey(option)) && namesModelNumbers(option.model, typed))
     .slice(0, SUGGESTIONS);
   const typedKey = compactModel(typed);
+  // A phone already picked is never offered again as typed ("A14" beside a picked Galaxy A14).
+  const spelled = (fit: { readonly brand: string; readonly model: string }): string[] => [
+    fitKey(fit),
+    compactModel(fit.model),
+    compactModel(fit.model.replace(/^\S+\s+/, '')),
+  ];
   return {
     suggestions,
     offerTyped:
-      typed !== '' &&
-      !picked.has(typedKey) &&
-      !suggestions.some((option) =>
-        [fitKey(option), compactModel(option.model)].includes(typedKey),
-      ),
+      typed !== '' && ![...value, ...suggestions].some((fit) => spelled(fit).includes(typedKey)),
     hasCatalog: search !== undefined,
     full: value.length >= MAX_PART_FITS,
     current: settled === typed && found.status !== 'loading',

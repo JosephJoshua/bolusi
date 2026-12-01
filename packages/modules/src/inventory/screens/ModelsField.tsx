@@ -3,7 +3,18 @@
  * letters, tap the model. A phone the catalog does not know can still be added as typed. Picked
  * models list above the search, each with a way to take it off.
  */
-import { ListRow, SearchField, TextButton, color, space, type, Text, Rows } from '@bolusi/ui';
+import {
+  ListRow,
+  SearchField,
+  TextButton,
+  bleedMargins,
+  color,
+  space,
+  type,
+  Text,
+  Rows,
+  useBleed,
+} from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 import { useState } from 'react';
 
@@ -31,6 +42,11 @@ export function ModelsField({
   const [text, setText] = useState('');
   const typed = text.trim();
   const { suggestions, offerTyped, hasCatalog, full } = useModelOptions(catalog, text, value);
+  // The rows' dividers run edge to edge and their text lines up with the label and the search.
+  const bleed = useBleed();
+  const search = ti(
+    value.length === 0 ? 'inventory.form.fitsSearch' : 'inventory.form.fitsSearchMore',
+  );
 
   const add = (fit: ItemFitRow): void => {
     onChange([...value, { brand: fit.brand, model: fit.model }]);
@@ -40,10 +56,11 @@ export function ModelsField({
   return (
     <View testID={testID}>
       <Text style={styles.label}>{label}</Text>
-      <Rows>
+      <Rows style={bleedMargins(bleed)}>
         {value.map((fit, i) => (
           <ListRow
             key={fitKey(fit)}
+            bleed={bleed}
             primaryText={fitLabel(fit)}
             trailing={
               <TextButton
@@ -62,17 +79,18 @@ export function ModelsField({
           <SearchField
             value={text}
             onChangeText={setText}
-            placeholder={ti('inventory.form.fitsSearch')}
-            accessibilityLabel={ti('inventory.form.fitsSearch')}
+            placeholder={search}
+            accessibilityLabel={search}
             clearLabel={ti('inventory.list.clearSearch')}
             testID={`${testID}.search`}
           />
         </View>
       )}
-      <Rows>
+      <Rows style={bleedMargins(bleed)}>
         {suggestions.map((option) => (
           <ListRow
             key={option.key}
+            bleed={bleed}
             primaryText={option.model}
             secondaryText={option.caption}
             onPress={() => add(option)}
@@ -81,6 +99,7 @@ export function ModelsField({
         ))}
         {offerTyped && !full ? (
           <ListRow
+            bleed={bleed}
             primaryText={ti('inventory.form.addTyped', { model: typed })}
             secondaryText={hasCatalog ? ti('inventory.form.notInCatalog') : undefined}
             onPress={() => add({ brand: '', model: typed })}
