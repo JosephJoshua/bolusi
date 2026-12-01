@@ -49,8 +49,9 @@ test('figures are named, counted or in rupiah, and broken down by store or day',
     stores: 'Sorong\u00A0Kota',
     totalText: '3',
     rows: [
-      { label: '30 November 2026', value: '2', rest: false },
-      { label: '1 Desember 2026', value: '1', rest: false },
+      // Under a day chart a day is named short; the card says the month and year.
+      { label: '30 Nov', value: '2', quiet: false },
+      { label: '1 Des', value: '1', quiet: false },
     ],
   });
   expect(view.figures[1]).toMatchObject({
@@ -87,8 +88,9 @@ test('the folded tail of a long breakdown is marked, so a screen draws it quiete
     title: 'Sparepart terpakai',
     stores: 'Sorong\u00A0Kota, Toko\u00A0Sentani',
     rows: [
-      { label: 'LCD iPhone 11', value: '18', rest: false },
-      { label: '12 sparepart lain', value: '44', rest: true },
+      // The folded rest, though larger, has no bar: the named parts measure against each other.
+      { label: 'LCD iPhone 11', value: '18', quiet: false, share: 1 },
+      { label: '12 sparepart lain', value: '44', quiet: true, share: 0 },
     ],
   });
 });
@@ -142,14 +144,20 @@ test('a breakdown by day becomes a column for every day, a day with none at 0', 
   expect(figure?.bars).toBe(false);
   expect(figure?.days).toEqual({
     columns: [
-      { day: '2026-11-29', label: '29 November 2026: Rp 200.000', share: 1 },
-      { day: '2026-11-30', label: '30 November 2026: Rp 0', share: 0 },
-      { day: '2026-12-01', label: '1 Desember 2026: Rp 50.000', share: 0.25 },
+      { day: '2026-11-29', label: '29 November 2026: Rp\u00A0200.000', value: 200_000, share: 1 },
+      { day: '2026-11-30', label: '30 November 2026: Rp\u00A00', value: 0, share: 0 },
+      { day: '2026-12-01', label: '1 Desember 2026: Rp\u00A050.000', value: 50_000, share: 0.25 },
     ],
-    peak: 'Rp 200.000',
+    peak: 'Tertinggi Rp\u00A0200.000 (29 Nov)',
     first: '29 Nov',
     last: '1 Des',
   });
+  // Every day is a row too, the one with none quieter.
+  expect(figure?.rows).toEqual([
+    { key: '2026-11-29', label: '29 Nov', value: 'Rp\u00A0200.000', quiet: false, share: 1 },
+    { key: '2026-11-30', label: '30 Nov', value: 'Rp\u00A00', quiet: true, share: 0 },
+    { key: '2026-12-01', label: '1 Des', value: 'Rp\u00A050.000', quiet: false, share: 0.25 },
+  ]);
 });
 
 test('a period longer than the chart holds keeps its rows only', () => {

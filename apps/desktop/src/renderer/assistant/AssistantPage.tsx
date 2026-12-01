@@ -136,7 +136,11 @@ function FigureCard({ figure }: { readonly figure: AssistantFigure }): React.JSX
   const rows = figure.days === null || dayRows ? figure.rows : [];
   return (
     <div
-      className="flex flex-col gap-1 rounded-md border border-border bg-surface p-4"
+      className={clsx(
+        'flex flex-col gap-1 rounded-md border border-border bg-surface p-4',
+        // A day chart takes the whole row, so its columns have room.
+        figure.days !== null && 'col-span-full',
+      )}
       data-testid={`${TEST_ID}.figure`}
     >
       <div className="flex flex-wrap items-baseline gap-x-3">
@@ -166,13 +170,13 @@ function FigureCard({ figure }: { readonly figure: AssistantFigure }): React.JSX
                 <span
                   className={clsx(
                     'min-w-0 flex-1 break-words text-body',
-                    row.rest ? 'text-text-muted' : 'text-text',
+                    row.quiet ? 'text-text-muted' : 'text-text',
                   )}
                 >
                   {row.label}
                 </span>
                 <span
-                  className={clsx('tabular text-body', row.rest ? 'text-text-muted' : 'text-text')}
+                  className={clsx('tabular text-body', row.quiet ? 'text-text-muted' : 'text-text')}
                 >
                   {row.value}
                 </span>
@@ -180,10 +184,7 @@ function FigureCard({ figure }: { readonly figure: AssistantFigure }): React.JSX
               {!figure.bars || row.share === 0 ? null : (
                 <span
                   aria-hidden
-                  className={clsx(
-                    'block h-1.5 min-w-0.5 rounded-full',
-                    row.rest ? 'bg-border' : 'bg-primary',
-                  )}
+                  className={clsx('block h-1.5 min-w-0.5 rounded-full', 'bg-primary')}
                   style={{ width: `${String(row.share * 100)}%` }}
                 />
               )}
@@ -217,7 +218,7 @@ function DayColumns({
           >
             {column.share === 0 ? null : (
               <div
-                className="min-h-0.5 w-full rounded-t-sm bg-primary"
+                className="min-h-0.5 w-full rounded-t-[2px] bg-primary"
                 style={{ height: `${String(column.share * 100)}%` }}
               />
             )}

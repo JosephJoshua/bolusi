@@ -672,6 +672,7 @@
     },
     "answerLabel": "Jawaban AI",
     "dayRows": "Rincian per hari",
-    "dayRowsHide": "Tutup rincian"
+    "dayRowsHide": "Tutup rincian",
+    "peak": "Tertinggi {amount} ({day})"
   }
 }

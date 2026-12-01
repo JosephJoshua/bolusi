@@ -927,6 +927,7 @@ const source = {
         answerLabel: 'Jawaban AI',
         dayRows: 'Rincian per hari',
         dayRowsHide: 'Tutup rincian',
+        peak: 'Tertinggi {amount} ({day})',
       },
     },
     sync: {
@@ -2072,6 +2073,7 @@ export const resources = {
           answerLabel: 'AI answer',
           dayRows: 'Day by day',
           dayRowsHide: 'Hide day by day',
+          peak: 'Highest {amount} ({day})',
         },
       },
       sync: {

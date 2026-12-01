@@ -19,16 +19,18 @@ import {
   Button,
   ActionChip,
   TextInput,
-  TextButton,
+  Icon,
   Text,
   color,
   radius,
   space,
   numeric,
+  size,
+  touch,
   type,
 } from '@bolusi/ui';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 export interface AssistantScreenProps {
   readonly controls: AssistantControls;
@@ -138,23 +140,28 @@ function FigureCard({ figure }: { readonly figure: AssistantFigure }): React.JSX
       <Text style={styles.figureMeta}>{`${figure.period} · ${figure.stores}`}</Text>
       {figure.days === null ? null : <DayColumns days={figure.days} figureKey={figure.key} />}
       {figure.days === null || figure.rows.length === 0 ? null : (
-        <TextButton
-          label={dayRows ? t('auth.assistant.dayRowsHide') : t('auth.assistant.dayRows')}
+        // A full-width row, as on the PC: the days' rows open right under it.
+        <Pressable
           onPress={() => setDayRows((open) => !open)}
-          edge="start"
+          accessibilityRole="button"
+          accessibilityState={{ expanded: dayRows }}
+          style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
           testID={`assistant-day-rows-${figure.key}`}
-        />
+        >
+          <Text style={styles.toggleLabel}>
+            {dayRows ? t('auth.assistant.dayRowsHide') : t('auth.assistant.dayRows')}
+          </Text>
+          <Icon name={dayRows ? 'collapse' : 'expand'} size={size.iconChip} color={color.primary} />
+        </Pressable>
       )}
       {rows.map((row) => (
         <View key={row.key} style={styles.row}>
           <View style={styles.rowLine}>
-            <Text style={[styles.rowLabel, row.rest && styles.rest]}>{row.label}</Text>
-            <Text style={[styles.rowValue, row.rest && styles.rest]}>{row.value}</Text>
+            <Text style={[styles.rowLabel, row.quiet && styles.rest]}>{row.label}</Text>
+            <Text style={[styles.rowValue, row.quiet && styles.rest]}>{row.value}</Text>
           </View>
           {!figure.bars || row.share === 0 ? null : (
-            <View
-              style={[styles.bar, row.rest && styles.barRest, { width: `${row.share * 100}%` }]}
-            />
+            <View style={[styles.bar, { width: `${row.share * 100}%` }]} />
           )}
         </View>
       ))}
@@ -245,7 +252,17 @@ const styles = StyleSheet.create({
   rest: { color: color.textMuted },
   rowLine: { flexDirection: 'row', gap: space.md },
   bar: { height: 6, minWidth: 2, borderRadius: 3, backgroundColor: color.primary },
-  barRest: { backgroundColor: color.border },
+  toggle: {
+    minHeight: touch.min,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+  },
+  toggleLabel: { ...type.bodyBold, color: color.primary, flex: 1 },
+  pressed: { opacity: 0.6 },
   days: { gap: space.xs, paddingVertical: space.xs },
   axis: { ...type.caption, color: color.textMuted, ...numeric },
   columns: {

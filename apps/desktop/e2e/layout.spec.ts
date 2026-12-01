@@ -453,7 +453,7 @@ for (const [width, height] of [
       if (name === 'month') {
         // The days' own rows open under the columns.
         await page.getByTestId('desktop.assistant.dayRows').click();
-        await expect(page.getByText('27 November 2026', { exact: true })).toBeVisible();
+        await expect(page.getByText('27 Nov', { exact: true })).toBeVisible();
         await check(`assistant-month-rows-${size}`);
       }
     }

@@ -672,6 +672,7 @@
     },
     "answerLabel": "AI answer",
     "dayRows": "Day by day",
-    "dayRowsHide": "Hide day by day"
+    "dayRowsHide": "Hide day by day",
+    "peak": "Highest {amount} ({day})"
   }
 }
