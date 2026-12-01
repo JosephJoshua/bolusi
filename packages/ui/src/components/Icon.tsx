@@ -37,6 +37,9 @@ export const ICON_GLYPHS = Object.freeze({
   syncOffline: 'cloud-off-outline',
   /** §3.4 ListRow trailing chevron. */
   chevron: 'chevron-right',
+  /** A row that opens more rows under it, closed / open. */
+  expand: 'chevron-down',
+  collapse: 'chevron-up',
   /** §8.1 header back. */
   back: 'arrow-left',
   /** §3.3 PinPad backspace key. */

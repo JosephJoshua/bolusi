@@ -3,6 +3,7 @@
 // be checked. Online only; the shared hook holds the question and the answer, the shared model the
 // words.
 import { clsx } from 'clsx';
+import { useState } from 'react';
 import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
 import {
   ASSISTANT_EXAMPLES,
@@ -14,7 +15,7 @@ import {
 import { t } from '@bolusi/i18n';
 import { useAsk } from '@bolusi/modules/screen-kit';
 import { Banner, Button, PageHeader, TextArea } from '@bolusi/ui-web';
-import { CircleAlert, Search, WifiOff } from 'lucide-react';
+import { ChevronDown, ChevronUp, CircleAlert, Search, WifiOff } from 'lucide-react';
 
 const TEST_ID = 'desktop.assistant';
 
@@ -130,9 +131,16 @@ export function AssistantPage({
 
 /** One figure: what it counts, over which days and stores, its total, and its breakdown. */
 function FigureCard({ figure }: { readonly figure: AssistantFigure }): React.JSX.Element {
+  // A month of days reads as columns; its rows wait behind "Rincian per hari".
+  const [dayRows, setDayRows] = useState(false);
+  const rows = figure.days === null || dayRows ? figure.rows : [];
   return (
     <div
-      className="flex flex-col gap-1 rounded-md border border-border bg-surface p-4"
+      className={clsx(
+        'flex flex-col gap-1 rounded-md border border-border bg-surface p-4',
+        // A day chart takes the whole row, so its columns have room.
+        figure.days !== null && 'col-span-full',
+      )}
       data-testid={`${TEST_ID}.figure`}
     >
       <div className="flex flex-wrap items-baseline gap-x-3">
@@ -140,27 +148,87 @@ function FigureCard({ figure }: { readonly figure: AssistantFigure }): React.JSX
         <p className="tabular text-heading font-semibold text-text">{figure.totalText}</p>
       </div>
       <p className="break-words text-small text-text-muted">{`${figure.period} · ${figure.stores}`}</p>
-      {figure.rows.length === 0 ? null : (
+      {figure.days === null ? null : <DayColumns days={figure.days} />}
+      {figure.days === null || figure.rows.length === 0 ? null : (
+        // A full-width row, not a lone button: the days' rows open right under it.
+        <button
+          type="button"
+          aria-expanded={dayRows}
+          onClick={() => setDayRows((open) => !open)}
+          className="flex w-full items-center justify-between gap-3 border-t border-border py-1.5 text-body font-medium text-primary hover:text-primary-pressed focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+          data-testid={`${TEST_ID}.dayRows`}
+        >
+          {dayRows ? t('auth.assistant.dayRowsHide') : t('auth.assistant.dayRows')}
+          {dayRows ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
+        </button>
+      )}
+      {rows.length === 0 ? null : (
         <ul className="mt-1 divide-y divide-border border-t border-border">
-          {figure.rows.map((row) => (
-            <li key={row.key} className="flex items-baseline gap-3 py-1.5">
-              <span
-                className={clsx(
-                  'min-w-0 flex-1 break-words text-body',
-                  row.rest ? 'text-text-muted' : 'text-text',
-                )}
-              >
-                {row.label}
-              </span>
-              <span
-                className={clsx('tabular text-body', row.rest ? 'text-text-muted' : 'text-text')}
-              >
-                {row.value}
-              </span>
+          {rows.map((row) => (
+            <li key={row.key} className="flex flex-col gap-1 py-1.5">
+              <div className="flex items-baseline gap-3">
+                <span
+                  className={clsx(
+                    'min-w-0 flex-1 break-words text-body',
+                    row.quiet ? 'text-text-muted' : 'text-text',
+                  )}
+                >
+                  {row.label}
+                </span>
+                <span
+                  className={clsx('tabular text-body', row.quiet ? 'text-text-muted' : 'text-text')}
+                >
+                  {row.value}
+                </span>
+              </div>
+              {!figure.bars || row.share === 0 ? null : (
+                <span
+                  aria-hidden
+                  className={clsx('block h-1.5 min-w-0.5 rounded-full', 'bg-primary')}
+                  style={{ width: `${String(row.share * 100)}%` }}
+                />
+              )}
             </li>
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** One column per day, the tallest reaching the top line, which carries its amount. */
+function DayColumns({
+  days,
+}: {
+  readonly days: NonNullable<AssistantFigure['days']>;
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-col gap-1 py-1" data-testid={`${TEST_ID}.days`}>
+      <p className="tabular text-small text-text-muted">{days.peak}</p>
+      <div
+        role="img"
+        aria-label={days.columns.map((column) => column.label).join(', ')}
+        className="flex h-28 items-end gap-0.5 border-b border-t border-b-border border-t-border/60"
+      >
+        {days.columns.map((column) => (
+          <div
+            key={column.day}
+            title={column.label}
+            className="flex h-full flex-1 items-end hover:bg-surface-alt"
+          >
+            {column.share === 0 ? null : (
+              <div
+                className="min-h-0.5 w-full rounded-t-[2px] bg-primary"
+                style={{ height: `${String(column.share * 100)}%` }}
+              />
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="tabular flex justify-between text-small text-text-muted">
+        <span>{days.first}</span>
+        <span>{days.last}</span>
+      </div>
     </div>
   );
 }

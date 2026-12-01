@@ -681,6 +681,9 @@
       "costs": "What did the stores spend on this month?",
       "parts": "Which spare parts were used most this month?"
     },
-    "answerLabel": "AI answer"
+    "answerLabel": "AI answer",
+    "dayRows": "Day by day",
+    "dayRowsHide": "Hide day by day",
+    "peak": "Highest {amount} ({day})"
   }
 }
