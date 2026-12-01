@@ -701,8 +701,24 @@ function History({
           const line = lineOf(entry);
           return (
             <span className="block min-w-0">
-              <span className={line.voided ? 'text-body text-text-muted' : 'text-body text-text'}>
-                {tm(line.label)}
+              {/* The receipt sits beside what the record is, never on a line of its own. */}
+              <span className="flex min-w-0 items-center gap-2">
+                <span className={line.voided ? 'text-body text-text-muted' : 'text-body text-text'}>
+                  {tm(line.label)}
+                </span>
+                {entry.receipt === null ? null : (
+                  <Button
+                    label={tm('money.history.receipt')}
+                    icon={ReceiptText}
+                    variant="text"
+                    size="sm"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setReceipt(entry.receipt);
+                    }}
+                    data-testid={`${testId}.receipt.${entry.id}`}
+                  />
+                )}
               </span>
               {line.details.length === 0 ? null : (
                 <OverflowText
@@ -713,19 +729,6 @@ function History({
                       : [approvalByLine(turnedDownOf(entry)!)]),
                   ].join(' · ')}
                   className="text-small text-text-muted"
-                />
-              )}
-              {entry.receipt === null ? null : (
-                <Button
-                  label={tm('money.history.receipt')}
-                  icon={ReceiptText}
-                  variant="text"
-                  size="sm"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setReceipt(entry.receipt);
-                  }}
-                  data-testid={`${testId}.receipt.${entry.id}`}
                 />
               )}
             </span>

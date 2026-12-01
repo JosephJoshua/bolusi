@@ -483,8 +483,11 @@ export function createMediaRouter(deps: ServerDeps) {
               return renderMediaError(c, 'MIME_MISMATCH');
             case 'storage_error':
               return renderMediaError(c, 'STORAGE_ERROR');
-            case 'already':
             case 'ok':
+              // A store cost's nota may be the photo that just arrived (ai/cost-nota-check.ts).
+              deps.costNotaCheck?.(device.tenantId);
+              return c.json({ status: 'complete' as const });
+            case 'already':
               return c.json({ status: 'complete' as const });
           }
         },

@@ -504,6 +504,7 @@ describe('acknowledgeConflict end-to-end through the REAL query runtime (task 10
       .addColumn('acknowledged_at', 'bigint')
       .addColumn('acknowledgement_op_id', 'text')
       .addColumn('authors_json', 'text')
+      .addColumn('nota_json', 'text')
       .execute();
 
     // Stable identities, minted before the clock moves (UUIDs — `zSignedCore` types them so).
