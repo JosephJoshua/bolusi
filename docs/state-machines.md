@@ -54,19 +54,19 @@ stateDiagram-v2
 `cancelled`. Every work step needs `location = in_store` and not cancelled
 (`requireOpen`).
 
-| Step                    | Server rule demands                                                      | Screen offers it when                      |
-| ----------------------- | ------------------------------------------------------------------------ | ------------------------------------------ |
-| Ambil (claim)           | open; not already yours; v2 names whom it takes from                     | open, not yours, not repaired              |
-| Ganti teknisi           | open; new person holds `repair.work`                                     | open + assign                              |
-| Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo      | same three outcomes                        |
-| Tunggu sparepart        | received or in repair                                                    | same                                       |
-| Selesai                 | in repair; an after photo since the last start                           | in repair                                  |
-| Ubah harga / usul harga | open; owner permission for anything lowering the bill                    | open; counter changes, technician proposes |
-| Batalkan                | open; never handed over before; fee not below the store's beyond limit   | open, never handed over                    |
-| Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed | same                                       |
-| Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim on it  | same                                       |
-| Ubah biaya batal        | cancelled; fee not below what was charged                                | cancelled + cancel permission              |
-| Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min           | the toast after that change                |
+| Step                    | Server rule demands                                                          | Screen offers it when                      |
+| ----------------------- | ---------------------------------------------------------------------------- | ------------------------------------------ |
+| Ambil (claim)           | open; not already yours; v2 names whom it takes from                         | open, not yours, not repaired              |
+| Ganti teknisi           | open; new person holds `repair.work`                                         | open + assign                              |
+| Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo          | same three outcomes                        |
+| Tunggu sparepart        | received or in repair                                                        | same                                       |
+| Selesai                 | in repair; an after photo since the last start; author holds it (takes over) | in repair                                  |
+| Ubah harga / usul harga | open; owner permission for anything lowering the bill                        | open; counter changes, technician proposes |
+| Batalkan                | open; never handed over before; fee not below the store's beyond limit       | open, never handed over                    |
+| Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed     | same                                       |
+| Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim on it      | same                                       |
+| Ubah biaya batal        | cancelled; fee not below what was charged                                    | cancelled + cancel permission              |
+| Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min               | the toast after that change                |
 
 Flags read from the record, never stored as a state: **Belum diambil**
 (finished, in the store, waited the store's days), **Tidak ditemukan** (the
@@ -178,7 +178,7 @@ expired. One open QR per bill blocks other methods.
 | ----------- | ----------------------------------------------------------- | -------------------------------------- | ----------------------------------------------- | --------------------------------------- |
 | Servisan    | intake, assign, price, handover; asks to cancel or discount | claim, work, propose price, take parts | everything, drops within limits                 | everything                              |
 | Kas         | take payments, move and count own drawer                    | –                                      | + income, refunds, voids, Bayar nanti in limits | + settle counts, accounts               |
-| Barang      | see stock, take parts                                       | see stock, take parts                  | + count, correct, receive, send, opname         | + buy, bills, returns, settle transfers |
+| Barang      | see stock, take parts, receive transfers                    | see stock, take parts                  | + count, correct, receive, send, opname         | + buy, bills, returns, settle transfers |
 | Perlu dicek | –                                                           | –                                      | requests and counts they may act on             | everything                              |
 | Gaji        | own statement                                               | own statement                          | + kasbon                                        | everything                              |
 
