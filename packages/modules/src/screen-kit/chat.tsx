@@ -179,7 +179,8 @@ export function useChatHistory<C extends { readonly id: string }, F extends stri
   const open = useCallback(() => {
     opened.current += 1;
     const asked = opened.current;
-    setState({ kind: 'loading' });
+    // A list already shown stays while it is read again.
+    setState((now) => ('conversations' in now ? now : { kind: 'loading' }));
     void list().then((outcome) => {
       if (live.current && opened.current === asked) setState(outcome);
     });

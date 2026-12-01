@@ -152,6 +152,22 @@ export const ICON_GLYPHS = Object.freeze({
   video: 'video-outline',
   /** A recorded clip: plays it, always beside a label. */
   play: 'play-circle-outline',
+  /** Tanya AI: earlier conversations. */
+  history: 'history',
+  /** Tanya AI: a new conversation. */
+  newChat: 'message-plus-outline',
+  /** Tanya AI: a suggested question that follows on from an answer. */
+  followUp: 'subdirectory-arrow-right',
+  /** Tanya AI: stops waiting for an answer. */
+  stop: 'stop-circle-outline',
+  /** Tanya AI: an answer helped, not yet said / said. */
+  helpful: 'thumb-up-outline',
+  helpfulChosen: 'thumb-up',
+  /** Tanya AI: an answer did not help, not yet said / said. */
+  notHelpful: 'thumb-down-outline',
+  notHelpfulChosen: 'thumb-down',
+  /** Tanya AI's welcome: ask a question. */
+  ask: 'message-question-outline',
 } as const);
 
 export type IconName = keyof typeof ICON_GLYPHS;

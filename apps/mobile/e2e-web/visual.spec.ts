@@ -416,13 +416,20 @@ test('Tanya AI: an example question is answered beside the figures it came from'
   page,
 }) => {
   await open(page, 'assistant', 'ready');
+  await check(page, 'screens', 'assistant-start');
+  // An example asks at once.
   await page.getByTestId('assistant-example-week').click();
-  await page.getByTestId('assistant-ask').click();
-  await expect(page.getByTestId('assistant-answer')).toContainText('Rp\u00A018.450.000');
+  const answer = () => page.getByTestId('assistant-answer').last();
+  await expect(answer()).toContainText('Rp\u00A018.450.000');
   await check(page, 'screens', 'assistant-answered');
   await page.locator('[data-testid^="assistant-figure-"]').last().scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-figures');
-  // A month's costs by category, and the parts used most, each one figure with its rows.
+  // Questions to ask next, under the answer.
+  await page.getByTestId('assistant-follow-ups').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('assistant-follow-up-2')).toBeVisible();
+  await check(page, 'screens', 'assistant-follow-ups');
+  // A month's costs by category, and the parts used most, each one figure with its rows, asked on
+  // in the same conversation.
   for (const [example, question, said] of [
     ['month', 'Berapa pembayaran masuk bulan ini?', '27 November'],
     ['costs', 'Biaya toko bulan ini untuk apa saja?', 'listrik'],
@@ -432,25 +439,65 @@ test('Tanya AI: an example question is answered beside the figures it came from'
   ] as const) {
     await page.getByTestId('assistant-question.field').first().fill(question);
     await page.getByTestId('assistant-ask').click();
-    await expect(page.getByTestId('assistant-answer')).toContainText(said);
-    await page.getByTestId('assistant-answer').scrollIntoViewIfNeeded();
+    await expect(answer()).toContainText(said);
+    await page.getByTestId('assistant-asked').last().scrollIntoViewIfNeeded();
     await check(page, 'screens', `assistant-${example}-answer`);
     await page.locator('[data-testid^="assistant-figure-"]').last().scrollIntoViewIfNeeded();
     await check(page, 'screens', `assistant-${example}`);
     if (example === 'month') {
       // The days' own rows open under the columns.
-      await page.locator('[data-testid^="assistant-day-rows-"]').first().click();
-      await expect(page.getByText('27 Nov', { exact: true })).toBeVisible();
+      await page.locator('[data-testid^="assistant-day-rows-"]').last().click();
+      await expect(page.getByText('27 Nov', { exact: true }).last()).toBeVisible();
       await check(page, 'screens', 'assistant-month-rows');
       // The end of the list, 30 rows down.
       await page.getByText('30 Nov', { exact: true }).last().scrollIntoViewIfNeeded();
       await check(page, 'screens', 'assistant-month-rows-end');
     }
     if (example === 'stock') {
-      await expect(page.getByText('LCD iPhone 11', { exact: true })).toBeVisible();
+      await expect(page.getByText('LCD iPhone 11', { exact: true }).last()).toBeVisible();
       await expect(page.getByText('Per 30 November 2026', { exact: true })).toBeVisible();
     }
   }
+  await expect(page.getByTestId('assistant-turn')).toHaveCount(5);
+});
+
+test('Tanya AI: asking back, stopping, rating and the history of conversations', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  // A question that could be read several ways is asked back, its choices to tap.
+  await page.getByTestId('assistant-question.field').first().fill('Servisan?');
+  await page.getByTestId('assistant-ask').click();
+  await expect(page.getByTestId('assistant-answer').last()).toContainText('Servisan yang mana');
+  await expect(page.getByTestId('assistant-follow-up-2')).toBeVisible();
+  await check(page, 'screens', 'assistant-clarify');
+  // Thumbs up, thanked once.
+  await page.getByTestId('assistant-helpful').last().click();
+  await expect(page.getByText('Terima kasih atas masukannya.')).toBeVisible();
+  // A question stopped before its answer never gets one.
+  await page.getByTestId('assistant-follow-up-0').click();
+  await expect(page.getByTestId('assistant-stop')).toBeVisible();
+  await check(page, 'screens', 'assistant-asking');
+  await page.getByTestId('assistant-stop').click();
+  await expect(page.getByTestId('assistant-stopped')).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(page.getByTestId('assistant-answer')).toHaveCount(1);
+  await check(page, 'screens', 'assistant-stopped');
+  // Earlier conversations, newest first; one opens with its questions and answers.
+  await page.getByTestId('assistant-history').click();
+  await expect(page.getByTestId('assistant-conversation')).toHaveCount(3);
+  await check(page, 'screens', 'assistant-history');
+  await page.getByTestId('assistant-conversation').last().click();
+  await expect(page.getByTestId('assistant-turn')).toHaveCount(2);
+  await expect(page.getByTestId('assistant-answer').last()).toContainText('Baterai Samsung A55');
+  await check(page, 'screens', 'assistant-reopened');
+  // Deleting one asks first.
+  await page.getByTestId('assistant-history').click();
+  await page.getByTestId('assistant-delete').first().click();
+  await expect(page.getByTestId('assistant-confirm-delete')).toBeVisible();
+  await check(page, 'screens', 'assistant-delete');
+  await page.getByTestId('assistant-confirm-delete.confirm').click();
+  await expect(page.getByTestId('assistant-conversation')).toHaveCount(2);
 });
 
 test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after asking', async ({

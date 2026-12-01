@@ -324,6 +324,15 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
   }));
 }
 
+/** Where an answer was kept on the server, to ask on in and rate; null when it was not kept. */
+export function assistantKept(
+  outcome: AssistantOutcome,
+): { readonly conversationId: string; readonly turnId: string } | null {
+  if (outcome.kind !== 'answered') return null;
+  const { conversationId, turnId } = outcome.answer;
+  return conversationId === null || turnId === null ? null : { conversationId, turnId };
+}
+
 /** Why no answer came, as the screen says it. */
 export function assistantFailure(reason: AssistantFailure): string {
   return t(`auth.assistant.failure.${reason}`);
