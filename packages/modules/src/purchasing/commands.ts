@@ -18,6 +18,7 @@ import {
   MAX_SUPPLIER_PHONE,
   PURCHASING_OP,
   PURCHASING_ORDER_ENTITY,
+  PURCHASING_PERMISSION,
   PURCHASING_RECEIPT_ENTITY,
   PURCHASING_SUPPLIER_ENTITY,
 } from './constants.js';
@@ -376,6 +377,14 @@ export async function receiveOrderHandler(
 ): Promise<CommandHandlerResult<{ receiptId: string }>> {
   const order = await loadOrder(ctx, input.orderId);
   if (order.status !== 'ordered') throw invalid('orderId', `order is ${order.status}`);
+  // Someone who only counts deliveries in (a Kasir) types no prices and keeps no nota words: both
+  // come off the supplier's nota, which is the buyers'.
+  if (!ctx.colleagueHasPermission(ctx.userId, PURCHASING_PERMISSION.buy)) {
+    if (input.lines.some((line) => line.unitCost !== null)) {
+      throw invalid('lines', 'prices are typed by whoever buys');
+    }
+    if (input.notaWords.length > 0) throw invalid('notaWords', 'kept by whoever buys');
+  }
   const arrived = input.lines.filter((line) => line.qty > 0);
   if (arrived.length === 0) throw invalid('lines', 'nothing arrived');
   if (new Set(arrived.map((line) => line.itemId)).size !== arrived.length) {

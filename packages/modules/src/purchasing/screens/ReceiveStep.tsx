@@ -208,7 +208,7 @@ export function ReceiveStep({
                   caption={receiveHint(line, counts[line.itemId] ?? 0)}
                   testID={`${testID}.line.${line.itemId}.qty`}
                 />
-                {(counts[line.itemId] ?? 0) > 0 ? (
+                {form.pricesShown && (counts[line.itemId] ?? 0) > 0 ? (
                   <PriceInput
                     form={form}
                     itemId={line.itemId}
@@ -1007,7 +1007,7 @@ function CountAndPrice({
           testID={`${testID}.qty`}
         />
       </View>
-      {(form.counts[itemId] ?? 0) > 0 ? (
+      {form.pricesShown && (form.counts[itemId] ?? 0) > 0 ? (
         <View style={styles.price}>
           <PriceInput form={form} itemId={itemId} testID={`${testID}.price`} />
         </View>

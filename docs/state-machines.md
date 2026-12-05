@@ -114,6 +114,9 @@ receiving offline never clash. A delivery recorded before a cancel still counts.
 A delivery that brings a part above the order is flagged by the server
 (`purchasing:order_over`) and waits in Perlu dicek until marked checked; the
 order offers "Retur kelebihan", a return prefilled with the extra.
+Whoever receives deliveries (Kasir, Manajer) sees suppliers, orders and their
+nota photos and counts a delivery in; prices, nota reading and every other order
+step stay with whoever buys.
 
 - **Bill:** `open` → `void` (owner). Payments on a voided bill become the
   supplier's credit, which pays their next bills by due date.
@@ -181,7 +184,7 @@ expired. One open QR per bill blocks other methods.
 | ----------- | ----------------------------------------------------------- | -------------------------------------- | ----------------------------------------------- | --------------------------------------- |
 | Servisan    | intake, assign, price, handover; asks to cancel or discount | claim, work, propose price, take parts | everything, drops within limits                 | everything                              |
 | Kas         | take payments, move and count own drawer                    | –                                      | + income, refunds, voids, Bayar nanti in limits | + settle counts, accounts               |
-| Barang      | see stock, take parts, receive transfers                    | see stock, take parts                  | + count, correct, receive, send, opname         | + buy, bills, returns, settle transfers |
+| Barang      | see stock, take parts, receive deliveries and transfers     | see stock, take parts                  | + count, correct, send, opname                  | + buy, bills, returns, settle transfers |
 | Perlu dicek | –                                                           | –                                      | requests and counts they may act on             | everything                              |
 | Gaji        | own statement                                               | own statement                          | + kasbon                                        | everything                              |
 

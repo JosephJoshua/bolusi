@@ -35,7 +35,7 @@ import { useOrderActions } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl } from '../order-message.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
-import { STAGE_CHIP, orderActions, receiptEntry, showsReceived } from '../order-form.js';
+import { STAGE_CHIP, offeredOrderActions, receiptEntry, showsReceived } from '../order-form.js';
 import { wholeParts } from '../payments/pay-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { cameOver, type OrderDetailRow, type ReceiptCostRow } from '../queries.js';
@@ -96,7 +96,7 @@ export function OrderDetail({
     `order:${orderId}:${String(reloadNonce)}`,
   );
   const order = query.status === 'ready' ? query.data : undefined;
-  const actions = order === undefined ? [] : orderActions(order.stage);
+  const actions = order === undefined ? [] : offeredOrderActions(order.stage, runtime);
   const shownNotice = done ?? notice;
   const say = (key: PurchasingKey | null): void => {
     onClearNotice();
