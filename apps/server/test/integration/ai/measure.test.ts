@@ -25,7 +25,7 @@ let calls: AiRequest<unknown>[];
 let plan: AskPlan;
 beforeEach(async () => {
   calls = [];
-  plan = { queries: [], cannot: null, clarify: null };
+  plan = { queries: [], cannot: null, clarify: null, cost: null };
   // The plan call asks for JSON; the answer call is plain text, worded from what it was given.
   const ai: AiGateway = {
     async run(_caller, feature, request) {
@@ -297,6 +297,7 @@ test('a question is answered from the measures the server counted, as the person
     ],
     cannot: null,
     clarify: null,
+    cost: null,
   };
   const res = await ask(device.token, manager, 'Berapa servisan masuk hari ini?');
   expect(res.status).toBe(200);
@@ -313,7 +314,7 @@ test('a question is answered from the measures the server counted, as the person
 
 test('a question no measure answers says so without a second call; the counter may not ask', async () => {
   const { device, manager, cashier } = await setup();
-  plan = { queries: [], cannot: 'Stok belum bisa ditanyakan.', clarify: null };
+  plan = { queries: [], cannot: 'Stok belum bisa ditanyakan.', clarify: null, cost: null };
   const res = await ask(device.token, manager, 'Stok LCD berapa?');
   expect(res.body).toStrictEqual({
     answer: 'Stok belum bisa ditanyakan.',
@@ -532,6 +533,7 @@ test('a planned breakdown its measure does not take is dropped, the rest still c
     ],
     cannot: null,
     clarify: null,
+    cost: null,
   };
   const res = await ask(device.token, manager, 'Biaya toko hari ini untuk apa saja?');
   expect(res.status).toBe(200);
@@ -1010,6 +1012,7 @@ test('a planned filter narrows the figure; one its measure does not take drops t
     ],
     cannot: null,
     clarify: null,
+    cost: null,
   };
   const res = await ask(device.token, manager, 'Berapa HP Xiaomi masuk hari ini?');
   expect(res.status).toBe(200);
@@ -1061,7 +1064,7 @@ test('a follow-up reads its conversation, which only its person can open, rate o
     storeIds: null,
     filter: none,
   };
-  plan = { queries: [query], cannot: null, clarify: null };
+  plan = { queries: [query], cannot: null, clarify: null, cost: null };
   const first = await askIn(device.token, manager, 'Berapa servisan masuk hari ini?');
   expect(first.status).toBe(200);
   expect(first.body.followUps).toStrictEqual(['Bagaimana dengan bulan lalu?']);
@@ -1069,7 +1072,7 @@ test('a follow-up reads its conversation, which only its person can open, rate o
 
   // The follow-up's plan call reads the first question, what it counted and its answer.
   calls = [];
-  plan = { queries: [{ ...query, by: 'store' }], cannot: null, clarify: null };
+  plan = { queries: [{ ...query, by: 'store' }], cannot: null, clarify: null, cost: null };
   const second = await askIn(device.token, manager, 'Per toko?', conversationId);
   expect(second.body.conversationId).toBe(conversationId);
   const history = calls[0]!.messages
@@ -1085,6 +1088,7 @@ test('a follow-up reads its conversation, which only its person can open, rate o
     queries: [],
     cannot: null,
     clarify: { question: 'Bulan ini atau bulan lalu?', choices: ['Bulan ini', 'Bulan lalu'] },
+    cost: null,
   };
   const back = await askIn(device.token, manager, 'Berapa biayanya?', conversationId);
   expect(back.body).toMatchObject({
@@ -1163,6 +1167,7 @@ test('an answer from a figure the person may no longer read is not shown again',
     ],
     cannot: null,
     clarify: null,
+    cost: null,
   };
   const asked = await askIn(device.token, manager, 'Berapa servisan masuk hari ini?');
   const conversationId = asked.body.conversationId as string;
@@ -1224,6 +1229,54 @@ test('a question asked out loud is written down for whoever may ask, and nothing
     ).status,
   ).toBe(422);
   expect(calls).toHaveLength(1);
+});
+
+test('a store cost asked for is drafted as the Kas form to check, for whoever may take cash out', async () => {
+  const { device, manager } = await setup();
+  plan = {
+    queries: [],
+    cannot: null,
+    clarify: null,
+    cost: { amountRp: 350_000, reason: ' token listrik ', categoryId: 'utilities' },
+  };
+  const asked = await askIn(device.token, manager, 'Catat biaya token listrik 350 ribu');
+  expect(asked.status).toBe(200);
+  expect(asked.body.drafts).toStrictEqual([
+    {
+      kind: 'money.cost',
+      amountRp: 350_000,
+      reason: 'token listrik',
+      categoryId: 'utilities',
+      categoryName: expect.any(String),
+    },
+  ]);
+  expect(asked.body.results).toStrictEqual([]);
+  // One call: the form is filled, nothing is counted or worded.
+  expect(calls).toHaveLength(1);
+  // The planner was offered the business's cost categories.
+  expect(calls[0]!.system).toContain('utilities');
+  // A category the business does not have, and an amount past the cap, are left to the person.
+  plan = {
+    queries: [],
+    cannot: null,
+    clarify: null,
+    cost: { amountRp: 5_000_000_000, reason: 'sewa', categoryId: 'made-up' },
+  };
+  const odd = await askIn(device.token, manager, 'Catat sewa', asked.body.conversationId);
+  expect(odd.body.drafts).toStrictEqual([
+    { kind: 'money.cost', amountRp: null, reason: 'sewa', categoryId: null, categoryName: null },
+  ]);
+  // The follow-up read the earlier draft.
+  const history = calls
+    .at(-1)!
+    .messages.flatMap((message) => message.parts.map((part) => ('text' in part ? part.text : '')))
+    .join('\n');
+  expect(history).toContain('Drafted:');
+  // Opened again, the draft is there to open again.
+  const opened = await conversations(device.token, manager, `/${asked.body.conversationId!}`);
+  expect((opened.body as { turns: { drafts?: unknown }[] }).turns[0]!.drafts).toStrictEqual(
+    asked.body.drafts,
+  );
 });
 
 test('cash is read from the drawers only, a drawer kept to some roles only for who manages accounts', async () => {

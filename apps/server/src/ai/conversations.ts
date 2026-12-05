@@ -4,6 +4,7 @@
 import {
   AI_CONVERSATION_KEEP_DAYS,
   AI_CONVERSATIONS_LISTED,
+  AiDraft,
   MeasureReq,
   MeasureRes,
   type ConversationRes,
@@ -24,6 +25,7 @@ const TITLE_MAX = 80;
 const StoredQueries = z.array(MeasureReq);
 const StoredResults = z.array(MeasureRes);
 const StoredFollowUps = z.array(z.string());
+const StoredDrafts = z.array(AiDraft);
 
 function titleOf(question: string): string {
   if (question.length <= TITLE_MAX) return question;
@@ -52,7 +54,7 @@ export async function conversationHistory(
   if (!(await owns(db, userId, id))) return null;
   const rows = await db
     .selectFrom('aiTurns')
-    .select(['question', 'answer', 'queries'])
+    .select(['question', 'answer', 'queries', 'drafts'])
     .where('conversationId', '=', id)
     .orderBy('createdAt', 'desc')
     .limit(ASK_HISTORY_TURNS)
@@ -61,6 +63,7 @@ export async function conversationHistory(
     question: row.question,
     answer: row.answer,
     queries: StoredQueries.catch([]).parse(row.queries),
+    drafts: StoredDrafts.catch([]).parse(row.drafts),
   }));
 }
 
@@ -74,6 +77,7 @@ export interface NewTurn {
   readonly queries: readonly MeasureReq[];
   readonly results: readonly MeasureRes[];
   readonly followUps: readonly string[];
+  readonly drafts: readonly AiDraft[];
   readonly today: string;
   readonly now: number;
 }
@@ -124,6 +128,7 @@ export async function keepTurn(
       queries: JSON.stringify(turn.queries),
       results: JSON.stringify(turn.results),
       followUps: JSON.stringify(turn.followUps),
+      drafts: JSON.stringify(turn.drafts),
       today: turn.today,
       createdAt: String(turn.now),
     })
@@ -165,7 +170,17 @@ export async function readConversation(
   if (conversation === undefined) return null;
   const rows = await db
     .selectFrom('aiTurns')
-    .select(['id', 'question', 'answer', 'results', 'followUps', 'today', 'helpful', 'createdAt'])
+    .select([
+      'id',
+      'question',
+      'answer',
+      'results',
+      'followUps',
+      'drafts',
+      'today',
+      'helpful',
+      'createdAt',
+    ])
     .where('conversationId', '=', id)
     .orderBy('createdAt')
     .execute();
@@ -183,6 +198,7 @@ export async function readConversation(
   const turns: ConversationTurn[] = [];
   for (const row of rows) {
     const results = StoredResults.catch([]).parse(row.results);
+    const drafts = StoredDrafts.catch([]).parse(row.drafts);
     let hidden = false;
     for (const result of results) {
       if (!(await mayRead(result))) hidden = true;
@@ -195,6 +211,7 @@ export async function readConversation(
       ...(hidden ? { hidden: true } : {}),
       today: row.today,
       followUps: hidden ? [] : StoredFollowUps.catch([]).parse(row.followUps),
+      ...(drafts.length === 0 ? {} : { drafts }),
       helpful: row.helpful,
       askedAt: Number(row.createdAt),
     });

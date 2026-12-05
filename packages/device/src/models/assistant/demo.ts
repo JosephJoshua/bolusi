@@ -207,6 +207,21 @@ function demoAnswer(question: string): AskRes {
       ],
     };
   }
+  if (/^\s*catat/i.test(question)) {
+    return {
+      answer: 'Sudah saya siapkan. Periksa, lalu simpan di Kas.',
+      results: [],
+      drafts: [
+        {
+          kind: 'money.cost',
+          amountRp: 350_000,
+          reason: 'Token listrik',
+          categoryId: 'utilities',
+          categoryName: 'Listrik & air',
+        },
+      ],
+    };
+  }
   if (/stok/i.test(question)) return STOCK;
   if (/pembayaran.*bulan/i.test(question)) return MONTH;
   if (/biaya/i.test(question)) return COSTS;

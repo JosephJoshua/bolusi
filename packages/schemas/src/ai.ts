@@ -348,6 +348,30 @@ export const AskReq = z
   .strict();
 export type AskReq = z.infer<typeof AskReq>;
 
+/** The most rupiah a drafted store cost may hold; the Kas form judges the drawer. */
+export const AI_DRAFT_MAX_RP = 1_000_000_000;
+
+/**
+ * A store cost (Kas, "Uang keluar" as Biaya toko) drafted from the owner's words: the filled Kas
+ * form, saved only when the person presses its own button. The category is one of the business's
+ * cost categories, or null to pick.
+ */
+export const CostDraft = z
+  .object({
+    kind: z.literal('money.cost'),
+    amountRp: z.number().int().positive().max(AI_DRAFT_MAX_RP).nullable(),
+    reason: z.string().max(200),
+    categoryId: z.string().max(100).nullable(),
+    /** The category's name when drafted, to show on the card; absent on drafts kept before it. */
+    categoryName: z.string().max(100).nullable().optional(),
+  })
+  .strict();
+export type CostDraft = z.infer<typeof CostDraft>;
+
+/** Work the assistant filled in for the person to check and save on the usual screen. */
+export const AiDraft = z.discriminatedUnion('kind', [CostDraft]);
+export type AiDraft = z.infer<typeof AiDraft>;
+
 export const AskRes = z.object({
   /**
    * The answer in Indonesian, worded from `results` only; a question back when the question could
@@ -364,6 +388,8 @@ export const AskRes = z.object({
   turnId: z.string().uuid().optional(),
   /** Questions to ask next, or the choices of a question back; tapping one asks it. */
   followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX).optional(),
+  /** Work drafted from the question, to open filled on its usual screen; never saved here. */
+  drafts: z.array(AiDraft).max(1).optional(),
 });
 export type AskRes = z.infer<typeof AskRes>;
 
@@ -431,6 +457,8 @@ export const ConversationTurn = z.object({
   hidden: z.literal(true).optional(),
   today: zDay,
   followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX),
+  /** Work drafted from it, to open filled again. */
+  drafts: z.array(AiDraft).max(1).optional(),
   /** The person's thumbs up (true) or down (false), if given. */
   helpful: z.boolean().nullable(),
   /** Epoch ms. */

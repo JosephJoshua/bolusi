@@ -16,6 +16,7 @@ import {
   assistantFailure,
   assistantKept,
   transcribedText,
+  type AnsweredDraft,
   voiceFailure,
   voiceListening,
   type AssistantConversation,
@@ -34,7 +35,7 @@ import {
   type Voice,
   type VoiceRecorder,
 } from '@bolusi/modules/screen-kit';
-import { AI_CONVERSATION_KEEP_DAYS, type ChartSpec } from '@bolusi/schemas';
+import { AI_CONVERSATION_KEEP_DAYS, type AiDraft, type ChartSpec } from '@bolusi/schemas';
 import {
   ActionChip,
   AppShell,
@@ -64,6 +65,8 @@ export interface AssistantScreenProps {
   /** The phone's microphone, bound at index.ts; absent where nothing can record. */
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   readonly onClose: () => void;
+  /** Opens a drafted piece of work filled on its usual screen; absent where it cannot open. */
+  readonly onOpenDraft?: ((draft: AiDraft) => void) | undefined;
 }
 
 const NO_RECORDER = (): undefined => undefined;
@@ -72,6 +75,7 @@ export function AssistantScreen({
   controls,
   useVoiceRecorder = NO_RECORDER,
   onClose,
+  onOpenDraft,
 }: AssistantScreenProps): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
@@ -264,6 +268,7 @@ export function AssistantScreen({
           asking={chat.asking}
           onAsk={chat.ask}
           onRate={chat.rate}
+          onOpenDraft={onOpenDraft}
           figureFooter={(key, spec) => (
             <SaveChart
               state={saves.state(key)}
@@ -282,12 +287,14 @@ function Conversation({
   asking,
   onAsk,
   onRate,
+  onOpenDraft,
   figureFooter,
 }: {
   readonly turns: readonly ChatTurn<AssistantOutcome>[];
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (key: string, helpful: boolean) => void;
+  readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
   readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
 }): React.JSX.Element {
   const scroller = useRef<ScrollView>(null);
@@ -300,6 +307,15 @@ function Conversation({
     scrollTo.current = asked - 1;
   }, [asked]);
   const last = turns[turns.length - 1];
+  // An answer that drafted work is read to its end, so the button that opens the draft is in view.
+  const drafted =
+    last?.outcome?.kind === 'answered' && !last.hidden && last.outcome.answer.drafts.length > 0
+      ? last.key
+      : null;
+  const reveal = useRef<string | null>(null);
+  useEffect(() => {
+    reveal.current = drafted;
+  }, [drafted]);
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
   return (
@@ -309,6 +325,11 @@ function Conversation({
       contentContainerStyle={styles.page}
       keyboardShouldPersistTaps="handled"
       onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
+      onContentSizeChange={() => {
+        if (reveal.current === null) return;
+        reveal.current = null;
+        scroller.current?.scrollToEnd({ animated: true });
+      }}
       testID="assistant-conversation"
     >
       {turns.length > 0 ? null : (
@@ -353,6 +374,7 @@ function Conversation({
               asking={asking}
               onAsk={onAsk}
               onRate={(helpful) => onRate(turn.key, helpful)}
+              onOpenDraft={onOpenDraft}
               figureFooter={figureFooter}
             />
             {!latest || followUps.length === 0 || asking ? null : (
@@ -468,12 +490,14 @@ function Turn({
   asking,
   onAsk,
   onRate,
+  onOpenDraft,
   figureFooter,
 }: {
   readonly turn: ChatTurn<AssistantOutcome>;
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
+  readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
   readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
 }): React.JSX.Element {
   const outcome = turn.outcome;
@@ -526,6 +550,9 @@ function Turn({
               <Rating helpful={turn.helpful} onRate={onRate} />
             )}
           </View>
+          {outcome.answer.drafts.map((draft) => (
+            <DraftCard key={draft.key} draft={draft} onOpen={onOpenDraft} />
+          ))}
           {outcome.answer.figures.length === 0 ? null : (
             <Text style={styles.sources} accessibilityRole="header">
               {t('auth.assistant.figures')}
@@ -539,6 +566,32 @@ function Turn({
             />
           ))}
         </>
+      )}
+    </View>
+  );
+}
+
+/** Work the answer filled in, and the button that opens it on its usual screen to save. */
+function DraftCard({
+  draft,
+  onOpen,
+}: {
+  readonly draft: AnsweredDraft;
+  readonly onOpen: ((draft: AiDraft) => void) | undefined;
+}): React.JSX.Element {
+  const [amount, ...rest] = draft.lines;
+  return (
+    <View style={styles.draft} testID="assistant-draft">
+      <Text style={styles.draftLabel}>{t('auth.assistant.draft.label')}</Text>
+      <Text style={styles.draftTitle}>{draft.title}</Text>
+      <Text style={styles.draftAmount}>{amount}</Text>
+      {rest.length === 0 ? null : <Text style={styles.draftLine}>{rest.join(' · ')}</Text>}
+      {onOpen === undefined ? null : (
+        <Button
+          label={draft.open}
+          onPress={() => onOpen(draft.draft)}
+          testID="assistant-draft-open"
+        />
       )}
     </View>
   );
@@ -698,6 +751,18 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   composerStack: { gap: space.sm },
+  draft: {
+    gap: space.xs,
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+  },
+  draftLabel: { ...type.caption, color: color.textMuted, fontWeight: '700' },
+  draftTitle: { ...type.bodyBold, color: color.text },
+  draftAmount: { ...type.heading, color: color.text, marginBottom: space.xs },
+  draftLine: { ...type.bodySm, color: color.text, marginBottom: space.sm },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
   voice: {
     gap: space.md,
