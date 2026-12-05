@@ -505,13 +505,16 @@ test('the owner enters 300 parts at once from a pasted sheet, saved in the core 
   await signInAs('Maria Kambu', '135790');
 });
 
-test('the owner uses Belanja on the store PC, which keeps none of it once they leave', async () => {
+test('the cashier counts deliveries in on the store PC; only the owner buys', async () => {
   const belanja = counter.getByRole('button', { name: 'Belanja', exact: true });
-  // The cashier may not buy: the PC shows no Belanja, and holds none of it.
+  // The cashier receives what suppliers deliver: Belanja is there, without ordering or suppliers.
   await expect(counter.getByTestId('repair.desk.board.newIntake')).toBeVisible();
-  await expect(belanja).toHaveCount(0);
+  await belanja.click();
+  await expect(counter.getByTestId('purchasing.desk.table')).toBeVisible({ timeout: 15_000 });
+  await expect(counter.getByTestId('purchasing.desk.new')).toHaveCount(0);
+  await expect(counter.getByTestId('purchasing.desk.openSuppliers')).toHaveCount(0);
 
-  // The owner's PIN goes to the server, and what only they may read comes down for this sign-in.
+  // The owner orders and keeps the supplier list.
   await signInAs(null, '246802');
   await belanja.click();
   await expect(counter.getByTestId('purchasing.desk.table')).toBeVisible({ timeout: 15_000 });
@@ -524,29 +527,14 @@ test('the owner uses Belanja on the store PC, which keeps none of it once they l
     .click();
   await expect(counter.getByTestId('purchasing.desk.suppliers')).toContainText('CV Sinar Jaya');
   await counter.keyboard.press('Escape');
+  await expect(counter.getByTestId('purchasing.desk.new')).toBeEnabled();
   await expect(counter.getByTestId('desktop.sync')).toHaveAttribute('data-state', 'synced', {
     timeout: 60_000,
   });
 
-  // The cashier again: no Belanja.
+  // The cashier again: still no ordering.
   await signInAs('Maria Kambu', '135790');
-  await expect(belanja).toHaveCount(0);
-
-  // The owner again: it comes back from the server.
-  await signInAs(null, '246802');
   await belanja.click();
-  await counter.getByTestId('purchasing.desk.openSuppliers').click();
-  await expect(counter.getByTestId('purchasing.desk.suppliers')).toContainText('CV Sinar Jaya', {
-    timeout: 15_000,
-  });
-  await counter.keyboard.press('Escape');
-
-  // With the server gone (this suite's last test), nothing of it is left on the PC to show.
-  server.kill('SIGTERM');
-  await signInAs(null, '246802');
-  await belanja.click();
-  await expect(counter.getByText('Perlu internet untuk membuka ini.')).toBeVisible({
-    timeout: 15_000,
-  });
-  await expect(counter.getByTestId('purchasing.desk.new')).toBeDisabled();
+  await expect(counter.getByTestId('purchasing.desk.table')).toBeVisible();
+  await expect(counter.getByTestId('purchasing.desk.new')).toHaveCount(0);
 });
