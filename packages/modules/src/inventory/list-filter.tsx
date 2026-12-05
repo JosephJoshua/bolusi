@@ -1,7 +1,7 @@
 // What the items list is narrowed to, on the phone and the PC: a stock view, a category, field
 // values and tags. Each app keeps one, so it outlives a trip into an item.
 import type { CategoryField } from './categories.js';
-import { INVENTORY_PERMISSION, TAG_FACET } from './constants.js';
+import { INVENTORY_PERMISSION, TAG_FACET, minimumUsedSince } from './constants.js';
 import type { InventoryKey } from './i18n.js';
 import { NO_CATEGORY, type ItemSort, type ListPartsInput, type PartFilter } from './queries.js';
 import { useInventoryQuery } from './runtime.js';
@@ -57,10 +57,13 @@ export function listInput(
   filter: ListFilter,
   text: string,
   page: { readonly offset: number; readonly limit: number },
+  now: number,
 ): ListPartsInput {
   return {
     text,
     filter: filter.stock,
+    // The minimums count the last 30 days of use, read against this device's clock.
+    usedSince: minimumUsedSince(now),
     categoryId: filter.categoryId,
     tags: [...filter.tags],
     values: Object.fromEntries(
@@ -78,12 +81,13 @@ export function listInput(
  */
 export function stockViews(hasPermission: (id: string) => boolean): readonly PartFilter[] {
   return hasPermission(INVENTORY_PERMISSION.manageItems)
-    ? ['active', 'outOfStock', 'belowZero', 'archived']
-    : ['active', 'outOfStock'];
+    ? ['active', 'low', 'outOfStock', 'belowZero', 'archived']
+    : ['active', 'low', 'outOfStock'];
 }
 
 export const STOCK_VIEW_KEY: Readonly<Record<PartFilter, InventoryKey>> = {
   active: 'inventory.filter.active',
+  low: 'inventory.filter.low',
   outOfStock: 'inventory.filter.outOfStock',
   belowZero: 'inventory.filter.belowZero',
   archived: 'inventory.filter.archived',
@@ -92,6 +96,7 @@ export const STOCK_VIEW_KEY: Readonly<Record<PartFilter, InventoryKey>> = {
 /** What an empty stock view lacks, said when nothing else narrows the list. */
 export const EMPTY_VIEW_KEY: Readonly<Record<PartFilter, InventoryKey>> = {
   active: 'inventory.list.emptyHint',
+  low: 'inventory.list.noLow',
   belowZero: 'inventory.list.noBelowZero',
   outOfStock: 'inventory.list.noOutOfStock',
   archived: 'inventory.list.noArchived',

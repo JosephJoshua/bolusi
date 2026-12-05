@@ -24,7 +24,8 @@
     "opnameStockAdjusted": "Stok disesuaikan dari stok opname",
     "stockDamaged": "Sparepart dipindah ke Rusak",
     "rusakRestored": "Sparepart dikembalikan dari Rusak",
-    "stockReturned": "Sparepart diretur ke supplier"
+    "stockReturned": "Sparepart diretur ke supplier",
+    "minimumSet": "Stok minimum diubah"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -89,13 +90,16 @@
     "filter": "Filter",
     "filterCount": "Filter ({count})",
     "scan": "Pindai",
-    "pickPart": "Pilih barang untuk melihat detailnya."
+    "pickPart": "Pilih barang untuk melihat detailnya.",
+    "noLow": "Tidak ada barang yang hampir habis.",
+    "low": "Hampir habis"
   },
   "place": {
     "stock": "Stok"
   },
   "filter": {
     "active": "Semua",
+    "low": "Hampir habis",
     "belowZero": "Stok minus",
     "archived": "Diarsipkan",
     "outOfStock": "Stok habis"
@@ -789,5 +793,20 @@
     "archiveTitle": "Arsipkan {count} barang?",
     "archived": "{count} barang diarsipkan.",
     "restored": "{count} barang aktif kembali."
+  },
+  "minimum": {
+    "label": "Stok minimum",
+    "value": "Minimum {count}",
+    "none": "Belum ada minimum",
+    "suggestedFrom": "Saran dari pemakaian 30 hari ({used} terpakai)",
+    "unused": "Tidak terpakai 30 hari terakhir",
+    "changed": "Diubah dari saran ({count})",
+    "edit": "Ubah",
+    "hint": "Barang ini masuk Hampir habis saat stoknya di toko ini di bawah angka ini.",
+    "useSuggested": "Gunakan saran ({count})",
+    "save": "Simpan",
+    "bad": "Isi 0 sampai 9999.",
+    "saved": "Stok minimum disimpan.",
+    "field": "Jumlah minimum"
   }
 }

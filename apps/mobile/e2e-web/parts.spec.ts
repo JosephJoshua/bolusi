@@ -61,3 +61,43 @@ test('counting a part three times records each, says a match as a match, and kee
   await page.getByTestId('inventory.part.history').scrollIntoViewIfNeeded();
   await shoot('part-history');
 });
+
+test('a part used fast runs low below its suggested minimum, and the owner changes it', async ({
+  page,
+}) => {
+  const shoot = (name: string) => check(page, 'parts', name);
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await page.getByTestId('shell-tabs.items').first().click();
+  await page.getByTestId('items.sections.stock').first().click();
+  await page.getByTestId('inventory.list.filter').first().click();
+  await page.getByTestId('inventory.filterStep.stock.low').click();
+  await shoot('filter-low');
+  await page.getByTestId('inventory.filterStep.primary').click();
+  // Fourteen iPhone 11 screens this month suggest four, and none is left.
+  await expect(page.getByText(/^LCD .*iPhone 11/).first()).toBeVisible();
+  await shoot('low-list');
+  await page
+    .getByText(/^LCD .*iPhone 11/)
+    .first()
+    .click();
+  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Minimum 4');
+  await expect(page.getByTestId('inventory.part.minimum')).toContainText(/\d+ terpakai/);
+  await expect(page.getByTestId('inventory.part.low')).toBeVisible();
+  await shoot('part-low');
+
+  await page.getByTestId('inventory.part.minimum.edit').click();
+  // This store keeps none of these on the shelf: no minimum, so it is not running low.
+  await page.getByTestId('inventory.part.minimumSheet.value.field').fill('0');
+  await shoot('minimum-sheet');
+  await page.getByTestId('inventory.part.minimumSheet.save').click();
+  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Belum ada minimum');
+  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Diubah dari saran (4)');
+  await expect(page.getByTestId('inventory.part.low')).toHaveCount(0);
+  await shoot('part-minimum-set');
+
+  // Back on the suggestion.
+  await page.getByTestId('inventory.part.minimum.edit').click();
+  await page.getByTestId('inventory.part.minimumSheet.suggested').click();
+  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Minimum 4');
+});

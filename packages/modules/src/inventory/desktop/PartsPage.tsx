@@ -136,7 +136,12 @@ export function PartsPage({
   );
   const query = useInventoryQuery<LoadedParts>(
     async (rt) => {
-      const { limit, offset, ...narrowing } = listInput(shownFilter, searchText, pageWindow(view));
+      const { limit, offset, ...narrowing } = listInput(
+        shownFilter,
+        searchText,
+        pageWindow(view),
+        rt.now?.() ?? Date.now(),
+      );
       const [page, count] = await Promise.all([
         rt.query('listItems', { ...narrowing, limit, offset, sort }),
         rt.query('countItems', narrowing),

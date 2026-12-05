@@ -142,6 +142,15 @@ export interface InventoryItems {
   updatedBy: string;
 }
 
+export interface InventoryMinimums {
+  itemId: string;
+  minimum: number;
+  storeId: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface InventoryMovements {
   at: number;
   counted: number | null;
@@ -1095,6 +1104,7 @@ export interface DB {
   inventoryItemFacets: InventoryItemFacets;
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
+  inventoryMinimums: InventoryMinimums;
   inventoryMovements: InventoryMovements;
   inventoryOpnameCounts: InventoryOpnameCounts;
   inventoryOpnameRecounts: InventoryOpnameRecounts;

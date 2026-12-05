@@ -118,7 +118,12 @@ export function PartList({
         const page: { readonly rows: readonly ItemRow[]; readonly nextCursor: string | null } =
           await rt.query(
             'listItems',
-            listInput(filter, searchText, { limit: PAGE, offset: Number(next) }),
+            listInput(
+              filter,
+              searchText,
+              { limit: PAGE, offset: Number(next) },
+              rt.now?.() ?? Date.now(),
+            ),
           );
         rows = [...rows, ...page.rows];
         next = page.nextCursor;

@@ -42,6 +42,11 @@ export type InventoryRuntime = ModulePort<InventoryModule> &
     readonly readCountSheet?: ((mediaId: string) => Promise<CountSheetReadOutcome>) | undefined;
     /** Shows a photo just taken here, beside what was read from it. */
     readonly loadPhoto?: ThumbnailLoader | undefined;
+    /**
+     * The clock "the last 30 days" of a part's use is counted back from. Absent: this device's
+     * own (a demo sets its seeded day).
+     */
+    readonly now?: (() => number) | undefined;
   };
 
 const InventoryRuntimeContext = createRuntimeContext<InventoryRuntime>('inventory');
