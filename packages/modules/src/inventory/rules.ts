@@ -333,6 +333,11 @@ export const stockCountedRule: Rule = async (op, { db }) => {
   }
 };
 
+/** A minimum is for a part of this business (a store op: the store is the op's own). */
+export const minimumSetRule: Rule = async (op, { db }) => {
+  await requirePart(db, op, op.entityId);
+};
+
 /** Parts set aside into Rusak: a part of this business, in a fresh movement. */
 export const stockMovedRule: Rule = async (op, { db }) => {
   await requireFreshMovement(db, op);

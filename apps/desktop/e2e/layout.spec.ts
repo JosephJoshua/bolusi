@@ -694,6 +694,22 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('inventory.desk.toRusak')).toHaveCount(0);
 
+    // A part used fast runs low below its suggested minimum, and the owner changes the minimum.
+    await page.getByTestId('inventory.desk.search').fill('');
+    await page.getByTestId('inventory.desk.views').getByText('Hampir habis').click();
+    await page
+      .getByTestId('inventory.desk.parts')
+      .getByRole('row', { name: /iPhone 11/ })
+      .first()
+      .click();
+    await expect(page.getByTestId('inventory.desk.part.low')).toBeVisible();
+    await expect(page.getByTestId('inventory.desk.part.minimum')).toContainText('Minimum 4');
+    await check(`part-low-${size}`);
+    await page.getByTestId('inventory.desk.part.minimum.edit').click();
+    await expect(page.getByTestId('inventory.desk.minimum')).toBeVisible();
+    await check(`minimum-${size}`);
+    await page.keyboard.press('Escape');
+
     // Perlu dicek at a busy store's volume: thirteen requests, seven late cash records, some ticked.
     await page.evaluate(() => window.localStorage.setItem('bolusi.demo.attention', 'busy=1'));
     await page.reload();

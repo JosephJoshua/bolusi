@@ -11,6 +11,7 @@ import {
   INVENTORY_COST_ENTITY,
   INVENTORY_MOVEMENT_ENTITY,
   INVENTORY_ITEM_ENTITY,
+  INVENTORY_MINIMUM_ENTITY,
   TAG_FACET,
   type MovementKind,
   type StockPlace,
@@ -139,6 +140,41 @@ export const inventoryCostsTable: ProjectionTableManifest = {
   entityType: INVENTORY_COST_ENTITY,
   entityIdColumn: 'movement_id',
   projectionVersion: 1,
+};
+
+export const inventoryMinimumsTable: ProjectionTableManifest = {
+  columns: {
+    store_id: 'text',
+    item_id: 'text',
+    tenant_id: 'text',
+    minimum: 'integer',
+    updated_by: 'text',
+    updated_at: 'integer',
+  },
+  primaryKey: ['store_id', 'item_id'],
+  entityType: INVENTORY_MINIMUM_ENTITY,
+  entityIdColumn: 'item_id',
+  projectionVersion: 1,
+};
+
+/** The owner's minimum for this store's part; none puts the part back on the suggested one. */
+export const minimumSetApplier: ProjectionApplier<InventoryDatabase> = async (db, op) => {
+  if (op.storeId === null) return;
+  const { minimum } = payloadOf<{ minimum: number | null }>(op);
+  if (minimum === null) {
+    await db
+      .deleteFrom('inventoryMinimums')
+      .where('storeId', '=', op.storeId)
+      .where('itemId', '=', op.entityId)
+      .execute();
+    return;
+  }
+  const values = { minimum, updatedBy: op.userId, updatedAt: op.timestamp };
+  await db
+    .insertInto('inventoryMinimums')
+    .values({ storeId: op.storeId, itemId: op.entityId, tenantId: op.tenantId, ...values })
+    .onConflict((oc) => oc.columns(['storeId', 'itemId']).doUpdateSet(values))
+    .execute();
 };
 
 function payloadOf<T>(op: ProjectionOperation): T {
