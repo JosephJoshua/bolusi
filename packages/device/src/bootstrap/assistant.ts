@@ -1,9 +1,10 @@
 // Composes "Tanya AI" (docs/ai.md): a question asked on the server as the signed-in person, whose
 // answer comes back with the figures it was worded from, and the charts they keep on Beranda,
 // counted there each time. Online only: no figure is kept on the device. NODE-SAFE.
-import type { ChartSpec } from '@bolusi/schemas';
+import type { ChartSpec, OverviewPeriod } from '@bolusi/schemas';
 
 import { savedCharts, type SavedChart } from '../models/assistant/charts.js';
+import { overviewModel, type OverviewModel } from '../models/assistant/overview.js';
 import {
   assistantAnswer,
   assistantConversations,
@@ -23,6 +24,10 @@ import type { AppSessionController } from './session.js';
 
 export type SaveChartOutcome = 'saved' | 'full' | ChartsFailure;
 export type RemoveChartOutcome = 'removed' | ChartsFailure;
+
+export type OverviewOutcome =
+  | { readonly kind: 'listed'; readonly overview: OverviewModel; readonly at: number }
+  | { readonly kind: ChartsFailure };
 
 export type ChartsOutcome =
   | { readonly kind: 'listed'; readonly charts: readonly SavedChart[] }
@@ -72,6 +77,8 @@ export interface AssistantControls {
   readonly saveChart: (spec: ChartSpec) => Promise<SaveChartOutcome>;
   /** Takes a chart off Beranda. Never rejects. */
   readonly removeChart: (id: string) => Promise<RemoveChartOutcome>;
+  /** Beranda's built-in cards for a period, in one store or every one. Never rejects. */
+  readonly overview: (period: OverviewPeriod, storeId: string | null) => Promise<OverviewOutcome>;
 }
 
 export function createAssistantControls(deps: {
@@ -141,6 +148,17 @@ export function createAssistantControls(deps: {
     removeChart: async (id) => {
       const actingUserId = acting();
       return actingUserId === null ? 'denied' : deps.charts.remove({ actingUserId, id });
+    },
+    overview: async (period, storeId) => {
+      const actingUserId = acting();
+      if (actingUserId === null) return { kind: 'denied' };
+      const outcome = await deps.charts.overview({
+        actingUserId,
+        req: { period, ...(storeId === null ? {} : { storeId }) },
+      });
+      return outcome.kind === 'listed'
+        ? { kind: 'listed', overview: overviewModel(outcome.res, period), at: Date.now() }
+        : outcome;
     },
   };
 }

@@ -105,14 +105,19 @@ const MATRIX: readonly Row[] = [
     text: 'Berapa pembayaran masuk bulan ini?',
   },
   { screen: 'assistant', state: 'offline', testId: 'assistant-screen', text: 'Tanya AI' },
-  // Beranda: saved charts counted now; none yet; with no connection it says so.
+  // Beranda: the cards and saved charts counted now; no chart kept yet; with no connection it says so.
   { screen: 'beranda', state: 'ready', testId: 'beranda-screen', text: 'Pembayaran masuk' },
-  { screen: 'beranda', state: 'empty', testId: 'beranda-empty', text: 'Belum ada grafik' },
+  {
+    screen: 'beranda',
+    state: 'empty',
+    testId: 'beranda-empty',
+    text: 'Tanyakan angka usaha Anda di Tanya AI, lalu simpan grafiknya ke sini.',
+  },
   {
     screen: 'beranda',
     state: 'offline',
     testId: 'beranda-screen',
-    text: 'Belum terhubung internet. Grafik muncul lagi setelah terhubung.',
+    text: 'Belum terhubung internet. Angka muncul lagi setelah terhubung.',
   },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'savedHere', testId: 'sync-counter-ops' },
@@ -528,7 +533,25 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await check(page, 'screens', 'assistant-saved');
 
   await open(page, 'beranda', 'ready');
-  await expect(page.getByText('Bulan ini').first()).toBeVisible();
+  // Today's cards lead, each said against last Monday.
+  await expect(page.getByTestId('assistant-comparison-payments')).toContainText('dari Senin lalu');
+  await check(page, 'screens', 'beranda-today');
+  await page.getByTestId('assistant-figure-owed').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('assistant-aside-owed')).toContainText('lewat jatuh tempo');
+  await check(page, 'screens', 'beranda-owed');
+  // The month draws money in day by day, with last month in grey.
+  await page.getByTestId('beranda-period').getByText('Bulan ini').click();
+  await expect(page.getByTestId('assistant-comparison-payments')).toContainText('dari bulan lalu');
+  await page.getByTestId('assistant-figure-payments').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'beranda-month');
+  // One store's cards only.
+  await page.getByTestId('beranda-store').getByText('Toko Sentani').click();
+  await expect(page.getByTestId('assistant-figure-cash')).not.toContainText('Toko Abepura');
+  await check(page, 'screens', 'beranda-store');
+  await page
+    .getByTestId('beranda-empty')
+    .or(page.locator('[data-testid^="beranda-remove-"]').first())
+    .scrollIntoViewIfNeeded();
   await check(page, 'screens', 'beranda-charts');
   // The lower card's rows and its footer, scrolled into view.
   await page.getByText('Lainnya', { exact: true }).scrollIntoViewIfNeeded();

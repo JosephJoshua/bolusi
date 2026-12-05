@@ -759,5 +759,51 @@
       "today": "Hari ini",
       "days": "{days} hari terakhir"
     }
+  },
+  "overview": {
+    "card": {
+      "payments": "Uang masuk",
+      "open": "Servisan di toko",
+      "received": "Servisan masuk",
+      "cash": "Uang tunai di laci",
+      "costs": "Biaya toko",
+      "used": "Sparepart terpakai",
+      "owed": "Utang ke supplier"
+    },
+    "period": {
+      "today": "Hari ini",
+      "week": "Minggu ini",
+      "month": "Bulan ini"
+    },
+    "allStores": "Semua toko",
+    "than": {
+      "today": "{weekday}\u00a0lalu",
+      "week": "minggu\u00a0lalu",
+      "month": "bulan\u00a0lalu"
+    },
+    "more": "{amount} lebih banyak dari {than}",
+    "less": "{amount} lebih sedikit dari {than}",
+    "same": "Sama dengan {than}",
+    "returned": "{count} diambil",
+    "overdue": "{amount} lewat jatuh tempo",
+    "updated": "Diperbarui {time}",
+    "weekday": {
+      "sun": "Minggu",
+      "mon": "Senin",
+      "tue": "Selasa",
+      "wed": "Rabu",
+      "thu": "Kamis",
+      "fri": "Jumat",
+      "sat": "Sabtu"
+    },
+    "failure": {
+      "offline": "Belum terhubung internet. Angka muncul lagi setelah terhubung.",
+      "denied": "Anda tidak bisa membuka Beranda.",
+      "unavailable": "Angka belum bisa dibuka. Coba lagi."
+    },
+    "empty": "Belum ada angka yang bisa Anda lihat di sini.",
+    "savedCharts": "Grafik tersimpan",
+    "periodLabel": "Periode",
+    "storeLabel": "Toko"
   }
 }

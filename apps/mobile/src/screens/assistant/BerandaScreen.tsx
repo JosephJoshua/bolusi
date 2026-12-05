@@ -1,13 +1,17 @@
 /**
- * Beranda (docs/ai.md, "Saved charts"): the first place for an owner or Manajer, holding the charts
- * they kept from Tanya AI, each counted again on the server as it opens. ONLINE ONLY: no figure is
- * kept on the phone, so with no connection the screen says so and offers to try again.
+ * Beranda (docs/ai.md, "Beranda"): the first place for an owner or Manajer. A period and a store
+ * switch over the built-in cards (money in, servisan, cash, costs, parts, supplier debts), each said
+ * against the period before, then the charts they kept from Tanya AI. Every figure is counted on
+ * the server as it opens. ONLINE ONLY: no figure is kept on the phone, so with no connection the
+ * screen says so and offers to try again.
  */
 import { chartsFailure, type AssistantControls } from '@bolusi/device/bootstrap/assistant';
+import type { OverviewModel } from '@bolusi/device/models/assistant/overview';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
-import { t } from '@bolusi/i18n';
-import { useSavedCharts } from '@bolusi/modules/screen-kit';
+import { formatTime, t } from '@bolusi/i18n';
+import { useOverview, useSavedCharts } from '@bolusi/modules/screen-kit';
+import { OVERVIEW_PERIODS, type OverviewPeriod } from '@bolusi/schemas';
 import {
   AppShell,
   Banner,
@@ -15,6 +19,7 @@ import {
   ConfirmSheet,
   EmptyState,
   LoadingState,
+  SegmentedControl,
   Text,
   TextButton,
   color,
@@ -22,7 +27,7 @@ import {
   space,
   type,
 } from '@bolusi/ui';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { FigureCard } from './FigureCard.js';
@@ -42,8 +47,24 @@ export function BerandaScreen({
   onAsk,
 }: BerandaScreenProps): React.JSX.Element {
   const charts = useSavedCharts<SavedChart, ChartsFailure>(controls.charts, controls.removeChart);
+  const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
+    controls.overview,
+    'today',
+  );
   const [removing, setRemoving] = useState<SavedChart | null>(null);
-  const failure = chartsFailure(charts.state) ?? charts.removeFailed;
+  // The store switch offers what the cards for every store covered, kept while one store is shown.
+  const [stores, setStores] = useState<OverviewModel['stores']>([]);
+  useEffect(() => {
+    if (overview.storeId === null && overview.state.kind === 'listed') {
+      setStores(overview.state.overview.stores);
+    }
+  }, [overview.state, overview.storeId]);
+  const shown = 'overview' in overview.state ? overview.state.overview : overview.state.last;
+  const overviewFailed =
+    overview.state.kind === 'listed' || overview.state.kind === 'loading'
+      ? null
+      : overview.state.kind;
+  const failure = overviewFailed ?? chartsFailure(charts.state) ?? charts.removeFailed;
   return (
     <AppShell
       scrollable
@@ -54,9 +75,16 @@ export function BerandaScreen({
         failure === null ? undefined : (
           <Banner
             variant={failure === 'offline' ? 'warning' : 'danger'}
-            message={t(`auth.charts.failure.${failure}`)}
+            message={
+              overviewFailed === null
+                ? t(`auth.charts.failure.${failure}`)
+                : t(`auth.overview.failure.${overviewFailed}`)
+            }
             actionLabel={t('auth.charts.retry')}
-            onAction={charts.reload}
+            onAction={() => {
+              overview.reload();
+              charts.reload();
+            }}
             testID="beranda-failure"
           />
         )
@@ -84,15 +112,66 @@ export function BerandaScreen({
       testID="beranda-screen"
     >
       <View style={styles.page}>
+        <SegmentedControl
+          options={OVERVIEW_PERIODS.map((period) => ({
+            value: period,
+            label: t(`auth.overview.period.${period}`),
+          }))}
+          value={overview.period}
+          onChange={overview.setPeriod}
+          size="compact"
+          testID="beranda-period"
+        />
+        {stores.length > 1 ? (
+          <SegmentedControl
+            options={[
+              { value: '', label: t('auth.overview.allStores') },
+              ...stores.map((store) => ({ value: store.id, label: store.name })),
+            ]}
+            value={overview.storeId ?? ''}
+            onChange={(id) => overview.setStoreId(id === '' ? null : id)}
+            layout="scroll"
+            size="compact"
+            testID="beranda-store"
+          />
+        ) : null}
+        {overview.state.kind === 'listed' ? (
+          <Text style={styles.updated} testID="beranda-updated">
+            {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
+          </Text>
+        ) : null}
+        {shown === null ? (
+          overview.state.kind === 'loading' ? (
+            <LoadingState variant="skeleton" testID="beranda-loading" />
+          ) : null
+        ) : shown.cards.length === 0 ? (
+          <EmptyState title={t('auth.overview.empty')} testID="beranda-cards-empty" />
+        ) : (
+          <View
+            style={[styles.cards, overview.state.kind === 'loading' && styles.stale]}
+            testID="beranda-cards"
+          >
+            {shown.cards.map((card) => (
+              <FigureCard
+                key={card.id}
+                figure={card.figure}
+                comparison={card.comparison}
+                aside={card.aside}
+                legend={card.legend}
+              />
+            ))}
+          </View>
+        )}
+        <Text style={styles.heading} accessibilityRole="header">
+          {t('auth.overview.savedCharts')}
+        </Text>
         {charts.state.kind === 'loading' ? (
-          <LoadingState variant="skeleton" testID="beranda-loading" />
+          <LoadingState variant="skeleton" testID="beranda-charts-loading" />
         ) : 'charts' in charts.state ? (
           charts.state.charts.length === 0 ? (
-            <EmptyState
-              title={t('auth.charts.empty')}
-              hint={t('auth.charts.emptyBody')}
-              testID="beranda-empty"
-            />
+            <Text style={styles.chartsEmpty} testID="beranda-empty">
+              {t('auth.charts.emptyBody')}
+            </Text>
           ) : (
             charts.state.charts.map((chart) => (
               <Chart key={chart.id} chart={chart} onRemove={() => setRemoving(chart)} />
@@ -140,7 +219,13 @@ function Chart({
 
 const styles = StyleSheet.create({
   // A readable column on a tablet; the phone fills it.
-  page: { paddingTop: space.md, gap: space.lg, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  page: { paddingTop: space.md, gap: space.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  cards: { gap: space.md },
+  // The cards of the last switch stay, quieter, until the new ones arrive.
+  stale: { opacity: 0.5 },
+  updated: { ...type.caption, color: color.textMuted },
+  heading: { ...type.heading, color: color.text, marginTop: space.md },
+  chartsEmpty: { ...type.bodySm, color: color.textMuted },
   chartFoot: {
     flexDirection: 'row',
     alignItems: 'center',

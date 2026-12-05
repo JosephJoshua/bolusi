@@ -14,6 +14,8 @@ import {
   AiUsageRes,
   AskRes,
   ChartsRes,
+  OverviewRes,
+  type OverviewReq,
   ConversationRes,
   ConversationsRes,
   PERSON_SESSION_HEADER,
@@ -255,6 +257,13 @@ export interface ChartsPort {
     readonly actingUserId: string;
     readonly id: string;
   }): Promise<'removed' | ChartsFailure>;
+  /** Beranda's built-in cards for a period, counted now. */
+  overview(input: {
+    readonly actingUserId: string;
+    readonly req: OverviewReq;
+  }): Promise<
+    { readonly kind: 'listed'; readonly res: OverviewRes } | { readonly kind: ChartsFailure }
+  >;
 }
 
 /**
@@ -318,6 +327,16 @@ export function createFetchCharts(config: AiTransportConfig): ChartsPort {
       if (typeof response === 'string') return response;
       // Already gone is what was asked.
       return response.ok || response.status === 404 ? 'removed' : 'unavailable';
+    },
+    overview: async ({ actingUserId, req }) => {
+      const response = await personCall(config, actingUserId, '/overview', {
+        method: 'POST',
+        body: JSON.stringify(req),
+      });
+      if (typeof response === 'string') return { kind: response };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = OverviewRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
     },
   };
 }
