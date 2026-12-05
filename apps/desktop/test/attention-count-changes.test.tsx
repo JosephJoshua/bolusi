@@ -57,7 +57,8 @@ it('shows an owner the cash record that came in late, opens it, and marks it che
   expect(tabs[0]!.textContent).toContain('Persetujuan');
   const section = await openSection(/Catatan kas terlambat masuk/, CASH);
   const row = within(section).getByTestId(`${CASH}.row.m-1`);
-  expect(row.textContent).toContain('Modal kembalian');
+  // What a row is on keeps its parts whole with no-break spaces; the eye reads them as spaces.
+  expect(row.textContent?.replaceAll('\u00a0', ' ')).toContain('Modal kembalian');
   expect(row.textContent).toContain('Rp\u00a0200.000');
   // The row opens the record beside the table; marking it checked is the step there.
   fireEvent.click(row);
@@ -132,7 +133,7 @@ it('shows an owner the count that lowered stock, with who counted and why, until
   ).rows;
   const row = within(section).getByTestId(`${STOCK}.row.${flag!.entityId}`);
   expect(row.textContent).toContain('Redmi Note 10');
-  expect(row.textContent).toContain('Dihitung 2 dari 3');
+  expect(row.textContent?.replaceAll('\u00a0', ' ')).toContain('Dihitung 2 dari 3');
   expect(row.textContent).toContain('Siti Rahayu');
   expect(row.textContent).toContain('Pecah 1 saat dipasang');
   expect(row.textContent).toContain('Kurang 1');
