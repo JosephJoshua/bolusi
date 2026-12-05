@@ -35,7 +35,10 @@
     "storePricesSet": "Harga toko diubah",
     "priceMarginSet": "Margin minimum diubah",
     "priceCostKept": "Harga tetap dipakai",
-    "pricePartSet": "Sparepart margin diatur"
+    "pricePartSet": "Sparepart margin diatur",
+    "pickupReminded": "Pelanggan dikabari",
+    "reviewAsked": "Ulasan diminta",
+    "storeRemindersChanged": "Pengingat pelanggan diubah"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -91,7 +94,9 @@
       "cancelled": "Dibatalkan",
       "uncollected": "Belum diambil",
       "inStore": "Di toko",
-      "missing": "Tidak ditemukan"
+      "missing": "Tidak ditemukan",
+      "remind": "Perlu dikabari",
+      "review": "Minta ulasan"
     },
     "clearSearch": "Hapus pencarian",
     "checkSync": "Periksa status sinkronisasi",
@@ -109,9 +114,12 @@
       "returned": "Belum ada HP yang diambil.",
       "cancelled": "Tidak ada servisan yang dibatalkan.",
       "inStore": "Tidak ada HP pelanggan di toko.",
-      "missing": "Semua HP ditemukan saat cek terakhir."
+      "missing": "Semua HP ditemukan saat cek terakhir.",
+      "remind": "Tidak ada pelanggan yang perlu dikabari hari ini.",
+      "review": "Tidak ada pelanggan yang perlu dimintai ulasan hari ini."
     },
-    "missing": "Tidak ditemukan saat cek"
+    "missing": "Tidak ditemukan saat cek",
+    "reminded": "Dikabari {count} kali"
   },
   "cancel": {
     "refundsDp": "Saat mengambil HP, pelanggan menerima kembali {amount} dari DP.",
@@ -379,7 +387,9 @@
     "readyBy": "Estimasi selesai",
     "technician": "Teknisi",
     "title": "Servisan",
-    "unassigned": "Belum ada teknisi"
+    "unassigned": "Belum ada teknisi",
+    "reminded": "Dikabari {count} kali, terakhir {date} oleh {name}",
+    "remindedNoName": "Dikabari {count} kali, terakhir {date}"
   },
   "work": {
     "afterHint": "Minimal satu, setelah HP diperbaiki.",
@@ -782,6 +792,7 @@
     "handoverNoteNeeded": "Ada yang belum dicentang. Tulis catatan terlebih dahulu.",
     "statusLinkMismatch": "Link status servisan ini tidak valid.",
     "ownershipVideoNeeded": "Rekam video kepemilikan terlebih dahulu.",
+    "reviewAlreadyAsked": "Pelanggan ini sudah dimintai ulasan.",
     "notReturned": "HP ini belum diserahkan.",
     "takenElsewhere": "Servisan ini sudah diambil teknisi lain. Minta ganti teknisi agar Anda dapat mengerjakannya.",
     "handoverHasClaim": "Servisan ini sudah memiliki klaim garansi, jadi penyerahan tidak dapat dibatalkan.",
@@ -814,10 +825,10 @@
     "phoneHint": "Semua nota dari HP ini dicetak di kertas ini."
   },
   "uncollected": {
-    "title": "HP belum diambil",
-    "summary": "Tandai HP yang lama tidak diambil",
+    "title": "Pengingat pelanggan",
+    "summary": "Kapan pelanggan dikabari dan dimintai ulasan",
     "intro": "HP yang selesai atau dibatalkan tetapi belum diambil akan ditandai setelah jumlah hari ini.",
-    "days": "Tandai setelah (hari)",
+    "days": "Tandai belum diambil setelah (hari)",
     "save": "Simpan",
     "saved": "Batas hari disimpan.",
     "hint": "Isi 1 sampai 365 hari."
@@ -843,7 +854,15 @@
     "sendLink": "Kirim link status",
     "received": "Halo {name}, HP {device} sudah kami terima untuk diperbaiki.",
     "receivedAt": "Halo {name}, HP {device} sudah kami terima untuk diperbaiki di {store}.",
-    "track": "Pantau status servisan di sini: {link}"
+    "track": "Pantau status servisan di sini: {link}",
+    "reminder": "Halo {name}, kami mengingatkan bahwa HP {device} sudah selesai diperbaiki dan dapat diambil.",
+    "reminderAt": "Halo {name}, kami mengingatkan bahwa HP {device} sudah selesai diperbaiki dan dapat diambil di {store}.",
+    "reminderCancelled": "Halo {name}, kami mengingatkan bahwa HP {device} dapat diambil kembali.",
+    "reminderCancelledAt": "Halo {name}, kami mengingatkan bahwa HP {device} dapat diambil kembali di {store}.",
+    "askReview": "Minta ulasan",
+    "review": "Halo {name}, terima kasih telah memperbaiki HP {device} di tempat kami. Semoga HP berfungsi dengan baik.",
+    "reviewAt": "Halo {name}, terima kasih telah memperbaiki HP {device} di {store}. Semoga HP berfungsi dengan baik.",
+    "reviewLink": "Jika berkenan, mohon beri ulasan untuk kami di sini: {link}"
   },
   "testPage": {
     "job": "Halaman uji",
@@ -1291,5 +1310,21 @@
       "colPrice": "Harga",
       "colPart": "Sparepart"
     }
+  },
+  "reminders": {
+    "help": "Pelanggan muncul di Perlu dikabari pada hari pengingat setelah HP selesai, dan di Minta ulasan setelah HP diambil jika link ulasan diisi. Kosongkan kolom yang tidak dipakai.",
+    "pickupTitle": "HP yang belum diambil",
+    "pickupDay": "Pengingat {number} (hari)",
+    "reviewTitle": "Ulasan setelah HP diambil",
+    "reviewLink": "Link ulasan",
+    "reviewLinkPlaceholder": "https://",
+    "reviewLinkHint": "Misalnya link ulasan toko di Google Maps.",
+    "reviewDays": "Minta ulasan setelah (hari)",
+    "save": "Simpan",
+    "saved": "Pengingat disimpan.",
+    "badDay": "Isi 1 sampai 365 hari.",
+    "badOrder": "Isi hari yang lebih lama dari pengingat sebelumnya.",
+    "badReviewDays": "Isi 1 sampai 30 hari.",
+    "badLink": "Isi link yang diawali https://."
   }
 }

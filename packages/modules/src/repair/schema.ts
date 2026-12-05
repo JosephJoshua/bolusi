@@ -281,6 +281,20 @@ export interface RepairPricePartsTable {
   updatedAt: number;
 }
 
+/** When one store reminds customers. A store that never set it reminds at 3, 14 and 30 days. */
+export interface RepairStoreRemindersTable {
+  storeId: string;
+  tenantId: string;
+  /** The days after a phone was ready when a pickup reminder is due, as a JSON array. */
+  pickupDaysJson: string;
+  /** Days after pickup when a review is asked for. */
+  reviewDays: number;
+  /** Where customers leave a review; null keeps the review ask off. */
+  reviewLink: string | null;
+  updatedBy: string;
+  updatedAt: number;
+}
+
 /**
  * The phone catalog (client migration 8, server migration 0016). Not a repair projection: no op
  * writes it, the device downloads it (apps/mobile bootstrap/phone-catalog.ts). Repair reads it to
@@ -323,4 +337,5 @@ export interface RepairDatabase {
   repairPriceParts: RepairPricePartsTable;
   repairPhoneChecks: RepairPhoneChecksTable;
   repairPhoneCheckItems: RepairPhoneCheckItemsTable;
+  repairStoreReminders: RepairStoreRemindersTable;
 }

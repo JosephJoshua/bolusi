@@ -669,6 +669,12 @@ describe('board views', () => {
     expect(boardViews(abilitiesOf(h, h.cashierId))).toContain('uncollected');
     expect(boardViews(abilitiesOf(h, h.storeOwnerId))).toContain('uncollected');
     expect(boardViews(abilitiesOf(h, h.technicianId))).not.toContain('uncollected');
+    // The reminder list goes with the not-collected one; the review ask needs a review link.
+    expect(boardViews(abilitiesOf(h, h.cashierId))).toContain('remind');
+    expect(boardViews(abilitiesOf(h, h.technicianId))).not.toContain('remind');
+    expect(boardViews(abilitiesOf(h, h.cashierId))).not.toContain('review');
+    expect(boardViews(abilitiesOf(h, h.cashierId), true)).toContain('review');
+    expect(boardViews(abilitiesOf(h, h.technicianId), true)).not.toContain('review');
   });
 
   test('the cancelled view is for owners only and lists the latest cancel first', async () => {

@@ -1,13 +1,14 @@
-// The owner's small repair settings forms (cancellation fees, when an uncollected phone is flagged,
-// what the slips print), shared by the phone screens and the PC's Settings pages: what was typed,
-// whether it differs from what is saved, following a save from another device, and the save
-// itself. The screens only draw the fields.
+// The owner's small repair settings forms (cancellation fees, customer reminders and when an
+// uncollected phone is flagged, what the slips print), shared by the phone screens and the PC's
+// Settings pages: what was typed, whether it differs from what is saved, following a save from
+// another device, and the save itself. The screens only draw the fields.
 import { useEffect, useRef, useState } from 'react';
 
 import { type ActionRunner, useActionRunner, useDoneNote } from '../screen-kit/index.js';
 import { parseUncollectedDays } from './constants.js';
 import { rebaseForm } from './form-rebase.js';
 import { tn } from './i18n.js';
+import { reminderProblemKey } from './labels.js';
 import {
   printSettingsForm,
   printSettingsInput,
@@ -16,6 +17,15 @@ import {
   type PrintSettingsForm,
 } from './print-settings-form.js';
 import type { CancelFees, PrintSettings } from './queries.js';
+import {
+  parseReminderDraft,
+  reminderDraft,
+  sameReminderDraft,
+  sameReminderSettings,
+  type ReminderDraft,
+  type ReminderDraftProblem,
+  type ReminderSettings,
+} from './reminders.js';
 import { useRepairRuntime } from './runtime.js';
 
 /**
@@ -112,29 +122,64 @@ export function useCancelFeesForm(saved: CancelFees): CancelFeesFormState {
   };
 }
 
-export interface UncollectedDaysFormState extends SettingsFormBase {
-  /** The days as typed: digits only, at most three. */
-  readonly text: string;
-  readonly setText: (typed: string) => void;
-  /** The typed days when they are a valid limit. */
+export interface RemindersFormState extends SettingsFormBase {
+  /** The not-collected days as typed: digits only, at most three. */
+  readonly daysText: string;
+  readonly setDaysText: (typed: string) => void;
+  /** The typed not-collected days when they are a valid limit. */
   readonly days: number | null;
-  /** A save was tried with the days not valid. */
-  readonly attempted: boolean;
+  /** Why the not-collected days cannot be saved, once a save was tried. */
+  readonly daysError: string | undefined;
+  /** The reminder days, the review days and the review link as typed. */
+  readonly draft: ReminderDraft;
+  /** Changes one reminder box, keeping digits only. */
+  readonly setPickupDay: (index: number, typed: string) => void;
+  readonly setReviewDays: (typed: string) => void;
+  readonly setReviewLink: (typed: string) => void;
+  /** Why a reminder field cannot be saved, once a save was tried. */
+  readonly errorAt: (field: ReminderDraftProblem['field'], index?: number) => string | undefined;
 }
 
-export function useUncollectedDaysForm(saved: number): UncollectedDaysFormState {
+const digits = (typed: string, max: number): string => typed.replace(/\D/g, '').slice(0, max);
+
+/**
+ * "Pengingat pelanggan": when a waiting phone's customer is reminded, when it is flagged as not
+ * collected, and the review ask after pickup. One save sends each changed setting.
+ */
+export function useRemindersForm(
+  savedDays: number,
+  savedReminders: ReminderSettings,
+): RemindersFormState {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
-  const [baseline, setBaseline] = useState(saved);
-  const [text, setText] = useState(String(saved));
+  const [baseline, setBaseline] = useState({ days: savedDays, reminders: savedReminders });
+  const [daysText, setDaysTextState] = useState(String(savedDays));
+  const [draft, setDraft] = useState<ReminderDraft>(() => reminderDraft(savedReminders));
   const [attempted, setAttempted] = useState(false);
   const { note: notice, say: setNotice } = useDoneNote();
-  const days = parseUncollectedDays(text);
-  const dirty = days !== baseline;
-  useFollowSaved(saved, (next) => {
-    if (!dirty) setText(String(next));
-    setBaseline(next);
+  const days = parseUncollectedDays(daysText);
+  const parsed = parseReminderDraft(draft);
+  const problem = 'problem' in parsed ? parsed.problem : null;
+  const settings = 'settings' in parsed ? parsed.settings : null;
+  const daysChanged = daysText !== String(baseline.days);
+  const remindersChanged =
+    settings === null
+      ? !sameReminderDraft(draft, reminderDraft(baseline.reminders))
+      : !sameReminderSettings(settings, baseline.reminders);
+  const dirty = daysChanged || remindersChanged;
+  useFollowSaved(savedDays, (next) => {
+    if (!daysChanged) setDaysTextState(String(next));
+    setBaseline((current) => ({ ...current, days: next }));
   });
+  useFollowSaved(savedReminders, (next) => {
+    if (!remindersChanged) setDraft(reminderDraft(next));
+    setBaseline((current) => ({ ...current, reminders: next }));
+  });
+
+  const edit = (patch: Partial<ReminderDraft>): void => {
+    setNotice(null);
+    setDraft((current) => ({ ...current, ...patch }));
+  };
 
   const save = (onUnchanged?: () => void): void => {
     if (runner.busy) return;
@@ -142,36 +187,66 @@ export function useUncollectedDaysForm(saved: number): UncollectedDaysFormState 
       onUnchanged?.();
       return;
     }
-    if (days === null) {
+    if (days === null || settings === null) {
       setAttempted(true);
       return;
     }
     void runner
-      .run(() => runtime.run('setUncollectedDays', { days }))
+      .run(async () => {
+        if (daysChanged) {
+          await runtime.run('setUncollectedDays', { days });
+          // Saved even if the reminders below are refused, so a retry does not send it again.
+          setBaseline((current) => ({ ...current, days }));
+        }
+        if (remindersChanged) {
+          await runtime.run('setReminderSettings', {
+            pickupDays: [...settings.pickupDays],
+            reviewDays: settings.reviewDays,
+            reviewLink: settings.reviewLink,
+          });
+        }
+        return true;
+      })
       .then((result) => {
         if (result === undefined) return;
-        setBaseline(result.days);
-        setText(String(result.days));
+        setBaseline({ days, reminders: settings });
+        setDaysTextState(String(days));
+        setDraft(reminderDraft(settings));
         setAttempted(false);
-        setNotice(tn('repair.uncollected.saved'));
+        setNotice(tn('repair.reminders.saved'));
       });
   };
 
+  const shown = attempted ? problem : null;
   return {
     runner,
-    text,
-    setText: (typed) => {
+    daysText,
+    setDaysText: (typed) => {
       setNotice(null);
-      setText(typed.replace(/\D/g, '').slice(0, 3));
+      setDaysTextState(digits(typed, 3));
     },
     days,
-    attempted,
+    daysError: attempted && days === null ? tn('repair.uncollected.hint') : undefined,
+    draft,
+    setPickupDay: (index, typed) =>
+      edit({
+        pickupDays: draft.pickupDays.map((day, i) => (i === index ? digits(typed, 3) : day)),
+      }),
+    setReviewDays: (typed) => edit({ reviewDays: digits(typed, 2) }),
+    setReviewLink: (typed) => edit({ reviewLink: typed }),
+    errorAt: (field, index) =>
+      shown !== null &&
+      shown.field === field &&
+      (index === undefined || (shown.field === 'pickupDays' && shown.index === index))
+        ? tn(reminderProblemKey(shown))
+        : undefined,
     dirty,
     notice,
     clearNotice: () => setNotice(null),
     discard: () => {
       setAttempted(false);
-      setText(String(baseline));
+      setDaysTextState(String(baseline.days));
+      setDraft(reminderDraft(baseline.reminders));
     },
     save,
   };
