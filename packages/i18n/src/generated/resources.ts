@@ -929,9 +929,14 @@ const source = {
             refunds: 'Pengembalian dana',
             costs: 'Biaya toko',
             income: 'Uang masuk lain',
+            cash: 'Uang tunai di laci',
           },
           inventory: { used: 'Sparepart terpakai', stock: 'Stok sparepart' },
-          purchasing: { bought: 'Tagihan supplier' },
+          purchasing: {
+            bought: 'Tagihan supplier',
+            owed: 'Utang ke supplier',
+            overdue: 'Utang lewat jatuh tempo',
+          },
         },
         failure: {
           offline: 'Perlu internet untuk bertanya. Sambungkan ke internet, lalu coba lagi.',
@@ -2161,9 +2166,14 @@ export const resources = {
               refunds: 'Refunds',
               costs: 'Store costs',
               income: 'Other money in',
+              cash: 'Cash in drawers',
             },
             inventory: { used: 'Spare parts used', stock: 'Parts in stock' },
-            purchasing: { bought: 'Supplier bills' },
+            purchasing: {
+              bought: 'Supplier bills',
+              owed: 'Owed to suppliers',
+              overdue: 'Owed past due date',
+            },
           },
           failure: {
             offline: 'Asking needs the internet. Connect to the internet, then try again.',

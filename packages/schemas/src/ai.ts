@@ -239,6 +239,9 @@ export const AI_MEASURES = [
   'repair.open',
   'inventory.stock',
   'purchasing.bought',
+  'money.cash',
+  'purchasing.owed',
+  'purchasing.overdue',
 ] as const;
 export type AiMeasure = (typeof AI_MEASURES)[number];
 
@@ -251,6 +254,7 @@ export const AI_BREAKDOWNS = [
   'category',
   'item',
   'supplier',
+  'account',
 ] as const;
 export type AiBreakdown = (typeof AI_BREAKDOWNS)[number];
 

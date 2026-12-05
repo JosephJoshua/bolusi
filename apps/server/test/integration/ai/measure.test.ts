@@ -1051,3 +1051,163 @@ test('an answer from a figure the person may no longer read is not shown again',
     { question: 'Berapa servisan masuk hari ini?', answer: null, results: [], hidden: true },
   ]);
 });
+
+test('cash is read from the drawers only, a drawer kept to some roles only for who manages accounts', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const owner = p.ownerUserId;
+  const DAY = 24 * HOUR;
+  const account = async (kind: string, name: string, roleIds: readonly string[] = []) => {
+    const id = uuidv7(NOV30 + Math.floor(Math.random() * 100_000));
+    await h.idb.db
+      .insertInto('moneyAccounts')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        kind,
+        name,
+        active: 1,
+        roleIdsJson: JSON.stringify(roleIds),
+        createdAt: String(NOV30),
+        updatedAt: String(NOV30),
+        updatedBy: owner,
+      })
+      .execute();
+    return `account:${id}`;
+  };
+  const back = await account('drawer', 'Laci belakang', ['some-role']);
+  const bank = await account('bank', 'BCA');
+  let n = 0;
+  const line = (ref: string, at: number, debit: number, credit = 0) =>
+    h.idb.db
+      .insertInto('moneyLines')
+      .values({
+        id: uuidv7(at + (n += 1)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        entryId: uuidv7(at + n),
+        account: ref,
+        at: String(at),
+        debit: String(debit),
+        credit: String(credit),
+      })
+      .execute();
+  await line('cash', NOV30 - DAY, 500_000);
+  await line('cash', NOV30, 0, 100_000);
+  // Taken in on 1 Dec: not yet in the drawer at the end of 30 Nov.
+  await line('cash', NOV30 + DAY, 77_000);
+  await line(back, NOV30, 200_000);
+  // A bank account has no balance Bolusi could state.
+  await line(bank, NOV30, 1_000_000);
+  const ownerDevice = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const cash = (userId: string, token: string, by: string) =>
+    measure(token, userId, { measure: 'money.cash', from: '2026-11-30', to: '2026-11-30', by });
+  const byDrawer = await cash(owner, ownerDevice.token, 'account');
+  expect(byDrawer.status).toBe(200);
+  expect(byDrawer.body).toMatchObject({ unit: 'rupiah', snapshot: true, total: 600_000 });
+  expect(byDrawer.body.rows).toStrictEqual([
+    { key: `${storeA}|cash`, label: 'Laci utama', value: 400_000 },
+    { key: `${storeA}|${back}`, label: 'Laci belakang', value: 200_000 },
+  ]);
+  // A Manajer reads the store's cash, but not a drawer kept to roles they do not manage.
+  const managerView = await cash(manager, device.token, 'total');
+  expect(managerView.status).toBe(200);
+  expect(managerView.body.total).toBe(400_000);
+});
+
+test('what is owed to suppliers is each bill less what paid it by then, and what is overdue', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const owner = p.ownerUserId;
+  const supplier = async (name: string) => {
+    const id = uuidv7(NOV30 + Math.floor(Math.random() * 100_000));
+    await h.idb.db
+      .insertInto('purchasingSuppliers')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        name,
+        archived: 0,
+        createdAt: String(NOV30),
+        createdBy: owner,
+        updatedAt: String(NOV30),
+        updatedBy: owner,
+      })
+      .execute();
+    return id;
+  };
+  const jaya = await supplier('Jaya Cell');
+  const maju = await supplier('Maju Part');
+  const bill = async (supplierId: string, billedOn: number, charges: number, dueOn?: number) => {
+    const id = uuidv7(billedOn + Math.floor(Math.random() * 100_000));
+    await h.idb.db
+      .insertInto('purchasingBills')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        supplierId,
+        billNumber: `B-${String(Math.random()).slice(2, 6)}`,
+        billedOn: String(billedOn),
+        dueOn: dueOn === undefined ? null : String(dueOn),
+        charges: String(charges),
+        status: 'open',
+        createdAt: String(billedOn),
+        createdBy: owner,
+        updatedAt: String(billedOn),
+        updatedBy: owner,
+      })
+      .execute();
+    return id;
+  };
+  const pay = (supplierId: string, billId: string | null, amount: number, at: number) =>
+    h.idb.db
+      .insertInto('purchasingPayments')
+      .values({
+        id: uuidv7(at + Math.floor(Math.random() * 100_000)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        supplierId,
+        billId,
+        amount: String(amount),
+        source: 'cash',
+        createdAt: String(at),
+        createdBy: owner,
+      })
+      .execute();
+  // The store days, as a device records them: 00.00 WIT.
+  const day = (d: number) => Date.UTC(2026, 10, d - 1, 15);
+  // Jaya: 1.000.000 due 28 Nov, half paid; 300.000 due 5 Dec; and 100.000 paid ahead.
+  const late = await bill(jaya, day(20), 1_000_000, day(28));
+  await pay(jaya, late, 500_000, day(25));
+  await bill(jaya, day(29), 300_000, day(35));
+  await pay(jaya, null, 100_000, day(29));
+  // Maju: 400.000 due on 30 Nov itself (not yet late that day), paid on 1 Dec.
+  const today = await bill(maju, day(25), 400_000, day(30));
+  await pay(maju, today, 400_000, day(31));
+  // Billed on 1 Dec: owed only from then.
+  await bill(maju, day(31), 250_000);
+  const ownerDevice = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const ask = (measureName: string, by: string, userId = owner, token = ownerDevice.token) =>
+    measure(token, userId, { measure: measureName, from: '2026-11-30', to: '2026-11-30', by });
+  const owed = await ask('purchasing.owed', 'supplier');
+  expect(owed.status).toBe(200);
+  expect(owed.body).toMatchObject({ unit: 'rupiah', snapshot: true, total: 1_100_000 });
+  expect(owed.body.rows).toStrictEqual([
+    { key: jaya, label: 'Jaya Cell', value: 700_000 },
+    { key: maju, label: 'Maju Part', value: 400_000 },
+  ]);
+  // Jaya's payment ahead paid the bill that fell due first: 400.000 of it is still overdue.
+  const overdue = await ask('purchasing.overdue', 'total');
+  expect(overdue.body.total).toBe(400_000);
+  // The next day, Maju's bill is paid and the new one is owed.
+  const later = await measure(ownerDevice.token, owner, {
+    measure: 'purchasing.owed',
+    from: '2026-12-01',
+    to: '2026-12-01',
+    by: 'total',
+  });
+  expect(later.body.total).toBe(950_000);
+  // Supplier debts stay with the owner.
+  const managerView = await ask('purchasing.owed', 'total', manager, device.token);
+  expect(managerView.body).toMatchObject({ stores: [], total: 0 });
+});

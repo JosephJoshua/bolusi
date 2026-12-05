@@ -666,14 +666,17 @@
         "payments": "Pembayaran masuk",
         "refunds": "Pengembalian dana",
         "costs": "Biaya toko",
-        "income": "Uang masuk lain"
+        "income": "Uang masuk lain",
+        "cash": "Uang tunai di laci"
       },
       "inventory": {
         "used": "Sparepart terpakai",
         "stock": "Stok sparepart"
       },
       "purchasing": {
-        "bought": "Tagihan supplier"
+        "bought": "Tagihan supplier",
+        "owed": "Utang ke supplier",
+        "overdue": "Utang lewat jatuh tempo"
       }
     },
     "failure": {

@@ -15,14 +15,17 @@ import {
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import {
+  CASH_ACCOUNT,
+  DRAWER_KIND,
   MONEY_PERMISSION,
   categoryList,
+  paymentAccountRef,
   type CategoryKind,
   type MoneyCategory,
 } from '@bolusi/modules/money';
 // The business's language is Indonesian: a built-in category is named as Kas names it there.
 import MONEY_ID_CATALOG from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
-import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
+import { PURCHASING_PERMISSION, allocate, type BillToPay } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql, type RawBuilder } from 'kysely';
 
@@ -49,6 +52,8 @@ interface MeasureArgs {
   readonly by: AiBreakdown;
   /** Only what these words name; each one the measure takes (`MeasureDef.filters`). */
   readonly filter: AiFilters;
+  /** The stores where the person holds a permission, for a measure that reads more than one. */
+  readonly readable: (permission: string) => Promise<readonly string[]>;
 }
 
 interface MeasureDef {
@@ -137,6 +142,9 @@ function keyOf(
       return sql<string>`COALESCE(${columns.item ?? sql`NULL`}::text, '')`;
     case 'supplier':
       return sql<string>`COALESCE(${columns.supplier ?? sql`NULL`}::text, '')`;
+    // Only drawers break down by account, counted in code (`cashInDrawers`).
+    case 'account':
+      return sql<string>`''`;
   }
 }
 
@@ -307,6 +315,167 @@ async function bought(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[
   return [...sums].filter(([, value]) => value !== 0).map(([key, value]) => ({ key, value }));
 }
 
+/**
+ * Cash in the stores' drawers at the end of the last day, by each drawer's book. Only drawers:
+ * Bolusi never sees a bank's fees or the owner's own transfers, so a bank, QRIS or EDC account has
+ * no balance it could state. A drawer kept to some roles counts only where the person manages
+ * accounts, as Kas shows it only to them.
+ */
+async function cashInDrawers(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const drawers = await db
+    .selectFrom('moneyAccounts')
+    .select(['id', 'storeId', 'name', 'roleIdsJson'])
+    .where('kind', '=', DRAWER_KIND)
+    .where('storeId', 'in', [...args.storeIds])
+    .execute();
+  const manages = new Set(await args.readable(MONEY_PERMISSION.manageAccounts));
+  // The main drawer's settings sit under the store's own id; records name it `cash`.
+  const refOf = (drawer: { id: string; storeId: string | null }) =>
+    drawer.id === drawer.storeId ? CASH_ACCOUNT : paymentAccountRef(drawer.id);
+  const named = new Map(drawers.map((d) => [`${String(d.storeId)}|${refOf(d)}`, d.name]));
+  const kept = new Set(
+    drawers
+      .filter((d) => (JSON.parse(d.roleIdsJson ?? '[]') as string[]).length > 0)
+      .filter((d) => d.storeId === null || !manages.has(d.storeId))
+      .map((d) => `${String(d.storeId)}|${refOf(d)}`),
+  );
+  const refs = [CASH_ACCOUNT, ...drawers.filter((d) => refOf(d) !== CASH_ACCOUNT).map(refOf)];
+  const rows = await db
+    .selectFrom('moneyLines as l')
+    .select([
+      'l.storeId',
+      'l.account',
+      sql<string>`COALESCE(SUM(l.debit - l.credit), 0)`.as('value'),
+    ])
+    .where('l.storeId', 'in', [...args.storeIds])
+    .where('l.account', 'in', refs)
+    .where('l.at', '<', String(args.beforeMs))
+    .groupBy(['l.storeId', 'l.account'])
+    .execute();
+  // A drawer is named with its store only when the rows hold more than one store.
+  const counted = rows.filter((row) => !kept.has(`${row.storeId}|${row.account}`));
+  const stores =
+    args.by === 'account' && new Set(counted.map((row) => row.storeId)).size > 1
+      ? new Map(
+          (
+            await db
+              .selectFrom('stores')
+              .select(['id', 'name'])
+              .where('id', 'in', [...args.storeIds])
+              .execute()
+          ).map((store) => [store.id, store.name]),
+        )
+      : null;
+  const sums = new Map<string, RawRow>();
+  for (const row of counted) {
+    const drawer = `${row.storeId}|${row.account}`;
+    const value = Number(row.value);
+    const key = args.by === 'store' ? row.storeId : args.by === 'account' ? drawer : '';
+    const name = named.get(drawer) ?? MONEY_ID_CATALOG.drawer.main;
+    const label =
+      args.by !== 'account'
+        ? undefined
+        : stores === null
+          ? name
+          : `${name} · ${stores.get(row.storeId) ?? ''}`;
+    const sum = (sums.get(key)?.value ?? 0) + value;
+    sums.set(key, { key, value: sum, ...(label === undefined ? {} : { label }) });
+  }
+  return [...sums.values()].filter((row) => row.value !== 0);
+}
+
+/**
+ * What the stores owed their suppliers at the end of the last day: each standing bill billed by
+ * then, less the payments and credit notes recorded by then, allocated as the bills page reads it
+ * (a payment to its bill first, the rest pays the supplier's bills in the order they fall due).
+ * `overdue` keeps only bills whose due date had passed before that day.
+ */
+function owedToSuppliers(overdue: boolean) {
+  return async (db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> => {
+    const supplier =
+      args.filter.supplier === undefined
+        ? sql<boolean>`TRUE`
+        : namedIn(sql.ref('supplier_id'), 'purchasing_suppliers', args.filter.supplier);
+    const billRows = await db
+      .selectFrom('purchasingBills as b')
+      .leftJoin('purchasingBillLines as l', 'l.billId', 'b.id')
+      .select([
+        'b.id',
+        'b.storeId',
+        'b.supplierId',
+        'b.billNumber',
+        'b.billedOn',
+        'b.dueOn',
+        'b.charges',
+        sql<string>`COALESCE(SUM(l.qty * l.unit_price), 0)`.as('parts'),
+      ])
+      .where('b.storeId', 'in', [...args.storeIds])
+      .where('b.status', '=', 'open')
+      .where('b.billedOn', '<', String(args.beforeMs))
+      .where(sql<boolean>`${supplier}`.$castTo<boolean>())
+      .groupBy([
+        'b.id',
+        'b.storeId',
+        'b.supplierId',
+        'b.billNumber',
+        'b.billedOn',
+        'b.dueOn',
+        'b.charges',
+      ])
+      .execute();
+    const paid = async (table: 'purchasingPayments' | 'purchasingCredits') => {
+      let query = db
+        .selectFrom(table)
+        .select([
+          'storeId',
+          'supplierId',
+          'billId',
+          sql<string>`COALESCE(SUM(amount), 0)`.as('amount'),
+        ])
+        .where('storeId', 'in', [...args.storeIds])
+        .where('createdAt', '<', String(args.beforeMs))
+        .where(supplier);
+      if (table === 'purchasingPayments') query = query.where('voidedAt', 'is', null);
+      return query.groupBy(['storeId', 'supplierId', 'billId']).execute();
+    };
+    const payments = [...(await paid('purchasingPayments')), ...(await paid('purchasingCredits'))];
+    const dueBefore = args.beforeMs - DAY_MS;
+    const sums = new Map<string, number>();
+    for (const storeId of args.storeIds) {
+      const bills: (BillToPay & { readonly storeId: string })[] = billRows
+        .filter((row) => row.storeId === storeId)
+        .map((row) => ({
+          id: row.id,
+          storeId,
+          supplierId: row.supplierId,
+          billNumber: row.billNumber,
+          billedOn: Number(row.billedOn),
+          dueOn: row.dueOn === null ? null : Number(row.dueOn),
+          total: Number(row.charges) + Number(row.parts),
+        }));
+      if (bills.length === 0) continue;
+      const { paid: settled } = allocate(
+        bills,
+        payments
+          .filter((row) => row.storeId === storeId)
+          .map((row) => ({
+            supplierId: row.supplierId,
+            billId: row.billId,
+            amount: Number(row.amount),
+          })),
+      );
+      for (const bill of bills) {
+        const owed = bill.total - (settled.get(bill.id) ?? 0);
+        if (owed <= 0) continue;
+        if (overdue && (bill.dueOn === null || bill.dueOn >= dueBefore)) continue;
+        const key = args.by === 'store' ? storeId : args.by === 'supplier' ? bill.supplierId : '';
+        sums.set(key, (sums.get(key) ?? 0) + owed);
+      }
+    }
+    return [...sums].map(([key, value]) => ({ key, value }));
+  };
+}
+
 const REPAIR_BREAKDOWNS = ['total', 'store', 'day', 'technician', 'brand'] as const;
 const MONEY_BREAKDOWNS = ['total', 'store', 'day'] as const;
 const CATEGORY_BREAKDOWNS = ['total', 'store', 'day', 'category'] as const;
@@ -316,6 +485,8 @@ const OPEN_BREAKDOWNS = ['total', 'store', 'technician', 'brand'] as const;
 const STOCK_BREAKDOWNS = ['total', 'store', 'item'] as const;
 const BOUGHT_BREAKDOWNS = ['total', 'store', 'day', 'supplier'] as const;
 const REPAIR_FILTERS = ['brand', 'model', 'technician'] as const;
+const CASH_BREAKDOWNS = ['total', 'store', 'account'] as const;
+const OWED_BREAKDOWNS = ['total', 'store', 'supplier'] as const;
 
 export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   // Servisan taken in.
@@ -404,6 +575,32 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     filters: ['supplier', 'part'],
     run: bought,
   },
+  // Cash in the drawers by their books at the end of the last day. A Manajer reads it in their stores.
+  'money.cash': {
+    unit: 'rupiah',
+    permission: MONEY_PERMISSION.read,
+    breakdowns: CASH_BREAKDOWNS,
+    filters: [],
+    snapshot: true,
+    run: cashInDrawers,
+  },
+  // Still owed to suppliers, and the part of it past its due date. Bills carry buy prices.
+  'purchasing.owed': {
+    unit: 'rupiah',
+    permission: PURCHASING_PERMISSION.bills,
+    breakdowns: OWED_BREAKDOWNS,
+    filters: ['supplier'],
+    snapshot: true,
+    run: owedToSuppliers(false),
+  },
+  'purchasing.overdue': {
+    unit: 'rupiah',
+    permission: PURCHASING_PERMISSION.bills,
+    breakdowns: OWED_BREAKDOWNS,
+    filters: ['supplier'],
+    snapshot: true,
+    run: owedToSuppliers(true),
+  },
 };
 
 /** Which breakdowns a measure takes, for the planner and the screens. */
@@ -467,7 +664,7 @@ export async function runMeasure(
   const raw =
     storeIds.length === 0
       ? []
-      : await def.run(db, { storeIds, fromMs, beforeMs, by: query.by, filter });
+      : await def.run(db, { storeIds, fromMs, beforeMs, by: query.by, filter, readable });
   // Store ids are uuids: with none to read, nothing is asked.
   const stores =
     storeIds.length === 0
@@ -561,6 +758,9 @@ async function labelsOf(
     }
     case 'brand':
       return new Map([['', 'Tanpa merek']]);
+    // A drawer's row is named as it is counted.
+    case 'account':
+      return new Map();
     case 'category':
       return categoryLabels(db, measure === 'money.income' ? 'income' : 'expense');
     case 'item': {

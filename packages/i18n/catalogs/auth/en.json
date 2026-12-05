@@ -666,14 +666,17 @@
         "payments": "Payments received",
         "refunds": "Refunds",
         "costs": "Store costs",
-        "income": "Other money in"
+        "income": "Other money in",
+        "cash": "Cash in drawers"
       },
       "inventory": {
         "used": "Spare parts used",
         "stock": "Parts in stock"
       },
       "purchasing": {
-        "bought": "Supplier bills"
+        "bought": "Supplier bills",
+        "owed": "Owed to suppliers",
+        "overdue": "Owed past due date"
       }
     },
     "failure": {

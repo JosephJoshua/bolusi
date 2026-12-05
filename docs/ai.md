@@ -136,12 +136,16 @@ or the budget is spent the cost stays unchecked and is read on a later run.
 Every figure the assistant states, and every saved chart, comes from a named measure in
 `apps/server/src/ai/catalog.ts`, never from SQL a model wrote: servisan masuk, diambil, batal and
 still in the shop; pembayaran; refund; biaya toko and uang masuk lain from Kas; sparepart terpakai
-and stock on hand from Barang; supplier bills from Belanja. `POST /v1/ai/measure` runs one over
+and stock on hand from Barang; cash in the drawers from Kas; supplier bills, what is still owed
+on them and what of it is overdue from Belanja. `POST /v1/ai/measure` runs one over
 store days (WIT), broken down by what that measure takes: store, day, technician, phone brand
-(servisan), Kas category (biaya, uang masuk), part (sparepart, stock) or supplier (bills). Per
+(servisan), Kas category (biaya, uang masuk), drawer (cash), part (sparepart, stock) or supplier
+(bills, debts). Per
 brand, part or supplier, the ten largest rows are listed and the rest folded into one row such
-as "12 sparepart lain"; a category reads as the owner named it. Servisan in the shop and stock
-on hand are read at the end of the last day ("Per 30 November"), not over the days.
+as "12 sparepart lain"; a category reads as the owner named it. Servisan in the shop, stock
+on hand, cash and supplier debts are read at the end of the last day ("Per 30 November"), not
+over the days. Cash counts drawers only: a bank, QRIS or EDC account has no balance Bolusi could
+state, and a drawer kept to some roles counts only for whoever manages Kas accounts.
 
 A figure can be narrowed by `filter`: phone brand, model words and technician for servisan, part
 words for parts used, stock and bills, supplier for bills. Filters are the owner's words matched
@@ -150,9 +154,9 @@ could guess; a filter a measure does not take is refused rather than ignored. Th
 it was narrowed to ("Merek Samsung · Teknisi Andi"), and a saved chart keeps its filter.
 
 It covers only the stores where the person has "Tanya AI" (`platform.ai_ask`, owners and Manajer
-by default) and the measure's own read permission: supplier bills carry buy prices, so they need
+by default) and the measure's own read permission: supplier bills and debts carry buy prices, so they need
 "Tagihan supplier" (owners by default). Naming another store is refused. Not in the catalog yet:
-supplier debts, Kas balances, profit and margin, staff pay.
+profit and margin, staff pay.
 
 `POST /v1/ai/ask` answers a question in a short fixed loop (`ai/ask.ts`): the model plans up
 to four catalog queries (never SQL), the server counts each as the person (a query they may
