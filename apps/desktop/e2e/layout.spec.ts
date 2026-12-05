@@ -560,6 +560,11 @@ for (const [width, height] of [
     );
     await check(`assistant-voice-written-${size}`);
     await field.locator('textarea').or(field).first().fill('');
+    // A tap is not a question.
+    await page.getByTestId('desktop.assistant.speak').click();
+    await page.getByTestId('desktop.assistant.voiceDone').click();
+    await expect(page.getByText('Rekaman terlalu pendek.')).toBeVisible();
+    await check(`assistant-voice-short-${size}`);
     // An earlier conversation opens with its questions and answers, to ask on in.
     await page.getByTestId('desktop.assistant.conversation').last().click();
     await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(2);

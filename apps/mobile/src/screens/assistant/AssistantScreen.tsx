@@ -384,7 +384,15 @@ function VoicePanel({ voice }: { readonly voice: Voice<unknown> }): React.JSX.El
   return (
     <View style={styles.voice} testID="assistant-voice" accessibilityLiveRegion="polite">
       <View style={styles.voiceStatus}>
-        {recording ? <View style={styles.voiceDot} /> : <ActivityIndicator color={color.primary} />}
+        {recording ? (
+          <View style={styles.voiceMark}>
+            {/* The halo grows with the voice the microphone hears. */}
+            <View style={[styles.voiceHalo, { transform: [{ scale: 1 + level * 1.4 }] }]} />
+            <View style={styles.voiceDot} />
+          </View>
+        ) : (
+          <ActivityIndicator color={color.primary} />
+        )}
         <View style={styles.voiceWords}>
           <Text style={styles.voiceTitle} testID={`assistant-voice-${voice.state.kind}`}>
             {voice.state.kind === 'recording'
@@ -394,26 +402,29 @@ function VoicePanel({ voice }: { readonly voice: Voice<unknown> }): React.JSX.El
                 : t('auth.assistant.voice.speak')}
           </Text>
           {recording ? (
-            <View style={styles.voiceLevelRow}>
-              <View style={styles.voiceLevel}>
-                <View style={[styles.voiceLevelFill, { width: `${level * 100}%` }]} />
-              </View>
-              <Text style={styles.voiceLimit}>{t('auth.assistant.voice.limit')}</Text>
-            </View>
+            <Text style={styles.voiceLimit}>{t('auth.assistant.voice.limit')}</Text>
           ) : null}
         </View>
-      </View>
-      <View style={styles.voiceActions}>
-        <View style={styles.voiceAction}>
-          <Button
+        {recording ? null : (
+          <TextButton
             label={t('auth.assistant.voice.cancel')}
-            variant="secondary"
             onPress={voice.cancel}
-            fill
+            edge="end"
             testID="assistant-voice-cancel"
           />
-        </View>
-        {recording ? (
+        )}
+      </View>
+      {recording ? (
+        <View style={styles.voiceActions}>
+          <View style={styles.voiceAction}>
+            <Button
+              label={t('auth.assistant.voice.cancel')}
+              variant="secondary"
+              onPress={voice.cancel}
+              fill
+              testID="assistant-voice-cancel"
+            />
+          </View>
           <View style={styles.voiceAction}>
             <Button
               label={t('auth.assistant.voice.done')}
@@ -422,8 +433,8 @@ function VoicePanel({ voice }: { readonly voice: Voice<unknown> }): React.JSX.El
               testID="assistant-voice-done"
             />
           </View>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -692,24 +703,22 @@ const styles = StyleSheet.create({
     gap: space.md,
     padding: space.md,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.border,
     backgroundColor: color.surfaceAlt,
   },
   voiceStatus: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  voiceDot: { width: 12, height: 12, borderRadius: radius.full, backgroundColor: color.danger },
+  voiceMark: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  voiceHalo: {
+    position: 'absolute',
+    width: 14,
+    height: 14,
+    borderRadius: radius.full,
+    backgroundColor: color.danger,
+    opacity: 0.25,
+  },
+  voiceDot: { width: 14, height: 14, borderRadius: radius.full, backgroundColor: color.danger },
   voiceWords: { flex: 1, gap: space.xs },
   voiceTitle: { ...type.bodyBold, color: color.text },
   voiceLimit: { ...type.caption, color: color.textMuted },
-  voiceLevelRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
-  voiceLevel: {
-    width: 120,
-    height: 6,
-    borderRadius: radius.full,
-    backgroundColor: color.border,
-    overflow: 'hidden',
-  },
-  voiceLevelFill: { height: '100%', borderRadius: radius.full, backgroundColor: color.primary },
   voiceActions: { flexDirection: 'row', gap: space.sm },
   voiceAction: { flex: 1 },
   composerField: { flex: 1 },

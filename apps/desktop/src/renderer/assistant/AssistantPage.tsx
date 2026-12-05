@@ -400,7 +400,8 @@ function Conversation({
                       variant="text"
                       size="sm"
                       icon={Mic}
-                      label={t('auth.assistant.voice.speak')}
+                      label={t('auth.assistant.voice.speakShort')}
+                      aria-label={t('auth.assistant.voice.speak')}
                       onClick={voice.start}
                       data-testid={`${TEST_ID}.speak`}
                     />
@@ -456,20 +457,24 @@ function VoiceBar({ voice }: { readonly voice: Voice<unknown> }): React.JSX.Elem
   const recording = voice.state.kind === 'recording';
   return (
     <div
-      className="flex min-h-[4.25rem] items-center gap-4 rounded-md border border-border bg-surface-alt px-4 py-3"
+      className="flex min-h-[4.25rem] items-center gap-4 rounded-md bg-surface-alt px-4 py-3"
       role="status"
       data-testid={`${TEST_ID}.voice`}
       data-state={voice.state.kind}
     >
       {recording ? (
-        <span className="relative flex size-3 shrink-0" aria-hidden>
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-danger opacity-60 motion-reduce:animate-none" />
-          <span className="relative inline-flex size-3 rounded-full bg-danger" />
+        <span className="relative flex size-6 shrink-0 items-center justify-center" aria-hidden>
+          {/* The halo grows with the voice the microphone hears. */}
+          <span
+            className="absolute size-3 rounded-full bg-danger opacity-25 transition-transform duration-75"
+            style={{ transform: `scale(${String(1 + level * 1.4)})` }}
+          />
+          <span className="relative size-3 rounded-full bg-danger" />
         </span>
       ) : (
         <Spinner size={16} />
       )}
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="text-body font-semibold text-text">
           {voice.state.kind === 'recording'
             ? voiceListening(voice.state.seconds)
@@ -478,15 +483,7 @@ function VoiceBar({ voice }: { readonly voice: Voice<unknown> }): React.JSX.Elem
               : t('auth.assistant.voice.speak')}
         </p>
         {recording ? (
-          <div className="flex items-center gap-3">
-            <div className="h-1.5 w-40 overflow-hidden rounded-full bg-border" aria-hidden>
-              <div
-                className="h-full origin-left rounded-full bg-primary transition-transform duration-75"
-                style={{ transform: `scaleX(${String(level)})` }}
-              />
-            </div>
-            <span className="text-small text-text-muted">{t('auth.assistant.voice.limit')}</span>
-          </div>
+          <span className="text-small text-text-muted">{t('auth.assistant.voice.limit')}</span>
         ) : null}
       </div>
       <Button
