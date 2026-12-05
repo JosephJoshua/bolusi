@@ -38,7 +38,8 @@
     "pricePartSet": "Sparepart margin diatur",
     "pickupReminded": "Pelanggan dikabari",
     "reviewAsked": "Ulasan diminta",
-    "storeRemindersChanged": "Pengingat pelanggan diubah"
+    "storeRemindersChanged": "Pengingat pelanggan diubah",
+    "deviceReleased": "HP dilepas"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -71,7 +72,8 @@
     "more": "Lainnya",
     "correctDetails": "Ubah data",
     "undoHandover": "Batalkan penyerahan",
-    "changeCancelFee": "Ubah tagihan pembatalan"
+    "changeCancelFee": "Ubah tagihan pembatalan",
+    "release": "Lepas HP"
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
@@ -290,7 +292,8 @@
     "share": "Simpan atau kirim",
     "shareFailed": "Foto gagal disimpan. Coba lagi.",
     "beforeN": "Sebelum {n}",
-    "afterN": "Sesudah {n}"
+    "afterN": "Sesudah {n}",
+    "released": "Foto saat dilepas"
   },
   "price": {
     "amount": "Harga (Rp)",
@@ -377,7 +380,8 @@
     "received": "Baru masuk",
     "repaired": "Selesai",
     "returned": "Sudah diambil",
-    "waitingForParts": "Tunggu sparepart"
+    "waitingForParts": "Tunggu sparepart",
+    "released": "Dilepas"
   },
   "ticket": {
     "history": "Riwayat",
@@ -556,7 +560,8 @@
     "proposalApplied": "Perubahan harga ini sudah disetujui dari perangkat lain.",
     "proposalDeclined": "Perubahan harga ini sudah ditolak dari perangkat lain.",
     "proposalPending": "Ada perubahan harga baru yang perlu dikonfirmasi sebelum HP diserahkan.",
-    "changed": "Servisan ini baru diubah dari perangkat lain, jadi langkah ini tidak dapat dilanjutkan."
+    "changed": "Servisan ini baru diubah dari perangkat lain, jadi langkah ini tidak dapat dilanjutkan.",
+    "released": "HP ini baru saja dilepas dari perangkat lain."
   },
   "fees": {
     "title": "Biaya pembatalan",
@@ -817,7 +822,9 @@
     "pricePartNotFound": "Sparepart ini tidak ada di daftar barang.",
     "priceRepairType": "Jenis servisan ini tidak ada di pengaturan servisan.",
     "priceGrade": "Kualitas sparepart ini tidak ada di pengaturan servisan.",
-    "belowList": "Harga di bawah harga daftar. Harga hanya bisa diturunkan dengan diskon."
+    "belowList": "Harga di bawah harga daftar. Harga hanya bisa diturunkan dengan diskon.",
+    "released": "HP ini sudah dilepas.",
+    "notUncollected": "HP ini belum melewati batas hari tidak diambil."
   },
   "paper": {
     "title": "Kertas nota",
@@ -941,13 +948,15 @@
       "waitingForParts": "Menunggu sparepart",
       "repaired": "Siap diambil",
       "cancelled": "Dibatalkan",
-      "returned": "Sudah diambil"
+      "returned": "Sudah diambil",
+      "released": "Tidak diambil"
     },
     "hint": {
       "estimate": "Perkiraan selesai {date}",
       "ready": "HP Anda sudah dapat diambil. Mohon bawa nota.",
       "cancelled": "HP Anda dapat diambil di toko.",
-      "returned": "Diambil {date}"
+      "returned": "Diambil {date}",
+      "released": "HP tidak diambil sampai batas waktu. Hubungi toko."
     },
     "pending": {
       "title": "Perlu persetujuan Anda",
@@ -1326,5 +1335,14 @@
     "badOrder": "Isi hari yang lebih lama dari pengingat sebelumnya.",
     "badReviewDays": "Isi 1 sampai 30 hari.",
     "badLink": "Isi link yang diawali https://."
+  },
+  "release": {
+    "title": "Lepas HP",
+    "explain": "HP ini belum diambil {days} hari. Setelah dilepas, HP tidak dapat diserahkan lagi dan pembayaran yang sudah masuk tetap milik toko.",
+    "reason": "Alasan",
+    "reasonHint": "Contoh: pelanggan tidak dapat dihubungi sejak Maret",
+    "photo": "Foto HP",
+    "photoNeeded": "Ambil foto HP terlebih dahulu.",
+    "done": "HP dilepas."
   }
 }

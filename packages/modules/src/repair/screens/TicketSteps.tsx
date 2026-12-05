@@ -39,7 +39,12 @@ import { groupedRupiah } from '../../shared/rupiah.js';
 
 import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
-import { useUndoHandover, useWaitForParts, useWorkPhotos } from '../work-steps.js';
+import {
+  useReleaseDevice,
+  useUndoHandover,
+  useWaitForParts,
+  useWorkPhotos,
+} from '../work-steps.js';
 import { useRepairTypesPick } from '../repair-types-pick.js';
 import { GradePicker } from './GradePicker.js';
 import { useDecideProposal, usePriceChange } from '../price-change.js';
@@ -401,6 +406,88 @@ export function UndoHandoverStep({
         multiline
         testID={`${testID}.reason`}
       />
+    </FlowScreen>
+  );
+}
+
+// ── Lepas HP (owners) ─────────────────────────────────────────────────────────────────────────
+
+/** Let go of a finished phone nobody collected: why, and a photo of it. Final, so it says so. */
+export function ReleaseDeviceStep({
+  chrome,
+  ticketId,
+  waited,
+  stale,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'repair.release',
+}: StepProps & {
+  /** Whole days the phone waited uncollected, for the explanation; null while not read. */
+  readonly waited: number | null;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const runtime = useRepairRuntime();
+  const release = useReleaseDevice(ticketId, onDone);
+  const { runner, reason, setReason, photo, setPhoto, complete, submit } = release;
+  const discard = useDiscardConfirm({
+    dirty: stale === null && release.dirty,
+    onRegisterDiscardGuard,
+    testID,
+  });
+  const takePhoto = (): void => {
+    void runner
+      .run(() => runtime.capturePhoto({ title: tn('repair.release.photo') }))
+      .then((captured) => {
+        if (captured !== undefined && captured !== null) setPhoto(captured.mediaRef);
+      });
+  };
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.release.title')}
+      onBack={() => discard.requestLeave(onCancel)}
+      primaryLabel={tn('repair.action.release')}
+      primaryVariant="destructive"
+      onPrimary={submit}
+      primaryDisabled={!complete}
+      primaryHint={tn(photo === null ? 'repair.release.photoNeeded' : 'repair.hint.reason')}
+      overlay={discard.overlay}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      stale={stale}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      {waited === null ? null : (
+        <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
+          {tn('repair.release.explain', { days: waited })}
+        </Text>
+      )}
+      <TextInput
+        label={tn('repair.release.reason')}
+        placeholder={tn('repair.release.reasonHint')}
+        value={reason}
+        onChangeText={setReason}
+        multiline
+        testID={`${testID}.reason`}
+      />
+      <View style={repairStyles.gap}>
+        <TileGrid testID={`${testID}.grid`}>
+          <PhotoSlot
+            label={tn('repair.release.photo')}
+            image={
+              photo === null ? null : (
+                <PhotoThumb photo={capturedThumbnailRef(photo)} testID={`${testID}.photoThumb`} />
+              )
+            }
+            actionLabel={tn(photo === null ? 'repair.photo.take' : 'repair.photo.retake')}
+            onPress={takePhoto}
+            testID={`${testID}.photo`}
+          />
+        </TileGrid>
+      </View>
     </FlowScreen>
   );
 }

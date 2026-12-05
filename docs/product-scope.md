@@ -333,8 +333,10 @@ Agreed with the owner after reviewing what the repair release still lacks.
 - **Phones not collected:** a repaired or cancelled phone still in the store is
   flagged once it has waited the store's number of days (60 until its owner sets
   another, 1 to 365). The counter and owners see it on the board ("Belum diambil",
-  longest waiting first) and on the servisan. A flag only: nothing happens to the
-  phone. The days count from when it was last marked repaired, or cancelled.
+  longest waiting first) and on the servisan. The flag itself changes nothing. The
+  days count from when it was last marked repaired, or cancelled. Once flagged, an
+  owner may let the phone go ("Lepas HP", Joseph 2026-12-01): a reason and a photo,
+  final, nothing charged, a DP stays with the store (`repair.device_released`).
 - **Part grade (Joseph, 2026-11-28):** a repair type that fits a part asks which
   grade the customer agrees to (the owner's "Kualitas sparepart" list, default
   Original, OEM and KW, matching the Kualitas values of parts), at intake and when

@@ -88,3 +88,33 @@ export function useUndoHandover(ticketId: string, onDone: () => void) {
   };
   return { runner, reason, setReason, complete, submit };
 }
+
+/**
+ * Lepas HP (owners): let go of a finished phone nobody collected, with why and a photo of it as it
+ * leaves the shelf.
+ */
+export function useReleaseDevice(ticketId: string, onDone: () => void) {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState('');
+  const [photo, setPhoto] = useState<MediaRef | null>(null);
+  const complete = reason.trim() !== '' && photo !== null;
+  const submit = (): void => {
+    if (!complete) return;
+    void runner
+      .run(() => runtime.run('releaseDevice', { ticketId, reason, photo }))
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    reason,
+    setReason,
+    photo,
+    setPhoto,
+    complete,
+    dirty: reason.trim() !== '' || photo !== null,
+    submit,
+  };
+}

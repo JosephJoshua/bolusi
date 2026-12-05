@@ -301,6 +301,7 @@ describe('ticket actions', () => {
       technicianId: null,
       pendingProposals: 0,
       returnedAt: null,
+      readyAt: null,
       reduced: 0,
       ...ticket,
     });
@@ -378,6 +379,7 @@ describe('ticket actions', () => {
         technicianId: null,
         pendingProposals: 0,
         returnedAt: null,
+        readyAt: null,
         reduced: 0,
         ...ticket,
       };
@@ -464,6 +466,8 @@ describe("a servisan's page", () => {
           now: Date.now(),
           statusSite: null,
           offersClaim: false,
+          // No wait, so every finished phone in the store may be let go of (Lepas HP).
+          uncollectedLimit: 0,
         });
         for (const action of actions) {
           offered.add(action);
@@ -471,7 +475,7 @@ describe("a servisan's page", () => {
           expect(move, `${state} ${action}`).not.toBeNull();
           if (move?.kind === 'step') {
             expect(
-              openStepStale(move.step, ticket, can, userId, Date.now()),
+              openStepStale(move.step, ticket, can, userId, Date.now(), 0),
               `${state} ${action}`,
             ).toBeNull();
           }
@@ -546,6 +550,7 @@ describe('an open step after the ticket changed elsewhere', () => {
     pendingProposals: 0,
     quoteLines: [],
     returnedAt: null,
+    readyAt: null,
     ...ticket,
   });
 

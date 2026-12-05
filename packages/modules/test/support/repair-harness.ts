@@ -344,6 +344,7 @@ export async function openRepairHarness(
                 P.setStorePrices,
                 P.setUncollectedDays,
                 P.warrantyException,
+                P.releaseDevice,
                 // Categories are the business owner's alone (a tenant-wide permission).
                 ...Object.values(I).filter((id) => id !== I.manageCategories),
                 ...Object.values(M).filter(

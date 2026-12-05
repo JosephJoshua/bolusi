@@ -10,6 +10,7 @@ export const REPAIR_STATUS_STEPS = [
   'repaired',
   'cancelled',
   'returned',
+  'released',
 ] as const;
 export const zRepairStatusStep = z.enum(REPAIR_STATUS_STEPS);
 export type RepairStatusStep = z.infer<typeof zRepairStatusStep>;

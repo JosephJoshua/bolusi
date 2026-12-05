@@ -41,6 +41,7 @@ import {
   REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
+  RELEASE_PHOTO_SLOT,
   REPAIR_TICKET_ENTITY,
   ownershipVideoSlot,
   workPhotoSlot,
@@ -600,7 +601,7 @@ async function writeTicketChange(
   if (unclaimedOnly === true) update = update.where('technicianId', 'is', null);
   if (cancelledOnly === true) update = update.where('outcome', '=', 'cancelled');
   if (change.outcome === 'in_repair' || change.outcome === 'waiting_for_parts') {
-    update = update.where('outcome', '!=', 'cancelled').where('location', '!=', 'returned');
+    update = update.where('outcome', '!=', 'cancelled').where('location', '=', 'in_store');
   } else if (change.outcome === 'repaired') {
     update = update.where('outcome', '!=', 'cancelled');
   }
@@ -608,12 +609,16 @@ async function writeTicketChange(
 }
 
 const HANDOVER_KINDS = [REPAIR_OP.deviceReturned, REPAIR_OP.handoverReversed];
+/** Every history entry that says where the phone is. */
+const LOCATION_KINDS = [...HANDOVER_KINDS, REPAIR_OP.deviceReleased];
 
 /**
  * Where the phone is after its handovers and undos, whatever order they fold in: each undo takes
  * back exactly one handover (the server allows it only on a phone handed over), so the phone is out
- * while there are more handovers than undos. Who handed it over is the latest handover's. Returns
- * whether the phone is out, and the latest handover's id.
+ * while there are more handovers than undos. A phone an owner let go of (Lepas HP) is gone for good,
+ * whatever folds after: the server allows it only on a phone in the store, and nothing after it.
+ * Who handed it over is the latest handover's. Returns whether the phone is out, and the latest
+ * handover's id.
  */
 async function settleHandover(
   db: Db,
@@ -626,19 +631,21 @@ async function settleHandover(
     .select(['id', 'kind', 'actorId'])
     .where('ticketId', '=', ticketId)
     .where('storeId', '=', storeId)
-    .where('kind', 'in', HANDOVER_KINDS)
+    .where('kind', 'in', LOCATION_KINDS)
     .orderBy('at')
     .orderBy('id')
     .execute();
+  const released = events.some((event) => event.kind === REPAIR_OP.deviceReleased);
   const handovers = events.filter((event) => event.kind === REPAIR_OP.deviceReturned);
+  const reversals = events.filter((event) => event.kind === REPAIR_OP.handoverReversed);
   const latest = handovers.at(-1) ?? null;
-  const returned = handovers.length > events.length - handovers.length;
+  const returned = !released && handovers.length > reversals.length;
   // A phone never handed over keeps where intake and work put it.
   if (events.length === 0) return { returned, latest: null };
   await db
     .updateTable('repairTickets')
     .set({
-      location: returned ? 'returned' : 'in_store',
+      location: released ? 'released' : returned ? 'returned' : 'in_store',
       returnedBy: returned ? (latest?.actorId ?? null) : null,
       updatedAt,
     })
@@ -1417,6 +1424,17 @@ export const handoverReversedApplier: ProjectionApplier<RepairDatabase> = async 
   const storeId = storeIdOf(op);
   const { returned } = await settleHandover(db, op.entityId, storeId, op.timestamp);
   if (!returned) await clearHandoverPhotos(db, op.entityId, storeId);
+};
+
+/**
+ * Lepas HP: an owner let go of a phone nobody collected. It leaves the store's servisan for good
+ * (`settleHandover`); its history keeps why, and the photo stays on the servisan.
+ */
+export const deviceReleasedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { reason, photo } = payloadOf<{ reason: string; photo: MediaRef }>(op);
+  await recordEvent(db, op, { reason });
+  await settleHandover(db, op.entityId, storeIdOf(op), op.timestamp);
+  await insertPhotos(db, op, [[RELEASE_PHOTO_SLOT, photo]], true);
 };
 
 /** One corrected fact, as the history shows it: what intake wrote and what it is now. */
