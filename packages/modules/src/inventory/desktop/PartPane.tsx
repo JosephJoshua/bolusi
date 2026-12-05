@@ -27,7 +27,7 @@ import { movementLine, stockText } from '../labels.js';
 import { type ItemDetailRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { CountDialog, MinimumDialog, PartDialog, RusakDialog } from './dialogs.js';
-import { minimumLines, runsLow, useItemMinimum } from '../minimum.js';
+import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
 import { PartCostSection } from './PartCost.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
 import { ItemPricesSection } from '../../sales/desktop/ItemPrices.js';
@@ -206,7 +206,11 @@ export function PartPane({
                   />
                 ) : low ? (
                   <span data-testid="inventory.desk.part.low">
-                    <Chip label={ti('inventory.list.low')} icon={TriangleAlert} tone="warning" />
+                    <Chip
+                      label={lowLabel(row, minimum) ?? ''}
+                      icon={TriangleAlert}
+                      tone="warning"
+                    />
                   </span>
                 ) : null}
                 {row.archived ? (

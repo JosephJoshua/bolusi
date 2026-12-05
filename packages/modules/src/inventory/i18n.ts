@@ -128,6 +128,7 @@ export const INVENTORY_KEYS = [
   'inventory.minimum.field',
   'inventory.minimum.value',
   'inventory.minimum.none',
+  'inventory.minimum.off',
   'inventory.minimum.suggestedFrom',
   'inventory.minimum.unused',
   'inventory.minimum.changed',

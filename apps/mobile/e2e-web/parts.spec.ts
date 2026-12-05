@@ -88,16 +88,22 @@ test('a part used fast runs low below its suggested minimum, and the owner chang
 
   await page.getByTestId('inventory.part.minimum.edit').click();
   // This store keeps none of these on the shelf: no minimum, so it is not running low.
-  await page.getByTestId('inventory.part.minimumSheet.value.field').fill('0');
+  const field = page.getByTestId('inventory.part.minimumSheet.value.field');
+  await expect(field).toHaveValue('4');
+  await page.waitForTimeout(400);
   await shoot('minimum-sheet');
+  await field.fill('0');
   await page.getByTestId('inventory.part.minimumSheet.save').click();
-  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Belum ada minimum');
+  await expect(page.getByTestId('inventory.part.minimum')).toContainText('Tidak dipantau');
   await expect(page.getByTestId('inventory.part.minimum')).toContainText('Diubah dari saran (4)');
   await expect(page.getByTestId('inventory.part.low')).toHaveCount(0);
   await shoot('part-minimum-set');
 
   // Back on the suggestion.
   await page.getByTestId('inventory.part.minimum.edit').click();
+  await expect(page.getByTestId('inventory.part.minimumSheet.suggested')).toBeVisible();
+  await page.waitForTimeout(400);
+  await shoot('minimum-sheet-set');
   await page.getByTestId('inventory.part.minimumSheet.suggested').click();
   await expect(page.getByTestId('inventory.part.minimum')).toContainText('Minimum 4');
 });

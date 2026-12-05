@@ -42,7 +42,7 @@ import { type ItemDetailRow, type ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { MinimumSheet } from './MinimumSheet.js';
 import { PartCost } from './PartCost.js';
-import { minimumLines, runsLow, useItemMinimum } from '../minimum.js';
+import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
 import type { PriceList } from '../../sales/item-prices.js';
 import { useOptionalSalesRuntime } from '../../sales/runtime.js';
@@ -157,6 +157,7 @@ export function PartDetail({
         editingMinimum && part !== undefined && minimum !== null ? (
           <MinimumSheet
             itemId={part.id}
+            name={part.name}
             minimum={minimum}
             onDone={() => {
               setEditingMinimum(false);
@@ -263,7 +264,7 @@ export function PartDetail({
                       <Chip label={ti('inventory.list.belowZero')} icon="warning" tone="warning" />
                     ) : low ? (
                       <Chip
-                        label={ti('inventory.list.low')}
+                        label={lowLabel(row, minimum) ?? ''}
                         icon="warning"
                         tone="warning"
                         testID={`${testID}.low`}

@@ -13,12 +13,14 @@ import type { ItemMinimumRow } from '../queries.js';
 
 export function MinimumSheet({
   itemId,
+  name,
   minimum,
   onDone,
   onClose,
   testID,
 }: {
   readonly itemId: string;
+  readonly name: string;
   readonly minimum: ItemMinimumRow;
   readonly onDone: () => void;
   readonly onClose: () => void;
@@ -28,6 +30,7 @@ export function MinimumSheet({
   return (
     <Sheet
       title={ti('inventory.minimum.label')}
+      subtitle={name}
       closeLabel={t('core.action.close')}
       onClose={onClose}
       footer={

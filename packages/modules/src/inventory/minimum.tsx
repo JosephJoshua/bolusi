@@ -24,6 +24,12 @@ export function useItemMinimum(itemId: string): QueryState<ItemMinimumRow> {
   );
 }
 
+/** The part's warning chip: none, "Stok habis" at zero, or "Hampir habis" above it. */
+export function lowLabel(part: Pick<ItemRow, 'onHand'>, minimum: ItemMinimumRow): string | null {
+  if (!runsLow(part, minimum)) return null;
+  return part.onHand === 0 ? ti('inventory.filter.outOfStock') : ti('inventory.list.low');
+}
+
 /** The part runs low: some minimum counts, and the store has less than it. */
 export function runsLow(part: Pick<ItemRow, 'onHand'>, minimum: ItemMinimumRow): boolean {
   return minimum.minimum > 0 && part.onHand < minimum.minimum;
@@ -37,7 +43,9 @@ export function minimumLines(minimum: ItemMinimumRow): {
   const value =
     minimum.minimum > 0
       ? ti('inventory.minimum.value', { count: minimum.minimum })
-      : ti('inventory.minimum.none');
+      : minimum.set !== null
+        ? ti('inventory.minimum.off')
+        : ti('inventory.minimum.none');
   const source =
     minimum.set !== null
       ? ti('inventory.minimum.changed', { count: minimum.suggested })
