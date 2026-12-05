@@ -26,7 +26,7 @@ import {
 } from '../../screen-kit/screens/list-tools.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { RecordRow } from '../../screen-kit/screens/record-row.js';
-import { opensBills } from '../constants.js';
+import { buysParts, opensBills } from '../constants.js';
 import { tp } from '../i18n.js';
 import { STAGE_CHIP } from '../order-form.js';
 import type { OrderRow } from '../queries.js';
@@ -275,7 +275,7 @@ export function OrderList({
               testID={`${testID}.newReturn`}
             />
           ) : undefined
-        ) : (
+        ) : !bills && !buysParts(runtime) ? undefined : ( // Someone who only counts deliveries in neither orders nor keeps suppliers.
           // The suppliers' list beside the new order: no row of the list spent on it.
           <BottomActions
             primary={

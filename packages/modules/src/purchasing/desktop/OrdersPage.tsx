@@ -36,7 +36,7 @@ import {
   type TableView,
 } from '../../screen-kit/table-view.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
-import { opensBills } from '../constants.js';
+import { buysParts, opensBills } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { STAGE_CHIP } from '../order-form.js';
 import { ORDER_COLUMNS, ORDER_FILTERS, type OrderColumn, type OrderRow } from '../queries.js';
@@ -136,6 +136,8 @@ export function OrdersPage({
   const bills = readsBills && filter === 'bills';
   const returns = filter === 'returns';
   const sendsReturns = runtime.hasPermission(INVENTORY_PERMISSION.returnParts);
+  // Someone who only counts deliveries in (a Kasir) neither orders nor keeps the suppliers.
+  const buys = buysParts(runtime);
   const { note: notice, say: setNotice } = useDoneNote<PurchasingKey>((key) => tp(key));
   const tableRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
@@ -221,14 +223,16 @@ export function OrdersPage({
         event.preventDefault();
         if (returns) {
           if (sendsReturns) setTask('newReturn');
-        } else if (!missing) setTask(bills ? 'newBill' : 'new');
+        } else if (bills) {
+          if (!missing) setTask('newBill');
+        } else if (!missing && buys) setTask('new');
       } else if (event.key === 'Escape' && selectedId !== null && !typingInField(event.target)) {
         closePane();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [selectedId, missing, bills, returns, sendsReturns]);
+  }, [selectedId, missing, bills, returns, sendsReturns, buys]);
 
   const columns = useMemo(orderColumns, []);
   const columnsOfBills = useMemo(() => billColumns(today), [today]);
@@ -293,14 +297,16 @@ export function OrdersPage({
     <StatePanel
       icon={ShoppingCart}
       title={tp('purchasing.list.emptyOpen')}
-      hint={tp('purchasing.desk.emptyHint')}
+      hint={buys ? tp('purchasing.desk.emptyHint') : undefined}
       action={
-        <Button
-          label={tp('purchasing.list.new')}
-          variant="primary"
-          icon={Plus}
-          onClick={() => setTask('new')}
-        />
+        buys ? (
+          <Button
+            label={tp('purchasing.list.new')}
+            variant="primary"
+            icon={Plus}
+            onClick={() => setTask('new')}
+          />
+        ) : undefined
       }
     />
   );
@@ -313,13 +319,15 @@ export function OrdersPage({
         trailLabel={t('core.nav.trail')}
         actions={
           <>
-            <Button
-              label={tp('purchasing.supplier.listTitle')}
-              icon={Store}
-              onClick={() => setTask('suppliers')}
-              disabled={missing}
-              data-testid={`${testId}.openSuppliers`}
-            />
+            {buys ? (
+              <Button
+                label={tp('purchasing.supplier.listTitle')}
+                icon={Store}
+                onClick={() => setTask('suppliers')}
+                disabled={missing}
+                data-testid={`${testId}.openSuppliers`}
+              />
+            ) : null}
             {returns ? (
               sendsReturns ? (
                 <Button
@@ -340,7 +348,7 @@ export function OrdersPage({
                 onClick={() => setTask('newBill')}
                 data-testid={`${testId}.newBill`}
               />
-            ) : (
+            ) : buys ? (
               <Button
                 label={tp('purchasing.list.new')}
                 variant={selectedId === null ? 'primary' : 'secondary'}
@@ -350,7 +358,7 @@ export function OrdersPage({
                 disabled={missing}
                 data-testid={`${testId}.new`}
               />
-            )}
+            ) : null}
           </>
         }
       >

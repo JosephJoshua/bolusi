@@ -151,6 +151,8 @@ export const DEMO_REPAIR_ROLES = {
       P.handover,
       I.read,
       I.useParts,
+      // Counts in what arrives when no Manajer is on shift (preset, owner decision 2026-12-01).
+      I.receive,
       M.read,
       M.receive,
       M.moveCash,

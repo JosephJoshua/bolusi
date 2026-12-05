@@ -880,7 +880,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           ? PURCHASING_PERMISSION.paySuppliers
           : ['listBills', 'getBill', 'supplierCredit', 'returnCredits'].includes(name)
             ? PURCHASING_PERMISSION.bills
-            : PURCHASING_PERMISSION.buy;
+            : ['listOrders', 'getOrder', 'listSuppliers'].includes(name)
+              ? INVENTORY_PERMISSION.receive
+              : PURCHASING_PERMISSION.buy;
       if (!actor().permissions.includes(reads)) {
         throw new DomainError('PERMISSION_DENIED', {});
       }

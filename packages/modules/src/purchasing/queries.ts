@@ -253,7 +253,7 @@ export async function listSuppliersHandler(
 
 export const listSuppliersQuery = {
   name: 'listSuppliers',
-  permission: PURCHASING_PERMISSION.buy,
+  permission: INVENTORY_PERMISSION.receive,
   input: listSuppliersInput,
   handler: listSuppliersHandler,
 } as const;
@@ -339,7 +339,7 @@ export const ORDER_TABLE = {
 
 export const listOrdersQuery = {
   name: 'listOrders',
-  permission: PURCHASING_PERMISSION.buy,
+  permission: INVENTORY_PERMISSION.receive,
   input: listOrdersInput,
   handler: listOrdersHandler,
 } as const;
@@ -445,7 +445,7 @@ export async function getOrderHandler(
 
 export const getOrderQuery = {
   name: 'getOrder',
-  permission: PURCHASING_PERMISSION.buy,
+  permission: INVENTORY_PERMISSION.receive,
   input: getOrderInput,
   handler: getOrderHandler,
 } as const;

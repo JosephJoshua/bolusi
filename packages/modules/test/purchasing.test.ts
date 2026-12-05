@@ -109,13 +109,19 @@ describe('suppliers', () => {
     expect(rows.map((row) => row.name)).toEqual(['Sumber Jaya']);
   });
 
-  test('staff without "Belanja sparepart" can neither see nor add suppliers', async () => {
+  test('staff without "Belanja sparepart" cannot add suppliers; only receivers see the list', async () => {
     const h = await harness(7102);
     await expectRefused(
       h.purchasing('addSupplier', { name: 'Toko A', phone: null, note: null }, h.cashierId),
       'PERMISSION_DENIED',
     );
-    await expectRefused(h.purchasingQuery('listSuppliers', {}, h.cashierId), 'PERMISSION_DENIED');
+    await addSupplier(h);
+    // The Kasir counts deliveries in, so sees whom they come from; a technician does not.
+    expect((await h.purchasingQuery('listSuppliers', {}, h.cashierId)).rows).toHaveLength(1);
+    await expectRefused(
+      h.purchasingQuery('listSuppliers', {}, h.technicianId),
+      'PERMISSION_DENIED',
+    );
   });
 });
 
@@ -490,6 +496,65 @@ describe('two phones receiving one order offline', () => {
       expect(current.stage).toBe('over');
       expect(current.receipts).toHaveLength(2);
     }
+  });
+});
+
+describe('a Kasir counting a delivery in', () => {
+  test('receives what came, without prices or nota words; ordering stays with the buyers', async () => {
+    const h = await harness(7114);
+    const { lcd, battery, orderId } = await placed(h);
+    // Sees the order to count against.
+    expect((await h.purchasingQuery('getOrder', { orderId }, h.cashierId)).rows).toHaveLength(1);
+    await expectRefused(
+      h.purchasing(
+        'receiveOrder',
+        { orderId, lines: [{ itemId: lcd, qty: 1, unitCost: 300_000 }] },
+        h.cashierId,
+      ),
+      'VALIDATION_FAILED',
+    );
+    await expectRefused(
+      h.purchasing(
+        'receiveOrder',
+        {
+          orderId,
+          lines: [{ itemId: lcd, qty: 1 }],
+          notaWords: [{ itemId: lcd, text: 'LCD RN10' }],
+        },
+        h.cashierId,
+      ),
+      'VALIDATION_FAILED',
+    );
+    await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: lcd, qty: 3 }], note: 'Dus penyok' },
+      h.cashierId,
+    );
+    expect(await onHand(h, lcd)).toBe(4);
+    const current = await order(h, orderId);
+    expect(current.stage).toBe('partial');
+    expect(current.receipts[0]?.userId).toBe(h.cashierId);
+    // No price travelled with it: the bill prices it later.
+    expect((await h.ownOps()).some((op) => op.type === 'inventory.stock_costed')).toBe(false);
+
+    await expectRefused(
+      h.purchasing('cancelOrder', { orderId, reason: 'Tidak jadi' }, h.cashierId),
+      'PERMISSION_DENIED',
+    );
+    void battery;
+  });
+
+  test('a technician, who does not receive, can neither see nor receive an order', async () => {
+    const h = await harness(7115);
+    const { lcd, orderId } = await placed(h);
+    await expectRefused(
+      h.purchasingQuery('getOrder', { orderId }, h.technicianId),
+      'PERMISSION_DENIED',
+    );
+    await expectRefused(
+      h.purchasing('receiveOrder', { orderId, lines: [{ itemId: lcd, qty: 1 }] }, h.technicianId),
+      'PERMISSION_DENIED',
+    );
   });
 });
 

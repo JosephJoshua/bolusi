@@ -129,7 +129,8 @@ for (const [width, height] of [
     for (const [place, name] of [
       ['Daftar harga', 'prices'],
       ['Kas', 'kas'],
-      ['Barang', 'barang'],
+      // Barang is a group once the counter receives deliveries: its stock is Stok.
+      ['Stok', 'barang'],
       ['Pengaturan', 'pengaturan'],
     ] as const) {
       await page
@@ -170,6 +171,28 @@ for (const [width, height] of [
         await expect(page.getByTestId('money.desk.move')).toBeHidden();
       }
     }
+
+    // The counter counts a delivery in: no new order, no prices, no nota reading.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Belanja', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('purchasing.desk.table')).toBeVisible();
+    await expect(page.getByTestId('purchasing.desk.new')).toHaveCount(0);
+    await page
+      .getByTestId('purchasing.desk.table')
+      .getByRole('row')
+      .filter({ hasText: 'Dipesan' })
+      .first()
+      .click();
+    await check(`belanja-counter-${size}`);
+    await page.getByTestId('purchasing.desk.order.receive').click();
+    await expect(page.getByTestId('purchasing.desk.receive')).toBeVisible();
+    await expect(page.getByTestId('purchasing.desk.receive.nota.take')).toHaveCount(0);
+    await check(`receive-counter-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('purchasing.desk.receive')).toHaveCount(0);
 
     // The owner's pages under Barang: Belanja and Kiriman, each with its first row open.
     await page.getByTestId('desktop.person').click();
