@@ -5,7 +5,7 @@
 import { chartsFailure, type AssistantControls } from '@bolusi/device/bootstrap/assistant';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
-import type { OverviewModel } from '@bolusi/device/models/assistant/overview';
+import type { OverviewModel, OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import { formatTime, t } from '@bolusi/i18n';
 import { useOverview, useSavedCharts } from '@bolusi/modules/screen-kit';
 import { OVERVIEW_PERIODS, type OverviewPeriod } from '@bolusi/schemas';
@@ -29,10 +29,13 @@ const TEST_ID = 'desktop.beranda';
 export function BerandaPage({
   controls,
   onAsk,
+  onOpen,
 }: {
   readonly controls: AssistantControls;
   /** Opens Tanya AI, where charts are made. */
   readonly onAsk: () => void;
+  /** Opens the list a card of this PC's store comes from. */
+  readonly onOpen: (place: OverviewPlace) => void;
 }): React.JSX.Element {
   const charts = useSavedCharts<SavedChart, ChartsFailure>(controls.charts, controls.removeChart);
   const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
@@ -151,6 +154,18 @@ export function BerandaPage({
                   aside={card.aside}
                   legend={card.legend}
                   testId={`${TEST_ID}.card.${card.id}`}
+                  action={
+                    card.place === null ? null : (
+                      <Button
+                        variant="text"
+                        label={t(`auth.overview.open.${card.place}`)}
+                        onClick={() => {
+                          if (card.place !== null) onOpen(card.place);
+                        }}
+                        data-testid={`${TEST_ID}.card.${card.id}.open`}
+                      />
+                    )
+                  }
                 />
               ))}
             </div>

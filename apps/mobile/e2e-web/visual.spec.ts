@@ -571,7 +571,11 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   // One store's cards only.
   await page.getByTestId('beranda-store').getByText('Toko Sentani').click();
   await expect(page.getByTestId('assistant-figure-cash')).not.toContainText('Toko Abepura');
+  // This device's own store: each card opens the list it counts.
   await check(page, 'screens', 'beranda-store');
+  await expect(page.getByTestId('beranda-open-open')).toHaveText('Lihat yang terlambat');
+  await page.getByTestId('beranda-open-open').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'beranda-open');
   await page
     .getByTestId('beranda-empty')
     .or(page.locator('[data-testid^="beranda-remove-"]').first())

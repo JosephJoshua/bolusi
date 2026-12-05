@@ -6,7 +6,7 @@
  * screen says so and offers to try again.
  */
 import { chartsFailure, type AssistantControls } from '@bolusi/device/bootstrap/assistant';
-import type { OverviewModel } from '@bolusi/device/models/assistant/overview';
+import type { OverviewModel, OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
 import { formatTime, t } from '@bolusi/i18n';
@@ -38,6 +38,8 @@ export interface BerandaScreenProps {
   readonly avatar: ReactNode;
   /** Opens Tanya AI, where charts are made. */
   readonly onAsk: () => void;
+  /** Opens the list a card of this device's store comes from. */
+  readonly onOpen: (place: OverviewPlace) => void;
 }
 
 export function BerandaScreen({
@@ -45,6 +47,7 @@ export function BerandaScreen({
   syncChip,
   avatar,
   onAsk,
+  onOpen,
 }: BerandaScreenProps): React.JSX.Element {
   const charts = useSavedCharts<SavedChart, ChartsFailure>(controls.charts, controls.removeChart);
   const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
@@ -154,6 +157,18 @@ export function BerandaScreen({
                 comparison={card.comparison}
                 aside={card.aside}
                 legend={card.legend}
+                footer={
+                  card.place === null ? null : (
+                    <TextButton
+                      label={t(`auth.overview.open.${card.place}`)}
+                      onPress={() => {
+                        if (card.place !== null) onOpen(card.place);
+                      }}
+                      edge="start"
+                      testID={`beranda-open-${card.id}`}
+                    />
+                  )
+                }
               />
             ))}
           </View>

@@ -58,6 +58,12 @@ export function BerandaDemo({
       : demo;
   }, [charts, offline]);
   return (
-    <BerandaScreen controls={controls} syncChip={null} avatar={null} onAsk={() => undefined} />
+    <BerandaScreen
+      controls={controls}
+      syncChip={null}
+      avatar={null}
+      onAsk={() => undefined}
+      onOpen={() => undefined}
+    />
   );
 }

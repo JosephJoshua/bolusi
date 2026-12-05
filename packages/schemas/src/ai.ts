@@ -640,6 +640,8 @@ export const OverviewRes = z.object({
   today: zDay,
   from: zDay,
   to: zDay,
+  /** The store the asking device belongs to: cards for it alone open its lists there. */
+  deviceStoreId: z.string().nullable(),
   cards: z.array(OverviewCard),
 });
 export type OverviewRes = z.infer<typeof OverviewRes>;

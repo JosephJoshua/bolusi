@@ -21,7 +21,7 @@ import { useListFilterStep } from '../../screen-kit/screens/list-tools.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { EMPTY_ORDER, addLine, draftChanged, draftOf, type OrderDraft } from '../order-form.js';
-import type { OrderDetailRow, OrderFilter, ReceiptCostRow, SupplierRow } from '../queries.js';
+import type { OrderDetailRow, ReceiptCostRow, SupplierRow } from '../queries.js';
 import {
   EMPTY_BILL,
   addBillLine,
@@ -105,7 +105,7 @@ export interface PurchasingSurfaceProps {
   readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   /** Another place asks for the orders list (Perlu dicek: orders partly received). */
-  readonly showOrders?: PlaceOpen<OrderFilter> | null | undefined;
+  readonly showOrders?: PlaceOpen<BelanjaTab> | null | undefined;
   /** Another place asks for one order (Perlu dicek: a delivery that came in over the order). */
   readonly showOrder?: PlaceOpen<string> | null | undefined;
 }

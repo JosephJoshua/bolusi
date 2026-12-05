@@ -38,3 +38,25 @@ test('a card says its second figure, and an overdue debt as a warning', () => {
   // What stood at the end of today is not compared.
   expect(model.cards.find((card) => card.id === 'cash')!.comparison).toBeNull();
 });
+
+test("only this device's store opens its lists, narrowed to what a warning counts", () => {
+  // Every store: another store's lists are not on this device, so no card opens one.
+  const every = overviewModel(demoOverview('today', null), 'today');
+  expect(every.cards.map((card) => card.place)).toStrictEqual(every.cards.map(() => null));
+  // Toko Sentani is the demo device's store: late servisan and low parts open their own lists.
+  const sentani = every.stores.find((store) => store.name === 'Toko Sentani');
+  const here = overviewModel(demoOverview('today', sentani?.id ?? null), 'today');
+  expect(Object.fromEntries(here.cards.map((card) => [card.id, card.place]))).toStrictEqual({
+    payments: 'kas',
+    open: 'late',
+    received: 'board',
+    cash: 'kas',
+    costs: 'kas',
+    used: 'low',
+    owed: 'bills',
+  });
+  // Abepura is another store.
+  const abepura = every.stores.find((store) => store.name === 'Toko Abepura');
+  const there = overviewModel(demoOverview('today', abepura?.id ?? null), 'today');
+  expect(there.cards.every((card) => card.place === null)).toBe(true);
+});

@@ -23,6 +23,32 @@ export interface OverviewCardModel {
   readonly aside: { readonly text: string; readonly warning: boolean } | null;
   /** Under a day chart: what the blue and the grey are. */
   readonly legend: { readonly value: string; readonly compare: string } | null;
+  /**
+   * The list on this device the figure comes from, narrowed to what the warning counts; null when
+   * the card covers another store, whose lists this device does not hold.
+   */
+  readonly place: OverviewPlace | null;
+}
+
+/** Where a card opens: Kas, the board (or its Terlambat list), Barang (or Hampir habis), bills. */
+export type OverviewPlace = 'kas' | 'board' | 'late' | 'parts' | 'low' | 'bills';
+
+function placeOf(card: OverviewCard): OverviewPlace {
+  const warned = (card.aside?.total ?? 0) > 0;
+  switch (card.id) {
+    case 'payments':
+    case 'cash':
+    case 'costs':
+      return 'kas';
+    case 'open':
+      return warned ? 'late' : 'board';
+    case 'received':
+      return 'board';
+    case 'used':
+      return warned ? 'low' : 'parts';
+    case 'owed':
+      return 'bills';
+  }
 }
 
 export interface OverviewModel {
@@ -129,6 +155,8 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
   const stores = new Map<string, string>();
   for (const card of res.cards)
     for (const store of card.current.stores) stores.set(store.id, store.name);
+  // Only this device's store alone: its lists are here, another store's are not.
+  const here = res.deviceStoreId !== null && stores.size === 1 && stores.has(res.deviceStoreId);
   return {
     from: res.from,
     to: res.to,
@@ -155,6 +183,7 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
                 value: t(`auth.overview.period.${period}`),
                 compare: capitalized(than(period, card.previous)),
               },
+        place: here ? placeOf(card) : null,
       };
     }),
   };

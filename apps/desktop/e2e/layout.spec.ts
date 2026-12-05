@@ -645,6 +645,13 @@ for (const [width, height] of [
     await check(`beranda-remove-${size}`);
     await page.getByRole('button', { name: 'Hapus', exact: true }).last().click();
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(2);
+    // A card of this PC's own store opens the list it counts: the late servisan on the board.
+    await expect(page.getByTestId('desktop.beranda.card.open.open')).toHaveText(
+      'Lihat yang terlambat',
+    );
+    await page.getByTestId('desktop.beranda.card.open.open').click();
+    await expect(page.getByTestId('repair.desk.board')).toBeVisible();
+    await check(`beranda-opened-${size}`);
 
     // The owner's stock opname: the open one's count sheet, then its review.
     await page
