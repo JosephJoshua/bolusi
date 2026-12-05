@@ -122,6 +122,7 @@ import {
   VIDEO_MAX_SIZE_BYTES,
   isVideoMime,
   type ChartSpec,
+  type OverviewPeriod,
   type HandoffAsk,
   type HandoffPageLabels,
   type MediaRef,
@@ -1134,6 +1135,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'assistant.saveChart': (userId: string, spec: ChartSpec) =>
       assistantFor(userId).saveChart(spec),
     'assistant.removeChart': (userId: string, id: string) => assistantFor(userId).removeChart(id),
+    'assistant.overview': (userId: string, period: OverviewPeriod, storeId: string | null) =>
+      assistantFor(userId).overview(period, storeId),
 
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.
     async 'device.rename'(userId: string, name: string) {

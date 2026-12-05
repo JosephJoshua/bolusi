@@ -90,14 +90,15 @@ export interface AssistantDays {
 export interface DayPoint {
   readonly key: string;
   readonly value: number;
-  readonly compare: null;
+  /** The same day of the period it is compared with (Beranda), or null. */
+  readonly compare: number | null;
   /** "27 Nov". */
   readonly axisLabel: string;
   readonly tip: {
     readonly title: string;
     readonly value: string;
-    readonly compare: null;
-    readonly change: null;
+    readonly compare: string | null;
+    readonly change: string | null;
   };
 }
 

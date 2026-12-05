@@ -13,17 +13,24 @@ import {
   type MeasureRes,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
-import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import {
+  INVENTORY_PERMISSION,
+  MINIMUM_COVER_DAYS,
+  MINIMUM_USE_DAYS,
+} from '@bolusi/modules/inventory';
+import {
+  CASH_ACCOUNT,
+  DRAWER_KIND,
   MONEY_PERMISSION,
   categoryList,
+  paymentAccountRef,
   type CategoryKind,
   type MoneyCategory,
 } from '@bolusi/modules/money';
 // The business's language is Indonesian: a built-in category is named as Kas names it there.
 import MONEY_ID_CATALOG from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
-import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
-import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
+import { PURCHASING_PERMISSION, allocate, type BillToPay } from '@bolusi/modules/purchasing';
+import { DEFAULT_LATE_DAYS, LATE_OUTCOMES, REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql, type RawBuilder } from 'kysely';
 
 import { ApiError } from '../errors.js';
@@ -49,6 +56,10 @@ interface MeasureArgs {
   readonly by: AiBreakdown;
   /** Only what these words name; each one the measure takes (`MeasureDef.filters`). */
   readonly filter: AiFilters;
+  /** The stores where the person holds a permission, for a measure that reads more than one. */
+  readonly readable: (permission: string) => Promise<readonly string[]>;
+  /** Epoch ms now: what stands "at the end of today" is read as it stands now. */
+  readonly now: number;
 }
 
 interface MeasureDef {
@@ -137,6 +148,9 @@ function keyOf(
       return sql<string>`COALESCE(${columns.item ?? sql`NULL`}::text, '')`;
     case 'supplier':
       return sql<string>`COALESCE(${columns.supplier ?? sql`NULL`}::text, '')`;
+    // Only drawers break down by account, counted in code (`cashInDrawers`).
+    case 'account':
+      return sql<string>`''`;
   }
 }
 
@@ -307,6 +321,244 @@ async function bought(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[
   return [...sums].filter(([, value]) => value !== 0).map(([key, value]) => ({ key, value }));
 }
 
+/**
+ * Parts running low at the end of the last day, or now when that is today: usable stock below the
+ * store's minimum, the owner's number else a week of the last 30 days' use, as Barang's "Hampir
+ * habis" view reads it. A part with no minimum never runs low; an archived part is not counted.
+ */
+async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const at = Math.min(args.beforeMs, args.now);
+  const since = at - MINIMUM_USE_DAYS * DAY_MS;
+  const stores = sql.join(args.storeIds.map((id) => sql`${id}::uuid`));
+  const key = keyOf(args.by, {
+    store: sql.ref('p.store_id'),
+    at: sql`NULL`,
+    item: sql.ref('p.item_id'),
+  });
+  const part =
+    args.filter.part === undefined
+      ? sql<boolean>`TRUE`
+      : namedIn(sql.ref('p.item_id'), 'inventory_items', args.filter.part);
+  const { rows } = await sql<{ key: string; value: string }>`
+    WITH moved AS (
+      SELECT m.store_id, m.item_id,
+        SUM(CASE WHEN m.place = 'stock' THEN m.qty ELSE 0 END
+          - CASE WHEN m.from_place = 'stock' THEN m.qty ELSE 0 END) AS on_hand,
+        -SUM(CASE WHEN m.kind IN ('taken', 'put_back') AND m.place = 'stock'
+          AND m.at >= ${since}::bigint THEN m.qty ELSE 0 END) AS used
+      FROM inventory_movements m
+      WHERE m.store_id IN (${stores}) AND m.at < ${at}::bigint
+      GROUP BY m.store_id, m.item_id
+    ), set_minimums AS (
+      SELECT n.store_id, n.item_id, n.minimum FROM inventory_minimums n
+      WHERE n.store_id IN (${stores})
+    ), p AS (
+      SELECT COALESCE(s.store_id, n.store_id) AS store_id,
+        COALESCE(s.item_id, n.item_id) AS item_id,
+        COALESCE(s.on_hand, 0) AS on_hand,
+        COALESCE(n.minimum, CASE WHEN COALESCE(s.used, 0) > 0
+          THEN (s.used * ${MINIMUM_COVER_DAYS}::bigint + ${MINIMUM_USE_DAYS - 1}::bigint)
+            / ${MINIMUM_USE_DAYS}::bigint
+          ELSE 0 END) AS minimum
+      FROM moved s FULL JOIN set_minimums n ON n.store_id = s.store_id AND n.item_id = s.item_id
+    )
+    SELECT ${key} AS key, COUNT(*) AS value
+    FROM p JOIN inventory_items i ON i.id = p.item_id
+    WHERE i.archived = 0 AND p.minimum > 0 AND p.on_hand < p.minimum AND ${part}
+    GROUP BY 1`.execute(db);
+  return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
+}
+
+/**
+ * Servisan late at the end of the last day, or now when that is today: still unfinished in the
+ * shop (taken in or being repaired, not waiting for a part) longer than the store's late days, as
+ * the board's Terlambat list counts them.
+ */
+async function lateWork(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const at = Math.min(args.beforeMs, args.now);
+  const key = keyOf(args.by, {
+    store: sql.ref('t.store_id'),
+    at: sql.ref('t.created_at'),
+    technician: sql.ref('t.technician_id'),
+  });
+  let query = db
+    .selectFrom('repairTickets as t')
+    .leftJoin('repairStoreLate as l', 'l.storeId', 't.storeId')
+    .select([key.as('key'), sql<string>`COUNT(*)`.as('value')])
+    .where('t.storeId', 'in', [...args.storeIds])
+    .where('t.outcome', 'in', [...LATE_OUTCOMES])
+    .where('t.location', '=', 'in_store')
+    .where('t.returnedAt', 'is', null)
+    .where('t.cancelledAt', 'is', null)
+    .where(
+      sql<boolean>`t.created_at < ${at}::bigint - COALESCE(l.days, ${DEFAULT_LATE_DAYS})::bigint * ${DAY_MS}::bigint`,
+    );
+  for (const condition of ticketFilter(args.filter)) query = query.where(condition);
+  const rows = await query.groupBy(sql`1`).execute();
+  return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
+}
+
+/**
+ * Cash in the stores' drawers at the end of the last day, by each drawer's book. Only drawers:
+ * Bolusi never sees a bank's fees or the owner's own transfers, so a bank, QRIS or EDC account has
+ * no balance it could state. A drawer kept to some roles counts only where the person manages
+ * accounts, as Kas shows it only to them.
+ */
+async function cashInDrawers(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const drawers = await db
+    .selectFrom('moneyAccounts')
+    .select(['id', 'storeId', 'name', 'roleIdsJson'])
+    .where('kind', '=', DRAWER_KIND)
+    .where('storeId', 'in', [...args.storeIds])
+    .execute();
+  const manages = new Set(await args.readable(MONEY_PERMISSION.manageAccounts));
+  // The main drawer's settings sit under the store's own id; records name it `cash`.
+  const refOf = (drawer: { id: string; storeId: string | null }) =>
+    drawer.id === drawer.storeId ? CASH_ACCOUNT : paymentAccountRef(drawer.id);
+  const named = new Map(drawers.map((d) => [`${String(d.storeId)}|${refOf(d)}`, d.name]));
+  const kept = new Set(
+    drawers
+      .filter((d) => (JSON.parse(d.roleIdsJson ?? '[]') as string[]).length > 0)
+      .filter((d) => d.storeId === null || !manages.has(d.storeId))
+      .map((d) => `${String(d.storeId)}|${refOf(d)}`),
+  );
+  const refs = [CASH_ACCOUNT, ...drawers.filter((d) => refOf(d) !== CASH_ACCOUNT).map(refOf)];
+  const rows = await db
+    .selectFrom('moneyLines as l')
+    .select([
+      'l.storeId',
+      'l.account',
+      sql<string>`COALESCE(SUM(l.debit - l.credit), 0)`.as('value'),
+    ])
+    .where('l.storeId', 'in', [...args.storeIds])
+    .where('l.account', 'in', refs)
+    .where('l.at', '<', String(args.beforeMs))
+    .groupBy(['l.storeId', 'l.account'])
+    .execute();
+  // A drawer is named with its store only when the rows hold more than one store.
+  const counted = rows.filter((row) => !kept.has(`${row.storeId}|${row.account}`));
+  const stores =
+    args.by === 'account' && new Set(counted.map((row) => row.storeId)).size > 1
+      ? new Map(
+          (
+            await db
+              .selectFrom('stores')
+              .select(['id', 'name'])
+              .where('id', 'in', [...args.storeIds])
+              .execute()
+          ).map((store) => [store.id, store.name]),
+        )
+      : null;
+  const sums = new Map<string, RawRow>();
+  for (const row of counted) {
+    const drawer = `${row.storeId}|${row.account}`;
+    const value = Number(row.value);
+    const key = args.by === 'store' ? row.storeId : args.by === 'account' ? drawer : '';
+    const name = named.get(drawer) ?? MONEY_ID_CATALOG.drawer.main;
+    const label =
+      args.by !== 'account'
+        ? undefined
+        : stores === null
+          ? name
+          : `${name} · ${stores.get(row.storeId) ?? ''}`;
+    const sum = (sums.get(key)?.value ?? 0) + value;
+    sums.set(key, { key, value: sum, ...(label === undefined ? {} : { label }) });
+  }
+  return [...sums.values()].filter((row) => row.value !== 0);
+}
+
+/**
+ * What the stores owed their suppliers at the end of the last day: each standing bill billed by
+ * then, less the payments and credit notes recorded by then, allocated as the bills page reads it
+ * (a payment to its bill first, the rest pays the supplier's bills in the order they fall due).
+ * `overdue` keeps only bills whose due date had passed before that day.
+ */
+function owedToSuppliers(overdue: boolean) {
+  return async (db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> => {
+    const supplier =
+      args.filter.supplier === undefined
+        ? sql<boolean>`TRUE`
+        : namedIn(sql.ref('supplier_id'), 'purchasing_suppliers', args.filter.supplier);
+    const billRows = await db
+      .selectFrom('purchasingBills as b')
+      .leftJoin('purchasingBillLines as l', 'l.billId', 'b.id')
+      .select([
+        'b.id',
+        'b.storeId',
+        'b.supplierId',
+        'b.billNumber',
+        'b.billedOn',
+        'b.dueOn',
+        'b.charges',
+        sql<string>`COALESCE(SUM(l.qty * l.unit_price), 0)`.as('parts'),
+      ])
+      .where('b.storeId', 'in', [...args.storeIds])
+      .where('b.status', '=', 'open')
+      .where('b.billedOn', '<', String(args.beforeMs))
+      .where(sql<boolean>`${supplier}`.$castTo<boolean>())
+      .groupBy([
+        'b.id',
+        'b.storeId',
+        'b.supplierId',
+        'b.billNumber',
+        'b.billedOn',
+        'b.dueOn',
+        'b.charges',
+      ])
+      .execute();
+    const paid = async (table: 'purchasingPayments' | 'purchasingCredits') => {
+      let query = db
+        .selectFrom(table)
+        .select([
+          'storeId',
+          'supplierId',
+          'billId',
+          sql<string>`COALESCE(SUM(amount), 0)`.as('amount'),
+        ])
+        .where('storeId', 'in', [...args.storeIds])
+        .where('createdAt', '<', String(args.beforeMs))
+        .where(supplier);
+      if (table === 'purchasingPayments') query = query.where('voidedAt', 'is', null);
+      return query.groupBy(['storeId', 'supplierId', 'billId']).execute();
+    };
+    const payments = [...(await paid('purchasingPayments')), ...(await paid('purchasingCredits'))];
+    const dueBefore = args.beforeMs - DAY_MS;
+    const sums = new Map<string, number>();
+    for (const storeId of args.storeIds) {
+      const bills: (BillToPay & { readonly storeId: string })[] = billRows
+        .filter((row) => row.storeId === storeId)
+        .map((row) => ({
+          id: row.id,
+          storeId,
+          supplierId: row.supplierId,
+          billNumber: row.billNumber,
+          billedOn: Number(row.billedOn),
+          dueOn: row.dueOn === null ? null : Number(row.dueOn),
+          total: Number(row.charges) + Number(row.parts),
+        }));
+      if (bills.length === 0) continue;
+      const { paid: settled } = allocate(
+        bills,
+        payments
+          .filter((row) => row.storeId === storeId)
+          .map((row) => ({
+            supplierId: row.supplierId,
+            billId: row.billId,
+            amount: Number(row.amount),
+          })),
+      );
+      for (const bill of bills) {
+        const owed = bill.total - (settled.get(bill.id) ?? 0);
+        if (owed <= 0) continue;
+        if (overdue && (bill.dueOn === null || bill.dueOn >= dueBefore)) continue;
+        const key = args.by === 'store' ? storeId : args.by === 'supplier' ? bill.supplierId : '';
+        sums.set(key, (sums.get(key) ?? 0) + owed);
+      }
+    }
+    return [...sums].map(([key, value]) => ({ key, value }));
+  };
+}
+
 const REPAIR_BREAKDOWNS = ['total', 'store', 'day', 'technician', 'brand'] as const;
 const MONEY_BREAKDOWNS = ['total', 'store', 'day'] as const;
 const CATEGORY_BREAKDOWNS = ['total', 'store', 'day', 'category'] as const;
@@ -316,6 +568,9 @@ const OPEN_BREAKDOWNS = ['total', 'store', 'technician', 'brand'] as const;
 const STOCK_BREAKDOWNS = ['total', 'store', 'item'] as const;
 const BOUGHT_BREAKDOWNS = ['total', 'store', 'day', 'supplier'] as const;
 const REPAIR_FILTERS = ['brand', 'model', 'technician'] as const;
+const CASH_BREAKDOWNS = ['total', 'store', 'account'] as const;
+const LATE_BREAKDOWNS = ['total', 'store', 'technician'] as const;
+const OWED_BREAKDOWNS = ['total', 'store', 'supplier'] as const;
 
 export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   // Servisan taken in.
@@ -404,6 +659,50 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     filters: ['supplier', 'part'],
     run: bought,
   },
+  // Parts below their minimum stock at the end of the last day, as Barang's "Hampir habis" view.
+  'inventory.low': {
+    unit: 'count',
+    permission: INVENTORY_PERMISSION.read,
+    breakdowns: STOCK_BREAKDOWNS,
+    filters: ['part'],
+    snapshot: true,
+    run: lowParts,
+  },
+  // Servisan still unfinished in the shop past their store's late limit (Pengaturan › Batas waktu).
+  'repair.late': {
+    unit: 'count',
+    permission: REPAIR_PERMISSION.read,
+    breakdowns: LATE_BREAKDOWNS,
+    filters: REPAIR_FILTERS,
+    snapshot: true,
+    run: lateWork,
+  },
+  // Cash in the drawers by their books at the end of the last day. A Manajer reads it in their stores.
+  'money.cash': {
+    unit: 'rupiah',
+    permission: MONEY_PERMISSION.read,
+    breakdowns: CASH_BREAKDOWNS,
+    filters: [],
+    snapshot: true,
+    run: cashInDrawers,
+  },
+  // Still owed to suppliers, and the part of it past its due date. Bills carry buy prices.
+  'purchasing.owed': {
+    unit: 'rupiah',
+    permission: PURCHASING_PERMISSION.bills,
+    breakdowns: OWED_BREAKDOWNS,
+    filters: ['supplier'],
+    snapshot: true,
+    run: owedToSuppliers(false),
+  },
+  'purchasing.overdue': {
+    unit: 'rupiah',
+    permission: PURCHASING_PERMISSION.bills,
+    breakdowns: OWED_BREAKDOWNS,
+    filters: ['supplier'],
+    snapshot: true,
+    run: owedToSuppliers(true),
+  },
 };
 
 /** Which breakdowns a measure takes, for the planner and the screens. */
@@ -440,6 +739,7 @@ export async function runMeasure(
   db: TenantDb,
   query: MeasureReq,
   readable: (permission: string) => Promise<readonly string[]>,
+  now: number = Date.now(),
 ): Promise<MeasureRes> {
   const def = MEASURES[query.measure];
   if (!def.breakdowns.includes(query.by)) throw new ApiError('VALIDATION_FAILED');
@@ -467,7 +767,7 @@ export async function runMeasure(
   const raw =
     storeIds.length === 0
       ? []
-      : await def.run(db, { storeIds, fromMs, beforeMs, by: query.by, filter });
+      : await def.run(db, { storeIds, fromMs, beforeMs, by: query.by, filter, readable, now });
   // Store ids are uuids: with none to read, nothing is asked.
   const stores =
     storeIds.length === 0
@@ -561,6 +861,9 @@ async function labelsOf(
     }
     case 'brand':
       return new Map([['', 'Tanpa merek']]);
+    // A drawer's row is named as it is counted.
+    case 'account':
+      return new Map();
     case 'category':
       return categoryLabels(db, measure === 'money.income' ? 'income' : 'expense');
     case 'item': {

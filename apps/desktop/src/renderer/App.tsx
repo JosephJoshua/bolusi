@@ -19,6 +19,7 @@ import type {
   ChartsOutcome,
   ConversationsOutcome,
   OpenConversationOutcome,
+  OverviewOutcome,
   RemoveChartOutcome,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
@@ -440,6 +441,10 @@ function LiveCounter({
               client
                 .call<RemoveChartOutcome>('assistant.removeChart', userId, id)
                 .catch((): RemoveChartOutcome => 'unavailable'),
+            overview: (period, storeId) =>
+              client
+                .call<OverviewOutcome>('assistant.overview', userId, period, storeId)
+                .catch((): OverviewOutcome => ({ kind: 'unavailable' })),
           }
         : undefined,
     [canAskAi, client, userId],

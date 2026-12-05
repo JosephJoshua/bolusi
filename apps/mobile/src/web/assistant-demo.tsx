@@ -50,7 +50,11 @@ export function BerandaDemo({
   const controls = useMemo(() => {
     const demo = createDemoAssistantControls({ charts });
     return offline
-      ? { ...demo, charts: () => Promise.resolve({ kind: 'offline' as const }) }
+      ? {
+          ...demo,
+          charts: () => Promise.resolve({ kind: 'offline' as const }),
+          overview: () => Promise.resolve({ kind: 'offline' as const }),
+        }
       : demo;
   }, [charts, offline]);
   return (
