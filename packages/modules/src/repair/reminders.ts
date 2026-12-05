@@ -71,6 +71,22 @@ export function pickupReminderDue(
   return days.some((day) => ready + day <= clock.today && last < ready + day);
 }
 
+/** Where a phone due a reminder stands: whole store days since it was ready, and which reminder is due. */
+export interface ReminderStep {
+  readonly waited: number;
+  /** 1 for the first reminder day, 2 for the second…; 0 before the first. */
+  readonly nth: number;
+}
+
+export function reminderStep(
+  readyAt: number,
+  days: readonly number[],
+  clock: DayClock,
+): ReminderStep {
+  const waited = clock.today - storeDay(readyAt, clock.offsetMs);
+  return { waited, nth: days.filter((day) => day <= waited).length };
+}
+
 /** One reminder in a servisan's history. */
 interface ReminderEvent {
   readonly kind: string;

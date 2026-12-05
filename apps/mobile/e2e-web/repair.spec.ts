@@ -1273,6 +1273,10 @@ test('the counter reminds a customer whose phone waits, and it leaves the list',
   await expect(page.getByTestId('repair.board.views.remind')).toHaveText(/^Perlu dikabari\s*1$/);
   await tap(page, 'repair.board.views.remind');
   await expect(page.getByTestId('repair.board.row.t-11')).toBeVisible();
+  // How long the phone waited and which reminder is due stand in the technician's place.
+  await expect(page.getByTestId('repair.board.row.t-11.due')).toHaveText(
+    /^Sudah\ssiap\s5\shari\s·\sPengingat\spertama$/,
+  );
   // Done yesterday is not due yet, and past the not-collected flag is on the other list.
   await expect(page.getByTestId('repair.board.row.t-4')).toHaveCount(0);
   await expect(page.getByTestId('repair.board.row.t-7')).toHaveCount(0);
@@ -1295,9 +1299,8 @@ test('the counter asks a customer who took their phone home for a review', async
   await expect(page.getByTestId('repair.board.row.t-9')).toHaveCount(0);
   await shoot(page, 'review-board');
   await tap(page, 'repair.board.row.t-8');
-  if (!(await page.getByTestId('repair.ticket.action.message').isVisible())) {
-    await tap(page, 'repair.ticket.more.open');
-  }
+  // A claim on its warranty keeps the bar, for a customer back at the counter; the ask is in "Lainnya".
+  await tap(page, 'repair.ticket.more.open');
   await expect(page.getByTestId('repair.ticket.action.message')).toHaveText('Minta ulasan');
   await shoot(page, 'review-ticket');
   const text = (await openedWhatsApp(page)).searchParams.get('text') ?? '';

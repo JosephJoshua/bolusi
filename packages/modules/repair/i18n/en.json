@@ -119,7 +119,11 @@
       "review": "No customer to ask for a review today."
     },
     "missing": "Not found at the check",
-    "reminded": "Reminded {count}x"
+    "reminded": "Reminded {count}x",
+    "remindWaited": "Ready {days} days",
+    "remindNth1": "First reminder",
+    "remindNth2": "Second reminder",
+    "remindNth3": "Third reminder"
   },
   "cancel": {
     "refundsDp": "At pickup, the customer gets {amount} of the DP back.",
@@ -706,7 +710,8 @@
       "technician": "Technician",
       "received": "Received",
       "cancelledBy": "Cancelled by",
-      "cancelledAt": "Cancelled"
+      "cancelledAt": "Cancelled",
+      "readyAt": "Ready"
     },
     "copied": "Number copied",
     "copyPhone": "Copy phone number",
