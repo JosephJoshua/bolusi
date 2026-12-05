@@ -55,6 +55,8 @@ for (const [width, height] of [
   [1920, 1080],
 ] as const) {
   test(`the main screens keep the layout rules at ${String(width)}×${String(height)}`, async () => {
+    // It walks every main screen at this size in one launch.
+    test.setTimeout(120_000);
     const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
     // A fake webcam, for the photos the screens take.
     const args = ['--no-sandbox', '--use-fake-device-for-media-stream'];
@@ -566,6 +568,30 @@ for (const [width, height] of [
     await expect(lastTurn().getByTestId('desktop.assistant.stopped')).toBeVisible();
     await page.waitForTimeout(800);
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toHaveCount(0);
+    // A question asked out loud: listening, then its words land in the field to check, not asked.
+    await page.getByTestId('desktop.assistant.speak').click();
+    await expect(page.getByTestId('desktop.assistant.voice')).toHaveAttribute(
+      'data-state',
+      'recording',
+    );
+    await page.waitForTimeout(1_300);
+    await check(`assistant-voice-${size}`);
+    await page.getByTestId('desktop.assistant.voiceDone').click();
+    await expect(page.getByTestId('desktop.assistant.voice')).toHaveAttribute(
+      'data-state',
+      'writing',
+    );
+    await check(`assistant-voice-writing-${size}`);
+    await expect(field.locator('textarea').or(field).first()).toHaveValue(
+      'Berapa servisan masuk minggu ini?',
+    );
+    await check(`assistant-voice-written-${size}`);
+    await field.locator('textarea').or(field).first().fill('');
+    // A tap is not a question.
+    await page.getByTestId('desktop.assistant.speak').click();
+    await page.getByTestId('desktop.assistant.voiceDone').click();
+    await expect(page.getByText('Rekaman terlalu pendek.')).toBeVisible();
+    await check(`assistant-voice-short-${size}`);
     // An earlier conversation opens with its questions and answers, to ask on in.
     await page.getByTestId('desktop.assistant.conversation').last().click();
     await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(2);

@@ -365,3 +365,29 @@ export function assistantKept(
 export function assistantFailure(reason: AssistantFailure): string {
   return t(`auth.assistant.failure.${reason}`);
 }
+
+/** What asking the server to write down a question asked out loud came to. */
+export type TranscribeOutcome =
+  | { readonly kind: 'written'; readonly text: string }
+  | { readonly kind: 'unheard' }
+  | { readonly kind: AssistantFailure };
+
+/** The words written down, or null when nothing usable came back. */
+export function transcribedText(outcome: TranscribeOutcome): string | null {
+  return outcome.kind === 'written' ? outcome.text : null;
+}
+
+/** Why a question asked out loud did not reach the question field, as the screen says it. */
+export function voiceFailure(
+  reason:
+    'micDenied' | 'noMic' | 'tooShort' | 'tooLong' | Exclude<TranscribeOutcome['kind'], 'written'>,
+): string {
+  return t(`auth.assistant.voice.problem.${reason}`);
+}
+
+/** "Mendengarkan… 0:07". */
+export function voiceListening(seconds: number): string {
+  return t('auth.assistant.voice.listening', {
+    time: `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`,
+  });
+}
