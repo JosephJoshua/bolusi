@@ -74,13 +74,14 @@ import {
   OVERDUE_KEY,
   overdue,
   uncollectedBefore,
+  boardReminderStep,
   type Overdue,
   VIEW_STATUS,
   type BoardDue,
   type BoardView,
   type TicketStatus,
 } from '../flows.js';
-import { statusLabel } from '../labels.js';
+import { reminderStepLine, statusLabel } from '../labels.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import type { PhoneCheckRow } from '../queries.js';
 import { StatusChip, repairStyles } from './parts.js';
@@ -92,6 +93,7 @@ import {
   type RowTick,
 } from '../../screen-kit/screens/ticking.js';
 import { readApprovals, useRepairQuery, useRepairRuntime } from '../runtime.js';
+import type { ReminderStep } from '../reminders.js';
 
 const PAGE = 50;
 /** Search is ranked, so its best matches come first and one page is enough. */
@@ -158,6 +160,8 @@ interface LoadedBoard {
   readonly late: number | null;
   /** Whether the store asks for reviews after pickup (it has a review link). */
   readonly asksReviews: boolean;
+  /** What the reminder view counts against. */
+  readonly due: BoardDue;
 }
 
 export function RepairBoard({
@@ -288,6 +292,7 @@ export function RepairBoard({
         remind,
         late,
         asksReviews: reminders.reviewLink !== null,
+        due,
       };
     },
     `board:${searching ? `q:${searchText}` : view}:${String(pages)}:${String(reloadNonce)}:${String(hour)}`,
@@ -401,6 +406,7 @@ export function RepairBoard({
         onTick={toggleTick}
         missing={flagMissing && flaggedMissing(row)}
         reminded={showReminded && row.reminders > 0 ? row.reminders : null}
+        step={searching || loaded === null ? null : boardReminderStep(view, row, loaded.due)}
         onOpen={openTicket}
         onOpenSyncStatus={openSyncStatus}
         testID={`${testID}.row.${row.id}`}
@@ -572,6 +578,8 @@ interface TicketRowProps {
   readonly missing: boolean;
   /** How often the customer was reminded since it was ready; null where the view does not say. */
   readonly reminded: number | null;
+  /** On the reminder view: how long it waited and which reminder is due, in the technician's place. */
+  readonly step: ReminderStep | null;
   readonly onOpen: (ticketId: string) => void;
   readonly onOpenSyncStatus: () => void;
   readonly testID: string;
@@ -592,6 +600,8 @@ function sameRow(prev: TicketRowProps, next: TicketRowProps): boolean {
     prev.overdue?.kind === next.overdue?.kind &&
     prev.overdue?.days === next.overdue?.days &&
     prev.reminded === next.reminded &&
+    prev.step?.waited === next.step?.waited &&
+    prev.step?.nth === next.step?.nth &&
     prev.approvalWaiting === next.approvalWaiting &&
     prev.tick === next.tick &&
     prev.onTick === next.onTick &&
@@ -625,6 +635,7 @@ const TicketRow = memo(function TicketRow({
   onTick,
   missing,
   reminded,
+  step,
   onOpen,
   onOpenSyncStatus,
   testID,
@@ -635,9 +646,11 @@ const TicketRow = memo(function TicketRow({
     ? row.cancelledByName === null
       ? null
       : tn('repair.board.cancelledBy', { name: row.cancelledByName })
-    : showTechnician
-      ? (row.technicianName ?? tn('repair.ticket.unassigned'))
-      : null;
+    : step !== null
+      ? reminderStepLine(step)
+      : showTechnician
+        ? (row.technicianName ?? tn('repair.ticket.unassigned'))
+        : null;
   const details = [device, who].filter((s) => s !== null && s !== '').join(' · ');
   const reason = showCancel ? row.outcomeNote : null;
   // Not yet sent is a quiet mark beside the number; a refusal keeps its chip, to open and fix.
@@ -712,8 +725,17 @@ const TicketRow = memo(function TicketRow({
             )}
             {who === null ? null : (
               <View style={styles.who}>
-                <Icon name="staff" size={size.iconChip} color={color.textMuted} />
-                <Text style={[styles.details, styles.whoText]}>{joinFactsWhole([who])}</Text>
+                <Icon
+                  name={step === null ? 'staff' : 'notifications'}
+                  size={size.iconChip}
+                  color={color.textMuted}
+                />
+                <Text
+                  style={[styles.details, styles.whoText]}
+                  testID={step === null ? undefined : `${testID}.due`}
+                >
+                  {step === null ? joinFactsWhole([who]) : who}
+                </Text>
               </View>
             )}
           </View>

@@ -53,6 +53,7 @@ import {
   OVERDUE_KEY,
   overdue,
   uncollectedBefore,
+  boardReminderStep,
   type Overdue,
   type BoardDue,
   type BoardView,
@@ -63,8 +64,9 @@ import {
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import { SEARCH_TICKETS_MAX, type PhoneCheckRow, type TicketSummaryRow } from '../queries.js';
 import { tn } from '../i18n.js';
-import { statusLabel } from '../labels.js';
+import { reminderNthLine, reminderStepLine, statusLabel } from '../labels.js';
 import { readApprovals, useRepairQuery, useRepairRuntime } from '../runtime.js';
+import type { ReminderStep } from '../reminders.js';
 import {
   NO_FACETS,
   UNASSIGNED,
@@ -155,6 +157,8 @@ interface LoadedBoard {
   readonly late: number | null;
   /** Whether the store asks for reviews after pickup (it has a review link). */
   readonly asksReviews: boolean;
+  /** What the reminder view counts against. */
+  readonly due: BoardDue;
 }
 
 export function RepairBoardPage({
@@ -297,6 +301,7 @@ export function RepairBoardPage({
         late,
         lastCheck,
         asksReviews: reminders.reviewLink !== null,
+        due,
         rows,
         total,
         statuses,
@@ -376,6 +381,10 @@ export function RepairBoardPage({
         missing: flagsMissing(can) ? flaggedMissing : () => false,
         // How often a waiting customer was told already, where the counter decides whom to message.
         showReminded: !searching && (view === 'remind' || view === 'uncollected'),
+        // The reminder view dates each phone by when it was ready, and names the reminder due.
+        step: (row) =>
+          searching || loaded === null ? null : boardReminderStep(view, row, loaded.due),
+        showReady: !searching && view === 'remind',
       }),
     [loaded, showCancel, searching, can, view],
   );
@@ -690,6 +699,8 @@ function boardColumns({
   approvalWaiting,
   missing,
   showReminded,
+  step,
+  showReady,
 }: {
   readonly statuses: EntitySyncStatuses;
   readonly searching: boolean;
@@ -701,6 +712,10 @@ function boardColumns({
   readonly overdue: (row: TicketSummaryRow) => Overdue | null;
   /** Say under the status how often the customer was reminded. */
   readonly showReminded: boolean;
+  /** How long a phone on the reminder view waited and which reminder is due; null elsewhere. */
+  readonly step: (row: TicketSummaryRow) => ReminderStep | null;
+  /** The date column says when the phone was ready instead of when it came in. */
+  readonly showReady: boolean;
   /** The owners' cancelled view: who cancelled and why, and the fee charged. */
   readonly showCancel: boolean;
 }): Column[] {
@@ -789,7 +804,7 @@ function boardColumns({
       header: tn('repair.desk.col.status'),
       meta: { track: 'minmax(196px, 1fr)' },
       enableSorting: false,
-      cell: ({ row: { original: row } }) => {
+      cell: ({ row: { original: row }, table }) => {
         const feeChanged =
           showCancel &&
           row.cancelFee !== null &&
@@ -797,6 +812,7 @@ function boardColumns({
           row.cancelFee !== row.cancelStandardFee;
         const late = overdueOf(row);
         const lost = missing(row);
+        const due = step(row);
         const warning = lost
           ? tn('repair.board.missing')
           : approvalWaiting(row)
@@ -819,6 +835,14 @@ function boardColumns({
                 {warning}
               </span>
             )}
+            {due === null ? null : (
+              <span className="text-small text-text-muted" data-testid="repair.desk.board.due">
+                {/* Beside the Siap column the wait is there already; folded away, the line says it. */}
+                {table.getColumn('received')?.getIsVisible() === false
+                  ? reminderStepLine(due)
+                  : reminderNthLine(due)}
+              </span>
+            )}
             {showReminded && row.reminders > 0 ? (
               <span className="text-small text-text-muted" data-testid="repair.desk.board.reminded">
                 {tn('repair.board.reminded', { count: row.reminders })}
@@ -830,13 +854,20 @@ function boardColumns({
     },
     {
       id: 'received',
-      accessorFn: (row) => (showCancel ? (row.cancelledAt ?? 0) : row.createdAt),
-      header: tn(showCancel ? 'repair.desk.col.cancelledAt' : 'repair.desk.col.received'),
+      accessorFn: (row) =>
+        showCancel ? (row.cancelledAt ?? 0) : showReady ? (row.readyAt ?? 0) : row.createdAt,
+      header: tn(
+        showCancel
+          ? 'repair.desk.col.cancelledAt'
+          : showReady
+            ? 'repair.desk.col.readyAt'
+            : 'repair.desk.col.received',
+      ),
       meta: { track: '104px', fold: 1 },
-      // The owners' cancelled view lists by when it was cancelled, a date the query only sorts newest first.
-      enableSorting: !showCancel,
+      // The cancelled and reminder views list by their own date, which the query sorts its own way.
+      enableSorting: !showCancel && !showReady,
       cell: ({ row: { original: row } }) => {
-        const at = showCancel ? row.cancelledAt : row.createdAt;
+        const at = showCancel ? row.cancelledAt : showReady ? row.readyAt : row.createdAt;
         return at === null ? null : <TwoLines first={formatDate(at)} second={formatTime(at)} />;
       },
     },

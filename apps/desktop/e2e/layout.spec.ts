@@ -94,6 +94,10 @@ for (const [width, height] of [
     // The customers due a reminder, and those due a review ask, each list on its own tab.
     await page.getByTestId('repair.desk.board.views.remind').click();
     await expect(page.getByText('Agustina Rumbiak').first()).toBeVisible();
+    // How long the phone waited and which reminder is due, even where the date column folds away.
+    await expect(page.getByTestId('repair.desk.board.due').first()).toContainText(
+      /Pengingat\spertama/,
+    );
     await check(`board-remind-${size}`);
     await page.getByTestId('repair.desk.board.views.late').click();
     await expect(page.getByText(/^Terlambat \d+ hari$/).first()).toBeVisible();

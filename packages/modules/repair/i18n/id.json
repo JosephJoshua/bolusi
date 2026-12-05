@@ -123,7 +123,11 @@
     },
     "missing": "Tidak ditemukan saat cek",
     "reminded": "Dikabari {count} kali",
-    "late": "Terlambat {days} hari"
+    "late": "Terlambat {days} hari",
+    "remindWaited": "Sudah siap {days} hari",
+    "remindNth1": "Pengingat pertama",
+    "remindNth2": "Pengingat kedua",
+    "remindNth3": "Pengingat ketiga"
   },
   "cancel": {
     "refundsDp": "Saat mengambil HP, pelanggan menerima kembali {amount} dari DP.",
@@ -710,7 +714,8 @@
       "technician": "Teknisi",
       "received": "Diterima",
       "cancelledBy": "Dibatalkan oleh",
-      "cancelledAt": "Dibatalkan"
+      "cancelledAt": "Dibatalkan",
+      "readyAt": "Siap"
     },
     "copied": "Nomor disalin",
     "copyPhone": "Salin nomor HP",
