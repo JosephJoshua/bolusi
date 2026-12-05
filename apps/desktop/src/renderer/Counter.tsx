@@ -19,6 +19,7 @@ import {
   type TransferFilter,
 } from '@bolusi/modules/inventory/desktop';
 import { KasPage, MoneyRuntimeProvider, opensKas, tm } from '@bolusi/modules/money/desktop';
+import { SalesRuntimeProvider } from '@bolusi/modules/sales/desktop';
 import {
   GajiPage,
   OwnPayDialog,
@@ -53,6 +54,7 @@ import {
   moneyRuntimeOf,
   opensAttention,
   payRuntimeOf,
+  salesRuntimeOf,
   deskDocumentPrinter,
   repairAbilities,
   tn,
@@ -84,7 +86,7 @@ import {
   Tags,
   Wallet,
   Wrench,
-  MessageCircleQuestion,
+  LayoutDashboard,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -96,6 +98,7 @@ import { BAR_CONTROL, TitleBar } from './TitleBar.js';
 import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { AssistantPage } from './assistant/AssistantPage.js';
+import { BerandaPage } from './assistant/BerandaPage.js';
 import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
 
 type Page =
@@ -113,8 +116,9 @@ type Page =
   | { readonly kind: 'kas' }
   | { readonly kind: 'pay' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
-  // "Tanya AI", for an owner or Manajer.
+  // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
   | { readonly kind: 'assistant' }
+  | { readonly kind: 'beranda' }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
 
@@ -231,6 +235,7 @@ function CounterPages({
   // Whoever answers requests starts on Perlu dicek, as on the phone.
   const repair = useRepairRuntime();
   const showsAttention = opensAttention(repair);
+  // Beranda heads the sidebar; the day still starts on Perlu dicek, as on the phone.
   const home: Page = showsAttention ? { kind: 'attention' } : { kind: 'board' };
   const [page, setPage] = useState<Page>(() =>
     setupPending ? { kind: 'setup' } : ownDraft ? { kind: 'intake' } : home,
@@ -276,6 +281,7 @@ function CounterPages({
   const money = useMemo(() => moneyRuntimeOf(repair, nameOf), [repair, nameOf]);
   // Parts, for whoever may read the list; their filter is still there when they come back.
   const inventory = repair.inventory;
+  const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
   // Other modules' pages (a stock count sheet) print as the slips do: this PC's printer and paper.
   const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const showsParts = inventory !== undefined && opensParts(inventory);
@@ -431,6 +437,18 @@ function CounterPages({
           collapsed={collapsed}
           onToggle={toggleSidebar}
           nav={[
+            ...(assistant === undefined
+              ? []
+              : [
+                  {
+                    key: 'beranda',
+                    label: t('auth.charts.title'),
+                    icon: LayoutDashboard,
+                    // Tanya AI opens from Beranda, so the sidebar keeps one place for both.
+                    active: page.kind === 'beranda' || page.kind === 'assistant',
+                    onSelect: () => go({ kind: 'beranda' }),
+                  },
+                ]),
             ...(showsAttention
               ? [
                   {
@@ -569,17 +587,6 @@ function CounterPages({
                       ],
                     },
                   ]),
-            ...(assistant === undefined
-              ? []
-              : [
-                  {
-                    key: 'assistant',
-                    label: t('auth.assistant.title'),
-                    icon: MessageCircleQuestion,
-                    active: page.kind === 'assistant',
-                    onSelect: () => go({ kind: 'assistant' }),
-                  },
-                ]),
             {
               key: 'settings',
               label: t('core.settings.title'),
@@ -601,7 +608,9 @@ function CounterPages({
           }}
         />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
-        <AssistantPage controls={assistant} />
+        <AssistantPage controls={assistant} onBack={() => go({ kind: 'beranda' })} />
+      ) : page.kind === 'beranda' && assistant !== undefined ? (
+        <BerandaPage controls={assistant} onAsk={() => go({ kind: 'assistant' })} />
       ) : page.kind === 'settings' ? (
         <SettingsPage
           key={`${page.section ?? 'settings'}.${settingsVisit}`}
@@ -613,14 +622,16 @@ function CounterPages({
         />
       ) : page.kind === 'parts' && showsParts && inventory !== undefined ? (
         <InventoryRuntimeProvider runtime={inventory}>
-          <PartsSection
-            view={partsList}
-            onViewChange={setPartsList}
-            onRegisterLeaveGuard={registerLeaveGuard}
-            place={
-              itemSections ? { title: ti('inventory.place.stock'), trail: itemsTrail } : undefined
-            }
-          />
+          <SalesRuntimeProvider runtime={sales}>
+            <PartsSection
+              view={partsList}
+              onViewChange={setPartsList}
+              onRegisterLeaveGuard={registerLeaveGuard}
+              place={
+                itemSections ? { title: ti('inventory.place.stock'), trail: itemsTrail } : undefined
+              }
+            />
+          </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
       ) : page.kind === 'purchasing' &&
         showsPurchasing &&

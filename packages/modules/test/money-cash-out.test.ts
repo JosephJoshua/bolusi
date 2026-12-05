@@ -172,6 +172,11 @@ describe('a bank deposit ("Setor ke bank")', () => {
       h.money('moveCash', take('expense', 800_000), h.cashierId),
       'money.refusal.cashOutNeedsApproval',
     );
+    // The owner approved the cashier: a colleague at the same drawer cannot use it.
+    await refused(
+      h.money('moveCash', take('expense', 800_000, { entryId }), h.managerId),
+      'money.refusal.cashOutNeedsApproval',
+    );
     const { entryId: recorded } = (await h.money(
       'moveCash',
       take('expense', 800_000, { entryId }),

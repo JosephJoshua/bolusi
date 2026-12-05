@@ -37,6 +37,7 @@ export const inventoryItemsTable: ProjectionTableManifest = {
     created_at: 'integer',
     updated_by: 'text',
     updated_at: 'integer',
+    product_id: 'text',
   },
   primaryKey: ['id'],
   entityType: INVENTORY_ITEM_ENTITY,
@@ -158,6 +159,7 @@ interface PartDetails {
   readonly values: FieldValues;
   readonly tags: readonly string[];
   readonly fits: readonly PartFit[];
+  readonly productId?: string | null;
 }
 
 /** The item's columns a details payload sets. */
@@ -170,6 +172,8 @@ function detailColumns(payload: PartDetails) {
     categoryId: payload.categoryId,
     fieldValues: canonicalJson(payload.values),
     fits: fitsLine(payload.fits),
+    // Absent on schemaVersion 1 ops, from before options.
+    productId: payload.productId ?? null,
   };
 }
 

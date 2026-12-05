@@ -2,7 +2,9 @@
   "opType": {
     "priceCategoriesSet": "Price categories set",
     "customerCategorySet": "Customer price category set",
-    "customerBonLimitSet": "Customer bon limit set"
+    "customerBonLimitSet": "Customer bon limit set",
+    "pricesSet": "Sell prices set",
+    "storePricesSet": "Store sell prices set"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -10,9 +12,64 @@
     "listedTwice": "A price category is listed twice.",
     "customerNotFound": "This customer is not in this store.",
     "categoryNotFound": "This price category is no longer on the list.",
-    "needsPhone": "Add the customer’s phone number first."
+    "needsPhone": "Add the customer’s phone number first.",
+    "itemNotFound": "This item is not on the list.",
+    "otherStore": "These prices belong to another store."
   },
   "category": {
     "umum": "Umum"
+  },
+  "categories": {
+    "title": "Price categories",
+    "intro": "Items can have a different price per category. The bon limit applies to each customer in that category; enter 0 for no bon.",
+    "summary": "Umum, Reseller, Grosir and their bon limits",
+    "name": "Category name",
+    "namePlaceholder": "E.g. Regulars",
+    "bon": "Bon limit",
+    "add": "Add category",
+    "remove": "Remove",
+    "removeTitle": "Remove {name}?",
+    "removeMessage": "Once saved, customers in this category go back to Umum prices and bon limit.",
+    "removeConfirm": "Remove",
+    "save": "Save",
+    "saved": "Price categories saved.",
+    "nameRequired": "Enter the category name.",
+    "nameTaken": "Another category has this name.",
+    "bonTooHigh": "This bon limit is too high.",
+    "bonPlaceholder": "0",
+    "removeNamed": "Remove {name}"
+  },
+  "discard": {
+    "title": "Leave without saving?",
+    "message": "Your changes to the price categories will be lost.",
+    "confirm": "Leave",
+    "keep": "Stay here"
+  },
+  "settings": {
+    "section": "Sales"
+  },
+  "amount": {
+    "currency": "Rp"
+  },
+  "prices": {
+    "title": "Sell prices",
+    "notSet": "Not set",
+    "fromUmum": "Same as Umum",
+    "storeOwn": "This store’s price",
+    "storeOverList": "This store’s price (business price {list})",
+    "editList": "Change business prices",
+    "editStore": "Change store prices",
+    "listTitle": "Business prices",
+    "listLead": "Applies in every store.",
+    "storeTitle": "This store’s prices",
+    "storeLead": "Applies in this store only.",
+    "emptyMeans": "If empty: {amount}",
+    "category": "Category",
+    "price": "Price",
+    "save": "Save",
+    "saved": "Sell prices saved.",
+    "discard": "The prices you typed will be lost.",
+    "storeNow": "This store charges {amount}",
+    "belowCost": "Below cost ({cost})"
   }
 }

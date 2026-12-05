@@ -57,10 +57,12 @@ export const ROLE_ABILITY_GROUPS = [
           R.setCancelFees,
           R.setPrintSettings,
           R.setUncollectedDays,
-          R.setStorePrices,
         ],
         requires: ['repairView'],
       },
+      // A store price replaces the list's and lowers the floor an intake is held to, so it is its
+      // own risky switch, kept off every preset (owner decision 2026-12-01).
+      { id: 'repairStorePrices', permissionIds: [R.setStorePrices], requires: ['repairView'] },
     ],
   },
   {
@@ -273,6 +275,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   PAY_PERMISSION.manage,
   // A customer's own bon limit: owners raise it (owner decision 2026-11-29).
   SALES_PERMISSION.setBonLimit,
+  // A store's own sell prices: the store owner sets them, Manajer and Kasir never (2026-12-01).
+  SALES_PERMISSION.setStorePrices,
 ];
 
 const BY_ID = new Map(ROLE_ABILITIES.map((ability) => [ability.id, ability]));
@@ -367,6 +371,7 @@ export const RISKY_ABILITIES: ReadonlySet<string> = new Set<RoleAbilityId>([
   'repairCancel',
   'repairDownPayment',
   'repairWarranty',
+  'repairStorePrices',
   'moneyCash',
   'moneyRefund',
   'moneyVoid',

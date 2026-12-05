@@ -330,7 +330,10 @@
     "belowListedAsk": "Di bawah harga daftar ({amount}). Diskon perlu pemilik atau Manajer.",
     "restore": "Kembalikan ke {amount}",
     "restoreShort": "Kembalikan",
-    "editLine": "Ubah"
+    "editLine": "Ubah",
+    "chargedBill": "Sudah ditagih {amount}.",
+    "belowBill": "Total baru di bawah tagihan yang sudah dicatat. Gunakan Kurangi tagihan.",
+    "belowBillOwner": "Total baru di bawah tagihan yang sudah dicatat. Hanya pemilik yang dapat menggunakan Kurangi tagihan."
   },
   "problem": {
     "complaint": "Keluhan belum diisi.",
@@ -790,6 +793,7 @@
     "intakePhotoMissing": "Foto HP dari semua sisi yang diminta toko terlebih dahulu.",
     "notCancelled": "Servisan ini tidak dibatalkan.",
     "feeBelowCharged": "Tagihan sudah dicatat di perangkat lain. Ubah tagihan kembali.",
+    "priceBelowCharged": "Total baru di bawah tagihan yang sudah dicatat. Gunakan Kurangi tagihan.",
     "undoChangedSince": "Servisan ini sudah berubah sejak itu, jadi tidak dapat dibatalkan.",
     "undoNotYours": "Hanya yang membuat perubahan ini yang dapat membatalkannya.",
     "undoExpired": "Perubahan ini sudah terlalu lama, jadi tidak dapat dibatalkan.",

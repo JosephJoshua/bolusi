@@ -75,7 +75,7 @@ import type {
   ticketOpenedPayload,
   workPhotosAddedPayload,
 } from './operations.js';
-import { pricesForModels } from './price-rows.js';
+import { pricesForModels, type PriceRow } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
 import { statusCodeFor } from './status-link.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
@@ -143,6 +143,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'notReturned',
     'notCancelled',
     'feeBelowCharged',
+    'priceBelowCharged',
     'takenElsewhere',
     'handoverHasClaim',
     'claimSamePhone',
@@ -198,10 +199,68 @@ async function requireDiscountPermission(
   await requireWithinLimit(op, ctx, REPAIR_PERMISSION.discount, earlier + drop);
 }
 
+/** The payloads of one entity's ops of one type up to `at`, oldest first. */
+async function payloadsUntil<T>(db: Db, type: string, entityId: string, at: number): Promise<T[]> {
+  const { rows } = await sql<{ signedCoreJcs: string }>`
+    SELECT signed_core_jcs AS "signedCoreJcs" FROM operations
+    WHERE type = ${type} AND entity_id = ${entityId} AND timestamp_ms <= ${at}
+    ORDER BY timestamp_ms, device_id, seq
+  `.execute(db);
+  // A chain link whose text was cleared (least-privilege sync) says nothing about a price.
+  return rows
+    .filter((row) => row.signedCoreJcs !== '')
+    .map((row) => (JSON.parse(row.signedCoreJcs) as { payload: T }).payload);
+}
+
+/**
+ * What a row charged this store at `at`: the list's amount the row was last saved with by then, and
+ * the store's own price set by then over it. Null when the row did not exist yet.
+ */
+async function rowAmountAt(
+  db: Db,
+  op: SignedOperation,
+  row: { readonly id: string },
+  at: number,
+): Promise<number | null> {
+  const saved = await payloadsUntil<{ amount: number }>(db, REPAIR_OP.priceSaved, row.id, at);
+  const list = saved.at(-1)?.amount;
+  if (list === undefined) return null;
+  const sets = await payloadsUntil<{ prices: { priceId: string; amount: number | null }[] }>(
+    db,
+    REPAIR_OP.storePricesSet,
+    storeOf(op),
+    at,
+  );
+  let store: number | null = null;
+  for (const set of sets) {
+    const price = set.prices.find((p) => p.priceId === row.id);
+    if (price !== undefined) store = price.amount;
+  }
+  return store ?? list;
+}
+
+/**
+ * The row that holds a repair to the list. A type recorded with no grade where the list prices it
+ * only by grade is held to its cheapest grade, so leaving the grade out never escapes the list.
+ */
+function floorRow<T extends PriceRow>(
+  rows: readonly T[],
+  type: Pick<RecordedRepairType, 'item' | 'grade'>,
+): T | null {
+  const grade = type.grade?.item ?? null;
+  const row = listedRow(rows, type.item, grade);
+  if (row !== null || grade !== null) return row;
+  const graded = rows.filter((r) => r.repairType === type.item);
+  return graded.reduce<T | null>(
+    (low, r) => (low === null || r.amount < low.amount ? r : low),
+    null,
+  );
+}
+
 /**
  * What the price list asked for these repairs on this phone when the servisan was priced (`at`). A
  * row changed after that (an owner's edit synced in while the counter priced offline) is not held
- * against it: the counter priced from what the row said then.
+ * against it: the counter priced from what the row said then, so the row counts as it stood at `at`.
  */
 async function listFloorAt(
   db: Db,
@@ -214,10 +273,13 @@ async function listFloorAt(
   const rows = await pricesForModels({ db, tenantId: op.tenantId, storeId: storeOf(op) }, [
     { brand: device.brand, model: device.model },
   ]);
-  return types.reduce((sum, type) => {
-    const row = listedRow(rows, type.item, type.grade?.item ?? null);
-    return row === null || row.changedAt > at ? sum : sum + row.amount;
-  }, 0);
+  let floor = 0;
+  for (const type of types) {
+    const row = floorRow(rows, type);
+    if (row === null) continue;
+    floor += row.changedAt <= at ? row.amount : ((await rowAmountAt(db, op, row, at)) ?? 0);
+  }
+  return floor;
 }
 
 /**
@@ -229,13 +291,40 @@ async function listFloorAt(
 export async function firstPriceBelowList(db: Db, op: SignedOperation): Promise<boolean> {
   const change = op.payload as { readonly lineId: string; readonly amount: number };
   if (change.amount <= 0) return false;
+  const priced = await pricedAgainstList(db, op);
+  // Only the servisan's first price: one that already had a price kept to the list at intake.
+  if (priced === null || priced.counting.find((line) => line.amount > 0)?.id !== change.lineId) {
+    return false;
+  }
+  return belowList(
+    priced.counting.map((line) => line.amount),
+    await priced.floor(),
+  );
+}
+
+/**
+ * Whether changing a priced servisan's repairs or phone left its price below the list's for what it
+ * now is (a battery job turned into an LCD one, an A10 corrected to an iPhone 14). Not refused: the
+ * counter may have agreed the price before the change, as with a first price; the server flags it.
+ */
+export async function changeBelowList(db: Db, op: SignedOperation): Promise<boolean> {
+  const priced = await pricedAgainstList(db, op);
+  if (priced === null) return false;
+  return belowList(
+    priced.counting.map((line) => line.amount),
+    await priced.floor(),
+  );
+}
+
+/** The op's servisan as the list judges it, after the push is folded; null for a warranty claim. */
+async function pricedAgainstList(db: Db, op: SignedOperation) {
   const ticket = await db
     .selectFrom('repairTickets')
     .select(['id', 'deviceBrand', 'deviceModel', 'repairTypesJson', 'claimOfTicketId'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
-  if (ticket === undefined || ticket.claimOfTicketId !== null) return false;
+  if (ticket === undefined || ticket.claimOfTicketId !== null) return null;
   const lines = await db
     .selectFrom('repairQuoteLines')
     .select(['id', 'amount', 'status', 'createdAt'])
@@ -244,20 +333,17 @@ export async function firstPriceBelowList(db: Db, op: SignedOperation): Promise<
     .orderBy('createdAt')
     .orderBy('id')
     .execute();
-  const counting = lines.filter((line) => line.status === 'intake' || line.status === 'applied');
-  // Only the servisan's first price: one that already had a price kept to the list at intake.
-  if (counting.find((line) => line.amount > 0)?.id !== change.lineId) return false;
-  const floor = await listFloorAt(
-    db,
-    op,
-    { brand: ticket.deviceBrand, model: ticket.deviceModel },
-    JSON.parse(ticket.repairTypesJson) as RecordedRepairType[],
-    op.timestamp,
-  );
-  return belowList(
-    counting.map((line) => line.amount),
-    floor,
-  );
+  return {
+    counting: lines.filter((line) => line.status === 'intake' || line.status === 'applied'),
+    floor: () =>
+      listFloorAt(
+        db,
+        op,
+        { brand: ticket.deviceBrand, model: ticket.deviceModel },
+        JSON.parse(ticket.repairTypesJson) as RecordedRepairType[],
+        op.timestamp,
+      ),
+  };
 }
 
 /**
@@ -369,6 +455,28 @@ export function checkTotal(current: number, change: number): void {
       details: { field: 'amount', issue: 'the total price would be negative' },
       message: `the total price cannot be ${total}`,
     });
+  }
+}
+
+/**
+ * Once a servisan is charged (it went home and a handover was taken back), its price never goes
+ * below what the bill still says: the handover would charge nothing more and refund nothing, so the
+ * lower price would never reach the ledger. A lower bill is money's "Kurangi tagihan" instead.
+ */
+async function requireNotBelowCharged(
+  db: Db,
+  op: SignedOperation,
+  ticket: TicketState,
+  change: number,
+): Promise<void> {
+  if (change >= 0) return;
+  const money = db as unknown as Kysely<never>;
+  const document = { kind: REPAIR_DOCUMENT_KIND, id: ticket.id };
+  const charged = await documentTotal(money, storeOf(op), document, 'charge_recorded');
+  if (charged === 0) return;
+  const billed = charged - (await documentTotal(money, storeOf(op), document, 'charge_reduced'));
+  if (ticket.quoteTotal + change < billed) {
+    throw invalidTransition(ticket, op.type, 'priceBelowCharged', 'the bill is already charged');
   }
 }
 
@@ -1347,6 +1455,7 @@ export const quoteChangeProposedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(db, op);
   requireOpen(ticket, op.type);
   checkTotal(ticket.quoteTotal, line.amount);
+  await requireNotBelowCharged(db, op, ticket, line.amount);
   await requireFreshLine(db, ticket, line.lineId, op.type);
 };
 
@@ -1374,6 +1483,7 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(db, op);
   requireOpen(ticket, op.type);
   checkTotal(ticket.quoteTotal, line.amount);
+  await requireNotBelowCharged(db, op, ticket, line.amount);
   await requireClaimChargePermission(op, holdsPermission, ticket, line.amount);
   if (!line.fromProposal) {
     await requireFreshLine(db, ticket, line.lineId, op.type);

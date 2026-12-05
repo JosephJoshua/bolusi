@@ -288,6 +288,29 @@ test('a handover taken back on a phone running behind still leaves the phone in 
   await expectSameAsServer(ctx, [owner, front]);
 });
 
+test('a reopen signed while a mistaken handover stood, judged after its undo, still reopens it', async () => {
+  const ctx = await devices(481);
+  const { b: front, a: bench, server, sync } = ctx;
+  const ticketId = await repairedOn(ctx, front, [bench, server]);
+  const repairedAt = (await ticketOf(front, ticketId)).readyAt as number;
+  // The counter hands the wrong phone over a minute later, and an owner takes it back.
+  front.advance(60_000);
+  await front.run('returnDevice', (await paidHandover(front, ticketId)) as never, front.cashierId);
+  front.advance(1_000);
+  await front.run('undoHandover', { ticketId, reason: 'Salah servisan' }, front.ownerId);
+  await sync(front, server);
+  // The technician, offline and never told of the handover, reopens it: signed between the
+  // repair and the handover, judged by the server with the phone back in the store.
+  bench.advance(repairedAt + 30_000 - bench.now());
+  await bench.run('startWork', { ticketId, beforePhotos: [bench.photo(50)] }, bench.technicianId);
+  await sync(bench, server);
+
+  const ticket = await ticketOf(server, ticketId);
+  expect(ticket.location).toBe('in_store');
+  expect(ticket.outcome).toBe('in_repair');
+  await expectSameAsServer(ctx, [bench, front]);
+});
+
 test('handed over again after an undo signed behind it, the phone is out with the new evidence', async () => {
   const ctx = await devices(471);
   const { b: front, a: owner, server, sync } = ctx;

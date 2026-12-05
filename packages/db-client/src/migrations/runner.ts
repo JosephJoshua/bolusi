@@ -46,6 +46,8 @@ import { searchWordsMigration } from './050-search-words.js';
 import { moneyPaymentChecksMigration } from './051-money-payment-checks.js';
 import { conflictNotaMigration } from './052-conflict-nota.js';
 import { salesPriceCategoriesMigration } from './053-sales-price-categories.js';
+import { salesPricesMigration } from './054-sales-prices.js';
+import { inventoryProductOptionsMigration } from './055-inventory-product-options.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -96,6 +98,8 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   moneyPaymentChecksMigration,
   conflictNotaMigration,
   salesPriceCategoriesMigration,
+  salesPricesMigration,
+  inventoryProductOptionsMigration,
 ];
 
 export interface RunMigrationsOptions {

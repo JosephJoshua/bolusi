@@ -24,6 +24,7 @@ export type JsonPrimitive = boolean | number | string | null;
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
 export interface AiCalls {
+  account: Generated<string>;
   cachedTokens: Generated<number>;
   costMrp: Generated<Int8>;
   createdAt: Int8;
@@ -32,6 +33,7 @@ export interface AiCalls {
   id: string;
   inputTokens: Generated<number>;
   latencyMs: number | null;
+  listMrp: Generated<Int8>;
   model: string;
   outputTokens: Generated<number>;
   reservedMrp: Int8;
@@ -40,6 +42,24 @@ export interface AiCalls {
   storeId: string | null;
   tenantId: string;
   userId: string | null;
+}
+
+export interface AiCharts {
+  createdAt: Int8;
+  id: string;
+  position: number;
+  spec: Json;
+  tenantId: string;
+  userId: string;
+}
+
+export interface AiConversations {
+  createdAt: Int8;
+  id: string;
+  tenantId: string;
+  title: string;
+  updatedAt: Int8;
+  userId: string;
 }
 
 export interface AiLimits {
@@ -60,6 +80,20 @@ export interface AiReads {
   readBy: string;
   result: Json;
   tenantId: string;
+}
+
+export interface AiTurns {
+  answer: string | null;
+  conversationId: string;
+  createdAt: Int8;
+  followUps: Json;
+  helpful: boolean | null;
+  id: string;
+  queries: Json;
+  question: string;
+  results: Json;
+  tenantId: string;
+  today: string;
 }
 
 export interface ApprovalRequests {
@@ -250,6 +284,7 @@ export interface InventoryItems {
   id: string;
   name: string;
   nameAuto: number;
+  productId: string | null;
   tenantId: string;
   updatedAt: Int8;
   updatedBy: string;
@@ -1168,6 +1203,25 @@ export interface SalesPriceCategories {
   updatedBy: string;
 }
 
+export interface SalesPrices {
+  categoryId: string;
+  itemId: string;
+  price: Int8;
+  setAt: Int8;
+  setBy: string;
+  tenantId: string;
+}
+
+export interface SalesStorePrices {
+  categoryId: string;
+  itemId: string;
+  price: Int8;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SearchWords {
   groupsJson: string;
   tenantId: string;
@@ -1260,8 +1314,11 @@ export interface UserStores {
 
 export interface DB {
   aiCalls: AiCalls;
+  aiCharts: AiCharts;
+  aiConversations: AiConversations;
   aiLimits: AiLimits;
   aiReads: AiReads;
+  aiTurns: AiTurns;
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;
@@ -1349,6 +1406,8 @@ export interface DB {
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
   salesPriceCategories: SalesPriceCategories;
+  salesPrices: SalesPrices;
+  salesStorePrices: SalesStorePrices;
   searchWords: SearchWords;
   stores: Stores;
   systemDeviceChainState: SystemDeviceChainState;

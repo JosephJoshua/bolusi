@@ -82,7 +82,12 @@ import { isBlockedSyncState } from '@bolusi/device/bootstrap/blocked-wipe';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
 import { renameDevice } from '@bolusi/device/bootstrap/device-info';
 import { createAiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
-import type { AiLimitsPort, AssistantPort } from '@bolusi/device/bootstrap/ai-transport';
+import type {
+  AiLimitsPort,
+  AssistantPort,
+  ChartsPort,
+  ConversationsPort,
+} from '@bolusi/device/bootstrap/ai-transport';
 import { createAssistantControls } from '@bolusi/device/bootstrap/assistant';
 import { createDeviceControls } from '@bolusi/device/bootstrap/devices';
 import { createStaffControls } from '@bolusi/device/bootstrap/staff';
@@ -315,6 +320,10 @@ export interface RootProps {
   readonly aiLimits?: AiLimitsPort | undefined;
   /** "Tanya AI" on the server, as the signed-in person. */
   readonly assistant?: AssistantPort | undefined;
+  /** Beranda's saved charts on the server, as the signed-in person. */
+  readonly charts?: ChartsPort | undefined;
+  /** Tanya AI's conversations on the server, as the signed-in person. */
+  readonly conversations?: ConversationsPort | undefined;
   /**
    * The in-app camera's native seams (06 §2.1; task 130) — `expo-camera`'s permission call, its
    * `CameraView`, and the still renderer. Injected for exactly the reason `createMedia` is: none of
@@ -369,6 +378,8 @@ export function Root({
   staffAdmin,
   aiLimits,
   assistant,
+  charts,
+  conversations,
   capturePlatform,
   scanPlatform,
   videoPlatform,
@@ -1419,9 +1430,13 @@ export function Root({
         }
         // "Tanya AI" from the account menu, for someone who may ask: answered on the server, as them.
         assistant={
-          session === null || assistant === undefined || sessionSnapshot?.canAskAi !== true
+          session === null ||
+          assistant === undefined ||
+          charts === undefined ||
+          conversations === undefined ||
+          sessionSnapshot?.canAskAi !== true
             ? undefined
-            : createAssistantControls({ port: assistant, session })
+            : createAssistantControls({ port: assistant, charts, conversations, session })
         }
         // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
         aiLimits={

@@ -105,6 +105,15 @@ const MATRIX: readonly Row[] = [
     text: 'Berapa pembayaran masuk bulan ini?',
   },
   { screen: 'assistant', state: 'offline', testId: 'assistant-screen', text: 'Tanya AI' },
+  // Beranda: saved charts counted now; none yet; with no connection it says so.
+  { screen: 'beranda', state: 'ready', testId: 'beranda-screen', text: 'Pembayaran masuk' },
+  { screen: 'beranda', state: 'empty', testId: 'beranda-empty', text: 'Belum ada grafik' },
+  {
+    screen: 'beranda',
+    state: 'offline',
+    testId: 'beranda-screen',
+    text: 'Belum terhubung internet. Grafik muncul lagi setelah terhubung.',
+  },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'savedHere', testId: 'sync-counter-ops' },
   // task 147: ops sent, 3 photos queued. The headline reads "Foto & video belum disinkronkan" (Photos and videos not synced
@@ -407,35 +416,137 @@ test('Tanya AI: an example question is answered beside the figures it came from'
   page,
 }) => {
   await open(page, 'assistant', 'ready');
+  await check(page, 'screens', 'assistant-start');
+  // An example asks at once.
   await page.getByTestId('assistant-example-week').click();
-  await page.getByTestId('assistant-ask').click();
-  await expect(page.getByTestId('assistant-answer')).toContainText('Rp\u00A018.450.000');
+  const answer = () => page.getByTestId('assistant-answer').last();
+  await expect(answer()).toContainText('Rp\u00A018.450.000');
   await check(page, 'screens', 'assistant-answered');
   await page.locator('[data-testid^="assistant-figure-"]').last().scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-figures');
-  // A month's costs by category, and the parts used most, each one figure with its rows.
+  // Questions to ask next, under the answer.
+  await page.getByTestId('assistant-follow-ups').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('assistant-follow-up-2')).toBeVisible();
+  await check(page, 'screens', 'assistant-follow-ups');
+  // A month's costs by category, and the parts used most, each one figure with its rows, asked on
+  // in the same conversation.
   for (const [example, question, said] of [
     ['month', 'Berapa pembayaran masuk bulan ini?', '27 November'],
     ['costs', 'Biaya toko bulan ini untuk apa saja?', 'listrik'],
     ['parts', 'Sparepart apa yang paling banyak terpakai bulan ini?', 'LCD iPhone 11'],
+    // Stock on hand of one part: the card says what it was narrowed to, and on which day.
+    ['stock', 'Berapa stok LCD iPhone 11 di tiap toko?', '14 LCD iPhone 11'],
   ] as const) {
     await page.getByTestId('assistant-question.field').first().fill(question);
     await page.getByTestId('assistant-ask').click();
-    await expect(page.getByTestId('assistant-answer')).toContainText(said);
-    await page.getByTestId('assistant-answer').scrollIntoViewIfNeeded();
+    await expect(answer()).toContainText(said);
+    await page.getByTestId('assistant-asked').last().scrollIntoViewIfNeeded();
     await check(page, 'screens', `assistant-${example}-answer`);
     await page.locator('[data-testid^="assistant-figure-"]').last().scrollIntoViewIfNeeded();
     await check(page, 'screens', `assistant-${example}`);
     if (example === 'month') {
-      // The days' own rows open under the columns.
-      await page.locator('[data-testid^="assistant-day-rows-"]').first().click();
-      await expect(page.getByText('27 Nov', { exact: true })).toBeVisible();
+      // Pressing the chart reads the day under the finger; sliding moves the readout along.
+      const plot = page.locator('[data-testid$=".plot"]').last();
+      await plot.scrollIntoViewIfNeeded();
+      const box = await plot.boundingBox();
+      if (box === null) throw new Error('the month chart is not drawn');
+      await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.86, box.y + box.height / 2, { steps: 6 });
+      await page.mouse.up();
+      await expect(page.locator('[data-testid$=".tip"]').last()).toContainText('November 2026');
+      await check(page, 'screens', 'assistant-month-touched');
+      // The days' own rows open under the chart.
+      await page.locator('[data-testid^="assistant-day-rows-"]').last().click();
+      await expect(page.getByText('27 Nov', { exact: true }).last()).toBeVisible();
       await check(page, 'screens', 'assistant-month-rows');
       // The end of the list, 30 rows down.
       await page.getByText('30 Nov', { exact: true }).last().scrollIntoViewIfNeeded();
       await check(page, 'screens', 'assistant-month-rows-end');
     }
+    if (example === 'stock') {
+      await expect(page.getByText('LCD iPhone 11', { exact: true }).last()).toBeVisible();
+      await expect(page.getByText('Per 30 November 2026', { exact: true })).toBeVisible();
+    }
   }
+  await expect(page.getByTestId('assistant-turn')).toHaveCount(5);
+});
+
+test('Tanya AI: asking back, stopping, rating and the history of conversations', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  // A question that could be read several ways is asked back, its choices to tap.
+  await page.getByTestId('assistant-question.field').first().fill('Servisan?');
+  await page.getByTestId('assistant-ask').click();
+  await expect(page.getByTestId('assistant-answer').last()).toContainText('Servisan yang mana');
+  await expect(page.getByTestId('assistant-follow-up-2')).toBeVisible();
+  await check(page, 'screens', 'assistant-clarify');
+  // Thumbs up, thanked once.
+  await page.getByTestId('assistant-helpful').last().click();
+  await expect(page.getByText('Terima kasih.')).toBeVisible();
+  // A question stopped before its answer never gets one.
+  await page.getByTestId('assistant-follow-up-0').click();
+  await expect(page.getByTestId('assistant-stop')).toBeVisible();
+  await check(page, 'screens', 'assistant-asking');
+  await page.getByTestId('assistant-stop').click();
+  await expect(page.getByTestId('assistant-stopped')).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(page.getByTestId('assistant-answer')).toHaveCount(1);
+  await check(page, 'screens', 'assistant-stopped');
+  // Earlier conversations, newest first; one opens with its questions and answers.
+  await page.getByTestId('assistant-history').click();
+  await expect(page.getByTestId('assistant-conversation')).toHaveCount(3);
+  await check(page, 'screens', 'assistant-history');
+  await page.getByTestId('assistant-conversation').last().click();
+  await expect(page.getByTestId('assistant-turn')).toHaveCount(2);
+  await expect(page.getByTestId('assistant-answer').last()).toContainText('Baterai Samsung A55');
+  await check(page, 'screens', 'assistant-reopened');
+  // Deleting one asks first.
+  await page.getByTestId('assistant-history').click();
+  await page.getByTestId('assistant-delete').first().click();
+  await expect(page.getByTestId('assistant-confirm-delete')).toBeVisible();
+  await check(page, 'screens', 'assistant-delete');
+  await page.getByTestId('assistant-confirm-delete.confirm').click();
+  await expect(page.getByTestId('assistant-conversation')).toHaveCount(2);
+});
+
+test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after asking', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  const field = page.getByTestId('assistant-question.field').first();
+  await field.fill('Biaya toko bulan ini untuk apa saja?');
+  await page.getByTestId('assistant-ask').click();
+  await expect(page.getByTestId('assistant-answer')).toContainText('listrik');
+  const save = page.locator('[data-testid^="assistant-save-"]').first();
+  await save.scrollIntoViewIfNeeded();
+  await save.click();
+  await expect(page.locator('[data-testid$=".saved"]').first()).toContainText(
+    'Tersimpan di Beranda',
+  );
+  await check(page, 'screens', 'assistant-saved');
+
+  await open(page, 'beranda', 'ready');
+  await expect(page.getByText('Bulan ini').first()).toBeVisible();
+  await check(page, 'screens', 'beranda-charts');
+  // The lower card's rows and its footer, scrolled into view.
+  await page.getByText('Lainnya', { exact: true }).scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'beranda-lower');
+  await page.locator('[data-testid^="beranda-remove-"]').first().click();
+  await expect(page.getByTestId('beranda-remove-confirm')).toBeVisible();
+  // The sheet slides up; shoot it once its last button has settled inside the screen.
+  const cancel = page.getByTestId('beranda-remove-confirm.cancel');
+  await expect
+    .poll(async () => {
+      const before = (await cancel.boundingBox())?.y;
+      await page.waitForTimeout(100);
+      return before === (await cancel.boundingBox())?.y;
+    })
+    .toBe(true);
+  await check(page, 'screens', 'beranda-remove');
+  await page.getByTestId('beranda-remove-confirm.confirm').click();
+  await expect(page.getByText('Pembayaran masuk')).toHaveCount(0);
 });
 
 test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({

@@ -1,0 +1,204 @@
+// An item's sell prices, the same on the phone and the PC: what each category pays in this store,
+// and the two forms that change them. The main owner keeps the business's list; a store owner sets
+// what this store charges apart from it. Each app only draws them.
+//
+// A category left empty on the list buys at Umum's price; a store price left empty follows the
+// list again. Nothing is ever saved as Rp 0.
+import { formatMoney } from '@bolusi/i18n';
+import { useMemo, useState } from 'react';
+
+import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
+import { parseRupiah } from '../shared/rupiah.js';
+
+import { categoryName } from './category-settings.js';
+import { MAX_SELL_PRICE, SALES_PERMISSION } from './constants.js';
+import { tsales } from './i18n.js';
+import type { CategoryPrice, PriceCategoryRow } from './queries.js';
+import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
+
+export type PriceList = 'list' | 'store';
+
+/** Which of the two price forms this person may open. */
+export function priceEditors(runtime: Pick<SalesRuntime, 'hasPermission'>): readonly PriceList[] {
+  return [
+    ...(runtime.hasPermission(SALES_PERMISSION.setPrices) ? (['list'] as const) : []),
+    ...(runtime.hasPermission(SALES_PERMISSION.setStorePrices) ? (['store'] as const) : []),
+  ];
+}
+
+/** One category's line: its name with what it pays here. */
+export interface PriceLine extends CategoryPrice {
+  readonly name: string;
+  readonly isUmum: boolean;
+}
+
+/** The item's prices per category, kept live; a new `retry` reads them again. */
+export function useItemPrices(itemId: string, retry = 0): QueryState<readonly PriceLine[]> {
+  return useSalesQuery(
+    async (rt) => {
+      const [categories, prices] = await Promise.all([
+        rt.query('priceCategories', {}),
+        rt.query('itemPrices', { itemIds: [itemId] }),
+      ]);
+      const byId = new Map(categories.rows.map((row: PriceCategoryRow) => [row.id, row] as const));
+      return (prices.rows[0]?.prices ?? []).map((price) => {
+        const category = byId.get(price.categoryId);
+        return {
+          ...price,
+          name: category === undefined ? '' : categoryName(category),
+          isUmum: category?.isUmum ?? false,
+        };
+      });
+    },
+    `itemPrices:${itemId}:${String(retry)}`,
+  );
+}
+
+/**
+ * Said when a price is under what the item costs this store on average (owner decision 2026-12-01:
+ * warn, still allow). `cost` is null for people who may not see buy prices, so they never see it.
+ */
+export function costWarning(price: number | null, cost: number | null): string | null {
+  if (price === null || cost === null || price >= cost) return null;
+  return tsales('sales.prices.belowCost', { cost: formatMoney(cost) });
+}
+
+/** What a line says under its price: a store's own, Umum's, or nothing set. */
+export function priceNote(line: PriceLine): string | null {
+  if (line.price === null) return null;
+  if (line.storePrice !== null && line.listPrice !== null && line.listPrice !== line.storePrice) {
+    return tsales('sales.prices.storeOverList', { list: formatMoney(line.listPrice) });
+  }
+  if (line.storePrice !== null) return tsales('sales.prices.storeOwn');
+  if (line.fromUmum) return tsales('sales.prices.fromUmum');
+  return null;
+}
+
+export interface PriceDraft {
+  readonly categoryId: string;
+  readonly name: string;
+  readonly isUmum: boolean;
+  /** As typed, digits only; empty: not set here. */
+  readonly digits: string;
+  /** What an empty field means: Umum's price, or the list's for a store price. */
+  readonly emptyMeans: number | null;
+  /** On the business's list: what this store charges instead, when it has its own price. */
+  readonly storeNow: number | null;
+  /** The typed price is under the item's average cost: the warning, else null. */
+  readonly belowCost: string | null;
+}
+
+export interface PriceForm {
+  readonly runner: ActionRunner;
+  readonly rows: readonly PriceDraft[];
+  readonly dirty: boolean;
+  readonly set: (categoryId: string, digits: string) => void;
+  /** Saves what changed; `onDone` gets the notice. Nothing changed just calls `onDone(null)`. */
+  readonly save: (onDone: (notice: string | null) => void) => void;
+}
+
+/** What a price field says under it: what this store charges instead, or what empty means. */
+export function fieldNote(row: PriceDraft): string | null {
+  if (row.storeNow !== null) {
+    return tsales('sales.prices.storeNow', { amount: formatMoney(row.storeNow) });
+  }
+  if (row.digits !== '' || row.emptyMeans === null) return null;
+  return tsales('sales.prices.emptyMeans', { amount: formatMoney(row.emptyMeans) });
+}
+
+/** A typed field's price: empty or zero is not set, since Rp 0 is not a price. */
+const priceOf = (digits: string): number | null =>
+  digits === '' ? null : parseRupiah(digits, MAX_SELL_PRICE) || null;
+
+function startOf(list: PriceList, lines: readonly PriceLine[]): Draft[] {
+  return lines.map((line) => {
+    const own = list === 'list' ? line.listPrice : line.storePrice;
+    return {
+      categoryId: line.categoryId,
+      name: line.name,
+      isUmum: line.isUmum,
+      digits: own === null ? '' : String(own),
+      listPrice: line.listPrice,
+      storeNow: list === 'list' ? line.storePrice : null,
+    };
+  });
+}
+
+/** One field as kept while typing; what empty means follows Umum's field as it is now. */
+interface Draft extends Omit<PriceDraft, 'emptyMeans' | 'belowCost'> {
+  readonly listPrice: number | null;
+}
+
+/**
+ * What an empty field means with the form as typed. On the list: Umum's price. In a store: the
+ * list's price for that category, else Umum's as this store charges it.
+ */
+function withEmptyMeans(
+  list: PriceList,
+  rows: readonly Draft[],
+  cost: number | null,
+): PriceDraft[] {
+  const umum = rows.find((row) => row.isUmum);
+  const umumNow =
+    umum === undefined
+      ? null
+      : (priceOf(umum.digits) ?? (list === 'store' ? umum.listPrice : null));
+  return rows.map(({ listPrice, ...row }) => ({
+    ...row,
+    belowCost: costWarning(priceOf(row.digits), cost),
+    emptyMeans:
+      list === 'store' ? (listPrice ?? (row.isUmum ? null : umumNow)) : row.isUmum ? null : umumNow,
+  }));
+}
+
+/** The form for one of the item's price lists, starting from what it holds now. */
+export function usePriceForm(
+  itemId: string,
+  list: PriceList,
+  lines: readonly PriceLine[],
+  /** The item's average cost for people who may see it, else null. */
+  cost: number | null = null,
+): PriceForm {
+  const runtime = useSalesRuntime();
+  const runner = useActionRunner();
+  const start = useMemo(() => startOf(list, lines), [list, lines]);
+  const [rows, setRows] = useState<Draft[]>(start);
+  // Against what is saved now, by category: a sync while the form is open moves the baseline.
+  const saved = new Map(start.map((row) => [row.categoryId, priceOf(row.digits)] as const));
+  const changed = rows.filter((row) => priceOf(row.digits) !== (saved.get(row.categoryId) ?? null));
+
+  const save = (onDone: (notice: string | null) => void): void => {
+    if (changed.length === 0) {
+      onDone(null);
+      return;
+    }
+    const prices = changed.map((row) => ({
+      categoryId: row.categoryId,
+      price: priceOf(row.digits),
+    }));
+    void runner
+      .run(() =>
+        list === 'list'
+          ? runtime.run('setPrices', { itemId, prices })
+          : runtime.run('setStorePrices', {
+              prices: prices.map((price) => ({ itemId, ...price })),
+            }),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone(tsales('sales.prices.saved'));
+      });
+  };
+
+  return {
+    runner,
+    rows: withEmptyMeans(list, rows, cost),
+    dirty: changed.length > 0,
+    set: (categoryId, digits) =>
+      setRows((current) =>
+        current.map((row) =>
+          row.categoryId === categoryId ? { ...row, digits: digits.replace(/\D/g, '') } : row,
+        ),
+      ),
+    save,
+  };
+}

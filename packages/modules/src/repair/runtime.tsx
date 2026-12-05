@@ -13,6 +13,7 @@ import type { ApprovalsPort } from '../approvals/runtime.js';
 import type { InventoryRuntime } from '../inventory/runtime.js';
 import type { PurchasingRuntime } from '../purchasing/runtime.js';
 import type { PayPort, PayRuntime } from '../pay/runtime.js';
+import type { SalesPort, SalesRuntime } from '../sales/runtime.js';
 import { useCashDrawerOf, type CashDrawer } from '../money/drawers.js';
 import type { ConflictsPort } from '../money/count-changes.js';
 import type { MoneyPort, MoneyRuntime } from '../money/runtime.js';
@@ -177,6 +178,8 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly purchasing?: PurchasingRuntime | undefined;
   /** Salaries, commission and kasbon ("Gaji" under Kas). Absent ⇒ this build has no pay. */
   readonly pay?: PayPort | undefined;
+  /** Price categories and what each customer buys at. Absent ⇒ this build does not sell goods. */
+  readonly sales?: SalesPort | undefined;
   /** The app's client diagnostics log (`@bolusi/device` `consoleDiagnostics`), for what fails quietly. */
   readonly diagnostics: RepairDiagnostics;
 }
@@ -447,6 +450,12 @@ export function payRuntimeOf(
     subscribe: repair.subscribe,
     nameOf,
   };
+}
+
+/** The sales screens' runtime, over the same device and live tables; null where sales is off. */
+export function salesRuntimeOf(repair: RepairRuntime): SalesRuntime | null {
+  if (repair.sales === undefined) return null;
+  return { ...repair.sales, subscribe: repair.subscribe };
 }
 
 export function useModelPhoto(photo: DeviceModelPhoto | null): string | null {

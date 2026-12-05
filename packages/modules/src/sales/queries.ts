@@ -4,6 +4,9 @@
 //   alone at no bon limit, named by the screen in the person's language (`name` null).
 // - `customerTerms`: what each asked-for customer of this store buys at: their category (Umum when
 //   none, or when theirs was taken off the list) and the bon limit in force.
+// - `itemPrices`: each asked-for item's price per category in this store. A store's own price
+//   stands over the business's list; an option of a product falls back to the product's prices; a
+//   category with neither buys at Umum's price.
 import { z } from 'zod';
 
 import type { QueryContext, QueryPage } from '@bolusi/core';
@@ -119,4 +122,98 @@ export const customerTermsQuery = {
   permission: SALES_PERMISSION.read,
   input: customerTermsInput,
   handler: customerTermsHandler,
+} as const;
+
+export interface CategoryPrice {
+  readonly categoryId: string;
+  /** What a customer in this category pays here; null when neither it nor Umum has a price. */
+  readonly price: number | null;
+  /** The business's list price for this category, or null when not set. */
+  readonly listPrice: number | null;
+  /** This store's own price for this category, or null when it follows the list. */
+  readonly storePrice: number | null;
+  /** True when this category has no price of its own and buys at Umum's. */
+  readonly fromUmum: boolean;
+}
+
+export interface ItemPricesRow {
+  readonly itemId: string;
+  /** Every category on the list, in its order, Umum first. */
+  readonly prices: readonly CategoryPrice[];
+}
+
+export const itemPricesInput = z.object({ itemIds: z.array(zUuid).max(500) }).strict();
+
+async function itemPricesHandler(
+  input: z.output<typeof itemPricesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<ItemPricesRow>> {
+  if (input.itemIds.length === 0) return { rows: [], nextCursor: null };
+  const categories = await listCategories(qctx);
+  const key = (itemId: string, categoryId: string): string => `${itemId}:${categoryId}`;
+  // An option of a product sells at the product's prices where it has none of its own.
+  const productOf = new Map<string, string>();
+  for (const row of await qctx.db
+    .selectFrom('inventoryItems')
+    .select(['id', 'productId'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('id', 'in', input.itemIds)
+    .where('productId', 'is not', null)
+    .execute()) {
+    productOf.set(row.id, row.productId!);
+  }
+  const priced = [...new Set([...input.itemIds, ...productOf.values()])];
+  const list = new Map<string, number>();
+  for (const row of await qctx.db
+    .selectFrom('salesPrices')
+    .select(['itemId', 'categoryId', 'price'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('itemId', 'in', priced)
+    .execute()) {
+    list.set(key(row.itemId, row.categoryId), Number(row.price));
+  }
+  const store = new Map<string, number>();
+  if (qctx.storeId !== null) {
+    for (const row of await qctx.db
+      .selectFrom('salesStorePrices')
+      .select(['itemId', 'categoryId', 'price'])
+      .where('tenantId', '=', qctx.tenantId)
+      .where('storeId', '=', qctx.storeId)
+      .where('itemId', 'in', priced)
+      .execute()) {
+      store.set(key(row.itemId, row.categoryId), Number(row.price));
+    }
+  }
+  const rows = input.itemIds.map((itemId) => {
+    const product = productOf.get(itemId);
+    // This item's price in a map, else its product's.
+    const of = (prices: Map<string, number>, categoryId: string): number | null =>
+      prices.get(key(itemId, categoryId)) ??
+      (product === undefined ? undefined : prices.get(key(product, categoryId))) ??
+      null;
+    const own = (categoryId: string): number | null =>
+      of(store, categoryId) ?? of(list, categoryId);
+    const umum = own(qctx.tenantId);
+    return {
+      itemId,
+      prices: categories.map((category) => {
+        const price = own(category.id);
+        return {
+          categoryId: category.id,
+          price: price ?? umum,
+          listPrice: of(list, category.id),
+          storePrice: of(store, category.id),
+          fromUmum: price === null && !category.isUmum && umum !== null,
+        };
+      }),
+    };
+  });
+  return { rows, nextCursor: null };
+}
+
+export const itemPricesQuery = {
+  name: 'itemPrices',
+  permission: SALES_PERMISSION.read,
+  input: itemPricesInput,
+  handler: itemPricesHandler,
 } as const;

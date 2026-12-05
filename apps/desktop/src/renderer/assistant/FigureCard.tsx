@@ -1,0 +1,107 @@
+// One Tanya AI figure as a card on the PC (docs/ai.md): what it counts, over which days and
+// stores, its total, and its breakdown drawn as a ranking or a day chart. Tanya AI and Beranda show it.
+import { clsx } from 'clsx';
+import type { AssistantFigure } from '@bolusi/device/models/assistant/model';
+import { t } from '@bolusi/i18n';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import { RankChart, TrendChart } from '@bolusi/ui-web';
+import { useState } from 'react';
+
+const TEST_ID = 'desktop.assistant';
+
+/** One figure: what it counts, over which days and stores, its total, and its breakdown. */
+export function FigureCard({
+  figure,
+  footer,
+  testId,
+}: {
+  readonly figure: AssistantFigure;
+  /** Under the figure: keeping it on Beranda, or taking it off. */
+  readonly footer?: React.ReactNode;
+  /** Overrides the card's own test id, as Beranda names each saved chart. */
+  readonly testId?: string;
+}): React.JSX.Element {
+  // A month of days reads as columns; its rows wait behind "Rincian per hari".
+  const [dayRows, setDayRows] = useState(false);
+  const rows = figure.days === null || dayRows ? figure.rows : [];
+  return (
+    <div
+      className={clsx(
+        'flex flex-col gap-1 rounded-md border border-border bg-surface p-4',
+        // A day chart takes the whole row, so its columns have room.
+        figure.days !== null && 'col-span-full',
+      )}
+      data-testid={testId ?? `${TEST_ID}.figure`}
+    >
+      {/* The total on its own line under the title, the same on every card. */}
+      <p className="break-words text-body font-semibold text-text">{figure.title}</p>
+      <p className="tabular text-title font-semibold text-text">{figure.totalText}</p>
+      {figure.filter === null ? null : (
+        <p className="break-words text-small text-text">{figure.filter}</p>
+      )}
+      <p className="break-words text-small text-text-muted">{figure.meta}</p>
+      {figure.days === null ? null : (
+        <div className="flex flex-col gap-2 py-1">
+          <TrendChart
+            resting={figure.days.resting}
+            kind={figure.days.kind}
+            points={figure.days.points}
+            formatTick={figure.days.tick}
+            whole={figure.days.whole}
+            label={`${figure.title}, ${figure.days.peak}`}
+            testId={`${TEST_ID}.days`}
+          />
+        </div>
+      )}
+      {figure.days === null || figure.rows.length === 0 ? null : (
+        // A full-width row, not a lone button: the days' rows open right under it.
+        <button
+          type="button"
+          aria-expanded={dayRows}
+          onClick={() => setDayRows((open) => !open)}
+          className="flex w-full items-center justify-between gap-3 border-t border-border py-1.5 text-body font-medium text-primary hover:text-primary-pressed focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+          data-testid={`${TEST_ID}.dayRows`}
+        >
+          {dayRows ? t('auth.assistant.dayRowsHide') : t('auth.assistant.dayRows')}
+          {dayRows ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
+        </button>
+      )}
+      {rows.length === 0 ? null : figure.bars ? (
+        <div className="mt-1 border-t border-border">
+          <RankChart
+            rows={rows.map((row) => ({
+              key: row.key,
+              label: row.label,
+              // Each row's bar is its share of the largest, as the chart measures it.
+              value: row.share,
+              valueText: row.value,
+              rest: row.quiet,
+            }))}
+            testId={`${TEST_ID}.rows`}
+          />
+        </div>
+      ) : (
+        <ul className="mt-1 divide-y divide-border border-t border-border">
+          {rows.map((row) => (
+            <li key={row.key} className="flex items-baseline gap-3 py-1.5">
+              <span
+                className={clsx(
+                  'min-w-0 flex-1 break-words text-body',
+                  row.quiet ? 'text-text-muted' : 'text-text',
+                )}
+              >
+                {row.label}
+              </span>
+              <span
+                className={clsx('tabular text-body', row.quiet ? 'text-text-muted' : 'text-text')}
+              >
+                {row.value}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {footer}
+    </div>
+  );
+}

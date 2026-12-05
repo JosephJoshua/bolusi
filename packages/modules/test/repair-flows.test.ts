@@ -10,6 +10,7 @@ import { registerRepairCatalog, tn } from '../src/repair/i18n.js';
 import { openStepStale, ticketMove, ticketPageActions } from '../src/repair/ticket-view.js';
 
 import {
+  belowBillBy,
   arrangeTicketActions,
   asksApproval,
   payLaterAccess,
@@ -1192,5 +1193,19 @@ describe('an intake that belongs to the device', () => {
     const old: Record<string, unknown> = { ...keptIntakeDraft(emptyIntakeDraft(), andi) };
     delete old['startedBy'];
     expect(parseIntakeDraft(old)?.startedBy).toBeNull();
+  });
+});
+
+describe('a price change below a charged bill', () => {
+  const bill = { billed: 450_000, quoteTotal: 450_000 };
+  test('is short by what the new total falls below the bill', () => {
+    expect(belowBillBy(bill, 'discount', 100_000)).toBe(100_000);
+    expect(belowBillBy({ billed: 300_000, quoteTotal: 450_000 }, 'discount', 200_000)).toBe(50_000);
+  });
+  test('is not short at or above the bill, uncharged, or with no amount yet', () => {
+    expect(belowBillBy({ billed: 300_000, quoteTotal: 450_000 }, 'discount', 150_000)).toBe(0);
+    expect(belowBillBy(bill, 'part', 50_000)).toBe(0);
+    expect(belowBillBy(null, 'discount', 100_000)).toBe(0);
+    expect(belowBillBy(bill, 'discount', null)).toBe(0);
   });
 });

@@ -14,7 +14,15 @@ import type { PinOutcome } from '@bolusi/device/bootstrap/session';
 import { proofKindsFor, type ProofKind } from '@bolusi/device/models/approval-pin/model';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import type { AiLimitsView } from '@bolusi/device/models/ai-limits/model';
-import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
+import type {
+  AssistantControls,
+  ChartsOutcome,
+  ConversationsOutcome,
+  OpenConversationOutcome,
+  RemoveChartOutcome,
+  SaveChartOutcome,
+} from '@bolusi/device/bootstrap/assistant';
+import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
 import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
 import type { DeviceList } from '@bolusi/device/models/devices/model';
@@ -390,10 +398,44 @@ function LiveCounter({
     (): AssistantControls | undefined =>
       canAskAi
         ? {
-            ask: (question) =>
+            ask: (question, conversationId) =>
               client
-                .call<AssistantOutcome>('assistant.ask', userId, question)
+                .call<AssistantOutcome>('assistant.ask', userId, question, conversationId)
                 .catch((): AssistantOutcome => ({ kind: 'unavailable' })),
+            conversations: () =>
+              client
+                .call<ConversationsOutcome>('assistant.conversations', userId)
+                .catch((): ConversationsOutcome => ({ kind: 'unavailable' })),
+            openConversation: (id) =>
+              client
+                .call<OpenConversationOutcome>('assistant.openConversation', userId, id)
+                .catch((): OpenConversationOutcome => ({ kind: 'unavailable' })),
+            removeConversation: (id) =>
+              client
+                .call<'removed' | ChartsFailure>('assistant.removeConversation', userId, id)
+                .catch((): ChartsFailure => 'unavailable'),
+            rateTurn: (conversationId, turnId, helpful) =>
+              client
+                .call<'rated' | ChartsFailure>(
+                  'assistant.rateTurn',
+                  userId,
+                  conversationId,
+                  turnId,
+                  helpful,
+                )
+                .catch((): ChartsFailure => 'unavailable'),
+            charts: () =>
+              client
+                .call<ChartsOutcome>('assistant.charts', userId)
+                .catch((): ChartsOutcome => ({ kind: 'unavailable' })),
+            saveChart: (spec) =>
+              client
+                .call<SaveChartOutcome>('assistant.saveChart', userId, spec)
+                .catch((): SaveChartOutcome => 'unavailable'),
+            removeChart: (id) =>
+              client
+                .call<RemoveChartOutcome>('assistant.removeChart', userId, id)
+                .catch((): RemoveChartOutcome => 'unavailable'),
           }
         : undefined,
     [canAskAi, client, userId],

@@ -194,9 +194,9 @@ silent edits, and each one names who did it and what it was before.
   servisan is cancelled in Kas under its own rules. The warranty still counts
   from the first handover, the servisan can no longer be cancelled (it can only
   be handed over again), and its customer, brand, model and IMEI stay as on the
-  signed slip. The day is judged by the time the device signs the undo, so an
-  owner's device with its clock set back could undo later; managers stay bound
-  by their limit either way. Accepted: owners already hold the cash decisions.
+  signed slip. The day is judged by the later of when the device signs the undo
+  and when the server receives it, so a phone clock set back cannot stretch it;
+  an undo made offline and synced after the day is refused (Joseph 2026-12-01).
 - **A mistyped cash move is voided by an owner** (adjust cash) with a reason,
   until a later count of the drawer was settled. The void dates back to the move,
   so a count taken after it reads as if the move never happened.
@@ -237,7 +237,8 @@ silent edits, and each one names who did it and what it was before.
   the store owner) is refused on the server unless a store owner saves it or
   approved that very record first. Staff tap "Minta persetujuan" instead; once
   approved, Kas offers to record exactly the approved kind, amount and drawer
-  (and a deposit's bank account), once. A Manajer cannot approve it.
+  (and a deposit's bank account), once, and only to the person who asked
+  (2026-12-01). A Manajer cannot approve it.
 - **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
   the store owner's included, is refused on the server without a photo of its
   receipt (or of what was bought when there is none). An approved one is
@@ -380,9 +381,10 @@ approval PIN that only the server checks and no device stores.
 - **Asked at the decision.** One approval PIN proves the person's decisions on
   that device for 10 minutes, or until they lock or switch. Offline, the
   decision waits or is made on the person's own phone, which never asks.
-- **Set up:** on one's own phone with nothing more; elsewhere with the current
-  approval PIN, the main owner's account password, or an owner confirming with
-  their own approval PIN. Easy PINs and the sign-in PIN are refused.
+- **Set up:** on a phone the person set up as their own with nothing more;
+  elsewhere with the current approval PIN, the main owner's account password,
+  or an owner confirming with their own approval PIN. On a phone someone else
+  set up for them, that person cannot confirm it (Joseph 2026-12-01). Easy PINs and the sign-in PIN are refused.
 - **Forgotten:** set a new one the same way (password or an owner confirming).
   Five wrong tries lock it for 15 minutes on every device.
 - PIN resets and unlocks stay ordinary owner actions: a reset sign-in PIN
@@ -420,7 +422,9 @@ book for repairs and starts the store's money ledger.
   which stores use it). An EDC payment needs the slip's approval code; other
   references are optional.
 - **DP:** a down payment is a real payment with its method, taken at intake or
-  later, and printed on the slips as before.
+  later, and printed on the slips as before. Once there is a price, DPs never
+  add up past what is still owed (Joseph 2026-12-01); a price lowered after the
+  DP is settled at pickup.
 - **Integrated QRIS:** Xendit (Bolusi shows a QR for the exact amount and Xendit
   confirms it). Built after manual payments; each settlement owner (a store or
   the franchise) opens its own Xendit account. Manual QRIS stays available.
@@ -840,6 +844,8 @@ Agreed with Joseph:
 
 - A row is a repair type, the phones it covers, an optional part quality (Ori, KW) and a price.
   One business-wide list that the main owner edits; a store owner may set this store's own price.
+  "Harga toko" is its own risky switch, on no preset role (Joseph 2026-12-01), since a store price
+  lowers the floor every intake is held to.
 - Everyone who sees servisan looks prices up in Servisan › Harga (phone) or Daftar harga (PC),
   found by phone with the fuzzy search. The PC edits the list as a sheet that takes paste from
   Excel; the phone adds one row at a time with "Tambah lagi" and copies a row to other
@@ -911,6 +917,25 @@ checked by the server, and the whole sale works offline.
 - **Build order:** customers and price categories; options, sell prices and Cek
   harga; the sale with payments and receipts; corrections and bon payments; AI
   order reading.
+
+## Beranda: the owner view (2026-12-01)
+
+Beranda is the first place for owners and Manajer: in ten seconds, is today going well, is
+anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzzfjE49Qx4mN4.
+
+- It leads with Uang masuk hari ini, Servisan masih di toko (with how many are late) and
+  Perlu dicek. Every figure says its comparison in words and opens what it is made of, down
+  to the real list. Saved Tanya AI charts sit below the built-in cards.
+- No profit figure until bookkeeping exists; money in and money out are shown apart.
+- A servisan is late once it has been in the store unfinished for more than the store's
+  days (a store setting, 3 by default); those waiting for a part are counted apart.
+- Running low means below a part's minimum stock. Bolusi suggests each minimum from the
+  last 30 days of use (about a week's worth); the owner can change any of them.
+- A Manajer sees Uang masuk and Kas balances for their own stores. Buy prices, stock value
+  and supplier debt stay owner-only.
+- Owners open the app on Beranda; Manajer keep opening on Perlu dicek; staff are unchanged.
+- Figures are counted on the server for what the person may read, never stored on the
+  device. Offline, Beranda says so and the real lists still work.
 
 ## Blocking a lost device (2026-11-25)
 

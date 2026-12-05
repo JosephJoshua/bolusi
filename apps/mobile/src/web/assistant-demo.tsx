@@ -6,6 +6,7 @@ import { createDemoAssistantControls } from '@bolusi/device/models/assistant/dem
 import { useMemo } from 'react';
 
 import { AssistantScreen } from '../screens/assistant/AssistantScreen.js';
+import { BerandaScreen } from '../screens/assistant/BerandaScreen.js';
 
 export function AssistantDemo({
   offline = false,
@@ -15,9 +16,31 @@ export function AssistantDemo({
   const controls = useMemo(
     () =>
       offline
-        ? { ask: () => Promise.resolve({ kind: 'offline' as const }) }
+        ? {
+            ...createDemoAssistantControls(),
+            ask: () => Promise.resolve({ kind: 'offline' as const }),
+          }
         : createDemoAssistantControls(),
     [offline],
   );
   return <AssistantScreen controls={controls} onClose={() => undefined} />;
+}
+
+/** Beranda in the visual harness: the real screen over the demo's saved charts. */
+export function BerandaDemo({
+  charts,
+  offline = false,
+}: {
+  readonly charts: 'some' | 'none';
+  readonly offline?: boolean;
+}): React.JSX.Element {
+  const controls = useMemo(() => {
+    const demo = createDemoAssistantControls({ charts });
+    return offline
+      ? { ...demo, charts: () => Promise.resolve({ kind: 'offline' as const }) }
+      : demo;
+  }, [charts, offline]);
+  return (
+    <BerandaScreen controls={controls} syncChip={null} avatar={null} onAsk={() => undefined} />
+  );
 }

@@ -372,7 +372,7 @@
     "deleted": "{role} dihapus.",
     "inUse": "Masih ada karyawan dengan jabatan ini. Lepaskan jabatan tersebut terlebih dahulu.",
     "nothing": "Belum ada hak",
-    "holders": "Dipakai\u00a0{count}\u00a0orang",
+    "holders": "Dipakai {count} orang",
     "problem": {
       "missing": "Isi nama jabatan.",
       "tooLong": "Nama jabatan maksimal {max} huruf.",
@@ -415,6 +415,8 @@
       "repairWarrantyHint": "Klaim di luar masa garansi atau garansi berbayar",
       "repairSettings": "Pengaturan servisan toko",
       "repairSettingsHint": "Pilihan formulir, biaya pembatalan, cetakan, dan HP tidak diambil",
+      "repairStorePrices": "Harga toko",
+      "repairStorePricesHint": "Harga khusus toko ini di Daftar harga",
       "moneyView": "Lihat kas",
       "moneyViewHint": "Saldo kas dan riwayat pembayaran",
       "moneyReceive": "Terima pembayaran",
@@ -461,8 +463,8 @@
       "stockOpnameHint": "Mulai hitung stok, minta hitung ulang, batalkan",
       "stockOpnameApprove": "Setujui stok opname",
       "stockOpnameApproveHint": "Ubah stok sesuai hitungan, dalam batas selisih stok",
-      "salesView": "Lihat kategori harga",
-      "salesViewHint": "Kategori harga dan kategori tiap pelanggan",
+      "salesView": "Lihat harga jual",
+      "salesViewHint": "Harga jual, kategori harga, dan kategori tiap pelanggan",
       "salesCustomerCategory": "Ubah kategori pelanggan",
       "salesCustomerCategoryHint": "Memasukkan pelanggan ke Reseller, Grosir, atau kategori lain",
       "payKasbon": "Kasbon",
@@ -657,7 +659,8 @@
       "repair": {
         "received": "Servisan masuk",
         "returned": "Servisan diambil",
-        "cancelled": "Servisan batal"
+        "cancelled": "Servisan batal",
+        "open": "Servisan di toko"
       },
       "money": {
         "payments": "Pembayaran masuk",
@@ -666,7 +669,11 @@
         "income": "Uang masuk lain"
       },
       "inventory": {
-        "used": "Sparepart terpakai"
+        "used": "Sparepart terpakai",
+        "stock": "Stok sparepart"
+      },
+      "purchasing": {
+        "bought": "Tagihan supplier"
       }
     },
     "failure": {
@@ -679,11 +686,75 @@
       "week": "Berapa servisan masuk per toko minggu ini?",
       "month": "Berapa pembayaran masuk bulan ini?",
       "costs": "Biaya toko bulan ini untuk apa saja?",
-      "parts": "Sparepart apa yang paling banyak terpakai bulan ini?"
+      "parts": "Sparepart apa yang paling banyak terpakai bulan ini?",
+      "stock": "Berapa stok LCD iPhone 11 di tiap toko?"
     },
     "answerLabel": "Jawaban AI",
     "dayRows": "Rincian per hari",
     "dayRowsHide": "Tutup rincian",
-    "peak": "Tertinggi {amount} ({day})"
+    "peak": "Tertinggi {amount} ({day})",
+    "peakDay": "Tertinggi · {day}",
+    "asOf": "Per {day}",
+    "filter": {
+      "brand": "Merek {words}",
+      "model": "Model {words}",
+      "technician": "Teknisi {words}",
+      "part": "{words}",
+      "supplier": "Supplier {words}"
+    },
+    "newChat": "Percakapan baru",
+    "stop": "Hentikan",
+    "stopped": "Jawaban dihentikan.",
+    "followUp": "Pertanyaan lanjutan",
+    "placeholderFollowUp": "Tanya lanjutan",
+    "helpful": "Jawaban membantu",
+    "notHelpful": "Jawaban kurang membantu",
+    "rated": "Terima kasih.",
+    "hidden": "Jawaban ini tidak ditampilkan lagi karena Anda tidak lagi diizinkan melihat angkanya.",
+    "history": {
+      "title": "Riwayat",
+      "open": "Buka riwayat",
+      "today": "Hari ini",
+      "yesterday": "Kemarin",
+      "empty": "Belum ada percakapan.",
+      "kept": "Percakapan disimpan {days} hari sejak pertanyaan terakhir.",
+      "delete": "Hapus percakapan",
+      "confirmDelete": "Hapus percakapan ini?",
+      "confirmDeleteBody": "Percakapan ini akan dihapus dan tidak dapat dibuka lagi.",
+      "gone": "Percakapan ini sudah dihapus.",
+      "loading": "Memuat riwayat…"
+    },
+    "askAgain": "Tanya lagi",
+    "welcome": "Tanyakan angka usaha Anda"
+  },
+  "charts": {
+    "title": "Beranda",
+    "save": "Simpan ke Beranda",
+    "saved": "Tersimpan di Beranda",
+    "saveFailed": {
+      "offline": "Belum terhubung internet. Coba simpan lagi nanti.",
+      "full": "Beranda sudah berisi 12 grafik. Hapus satu dulu.",
+      "denied": "Anda tidak bisa menyimpan grafik ini.",
+      "unavailable": "Grafik belum bisa disimpan. Coba lagi."
+    },
+    "remove": "Hapus",
+    "removeTitle": "Hapus grafik ini dari Beranda?",
+    "removeBody": "{title} tidak lagi muncul di Beranda. Angkanya tetap ada.",
+    "gone": "Angka ini tidak bisa Anda lihat lagi.",
+    "empty": "Belum ada grafik",
+    "emptyBody": "Tanyakan angka usaha Anda di Tanya AI, lalu simpan grafiknya ke sini.",
+    "openAssistant": "Buka Tanya AI",
+    "failure": {
+      "offline": "Belum terhubung internet. Grafik muncul lagi setelah terhubung.",
+      "denied": "Anda tidak bisa membuka Beranda.",
+      "unavailable": "Grafik belum bisa dibuka. Coba lagi."
+    },
+    "retry": "Coba lagi",
+    "period": {
+      "month": "Bulan ini",
+      "week": "Minggu ini",
+      "today": "Hari ini",
+      "days": "{days} hari terakhir"
+    }
   }
 }

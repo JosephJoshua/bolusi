@@ -39,6 +39,16 @@ a row is skipped for a minute. Providers are switched on by setting their keys
 (`AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY`, `AI_DEEPSEEK_API_KEY`) with
 `AI_RP_PER_USD`; with no key, AI is off.
 
+Free keys (`AI_GEMINI_FREE_API_KEY` for Google AI Studio's free tier,
+`AI_QWEN_FREE_API_KEY` for a Model Studio account's free quota) are tried before
+any paid key, in the route's own model order, for every feature including scans
+(Joseph, 2026-12-01). The free tier lets the provider train on and read what it
+is sent; Joseph accepted that. A free call costs the business Rp 0, so limits
+count only real spending. Each `ai_calls` row says which key paid (`account`),
+what was paid (`cost_mrp`) and the listed price (`list_mrp`). A spent free quota
+(HTTP 429) hands over to the paid key, and the free key has its own breaker. A
+free key's project must have no billing, or the provider charges it.
+
 ## Reading paper
 
 `POST /v1/ai/read/nota` reads a supplier's nota from a photo the store already
@@ -124,14 +134,25 @@ or the budget is spent the cost stays unchecked and is read on a later run.
 ## The assistant's catalog
 
 Every figure the assistant states, and every saved chart, comes from a named measure in
-`apps/server/src/ai/catalog.ts` (servisan masuk, diambil, batal; pembayaran; refund; biaya toko
-and uang masuk lain from Kas; sparepart terpakai from Barang), never from SQL a model wrote.
-`POST /v1/ai/measure` runs one over store days (WIT), broken down by what that measure takes:
-store, day, technician, phone brand (servisan), Kas category (biaya, uang masuk) or part
-(sparepart). Per brand or per part, the ten largest rows are listed and the rest folded into
-one row such as "12 sparepart lain"; a category reads as the owner named it. It covers only the stores where the person has "Tanya AI"
-(`platform.ai_ask`, owners and Manajer by default) and the measure's own read permission;
-naming another store is refused.
+`apps/server/src/ai/catalog.ts`, never from SQL a model wrote: servisan masuk, diambil, batal and
+still in the shop; pembayaran; refund; biaya toko and uang masuk lain from Kas; sparepart terpakai
+and stock on hand from Barang; supplier bills from Belanja. `POST /v1/ai/measure` runs one over
+store days (WIT), broken down by what that measure takes: store, day, technician, phone brand
+(servisan), Kas category (biaya, uang masuk), part (sparepart, stock) or supplier (bills). Per
+brand, part or supplier, the ten largest rows are listed and the rest folded into one row such
+as "12 sparepart lain"; a category reads as the owner named it. Servisan in the shop and stock
+on hand are read at the end of the last day ("Per 30 November"), not over the days.
+
+A figure can be narrowed by `filter`: phone brand, model words and technician for servisan, part
+words for parts used, stock and bills, supplier for bills. Filters are the owner's words matched
+case-blind against the business's own names (every word somewhere in the name), never ids a model
+could guess; a filter a measure does not take is refused rather than ignored. The card says what
+it was narrowed to ("Merek Samsung · Teknisi Andi"), and a saved chart keeps its filter.
+
+It covers only the stores where the person has "Tanya AI" (`platform.ai_ask`, owners and Manajer
+by default) and the measure's own read permission: supplier bills carry buy prices, so they need
+"Tagihan supplier" (owners by default). Naming another store is refused. Not in the catalog yet:
+supplier debts, Kas balances, profit and margin, staff pay.
 
 `POST /v1/ai/ask` answers a question in a short fixed loop (`ai/ask.ts`): the model plans up
 to four catalog queries (never SQL), the server counts each as the person (a query they may
@@ -139,8 +160,8 @@ not ask is left out), and the model words the answer from those results only. Th
 come back beside the answer so each figure can be checked. A question no measure answers
 gets one sentence saying so, without a second call.
 
-"Tanya AI" opens from the account menu on the phone and from the sidebar on the PC, for
-someone who holds the switch. The answer sits above "Sumber angka", one card per figure it was
+"Tanya AI" opens from the account menu and from Beranda on the phone, and from Beranda on the
+PC, for someone who holds the switch. The answer sits above "Sumber angka", one card per figure it was
 worded from (what it counts, the days, the stores, the total and its breakdown). A breakdown by
 store, person, brand, category or part carries a bar under each row, measured against the
 largest; a breakdown by day of up to 62 days is drawn as a column for every day (a day with
@@ -148,3 +169,35 @@ none at 0), its rows under "Rincian per hari". Charts are drawn from the figures
 counted, never by the model, and look the same on the phone and the PC
 (`device/models/assistant/model.ts` shapes them once). Asking needs
 the internet; with none, the screen says so and the question stays to ask again.
+
+## Saved charts (Beranda)
+
+Any figure under an answer can be kept with "Simpan ke Beranda". What is kept is only the
+figure's spec (`ChartSpec`: measure, breakdown, period and, when the question named them, its
+stores), never its numbers, in `ai_charts` per person, at most 12. A period that ran up to the
+day it was asked keeps moving ("Bulan ini", "Minggu ini" from Monday, "7 hari terakhir");
+one that ended before stays that range (`device/models/assistant/spec.ts`).
+
+`GET /v1/ai/charts` counts every saved chart again through the catalog, as the person, with no
+model call and no AI cost. A chart they may no longer read comes back without a result and
+says so. Nothing is cached on the device (least-privilege sync), so with no connection
+Beranda says so and offers "Coba lagi". Taking a chart off asks first.
+
+Beranda is the first tab on the phone and the top of the PC sidebar, only for someone with
+Tanya AI; Tanya AI itself opens from it. The app still opens on Perlu dicek (or Servisan),
+because that is where the counter's day starts.
+
+## Conversations
+
+Tanya AI is a conversation (Joseph, 2026-12-01). `POST /v1/ai/ask` takes an
+optional `conversationId`. The planner then sees the last 6 questions of that
+conversation, with what was counted for each and the answer, so "and last month?"
+works. A question that could be read two ways gets one question back, with up to 3
+choices to tap. Every answer comes with up to 3 follow-up questions.
+
+Conversations live only on the server (`ai_conversations`, `ai_turns`), are kept
+90 days after their last question, and belong to the person who asked: nobody
+else can open, rate or delete them (404). When a conversation is reopened, a turn
+whose figures the person may no longer read is shown without its answer. The
+rules (one question at a time; stopping drops the late answer; new, load, rate)
+live in `useChat` and `useChatHistory` in screen-kit. Phone and PC only draw them.

@@ -238,6 +238,15 @@ form), `PhotoViewer` (pinch and double-tap zoom, pager, share), `ConfirmSheet`,
 `ReorderableList` (drag a handle to reorder, iOS style), `SwitchRow` (an on/off
 setting).
 
+- Charts are `TrendChart` (a figure over time: a line with a gradient wash for
+  many points, columns for a few, the comparison period in grey) and
+  `RankChart` (a figure split by store, person or part, largest first), the
+  same on the phone and the PC over `@bolusi/ui/chart`. The number and a plain
+  sentence lead; the chart supports them. Every point answers a touch or a
+  hover with its exact value and comparison; a tap or click opens what it is
+  made of. Axis amounts are short (`formatShortAmount`, "1,2 jt"), figures
+  never. Blue is ours, grey the comparison; red or amber only for something to
+  act on, always with words.
 - When a screen needs something these do not cover, build a reusable
   component in `packages/ui` (with a gallery entry), not a screen-local hack.
 - Flows, not modals or CRUD: each task is a full-screen step with a back arrow

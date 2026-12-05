@@ -1,5 +1,5 @@
-// The AI gateway from the boot config (docs/ai.md): one provider per key set. No key, no gateway,
-// and every AI feature answers that AI is off.
+// The AI gateway from the boot config (docs/ai.md): one provider per key set, free keys apart. No
+// key, no gateway, and every AI feature answers that AI is off.
 import type { ForTenant } from '@bolusi/db-server';
 
 import type { ServerConfig } from '../config.js';
@@ -25,9 +25,16 @@ export function aiGatewayFromConfig(
       ? {}
       : { deepseek: openAiFormatProvider(DEEPSEEK_BASE_URL, ai.deepseekApiKey) }),
   };
+  const freeProviders: AiProviders = {
+    ...(ai.geminiFreeApiKey === undefined ? {} : { gemini: geminiProvider(ai.geminiFreeApiKey) }),
+    ...(ai.qwenFreeApiKey === undefined
+      ? {}
+      : { qwen: openAiFormatProvider(QWEN_BASE_URL, ai.qwenFreeApiKey) }),
+  };
   return createAiGateway({
     forTenant: deps.forTenant,
     providers,
+    freeProviders,
     rpPerUsd: ai.rpPerUsd,
     now: deps.now,
     newId: () => uuidv7(deps.now()),

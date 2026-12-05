@@ -27,7 +27,10 @@ export async function approvedPermit(
   return rows.length === 0 ? null : Math.max(...rows.map((row) => Number(row.amount)));
 }
 
-/** What each approved permit of `kind` on `targetId` was asked for (its command input). */
+/**
+ * What each approved permit of `kind` on `targetId` was asked for (its command input), counting only
+ * the permits `requestedBy` asked for: an owner approves a person, not whoever holds the record next.
+ */
 export async function approvedPermitInputs(
   db: Kysely<never>,
   at: {
@@ -35,6 +38,7 @@ export async function approvedPermitInputs(
     readonly storeId: string;
     readonly kind: string;
     readonly targetId: string;
+    readonly requestedBy: string;
   },
 ): Promise<readonly unknown[]> {
   const rows = await (db as unknown as Kysely<ApprovalsDatabase>)
@@ -44,6 +48,7 @@ export async function approvedPermitInputs(
     .where('storeId', '=', at.storeId)
     .where('kind', '=', at.kind)
     .where('targetId', '=', at.targetId)
+    .where('requestedBy', '=', at.requestedBy)
     .where('status', '=', 'approved')
     .execute();
   return rows.map((row) => JSON.parse(row.inputJson) as unknown);

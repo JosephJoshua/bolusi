@@ -42,6 +42,8 @@ import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
 import {
   createFetchAiLimits,
   createFetchAssistant,
+  createFetchCharts,
+  createFetchConversations,
   createFetchCountSheetReader,
   createFetchReceiptReader,
   createFetchNotaReader,
@@ -713,6 +715,16 @@ function buildRootProps(): RootProps {
       personSession,
     }),
     assistant: createFetchAssistant({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
+      personSession,
+    }),
+    charts: createFetchCharts({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
+      personSession,
+    }),
+    conversations: createFetchConversations({
       baseUrl: apiBaseUrl(),
       deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
       personSession,

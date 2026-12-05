@@ -138,6 +138,8 @@ export const ICON_GLYPHS = Object.freeze({
   buy: 'cart-outline',
   /** Perlu dicek: what waits on an owner or Manajer. */
   attention: 'clipboard-alert-outline',
+  /** Beranda: the owner's saved charts. */
+  beranda: 'view-dashboard-outline',
   /** QuantityStepper: one fewer. (`add` is one more.) */
   decrease: 'minus',
   /** Stock: a count of what is on the shelf. */
@@ -150,6 +152,24 @@ export const ICON_GLYPHS = Object.freeze({
   video: 'video-outline',
   /** A recorded clip: plays it, always beside a label. */
   play: 'play-circle-outline',
+  /** Tanya AI: earlier conversations. */
+  history: 'history',
+  /** Tanya AI: a new conversation. */
+  newChat: 'message-plus-outline',
+  /** Tanya AI: a suggested question that follows on from an answer. */
+  followUp: 'subdirectory-arrow-right',
+  /** Tanya AI: stops waiting for an answer. */
+  stop: 'stop-circle-outline',
+  /** Tanya AI: an answer helped, not yet said / said. */
+  helpful: 'thumb-up-outline',
+  helpfulChosen: 'thumb-up',
+  /** Tanya AI: an answer did not help, not yet said / said. */
+  notHelpful: 'thumb-down-outline',
+  notHelpfulChosen: 'thumb-down',
+  /** Tanya AI's welcome and suggested questions: ask a question. */
+  ask: 'message-question-outline',
+  /** Tanya AI: deletes a kept conversation, after asking. */
+  discard: 'trash-can-outline',
 } as const);
 
 export type IconName = keyof typeof ICON_GLYPHS;

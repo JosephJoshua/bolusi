@@ -22,12 +22,20 @@ import {
   PrintSettings,
   repairAbilities,
   repairSettingsAccess,
+  salesRuntimeOf,
   SlipSettings,
   UncollectedSettings,
   tn,
   useRepairRuntime,
   type IntakeOptionList,
 } from '@bolusi/modules/repair/desktop';
+import {
+  managesPriceCategories,
+  PriceCategoriesSettings,
+  SalesRuntimeProvider,
+  tsales,
+  type SalesRuntime,
+} from '@bolusi/modules/sales/desktop';
 import { managesSearchWords } from '@bolusi/modules/search-words';
 import { SearchWordsSettings } from '@bolusi/modules/search-words/desktop';
 import {
@@ -74,6 +82,7 @@ type SettingsPageKey =
   | 'slip'
   | 'paymentMethods'
   | 'moneyCategories'
+  | 'priceCategories'
   | 'searchWords'
   | `options.${IntakeOptionList}`
   | 'computer';
@@ -106,6 +115,8 @@ export function SettingsPage({
   const methods = useMemo(() => managesPaymentMethods(money), [money]);
   const categories = useMemo(() => managesCategories(money), [money]);
   const words = useMemo(() => managesSearchWords(runtime.searchWords), [runtime]);
+  const sales = useMemo(() => salesRuntimeOf(runtime), [runtime]);
+  const priceCategories = sales !== null && managesPriceCategories(sales);
   const { staff, staffPins, devices, aiLimits } = access;
   // Every label below follows a switch of this PC's language.
   const locale = getLocale();
@@ -175,6 +186,13 @@ export function SettingsPage({
         ],
       },
       {
+        key: 'sales',
+        title: tsales('sales.settings.section'),
+        items: priceCategories
+          ? [{ value: 'priceCategories' as const, label: tsales('sales.categories.title') }]
+          : [],
+      },
+      {
         key: 'intake',
         title: tn('repair.options.title'),
         items: repair.intakeOptions
@@ -202,7 +220,18 @@ export function SettingsPage({
         items: [{ value: 'computer', label: t('auth.pc.settings.thisPc') }],
       },
     ];
-  }, [staff, staffPins, devices, aiLimits, repair, methods, categories, words, locale]);
+  }, [
+    staff,
+    staffPins,
+    devices,
+    aiLimits,
+    repair,
+    methods,
+    categories,
+    priceCategories,
+    words,
+    locale,
+  ]);
 
   const [page, setPage] = useState<SettingsPageKey>(initialPage);
   const [pending, setPending] = useState<(() => void) | null>(null);
@@ -250,6 +279,7 @@ export function SettingsPage({
               page={current}
               person={person}
               access={access}
+              sales={sales}
               onDirtyChange={onDirtyChange}
               onOpenSetup={onOpenSetup}
             />
@@ -274,12 +304,14 @@ function Page({
   page,
   person,
   access,
+  sales,
   onDirtyChange,
   onOpenSetup,
 }: {
   readonly page: SettingsPageKey;
   readonly person: CounterPerson;
   readonly access: SettingsAccess;
+  readonly sales: SalesRuntime | null;
   readonly onDirtyChange: (dirty: boolean) => void;
   readonly onOpenSetup: (() => void) | undefined;
 }): React.JSX.Element {
@@ -330,6 +362,12 @@ function Page({
       return <PaymentMethodsSettings />;
     case 'moneyCategories':
       return <MoneyCategoriesSettings />;
+    case 'priceCategories':
+      return (
+        <SalesRuntimeProvider runtime={sales}>
+          <PriceCategoriesSettings onDirtyChange={onDirtyChange} />
+        </SalesRuntimeProvider>
+      );
     case 'searchWords':
       return <SearchWordsSettings onDirtyChange={onDirtyChange} />;
     case 'computer':

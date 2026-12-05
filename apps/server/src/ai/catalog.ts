@@ -4,6 +4,8 @@
 // answer can never show what the person's own screens would not.
 import {
   type AiBreakdown,
+  type AiFilter,
+  type AiFilters,
   type AiMeasure,
   AI_MEASURE_MAX_DAYS,
   AI_REST_ROW_KEY,
@@ -20,6 +22,7 @@ import {
 } from '@bolusi/modules/money';
 // The business's language is Indonesian: a built-in category is named as Kas names it there.
 import MONEY_ID_CATALOG from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
+import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql, type RawBuilder } from 'kysely';
 
@@ -44,6 +47,8 @@ interface MeasureArgs {
   /** Epoch ms, the first instant after `to`'s store day. */
   readonly beforeMs: number;
   readonly by: AiBreakdown;
+  /** Only what these words name; each one the measure takes (`MeasureDef.filters`). */
+  readonly filter: AiFilters;
 }
 
 interface MeasureDef {
@@ -51,7 +56,49 @@ interface MeasureDef {
   /** The read permission the figures need, in each store they cover. */
   readonly permission: string;
   readonly breakdowns: readonly AiBreakdown[];
+  /** What it can be narrowed to; any other filter is refused rather than ignored. */
+  readonly filters: readonly AiFilter[];
+  /** What stood at the end of the last day (stock on hand), not what happened over the days. */
+  readonly snapshot?: true;
   readonly run: (db: TenantDb, args: MeasureArgs) => Promise<readonly RawRow[]>;
+}
+
+/**
+ * Words matched as the owner says them: every word somewhere in the column, case-blind, so
+ * "redmi note" finds "Xiaomi Redmi Note 10". A word's `%` or `_` is only that character.
+ */
+function wordsIn(column: RawBuilder<unknown>, text: string): RawBuilder<boolean> {
+  const words = text
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word !== '');
+  return sql<boolean>`(${sql.join(
+    words.map((word) => sql`${column} ILIKE ${`%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}`),
+    sql` AND `,
+  )})`;
+}
+
+/** A row's column is one of the business's records whose name holds the words. */
+function namedIn(
+  column: RawBuilder<unknown>,
+  table: 'users' | 'inventory_items' | 'purchasing_suppliers',
+  text: string,
+): RawBuilder<boolean> {
+  return sql<boolean>`${column} IN (SELECT n.id FROM ${sql.table(table)} n WHERE ${wordsIn(
+    sql.ref('n.name'),
+    text,
+  )})`;
+}
+
+/** Every filter given, as conditions on a servisan `t`. */
+function ticketFilter(filter: AiFilters): RawBuilder<boolean>[] {
+  return [
+    filter.brand === undefined ? null : wordsIn(sql.ref('t.device_brand'), filter.brand),
+    filter.model === undefined ? null : wordsIn(sql.ref('t.device_model'), filter.model),
+    filter.technician === undefined
+      ? null
+      : namedIn(sql.ref('t.technician_id'), 'users', filter.technician),
+  ].filter((condition) => condition !== null);
 }
 
 /** The store day an epoch-ms column falls on, as `YYYY-MM-DD`. */
@@ -69,6 +116,7 @@ function keyOf(
     brand?: RawBuilder<unknown>;
     category?: RawBuilder<unknown>;
     item?: RawBuilder<unknown>;
+    supplier?: RawBuilder<unknown>;
   },
 ): RawBuilder<string> {
   switch (by) {
@@ -87,23 +135,35 @@ function keyOf(
       return sql<string>`COALESCE(${columns.category ?? sql`NULL`}::text, '')`;
     case 'item':
       return sql<string>`COALESCE(${columns.item ?? sql`NULL`}::text, '')`;
+    case 'supplier':
+      return sql<string>`COALESCE(${columns.supplier ?? sql`NULL`}::text, '')`;
   }
 }
 
-/** Servisan counted by the moment named by `at`, among those `where` keeps. */
+/**
+ * Servisan counted by the moment named by `at`, among those `where` keeps; `open` counts those
+ * still in the shop at the end of the last day (taken in, neither handed back nor cancelled yet).
+ */
 function ticketCount(
-  at: 'created_at' | 'returned_at' | 'cancelled_at',
+  at: 'created_at' | 'returned_at' | 'cancelled_at' | 'open',
   where: RawBuilder<boolean>,
 ) {
   return async (db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> => {
-    const atColumn = sql.ref(`t.${at}`);
+    const atColumn = sql.ref(`t.${at === 'open' ? 'created_at' : at}`);
     const key = keyOf(args.by, {
       store: sql.ref('t.store_id'),
       at: atColumn,
       technician: sql.ref('t.technician_id'),
       brand: sql.ref('t.device_brand'),
     });
-    const rows = await db
+    const before = args.beforeMs;
+    const window =
+      at === 'open'
+        ? sql<boolean>`t.created_at < ${before}
+            AND (t.returned_at IS NULL OR t.returned_at >= ${before})
+            AND (t.cancelled_at IS NULL OR t.cancelled_at >= ${before})`
+        : sql<boolean>`${atColumn} >= ${args.fromMs} AND ${atColumn} < ${before}`;
+    let query = db
       .selectFrom('repairTickets as t')
       .select([
         key.as('key'),
@@ -112,10 +172,10 @@ function ticketCount(
         sql<string>`mode() WITHIN GROUP (ORDER BY btrim(t.device_brand))`.as('label'),
       ])
       .where('t.storeId', 'in', [...args.storeIds])
-      .where(sql<boolean>`${atColumn} >= ${args.fromMs} AND ${atColumn} < ${args.beforeMs}`)
-      .where(where)
-      .groupBy(sql`1`)
-      .execute();
+      .where(window)
+      .where(where);
+    for (const condition of ticketFilter(args.filter)) query = query.where(condition);
+    const rows = await query.groupBy(sql`1`).execute();
     return rows.map((row) => ({
       key: row.key,
       value: Number(row.value),
@@ -164,6 +224,7 @@ async function partsUsed(db: TenantDb, args: MeasureArgs): Promise<readonly RawR
     .where('m.useKind', 'is not', null)
     .where('m.at', '>=', String(args.fromMs))
     .where('m.at', '<', String(args.beforeMs))
+    .where(partFilter(args.filter))
     .groupBy(sql`1`)
     // A part taken and put back within the range was not used.
     .having(sql<boolean>`-SUM(m.qty) <> 0`)
@@ -171,10 +232,90 @@ async function partsUsed(db: TenantDb, args: MeasureArgs): Promise<readonly RawR
   return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
 }
 
+/** A part filter as a condition on a movement `m`; with none, every part. */
+function partFilter(filter: AiFilters): RawBuilder<boolean> {
+  return filter.part === undefined
+    ? sql<boolean>`TRUE`
+    : namedIn(sql.ref('m.item_id'), 'inventory_items', filter.part);
+}
+
+/** Pieces in a store's usable stock at the end of the last day ("Rusak" kept apart is not). */
+async function stockOnHand(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const key = keyOf(args.by, {
+    store: sql.ref('m.store_id'),
+    at: sql.ref('m.at'),
+    item: sql.ref('m.item_id'),
+  });
+  // What one movement changed the usable stock by, as inventory's `placeQty` reads it.
+  const qty = sql`(CASE WHEN m.place = 'stock' THEN m.qty ELSE 0 END
+    - CASE WHEN m.from_place = 'stock' THEN m.qty ELSE 0 END)`;
+  const rows = await db
+    .selectFrom('inventoryMovements as m')
+    .select([key.as('key'), sql<string>`COALESCE(SUM(${qty}), 0)`.as('value')])
+    .where('m.storeId', 'in', [...args.storeIds])
+    .where('m.at', '<', String(args.beforeMs))
+    .where(partFilter(args.filter))
+    .groupBy(sql`1`)
+    .having(sql<boolean>`SUM(${qty}) <> 0`)
+    .execute();
+  return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
+}
+
+/**
+ * What the suppliers' bills dated in the range came to: their parts plus their charges, void bills
+ * left out. Narrowed to a part, only that part's lines count (a bill's charges belong to no part).
+ */
+async function bought(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const key = keyOf(args.by, {
+    store: sql.ref('b.store_id'),
+    at: sql.ref('b.billed_on'),
+    supplier: sql.ref('b.supplier_id'),
+  });
+  const bills = sql<boolean>`b.status = 'open'
+      AND b.store_id IN (${sql.join(args.storeIds.map((id) => sql`${id}`))})
+      AND b.billed_on >= ${args.fromMs} AND b.billed_on < ${args.beforeMs}
+      ${
+        args.filter.supplier === undefined
+          ? sql``
+          : sql`AND ${namedIn(sql.ref('b.supplier_id'), 'purchasing_suppliers', args.filter.supplier)}`
+      }`;
+  const lines = await db
+    .selectFrom('purchasingBillLines as l')
+    .innerJoin('purchasingBills as b', 'b.id', 'l.billId')
+    .select([key.as('key'), sql<string>`COALESCE(SUM(l.qty * l.unit_price), 0)`.as('value')])
+    .where(bills)
+    .where(
+      args.filter.part === undefined
+        ? sql<boolean>`TRUE`
+        : namedIn(sql.ref('l.item_id'), 'inventory_items', args.filter.part),
+    )
+    .groupBy(sql`1`)
+    .execute();
+  const charges =
+    args.filter.part !== undefined
+      ? []
+      : await db
+          .selectFrom('purchasingBills as b')
+          .select([key.as('key'), sql<string>`COALESCE(SUM(b.charges), 0)`.as('value')])
+          .where(bills)
+          .groupBy(sql`1`)
+          .execute();
+  const sums = new Map<string, number>();
+  for (const row of [...lines, ...charges]) {
+    sums.set(row.key, (sums.get(row.key) ?? 0) + Number(row.value));
+  }
+  return [...sums].filter(([, value]) => value !== 0).map(([key, value]) => ({ key, value }));
+}
+
 const REPAIR_BREAKDOWNS = ['total', 'store', 'day', 'technician', 'brand'] as const;
 const MONEY_BREAKDOWNS = ['total', 'store', 'day'] as const;
 const CATEGORY_BREAKDOWNS = ['total', 'store', 'day', 'category'] as const;
 const PART_BREAKDOWNS = ['total', 'store', 'day', 'item'] as const;
+// What stood at one moment has no days to split by.
+const OPEN_BREAKDOWNS = ['total', 'store', 'technician', 'brand'] as const;
+const STOCK_BREAKDOWNS = ['total', 'store', 'item'] as const;
+const BOUGHT_BREAKDOWNS = ['total', 'store', 'day', 'supplier'] as const;
+const REPAIR_FILTERS = ['brand', 'model', 'technician'] as const;
 
 export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   // Servisan taken in.
@@ -182,6 +323,7 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     unit: 'count',
     permission: REPAIR_PERMISSION.read,
     breakdowns: REPAIR_BREAKDOWNS,
+    filters: REPAIR_FILTERS,
     run: ticketCount('created_at', sql<boolean>`TRUE`),
   },
   // Servisan handed back to the customer after a repair (a cancelled one handed back is not).
@@ -189,12 +331,14 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     unit: 'count',
     permission: REPAIR_PERMISSION.read,
     breakdowns: REPAIR_BREAKDOWNS,
+    filters: REPAIR_FILTERS,
     run: ticketCount('returned_at', sql<boolean>`t.cancelled_at IS NULL`),
   },
   'repair.cancelled': {
     unit: 'count',
     permission: REPAIR_PERMISSION.read,
     breakdowns: REPAIR_BREAKDOWNS,
+    filters: REPAIR_FILTERS,
     run: ticketCount('cancelled_at', sql<boolean>`TRUE`),
   },
   // What customers paid, by every method, payments cancelled since left out.
@@ -202,12 +346,14 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     unit: 'rupiah',
     permission: MONEY_PERMISSION.read,
     breakdowns: MONEY_BREAKDOWNS,
+    filters: [],
     run: entrySum('payment_received'),
   },
   'money.refunds': {
     unit: 'rupiah',
     permission: MONEY_PERMISSION.read,
     breakdowns: MONEY_BREAKDOWNS,
+    filters: [],
     run: entrySum('refund_paid'),
   },
   // Biaya toko: what the stores spent from Kas on running costs, by the category it was filed under.
@@ -215,6 +361,7 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     unit: 'rupiah',
     permission: MONEY_PERMISSION.read,
     breakdowns: CATEGORY_BREAKDOWNS,
+    filters: [],
     run: entrySum('cash_moved', 'expense'),
   },
   // Uang masuk lain: money in that is not a customer's payment (scrap sold, cashback).
@@ -222,19 +369,61 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     unit: 'rupiah',
     permission: MONEY_PERMISSION.read,
     breakdowns: CATEGORY_BREAKDOWNS,
+    filters: [],
     run: entrySum('cash_moved', 'income'),
   },
   'inventory.used': {
     unit: 'count',
     permission: INVENTORY_PERMISSION.read,
     breakdowns: PART_BREAKDOWNS,
+    filters: ['part'],
     run: partsUsed,
+  },
+  // Servisan still in the shop at the end of the last day: taken in, not handed back or cancelled.
+  'repair.open': {
+    unit: 'count',
+    permission: REPAIR_PERMISSION.read,
+    breakdowns: OPEN_BREAKDOWNS,
+    filters: REPAIR_FILTERS,
+    snapshot: true,
+    run: ticketCount('open', sql<boolean>`TRUE`),
+  },
+  'inventory.stock': {
+    unit: 'count',
+    permission: INVENTORY_PERMISSION.read,
+    breakdowns: STOCK_BREAKDOWNS,
+    filters: ['part'],
+    snapshot: true,
+    run: stockOnHand,
+  },
+  // Bills carry buy prices, so they need "Tagihan supplier" (owners by default).
+  'purchasing.bought': {
+    unit: 'rupiah',
+    permission: PURCHASING_PERMISSION.bills,
+    breakdowns: BOUGHT_BREAKDOWNS,
+    filters: ['supplier', 'part'],
+    run: bought,
   },
 };
 
 /** Which breakdowns a measure takes, for the planner and the screens. */
 export function measureBreakdowns(measure: AiMeasure): readonly AiBreakdown[] {
   return MEASURES[measure].breakdowns;
+}
+
+/** The read permission a measure's figures need, in each store they cover. */
+export function measurePermission(measure: AiMeasure): string {
+  return MEASURES[measure].permission;
+}
+
+/** Which filters a measure takes, for the planner. */
+export function measureFilters(measure: AiMeasure): readonly AiFilter[] {
+  return MEASURES[measure].filters;
+}
+
+/** Whether a measure counts what stood at the end of its last day. */
+export function measureIsSnapshot(measure: AiMeasure): boolean {
+  return MEASURES[measure].snapshot === true;
 }
 
 /** A store day's first instant, epoch ms. */
@@ -254,7 +443,17 @@ export async function runMeasure(
 ): Promise<MeasureRes> {
   const def = MEASURES[query.measure];
   if (!def.breakdowns.includes(query.by)) throw new ApiError('VALIDATION_FAILED');
-  const fromMs = dayStart(query.from);
+  const filter = query.filter ?? {};
+  if (
+    (Object.keys(filter) as AiFilter[]).some(
+      (name) => filter[name] !== undefined && !def.filters.includes(name),
+    )
+  ) {
+    throw new ApiError('VALIDATION_FAILED');
+  }
+  // What stood at one moment is read at the end of the last day, whatever the first.
+  const from = def.snapshot === true ? query.to : query.from;
+  const fromMs = dayStart(from);
   const beforeMs = dayStart(query.to) + DAY_MS;
   if (Number.isNaN(fromMs) || Number.isNaN(beforeMs) || beforeMs <= fromMs) {
     throw new ApiError('VALIDATION_FAILED');
@@ -266,13 +465,19 @@ export async function runMeasure(
   if (storeIds.some((id) => !allowed.has(id))) throw new ApiError('PERMISSION_DENIED');
 
   const raw =
-    storeIds.length === 0 ? [] : await def.run(db, { storeIds, fromMs, beforeMs, by: query.by });
-  const stores = await db
-    .selectFrom('stores')
-    .select(['id', 'name'])
-    .where('id', 'in', storeIds.length === 0 ? [''] : [...storeIds])
-    .orderBy('name')
-    .execute();
+    storeIds.length === 0
+      ? []
+      : await def.run(db, { storeIds, fromMs, beforeMs, by: query.by, filter });
+  // Store ids are uuids: with none to read, nothing is asked.
+  const stores =
+    storeIds.length === 0
+      ? []
+      : await db
+          .selectFrom('stores')
+          .select(['id', 'name'])
+          .where('id', 'in', [...storeIds])
+          .orderBy('name')
+          .execute();
   const labels = await labelsOf(db, query.measure, query.by, raw, stores);
   const sorted = raw
     .map((row) => ({
@@ -288,10 +493,13 @@ export async function runMeasure(
   return {
     measure: query.measure,
     unit: def.unit,
-    from: query.from,
+    from,
     to: query.to,
     by: query.by,
     stores: stores.map((store) => ({ id: store.id, name: store.name })),
+    ...(query.storeIds === undefined ? {} : { scoped: true }),
+    ...(query.filter === undefined ? {} : { filter: query.filter }),
+    ...(def.snapshot === true ? { snapshot: true } : {}),
     rows: foldTail(query.by, sorted),
     total: raw.reduce((sum, row) => sum + row.value, 0),
   };
@@ -300,7 +508,11 @@ export async function runMeasure(
 /** The most rows a breakdown by part or brand lists; the rest are added into one last row. */
 export const MEASURE_ROWS_MAX = 10;
 /** What the rest row counts, by breakdown. */
-const REST_NOUN: Partial<Record<AiBreakdown, string>> = { item: 'sparepart', brand: 'merek' };
+const REST_NOUN: Partial<Record<AiBreakdown, string>> = {
+  item: 'sparepart',
+  brand: 'merek',
+  supplier: 'supplier',
+};
 
 /**
  * A long tail (a hundred parts in a month) kept short: the largest rows, then "12 sparepart lain"
@@ -362,6 +574,18 @@ async function labelsOf(
               .where('id', 'in', ids)
               .execute();
       return new Map(items.map((item) => [item.id, item.name] as const));
+    }
+    case 'supplier': {
+      const ids = rows.map((row) => row.key).filter((key) => key !== '');
+      const suppliers =
+        ids.length === 0
+          ? []
+          : await db
+              .selectFrom('purchasingSuppliers')
+              .select(['id', 'name'])
+              .where('id', 'in', ids)
+              .execute();
+      return new Map(suppliers.map((supplier) => [supplier.id, supplier.name] as const));
     }
   }
 }

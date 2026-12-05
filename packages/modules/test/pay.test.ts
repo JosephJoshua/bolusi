@@ -163,6 +163,18 @@ describe('commission on servisan', () => {
     expect((await statement(h, h.technician2Id)).commission.owed).toBe(0);
   });
 
+  test('goes to whoever finished it, not to someone who took the phone once it was repaired', async () => {
+    const h = await harness(9108);
+    await h.pay('setStoreCommission', { commissionPercent: 40 }, h.storeOwnerId);
+    const { itemId } = await stockedLcd(h);
+    const ticketId = await repairedWithLcd(h, itemId);
+    // Taken with no work left to do: the phone now goes home under the second technician.
+    await h.run('claimTicket', { ticketId }, h.technician2Id);
+    await handedOver(h, ticketId);
+    expect((await statement(h, h.technicianId)).commission.owed).toBe(180_000);
+    expect((await statement(h, h.technician2Id)).commission.owed).toBe(0);
+  });
+
   test("a technician's own rate wins over the store's", async () => {
     const h = await harness(9103);
     await h.pay('setStoreCommission', { commissionPercent: 40 }, h.storeOwnerId);

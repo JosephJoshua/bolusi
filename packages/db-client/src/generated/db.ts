@@ -136,6 +136,7 @@ export interface InventoryItems {
   id: string | null;
   name: string;
   nameAuto: number;
+  productId: string | null;
   tenantId: string;
   updatedAt: number;
   updatedBy: string;
@@ -974,6 +975,25 @@ export interface SalesPriceCategories {
   updatedBy: string;
 }
 
+export interface SalesPrices {
+  categoryId: string;
+  itemId: string;
+  price: number;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
+export interface SalesStorePrices {
+  categoryId: string;
+  itemId: string;
+  price: number;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SearchWords {
   groupsJson: string;
   tenantId: string;
@@ -1115,6 +1135,8 @@ export interface DB {
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
   salesPriceCategories: SalesPriceCategories;
+  salesPrices: SalesPrices;
+  salesStorePrices: SalesStorePrices;
   searchWords: SearchWords;
   syncState: SyncState;
   userPinVerifiers: UserPinVerifiers;

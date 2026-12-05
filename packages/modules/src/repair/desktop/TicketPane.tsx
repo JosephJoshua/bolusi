@@ -140,7 +140,7 @@ type Step =
   | { readonly kind: 'print' }
   | { readonly kind: 'approval'; readonly requestId: string }
   | { readonly kind: 'refund' }
-  | { readonly kind: 'reduce' }
+  | { readonly kind: 'reduce'; readonly suggested?: number }
   | { readonly kind: 'takePart' };
 
 export interface TicketPaneProps {
@@ -1120,6 +1120,7 @@ export function TicketPane({
             discounted={discountsStanding(row.quoteLines)}
             onDone={() => finishStep(undefined)}
             onAsked={asked}
+            onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
           />
         );
       case 'proposePrice':
@@ -1129,6 +1130,7 @@ export function TicketPane({
             mode="propose"
             discounted={discountsStanding(row.quoteLines)}
             onDone={() => finishStep(undefined)}
+            onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
           />
         );
       case 'proposal':
@@ -1173,7 +1175,7 @@ export function TicketPane({
             {step.kind === 'refund' ? (
               <RefundDialog {...props} />
             ) : (
-              <ReduceChargeDialog {...props} />
+              <ReduceChargeDialog {...props} suggested={step.suggested} />
             )}
           </MoneyRuntimeProvider>
         );

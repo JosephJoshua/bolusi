@@ -626,15 +626,18 @@ export function RefundDialog({
 /** An owner takes (part of) what a customer owes off a bill already charged. */
 export function ReduceChargeDialog({
   target,
+  suggested,
   onDone,
   onAsked,
   onClose,
 }: TaskProps & {
   readonly target: MoneyTarget;
+  /** What to fill in instead of the whole debt. */
+  readonly suggested?: number | undefined;
   /** Beyond a manager's limit an owner is asked instead, and this runs once asked. */
   readonly onAsked?: (() => void) | undefined;
 }): React.JSX.Element {
-  const form = useReduceCharge(target, { onDone, onAsked });
+  const form = useReduceCharge(target, { onDone, onAsked }, suggested);
   const { runner, submit } = form;
   const amount = rupiah(form.digits);
   const testId = 'money.desk.reduce';

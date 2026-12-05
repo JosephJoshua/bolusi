@@ -8,6 +8,8 @@ import { AI_SCAN_FEATURES, type AiFeature, type AiLimitScope } from '@bolusi/sch
 import type { TenantDb } from '@bolusi/db-server';
 import { sql } from 'kysely';
 
+import type { AiAccount } from './models.js';
+
 /** A business with no limit of its own gets this much a month (Joseph, 2026-11-28). */
 export const DEFAULT_BUSINESS_LIMIT_RP = 500_000;
 /** The share of the business limit kept for scans. */
@@ -165,6 +167,8 @@ export async function reserveCall(
     readonly caller: AiCaller;
     readonly feature: AiFeature;
     readonly model: string;
+    /** Which of the provider's keys it goes out on; a free key's call reserves nothing. */
+    readonly account: AiAccount;
     readonly worstMilliRp: number;
     readonly now: number;
   },
@@ -193,6 +197,7 @@ export async function reserveCall(
       userId: call.caller.userId,
       feature: call.feature,
       model: call.model,
+      account: call.account,
       status: 'reserved',
       reservedMrp: String(call.worstMilliRp),
       createdAt: String(call.now),
@@ -204,7 +209,10 @@ export async function settleCall(
   db: TenantDb,
   id: string,
   outcome: {
+    /** What the business pays: nothing on a free key. */
     readonly costMilliRp: number;
+    /** What it would have cost at the listed price. */
+    readonly listMilliRp: number;
     readonly tokens: {
       readonly input: number;
       readonly cachedInput: number;
@@ -221,6 +229,7 @@ export async function settleCall(
     .set({
       status: outcome.error === undefined || outcome.costMilliRp > 0 ? 'settled' : 'failed',
       costMrp: String(outcome.costMilliRp),
+      listMrp: String(outcome.listMilliRp),
       inputTokens: outcome.tokens.input,
       cachedTokens: outcome.tokens.cachedInput,
       outputTokens: outcome.tokens.output,

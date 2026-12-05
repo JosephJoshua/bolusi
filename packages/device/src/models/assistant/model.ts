@@ -1,10 +1,22 @@
 // "Tanya AI" (docs/ai.md, "The assistant's catalog"): an owner's question, the answer the server
 // worded, and beside it each figure the answer came from, so every number can be checked. Both apps
 // draw these; the wording of periods, stores and amounts lives here once.
-import { AI_REST_ROW_KEY, type AiMeasure, type AskRes, type MeasureRes } from '@bolusi/schemas';
-import { formatMoney, formatNumber, t } from '@bolusi/i18n';
+import {
+  AI_FILTERS,
+  AI_REST_ROW_KEY,
+  type AiFilters,
+  type AiMeasure,
+  type AskRes,
+  type ChartSpec,
+  type ConversationRes,
+  type ConversationsRes,
+  type MeasureRes,
+} from '@bolusi/schemas';
+import { formatMoney, formatNumber, formatShortAmount, t } from '@bolusi/i18n';
 
 import { aiMonthName } from '../ai-limits/model.js';
+
+import { chartSpec } from './spec.js';
 
 /** The longest question the server takes. */
 export const ASSISTANT_QUESTION_MAX = 500;
@@ -15,6 +27,7 @@ export const ASSISTANT_EXAMPLES = [
   { id: 'month', question: () => t('auth.assistant.example.month') },
   { id: 'costs', question: () => t('auth.assistant.example.costs') },
   { id: 'parts', question: () => t('auth.assistant.example.parts') },
+  { id: 'stock', question: () => t('auth.assistant.example.stock') },
 ] as const;
 
 /** One figure the answer was worded from, as a card shows it. */
@@ -22,10 +35,23 @@ export interface AssistantFigure {
   readonly key: string;
   /** "Servisan masuk". */
   readonly title: string;
-  /** "30 November 2026", "1–30 November 2026", "30 November – 1 Desember 2026". */
+  /**
+   * "30 November 2026", "1–30 November 2026", "30 November – 1 Desember 2026"; "Per 30 November
+   * 2026" for what stood at the end of a day (stock on hand).
+   */
   readonly period: string;
+  /**
+   * What it was narrowed to, "Merek Samsung · Teknisi Andi" (a part by its own words, under a title
+   * that already says "Sparepart"), or null for everything.
+   */
+  readonly filter: string | null;
   /** "Sorong Kota", "Sorong Kota, Sentani", or "Belum ada toko". */
   readonly stores: string;
+  /**
+   * The line under the title: the period, then the stores, unless the rows already name each
+   * store ("1–30 November 2026 · Sorong Kota, Sentani", or "1–30 November 2026" per store).
+   */
+  readonly meta: string;
   /** "3" or "Rp 150.000". */
   readonly totalText: string;
   /** The breakdown, largest first (days in order); empty for a total. */
@@ -44,30 +70,57 @@ export interface AssistantFigure {
   readonly days: AssistantDays | null;
 }
 
-/** A day-by-day column chart: one column per day, the tallest labelled. */
+/** A day-by-day chart: every day of the period in order, a day with none at 0. */
 export interface AssistantDays {
-  readonly columns: readonly {
-    readonly day: string;
-    /** "30 November 2026: 12", what pointing at or reading the column says. */
-    readonly label: string;
-    /** The day's figure, 0 for a day with none. */
-    readonly value: number;
-    readonly share: number;
-  }[];
-  /** "Tertinggi Rp 1.305.000 (27 Nov)", over the chart's top line. */
+  /** The days as chart points (`TrendChart`): what pointing at each one says. */
+  readonly points: readonly DayPoint[];
+  /** A line over a long period, columns over a short one. */
+  readonly kind: 'area' | 'columns';
+  /** Short axis amounts: "1,2 jt", "12". */
+  readonly tick: (value: number) => string;
+  /** A count, whose axis steps stay whole. */
+  readonly whole: boolean;
+  /** "Tertinggi Rp 1.305.000 (27 Nov)", said over the chart and read out for it. */
   readonly peak: string;
-  /** "1 Nov" and "30 Nov" under the first and last column. */
-  readonly first: string;
-  readonly last: string;
+  /** The same, as the phone's readout shows it until a day is touched: "Tertinggi, 27 Nov". */
+  readonly resting: { readonly title: string; readonly value: string };
 }
 
-/** The longest period drawn as day columns; a longer one keeps its rows only. */
+/** One day of a day chart, as `TrendChart` (`@bolusi/ui/chart`) draws and reads it. */
+export interface DayPoint {
+  readonly key: string;
+  readonly value: number;
+  readonly compare: null;
+  /** "27 Nov". */
+  readonly axisLabel: string;
+  readonly tip: {
+    readonly title: string;
+    readonly value: string;
+    readonly compare: null;
+    readonly change: null;
+  };
+}
+
+/** The most days drawn as columns; more read better as a line. */
+export const ASSISTANT_COLUMNS_MAX = 14;
+
+/** The longest period drawn as a day chart; a longer one keeps its rows only. */
 export const ASSISTANT_DAYS_MAX = 62;
+
+/** A figure of an answer, with what keeping it on Beranda saves. */
+export interface AnsweredFigure extends AssistantFigure {
+  readonly spec: ChartSpec;
+}
 
 export interface AssistantAnswer {
   /** Null when nothing could answer it. */
   readonly answer: string | null;
-  readonly figures: readonly AssistantFigure[];
+  readonly figures: readonly AnsweredFigure[];
+  /** Questions to ask next, or the choices of a question back; tapping one asks it. */
+  readonly followUps: readonly string[];
+  /** The conversation and turn it was kept as, when the server kept it. */
+  readonly conversationId: string | null;
+  readonly turnId: string | null;
 }
 
 /** Why there is no answer, as the screen says it. */
@@ -96,6 +149,16 @@ export function periodName(from: string, to: string): string {
   if (fy === ty && fm === tm) return `${String(Number(fd))}–${dayName(to)}`;
   if (fy === ty) return `${dayName(from).replace(` ${fy ?? ''}`, '')} – ${dayName(to)}`;
   return `${dayName(from)} – ${dayName(to)}`;
+}
+
+/** A filter as the card says it, in the catalog's order. */
+export function filterName(filter: AiFilters | undefined): string | null {
+  if (filter === undefined) return null;
+  const parts = AI_FILTERS.flatMap((name) => {
+    const words = filter[name];
+    return words === undefined ? [] : [t(`auth.assistant.filter.${name}`, { words })];
+  });
+  return parts.length === 0 ? null : parts.join(' · ');
 }
 
 function amount(unit: MeasureRes['unit'], value: number): string {
@@ -129,18 +192,29 @@ function dayColumns(result: MeasureRes): AssistantDays | null {
   const peak = Math.max(0, ...days.map((day) => byDay.get(day) ?? 0));
   const peakDay = days.find((day) => (byDay.get(day) ?? 0) === peak) ?? result.from;
   return {
-    columns: days.map((day) => {
+    points: days.map((day) => {
       const value = byDay.get(day) ?? 0;
       return {
-        day,
-        label: `${dayName(day)}: ${amount(result.unit, value)}`,
+        key: day,
         value,
-        share: peak === 0 ? 0 : Math.max(0, value) / peak,
+        compare: null,
+        axisLabel: shortDay(day),
+        tip: {
+          title: dayName(day),
+          value: amount(result.unit, value),
+          compare: null,
+          change: null,
+        },
       };
     }),
+    kind: days.length > ASSISTANT_COLUMNS_MAX ? 'area' : 'columns',
+    whole: result.unit !== 'rupiah',
+    tick: result.unit === 'rupiah' ? formatShortAmount : (value) => formatNumber(value),
     peak: t('auth.assistant.peak', { amount: amount(result.unit, peak), day: shortDay(peakDay) }),
-    first: shortDay(days[0] ?? result.from),
-    last: shortDay(days[days.length - 1] ?? result.to),
+    resting: {
+      title: t('auth.assistant.peakDay', { day: dayName(peakDay) }),
+      value: amount(result.unit, peak),
+    },
   };
 }
 
@@ -156,16 +230,23 @@ export function assistantFigure(result: MeasureRes, index: number): AssistantFig
   const rows: readonly MeasureRes['rows'][number][] =
     days === null
       ? result.rows
-      : days.columns.map((column) => ({ key: column.day, label: column.day, value: column.value }));
+      : days.points.map((point) => ({ key: point.key, label: point.key, value: point.value }));
+  const stores =
+    result.stores.length === 0
+      ? t('auth.assistant.noStores')
+      : // A store's name never breaks across lines; the list breaks between names.
+        result.stores.map((store) => store.name.replace(/ /g, '\u00A0')).join(', ');
+  const period =
+    result.snapshot === true
+      ? t('auth.assistant.asOf', { day: dayName(result.to) })
+      : periodName(result.from, result.to);
   return {
     key: `${String(index)}:${result.measure}:${result.by}`,
     title: measureName(result.measure),
-    period: periodName(result.from, result.to),
-    stores:
-      result.stores.length === 0
-        ? t('auth.assistant.noStores')
-        : // A store's name never breaks across lines; the list breaks between names.
-          result.stores.map((store) => store.name.replace(/ /g, '\u00A0')).join(', '),
+    period,
+    filter: filterName(result.filter),
+    stores,
+    meta: result.by === 'store' && result.stores.length > 0 ? period : `${period} · ${stores}`,
     totalText: amount(result.unit, result.total),
     rows:
       result.by === 'total'
@@ -194,8 +275,90 @@ export function assistantAnswer(res: AskRes): AssistantAnswer {
   return {
     // An amount never breaks after "Rp", however the model spaced it.
     answer: res.answer === null ? null : res.answer.replace(/\bRp\s+(?=\d)/g, 'Rp\u00A0'),
-    figures: res.results.map(assistantFigure),
+    figures: res.results.map((result, index) => ({
+      ...assistantFigure(result, index),
+      spec: chartSpec(result, res.today),
+    })),
+    followUps: res.followUps ?? [],
+    conversationId: res.conversationId ?? null,
+    turnId: res.turnId ?? null,
   };
+}
+
+/** One question of a conversation and what came back. */
+export interface AssistantTurn {
+  readonly key: string;
+  readonly question: string;
+  /** Null while it is being answered. */
+  readonly outcome: AssistantOutcome | null;
+  /** Its answer is no longer shown: the person may not read a figure it came from any more. */
+  readonly hidden: boolean;
+  /** The person's thumbs up (true) or down (false), if given. */
+  readonly helpful: boolean | null;
+}
+
+/** A kept conversation, as the history lists it. */
+export interface AssistantConversation {
+  readonly id: string;
+  readonly title: string;
+  /** "Hari ini", "Kemarin" or "28 November 2026", by the device's own day. */
+  readonly when: string;
+}
+
+/** The device's own day of an epoch-ms time, `2026-11-30`. */
+function localDay(at: number): string {
+  const date = new Date(at);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** When a conversation was last asked in, as the history says it. */
+export function conversationWhen(updatedAt: number, now: number): string {
+  const day = localDay(updatedAt);
+  if (day === localDay(now)) return t('auth.assistant.history.today');
+  if (day === localDay(now - 86_400_000)) return t('auth.assistant.history.yesterday');
+  return dayName(day);
+}
+
+export function assistantConversations(
+  res: ConversationsRes,
+  now: number,
+): readonly AssistantConversation[] {
+  return res.conversations.map((one) => ({
+    id: one.id,
+    title: one.title,
+    when: conversationWhen(one.updatedAt, now),
+  }));
+}
+
+/** A reopened conversation's turns, each answered as it was then. */
+export function conversationTurns(res: ConversationRes): readonly AssistantTurn[] {
+  return res.turns.map((turn) => ({
+    key: turn.id,
+    question: turn.question,
+    outcome: {
+      kind: 'answered',
+      answer: assistantAnswer({
+        answer: turn.answer,
+        results: turn.results,
+        today: turn.today,
+        followUps: turn.followUps,
+        conversationId: res.id,
+        turnId: turn.id,
+      }),
+    },
+    hidden: turn.hidden === true,
+    helpful: turn.helpful,
+  }));
+}
+
+/** Where an answer was kept on the server, to ask on in and rate; null when it was not kept. */
+export function assistantKept(
+  outcome: AssistantOutcome,
+): { readonly conversationId: string; readonly turnId: string } | null {
+  if (outcome.kind !== 'answered') return null;
+  const { conversationId, turnId } = outcome.answer;
+  return conversationId === null || turnId === null ? null : { conversationId, turnId };
 }
 
 /** Why no answer came, as the screen says it. */

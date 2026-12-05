@@ -34,6 +34,8 @@
     "wrongUse": "Data servisan tidak cocok. Coba lagi.",
     "categoryNotFound": "Kategori ini tidak ada.",
     "categoryInvalid": "Kolom atau format nama kategori ini belum benar.",
+    "optionInvalid": "Pilihan ini belum lengkap. Pilih kategori dengan kolom stok per pilihan, lalu isi satu nilainya.",
+    "optionTaken": "Produk ini sudah punya pilihan tersebut.",
     "wrongSource": "Data pesanan tidak sesuai.",
     "transferNotFound": "Transfer ini tidak ditemukan di toko ini.",
     "transferMismatch": "Data transfer tidak sesuai.",
@@ -221,7 +223,8 @@
     "archived": "Barang diarsipkan.",
     "restored": "Barang aktif kembali.",
     "taken": "Sparepart diambil.",
-    "putBack": "Sparepart dikembalikan ke stok."
+    "putBack": "Sparepart dikembalikan ke stok.",
+    "pricesSaved": "Harga jual disimpan."
   },
   "discard": {
     "title": "Keluar tanpa menyimpan?",
