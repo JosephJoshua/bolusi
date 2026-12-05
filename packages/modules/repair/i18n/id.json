@@ -38,7 +38,8 @@
     "pricePartSet": "Sparepart margin diatur",
     "pickupReminded": "Pelanggan dikabari",
     "reviewAsked": "Ulasan diminta",
-    "storeRemindersChanged": "Pengingat pelanggan diubah"
+    "storeRemindersChanged": "Pengingat pelanggan diubah",
+    "storeLateDaysChanged": "Batas servisan terlambat diubah"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -91,6 +92,7 @@
       "pickup": "Siap diambil",
       "returned": "Sudah diambil",
       "unassigned": "Belum ada teknisi",
+      "late": "Terlambat",
       "cancelled": "Dibatalkan",
       "uncollected": "Belum diambil",
       "inStore": "Di toko",
@@ -109,6 +111,7 @@
       "active": "Belum ada servisan aktif.",
       "mine": "Belum ada tugas untuk Anda.",
       "unassigned": "Semua servisan sudah ada teknisinya.",
+      "late": "Tidak ada servisan yang terlambat.",
       "pickup": "Belum ada HP yang siap diambil.",
       "uncollected": "Tidak ada HP yang lama belum diambil.",
       "returned": "Belum ada HP yang diambil.",
@@ -120,6 +123,7 @@
     },
     "missing": "Tidak ditemukan saat cek",
     "reminded": "Dikabari {count} kali",
+    "late": "Terlambat {days} hari",
     "remindWaited": "Sudah siap {days} hari",
     "remindNth1": "Pengingat pertama",
     "remindNth2": "Pengingat kedua",
@@ -830,8 +834,8 @@
     "phoneHint": "Semua nota dari HP ini dicetak di kertas ini."
   },
   "uncollected": {
-    "title": "Pengingat pelanggan",
-    "summary": "Kapan pelanggan dikabari dan dimintai ulasan",
+    "title": "Batas waktu",
+    "summary": "Kapan servisan terlambat, pelanggan dikabari, dan dimintai ulasan",
     "intro": "HP yang selesai atau dibatalkan tetapi belum diambil akan ditandai setelah jumlah hari ini.",
     "days": "Tandai belum diambil setelah (hari)",
     "save": "Simpan",
@@ -1334,5 +1338,11 @@
     "badOrder": "Isi hari yang lebih lama dari pengingat sebelumnya.",
     "badReviewDays": "Isi 1 sampai 30 hari.",
     "badLink": "Isi link yang diawali https://."
+  },
+  "late": {
+    "title": "Servisan terlambat",
+    "days": "Belum selesai setelah (hari)",
+    "intro": "Servisan yang menunggu sparepart tidak dihitung.",
+    "hint": "Isi 1 sampai 60 hari."
   }
 }

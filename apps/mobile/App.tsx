@@ -35,7 +35,7 @@ import { PaymentMethodsRoute } from './src/screens/money/PaymentMethodsRoute.js'
 import { PriceCategoriesRoute } from './src/screens/sales/PriceCategoriesRoute.js';
 import { managesPriceCategories, tsales } from '@bolusi/modules/sales/screens';
 import { ItemsHome, type ItemsOpenTarget } from './src/screens/inventory/ItemsHome.js';
-import { ToastProvider, type PlaceOpen } from '@bolusi/modules/screen-kit';
+import { ToastProvider, type PlaceOpen, type VoiceRecorder } from '@bolusi/modules/screen-kit';
 import { systemClock } from '@bolusi/device/ports/clock';
 import { renderZone } from './src/navigation/RootNavigator.js';
 import { placeTabsShow, type SurfaceNav } from './src/navigation/surface.js';
@@ -340,6 +340,8 @@ export interface AppProps {
   readonly aiLimits?: AiLimitControls | undefined;
   /** "Tanya AI"; absent for someone who may not ask, so the account menu has no row for it. */
   readonly assistant?: AssistantControls | undefined;
+  /** The microphone for Tanya AI's questions asked out loud; absent where nothing can record. */
+  readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   readonly locale: Locale;
   readonly deviceInfo: DeviceInfo;
   /**
@@ -1772,7 +1774,11 @@ export default function App(props: AppProps): React.JSX.Element {
                 if (shellZone.route === 'assistant' && props.assistant !== undefined) {
                   // "Tanya AI": a question about the figures, answered on the server.
                   return (
-                    <AssistantScreen controls={props.assistant} onClose={() => setRoute('home')} />
+                    <AssistantScreen
+                      controls={props.assistant}
+                      useVoiceRecorder={props.useVoiceRecorder}
+                      onClose={() => setRoute('home')}
+                    />
                   );
                 }
                 if (shellZone.route === 'aiLimits' && props.aiLimits !== undefined) {

@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { type ActionRunner, useActionRunner, useDoneNote } from '../screen-kit/index.js';
-import { parseUncollectedDays } from './constants.js';
+import { parseLateDays, parseUncollectedDays } from './constants.js';
 import { rebaseForm } from './form-rebase.js';
 import { tn } from './i18n.js';
 import { reminderProblemKey } from './labels.js';
@@ -123,6 +123,11 @@ export function useCancelFeesForm(saved: CancelFees): CancelFeesFormState {
 }
 
 export interface RemindersFormState extends SettingsFormBase {
+  /** The late limit as typed: digits only, at most two. */
+  readonly lateText: string;
+  readonly setLateText: (typed: string) => void;
+  /** Why the late limit cannot be saved, once a save was tried. */
+  readonly lateError: string | undefined;
   /** The not-collected days as typed: digits only, at most three. */
   readonly daysText: string;
   readonly setDaysText: (typed: string) => void;
@@ -143,33 +148,46 @@ export interface RemindersFormState extends SettingsFormBase {
 const digits = (typed: string, max: number): string => typed.replace(/\D/g, '').slice(0, max);
 
 /**
- * "Pengingat pelanggan": when a waiting phone's customer is reminded, when it is flagged as not
- * collected, and the review ask after pickup. One save sends each changed setting.
+ * "Batas waktu": when unfinished work is late, when a waiting phone's customer is
+ * reminded, when it is flagged as not collected, and the review ask after pickup. One save sends
+ * each changed setting.
  */
 export function useRemindersForm(
   savedDays: number,
   savedReminders: ReminderSettings,
+  savedLate: number,
 ): RemindersFormState {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
-  const [baseline, setBaseline] = useState({ days: savedDays, reminders: savedReminders });
+  const [baseline, setBaseline] = useState({
+    days: savedDays,
+    reminders: savedReminders,
+    late: savedLate,
+  });
   const [daysText, setDaysTextState] = useState(String(savedDays));
+  const [lateText, setLateTextState] = useState(String(savedLate));
   const [draft, setDraft] = useState<ReminderDraft>(() => reminderDraft(savedReminders));
   const [attempted, setAttempted] = useState(false);
   const { note: notice, say: setNotice } = useDoneNote();
   const days = parseUncollectedDays(daysText);
+  const late = parseLateDays(lateText);
   const parsed = parseReminderDraft(draft);
   const problem = 'problem' in parsed ? parsed.problem : null;
   const settings = 'settings' in parsed ? parsed.settings : null;
   const daysChanged = daysText !== String(baseline.days);
+  const lateChanged = lateText !== String(baseline.late);
   const remindersChanged =
     settings === null
       ? !sameReminderDraft(draft, reminderDraft(baseline.reminders))
       : !sameReminderSettings(settings, baseline.reminders);
-  const dirty = daysChanged || remindersChanged;
+  const dirty = daysChanged || remindersChanged || lateChanged;
   useFollowSaved(savedDays, (next) => {
     if (!daysChanged) setDaysTextState(String(next));
     setBaseline((current) => ({ ...current, days: next }));
+  });
+  useFollowSaved(savedLate, (next) => {
+    if (!lateChanged) setLateTextState(String(next));
+    setBaseline((current) => ({ ...current, late: next }));
   });
   useFollowSaved(savedReminders, (next) => {
     if (!remindersChanged) setDraft(reminderDraft(next));
@@ -187,12 +205,16 @@ export function useRemindersForm(
       onUnchanged?.();
       return;
     }
-    if (days === null || settings === null) {
+    if (days === null || settings === null || late === null) {
       setAttempted(true);
       return;
     }
     void runner
       .run(async () => {
+        if (lateChanged) {
+          await runtime.run('setLateDays', { days: late });
+          setBaseline((current) => ({ ...current, late }));
+        }
         if (daysChanged) {
           await runtime.run('setUncollectedDays', { days });
           // Saved even if the reminders below are refused, so a retry does not send it again.
@@ -209,8 +231,9 @@ export function useRemindersForm(
       })
       .then((result) => {
         if (result === undefined) return;
-        setBaseline({ days, reminders: settings });
+        setBaseline({ days, reminders: settings, late });
         setDaysTextState(String(days));
+        setLateTextState(String(late));
         setDraft(reminderDraft(settings));
         setAttempted(false);
         setNotice(tn('repair.reminders.saved'));
@@ -220,6 +243,12 @@ export function useRemindersForm(
   const shown = attempted ? problem : null;
   return {
     runner,
+    lateText,
+    setLateText: (typed) => {
+      setNotice(null);
+      setLateTextState(digits(typed, 2));
+    },
+    lateError: attempted && late === null ? tn('repair.late.hint') : undefined,
     daysText,
     setDaysText: (typed) => {
       setNotice(null);
@@ -246,6 +275,7 @@ export function useRemindersForm(
     discard: () => {
       setAttempted(false);
       setDaysTextState(String(baseline.days));
+      setLateTextState(String(baseline.late));
       setDraft(reminderDraft(baseline.reminders));
     },
     save,

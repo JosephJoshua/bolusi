@@ -21,6 +21,8 @@ import {
   type AskRes,
   type ConversationsRes,
   TurnFeedbackReq,
+  TranscribeReq,
+  type TranscribeRes,
   MeasureReq,
   type MeasureRes,
   ReadReceiptReq,
@@ -51,6 +53,7 @@ import { AiUnavailableError, type AiRequest } from '../ai/gateway.js';
 import { checkNota, notaRequest } from '../ai/nota.js';
 import type { AiPart } from '../ai/providers.js';
 import { checkReceipt, receiptRequest } from '../ai/receipt.js';
+import { transcribeRequest } from '../ai/voice.js';
 import { resolveActingUser } from '../auth/acting-user.js';
 import {
   requirePermission,
@@ -107,11 +110,12 @@ export function createAiRouter(deps: ServerDeps) {
   async function assistantCall<T>(
     caller: { tenantId: string; storeId: string; userId: string },
     request: AiRequest<T>,
+    feature: 'assistant' | 'voice' = 'assistant',
   ): Promise<T> {
     const ai = deps.ai;
     if (ai === undefined) throw new ApiError('AI_UNAVAILABLE');
     try {
-      return (await ai.run(caller, 'assistant', request)).value;
+      return (await ai.run(caller, feature, request)).value;
     } catch (error) {
       if (error instanceof AiBudgetError) {
         throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
@@ -479,6 +483,22 @@ export function createAiRouter(deps: ServerDeps) {
       )
       // An owner's question, answered from the catalog only (ai/ask.ts): the model plans which
       // measures to ask, the server counts them as the person, the model words the answer.
+      // A question asked out loud, written down for the person to check; asked like a typed one.
+      .post('/transcribe', zJson(TranscribeReq), (c) =>
+        withIdentityErrors(c, async () => {
+          const tenantId = tenantIdFromContext(c);
+          const storeId = requireDevice(c).storeId;
+          if (storeId === null) throw new ApiError('PERMISSION_DENIED');
+          const audio = c.req.valid('json');
+          const userId = await withTenant(c, async (db) => (await askingScope(c, db)).userId);
+          const text = await assistantCall(
+            { tenantId, storeId, userId },
+            transcribeRequest(audio),
+            'voice',
+          );
+          return c.json({ text } satisfies TranscribeRes, 200);
+        }),
+      )
       .post('/ask', zJson(AskReq), (c) =>
         withIdentityErrors(c, async () => {
           const tenantId = tenantIdFromContext(c);

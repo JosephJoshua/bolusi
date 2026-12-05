@@ -65,24 +65,31 @@ export interface AiGateway {
   run<T>(caller: AiCaller, feature: AiFeature, request: AiRequest<T>): Promise<AiResult<T>>;
 }
 
-/** Tokens a prompt may take, rounded up: about three characters a token, and a page photo at most. */
+/**
+ * Tokens a prompt may take, rounded up: about three characters a token, a page photo at most
+ * IMAGE_TOKENS, and speech at 32 tokens a second, its length bounded by its bytes at 8 kbit/s.
+ */
 const IMAGE_TOKENS = 2_000;
+const AUDIO_TOKENS_PER_KB = 32;
 function estimateInputTokens(
   system: string,
   messages: readonly AiMessage[],
   schema?: object,
-): number {
+): { readonly input: number; readonly audio: number } {
   let chars =
     system.length +
     (schema === undefined ? 0 : schemaInstruction(schema as Record<string, unknown>).length);
   let images = 0;
+  let audio = 0;
   for (const message of messages) {
     for (const part of message.parts) {
       if (part.kind === 'text') chars += part.text.length;
-      else images += 1;
+      else if (part.kind === 'audio') {
+        audio += Math.ceil(((part.base64.length * 3) / 4 / 1000) * AUDIO_TOKENS_PER_KB);
+      } else images += 1;
     }
   }
-  return Math.ceil(chars / 3) + images * IMAGE_TOKENS;
+  return { input: Math.ceil(chars / 3) + images * IMAGE_TOKENS + audio, audio };
 }
 
 /** What the business pays for a call at `list` price: nothing on a free key. */
@@ -106,6 +113,7 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
         chooseTier(db, caller, feature, deps.now()),
       );
       const needsImages = request.messages.some((m) => m.parts.some((p) => p.kind === 'image'));
+      const needsAudio = request.messages.some((m) => m.parts.some((p) => p.kind === 'audio'));
       let spent = 0;
       let lastError: string | undefined;
 
@@ -121,12 +129,19 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
         const provider = (account === 'free' ? deps.freeProviders : deps.providers)?.[
           model.provider
         ];
-        if (provider === undefined || (needsImages && !model.images)) continue;
+        if (
+          provider === undefined ||
+          (needsImages && !model.images) ||
+          (needsAudio && !model.audio)
+        ) {
+          continue;
+        }
         // A free key's quota runs out on its own, so it has its own breaker.
         const breaker = account === 'free' ? `${model.id}:free` : model.id;
         let messages = request.messages;
         if (
-          estimateInputTokens(request.system, messages, request.jsonSchema) > model.maxInputTokens
+          estimateInputTokens(request.system, messages, request.jsonSchema).input >
+          model.maxInputTokens
         ) {
           continue;
         }
@@ -143,13 +158,15 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
             };
             const id = deps.newId();
             const at = deps.now();
+            const estimate = estimateInputTokens(request.system, messages, request.jsonSchema);
             const worst = billed(
               account,
               costMilliRp(
                 model,
                 {
-                  input: estimateInputTokens(request.system, messages, request.jsonSchema),
+                  input: estimate.input,
                   cachedInput: 0,
+                  audioInput: estimate.audio,
                   output: request.maxOutputTokens,
                 },
                 deps.rpPerUsd,

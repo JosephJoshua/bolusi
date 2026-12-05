@@ -159,13 +159,26 @@ const config: ExpoConfig = {
     ],
     // expo-camera takes the photos and, since the ownership video (a repair type can ask for the
     // customer saying on camera the phone is theirs), records clips with sound: so the microphone
-    // string and Android RECORD_AUDIO are on.
+    // string and Android RECORD_AUDIO are on (Tanya AI's questions asked out loud use them too).
     [
       'expo-camera',
       {
         cameraPermission: 'Izinkan aplikasi memakai kamera untuk ambil foto dan video.',
-        microphonePermission: 'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan.',
+        microphonePermission:
+          'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
         recordAudioAndroid: true,
+      },
+    ],
+    // expo-audio records a question asked out loud in Tanya AI, only while the screen is open: no
+    // background recording or playback service.
+    [
+      'expo-audio',
+      {
+        microphonePermission:
+          'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
+        recordAudioAndroid: true,
+        enableBackgroundRecording: false,
+        enableBackgroundPlayback: false,
       },
     ],
     // The store logo is picked from the gallery (repair print settings). The camera string repeats
@@ -175,7 +188,8 @@ const config: ExpoConfig = {
       {
         photosPermission: 'Izinkan aplikasi membuka galeri untuk memilih logo toko.',
         cameraPermission: 'Izinkan aplikasi memakai kamera untuk ambil foto dan video.',
-        microphonePermission: 'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan.',
+        microphonePermission:
+          'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
       },
     ],
     // ── The on-device harness entry activity (task 27a/175) ───────────────────────────────────────

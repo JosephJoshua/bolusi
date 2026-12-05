@@ -613,7 +613,8 @@
       "assistant": "Assistant",
       "router": "Sorting requests",
       "writing": "Writing messages and summaries",
-      "nightlyLook": "Nightly check"
+      "nightlyLook": "Nightly check",
+      "voice": "Questions by voice"
     },
     "months": {
       "jan": "January",
@@ -725,7 +726,27 @@
       "loading": "Loading history…"
     },
     "askAgain": "Ask again",
-    "welcome": "Ask about your business figures"
+    "welcome": "Ask about your business figures",
+    "voice": {
+      "speak": "Ask by voice",
+      "speakShort": "Speak",
+      "listening": "Listening… {time}",
+      "writing": "Writing down the question…",
+      "done": "Done",
+      "cancel": "Cancel",
+      "limit": "Up to 1 minute",
+      "problem": {
+        "micDenied": "Microphone access was denied. Allow the microphone in the device settings, then try again.",
+        "noMic": "No microphone on this device.",
+        "tooShort": "The recording is too short.",
+        "tooLong": "The recording is too long. Say the question within 1 minute.",
+        "unheard": "No words were heard. Try again closer to the microphone.",
+        "offline": "Writing down speech needs the internet. Connect, then try again.",
+        "budget": "This month’s AI limit is used up.",
+        "denied": "You may not use Tanya AI yet. Ask the owner.",
+        "unavailable": "The speech could not be written down. Try again shortly."
+      }
+    }
   },
   "charts": {
     "title": "Home",
