@@ -241,6 +241,11 @@ export const AI_MEASURES = [
   'repair.open',
   'inventory.stock',
   'purchasing.bought',
+  'money.cash',
+  'purchasing.owed',
+  'purchasing.overdue',
+  'repair.late',
+  'inventory.low',
 ] as const;
 export type AiMeasure = (typeof AI_MEASURES)[number];
 
@@ -253,6 +258,7 @@ export const AI_BREAKDOWNS = [
   'category',
   'item',
   'supplier',
+  'account',
 ] as const;
 export type AiBreakdown = (typeof AI_BREAKDOWNS)[number];
 
@@ -520,3 +526,53 @@ export const ChartsRes = z.object({
   ),
 });
 export type ChartsRes = z.infer<typeof ChartsRes>;
+
+// ============ POST /v1/ai/overview ============
+/** Beranda's period switch: today, this week from Monday, or this month, each up to today. */
+export const OVERVIEW_PERIODS = ['today', 'week', 'month'] as const;
+export type OverviewPeriod = (typeof OVERVIEW_PERIODS)[number];
+
+/** Beranda's built-in cards, in the order they are shown. */
+export const OVERVIEW_CARDS = [
+  'payments',
+  'open',
+  'received',
+  'cash',
+  'costs',
+  'used',
+  'owed',
+] as const;
+export type OverviewCardId = (typeof OVERVIEW_CARDS)[number];
+
+/** POST /v1/ai/overview: every Beranda card for a period, in one store or every one. */
+export const OverviewReq = z
+  .object({
+    period: z.enum(OVERVIEW_PERIODS),
+    /** Only this store; absent, every store the person may read each card in. */
+    storeId: z.string().uuid().optional(),
+  })
+  .strict();
+export type OverviewReq = z.infer<typeof OverviewReq>;
+
+/**
+ * One card: its figure over the period, the same figure over the period before (the same weekday
+ * last week, last week or last month up to the same day) where comparing says something, and a
+ * second figure beside it (servisan handed back beside those taken in, what is overdue beside what
+ * is owed).
+ */
+export const OverviewCard = z.object({
+  id: z.enum(OVERVIEW_CARDS),
+  current: MeasureRes,
+  previous: MeasureRes.nullable(),
+  aside: MeasureRes.nullable(),
+});
+export type OverviewCard = z.infer<typeof OverviewCard>;
+
+/** The cards the person may read, each counted now; a card they may not read is left out. */
+export const OverviewRes = z.object({
+  today: zDay,
+  from: zDay,
+  to: zDay,
+  cards: z.array(OverviewCard),
+});
+export type OverviewRes = z.infer<typeof OverviewRes>;

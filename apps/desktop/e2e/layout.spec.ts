@@ -55,8 +55,8 @@ for (const [width, height] of [
   [1920, 1080],
 ] as const) {
   test(`the main screens keep the layout rules at ${String(width)}×${String(height)}`, async () => {
-    // It walks every main screen at this size in one launch.
-    test.setTimeout(120_000);
+    // One walk through every main screen, each checked and shot: longer than one screen's test.
+    test.setTimeout(180_000);
     const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
     // A fake webcam, for the photos the screens take.
     const args = ['--no-sandbox', '--use-fake-device-for-media-stream'];
@@ -625,7 +625,18 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Keluar', exact: true }).last().click();
     await page.getByRole('button', { name: 'Beranda', exact: true }).first().click();
+    // Today's cards lead, each said against the same weekday last week.
+    await expect(page.getByTestId('desktop.beranda.card.payments')).toContainText('Senin');
+    await check(`beranda-today-${size}`);
+    // The month day by day with last month in grey, then one store's cards.
+    await page.getByTestId('desktop.beranda.period').getByText('Bulan ini').click();
+    await expect(page.getByTestId('desktop.beranda.card.payments')).toContainText('bulan');
+    await check(`beranda-month-${size}`);
+    await page.getByTestId('desktop.beranda.store').getByText('Toko Sentani').click();
+    await expect(page.getByTestId('desktop.beranda.card.cash')).not.toContainText('Abepura');
+    await check(`beranda-store-${size}`);
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(3);
+    await page.getByTestId('desktop.beranda.chart').first().scrollIntoViewIfNeeded();
     await check(`beranda-${size}`);
     await page.getByTestId('desktop.beranda.remove').last().click();
     await expect(page.getByTestId('desktop.beranda.removeConfirm')).toBeVisible();

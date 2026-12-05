@@ -24,8 +24,17 @@ import { Pressable, StyleSheet, View } from 'react-native';
 export function FigureCard({
   figure,
   footer,
+  comparison = null,
+  aside = null,
+  legend = null,
 }: {
   readonly figure: AssistantFigure;
+  /** Beranda: the figure against the period before, in words. */
+  readonly comparison?: string | null;
+  /** Beranda: a second figure beside the first; a warning when it needs action. */
+  readonly aside?: { readonly text: string; readonly warning: boolean } | null;
+  /** Beranda: what the blue and the grey of a day chart are. */
+  readonly legend?: { readonly value: string; readonly compare: string } | null;
   /** Under the figure: keeping it on Beranda, or taking it off. */
   readonly footer?: React.ReactNode;
 }): React.JSX.Element {
@@ -37,6 +46,19 @@ export function FigureCard({
       {/* The total on its own line under the title, the same on every card. */}
       <Text style={styles.figureName}>{figure.title}</Text>
       <Text style={styles.total}>{figure.totalText}</Text>
+      {comparison === null ? null : (
+        <Text style={styles.comparison} testID={`assistant-comparison-${figure.key}`}>
+          {comparison}
+        </Text>
+      )}
+      {aside === null ? null : (
+        <View style={styles.aside} testID={`assistant-aside-${figure.key}`}>
+          {aside.warning ? (
+            <Icon name="warning" size={size.iconChip} color={color.warning} />
+          ) : null}
+          <Text style={[styles.asideText, aside.warning && styles.asideWarning]}>{aside.text}</Text>
+        </View>
+      )}
       {figure.filter === null ? null : <Text style={styles.filter}>{figure.filter}</Text>}
       {/* Its own line, the full width, so the period and stores never squeeze the title. */}
       <Text style={styles.figureMeta}>{figure.meta}</Text>
@@ -48,6 +70,7 @@ export function FigureCard({
             points={figure.days.points}
             formatTick={figure.days.tick}
             whole={figure.days.whole}
+            legend={legend}
             accessibilityLabel={`${figure.title}, ${figure.days.peak}`}
             testID={`assistant-days-${figure.key}`}
           />
@@ -107,6 +130,10 @@ const styles = StyleSheet.create({
   figureMeta: { ...type.bodySm, color: color.textMuted },
   filter: { ...type.bodySm, color: color.text },
   total: { ...type.title, color: color.text, ...numeric },
+  comparison: { ...type.bodySm, color: color.text },
+  aside: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
+  asideText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
+  asideWarning: { color: color.warning, fontWeight: '600' },
   row: {
     gap: space.xs,
     paddingTop: space.xs,

@@ -43,6 +43,13 @@ const MEASURE_TEXT: Readonly<Record<AiMeasure, string>> = {
   'inventory.stock': "number of spare parts on hand in the stores' usable stock",
   'purchasing.bought':
     "rupiah of supplier bills (parts bought plus delivery charges), by the bill's date",
+  'money.cash': "rupiah of cash in the stores' cash drawers (laci), by each drawer's book",
+  'purchasing.owed': 'rupiah still owed to suppliers on their bills (utang ke supplier)',
+  'purchasing.overdue': 'rupiah owed to suppliers on bills already past their due date',
+  'repair.late':
+    "number of repair jobs late: unfinished in the shop longer than the store's late limit (not those waiting for a part)",
+  'inventory.low':
+    "number of spare parts running low: usable stock below the store's minimum (the owner's number, else about a week of use)",
 };
 
 /** What each breakdown splits a measure by, as the model reads it. */
@@ -55,6 +62,7 @@ const BREAKDOWN_TEXT: Readonly<Record<AiBreakdown, string>> = {
   category: 'per cost or income category',
   item: 'per spare part',
   supplier: 'per supplier',
+  account: 'per cash drawer',
 };
 
 /** What each filter narrows to, as the model reads it. */

@@ -6,10 +6,13 @@ import { useRef, useState } from 'react';
 
 export function OverflowText({
   text,
+  lines = 1,
   className,
   testId,
 }: {
   readonly text: string;
+  /** Two lets a longer value (a reason, a servisan with its customer) wrap once before it is cut. */
+  readonly lines?: 1 | 2 | undefined;
   readonly className?: string | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
@@ -20,7 +23,11 @@ export function OverflowText({
       open={open}
       onOpenChange={(next) => {
         const el = ref.current;
-        setOpen(next && el !== null && el.scrollWidth > el.clientWidth);
+        setOpen(
+          next &&
+            el !== null &&
+            (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight),
+        );
       }}
     >
       <RadixTooltip.Trigger asChild>
@@ -28,7 +35,7 @@ export function OverflowText({
           ref={ref}
           data-testid={testId}
           data-ellipsis="value"
-          className={clsx('block truncate', className)}
+          className={clsx(lines === 1 ? 'block truncate' : 'line-clamp-2 break-words', className)}
         >
           {text}
         </span>

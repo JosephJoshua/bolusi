@@ -1101,6 +1101,8 @@
     "emptyHint": "Permintaan persetujuan dan hal lain yang perlu Anda tangani muncul di sini.",
     "col": {
       "what": "Apa",
+      "on": "Terkait",
+      "note": "Keterangan",
       "meta": "Siapa dan kapan",
       "value": "Jumlah"
     },
@@ -1282,7 +1284,8 @@
       "value": "{percent}%",
       "save": "Simpan",
       "saved": "Margin minimum disimpan.",
-      "detail": "Margin {margin}% · beli {cost} · {part}",
+      "detail": "Margin {margin}%, minimum {minimum}%",
+      "part": "{part} · beli {cost}",
       "now": "Harga sekarang {amount}",
       "use": "Gunakan {amount}",
       "keep": "Biarkan harga",

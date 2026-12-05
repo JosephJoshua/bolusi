@@ -34,3 +34,4 @@ export type {
   EditSupplierInput,
   ReceiveOrderInput,
 } from './commands.js';
+export { allocate, type BillToPay, type PaymentPart } from './payments/balances.js';

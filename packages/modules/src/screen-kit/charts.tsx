@@ -82,6 +82,64 @@ export function useSavedCharts<C extends { readonly id: string }, F extends stri
   };
 }
 
+export type OverviewState<O, F extends string> =
+  | { readonly kind: 'loading'; readonly last: O | null }
+  | { readonly kind: 'listed'; readonly overview: O; readonly at: number }
+  | { readonly kind: F; readonly last: O | null };
+
+export interface Overview<O, P extends string, F extends string> {
+  readonly state: OverviewState<O, F>;
+  readonly period: P;
+  readonly setPeriod: (period: P) => void;
+  /** One store, or null for every store the person may read. */
+  readonly storeId: string | null;
+  readonly setStoreId: (storeId: string | null) => void;
+  /** Counts every card again. */
+  readonly reload: () => void;
+}
+
+/**
+ * Beranda's cards for a period and a store, counted again on each change. While loading, or when
+ * a reload fails, the last cards stay as they were (`last`) rather than blanking the page.
+ */
+export function useOverview<O, P extends string, F extends string>(
+  load: (
+    period: P,
+    storeId: string | null,
+  ) => Promise<
+    { readonly kind: 'listed'; readonly overview: O; readonly at: number } | { readonly kind: F }
+  >,
+  initial: P,
+): Overview<O, P, F> {
+  const [period, setPeriod] = useState<P>(initial);
+  const [storeId, setStoreId] = useState<string | null>(null);
+  const [state, setState] = useState<OverviewState<O, F>>({ kind: 'loading', last: null });
+  const live = useLive();
+  const asked = useRef(0);
+  const reload = useCallback(() => {
+    const ask = (asked.current += 1);
+    setState((now) => ({ kind: 'loading', last: lastOf(now) }));
+    void load(period, storeId).then((outcome) => {
+      // Only the latest question fills the page: a slow answer for an old switch is dropped.
+      if (!live.current || ask !== asked.current) return;
+      setState((now): OverviewState<O, F> => {
+        if ('overview' in outcome) return outcome;
+        const failed: { readonly kind: F; readonly last: O | null } = {
+          kind: outcome.kind,
+          last: lastOf(now),
+        };
+        return failed;
+      });
+    });
+  }, [load, period, storeId, live]);
+  useEffect(reload, [reload]);
+  return { state, period, setPeriod, storeId, setStoreId, reload };
+}
+
+function lastOf<O, F extends string>(state: OverviewState<O, F>): O | null {
+  return 'overview' in state ? state.overview : state.last;
+}
+
 export function useLive(): { readonly current: boolean } {
   const live = useRef(true);
   useEffect(() => {

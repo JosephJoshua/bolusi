@@ -1,6 +1,11 @@
 // The business catalog over HTTP (docs/ai.md): figures only from named measures, counted by store
 // day (WIT), and only over the stores where the person may both ask AI and read what is counted.
-import { AI_VOICE_MAX_BYTES, type AskRes, type MeasureRes } from '@bolusi/schemas';
+import {
+  AI_VOICE_MAX_BYTES,
+  type AskRes,
+  type MeasureRes,
+  type OverviewRes,
+} from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import type { AskPlan } from '../../../src/ai/ask.js';
@@ -84,6 +89,7 @@ async function ticket(
     returnedAt?: number;
     cancelledAt?: number;
     deviceBrand?: string;
+    outcome?: string;
   } = {},
 ) {
   await h.idb.db
@@ -102,7 +108,7 @@ async function ticket(
       checklistJson: '[]',
       peripheralsJson: '[]',
       location: 'in_store',
-      outcome: 'in_progress',
+      outcome: over.outcome ?? 'in_progress',
       quoteTotal: '0',
       createdAt: String(createdAt),
       createdBy: by,
@@ -756,6 +762,126 @@ test('servisan still in the shop and stock on hand are read at the end of the la
   expect(lcds.body.total).toBe(5);
 });
 
+test("late servisan are unfinished in the shop past the store's own days, not waiting for a part", async () => {
+  const { p, storeA, device, manager } = await setup();
+  const DAY = 24 * HOUR;
+  h.clock.set(NOV30 + 2 * DAY);
+  // Sorong Kota counts a servisan late after 5 days instead of 3.
+  await h.idb.db
+    .insertInto('repairStoreLate')
+    .values({
+      storeId: storeA,
+      tenantId: p.tenantId,
+      days: 5,
+      updatedBy: p.ownerUserId,
+      updatedAt: String(NOV30),
+    })
+    .execute();
+  await ticket(p.tenantId, storeA, manager, NOV30 - 6 * DAY, { outcome: 'received' });
+  // Four days is late by the default, not by this store's five.
+  await ticket(p.tenantId, storeA, manager, NOV30 - 4 * DAY, { outcome: 'in_repair' });
+  // Waiting for a part, handed back, or taken in after the day is not late on 30 Nov.
+  await ticket(p.tenantId, storeA, manager, NOV30 - 7 * DAY, { outcome: 'waiting_for_parts' });
+  await ticket(p.tenantId, storeA, manager, NOV30 - 7 * DAY, {
+    outcome: 'in_repair',
+    returnedAt: NOV30 - DAY,
+  });
+  const late = await measure(device.token, manager, {
+    measure: 'repair.late',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    by: 'total',
+  });
+  expect(late.status).toBe(200);
+  expect(late.body).toMatchObject({ total: 1, from: '2026-11-30', snapshot: true });
+  // A day later the four-day-old one is late too.
+  const next = await measure(device.token, manager, {
+    measure: 'repair.late',
+    from: '2026-12-01',
+    to: '2026-12-01',
+    by: 'total',
+  });
+  expect(next.body.total).toBe(2);
+});
+
+test("parts run low below the store's minimum: the owner's number, else a week of the last 30 days' use", async () => {
+  const { p, storeA, device, manager } = await setup();
+  const DAY = 24 * HOUR;
+  h.clock.set(NOV30 + 2 * DAY);
+  const lcd = await part(p.tenantId, manager, 'LCD iPhone 11');
+  const battery = await part(p.tenantId, manager, 'Baterai Samsung A55');
+  const plug = await part(p.tenantId, manager, 'Konektor cas Type-C');
+  const glass = await part(p.tenantId, manager, 'Tempered glass A15');
+  const fan = await part(p.tenantId, manager, 'Kipas laptop');
+  let n = 0;
+  const move = (itemId: string, kind: string, qty: number, at: number) =>
+    h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id: uuidv7(at + (n += 1)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        itemId,
+        kind,
+        qty,
+        at: String(at),
+        userId: manager,
+        place: 'stock',
+      })
+      .execute();
+  const minimum = (itemId: string, value: number) =>
+    h.idb.db
+      .insertInto('inventoryMinimums')
+      .values({
+        storeId: storeA,
+        itemId,
+        tenantId: p.tenantId,
+        minimum: value,
+        updatedBy: p.ownerUserId,
+        updatedAt: String(NOV30),
+      })
+      .execute();
+  // LCD: 9 used in 30 days suggests 3 (a week's worth, rounded up); 1 left runs low.
+  await move(lcd, 'received', 10, NOV30 - 40 * DAY);
+  await move(lcd, 'taken', -8, NOV30 - 5 * DAY);
+  await move(lcd, 'taken', -1, NOV30 - DAY);
+  // Battery: the owner wants 10 kept, 6 is low. Glass: 2 wanted and never stocked here, low.
+  await move(battery, 'received', 6, NOV30 - 3 * DAY);
+  await minimum(battery, 10);
+  await minimum(glass, 2);
+  // Plug: used, but the owner switched its minimum off. Fan: used long ago only, no minimum.
+  await move(plug, 'received', 3, NOV30 - 40 * DAY);
+  await move(plug, 'taken', -3, NOV30 - 3 * DAY);
+  await minimum(plug, 0);
+  await move(fan, 'received', 2, NOV30 - 60 * DAY);
+  await move(fan, 'taken', -2, NOV30 - 45 * DAY);
+  const low = await measure(device.token, manager, {
+    measure: 'inventory.low',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'item',
+  });
+  expect(low.status).toBe(200);
+  expect(low.body).toMatchObject({ total: 3, snapshot: true });
+  expect(low.body.rows.map((row) => row.label)).toStrictEqual([
+    'Baterai Samsung A55',
+    'LCD iPhone 11',
+    'Tempered glass A15',
+  ]);
+  // A month earlier the LCD was not used yet, but the fan had just been: battery, glass and fan.
+  const before = await measure(device.token, manager, {
+    measure: 'inventory.low',
+    from: '2026-10-30',
+    to: '2026-10-30',
+    by: 'item',
+  });
+  expect(before.body.rows.map((row) => row.label)).toStrictEqual([
+    'Baterai Samsung A55',
+    'Kipas laptop',
+    'Tempered glass A15',
+  ]);
+});
+
 test('supplier bills add up by supplier for the owner only, a part narrowing them to its lines', async () => {
   const { p, storeA, device, manager } = await setup();
   const owner = p.ownerUserId;
@@ -1151,4 +1277,216 @@ test('a store cost asked for is drafted as the Kas form to check, for whoever ma
   expect((opened.body as { turns: { drafts?: unknown }[] }).turns[0]!.drafts).toStrictEqual(
     asked.body.drafts,
   );
+});
+
+test('cash is read from the drawers only, a drawer kept to some roles only for who manages accounts', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const owner = p.ownerUserId;
+  const DAY = 24 * HOUR;
+  const account = async (kind: string, name: string, roleIds: readonly string[] = []) => {
+    const id = uuidv7(NOV30 + Math.floor(Math.random() * 100_000));
+    await h.idb.db
+      .insertInto('moneyAccounts')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        kind,
+        name,
+        active: 1,
+        roleIdsJson: JSON.stringify(roleIds),
+        createdAt: String(NOV30),
+        updatedAt: String(NOV30),
+        updatedBy: owner,
+      })
+      .execute();
+    return `account:${id}`;
+  };
+  const back = await account('drawer', 'Laci belakang', ['some-role']);
+  const bank = await account('bank', 'BCA');
+  let n = 0;
+  const line = (ref: string, at: number, debit: number, credit = 0) =>
+    h.idb.db
+      .insertInto('moneyLines')
+      .values({
+        id: uuidv7(at + (n += 1)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        entryId: uuidv7(at + n),
+        account: ref,
+        at: String(at),
+        debit: String(debit),
+        credit: String(credit),
+      })
+      .execute();
+  await line('cash', NOV30 - DAY, 500_000);
+  await line('cash', NOV30, 0, 100_000);
+  // Taken in on 1 Dec: not yet in the drawer at the end of 30 Nov.
+  await line('cash', NOV30 + DAY, 77_000);
+  await line(back, NOV30, 200_000);
+  // A bank account has no balance Bolusi could state.
+  await line(bank, NOV30, 1_000_000);
+  const ownerDevice = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const cash = (userId: string, token: string, by: string) =>
+    measure(token, userId, { measure: 'money.cash', from: '2026-11-30', to: '2026-11-30', by });
+  const byDrawer = await cash(owner, ownerDevice.token, 'account');
+  expect(byDrawer.status).toBe(200);
+  expect(byDrawer.body).toMatchObject({ unit: 'rupiah', snapshot: true, total: 600_000 });
+  expect(byDrawer.body.rows).toStrictEqual([
+    { key: `${storeA}|cash`, label: 'Laci utama', value: 400_000 },
+    { key: `${storeA}|${back}`, label: 'Laci belakang', value: 200_000 },
+  ]);
+  // A Manajer reads the store's cash, but not a drawer kept to roles they do not manage.
+  const managerView = await cash(manager, device.token, 'total');
+  expect(managerView.status).toBe(200);
+  expect(managerView.body.total).toBe(400_000);
+});
+
+test('what is owed to suppliers is each bill less what paid it by then, and what is overdue', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const owner = p.ownerUserId;
+  const supplier = async (name: string) => {
+    const id = uuidv7(NOV30 + Math.floor(Math.random() * 100_000));
+    await h.idb.db
+      .insertInto('purchasingSuppliers')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        name,
+        archived: 0,
+        createdAt: String(NOV30),
+        createdBy: owner,
+        updatedAt: String(NOV30),
+        updatedBy: owner,
+      })
+      .execute();
+    return id;
+  };
+  const jaya = await supplier('Jaya Cell');
+  const maju = await supplier('Maju Part');
+  const bill = async (supplierId: string, billedOn: number, charges: number, dueOn?: number) => {
+    const id = uuidv7(billedOn + Math.floor(Math.random() * 100_000));
+    await h.idb.db
+      .insertInto('purchasingBills')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        supplierId,
+        billNumber: `B-${String(Math.random()).slice(2, 6)}`,
+        billedOn: String(billedOn),
+        dueOn: dueOn === undefined ? null : String(dueOn),
+        charges: String(charges),
+        status: 'open',
+        createdAt: String(billedOn),
+        createdBy: owner,
+        updatedAt: String(billedOn),
+        updatedBy: owner,
+      })
+      .execute();
+    return id;
+  };
+  const pay = (supplierId: string, billId: string | null, amount: number, at: number) =>
+    h.idb.db
+      .insertInto('purchasingPayments')
+      .values({
+        id: uuidv7(at + Math.floor(Math.random() * 100_000)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        supplierId,
+        billId,
+        amount: String(amount),
+        source: 'cash',
+        createdAt: String(at),
+        createdBy: owner,
+      })
+      .execute();
+  // The store days, as a device records them: 00.00 WIT.
+  const day = (d: number) => Date.UTC(2026, 10, d - 1, 15);
+  // Jaya: 1.000.000 due 28 Nov, half paid; 300.000 due 5 Dec; and 100.000 paid ahead.
+  const late = await bill(jaya, day(20), 1_000_000, day(28));
+  await pay(jaya, late, 500_000, day(25));
+  await bill(jaya, day(29), 300_000, day(35));
+  await pay(jaya, null, 100_000, day(29));
+  // Maju: 400.000 due on 30 Nov itself (not yet late that day), paid on 1 Dec.
+  const today = await bill(maju, day(25), 400_000, day(30));
+  await pay(maju, today, 400_000, day(31));
+  // Billed on 1 Dec: owed only from then.
+  await bill(maju, day(31), 250_000);
+  const ownerDevice = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const ask = (measureName: string, by: string, userId = owner, token = ownerDevice.token) =>
+    measure(token, userId, { measure: measureName, from: '2026-11-30', to: '2026-11-30', by });
+  const owed = await ask('purchasing.owed', 'supplier');
+  expect(owed.status).toBe(200);
+  expect(owed.body).toMatchObject({ unit: 'rupiah', snapshot: true, total: 1_100_000 });
+  expect(owed.body.rows).toStrictEqual([
+    { key: jaya, label: 'Jaya Cell', value: 700_000 },
+    { key: maju, label: 'Maju Part', value: 400_000 },
+  ]);
+  // Jaya's payment ahead paid the bill that fell due first: 400.000 of it is still overdue.
+  const overdue = await ask('purchasing.overdue', 'total');
+  expect(overdue.body.total).toBe(400_000);
+  // The next day, Maju's bill is paid and the new one is owed.
+  const later = await measure(ownerDevice.token, owner, {
+    measure: 'purchasing.owed',
+    from: '2026-12-01',
+    to: '2026-12-01',
+    by: 'total',
+  });
+  expect(later.body.total).toBe(950_000);
+  // Supplier debts stay with the owner.
+  const managerView = await ask('purchasing.owed', 'total', manager, device.token);
+  expect(managerView.body).toMatchObject({ stores: [], total: 0 });
+});
+
+test('Beranda counts every card it may in one call, with the same weekday last week beside today', async () => {
+  h.clock.set(NOV30);
+  const { p, storeA, storeB, device, manager, cashier } = await setup();
+  const DAY = 24 * HOUR;
+  await payment(p.tenantId, storeA, manager, NOV30, 300_000);
+  await payment(p.tenantId, storeB, manager, NOV30, 50_000);
+  // Monday last week, and a Sunday that is no part of either day.
+  await payment(p.tenantId, storeA, manager, NOV30 - 7 * DAY, 200_000);
+  await payment(p.tenantId, storeA, manager, NOV30 - DAY, 999_000);
+  await ticket(p.tenantId, storeA, manager, NOV30);
+  await ticket(p.tenantId, storeA, manager, NOV30 - DAY, { returnedAt: NOV30 });
+  const overview = async (userId: string, token: string, body: Record<string, unknown>) => {
+    const res = await h.app.request('http://srv.test/v1/ai/overview', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...(await asPerson(h, token, userId)),
+      },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as OverviewRes };
+  };
+  const ownerDevice = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const today = await overview(p.ownerUserId, ownerDevice.token, { period: 'today' });
+  expect(today.status).toBe(200);
+  expect(today.body).toMatchObject({ today: '2026-11-30', from: '2026-11-30', to: '2026-11-30' });
+  const ids = today.body.cards.map((card) => card.id);
+  expect(ids).toStrictEqual(['payments', 'open', 'received', 'cash', 'costs', 'used', 'owed']);
+  const payments = today.body.cards[0]!;
+  expect(payments.current).toMatchObject({ by: 'store', total: 350_000 });
+  expect(payments.previous).toMatchObject({ from: '2026-11-23', to: '2026-11-23', total: 200_000 });
+  const received = today.body.cards.find((card) => card.id === 'received')!;
+  expect(received.current.total).toBe(1);
+  expect(received.aside).toMatchObject({ measure: 'repair.returned', total: 1 });
+  // The month so far is compared with last month up to the same day, drawn per day.
+  const month = await overview(p.ownerUserId, ownerDevice.token, {
+    period: 'month',
+    storeId: storeA,
+  });
+  expect(month.body.cards[0]!.current).toMatchObject({ by: 'day', total: 1_499_000, scoped: true });
+  expect(month.body.cards[0]!.previous).toMatchObject({ from: '2026-10-01', to: '2026-10-30' });
+  // A Manajer has no supplier debts, and a store they may not read gives no cards at all.
+  const managerToday = await overview(manager, device.token, { period: 'today' });
+  expect(managerToday.body.cards.map((card) => card.id)).not.toContain('owed');
+  expect(managerToday.body.cards[0]!.current.total).toBe(300_000);
+  const elsewhere = await overview(manager, device.token, { period: 'week', storeId: storeB });
+  expect(elsewhere.body.cards).toStrictEqual([]);
+  // The counter may not ask.
+  expect((await overview(cashier, device.token, { period: 'today' })).status).toBe(403);
 });
