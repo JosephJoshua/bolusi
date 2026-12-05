@@ -137,7 +137,11 @@
     "addTag": "Add tag",
     "newTag": "New tag",
     "otherValue": "Other",
-    "newValue": "New choice"
+    "newValue": "New choice",
+    "optionTitle": "Add options",
+    "optionsHint": "Each {label} becomes its own item with its own stock.",
+    "optionsEmpty": "Pick a {label} first.",
+    "optionsNames": "Items to add"
   },
   "count": {
     "title": "Correct stock",
@@ -162,7 +166,10 @@
     "category": "Category",
     "barcode": "Barcode",
     "tags": "Tags",
-    "rusak": "Rusak: {count}"
+    "rusak": "Rusak: {count}",
+    "options": "Options",
+    "addOption": "Add option",
+    "thisOption": "This item"
   },
   "movement": {
     "counted": "Corrected to {count}",
@@ -293,7 +300,8 @@
       "labelTwice": "This field name is already used.",
       "phonesTwice": "One phones field is enough.",
       "formatUnknown": "The format names a field that doesn’t exist: {label}.",
-      "formatEmpty": "Write the name format."
+      "formatEmpty": "Write the name format.",
+      "formatStocked": "The name must include {label} so each option can be told apart."
     },
     "dragHandle": "Drag to reorder",
     "moveUp": "Move up",
@@ -310,7 +318,9 @@
       "part": "Parts",
       "other": "Not parts",
       "archived": "Archived"
-    }
+    },
+    "stocked": "Stock per option",
+    "stockedCaption": "Each option becomes its own item with its own stock, like softcase colours."
   },
   "desk": {
     "col": {

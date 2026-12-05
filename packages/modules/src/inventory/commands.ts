@@ -8,6 +8,8 @@ import {
   cleanTags,
   cleanValues,
   formatItemName,
+  MAX_FIELD_VALUE,
+  stockedField,
   zCategoryShape,
   type CategoryField,
   type FieldValues,
@@ -33,6 +35,7 @@ import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME, zPartFit } from '.
 import { compactModel } from '../shared/model-key.js';
 import {
   getItemQuery,
+  itemDetails,
   itemsInCategoryQuery,
   listCategoriesQuery,
   type CategoryRow,
@@ -225,6 +228,90 @@ export async function addItemsHandler(
     }
   }
   return { ops, result: { itemIds } };
+}
+
+export const addOptionsInput = zPartDetails
+  .omit({ productId: true })
+  .extend({
+    /** An item whose product the new options join ("Tambah pilihan"); null starts a new product. */
+    joinItemId: z.string().min(1).nullable().default(null),
+    /** One per value of the category's stocked field, each with how many are on the shelf. */
+    options: z
+      .array(
+        z
+          .object({
+            value: z.string().trim().min(1).max(MAX_FIELD_VALUE),
+            counted: z.number().int().min(0).max(MAX_COUNTED_QTY).default(0),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_ITEMS_PER_ADD),
+  })
+  .strict();
+export type AddOptionsInput = z.input<typeof addOptionsInput>;
+
+/**
+ * Add a product's options at once: one item per value of the category's stocked field, sharing a
+ * product id, each with its own count. Joining an item that is not an option yet makes it the
+ * product's first. The rules check each option as it lands (rules.ts requireSoundOption): the
+ * category's stocked field, one value each, never one another option holds, one shared category.
+ */
+export async function addOptionsHandler(
+  input: z.output<typeof addOptionsInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ itemIds: readonly string[]; productId: string }>> {
+  const { joinItemId, options, ...details } = input;
+  const category = details.categoryId === null ? null : await loadCategory(ctx, details.categoryId);
+  // Without a stocked field each option lands as its category says, and the rule refuses it.
+  const field = category === null ? null : stockedField(category);
+  const ops: OpDraft[] = [];
+  let productId = ctx.newId();
+  if (joinItemId !== null) {
+    const joined = await loadPart(ctx, joinItemId);
+    if (joined.productId !== null) productId = joined.productId;
+    else {
+      ops.push(
+        ctx.op({
+          type: INVENTORY_OP.itemEdited,
+          entityType: INVENTORY_ITEM_ENTITY,
+          entityId: joined.id,
+          payload: {
+            ...(await itemPayload(ctx, { ...itemDetails(joined), productId })),
+            archived: joined.archived,
+          },
+        }),
+      );
+    }
+  }
+  const itemIds: string[] = [];
+  for (const { value, counted } of options) {
+    const itemId = ctx.newId();
+    itemIds.push(itemId);
+    ops.push(
+      ctx.op({
+        type: INVENTORY_OP.itemAdded,
+        entityType: INVENTORY_ITEM_ENTITY,
+        entityId: itemId,
+        payload: await itemPayload(ctx, {
+          ...details,
+          values: field === null ? details.values : { ...details.values, [field.id]: [value] },
+          productId,
+        }),
+      }),
+    );
+    if (counted > 0) {
+      ops.push(
+        ctx.op({
+          type: INVENTORY_OP.stockCounted,
+          entityType: INVENTORY_MOVEMENT_ENTITY,
+          entityId: ctx.newId(),
+          payload: { itemId, counted, expected: 0, note: null },
+        }),
+      );
+    }
+  }
+  return { ops, result: { itemIds, productId } };
 }
 
 export const editItemInput = zPartDetails

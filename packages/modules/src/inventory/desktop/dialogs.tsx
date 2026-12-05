@@ -10,6 +10,7 @@ import { useCountStock, useMoveRusak, type RusakMove } from '../item-actions.js'
 import { ti } from '../i18n.js';
 import { useItemForm } from '../item-form.js';
 import { useInventoryCatalog } from '../model-options.js';
+import { productName } from '../product-options.js';
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME } from '../operations.js';
 import type { ItemDetailRow, ItemFitRow, ItemRow } from '../queries.js';
 import { ModelsPicker, QtyField, ValuePicker } from './fields.js';
@@ -26,6 +27,8 @@ export function discardCopy(): DiscardCopy {
 export interface PartDialogProps {
   /** The item being edited; absent to add one. */
   readonly part?: ItemDetailRow | undefined;
+  /** Add options to this item's product ("Tambah pilihan"). */
+  readonly optionOf?: ItemDetailRow | undefined;
   /** For a new item: the category the list was showing, so it starts there. */
   readonly categoryId?: string | null | undefined;
   readonly onClose: () => void;
@@ -39,11 +42,13 @@ export interface PartDialogProps {
  */
 export function PartDialog({
   part,
+  optionOf,
   categoryId,
   onClose,
   onDone,
 }: PartDialogProps): React.JSX.Element {
-  const form = useItemForm({ part, categoryId });
+  const form = useItemForm({ part, optionOf, categoryId });
+  const { optionField } = form;
   const catalog = useInventoryCatalog();
   const { draft, set, category, categories, fields, autoName, builtName, nameMissing } = form;
   const { note: savedNotice, say: setSavedNotice } = useDoneNote();
@@ -60,9 +65,19 @@ export function PartDialog({
 
   return (
     <TaskDialog
-      title={ti(form.adding ? 'inventory.form.addTitle' : 'inventory.form.editTitle')}
+      title={ti(
+        form.optionOf !== null
+          ? 'inventory.form.optionTitle'
+          : form.adding
+            ? 'inventory.form.addTitle'
+            : 'inventory.form.editTitle',
+      )}
       description={
-        savedNotice === null ? undefined : (
+        savedNotice === null ? (
+          form.optionOf === null ? undefined : (
+            productName(form.optionOf)
+          )
+        ) : (
           <span
             className="font-semibold text-success"
             role="status"
@@ -79,7 +94,7 @@ export function PartDialog({
       submitLabel={ti('inventory.action.save')}
       onSubmit={() => save(false)}
       secondary={
-        form.adding
+        form.adding && form.optionOf === null
           ? {
               label: ti('inventory.form.addAnother'),
               onClick: () => save(true),
@@ -90,7 +105,7 @@ export function PartDialog({
       size="md"
       testId={testId}
     >
-      {categories.length === 0 ? null : (
+      {categories.length === 0 || form.categoryLocked ? null : (
         <div>
           <p className="mb-2 text-small font-semibold text-text">{ti('inventory.form.category')}</p>
           <ChipGrid
@@ -103,18 +118,39 @@ export function PartDialog({
           />
         </div>
       )}
-      {fields.map((field) => (
-        <FieldInput
-          key={field.id}
-          field={field}
-          values={draft.values[field.id] ?? []}
-          used={form.usedValues(field.id)}
-          fits={draft.fits}
-          onValues={(values) => set({ values: { ...draft.values, [field.id]: values } })}
-          onFits={(fits) => set({ fits })}
-          testId={`${testId}.field.${field.id}`}
-        />
-      ))}
+      {(form.optionOf === null ? fields : fields.filter((f) => f.id === optionField?.id)).map(
+        (field) =>
+          field.id === optionField?.id ? (
+            <div key={field.id}>
+              <ValuePicker
+                label={field.label}
+                options={form.optionChoices}
+                value={draft.values[field.id] ?? []}
+                onChange={(values) => set({ values: { ...draft.values, [field.id]: values } })}
+                multiple
+                addLabel={ti('inventory.form.otherValue')}
+                newLabel={ti('inventory.form.newValue')}
+                testId={`${testId}.field.${field.id}`}
+              />
+              {form.optionOf === null ? (
+                <p className="mt-1 text-small text-text-muted">
+                  {ti('inventory.form.optionsHint', { label: field.label.toLocaleLowerCase('id') })}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <FieldInput
+              key={field.id}
+              field={field}
+              values={draft.values[field.id] ?? []}
+              used={form.usedValues(field.id)}
+              fits={draft.fits}
+              onValues={(values) => set({ values: { ...draft.values, [field.id]: values } })}
+              onFits={(fits) => set({ fits })}
+              testId={`${testId}.field.${field.id}`}
+            />
+          ),
+      )}
       {category === null ? (
         <ModelsPicker
           value={draft.fits}
@@ -123,7 +159,45 @@ export function PartDialog({
           testId={`${testId}.fits`}
         />
       ) : null}
-      {autoName ? (
+      {optionField !== null ? (
+        <div data-testid={`${testId}.options`}>
+          <p className="mb-1 text-small font-semibold text-text">
+            {ti(
+              form.canCount && form.options.length > 0
+                ? 'inventory.form.stock'
+                : 'inventory.form.optionsNames',
+            )}
+          </p>
+          {form.options.length === 0 ? (
+            <p
+              className={`rounded-sm bg-surface-alt px-3 py-2 text-small ${form.tried ? 'text-danger' : 'text-text-muted'}`}
+            >
+              {ti('inventory.form.optionsEmpty', { label: optionField.label })}
+            </p>
+          ) : form.canCount ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {form.options.map((option) => (
+                <QtyField
+                  key={option.value}
+                  label={option.value}
+                  value={option.stock}
+                  onChange={(n) => form.setOptionStock(option.value, n)}
+                  max={MAX_COUNTED_QTY}
+                  testId={`${testId}.option.${option.value}`}
+                />
+              ))}
+            </div>
+          ) : (
+            <ul className="rounded-sm bg-surface-alt px-3 py-2">
+              {form.options.map((option) => (
+                <li key={option.value} className="text-body font-semibold text-text">
+                  {option.name}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : autoName ? (
         <div data-testid={`${testId}.autoName`}>
           <p className="mb-1 text-small font-semibold text-text">{ti('inventory.form.autoName')}</p>
           <div className="flex items-center gap-3 rounded-sm bg-surface-alt px-3 py-2">
@@ -204,7 +278,7 @@ export function PartDialog({
         newLabel={ti('inventory.form.newTag')}
         testId={`${testId}.tags`}
       />
-      {form.canCount ? (
+      {form.canCount && optionField === null ? (
         <QtyField
           label={ti('inventory.form.stock')}
           value={form.stock}

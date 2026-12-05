@@ -2364,6 +2364,7 @@ export function demoRepairRuntime(
       ...demoSalesPort({
         tenantId: '01920000-0000-7000-8000-0000000000de',
         hasPermission: (id) => permitted.has(id),
+        productOf: inventory.demoProductOf,
         notify,
       }),
       hasPermission: (id: string) => permitted.has(id),
