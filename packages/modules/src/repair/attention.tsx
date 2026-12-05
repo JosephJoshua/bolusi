@@ -39,7 +39,7 @@ import {
   uncollectedBefore,
 } from './flows.js';
 import { readBelowList, type BelowListTicket } from './below-list-flags.js';
-import { marginDetail, readMarginFlags, type MarginFlag } from './price-margins.js';
+import { marginDetail, marginPart, readMarginFlags, type MarginFlag } from './price-margins.js';
 import { tn, type RepairKey } from './i18n.js';
 import {
   GRADE_FIELD_LABEL,
@@ -140,6 +140,18 @@ export interface AttentionLine {
   readonly meta: string;
   /** `warning` marks what went wrong (a part in another Kualitas); `struck` a voided record. */
   readonly tone: 'text' | 'warning' | 'struck';
+}
+
+/**
+ * A " · " list that wraps between its parts, not inside a short one, so a name, a phone model or a
+ * time is never split over two lines ("Oppo / A18"), and each dot stays at the end of the line
+ * before. A part longer than `longest` may still wrap where it has to.
+ */
+export function unbrokenParts(text: string, longest = 20): string {
+  return text
+    .split(' · ')
+    .map((part) => (part.length <= longest ? part.replaceAll(' ', '\u00A0') : part))
+    .join('\u00A0· ');
 }
 
 /** One flagged record, as Perlu dicek lists it on the phone and the PC. */
@@ -795,15 +807,15 @@ function wrongGradeLine(row: WrongGradeTicket, readAt: number): AttentionLine {
 }
 
 /**
- * A price under the margin: the repair and its price now, the phones, then the part, what it costs
- * now and the margin left, in text colour since that is what the owner weighs. No one did anything,
- * so there is no who and when.
+ * A price under the margin: the repair and its price now, the phones with the part and what it
+ * costs now, then the margin left against the minimum, in text colour since that is what the owner
+ * weighs. No one did anything, so there is no who and when.
  */
 export function marginLine({ row, title, phones }: MarginFlag): AttentionLine {
   return {
     what: title,
     value: formatMoney(row.row.amount),
-    on: phones,
+    on: [phones, marginPart(row)].filter((part) => part !== '').join(' · '),
     note: marginDetail(row),
     meta: '',
     tone: 'text',
