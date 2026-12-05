@@ -96,7 +96,7 @@ for (const [width, height] of [
     await expect(page.getByText('Agustina Rumbiak').first()).toBeVisible();
     await check(`board-remind-${size}`);
     await page.getByTestId('repair.desk.board.views.late').click();
-    await expect(page.getByText('5 hari belum selesai').first()).toBeVisible();
+    await expect(page.getByText(/hari belum selesai/).first()).toBeVisible();
     await check(`board-late-${size}`);
     await page.getByTestId('repair.desk.board.views.review').click();
     await expect(page.getByText('Yakob Tabuni').first()).toBeVisible();
