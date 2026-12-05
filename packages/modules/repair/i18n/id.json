@@ -119,7 +119,11 @@
       "review": "Tidak ada pelanggan yang perlu dimintai ulasan hari ini."
     },
     "missing": "Tidak ditemukan saat cek",
-    "reminded": "Dikabari {count} kali"
+    "reminded": "Dikabari {count} kali",
+    "remindWaited": "Sudah siap {days} hari",
+    "remindNth1": "Pengingat pertama",
+    "remindNth2": "Pengingat kedua",
+    "remindNth3": "Pengingat ketiga"
   },
   "cancel": {
     "refundsDp": "Saat mengambil HP, pelanggan menerima kembali {amount} dari DP.",
@@ -706,7 +710,8 @@
       "technician": "Teknisi",
       "received": "Diterima",
       "cancelledBy": "Dibatalkan oleh",
-      "cancelledAt": "Dibatalkan"
+      "cancelledAt": "Dibatalkan",
+      "readyAt": "Siap"
     },
     "copied": "Nomor disalin",
     "copyPhone": "Salin nomor HP",
