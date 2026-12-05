@@ -348,7 +348,11 @@ export class HarnessServer {
   /** Seed a device (tenant/store/user/device rows + directory pubkey) and issue its bearer token. */
   async seedDevice(
     identity: DeviceIdentity,
-    options?: { status?: 'active' | 'revoked' },
+    options?: {
+      status?: 'active' | 'revoked';
+      /** Its user's own phone: their decisions need no approval PIN session (shared devices do). */
+      personal?: boolean;
+    },
   ): Promise<SeededServerDevice> {
     const status = options?.status ?? 'active';
     // Idempotent tenant/store seeding — many devices share one tenant + store (a run's topology).
@@ -399,9 +403,10 @@ export class HarnessServer {
                                 WHERE user_id = md5(${identity.storeId} || ':harness-staff-user')::uuid)`.execute(
       this.db,
     );
-    await sql`INSERT INTO devices (id, tenant_id, store_id, kind, signing_key_public, status, revoked_at, enrolled_at, last_seq, last_hash, last_sync_at)
+    await sql`INSERT INTO devices (id, tenant_id, store_id, kind, signing_key_public, status, revoked_at, enrolled_at, last_seq, last_hash, last_sync_at, personal_user_id)
               VALUES (${identity.deviceId}, ${identity.tenantId}, ${identity.storeId}, ${'member'}, ${identity.publicKeyBase64}, ${status},
-                      ${status === 'revoked' ? CREATED_AT : null}, ${CREATED_AT}, ${0n}, ${null}, ${null})
+                      ${status === 'revoked' ? CREATED_AT : null}, ${CREATED_AT}, ${0n}, ${null}, ${null},
+                      ${options?.personal === true ? identity.userId : null})
               ON CONFLICT (id) DO NOTHING`.execute(this.db);
 
     this.#tokenCounter += 1;

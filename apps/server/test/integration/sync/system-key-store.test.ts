@@ -307,6 +307,12 @@ describe('conflict detection is ACTIVE in production iff a key store is wired (r
 
     // ACKNOWLEDGEABLE (task 108): the owner's device pushes platform.conflict_acknowledged over the
     // conflict id → the projection folds surfaced → acknowledged (03 §7). Round-trips through push.
+    // Their own phone: marking checked is a decision, which a shared device proves with a PIN.
+    await db
+      .updateTable('devices')
+      .set({ personalUserId: world.member.userId })
+      .where('id', '=', world.member.deviceId)
+      .execute();
     const ack = await runPush(
       pushDepsFrom(deps),
       { deviceId: world.member.deviceId, tenantId: world.member.tenantId },

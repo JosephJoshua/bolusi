@@ -26,6 +26,7 @@ import {
   TranscribeReq,
   type TranscribeRes,
   MeasureReq,
+  SummaryReq,
   OverviewReq,
   type OverviewRes,
   type MeasureRes,
@@ -58,6 +59,7 @@ import { AiUnavailableError, type AiRequest } from '../ai/gateway.js';
 import { checkNota, notaRequest } from '../ai/nota.js';
 import type { AiPart } from '../ai/providers.js';
 import { checkReceipt, receiptRequest } from '../ai/receipt.js';
+import { daySummary } from '../ai/summary.js';
 import { transcribeRequest } from '../ai/voice.js';
 import { resolveActingUser } from '../auth/acting-user.js';
 import {
@@ -73,7 +75,7 @@ import { resolveMediaStorageDir } from '../media/config.js';
 import { appendAudit } from '../identity/audit.js';
 import { withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
-import { zJson } from '../middleware/validator-hook.js';
+import { zJson, zQuery } from '../middleware/validator-hook.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
 import { uuidv7 } from '../uuidv7.js';
 
@@ -423,6 +425,20 @@ export function createAiRouter(deps: ServerDeps) {
               deviceStoreId: requireDevice(c).storeId,
               ...overview,
             } satisfies OverviewRes);
+          }),
+        ),
+      )
+      // The evening summary's figures (ai/summary.ts): a store day, today by default, each figure
+      // beside the store's usual day, counted as the person; no model, no cost.
+      .get('/summary', zQuery(SummaryReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const today = storeDay(deps.now());
+            const day = c.req.valid('query').day ?? today;
+            // A day still to come has no figures to set beside anything.
+            if (day > today) throw new ApiError('VALIDATION_FAILED');
+            return c.json(await daySummary(db, day, scope.readable, deps.now()));
           }),
         ),
       )

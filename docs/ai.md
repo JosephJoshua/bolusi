@@ -254,3 +254,27 @@ usual rules, limits and approvals apply.
   category. Drafted only for someone who may take money out of this store's
   drawer (`money.move_cash`); a category the business does not have, or an amount
   past Rp 1 miliar, is left for the person to fill in.
+
+## Evening summary
+
+At closing time owners get the store day in one place (agreed 2026-11-28). It is
+built in three layers; the first two are counted, never guessed:
+
+1. **Fixed checks** we already know: cheating rules from Perlu dicek, and, in the
+   summary's `checks`, servisan past the store's late days (`repair.late`) and
+   parts under their minimum (`inventory.low`).
+2. **Outliers** (`GET /v1/ai/summary`, `ai/summary.ts`, 2026-12-05): received,
+   handed back, cancelled, payments, refunds and store costs per store, each beside
+   the store's usual day. The usual day comes from the store's own open days among
+   the previous 28. A day with no servisan and no payment (of those the person may
+   read) is closed, so a shut Sunday is never a slow day. The range is the median plus or minus three robust
+   spreads, and the spread is never under 1 servisan, Rp 100.000 or a quarter of
+   the median. Refunds, cancellations and costs stand out when high; servisan taken
+   in and payments stand out when low on a day the store worked. A store with fewer
+   than 14 open days has no usual day yet. It is counted as the person through the
+   catalog, so each figure covers only stores where they may read it. No model, no
+   cost.
+3. **A nightly AI look** (about Rp 3.000 a night, up to 15 read-only catalog and
+   history queries) adds "Temuan AI, perlu dilihat", each citing what it read and
+   rated "Berguna" or "Bukan masalah" so dismissed patterns stop coming back.
+   Findings about one staff member go to owners only.
