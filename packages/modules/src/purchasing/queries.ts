@@ -310,12 +310,20 @@ export async function listOrdersHandler(
   );
   const orders = raw
     .map((row) => toOrder(row, lines.get(row.id) ?? []))
-    .filter((order) => orderKept(order, input));
+    .filter((order) => orderKept(order, input, qctx.hasPermission(PURCHASING_PERMISSION.buy)));
   return tablePage(orders, input, ORDER_TABLE, await shopSynonyms(qctx));
 }
 
-/** Whether an order is in the list's tab and its stage and date facets. */
-export function orderKept(order: OrderRow, input: z.output<typeof listOrdersInput>): boolean {
+/**
+ * Whether an order is in the list's tab and its stage and date facets. A draft has not gone to the
+ * supplier, so only whoever buys sees it: nothing is on its way for a receiver to count in.
+ */
+export function orderKept(
+  order: OrderRow,
+  input: z.output<typeof listOrdersInput>,
+  buys: boolean,
+): boolean {
+  if (order.stage === 'draft' && !buys) return false;
   if (OPEN_STAGES.has(order.stage) !== (input.filter === 'open')) return false;
   if (input.stages.length > 0 && !input.stages.includes(order.stage)) return false;
   const at = order.orderedAt ?? order.createdAt;

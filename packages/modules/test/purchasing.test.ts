@@ -544,6 +544,22 @@ describe('a Kasir counting a delivery in', () => {
     void battery;
   });
 
+  test('a draft is not listed for a Kasir: nothing is on its way yet', async () => {
+    const h = await harness(7116);
+    const { supplierId, battery, orderId } = await placed(h);
+    const { orderId: draftId } = (await h.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines: [{ itemId: battery, qty: 1 }], place: false },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    const ids = async (userId: string) =>
+      ((await h.purchasingQuery('listOrders', {}, userId)).rows as { id: string }[]).map(
+        (row) => row.id,
+      );
+    expect(await ids(h.storeOwnerId)).toEqual(expect.arrayContaining([orderId, draftId]));
+    expect(await ids(h.cashierId)).toEqual([orderId]);
+  });
+
   test('a technician, who does not receive, can neither see nor receive an order', async () => {
     const h = await harness(7115);
     const { lcd, orderId } = await placed(h);

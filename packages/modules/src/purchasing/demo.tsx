@@ -440,7 +440,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         .map(row)
         .filter((o) => parsed.supplierId === null || o.supplierId === parsed.supplierId)
         .filter((o) => parsed.supplierIds.length === 0 || parsed.supplierIds.includes(o.supplierId))
-        .filter((o) => orderKept(o, parsed))
+        .filter((o) =>
+          orderKept(o, parsed, actor().permissions.includes(PURCHASING_PERMISSION.buy)),
+        )
         .sort((a, b) => b.createdAt - a.createdAt);
       return Promise.resolve(tablePage(rows, parsed, ORDER_TABLE, demoSynonyms()));
     },
