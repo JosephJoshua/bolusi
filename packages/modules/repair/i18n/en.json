@@ -38,7 +38,8 @@
     "pricePartSet": "Margin part set",
     "pickupReminded": "Customer reminded",
     "reviewAsked": "Review asked for",
-    "storeRemindersChanged": "Customer reminders changed"
+    "storeRemindersChanged": "Customer reminders changed",
+    "storeLateDaysChanged": "Late-work limit changed"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -91,6 +92,7 @@
       "pickup": "Ready for pickup",
       "returned": "Returned",
       "unassigned": "Unassigned",
+      "late": "Late",
       "cancelled": "Cancelled",
       "uncollected": "Not collected",
       "inStore": "In store",
@@ -109,6 +111,7 @@
       "active": "No active repairs yet.",
       "mine": "Your queue is empty.",
       "unassigned": "Every repair has a technician.",
+      "late": "No work is late.",
       "pickup": "No phones are ready for pickup.",
       "uncollected": "No phones left uncollected.",
       "returned": "No phones picked up yet.",
@@ -119,7 +122,8 @@
       "review": "No customer to ask for a review today."
     },
     "missing": "Not found at the check",
-    "reminded": "Reminded {count}x"
+    "reminded": "Reminded {count}x",
+    "late": "Not finished for {days} days"
   },
   "cancel": {
     "refundsDp": "At pickup, the customer gets {amount} of the DP back.",
@@ -825,8 +829,8 @@
     "phoneHint": "Every slip from this phone prints on this paper."
   },
   "uncollected": {
-    "title": "Customer reminders",
-    "summary": "When customers are reminded and asked for a review",
+    "title": "Time limits and reminders",
+    "summary": "When work is late, customers are reminded and asked for a review",
     "intro": "A repaired or cancelled phone still in the store is flagged after this many days.",
     "days": "Flag as not collected after (days)",
     "save": "Save",
@@ -1326,5 +1330,11 @@
     "badOrder": "Enter more days than the reminder before.",
     "badReviewDays": "Enter 1 to 30 days.",
     "badLink": "Enter a link starting with https://."
+  },
+  "late": {
+    "title": "Late work",
+    "days": "Late when not finished after (days)",
+    "intro": "Work waiting for a part is not counted.",
+    "hint": "Enter 1 to 60 days."
   }
 }

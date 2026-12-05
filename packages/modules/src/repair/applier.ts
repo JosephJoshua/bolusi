@@ -38,6 +38,7 @@ import {
   REPAIR_PRICE_MARGIN_ENTITY,
   REPAIR_PRICE_COST_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
+  REPAIR_STORE_LATE_ENTITY,
   REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
@@ -261,6 +262,20 @@ export const repairStoreUncollectedTable: ProjectionTableManifest = {
   },
   primaryKey: ['store_id'],
   entityType: REPAIR_STORE_UNCOLLECTED_ENTITY,
+  entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
+export const repairStoreLateTable: ProjectionTableManifest = {
+  columns: {
+    store_id: 'text',
+    tenant_id: 'text',
+    days: 'integer',
+    updated_by: 'text',
+    updated_at: 'integer',
+  },
+  primaryKey: ['store_id'],
+  entityType: REPAIR_STORE_LATE_ENTITY,
   entityIdColumn: 'store_id',
   projectionVersion: 1,
 };
@@ -1816,6 +1831,18 @@ export const storeUncollectedDaysChangedApplier: ProjectionApplier<RepairDatabas
   const values = { days, updatedBy: op.userId, updatedAt: op.timestamp };
   await db
     .insertInto('repairStoreUncollected')
+    .values({ storeId, tenantId: op.tenantId, ...values })
+    .onConflict((oc) => oc.column('storeId').doUpdateSet(values))
+    .execute();
+};
+
+export const storeLateDaysChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const storeId = storeIdOf(op);
+  if (op.entityId !== storeId) return;
+  const { days } = payloadOf<{ days: number }>(op);
+  const values = { days, updatedBy: op.userId, updatedAt: op.timestamp };
+  await db
+    .insertInto('repairStoreLate')
     .values({ storeId, tenantId: op.tenantId, ...values })
     .onConflict((oc) => oc.column('storeId').doUpdateSet(values))
     .execute();

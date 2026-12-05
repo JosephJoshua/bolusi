@@ -49,8 +49,11 @@ import {
   checksPhones,
   repairAbilities,
   ticketStatus,
+  lateBefore,
+  OVERDUE_KEY,
+  overdue,
   uncollectedBefore,
-  uncollectedDays,
+  type Overdue,
   type BoardDue,
   type BoardView,
   type IntakeDraft,
@@ -138,8 +141,9 @@ interface LoadedBoard {
   readonly statuses: EntitySyncStatuses;
   /** The latest check of the phones, read on the views that start one. */
   readonly lastCheck: PhoneCheckRow | null;
-  /** The store's not-collected limit in days, and the time the rows were read against it. */
+  /** The store's not-collected and late limits in days, and the time the rows were read against them. */
   readonly uncollectedLimit: number;
+  readonly lateLimit: number;
   readonly readAt: number;
   /** Servisan with a waiting request this user sees (asked, or theirs to answer in Perlu dicek). */
   readonly approvalWaiting: ReadonlySet<string>;
@@ -210,12 +214,14 @@ export function RepairBoardPage({
       let rows: readonly TicketSummaryRow[];
       let total: number;
       const uncollectedLimit = (await rt.query('uncollectedDays', {})).rows[0]!.days;
+      const lateLimit = (await rt.query('lateDays', {})).rows[0]!.days;
       const reminders = (await rt.query('reminderSettings', {})).rows[0]!;
       const readAt = clock();
       const due: BoardDue = {
         now: readAt,
         pickupDays: reminders.pickupDays,
         reviewDays: reminders.reviewDays,
+        lateBefore: lateBefore(lateLimit, readAt),
       };
       const requests = await readApprovals(rt);
       const approvalWaiting = new Set(requests.map((row) => row.targetId));
@@ -287,6 +293,7 @@ export function RepairBoardPage({
         total,
         statuses,
         uncollectedLimit,
+        lateLimit,
         readAt,
         approvalWaiting,
       };
@@ -346,10 +353,15 @@ export function RepairBoardPage({
         statuses: loaded?.statuses ?? {},
         showCancel,
         searching,
-        // The counter and owners call the customer about a phone left too long.
-        waited:
-          flagsUncollected(can) && loaded !== null
-            ? (row) => uncollectedDays(row, loaded.uncollectedLimit, loaded.readAt)
+        // Late work to everyone; the counter and owners call the customer about a phone left too long.
+        overdue:
+          loaded !== null
+            ? (row) =>
+                overdue(row, {
+                  late: loaded.lateLimit,
+                  uncollected: flagsUncollected(can) ? loaded.uncollectedLimit : null,
+                  now: loaded.readAt,
+                })
             : () => null,
         approvalWaiting: (row) => loaded?.approvalWaiting.has(row.id) === true,
         // The counter and owners answer for a phone the last check did not find.
@@ -665,7 +677,7 @@ function boardColumns({
   statuses,
   showCancel,
   searching,
-  waited,
+  overdue: overdueOf,
   approvalWaiting,
   missing,
   showReminded,
@@ -676,8 +688,8 @@ function boardColumns({
   readonly approvalWaiting: (row: TicketSummaryRow) => boolean;
   /** The latest check of the phones did not find it, and this user answers for that. */
   readonly missing: (row: TicketSummaryRow) => boolean;
-  /** Days a finished phone has waited past the store's limit; null when it is not flagged. */
-  readonly waited: (row: TicketSummaryRow) => number | null;
+  /** Work gone late, or a finished phone waiting past the store's limit; null when neither. */
+  readonly overdue: (row: TicketSummaryRow) => Overdue | null;
   /** Say under the status how often the customer was reminded. */
   readonly showReminded: boolean;
   /** The owners' cancelled view: who cancelled and why, and the fee charged. */
@@ -774,7 +786,7 @@ function boardColumns({
           row.cancelFee !== null &&
           row.cancelStandardFee !== null &&
           row.cancelFee !== row.cancelStandardFee;
-        const days = waited(row);
+        const late = overdueOf(row);
         const lost = missing(row);
         const warning = lost
           ? tn('repair.board.missing')
@@ -784,8 +796,8 @@ function boardColumns({
               ? tn('repair.board.priceChangeWaiting')
               : feeChanged
                 ? tn('repair.board.feeChanged')
-                : days !== null
-                  ? tn('repair.board.waited', { days })
+                : late !== null
+                  ? tn(OVERDUE_KEY[late.kind], { days: late.days })
                   : null;
         return (
           <span className="flex flex-col items-start gap-1">

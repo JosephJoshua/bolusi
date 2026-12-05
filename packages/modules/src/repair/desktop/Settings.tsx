@@ -60,6 +60,7 @@ import {
   usePrintStoreName,
   useRepairRuntime,
   useRepairThumbnail,
+  useLateLimit,
   useReminderSettings,
   useUncollectedLimit,
 } from '../runtime.js';
@@ -670,18 +671,24 @@ function FeesForm({
   );
 }
 
-// ── Pengingat pelanggan ────────────────────────────────────────────────────────────────────────
+// ── Batas waktu dan pengingat ───────────────────────────────────────────────────────────────────
 
 export function UncollectedSettings({ onDirtyChange }: RepairSettingsProps): React.JSX.Element {
   const [reload, setReload] = useState(0);
   const limit = useUncollectedLimit(reload);
   const reminders = useReminderSettings(reload);
+  const late = useLateLimit(reload);
   const both =
     limit.status !== 'ready'
       ? limit
       : reminders.status !== 'ready'
         ? reminders
-        : { status: 'ready' as const, data: { days: limit.data.days, reminders: reminders.data } };
+        : late.status !== 'ready'
+          ? late
+          : {
+              status: 'ready' as const,
+              data: { days: limit.data.days, reminders: reminders.data, late: late.data.days },
+            };
   return (
     <SettingsPanel
       title={tn('repair.uncollected.title')}
@@ -693,6 +700,7 @@ export function UncollectedSettings({ onDirtyChange }: RepairSettingsProps): Rea
           <UncollectedForm
             savedDays={saved.days}
             savedReminders={saved.reminders}
+            savedLate={saved.late}
             onDirtyChange={onDirtyChange}
           />
         )}
@@ -704,19 +712,36 @@ export function UncollectedSettings({ onDirtyChange }: RepairSettingsProps): Rea
 function UncollectedForm({
   savedDays,
   savedReminders,
+  savedLate,
   onDirtyChange,
 }: {
   readonly savedDays: number;
   readonly savedReminders: ReminderSettings;
+  readonly savedLate: number;
   readonly onDirtyChange: RepairSettingsProps['onDirtyChange'];
 }): React.JSX.Element {
-  const form = useRemindersForm(savedDays, savedReminders);
+  const form = useRemindersForm(savedDays, savedReminders, savedLate);
   const { runner, dirty } = form;
   useReportDirty(dirty, onDirtyChange);
   const testId = 'repair.desk.uncollected';
 
   return (
     <div className="flex flex-1 flex-col gap-6">
+      <Card>
+        <Section title={tn('repair.late.title')} testId={`${testId}.late`}>
+          <div className="max-w-xs">
+            <TextField
+              label={tn('repair.late.days')}
+              hint={tn('repair.late.intro')}
+              value={form.lateText}
+              onChange={(event) => form.setLateText(event.target.value)}
+              inputMode="numeric"
+              error={form.lateError}
+              data-testid={`${testId}.lateDays`}
+            />
+          </div>
+        </Section>
+      </Card>
       <Card>
         <Section title={tn('repair.reminders.pickupTitle')} testId={`${testId}.pickup`}>
           <div className="grid max-w-xl grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-4">

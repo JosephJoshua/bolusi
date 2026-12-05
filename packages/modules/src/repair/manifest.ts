@@ -12,6 +12,7 @@ import {
   repairPricePartsTable,
   repairStoreIntakeOptionsTable,
   repairStorePrintSettingsTable,
+  repairStoreLateTable,
   repairStoreUncollectedTable,
   repairPhoneCheckItemsTable,
   repairPhoneChecksTable,
@@ -76,6 +77,8 @@ import {
   setPrintSettingsInput,
   setRepairTypesHandler,
   setRepairTypesInput,
+  setLateDaysHandler,
+  setLateDaysInput,
   setUncollectedDaysHandler,
   setUncollectedDaysInput,
   setReminderSettingsHandler,
@@ -127,6 +130,7 @@ import {
   searchCustomersQuery,
   searchTicketsQuery,
   ticketBrandsQuery,
+  lateDaysQuery,
   uncollectedDaysQuery,
   reminderSettingsQuery,
 } from './queries.js';
@@ -159,6 +163,7 @@ export const repairModuleManifest = {
       [REPAIR_TABLE.phoneChecks]: repairPhoneChecksTable,
       [REPAIR_TABLE.phoneCheckItems]: repairPhoneCheckItemsTable,
       [REPAIR_TABLE.storeReminders]: repairStoreRemindersTable,
+      [REPAIR_TABLE.storeLate]: repairStoreLateTable,
     },
   },
 
@@ -246,7 +251,7 @@ export const repairModuleManifest = {
       scope: 'store',
       isDangerous: false,
       description:
-        'Can set when customers are reminded about a phone and asked for a review, and when a phone nobody collected is flagged.',
+        'Can set when customers are reminded about a phone and asked for a review, when a phone nobody collected is flagged, and when unfinished work is late.',
     },
     [REPAIR_PERMISSION.warrantyException]: {
       scope: 'store',
@@ -448,6 +453,11 @@ export const repairModuleManifest = {
       input: setPricePartInput,
       handler: setPricePartHandler,
     },
+    setLateDays: {
+      permission: REPAIR_PERMISSION.setUncollectedDays,
+      input: setLateDaysInput,
+      handler: setLateDaysHandler,
+    },
     setReminderSettings: {
       permission: REPAIR_PERMISSION.setUncollectedDays,
       input: setReminderSettingsInput,
@@ -487,6 +497,7 @@ export const repairModuleManifest = {
     pricePartChoices: pricePartChoicesQuery,
     lastPhoneCheck: lastPhoneCheckQuery,
     reminderSettings: reminderSettingsQuery,
+    lateDays: lateDaysQuery,
   },
 } as const satisfies ModuleManifest<RepairDatabase>;
 

@@ -30,6 +30,7 @@ import type { RepairKey } from './i18n.js';
 import {
   CHECKLIST_STATES,
   IN_PROGRESS_OUTCOMES,
+  LATE_OUTCOMES,
   MAX_LINE_AMOUNT,
   QUOTE_LINE_KINDS,
   REPAIR_PERMISSION,
@@ -66,6 +67,7 @@ export const BOARD_VIEWS = [
   'active',
   'mine',
   'unassigned',
+  'late',
   'pickup',
   'remind',
   'uncollected',
@@ -94,6 +96,7 @@ export const BOARD_EMPTY_KEY = {
   active: 'repair.board.empty.active',
   mine: 'repair.board.empty.mine',
   unassigned: 'repair.board.empty.unassigned',
+  late: 'repair.board.empty.late',
   pickup: 'repair.board.empty.pickup',
   remind: 'repair.board.empty.remind',
   uncollected: 'repair.board.empty.uncollected',
@@ -108,6 +111,7 @@ const BOARD_VIEW_KEY = {
   active: 'repair.board.view.active',
   mine: 'repair.board.view.mine',
   unassigned: 'repair.board.view.unassigned',
+  late: 'repair.board.view.late',
   pickup: 'repair.board.view.pickup',
   remind: 'repair.board.view.remind',
   uncollected: 'repair.board.view.uncollected',
@@ -188,6 +192,8 @@ export function assignsInBulk(can: RepairAbilities, view: BoardView, searching: 
 export function boardSort(view: BoardView): ListTicketsInput['sort'] {
   if (view === 'cancelled') return 'cancelledAt.desc';
   if (view === 'uncollected' || view === 'remind') return 'readyAt.asc';
+  // The longest late first.
+  if (view === 'late') return 'createdAt.asc';
   // In the order they sit on the shelves.
   if (view === 'inStore' || view === 'missing') return 'number.asc';
   return 'createdAt.desc';
@@ -254,11 +260,57 @@ export function uncollectedDays(
   return Math.floor((now - ticket.readyAt) / DAY_MS);
 }
 
-/** What the reminder views count against: now, and the store's reminder days. */
+/** Servisan received before this time and still not finished are late: `days` (the store's) before `now`. */
+export function lateBefore(days: number, now: number): number {
+  return now - days * DAY_MS;
+}
+
+/**
+ * Whole days since an unfinished servisan came in, when that is more than the store's `days`; null
+ * when it is not late (finished, waiting for a part, back with its owner, or not long enough).
+ */
+export function lateDays(
+  ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'createdAt'>,
+  days: number,
+  now: number,
+): number | null {
+  if (ticket.location !== 'in_store') return null;
+  if (!(LATE_OUTCOMES as readonly RepairOutcome[]).includes(ticket.outcome)) return null;
+  if (ticket.createdAt >= lateBefore(days, now)) return null;
+  return Math.floor((now - ticket.createdAt) / DAY_MS);
+}
+
+/** What a servisan row warns about time: work gone late, or a finished phone nobody collected. */
+export type Overdue = { readonly kind: 'late' | 'uncollected'; readonly days: number };
+
+/** What each time warning says, with its whole days. */
+export const OVERDUE_KEY = {
+  late: 'repair.board.late',
+  uncollected: 'repair.board.waited',
+} as const satisfies Record<Overdue['kind'], RepairKey>;
+
+/**
+ * The time warning on a row, by the store's limits: late work to everyone, and a phone nobody
+ * collected to those who call the customer (`flagsUncollected`). The two never meet on one row.
+ */
+export function overdue(
+  ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'createdAt' | 'readyAt'>,
+  limits: { readonly late: number; readonly uncollected: number | null; readonly now: number },
+): Overdue | null {
+  const late = lateDays(ticket, limits.late, limits.now);
+  if (late !== null) return { kind: 'late', days: late };
+  if (limits.uncollected === null) return null;
+  const waited = uncollectedDays(ticket, limits.uncollected, limits.now);
+  return waited === null ? null : { kind: 'uncollected', days: waited };
+}
+
+/** What the time-based views count against: now, the store's reminder days and late cut-off. */
 export interface BoardDue {
   readonly now: number;
   readonly pickupDays: readonly number[];
   readonly reviewDays: number;
+  /** Unfinished servisan received before this are late (`lateBefore`). */
+  readonly lateBefore: number;
 }
 
 /** An id no servisan has: a view with nothing it could list (no reminder days set) lists nothing. */
@@ -299,6 +351,10 @@ export function boardFilter(
       return { outcomes: [...IN_PROGRESS], location: 'in_store', technicianId: userId };
     case 'unassigned':
       return { outcomes: [...IN_PROGRESS], location: 'in_store', unassigned: true };
+    case 'late':
+      return due === null
+        ? { ids: [NO_TICKET] }
+        : { outcomes: [...LATE_OUTCOMES], location: 'in_store', receivedBefore: due.lateBefore };
     case 'pickup':
       return { outcomes: ['repaired', 'cancelled'], location: 'in_store' };
     case 'uncollected':

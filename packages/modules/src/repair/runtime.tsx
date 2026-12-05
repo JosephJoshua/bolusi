@@ -244,6 +244,14 @@ export function useUncollectedLimit(reloadKey = 0): QueryState<{ readonly days: 
   );
 }
 
+/** After how many days this store's unfinished servisan is late; `reloadKey` re-reads after a failure. */
+export function useLateLimit(reloadKey = 0): QueryState<{ readonly days: number }> {
+  return useRepairQuery(
+    async (rt) => (await rt.query('lateDays', {})).rows[0]!,
+    `lateDays:${String(reloadKey)}`,
+  );
+}
+
 /** When this store reminds customers; `reloadKey` re-reads them after a failure. */
 export function useReminderSettings(reloadKey = 0): QueryState<ReminderSettings> {
   return useRepairQuery(
