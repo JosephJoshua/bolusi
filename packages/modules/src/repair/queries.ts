@@ -1346,16 +1346,21 @@ export async function uncollectedDaysHandler(
   _input: z.infer<typeof uncollectedDaysInput>,
   qctx: Qctx,
 ): Promise<QueryPage<{ readonly days: number }>> {
-  const row = await qctx.db
+  return { rows: [{ days: await storeUncollectedDays(qctx.db, qctx) }], nextCursor: null };
+}
+
+/** After how many days the store flags a ready phone nobody collected (and an owner may let it go). */
+export async function storeUncollectedDays(
+  db: Pick<Kysely<RepairDatabase>, 'selectFrom'>,
+  store: { readonly tenantId: string; readonly storeId: string | null },
+): Promise<number> {
+  const row = await db
     .selectFrom('repairStoreUncollected')
     .select('days')
-    .where('tenantId', '=', qctx.tenantId)
-    .where('storeId', '=', qctx.storeId)
+    .where('tenantId', '=', store.tenantId)
+    .where('storeId', '=', store.storeId)
     .executeTakeFirst();
-  return {
-    rows: [{ days: row === undefined ? DEFAULT_UNCOLLECTED_DAYS : Number(row.days) }],
-    nextCursor: null,
-  };
+  return row === undefined ? DEFAULT_UNCOLLECTED_DAYS : Number(row.days);
 }
 
 // ── lastPhoneCheck (the latest walk along the shelves) ───────────────────────────────────────

@@ -193,3 +193,66 @@ describe('the store’s limit', () => {
     expect(payload.safeParse({ days: 30, extra: 1 }).success).toBe(false);
   });
 });
+
+describe('Lepas HP: an owner lets go of a phone nobody collected', () => {
+  test('only past the store’s days, only owners, with a reason and a photo; then it is gone for good', async () => {
+    const h = await harness(5310);
+    await h.run('setUncollectedDays', { days: 3 }, h.storeOwnerId);
+    const ticketId = await openTicket(h);
+    const release = { ticketId, reason: 'Pelanggan tidak dapat dihubungi', photo: h.photo(30) };
+    // Still worked on: nothing to let go of.
+    await expectCode(h.run('releaseDevice', release, h.storeOwnerId), 'INVALID_TRANSITION');
+    await repair(h, ticketId, 1);
+    // Ready, but not waited the store's days yet.
+    await expectCode(h.run('releaseDevice', release, h.storeOwnerId), 'INVALID_TRANSITION');
+    h.advance(3 * DAY + 1);
+    // Owners only: not the counter, not a Manajer.
+    await expectCode(h.run('releaseDevice', release, h.cashierId), 'PERMISSION_DENIED');
+    await expectCode(h.run('releaseDevice', release, h.managerId), 'PERMISSION_DENIED');
+    await expectCode(
+      h.run('releaseDevice', { ...release, reason: ' ' }, h.storeOwnerId),
+      'VALIDATION_FAILED',
+    );
+
+    await h.run('releaseDevice', release, h.storeOwnerId);
+    const gone = await ticket(h, ticketId);
+    expect(gone).toMatchObject({ location: 'released', outcome: 'repaired', returnedAt: null });
+    expect(gone.photos.map((p: { slot: string }) => p.slot)).toContain('released');
+    expect(gone.events.at(-1)).toMatchObject({
+      kind: REPAIR_OP.deviceReleased,
+      detail: { reason: 'Pelanggan tidak dapat dihubungi' },
+    });
+    // No longer in the store's lists of phones to collect, and nothing more can happen to it.
+    expect(uncollectedDays(gone, 3, h.now())).toBeNull();
+    await expectCode(h.run('releaseDevice', release, h.storeOwnerId), 'INVALID_TRANSITION');
+    await expectCode(
+      h.run('returnDevice', (await paidHandover(h, ticketId)) as never, h.cashierId),
+      'INVALID_TRANSITION',
+    );
+    await expectCode(
+      h.run('startWork', { ticketId, beforePhotos: [h.photo(40)] }, h.technicianId),
+      'INVALID_TRANSITION',
+    );
+    // Nothing was charged for it.
+    const money = await h.moneyQuery(
+      'documentMoney',
+      { kind: 'repair_ticket', id: ticketId },
+      h.ownerId,
+    );
+    expect(money.rows[0]).toMatchObject({ charged: 0 });
+  });
+
+  test('a cancelled phone nobody collected can be let go of too', async () => {
+    const h = await harness(5311);
+    await h.run('setUncollectedDays', { days: 1 }, h.storeOwnerId);
+    const ticketId = await openTicket(h);
+    await h.run('cancelTicket', { ticketId, reason: 'Batal', fee: 0 }, h.storeOwnerId);
+    h.advance(DAY + 1);
+    await h.run(
+      'releaseDevice',
+      { ticketId, reason: 'Tidak diambil', photo: h.photo(31) },
+      h.storeOwnerId,
+    );
+    expect(await ticket(h, ticketId)).toMatchObject({ location: 'released', outcome: 'cancelled' });
+  });
+});

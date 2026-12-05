@@ -1377,6 +1377,14 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: cancelledTicket,
       payload: { fee: 20_000, reason: 'Sudah dicek' },
     },
+    // Nobody collected it: past the store's 45 days, an owner lets it go (Lepas HP).
+    {
+      type: 'repair.device_released',
+      entityType: 'repair_ticket',
+      entityId: cancelledTicket,
+      timestamp: 1_726_000_000_000 + 46 * 86_400_000,
+      payload: { reason: 'Tidak diambil', photo: photo(16) },
+    },
 
     // auth (the genesis `auth.device_enrolled` is pushed first, by the test)
     {

@@ -160,6 +160,8 @@ export const ICON_GLYPHS = Object.freeze({
   followUp: 'subdirectory-arrow-right',
   /** Tanya AI: stops waiting for an answer. */
   stop: 'stop-circle-outline',
+  /** A record the store let go of for good (a phone released uncollected). */
+  ban: 'cancel',
   /** Tanya AI: an answer helped, not yet said / said. */
   helpful: 'thumb-up-outline',
   helpfulChosen: 'thumb-up',

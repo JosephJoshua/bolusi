@@ -1026,3 +1026,35 @@ test('the owner fills the list from repairs it has no price for yet', async () =
   await expect(page.getByTestId('repair.desk.prices.grid')).toContainText(what.split(' · ')[0]!);
   await page.screenshot({ path: 'e2e/artifacts/prices-gap-added.png' });
 });
+
+test('a store owner lets go of a phone nobody collected (Lepas HP), with a reason and a photo', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
+  await page.getByTestId('nav.repair').click();
+  await page.getByTestId('repair.desk.board.views.uncollected').click();
+  await page.getByText('Markus Yikwa').click();
+  const release = page.getByTestId('repair.desk.ticket.action.release');
+  await release.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'release', 'offered.png') });
+  await release.click();
+  const dialog = page.getByTestId('repair.desk.release');
+  await expect(dialog).toContainText('belum diambil 72 hari');
+  await page.getByTestId('repair.desk.release.reason').fill('Pelanggan tidak dapat dihubungi');
+  await expect(page.getByTestId('repair.desk.release.submit')).toBeDisabled();
+  await page.getByTestId('repair.desk.release.photo').click();
+  const camera = page.getByTestId('desktop.camera');
+  await expect(camera.getByTestId('desktop.camera.shoot')).toBeEnabled();
+  await camera.getByTestId('desktop.camera.shoot').click();
+  await camera.getByTestId('desktop.camera.use').click();
+  await expect(page.getByTestId('repair.desk.release.submit')).toBeEnabled();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'release', 'dialog.png') });
+  await page.getByTestId('repair.desk.release.submit').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(release).toHaveCount(0);
+  await expect(page.getByText('HP dilepas.').first()).toBeVisible();
+  await page.screenshot({
+    path: join(import.meta.dirname, 'artifacts', 'release', 'released.png'),
+  });
+});

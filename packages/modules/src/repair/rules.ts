@@ -49,6 +49,7 @@ import {
   type RecordedRepairType,
 } from './intake-options.js';
 import { sameModelAnySpelling } from './device-models.js';
+import { uncollectedBefore } from './flows.js';
 import { belowList, listedRow } from './listed-quote.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
 import {
@@ -56,6 +57,7 @@ import {
   NO_CANCEL_FEES,
   readIntakeOptionSettings,
   standardCancelFee,
+  storeUncollectedDays,
   type CancelFees,
 } from './queries.js';
 import type {
@@ -167,6 +169,8 @@ export const REPAIR_REFUSALS = defineRefusals(
     'checkEmpty',
     'checkTwice',
     'reviewAlreadyAsked',
+    'released',
+    'notUncollected',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
@@ -512,6 +516,8 @@ export interface TicketState {
   readonly claimOfTicketId: string | null;
   /** When it was first handed over; kept when a handover is taken back. */
   readonly returnedAt: number | null;
+  /** When it was finished (repaired or cancelled); null while it is worked on. */
+  readonly readyAt: number | null;
 }
 
 export function invalidTransition(
@@ -540,11 +546,19 @@ const OUTCOME_REFUSAL: Readonly<Record<RepairOutcome, RepairRefusal>> = {
   cancelled: 'cancelled',
 };
 
-/** A ticket that is still being worked on: in the store and not cancelled. */
-export function requireOpen(ticket: TicketState, event: string): void {
+/** A phone still in the store: not handed back, and not let go of (Lepas HP). */
+export function requireInStore(ticket: TicketState, event: string): void {
   if (ticket.location === 'returned') {
     throw invalidTransition(ticket, event, 'returned', 'the device has already been returned');
   }
+  if (ticket.location === 'released') {
+    throw invalidTransition(ticket, event, 'released', 'the phone was released');
+  }
+}
+
+/** A ticket that is still being worked on: in the store and not cancelled. */
+export function requireOpen(ticket: TicketState, event: string): void {
+  requireInStore(ticket, event);
   if (ticket.outcome === 'cancelled') {
     throw invalidTransition(ticket, event, 'cancelled', 'the ticket is cancelled');
   }
@@ -619,6 +633,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
       'cancelFee',
       'claimOfTicketId',
       'returnedAt',
+      'readyAt',
     ])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
@@ -635,6 +650,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
     cancelFee: row.cancelFee === null ? null : Number(row.cancelFee),
     claimOfTicketId: row.claimOfTicketId,
     returnedAt: row.returnedAt === null ? null : Number(row.returnedAt),
+    readyAt: row.readyAt === null ? null : Number(row.readyAt),
   };
 }
 
@@ -1406,7 +1422,7 @@ export async function ticketDiscounts(db: Db, ref: TicketRef): Promise<number> {
 /** The fee a cancel of this open servisan is held to now, or null when it cannot be cancelled. */
 export async function cancelStandardFee(db: Db, ref: TicketRef): Promise<number | null> {
   const ticket = await findTicket(db, ref);
-  if (ticket === undefined || ticket.location === 'returned' || ticket.outcome === 'cancelled') {
+  if (ticket === undefined || ticket.location !== 'in_store' || ticket.outcome === 'cancelled') {
     return null;
   }
   return standardFeeOf(db, ref, ticket);
@@ -1519,9 +1535,7 @@ export const quoteProposalDeclinedRule: Rule = async (op, { db }) => {
 export const deviceReturnedRule: Rule = async (op, ctx) => {
   const { db } = ctx;
   const ticket = await loadTicket(db, op);
-  if (ticket.location === 'returned') {
-    throw invalidTransition(ticket, op.type, 'returned', 'already returned');
-  }
+  requireInStore(ticket, op.type);
   if (ticket.outcome !== 'repaired' && ticket.outcome !== 'cancelled') {
     throw invalidTransition(ticket, op.type, 'notFinished', 'repair is not finished');
   }
@@ -1547,6 +1561,25 @@ export const deviceReturnedRule: Rule = async (op, ctx) => {
   await requirePaid(op, ctx);
   // Before v3 there was no checklist to judge.
   if (op.schemaVersion >= 3) await requireHandoverChecks(db, op);
+};
+
+/**
+ * Lepas HP (owner decision 2026-12-01): an owner lets go of a finished phone nobody collected, once
+ * it has waited the store's days (the "Belum diambil" flag). The time is the earlier of the signing
+ * phone's clock and the server's, so a clock set forward cannot make a phone wait long enough.
+ */
+export const deviceReleasedRule: Rule = async (op, ctx) => {
+  const ticket = await loadTicket(ctx.db, op);
+  requireInStore(ticket, op.type);
+  if (ticket.outcome !== 'repaired' && ticket.outcome !== 'cancelled') {
+    throw invalidTransition(ticket, op.type, 'notFinished', 'repair is not finished');
+  }
+  const at = Math.min(op.timestamp, ctx.receivedAt ?? op.timestamp);
+  const days = await storeUncollectedDays(ctx.db, { tenantId: op.tenantId, storeId: storeOf(op) });
+  // The same line the board's "Belum diambil" draws (flows.ts `uncollectedDays`).
+  if (ticket.readyAt === null || ticket.readyAt >= uncollectedBefore(days, at)) {
+    throw invalidTransition(ticket, op.type, 'notUncollected', 'not waited long enough');
+  }
 };
 
 /**
@@ -1688,9 +1721,7 @@ export const changeRevertedRule: Rule = async (op, { db, holdsPermission }) => {
  */
 export const ticketDetailsCorrectedRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
-  if (ticket.location === 'returned') {
-    throw invalidTransition(ticket, op.type, 'returned', 'the device has already been returned');
-  }
+  requireInStore(ticket, op.type);
   const payload = payloadOf<Payload<typeof ticketDetailsCorrectedPayload>>(op);
   if (Object.keys(payload).every((field) => field === 'reason')) {
     throw refuse('nothingChanged', {

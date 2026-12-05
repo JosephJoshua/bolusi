@@ -50,6 +50,7 @@ const STATUS_KEY: Readonly<Record<TicketStatus, RepairKey>> = {
   repaired: 'repair.status.repaired',
   cancelled: 'repair.status.cancelled',
   returned: 'repair.status.returned',
+  released: 'repair.status.released',
 };
 
 export const INTAKE_SLOT_KEY: Readonly<Record<IntakePhotoSlot, RepairKey>> = {
@@ -267,6 +268,8 @@ export function staleStepMessage(stale: StaleStep): string {
       return tn('repair.stale.cancelled');
     case 'returned':
       return tn('repair.stale.returned');
+    case 'released':
+      return tn('repair.stale.released');
     case 'proposalDecided':
       return tn(
         stale.decision === 'applied'
@@ -333,6 +336,7 @@ const ACTION_KEY: Readonly<Record<TicketAction, RepairKey>> = {
   correctDetails: 'repair.action.correctDetails',
   undoHandover: 'repair.action.undoHandover',
   changeCancelFee: 'repair.action.changeCancelFee',
+  release: 'repair.action.release',
   cancel: 'repair.action.cancel',
 };
 

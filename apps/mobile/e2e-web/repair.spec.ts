@@ -1306,6 +1306,41 @@ test('the counter asks a customer who took their phone home for a review', async
   await expect(page.getByTestId('repair.board.row.t-8')).toHaveCount(0);
 });
 
+test('an owner lets go of a phone nobody collected (Lepas HP), with a reason and a photo', async ({
+  page,
+}) => {
+  await open(page, 'storeOwner');
+  await tap(page, 'repair.board.views.uncollected');
+  await tap(page, 'repair.board.row.t-7');
+  await page.getByTestId('repair.ticket.action.release').scrollIntoViewIfNeeded();
+  await shoot(page, 'release-offered');
+  await tap(page, 'repair.ticket.action.release');
+  await expect(page.getByTestId('repair.release.explain')).toContainText('72 hari');
+  await fill(page, 'repair.release.reason', 'Pelanggan tidak dapat dihubungi sejak Agustus');
+  await tap(page, 'repair.release.photo.press');
+  await expect(page.getByRole('button', { name: 'Foto HP. Foto ulang' })).toBeVisible();
+  await shoot(page, 'release-step');
+  await page.getByText('Lepas HP', { exact: true }).last().click();
+  await expect(page.getByTestId('repair.ticket.status')).toContainText('Dilepas');
+  await expect(page.getByTestId('repair.ticket.action.release')).toHaveCount(0);
+  await shoot(page, 'released');
+});
+
+test('a phone not yet past the store’s days, or a counter, is not offered Lepas HP', async ({
+  page,
+}) => {
+  await open(page, 'storeOwner');
+  await tap(page, 'repair.board.views.pickup');
+  await tap(page, 'repair.board.row.t-4');
+  await expect(page.getByTestId('repair.ticket.action.cancel').first()).toBeVisible();
+  await expect(page.getByTestId('repair.ticket.action.release')).toHaveCount(0);
+  await open(page, 'counter');
+  await tap(page, 'repair.board.views.uncollected');
+  await tap(page, 'repair.board.row.t-7');
+  await expect(page.getByTestId('repair.ticket.uncollected')).toBeVisible();
+  await expect(page.getByTestId('repair.ticket.action.release')).toHaveCount(0);
+});
+
 test('the counter asks the customer about a price change on WhatsApp', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.row.t-2');
