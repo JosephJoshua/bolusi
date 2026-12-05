@@ -31,7 +31,13 @@ const overDays = (period: OverviewPeriod): AiBreakdown => (period === 'today' ? 
 
 const CARDS: readonly CardDef[] = [
   { id: 'payments', measure: 'money.payments', by: overDays, compares: true },
-  { id: 'open', measure: 'repair.open', by: () => 'technician', compares: false },
+  {
+    id: 'open',
+    measure: 'repair.open',
+    by: () => 'technician',
+    compares: false,
+    aside: 'repair.late',
+  },
   {
     id: 'received',
     measure: 'repair.received',
@@ -98,7 +104,7 @@ export function overviewDays(
 /** Every card the person may read for the period, in Beranda's order. */
 export async function overviewCards(
   db: TenantDb,
-  input: { period: OverviewPeriod; storeId?: string | undefined; today: string },
+  input: { period: OverviewPeriod; storeId?: string | undefined; today: string; now: number },
   readable: (permission: string) => Promise<readonly string[]>,
 ): Promise<{ from: string; to: string; cards: OverviewCard[] }> {
   const days = overviewDays(input.period, input.today);
@@ -106,7 +112,7 @@ export async function overviewCards(
   // A store the person may not read the figure in leaves the card out.
   const count = async (query: MeasureReq): Promise<MeasureRes | null> => {
     try {
-      const result = await runMeasure(db, query, readable);
+      const result = await runMeasure(db, query, readable, input.now);
       return result.stores.length === 0 ? null : result;
     } catch (error) {
       if (error instanceof ApiError && error.code === 'PERMISSION_DENIED') return null;

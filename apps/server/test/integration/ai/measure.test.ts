@@ -1,6 +1,11 @@
 // The business catalog over HTTP (docs/ai.md): figures only from named measures, counted by store
 // day (WIT), and only over the stores where the person may both ask AI and read what is counted.
-import type { AskRes, MeasureRes, OverviewRes } from '@bolusi/schemas';
+import {
+  AI_VOICE_MAX_BYTES,
+  type AskRes,
+  type MeasureRes,
+  type OverviewRes,
+} from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import type { AskPlan } from '../../../src/ai/ask.js';
@@ -24,8 +29,15 @@ beforeEach(async () => {
   // The plan call asks for JSON; the answer call is plain text, worded from what it was given.
   const ai: AiGateway = {
     async run(_caller, feature, request) {
-      expect(feature).toBe('assistant');
       calls.push(request as AiRequest<unknown>);
+      if (feature === 'voice') {
+        return {
+          value: request.parse('{"text":"  Berapa servisan   masuk hari ini? "}') as never,
+          model: 'gemini-3.1-flash-lite',
+          costMilliRp: 300,
+        };
+      }
+      expect(feature).toBe('assistant');
       const value =
         'queries' in ((request.jsonSchema as { properties?: object }).properties ?? {})
           ? plan
@@ -77,6 +89,7 @@ async function ticket(
     returnedAt?: number;
     cancelledAt?: number;
     deviceBrand?: string;
+    outcome?: string;
   } = {},
 ) {
   await h.idb.db
@@ -95,7 +108,7 @@ async function ticket(
       checklistJson: '[]',
       peripheralsJson: '[]',
       location: 'in_store',
-      outcome: 'in_progress',
+      outcome: over.outcome ?? 'in_progress',
       quoteTotal: '0',
       createdAt: String(createdAt),
       createdBy: by,
@@ -747,6 +760,48 @@ test('servisan still in the shop and stock on hand are read at the end of the la
   expect(lcds.body.total).toBe(5);
 });
 
+test("late servisan are unfinished in the shop past the store's own days, not waiting for a part", async () => {
+  const { p, storeA, device, manager } = await setup();
+  const DAY = 24 * HOUR;
+  h.clock.set(NOV30 + 2 * DAY);
+  // Sorong Kota counts a servisan late after 5 days instead of 3.
+  await h.idb.db
+    .insertInto('repairStoreLate')
+    .values({
+      storeId: storeA,
+      tenantId: p.tenantId,
+      days: 5,
+      updatedBy: p.ownerUserId,
+      updatedAt: String(NOV30),
+    })
+    .execute();
+  await ticket(p.tenantId, storeA, manager, NOV30 - 6 * DAY, { outcome: 'received' });
+  // Four days is late by the default, not by this store's five.
+  await ticket(p.tenantId, storeA, manager, NOV30 - 4 * DAY, { outcome: 'in_repair' });
+  // Waiting for a part, handed back, or taken in after the day is not late on 30 Nov.
+  await ticket(p.tenantId, storeA, manager, NOV30 - 7 * DAY, { outcome: 'waiting_for_parts' });
+  await ticket(p.tenantId, storeA, manager, NOV30 - 7 * DAY, {
+    outcome: 'in_repair',
+    returnedAt: NOV30 - DAY,
+  });
+  const late = await measure(device.token, manager, {
+    measure: 'repair.late',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    by: 'total',
+  });
+  expect(late.status).toBe(200);
+  expect(late.body).toMatchObject({ total: 1, from: '2026-11-30', snapshot: true });
+  // A day later the four-day-old one is late too.
+  const next = await measure(device.token, manager, {
+    measure: 'repair.late',
+    from: '2026-12-01',
+    to: '2026-12-01',
+    by: 'total',
+  });
+  expect(next.body.total).toBe(2);
+});
+
 test('supplier bills add up by supplier for the owner only, a part narrowing them to its lines', async () => {
   const { p, storeA, device, manager } = await setup();
   const owner = p.ownerUserId;
@@ -1050,6 +1105,47 @@ test('an answer from a figure the person may no longer read is not shown again',
   expect((opened.body as { turns: unknown[] }).turns).toMatchObject([
     { question: 'Berapa servisan masuk hari ini?', answer: null, results: [], hidden: true },
   ]);
+});
+
+async function transcribe(token: string, userId: string, body: Record<string, unknown>) {
+  const res = await h.app.request('http://srv.test/v1/ai/transcribe', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(await asPerson(h, token, userId)),
+    },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, body: (await res.json()) as unknown };
+}
+
+test('a question asked out loud is written down for whoever may ask, and nothing else', async () => {
+  const { device, manager, cashier } = await setup();
+  const audio = Buffer.from('suara').toString('base64');
+  const res = await transcribe(device.token, manager, { mimeType: 'audio/webm', audio });
+  expect(res).toStrictEqual({ status: 200, body: { text: 'Berapa servisan masuk hari ini?' } });
+  // The recording went to the model as speech, with no question answered.
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.messages[0]!.parts).toStrictEqual([
+    { kind: 'audio', mimeType: 'audio/webm', base64: audio },
+  ]);
+  // Only someone who may ask Tanya AI; only recordings it takes, of at most a minute.
+  expect((await transcribe(device.token, cashier, { mimeType: 'audio/webm', audio })).status).toBe(
+    403,
+  );
+  expect((await transcribe(device.token, manager, { mimeType: 'video/mp4', audio })).status).toBe(
+    422,
+  );
+  expect(
+    (
+      await transcribe(device.token, manager, {
+        mimeType: 'audio/mp4',
+        audio: 'A'.repeat(Math.ceil(AI_VOICE_MAX_BYTES / 3) * 4 + 4),
+      })
+    ).status,
+  ).toBe(422);
+  expect(calls).toHaveLength(1);
 });
 
 test('cash is read from the drawers only, a drawer kept to some roles only for who manages accounts', async () => {

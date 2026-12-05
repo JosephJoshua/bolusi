@@ -151,7 +151,7 @@ export function demoOverview(
         true,
       ),
       previous: null,
-      aside: null,
+      aside: ranked('repair.late', 'count', 'total', [{ key: '', label: 'Total', value: 4 }], true),
     },
     {
       id: 'received',

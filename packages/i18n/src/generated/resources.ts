@@ -875,6 +875,7 @@ const source = {
           router: 'Memilah permintaan',
           writing: 'Menulis pesan dan ringkasan',
           nightlyLook: 'Pemeriksaan malam',
+          voice: 'Pertanyaan dengan suara',
         },
         months: {
           jan: 'Januari',
@@ -923,6 +924,7 @@ const source = {
             returned: 'Servisan diambil',
             cancelled: 'Servisan batal',
             open: 'Servisan di toko',
+            late: 'Servisan terlambat',
           },
           money: {
             payments: 'Pembayaran masuk',
@@ -989,6 +991,27 @@ const source = {
         },
         askAgain: 'Tanya lagi',
         welcome: 'Tanyakan angka usaha Anda',
+        voice: {
+          speak: 'Tanya dengan suara',
+          speakShort: 'Bicara',
+          listening: 'Mendengarkan… {time}',
+          writing: 'Menuliskan pertanyaan…',
+          done: 'Selesai',
+          cancel: 'Batal',
+          limit: 'Maksimal 1 menit',
+          problem: {
+            micDenied:
+              'Izin mikrofon ditolak. Izinkan mikrofon di pengaturan perangkat, lalu coba lagi.',
+            noMic: 'Mikrofon tidak tersedia di perangkat ini.',
+            tooShort: 'Rekaman terlalu pendek.',
+            tooLong: 'Rekaman terlalu panjang. Ucapkan pertanyaan dalam 1 menit.',
+            unheard: 'Tidak ada ucapan yang terdengar. Coba lagi lebih dekat ke mikrofon.',
+            offline: 'Perlu internet untuk menulis ucapan. Sambungkan ke internet, lalu coba lagi.',
+            budget: 'Batas biaya AI bulan ini sudah habis.',
+            denied: 'Anda belum diizinkan memakai Tanya AI. Minta pemilik.',
+            unavailable: 'Ucapan belum dapat ditulis. Coba lagi sebentar lagi.',
+          },
+        },
       },
       charts: {
         title: 'Beranda',
@@ -1037,6 +1060,7 @@ const source = {
         less: '{amount} lebih sedikit dari {than}',
         same: 'Sama dengan {than}',
         returned: '{count} sudah diambil',
+        late: '{count} terlambat',
         servisan: '{count} servisan',
         overdue: '{amount} lewat jatuh tempo',
         updated: 'Diperbarui {time}',
@@ -2152,6 +2176,7 @@ export const resources = {
             router: 'Sorting requests',
             writing: 'Writing messages and summaries',
             nightlyLook: 'Nightly check',
+            voice: 'Questions by voice',
           },
           months: {
             jan: 'January',
@@ -2199,6 +2224,7 @@ export const resources = {
               returned: 'Repairs returned',
               cancelled: 'Repairs cancelled',
               open: 'Repairs in the store',
+              late: 'Late repairs',
             },
             money: {
               payments: 'Payments received',
@@ -2264,6 +2290,27 @@ export const resources = {
           },
           askAgain: 'Ask again',
           welcome: 'Ask about your business figures',
+          voice: {
+            speak: 'Ask by voice',
+            speakShort: 'Speak',
+            listening: 'Listening… {time}',
+            writing: 'Writing down the question…',
+            done: 'Done',
+            cancel: 'Cancel',
+            limit: 'Up to 1 minute',
+            problem: {
+              micDenied:
+                'Microphone access was denied. Allow the microphone in the device settings, then try again.',
+              noMic: 'No microphone on this device.',
+              tooShort: 'The recording is too short.',
+              tooLong: 'The recording is too long. Say the question within 1 minute.',
+              unheard: 'No words were heard. Try again closer to the microphone.',
+              offline: 'Writing down speech needs the internet. Connect, then try again.',
+              budget: 'This month’s AI limit is used up.',
+              denied: 'You may not use Tanya AI yet. Ask the owner.',
+              unavailable: 'The speech could not be written down. Try again shortly.',
+            },
+          },
         },
         charts: {
           title: 'Home',
@@ -2312,6 +2359,7 @@ export const resources = {
           less: '{amount} less than {than}',
           same: 'Same as {than}',
           returned: '{count} picked up',
+          late: '{count} late',
           servisan: '{count} repairs',
           overdue: '{amount} past due',
           updated: 'Updated {time}',

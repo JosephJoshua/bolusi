@@ -23,7 +23,7 @@ import type {
   RemoveChartOutcome,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
-import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
+import type { ChartsFailure, TranscribeOutcome } from '@bolusi/device/bootstrap/ai-transport';
 import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
 import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
 import type { DeviceList } from '@bolusi/device/models/devices/model';
@@ -425,6 +425,10 @@ function LiveCounter({
                   helpful,
                 )
                 .catch((): ChartsFailure => 'unavailable'),
+            transcribe: (recording) =>
+              client
+                .call<TranscribeOutcome>('assistant.transcribe', userId, recording)
+                .catch((): TranscribeOutcome => ({ kind: 'unavailable' })),
             charts: () =>
               client
                 .call<ChartsOutcome>('assistant.charts', userId)

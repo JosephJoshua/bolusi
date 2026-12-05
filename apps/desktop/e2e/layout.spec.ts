@@ -101,6 +101,9 @@ for (const [width, height] of [
       /Pengingat\spertama/,
     );
     await check(`board-remind-${size}`);
+    await page.getByTestId('repair.desk.board.views.late').click();
+    await expect(page.getByText(/^Terlambat \d+ hari$/).first()).toBeVisible();
+    await check(`board-late-${size}`);
     await page.getByTestId('repair.desk.board.views.review').click();
     await expect(page.getByText('Yakob Tabuni').first()).toBeVisible();
     await check(`board-review-${size}`);
@@ -469,6 +472,10 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Kualitas sparepart', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.options.grades.rows')).toBeVisible();
     await check(`grades-${size}`);
+    // When work is late, customers are reminded, and a phone counts as not collected.
+    await page.getByRole('button', { name: 'Batas waktu', exact: true }).first().click();
+    await expect(page.getByTestId('repair.desk.uncollected.lateDays')).toBeVisible();
+    await check(`time-limits-${size}`);
     // What AI cost this month against each limit, and changing one.
     await page.getByRole('button', { name: 'Batas biaya AI', exact: true }).first().click();
     await expect(page.getByTestId('desktop.settings.aiLimits.month')).toHaveText('November 2026');
@@ -568,6 +575,30 @@ for (const [width, height] of [
     await expect(lastTurn().getByTestId('desktop.assistant.stopped')).toBeVisible();
     await page.waitForTimeout(800);
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toHaveCount(0);
+    // A question asked out loud: listening, then its words land in the field to check, not asked.
+    await page.getByTestId('desktop.assistant.speak').click();
+    await expect(page.getByTestId('desktop.assistant.voice')).toHaveAttribute(
+      'data-state',
+      'recording',
+    );
+    await page.waitForTimeout(1_300);
+    await check(`assistant-voice-${size}`);
+    await page.getByTestId('desktop.assistant.voiceDone').click();
+    await expect(page.getByTestId('desktop.assistant.voice')).toHaveAttribute(
+      'data-state',
+      'writing',
+    );
+    await check(`assistant-voice-writing-${size}`);
+    await expect(field.locator('textarea').or(field).first()).toHaveValue(
+      'Berapa servisan masuk minggu ini?',
+    );
+    await check(`assistant-voice-written-${size}`);
+    await field.locator('textarea').or(field).first().fill('');
+    // A tap is not a question.
+    await page.getByTestId('desktop.assistant.speak').click();
+    await page.getByTestId('desktop.assistant.voiceDone').click();
+    await expect(page.getByText('Rekaman terlalu pendek.')).toBeVisible();
+    await check(`assistant-voice-short-${size}`);
     // An earlier conversation opens with its questions and answers, to ask on in.
     await page.getByTestId('desktop.assistant.conversation').last().click();
     await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(2);

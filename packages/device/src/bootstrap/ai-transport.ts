@@ -8,7 +8,9 @@
 import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome } from '@bolusi/modules/inventory';
 import type { ReceiptReadOutcome } from '@bolusi/modules/money';
-import type { AssistantFailure } from '../models/assistant/model.js';
+import type { AssistantFailure, TranscribeOutcome } from '../models/assistant/model.js';
+
+export type { TranscribeOutcome };
 import { StaffAdminError } from '@bolusi/core';
 import {
   AiUsageRes,
@@ -22,6 +24,8 @@ import {
   ReadCountSheetRes,
   ReadNotaRes,
   ReadReceiptRes,
+  TranscribeRes,
+  type AiVoiceMimeType,
   type ChartSpec,
   type PutAiLimitReq,
   type ReceiptCategoryChoice,
@@ -239,6 +243,57 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
   };
 }
 
+/** Writing a recording down is one model call on at most a minute of speech. */
+export const AI_TRANSCRIBE_TIMEOUT_MS = 30_000;
+
+/** A recording of a question asked out loud. */
+export interface VoiceRecording {
+  readonly mimeType: AiVoiceMimeType;
+  readonly base64: string;
+}
+
+/** A question asked out loud, written down on the server as the signed-in person; never kept. */
+type TranscriberPort = (
+  input: { readonly actingUserId: string } & VoiceRecording,
+) => Promise<TranscribeOutcome>;
+
+function fetchTranscriber(config: AiTransportConfig): TranscriberPort {
+  const doFetch = config.fetchImpl ?? fetch;
+  return async ({ actingUserId, mimeType, base64 }) => {
+    const token = await config.deviceToken();
+    if (token === null) return { kind: 'denied' };
+    const proof = (await config.personSession?.(actingUserId)) ?? null;
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), AI_TRANSCRIBE_TIMEOUT_MS);
+    let response: Response;
+    try {
+      response = await doFetch(`${config.baseUrl}/v1/ai/transcribe`, {
+        method: 'POST',
+        signal: abort.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'X-Acting-User': actingUserId,
+          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+        },
+        body: JSON.stringify({ mimeType, audio: base64 }),
+      });
+    } catch {
+      return { kind: 'offline' };
+    } finally {
+      clearTimeout(timer);
+    }
+    if (response.ok) {
+      const parsed = TranscribeRes.safeParse(await response.json().catch(() => null));
+      if (!parsed.success) return { kind: 'unavailable' };
+      const text = parsed.data.text.trim();
+      return text === '' ? { kind: 'unheard' } : { kind: 'written', text };
+    }
+    const outcome = await outcomeOf(response);
+    return outcome.kind === 'notYet' ? { kind: 'offline' } : outcome;
+  };
+}
+
 /** Why Beranda's charts or a save did not come through, as the screens say it. */
 export type ChartsFailure = 'offline' | 'denied' | 'unavailable';
 
@@ -365,6 +420,8 @@ export interface ConversationsPort {
     readonly turnId: string;
     readonly helpful: boolean;
   }): Promise<'rated' | ChartsFailure>;
+  /** Writes down a question asked out loud, to check before it is asked. */
+  transcribe: TranscriberPort;
 }
 
 export function createFetchConversations(config: AiTransportConfig): ConversationsPort {
@@ -401,5 +458,6 @@ export function createFetchConversations(config: AiTransportConfig): Conversatio
       if (typeof response === 'string') return response;
       return response.ok ? 'rated' : 'unavailable';
     },
+    transcribe: fetchTranscriber(config),
   };
 }

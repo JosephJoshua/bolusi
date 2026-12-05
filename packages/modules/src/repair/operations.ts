@@ -13,6 +13,7 @@ import {
   storeIntakeOptionsChangedApplier,
   storeCancelFeesChangedApplier,
   storeUncollectedDaysChangedApplier,
+  storeLateDaysChangedApplier,
   priceRemovedApplier,
   priceSavedApplier,
   priceMarginSetApplier,
@@ -55,6 +56,7 @@ import {
   MAX_PICKUP_REMINDERS,
   MAX_REVIEW_DAYS,
   MAX_REVIEW_LINK,
+  MAX_LATE_DAYS,
   MAX_UNCOLLECTED_DAYS,
   MIN_UNCOLLECTED_DAYS,
   QUOTE_LINE_KINDS,
@@ -72,6 +74,7 @@ import {
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
+  REPAIR_STORE_LATE_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   MAX_CHECKED_PHONES,
   REPAIR_TICKET_ENTITY,
@@ -416,6 +419,11 @@ export const storeCancelFeesChangedPayload = z
 /** After how many days a ready phone still in the store is flagged, replacing the previous number. */
 export const storeUncollectedDaysChangedPayload = z
   .object({ days: z.number().int().min(MIN_UNCOLLECTED_DAYS).max(MAX_UNCOLLECTED_DAYS) })
+  .strict();
+
+/** After how many days unfinished work in this store is late, replacing the previous number. */
+export const storeLateDaysChangedPayload = z
+  .object({ days: z.number().int().min(1).max(MAX_LATE_DAYS) })
   .strict();
 
 /**
@@ -982,6 +990,16 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     permission: REPAIR_PERMISSION.setUncollectedDays,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_STORE_UNCOLLECTED_ENTITY,
+  },
+  [REPAIR_OP.storeLateDaysChanged]: {
+    schemaVersion: 1,
+    payload: storeLateDaysChangedPayload,
+    reversal: 'Reversed by saving the previous number of days again.',
+    apply: storeLateDaysChangedApplier,
+    rule: ownStoreSettingRule,
+    permission: REPAIR_PERMISSION.setUncollectedDays,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_LATE_ENTITY,
   },
   [REPAIR_OP.priceSaved]: {
     schemaVersion: 1,

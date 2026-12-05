@@ -38,7 +38,8 @@
     "pricePartSet": "Margin part set",
     "pickupReminded": "Customer reminded",
     "reviewAsked": "Review asked for",
-    "storeRemindersChanged": "Customer reminders changed"
+    "storeRemindersChanged": "Customer reminders changed",
+    "storeLateDaysChanged": "Late-work limit changed"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -91,6 +92,7 @@
       "pickup": "Ready for pickup",
       "returned": "Returned",
       "unassigned": "Unassigned",
+      "late": "Late",
       "cancelled": "Cancelled",
       "uncollected": "Not collected",
       "inStore": "In store",
@@ -109,6 +111,7 @@
       "active": "No active repairs yet.",
       "mine": "Your queue is empty.",
       "unassigned": "Every repair has a technician.",
+      "late": "No work is late.",
       "pickup": "No phones are ready for pickup.",
       "uncollected": "No phones left uncollected.",
       "returned": "No phones picked up yet.",
@@ -120,6 +123,7 @@
     },
     "missing": "Not found at the check",
     "reminded": "Reminded {count}x",
+    "late": "Late {days} days",
     "remindWaited": "Ready {days} days",
     "remindNth1": "First reminder",
     "remindNth2": "Second reminder",
@@ -830,8 +834,8 @@
     "phoneHint": "Every slip from this phone prints on this paper."
   },
   "uncollected": {
-    "title": "Customer reminders",
-    "summary": "When customers are reminded and asked for a review",
+    "title": "Time limits",
+    "summary": "When work is late, customers are reminded and asked for a review",
     "intro": "A repaired or cancelled phone still in the store is flagged after this many days.",
     "days": "Flag as not collected after (days)",
     "save": "Save",
@@ -1331,5 +1335,11 @@
     "badOrder": "Enter more days than the reminder before.",
     "badReviewDays": "Enter 1 to 30 days.",
     "badLink": "Enter a link starting with https://."
+  },
+  "late": {
+    "title": "Late work",
+    "days": "Not finished after (days)",
+    "intro": "Work waiting for a part is not counted.",
+    "hint": "Enter 1 to 60 days."
   }
 }

@@ -109,6 +109,11 @@ function asideOf(card: OverviewCard): OverviewCardModel['aside'] {
           warning: true,
         };
   }
+  if (card.id === 'open') {
+    return card.aside.total === 0
+      ? null
+      : { text: t('auth.overview.late', { count: formatNumber(card.aside.total) }), warning: true };
+  }
   return {
     text: t('auth.overview.returned', { count: formatNumber(card.aside.total) }),
     warning: false,

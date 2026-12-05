@@ -26,7 +26,7 @@ import {
 // The business's language is Indonesian: a built-in category is named as Kas names it there.
 import MONEY_ID_CATALOG from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
 import { PURCHASING_PERMISSION, allocate, type BillToPay } from '@bolusi/modules/purchasing';
-import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
+import { DEFAULT_LATE_DAYS, LATE_OUTCOMES, REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql, type RawBuilder } from 'kysely';
 
 import { ApiError } from '../errors.js';
@@ -54,6 +54,8 @@ interface MeasureArgs {
   readonly filter: AiFilters;
   /** The stores where the person holds a permission, for a measure that reads more than one. */
   readonly readable: (permission: string) => Promise<readonly string[]>;
+  /** Epoch ms now: what stands "at the end of today" is read as it stands now. */
+  readonly now: number;
 }
 
 interface MeasureDef {
@@ -316,6 +318,35 @@ async function bought(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[
 }
 
 /**
+ * Servisan late at the end of the last day, or now when that is today: still unfinished in the
+ * shop (taken in or being repaired, not waiting for a part) longer than the store's late days, as
+ * the board's Terlambat list counts them.
+ */
+async function lateWork(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const at = Math.min(args.beforeMs, args.now);
+  const key = keyOf(args.by, {
+    store: sql.ref('t.store_id'),
+    at: sql.ref('t.created_at'),
+    technician: sql.ref('t.technician_id'),
+  });
+  let query = db
+    .selectFrom('repairTickets as t')
+    .leftJoin('repairStoreLate as l', 'l.storeId', 't.storeId')
+    .select([key.as('key'), sql<string>`COUNT(*)`.as('value')])
+    .where('t.storeId', 'in', [...args.storeIds])
+    .where('t.outcome', 'in', [...LATE_OUTCOMES])
+    .where('t.location', '=', 'in_store')
+    .where('t.returnedAt', 'is', null)
+    .where('t.cancelledAt', 'is', null)
+    .where(
+      sql<boolean>`t.created_at < ${at}::bigint - COALESCE(l.days, ${DEFAULT_LATE_DAYS})::bigint * ${DAY_MS}::bigint`,
+    );
+  for (const condition of ticketFilter(args.filter)) query = query.where(condition);
+  const rows = await query.groupBy(sql`1`).execute();
+  return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
+}
+
+/**
  * Cash in the stores' drawers at the end of the last day, by each drawer's book. Only drawers:
  * Bolusi never sees a bank's fees or the owner's own transfers, so a bank, QRIS or EDC account has
  * no balance it could state. A drawer kept to some roles counts only where the person manages
@@ -486,6 +517,7 @@ const STOCK_BREAKDOWNS = ['total', 'store', 'item'] as const;
 const BOUGHT_BREAKDOWNS = ['total', 'store', 'day', 'supplier'] as const;
 const REPAIR_FILTERS = ['brand', 'model', 'technician'] as const;
 const CASH_BREAKDOWNS = ['total', 'store', 'account'] as const;
+const LATE_BREAKDOWNS = ['total', 'store', 'technician'] as const;
 const OWED_BREAKDOWNS = ['total', 'store', 'supplier'] as const;
 
 export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
@@ -575,6 +607,15 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     filters: ['supplier', 'part'],
     run: bought,
   },
+  // Servisan still unfinished in the shop past their store's late limit (Pengaturan › Batas waktu).
+  'repair.late': {
+    unit: 'count',
+    permission: REPAIR_PERMISSION.read,
+    breakdowns: LATE_BREAKDOWNS,
+    filters: REPAIR_FILTERS,
+    snapshot: true,
+    run: lateWork,
+  },
   // Cash in the drawers by their books at the end of the last day. A Manajer reads it in their stores.
   'money.cash': {
     unit: 'rupiah',
@@ -637,6 +678,7 @@ export async function runMeasure(
   db: TenantDb,
   query: MeasureReq,
   readable: (permission: string) => Promise<readonly string[]>,
+  now: number = Date.now(),
 ): Promise<MeasureRes> {
   const def = MEASURES[query.measure];
   if (!def.breakdowns.includes(query.by)) throw new ApiError('VALIDATION_FAILED');
@@ -664,7 +706,7 @@ export async function runMeasure(
   const raw =
     storeIds.length === 0
       ? []
-      : await def.run(db, { storeIds, fromMs, beforeMs, by: query.by, filter, readable });
+      : await def.run(db, { storeIds, fromMs, beforeMs, by: query.by, filter, readable, now });
   // Store ids are uuids: with none to read, nothing is asked.
   const stores =
     storeIds.length === 0

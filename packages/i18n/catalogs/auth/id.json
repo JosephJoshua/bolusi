@@ -613,7 +613,8 @@
       "assistant": "Asisten",
       "router": "Memilah permintaan",
       "writing": "Menulis pesan dan ringkasan",
-      "nightlyLook": "Pemeriksaan malam"
+      "nightlyLook": "Pemeriksaan malam",
+      "voice": "Pertanyaan dengan suara"
     },
     "months": {
       "jan": "Januari",
@@ -660,7 +661,8 @@
         "received": "Servisan masuk",
         "returned": "Servisan diambil",
         "cancelled": "Servisan batal",
-        "open": "Servisan di toko"
+        "open": "Servisan di toko",
+        "late": "Servisan terlambat"
       },
       "money": {
         "payments": "Pembayaran masuk",
@@ -728,7 +730,27 @@
       "loading": "Memuat riwayat…"
     },
     "askAgain": "Tanya lagi",
-    "welcome": "Tanyakan angka usaha Anda"
+    "welcome": "Tanyakan angka usaha Anda",
+    "voice": {
+      "speak": "Tanya dengan suara",
+      "speakShort": "Bicara",
+      "listening": "Mendengarkan… {time}",
+      "writing": "Menuliskan pertanyaan…",
+      "done": "Selesai",
+      "cancel": "Batal",
+      "limit": "Maksimal 1 menit",
+      "problem": {
+        "micDenied": "Izin mikrofon ditolak. Izinkan mikrofon di pengaturan perangkat, lalu coba lagi.",
+        "noMic": "Mikrofon tidak tersedia di perangkat ini.",
+        "tooShort": "Rekaman terlalu pendek.",
+        "tooLong": "Rekaman terlalu panjang. Ucapkan pertanyaan dalam 1 menit.",
+        "unheard": "Tidak ada ucapan yang terdengar. Coba lagi lebih dekat ke mikrofon.",
+        "offline": "Perlu internet untuk menulis ucapan. Sambungkan ke internet, lalu coba lagi.",
+        "budget": "Batas biaya AI bulan ini sudah habis.",
+        "denied": "Anda belum diizinkan memakai Tanya AI. Minta pemilik.",
+        "unavailable": "Ucapan belum dapat ditulis. Coba lagi sebentar lagi."
+      }
+    }
   },
   "charts": {
     "title": "Beranda",
@@ -785,6 +807,7 @@
     "less": "{amount} lebih sedikit dari {than}",
     "same": "Sama dengan {than}",
     "returned": "{count} sudah diambil",
+    "late": "{count} terlambat",
     "servisan": "{count} servisan",
     "overdue": "{amount} lewat jatuh tempo",
     "updated": "Diperbarui {time}",

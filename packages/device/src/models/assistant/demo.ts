@@ -3,6 +3,7 @@
 import { AI_CHARTS_MAX, type AskRes, type ChartSpec, type MeasureRes } from '@bolusi/schemas';
 
 import type { AssistantControls } from '../../bootstrap/assistant.js';
+import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
 
 import { savedCharts } from './charts.js';
 import { demoOverview } from './demo-overview.js';
@@ -293,6 +294,11 @@ export function createDemoAssistantControls({
       };
       return outcome;
     },
+    // The demo hears the same question each time.
+    transcribe: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      return { kind: 'written', text: 'Berapa servisan masuk minggu ini?' };
+    },
     conversations: async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
       return {
@@ -358,5 +364,26 @@ export function createDemoAssistantControls({
       saved = saved.filter((one) => one.id !== id);
       return 'removed';
     },
+  };
+}
+
+/** A microphone that hears someone speaking, for the screens' visual checks. */
+export function createDemoVoiceRecorder(): VoiceRecorder {
+  let since: number | null = null;
+  return {
+    start: () => {
+      since = Date.now();
+      return Promise.resolve('recording');
+    },
+    stop: () => {
+      const heard = since !== null;
+      since = null;
+      return Promise.resolve(heard ? { mimeType: 'audio/webm', base64: 'GkXfow==' } : null);
+    },
+    cancel: () => {
+      since = null;
+    },
+    // A voice rising and falling.
+    level: () => (since === null ? 0 : 0.45 + 0.35 * Math.sin((Date.now() - since) / 180)),
   };
 }

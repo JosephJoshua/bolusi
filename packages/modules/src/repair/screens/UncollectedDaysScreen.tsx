@@ -1,10 +1,10 @@
 /**
- * UncollectedDaysScreen — "Pengingat pelanggan": the days a customer whose phone waits in the
- * store is due a reminder, after how many days such a phone is flagged as not collected, and the
- * review ask after pickup (off without a link). The store owner sets them here. Leaving with an
- * unsaved change asks first.
+ * UncollectedDaysScreen — "Batas waktu": after how many days unfinished work is
+ * late, the days a customer whose phone waits in the store is due a reminder, after how many days
+ * such a phone is flagged as not collected, and the review ask after pickup (off without a link).
+ * The store owner sets them here. Leaving with an unsaved change asks first.
  */
-import { ConfirmSheet, TextInput } from '@bolusi/ui';
+import { ConfirmSheet, Text, TextInput } from '@bolusi/ui';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
@@ -12,7 +12,7 @@ import { type DiscardGuard } from '../../screen-kit/index.js';
 
 import { tn } from '../i18n.js';
 import { FlowScreen, QueryView, Section, repairStyles, type RepairChrome } from './parts.js';
-import { useReminderSettings, useUncollectedLimit } from '../runtime.js';
+import { useLateLimit, useReminderSettings, useUncollectedLimit } from '../runtime.js';
 import type { ReminderSettings } from '../reminders.js';
 import { useRemindersForm } from '../settings-forms.js';
 
@@ -32,12 +32,18 @@ export function UncollectedDaysScreen({
   const [reloadNonce, setReloadNonce] = useState(0);
   const limit = useUncollectedLimit(reloadNonce);
   const reminders = useReminderSettings(reloadNonce);
+  const late = useLateLimit(reloadNonce);
   const both =
     limit.status !== 'ready'
       ? limit
       : reminders.status !== 'ready'
         ? reminders
-        : { status: 'ready' as const, data: { days: limit.data.days, reminders: reminders.data } };
+        : late.status !== 'ready'
+          ? late
+          : {
+              status: 'ready' as const,
+              data: { days: limit.data.days, reminders: reminders.data, late: late.data.days },
+            };
   return (
     <QueryView
       query={both}
@@ -49,6 +55,7 @@ export function UncollectedDaysScreen({
         <RemindersForm
           savedDays={saved.days}
           savedReminders={saved.reminders}
+          savedLate={saved.late}
           chrome={chrome}
           onClose={onClose}
           onRegisterDiscardGuard={onRegisterDiscardGuard}
@@ -62,6 +69,7 @@ export function UncollectedDaysScreen({
 function RemindersForm({
   savedDays,
   savedReminders,
+  savedLate,
   chrome,
   onClose,
   onRegisterDiscardGuard,
@@ -69,12 +77,13 @@ function RemindersForm({
 }: {
   readonly savedDays: number;
   readonly savedReminders: ReminderSettings;
+  readonly savedLate: number;
   readonly chrome: RepairChrome;
   readonly onClose: () => void;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
-  const form = useRemindersForm(savedDays, savedReminders);
+  const form = useRemindersForm(savedDays, savedReminders, savedLate);
   const { runner, dirty } = form;
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
 
@@ -115,7 +124,21 @@ function RemindersForm({
       }
       testID={testID}
     >
-      <Section title={tn('repair.reminders.pickupTitle')} first testID={`${testID}.pickup`}>
+      <Section title={tn('repair.late.title')} first testID={`${testID}.late`}>
+        <View>
+          <TextInput
+            label={tn('repair.late.days')}
+            value={form.lateText}
+            onChangeText={form.setLateText}
+            keyboardType="number-pad"
+            errorMessage={form.lateError}
+            testID={`${testID}.lateDays`}
+          />
+          <Text style={repairStyles.caption}>{tn('repair.late.intro')}</Text>
+        </View>
+      </Section>
+
+      <Section title={tn('repair.reminders.pickupTitle')} testID={`${testID}.pickup`}>
         {form.draft.pickupDays.map((text, index) => (
           <View key={index} style={index === 0 ? undefined : repairStyles.gap}>
             <TextInput

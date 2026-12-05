@@ -66,6 +66,7 @@ import {
   createFetchCountSheetReader,
   createFetchReceiptReader,
   createFetchNotaReader,
+  type VoiceRecording,
 } from '@bolusi/device/bootstrap/ai-transport';
 import { createAiLimitControls, type AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import {
@@ -1128,6 +1129,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       turnId: string,
       helpful: boolean,
     ) => assistantFor(userId).rateTurn(conversationId, turnId, helpful),
+    'assistant.transcribe': (userId: string, recording: VoiceRecording) =>
+      assistantFor(userId).transcribe(recording),
     'assistant.charts': (userId: string) => assistantFor(userId).charts(),
     'assistant.saveChart': (userId: string, spec: ChartSpec) =>
       assistantFor(userId).saveChart(spec),
