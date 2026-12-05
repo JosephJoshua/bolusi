@@ -8,6 +8,7 @@ import { defineModule, type ModuleDefinition, type ModuleManifest } from '@bolus
 import {
   inventoryCategoriesTable,
   inventoryCostsTable,
+  inventoryMinimumsTable,
   inventoryItemFacetsTable,
   inventoryItemFitsTable,
   inventoryItemsTable,
@@ -22,6 +23,8 @@ import {
   addItemInput,
   countStockHandler,
   countStockInput,
+  setMinimumHandler,
+  setMinimumInput,
   editCategoryHandler,
   editCategoryInput,
   editItemHandler,
@@ -45,6 +48,7 @@ import {
   facetValuesQuery,
   findByCodeQuery,
   getItemQuery,
+  itemMinimumQuery,
   itemsFittingQuery,
   itemCostQuery,
   useCostQuery,
@@ -242,6 +246,7 @@ export function inventoryModuleManifest(
         [INVENTORY_TABLE.opnameRecounts]: inventoryOpnameRecountsTable,
         [INVENTORY_TABLE.opnameSheets]: inventoryOpnameSheetsTable,
         [INVENTORY_TABLE.opnameCounts]: inventoryOpnameCountsTable,
+        [INVENTORY_TABLE.minimums]: inventoryMinimumsTable,
       },
     },
 
@@ -272,6 +277,11 @@ export function inventoryModuleManifest(
         permission: INVENTORY_PERMISSION.manageItems,
         input: editItemInput,
         handler: editItemHandler,
+      },
+      setMinimum: {
+        permission: INVENTORY_PERMISSION.manageItems,
+        input: setMinimumInput,
+        handler: setMinimumHandler,
       },
       countStock: {
         permission: INVENTORY_PERMISSION.count,
@@ -370,6 +380,7 @@ export function inventoryModuleManifest(
       countBelowZero: countBelowZeroQuery,
       countItems: countItemsQuery,
       getItem: getItemQuery,
+      itemMinimum: itemMinimumQuery,
       partsForUse: partsForUseQuery,
       takenFieldValues: takenFieldValuesQuery,
       itemsFitting: itemsFittingQuery,

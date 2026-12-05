@@ -18,6 +18,7 @@ import {
 import {
   INVENTORY_PERMISSION,
   placeQty,
+  suggestedMinimum,
   TAG_FACET,
   type MovementKind,
   type StockPlace,
@@ -346,6 +347,30 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       record(id, 'counted', seed.stock, { counted: seed.stock, at: now - 86_400_000 });
     }
   }
+  // iPhone 11 screens went fast this month, before the day's count: that part now runs low.
+  for (let i = 0; i < 13; i += 1) {
+    record(items[3]!.id, 'taken', -1, { at: now - (2 + i * 2) * 86_400_000 });
+  }
+  // The owner's own minimums, by part; the rest use the suggested one.
+  const minimums = new Map<string, number>();
+  const minimumOf = (itemId: string, usedSince: number) => {
+    const used = Math.max(
+      0,
+      -movements
+        .filter(
+          (m) =>
+            m.itemId === itemId &&
+            (m.kind === 'taken' || m.kind === 'put_back') &&
+            m.place === 'stock' &&
+            m.at >= usedSince,
+        )
+        .reduce((sum, m) => sum + m.qty, 0),
+    );
+    const suggested = suggestedMinimum(used);
+    const set = minimums.get(itemId) ?? null;
+    return { used, suggested, set, minimum: set ?? suggested };
+  };
+
   // The day's first count found one Redmi Note 10 screen fewer than recorded: the server flags it.
   const lowered = record(items[2]!.id, 'counted', -1, {
     counted: 2,
@@ -446,6 +471,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       )
       .map((p) => ({ item: p, row: row(p) }))
       .filter(({ row: r }) => filter !== 'belowZero' || r.onHand < 0)
+      .filter(({ row: r }) => {
+        if (filter !== 'low') return true;
+        const { minimum } = minimumOf(r.id, Number(input['usedSince'] ?? 0));
+        return minimum > 0 && r.onHand < minimum;
+      })
       .filter(({ row: r }) => filter !== 'outOfStock' || r.onHand <= 0);
     // The same typo-tolerant search the app runs, best match first.
     const matching =
@@ -527,6 +557,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         })),
       );
     },
+    itemMinimum: (input) => page([minimumOf(String(input['itemId']), Number(input['usedSince']))]),
     getItem: (input) => {
       const item = items.find((p) => p.id === input['itemId']);
       if (item === undefined) return page([]);
@@ -735,6 +766,13 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       Object.assign(item, details(input), { archived: input['archived'] === true });
       return { itemId: item.id };
     },
+    setMinimum: (input) => {
+      const itemId = String(input['itemId']);
+      const minimum = input['minimum'] as number | null;
+      if (minimum === null) minimums.delete(itemId);
+      else minimums.set(itemId, minimum);
+      return { itemId, minimum };
+    },
     countStock: (input) => {
       require(I.count);
       const counts = input['counts'] as readonly { itemId: string; counted: number }[];
@@ -882,6 +920,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     searchModels: options.searchModels,
     // The preview has no camera: a scan reads the Redmi 9 battery's barcode, so the flow can be tried.
     scanCode: () => Promise.resolve(DEMO_SCANNED_CODE),
+    now: () => now,
     otherStores: transfers.otherStores,
     capturePhoto: options.capturePhoto,
     readCountSheet: async (): Promise<CountSheetReadOutcome> => {
