@@ -185,7 +185,10 @@ ini or Bulan ini, and another one store or every store. Each figure over days is
 the period before in words ("Rp 380.000 lebih sedikit dari Senin lalu": the same weekday last
 week, last week or last month up to the same day), and a week or month is drawn day by day with
 the period before in grey. A card the person may not read in the stores shown is left out,
-never shown as 0. The saved charts follow under "Grafik tersimpan".
+never shown as 0. When the cards cover only the device's own store, each one offers the list it
+counts on that device: Kas, the board (its Terlambat list when some are late), Barang (Hampir habis
+when parts run low) or Tagihan supplier. Another store's lists are not on the device, so its cards
+offer none. The saved charts follow under "Grafik tersimpan".
 
 ## Saved charts (Beranda)
 

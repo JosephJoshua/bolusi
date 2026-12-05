@@ -818,6 +818,14 @@
     "returned": "{count} picked up",
     "late": "{count} late",
     "low": "{count} running low",
+    "open": {
+      "kas": "Open Kas",
+      "board": "Open Servisan",
+      "late": "See the late ones",
+      "parts": "Open Barang",
+      "low": "See what runs low",
+      "bills": "Open supplier bills"
+    },
     "servisan": "{count} repairs",
     "overdue": "{amount} past due",
     "updated": "Updated {time}",

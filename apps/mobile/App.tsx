@@ -82,6 +82,7 @@ import { pinView } from '@bolusi/device/models/pin/model';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen } from './src/screens/assistant/AssistantScreen.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
+import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import { DevicesScreen } from './src/screens/settings/DevicesScreen.js';
 import { RenameDeviceScreen } from './src/screens/settings/RenameDeviceScreen.js';
 import { SettingsScreen } from './src/screens/settings/SettingsScreen.js';
@@ -1169,6 +1170,39 @@ export default function App(props: AppProps): React.JSX.Element {
     },
     [openSyncStatus, selectTab],
   );
+  /** A Beranda card of this device's store: the list its figure comes from, back returning here. */
+  const openFromBeranda = useCallback(
+    (place: OverviewPlace): void => {
+      askNonce.current += 1;
+      const nonce = askNonce.current;
+      switch (place) {
+        case 'kas':
+          selectTab('kas', 'beranda');
+          return;
+        case 'board':
+        case 'late':
+          setRepairOpen({
+            nonce,
+            target: { kind: 'board', view: place === 'late' ? 'late' : 'inStore' },
+          });
+          selectTab('repair', 'beranda');
+          return;
+        case 'parts':
+        case 'low':
+          setItemsOpen({
+            nonce,
+            target: { section: 'stock', stock: place === 'low' ? 'low' : 'active' },
+          });
+          selectTab('items', 'beranda');
+          return;
+        case 'bills':
+          setItemsOpen({ nonce, target: { section: 'orders', orders: 'bills' } });
+          selectTab('items', 'beranda');
+          return;
+      }
+    },
+    [selectTab],
+  );
   // Out of a servisan Perlu dicek opened: back to Perlu dicek, if that is where the person came from.
   const returnToRef = useRef<HomeTab | null>(null);
   returnToRef.current = homeTab.returnTo;
@@ -2042,6 +2076,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                 syncChip={homeSyncChip}
                                 avatar={homeAvatar}
                                 onAsk={() => leaveHome(() => setRoute('assistant'))}
+                                onOpen={openFromBeranda}
                               />
                             </ShellTabsProvider>
                           </View>

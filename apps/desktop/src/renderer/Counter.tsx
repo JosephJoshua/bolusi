@@ -102,6 +102,7 @@ import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { AssistantPage } from './assistant/AssistantPage.js';
 import { BerandaPage } from './assistant/BerandaPage.js';
+import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
 
 type Page =
@@ -385,6 +386,33 @@ function CounterPages({
         return;
     }
   };
+  // A Beranda card of this PC's store opens the list its figure comes from.
+  const openFromBeranda = (place: OverviewPlace): void => {
+    switch (place) {
+      case 'kas':
+        go({ kind: 'kas' });
+        return;
+      case 'board':
+      case 'late':
+        setFilters(onQueue(filters, place === 'late' ? 'late' : 'inStore'));
+        go({ kind: 'board' });
+        return;
+      case 'parts':
+      case 'low':
+        setPartsList(
+          changeView(partsList, {
+            text: '',
+            facets: place === 'low' ? { ...NO_FILTER, stock: 'low' } : NO_FILTER,
+          }),
+        );
+        go({ kind: 'parts' });
+        return;
+      case 'bills':
+        setOrdersFilter('bills');
+        go({ kind: 'purchasing' });
+        return;
+    }
+  };
   // Settings opens from the person menu too, as on the phone. Switching person leaves Settings
   // as well; locking keeps everything as it is.
   const personMenu: readonly MenuItem[] = [
@@ -642,7 +670,11 @@ function CounterPages({
           }
         />
       ) : page.kind === 'beranda' && assistant !== undefined ? (
-        <BerandaPage controls={assistant} onAsk={() => go({ kind: 'assistant' })} />
+        <BerandaPage
+          controls={assistant}
+          onAsk={() => go({ kind: 'assistant' })}
+          onOpen={openFromBeranda}
+        />
       ) : page.kind === 'settings' ? (
         <SettingsPage
           key={`${page.section ?? 'settings'}.${settingsVisit}`}

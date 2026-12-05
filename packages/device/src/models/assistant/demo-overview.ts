@@ -226,5 +226,6 @@ export function demoOverview(
       ),
     },
   ];
-  return { today, from: days.from, to: days.to, cards };
+  // The demo device is in Toko Sentani.
+  return { today, from: days.from, to: days.to, deviceStoreId: STORES[1].id, cards };
 }

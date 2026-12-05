@@ -418,7 +418,11 @@ export function createAiRouter(deps: ServerDeps) {
               { period, storeId, today, now },
               scope.readable,
             );
-            return c.json({ today, ...overview } satisfies OverviewRes);
+            return c.json({
+              today,
+              deviceStoreId: requireDevice(c).storeId,
+              ...overview,
+            } satisfies OverviewRes);
           }),
         ),
       )

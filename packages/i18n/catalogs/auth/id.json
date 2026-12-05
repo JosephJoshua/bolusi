@@ -818,6 +818,14 @@
     "returned": "{count} sudah diambil",
     "late": "{count} terlambat",
     "low": "{count} hampir habis",
+    "open": {
+      "kas": "Buka Kas",
+      "board": "Buka Servisan",
+      "late": "Lihat yang terlambat",
+      "parts": "Buka Barang",
+      "low": "Lihat yang hampir habis",
+      "bills": "Buka Tagihan supplier"
+    },
     "servisan": "{count} servisan",
     "overdue": "{amount} lewat jatuh tempo",
     "updated": "Diperbarui {time}",

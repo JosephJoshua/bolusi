@@ -23,7 +23,7 @@ import {
   type PurchasingRuntime,
 } from '@bolusi/modules/purchasing/screens';
 import type { PartFilter } from '@bolusi/modules/inventory';
-import type { OrderFilter } from '@bolusi/modules/purchasing';
+import type { BelanjaTab } from '@bolusi/modules/purchasing';
 import {
   usePlaceOpen,
   type DiscardGuard,
@@ -46,7 +46,7 @@ export type ItemsOpenTarget =
   | { readonly section: 'stock'; readonly stock: PartFilter }
   | {
       readonly section: 'orders';
-      readonly orders: OrderFilter;
+      readonly orders: BelanjaTab;
       /** One order opened over the list (a delivery Perlu dicek flagged). */
       readonly orderId?: string | undefined;
     }
