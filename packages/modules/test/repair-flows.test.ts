@@ -28,6 +28,7 @@ import {
   intakeTotal,
   nextMissingPhoto,
   keptIntakeDraft,
+  landsOnBeranda,
   opensAttention,
   parseIntakeDraft,
   startedByOther,
@@ -1174,6 +1175,14 @@ describe('asking an owner instead', () => {
     expect(opensAttention(holding(reads, REPAIR_PERMISSION.correctDownPayment))).toBe(true);
     // A money-only role that may void but not read servisan has nowhere to answer from.
     expect(opensAttention(holding(MONEY_PERMISSION.voidPayment))).toBe(false);
+  });
+  test('owners start on Beranda; a Manajer who answers requests still starts on Perlu dicek', () => {
+    const holding = (...ids: string[]) => ({ hasPermission: (id: string) => ids.includes(id) });
+    const reads = REPAIR_PERMISSION.read;
+    expect(landsOnBeranda(holding(reads, REPAIR_PERMISSION.discount, 'purchasing.bills'))).toBe(
+      true,
+    );
+    expect(landsOnBeranda(holding(reads, REPAIR_PERMISSION.discount))).toBe(false);
   });
 });
 

@@ -52,6 +52,7 @@ import {
   boardFilters,
   onQueue,
   moneyRuntimeOf,
+  landsOnBeranda,
   opensAttention,
   payRuntimeOf,
   salesRuntimeOf,
@@ -235,8 +236,13 @@ function CounterPages({
   // Whoever answers requests starts on Perlu dicek, as on the phone.
   const repair = useRepairRuntime();
   const showsAttention = opensAttention(repair);
-  // Beranda heads the sidebar; the day still starts on Perlu dicek, as on the phone.
-  const home: Page = showsAttention ? { kind: 'attention' } : { kind: 'board' };
+  // Owners start on Beranda, as on the phone; everyone else where work waits.
+  const home: Page =
+    assistant !== undefined && landsOnBeranda(repair)
+      ? { kind: 'beranda' }
+      : showsAttention
+        ? { kind: 'attention' }
+        : { kind: 'board' };
   const [page, setPage] = useState<Page>(() =>
     setupPending ? { kind: 'setup' } : ownDraft ? { kind: 'intake' } : home,
   );
