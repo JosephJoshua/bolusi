@@ -11,17 +11,20 @@ import {
   Dialog,
   EditableGrid,
   FilterPopover,
+  IconButton,
+  Menu,
   PageHeader,
   SearchField,
   StatePanel,
   Switch,
   Tabs,
+  TextField,
   type CellProblem,
   type ColumnDef,
   type Crumb,
   type GridColumn,
 } from '@bolusi/ui-web';
-import { Check, Percent, Plus, ReceiptText, Store } from 'lucide-react';
+import { Check, Ellipsis, Percent, Plus, ReceiptText, Store, Wrench } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
@@ -50,11 +53,13 @@ import {
 } from '../price-gaps.js';
 import { PRICE_GAP_DAYS } from '../price-gaps.queries.js';
 import { linesByType, priceGrid, type PriceGridLine } from '../price-grid.js';
+import { usePriceMargin, usePriceMarginForm } from '../price-margins.js';
 import type { PriceColumn } from '../price-sheet.js';
 import { MAX_PRICE_PAGE, type PriceRow } from '../prices.queries.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
 import { MoneyField } from './parts.js';
 import { PriceAdjustDialog } from './PriceAdjustDialog.js';
+import { PricePartsDialog } from './PricePartsDialog.js';
 import { usePriceAdjust } from '../price-adjust.js';
 import { newSheetRow, usePriceSheet } from '../price-sheet-form.js';
 
@@ -71,9 +76,15 @@ export interface PricesPageProps {
   /** Where the page sits in its place (Servisan › Daftar harga). */
   readonly trail?: readonly Crumb[] | undefined;
   readonly onRegisterLeaveGuard?: ((guard: PricesLeaveGuard | null) => void) | undefined;
+  /** The clock the margin check's half year of servisan is read back from. */
+  readonly now: () => number;
 }
 
-export function PricesPage({ trail, onRegisterLeaveGuard }: PricesPageProps): React.JSX.Element {
+export function PricesPage({
+  trail,
+  onRegisterLeaveGuard,
+  now,
+}: PricesPageProps): React.JSX.Element {
   const runtime = useRepairRuntime();
   const can = useMemo(() => priceAbilities(runtime.hasPermission), [runtime]);
   const types = usePriceTypes(can.edit ? 'business' : 'store');
@@ -139,6 +150,7 @@ export function PricesPage({ trail, onRegisterLeaveGuard }: PricesPageProps): Re
         trail={trail}
         search={search}
         onRegisterLeaveGuard={onRegisterLeaveGuard}
+        now={now}
         testId={testId}
       />
     );
@@ -554,8 +566,10 @@ function PriceSheetPage({
   trail,
   search,
   onRegisterLeaveGuard,
+  now,
   testId,
 }: {
+  readonly now: () => number;
   readonly types: readonly PriceType[];
   readonly grades: readonly PriceType[];
   readonly text: string;
@@ -580,6 +594,11 @@ function PriceSheetPage({
   const [gapsHidden, setGapsHidden] = useState(false);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
   const [adjusting, setAdjusting] = useState(false);
+  const [marginOpen, setMarginOpen] = useState(false);
+  const [partsOpen, setPartsOpen] = useState(false);
+  const [marginReload, setMarginReload] = useState(0);
+  // Undefined for whoever does not set it, and while it is read.
+  const margin = usePriceMargin(marginReload);
   // Prices a change would have taken to nothing or past the limit, left as they were.
   const [skipped, setSkipped] = useState(0);
   const priced = sheet.rows.filter((row) => (sheet.read.get(row.id)?.amount ?? 0) > 0).length;
@@ -662,6 +681,36 @@ function PriceSheetPage({
         trailLabel={t('core.nav.trail')}
         actions={
           <>
+            {margin === undefined ? null : (
+              // The margin check waits behind "Lainnya": the owner's minimum, under which a dearer
+              // part sends a price to Perlu dicek, and the part each price watches.
+              <Menu
+                trigger={
+                  <IconButton
+                    icon={Ellipsis}
+                    label={tn('repair.action.more')}
+                    data-testid={`${testId}.more`}
+                  />
+                }
+                items={[
+                  {
+                    key: 'margin',
+                    label:
+                      margin === null
+                        ? tn('repair.prices.margin.title')
+                        : `${tn('repair.prices.margin.title')} ${tn('repair.prices.margin.value', { percent: margin })}`,
+                    icon: Percent,
+                    onSelect: () => setMarginOpen(true),
+                  },
+                  {
+                    key: 'parts',
+                    label: tn('repair.prices.margin.parts'),
+                    icon: Wrench,
+                    onSelect: () => setPartsOpen(true),
+                  },
+                ]}
+              />
+            )}
             <Button
               label={tn('repair.prices.adjust.action')}
               icon={Percent}
@@ -782,6 +831,24 @@ function PriceSheetPage({
           testId={`${testId}.adjust`}
         />
       ) : null}
+      {partsOpen ? (
+        <PricePartsDialog
+          now={now}
+          onClose={() => setPartsOpen(false)}
+          testId={`${testId}.parts`}
+        />
+      ) : null}
+      {marginOpen && margin !== undefined ? (
+        <PriceMarginDialog
+          saved={margin}
+          onClose={() => setMarginOpen(false)}
+          onSaved={() => {
+            setMarginOpen(false);
+            setMarginReload((n) => n + 1);
+          }}
+          testId={`${testId}.marginDialog`}
+        />
+      ) : null}
       <PriceGapsDialog
         open={gapsOpen}
         gaps={gaps}
@@ -829,6 +896,53 @@ function PriceSheetPage({
         testId={`${testId}.leave`}
       />
     </div>
+  );
+}
+
+/** The owner's minimum margin, typed as a whole percent; empty turns the check off. */
+function PriceMarginDialog({
+  saved,
+  onClose,
+  onSaved,
+  testId,
+}: {
+  readonly saved: number | null;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  const form = usePriceMarginForm(saved);
+  return (
+    <TaskDialog
+      title={tn('repair.prices.margin.title')}
+      description={tn('repair.prices.margin.hint')}
+      runner={form.runner}
+      dirty={form.dirty}
+      discard={{
+        title: tn('repair.prices.discard.title'),
+        message: tn('repair.prices.discard.message'),
+        confirm: tn('repair.prices.discard.confirm'),
+        keep: tn('repair.prices.discard.keep'),
+      }}
+      onClose={onClose}
+      submitLabel={tn('repair.prices.margin.save')}
+      onSubmit={() => form.save(onSaved)}
+      submitDisabled={form.percent === undefined}
+      hint={form.percent === undefined ? tn('repair.prices.margin.invalid') : null}
+      testId={testId}
+    >
+      <div className="max-w-[200px]">
+        <TextField
+          label={tn('repair.prices.margin.label')}
+          placeholder={tn('repair.prices.margin.off')}
+          value={form.text}
+          onChange={(event) => form.setText(event.target.value)}
+          inputMode="numeric"
+          autoFocus
+          data-testid={`${testId}.percent`}
+        />
+      </div>
+    </TaskDialog>
   );
 }
 

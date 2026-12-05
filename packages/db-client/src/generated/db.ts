@@ -783,10 +783,26 @@ export interface RepairPhoneChecks {
   tenantId: string;
 }
 
+export interface RepairPriceMargin {
+  percent: number | null;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface RepairPriceModels {
   modelKey: string;
   priceId: string;
   tenantId: string;
+}
+
+export interface RepairPriceParts {
+  itemId: string | null;
+  keptCost: number | null;
+  priceId: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
 }
 
 export interface RepairPrices {
@@ -1120,7 +1136,9 @@ export interface DB {
   repairIntakeOptions: RepairIntakeOptions;
   repairPhoneCheckItems: RepairPhoneCheckItems;
   repairPhoneChecks: RepairPhoneChecks;
+  repairPriceMargin: RepairPriceMargin;
   repairPriceModels: RepairPriceModels;
+  repairPriceParts: RepairPriceParts;
   repairPrices: RepairPrices;
   repairQuoteLines: RepairQuoteLines;
   repairStoreCancelFees: RepairStoreCancelFees;

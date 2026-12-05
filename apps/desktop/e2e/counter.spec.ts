@@ -902,6 +902,80 @@ test('an owner checks a servisan whose first price came in below the list', asyn
   await expect(flagged).toHaveCount(0);
 });
 
+test('the owner answers a price whose part now costs too much for the margin', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page.getByTestId('nav.attention').click();
+  // Its own tab in Perlu dicek, drawn in the shared table like every section.
+  const tab = page.getByRole('tab', { name: /Margin di bawah minimum/ });
+  await expect(tab).toHaveText('Margin di bawah minimum2');
+  await tab.click();
+  const a14 = page.getByTestId('repair.desk.attention.margins.row.p-3');
+  await expect(a14).toContainText('Margin\u00a017% · beli Rp 430.000 · LCD Samsung A14 Original');
+  await a14.click();
+  const pane = page.getByTestId('repair.desk.attention.margin');
+  await expect(pane).toContainText('Dipelajari dari 4 servisan');
+  await expect(pane).toContainText('Rp 615.000');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/attention-margins.png' });
+
+  // The servisan learned the wrong LCD: the owner names the OLED one, which fits the A14.
+  await page.getByTestId('repair.desk.attention.margin.change').click();
+  const picker = page.getByTestId('repair.desk.attention.margin.part');
+  await expect(picker).toContainText('Dipakai sekarang');
+  await expect(picker.getByTestId('repair.desk.attention.margin.part.choice.d-2')).toContainText(
+    'Harga beli Rp 520.000',
+  );
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/attention-margin-part.png' });
+  await picker.getByTestId('repair.desk.attention.margin.part.choice.d-2').click();
+  await expect(picker).toHaveCount(0);
+  await expect(page.getByText('Sparepart diganti ke LCD Samsung A14 OLED.')).toBeVisible();
+  await expect(a14).toContainText('beli Rp 520.000 · LCD Samsung A14 OLED');
+  await expect(pane).toContainText('Sparepart dipilih');
+  await expect(pane).toContainText('Rp 745.000');
+
+  // Take the price that keeps the margin: the list's row changes.
+  await page.getByTestId('repair.desk.attention.margin.use').click();
+  await expect(a14).toHaveCount(0);
+  // Keep the other as it is.
+  await page.getByTestId('repair.desk.attention.margins.row.p-14').click();
+  await page.getByTestId('repair.desk.attention.margin.keep').click();
+  await expect(tab).toHaveCount(0);
+
+  // The minimum is set on the price list, behind Lainnya.
+  await page.getByTestId('nav.prices').click();
+  const more = page.getByTestId('repair.desk.prices.more');
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Margin minimum 30%' }).click();
+  const dialog = page.getByTestId('repair.desk.prices.marginDialog');
+  await expect(dialog).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/prices-margin.png' });
+  await dialog.locator('input').fill('25');
+  await page.getByTestId('repair.desk.prices.marginDialog.submit').click();
+  await expect(dialog).toHaveCount(0);
+  await more.click();
+  await expect(page.getByRole('menuitem', { name: 'Margin minimum 25%' })).toBeVisible();
+
+  // The part each price watches, put right from the list beside it.
+  await page.getByRole('menuitem', { name: 'Sparepart tiap harga' }).click();
+  const parts = page.getByTestId('repair.desk.prices.parts');
+  const priced = parts.getByTestId('repair.desk.prices.parts.row.p-3');
+  await expect(priced).toContainText('LCD Samsung A14 OLED');
+  await expect(priced).toContainText('Sparepart dipilih');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/prices-margin-parts.png' });
+  await priced.click();
+  const choosing = page.getByTestId('repair.desk.prices.parts.part');
+  await choosing.getByTestId('repair.desk.prices.parts.part.learn').click();
+  await expect(priced).toContainText('LCD Samsung A14 Original');
+  await expect(priced).toContainText('Dipelajari dari 4 servisan');
+  await page.keyboard.press('Escape');
+  await expect(parts).toHaveCount(0);
+});
+
 test('an owner checks a store cost against its nota', async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();

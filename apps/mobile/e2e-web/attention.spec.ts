@@ -145,6 +145,47 @@ test('a part in another Kualitas shows on its servisan and in Perlu dicek until 
   await expect(page.getByTestId('attention.wrongGrade.t-2')).toHaveCount(0);
 });
 
+test('an owner names the right part for a price under the margin, then takes the new price', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.margins');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('Margin di bawah minimum');
+  const a14 = page.getByTestId('attention.margin.p-3');
+  await expect(a14).toContainText('Margin\u00a017% · beli Rp 430.000 · LCD Samsung A14 Original');
+  await shoot(page, 'phone-margins');
+  await a14.click();
+  const sheet = page.getByTestId('attention.margin.open');
+  await expect(sheet).toContainText('Dipelajari dari 4 servisan');
+  await expect(sheet).toContainText('Gunakan Rp 615.000');
+  await shoot(page, 'phone-margin-sheet');
+
+  // The servisan learned the wrong LCD: the owner names the OLED one, which fits the A14.
+  await page.getByTestId('attention.margin.change').click();
+  await expect(page.getByTestId('attention.part.current')).toContainText(
+    'LCD Samsung A14 Original',
+  );
+  await expect(page.getByTestId('attention.part.choice.d-2')).toContainText(
+    'Harga beli Rp 520.000',
+  );
+  await shoot(page, 'phone-margin-part');
+  await page.getByTestId('attention.part.choice.d-2').click();
+  await expect(page.getByTestId('attention.toast')).toContainText(
+    'Sparepart diganti ke LCD Samsung A14 OLED.',
+  );
+  await expect(a14).toContainText('beli Rp 520.000 · LCD Samsung A14 OLED');
+
+  await a14.click();
+  await expect(sheet).toContainText('Sparepart dipilih');
+  await page.getByTestId('attention.margin.use').click();
+  await expect(a14).toHaveCount(0);
+  await page.getByTestId('attention.margin.p-14').click();
+  await page.getByTestId('attention.margin.keep').click();
+  await expect(section).toHaveCount(0);
+});
+
 test('a busy store: every section full, in the same order as the PC', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner', '&busy=1');

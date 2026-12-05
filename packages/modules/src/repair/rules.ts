@@ -15,6 +15,8 @@ import { defineRefusals, type DomainError, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { approvedPermit } from '../approvals/permits.js';
+import { INVENTORY_ITEM_ENTITY } from '../inventory/constants.js';
+import type { InventoryDatabase } from '../inventory/schema.js';
 import {
   REPAIR_APPROVAL_KIND,
   HANDOVER_UNDO_WINDOW_MS,
@@ -159,6 +161,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'undoNotYours',
     'undoExpired',
     'priceNotFound',
+    'pricePartNotFound',
     'priceRepairType',
     'priceGrade',
     'checkEmpty',
@@ -1927,6 +1930,45 @@ export const storePricesSetRule: Rule = async (op, ctx) => {
   const { prices } = payloadOf<{ prices: readonly { priceId: string }[] }>(op);
   for (const { priceId } of prices) {
     if (!(await priceExists(ctx.db, op.tenantId, priceId, false))) throw priceNotFound(priceId);
+  }
+};
+
+/** The business's margin is one record, named by the business itself. */
+export const priceMarginSetRule: Rule = (op) =>
+  op.entityId === op.tenantId
+    ? Promise.resolve()
+    : Promise.reject(
+        refuse('notThisStore', {
+          code: 'PERMISSION_DENIED',
+          details: { reason: 'restriction_violated', entityId: op.entityId },
+        }),
+      );
+
+/** A price is kept only on a row the list has. */
+export const priceCostKeptRule: Rule = async (op, { db }) => {
+  if (!(await priceExists(db, op.tenantId, op.entityId, true))) throw priceNotFound(op.entityId);
+};
+
+/**
+ * The owner names the part a row's margin watches: a row on the list, and a part of the business
+ * still on its list (or none, to learn the part from servisan again).
+ */
+export const pricePartSetRule: Rule = async (op, { db }) => {
+  if (!(await priceExists(db, op.tenantId, op.entityId, true))) throw priceNotFound(op.entityId);
+  const { itemId } = payloadOf<{ itemId: string | null }>(op);
+  if (itemId === null) return;
+  const item = await (db as unknown as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryItems')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('id', '=', itemId)
+    .where('archived', '=', 0)
+    .executeTakeFirst();
+  if (item === undefined) {
+    throw refuse('pricePartNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: INVENTORY_ITEM_ENTITY, entityId: itemId },
+    });
   }
 };
 
