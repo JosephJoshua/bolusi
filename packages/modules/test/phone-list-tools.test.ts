@@ -19,7 +19,7 @@ describe('the phone list tools', () => {
 
   test('only a picked order reaches the query, so the PC’s count query never gets one', () => {
     const window = { offset: 0, limit: 50 };
-    expect(listInput(NO_FILTER, '', window)).not.toHaveProperty('sort');
-    expect(listInput({ ...NO_FILTER, sort: 'stock.desc' }, '', window).sort).toBe('stock.desc');
+    expect(listInput(NO_FILTER, '', window, 0)).not.toHaveProperty('sort');
+    expect(listInput({ ...NO_FILTER, sort: 'stock.desc' }, '', window, 0).sort).toBe('stock.desc');
   });
 });

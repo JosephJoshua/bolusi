@@ -19,6 +19,7 @@ import {
   stockSentApplier,
   movedFromRusakApplier,
   movedToRusakApplier,
+  minimumSetApplier,
 } from './applier.js';
 import { MAX_FIELD_VALUE, zCategoryShape, zCategoryShapeV1, zFieldValues } from './categories.js';
 import {
@@ -29,6 +30,8 @@ import {
   MAX_PART_FITS,
   INVENTORY_ITEM_ENTITY,
   INVENTORY_PERMISSION,
+  INVENTORY_MINIMUM_ENTITY,
+  MAX_MINIMUM,
   MAX_COUNTED_QTY,
   MAX_ITEM_TAGS,
   MAX_MOVEMENT_QTY,
@@ -53,6 +56,7 @@ import {
   stockSentRule,
   stockMovedRule,
   movedFromRusakRule,
+  minimumSetRule,
 } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
 import type { StockSinkTargets, StockSourceTargets } from './stock-source.js';
@@ -109,6 +113,11 @@ export const itemEditedPayloadV1 = partDetailsPayload.extend({ archived: z.boole
 export const itemEditedPayload = itemEditedPayloadV1.extend(optionDetails).strict();
 
 const zQty = z.number().int().min(1).max(MAX_MOVEMENT_QTY);
+
+/** This store's minimum stock of the part (the entity), or null for the suggested one. */
+export const minimumSetPayload = z
+  .object({ minimum: z.number().int().min(0).max(MAX_MINIMUM).nullable() })
+  .strict();
 
 export const stockCountedPayload = z
   .object({
@@ -332,6 +341,16 @@ export function inventoryOperations(
       permission: INVENTORY_PERMISSION.returnParts,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
+    },
+    [INVENTORY_OP.minimumSet]: {
+      schemaVersion: 1,
+      payload: minimumSetPayload,
+      reversal: 'Reversed by setting the previous minimum again, or none for the suggested one.',
+      apply: minimumSetApplier,
+      rule: minimumSetRule,
+      permission: INVENTORY_PERMISSION.manageItems,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MINIMUM_ENTITY,
     },
     ...TRANSFER_OPERATIONS,
     ...OPNAME_OPERATIONS,
