@@ -802,6 +802,84 @@ test("late servisan are unfinished in the shop past the store's own days, not wa
   expect(next.body.total).toBe(2);
 });
 
+test("parts run low below the store's minimum: the owner's number, else a week of the last 30 days' use", async () => {
+  const { p, storeA, device, manager } = await setup();
+  const DAY = 24 * HOUR;
+  h.clock.set(NOV30 + 2 * DAY);
+  const lcd = await part(p.tenantId, manager, 'LCD iPhone 11');
+  const battery = await part(p.tenantId, manager, 'Baterai Samsung A55');
+  const plug = await part(p.tenantId, manager, 'Konektor cas Type-C');
+  const glass = await part(p.tenantId, manager, 'Tempered glass A15');
+  const fan = await part(p.tenantId, manager, 'Kipas laptop');
+  let n = 0;
+  const move = (itemId: string, kind: string, qty: number, at: number) =>
+    h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id: uuidv7(at + (n += 1)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        itemId,
+        kind,
+        qty,
+        at: String(at),
+        userId: manager,
+        place: 'stock',
+      })
+      .execute();
+  const minimum = (itemId: string, value: number) =>
+    h.idb.db
+      .insertInto('inventoryMinimums')
+      .values({
+        storeId: storeA,
+        itemId,
+        tenantId: p.tenantId,
+        minimum: value,
+        updatedBy: p.ownerUserId,
+        updatedAt: String(NOV30),
+      })
+      .execute();
+  // LCD: 9 used in 30 days suggests 3 (a week's worth, rounded up); 1 left runs low.
+  await move(lcd, 'received', 10, NOV30 - 40 * DAY);
+  await move(lcd, 'taken', -8, NOV30 - 5 * DAY);
+  await move(lcd, 'taken', -1, NOV30 - DAY);
+  // Battery: the owner wants 10 kept, 6 is low. Glass: 2 wanted and never stocked here, low.
+  await move(battery, 'received', 6, NOV30 - 3 * DAY);
+  await minimum(battery, 10);
+  await minimum(glass, 2);
+  // Plug: used, but the owner switched its minimum off. Fan: used long ago only, no minimum.
+  await move(plug, 'received', 3, NOV30 - 40 * DAY);
+  await move(plug, 'taken', -3, NOV30 - 3 * DAY);
+  await minimum(plug, 0);
+  await move(fan, 'received', 2, NOV30 - 60 * DAY);
+  await move(fan, 'taken', -2, NOV30 - 45 * DAY);
+  const low = await measure(device.token, manager, {
+    measure: 'inventory.low',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'item',
+  });
+  expect(low.status).toBe(200);
+  expect(low.body).toMatchObject({ total: 3, snapshot: true });
+  expect(low.body.rows.map((row) => row.label)).toStrictEqual([
+    'Baterai Samsung A55',
+    'LCD iPhone 11',
+    'Tempered glass A15',
+  ]);
+  // A month earlier the LCD was not used yet, but the fan had just been: battery, glass and fan.
+  const before = await measure(device.token, manager, {
+    measure: 'inventory.low',
+    from: '2026-10-30',
+    to: '2026-10-30',
+    by: 'item',
+  });
+  expect(before.body.rows.map((row) => row.label)).toStrictEqual([
+    'Baterai Samsung A55',
+    'Kipas laptop',
+    'Tempered glass A15',
+  ]);
+});
+
 test('supplier bills add up by supplier for the owner only, a part narrowing them to its lines', async () => {
   const { p, storeA, device, manager } = await setup();
   const owner = p.ownerUserId;

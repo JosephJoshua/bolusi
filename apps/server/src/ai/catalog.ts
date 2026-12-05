@@ -13,7 +13,11 @@ import {
   type MeasureRes,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
-import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
+import {
+  INVENTORY_PERMISSION,
+  MINIMUM_COVER_DAYS,
+  MINIMUM_USE_DAYS,
+} from '@bolusi/modules/inventory';
 import {
   CASH_ACCOUNT,
   DRAWER_KIND,
@@ -318,6 +322,54 @@ async function bought(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[
 }
 
 /**
+ * Parts running low at the end of the last day, or now when that is today: usable stock below the
+ * store's minimum, the owner's number else a week of the last 30 days' use, as Barang's "Hampir
+ * habis" view reads it. A part with no minimum never runs low; an archived part is not counted.
+ */
+async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const at = Math.min(args.beforeMs, args.now);
+  const since = at - MINIMUM_USE_DAYS * DAY_MS;
+  const stores = sql.join(args.storeIds.map((id) => sql`${id}::uuid`));
+  const key = keyOf(args.by, {
+    store: sql.ref('p.store_id'),
+    at: sql`NULL`,
+    item: sql.ref('p.item_id'),
+  });
+  const part =
+    args.filter.part === undefined
+      ? sql<boolean>`TRUE`
+      : namedIn(sql.ref('p.item_id'), 'inventory_items', args.filter.part);
+  const { rows } = await sql<{ key: string; value: string }>`
+    WITH moved AS (
+      SELECT m.store_id, m.item_id,
+        SUM(CASE WHEN m.place = 'stock' THEN m.qty ELSE 0 END
+          - CASE WHEN m.from_place = 'stock' THEN m.qty ELSE 0 END) AS on_hand,
+        -SUM(CASE WHEN m.kind IN ('taken', 'put_back') AND m.place = 'stock'
+          AND m.at >= ${since}::bigint THEN m.qty ELSE 0 END) AS used
+      FROM inventory_movements m
+      WHERE m.store_id IN (${stores}) AND m.at < ${at}::bigint
+      GROUP BY m.store_id, m.item_id
+    ), set_minimums AS (
+      SELECT n.store_id, n.item_id, n.minimum FROM inventory_minimums n
+      WHERE n.store_id IN (${stores})
+    ), p AS (
+      SELECT COALESCE(s.store_id, n.store_id) AS store_id,
+        COALESCE(s.item_id, n.item_id) AS item_id,
+        COALESCE(s.on_hand, 0) AS on_hand,
+        COALESCE(n.minimum, CASE WHEN COALESCE(s.used, 0) > 0
+          THEN (s.used * ${MINIMUM_COVER_DAYS}::bigint + ${MINIMUM_USE_DAYS - 1}::bigint)
+            / ${MINIMUM_USE_DAYS}::bigint
+          ELSE 0 END) AS minimum
+      FROM moved s FULL JOIN set_minimums n ON n.store_id = s.store_id AND n.item_id = s.item_id
+    )
+    SELECT ${key} AS key, COUNT(*) AS value
+    FROM p JOIN inventory_items i ON i.id = p.item_id
+    WHERE i.archived = 0 AND p.minimum > 0 AND p.on_hand < p.minimum AND ${part}
+    GROUP BY 1`.execute(db);
+  return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
+}
+
+/**
  * Servisan late at the end of the last day, or now when that is today: still unfinished in the
  * shop (taken in or being repaired, not waiting for a part) longer than the store's late days, as
  * the board's Terlambat list counts them.
@@ -606,6 +658,15 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     breakdowns: BOUGHT_BREAKDOWNS,
     filters: ['supplier', 'part'],
     run: bought,
+  },
+  // Parts below their minimum stock at the end of the last day, as Barang's "Hampir habis" view.
+  'inventory.low': {
+    unit: 'count',
+    permission: INVENTORY_PERMISSION.read,
+    breakdowns: STOCK_BREAKDOWNS,
+    filters: ['part'],
+    snapshot: true,
+    run: lowParts,
   },
   // Servisan still unfinished in the shop past their store's late limit (Pengaturan › Batas waktu).
   'repair.late': {

@@ -135,8 +135,8 @@ or the budget is spent the cost stays unchecked and is read on a later run.
 
 Every figure the assistant states, and every saved chart, comes from a named measure in
 `apps/server/src/ai/catalog.ts`, never from SQL a model wrote: servisan masuk, diambil, batal and
-still in the shop; pembayaran; refund; biaya toko and uang masuk lain from Kas; sparepart terpakai
-and stock on hand from Barang; cash in the drawers from Kas; supplier bills, what is still owed
+still in the shop and late; pembayaran; refund; biaya toko and uang masuk lain from Kas; sparepart terpakai
+stock on hand and parts running low from Barang; cash in the drawers from Kas; supplier bills, what is still owed
 on them and what of it is overdue from Belanja. `POST /v1/ai/measure` runs one over
 store days (WIT), broken down by what that measure takes: store, day, technician, phone brand
 (servisan), Kas category (biaya, uang masuk), drawer (cash), part (sparepart, stock) or supplier
@@ -177,9 +177,10 @@ the internet; with none, the screen says so and the question stays to ask again.
 ## Beranda's cards
 
 Beranda opens on its built-in cards (`POST /v1/ai/overview`, `ai/overview.ts`), counted in one
-call from the catalog as the person, with no model and no cost: Uang masuk, Servisan di toko,
-Servisan masuk (with how many were picked up), Uang tunai di laci, Biaya toko, Sparepart
-terpakai and Utang ke supplier (with what is overdue, in amber). A switch picks Hari ini, Minggu
+call from the catalog as the person, with no model and no cost: Uang masuk, Servisan di toko
+(with how many are late, in amber), Servisan masuk (with how many were picked up), Uang tunai di
+laci, Biaya toko, Sparepart terpakai (with how many parts run low, in amber) and Utang ke
+supplier (with what is overdue, in amber). A switch picks Hari ini, Minggu
 ini or Bulan ini, and another one store or every store. Each figure over days is said against
 the period before in words ("Rp 380.000 lebih sedikit dari Senin lalu": the same weekday last
 week, last week or last month up to the same day), and a week or month is drawn day by day with

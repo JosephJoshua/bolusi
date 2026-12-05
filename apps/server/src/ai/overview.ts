@@ -47,7 +47,13 @@ const CARDS: readonly CardDef[] = [
   },
   { id: 'cash', measure: 'money.cash', by: () => 'account', compares: false },
   { id: 'costs', measure: 'money.costs', by: () => 'category', compares: true },
-  { id: 'used', measure: 'inventory.used', by: () => 'item', compares: false },
+  {
+    id: 'used',
+    measure: 'inventory.used',
+    by: () => 'item',
+    compares: false,
+    aside: 'inventory.low',
+  },
   {
     id: 'owed',
     measure: 'purchasing.owed',

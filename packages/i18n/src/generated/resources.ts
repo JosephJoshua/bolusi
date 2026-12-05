@@ -933,7 +933,11 @@ const source = {
             income: 'Uang masuk lain',
             cash: 'Uang tunai di laci',
           },
-          inventory: { used: 'Sparepart terpakai', stock: 'Stok sparepart' },
+          inventory: {
+            used: 'Sparepart terpakai',
+            stock: 'Stok sparepart',
+            low: 'Sparepart hampir habis',
+          },
           purchasing: {
             bought: 'Tagihan supplier',
             owed: 'Utang ke supplier',
@@ -1061,6 +1065,7 @@ const source = {
         same: 'Sama dengan {than}',
         returned: '{count} sudah diambil',
         late: '{count} terlambat',
+        low: '{count} hampir habis',
         servisan: '{count} servisan',
         overdue: '{amount} lewat jatuh tempo',
         updated: 'Diperbarui {time}',
@@ -2233,7 +2238,11 @@ export const resources = {
               income: 'Other money in',
               cash: 'Cash in drawers',
             },
-            inventory: { used: 'Spare parts used', stock: 'Parts in stock' },
+            inventory: {
+              used: 'Spare parts used',
+              stock: 'Parts in stock',
+              low: 'Parts running low',
+            },
             purchasing: {
               bought: 'Supplier bills',
               owed: 'Owed to suppliers',
@@ -2360,6 +2369,7 @@ export const resources = {
           same: 'Same as {than}',
           returned: '{count} picked up',
           late: '{count} late',
+          low: '{count} running low',
           servisan: '{count} repairs',
           overdue: '{amount} past due',
           updated: 'Updated {time}',

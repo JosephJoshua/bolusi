@@ -245,6 +245,7 @@ export const AI_MEASURES = [
   'purchasing.owed',
   'purchasing.overdue',
   'repair.late',
+  'inventory.low',
 ] as const;
 export type AiMeasure = (typeof AI_MEASURES)[number];
 

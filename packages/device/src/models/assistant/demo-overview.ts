@@ -196,7 +196,13 @@ export function demoOverview(
         { key: 'i-3', label: 'Konektor cas Type-C', value: Math.max(1, Math.round(span * 0.3)) },
       ]),
       previous: null,
-      aside: null,
+      aside: ranked(
+        'inventory.low',
+        'count',
+        'total',
+        [{ key: '', label: 'Total', value: 3 }],
+        true,
+      ),
     },
     {
       id: 'owed',

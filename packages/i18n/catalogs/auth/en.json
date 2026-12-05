@@ -673,7 +673,8 @@
       },
       "inventory": {
         "used": "Spare parts used",
-        "stock": "Parts in stock"
+        "stock": "Parts in stock",
+        "low": "Parts running low"
       },
       "purchasing": {
         "bought": "Supplier bills",
@@ -808,6 +809,7 @@
     "same": "Same as {than}",
     "returned": "{count} picked up",
     "late": "{count} late",
+    "low": "{count} running low",
     "servisan": "{count} repairs",
     "overdue": "{amount} past due",
     "updated": "Updated {time}",

@@ -673,7 +673,8 @@
       },
       "inventory": {
         "used": "Sparepart terpakai",
-        "stock": "Stok sparepart"
+        "stock": "Stok sparepart",
+        "low": "Sparepart hampir habis"
       },
       "purchasing": {
         "bought": "Tagihan supplier",
@@ -808,6 +809,7 @@
     "same": "Sama dengan {than}",
     "returned": "{count} sudah diambil",
     "late": "{count} terlambat",
+    "low": "{count} hampir habis",
     "servisan": "{count} servisan",
     "overdue": "{amount} lewat jatuh tempo",
     "updated": "Diperbarui {time}",

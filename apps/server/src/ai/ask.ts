@@ -45,6 +45,8 @@ const MEASURE_TEXT: Readonly<Record<AiMeasure, string>> = {
   'purchasing.overdue': 'rupiah owed to suppliers on bills already past their due date',
   'repair.late':
     "number of repair jobs late: unfinished in the shop longer than the store's late limit (not those waiting for a part)",
+  'inventory.low':
+    "number of spare parts running low: usable stock below the store's minimum (the owner's number, else about a week of use)",
 };
 
 /** What each breakdown splits a measure by, as the model reads it. */
