@@ -14,7 +14,7 @@ const shoot = (page: Page, name: string) => check(page, 'purchasing', name);
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 
-async function openItems(page: Page, role: 'owner' | 'technician'): Promise<void> {
+async function openItems(page: Page, role: 'owner' | 'counter' | 'technician'): Promise<void> {
   await page.goto(`/?screen=repair&state=${role}`);
   await toServisan(page);
   await tap(page, 'shell-tabs.items');
@@ -70,6 +70,27 @@ test('receiving what came moves the order on and says the stock grew', async ({ 
   await shoot(page, '04-received');
   await page.getByTestId('purchasing.order.costTotal').first().scrollIntoViewIfNeeded();
   await shoot(page, '04b-received-costs');
+});
+
+test('a Kasir counts a delivery in without seeing what it cost', async ({ page }) => {
+  await openItems(page, 'counter');
+  await tap(page, 'items.sections.orders');
+  // Ordering stays with whoever buys.
+  await expect(page.getByTestId('purchasing.orders.new')).toHaveCount(0);
+  await rowWith(page, 'Diterima sebagian').click();
+  await expect(page.getByTestId('purchasing.order.cancel')).toHaveCount(0);
+  await shoot(page, '07-counter-order');
+  await tap(page, 'purchasing.order.receive');
+  await expect(page.getByText('Dipesan 4, sudah datang 1')).toBeVisible();
+  await expect(page.locator('[data-testid$=".price"]')).toHaveCount(0);
+  await expect(page.getByTestId('purchasing.receive.nota.take')).toHaveCount(0);
+  await shoot(page, '08-counter-receive');
+  await page.getByTestId('purchasing.receive.primary').last().click();
+
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'stok bertambah.',
+  );
+  await expect(page.getByTestId('purchasing.order.stage')).toContainText('Diterima');
 });
 
 test('a technician sees the stock in Barang but is not offered Belanja', async ({ page }) => {

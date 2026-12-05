@@ -7,6 +7,7 @@ import {
   formatMoney,
   formatPhone,
   formatSignedMoney,
+  joinFactsWhole,
   keepNumbersWhole,
   translateOpType,
 } from '@bolusi/i18n';
@@ -14,6 +15,7 @@ import {
 import type { DetailChange } from './applier.js';
 import type { TicketEventRow } from './queries.js';
 import {
+  MAX_PICKUP_REMINDERS,
   REPAIR_OP,
   type ChecklistState,
   type IntakePhotoSlot,
@@ -25,7 +27,7 @@ import type { DownPaymentGap, IntakeStep, StaleStep, TicketAction, TicketStatus 
 import type { SpecFactKey } from './device-specs.js';
 import type { ScreenLockKind } from './screen-lock.js';
 import type { TicketRefund } from './queries.js';
-import type { ReminderDraftProblem, ReminderSummary } from './reminders.js';
+import type { ReminderDraftProblem, ReminderStep, ReminderSummary } from './reminders.js';
 import {
   READY_UNKNOWN,
   gradeChoices,
@@ -534,4 +536,24 @@ export function reminderProblemKey(problem: ReminderDraftProblem): RepairKey {
     case 'reviewLink':
       return 'repair.reminders.badLink';
   }
+}
+
+const REMINDER_NTH_KEY = [
+  'repair.board.remindNth1',
+  'repair.board.remindNth2',
+  'repair.board.remindNth3',
+] as const satisfies readonly RepairKey[] & { length: typeof MAX_PICKUP_REMINDERS };
+
+/** "Pengingat kedua": which reminder is due, as a word (a store sets at most three). */
+export function reminderNthLine(step: ReminderStep): string {
+  const index = Math.min(Math.max(step.nth, 1), MAX_PICKUP_REMINDERS) - 1;
+  return tn(REMINDER_NTH_KEY[index]!);
+}
+
+/** "Sudah siap 15 hari · Pengingat kedua", wrapping only between the two. */
+export function reminderStepLine(step: ReminderStep): string {
+  return joinFactsWhole([
+    tn('repair.board.remindWaited', { days: step.waited }),
+    reminderNthLine(step),
+  ]);
 }

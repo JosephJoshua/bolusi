@@ -137,7 +137,9 @@ const styles = StyleSheet.create({
     paddingVertical: space.xs,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: space.sm,
+    // The icon buttons at its ends carry their own padding inside their 48 dp: the bar adds only a
+    // little, so the title keeps the room it needs to stay on one line on a 360 dp phone.
+    paddingHorizontal: space.xs,
     borderBottomWidth: border.hairline,
     borderBottomColor: color.border,
   },
@@ -147,23 +149,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  titleRoot: { ...type.title, color: color.text, flex: 1, marginHorizontal: space.sm },
-  titleDetail: { ...type.heading, color: color.text, flex: 1, marginHorizontal: space.sm },
+  titleRoot: { ...type.title, color: color.text, flex: 1 },
+  titleDetail: { ...type.heading, color: color.text, flex: 1 },
+  // Beside an icon button the icon's own padding is the gap; at a bare edge the title lines up with
+  // the content under it (the bar's 4 plus 12 is the screen's 16).
+  titleAfterEdge: { marginLeft: space.md },
+  titleBeforeEdge: { marginRight: space.md },
   stampSlot: { flex: 1, alignItems: 'flex-start' },
   // The titles above without `flex`: a stamped title hugs its words inside `stampSlot`.
   // Grown from its leading edge, so the big first frame of the stamp never covers the back button.
-  stampRoot: {
-    ...type.title,
-    color: color.text,
-    marginHorizontal: space.sm,
-    transformOrigin: 'left center',
-  },
-  stampDetail: {
-    ...type.heading,
-    color: color.text,
-    marginHorizontal: space.sm,
-    transformOrigin: 'left center',
-  },
+  stampRoot: { ...type.title, color: color.text, transformOrigin: 'left center' },
+  stampDetail: { ...type.heading, color: color.text, transformOrigin: 'left center' },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: touch.gap },
   help: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' },
   helpText: { ...type.body, color: color.text, paddingBottom: space.xl },
@@ -216,15 +212,17 @@ const styles = StyleSheet.create({
 function StampedTitle({
   title,
   style,
+  edges,
   testID,
 }: {
   readonly title: string;
   readonly style: TextStyle;
+  readonly edges: readonly (TextStyle | null)[];
   readonly testID: string;
 }): React.JSX.Element {
   const stamp = useStamp();
   return (
-    <View style={styles.stampSlot}>
+    <View style={[styles.stampSlot, ...edges]}>
       <AnimatedText testID={testID} style={[style, stamp]}>
         {title}
       </AnimatedText>
@@ -276,6 +274,10 @@ export function AppShell({
   const placeTabs = useShellTabs();
   const tabs = keyboard.lift === 0 ? placeTabs : null;
   const toast = useShellToast();
+  const titleEdges = [
+    onBack === undefined ? styles.titleAfterEdge : null,
+    help === undefined && syncChip == null && avatar == null ? styles.titleBeforeEdge : null,
+  ];
   return (
     <ScrollLockContext.Provider value={scrollLock}>
       {/* This shell draws the tabs and the toast; a shell nested inside draws neither. */}
@@ -306,12 +308,16 @@ export function AppShell({
                 <StampedTitle
                   title={title}
                   style={titleVariant === 'root' ? styles.stampRoot : styles.stampDetail}
+                  edges={titleEdges}
                   testID={`${testID}.title`}
                 />
               ) : (
                 <Text
                   testID={`${testID}.title`}
-                  style={titleVariant === 'root' ? styles.titleRoot : styles.titleDetail}
+                  style={[
+                    titleVariant === 'root' ? styles.titleRoot : styles.titleDetail,
+                    ...titleEdges,
+                  ]}
                 >
                   {title}
                 </Text>
