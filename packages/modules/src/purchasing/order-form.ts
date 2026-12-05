@@ -2,10 +2,10 @@
 // checks before saving, the same input to the commands. Platform-free and pure.
 import { formatDateTime, formatPhone } from '@bolusi/i18n';
 
-import { MAX_UNIT_COST } from '../inventory/constants.js';
+import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../inventory/constants.js';
 import type { PickOption } from '../screen-kit/pick-options.js';
 import { parseRupiah } from '../shared/rupiah.js';
-import { MAX_LINE_QTY, MAX_ORDER_LINES, type OrderStage } from './constants.js';
+import { MAX_LINE_QTY, MAX_ORDER_LINES, buysParts, type OrderStage } from './constants.js';
 import { tp } from './i18n.js';
 import {
   stillToCome,
@@ -144,6 +144,19 @@ export function orderActions(stage: OrderStage): readonly OrderAction[] {
     case 'cancelled':
       return [];
   }
+}
+
+/**
+ * What this person is offered on an order: receiving for whoever counts deliveries in, the rest for
+ * whoever buys. The rules judge each again.
+ */
+export function offeredOrderActions(
+  stage: OrderStage,
+  who: { hasPermission(permissionId: string): boolean },
+): readonly OrderAction[] {
+  const buys = buysParts(who);
+  const receives = who.hasPermission(INVENTORY_PERMISSION.receive);
+  return orderActions(stage).filter((action) => (action === 'receive' ? receives : buys));
 }
 
 /** Whether an order's lines say how many came ("1 dari 4"): once anything could have arrived. */

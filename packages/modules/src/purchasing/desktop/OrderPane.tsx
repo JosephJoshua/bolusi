@@ -21,7 +21,7 @@ import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { useOrderActions } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl } from '../order-message.js';
-import { STAGE_CHIP, orderActions, receiptEntry, showsReceived } from '../order-form.js';
+import { STAGE_CHIP, offeredOrderActions, receiptEntry, showsReceived } from '../order-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { cameOver, type OrderDetailRow, type ReceiptCostRow } from '../queries.js';
 import { OrderCostsSection, PriceDialog } from './costs.js';
@@ -161,7 +161,7 @@ export function OrderPane({
   );
 
   function renderHeader(row: OrderDetailRow): React.JSX.Element {
-    const actions = orderActions(row.stage);
+    const actions = offeredOrderActions(row.stage, runtime);
     const chip = STAGE_CHIP[row.stage];
     return (
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
@@ -236,7 +236,7 @@ export function OrderPane({
   }
 
   function renderBody(row: OrderDetailRow): React.JSX.Element {
-    const actions = orderActions(row.stage);
+    const actions = offeredOrderActions(row.stage, runtime);
     const placed = showsReceived(row.stage);
     return (
       <>
