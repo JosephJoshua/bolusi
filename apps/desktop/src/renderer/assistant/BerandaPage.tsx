@@ -154,18 +154,16 @@ export function BerandaPage({
                   aside={card.aside}
                   legend={card.legend}
                   testId={`${TEST_ID}.card.${card.id}`}
-                  footer={
+                  action={
                     card.place === null ? null : (
-                      <div className="mt-auto pt-1">
-                        <Button
-                          variant="text"
-                          label={t(`auth.overview.open.${card.place}`)}
-                          onClick={() => {
-                            if (card.place !== null) onOpen(card.place);
-                          }}
-                          data-testid={`${TEST_ID}.card.${card.id}.open`}
-                        />
-                      </div>
+                      <Button
+                        variant="text"
+                        label={t(`auth.overview.open.${card.place}`)}
+                        onClick={() => {
+                          if (card.place !== null) onOpen(card.place);
+                        }}
+                        data-testid={`${TEST_ID}.card.${card.id}.open`}
+                      />
                     )
                   }
                 />

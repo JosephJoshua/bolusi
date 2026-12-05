@@ -13,6 +13,7 @@ const TEST_ID = 'desktop.assistant';
 export function FigureCard({
   figure,
   footer,
+  action = null,
   testId,
   comparison = null,
   aside = null,
@@ -27,6 +28,8 @@ export function FigureCard({
   readonly legend?: { readonly value: string; readonly compare: string } | null;
   /** Under the figure: keeping it on Beranda, or taking it off. */
   readonly footer?: React.ReactNode;
+  /** Beranda: at the end of the title, the way to the list the figure counts. */
+  readonly action?: React.ReactNode;
   /** Overrides the card's own test id, as Beranda names each saved chart. */
   readonly testId?: string;
 }): React.JSX.Element {
@@ -43,7 +46,11 @@ export function FigureCard({
       data-testid={testId ?? `${TEST_ID}.figure`}
     >
       {/* The total on its own line under the title, the same on every card. */}
-      <p className="break-words text-body font-semibold text-text">{figure.title}</p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 break-words text-body font-semibold text-text">{figure.title}</p>
+        {/* The link's padding hangs outside the title line, so the total stays where it was. */}
+        {action === null ? null : <div className="-my-2 shrink-0">{action}</div>}
+      </div>
       <p className="tabular text-title font-semibold text-text">{figure.totalText}</p>
       {comparison === null ? null : (
         <p className="break-words text-small text-text" data-testid={`${TEST_ID}.comparison`}>
