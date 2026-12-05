@@ -1,6 +1,6 @@
 // The business catalog over HTTP (docs/ai.md): figures only from named measures, counted by store
 // day (WIT), and only over the stores where the person may both ask AI and read what is counted.
-import type { AskRes, MeasureRes } from '@bolusi/schemas';
+import type { AskRes, MeasureRes, OverviewRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import type { AskPlan } from '../../../src/ai/ask.js';
@@ -1210,4 +1210,56 @@ test('what is owed to suppliers is each bill less what paid it by then, and what
   // Supplier debts stay with the owner.
   const managerView = await ask('purchasing.owed', 'total', manager, device.token);
   expect(managerView.body).toMatchObject({ stores: [], total: 0 });
+});
+
+test('Beranda counts every card it may in one call, with the same weekday last week beside today', async () => {
+  h.clock.set(NOV30);
+  const { p, storeA, storeB, device, manager, cashier } = await setup();
+  const DAY = 24 * HOUR;
+  await payment(p.tenantId, storeA, manager, NOV30, 300_000);
+  await payment(p.tenantId, storeB, manager, NOV30, 50_000);
+  // Monday last week, and a Sunday that is no part of either day.
+  await payment(p.tenantId, storeA, manager, NOV30 - 7 * DAY, 200_000);
+  await payment(p.tenantId, storeA, manager, NOV30 - DAY, 999_000);
+  await ticket(p.tenantId, storeA, manager, NOV30);
+  await ticket(p.tenantId, storeA, manager, NOV30 - DAY, { returnedAt: NOV30 });
+  const overview = async (userId: string, token: string, body: Record<string, unknown>) => {
+    const res = await h.app.request('http://srv.test/v1/ai/overview', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...(await asPerson(h, token, userId)),
+      },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as OverviewRes };
+  };
+  const ownerDevice = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const today = await overview(p.ownerUserId, ownerDevice.token, { period: 'today' });
+  expect(today.status).toBe(200);
+  expect(today.body).toMatchObject({ today: '2026-11-30', from: '2026-11-30', to: '2026-11-30' });
+  const ids = today.body.cards.map((card) => card.id);
+  expect(ids).toStrictEqual(['payments', 'open', 'received', 'cash', 'costs', 'used', 'owed']);
+  const payments = today.body.cards[0]!;
+  expect(payments.current).toMatchObject({ by: 'store', total: 350_000 });
+  expect(payments.previous).toMatchObject({ from: '2026-11-23', to: '2026-11-23', total: 200_000 });
+  const received = today.body.cards.find((card) => card.id === 'received')!;
+  expect(received.current.total).toBe(1);
+  expect(received.aside).toMatchObject({ measure: 'repair.returned', total: 1 });
+  // The month so far is compared with last month up to the same day, drawn per day.
+  const month = await overview(p.ownerUserId, ownerDevice.token, {
+    period: 'month',
+    storeId: storeA,
+  });
+  expect(month.body.cards[0]!.current).toMatchObject({ by: 'day', total: 1_499_000, scoped: true });
+  expect(month.body.cards[0]!.previous).toMatchObject({ from: '2026-10-01', to: '2026-10-30' });
+  // A Manajer has no supplier debts, and a store they may not read gives no cards at all.
+  const managerToday = await overview(manager, device.token, { period: 'today' });
+  expect(managerToday.body.cards.map((card) => card.id)).not.toContain('owed');
+  expect(managerToday.body.cards[0]!.current.total).toBe(300_000);
+  const elsewhere = await overview(manager, device.token, { period: 'week', storeId: storeB });
+  expect(elsewhere.body.cards).toStrictEqual([]);
+  // The counter may not ask.
+  expect((await overview(cashier, device.token, { period: 'today' })).status).toBe(403);
 });
