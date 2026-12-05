@@ -862,7 +862,20 @@ Agreed with Joseph:
   held against it.
 - Prices stay fixed. When a part's buy price rises and the margin falls under the owner's minimum,
   the row goes to Perlu dicek with a suggested price to accept in one tap. Nothing is priced from
-  cost automatically, since staff could work the cost back out. Suggestions from past servisan
+  cost automatically, since staff could work the cost back out.
+  As built: the owner sets the minimum (whole percent, empty for none) from the price list. Each
+  row's part is learned from the store's servisan of the last half year that had only that repair
+  on a phone the row prices: the part most of them took. The owner may name the part instead
+  ("Ganti sparepart", offering the parts that fit the row's phones first, or a search); a named
+  part wins, is checked even with no servisan, and "Pelajari dari servisan" goes back to learning
+  (Joseph, 2026-12-01: learn, owner may override). Its cost is the store's average now. A row
+  under the minimum shows in Perlu dicek ("Margin di bawah minimum", its own section) with
+  "Gunakan Rp X" (rounded up to Rp 5.000) or "Biarkan harga", which asks again only once the part
+  costs more (or a different part is named). "Sparepart tiap harga" (from the minimum on the
+  phone, from "Lainnya" on the PC price list beside the minimum) lists every price with its price,
+  part, part cost and source (learned parts first, searchable) and opens the same picker, so a part
+  learned wrong is put right before any margin falls.
+  Only those who change the list and may see part costs see it. Suggestions from past servisan
   prices and part costs (costs shown only to owners) and a "Belum ada harga" list help fill it.
 - Built in three steps: the list itself; the price at intake with the server floor; then
   suggestions, the gap list and the margin flag.

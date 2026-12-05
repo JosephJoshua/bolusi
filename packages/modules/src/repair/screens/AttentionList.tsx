@@ -3,11 +3,13 @@
  * order the PC shows too (`ATTENTION_SECTIONS`): the requests they may answer, oldest first, each
  * opening straight on its answer; the servisans holding a part in another Kualitas than agreed; the
  * cash records and stock counts the server flagged, each opening on what it is with "Tandai sudah
- * dicek" there. Every row is drawn one way (`AttentionRow`). Then what else waits on them across the
+ * dicek" there; the prices whose part now leaves less than the owner's margin, each opening on the
+ * price that keeps it, keeping the price, or naming the right part. Every row is drawn one way
+ * (`AttentionRow`). Then what else waits on them across the
  * store, as counts that open the list where it is worked off. Only what has something in it shows;
  * with nothing waiting the screen says so.
  */
-import { t } from '@bolusi/i18n';
+import { formatMoney, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -18,9 +20,11 @@ import {
   Fact,
   FactGrid,
   FreshGlow,
+  InlineAction,
   PhotoViewer,
   Rows,
   Sheet,
+  ShellTabsProvider,
   Text,
   TextButton,
   bleedMargins,
@@ -59,8 +63,10 @@ import {
 } from '../attention.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { tn } from '../i18n.js';
+import { marginFacts, partSource, useMarginAnswers, type MarginFlag } from '../price-margins.js';
 import { useRepairQuery, useRepairThumbnail } from '../runtime.js';
 import type { MediaRef } from '@bolusi/schemas';
+import { PricePartStep } from './PricePartStep.js';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -114,14 +120,36 @@ export function AttentionList({
   // The sections opened past their first rows, so a long one does not bury the ones under it.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 
+  // A price under the margin open in its sheet, and the one whose part is being named.
+  const [pricing, setPricing] = useState<MarginFlag | null>(null);
+  const [picking, setPicking] = useState<MarginFlag | null>(null);
+  const answers = useMarginAnswers(() => setReloadNonce((n) => n + 1));
+
   const open = (item: AttentionItem, section: string): void => {
     if (item.section === 'requests') onOpenRequest(item.request);
     else if (item.section === 'wrongGrades') onOpenTicket(item.ticket.ticket.id);
+    else if (item.section === 'margins') setPricing(item.margin);
     else {
       setZoomed(false);
       setOpened({ section, row: item.flagged });
     }
   };
+
+  if (picking !== null) {
+    return (
+      // A step of its own, so the place tabs make way as they do in every other flow.
+      <ShellTabsProvider tabs={null}>
+        <PricePartStep
+          chrome={chrome}
+          price={{ id: picking.row.id, title: picking.title, phones: picking.phones }}
+          now={now}
+          onChanged={() => setReloadNonce((n) => n + 1)}
+          onBack={() => setPicking(null)}
+          testID={`${testID}.part`}
+        />
+      </ShellTabsProvider>
+    );
+  }
 
   return (
     <AppShell
@@ -151,6 +179,52 @@ export function AttentionList({
             onCancel={() => setAskingAll(null)}
             testID={`${askingAll.section}.checkAllAsk`}
           />
+        ) : pricing !== null ? (
+          <Sheet
+            title={pricing.title}
+            subtitle={pricing.phones}
+            closeLabel={t('core.action.close')}
+            onClose={() => setPricing(null)}
+            testID={`${testID}.margin.open`}
+          >
+            <MarginDetail
+              flag={pricing}
+              onChangePart={() => {
+                setPicking(pricing);
+                setPricing(null);
+              }}
+              testID={`${testID}.margin.open`}
+            />
+            {/* One question, two equal answers side by side, as every yes/no step asks. */}
+            <View style={styles.answers}>
+              <Text style={styles.question}>{tn('repair.prices.margin.ask')}</Text>
+              <ButtonRow>
+                <Button
+                  label={tn('repair.prices.margin.keep')}
+                  variant="secondary"
+                  onPress={() => {
+                    const flag = pricing;
+                    setPricing(null);
+                    answers.keep(flag.row);
+                  }}
+                  disabled={answers.runner.busy}
+                  testID={`${testID}.margin.keep`}
+                />
+                <Button
+                  label={tn('repair.prices.margin.use', {
+                    amount: formatMoney(pricing.row.suggested),
+                  })}
+                  onPress={() => {
+                    const flag = pricing;
+                    setPricing(null);
+                    answers.apply(flag.row);
+                  }}
+                  disabled={answers.runner.busy}
+                  testID={`${testID}.margin.use`}
+                />
+              </ButtonRow>
+            </View>
+          </Sheet>
         ) : opened === null ? null : zoomed && opened.row.photo !== null ? (
           <PhotoViewer
             photos={[
@@ -246,6 +320,11 @@ export function AttentionList({
                 onDismiss={check.runner.clearError}
                 testID={`${testID}.countChanges.error`}
               />
+              <ActionErrorBanner
+                errorCode={answers.runner.errorCode}
+                onDismiss={answers.runner.clearError}
+                testID={`${testID}.margins.error`}
+              />
               {groups.map((group, n) => {
                 const copy = ATTENTION_SECTION_COPY[group.section];
                 const section = `${testID}.${copy.id}s`;
@@ -278,7 +357,11 @@ export function AttentionList({
                           key={item.id}
                           line={item.line}
                           freshId={'flagged' in item ? item.flagged.conflictId : item.id}
-                          onPress={check.runner.busy ? undefined : () => open(item, section)}
+                          onPress={
+                            check.runner.busy || answers.runner.busy
+                              ? undefined
+                              : () => open(item, section)
+                          }
                           testID={`${testID}.${copy.id}.${item.id}`}
                         />
                       ))}
@@ -469,6 +552,49 @@ function FlaggedDetail({
   );
 }
 
+/**
+ * A price under the margin opened: its price now, the part, what that costs now and the margin
+ * left, then the facts (the price that keeps the margin among them) before it is answered.
+ */
+function MarginDetail({
+  flag,
+  onChangePart,
+  testID,
+}: {
+  readonly flag: MarginFlag;
+  readonly onChangePart: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.detail}>
+      <View style={styles.detailLines}>
+        <Text style={styles.part}>{flag.row.partName}</Text>
+        <InlineAction
+          action={
+            <TextButton
+              label={tn('repair.prices.margin.change')}
+              onPress={onChangePart}
+              testID={`${testID.replace(/\.open$/, '')}.change`}
+            />
+          }
+        >
+          <Text style={styles.on}>{partSource(flag.row.uses)}</Text>
+        </InlineAction>
+      </View>
+      <FactGrid>
+        {marginFacts(flag.row).map((fact, n) => (
+          <Fact
+            key={fact.label}
+            label={fact.label}
+            value={fact.value}
+            testID={`${testID}.fact.${String(n)}`}
+          />
+        ))}
+      </FactGrid>
+    </View>
+  );
+}
+
 /** The opened record's step, with its supplier order beside it when it came on one. */
 function FlaggedActions({
   check,
@@ -570,6 +696,9 @@ const styles = StyleSheet.create({
   },
   end: { marginLeft: 'auto' },
   detail: { gap: space.lg, marginBottom: space.lg },
+  answers: { gap: space.sm, marginBottom: space.sm },
+  question: { ...type.bodySm, color: color.text },
+  part: { ...type.bodyBold, color: color.text },
   detailLines: { gap: space.xs },
   detailValue: { ...type.heading, color: color.text, ...numeric },
   photoBlock: { gap: space.xs },

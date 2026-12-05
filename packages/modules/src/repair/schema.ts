@@ -259,6 +259,28 @@ export interface RepairStorePricesTable {
   updatedAt: number;
 }
 
+/** The lowest margin the owner wants the list's prices to keep, whole percent; null checks none. */
+export interface RepairPriceMarginTable {
+  tenantId: string;
+  percent: number | null;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/**
+ * A price row's margin check as the owner set it: the part to watch when it is not the one learned
+ * from past servisan (`itemId`), and the part cost the row's price was last kept at (`keptCost`),
+ * so only a further rise asks again.
+ */
+export interface RepairPricePartsTable {
+  priceId: string;
+  tenantId: string;
+  itemId: string | null;
+  keptCost: number | null;
+  updatedBy: string;
+  updatedAt: number;
+}
+
 /**
  * The phone catalog (client migration 8, server migration 0016). Not a repair projection: no op
  * writes it, the device downloads it (apps/mobile bootstrap/phone-catalog.ts). Repair reads it to
@@ -297,6 +319,8 @@ export interface RepairDatabase {
   repairPrices: RepairPricesTable;
   repairPriceModels: RepairPriceModelsTable;
   repairStorePrices: RepairStorePricesTable;
+  repairPriceMargin: RepairPriceMarginTable;
+  repairPriceParts: RepairPricePartsTable;
   repairPhoneChecks: RepairPhoneChecksTable;
   repairPhoneCheckItems: RepairPhoneCheckItemsTable;
 }
