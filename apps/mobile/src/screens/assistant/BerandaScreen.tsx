@@ -119,6 +119,7 @@ export function BerandaScreen({
           }))}
           value={overview.period}
           onChange={overview.setPeriod}
+          layout="scroll"
           size="compact"
           testID="beranda-period"
         />
@@ -134,11 +135,6 @@ export function BerandaScreen({
             size="compact"
             testID="beranda-store"
           />
-        ) : null}
-        {overview.state.kind === 'listed' ? (
-          <Text style={styles.updated} testID="beranda-updated">
-            {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
-          </Text>
         ) : null}
         {shown === null ? (
           overview.state.kind === 'loading' ? (
@@ -162,6 +158,11 @@ export function BerandaScreen({
             ))}
           </View>
         )}
+        {overview.state.kind === 'listed' ? (
+          <Text style={styles.updated} testID="beranda-updated">
+            {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
+          </Text>
+        ) : null}
         <Text style={styles.heading} accessibilityRole="header">
           {t('auth.overview.savedCharts')}
         </Text>

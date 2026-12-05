@@ -28,7 +28,7 @@ test('a month is drawn day by day with last month in grey beside each day', () =
 test('a card says its second figure, and an overdue debt as a warning', () => {
   const model = overviewModel(demoOverview('week', null), 'week');
   expect(model.cards.find((card) => card.id === 'received')!.aside).toStrictEqual({
-    text: '8 diambil',
+    text: '8 sudah diambil',
     warning: false,
   });
   expect(model.cards.find((card) => card.id === 'owed')!.aside).toStrictEqual({

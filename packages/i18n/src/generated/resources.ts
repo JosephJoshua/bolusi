@@ -1036,7 +1036,8 @@ const source = {
         more: '{amount} lebih banyak dari {than}',
         less: '{amount} lebih sedikit dari {than}',
         same: 'Sama dengan {than}',
-        returned: '{count} diambil',
+        returned: '{count} sudah diambil',
+        servisan: '{count} servisan',
         overdue: '{amount} lewat jatuh tempo',
         updated: 'Diperbarui {time}',
         weekday: {
@@ -2311,6 +2312,7 @@ export const resources = {
           less: '{amount} less than {than}',
           same: 'Same as {than}',
           returned: '{count} picked up',
+          servisan: '{count} repairs',
           overdue: '{amount} past due',
           updated: 'Updated {time}',
           weekday: {

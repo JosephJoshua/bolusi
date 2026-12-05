@@ -785,6 +785,7 @@
     "less": "{amount} less than {than}",
     "same": "Same as {than}",
     "returned": "{count} picked up",
+    "servisan": "{count} repairs",
     "overdue": "{amount} past due",
     "updated": "Updated {time}",
     "weekday": {

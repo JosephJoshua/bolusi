@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
   filter: { ...type.bodySm, color: color.text },
   total: { ...type.title, color: color.text, ...numeric },
   comparison: { ...type.bodySm, color: color.text },
-  aside: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  aside: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
   asideText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   asideWarning: { color: color.warning, fontWeight: '600' },
   row: {

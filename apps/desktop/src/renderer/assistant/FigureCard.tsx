@@ -53,12 +53,14 @@ export function FigureCard({
       {aside === null ? null : (
         <p
           className={clsx(
-            'flex items-center gap-1 break-words text-small',
+            'flex items-start gap-1 break-words text-small',
             aside.warning ? 'font-semibold text-warning' : 'text-text-muted',
           )}
           data-testid={`${TEST_ID}.aside`}
         >
-          {aside.warning ? <TriangleAlert size={14} aria-hidden className="shrink-0" /> : null}
+          {aside.warning ? (
+            <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
+          ) : null}
           {aside.text}
         </p>
       )}

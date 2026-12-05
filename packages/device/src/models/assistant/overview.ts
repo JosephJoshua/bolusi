@@ -56,13 +56,16 @@ export function comparisonLine(
   period: OverviewPeriod,
   current: MeasureRes,
   previous: MeasureRes | null,
+  id?: OverviewCardId,
 ): string | null {
   if (previous === null) return null;
   const diff = current.total - previous.total;
   const thanText = than(period, previous);
   if (diff === 0) return t('auth.overview.same', { than: thanText });
+  const difference = amount(current.unit, Math.abs(diff));
   return t(diff > 0 ? 'auth.overview.more' : 'auth.overview.less', {
-    amount: amount(current.unit, Math.abs(diff)),
+    // A count says what it counts: "2 servisan lebih sedikit".
+    amount: id === 'received' ? t('auth.overview.servisan', { count: difference }) : difference,
     than: thanText,
   });
 }
@@ -123,15 +126,17 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     cards: res.cards.map((card, index) => {
+      const base = assistantFigure(card.current, index);
       const figure = withCompare(
-        { ...assistantFigure(card.current, index), title: t(`auth.overview.card.${card.id}`) },
+        // The store switch already says which stores: the card says only its days.
+        { ...base, title: t(`auth.overview.card.${card.id}`), meta: base.period },
         card.previous,
         card.previous === null ? '' : capitalized(than(period, card.previous)),
       );
       return {
         id: card.id,
         figure: { ...figure, key: card.id },
-        comparison: comparisonLine(period, card.current, card.previous),
+        comparison: comparisonLine(period, card.current, card.previous, card.id),
         aside: asideOf(card),
         legend:
           figure.days === null || card.previous === null

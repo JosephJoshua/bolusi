@@ -137,7 +137,7 @@ export function BerandaPage({
           ) : (
             <div
               className={clsx(
-                'grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] items-start gap-4 transition-opacity',
+                'grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] items-stretch gap-4 transition-opacity',
                 // The cards of the last switch stay, quieter, until the new ones arrive.
                 overview.state.kind === 'loading' && 'opacity-50',
               )}

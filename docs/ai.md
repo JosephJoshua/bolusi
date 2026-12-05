@@ -174,6 +174,18 @@ counted, never by the model, and look the same on the phone and the PC
 (`device/models/assistant/model.ts` shapes them once). Asking needs
 the internet; with none, the screen says so and the question stays to ask again.
 
+## Beranda's cards
+
+Beranda opens on its built-in cards (`POST /v1/ai/overview`, `ai/overview.ts`), counted in one
+call from the catalog as the person, with no model and no cost: Uang masuk, Servisan di toko,
+Servisan masuk (with how many were picked up), Uang tunai di laci, Biaya toko, Sparepart
+terpakai and Utang ke supplier (with what is overdue, in amber). A switch picks Hari ini, Minggu
+ini or Bulan ini, and another one store or every store. Each figure over days is said against
+the period before in words ("Rp 380.000 lebih sedikit dari Senin lalu": the same weekday last
+week, last week or last month up to the same day), and a week or month is drawn day by day with
+the period before in grey. A card the person may not read in the stores shown is left out,
+never shown as 0. The saved charts follow under "Grafik tersimpan".
+
 ## Saved charts (Beranda)
 
 Any figure under an answer can be kept with "Simpan ke Beranda". What is kept is only the
