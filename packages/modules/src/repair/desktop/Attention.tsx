@@ -1,6 +1,6 @@
 // Perlu dicek on the counter PC: the same sections in the same order as the phone
 // (`ATTENTION_SECTIONS`), as tabs over one table at a time that fills the page and keeps its header.
-// Every section's table has the same columns: what, on what, who and when, and the value. A request
+// Every section's table has the same columns: what, what it is on, why, who and when, and the value. A request
 // or a part in another Kualitas opens its servisan beside the table; a flagged cash record or stock
 // count opens beside it too, with "Tandai sudah dicek" there, and ticked rows are marked together;
 // a price under the owner's margin opens beside it with its answers.
@@ -44,6 +44,7 @@ import {
   attentionEmpty,
   attentionGroups,
   readAttention,
+  unbrokenParts,
   useMarkAllCountsChecked,
   useMarkCountChecked,
   type AttentionCount,
@@ -109,7 +110,20 @@ export function AttentionPage({
   );
   // The section picked, or the first with something in it once the picked one has emptied.
   const current = groups.find((group) => group.section === chosen) ?? groups[0] ?? null;
-  const columns = useMemo(() => attentionColumns(), []);
+  // What a row is on and why get columns of their own, so a section reads across like a table; a
+  // column out of sight (folded beside an open pane, or hidden) moves back under the row's title.
+  const [hiddenColumns, setHiddenColumns] = useState<readonly string[]>([]);
+  // A column no row in the section fills (no reasons on cash records) is left out, its room going
+  // to the others.
+  const sectionItems = current?.items;
+  const filled = useMemo(
+    () => ({
+      on: sectionItems?.some((item) => item.line.on !== null) ?? false,
+      note: sectionItems?.some((item) => item.line.note !== null) ?? false,
+    }),
+    [sectionItems],
+  );
+  const columns = useMemo(() => attentionColumns(hiddenColumns, filled), [hiddenColumns, filled]);
   const synonyms = useShopSynonyms();
   const [view, setView] = useTableView('repair.attention.items', () =>
     tableView<typeof NO_KINDS>(NO_KINDS),
@@ -304,16 +318,11 @@ export function AttentionPage({
                           else setOpen(item);
                         }}
                         bodyRef={tableRef}
-                        // Room for the most lines a row here has (what, on what, why), each cell
-                        // on the first line.
-                        rowHeight={
-                          current.items.some(
-                            (item) => item.line.on !== null && item.line.note !== null,
-                          )
-                            ? 88
-                            : 68
-                        }
+                        // Two lines a row when some text in the section wraps, one when all of
+                        // it is short; a line more for each column whose text moved under the title.
+                        rowHeight={attentionRowHeight(current.items, hiddenColumns)}
                         rowAlign="start"
+                        onHiddenChange={setHiddenColumns}
                         empty={null}
                         label={tn(ATTENTION_SECTION_COPY[current.section].title)}
                         checks={
@@ -600,12 +609,26 @@ function FlaggedPhoto({
   );
 }
 
-/** What happened, bold, then what it is on and why, each one line. The first line is bold, warning-coloured for what went wrong, struck for a voided record. */
-function WhatCell({ line }: { readonly line: AttentionLine }): React.JSX.Element {
+/**
+ * What happened, bold: warning-coloured for what went wrong, struck for a voided record. What it is
+ * on, why, and who and when follow under it only while their own columns are out of sight.
+ */
+function WhatCell({
+  line,
+  withOn,
+  withNote,
+  withMeta,
+}: {
+  readonly line: AttentionLine;
+  readonly withOn: boolean;
+  readonly withNote: boolean;
+  readonly withMeta: boolean;
+}): React.JSX.Element {
   return (
     <span className="block min-w-0">
       <OverflowText
         text={line.what}
+        lines={2}
         className={
           line.tone === 'warning'
             ? 'text-body font-semibold text-warning'
@@ -614,10 +637,10 @@ function WhatCell({ line }: { readonly line: AttentionLine }): React.JSX.Element
               : 'text-body font-semibold text-text'
         }
       />
-      {line.on === null ? null : (
+      {!withOn || line.on === null ? null : (
         <OverflowText text={line.on} className="text-small text-text-muted" />
       )}
-      {line.note === null ? null : (
+      {!withNote || line.note === null ? null : (
         <OverflowText
           text={line.note}
           className={
@@ -626,6 +649,9 @@ function WhatCell({ line }: { readonly line: AttentionLine }): React.JSX.Element
               : 'text-small text-text'
           }
         />
+      )}
+      {!withMeta || line.meta === '' ? null : (
+        <OverflowText text={line.meta} className="text-small text-text-muted" />
       )}
     </span>
   );
@@ -638,24 +664,70 @@ function itemTicketNumber(item: AttentionItem): string {
   return '';
 }
 
-/** The same columns in every section: what and on what, who and when, then the value. */
-function attentionColumns(): ColumnDef<AttentionItem, unknown>[] {
-  return [
+/**
+ * The same columns in every section: what, what it is on, why, who and when, then the value. Beside
+ * an open pane who and when goes first (the pane says it), then why, then what it is on; `hidden`
+ * names the ones out of sight, which the first column then carries.
+ */
+function attentionColumns(
+  hidden: readonly string[],
+  filled: { readonly on: boolean; readonly note: boolean },
+): ColumnDef<AttentionItem, unknown>[] {
+  const columns: ColumnDef<AttentionItem, unknown>[] = [
     {
       id: 'what',
       header: tn('repair.attention.col.what'),
       enableSorting: false,
-      meta: { track: 'minmax(360px, 5fr)' },
-      cell: ({ row: { original: item } }) => <WhatCell line={item.line} />,
+      meta: { track: 'minmax(180px, 1.5fr)' },
+      cell: ({ row: { original: item } }) => (
+        <WhatCell
+          line={item.line}
+          withOn={hidden.includes('on')}
+          withNote={hidden.includes('note')}
+          withMeta={hidden.includes('meta')}
+        />
+      ),
+    },
+    {
+      id: 'on',
+      header: tn('repair.attention.col.on'),
+      enableSorting: false,
+      meta: { track: 'minmax(200px, 3fr)', fold: 3 },
+      // Two lines at most, wrapping between its parts, the whole of it in a tooltip.
+      cell: ({ row: { original: item } }) =>
+        item.line.on === null ? null : (
+          <OverflowText
+            text={unbrokenParts(item.line.on)}
+            lines={2}
+            className="text-body text-text"
+          />
+        ),
+    },
+    {
+      id: 'note',
+      header: tn('repair.attention.col.note'),
+      enableSorting: false,
+      meta: { track: 'minmax(220px, 3fr)', fold: 2 },
+      cell: ({ row: { original: item } }) =>
+        item.line.note === null ? null : (
+          <OverflowText
+            text={item.line.note}
+            lines={2}
+            className={
+              item.line.noteWarns === true
+                ? 'text-body font-semibold text-warning'
+                : 'text-body text-text-muted'
+            }
+          />
+        ),
     },
     {
       id: 'meta',
       header: tn('repair.attention.col.meta'),
       enableSorting: false,
-      meta: { track: 'minmax(180px, 2fr)', fold: 2 },
+      meta: { track: 'minmax(190px, 2fr)', fold: 1 },
       cell: ({ row: { original: item } }) => (
-        // A long name wraps to a second line rather than losing when it was.
-        <span className="break-words text-small text-text-muted">{item.line.meta}</span>
+        <OverflowText text={item.line.meta} className="text-small text-text-muted" />
       ),
     },
     {
@@ -669,4 +741,29 @@ function attentionColumns(): ColumnDef<AttentionItem, unknown>[] {
         ),
     },
   ];
+  return columns.filter(
+    (column) => (column.id !== 'on' || filled.on) && (column.id !== 'note' || filled.note),
+  );
+}
+
+/** Text longer than this may wrap in its column at the narrowest width, so its rows get two lines. */
+const ONE_LINE = 26;
+
+/**
+ * A section's row height: one line of text, or two when any of its text may wrap, and a line more
+ * for each of what it is on, why, and who and when that moved under the title.
+ */
+function attentionRowHeight(items: readonly AttentionItem[], hidden: readonly string[]): number {
+  const wraps = items.some(
+    ({ line }) =>
+      line.what.length > ONE_LINE ||
+      (!hidden.includes('on') && (line.on?.length ?? 0) > ONE_LINE) ||
+      (!hidden.includes('note') && (line.note?.length ?? 0) > ONE_LINE),
+  );
+  const under = (['on', 'note', 'meta'] as const).filter(
+    (column) =>
+      hidden.includes(column) &&
+      items.some(({ line }) => (column === 'meta' ? line.meta !== '' : line[column] !== null)),
+  ).length;
+  return (wraps ? 76 : 60) + 18 * under;
 }

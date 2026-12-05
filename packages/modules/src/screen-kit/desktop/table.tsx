@@ -17,7 +17,7 @@ import {
   type FilterOption,
 } from '@bolusi/ui-web';
 import { FilterX, SearchX } from 'lucide-react';
-import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { DAY_PRESETS, presetRange, type DayRange } from '../days.js';
 import { useShopSynonyms } from '../shop-words.js';
@@ -182,6 +182,8 @@ export interface TableFrameProps<T, V extends TableView<unknown>> {
   readonly rowHeight?: number;
   /** Cells sit at the top of a tall row, for rows of several lines. */
   readonly rowAlign?: 'center' | 'start' | undefined;
+  /** Columns out of sight, folded for room or hidden by the person, so a cell can carry them. */
+  readonly onHiddenChange?: ((hidden: readonly string[]) => void) | undefined;
   readonly label: string;
   readonly testId: string;
   readonly bodyRef?: RefObject<HTMLDivElement | null> | undefined;
@@ -211,6 +213,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
   problem,
   rowHeight,
   rowAlign,
+  onHiddenChange,
   label,
   testId,
   bodyRef,
@@ -225,6 +228,12 @@ export function TableFrame<T, V extends TableView<unknown>>({
   const scrollKey = JSON.stringify([view.text, view.facets, view.sort, view.page, view.pageSize]);
   // Columns the window is too narrow for: the menu shows them off and says why.
   const [folded, setFolded] = useState<readonly string[]>([]);
+  const hiddenKey = [...new Set([...folded, ...view.hiddenColumns])].sort().join(' ');
+  const onHiddenRef = useRef(onHiddenChange);
+  onHiddenRef.current = onHiddenChange;
+  useEffect(() => {
+    onHiddenRef.current?.(hiddenKey === '' ? [] : hiddenKey.split(' '));
+  }, [hiddenKey]);
   return (
     <>
       <div

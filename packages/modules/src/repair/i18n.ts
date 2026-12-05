@@ -37,6 +37,8 @@ export const REPAIR_KEYS = [
   'repair.attention.countChanges.checked',
   'repair.attention.countChanges.checkTicked',
   'repair.attention.col.what',
+  'repair.attention.col.on',
+  'repair.attention.col.note',
   'repair.attention.col.meta',
   'repair.attention.col.value',
   'repair.attention.notaMismatch.title',

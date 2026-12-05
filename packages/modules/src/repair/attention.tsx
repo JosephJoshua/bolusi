@@ -142,6 +142,18 @@ export interface AttentionLine {
   readonly tone: 'text' | 'warning' | 'struck';
 }
 
+/**
+ * A " · " list that wraps between its parts, not inside a short one, so a name, a phone model or a
+ * time is never split over two lines ("Oppo / A18"), and each dot stays at the end of the line
+ * before. A part longer than `longest` may still wrap where it has to.
+ */
+export function unbrokenParts(text: string, longest = 20): string {
+  return text
+    .split(' · ')
+    .map((part) => (part.length <= longest ? part.replaceAll(' ', '\u00A0') : part))
+    .join('\u00A0· ');
+}
+
 /** One flagged record, as Perlu dicek lists it on the phone and the PC. */
 export interface FlaggedRow {
   readonly conflictId: string;

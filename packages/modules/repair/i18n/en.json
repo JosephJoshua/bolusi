@@ -1092,6 +1092,8 @@
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
     "col": {
       "what": "What",
+      "on": "On",
+      "note": "Details",
       "meta": "Who and when",
       "value": "Amount"
     },
