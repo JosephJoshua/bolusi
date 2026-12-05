@@ -41,6 +41,7 @@ import { movementLine, stockText } from '../labels.js';
 import { type ItemDetailRow, type ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { PartCost } from './PartCost.js';
+import { ProductOptions } from './ProductOptions.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
 import type { PriceList } from '../../sales/item-prices.js';
 import { useOptionalSalesRuntime } from '../../sales/runtime.js';
@@ -58,6 +59,10 @@ export interface PartDetailProps {
   /** Changes one of the item's sell price lists, where the app wires selling. */
   readonly onEditPrices?:
     ((part: ItemDetailRow, list: PriceList, cost: number | null) => void) | undefined;
+  /** Opens another option of the item's product. */
+  readonly onOpenPart?: ((itemId: string) => void) | undefined;
+  /** Adds options to the item's product ("Tambah pilihan"). */
+  readonly onAddOption?: ((part: ItemDetailRow) => void) | undefined;
   /** What the last step did ("Jumlah stok disimpan."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
@@ -74,6 +79,8 @@ export function PartDetail({
   onCount,
   onRusak,
   onEditPrices,
+  onOpenPart,
+  onAddOption,
   notice,
   onClearNotice,
   hideBack = false,
@@ -233,9 +240,19 @@ export function PartDetail({
                 ) : null}
               </Card>
 
+              {onOpenPart === undefined || onAddOption === undefined ? null : (
+                <ProductOptions
+                  part={row}
+                  onOpen={onOpenPart}
+                  onAdd={onAddOption}
+                  onBack={onBack}
+                  testID={testID}
+                />
+              )}
               {seesPrices ? (
                 <ItemPrices
                   itemId={row.id}
+                  forProduct={row.productId !== null}
                   onEdit={(list) => onEditPrices?.(row, list, cost)}
                   cost={cost}
                   onBack={onBack}

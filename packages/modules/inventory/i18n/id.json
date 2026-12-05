@@ -137,7 +137,11 @@
     "addTag": "Tambah label",
     "newTag": "Label baru",
     "otherValue": "Lainnya",
-    "newValue": "Pilihan baru"
+    "newValue": "Pilihan baru",
+    "optionTitle": "Tambah pilihan",
+    "optionsHint": "Tiap {label} menjadi barang dengan stoknya sendiri.",
+    "optionsEmpty": "Pilih {label} terlebih dahulu.",
+    "optionsNames": "Barang yang dibuat"
   },
   "count": {
     "title": "Koreksi stok",
@@ -162,7 +166,10 @@
     "category": "Kategori",
     "barcode": "Barcode",
     "tags": "Label",
-    "rusak": "Rusak: {count}"
+    "rusak": "Rusak: {count}",
+    "options": "Pilihan",
+    "addOption": "Tambah pilihan",
+    "thisOption": "Barang ini"
   },
   "movement": {
     "counted": "Dikoreksi menjadi {count}",
@@ -293,7 +300,8 @@
       "labelTwice": "Nama kolom ini sudah dipakai.",
       "phonesTwice": "Kolom Tipe HP cukup satu.",
       "formatUnknown": "Format menyebut kolom yang tidak ada: {label}.",
-      "formatEmpty": "Isi format nama."
+      "formatEmpty": "Isi format nama.",
+      "formatStocked": "Nama harus memuat {label} agar tiap pilihan bisa dibedakan."
     },
     "dragHandle": "Geser untuk mengubah urutan",
     "moveUp": "Naikkan",
@@ -310,7 +318,9 @@
       "part": "Sparepart",
       "other": "Bukan sparepart",
       "archived": "Diarsipkan"
-    }
+    },
+    "stocked": "Stok per pilihan",
+    "stockedCaption": "Tiap pilihan menjadi barang dengan stoknya sendiri, seperti warna softcase."
   },
   "desk": {
     "col": {

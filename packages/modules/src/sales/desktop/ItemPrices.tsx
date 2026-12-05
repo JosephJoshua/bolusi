@@ -27,9 +27,12 @@ const testId = 'sales.desk.prices';
 
 export function ItemPricesSection({
   itemId,
+  productId = null,
   cost,
 }: {
   readonly itemId: string;
+  /** The product the item is an option of: its prices are the product's, changed for all options. */
+  readonly productId?: string | null | undefined;
   /** The item's average cost for people who may see it, else null: prices under it are flagged. */
   readonly cost: number | null;
 }): React.JSX.Element {
@@ -52,6 +55,11 @@ export function ItemPricesSection({
                 data-testid={`${testId}.saved`}
               >
                 {notice}
+              </p>
+            )}
+            {productId === null ? null : (
+              <p className="mb-1 text-small text-text-muted" data-testid={`${testId}.forProduct`}>
+                {tsales('sales.prices.forProduct')}
               </p>
             )}
             <ul>
@@ -81,7 +89,8 @@ export function ItemPricesSection({
             )}
             {editing === null ? null : (
               <PriceDialog
-                itemId={itemId}
+                itemId={productId ?? itemId}
+                forProduct={productId !== null}
                 list={editing}
                 lines={rows}
                 cost={cost}
@@ -146,6 +155,7 @@ const ROW = 'grid grid-cols-[minmax(0,1fr)_200px] items-start gap-3';
 
 function PriceDialog({
   itemId,
+  forProduct,
   list,
   lines,
   cost,
@@ -153,6 +163,7 @@ function PriceDialog({
   onDone,
 }: {
   readonly itemId: string;
+  readonly forProduct: boolean;
   readonly list: PriceList;
   readonly lines: readonly PriceLine[];
   readonly cost: number | null;
@@ -164,7 +175,12 @@ function PriceDialog({
   return (
     <TaskDialog
       title={tsales(list === 'list' ? 'sales.prices.listTitle' : 'sales.prices.storeTitle')}
-      description={tsales(list === 'list' ? 'sales.prices.listLead' : 'sales.prices.storeLead')}
+      description={[
+        tsales(list === 'list' ? 'sales.prices.listLead' : 'sales.prices.storeLead'),
+        forProduct ? tsales('sales.prices.forProduct') : '',
+      ]
+        .filter((text) => text !== '')
+        .join(' ')}
       runner={form.runner}
       dirty={form.dirty}
       discard={{

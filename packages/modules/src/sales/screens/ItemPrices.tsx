@@ -38,6 +38,8 @@ export interface ItemPricesProps {
   readonly onEdit: (list: PriceList) => void;
   /** The item's average cost for people who may see it, else null: prices under it are flagged. */
   readonly cost: number | null;
+  /** The prices are a product's, shared by its options: says so under the title. */
+  readonly forProduct?: boolean | undefined;
   readonly onBack: () => void;
   readonly testID: string;
 }
@@ -46,6 +48,7 @@ export function ItemPrices({
   itemId,
   onEdit,
   cost,
+  forProduct = false,
   onBack,
   testID,
 }: ItemPricesProps): React.JSX.Element {
@@ -63,6 +66,11 @@ export function ItemPrices({
       >
         {(lines) => (
           <View>
+            {forProduct ? (
+              <Text style={styles.note} testID={`${id}.forProduct`}>
+                {tsales('sales.prices.forProduct')}
+              </Text>
+            ) : null}
             {lines.map((line, index) => (
               <PriceRow
                 key={line.categoryId}
@@ -136,6 +144,8 @@ export interface PriceStepProps {
   readonly itemId: string;
   /** The item's name, over the fields. */
   readonly itemName: string;
+  /** The prices are a product's, shared by its options. */
+  readonly forProduct?: boolean | undefined;
   readonly list: PriceList;
   /** The item's average cost for people who may see it, else null. */
   readonly cost: number | null;
@@ -150,6 +160,7 @@ export function PriceStep({
   chrome,
   itemId,
   itemName,
+  forProduct = false,
   list,
   cost,
   onDone,
@@ -187,6 +198,7 @@ export function PriceStep({
       chrome={chrome}
       itemId={itemId}
       itemName={itemName}
+      forProduct={forProduct}
       list={list}
       cost={cost}
       title={title}
@@ -202,6 +214,7 @@ function PriceForm({
   chrome,
   itemId,
   itemName,
+  forProduct = false,
   list,
   cost,
   title,
@@ -241,9 +254,14 @@ function PriceForm({
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      <Text style={styles.item} testID={`${testID}.item`}>
+      <Text style={forProduct ? styles.itemOfProduct : styles.item} testID={`${testID}.item`}>
         {itemName}
       </Text>
+      {forProduct ? (
+        <Text style={styles.productNote} testID={`${testID}.forProduct`}>
+          {tsales('sales.prices.forProduct')}
+        </Text>
+      ) : null}
       <View style={styles.fields}>
         {form.rows.map((row) => (
           <View key={row.categoryId} style={styles.field}>
@@ -291,6 +309,13 @@ const styles = StyleSheet.create({
   price: { ...type.body, fontWeight: '600', color: color.text, ...numeric, flexShrink: 0 },
   notSet: { ...type.body, color: color.textMuted, flexShrink: 0 },
   item: { ...type.heading, color: color.text, marginBottom: space.lg },
+  itemOfProduct: { ...type.heading, color: color.text },
+  productNote: {
+    ...type.bodySm,
+    color: color.textMuted,
+    marginTop: space.xs,
+    marginBottom: space.lg,
+  },
   fields: { gap: space.lg },
   field: { gap: space.xs },
 });

@@ -3,13 +3,27 @@
 // format, so a long list entered by many people reads one way (owner decision, 2026-10-28). A name
 // can still be typed for an odd item, and an item can go without a category. Adding asks how many
 // are on the shelf now, and "Tambah lagi" keeps the category, fields and phones for the next item.
+// In a category with a stocked field ("stok per pilihan") adding picks several of its values at once:
+// each becomes an option of one product with its own count. "Tambah pilihan" adds more to a product.
 import { useRef, useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
-import { formatItemName, type CategoryField, type FieldValues } from './categories.js';
+import {
+  formatItemName,
+  stockedField,
+  valueKey,
+  type CategoryField,
+  type FieldValues,
+} from './categories.js';
 import { INVENTORY_PERMISSION, TAG_FACET } from './constants.js';
-import type { CategoryRow, FacetValueRow, ItemDetailRow, ItemFitRow } from './queries.js';
+import type {
+  CategoryRow,
+  FacetValueRow,
+  ItemDetailRow,
+  ItemFitRow,
+  OptionRow,
+} from './queries.js';
 import { useInventoryQuery, useInventoryRuntime } from './runtime.js';
 
 export interface ItemDraft {
@@ -38,8 +52,33 @@ function draftOf(part: ItemDetailRow | undefined, categoryId: string | null): It
   };
 }
 
+/** The values without one field's. */
+const withoutField = (values: FieldValues, fieldId: string | undefined): FieldValues =>
+  Object.fromEntries(Object.entries(values).filter(([id]) => id !== fieldId));
+
+/** A new option, as the form names it, with how many are on the shelf. */
+export interface OptionDraft {
+  readonly value: string;
+  readonly name: string;
+  readonly stock: number;
+}
+
 export interface ItemForm {
   readonly adding: boolean;
+  /** Adding options to the product of this item ("Tambah pilihan"); null otherwise. */
+  readonly optionOf: ItemDetailRow | null;
+  /** The category can't change: the item is an option, or options are being added to one. */
+  readonly categoryLocked: boolean;
+  /**
+   * While adding in a category with a stocked field: that field, picked as several values, each a
+   * new option. Null otherwise, and while editing (an option holds one value of it).
+   */
+  readonly optionField: CategoryField | null;
+  /** The stocked field's values to pick from: none the product's options already hold. */
+  readonly optionChoices: readonly string[];
+  /** The options about to be added, in the order picked. */
+  readonly options: readonly OptionDraft[];
+  readonly setOptionStock: (value: string, stock: number) => void;
   readonly draft: ItemDraft;
   readonly set: (patch: Partial<ItemDraft>) => void;
   /** How many are on the shelf, for a new item (counting needs `inventory.count`). */
@@ -78,10 +117,13 @@ export interface ItemForm {
 
 export function useItemForm({
   part,
+  optionOf = null,
   categoryId: startCategory = null,
 }: {
   /** The item being edited; absent to add one. */
   readonly part?: ItemDetailRow | undefined;
+  /** Add options to this item's product: its category, fields and phones carry over. */
+  readonly optionOf?: ItemDetailRow | null | undefined;
   /** For a new item: the category the list was showing, so it starts there. */
   readonly categoryId?: string | null | undefined;
 }): ItemForm {
@@ -89,10 +131,16 @@ export function useItemForm({
   const runner = useActionRunner();
   const adding = part === undefined;
   const canCount = adding && runtime.hasPermission(INVENTORY_PERMISSION.count);
-  const [draft, setDraft] = useState<ItemDraft>(() => draftOf(part, startCategory));
+  const [draft, setDraft] = useState<ItemDraft>(() => {
+    if (optionOf === null) return draftOf(part, startCategory);
+    const field = optionOf.category === null ? null : stockedField(optionOf.category);
+    const values = withoutField(optionOf.values, field?.id);
+    return { ...draftOf(optionOf, null), values, name: '', code: '', barcode: '', nameAuto: true };
+  });
   // What the form was when it (re)started, so what "Tambah lagi" keeps is nothing to discard.
   const [base, setBase] = useState<ItemDraft>(draft);
   const [stock, setStock] = useState(0);
+  const [optionStock, setOptionStocks] = useState<Readonly<Record<string, number>>>({});
   const [tried, setTried] = useState(false);
   const addedRef = useRef<{ readonly itemId: string; readonly saved: string } | null>(null);
   const set = (patch: Partial<ItemDraft>): void =>
@@ -116,6 +164,14 @@ export function useItemForm({
     ],
     `itemFormFacets:${draft.categoryId ?? ''}`,
   );
+  // The product's options, so a value one already holds is not offered again.
+  const siblings = useInventoryQuery<readonly OptionRow[]>(
+    async (rt) =>
+      optionOf?.productId == null
+        ? []
+        : (await rt.query('productOptions', { productId: optionOf.productId })).rows,
+    `itemFormOptions:${optionOf?.productId ?? ''}`,
+  );
   const loadedCategories = categoryList.status === 'ready' ? categoryList.data : [];
   const facets = facetList.status === 'ready' ? facetList.data : [];
   const categories = loadedCategories.filter(
@@ -124,10 +180,41 @@ export function useItemForm({
   const category = categories.find((c) => c.id === draft.categoryId) ?? null;
   const fields = category?.fields ?? [];
   const hasPhones = category === null || fields.some((field) => field.kind === 'phones');
-  const autoName = category !== null && draft.nameAuto;
+  const optionField = adding && category !== null ? stockedField(category) : null;
+  const optionValues = optionField === null ? [] : (draft.values[optionField.id] ?? []);
+  const options: OptionDraft[] =
+    optionField === null || category === null
+      ? []
+      : optionValues.map((value) => ({
+          value,
+          name: formatItemName(
+            category,
+            { ...draft.values, [optionField.id]: [value] },
+            draft.fits,
+          ),
+          stock: optionStock[value] ?? 0,
+        }));
+  const holders: readonly { readonly archived: boolean; readonly values: FieldValues }[] =
+    optionOf === null
+      ? []
+      : optionOf.productId === null
+        ? [optionOf]
+        : siblings.status === 'ready'
+          ? siblings.data
+          : [];
+  const taken = new Set(
+    optionField === null
+      ? []
+      : holders
+          .filter((holder) => !holder.archived)
+          .flatMap((holder) => holder.values[optionField.id] ?? [])
+          .map(valueKey),
+  );
+  // Options are named by the format, each by its own value.
+  const autoName = category !== null && (draft.nameAuto || optionField !== null);
   const builtName = category === null ? '' : formatItemName(category, draft.values, draft.fits);
   const name = autoName ? builtName : draft.name.trim();
-  const nameMissing = name === '';
+  const nameMissing = optionField === null ? name === '' : options.length === 0;
 
   const save: ItemForm['save'] = async (another) => {
     setTried(true);
@@ -142,6 +229,30 @@ export function useItemForm({
       tags: [...draft.tags],
       fits: hasPhones ? [...draft.fits] : [],
     };
+    if (optionField !== null) {
+      const values = withoutField(details.values, optionField.id);
+      const added = await runner.run(
+        async () =>
+          (
+            await runtime.run('addOptions', {
+              ...details,
+              values: Object.fromEntries(Object.entries(values).map(([id, v]) => [id, [...v]])),
+              joinItemId: optionOf?.id ?? null,
+              options: options.map((option) => ({ value: option.value, counted: option.stock })),
+            })
+          ).itemIds,
+      );
+      if (added === undefined) return undefined;
+      const names = options.map((option) => option.name).join(', ');
+      if (another) {
+        const next: ItemDraft = { ...draft, values, name: '', code: '', barcode: '' };
+        setDraft(next);
+        setBase(next);
+        setOptionStocks({});
+        setTried(false);
+      }
+      return { itemId: added[0]!, name: names };
+    }
     const result = await runner.run(async () => {
       if (part !== undefined) {
         await runtime.run('editItem', { itemId: part.id, archived: part.archived, ...details });
@@ -181,12 +292,27 @@ export function useItemForm({
 
   return {
     adding,
+    optionOf,
+    categoryLocked: optionOf !== null || part?.productId != null,
+    optionField,
+    optionChoices:
+      optionField === null
+        ? []
+        : [
+            ...optionField.options,
+            ...facets.filter((row) => row.facet === optionField.id).map((row) => row.value),
+          ].filter((value) => !taken.has(valueKey(value))),
+    options,
+    setOptionStock: (value, n) => setOptionStocks((current) => ({ ...current, [value]: n })),
     draft,
     set,
     stock,
     setStock,
     canCount,
-    dirty: JSON.stringify(draft) !== JSON.stringify(base) || stock !== 0,
+    dirty:
+      JSON.stringify(draft) !== JSON.stringify(base) ||
+      stock !== 0 ||
+      Object.values(optionStock).some((n) => n !== 0),
     tried,
     categories,
     category,
