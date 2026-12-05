@@ -875,6 +875,7 @@ const source = {
           router: 'Memilah permintaan',
           writing: 'Menulis pesan dan ringkasan',
           nightlyLook: 'Pemeriksaan malam',
+          voice: 'Pertanyaan dengan suara',
         },
         months: {
           jan: 'Januari',
@@ -2108,6 +2109,7 @@ export const resources = {
             router: 'Sorting requests',
             writing: 'Writing messages and summaries',
             nightlyLook: 'Nightly check',
+            voice: 'Questions by voice',
           },
           months: {
             jan: 'January',

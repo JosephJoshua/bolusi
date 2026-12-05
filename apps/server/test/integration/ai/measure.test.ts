@@ -1,6 +1,6 @@
 // The business catalog over HTTP (docs/ai.md): figures only from named measures, counted by store
 // day (WIT), and only over the stores where the person may both ask AI and read what is counted.
-import type { AskRes, MeasureRes } from '@bolusi/schemas';
+import { AI_VOICE_MAX_BYTES, type AskRes, type MeasureRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import type { AskPlan } from '../../../src/ai/ask.js';
@@ -24,8 +24,15 @@ beforeEach(async () => {
   // The plan call asks for JSON; the answer call is plain text, worded from what it was given.
   const ai: AiGateway = {
     async run(_caller, feature, request) {
-      expect(feature).toBe('assistant');
       calls.push(request as AiRequest<unknown>);
+      if (feature === 'voice') {
+        return {
+          value: request.parse('{"text":"  Berapa servisan   masuk hari ini? "}') as never,
+          model: 'gemini-3.1-flash-lite',
+          costMilliRp: 300,
+        };
+      }
+      expect(feature).toBe('assistant');
       const value =
         'queries' in ((request.jsonSchema as { properties?: object }).properties ?? {})
           ? plan
@@ -1050,4 +1057,45 @@ test('an answer from a figure the person may no longer read is not shown again',
   expect((opened.body as { turns: unknown[] }).turns).toMatchObject([
     { question: 'Berapa servisan masuk hari ini?', answer: null, results: [], hidden: true },
   ]);
+});
+
+async function transcribe(token: string, userId: string, body: Record<string, unknown>) {
+  const res = await h.app.request('http://srv.test/v1/ai/transcribe', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(await asPerson(h, token, userId)),
+    },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, body: (await res.json()) as unknown };
+}
+
+test('a question asked out loud is written down for whoever may ask, and nothing else', async () => {
+  const { device, manager, cashier } = await setup();
+  const audio = Buffer.from('suara').toString('base64');
+  const res = await transcribe(device.token, manager, { mimeType: 'audio/webm', audio });
+  expect(res).toStrictEqual({ status: 200, body: { text: 'Berapa servisan masuk hari ini?' } });
+  // The recording went to the model as speech, with no question answered.
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.messages[0]!.parts).toStrictEqual([
+    { kind: 'audio', mimeType: 'audio/webm', base64: audio },
+  ]);
+  // Only someone who may ask Tanya AI; only recordings it takes, of at most a minute.
+  expect((await transcribe(device.token, cashier, { mimeType: 'audio/webm', audio })).status).toBe(
+    403,
+  );
+  expect((await transcribe(device.token, manager, { mimeType: 'video/mp4', audio })).status).toBe(
+    422,
+  );
+  expect(
+    (
+      await transcribe(device.token, manager, {
+        mimeType: 'audio/mp4',
+        audio: 'A'.repeat(Math.ceil(AI_VOICE_MAX_BYTES / 3) * 4 + 4),
+      })
+    ).status,
+  ).toBe(422);
+  expect(calls).toHaveLength(1);
 });

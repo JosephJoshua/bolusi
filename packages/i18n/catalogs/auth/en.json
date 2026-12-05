@@ -613,7 +613,8 @@
       "assistant": "Assistant",
       "router": "Sorting requests",
       "writing": "Writing messages and summaries",
-      "nightlyLook": "Nightly check"
+      "nightlyLook": "Nightly check",
+      "voice": "Questions by voice"
     },
     "months": {
       "jan": "January",

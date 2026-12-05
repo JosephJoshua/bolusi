@@ -21,6 +21,11 @@ export interface AiPrice {
   readonly inputUsd: number;
   readonly cachedInputUsd: number;
   readonly outputUsd: number;
+  /**
+   * Spoken input, for a model that hears; absent, audio costs the text price. Listed at three times
+   * the text price as Google prices its Flash-Lite audio, an upper bound until checked on its page.
+   */
+  readonly audioInputUsd?: number;
 }
 
 export interface AiModel {
@@ -31,32 +36,43 @@ export interface AiModel {
   /** Longest prompt the listed price covers; a longer one is refused rather than billed higher. */
   readonly maxInputTokens: number;
   readonly images: boolean;
+  /** Whether it hears recorded speech. */
+  readonly audio: boolean;
 }
 
 export const AI_MODELS = {
   'gemini-3.5-flash-lite': {
     id: 'gemini-3.5-flash-lite',
     provider: 'gemini',
-    prices: [{ inputUsd: 0.3, cachedInputUsd: 0.03, outputUsd: 2.5 }],
+    prices: [{ inputUsd: 0.3, cachedInputUsd: 0.03, outputUsd: 2.5, audioInputUsd: 0.9 }],
     maxInputTokens: 1_000_000,
     images: true,
+    audio: true,
   },
   'gemini-3.1-flash-lite': {
     id: 'gemini-3.1-flash-lite',
     provider: 'gemini',
-    prices: [{ inputUsd: 0.25, cachedInputUsd: 0.025, outputUsd: 1.5 }],
+    prices: [{ inputUsd: 0.25, cachedInputUsd: 0.025, outputUsd: 1.5, audioInputUsd: 0.75 }],
     maxInputTokens: 1_000_000,
     images: true,
+    audio: true,
   },
   'gemini-3.8-flash': {
     id: 'gemini-3.8-flash',
     provider: 'gemini',
     prices: [
-      { inputUsd: 0.75, cachedInputUsd: 0.075, outputUsd: 3.75 },
-      { from: '2027-01-01', inputUsd: 1.5, cachedInputUsd: 0.15, outputUsd: 7.5 },
+      { inputUsd: 0.75, cachedInputUsd: 0.075, outputUsd: 3.75, audioInputUsd: 2.25 },
+      {
+        from: '2027-01-01',
+        inputUsd: 1.5,
+        cachedInputUsd: 0.15,
+        outputUsd: 7.5,
+        audioInputUsd: 4.5,
+      },
     ],
     maxInputTokens: 1_000_000,
     images: true,
+    audio: true,
   },
   'qwen3.7-plus': {
     id: 'qwen3.7-plus',
@@ -65,6 +81,7 @@ export const AI_MODELS = {
     prices: [{ inputUsd: 0.4, cachedInputUsd: 0.04, outputUsd: 1.6 }],
     maxInputTokens: 256_000,
     images: false,
+    audio: false,
   },
   'qwen3.7-flash': {
     id: 'qwen3.7-flash',
@@ -72,6 +89,7 @@ export const AI_MODELS = {
     prices: [{ inputUsd: 0.03, cachedInputUsd: 0.003, outputUsd: 0.13 }],
     maxInputTokens: 32_000,
     images: false,
+    audio: false,
   },
   'deepseek-flash': {
     id: 'deepseek-flash',
@@ -80,6 +98,7 @@ export const AI_MODELS = {
     prices: [{ inputUsd: 0.3, cachedInputUsd: 0.006, outputUsd: 1.2 }],
     maxInputTokens: 1_000_000,
     images: true,
+    audio: false,
   },
 } as const satisfies Record<string, AiModel>;
 
@@ -118,6 +137,11 @@ export const AI_ROUTES: Record<AiFeature, AiRoute> = {
     economy: ['qwen3.7-flash', 'gemini-3.1-flash-lite'],
     timeoutMs: 15_000,
   },
+  voice: {
+    models: ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'],
+    economy: ['gemini-3.1-flash-lite'],
+    timeoutMs: 20_000,
+  },
   nightlyLook: {
     models: ['qwen3.7-plus', 'deepseek-flash'],
     economy: ['qwen3.7-flash', 'deepseek-flash'],
@@ -140,6 +164,8 @@ export interface AiTokens {
   readonly input: number;
   readonly cachedInput: number;
   readonly output: number;
+  /** Of `input`, the tokens of recorded speech, when the provider says. */
+  readonly audioInput?: number;
 }
 
 /**
@@ -153,9 +179,11 @@ export function costMilliRp(
   at: number,
 ): number {
   const price = priceAt(model, at);
-  const fresh = Math.max(0, tokens.input - tokens.cachedInput);
+  const audio = Math.min(tokens.audioInput ?? 0, Math.max(0, tokens.input - tokens.cachedInput));
+  const fresh = Math.max(0, tokens.input - tokens.cachedInput - audio);
   const usd =
     (fresh * price.inputUsd +
+      audio * (price.audioInputUsd ?? price.inputUsd) +
       tokens.cachedInput * price.cachedInputUsd +
       tokens.output * price.outputUsd) /
     1_000_000;

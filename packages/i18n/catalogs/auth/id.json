@@ -613,7 +613,8 @@
       "assistant": "Asisten",
       "router": "Memilah permintaan",
       "writing": "Menulis pesan dan ringkasan",
-      "nightlyLook": "Pemeriksaan malam"
+      "nightlyLook": "Pemeriksaan malam",
+      "voice": "Pertanyaan dengan suara"
     },
     "months": {
       "jan": "Januari",

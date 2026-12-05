@@ -5,7 +5,9 @@ import type { AiModel, AiProviderId, AiTokens } from './models.js';
 
 export type AiPart =
   | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'image'; readonly mimeType: string; readonly base64: string };
+  | { readonly kind: 'image'; readonly mimeType: string; readonly base64: string }
+  /** Recorded speech; only a model that hears (`AiModel.audio`) is sent one. */
+  | { readonly kind: 'audio'; readonly mimeType: string; readonly base64: string };
 
 export interface AiMessage {
   readonly role: 'user' | 'model';
@@ -75,6 +77,22 @@ async function postJson(
   }
 }
 
+/** Gemini's per-modality token counts: `[{ modality: 'AUDIO', tokenCount: 1500 }]`. */
+function modalityTokens(details: unknown, modality: string): number {
+  if (!Array.isArray(details)) return 0;
+  let total = 0;
+  for (const entry of details as unknown[]) {
+    if (
+      typeof entry === 'object' &&
+      entry !== null &&
+      (entry as { modality?: unknown }).modality === modality
+    ) {
+      total += count((entry as { tokenCount?: unknown }).tokenCount);
+    }
+  }
+  return total;
+}
+
 function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
@@ -114,6 +132,7 @@ export function geminiProvider(apiKey: string, doFetch: Fetch = fetch): AiProvid
       const tokens = {
         input: count(usage.promptTokenCount),
         cachedInput: count(usage.cachedContentTokenCount),
+        audioInput: modalityTokens(usage.promptTokensDetails, 'AUDIO'),
         // Thinking is billed as output.
         output: count(usage.candidatesTokenCount) + count(usage.thoughtsTokenCount),
       };
@@ -145,11 +164,15 @@ export function openAiFormatProvider(
         },
         ...call.messages.map((m) => ({
           role: m.role === 'model' ? 'assistant' : 'user',
-          content: m.parts.map((p) =>
-            p.kind === 'text'
-              ? { type: 'text', text: p.text }
-              : { type: 'image_url', image_url: { url: `data:${p.mimeType};base64,${p.base64}` } },
-          ),
+          content: m.parts.map((p) => {
+            if (p.kind === 'text') return { type: 'text', text: p.text };
+            // The gateway never sends speech to a model that does not hear.
+            if (p.kind === 'audio') throw new AiProviderError('audio is not supported', false);
+            return {
+              type: 'image_url',
+              image_url: { url: `data:${p.mimeType};base64,${p.base64}` },
+            };
+          }),
         })),
       ];
       const body = {
