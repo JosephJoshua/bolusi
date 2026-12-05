@@ -746,6 +746,14 @@
         "denied": "You may not use Tanya AI yet. Ask the owner.",
         "unavailable": "The speech could not be written down. Try again shortly."
       }
+    },
+    "draft": {
+      "cost": {
+        "title": "Money out (store cost)",
+        "noAmount": "Amount not filled in",
+        "open": "Open in Kas"
+      },
+      "label": "Draft to check"
     }
   },
   "charts": {

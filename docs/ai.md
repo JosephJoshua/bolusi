@@ -218,3 +218,18 @@ on phones (`expo-audio`, `src/media/native-voice.ts`), mono at 16 kbit/s, at mos
 counted against the same budget. The rules (start, the clock and its stop at a
 minute, a tap that is too short, a late result after Batal) live in `useVoice` in
 screen-kit; each app only brings its recorder.
+
+## Drafted actions
+
+Tanya AI can fill in work for the person to check and save on its usual screen
+(2026-12-05). The planner returns a draft instead of queries; the server checks it
+against the person's permission and the business's own lists, keeps it with the
+turn, and the answer shows it as a card. Its button opens the normal form already
+filled; nothing is saved until the person presses that form's own button, so the
+usual rules, limits and approvals apply.
+
+- **Uang keluar (Biaya toko)**: "catat biaya token listrik 350 ribu" opens Kas'
+  Uang keluar/masuk as a store cost with the amount, what it was for and the
+  category. Drafted only for someone who may take money out of this store's
+  drawer (`money.move_cash`); a category the business does not have, or an amount
+  past Rp 1 miliar, is left for the person to fill in.

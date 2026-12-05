@@ -1006,6 +1006,14 @@ const source = {
             unavailable: 'Ucapan belum dapat ditulis. Coba lagi sebentar lagi.',
           },
         },
+        draft: {
+          cost: {
+            title: 'Uang keluar (Biaya toko)',
+            noAmount: 'Jumlah belum diisi',
+            open: 'Buka di Kas',
+          },
+          label: 'Draf untuk diperiksa',
+        },
       },
       charts: {
         title: 'Beranda',
@@ -2258,6 +2266,14 @@ export const resources = {
               denied: 'You may not use Tanya AI yet. Ask the owner.',
               unavailable: 'The speech could not be written down. Try again shortly.',
             },
+          },
+          draft: {
+            cost: {
+              title: 'Money out (store cost)',
+              noAmount: 'Amount not filled in',
+              open: 'Open in Kas',
+            },
+            label: 'Draft to check',
           },
         },
         charts: {

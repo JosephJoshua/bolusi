@@ -606,6 +606,17 @@ for (const [width, height] of [
     await check(`assistant-delete-${size}`);
     await page.getByRole('button', { name: 'Hapus', exact: true }).last().click();
     await expect(page.getByTestId('desktop.assistant.examples')).toBeVisible();
+    // A store cost asked for is drafted; it opens filled on Kas, saved only from there.
+    await field.locator('textarea').or(field).first().fill('Catat biaya token listrik 350 ribu');
+    await page.getByTestId('desktop.assistant.ask').click();
+    await expect(page.getByTestId('desktop.assistant.draft')).toContainText('Rp\u00a0350.000');
+    await check(`assistant-draft-${size}`);
+    await page.getByTestId('desktop.assistant.draftOpen').click();
+    const amount = page.getByTestId('money.desk.move.amount');
+    await expect(amount.locator('input').or(amount).first()).toHaveValue('350.000');
+    await check(`assistant-draft-kas-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Keluar', exact: true }).last().click();
     await page.getByRole('button', { name: 'Beranda', exact: true }).first().click();
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(3);
     await check(`beranda-${size}`);

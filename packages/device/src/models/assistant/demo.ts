@@ -205,6 +205,20 @@ function demoAnswer(question: string): AskRes {
       ],
     };
   }
+  if (/^\s*catat/i.test(question)) {
+    return {
+      answer: 'Formulirnya sudah saya isi. Periksa dulu, lalu simpan di Kas.',
+      results: [],
+      drafts: [
+        {
+          kind: 'money.cost',
+          amountRp: 350_000,
+          reason: 'Token listrik',
+          categoryId: 'utilities',
+        },
+      ],
+    };
+  }
   if (/stok/i.test(question)) return STOCK;
   if (/pembayaran.*bulan/i.test(question)) return MONTH;
   if (/biaya/i.test(question)) return COSTS;

@@ -36,7 +36,14 @@ import {
   tpay,
   type PayRuntime,
 } from '@bolusi/modules/pay/screens';
-import { useListFilterStep, useToastScope, type PlaceStep } from '@bolusi/modules/screen-kit';
+import {
+  useListFilterStep,
+  usePlaceOpen,
+  useToastScope,
+  type PlaceOpen,
+  type PlaceStep,
+} from '@bolusi/modules/screen-kit';
+import type { CostPrefill } from '@bolusi/modules/money';
 import { SegmentedControl, space } from '@bolusi/ui';
 
 import { ta } from '@bolusi/modules/approvals/screens';
@@ -47,7 +54,7 @@ import type { SurfaceNav } from '../../navigation/surface.js';
 type KasView =
   | { readonly kind: 'board' }
   | { readonly kind: 'count' }
-  | { readonly kind: 'move' }
+  | { readonly kind: 'move'; readonly prefill?: CostPrefill | undefined }
   | { readonly kind: 'settle'; readonly count: CashCountRow }
   | { readonly kind: 'receive'; readonly balance: NamedBalance }
   | { readonly kind: 'reduce'; readonly target: MoneyTarget }
@@ -69,6 +76,8 @@ export interface KasHomeProps {
   /** Whether this person works the drawer; without it the place is Gaji alone. */
   readonly showsDrawer?: boolean | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
+  /** Opens Uang keluar filled in elsewhere (a Tanya AI draft), to check and save. */
+  readonly open?: PlaceOpen<CostPrefill> | null | undefined;
 }
 
 type Section = 'kas' | 'pay';
@@ -82,6 +91,7 @@ export function KasHome({
   pay = null,
   showsDrawer = true,
   onOpenSyncStatus,
+  open,
 }: KasHomeProps): React.JSX.Element {
   const paid = pay !== null && opensPay(pay);
   const [picked, setPicked] = useState<Section>('kas');
@@ -108,6 +118,10 @@ export function KasHome({
     guardRef.current = guard;
   }, []);
   const toBoard = (): void => setView({ kind: 'board' });
+  usePlaceOpen(open, (prefill) => {
+    setPicked('kas');
+    setView({ kind: 'move', prefill });
+  });
   const askedFromBoard = (): void => {
     setBoardNotice(ta('approvals.done.asked'));
     toBoard();
@@ -225,6 +239,7 @@ export function KasHome({
         return (
           <MoveCashStep
             chrome={stepChrome}
+            prefill={view.prefill}
             onRegisterDiscardGuard={registerGuard}
             onDone={toBoard}
             onCancel={toBoard}

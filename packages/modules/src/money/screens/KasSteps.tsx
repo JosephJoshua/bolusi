@@ -5,7 +5,7 @@
  * owner lowering a bill.
  */
 import { useReceiveDebt } from '../receive-debt.js';
-import { useCashCount, useCashMove, useSettleCount } from '../cash-forms.js';
+import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
 import { formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 import {
@@ -239,10 +239,13 @@ export function MoveCashStep({
   onCancel,
   testID = 'money.move',
   onRegisterDiscardGuard,
+  prefill,
 }: StepProps & {
   readonly testID?: string | undefined;
+  /** A store cost filled in by Tanya AI, to check and save. */
+  readonly prefill?: CostPrefill | null | undefined;
 }): React.JSX.Element {
-  const move = useCashMove(onDone);
+  const move = useCashMove(onDone, prefill);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
   const { reason, setReason, banks, depositAccount, missing, submit } = move;
   const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;

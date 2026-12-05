@@ -3,7 +3,7 @@
 // back to a customer, an owner lowering a bill and an owner cancelling a payment. The rules are the phone's (kas.ts and the commands); only the layout differs.
 import { useReceiveDebt } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
-import { useCashCount, useCashMove, useSettleCount } from '../cash-forms.js';
+import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
 import { formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
@@ -152,8 +152,15 @@ export function CountCashDialog({ onDone, onClose }: TaskProps): React.JSX.Eleme
 // ── cash out or in ─────────────────────────────────────────────────────────────────────────────
 
 /** Cash taken out of the drawer or put in, with a reason; a bank deposit names its account. */
-export function MoveCashDialog({ onDone, onClose }: TaskProps): React.JSX.Element {
-  const move = useCashMove(onDone);
+export function MoveCashDialog({
+  onDone,
+  onClose,
+  prefill,
+}: TaskProps & {
+  /** A store cost filled in by Tanya AI, to check and save. */
+  readonly prefill?: CostPrefill | null | undefined;
+}): React.JSX.Element {
+  const move = useCashMove(onDone, prefill);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
   const { reason, setReason, banks, depositAccount, missing, submit } = move;
   const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
