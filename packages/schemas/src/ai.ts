@@ -371,6 +371,7 @@ export const AI_VOICE_MAX_SECONDS = 60;
 export const AI_VOICE_MAX_BYTES = 180_000;
 /** The recordings the server takes: Opus in WebM (PC, web) and AAC in MP4 (phones). */
 export const AI_VOICE_MIME_TYPES = ['audio/webm', 'audio/mp4', 'audio/aac', 'audio/ogg'] as const;
+export type AiVoiceMimeType = (typeof AI_VOICE_MIME_TYPES)[number];
 
 /** POST /v1/ai/transcribe: a question asked out loud, written down. Nothing is kept. */
 export const TranscribeReq = z

@@ -13,6 +13,9 @@ import {
   ASSISTANT_QUESTION_MAX,
   assistantFailure,
   assistantKept,
+  transcribedText,
+  voiceFailure,
+  voiceListening,
   type AssistantConversation,
   type AssistantOutcome,
 } from '@bolusi/device/models/assistant/model';
@@ -22,9 +25,12 @@ import {
   useChartSaves,
   useChat,
   useChatHistory,
+  useVoice,
+  useVoiceLevel,
   type ChartSaveState,
   type ChatState,
   type ChatTurn,
+  type Voice,
 } from '@bolusi/modules/screen-kit';
 import {
   Banner,
@@ -34,11 +40,14 @@ import {
   PageHeader,
   Spinner,
   TextArea,
+  useWebVoiceRecorder,
 } from '@bolusi/ui-web';
 import {
   CircleAlert,
+  Check,
   CircleCheck,
   CornerDownRight,
+  Mic,
   MessageCircleQuestion,
   MessageSquarePlus,
   Plus,
@@ -49,6 +58,7 @@ import {
   ThumbsUp,
   Trash2,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -143,6 +153,7 @@ export function AssistantPage({
         </aside>
         <Conversation
           chat={chat}
+          transcribe={controls.transcribe}
           openFailed={openFailed}
           figureFooter={(key, spec) => (
             <SaveChart state={saves.state(key)} onSave={() => saves.save(key, spec)} />
@@ -234,10 +245,12 @@ function History({
 
 function Conversation({
   chat,
+  transcribe,
   openFailed,
   figureFooter,
 }: {
   readonly chat: ChatState<AssistantOutcome>;
+  readonly transcribe: AssistantControls['transcribe'];
   readonly openFailed: string | null;
   readonly figureFooter: (
     key: string,
@@ -245,6 +258,29 @@ function Conversation({
   ) => React.ReactNode;
 }): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const { question, setQuestion } = chat;
+  const voice = useVoice({
+    recorder: useWebVoiceRecorder(),
+    transcribe,
+    textOf: transcribedText,
+    // The words join what is typed, for the person to check and then ask.
+    onText: useCallback(
+      (text: string) => {
+        setQuestion(question.trim() === '' ? text : `${question.trim()} ${text}`);
+        requestAnimationFrame(() => field.current?.focus());
+      },
+      [question, setQuestion],
+    ),
+  });
+  const voiceProblem =
+    voice.state.kind === 'problem'
+      ? voiceFailure(voice.state.problem)
+      : voice.state.kind === 'failed'
+        ? voiceFailure(
+            voice.state.outcome.kind === 'written' ? 'unavailable' : voice.state.outcome.kind,
+          )
+        : null;
   const asked = chat.turns.length;
   // The latest question and its answer take at least the whole view, so a new question scrolls to
   // its top with "Menghitung…" under it, and the answer then reads down from there.
@@ -337,48 +373,140 @@ function Conversation({
         className="border-t border-border bg-surface px-6 py-3"
         onSubmit={(event) => {
           event.preventDefault();
-          chat.submit();
+          if (!voice.busy) chat.submit();
         }}
       >
-        <div className="mx-auto flex max-w-3xl items-end gap-3">
-          <TextArea
-            className="min-w-0 flex-1"
-            label={t('auth.assistant.field')}
-            placeholder={t('auth.assistant.placeholder')}
-            value={chat.question}
-            maxLength={ASSISTANT_QUESTION_MAX}
-            rows={1}
-            onChange={(event) => chat.setQuestion(event.target.value)}
-            onKeyDown={(event) => {
-              // Enter asks; Shift+Enter starts a new line.
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault();
-                chat.submit();
-              }
-            }}
-            data-testid={`${TEST_ID}.question`}
-          />
-          {chat.asking ? (
-            <Button
-              type="button"
-              variant="secondary"
-              icon={Square}
-              label={t('auth.assistant.stop')}
-              onClick={chat.stop}
-              data-testid={`${TEST_ID}.stop`}
+        <div className="mx-auto flex max-w-3xl flex-col gap-2">
+          {voiceProblem === null ? null : (
+            <Banner
+              tone="danger"
+              message={voiceProblem}
+              onDismiss={voice.dismiss}
+              dismissLabel={t('core.action.close')}
             />
+          )}
+          {voice.busy ? (
+            <VoiceBar voice={voice} />
           ) : (
-            <Button
-              type="submit"
-              variant="primary"
-              icon={SendHorizontal}
-              label={t('auth.assistant.ask')}
-              disabled={!chat.canAsk}
-              data-testid={`${TEST_ID}.ask`}
-            />
+            <div className="flex items-end gap-3">
+              <TextArea
+                ref={field}
+                className="min-w-0 flex-1"
+                label={t('auth.assistant.field')}
+                labelAside={
+                  voice.available && !chat.asking ? (
+                    <Button
+                      type="button"
+                      variant="text"
+                      size="sm"
+                      icon={Mic}
+                      label={t('auth.assistant.voice.speak')}
+                      onClick={voice.start}
+                      data-testid={`${TEST_ID}.speak`}
+                    />
+                  ) : undefined
+                }
+                placeholder={t('auth.assistant.placeholder')}
+                value={chat.question}
+                maxLength={ASSISTANT_QUESTION_MAX}
+                rows={1}
+                onChange={(event) => {
+                  chat.setQuestion(event.target.value);
+                  voice.dismiss();
+                }}
+                onKeyDown={(event) => {
+                  // Enter asks; Shift+Enter starts a new line.
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    chat.submit();
+                  }
+                }}
+                data-testid={`${TEST_ID}.question`}
+              />
+              {chat.asking ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  icon={Square}
+                  label={t('auth.assistant.stop')}
+                  onClick={chat.stop}
+                  data-testid={`${TEST_ID}.stop`}
+                />
+              ) : (
+                <Button
+                  type="submit"
+                  variant="primary"
+                  icon={SendHorizontal}
+                  label={t('auth.assistant.ask')}
+                  disabled={!chat.canAsk}
+                  data-testid={`${TEST_ID}.ask`}
+                />
+              )}
+            </div>
           )}
         </div>
       </form>
+    </div>
+  );
+}
+
+/** The microphone listening, then its words being written down: in place of the question field. */
+function VoiceBar({ voice }: { readonly voice: Voice<unknown> }): React.JSX.Element {
+  const level = useVoiceLevel(voice);
+  const recording = voice.state.kind === 'recording';
+  return (
+    <div
+      className="flex min-h-[4.25rem] items-center gap-4 rounded-md border border-border bg-surface-alt px-4 py-3"
+      role="status"
+      data-testid={`${TEST_ID}.voice`}
+      data-state={voice.state.kind}
+    >
+      {recording ? (
+        <span className="relative flex size-3 shrink-0" aria-hidden>
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-danger opacity-60 motion-reduce:animate-none" />
+          <span className="relative inline-flex size-3 rounded-full bg-danger" />
+        </span>
+      ) : (
+        <Spinner size={16} />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <p className="text-body font-semibold text-text">
+          {voice.state.kind === 'recording'
+            ? voiceListening(voice.state.seconds)
+            : voice.state.kind === 'writing'
+              ? t('auth.assistant.voice.writing')
+              : t('auth.assistant.voice.speak')}
+        </p>
+        {recording ? (
+          <div className="flex items-center gap-3">
+            <div className="h-1.5 w-40 overflow-hidden rounded-full bg-border" aria-hidden>
+              <div
+                className="h-full origin-left rounded-full bg-primary transition-transform duration-75"
+                style={{ transform: `scaleX(${String(level)})` }}
+              />
+            </div>
+            <span className="text-small text-text-muted">{t('auth.assistant.voice.limit')}</span>
+          </div>
+        ) : null}
+      </div>
+      <Button
+        type="button"
+        variant="secondary"
+        icon={X}
+        label={t('auth.assistant.voice.cancel')}
+        onClick={voice.cancel}
+        data-testid={`${TEST_ID}.voiceCancel`}
+      />
+      {recording ? (
+        <Button
+          type="button"
+          variant="primary"
+          icon={Check}
+          label={t('auth.assistant.voice.done')}
+          onClick={voice.finish}
+          data-testid={`${TEST_ID}.voiceDone`}
+        />
+      ) : null}
     </div>
   );
 }

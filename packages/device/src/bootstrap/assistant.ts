@@ -18,6 +18,8 @@ import type {
   ChartsFailure,
   ChartsPort,
   ConversationsPort,
+  TranscribeOutcome,
+  VoiceRecording,
 } from './ai-transport.js';
 import type { AppSessionController } from './session.js';
 
@@ -66,6 +68,8 @@ export interface AssistantControls {
     turnId: string,
     helpful: boolean,
   ) => Promise<'rated' | ChartsFailure>;
+  /** Writes down a question asked out loud, for the person to check before asking. Never rejects. */
+  readonly transcribe: (recording: VoiceRecording) => Promise<TranscribeOutcome>;
   /** Beranda's charts, each counted now. Never rejects. */
   readonly charts: () => Promise<ChartsOutcome>;
   /** Keeps a figure as a chart on Beranda. Never rejects. */
@@ -125,6 +129,11 @@ export function createAssistantControls(deps: {
       return actingUserId === null
         ? 'denied'
         : deps.conversations.rate({ actingUserId, conversationId, turnId, helpful });
+    },
+    transcribe: async (recording) => {
+      const actingUserId = acting();
+      if (actingUserId === null) return { kind: 'denied' };
+      return deps.conversations.transcribe({ actingUserId, ...recording });
     },
     charts: async () => {
       const actingUserId = acting();

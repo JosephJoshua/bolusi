@@ -201,3 +201,20 @@ else can open, rate or delete them (404). When a conversation is reopened, a tur
 whose figures the person may no longer read is shown without its answer. The
 rules (one question at a time; stopping drops the late answer; new, load, rate)
 live in `useChat` and `useChatHistory` in screen-kit. Phone and PC only draw them.
+
+## Questions by voice
+
+A question can be asked out loud (2026-12-05). The person presses the microphone
+("Suara" on the phone, "Tanya dengan suara" on the PC), speaks for up to a
+minute, and presses Selesai. `POST /v1/ai/transcribe` writes it down through the
+gateway's `voice` feature, on Gemini models that take audio, free keys first. The
+words land in the question field; nothing is asked until the person presses
+Tanya, so a misheard word is fixed first. The recording is never kept, on the
+device or the server, and needs the same permission as asking.
+
+Recordings are speech quality: Opus in WebM on the PC (MediaRecorder), AAC in MP4
+on phones (`expo-audio`, `src/media/native-voice.ts`), mono at 16 kbit/s, at most
+60 seconds and 180 KB. Audio tokens are priced separately (`audioInputUsd`) and
+counted against the same budget. The rules (start, the clock and its stop at a
+minute, a tap that is too short, a late result after Batal) live in `useVoice` in
+screen-kit; each app only brings its recorder.

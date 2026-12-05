@@ -73,7 +73,7 @@ const REQUIRED_IOS_USAGE_DESCRIPTIONS: Record<string, Readonly<Record<string, st
   'expo-camera': {
     NSCameraUsageDescription: 'Izinkan aplikasi memakai kamera untuk ambil foto dan video.',
     NSMicrophoneUsageDescription:
-      'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan.',
+      'Izinkan aplikasi memakai mikrofon untuk merekam video pelanggan dan pertanyaan suara.',
   },
   // The store logo, picked from the gallery (repair print settings).
   'expo-image-picker': {

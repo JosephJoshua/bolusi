@@ -511,6 +511,30 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await expect(page.getByTestId('assistant-conversation')).toHaveCount(2);
 });
 
+test('Tanya AI: a question asked out loud lands in the field to check before asking', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  await page.getByTestId('assistant-speak').click();
+  await expect(page.getByTestId('assistant-voice-recording')).toBeVisible();
+  await page.waitForTimeout(1_200);
+  await check(page, 'screens', 'assistant-voice');
+  await page.getByTestId('assistant-voice-done').click();
+  await expect(page.getByTestId('assistant-voice-writing')).toBeVisible();
+  await check(page, 'screens', 'assistant-voice-writing');
+  const field = page.getByTestId('assistant-question.field').first();
+  await expect(field).toHaveValue('Berapa servisan masuk minggu ini?');
+  // Nothing is asked until the person presses Tanya.
+  await expect(page.getByTestId('assistant-turn')).toHaveCount(0);
+  await check(page, 'screens', 'assistant-voice-written');
+  // A tap is not a question.
+  await field.fill('');
+  await page.getByTestId('assistant-speak').click();
+  await page.getByTestId('assistant-voice-done').click();
+  await expect(page.getByTestId('assistant-voice-problem')).toBeVisible();
+  await check(page, 'screens', 'assistant-voice-short');
+});
+
 test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after asking', async ({
   page,
 }) => {
