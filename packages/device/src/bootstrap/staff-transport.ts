@@ -15,6 +15,8 @@ import {
   type StaffAdminPort,
 } from '@bolusi/core';
 
+import { decisionRefusal } from './decision-refusal.js';
+
 export interface StaffTransportConfig {
   /** Base URL of the server, no trailing slash. */
   readonly baseUrl: string;
@@ -60,7 +62,7 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
       // fetch rejects only when no answer came back: no connection, DNS, a dropped socket.
       throw new StaffAdminError('offline');
     }
-    if (!response.ok) throw await refused(response);
+    if (!response.ok) throw (await decisionRefusal(response)) ?? (await refused(response));
     return response.json().catch(() => null);
   };
 
@@ -159,8 +161,9 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
     async approvalPinSet({ actingUserId }) {
       const json = (await call(actingUserId, 'GET', `/v1/users/${actingUserId}/approval-pin`)) as {
         set?: unknown;
+        ownPhone?: unknown;
       };
-      return json.set === true;
+      return { set: json.set === true, ownPhone: json.ownPhone === true };
     },
 
     async clearApprovalPin({ actingUserId, targetUserId, pin }) {

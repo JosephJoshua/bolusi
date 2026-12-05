@@ -31,6 +31,11 @@ export interface CategoryField {
   readonly kind: FieldKind;
   /** The choices a `one` or `many` field offers first. Values typed on an item are kept too. */
   readonly options: readonly string[];
+  /**
+   * A `one` field whose values are options of one product, each with its own stock ("Stok per
+   * pilihan": a softcase's colours). At most one per category. Absent on fields saved before it.
+   */
+  readonly stocked?: boolean | undefined;
 }
 
 export interface CategoryShape {
@@ -52,7 +57,8 @@ export const valueKey = (value: string): string => normalizeText(value);
 
 const zValue = z.string().trim().min(1).max(MAX_FIELD_VALUE);
 
-export const zCategoryField = z
+/** A field as categories were saved before stocked options (schemaVersion 1 ops). */
+export const zCategoryFieldV1 = z
   .object({
     id: z
       .string()
@@ -69,6 +75,8 @@ export const zCategoryField = z
     options: z.array(zValue).max(MAX_FIELD_OPTIONS),
   })
   .strict();
+
+export const zCategoryField = zCategoryFieldV1.extend({ stocked: z.boolean().optional() }).strict();
 
 export const zFieldValues = z.record(
   z.string().min(1).max(MAX_FIELD_ID),
@@ -104,19 +112,32 @@ export function categoryProblem(category: CategoryShape): string | null {
   if (category.fields.filter((field) => field.kind === 'phones').length > 1) {
     return 'more than one phones field';
   }
+  const stocked = category.fields.filter((field) => field.stocked === true);
+  if (stocked.length > 1) return 'more than one stocked field';
+  if (stocked.some((field) => field.kind !== 'one')) return 'a stocked field holds one value';
   for (const token of formatTokens(category.nameFormat)) {
     if (!labels.has(labelKey(token))) return `no field ${token}`;
   }
   return null;
 }
 
-export const zCategoryShape = z
-  .object({
-    name: z.string().trim().min(1).max(MAX_CATEGORY_NAME),
-    fields: z.array(zCategoryField).max(MAX_CATEGORY_FIELDS),
-    nameFormat: z.string().trim().min(1).max(MAX_NAME_FORMAT),
-  })
+const categoryShape = {
+  name: z.string().trim().min(1).max(MAX_CATEGORY_NAME),
+  nameFormat: z.string().trim().min(1).max(MAX_NAME_FORMAT),
+};
+
+export const zCategoryShapeV1 = z
+  .object({ ...categoryShape, fields: z.array(zCategoryFieldV1).max(MAX_CATEGORY_FIELDS) })
   .strict();
+
+export const zCategoryShape = z
+  .object({ ...categoryShape, fields: z.array(zCategoryField).max(MAX_CATEGORY_FIELDS) })
+  .strict();
+
+/** The category's stocked field, whose values are a product's options, if it has one. */
+export function stockedField(category: Pick<CategoryShape, 'fields'>): CategoryField | null {
+  return category.fields.find((field) => field.stocked === true) ?? null;
+}
 
 /** A new category's format: its name, then every field in order. */
 export function defaultNameFormat(name: string, fields: readonly CategoryField[]): string {

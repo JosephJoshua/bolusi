@@ -28,6 +28,7 @@
     "notChargeable": "Belum dapat ditagih karena servisan belum selesai.",
     "chargeMismatch": "Servisan ini sudah diubah di perangkat lain, jadi tagihan tidak dicatat.",
     "aboveCharged": "Potongan lebih besar dari tagihan.",
+    "aboveOwed": "DP melebihi sisa yang harus dibayar.",
     "accountNotUsable": "Metode pembayaran ini tidak tersedia di toko ini.",
     "referenceRequired": "Isi kode approval dari struk EDC.",
     "tenderedTooLow": "Uang yang diterima kurang dari jumlah bayar.",
@@ -170,7 +171,7 @@
     "hintCategory": "Pilih kategori.",
     "inDrawer": "Laci: {drawer}",
     "ask": "Minta persetujuan",
-    "askHint": "Melebihi batas laci {amount}. Setelah pemilik toko setuju, catat di Kas.",
+    "askHint": "Melebihi batas laci {amount}. Perlu persetujuan pemilik.",
     "askBlocked": "Melebihi batas laci {amount}. Minta pemilik toko mencatatnya.",
     "receipt": "Foto nota",
     "receiptHint": "Jika tidak ada nota, foto barang yang dibeli.",
@@ -337,7 +338,8 @@
       "unavailable": "Xendit belum dapat dihubungi. Coba lagi nanti.",
       "refused": "Pembayaran ini tidak dapat dicatat.",
       "unexpected": "Terjadi kesalahan. Coba lagi.",
-      "chargeOpen": "Tagihan ini masih memiliki QR yang belum dibayar. Batalkan terlebih dahulu."
+      "chargeOpen": "Tagihan ini masih memiliki QR yang belum dibayar. Batalkan terlebih dahulu.",
+      "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     },
     "showKey": "Tampilkan kunci",
     "hideKey": "Sembunyikan kunci",
@@ -477,16 +479,18 @@
     "summary": "{count} belum dicek",
     "missingCount": "{count} tidak ada di mutasi",
     "matched": "Cocok",
-    "notFound": "Tidak ada di mutasi",
+    "notFound": "Tidak ada",
     "flaggedBy": "Ditandai oleh {name}",
     "doneMatched": "{title}: cocok.",
     "doneMissing": "{title}: tidak ada di mutasi.",
     "takenBy": "Diterima oleh {name}",
+    "depositedBy": "Disetor oleh {name}",
     "none": "Semua pembayaran nontunai sudah dicocokkan.",
     "answerLabel": "{answer}: {method} {amount}, {time}",
     "col": {
       "payment": "Pembayaran",
-      "status": "Status"
+      "status": "Status",
+      "answer": "Ada di mutasi?"
     },
     "open": "Perlu dicek",
     "missingTitle": "Tidak ada di mutasi",

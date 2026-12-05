@@ -17,6 +17,7 @@ import {
 } from './constants.js';
 import { compactModel } from '../shared/model-key.js';
 import type { InventoryDatabase } from './schema.js';
+import { canonicalJson } from '../shared/canonical-json.js';
 
 type Applier = ProjectionApplier<InventoryDatabase>;
 
@@ -36,6 +37,7 @@ export const inventoryItemsTable: ProjectionTableManifest = {
     created_at: 'integer',
     updated_by: 'text',
     updated_at: 'integer',
+    product_id: 'text',
   },
   primaryKey: ['id'],
   entityType: INVENTORY_ITEM_ENTITY,
@@ -157,6 +159,7 @@ interface PartDetails {
   readonly values: FieldValues;
   readonly tags: readonly string[];
   readonly fits: readonly PartFit[];
+  readonly productId?: string | null;
 }
 
 /** The item's columns a details payload sets. */
@@ -167,8 +170,10 @@ function detailColumns(payload: PartDetails) {
     code: payload.code,
     barcode: payload.barcode,
     categoryId: payload.categoryId,
-    fieldValues: JSON.stringify(payload.values),
+    fieldValues: canonicalJson(payload.values),
     fits: fitsLine(payload.fits),
+    // Absent on schemaVersion 1 ops, from before options.
+    productId: payload.productId ?? null,
   };
 }
 
@@ -274,7 +279,7 @@ function categoryColumns(payload: CategoryDetails) {
   return {
     name: payload.name,
     isPart: payload.isPart ? 1 : 0,
-    fields: JSON.stringify(payload.fields),
+    fields: canonicalJson(payload.fields),
     nameFormat: payload.nameFormat,
   };
 }

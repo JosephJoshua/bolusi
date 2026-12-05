@@ -157,6 +157,38 @@ export function formatNumber(value: number): string {
   return numberFormatFor(getLocale()).format(value).replace(NBSP, ' ');
 }
 
+const SHORT_UNITS = {
+  id: [
+    [1e12, 'T'],
+    [1e9, 'M'],
+    [1e6, 'jt'],
+    [1e3, 'rb'],
+  ],
+  en: [
+    [1e12, 'T'],
+    [1e9, 'B'],
+    [1e6, 'M'],
+    [1e3, 'K'],
+  ],
+} as const;
+
+/**
+ * An amount shortened for a chart's axis, where room is tight: `1,2 jt`, `350 rb`, `12`. Never for
+ * a figure itself, which is always written in full. One decimal at most; Rp is left to the chart's
+ * title.
+ */
+export function formatShortAmount(value: number): string {
+  const units = SHORT_UNITS[getLocale() === 'en' ? 'en' : 'id'];
+  const size = Math.abs(value);
+  for (const [base, unit] of units) {
+    if (size >= base) {
+      const shown = Math.round((value / base) * 10) / 10;
+      return `${formatNumber(shown)}\u00A0${unit}`;
+    }
+  }
+  return formatNumber(Math.round(value));
+}
+
 /** ms-epoch → `14/07/2026`. Day-first in both locales (§5.2). Device timezone, no conversion. */
 export function formatDate(msEpoch: number): string {
   return dateFormatFor(getLocale()).format(msEpoch).replace(NBSP, ' ');

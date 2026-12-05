@@ -13,13 +13,18 @@ import { StaffAdminError } from '@bolusi/core';
 import {
   AiUsageRes,
   AskRes,
+  ChartsRes,
+  ConversationRes,
+  ConversationsRes,
   PERSON_SESSION_HEADER,
   ReadCountSheetRes,
   ReadNotaRes,
   ReadReceiptRes,
+  type ChartSpec,
   type PutAiLimitReq,
   type ReceiptCategoryChoice,
 } from '@bolusi/schemas';
+import { decisionRefusal } from './decision-refusal.js';
 
 export interface AiTransportConfig {
   /** Base URL of the server, no trailing slash. */
@@ -156,6 +161,8 @@ export function createFetchAiLimits(config: AiTransportConfig): AiLimitsPort {
       throw new StaffAdminError('offline');
     }
     if (response.ok) return response.json().catch(() => null);
+    const decision = await decisionRefusal(response);
+    if (decision !== null) throw decision;
     if (response.status === 401 || response.status === 403) throw new StaffAdminError('denied');
     if (response.status === 429) throw new StaffAdminError('rateLimited');
     if (response.status === 502 || response.status === 503 || response.status === 504) {
@@ -188,11 +195,13 @@ export type AskOutcome =
 export type AssistantPort = (input: {
   readonly actingUserId: string;
   readonly question: string;
+  /** The conversation it follows on from; absent, it starts one. */
+  readonly conversationId?: string;
 }) => Promise<AskOutcome>;
 
 export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
   const doFetch = config.fetchImpl ?? fetch;
-  return async ({ actingUserId, question }) => {
+  return async ({ actingUserId, question, conversationId }) => {
     const token = await config.deviceToken();
     if (token === null) return { kind: 'denied' };
     const proof = (await config.personSession?.(actingUserId)) ?? null;
@@ -209,7 +218,10 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
           'X-Acting-User': actingUserId,
           ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
         },
-        body: JSON.stringify({ question }),
+        body: JSON.stringify({
+          question,
+          ...(conversationId === undefined ? {} : { conversationId }),
+        }),
       });
     } catch {
       return { kind: 'offline' };
@@ -222,5 +234,153 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
     }
     const outcome = await outcomeOf(response);
     return outcome.kind === 'notYet' ? { kind: 'offline' } : outcome;
+  };
+}
+
+/** Why Beranda's charts or a save did not come through, as the screens say it. */
+export type ChartsFailure = 'offline' | 'denied' | 'unavailable';
+
+/** Saved charts on Beranda, kept on the server and counted there each time, as the person. */
+export interface ChartsPort {
+  list(input: {
+    readonly actingUserId: string;
+  }): Promise<
+    { readonly kind: 'listed'; readonly res: ChartsRes } | { readonly kind: ChartsFailure }
+  >;
+  save(input: {
+    readonly actingUserId: string;
+    readonly spec: ChartSpec;
+  }): Promise<'saved' | 'full' | ChartsFailure>;
+  remove(input: {
+    readonly actingUserId: string;
+    readonly id: string;
+  }): Promise<'removed' | ChartsFailure>;
+}
+
+/**
+ * One call to the server's AI routes as the person: a failure the screens explain (offline,
+ * denied), or the response to read.
+ */
+async function personCall(
+  config: AiTransportConfig,
+  actingUserId: string,
+  path: string,
+  init: RequestInit,
+): Promise<Response | ChartsFailure> {
+  const doFetch = config.fetchImpl ?? fetch;
+  const token = await config.deviceToken();
+  if (token === null) return 'denied';
+  const proof = (await config.personSession?.(actingUserId)) ?? null;
+  let response: Response;
+  try {
+    response = await doFetch(`${config.baseUrl}/v1/ai${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        'X-Acting-User': actingUserId,
+        ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+      },
+    });
+  } catch {
+    return 'offline';
+  }
+  if (response.ok) return response;
+  if (response.status === 401 || response.status === 403) return 'denied';
+  if (response.status === 502 || response.status === 503 || response.status === 504) {
+    return 'offline';
+  }
+  return response;
+}
+
+export function createFetchCharts(config: AiTransportConfig): ChartsPort {
+  const call = (actingUserId: string, init: RequestInit, path: string) =>
+    personCall(config, actingUserId, `/charts${path}`, init);
+  return {
+    list: async ({ actingUserId }) => {
+      const response = await call(actingUserId, { method: 'GET' }, '');
+      if (typeof response === 'string') return { kind: response };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = ChartsRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+    },
+    save: async ({ actingUserId, spec }) => {
+      const response = await call(actingUserId, { method: 'POST', body: JSON.stringify(spec) }, '');
+      if (typeof response === 'string') return response;
+      if (response.ok) return 'saved';
+      const json = (await response.json().catch(() => null)) as {
+        readonly error?: { readonly details?: { readonly reason?: unknown } };
+      } | null;
+      return json?.error?.details?.reason === 'chartsFull' ? 'full' : 'unavailable';
+    },
+    remove: async ({ actingUserId, id }) => {
+      const response = await call(actingUserId, { method: 'DELETE' }, `/${encodeURIComponent(id)}`);
+      if (typeof response === 'string') return response;
+      // Already gone is what was asked.
+      return response.ok || response.status === 404 ? 'removed' : 'unavailable';
+    },
+  };
+}
+
+/** Tanya AI conversations, kept on the server only, as the person. */
+export interface ConversationsPort {
+  list(input: {
+    readonly actingUserId: string;
+  }): Promise<
+    { readonly kind: 'listed'; readonly res: ConversationsRes } | { readonly kind: ChartsFailure }
+  >;
+  open(input: {
+    readonly actingUserId: string;
+    readonly id: string;
+  }): Promise<
+    | { readonly kind: 'opened'; readonly res: ConversationRes }
+    | { readonly kind: ChartsFailure | 'gone' }
+  >;
+  remove(input: {
+    readonly actingUserId: string;
+    readonly id: string;
+  }): Promise<'removed' | ChartsFailure>;
+  rate(input: {
+    readonly actingUserId: string;
+    readonly conversationId: string;
+    readonly turnId: string;
+    readonly helpful: boolean;
+  }): Promise<'rated' | ChartsFailure>;
+}
+
+export function createFetchConversations(config: AiTransportConfig): ConversationsPort {
+  const call = (actingUserId: string, init: RequestInit, path: string) =>
+    personCall(config, actingUserId, `/conversations${path}`, init);
+  return {
+    list: async ({ actingUserId }) => {
+      const response = await call(actingUserId, { method: 'GET' }, '');
+      if (typeof response === 'string') return { kind: response };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = ConversationsRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+    },
+    open: async ({ actingUserId, id }) => {
+      const response = await call(actingUserId, { method: 'GET' }, `/${encodeURIComponent(id)}`);
+      if (typeof response === 'string') return { kind: response };
+      if (response.status === 404) return { kind: 'gone' };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = ConversationRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'opened', res: parsed.data } : { kind: 'unavailable' };
+    },
+    remove: async ({ actingUserId, id }) => {
+      const response = await call(actingUserId, { method: 'DELETE' }, `/${encodeURIComponent(id)}`);
+      if (typeof response === 'string') return response;
+      // Already gone is what was asked.
+      return response.ok || response.status === 404 ? 'removed' : 'unavailable';
+    },
+    rate: async ({ actingUserId, conversationId, turnId, helpful }) => {
+      const response = await call(
+        actingUserId,
+        { method: 'PUT', body: JSON.stringify({ helpful }) },
+        `/${encodeURIComponent(conversationId)}/turns/${encodeURIComponent(turnId)}/feedback`,
+      );
+      if (typeof response === 'string') return response;
+      return response.ok ? 'rated' : 'unavailable';
+    },
   };
 }

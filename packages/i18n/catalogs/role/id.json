@@ -1,9 +1,9 @@
 {
   "main_owner": {
-    "name": "Pemilik Utama"
+    "name": "Pemilik utama"
   },
   "store_owner": {
-    "name": "Pemilik Toko"
+    "name": "Pemilik toko"
   },
   "staff": {
     "name": "Staf"

@@ -256,7 +256,10 @@ export const repairModuleManifest = {
     },
     [REPAIR_PERMISSION.setStorePrices]: {
       scope: 'store',
-      isDangerous: false,
+      // A store price below the list's lowers the floor every intake is held to, with no discount.
+      isDangerous: true,
+      // A setting an owner changes now and then, as cancel fees are, not a decision on a servisan.
+      decision: false,
       description: "Can set the store's own prices instead of the price list's.",
     },
   },

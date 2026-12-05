@@ -1,8 +1,8 @@
 /**
  * AttentionHome — Perlu dicek at the shell's first tab, for whoever may answer requests. Each row
  * opens where the work is done: a request on its servisan's answer, phones not collected on the
- * board's queue, stock below zero, orders partly in and an opname to approve under Barang, refused
- * changes in Sync Status. The shell takes the person there, and back brings them here again. A
+ * board's queue, stock below zero, orders partly in, transfers to settle and an opname to approve
+ * under Barang, a delivery that came in over its order on that order, refused changes in Sync Status. The shell takes the person there, and back brings them here again. A
  * request about a person (a kasbon) has no servisan, so it is answered here.
  */
 import type { ItemsOpenTarget } from '../inventory/ItemsHome.js';
@@ -28,6 +28,7 @@ const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   uncollected: { place: 'repair', open: { kind: 'board', view: 'uncollected' } },
   belowZero: { place: 'items', open: { section: 'stock', stock: 'belowZero' } },
   partlyReceived: { place: 'items', open: { section: 'orders', orders: 'open' } },
+  transfersOver: { place: 'items', open: { section: 'transfers' } },
   opnameWaiting: { place: 'items', open: { section: 'opname', show: 'waiting' } },
   opnameUnapplied: { place: 'items', open: { section: 'opname', show: 'unapplied' } },
   refused: { place: 'syncStatus' },
@@ -83,6 +84,9 @@ export function AttentionHome({
         }}
         onOpenTicket={(ticketId) => onOpen({ place: 'repair', open: { kind: 'ticket', ticketId } })}
         onOpenList={(list) => onOpen(LIST_TARGET[list])}
+        onOpenOrder={(orderId) =>
+          onOpen({ place: 'items', open: { section: 'orders', orders: 'done', orderId } })
+        }
         onOpenSyncStatus={onOpenSyncStatus}
       />
     </RepairRuntimeProvider>

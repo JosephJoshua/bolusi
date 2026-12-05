@@ -69,17 +69,74 @@ describe('cash out above the drawer limit', () => {
       h.money('moveCash', take('withdrawal', 600_000), h.cashierId),
       'money.refusal.cashOutNeedsApproval',
     );
-    // Moving cash within the business is no cash-out: a bank deposit or another drawer.
-    const { accountId } = (await h.money(
+  });
+});
+
+describe('a bank deposit ("Setor ke bank")', () => {
+  async function bank(harness: RepairHarness, kind = 'transfer'): Promise<string> {
+    const { accountId } = (await harness.money(
       'saveAccount',
-      { kind: 'transfer', name: 'BRI toko' },
-      h.ownerId,
+      { kind, name: kind === 'transfer' ? 'BRI toko' : 'QRIS toko' },
+      harness.ownerId,
     )) as { accountId: string };
+    return `account:${accountId}`;
+  }
+
+  test('goes into a bank account, never a QRIS or card machine', async () => {
+    h = await openRepairHarness(9611);
+    await float(h, 2_000_000);
+    const qris = await bank(h, 'qris');
+    await refused(
+      h.money('moveCash', take('deposit', 100_000, { account: qris }), h.cashierId),
+      'money.refusal.accountNotUsable',
+    );
+    await h.money('moveCash', take('deposit', 100_000, { account: await bank(h) }), h.cashierId);
+  });
+
+  test('above the drawer limit goes to a store owner first, for that bank account only', async () => {
+    h = await openRepairHarness(9612);
+    await float(h, 2_000_000);
+    const bri = await bank(h);
+    const other = await bank(h);
+    // The cash leaves the drawer for a place no count follows it: as a cash-out, it is limited.
+    await refused(
+      h.money('moveCash', take('deposit', 900_000, { account: bri }), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
+    const request = { ...asked('deposit', 900_000), account: bri };
+    const requestId = await ask(h, request);
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    // Approved into BRI: not into another account.
+    await refused(
+      h.money(
+        'moveCash',
+        take('deposit', 900_000, { account: other, entryId: request.entryId }),
+        h.cashierId,
+      ),
+      'money.refusal.cashOutNeedsApproval',
+    );
     await h.money(
       'moveCash',
-      take('deposit', 900_000, { account: `account:${accountId}` }),
+      take('deposit', 900_000, { account: bri, entryId: request.entryId }),
       h.cashierId,
     );
+  });
+
+  test('waits in Cocokkan mutasi until the owner finds it on the statement', async () => {
+    h = await openRepairHarness(9613);
+    await float(h, 2_000_000);
+    const { entryId } = (await h.money(
+      'moveCash',
+      take('deposit', 300_000, { account: await bank(h) }),
+      h.cashierId,
+    )) as { entryId: string };
+    const open = async () =>
+      (await h!.moneyQuery('paymentChecks', {}, h!.storeOwnerId)).rows.map(
+        (row) => (row as { id: string }).id,
+      );
+    expect(await open()).toEqual([entryId]);
+    await h.money('checkPayment', { entryId, outcome: 'matched' }, h.storeOwnerId);
+    expect(await open()).toEqual([]);
   });
 
   test('a store owner takes any amount themselves', async () => {
@@ -115,6 +172,11 @@ describe('cash out above the drawer limit', () => {
       h.money('moveCash', take('expense', 800_000), h.cashierId),
       'money.refusal.cashOutNeedsApproval',
     );
+    // The owner approved the cashier: a colleague at the same drawer cannot use it.
+    await refused(
+      h.money('moveCash', take('expense', 800_000, { entryId }), h.managerId),
+      'money.refusal.cashOutNeedsApproval',
+    );
     const { entryId: recorded } = (await h.money(
       'moveCash',
       take('expense', 800_000, { entryId }),
@@ -125,6 +187,33 @@ describe('cash out above the drawer limit', () => {
     await refused(
       h.money('moveCash', take('expense', 800_000, { entryId }), h.cashierId),
       'money.refusal.alreadyRecorded',
+    );
+  });
+
+  test('an approval for one drawer takes nothing from another', async () => {
+    h = await openRepairHarness(9607);
+    const { drawer: second } = (await h.money(
+      'saveDrawer',
+      { name: 'Laci aksesoris' },
+      h.ownerId,
+    )) as { drawer: string };
+    await float(h, 2_000_000);
+    await h.money(
+      'moveCash',
+      { kind: 'float', amount: 2_000_000, reason: 'Modal', account: null, drawer: second },
+      h.cashierId,
+    );
+    const request = { ...asked('withdrawal', 800_000), drawer: second };
+    await h.approvals('approveRequest', { requestId: await ask(h, request) }, h.storeOwnerId);
+    const { entryId } = request;
+    await refused(
+      h.money('moveCash', take('withdrawal', 800_000, { entryId }), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
+    await h.money(
+      'moveCash',
+      take('withdrawal', 800_000, { entryId, drawer: second }),
+      h.cashierId,
     );
   });
 

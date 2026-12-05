@@ -1,4 +1,5 @@
 import boundaries from './rules/boundaries.js';
+import canonicalJsonInAppliers from './rules/canonical-json-in-appliers.js';
 import commandsInHooks from './rules/commands-in-hooks.js';
 import desktopProcesses from './rules/desktop-processes.js';
 import evenChips from './rules/even-chips.js';
@@ -24,6 +25,7 @@ const plugin = {
   },
   rules: {
     boundaries,
+    'canonical-json-in-appliers': canonicalJsonInAppliers,
     'commands-in-hooks': commandsInHooks,
     'no-cut-text': noCutText,
     'desktop-processes': desktopProcesses,

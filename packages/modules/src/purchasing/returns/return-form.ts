@@ -6,6 +6,7 @@ import type { StockPlace } from '../../inventory/constants.js';
 import { parseRupiah } from '../../shared/rupiah.js';
 import { MAX_LINE_QTY, MAX_ORDER_LINES, MAX_PAYMENT, type ReturnOutcome } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
+import type { OrderLineRow } from '../queries.js';
 import type { ReturnDetailRow, ReturnRow } from './queries.js';
 import type { ReturnLineState } from './state.js';
 
@@ -26,6 +27,8 @@ export interface ReturnDraft {
   readonly supplierId: string | null;
   readonly lines: readonly ReturnLine[];
   readonly reason: string;
+  /** The order the parts came on, when the return sends back what came in over it. */
+  readonly orderId?: string | null | undefined;
 }
 
 export const EMPTY_RETURN: ReturnDraft = { supplierId: null, lines: [], reason: '' };
@@ -67,6 +70,58 @@ export function addReturnLine(
     rusak,
   };
   return { ...draft, lines: [...draft.lines, line] };
+}
+
+/**
+ * Sending back what came in over an order: its supplier, and each part over by its extra, from good
+ * stock and never more than the store holds there, saying why; the owner may change any of it.
+ */
+export function overReturnDraft(
+  order: {
+    readonly id: string;
+    readonly orderNumber: string;
+    readonly supplierId: string;
+    readonly lines: readonly OrderLineRow[];
+  },
+  items: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly onHand: number;
+    readonly rusak: number;
+  }[],
+): ReturnDraft {
+  const held = new Map(items.map((item) => [item.id, item]));
+  const lines = order.lines.flatMap((line): ReturnLine[] => {
+    const item = held.get(line.itemId);
+    const extra = line.received - line.qty;
+    if (item === undefined || extra <= 0) return [];
+    const stock = Math.max(0, item.onHand);
+    return [
+      {
+        itemId: item.id,
+        name: item.name,
+        qty: Math.max(1, Math.min(extra, stock, MAX_LINE_QTY)),
+        place: 'stock',
+        stock,
+        rusak: Math.max(0, item.rusak),
+      },
+    ];
+  });
+  return {
+    supplierId: order.supplierId,
+    lines,
+    reason: tp('purchasing.return.overReason', { order: order.orderNumber }),
+    orderId: order.id,
+  };
+}
+
+/** Another supplier: a return linked to an order keeps the link only while it is that order's. */
+export function setReturnSupplier(draft: ReturnDraft, supplierId: string): ReturnDraft {
+  return {
+    ...draft,
+    supplierId,
+    orderId: supplierId === draft.supplierId ? draft.orderId : null,
+  };
 }
 
 export function setReturnQty(draft: ReturnDraft, itemId: string, qty: number): ReturnDraft {
@@ -129,7 +184,7 @@ export function returnChanged(draft: ReturnDraft): boolean {
 export function returnInput(draft: ReturnDraft) {
   return {
     supplierId: draft.supplierId ?? '',
-    orderId: null,
+    orderId: draft.orderId ?? null,
     reason: draft.reason.trim(),
     lines: draft.lines.map((line) => ({ itemId: line.itemId, qty: line.qty, place: line.place })),
   };

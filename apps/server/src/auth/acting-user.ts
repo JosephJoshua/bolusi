@@ -11,6 +11,12 @@
 // Anything else fails closed with ACTING_USER_INVALID. Every control-plane route resolves its actor
 // here, so no route can take a person on the device's word.
 //
+// It also says whether the call proves the person's DECISIONS (owner decision 2026-11-25): a sign-in
+// PIN's verifier sits on every shared device, so a session opened with it is no proof of an owner's
+// or manager's decision there. Only a decision session (opened on the approval PIN, which no device
+// stores), the person's own phone, or a control session does. The permission checks every route
+// makes (auth/permissions.ts) refuse a decision permission without it.
+//
 // This is a handler-invoked helper, not a standalone Hono middleware: the checks are tenant-table
 // reads, so they run INSIDE the endpoint's forTenant transaction (one tx per request).
 import { PERSON_SESSION_HEADER } from '@bolusi/schemas';
@@ -19,6 +25,7 @@ import type { Context } from 'hono';
 
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
+import { requireDevice } from './principal.js';
 import { IdentityError } from '../identity/errors.js';
 import { personOfSession } from './person-sessions.js';
 
@@ -27,6 +34,11 @@ export interface ActingUser {
   readonly tenantId: string;
   /** The evaluation store for permission scope (§5.2): the device's store, or null on a control session. */
   readonly deviceStoreId: string | null;
+  /**
+   * Whether the call proves this person's decisions: a control session, their own phone, or a
+   * decision session on a shared device. A decision permission is refused without it.
+   */
+  readonly provesDecisions: boolean;
 }
 
 const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -43,7 +55,12 @@ export async function resolveActingUser(
 ): Promise<ActingUser> {
   const control = c.get('controlSession');
   if (control !== undefined) {
-    return { userId: control.userId, tenantId: control.tenantId, deviceStoreId: null };
+    return {
+      userId: control.userId,
+      tenantId: control.tenantId,
+      deviceStoreId: null,
+      provesDecisions: true,
+    };
   }
   const acting = await provenActingUser(c, db, now);
   if (acting === null) throw new IdentityError('ACTING_USER_INVALID');
@@ -62,31 +79,33 @@ export async function provenActingUser(
 ): Promise<ActingUser | null> {
   const acting = await claimedActingUser(c, db);
   if (acting === null) throw new ApiError('INTERNAL');
-  return (await provenOnDevice(c, db, acting, now)) ? acting : null;
+  const proof = await provenOnDevice(c, db, acting, now);
+  return proof === null ? null : { ...acting, provesDecisions: proof === 'decides' };
 }
 
 /**
- * Whether the person a device names is proven there: the person its personal device is for, or the
- * holder of a live person session on this shared device.
+ * How far the person a device names is proven there: `decides` on the phone that is their own or
+ * with a decision session on this shared device, `signedIn` with a sign-in session here, else null.
  */
 async function provenOnDevice(
   c: Context<AppEnv>,
   db: TenantDb,
   acting: ActingUser,
   now: number,
-): Promise<boolean> {
-  const device = c.get('device');
+): Promise<'decides' | 'signedIn' | null> {
+  const device = requireDevice(c);
   const row = await db
     .selectFrom('devices')
     .select('personalUserId')
     .where('id', '=', device.deviceId)
     .executeTakeFirst();
-  if (row === undefined) return false;
-  if (row.personalUserId !== null) return row.personalUserId === acting.userId;
+  if (row === undefined) return null;
+  if (row.personalUserId !== null) return row.personalUserId === acting.userId ? 'decides' : null;
   const token = c.req.header(PERSON_SESSION_HEADER);
-  if (token === undefined) return false;
-  const person = await personOfSession(db, { token, device, now });
-  return person === acting.userId;
+  if (token === undefined) return null;
+  if ((await personOfSession(db, { token, device, now })) !== acting.userId) return null;
+  const decides = await personOfSession(db, { token, device, now, decision: true });
+  return decides === acting.userId ? 'decides' : 'signedIn';
 }
 
 /**
@@ -127,7 +146,13 @@ export async function claimedActingUser(
       if (membership === undefined) throw new IdentityError('ACTING_USER_INVALID');
     }
 
-    return { userId: claimed, tenantId: device.tenantId, deviceStoreId: device.storeId };
+    // Not proven yet: `provenActingUser` says how far the device proves them.
+    return {
+      userId: claimed,
+      tenantId: device.tenantId,
+      deviceStoreId: device.storeId,
+      provesDecisions: false,
+    };
   }
 
   // No principal on a bearer-guarded route is a routing/middleware bug, not a client error.

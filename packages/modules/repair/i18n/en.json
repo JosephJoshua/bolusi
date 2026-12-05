@@ -312,7 +312,7 @@
     "alreadyAgreed": "Has the customer agreed?",
     "changeReason": "Reason for the change",
     "waitingEvent": "Price change waiting for the customer",
-    "waitsHint": "If not, the total changes once the customer agrees.",
+    "waitsHint": "Pick Not yet if the customer has not agreed. The total changes once they agree.",
     "downPayment": "Down payment",
     "downPaymentInput": "Down payment (if any)",
     "balance": "Left to pay",
@@ -333,7 +333,10 @@
     "belowListedAsk": "Below the price list ({amount}). A discount needs an owner or Manajer.",
     "restore": "Back to {amount}",
     "restoreShort": "Put back",
-    "editLine": "Edit"
+    "editLine": "Edit",
+    "chargedBill": "Already billed {amount}.",
+    "belowBill": "The new total is below the bill already recorded. Use Lower the bill instead.",
+    "belowBillOwner": "The new total is below the bill already recorded. Only an owner can use Lower the bill."
   },
   "problem": {
     "complaint": "Enter the complaint.",
@@ -792,6 +795,7 @@
     "repairTypeTerms": "The owner changed this repair type. Pick the repair types again.",
     "intakePhotoMissing": "Take photos of the phone from every angle the store asks for first.",
     "feeBelowCharged": "The bill was already recorded on another device. Change the bill again.",
+    "priceBelowCharged": "The new total is below the bill already recorded. Use Lower the bill instead.",
     "notCancelled": "This repair isn’t cancelled.",
     "undoChangedSince": "This servisan has changed since, so it can’t be undone.",
     "undoNotYours": "Only the person who made this change can undo it.",
@@ -1062,6 +1066,7 @@
     "uncollected": "Phones not collected",
     "belowZero": "Stock below zero",
     "partlyReceived": "Orders partly received",
+    "transfersOver": "Transfers to check",
     "opnameWaiting": "Stock opname waiting for approval",
     "refused": "Your changes refused",
     "empty": "Nothing to check.",
@@ -1092,7 +1097,12 @@
       "by": "By",
       "expected": "Expected",
       "counted": "Counted",
-      "countedAt": "Counted at"
+      "countedAt": "Counted at",
+      "notaTotal": "Nota total",
+      "notaDate": "Nota date",
+      "receivedAt": "Received",
+      "ordered": "Ordered",
+      "arrived": "Came in"
     },
     "loweredCounts": {
       "title": "Stock lowered by a count",
@@ -1101,12 +1111,25 @@
     },
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
+    "notaMismatch": {
+      "title": "Costs their nota does not match",
+      "total": "Nota total {amount}, {gap} apart",
+      "date": "Nota dated {date}, {days} days before it was recorded",
+      "photo": "Nota photo",
+      "photoHint": "Nota photo · tap to enlarge"
+    },
     "belowList": {
       "title": "Priced below the list",
       "listed": "list {amount}"
     },
     "margins": {
       "title": "Margin below minimum"
+    },
+    "orderOver": {
+      "title": "Orders received over",
+      "value": "{count} over",
+      "arrived": "{received} came of {ordered}",
+      "open": "Open order"
     }
   },
   "bulk": {

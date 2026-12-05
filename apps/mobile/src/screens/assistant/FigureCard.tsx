@@ -1,0 +1,132 @@
+/**
+ * One Tanya AI figure as a card (docs/ai.md): what it counts, over which days and stores, its total,
+ * and its breakdown drawn as a ranking or a day chart (`TrendChart`, `RankChart`). The answer screen and Beranda both show it.
+ */
+import type { AssistantFigure } from '@bolusi/device/models/assistant/model';
+import { t } from '@bolusi/i18n';
+import {
+  Icon,
+  RankChart,
+  Text,
+  TrendChart,
+  color,
+  numeric,
+  radius,
+  size,
+  space,
+  touch,
+  type,
+} from '@bolusi/ui';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+/** One figure: what it counts, over which days and stores, its total, and its breakdown. */
+export function FigureCard({
+  figure,
+  footer,
+}: {
+  readonly figure: AssistantFigure;
+  /** Under the figure: keeping it on Beranda, or taking it off. */
+  readonly footer?: React.ReactNode;
+}): React.JSX.Element {
+  // A month of days reads as columns; its rows wait behind "Rincian per hari".
+  const [dayRows, setDayRows] = useState(false);
+  const rows = figure.days === null || dayRows ? figure.rows : [];
+  return (
+    <View style={styles.figure} testID={`assistant-figure-${figure.key}`}>
+      {/* The total on its own line under the title, the same on every card. */}
+      <Text style={styles.figureName}>{figure.title}</Text>
+      <Text style={styles.total}>{figure.totalText}</Text>
+      {figure.filter === null ? null : <Text style={styles.filter}>{figure.filter}</Text>}
+      {/* Its own line, the full width, so the period and stores never squeeze the title. */}
+      <Text style={styles.figureMeta}>{figure.meta}</Text>
+      {figure.days === null ? null : (
+        <View style={styles.days}>
+          <TrendChart
+            resting={figure.days.resting}
+            kind={figure.days.kind}
+            points={figure.days.points}
+            formatTick={figure.days.tick}
+            whole={figure.days.whole}
+            accessibilityLabel={`${figure.title}, ${figure.days.peak}`}
+            testID={`assistant-days-${figure.key}`}
+          />
+        </View>
+      )}
+      {figure.days === null || figure.rows.length === 0 ? null : (
+        // A full-width row, as on the PC: the days' rows open right under it.
+        <Pressable
+          onPress={() => setDayRows((open) => !open)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: dayRows }}
+          style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
+          testID={`assistant-day-rows-${figure.key}`}
+        >
+          <Text style={styles.toggleLabel}>
+            {dayRows ? t('auth.assistant.dayRowsHide') : t('auth.assistant.dayRows')}
+          </Text>
+          <Icon name={dayRows ? 'collapse' : 'expand'} size={size.iconChip} color={color.primary} />
+        </Pressable>
+      )}
+      {rows.length === 0 ? null : figure.bars ? (
+        <RankChart
+          rows={rows.map((row) => ({
+            key: row.key,
+            label: row.label,
+            // Each row's bar is its share of the largest, as the chart measures it.
+            value: row.share,
+            valueText: row.value,
+            rest: row.quiet,
+          }))}
+          testID={`assistant-rows-${figure.key}`}
+        />
+      ) : (
+        rows.map((row) => (
+          <View key={row.key} style={styles.row}>
+            <View style={styles.rowLine}>
+              <Text style={[styles.rowLabel, row.quiet && styles.rest]}>{row.label}</Text>
+              <Text style={[styles.rowValue, row.quiet && styles.rest]}>{row.value}</Text>
+            </View>
+          </View>
+        ))
+      )}
+      {footer}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  figure: {
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.border,
+    gap: space.xs,
+  },
+  figureName: { ...type.bodyBold, color: color.text },
+  figureMeta: { ...type.bodySm, color: color.textMuted },
+  filter: { ...type.bodySm, color: color.text },
+  total: { ...type.title, color: color.text, ...numeric },
+  row: {
+    gap: space.xs,
+    paddingTop: space.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+  },
+  rowLabel: { ...type.body, color: color.text, flex: 1 },
+  rowValue: { ...type.body, color: color.text, ...numeric },
+  rest: { color: color.textMuted },
+  rowLine: { flexDirection: 'row', gap: space.md },
+  toggle: {
+    minHeight: touch.min,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+  },
+  toggleLabel: { ...type.bodyBold, color: color.primary, flex: 1 },
+  pressed: { opacity: 0.6 },
+  days: { gap: space.sm, paddingVertical: space.xs },
+});

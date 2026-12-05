@@ -928,6 +928,7 @@ export function PriceChangeDialog({
   discounted,
   onDone,
   onAsked,
+  onReduce,
   onClose,
 }: StepDialogProps & {
   readonly mode: 'change' | 'propose';
@@ -935,6 +936,8 @@ export function PriceChangeDialog({
   readonly discounted: number;
   /** Set where a discount may be asked of an owner (changing the price, not proposing it). */
   readonly onAsked?: (() => void) | undefined;
+  /** Opens "Kurangi tagihan" for this servisan, offered when the new total is below its bill. */
+  readonly onReduce?: ((amount: number) => void) | undefined;
 }): React.JSX.Element {
   const [kind, setKind] = useState<PriceKind>('part');
   const [description, setDescription] = useState('');
@@ -943,7 +946,7 @@ export function PriceChangeDialog({
   const form = usePriceChange(
     { ticketId, mode, discounted },
     { kind, description, amount, reason },
-    { onDone, onAsked },
+    { onDone, onAsked, onReduce },
   );
   const testId = `repair.desk.price.${mode}`;
   const blocked = !form.complete || stale !== null;
@@ -961,7 +964,18 @@ export function PriceChangeDialog({
         onRequestClose={leave.requestClose}
         testId={testId}
         footer={
-          form.deciding ? (
+          form.reduce !== null ? (
+            // Below a charged bill, the way on is lowering the bill itself.
+            <>
+              <CancelButton onClick={leave.requestClose} />
+              <Button
+                label={form.reduceLabel}
+                variant="primary"
+                onClick={form.reduce}
+                data-testid={`${testId}.reduce`}
+              />
+            </>
+          ) : form.deciding ? (
             <>
               <p id={`${testId}.question`} className="mr-auto text-body font-semibold text-text">
                 {tn('repair.price.alreadyAgreed')}
@@ -1081,11 +1095,20 @@ export function PriceChangeDialog({
               {form.limitLine}
             </p>
           )}
+          {form.belowBillLine !== null ? (
+            <p className="text-small text-warning" data-testid={`${testId}.belowBill`}>
+              {form.belowBillLine}
+            </p>
+          ) : form.billLine === null ? null : (
+            <p className="text-small text-text-muted" data-testid={`${testId}.billed`}>
+              {form.billLine}
+            </p>
+          )}
           {form.askedBecause !== null ? (
             <p className="text-small text-text-muted" data-testid={`${testId}.asks`}>
               {form.askedBecause}
             </p>
-          ) : mode === 'change' ? (
+          ) : mode === 'change' && form.belowBillLine === null ? (
             <p className="text-small text-text-muted">{tn('repair.price.waitsHint')}</p>
           ) : null}
         </div>

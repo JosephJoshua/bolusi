@@ -75,17 +75,30 @@ export type MoneyOpType = (typeof MONEY_OP)[keyof typeof MONEY_OP];
  * The conflict the server records when a change to a drawer reaches it after a count of that drawer
  * that it predates: the count's expected cash moves after it was made ("berubah setelah dihitung").
  */
-export const MONEY_CONFLICT_KEY = { beforeCount: 'money.before_count' } as const;
+export const MONEY_CONFLICT_KEY = {
+  beforeCount: 'money.before_count',
+  /**
+   * A store cost whose nota photo, read by the server, does not back it: the amount is more than the
+   * nota's total, or the nota is dated well before the cost ("nota tidak cocok").
+   */
+  notaMismatch: 'money.nota_mismatch',
+} as const;
+
+/** A nota dated more than this many store days before its cost is flagged as old. */
+export const NOTA_OLD_DAYS = 2;
 
 /**
  * The counter's changes that put cash into or take it out of a drawer, so can move a count's
- * expected. An owner's void or supplier payment is a decision proven by their approval PIN, so it
+ * expected: payments, refunds, cash moves, and a kasbon given or paid back (a Manajer's). An
+ * owner's void, supplier payment or month's pay is a decision proven by their approval PIN, so it
  * is not flagged.
  */
 export const DRAWER_CHANGING_OPS = [
   MONEY_OP.paymentReceived,
   MONEY_OP.refundPaid,
   MONEY_OP.cashMoved,
+  MONEY_OP.kasbonGranted,
+  MONEY_OP.kasbonSettled,
 ] as const;
 
 /**
@@ -261,11 +274,16 @@ export const CASH_MOVE_KINDS_V1 = [
 ] as const;
 
 /**
- * The moves that take cash out of the business (for the owner, a store cost), as opposed to moving
- * it to the bank or another drawer: above the drawer's limit, a store owner records or approves
- * them (rules.ts `requireCashOutAllowed`).
+ * The moves that take cash out of the drawers to where no count follows it: out of the business
+ * (for the owner, a store cost) or into the bank ("Setor ke bank", checked only against the bank
+ * statement). Above the drawer's limit, a store owner records or approves them (rules.ts
+ * `requireCashOutAllowed`).
  */
-export const CASH_OUT_KINDS = ['withdrawal', 'expense'] as const satisfies readonly CashMoveKind[];
+export const CASH_OUT_KINDS = [
+  'withdrawal',
+  'expense',
+  'deposit',
+] as const satisfies readonly CashMoveKind[];
 
 export function isCashOut(kind: string): boolean {
   return (CASH_OUT_KINDS as readonly string[]).includes(kind);

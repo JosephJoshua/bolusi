@@ -1,38 +1,56 @@
 /**
- * "Tanya AI" (docs/ai.md): an owner or Manajer asks about the business's figures in their own words.
- * The answer the server worded sits on top; under it, each figure it was worded from, so every
- * number can be checked. ONLINE ONLY: the question is answered on the server.
+ * "Tanya AI" (docs/ai.md, "Conversations"): an owner or Manajer asks about the business's figures
+ * in their own words and follows on from each answer. Every answer sits above the figures it was
+ * worded from, so each number can be checked; earlier conversations open from the header. ONLINE
+ * ONLY: questions are answered and conversations kept on the server.
  */
-import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
+import type {
+  AssistantControls,
+  ConversationsOutcome,
+  SaveChartOutcome,
+} from '@bolusi/device/bootstrap/assistant';
+import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
+  ASSISTANT_EXAMPLES,
   ASSISTANT_QUESTION_MAX,
   assistantFailure,
-  type AssistantFigure,
+  assistantKept,
+  type AssistantConversation,
   type AssistantOutcome,
 } from '@bolusi/device/models/assistant/model';
 import { t } from '@bolusi/i18n';
-import { useAsk } from '@bolusi/modules/screen-kit';
 import {
+  useChartSaves,
+  useChat,
+  useChatHistory,
+  type ChartSaveState,
+  type ChatHistory,
+  type ChatTurn,
+} from '@bolusi/modules/screen-kit';
+import { AI_CONVERSATION_KEEP_DAYS, type ChartSpec } from '@bolusi/schemas';
+import {
+  ActionChip,
   AppShell,
   Banner,
   Button,
-  ActionChip,
-  TextInput,
+  ConfirmSheet,
+  Icon,
+  InlineAction,
+  ListRow,
   Text,
+  TextButton,
+  TextInput,
   color,
   radius,
+  size,
   space,
-  numeric,
+  touch,
   type,
 } from '@bolusi/ui';
-import { StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-/** Questions to start from, shown until the first is asked. */
-const EXAMPLES = [
-  'auth.assistant.example.week',
-  'auth.assistant.example.month',
-  'auth.assistant.example.cancelled',
-] as const;
+import { FigureCard } from './FigureCard.js';
 
 export interface AssistantScreenProps {
   readonly controls: AssistantControls;
@@ -40,123 +58,563 @@ export interface AssistantScreenProps {
 }
 
 export function AssistantScreen({ controls, onClose }: AssistantScreenProps): React.JSX.Element {
-  const ask = useAsk<AssistantOutcome>(controls.ask, ASSISTANT_QUESTION_MAX);
-  const outcome = ask.asked?.outcome ?? null;
+  const chat = useChat<AssistantOutcome>({
+    ask: controls.ask,
+    keptOf: assistantKept,
+    rate: controls.rateTurn,
+    maxLength: ASSISTANT_QUESTION_MAX,
+  });
+  const history = useChatHistory<AssistantConversation, ChartsFailure>(
+    controls.conversations as () => Promise<ConversationsOutcome>,
+    controls.removeConversation,
+  );
+  const saves = useChartSaves(controls.saveChart);
+  const [opening, setOpening] = useState<string | null>(null);
+  const [openFailed, setOpenFailed] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<AssistantConversation | null>(null);
+  const inHistory = history.state.kind !== 'closed';
+
+  const open = useCallback(
+    (id: string) => {
+      setOpening(id);
+      setOpenFailed(null);
+      void controls.openConversation(id).then((outcome) => {
+        setOpening(null);
+        if (outcome.kind === 'opened') {
+          chat.load(
+            outcome.id,
+            outcome.turns.map((turn) => ({ ...turn, stopped: false })),
+          );
+          history.close();
+        } else {
+          setOpenFailed(
+            outcome.kind === 'gone'
+              ? t('auth.assistant.history.gone')
+              : assistantFailure(outcome.kind),
+          );
+          if (outcome.kind === 'gone') history.open();
+        }
+      });
+    },
+    [chat, controls, history],
+  );
+
   return (
     <AppShell
-      scrollable
-      title={t('auth.assistant.title')}
+      title={inHistory ? t('auth.assistant.history.title') : t('auth.assistant.title')}
       titleVariant="detail"
-      onBack={onClose}
+      onBack={inHistory ? history.close : onClose}
       backLabel={t('core.action.back')}
       syncChip={null}
-      avatar={<View testID="assistant-no-avatar" />}
+      avatar={
+        inHistory ? (
+          <View testID="assistant-no-avatar" />
+        ) : (
+          <View style={styles.headerActions}>
+            {chat.turns.length === 0 ? null : (
+              <ActionChip
+                icon="newChat"
+                label={t('auth.assistant.newChat')}
+                labelShown={false}
+                onPress={chat.reset}
+                testID="assistant-new"
+              />
+            )}
+            <ActionChip
+              icon="history"
+              label={t('auth.assistant.history.open')}
+              labelShown={false}
+              onPress={() => {
+                setOpenFailed(null);
+                history.open();
+              }}
+              testID="assistant-history"
+            />
+          </View>
+        )
+      }
       banner={
-        outcome === null || outcome.kind === 'answered' ? undefined : (
-          <Banner
-            variant={outcome.kind === 'offline' ? 'warning' : 'danger'}
-            message={assistantFailure(outcome.kind)}
-            testID="assistant-failure"
-          />
+        openFailed === null ? undefined : (
+          <Banner variant="danger" message={openFailed} testID="assistant-open-failed" />
         )
       }
       bottomAction={
-        <Button
-          label={ask.asking === null ? t('auth.assistant.ask') : t('auth.assistant.asking')}
-          onPress={ask.submit}
-          busy={ask.asking !== null}
-          disabled={!ask.canAsk && ask.asking === null}
-          testID="assistant-ask"
-        />
+        inHistory ? undefined : (
+          <View style={styles.composer}>
+            <View style={styles.composerField}>
+              <TextInput
+                label={t('auth.assistant.field')}
+                placeholder={t('auth.assistant.placeholder')}
+                value={chat.question}
+                onChangeText={chat.setQuestion}
+                multiline="fit"
+                maxLength={ASSISTANT_QUESTION_MAX}
+                autoCapitalize="sentences"
+                onSubmitEditing={chat.submit}
+                testID="assistant-question"
+              />
+            </View>
+            {chat.asking ? (
+              <Button
+                label={t('auth.assistant.stop')}
+                variant="secondary"
+                onPress={chat.stop}
+                testID="assistant-stop"
+              />
+            ) : (
+              <Button
+                label={t('auth.assistant.ask')}
+                onPress={chat.submit}
+                disabled={!chat.canAsk}
+                testID="assistant-ask"
+              />
+            )}
+          </View>
+        )
+      }
+      overlay={
+        removing === null ? undefined : (
+          <ConfirmSheet
+            title={t('auth.assistant.history.confirmDelete')}
+            message={t('auth.assistant.history.confirmDeleteBody')}
+            confirmLabel={t('core.action.delete')}
+            tone="destructive"
+            onConfirm={() => {
+              history.remove(removing.id);
+              if (removing.id === chat.conversationId) chat.reset();
+              setRemoving(null);
+            }}
+            cancelLabel={t('core.action.cancel')}
+            onCancel={() => setRemoving(null)}
+            testID="assistant-confirm-delete"
+          />
+        )
       }
       testID="assistant-screen"
     >
-      <View style={styles.page}>
-        <TextInput
-          label={t('auth.assistant.field')}
-          placeholder={t('auth.assistant.placeholder')}
-          value={ask.question}
-          onChangeText={ask.setQuestion}
-          multiline="fit"
-          maxLength={ASSISTANT_QUESTION_MAX}
-          autoCapitalize="sentences"
-          onSubmitEditing={ask.submit}
-          testID="assistant-question"
+      {inHistory ? (
+        <HistoryList history={history} opening={opening} onOpen={open} onRemove={setRemoving} />
+      ) : (
+        <Conversation
+          turns={chat.turns}
+          asking={chat.asking}
+          onAsk={chat.ask}
+          onRate={chat.rate}
+          figureFooter={(key, spec) => (
+            <SaveChart
+              state={saves.state(key)}
+              onSave={() => saves.save(key, spec)}
+              testID={`assistant-save-${key}`}
+            />
+          )}
         />
-        {ask.asked !== null ? null : (
-          <View style={styles.examples}>
-            <Text style={styles.intro}>{t('auth.assistant.intro')}</Text>
-            <View style={styles.chips}>
-              {EXAMPLES.map((key) => (
-                <ActionChip
-                  key={key}
-                  icon="search"
-                  label={t(key)}
-                  onPress={() => ask.setQuestion(t(key))}
-                  testID={`assistant-example-${key.split('.').pop() ?? ''}`}
-                />
-              ))}
-            </View>
-          </View>
-        )}
-        {ask.asked === null || outcome?.kind !== 'answered' ? null : (
-          <View style={styles.result} testID="assistant-result">
-            <View style={styles.answerCard}>
-              <Text style={styles.answerLabel}>{t('auth.assistant.answerLabel')}</Text>
-              {/* The question it answers, once the field holds another. */}
-              {ask.asked.question === ask.question.trim() ? null : (
-                <Text style={styles.asked}>{ask.asked.question}</Text>
-              )}
-              <Text style={styles.answer} testID="assistant-answer">
-                {outcome.answer.answer ?? t('auth.assistant.noAnswer')}
-              </Text>
-              {outcome.answer.figures.length === 0 ? null : (
-                <Text style={styles.hint}>{t('auth.assistant.checkHint')}</Text>
-              )}
-            </View>
-            {outcome.answer.figures.length === 0 ? null : (
-              <Text style={styles.heading} accessibilityRole="header">
-                {t('auth.assistant.figures')}
-              </Text>
-            )}
-            {outcome.answer.figures.map((figure) => (
-              <FigureCard key={figure.key} figure={figure} />
-            ))}
-          </View>
-        )}
-      </View>
+      )}
     </AppShell>
   );
 }
 
-/** One figure: what it counts, over which days and stores, its total, and its breakdown. */
-function FigureCard({ figure }: { readonly figure: AssistantFigure }): React.JSX.Element {
+function Conversation({
+  turns,
+  asking,
+  onAsk,
+  onRate,
+  figureFooter,
+}: {
+  readonly turns: readonly ChatTurn<AssistantOutcome>[];
+  readonly asking: boolean;
+  readonly onAsk: (question: string) => void;
+  readonly onRate: (key: string, helpful: boolean) => void;
+  readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
+}): React.JSX.Element {
+  const scroller = useRef<ScrollView>(null);
+  // The latest question and its answer take at least the whole view, so a new question can sit at
+  // its top with "Menghitung…" under it, and the answer then reads down from there.
+  const [viewport, setViewport] = useState(0);
+  const asked = turns.length;
+  const scrollTo = useRef<number | null>(null);
+  useEffect(() => {
+    scrollTo.current = asked - 1;
+  }, [asked]);
+  const last = turns[turns.length - 1];
+  const followUps =
+    last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
   return (
-    <View style={styles.figure} testID={`assistant-figure-${figure.key}`}>
-      <View style={styles.figureHead}>
-        <Text style={styles.figureName}>{figure.title}</Text>
-        <Text style={styles.total}>{figure.totalText}</Text>
-      </View>
-      {/* Its own line, the full width, so the period and stores never squeeze the title. */}
-      <Text style={styles.figureMeta}>{`${figure.period} · ${figure.stores}`}</Text>
-      {figure.rows.map((row) => (
-        <View key={row.key} style={styles.row}>
-          <Text style={styles.rowLabel}>{row.label}</Text>
-          <Text style={styles.rowValue}>{row.value}</Text>
+    <ScrollView
+      ref={scroller}
+      style={styles.scroll}
+      contentContainerStyle={styles.page}
+      keyboardShouldPersistTaps="handled"
+      onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
+      testID="assistant-conversation"
+    >
+      {turns.length > 0 ? null : (
+        <View style={styles.welcome} testID="assistant-examples">
+          <View style={styles.welcomeIcon}>
+            <Icon name="ask" size={size.iconInline + 4} color={color.primary} />
+          </View>
+          <Text style={styles.welcomeText} accessibilityRole="header">
+            {t('auth.assistant.welcome')}
+          </Text>
+          <View style={styles.suggestions}>
+            {ASSISTANT_EXAMPLES.map((example) => (
+              <Suggestion
+                key={example.id}
+                icon="ask"
+                label={example.question()}
+                onPress={() => onAsk(example.question())}
+                testID={`assistant-example-${example.id}`}
+              />
+            ))}
+          </View>
         </View>
+      )}
+      {turns.map((turn, index) => {
+        const latest = index === turns.length - 1;
+        return (
+          <View
+            key={turn.key}
+            style={
+              latest ? [styles.latest, index > 0 ? { minHeight: viewport - space.md } : null] : null
+            }
+            onLayout={(event) => {
+              if (scrollTo.current !== index) return;
+              scrollTo.current = null;
+              if (index > 0) {
+                scroller.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: true });
+              }
+            }}
+          >
+            <Turn
+              turn={turn}
+              asking={asking}
+              onAsk={onAsk}
+              onRate={(helpful) => onRate(turn.key, helpful)}
+              figureFooter={figureFooter}
+            />
+            {!latest || followUps.length === 0 || asking ? null : (
+              <View style={styles.followUps} testID="assistant-follow-ups">
+                <Text style={styles.followUpsLabel}>{t('auth.assistant.followUp')}</Text>
+                {followUps.map((question, i) => (
+                  <Suggestion
+                    key={question}
+                    icon="followUp"
+                    label={question}
+                    onPress={() => onAsk(question)}
+                    testID={`assistant-follow-up-${String(i)}`}
+                  />
+                ))}
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/** A question to ask as it is: an example, or one that follows on from an answer. */
+function Suggestion({
+  icon,
+  label,
+  onPress,
+  testID,
+}: {
+  readonly icon: 'ask' | 'followUp';
+  readonly label: string;
+  readonly onPress: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.suggestion, pressed ? styles.pressed : null]}
+      testID={testID}
+    >
+      <Icon name={icon} size={size.iconChip} color={color.primary} />
+      <Text style={styles.suggestionLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Turn({
+  turn,
+  asking,
+  onAsk,
+  onRate,
+  figureFooter,
+}: {
+  readonly turn: ChatTurn<AssistantOutcome>;
+  readonly asking: boolean;
+  readonly onAsk: (question: string) => void;
+  readonly onRate: (helpful: boolean) => void;
+  readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
+}): React.JSX.Element {
+  const outcome = turn.outcome;
+  return (
+    <View style={styles.turn} testID="assistant-turn">
+      <View style={styles.asked}>
+        <Text style={styles.askedText} testID="assistant-asked">
+          {turn.question}
+        </Text>
+      </View>
+      {outcome === null ? (
+        turn.stopped ? (
+          <InlineAction
+            action={
+              asking ? null : (
+                <TextButton
+                  label={t('auth.assistant.askAgain')}
+                  icon="retry"
+                  onPress={() => onAsk(turn.question)}
+                  testID="assistant-ask-again"
+                />
+              )
+            }
+            testID="assistant-stopped"
+          >
+            <Text style={styles.muted}>{t('auth.assistant.stopped')}</Text>
+          </InlineAction>
+        ) : (
+          <View style={styles.asking} accessibilityLiveRegion="polite" testID="assistant-asking">
+            <ActivityIndicator size="small" color={color.primary} />
+            <Text style={styles.muted}>{t('auth.assistant.asking')}</Text>
+          </View>
+        )
+      ) : outcome.kind !== 'answered' ? (
+        <Banner
+          variant={outcome.kind === 'offline' ? 'warning' : 'danger'}
+          message={assistantFailure(outcome.kind)}
+          testID="assistant-failure"
+        />
+      ) : turn.hidden ? (
+        <Text style={styles.muted}>{t('auth.assistant.hidden')}</Text>
+      ) : (
+        <>
+          <View style={styles.answerCard} testID="assistant-result">
+            <Text style={styles.answerLabel}>{t('auth.assistant.answerLabel')}</Text>
+            <Text style={styles.answer} testID="assistant-answer">
+              {outcome.answer.answer ?? t('auth.assistant.noAnswer')}
+            </Text>
+            {outcome.answer.turnId === null ? null : (
+              <Rating helpful={turn.helpful} onRate={onRate} />
+            )}
+          </View>
+          {outcome.answer.figures.length === 0 ? null : (
+            <Text style={styles.sources} accessibilityRole="header">
+              {t('auth.assistant.figures')}
+            </Text>
+          )}
+          {outcome.answer.figures.map((figure) => (
+            <FigureCard
+              key={figure.key}
+              figure={figure}
+              footer={figureFooter(`${turn.key}:${figure.key}`, figure.spec)}
+            />
+          ))}
+        </>
+      )}
+    </View>
+  );
+}
+
+/** Thumbs up or down on an answer; once given, a short thanks beside them. */
+function Rating({
+  helpful,
+  onRate,
+}: {
+  readonly helpful: boolean | null;
+  readonly onRate: (helpful: boolean) => void;
+}): React.JSX.Element {
+  return (
+    <View style={styles.rating}>
+      {(
+        [
+          [true, 'helpful', 'helpfulChosen', t('auth.assistant.helpful')],
+          [false, 'notHelpful', 'notHelpfulChosen', t('auth.assistant.notHelpful')],
+        ] as const
+      ).map(([value, icon, chosen, label]) => (
+        <Pressable
+          key={icon}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ selected: helpful === value }}
+          onPress={() => onRate(value)}
+          style={({ pressed }) => [styles.thumb, pressed ? styles.pressed : null]}
+          testID={`assistant-${icon}`}
+        >
+          <Icon
+            name={helpful === value ? chosen : icon}
+            size={size.iconChip}
+            color={helpful === value ? color.primary : color.textMuted}
+          />
+        </Pressable>
       ))}
+      {helpful === null ? null : (
+        <Text style={styles.rated} accessibilityLiveRegion="polite">
+          {t('auth.assistant.rated')}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function HistoryList({
+  history,
+  opening,
+  onOpen,
+  onRemove,
+}: {
+  readonly history: ChatHistory<AssistantConversation, ChartsFailure>;
+  readonly opening: string | null;
+  readonly onOpen: (id: string) => void;
+  readonly onRemove: (conversation: AssistantConversation) => void;
+}): React.JSX.Element {
+  const state = history.state;
+  return (
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.page}
+      testID="assistant-history-list"
+    >
+      {state.kind === 'closed' || state.kind === 'loading' ? (
+        <View style={styles.asking}>
+          <ActivityIndicator size="small" color={color.primary} />
+          <Text style={styles.muted}>{t('auth.assistant.history.loading')}</Text>
+        </View>
+      ) : state.kind !== 'listed' ? (
+        <Banner
+          variant={state.kind === 'offline' ? 'warning' : 'danger'}
+          message={assistantFailure(state.kind)}
+        />
+      ) : state.conversations.length === 0 ? (
+        <Text style={styles.muted}>{t('auth.assistant.history.empty')}</Text>
+      ) : (
+        <View>
+          {state.conversations.map((conversation) => (
+            <ListRow
+              key={conversation.id}
+              primaryText={conversation.title}
+              secondaryText={conversation.when}
+              onPress={() => onOpen(conversation.id)}
+              trailing={
+                opening === conversation.id ? (
+                  <ActivityIndicator size="small" color={color.primary} />
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('auth.assistant.history.delete')}
+                    onPress={() => onRemove(conversation)}
+                    style={({ pressed }) => [styles.thumb, pressed ? styles.pressed : null]}
+                    testID="assistant-delete"
+                  >
+                    <Icon name="discard" size={size.iconInline} color={color.textMuted} />
+                  </Pressable>
+                )
+              }
+              testID="assistant-conversation"
+            />
+          ))}
+        </View>
+      )}
+      <Text style={styles.kept}>
+        {t('auth.assistant.history.kept', { days: AI_CONVERSATION_KEEP_DAYS })}
+      </Text>
+    </ScrollView>
+  );
+}
+
+/** Keeping a figure on Beranda: the button, then that it is kept, or why it is not. */
+function SaveChart({
+  state,
+  onSave,
+  testID,
+}: {
+  readonly state: ChartSaveState<SaveChartOutcome>;
+  readonly onSave: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  if (state === 'saved') {
+    return (
+      <View style={styles.saved} testID={`${testID}.saved`}>
+        <Icon name="success" size={size.iconChip} color={color.success} />
+        <Text style={styles.savedLabel}>{t('auth.charts.saved')}</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.save}>
+      <TextButton
+        label={t('auth.charts.save')}
+        icon="add"
+        onPress={onSave}
+        disabled={state === 'saving'}
+        edge="start"
+        testID={testID}
+      />
+      {state === 'idle' || state === 'saving' ? null : (
+        <Text style={styles.saveFailed}>{t(`auth.charts.saveFailed.${state}`)}</Text>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  scroll: { flex: 1 },
   // A readable column on a tablet; the phone fills it.
-  page: { paddingTop: space.md, gap: space.lg, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  examples: { gap: space.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  intro: { ...type.bodySm, color: color.textMuted },
+  page: {
+    paddingTop: space.md,
+    paddingBottom: space.lg,
+    gap: space.xl,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+  },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
+  composerField: { flex: 1 },
+  welcome: { alignItems: 'center', gap: space.md, paddingTop: space.md },
+  welcomeIcon: {
+    width: touch.min,
+    height: touch.min,
+    borderRadius: radius.full,
+    backgroundColor: color.infoBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  welcomeText: { ...type.heading, color: color.text, textAlign: 'center' },
+  suggestions: { alignSelf: 'stretch', gap: space.sm },
+  suggestion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: touch.min,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+  },
+  suggestionLabel: { ...type.bodySm, color: color.text, flexShrink: 1 },
+  pressed: { opacity: 0.6 },
+  latest: { gap: space.xl },
+  followUps: { gap: space.sm },
+  followUpsLabel: { ...type.caption, color: color.textMuted, fontWeight: '700' },
+  turn: { gap: space.md },
+  asked: {
+    alignSelf: 'flex-end',
+    maxWidth: '85%',
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderBottomRightRadius: radius.xs,
+    backgroundColor: color.infoBg,
+  },
+  askedText: { ...type.body, color: color.text },
+  asking: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: touch.min },
+  muted: { ...type.bodySm, color: color.textMuted },
   answerLabel: { ...type.caption, color: color.primary, fontWeight: '700' },
-  result: { gap: space.md },
   answerCard: {
     gap: space.sm,
     padding: space.md,
@@ -167,28 +625,27 @@ const styles = StyleSheet.create({
     borderLeftWidth: 4,
     borderLeftColor: color.primary,
   },
-  asked: { ...type.bodySm, color: color.textMuted },
   answer: { ...type.body, color: color.text },
-  hint: { ...type.bodySm, color: color.textMuted },
-  heading: { ...type.heading, color: color.text, marginTop: space.sm },
-  figure: {
-    padding: space.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.border,
-    gap: space.xs,
-  },
-  figureHead: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
-  figureName: { ...type.bodyBold, color: color.text, flex: 1 },
-  figureMeta: { ...type.bodySm, color: color.textMuted },
-  total: { ...type.heading, color: color.text, ...numeric },
-  row: {
+  rating: {
     flexDirection: 'row',
-    gap: space.md,
-    paddingTop: space.xs,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    borderTopWidth: 1,
     borderTopColor: color.border,
+    marginTop: space.xs,
+    marginBottom: -space.sm,
+    marginLeft: -space.sm,
   },
-  rowLabel: { ...type.body, color: color.text, flex: 1 },
-  rowValue: { ...type.body, color: color.text, ...numeric },
+  thumb: {
+    width: touch.min,
+    height: touch.min,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rated: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
+  sources: { ...type.caption, color: color.textMuted, fontWeight: '700', marginBottom: -space.xs },
+  kept: { ...type.bodySm, color: color.textMuted },
+  save: { alignItems: 'flex-start', gap: space.xs, paddingTop: space.xs },
+  saveFailed: { ...type.bodySm, color: color.danger },
+  saved: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: touch.min },
+  savedLabel: { ...type.bodySm, color: color.textMuted },
 });

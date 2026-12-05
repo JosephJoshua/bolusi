@@ -63,6 +63,8 @@
   --animate-pop-out: fade-out 100ms ease-in forwards;
   --animate-pane-in: pane-in var(--b-duration-slow) var(--b-ease-enter);
   --animate-rise-in: rise-in var(--b-duration-base) var(--b-ease-enter);
+  /* A chart's marks rise from its baseline as they fade in, once. */
+  --animate-grow-in: grow-in var(--b-duration-slow) var(--b-ease-enter);
   --animate-shake: shake 280ms ease-in-out;
   /* A just-issued servisan number comes down like a rubber stamp. */
   --animate-stamp: stamp 320ms var(--b-ease-enter);
@@ -143,6 +145,13 @@
   from {
     opacity: 0;
     transform: translateY(6px);
+  }
+}
+
+@keyframes grow-in {
+  from {
+    opacity: 0;
+    transform: scaleY(0.4);
   }
 }
 

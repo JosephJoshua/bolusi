@@ -12,9 +12,11 @@ import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import {
+  PURCHASING_OP,
   orderMessage,
   orderMessageUrl,
   orderStage,
+  receiptMakesOrderOver,
   type OrderDetailRow,
 } from '../src/purchasing/index.js';
 import { receiveHint } from '../src/purchasing/order-form.js';
@@ -491,6 +493,31 @@ describe('two phones receiving one order offline', () => {
   });
 });
 
+describe('a delivery over the order, flagged for the owner', () => {
+  test('only the delivery that brings a part above the order is flagged, counting earlier ones', async () => {
+    const h = await harness(7113);
+    const { lcd, battery, orderId } = await placed(h);
+    const receive = async (lines: { itemId: string; qty: number }[]) => {
+      await h.purchasing('receiveOrder', { orderId, lines }, h.storeOwnerId);
+      return (await h.ownOps()).find(
+        (op) => op.type === PURCHASING_OP.orderReceived && !seen.has(op.id),
+      )!;
+    };
+    const seen = new Set<string>();
+    const flags = async (lines: { itemId: string; qty: number }[]) => {
+      const op = await receive(lines);
+      seen.add(op.id);
+      return receiptMakesOrderOver(h.db as never, op);
+    };
+    expect(await flags([{ itemId: lcd, qty: 2 }])).toBe(false);
+    expect(await flags([{ itemId: lcd, qty: 1 }])).toBe(false);
+    expect(await flags([{ itemId: lcd, qty: 1 }])).toBe(true);
+    // Another part, within its order, on an order already over: nothing new to look at.
+    expect(await flags([{ itemId: battery, qty: 2 }])).toBe(false);
+    expect((await order(h, orderId)).stage).toBe('over');
+  });
+});
+
 describe('the order on WhatsApp', () => {
   const lines = Array.from({ length: 40 }, (_, i) => ({
     itemId: `item-${String(i)}`,
@@ -711,5 +738,57 @@ describe('review round 2 (2026-10-31)', () => {
     expect(receiveHint({ qty: 2, received: 0 }, 4)).toBe('Lebih 2 dari pesanan.');
     expect(receiveHint({ qty: 5, received: 3 }, 2)).toBe('Dipesan 5, sudah datang 3');
     expect(receiveHint({ qty: 5, received: 3 }, 3)).toBe('Lebih 1 dari pesanan.');
+  });
+});
+
+describe('folding in another order', () => {
+  test('a cancel stamped before the order was placed still stands', async () => {
+    // The counter placed the order; the owner's phone, not having seen that, cancelled the draft.
+    const pc = await harness(7300);
+    const phone = await openRepairHarness(7299, {
+      tenantId: pc.tenantId,
+      storeId: pc.storeId,
+      users: [
+        pc.cashierId,
+        pc.technicianId,
+        pc.technician2Id,
+        pc.zeroUserId,
+        pc.ownerId,
+        pc.storeOwnerId,
+      ],
+    });
+    open.push(phone);
+    const supplierId = await addSupplier(pc);
+    const lcd = await addItem(pc, 'LCD Redmi Note 10');
+    const lines = [{ itemId: lcd, qty: 3 }];
+    const { orderId } = (await pc.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines, place: false },
+      pc.storeOwnerId,
+    )) as { orderId: string };
+    const drafted = pc.now();
+    pc.advance(60_000);
+    await pc.purchasing(
+      'editOrder',
+      { orderId, supplierId, note: null, lines, place: true },
+      pc.storeOwnerId,
+    );
+    // The phone pulled the draft but not yet the place; its clock sits between the two.
+    let seq = 1;
+    for (const op of await pc.ownOps()) {
+      if (op.type !== 'purchasing.order_placed') await phone.deliverPulled(op, seq++);
+    }
+    phone.advance(drafted + 30_000 - phone.now());
+    await phone.purchasing(
+      'cancelOrder',
+      { orderId, reason: 'Salah supplier' },
+      phone.storeOwnerId,
+    );
+    const cancel = (await phone.ownOps()).find((op) => op.type === 'purchasing.order_cancelled')!;
+    const place = (await pc.ownOps()).find((op) => op.type === 'purchasing.order_placed')!;
+    expect(cancel.timestamp).toBeLessThan(place.timestamp);
+    await pc.deliverPulled(cancel, 1_000);
+    expect((await order(pc, orderId)).stage).toBe('cancelled');
+    expect((await order(phone, orderId)).stage).toBe('cancelled');
   });
 });

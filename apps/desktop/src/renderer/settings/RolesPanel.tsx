@@ -11,7 +11,8 @@ import {
 } from '@bolusi/core';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import {
-  abilityCaption,
+  abilityHint,
+  abilityWarning,
   abilityLabel,
   editableRoles,
   groupTitle,
@@ -45,7 +46,7 @@ import {
   Switch,
   TextField,
 } from '@bolusi/ui-web';
-import { ArrowLeft, ChevronRight, CircleAlert, Lock, Plus } from 'lucide-react';
+import { ArrowLeft, CircleAlert, Lock, Plus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Loaded =
@@ -65,6 +66,7 @@ const FAILURE_KEY_ROLES = {
   denied: 'auth.roles.failure.denied',
   lastOwner: 'auth.roles.failure.lastOwner',
   rateLimited: 'auth.roles.failure.rateLimited',
+  needsApprovalPin: 'auth.roles.failure.needsApprovalPin',
   unexpected: 'auth.roles.failure.unexpected',
 } as const satisfies Record<StaffAdminFailure, string>;
 
@@ -238,7 +240,6 @@ function RoleList({
               <span className="shrink-0 text-small text-text-muted">
                 {t('auth.roles.holders', { count: roleHolders(directory, role.id) })}
               </span>
-              <ChevronRight size={18} aria-hidden className="shrink-0 text-text-muted" />
             </button>
           </li>
         ))}
@@ -489,7 +490,8 @@ function RoleEditor({
               <Switch
                 key={ability.id}
                 label={abilityLabel(ability.id)}
-                caption={abilityCaption(ability.id)}
+                caption={abilityHint(ability.id)}
+                warning={abilityWarning(ability.id)}
                 checked={draft.on.has(ability.id)}
                 onChange={(value) => edit((current) => switchAbility(current, ability.id, value))}
                 disabled={busy}

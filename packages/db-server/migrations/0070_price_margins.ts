@@ -1,6 +1,6 @@
 // The price list's margin check (docs/product-scope.md, "Repair price list"): the owner's minimum
 // margin, and for each row the part the owner named for it and the part cost the owner last kept
-// its price at. Mirrors client migration 52.
+// its price at. Mirrors client migration 56.
 import { sql, type Kysely } from 'kysely';
 
 import { secureTenantTable } from '../src/schema/security.js';

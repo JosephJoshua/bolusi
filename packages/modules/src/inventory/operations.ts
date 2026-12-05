@@ -20,7 +20,7 @@ import {
   movedFromRusakApplier,
   movedToRusakApplier,
 } from './applier.js';
-import { MAX_FIELD_VALUE, zCategoryShape, zFieldValues } from './categories.js';
+import { MAX_FIELD_VALUE, zCategoryShape, zCategoryShapeV1, zFieldValues } from './categories.js';
 import {
   INVENTORY_CATEGORY_ENTITY,
   INVENTORY_COST_ENTITY,
@@ -52,6 +52,7 @@ import {
   stockReturnedRule,
   stockSentRule,
   stockMovedRule,
+  movedFromRusakRule,
 } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
 import type { StockSinkTargets, StockSourceTargets } from './stock-source.js';
@@ -87,15 +88,25 @@ export const partDetailsPayload = z
   })
   .strict();
 
+export const categoryAddedPayloadV1 = zCategoryShapeV1.extend({ isPart: z.boolean() }).strict();
+/** v2: a field may hold stocked options. */
 export const categoryAddedPayload = zCategoryShape.extend({ isPart: z.boolean() }).strict();
 
+export const categoryEditedPayloadV1 = categoryAddedPayloadV1
+  .extend({ archived: z.boolean() })
+  .strict();
 export const categoryEditedPayload = categoryAddedPayload
   .extend({ archived: z.boolean() })
   .strict();
 
-export const itemAddedPayload = partDetailsPayload;
+/** v2: an item may be one option of a product (`productId`), with its own stock. */
+const optionDetails = { productId: zUuidV7.nullable() };
 
-export const itemEditedPayload = partDetailsPayload.extend({ archived: z.boolean() }).strict();
+export const itemAddedPayloadV1 = partDetailsPayload;
+export const itemAddedPayload = partDetailsPayload.extend(optionDetails).strict();
+
+export const itemEditedPayloadV1 = partDetailsPayload.extend({ archived: z.boolean() }).strict();
+export const itemEditedPayload = itemEditedPayloadV1.extend(optionDetails).strict();
 
 const zQty = z.number().int().min(1).max(MAX_MOVEMENT_QTY);
 
@@ -186,8 +197,9 @@ export function inventoryOperations(
 ): Readonly<Record<string, OperationDeclaration<InventoryDatabase>>> {
   return {
     [INVENTORY_OP.categoryAdded]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: categoryAddedPayload,
+      payloadByVersion: { 1: categoryAddedPayloadV1 },
       scope: 'tenant',
       reversal: 'Taken off the list by inventory.category_edited with archived = true.',
       apply: categoryAddedApplier,
@@ -197,8 +209,9 @@ export function inventoryOperations(
       entityType: INVENTORY_CATEGORY_ENTITY,
     },
     [INVENTORY_OP.categoryEdited]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: categoryEditedPayload,
+      payloadByVersion: { 1: categoryEditedPayloadV1 },
       scope: 'tenant',
       reversal: 'Reversed by another inventory.category_edited with the previous details.',
       apply: categoryEditedApplier,
@@ -209,8 +222,9 @@ export function inventoryOperations(
       conflict: { key: 'inventory_category.details', severity: 'minor' },
     },
     [INVENTORY_OP.itemAdded]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: itemAddedPayload,
+      payloadByVersion: { 1: itemAddedPayloadV1 },
       scope: 'tenant',
       reversal: 'Taken off the list by inventory.item_edited with archived = true.',
       apply: itemAddedApplier,
@@ -220,8 +234,9 @@ export function inventoryOperations(
       entityType: INVENTORY_ITEM_ENTITY,
     },
     [INVENTORY_OP.itemEdited]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: itemEditedPayload,
+      payloadByVersion: { 1: itemEditedPayloadV1 },
       scope: 'tenant',
       reversal: 'Reversed by another inventory.item_edited with the previous details.',
       apply: itemEditedApplier,
@@ -303,7 +318,7 @@ export function inventoryOperations(
       payload: stockMovedPayload,
       reversal: 'Reversed by inventory.stock_damaged.',
       apply: movedFromRusakApplier,
-      rule: stockMovedRule,
+      rule: movedFromRusakRule,
       permission: INVENTORY_PERMISSION.restoreRusak,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,

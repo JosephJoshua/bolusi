@@ -533,6 +533,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const detail: ItemDetailRow = {
         ...row(item),
         nameAuto: item.nameAuto,
+        productId: null,
         barcode: item.barcode,
         category: categoryOf(item.categoryId),
         values: item.values,

@@ -22,8 +22,12 @@ import { ApiError } from '../errors.js';
 import { toVerifier } from '../identity/bundle.js';
 import { enforce, IDENTITY_LIMITS, type WindowLimitStore } from '../identity/rate-limits.js';
 
-/** How long a decision session proves its person: a run of decisions, and the push that carries them. */
-export const DECISION_SESSION_TTL_MS = 30 * 60 * 1000;
+/**
+ * How long a decision session proves its person: the agreed ten minutes (product-scope "Approval
+ * PIN"), plus five for a device clock a little behind, which the device keeps as its margin (device
+ * person-access.ts `SESSION_EXPIRY_MARGIN_MS`), so it still asks for no PIN within the ten.
+ */
+export const DECISION_SESSION_TTL_MS = 15 * 60 * 1000;
 
 const NO_POSITION = { timestamp: 0, deviceId: '00000000-0000-0000-0000-000000000000', seq: 0 };
 

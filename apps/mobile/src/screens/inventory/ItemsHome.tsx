@@ -32,6 +32,7 @@ import {
   type PlaceStep,
   useToastScope,
 } from '@bolusi/modules/screen-kit';
+import { SalesRuntimeProvider, type SalesRuntime } from '@bolusi/modules/sales/screens';
 import { SegmentedControl, space } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -43,13 +44,21 @@ type Section = 'stock' | 'orders' | 'transfers' | 'opname';
 /** What another place may open here: one stock view, or the orders. */
 export type ItemsOpenTarget =
   | { readonly section: 'stock'; readonly stock: PartFilter }
-  | { readonly section: 'orders'; readonly orders: OrderFilter }
-  | { readonly section: 'opname'; readonly show: OpnameShow };
+  | {
+      readonly section: 'orders';
+      readonly orders: OrderFilter;
+      /** One order opened over the list (a delivery Perlu dicek flagged). */
+      readonly orderId?: string | undefined;
+    }
+  | { readonly section: 'opname'; readonly show: OpnameShow }
+  | { readonly section: 'transfers' };
 
 export interface ItemsHomeProps {
   readonly inventory: InventoryRuntime;
   /** Belanja's runtime; its section shows only for whoever may buy. */
   readonly purchasing?: PurchasingRuntime | undefined;
+  /** Selling's runtime: an item then shows its sell prices. */
+  readonly sales?: SalesRuntime | null | undefined;
   /** Prints a stock opname's paper count sheet from this phone; null where it cannot print. */
   readonly printer: DocumentPrinter | null;
   readonly syncChip: ReactNode;
@@ -64,6 +73,7 @@ export interface ItemsHomeProps {
 export function ItemsHome({
   inventory,
   purchasing,
+  sales = null,
   printer,
   syncChip,
   avatar,
@@ -147,6 +157,13 @@ export function ItemsHome({
         : null,
     [open],
   );
+  const showOrder = useMemo(
+    () =>
+      open !== null && open.target.section === 'orders' && open.target.orderId !== undefined
+        ? { nonce: open.nonce, target: open.target.orderId }
+        : null,
+    [open],
+  );
 
   const step = steps[section];
   useEffect(() => {
@@ -202,13 +219,15 @@ export function ItemsHome({
   return (
     <InventoryRuntimeProvider runtime={inventory}>
       <View style={section === 'stock' ? styles.fill : styles.hidden}>
-        <PartsSurface
-          chrome={chrome}
-          place={place}
-          onRegisterPlaceStep={registerStockStep}
-          onRegisterDiscardGuard={registerStockGuard}
-          showStock={showStock}
-        />
+        <SalesRuntimeProvider runtime={sales}>
+          <PartsSurface
+            chrome={chrome}
+            place={place}
+            onRegisterPlaceStep={registerStockStep}
+            onRegisterDiscardGuard={registerStockGuard}
+            showStock={showStock}
+          />
+        </SalesRuntimeProvider>
       </View>
       {buys && purchasing !== undefined ? (
         <PurchasingRuntimeProvider runtime={purchasing}>
@@ -219,6 +238,7 @@ export function ItemsHome({
               onRegisterPlaceStep={registerOrdersStep}
               onRegisterDiscardGuard={registerOrdersGuard}
               showOrders={showOrders}
+              showOrder={showOrder}
             />
           </View>
         </PurchasingRuntimeProvider>

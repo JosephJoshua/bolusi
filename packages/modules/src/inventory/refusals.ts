@@ -5,6 +5,9 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'alreadyRecorded',
   'categoryInvalid',
   'categoryNotFound',
+  // Products with options (rules.ts requireSoundOption).
+  'optionInvalid',
+  'optionTaken',
   'itemNotFound',
   'itemArchived',
   'moreThanTaken',
@@ -13,6 +16,9 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   // Buy prices (rules.ts stockCostedRule).
   'notReceived',
   'costNotYours',
+  'costAtAverage',
+  // Rusak (rules.ts movedFromRusakRule).
+  'moreThanInRusak',
   // Transfers between stores (transfers/rules.ts).
   'transferNotFound',
   'transferMismatch',

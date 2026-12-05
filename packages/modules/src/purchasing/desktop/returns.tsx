@@ -57,6 +57,7 @@ import {
   returnChip,
   returnLineMax,
   returnProblem,
+  setReturnSupplier,
   returnProgress,
   setReturnPlace,
   setReturnQty,
@@ -347,12 +348,14 @@ export function ReturnPane({
 export interface ReturnDialogProps {
   readonly onClose: () => void;
   readonly onDone: (returnId: string) => void;
+  /** Where the return starts: what came in over an order, or nothing. */
+  readonly initial?: ReturnDraft | undefined;
 }
 
 /** Retur ke supplier: the supplier, the parts from good stock or Rusak, and why. */
-export function ReturnDialog({ onClose, onDone }: ReturnDialogProps): React.JSX.Element {
+export function ReturnDialog({ onClose, onDone, initial }: ReturnDialogProps): React.JSX.Element {
   const { runner, send } = useSendReturn(onDone);
-  const [draft, setDraft] = useState<ReturnDraft>(EMPTY_RETURN);
+  const [draft, setDraft] = useState<ReturnDraft>(initial ?? EMPTY_RETURN);
   const [reloadNonce, setReloadNonce] = useState(0);
   const suppliers = usePurchasingQuery(
     async (rt) => (await rt.query('listSuppliers', {})).rows,
@@ -388,7 +391,7 @@ export function ReturnDialog({ onClose, onDone }: ReturnDialogProps): React.JSX.
               <PickList
                 options={supplierOptions(rows)}
                 value={draft.supplierId}
-                onChange={(supplierId) => setDraft({ ...draft, supplierId })}
+                onChange={(supplierId) => setDraft(setReturnSupplier(draft, supplierId))}
                 label={tp('purchasing.return.form.supplier')}
                 searchHint={tp('purchasing.supplier.searchHint')}
                 testId={`${testId}.supplier`}

@@ -28,6 +28,7 @@
     "notChargeable": "Can’t bill yet. The repair isn’t finished.",
     "chargeMismatch": "This was changed on another device, so the bill wasn’t recorded.",
     "aboveCharged": "The reduction is more than the bill.",
+    "aboveOwed": "The down payment is more than what is still owed.",
     "accountNotUsable": "This payment method isn’t available in this store.",
     "referenceRequired": "Enter the approval code from the EDC slip.",
     "tenderedTooLow": "The cash received is less than the payment.",
@@ -170,7 +171,7 @@
     "hintCategory": "Choose a category.",
     "inDrawer": "Drawer: {drawer}",
     "ask": "Ask for approval",
-    "askHint": "Above the drawer limit of {amount}. Once the store owner approves, record it in Kas.",
+    "askHint": "Above the drawer limit of {amount}. Needs the owner’s approval.",
     "askBlocked": "Above the drawer limit of {amount}. Ask the store owner to record it.",
     "receipt": "Receipt photo",
     "receiptHint": "If there is no receipt, photograph what was bought.",
@@ -337,7 +338,8 @@
       "unavailable": "Xendit cannot be reached. Try again later.",
       "refused": "This payment cannot be recorded.",
       "unexpected": "Something went wrong. Try again.",
-      "chargeOpen": "This bill still has an unpaid QR. Cancel it first."
+      "chargeOpen": "This bill still has an unpaid QR. Cancel it first.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     },
     "showKey": "Show key",
     "hideKey": "Hide key",
@@ -477,16 +479,18 @@
     "summary": "{count} not checked yet",
     "missingCount": "{count} not on the statement",
     "matched": "Found",
-    "notFound": "Not on statement",
+    "notFound": "Not there",
     "flaggedBy": "Flagged by {name}",
     "doneMatched": "{title}: matched.",
     "doneMissing": "{title}: not on the statement.",
     "takenBy": "Taken by {name}",
+    "depositedBy": "Deposited by {name}",
     "none": "Every non-cash payment is checked.",
     "answerLabel": "{answer}: {method} {amount}, {time}",
     "col": {
       "payment": "Payment",
-      "status": "Status"
+      "status": "Status",
+      "answer": "On the statement?"
     },
     "open": "To check",
     "missingTitle": "Not on the statement",

@@ -68,8 +68,9 @@ export const refundRequestInput = refundInput
 export type RefundRequestInput = z.input<typeof refundRequestInput>;
 
 /**
- * Cash out for the owner or a store cost above the drawer's limit, asked before it is taken: the
- * record it will be, under the id it will be recorded with, so the approval covers that one record.
+ * Cash out for the owner, a store cost or a bank deposit above the drawer's limit, asked before it
+ * is taken: the record it will be, under the id it will be recorded with, so the approval covers
+ * that one record. A deposit names the bank account it goes into.
  */
 export const cashOutRequestInput = z
   .object({
@@ -78,6 +79,8 @@ export const cashOutRequestInput = z
     amount: zAmount,
     reason: zReason,
     drawer: zAccountRef.default(CASH_ACCOUNT),
+    /** A deposit's bank account; null for any other kind. */
+    account: zAccountRef.nullable().default(null),
     /** A store cost's category, as it will be recorded; null for "Lainnya". */
     category: zCategoryId.nullable().default(null),
   })

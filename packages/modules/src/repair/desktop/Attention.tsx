@@ -17,6 +17,8 @@ import {
   listPaneGrid,
   OverflowText,
   PageHeader,
+  PhotoFace,
+  PhotoViewer,
   SearchField,
   StatePanel,
   Tabs,
@@ -54,6 +56,9 @@ import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { tn } from '../i18n.js';
 import { describeRepairApproval } from '../approval-copy.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
+import { photoLabels, usePhotoState } from './parts.js';
+import { capturedThumbnailRef } from '../../screen-kit/index.js';
+import type { MediaRef } from '@bolusi/schemas';
 import type { IntakeDraft } from '../flows.js';
 import { useMarginAnswers } from '../price-margins.js';
 import { MarginPane } from './MarginPane.js';
@@ -64,6 +69,8 @@ export interface AttentionPageProps {
   /** This person's own changes the server refused, still to be looked at. */
   readonly refused: number;
   readonly onOpenList: (list: AttentionCount) => void;
+  /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
+  readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
 }
@@ -75,6 +82,7 @@ export function AttentionPage({
   now,
   refused,
   onOpenList,
+  onOpenOrder,
   onOpenSyncStatus,
   onStartClaim,
 }: AttentionPageProps): React.JSX.Element {
@@ -378,6 +386,15 @@ export function AttentionPage({
                   row={shownOpen.flagged}
                   busy={check.runner.busy}
                   onCheck={() => void check.mark(shownOpen.flagged)}
+                  onOpenOrder={
+                    onOpenOrder === undefined || shownOpen.flagged.orderId === undefined
+                      ? null
+                      : () => {
+                          if (shownOpen.flagged.orderId !== undefined) {
+                            onOpenOrder(shownOpen.flagged.orderId);
+                          }
+                        }
+                  }
                   onClose={close}
                 />
               ) : shownOpen.section === 'margins' ? (
@@ -433,11 +450,14 @@ function FlaggedPane({
   row,
   busy,
   onCheck,
+  onOpenOrder,
   onClose,
 }: {
   readonly row: FlaggedRow;
   readonly busy: boolean;
   readonly onCheck: () => void;
+  /** Opens the supplier order a delivery came on, to send the extra back; null when none. */
+  readonly onOpenOrder: (() => void) | null;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const { line } = row;
@@ -479,9 +499,25 @@ function FlaggedPane({
               <p className="break-words text-body text-text-muted">{line.on}</p>
             )}
             {line.note === null ? null : (
-              <p className="break-words text-body text-text">{line.note}</p>
+              <p
+                className={
+                  line.noteWarns === true
+                    ? 'break-words text-body font-semibold text-warning'
+                    : 'break-words text-body text-text'
+                }
+              >
+                {line.note}
+              </p>
             )}
           </div>
+        )}
+        {row.photo === null ? null : (
+          <FlaggedPhoto
+            photo={row.photo}
+            record={row.label}
+            detail={line.on ?? line.meta}
+            testId={`${testId}.photo`}
+          />
         )}
         <FactGrid>
           {row.facts.map((fact, n) => (
@@ -494,7 +530,15 @@ function FlaggedPane({
           ))}
         </FactGrid>
       </div>
-      <footer className="flex justify-end border-t border-border px-6 py-3">
+      <footer className="flex justify-end gap-2 border-t border-border px-6 py-3">
+        {onOpenOrder === null ? null : (
+          <Button
+            label={tn('repair.attention.orderOver.open')}
+            variant="secondary"
+            onClick={onOpenOrder}
+            data-testid={`${testId}.openOrder`}
+          />
+        )}
         <Button
           label={tn('repair.attention.countChanges.check')}
           variant="primary"
@@ -504,6 +548,55 @@ function FlaggedPane({
         />
       </footer>
     </section>
+  );
+}
+
+/**
+ * The photo a flagged record is checked against (a store cost's nota), whole and large enough to
+ * read its figures; pressing it opens the viewer to zoom further.
+ */
+function FlaggedPhoto({
+  photo,
+  record,
+  detail,
+  testId,
+}: {
+  readonly photo: MediaRef;
+  /** The record it is the photo of and what it was for, which the viewer names under it. */
+  readonly record: string;
+  readonly detail: string;
+  readonly testId: string;
+}): React.JSX.Element {
+  const state = usePhotoState(capturedThumbnailRef(photo));
+  const [open, setOpen] = useState(false);
+  const caption = tn('repair.attention.notaMismatch.photo');
+  return (
+    <figure className="flex flex-col gap-1">
+      <figcaption className="text-small text-text-muted">{caption}</figcaption>
+      <button
+        type="button"
+        aria-label={`${tn('repair.photo.open')}: ${caption}`}
+        onClick={() => setOpen(true)}
+        data-testid={testId}
+        className="h-[360px] w-full cursor-zoom-in overflow-hidden rounded-sm border border-border bg-surface-alt"
+      >
+        <PhotoFace state={state} labels={photoLabels()} alt={caption} whole />
+      </button>
+      <PhotoViewer
+        photos={[{ key: photo.mediaId, caption, group: record, state }]}
+        index={open ? 0 : null}
+        onIndexChange={() => undefined}
+        onClose={() => setOpen(false)}
+        labels={{
+          ...photoLabels(),
+          close: t('core.action.close'),
+          previous: tn('repair.desk.photoPrevious'),
+          next: tn('repair.desk.photoNext'),
+          download: tn('repair.desk.photoDownload'),
+          position: () => detail,
+        }}
+      />
+    </figure>
   );
 }
 
@@ -525,7 +618,14 @@ function WhatCell({ line }: { readonly line: AttentionLine }): React.JSX.Element
         <OverflowText text={line.on} className="text-small text-text-muted" />
       )}
       {line.note === null ? null : (
-        <OverflowText text={line.note} className="text-small text-text" />
+        <OverflowText
+          text={line.note}
+          className={
+            line.noteWarns === true
+              ? 'text-small font-semibold text-warning'
+              : 'text-small text-text'
+          }
+        />
       )}
     </span>
   );

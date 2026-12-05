@@ -44,7 +44,11 @@ import { cashOutControlsMigration } from './048-cash-out-controls.js';
 import { supplierWordsMigration } from './049-supplier-words.js';
 import { searchWordsMigration } from './050-search-words.js';
 import { moneyPaymentChecksMigration } from './051-money-payment-checks.js';
-import { priceMarginsMigration } from './052-price-margins.js';
+import { conflictNotaMigration } from './052-conflict-nota.js';
+import { salesPriceCategoriesMigration } from './053-sales-price-categories.js';
+import { salesPricesMigration } from './054-sales-prices.js';
+import { inventoryProductOptionsMigration } from './055-inventory-product-options.js';
+import { priceMarginsMigration } from './056-price-margins.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -93,6 +97,10 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   supplierWordsMigration,
   searchWordsMigration,
   moneyPaymentChecksMigration,
+  conflictNotaMigration,
+  salesPriceCategoriesMigration,
+  salesPricesMigration,
+  inventoryProductOptionsMigration,
   priceMarginsMigration,
 ];
 

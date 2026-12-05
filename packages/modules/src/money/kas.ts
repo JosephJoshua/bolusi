@@ -36,6 +36,19 @@ export function dayStart(now: number): number {
   return day.getTime();
 }
 
+/**
+ * A drawer as the place money leaves from or comes into, the same words on Kas, pay and supplier
+ * bills: its own name once an owner names it; else "Laci kas" where the store keeps one drawer and
+ * "Laci utama" beside others.
+ */
+export function drawerSourceLabel(
+  drawer: Pick<DrawerRow, 'name' | 'main'> | null,
+  several: boolean,
+): string {
+  if (drawer !== null && drawer.name !== null) return drawer.name;
+  return several ? tm('money.drawer.main') : tm('money.kas.drawer');
+}
+
 /** A method's name, also for one switched off since: past money keeps the name it came in by. */
 export function accountLabel(
   account: string,

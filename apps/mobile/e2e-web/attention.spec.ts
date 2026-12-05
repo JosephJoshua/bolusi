@@ -211,3 +211,64 @@ test('a busy store: every section full, in the same order as the PC', async ({ p
   await page.getByTestId('attention.lists').scrollIntoViewIfNeeded();
   await shoot(page, 'phone-busy-lists');
 });
+
+test('an owner opens a store cost its nota does not back, sees the nota, and marks it checked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const row = page.getByTestId('attention.notaMismatch.m-cost');
+  await page.mouse.move(180, 300);
+  await page.mouse.wheel(0, 2000);
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('Total nota');
+  await row.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-nota-mismatch');
+  await row.click();
+  await expect(page.getByTestId('attention.notaMismatchs.open')).toBeVisible();
+  await expect(page.getByTestId('attention.notaMismatchs.open.photo')).toBeVisible();
+  // Past the sheet's entrance.
+  await page.waitForTimeout(400);
+  await shoot(page, 'phone-nota-mismatch-open');
+  await page.getByTestId('attention.notaMismatchs.open.photo').scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-nota-mismatch-open-photo');
+  // The nota full screen, to read its figures; closing it lands back on the record.
+  await page.getByTestId('attention.notaMismatchs.open.photo').click();
+  await expect(page.getByTestId('attention.notaMismatchs.open.viewer')).toBeVisible();
+  await shoot(page, 'phone-nota-mismatch-zoomed');
+  await page.getByTestId('attention.notaMismatchs.open.viewer.close').click();
+  await expect(page.getByTestId('attention.notaMismatchs.open')).toBeVisible();
+  await page.getByTestId('attention.notaMismatchs.check').click();
+  await expect(page.getByTestId('attention.notaMismatchs')).toHaveCount(0);
+});
+
+test('an owner opens a delivery that came in over its order, sends the extra back from the order', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.orderOvers');
+  await page.mouse.move(180, 300);
+  await page.mouse.wheel(0, 3000);
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('Belanja diterima lebih');
+  const row = page.getByTestId('attention.orderOver.rcpt-over');
+  await expect(row).toContainText('Lebih 1');
+  await expect(row).toContainText('Datang satu lagi, katanya susulan');
+  await shoot(page, 'phone-order-over');
+  await row.click();
+  await expect(page.getByTestId('attention.orderOvers.open')).toBeVisible();
+  await page.waitForTimeout(400);
+  await expect(page.getByTestId('attention.orderOvers.open.fact.1')).toContainText('3');
+  await shoot(page, 'phone-order-over-open');
+
+  // The order opens under Barang, where the extra goes back to the supplier.
+  await page.getByTestId('attention.orderOvers.open.openOrder').click();
+  await expect(page.getByTestId('purchasing.order.overHint')).toBeVisible();
+  await shoot(page, 'phone-order-over-order');
+  await page.getByTestId('purchasing.order.overHint.action').click();
+  const form = page.getByTestId('purchasing.returnForm');
+  await expect(form).toBeVisible();
+  await expect(form).toContainText('Sumber Jaya Sparepart');
+  await shoot(page, 'phone-order-over-return');
+});

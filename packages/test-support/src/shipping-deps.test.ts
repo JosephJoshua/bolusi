@@ -42,6 +42,7 @@ const TEST_ONLY_PACKAGES = [
   '@types/better-sqlite3',
   '@electric-sql/pglite',
   '@testcontainers/postgresql',
+  'fast-check',
 ];
 
 function readPackageJson(workspace: string): { dependencies?: Record<string, string> } {

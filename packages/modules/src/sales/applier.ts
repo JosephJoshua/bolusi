@@ -1,0 +1,245 @@
+// The `sales` projection appliers and table manifests. The category list is one entity, the
+// business, saved whole: a category left out of a save is archived, never deleted, so a customer's
+// history still names it. A customer's category and bon limit are history, one row per change keyed
+// by the op. Appliers stay total: the rules refuse what must not be recorded.
+import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } from '@bolusi/core';
+
+import {
+  SALES_CUSTOMER_ENTITY,
+  SALES_PRICE_CATEGORIES_ENTITY,
+  SALES_PRICES_ENTITY,
+  SALES_STORE_PRICES_ENTITY,
+} from './constants.js';
+import type {
+  PriceCategoriesSetPayload,
+  PricesSetPayload,
+  StorePricesSetPayload,
+} from './operations.js';
+import type { SalesDatabase } from './schema.js';
+
+type Applier = ProjectionApplier<SalesDatabase>;
+
+export const salesPriceCategoriesTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    name: 'text',
+    position: 'integer',
+    bon_limit: 'integer',
+    archived: 'integer',
+    updated_by: 'text',
+    updated_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_PRICE_CATEGORIES_ENTITY,
+  entityIdColumn: 'tenant_id',
+  projectionVersion: 1,
+};
+
+export const salesCustomerCategoriesTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    customer_id: 'text',
+    category_id: 'text',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_CUSTOMER_ENTITY,
+  entityIdColumn: 'customer_id',
+  projectionVersion: 1,
+};
+
+export const salesCustomerBonLimitsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    customer_id: 'text',
+    bon_limit: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_CUSTOMER_ENTITY,
+  entityIdColumn: 'customer_id',
+  projectionVersion: 1,
+};
+
+export const salesPricesTable: ProjectionTableManifest = {
+  columns: {
+    tenant_id: 'text',
+    item_id: 'text',
+    category_id: 'text',
+    price: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['tenant_id', 'item_id', 'category_id'],
+  entityType: SALES_PRICES_ENTITY,
+  entityIdColumn: 'item_id',
+  projectionVersion: 1,
+};
+
+export const salesStorePricesTable: ProjectionTableManifest = {
+  columns: {
+    tenant_id: 'text',
+    store_id: 'text',
+    item_id: 'text',
+    category_id: 'text',
+    price: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['tenant_id', 'store_id', 'item_id', 'category_id'],
+  entityType: SALES_STORE_PRICES_ENTITY,
+  entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
+function payloadOf<T>(op: ProjectionOperation): T {
+  return op.payload as unknown as T;
+}
+
+/** Customer and store price ops are store-scoped, so the store is always stamped. */
+function storeOf(op: ProjectionOperation): string {
+  return op.storeId ?? '';
+}
+
+export const priceCategoriesSetApplier: Applier = async (db, op) => {
+  const { umum, others } = payloadOf<PriceCategoriesSetPayload>(op);
+  const existing = new Set(
+    (
+      await db
+        .selectFrom('salesPriceCategories')
+        .select('id')
+        .where('tenantId', '=', op.tenantId)
+        .execute()
+    ).map((row) => row.id),
+  );
+  // Umum carries the business's id and leads the list; the rest follow in the order given.
+  const listed = [{ ...umum, id: op.tenantId }, ...others];
+  for (const [position, category] of listed.entries()) {
+    const columns = {
+      name: category.name,
+      position,
+      bonLimit: category.bonLimit,
+      archived: 0,
+      updatedBy: op.userId,
+      updatedAt: op.timestamp,
+    };
+    if (existing.has(category.id)) {
+      await db
+        .updateTable('salesPriceCategories')
+        .set(columns)
+        .where('id', '=', category.id)
+        .where('tenantId', '=', op.tenantId)
+        .execute();
+    } else {
+      await db
+        .insertInto('salesPriceCategories')
+        .values({ id: category.id, tenantId: op.tenantId, ...columns })
+        .execute();
+    }
+  }
+  const kept = new Set(listed.map((category) => category.id));
+  const dropped = [...existing].filter((id) => !kept.has(id));
+  if (dropped.length > 0) {
+    await db
+      .updateTable('salesPriceCategories')
+      .set({ archived: 1, updatedBy: op.userId, updatedAt: op.timestamp })
+      .where('tenantId', '=', op.tenantId)
+      .where('id', 'in', dropped)
+      .where('archived', '=', 0)
+      .execute();
+  }
+};
+
+export const customerCategorySetApplier: Applier = async (db, op) => {
+  const { categoryId } = payloadOf<{ categoryId: string | null }>(op);
+  await db
+    .insertInto('salesCustomerCategories')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      customerId: op.entityId,
+      categoryId,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+export const customerBonLimitSetApplier: Applier = async (db, op) => {
+  const { bonLimit } = payloadOf<{ bonLimit: number | null }>(op);
+  await db
+    .insertInto('salesCustomerBonLimits')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      customerId: op.entityId,
+      bonLimit,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+/** The item's prices on the business's list: each one listed is set, or cleared when null. */
+export const pricesSetApplier: Applier = async (db, op) => {
+  const { prices } = payloadOf<PricesSetPayload>(op);
+  for (const { categoryId, price } of prices) {
+    await db
+      .deleteFrom('salesPrices')
+      .where('tenantId', '=', op.tenantId)
+      .where('itemId', '=', op.entityId)
+      .where('categoryId', '=', categoryId)
+      .execute();
+    if (price === null) continue;
+    await db
+      .insertInto('salesPrices')
+      .values({
+        tenantId: op.tenantId,
+        itemId: op.entityId,
+        categoryId,
+        price,
+        setBy: op.userId,
+        setAt: op.timestamp,
+      })
+      .execute();
+  }
+};
+
+/** This store's own prices: each one listed is set, or back to the list's when null. */
+export const storePricesSetApplier: Applier = async (db, op) => {
+  const { prices } = payloadOf<StorePricesSetPayload>(op);
+  const storeId = storeOf(op);
+  // The rows live under the entity a re-fold clears; an op for another store's entity has none.
+  if (op.entityId !== storeId) return;
+  for (const { itemId, categoryId, price } of prices) {
+    await db
+      .deleteFrom('salesStorePrices')
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', storeId)
+      .where('itemId', '=', itemId)
+      .where('categoryId', '=', categoryId)
+      .execute();
+    if (price === null) continue;
+    await db
+      .insertInto('salesStorePrices')
+      .values({
+        tenantId: op.tenantId,
+        storeId,
+        itemId,
+        categoryId,
+        price,
+        setBy: op.userId,
+        setAt: op.timestamp,
+      })
+      .execute();
+  }
+};

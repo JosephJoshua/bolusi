@@ -56,6 +56,7 @@ import { repairApprovalKinds } from './repair/approval-kinds.js';
 import { repairModule } from './repair/manifest.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './repair/money-document.js';
 import { repairPartUse } from './repair/part-use.js';
+import { salesModule } from './sales/manifest.js';
 
 /**
  * The one `inventory` instance: stock rules ask the module that owns each use whether parts may be
@@ -72,7 +73,7 @@ export const inventoryModule: InventoryModule = defineInventoryModule(
   { supplier_return: supplierReturnSink },
 );
 
-export { purchasingModule, payModule };
+export { purchasingModule, payModule, salesModule };
 
 /**
  * The money ledger, checking each charge against the module that issued the document, and each
@@ -99,7 +100,7 @@ export const approvalsModule: ApprovalsModule = createApprovalsModule({
 
 /**
  * The modules every Bolusi build registers — the ONE list `SERVER_MODULES` and `CLIENT_MODULES`
- * both are (04 §1/§3/§4; 02 §3.2). Order is `platform`, `notes`, `repair`, `inventory`, `purchasing`, `money`, `approvals`, `pay`, `auth`; a registration list's
+ * both are (04 §1/§3/§4; 02 §3.2). Order is `platform`, `notes`, `repair`, `inventory`, `purchasing`, `money`, `approvals`, `pay`, `sales`, `auth`; a registration list's
  * failure mode is a silent omission, so the count is guarded in `index.test.ts` (T-14) and folded
  * on the real push path (server) and real bootstrap (client) — an empty list would fold nothing.
  */
@@ -112,6 +113,7 @@ export const ALL_MODULES = [
   moneyModule,
   approvalsModule,
   payModule,
+  salesModule,
   authModule,
 ] as unknown as readonly AnyModuleDefinition<never>[];
 export * from './role-abilities.js';

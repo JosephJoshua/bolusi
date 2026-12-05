@@ -312,7 +312,7 @@
     "alreadyAgreed": "Pelanggan sudah setuju?",
     "changeReason": "Alasan perubahan",
     "waitingEvent": "Perubahan harga menunggu pelanggan",
-    "waitsHint": "Jika belum, total berubah setelah pelanggan setuju.",
+    "waitsHint": "Pilih Belum jika pelanggan belum setuju. Totalnya berubah setelah pelanggan setuju.",
     "downPayment": "DP",
     "downPaymentInput": "DP (jika ada)",
     "balance": "Sisa bayar",
@@ -333,7 +333,10 @@
     "belowListedAsk": "Di bawah harga daftar ({amount}). Diskon perlu pemilik atau Manajer.",
     "restore": "Kembalikan ke {amount}",
     "restoreShort": "Kembalikan",
-    "editLine": "Ubah"
+    "editLine": "Ubah",
+    "chargedBill": "Sudah ditagih {amount}.",
+    "belowBill": "Total baru di bawah tagihan yang sudah dicatat. Gunakan Kurangi tagihan.",
+    "belowBillOwner": "Total baru di bawah tagihan yang sudah dicatat. Hanya pemilik yang dapat menggunakan Kurangi tagihan."
   },
   "problem": {
     "complaint": "Keluhan belum diisi.",
@@ -414,7 +417,7 @@
     "handover": "Ambil foto dan tanda tangan terlebih dahulu.",
     "photo": "Ambil minimal satu foto terlebih dahulu.",
     "reason": "Tulis alasan terlebih dahulu.",
-    "priceLine": "Isi keterangan, harga, dan alasan terlebih dahulu.",
+    "priceLine": "Isi keterangan, harga, dan alasan.",
     "priceDescription": "Isi keterangan terlebih dahulu.",
     "priceAmount": "Isi harga terlebih dahulu.",
     "belowList": "Jadikan diskon atau kembalikan harga.",
@@ -793,6 +796,7 @@
     "intakePhotoMissing": "Foto HP dari semua sisi yang diminta toko terlebih dahulu.",
     "notCancelled": "Servisan ini tidak dibatalkan.",
     "feeBelowCharged": "Tagihan sudah dicatat di perangkat lain. Ubah tagihan kembali.",
+    "priceBelowCharged": "Total baru di bawah tagihan yang sudah dicatat. Gunakan Kurangi tagihan.",
     "undoChangedSince": "Servisan ini sudah berubah sejak itu, jadi tidak dapat dibatalkan.",
     "undoNotYours": "Hanya yang membuat perubahan ini yang dapat membatalkannya.",
     "undoExpired": "Perubahan ini sudah terlalu lama, jadi tidak dapat dibatalkan.",
@@ -1062,6 +1066,7 @@
     "uncollected": "HP belum diambil",
     "belowZero": "Stok di bawah nol",
     "partlyReceived": "Belanja diterima sebagian",
+    "transfersOver": "Kiriman perlu diperiksa",
     "opnameWaiting": "Stok opname menunggu persetujuan",
     "refused": "Perubahan Anda ditolak",
     "empty": "Tidak ada yang perlu dicek.",
@@ -1092,7 +1097,12 @@
       "by": "Oleh",
       "expected": "Seharusnya",
       "counted": "Dihitung",
-      "countedAt": "Waktu hitung"
+      "countedAt": "Waktu hitung",
+      "notaTotal": "Total nota",
+      "notaDate": "Tanggal nota",
+      "receivedAt": "Diterima",
+      "ordered": "Dipesan",
+      "arrived": "Datang"
     },
     "loweredCounts": {
       "title": "Stok berkurang saat dihitung",
@@ -1101,12 +1111,25 @@
     },
     "missing": "HP tidak ditemukan",
     "opnameUnapplied": "Stok opname belum diterapkan",
+    "notaMismatch": {
+      "title": "Biaya tidak sesuai nota",
+      "total": "Total nota {amount}, selisih {gap}",
+      "date": "Nota tanggal {date}, {days} hari sebelum dicatat",
+      "photo": "Foto nota",
+      "photoHint": "Foto nota · ketuk untuk memperbesar"
+    },
     "belowList": {
       "title": "Harga di bawah daftar",
       "listed": "daftar {amount}"
     },
     "margins": {
       "title": "Margin di bawah minimum"
+    },
+    "orderOver": {
+      "title": "Belanja diterima lebih",
+      "value": "Lebih {count}",
+      "arrived": "Datang {received} dari {ordered}",
+      "open": "Buka belanja"
     }
   },
   "bulk": {

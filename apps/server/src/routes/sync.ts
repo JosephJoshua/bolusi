@@ -17,6 +17,7 @@ import {
   type PushResponse,
 } from '@bolusi/schemas';
 
+import { requireDevice } from '../auth/principal.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import {
@@ -37,6 +38,7 @@ import { zJson } from '../middleware/validator-hook.js';
 import { personExtraReadSet } from '../sync/read-set.js';
 import type { TenantDb } from '@bolusi/db-server';
 import { runPull } from '../sync/pull.js';
+import { MONEY_OP } from '@bolusi/modules/money';
 import { runPush } from '../sync/push.js';
 
 /** The person a device was set up for, or null for a shared store device. */
@@ -65,7 +67,7 @@ export function createSyncRouter(deps: ServerDeps) {
     new Hono<AppEnv>()
       .post('/push', zJson(zPushRequest), async (c) => {
         deps.onStub?.('sync.push');
-        const device = c.get('device');
+        const device = requireDevice(c);
         const body: PushResponse = await runPush(
           {
             forTenant: deps.forTenant,
@@ -91,11 +93,22 @@ export function createSyncRouter(deps: ServerDeps) {
           { deviceId: device.deviceId, tenantId: device.tenantId },
           c.req.valid('json'),
         );
+        // A store cost whose nota is already here is checked now (ai/cost-nota-check.ts).
+        const accepted = new Set(
+          body.results.filter((result) => result.status === 'accepted').map((result) => result.id),
+        );
+        if (
+          c.req
+            .valid('json')
+            .ops.some((op) => op.type === MONEY_OP.cashMoved && accepted.has(op.id))
+        ) {
+          deps.costNotaCheck?.(device.tenantId);
+        }
         return c.json(body);
       })
       .post('/pull', zJson(zPullRequest), async (c) => {
         deps.onStub?.('sync.pull');
-        const device = c.get('device');
+        const device = requireDevice(c);
         const request = c.req.valid('json');
         const identity = {
           deviceId: device.deviceId,
@@ -128,7 +141,7 @@ export function createSyncRouter(deps: ServerDeps) {
       // what a person pull reads with. Wrong PIN, unknown person, a person not working here, or one
       // without a PIN all answer the same.
       .post('/person-session', zJson(zPersonSessionRequest), async (c) => {
-        const device = c.get('device');
+        const device = requireDevice(c);
         const body = c.req.valid('json');
         const t = deps.now();
         enforce(
@@ -200,7 +213,7 @@ export function createSyncRouter(deps: ServerDeps) {
       // A decision session (auth/approval-pins.ts): the proof a push needs for an owner's or
       // manager's decision on this device, opened only on the person's approval PIN.
       .post('/decision-session', zJson(zDecisionSessionRequest), async (c) => {
-        const device = c.get('device');
+        const device = requireDevice(c);
         const body = c.req.valid('json');
         const t = deps.now();
         enforce(
@@ -237,7 +250,7 @@ export function createSyncRouter(deps: ServerDeps) {
         return c.json(result);
       })
       .delete('/person-session', async (c) => {
-        const device = c.get('device');
+        const device = requireDevice(c);
         const token = c.req.header(PERSON_SESSION_HEADER);
         if (token !== undefined) {
           await deps.forTenant(device.tenantId, (db) =>

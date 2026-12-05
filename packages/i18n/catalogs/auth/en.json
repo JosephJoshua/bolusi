@@ -163,7 +163,8 @@
       "denied": "You can’t change this person. Ask the main owner.",
       "lastOwner": "The business must keep one main owner.",
       "rateLimited": "Too many staff changes today. Try again tomorrow.",
-      "unexpected": "The change wasn’t saved. Try again in a moment."
+      "unexpected": "The change wasn’t saved. Try again in a moment.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     },
     "you": "You",
     "noPin": "No PIN yet",
@@ -306,7 +307,8 @@
       "denied": "You can’t change these limits. Ask the main owner.",
       "lastOwner": "There must always be one main owner.",
       "rateLimited": "Too many changes today. Try again tomorrow.",
-      "unexpected": "The limits weren’t saved. Try again in a moment."
+      "unexpected": "The limits weren’t saved. Try again in a moment.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     }
   },
   "setup": {
@@ -342,7 +344,8 @@
       "offline": "Renaming needs internet. Connect this phone, then try again.",
       "denied": "Only a store owner can rename a device.",
       "rateLimited": "Too many tries. Try again later.",
-      "unexpected": "The name wasn’t saved. Try again in a moment."
+      "unexpected": "The name wasn’t saved. Try again in a moment.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     }
   },
   "roles": {
@@ -369,7 +372,7 @@
     "deleted": "{role} deleted.",
     "inUse": "Someone still has this role. Take it off them first to delete it.",
     "nothing": "No access yet",
-    "holders": "Held by {count}",
+    "holders": "Held by {count}",
     "problem": {
       "missing": "Enter a role name.",
       "tooLong": "A role name has at most {max} characters.",
@@ -380,12 +383,14 @@
       "denied": "Only the main owner can change roles.",
       "lastOwner": "There must always be a main owner.",
       "rateLimited": "Too many changes today. Try again tomorrow.",
-      "unexpected": "The change wasn’t saved. Try again in a moment."
+      "unexpected": "The change wasn’t saved. Try again in a moment.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     },
     "group": {
       "repair": "Repairs",
-      "money": "Money",
+      "money": "Cash",
       "stock": "Stock",
+      "sales": "Sales",
       "pay": "Pay",
       "other": "Other"
     },
@@ -410,6 +415,8 @@
       "repairWarrantyHint": "Claims after the warranty ends, or paid ones",
       "repairSettings": "Store repair settings",
       "repairSettingsHint": "Form options, cancel fees, printing and uncollected phones",
+      "repairStorePrices": "Store prices",
+      "repairStorePricesHint": "This store’s own prices in the price list",
       "moneyView": "See cash",
       "moneyViewHint": "Cash balance and payment history",
       "moneyReceive": "Take payments",
@@ -456,6 +463,10 @@
       "stockOpnameHint": "Start a count of the whole store, ask for recounts, cancel",
       "stockOpnameApprove": "Approve stock opname",
       "stockOpnameApproveHint": "Set stock to what was counted, within the stock loss limit",
+      "salesView": "See sell prices",
+      "salesViewHint": "Sell prices, price categories, and each customer’s category",
+      "salesCustomerCategory": "Change customer category",
+      "salesCustomerCategoryHint": "Put a customer in Reseller, Grosir or another category",
       "payKasbon": "Kasbon",
       "payKasbonHint": "Give kasbon and take repayments",
       "payView": "See pay",
@@ -471,7 +482,7 @@
       "aiAsk": "Ask AI",
       "aiAskHint": "Questions about the business’s figures, using the AI budget"
     },
-    "risky": "Risky · {hint}"
+    "risky": "Risky"
   },
   "devices": {
     "title": "Devices",
@@ -500,7 +511,8 @@
       "offline": "The device list needs the internet. Connect this device, then try again.",
       "denied": "Only the store owner can block devices.",
       "rateLimited": "Too many devices blocked in one hour. Try again later.",
-      "unexpected": "That didn’t work. Try again in a moment."
+      "unexpected": "That didn’t work. Try again in a moment.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     }
   },
   "approval": {
@@ -622,7 +634,8 @@
       "denied": "You cannot change this limit. Ask the main owner.",
       "rateLimited": "Too many changes today. Try again tomorrow.",
       "unexpected": "The limit was not saved. Try again shortly.",
-      "lastOwner": "The limit was not saved. Try again shortly."
+      "lastOwner": "The limit was not saved. Try again shortly.",
+      "needsApprovalPin": "Not approved. This change needs your approval PIN."
     },
     "offlineTitle": "Not connected to the internet",
     "offlineHint": "AI costs and limits show once this device is online.",
@@ -642,16 +655,25 @@
     "total": "Total",
     "noStores": "No stores yet",
     "noAnswer": "No answer for this question yet.",
-    "checkHint": "Check the figures below.",
     "measure": {
       "repair": {
         "received": "Repairs received",
         "returned": "Repairs returned",
-        "cancelled": "Repairs cancelled"
+        "cancelled": "Repairs cancelled",
+        "open": "Repairs in the store"
       },
       "money": {
         "payments": "Payments received",
-        "refunds": "Refunds"
+        "refunds": "Refunds",
+        "costs": "Store costs",
+        "income": "Other money in"
+      },
+      "inventory": {
+        "used": "Spare parts used",
+        "stock": "Parts in stock"
+      },
+      "purchasing": {
+        "bought": "Supplier bills"
       }
     },
     "failure": {
@@ -661,10 +683,78 @@
       "unavailable": "AI cannot answer right now. Try again shortly."
     },
     "example": {
-      "week": "Repairs received this week, per store?",
-      "month": "Payments this month?",
-      "cancelled": "Repairs cancelled yesterday?"
+      "week": "How many repairs came in per store this week?",
+      "month": "How much was paid in this month?",
+      "costs": "What did the stores spend on this month?",
+      "parts": "Which spare parts were used most this month?",
+      "stock": "How many iPhone 11 LCDs are in stock at each store?"
     },
-    "answerLabel": "AI answer"
+    "answerLabel": "AI answer",
+    "dayRows": "Day by day",
+    "dayRowsHide": "Hide day by day",
+    "peak": "Highest {amount} ({day})",
+    "peakDay": "Highest · {day}",
+    "asOf": "As of {day}",
+    "filter": {
+      "brand": "Brand {words}",
+      "model": "Model {words}",
+      "technician": "Technician {words}",
+      "part": "{words}",
+      "supplier": "Supplier {words}"
+    },
+    "newChat": "New conversation",
+    "stop": "Stop",
+    "stopped": "Answer stopped.",
+    "followUp": "Follow-up questions",
+    "placeholderFollowUp": "Ask a follow-up",
+    "helpful": "Helpful answer",
+    "notHelpful": "Unhelpful answer",
+    "rated": "Thank you.",
+    "hidden": "This answer is no longer shown because you may no longer see its figures.",
+    "history": {
+      "title": "History",
+      "open": "Open history",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "empty": "No conversations yet.",
+      "kept": "Conversations are kept {days} days after the last question.",
+      "delete": "Delete conversation",
+      "confirmDelete": "Delete this conversation?",
+      "confirmDeleteBody": "This conversation will be deleted and can’t be opened again.",
+      "gone": "This conversation was deleted.",
+      "loading": "Loading history…"
+    },
+    "askAgain": "Ask again",
+    "welcome": "Ask about your business figures"
+  },
+  "charts": {
+    "title": "Home",
+    "save": "Save to Home",
+    "saved": "Saved to Home",
+    "saveFailed": {
+      "offline": "Not connected. Try saving again later.",
+      "full": "Home already holds 12 charts. Remove one first.",
+      "denied": "You cannot save this chart.",
+      "unavailable": "The chart could not be saved. Try again."
+    },
+    "remove": "Remove",
+    "removeTitle": "Remove this chart from Home?",
+    "removeBody": "{title} no longer shows on Home. Its figures stay.",
+    "gone": "You can no longer see this figure.",
+    "empty": "No charts yet",
+    "emptyBody": "Ask about your business in Tanya AI, then save its chart here.",
+    "openAssistant": "Open Tanya AI",
+    "failure": {
+      "offline": "Not connected. Charts show again once connected.",
+      "denied": "You cannot open Home.",
+      "unavailable": "Charts could not be opened. Try again."
+    },
+    "retry": "Try again",
+    "period": {
+      "month": "This month",
+      "week": "This week",
+      "today": "Today",
+      "days": "Last {days} days"
+    }
   }
 }

@@ -491,7 +491,8 @@ function PersonPane({
           <div className="flex flex-wrap items-center gap-2">
             {payable ? (
               <Button
-                label={tpay('pay.person.pay', { month: monthText(statement.month) })}
+                // The month is the payout's heading; on the button it wrapped the dock at a large font.
+                label={tpay('pay.person.pay')}
                 variant="primary"
                 icon={HandCoins}
                 onClick={() => setTask({ kind: 'payout', statement, at: now() })}
@@ -826,6 +827,16 @@ function KasbonHistory({
               <Fact
                 label={tpay('pay.person.kasbon')}
                 value={formatMoney(kasbon.balance)}
+                action={
+                  kasbon.balance > 0 && onRepay !== undefined ? (
+                    <Button
+                      label={tpay('pay.person.repay')}
+                      variant="text"
+                      onClick={onRepay}
+                      data-testid={`${testId}.repay`}
+                    />
+                  ) : null
+                }
                 testId={`${testId}.balance`}
               />
               {kasbon.balance > 0 ? (
@@ -835,13 +846,6 @@ function KasbonHistory({
                 />
               ) : null}
             </FactGrid>
-            {kasbon.balance > 0 && onRepay !== undefined ? (
-              <Button
-                label={tpay('pay.person.repay')}
-                onClick={onRepay}
-                data-testid={`${testId}.repay`}
-              />
-            ) : null}
           </div>
           {lines.length === 0 ? null : (
             <ul data-testid={`${testId}.lines`}>
@@ -849,7 +853,7 @@ function KasbonHistory({
                 line.kind === 'advance' ? (
                   <HistoryLine
                     key={line.row.id}
-                    label={tpay('pay.person.advance', { reason: line.row.reason })}
+                    label={line.row.reason}
                     who={`${accountName(line.row.account)} · ${by(line.row.createdBy)}`}
                     at={line.row.createdAt}
                     amount={line.row.amount}

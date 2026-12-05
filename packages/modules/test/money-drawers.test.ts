@@ -122,6 +122,45 @@ describe('drawers and who uses them', () => {
     expect((await drawer(h, 'cash', h.cashierId))?.expected).toBe(50_000);
   });
 
+  test("another store saving under a store's id never keeps it from its own main drawer", async () => {
+    h = await openRepairHarness(911);
+    const a = h;
+    const b = await openRepairHarness(912, {
+      tenantId: a.tenantId,
+      storeId: '0191e000-0000-7000-8000-00000000b0b0',
+      users: [
+        a.cashierId,
+        a.technicianId,
+        a.technician2Id,
+        a.zeroUserId,
+        a.ownerId,
+        a.storeOwnerId,
+      ],
+    });
+    try {
+      // Store A's owner saves a "drawer" whose id is store B's: A's own records allow it.
+      await a.money(
+        'saveAccount',
+        { accountId: b.storeId, kind: 'drawer', name: 'Bukan laci B', roleIds: [CASHIER_ROLE] },
+        a.ownerId,
+      );
+      let arrival = 1;
+      for (const op of await a.ownOps()) await b.deliverPulled(op, arrival++);
+      // B names its main drawer anyway, and it is B's: open to every role, by B's name.
+      await b.money('saveDrawer', { drawer: 'cash', name: 'Laci depan' }, b.ownerId);
+      const main = (await b.moneyQuery('drawers', {}, b.managerId)).rows[0] as {
+        name: string;
+        usable: boolean;
+      };
+      expect(main).toMatchObject({ name: 'Laci depan', usable: true });
+      // Folded in either order, B keeps it.
+      const saved = (await b.ownOps()).at(-1)!;
+      await expect(a.checkRule(saved)).resolves.toBeUndefined();
+    } finally {
+      await b.close();
+    }
+  });
+
   test('limiting the main drawer keeps another role out of it too', async () => {
     h = await openRepairHarness(903);
     await h.money(
@@ -399,6 +438,44 @@ describe('Posisi kas: where the store’s money sits', () => {
     const rows = await positions(h, h.ownerId, later);
     // Nothing moved in the period, yet the drawer still holds its cash.
     expect(rows[0]).toMatchObject({ ref: 'cash', balance: 20_000, in: 0, out: 0 });
+  });
+});
+
+describe('an adjustment names the drawer that was counted', () => {
+  test('one naming another drawer is refused, so it cannot correct a drawer nobody counted', async () => {
+    h = await openRepairHarness(911);
+    const accessories = await accessoriesDrawer(h);
+    await h.money('countCash', { counted: 19_000, drawer: accessories }, h.managerId);
+    const count = (await drawer(h, accessories, h.ownerId))!.counts[0]!;
+    await h.money('adjustCash', { amount: 19_000, countId: count.id, reason: 'Lebih' }, h.ownerId);
+    const ops = await h.ownOps();
+    const adjusted = ops.find((op) => op.type === 'money.cash_adjusted')!;
+    expect(adjusted.payload).toMatchObject({ drawer: accessories });
+
+    // Judged on records that have the count but not this adjustment yet.
+    const judge = await openRepairHarness(912, {
+      tenantId: h.tenantId,
+      storeId: h.storeId,
+      users: [
+        h.cashierId,
+        h.technicianId,
+        h.technician2Id,
+        h.zeroUserId,
+        h.ownerId,
+        h.storeOwnerId,
+      ],
+    });
+    try {
+      let arrival = 1;
+      for (const op of ops) if (op !== adjusted) await judge.deliverPulled(op, arrival++);
+      await judge.checkRule(adjusted);
+      await expectRefused(
+        judge.checkRule({ ...adjusted, payload: { ...adjusted.payload, drawer: 'cash' } }),
+        'countNotFound',
+      );
+    } finally {
+      await judge.close();
+    }
   });
 });
 

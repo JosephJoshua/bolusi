@@ -118,6 +118,11 @@ export function orderStage(
   return lines.some((line) => line.received > line.qty) ? 'over' : 'received';
 }
 
+/** Whether some part came in above what was ordered, even while other parts are still to come. */
+export function cameOver(lines: readonly { readonly qty: number; readonly received: number }[]) {
+  return lines.some((line) => line.received > line.qty);
+}
+
 /** What is still to come on each line: ordered minus arrived, never below zero. */
 export function stillToCome(line: Pick<OrderLineRow, 'qty' | 'received'>): number {
   return Math.max(0, line.qty - line.received);
@@ -533,6 +538,36 @@ export const orderItemsQuery = {
   permission: PURCHASING_PERMISSION.buy,
   input: orderItemsInput,
   handler: orderItemsHandler,
+} as const;
+
+// ── receiptOrders ──────────────────────────────────────────────────────────────────────────────
+
+export const receiptOrdersInput = z
+  .object({ receiptIds: z.array(z.string().min(1)).max(500) })
+  .strict();
+
+/** The order each delivery of this store was received on, for a flag that names the delivery. */
+export async function receiptOrdersHandler(
+  input: z.output<typeof receiptOrdersInput>,
+  qctx: Qctx,
+): Promise<QueryPage<{ readonly receiptId: string; readonly orderId: string }>> {
+  if (input.receiptIds.length === 0) return { rows: [], nextCursor: null };
+  const rows = await qctx.db
+    .selectFrom('purchasingReceipts as r')
+    .innerJoin('purchasingOrders as o', 'o.id', 'r.orderId')
+    .select(['r.id as receiptId', 'r.orderId'])
+    .where('r.tenantId', '=', qctx.tenantId)
+    .where('o.storeId', '=', qctx.storeId)
+    .where('r.id', 'in', input.receiptIds)
+    .execute();
+  return { rows, nextCursor: null };
+}
+
+export const receiptOrdersQuery = {
+  name: 'receiptOrders',
+  permission: PURCHASING_PERMISSION.buy,
+  input: receiptOrdersInput,
+  handler: receiptOrdersHandler,
 } as const;
 
 // ── nextOrderNumber ────────────────────────────────────────────────────────────────────────────

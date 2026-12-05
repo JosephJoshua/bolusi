@@ -10,6 +10,7 @@ import { useActionRunner, usePaperPages, useToast } from '../screen-kit/index.js
 import {
   cashCountView,
   cashMoveCheck,
+  drawerSourceLabel,
   NEW_CASH_COUNT,
   seesExpected,
   settleState,
@@ -212,6 +213,12 @@ export function useCashMove(onDone: () => void) {
     via === null && cash.several && cash.current !== null
       ? tm('money.move.inDrawer', { drawer: drawerLabel(cash.current) })
       : null;
+  const target =
+    kind === 'transfer'
+      ? (to?.ref ?? null)
+      : depositAccount === null
+        ? null
+        : `account:${depositAccount.id}`;
   const submit = (): void => {
     if (missing !== null || amount === null || blocked) return;
     if (ask.asking) {
@@ -224,6 +231,7 @@ export function useCashMove(onDone: () => void) {
               amount,
               reason,
               drawer: cash.ref,
+              account: target,
               category: category ?? null,
             }),
           ),
@@ -241,12 +249,7 @@ export function useCashMove(onDone: () => void) {
           kind,
           amount,
           reason,
-          account:
-            kind === 'transfer'
-              ? (to?.ref ?? null)
-              : depositAccount === null
-                ? null
-                : `account:${depositAccount.id}`,
+          account: target,
           drawer: via ?? cash.ref,
           category: category ?? null,
           receipt: needsReceipt ? receipt : null,
@@ -277,9 +280,7 @@ export function useCashMove(onDone: () => void) {
         : [
             {
               value: DRAWER_CHOICE,
-              label: tm('money.method.cashIn', {
-                drawer: cash.current === null ? tm('money.drawer.main') : drawerLabel(cash.current),
-              }),
+              label: drawerSourceLabel(cash.current, cash.several),
             },
             ...throughAccounts.map((row) => ({ value: `account:${row.id}`, label: row.name })),
           ],

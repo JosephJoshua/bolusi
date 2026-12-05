@@ -64,6 +64,7 @@ export interface Conflicts {
   entityId: string;
   entityType: string;
   id: string | null;
+  notaJson: string | null;
   opAId: string;
   opBId: string;
   severity: string;
@@ -135,6 +136,7 @@ export interface InventoryItems {
   id: string | null;
   name: string;
   nameAuto: number;
+  productId: string | null;
   tenantId: string;
   updatedAt: number;
   updatedBy: string;
@@ -958,6 +960,56 @@ export interface RolesDirectory {
   scopeType: string;
 }
 
+export interface SalesCustomerBonLimits {
+  bonLimit: number | null;
+  customerId: string;
+  id: string | null;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface SalesCustomerCategories {
+  categoryId: string | null;
+  customerId: string;
+  id: string | null;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface SalesPriceCategories {
+  archived: number;
+  bonLimit: number;
+  id: string | null;
+  name: string;
+  position: number;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export interface SalesPrices {
+  categoryId: string;
+  itemId: string;
+  price: number;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
+export interface SalesStorePrices {
+  categoryId: string;
+  itemId: string;
+  price: number;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SearchWords {
   groupsJson: string;
   tenantId: string;
@@ -1098,6 +1150,11 @@ export interface DB {
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
   rolesDirectory: RolesDirectory;
+  salesCustomerBonLimits: SalesCustomerBonLimits;
+  salesCustomerCategories: SalesCustomerCategories;
+  salesPriceCategories: SalesPriceCategories;
+  salesPrices: SalesPrices;
+  salesStorePrices: SalesStorePrices;
   searchWords: SearchWords;
   syncState: SyncState;
   userPinVerifiers: UserPinVerifiers;

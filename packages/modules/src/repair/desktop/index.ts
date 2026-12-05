@@ -40,6 +40,7 @@ export { INTAKE_OPTION_LISTS, type IntakeOptionList } from '../intake-options.js
 export {
   moneyRuntimeOf,
   payRuntimeOf,
+  salesRuntimeOf,
   PrinterProblem,
   RepairRuntimeProvider,
   useRepairRuntime,

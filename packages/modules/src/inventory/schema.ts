@@ -31,6 +31,8 @@ export interface InventoryItemsTable {
   createdAt: number;
   updatedBy: string;
   updatedAt: number;
+  /** The product this item is one option of (a softcase's colour); null for a product alone. */
+  productId: string | null;
 }
 
 export interface InventoryMovementsTable {

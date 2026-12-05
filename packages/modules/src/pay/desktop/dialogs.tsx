@@ -7,6 +7,7 @@ import { Banner, ChoiceList, Segmented, Switch, TextField } from '@bolusi/ui-web
 
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
 import { AmountField, AmountLine } from '../../money/desktop/parts.js';
+import { drawerSourceLabel } from '../../money/kas.js';
 
 import { MAX_PAY_NOTE } from '../constants.js';
 import {
@@ -83,19 +84,32 @@ function AccountChoice({
   readonly onChange: (ref: string) => void;
   readonly testId: string;
 }): React.JSX.Element | null {
-  if (accounts.length < 2) return null;
+  const only = accounts.length === 1 ? accounts[0]! : null;
+  // Nothing to choose: the one place the money moves is a fact, not a control.
+  if (only !== null) {
+    return (
+      <AmountLine
+        label={label}
+        value={only.name ?? drawerSourceLabel(null, false)}
+        testId={testId}
+      />
+    );
+  }
+  if (accounts.length === 0) return null;
   return (
+    // A few answers side by side (the drawer, a bank or two), standing as rows only when they do
+    // not fit, as on Kas.
     <fieldset className="flex flex-col gap-2" data-testid={testId}>
       <legend className="mb-1 text-small font-semibold text-text">{label}</legend>
-      <ChoiceList
+      <Segmented
         options={accounts.map((account) => ({
           value: account.ref,
-          label: account.name ?? tpay('pay.account.drawer'),
+          label: account.name ?? drawerSourceLabel(null, false),
         }))}
         value={value}
         onChange={onChange}
         label={label}
-        testId={testId}
+        testId={`${testId}.choice`}
       />
     </fieldset>
   );
@@ -223,6 +237,7 @@ export function RepayDialog({
   readonly onDone: (amount: number) => void;
 }): React.JSX.Element {
   const form = useRepayForm(userId, balance, onDone);
+  const name = usePayRuntime().nameOf(userId) ?? null;
   const testId = 'pay.desk.repay';
   return (
     <PayDialog
@@ -240,6 +255,13 @@ export function RepayDialog({
       hint={form.missing === null ? null : tpay(form.missing)}
       testId={testId}
     >
+      {name === null ? null : (
+        <AmountLine
+          label={tpay('pay.kasbon.person')}
+          value={nameWhole(name)}
+          testId={`${testId}.person`}
+        />
+      )}
       <AmountLine label={tpay('pay.repay.owed')} value={formatMoney(balance)} />
       <AmountField
         label={tpay('pay.repay.amount')}
@@ -403,7 +425,7 @@ export function TermsDialog({
         <legend className="mb-1 text-small font-semibold text-text">
           {tpay('pay.terms.commission')}
         </legend>
-        <ChoiceList<'store' | 'own'>
+        <Segmented<'store' | 'own'>
           options={[
             {
               value: 'store',
@@ -417,7 +439,7 @@ export function TermsDialog({
           value={form.own ? 'own' : 'store'}
           onChange={(value) => form.setOwn(value === 'own')}
           label={tpay('pay.terms.commission')}
-          testId={`${testId}.mode`}
+          testId={`${testId}.mode.choice`}
         />
       </fieldset>
       {form.own ? (

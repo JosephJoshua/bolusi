@@ -163,6 +163,18 @@ describe('commission on servisan', () => {
     expect((await statement(h, h.technician2Id)).commission.owed).toBe(0);
   });
 
+  test('goes to whoever finished it, not to someone who took the phone once it was repaired', async () => {
+    const h = await harness(9108);
+    await h.pay('setStoreCommission', { commissionPercent: 40 }, h.storeOwnerId);
+    const { itemId } = await stockedLcd(h);
+    const ticketId = await repairedWithLcd(h, itemId);
+    // Taken with no work left to do: the phone now goes home under the second technician.
+    await h.run('claimTicket', { ticketId }, h.technician2Id);
+    await handedOver(h, ticketId);
+    expect((await statement(h, h.technicianId)).commission.owed).toBe(180_000);
+    expect((await statement(h, h.technician2Id)).commission.owed).toBe(0);
+  });
+
   test("a technician's own rate wins over the store's", async () => {
     const h = await harness(9103);
     await h.pay('setStoreCommission', { commissionPercent: 40 }, h.storeOwnerId);
@@ -696,5 +708,79 @@ describe('in Kas', () => {
       'money.refusal.payoutNotFound',
     );
     await expect(h.checkRule(op)).resolves.toBeUndefined();
+  });
+});
+
+describe('where kasbon moves', () => {
+  const MANAGER_ROLE = 'role-manager';
+  const CASHIER_ROLE = 'role-cashier';
+
+  async function bank(h: RepairHarness): Promise<string> {
+    const { accountId } = (await h.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BRI toko' },
+      h.ownerId,
+    )) as { accountId: string };
+    return `account:${accountId}`;
+  }
+
+  async function drawerFor(h: RepairHarness, roleId: string): Promise<string> {
+    const { drawer } = (await h.money(
+      'saveDrawer',
+      { name: 'Laci aksesoris', roleIds: [roleId] },
+      h.ownerId,
+    )) as { drawer: string };
+    await h.money(
+      'moveCash',
+      { kind: 'float', amount: 5_000_000, reason: 'Modal', account: null, drawer },
+      h.storeOwnerId,
+    );
+    return drawer;
+  }
+
+  const give = (h: RepairHarness, account: string, by: string) =>
+    h.pay(
+      'giveAdvance',
+      { userId: h.technicianId, amount: 300_000, account, reason: 'x', installment: 100_000 },
+      by,
+    );
+
+  test('a Manajer gives from a bank account, but only an owner records a repayment into one', async () => {
+    const h = await harness(9501);
+    const bri = await bank(h);
+    await give(h, bri, h.managerId);
+    const repay = { userId: h.technicianId, amount: 100_000, account: bri, note: null };
+    await expectRefused(
+      h.pay('repayAdvance', repay, h.managerId),
+      'PERMISSION_DENIED',
+      'pay.refusal.bankOwners',
+    );
+    await h.pay('repayAdvance', repay, h.storeOwnerId);
+  });
+
+  test('kasbon comes from any drawer its giver uses, and from no other', async () => {
+    const h = await harness(9502);
+    await give(h, await drawerFor(h, MANAGER_ROLE), h.managerId);
+    await expectRefused(
+      give(h, await drawerFor(h, CASHIER_ROLE), h.managerId),
+      'PERMISSION_DENIED',
+      'money.refusal.drawerNotYours',
+    );
+  });
+
+  test('only an owner cancels a repayment: its cash would leave no trace in a count', async () => {
+    const h = await harness(9503);
+    await give(h, 'cash', h.managerId);
+    await h.pay(
+      'repayAdvance',
+      { userId: h.technicianId, amount: 100_000, account: 'cash', note: null },
+      h.managerId,
+    );
+    const repaymentId = (await lastOp(h, 'pay.advance_settled')).entityId;
+    await expectRefused(
+      h.pay('voidRepayment', { id: repaymentId, reason: 'Salah' }, h.managerId),
+      'PERMISSION_DENIED',
+    );
+    await h.pay('voidRepayment', { id: repaymentId, reason: 'Salah' }, h.storeOwnerId);
   });
 });

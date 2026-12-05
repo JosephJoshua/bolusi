@@ -184,6 +184,13 @@ describe('an approval PIN opens a decision session; a sign-in PIN does not', () 
     expect(res.status).toBe(200);
     const opened = (await res.json()) as DecisionSessionResponse;
     expect(await provesDecision(w.counter, opened.token)).toBe(w.owner);
+    // The agreed ten minutes, plus the five the device keeps for a clock a little behind.
+    const row = await h.db
+      .selectFrom('personSessions')
+      .select(['createdAt', 'expiresAt'])
+      .where('tokenHash', '=', createHash('sha256').update(opened.token).digest('hex'))
+      .executeTakeFirstOrThrow();
+    expect(Number(row.expiresAt) - Number(row.createdAt)).toBe(15 * 60 * 1000);
     const other = await h.seedDeviceIn(w.tenantId, w.storeId, 9302);
     expect(await provesDecision(other, opened.token)).toBeNull();
   });
@@ -304,15 +311,59 @@ describe('setting one takes more than being signed in', () => {
     expect(await errorCode(res)).toBe('PERMISSION_DENIED');
   });
 
-  test('on the person’s own phone the phone is the proof', async () => {
+  test('on a phone the person set up as their own, the phone is the proof', async () => {
     const w = await world();
     const phone = await h.seedDeviceIn(w.tenantId, w.storeId, 9304);
     await h.db
       .updateTable('devices')
-      .set({ personalUserId: w.staff })
+      .set({ personalUserId: w.staff, enrolledBy: w.staff })
       .where('id', '=', phone.world.deviceId)
       .execute();
+    const status = await h.app.request(`${URL}/v1/users/${w.staff}/approval-pin`, {
+      method: 'GET',
+      headers: actingHeaders(phone, w.staff, null),
+    });
+    expect(await status.json()).toMatchObject({ set: false, ownPhone: true });
     expect((await setApproval(phone, w.staff, null, { pin: APPROVAL })).status).toBe(200);
+  });
+
+  test('on a phone an owner set up for them, the owner cannot choose it for them', async () => {
+    const w = await world();
+    await ownerApproval(w);
+    const phone = await h.seedDeviceIn(w.tenantId, w.storeId, 9305);
+    await h.db
+      .updateTable('devices')
+      .set({ personalUserId: w.staff, enrolledBy: w.owner })
+      .where('id', '=', phone.world.deviceId)
+      .execute();
+    const status = await h.app.request(`${URL}/v1/users/${w.staff}/approval-pin`, {
+      method: 'GET',
+      headers: actingHeaders(phone, w.staff, null),
+    });
+    expect(await status.json()).toMatchObject({ ownPhone: false });
+    // Not without a proof, and not confirmed by the owner who set the phone up.
+    expect(await errorCode(await setApproval(phone, w.staff, null, { pin: '551203' }))).toBe(
+      'PERMISSION_DENIED',
+    );
+    const confirmed = await setApproval(phone, w.staff, null, {
+      pin: '551203',
+      proof: { kind: 'owner', userId: w.owner, pin: APPROVAL },
+    });
+    expect(await errorCode(confirmed)).toBe('PERMISSION_DENIED');
+    expect(
+      await h.db
+        .selectFrom('userApprovalPins')
+        .select('userId')
+        .where('userId', '=', w.staff)
+        .executeTakeFirst(),
+    ).toBeUndefined();
+    // At the counter, signed in with their own sign-in PIN, the owner confirms it as before.
+    const session = await signIn(w.counter, w.staff);
+    const atCounter = await setApproval(w.counter, w.staff, session, {
+      pin: '551203',
+      proof: { kind: 'owner', userId: w.owner, pin: APPROVAL },
+    });
+    expect(atCounter.status).toBe(200);
   });
 
   test('nobody sets another person’s', async () => {

@@ -856,6 +856,33 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: customer,
       payload: { name: 'Yohanis Wenda', phone: '081234567890' },
     },
+    // sales: the business's price categories, then the customer at Reseller with their own bon
+    // limit
+    {
+      type: 'sales.price_categories_set',
+      entityType: 'sales_price_categories',
+      entityId: world.tenantId,
+      storeId: null,
+      payload: {
+        umum: { name: 'Umum', bonLimit: 0 },
+        others: [
+          { id: id(0x900), name: 'Reseller', bonLimit: 500_000 },
+          { id: id(0x901), name: 'Grosir', bonLimit: 2_000_000 },
+        ],
+      },
+    },
+    {
+      type: 'sales.customer_category_set',
+      entityType: 'sales_customer',
+      entityId: customer,
+      payload: { categoryId: id(0x900) },
+    },
+    {
+      type: 'sales.customer_bon_limit_set',
+      entityType: 'sales_customer',
+      entityId: customer,
+      payload: { bonLimit: 1_000_000 },
+    },
     opened(ticket, formatTicketNumber(world.deviceId, 1), id(0x200), [screen]),
     onTicket('repair.down_payment_received', { amount: 100_000 }),
     onTicket('repair.down_payment_corrected', { amount: 150_000, reason: 'Salah ketik' }),
@@ -881,6 +908,25 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 2,
     },
     ...partsUsed(),
+    // sales: the part's sell prices on the business's list, then this store's own Umum price
+    {
+      type: 'sales.prices_set',
+      entityType: 'sales_prices',
+      entityId: part,
+      storeId: null,
+      payload: {
+        prices: [
+          { categoryId: world.tenantId, price: 450_000 },
+          { categoryId: id(0x900), price: 400_000 },
+        ],
+      },
+    },
+    {
+      type: 'sales.store_prices_set',
+      entityType: 'sales_store_prices',
+      entityId: world.storeId,
+      payload: { prices: [{ itemId: part, categoryId: world.tenantId, price: 475_000 }] },
+    },
     ...purchasing(),
     ...transfers(),
     ...opname(),
@@ -1016,7 +1062,15 @@ function journey(world: ChainWorld): OpSpec[] {
     },
     money('money.cash_move_voided', 0x40b, { reason: 'Kelebihan nol' }),
     money('money.cash_counted', 0x409, { counted: 30_000, note: '' }),
-    money('money.cash_adjusted', 0x40a, { amount: -10_000, countId: id(0x409), reason: 'Kurang' }),
+    {
+      ...money('money.cash_adjusted', 0x40a, {
+        amount: -10_000,
+        countId: id(0x409),
+        reason: 'Kurang',
+        drawer: 'cash',
+      }),
+      schemaVersion: 2,
+    },
     // The owner's own category, then a cost with its receipt and other money in, filed under the
     // lists (v3).
     {

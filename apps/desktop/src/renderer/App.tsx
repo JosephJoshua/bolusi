@@ -5,6 +5,7 @@ import { SignInAgainContext } from '@bolusi/modules/screen-kit';
 import {
   derivePinAuthState,
   retryAfterDecision,
+  type DecisionAbout,
   type HeldPhone,
   type StaffDirectory,
 } from '@bolusi/core';
@@ -13,7 +14,15 @@ import type { PinOutcome } from '@bolusi/device/bootstrap/session';
 import { proofKindsFor, type ProofKind } from '@bolusi/device/models/approval-pin/model';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import type { AiLimitsView } from '@bolusi/device/models/ai-limits/model';
-import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
+import type {
+  AssistantControls,
+  ChartsOutcome,
+  ConversationsOutcome,
+  OpenConversationOutcome,
+  RemoveChartOutcome,
+  SaveChartOutcome,
+} from '@bolusi/device/bootstrap/assistant';
+import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
 import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
 import type { DeviceList } from '@bolusi/device/models/devices/model';
@@ -380,17 +389,53 @@ function LiveCounter({
     [client, grants, userId, storeName, capture, state.statusSite],
   );
 
-  const settings = useSettingsAccess(client, state, session, userId, approval);
+  const settings = useSettingsAccess(client, state, session, userId, approval, (about) =>
+    askDecision.current(about),
+  );
   // "Tanya AI": the core asks the server as this person; a call that fails is an answer it explains.
   const canAskAi = session.canAskAi;
   const assistant = useMemo(
     (): AssistantControls | undefined =>
       canAskAi
         ? {
-            ask: (question) =>
+            ask: (question, conversationId) =>
               client
-                .call<AssistantOutcome>('assistant.ask', userId, question)
+                .call<AssistantOutcome>('assistant.ask', userId, question, conversationId)
                 .catch((): AssistantOutcome => ({ kind: 'unavailable' })),
+            conversations: () =>
+              client
+                .call<ConversationsOutcome>('assistant.conversations', userId)
+                .catch((): ConversationsOutcome => ({ kind: 'unavailable' })),
+            openConversation: (id) =>
+              client
+                .call<OpenConversationOutcome>('assistant.openConversation', userId, id)
+                .catch((): OpenConversationOutcome => ({ kind: 'unavailable' })),
+            removeConversation: (id) =>
+              client
+                .call<'removed' | ChartsFailure>('assistant.removeConversation', userId, id)
+                .catch((): ChartsFailure => 'unavailable'),
+            rateTurn: (conversationId, turnId, helpful) =>
+              client
+                .call<'rated' | ChartsFailure>(
+                  'assistant.rateTurn',
+                  userId,
+                  conversationId,
+                  turnId,
+                  helpful,
+                )
+                .catch((): ChartsFailure => 'unavailable'),
+            charts: () =>
+              client
+                .call<ChartsOutcome>('assistant.charts', userId)
+                .catch((): ChartsOutcome => ({ kind: 'unavailable' })),
+            saveChart: (spec) =>
+              client
+                .call<SaveChartOutcome>('assistant.saveChart', userId, spec)
+                .catch((): SaveChartOutcome => 'unavailable'),
+            removeChart: (id) =>
+              client
+                .call<RemoveChartOutcome>('assistant.removeChart', userId, id)
+                .catch((): RemoveChartOutcome => 'unavailable'),
           }
         : undefined,
     [canAskAi, client, userId],
@@ -545,7 +590,12 @@ function useSettingsAccess(
   session: SessionView,
   userId: string,
   approval: SettingsAccess['approvalPin'],
+  /** Asks for the approval PIN when an owner's change was refused for want of it. */
+  askDecision: (about: DecisionAbout | null) => Promise<boolean>,
 ): SettingsAccess {
+  // Read at the ask, so the controls are not rebuilt each time the prompt renders.
+  const askDecisionRef = useRef(askDecision);
+  askDecisionRef.current = askDecision;
   const {
     canUnlock,
     canReset,
@@ -565,19 +615,26 @@ function useSettingsAccess(
   return useMemo((): SettingsAccess => {
     const call = <T,>(method: string, ...args: readonly unknown[]): Promise<T> =>
       client.call<T>(method, userId, ...args);
+    // An owner's change the server takes only with the approval PIN on this shared PC asks for it
+    // and is sent once more (core port.ts `retryAfterDecision`).
+    const decide = <T,>(method: string, ...args: readonly unknown[]): Promise<T> =>
+      retryAfterDecision(
+        () => call<T>(method, ...args),
+        (about) => askDecisionRef.current(about),
+      );
     const staff: StaffControls | undefined = canManageStaff
       ? {
           tenantAdmin,
           load: () => call<StaffDirectory>('staff.list'),
-          onCreate: (draft) => call<{ readonly userId: string }>('staff.create', draft),
-          onUpdate: (memberId, change) => call<void>('staff.update', memberId, change),
-          onSetActive: (memberId, active) => call<void>('staff.setActive', memberId, active),
+          onCreate: (draft) => decide<{ readonly userId: string }>('staff.create', draft),
+          onUpdate: (memberId, change) => decide<void>('staff.update', memberId, change),
+          onSetActive: (memberId, active) => decide<void>('staff.setActive', memberId, active),
           canSetLimits,
-          onSetLimits: (roleId, limits) => call<void>('staff.setLimits', roleId, limits),
+          onSetLimits: (roleId, limits) => decide<void>('staff.setLimits', roleId, limits),
           onCreateRole: (name, copyFromRoleId) =>
-            call<{ readonly roleId: string }>('staff.createRole', name, copyFromRoleId),
-          onUpdateRole: (roleId, change) => call<void>('staff.updateRole', roleId, change),
-          onDeleteRole: (roleId) => call<void>('staff.deleteRole', roleId),
+            decide<{ readonly roleId: string }>('staff.createRole', name, copyFromRoleId),
+          onUpdateRole: (roleId, change) => decide<void>('staff.updateRole', roleId, change),
+          onDeleteRole: (roleId) => decide<void>('staff.deleteRole', roleId),
         }
       : undefined;
     return {
@@ -596,17 +653,17 @@ function useSettingsAccess(
           : undefined,
       staff,
       device,
-      renameDevice: canRenameDevice ? (name) => call<void>('device.rename', name) : undefined,
+      renameDevice: canRenameDevice ? (name) => decide<void>('device.rename', name) : undefined,
       devices: canBlockDevices
         ? {
             load: () => call<DeviceList>('devices.list'),
-            block: (deviceId) => call<void>('devices.block', deviceId),
+            block: (deviceId) => decide<void>('devices.block', deviceId),
           }
         : undefined,
       aiLimits: canSetLimits
         ? {
             load: () => call<AiLimitsView>('aiLimits.load'),
-            set: (target, monthlyRp) => call<void>('aiLimits.set', target, monthlyRp),
+            set: (target, monthlyRp) => decide<void>('aiLimits.set', target, monthlyRp),
           }
         : undefined,
       chooseLocale: (locale) => call<void>('device.setLocale', locale),

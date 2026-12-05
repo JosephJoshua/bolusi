@@ -34,6 +34,8 @@
     "wrongUse": "The repair details don’t match. Try again.",
     "categoryNotFound": "This category doesn’t exist.",
     "categoryInvalid": "This category’s fields or name format aren’t right yet.",
+    "optionInvalid": "This option is incomplete. Pick a category with a stock-per-option field and fill in one value.",
+    "optionTaken": "This product already has that option.",
     "wrongSource": "The order details do not match.",
     "transferNotFound": "This transfer is not in this store.",
     "transferMismatch": "The transfer details do not match.",
@@ -48,6 +50,8 @@
     "numberUsed": "This number is already used.",
     "notReceived": "A buy price only goes on stock that arrived.",
     "costNotYours": "You can’t change this buy price.",
+    "costAtAverage": "A part coming back comes in at the average buy price.",
+    "moreThanInRusak": "That is more than Rusak holds.",
     "opnameNotFound": "This stock opname is not in this store.",
     "opnameAlreadyOpen": "This store still has a stock opname open.",
     "opnameClosed": "This stock opname is already closed.",
@@ -219,7 +223,8 @@
     "archived": "Item archived.",
     "restored": "Item is active again.",
     "taken": "Part taken.",
-    "putBack": "Part put back in stock."
+    "putBack": "Part put back in stock.",
+    "pricesSaved": "Sell prices saved."
   },
   "discard": {
     "title": "Leave without saving?",

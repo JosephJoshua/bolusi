@@ -239,7 +239,9 @@ describe('Kas on the PC', () => {
     fireEvent.mouseDown(byTestId('money.desk.kas.tabs.history'), { button: 0 });
     fireEvent.click(byTestId('money.desk.kas.tabs.history'));
     const table = await screen.findByTestId('money.desk.history.table');
-    fireEvent.click(await within(table).findByRole('button', { name: 'Lihat nota' }));
+    // The demo's own fuel cost has a nota too: open this one's.
+    const row = (await within(table).findByText(/Beli lakban/)).closest('[role="row"]')!;
+    fireEvent.click(within(row as HTMLElement).getByRole('button', { name: 'Lihat nota' }));
     expect((await screen.findByTestId('photoViewer')).textContent).toContain('Nota');
   });
 
@@ -258,7 +260,7 @@ describe('Kas on the PC', () => {
     await screen.findByTestId('money.desk.move');
     fireEvent.click(byTestId('money.desk.move.kind.expense'));
     // Bank accounts only: nothing is paid out of QRIS or a card machine.
-    expect(byTestId('money.desk.move.through').textContent).toBe('Tunai · Laci utamaTransfer BRI');
+    expect(byTestId('money.desk.move.through').textContent).toBe('Laci kasTransfer BRI');
     fireEvent.click(within(byTestId('money.desk.move.through')).getByText('Transfer BRI'));
     expect(byTestId('money.desk.move.throughNote').textContent).toBe('Uang di laci tidak berubah.');
     // Another kind starts from the drawer again: the bank never carries over unseen.

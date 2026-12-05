@@ -33,7 +33,8 @@
     "zeroAdjustment": "Enter an amount other than zero.",
     "writeOffOwners": "Only an owner can write off a kasbon.",
     "otherStore": "This setting belongs to another store.",
-    "overLimit": "Above your kasbon limit. Ask a store owner to approve it."
+    "overLimit": "Above your kasbon limit. Ask a store owner to approve it.",
+    "bankOwners": "Only an owner can record a repayment into a bank account."
   },
   "place": {
     "title": "Pay"
@@ -80,7 +81,7 @@
     "kasbon": "Kasbon left",
     "installment": "Monthly installment",
     "setTerms": "Set salary and commission",
-    "pay": "Pay {month}",
+    "pay": "Pay salary",
     "paid": "{month} is paid.",
     "repay": "Take installment",
     "writeOff": "Write off remaining kasbon",
@@ -90,7 +91,6 @@
     "servisanEmpty": "No servisan with commission since the last pay.",
     "profit": "Profit {amount}",
     "waitingPrice": "Waiting for a part price",
-    "advance": "Kasbon: {reason}",
     "repaidSalary": "Taken off pay",
     "repaidBy": "Paid by {method}",
     "writtenOff": "Kasbon written off",
@@ -112,9 +112,6 @@
     "cancelRepayment": "Cancel kasbon payment {amount} ({date})",
     "cancelPayout": "Cancel the {month} payout"
   },
-  "account": {
-    "drawer": "Cash drawer"
-  },
   "kasbon": {
     "title": "Give kasbon",
     "person": "Employee",
@@ -126,7 +123,7 @@
     "save": "Give kasbon {amount}",
     "saveEmpty": "Give kasbon",
     "ask": "Ask for approval",
-    "overLimit": "Above your kasbon limit ({limit}). The request goes to the store owner.",
+    "overLimit": "Above your kasbon limit ({limit}). Needs the owner’s approval.",
     "limit": "Your kasbon limit is {limit}.",
     "missingPerson": "Pick a person.",
     "missingAmount": "Enter the kasbon amount.",

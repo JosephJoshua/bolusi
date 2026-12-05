@@ -1,0 +1,7 @@
+// The sales module's React Native surface: importable only from apps/mobile (screens split).
+export { SALES_KEYS, registerSalesCatalog, tsales } from '../i18n.js';
+export { SALES_PERMISSION } from '../constants.js';
+export { SalesRuntimeProvider, useSalesRuntime, type SalesRuntime } from '../runtime.js';
+export { managesPriceCategories } from '../category-settings.js';
+export { PriceCategoriesSurface, type PriceCategoriesSurfaceProps } from './PriceCategories.js';
+export { ItemPrices, PriceStep, type ItemPricesProps, type PriceStepProps } from './ItemPrices.js';

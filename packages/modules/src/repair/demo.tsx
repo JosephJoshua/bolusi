@@ -35,7 +35,14 @@ import {
   MONEY_APPROVAL_KIND,
   MONEY_PERMISSION,
 } from '../money/constants.js';
-import { demoCountConflicts, demoMoneyLedger, demoQris } from '../money/demo.js';
+import {
+  DEMO_COST_ENTRY_ID,
+  DEMO_COST_NOTA_ID,
+  demoCountConflicts,
+  demoMoneyLedger,
+  demoQris,
+} from '../money/demo.js';
+import { MONEY_CONFLICT_KEY } from '../money/constants.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import { dayOf } from '../screen-kit/days.js';
 import {
@@ -54,10 +61,16 @@ import { demoPrices } from './price-demo.js';
 import { priceGaps } from './price-gaps.queries.js';
 import type { PriceRow } from './price-rows.js';
 import { catalogKeys } from './device-models.js';
-import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
-import { demoPurchasingRuntime } from '../purchasing/demo.js';
+import { DEMO_OVER_RECEIPT_ID, demoPurchasingRuntime } from '../purchasing/demo.js';
+import {
+  PURCHASING_CONFLICT_KEY,
+  PURCHASING_PERMISSION,
+  PURCHASING_RECEIPT_ENTITY,
+} from '../purchasing/constants.js';
 import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from '../pay/constants.js';
 import { demoPayRuntime } from '../pay/demo.js';
+import { SALES_PERMISSION } from '../sales/constants.js';
+import { demoSalesPort } from '../sales/demo.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
   NOTHING_HIDDEN,
@@ -123,6 +136,7 @@ export const DEMO_REPAIR_ROLES = {
       PLATFORM_PERMISSION.aiScan,
       ...Object.values(PAY_PERMISSION),
       PLATFORM_PERMISSION.manageSearchWords,
+      ...Object.values(SALES_PERMISSION),
     ],
   },
   counter: {
@@ -142,6 +156,7 @@ export const DEMO_REPAIR_ROLES = {
       M.moveCash,
       M.countCash,
       PAY_PERMISSION.own,
+      SALES_PERMISSION.read,
     ],
   },
   technician: {
@@ -181,6 +196,8 @@ export const DEMO_REPAIR_ROLES = {
       M.extendCredit,
       PAY_PERMISSION.own,
       PAY_PERMISSION.advances,
+      SALES_PERMISSION.read,
+      SALES_PERMISSION.setCustomerCategory,
     ],
     /** Per servisan (kasbon: per kasbon), as the store owner set them in "Batas wewenang". */
     limits: {
@@ -216,6 +233,8 @@ export const DEMO_REPAIR_ROLES = {
         (id) => id !== M.manageCentralAccounts && id !== M.manageCategories,
       ),
       ...Object.values(PAY_PERMISSION),
+      // Price categories are the business owner's alone.
+      ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),
     ],
   },
 } as const;
@@ -915,10 +934,20 @@ function withTotals(row: TicketDetailRow): TicketDetailRow {
 /** A small grey tile reading "demo photo", so a screenshot never passes for real evidence. */
 /** A stand-in photo per media id, portrait like a phone shot, tinted so swiping shows a change. */
 function placeholderUri(mediaId: string): string {
+  if (mediaId === DEMO_COST_NOTA_ID) return demoNotaUri();
   const n = parseInt(mediaId.slice(-4), 16) || 0;
   const hue = (n * 47) % 360;
   return `data:image/svg+xml;utf8,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="hsl(${String(hue)},18%,82%)"/><rect x="95" y="70" width="110" height="220" rx="16" fill="hsl(${String(hue)},14%,52%)"/><text x="150" y="350" font-family="sans-serif" font-size="22" text-anchor="middle" fill="#3d4450">demo photo ${String(n)}</text></svg>`,
+  )}`;
+}
+
+/** The demo's fuel nota: a narrow printed slip whose total is below what was recorded. */
+function demoNotaUri(): string {
+  const line = (y: number, left: string, right = '') =>
+    `<text x="24" y="${String(y)}">${left}</text><text x="276" y="${String(y)}" text-anchor="end">${right}</text>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#f4f1ea"/><g font-family="monospace" font-size="15" fill="#2f3136"><text x="150" y="44" text-anchor="middle" font-size="18" font-weight="bold">SPBU 84.981.01</text><text x="150" y="66" text-anchor="middle">Jl. Yos Sudarso, Manokwari</text>${line(110, 'Pertalite')}${line(132, '1,98 L x 10.000', '19.800')}${line(154, 'Pembulatan', '200')}<line x1="24" y1="176" x2="276" y2="176" stroke="#2f3136" stroke-dasharray="4 4"/><g font-weight="bold" font-size="17">${line(204, 'TOTAL', '20.000')}</g>${line(232, 'TUNAI', '20.000')}<text x="150" y="300" text-anchor="middle">Terima kasih</text></g></svg>`,
   )}`;
 }
 
@@ -1509,11 +1538,15 @@ export function demoRepairRuntime(
       notify();
       return cancelFees;
     },
-    proposeQuoteChange: (input) => priceLine(input, 'proposed', 'repair.quote_change_proposed'),
+    proposeQuoteChange: (input) => {
+      notBelowCharged(String(input['ticketId']), Number(input['amount']));
+      return priceLine(input, 'proposed', 'repair.quote_change_proposed');
+    },
     // Not agreed yet: the change waits for the customer, like a proposal.
     changeQuote: (input) => {
       chargeOnClaim(String(input['ticketId']), Number(input['amount']));
       withinDiscountLimit(String(input['ticketId']), Number(input['amount']));
+      notBelowCharged(String(input['ticketId']), Number(input['amount']));
       return input['customerAgreed'] === true
         ? priceLine(input, 'applied', 'repair.quote_changed')
         : priceLine({ ...input, customerAgreed: undefined }, 'proposed', 'repair.quote_changed');
@@ -1730,6 +1763,16 @@ export function demoRepairRuntime(
       .reduce((sum, l) => sum - l.amount, 0);
     if (earlier - amount > limit) {
       throw REPAIR_REFUSALS.refuse('overLimit', { code: 'PERMISSION_DENIED' });
+    }
+  }
+
+  /** A charged servisan's price never drops below its bill; that is Kurangi tagihan (rules.ts). */
+  function notBelowCharged(ticketId: string, amount: number): void {
+    if (amount >= 0) return;
+    const money = ledger.documentMoney(ticketId);
+    if (money === undefined || money === null || money.charged === 0) return;
+    if (find(ticketId).quoteTotal + amount < money.charged - money.reduced) {
+      throw REPAIR_REFUSALS.refuse('priceBelowCharged');
     }
   }
 
@@ -1967,6 +2010,29 @@ export function demoRepairRuntime(
         entityType: 'inventory_movement',
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       })),
+      // Today's fuel was recorded above what its nota says.
+      {
+        entryId: DEMO_COST_ENTRY_ID,
+        detectedAt: now - 30 * 60 * 1000,
+        conflictKey: MONEY_CONFLICT_KEY.notaMismatch,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+        nota: {
+          totalRp: 20_000,
+          date: [
+            new Date(now).getFullYear(),
+            String(new Date(now).getMonth() + 1).padStart(2, '0'),
+            String(new Date(now).getDate()).padStart(2, '0'),
+          ].join('-'),
+        },
+      },
+      // A delivery that brought a part in over its order.
+      {
+        entryId: DEMO_OVER_RECEIPT_ID,
+        detectedAt: now - 2 * 60 * 60 * 1000,
+        conflictKey: PURCHASING_CONFLICT_KEY.orderOver,
+        entityType: PURCHASING_RECEIPT_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
       // A servisan taken in to check first, priced afterwards below the list.
       {
         entryId: 't-3',
@@ -2290,6 +2356,20 @@ export function demoRepairRuntime(
       colleagueHasPermission: () => false,
       limitOf: (id: string) => demoLimitOf(actor, permitted, id),
       newId: () => `a-new-${String(Math.random()).slice(2, 10)}`,
+      get userId() {
+        return actor.userId;
+      },
+    },
+    sales: {
+      ...demoSalesPort({
+        tenantId: '01920000-0000-7000-8000-0000000000de',
+        hasPermission: (id) => permitted.has(id),
+        notify,
+      }),
+      hasPermission: (id: string) => permitted.has(id),
+      colleagueHasPermission: () => false,
+      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      newId: () => `s-new-${String(Math.random()).slice(2, 10)}`,
       get userId() {
         return actor.userId;
       },

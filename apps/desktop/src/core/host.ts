@@ -61,6 +61,8 @@ import { createFetchOwnPay } from '@bolusi/device/bootstrap/pay-transport';
 import {
   createFetchAiLimits,
   createFetchAssistant,
+  createFetchCharts,
+  createFetchConversations,
   createFetchCountSheetReader,
   createFetchReceiptReader,
   createFetchNotaReader,
@@ -104,6 +106,7 @@ import {
   inventoryModule,
   moneyModule,
   payModule,
+  salesModule,
   purchasingModule,
 } from '@bolusi/modules';
 import { QrisError, type QrisPort } from '@bolusi/modules/money';
@@ -117,6 +120,7 @@ import {
   MEDIA_EXTENSION,
   VIDEO_MAX_SIZE_BYTES,
   isVideoMime,
+  type ChartSpec,
   type HandoffAsk,
   type HandoffPageLabels,
   type MediaRef,
@@ -151,6 +155,7 @@ type RepairRuntime = ReturnType<typeof createSessionRepairRuntime>;
 type InventoryRuntime = NonNullable<RepairRuntime['inventory']>;
 type PurchasingRuntime = NonNullable<RepairRuntime['purchasing']>;
 type PayPort = NonNullable<RepairRuntime['pay']>;
+type SalesPort = NonNullable<RepairRuntime['sales']>;
 
 import { nodeColumnAead, nodeCryptoPort } from './crypto.js';
 import { createDesktopMediaFiles, createDesktopPhonePhotoFiles } from './media-files.js';
@@ -268,6 +273,18 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
   });
   const staffAdmin = createFetchStaffAdmin({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const charts = createFetchCharts({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const conversations = createFetchConversations({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -571,6 +588,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     return purchasing;
   }
 
+  function salesFor(userId: string): SalesPort {
+    const sales = repairFor(userId).sales;
+    if (sales === undefined) throw new Error('sales is not running on this PC');
+    return sales;
+  }
+
   function payFor(userId: string): PayPort {
     const pay = repairFor(userId).pay;
     if (pay === undefined) throw new Error('pay is not running on this PC');
@@ -634,7 +657,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   function assistantFor(userId: string): AssistantControls {
     const current = actingSession(session, userId);
     if (!current.snapshot().canAskAi) throw new StaffAdminError('denied');
-    return createAssistantControls({ port: assistant, session: current });
+    return createAssistantControls({ port: assistant, charts, conversations, session: current });
   }
 
   /** The approval PIN of the person signed in now. */
@@ -1043,7 +1066,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       sessionFor(userId).openDecision(approvalPin),
     'approvalPin.set': (userId: string, pin: string, proof?: ApprovalPinProof) =>
       approvalPinFor(userId).set(pin, proof),
-    'approvalPin.isSet': (userId: string) => approvalPinFor(userId).isSet(),
+    // A PC is never someone's own phone: only whether one is set crosses to the page.
+    'approvalPin.isSet': async (userId: string) => (await approvalPinFor(userId).isSet()).set,
     'approvalPin.clear': (userId: string, targetUserId: string, ownPin: string) =>
       approvalPinFor(userId).clear(targetUserId, ownPin),
     // The screen locks even when `session_ended` cannot be written; the lost record is logged.
@@ -1090,7 +1114,23 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       aiLimitsFor(userId).set(target, monthlyRp),
 
     // ── Tanya AI (online only; answered on the server, as the signed-in person) ────────────────
-    'assistant.ask': (userId: string, question: string) => assistantFor(userId).ask(question),
+    'assistant.ask': (userId: string, question: string, conversationId?: string) =>
+      assistantFor(userId).ask(question, conversationId),
+    'assistant.conversations': (userId: string) => assistantFor(userId).conversations(),
+    'assistant.openConversation': (userId: string, id: string) =>
+      assistantFor(userId).openConversation(id),
+    'assistant.removeConversation': (userId: string, id: string) =>
+      assistantFor(userId).removeConversation(id),
+    'assistant.rateTurn': (
+      userId: string,
+      conversationId: string,
+      turnId: string,
+      helpful: boolean,
+    ) => assistantFor(userId).rateTurn(conversationId, turnId, helpful),
+    'assistant.charts': (userId: string) => assistantFor(userId).charts(),
+    'assistant.saveChart': (userId: string, spec: ChartSpec) =>
+      assistantFor(userId).saveChart(spec),
+    'assistant.removeChart': (userId: string, id: string) => assistantFor(userId).removeChart(id),
 
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.
     async 'device.rename'(userId: string, name: string) {
@@ -1197,6 +1237,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'pay.staff': (userId: string) => payFor(userId).staff(),
     'pay.own': (userId: string, at: number) =>
       payFor(userId).own?.(at) ?? Promise.resolve({ ok: false, reason: 'failed' } as const),
+    // Price categories and what each customer buys at.
+    'sales.query': (userId: string, name: string, input: unknown) =>
+      untyped(salesFor(userId).query)(knownName(salesModule.queries, name), input),
+    'sales.run': (userId: string, name: string, input: unknown) =>
+      untyped(salesFor(userId).run)(knownName(salesModule.commands, name), input),
     // Conflicts the server flagged (a cash record dated before a count), for an owner to check.
     'conflicts.query': (userId: string, name: string, input: unknown) =>
       untyped(conflictsFor(userId).query)(knownName(platformModule.queries, name), input),

@@ -698,8 +698,10 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.outcome, severity: 'significant' },
   },
   [REPAIR_OP.markedRepaired]: {
-    schemaVersion: 1,
+    // v2 is marked only by whoever holds the servisan; v1 by anyone.
+    schemaVersion: 2,
     payload: notePayload,
+    payloadByVersion: { 1: notePayload },
     reversal: 'Reversed by repair.work_started (reopening) while the device is still in store.',
     apply: markedRepairedApplier,
     rule: markedRepairedRule,

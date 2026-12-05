@@ -91,6 +91,8 @@ export interface CategoryRow {
 
 export interface ItemDetailRow extends ItemRow {
   readonly nameAuto: boolean;
+  /** The product this item is one option of; null for a product on its own. */
+  readonly productId: string | null;
   readonly barcode: string | null;
   /** Its category, archived or not; null when it has none. */
   readonly category: CategoryRow | null;
@@ -524,7 +526,7 @@ export async function getItemHandler(
   qctx: Qctx,
 ): Promise<QueryPage<ItemDetailRow>> {
   const row = await partsWithStock(qctx, [input.itemId])
-    .select(['p.nameAuto', 'p.barcode', 'p.fieldValues'])
+    .select(['p.nameAuto', 'p.barcode', 'p.fieldValues', 'p.productId'])
     .executeTakeFirst();
   if (row === undefined) return { rows: [], nextCursor: null };
   const category =
@@ -557,6 +559,7 @@ export async function getItemHandler(
       {
         ...toPart(row),
         nameAuto: Number(row.nameAuto) === 1,
+        productId: row.productId,
         barcode: row.barcode,
         category: category === undefined ? null : toCategory(category),
         values: parseValues(row.fieldValues),
@@ -974,6 +977,7 @@ export interface CategoryItemRow {
   readonly tags: readonly string[];
   readonly models: readonly ItemFitRow[];
   readonly archived: boolean;
+  readonly productId: string | null;
 }
 
 /** Every item of a category with what a rename needs: a format change renames them together. */
@@ -983,7 +987,7 @@ export async function itemsInCategoryHandler(
 ): Promise<QueryPage<CategoryItemRow>> {
   const items = await qctx.db
     .selectFrom('inventoryItems')
-    .select(['id', 'name', 'nameAuto', 'code', 'barcode', 'fieldValues', 'archived'])
+    .select(['id', 'name', 'nameAuto', 'code', 'barcode', 'fieldValues', 'archived', 'productId'])
     .where('tenantId', '=', qctx.tenantId)
     .where('categoryId', '=', input.categoryId)
     .orderBy('id')
@@ -1030,6 +1034,7 @@ export async function itemsInCategoryHandler(
       tags: tags.get(item.id) ?? [],
       models: models.get(item.id) ?? [],
       archived: Number(item.archived) === 1,
+      productId: item.productId,
     })),
     nextCursor: null,
   };

@@ -12,6 +12,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { isVideoMime } from '@bolusi/schemas';
 
+import { requireDevice } from '../auth/principal.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError, respondError } from '../errors.js';
@@ -93,7 +94,7 @@ function mediaRateLimit(
   now: () => number,
 ): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    const device = c.get('device');
+    const device = requireDevice(c);
     enforceBucket(store, `${keyPrefix}:${device.deviceId}`, capacityPerMinute, now());
     await next();
   };
@@ -172,7 +173,7 @@ export function createMediaRouter(deps: ServerDeps) {
         zMediaParam(zMediaIdParam),
         zJson(zMediaInitBody),
         async (c) => {
-          const device = c.get('device');
+          const device = requireDevice(c);
           const { id } = c.req.valid('param');
           const body = c.req.valid('json');
 
@@ -321,7 +322,7 @@ export function createMediaRouter(deps: ServerDeps) {
         chunkBodyLimit,
         zMediaParam(zMediaChunkParam),
         async (c) => {
-          const device = c.get('device');
+          const device = requireDevice(c);
           const { id, index } = c.req.valid('param');
 
           return withTenant(c, async (db) => {
@@ -376,7 +377,7 @@ export function createMediaRouter(deps: ServerDeps) {
 
       // ── GET /:id/status ───────────────────────────────────────────────────────────────────────
       .get('/:id/status', routeLimit, zMediaParam(zMediaIdParam), async (c) => {
-        const device = c.get('device');
+        const device = requireDevice(c);
         const { id } = c.req.valid('param');
         return withTenant(c, async (db) => {
           const media = await db
@@ -405,7 +406,7 @@ export function createMediaRouter(deps: ServerDeps) {
         jsonBodyLimit,
         zMediaParam(zMediaIdParam),
         async (c) => {
-          const device = c.get('device');
+          const device = requireDevice(c);
           const { id } = c.req.valid('param');
 
           const outcome = await withTenant(c, async (db): Promise<CompleteOutcome> => {
@@ -483,8 +484,11 @@ export function createMediaRouter(deps: ServerDeps) {
               return renderMediaError(c, 'MIME_MISMATCH');
             case 'storage_error':
               return renderMediaError(c, 'STORAGE_ERROR');
-            case 'already':
             case 'ok':
+              // A store cost's nota may be the photo that just arrived (ai/cost-nota-check.ts).
+              deps.costNotaCheck?.(device.tenantId);
+              return c.json({ status: 'complete' as const });
+            case 'already':
               return c.json({ status: 'complete' as const });
           }
         },
@@ -492,7 +496,7 @@ export function createMediaRouter(deps: ServerDeps) {
 
       // ── GET /:id (download) ───────────────────────────────────────────────────────────────────
       .get('/:id', routeLimit, zMediaParam(zMediaIdParam), async (c) => {
-        const device = c.get('device');
+        const device = requireDevice(c);
         const { id } = c.req.valid('param');
 
         // Scope = the sync pull rule (api/03 §2 = api/01-sync §4.1): tenant (RLS) AND

@@ -4,8 +4,8 @@
  * Those flagged missing lead; those found today follow the open ones, so a slip can be put right.
  */
 import { formatDateTime, formatMoney, t } from '@bolusi/i18n';
-import { Banner, Button, OverflowText, StatePanel, type ColumnDef } from '@bolusi/ui-web';
-import { BadgeCheck, CircleAlert, CircleCheck } from 'lucide-react';
+import { Banner, Button, Chip, OverflowText, StatePanel, type ColumnDef } from '@bolusi/ui-web';
+import { BadgeCheck, CircleAlert, CircleCheck, CircleDashed } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -16,6 +16,8 @@ import { tm } from '../i18n.js';
 import { dayStart } from '../kas.js';
 import {
   CHECK_ANSWER_KEY,
+  CHECK_ANSWER_SPOKEN_KEY,
+  CHECK_STATE_KEY,
   checkLine,
   useCheckAnswers,
   usePaymentChecks,
@@ -63,24 +65,7 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
           const line = lineFor(entry);
           return (
             <span className="block min-w-0">
-              <span className="flex min-w-0 items-center gap-3 whitespace-nowrap">
-                <span className="text-body font-semibold text-text">{line.title}</span>
-                {line.checkedBy === null ? null : (
-                  <span
-                    className={`inline-flex min-w-0 items-center gap-1 text-small ${
-                      line.state === 'missing' ? 'text-danger' : 'text-text-muted'
-                    }`}
-                    data-testid={`${testId}.checked.${entry.id}`}
-                  >
-                    {line.state === 'missing' ? (
-                      <CircleAlert size={14} className="shrink-0 text-danger" aria-hidden />
-                    ) : (
-                      <CircleCheck size={14} className="shrink-0 text-success" aria-hidden />
-                    )}
-                    <OverflowText text={line.checkedBy} />
-                  </span>
-                )}
-              </span>
+              <OverflowText text={line.title} className="text-body font-semibold text-text" />
               {/* What the owner looks for on the statement at full strength; who took it quieter. */}
               <OverflowText
                 text={line.facts.join(' \u00b7 ')}
@@ -104,10 +89,36 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
         ),
       },
       {
+        // The phone's groups, as a column: where each payment stands, and who answered it when.
+        id: 'status',
+        header: tm('money.checks.col.status'),
+        meta: { track: '196px' },
+        cell: ({ row: { original: entry } }) => {
+          const line = lineFor(entry);
+          return (
+            <span className="flex w-full min-w-0 flex-col items-start gap-1">
+              <Chip
+                label={tm(CHECK_STATE_KEY[line.state])}
+                icon={STATE_ICON[line.state]}
+                tone={STATE_TONE[line.state]}
+              />
+              {line.checkedBy === null ? null : (
+                // One line inside its column, the rest on hover, as the payment's own facts.
+                <OverflowText
+                  text={line.checkedBy}
+                  className="w-full text-small text-text-muted"
+                  testId={`${testId}.checked.${entry.id}`}
+                />
+              )}
+            </span>
+          );
+        },
+      },
+      {
         id: 'answers',
-        header: '',
+        header: tm('money.checks.col.answer'),
         // Two slots of one width, "Cocok" always in the first, so it sits in one column down the table.
-        meta: { track: '304px' },
+        meta: { track: '216px' },
         cell: ({ row: { original: entry } }) => {
           const line = lineFor(entry);
           return (
@@ -118,7 +129,7 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
                     key={outcome}
                     label={tm(CHECK_ANSWER_KEY[outcome])}
                     aria-label={tm('money.checks.answerLabel', {
-                      answer: tm(CHECK_ANSWER_KEY[outcome]),
+                      answer: tm(CHECK_ANSWER_SPOKEN_KEY[outcome]),
                       method: line.method,
                       amount: formatMoney(entry.amount),
                       time: formatDateTime(entry.createdAt),
@@ -189,8 +200,9 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
                 testId={`${testId}.empty`}
               />
             }
-            // Three lines a payment: for whom, by what and when, and who took and flagged it.
-            rowHeight={76}
+            // Three lines a payment (for whom, by what and when, who took it), and a fourth for
+            // who answered it while any shown payment has an answer.
+            rowHeight={rows.some((row) => row.checkedOutcome !== null) ? 96 : 76}
             rowAlign="start"
             label={tm('money.checks.title')}
             testId={`${testId}.table`}
@@ -211,6 +223,9 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
 }
 
 const NO_FACETS: Readonly<Record<string, never>> = {};
+
+const STATE_ICON = { missing: CircleAlert, open: CircleDashed, matched: CircleCheck } as const;
+const STATE_TONE = { missing: 'danger', open: 'neutral', matched: 'success' } as const;
 
 function lineOf(loaded: PaymentChecksData, entry: MoneyEntryRow) {
   return checkLine(

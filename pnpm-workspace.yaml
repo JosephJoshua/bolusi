@@ -39,6 +39,8 @@ catalog:
 
   # §2.5 tooling / test-only (bootstrap pins, 08 §7)
   vitest: 4.1.10
+  # Property-based tests for money and stock rules (MIT).
+  fast-check: 4.10.2
   '@electric-sql/pglite': 0.5.4
   better-sqlite3: 12.11.1
   # D16/task 73 — the L3 lane's real PG16, in a container, over the real `pg` driver.

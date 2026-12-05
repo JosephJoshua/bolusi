@@ -99,7 +99,7 @@
     "receipts": "Received",
     "created": "Created {date}",
     "ordered": "Ordered {date}",
-    "overHint": "Some parts arrived beyond the order. Check them and correct the stock.",
+    "overHint": "More came than was ordered. Return it to the supplier, or keep it and add it to the bill.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} of {qty}",
     "receiptTitle": "Received: {count} items",
@@ -108,7 +108,8 @@
     "costLine": "{qty} × {price}",
     "costMissing": "Not filled in",
     "costTotal": "Total cost of what arrived",
-    "costUnpriced": "{count} parts have no price yet"
+    "costUnpriced": "{count} parts have no price yet",
+    "returnOver": "Return the extra"
   },
   "cancel": {
     "title": "Cancel this order?",
@@ -365,8 +366,6 @@
     "save": "Pay {amount}",
     "amount": "Amount paid",
     "source": "Paid from",
-    "cash": "Cash drawer",
-    "mainDrawer": "Main drawer",
     "owner": "Owner’s own money",
     "reference": "Transfer reference",
     "amountFirst": "Enter the amount paid first.",
@@ -469,6 +468,7 @@
       "needAmount": "Fill in the credit amount first."
     },
     "pickPart": "Pick a part",
-    "pickOne": "Pick a return to see it."
+    "pickOne": "Pick a return to see it.",
+    "overReason": "Over order {order}"
   }
 }

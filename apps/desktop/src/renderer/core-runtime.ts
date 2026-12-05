@@ -144,6 +144,20 @@ export function createCoreRepairRuntime(deps: {
     own: (at) => call('pay.own', at),
   };
 
+  // Price categories: the same person, permissions and change feed.
+  const sales: NonNullable<RepairRuntime['sales']> = {
+    userId,
+    query: ((name: string, input: unknown) => call('sales.query', name, input)) as NonNullable<
+      RepairRuntime['sales']
+    >['query'],
+    run: runVia('sales.run') as NonNullable<RepairRuntime['sales']>['run'],
+    hasPermission: (permission) => granted.has(permission),
+    colleagueHasPermission: (colleague, permission) =>
+      deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
+    limitOf,
+    newId,
+  };
+
   const runtime: RepairRuntime = {
     userId,
     query,
@@ -174,13 +188,17 @@ export function createCoreRepairRuntime(deps: {
       // QRIS through Xendit, made by the core like the staff calls; errors come back as QrisError.
       qris: {
         connections: () => call('money.qris.connections'),
-        connect: (accountId, secretKey) => call('money.qris.connect', accountId, secretKey),
-        disconnect: (accountId) => call('money.qris.disconnect', accountId),
+        // An owner's change to the account: on this shared PC the server takes it only with the
+        // approval PIN, so a refusal for want of it asks and sends it once more.
+        connect: (accountId, secretKey) =>
+          retryAfterDecision(() => call('money.qris.connect', accountId, secretKey), ask),
+        disconnect: (accountId) =>
+          retryAfterDecision(() => call('money.qris.disconnect', accountId), ask),
         createCharge: (body) => call('money.qris.createCharge', body),
         charge: (id) => call('money.qris.charge', id),
         openCharges: (documentId) => call('money.qris.openCharges', documentId),
         cancel: (id) => call('money.qris.cancel', id),
-        simulate: (id) => call('money.qris.simulate', id),
+        simulate: (id) => retryAfterDecision(() => call('money.qris.simulate', id), ask),
       },
     },
     approvals: {
@@ -221,6 +239,7 @@ export function createCoreRepairRuntime(deps: {
     inventory,
     purchasing,
     pay,
+    sales,
     ticketSyncStatuses: (ticketIds) => call('repair.ticketSyncStatuses', ticketIds),
     technicians: () => call('repair.technicians'),
     loadThumbnail: (ref) => call('repair.loadThumbnail', ref),

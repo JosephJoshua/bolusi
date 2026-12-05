@@ -52,6 +52,8 @@ const zPartDetails = z
     code: zOptionalText(MAX_PART_CODE),
     barcode: zOptionalText(MAX_BARCODE),
     categoryId: z.string().min(1).nullable().default(null),
+    /** The product this item is an option of; absent on an edit keeps what it is. */
+    productId: z.string().min(1).nullable().optional(),
     values: z.record(z.string(), z.array(z.string())).default({}),
     tags: z.array(z.string()).default([]),
     // The same model picked twice is listed once.
@@ -113,6 +115,7 @@ async function itemPayload(
     values,
     tags,
     fits: input.fits,
+    productId: input.productId ?? null,
   };
 }
 
@@ -238,13 +241,17 @@ export async function editItemHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ itemId: string }>> {
   const part = await loadPart(ctx, input.itemId);
-  const payload = await itemPayload(ctx, input);
+  const payload = await itemPayload(ctx, {
+    ...input,
+    productId: input.productId === undefined ? part.productId : input.productId,
+  });
   if (
     part.name === payload.name &&
     part.nameAuto === payload.nameAuto &&
     part.code === payload.code &&
     part.barcode === payload.barcode &&
     part.categoryId === payload.categoryId &&
+    part.productId === payload.productId &&
     sameValues(part.values, payload.values) &&
     sameValues({ tags: part.tags }, { tags: payload.tags }) &&
     sameFits(part.models, payload.fits) &&
@@ -341,6 +348,7 @@ export async function editCategoryHandler(
           tags: item.tags,
           fits: item.models,
           archived: item.archived,
+          productId: item.productId,
         },
       }),
     );
@@ -518,10 +526,9 @@ export async function moveFromRusakHandler(
   input: z.output<typeof moveRusakInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ movementId: string }>> {
-  const part = await loadPart(ctx, input.itemId);
-  if (input.qty > part.rusak) {
-    throw new DomainError('VALIDATION_FAILED', { field: 'qty', issue: 'more than in Rusak' });
-  }
+  // No more than Rusak holds: the op's rule (rules.ts movedFromRusakRule) refuses it here and on
+  // the server alike.
+  await loadPart(ctx, input.itemId);
   return moveOp(ctx, INVENTORY_OP.movedFromRusak, input);
 }
 

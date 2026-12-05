@@ -27,6 +27,8 @@ export interface SheetProps {
   readonly closeLabel: string;
   readonly onClose: () => void;
   readonly children: ReactNode;
+  /** The step the sheet leads to, kept in view under its content however long that grows. */
+  readonly footer?: ReactNode;
   readonly testID?: string | undefined;
 }
 
@@ -73,6 +75,12 @@ const styles = StyleSheet.create({
   subtitle: { ...type.bodySm, color: color.textMuted },
   close: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg },
+  footer: {
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+  },
 });
 
 export function Sheet({
@@ -82,6 +90,7 @@ export function Sheet({
   closeLabel,
   onClose,
   children,
+  footer,
   testID = 'ui.sheet',
 }: SheetProps): React.JSX.Element {
   const bottomInset = useBottomInset();
@@ -126,6 +135,11 @@ export function Sheet({
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={styles.content}>{children}</ScrollView>
+        {footer === undefined ? null : (
+          <View style={styles.footer} testID={`${testID}.footer`}>
+            {footer}
+          </View>
+        )}
       </Animated.View>
     </View>
   );

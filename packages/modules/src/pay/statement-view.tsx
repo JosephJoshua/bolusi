@@ -5,7 +5,7 @@
  */
 import { formatDate, formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 
-import { accountLabel } from '../money/kas.js';
+import { accountLabel, drawerSourceLabel } from '../money/kas.js';
 
 import { payoutFigures, type PayoutFigures } from './commands.js';
 import { SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
@@ -171,7 +171,7 @@ export function usePayAccountNames(): (account: string) => string {
   );
   const rows = accounts.status === 'ready' ? accounts.data : [];
   return (account: string) =>
-    account === 'cash' ? tpay('pay.account.drawer') : accountLabel(account, rows, []);
+    account === 'cash' ? drawerSourceLabel(null, false) : accountLabel(account, rows, []);
 }
 
 export function repaymentLabel(row: RepaymentRow, nameOf: (account: string) => string): string {
@@ -186,9 +186,9 @@ export type KasbonLine =
   | { readonly kind: 'repayment'; readonly row: RepaymentRow; readonly undo: PayUndo | null };
 
 /**
- * Kasbon given and paid back, newest first. A kasbon is cancelled by an owner; money paid back
- * into Kas by whoever keeps kasbon. An installment off pay goes with its payout, and a write-off
- * stands.
+ * Kasbon given and paid back, newest first. A kasbon and money paid back into Kas are cancelled
+ * by an owner: cancelling a cash repayment dates back to it, so no count would show the cash gone.
+ * An installment off pay goes with its payout, and a write-off stands.
  */
 export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonLine[] {
   const lines: KasbonLine[] = [
@@ -205,7 +205,7 @@ export function kasbonLines(kasbon: KasbonStatement, can: PayAbilities): KasbonL
       row,
       undo:
         row.voidedAt === null &&
-        can.kasbon &&
+        can.manage &&
         row.via !== SALARY_REPAYMENT &&
         row.via !== WRITTEN_OFF
           ? { kind: 'repayment' as const, id: row.id, amount: row.amount }
