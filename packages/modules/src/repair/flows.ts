@@ -6,7 +6,7 @@ import { zMediaRef, zVideoRef } from '@bolusi/schemas';
 import { z } from 'zod';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
-import { dayClock } from './reminders.js';
+import { dayClock, reminderStep, type ReminderStep } from './reminders.js';
 import {
   acceptsRupiahText as acceptsRupiahTextUpTo,
   parseRupiah as parseRupiahUpTo,
@@ -259,6 +259,16 @@ export interface BoardDue {
   readonly now: number;
   readonly pickupDays: readonly number[];
   readonly reviewDays: number;
+}
+
+/** On the reminder view, how long a listed phone has waited and which reminder it is due; else null. */
+export function boardReminderStep(
+  view: BoardView,
+  ticket: Pick<TicketSummaryRow, 'readyAt'>,
+  due: BoardDue,
+): ReminderStep | null {
+  if (view !== 'remind' || ticket.readyAt === null) return null;
+  return reminderStep(ticket.readyAt, due.pickupDays, dayClock(due.now));
 }
 
 /** An id no servisan has: a view with nothing it could list (no reminder days set) lists nothing. */

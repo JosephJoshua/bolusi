@@ -2,12 +2,15 @@
 // receipts are store-scoped. Payloads are `.strict()` and carry nulls rather than absent keys.
 //
 // Quantities only: what a part cost travels in its own op type, read by owners alone, so a store
-// phone sees an order arrive without ever holding what it cost.
+// phone sees an order arrive without ever holding what it cost. Suppliers, orders, receipts and the
+// nota photos kept on an order are read by whoever receives deliveries: the person counting a box in
+// holds its paper nota anyway. Writing the photos and the supplier's words stays with the buyers.
 import { z } from 'zod';
 
 import type { OperationDeclaration } from '@bolusi/core';
 import { zMediaRef, zUuidV7 } from '@bolusi/schemas';
 
+import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import {
   notaPhotographedApplier,
   supplierWordsKeptApplier,
@@ -138,6 +141,10 @@ export const supplierWordsKeptPayload = z
   .strict();
 
 const P = PURCHASING_PERMISSION;
+// Suppliers and orders reach whoever receives deliveries too (a Kasir counting one in), never the
+// stored prices: those travel as inventory costs, read with `inventory.read_cost`. One read per
+// entity type, since a person store holds or leaves a table whole (core sync/person-store.ts).
+const I = INVENTORY_PERMISSION;
 
 export const PURCHASING_OPERATIONS: Readonly<
   Record<string, OperationDeclaration<PurchasingDatabase>>
@@ -150,7 +157,7 @@ export const PURCHASING_OPERATIONS: Readonly<
     apply: supplierAddedApplier,
     rule: supplierAddedRule,
     permission: P.buy,
-    read: P.buy,
+    read: I.receive,
     entityType: PURCHASING_SUPPLIER_ENTITY,
   },
   [PURCHASING_OP.supplierEdited]: {
@@ -161,7 +168,7 @@ export const PURCHASING_OPERATIONS: Readonly<
     apply: supplierEditedApplier,
     rule: supplierEditedRule,
     permission: P.buy,
-    read: P.buy,
+    read: I.receive,
     entityType: PURCHASING_SUPPLIER_ENTITY,
     conflict: { key: 'purchasing_supplier.details', severity: 'minor' },
   },
@@ -172,7 +179,7 @@ export const PURCHASING_OPERATIONS: Readonly<
     apply: orderDraftedApplier,
     rule: orderDraftedRule,
     permission: P.buy,
-    read: P.buy,
+    read: I.receive,
     entityType: PURCHASING_ORDER_ENTITY,
   },
   [PURCHASING_OP.orderEdited]: {
@@ -182,7 +189,7 @@ export const PURCHASING_OPERATIONS: Readonly<
     apply: orderEditedApplier,
     rule: orderEditedRule,
     permission: P.buy,
-    read: P.buy,
+    read: I.receive,
     entityType: PURCHASING_ORDER_ENTITY,
     conflict: { key: 'purchasing_order.details', severity: 'minor' },
   },
@@ -193,7 +200,7 @@ export const PURCHASING_OPERATIONS: Readonly<
     apply: orderPlacedApplier,
     rule: orderPlacedRule,
     permission: P.buy,
-    read: P.buy,
+    read: I.receive,
     entityType: PURCHASING_ORDER_ENTITY,
   },
   [PURCHASING_OP.orderCancelled]: {
@@ -203,7 +210,7 @@ export const PURCHASING_OPERATIONS: Readonly<
     apply: orderCancelledApplier,
     rule: orderCancelledRule,
     permission: P.buy,
-    read: P.buy,
+    read: I.receive,
     entityType: PURCHASING_ORDER_ENTITY,
   },
   [PURCHASING_OP.orderReceived]: {
@@ -212,8 +219,8 @@ export const PURCHASING_OPERATIONS: Readonly<
     reversal: 'Corrected by a stock count, or later by a return to the supplier.',
     apply: orderReceivedApplier,
     rule: orderReceivedRule,
-    permission: P.buy,
-    read: P.buy,
+    permission: I.receive,
+    read: I.receive,
     entityType: PURCHASING_RECEIPT_ENTITY,
   },
   [PURCHASING_OP.notaPhotographed]: {
@@ -223,7 +230,7 @@ export const PURCHASING_OPERATIONS: Readonly<
     apply: notaPhotographedApplier,
     rule: notaPhotographedRule,
     permission: P.buy,
-    read: P.buy,
+    read: I.receive,
     entityType: PURCHASING_ORDER_ENTITY,
   },
   [PURCHASING_OP.supplierWordsKept]: {
@@ -234,7 +241,7 @@ export const PURCHASING_OPERATIONS: Readonly<
     apply: supplierWordsKeptApplier,
     rule: supplierWordsKeptRule,
     permission: P.buy,
-    read: P.buy,
+    read: I.receive,
     entityType: PURCHASING_SUPPLIER_ENTITY,
   },
 };
