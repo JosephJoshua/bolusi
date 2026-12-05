@@ -1,5 +1,5 @@
 /**
- * UncollectedDaysScreen — "Batas waktu dan pengingat": after how many days unfinished work is
+ * UncollectedDaysScreen — "Batas waktu": after how many days unfinished work is
  * late, the days a customer whose phone waits in the store is due a reminder, after how many days
  * such a phone is flagged as not collected, and the review ask after pickup (off without a link).
  * The store owner sets them here. Leaving with an unsaved change asks first.

@@ -671,7 +671,7 @@ function FeesForm({
   );
 }
 
-// ── Batas waktu dan pengingat ───────────────────────────────────────────────────────────────────
+// ── Batas waktu ───────────────────────────────────────────────────────────────────────────────────
 
 export function UncollectedSettings({ onDirtyChange }: RepairSettingsProps): React.JSX.Element {
   const [reload, setReload] = useState(0);

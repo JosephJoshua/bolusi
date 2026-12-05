@@ -128,6 +128,8 @@ export interface BoardCounts {
   readonly pickup: number | null;
   /** Customers due a pickup reminder today; null when this user is not told. */
   readonly remind?: number | null | undefined;
+  /** Unfinished work past the store's late limit; null when not counted. */
+  readonly late?: number | null | undefined;
 }
 
 /**
@@ -140,7 +142,13 @@ export function boardViewLabel(
   counts: BoardCounts,
 ): { readonly key: RepairKey; readonly count: number | undefined } {
   const count =
-    view === 'pickup' ? counts.pickup : view === 'remind' ? (counts.remind ?? null) : null;
+    view === 'pickup'
+      ? counts.pickup
+      : view === 'remind'
+        ? (counts.remind ?? null)
+        : view === 'late'
+          ? (counts.late ?? null)
+          : null;
   return { key: BOARD_VIEW_KEY[view], count: count !== null && count > 0 ? count : undefined };
 }
 

@@ -151,6 +151,8 @@ interface LoadedBoard {
   readonly pickup: number | null;
   /** Customers due a pickup reminder today, for the tab; null when not counted. */
   readonly remind: number | null;
+  /** Unfinished work past the late limit, for the tab; null while searching. */
+  readonly late: number | null;
   /** Whether the store asks for reviews after pickup (it has a review link). */
   readonly asksReviews: boolean;
 }
@@ -266,6 +268,11 @@ export function RepairBoardPage({
           ? ((await rt.query('countTickets', { filter: boardFilter('pickup', rt.userId, 0) }))
               .rows[0]?.count ?? 0)
           : null;
+      // Late work carries its count, so it shows from any queue.
+      const late = searching
+        ? null
+        : ((await rt.query('countTickets', { filter: boardFilter('late', rt.userId, 0, due) }))
+            .rows[0]?.count ?? 0);
       // Customers due a reminder today carry their count, so the counter sees them from any queue.
       const remind =
         !searching && flagsUncollected(can)
@@ -287,6 +294,7 @@ export function RepairBoardPage({
         scope,
         pickup,
         remind,
+        late,
         lastCheck,
         asksReviews: reminders.reviewLink !== null,
         rows,
@@ -534,6 +542,7 @@ export function RepairBoardPage({
                     const label = boardViewLabel(value, {
                       pickup: loaded?.pickup ?? null,
                       remind: loaded?.remind ?? null,
+                      late: loaded?.late ?? null,
                     });
                     return { value, label: tn(label.key), count: label.count };
                   })}

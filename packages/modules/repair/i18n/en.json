@@ -123,7 +123,7 @@
     },
     "missing": "Not found at the check",
     "reminded": "Reminded {count}x",
-    "late": "Not finished for {days} days"
+    "late": "Late {days} days"
   },
   "cancel": {
     "refundsDp": "At pickup, the customer gets {amount} of the DP back.",
@@ -829,7 +829,7 @@
     "phoneHint": "Every slip from this phone prints on this paper."
   },
   "uncollected": {
-    "title": "Time limits and reminders",
+    "title": "Time limits",
     "summary": "When work is late, customers are reminded and asked for a review",
     "intro": "A repaired or cancelled phone still in the store is flagged after this many days.",
     "days": "Flag as not collected after (days)",
@@ -1333,7 +1333,7 @@
   },
   "late": {
     "title": "Late work",
-    "days": "Late when not finished after (days)",
+    "days": "Not finished after (days)",
     "intro": "Work waiting for a part is not counted.",
     "hint": "Enter 1 to 60 days."
   }

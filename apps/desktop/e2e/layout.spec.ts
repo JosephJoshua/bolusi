@@ -96,7 +96,7 @@ for (const [width, height] of [
     await expect(page.getByText('Agustina Rumbiak').first()).toBeVisible();
     await check(`board-remind-${size}`);
     await page.getByTestId('repair.desk.board.views.late').click();
-    await expect(page.getByText(/hari belum selesai/).first()).toBeVisible();
+    await expect(page.getByText(/^Terlambat \d+ hari$/).first()).toBeVisible();
     await check(`board-late-${size}`);
     await page.getByTestId('repair.desk.board.views.review').click();
     await expect(page.getByText('Yakob Tabuni').first()).toBeVisible();
@@ -444,10 +444,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('repair.desk.options.grades.rows')).toBeVisible();
     await check(`grades-${size}`);
     // When work is late, customers are reminded, and a phone counts as not collected.
-    await page
-      .getByRole('button', { name: 'Batas waktu dan pengingat', exact: true })
-      .first()
-      .click();
+    await page.getByRole('button', { name: 'Batas waktu', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.uncollected.lateDays')).toBeVisible();
     await check(`time-limits-${size}`);
     // What AI cost this month against each limit, and changing one.

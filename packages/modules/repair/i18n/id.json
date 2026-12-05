@@ -123,7 +123,7 @@
     },
     "missing": "Tidak ditemukan saat cek",
     "reminded": "Dikabari {count} kali",
-    "late": "{days} hari belum selesai"
+    "late": "Terlambat {days} hari"
   },
   "cancel": {
     "refundsDp": "Saat mengambil HP, pelanggan menerima kembali {amount} dari DP.",
@@ -829,7 +829,7 @@
     "phoneHint": "Semua nota dari HP ini dicetak di kertas ini."
   },
   "uncollected": {
-    "title": "Batas waktu dan pengingat",
+    "title": "Batas waktu",
     "summary": "Kapan servisan terlambat, pelanggan dikabari, dan dimintai ulasan",
     "intro": "HP yang selesai atau dibatalkan tetapi belum diambil akan ditandai setelah jumlah hari ini.",
     "days": "Tandai belum diambil setelah (hari)",
@@ -1333,7 +1333,7 @@
   },
   "late": {
     "title": "Servisan terlambat",
-    "days": "Terlambat jika belum selesai setelah (hari)",
+    "days": "Belum selesai setelah (hari)",
     "intro": "Servisan yang menunggu sparepart tidak dihitung.",
     "hint": "Isi 1 sampai 60 hari."
   }

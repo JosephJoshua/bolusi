@@ -148,7 +148,7 @@ export interface RemindersFormState extends SettingsFormBase {
 const digits = (typed: string, max: number): string => typed.replace(/\D/g, '').slice(0, max);
 
 /**
- * "Batas waktu dan pengingat": when unfinished work is late, when a waiting phone's customer is
+ * "Batas waktu": when unfinished work is late, when a waiting phone's customer is
  * reminded, when it is flagged as not collected, and the review ask after pickup. One save sends
  * each changed setting.
  */

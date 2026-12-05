@@ -1291,11 +1291,11 @@ test('work in the store past the late limit is on the Terlambat list, saying for
   page,
 }) => {
   await open(page, 'technician');
+  // The tab carries its count, so late work shows from any list.
+  await expect(page.getByTestId('repair.board.views.late')).toHaveText(/^Terlambat\s*1$/);
   await tap(page, 'repair.board.views.late');
   await expect(page.getByTestId('repair.board.row.t-12')).toBeVisible();
-  await expect(page.getByTestId('repair.board.row.t-12.late')).toContainText(
-    '5 hari belum selesai',
-  );
+  await expect(page.getByTestId('repair.board.row.t-12.late')).toContainText('Terlambat 5 hari');
   // Waiting for a part is not late, however long; nor is work that came in yesterday.
   await expect(page.getByTestId('repair.board.row.t-3')).toHaveCount(0);
   await expect(page.getByTestId('repair.board.row.t-2')).toHaveCount(0);
