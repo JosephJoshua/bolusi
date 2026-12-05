@@ -130,6 +130,7 @@ import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
 import {
   REPAIR_MODULE_ID,
   keptIntakeDraft,
+  landsOnBeranda,
   opensAttention,
   parseIntakeDraft,
   parseRepairDraft,
@@ -154,7 +155,12 @@ import {
   tpay,
   type PayRuntime,
 } from '@bolusi/modules/pay/screens';
-import { managesCategories, managesPaymentMethods, opensKas } from '@bolusi/modules/money';
+import {
+  managesCategories,
+  managesPaymentMethods,
+  opensKas,
+  type CostPrefill,
+} from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { opensParts } from '@bolusi/modules/inventory';
 import { managesSearchWords } from '@bolusi/modules/search-words';
@@ -1011,9 +1017,12 @@ export default function App(props: AppProps): React.JSX.Element {
     ...(showsKas ? (['kas'] as const) : []),
     ...(showsItems ? (['items'] as const) : []),
   ];
-  // A tab taken away (a grant changed) or another person's pick falls back to the first place
-  // where work waits: Beranda leads the tabs, but the day starts on Perlu dicek or Servisan.
-  const startTab: HomeTab = homeTabs.find((one) => one !== 'beranda') ?? 'repair';
+  // A tab taken away (a grant changed) or another person's pick falls back to where their day
+  // starts: Beranda for owners, else the first place where work waits (Perlu dicek or Servisan).
+  const startTab: HomeTab =
+    showsBeranda && props.repair !== undefined && landsOnBeranda(props.repair)
+      ? 'beranda'
+      : (homeTabs.find((one) => one !== 'beranda') ?? 'repair');
   const tab: HomeTab =
     currentUser !== null && homeTab.userId === currentUser.id && homeTabs.includes(homeTab.tab)
       ? homeTab.tab
@@ -1030,6 +1039,10 @@ export default function App(props: AppProps): React.JSX.Element {
   const askNonce = useRef(0);
   const [repairOpen, setRepairOpen] = useState<PlaceOpen<RepairOpenTarget> | null>(null);
   const [itemsOpen, setItemsOpen] = useState<PlaceOpen<ItemsOpenTarget> | null>(null);
+  const [kasOpen, setKasOpen] = useState<PlaceOpen<CostPrefill> | null>(null);
+  useEffect(() => {
+    if (kasOpen !== null) setKasOpen(null);
+  }, [kasOpen]);
   // An ask is taken up by the place in the same commit (a child's effect runs before this one), so
   // it is dropped at once: a later remount (a lock, another person) must not open it again.
   useEffect(() => {
@@ -1778,6 +1791,24 @@ export default function App(props: AppProps): React.JSX.Element {
                       controls={props.assistant}
                       useVoiceRecorder={props.useVoiceRecorder}
                       onClose={() => setRoute('home')}
+                      // A drafted store cost opens filled on Kas, where it is checked and saved.
+                      onOpenDraft={
+                        showsKas
+                          ? (draft) => {
+                              askNonce.current += 1;
+                              setKasOpen({
+                                nonce: askNonce.current,
+                                target: {
+                                  amountRp: draft.amountRp,
+                                  reason: draft.reason,
+                                  categoryId: draft.categoryId,
+                                },
+                              });
+                              setRoute('home');
+                              selectTab('kas');
+                            }
+                          : undefined
+                      }
                     />
                   );
                 }
@@ -2047,6 +2078,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                 pay={payRuntime}
                                 showsDrawer={showsDrawer}
                                 onOpenSyncStatus={openSyncStatus}
+                                open={kasOpen}
                               />
                             </ShellTabsProvider>
                           </View>

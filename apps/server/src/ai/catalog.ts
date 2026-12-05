@@ -897,6 +897,14 @@ async function labelsOf(
  * A category's name as the business keeps it: the owner's typed name, else the built-in's
  * Indonesian name; a record filed under none reads as "Lainnya", as Kas shows it.
  */
+/** The business's store-cost categories, as the Kas form offers them (not "Lainnya"). */
+export async function costCategories(
+  db: TenantDb,
+): Promise<{ readonly id: string; readonly name: string }[]> {
+  const labels = await categoryLabels(db, 'expense');
+  return [...labels].flatMap(([id, name]) => (id === '' ? [] : [{ id, name }]));
+}
+
 async function categoryLabels(
   db: TenantDb,
   kind: CategoryKind,

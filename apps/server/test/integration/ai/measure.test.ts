@@ -5,6 +5,7 @@ import {
   type AskRes,
   type MeasureRes,
   type OverviewRes,
+  type SummaryRes,
 } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
@@ -25,7 +26,7 @@ let calls: AiRequest<unknown>[];
 let plan: AskPlan;
 beforeEach(async () => {
   calls = [];
-  plan = { queries: [], cannot: null, clarify: null };
+  plan = { queries: [], cannot: null, clarify: null, cost: null };
   // The plan call asks for JSON; the answer call is plain text, worded from what it was given.
   const ai: AiGateway = {
     async run(_caller, feature, request) {
@@ -297,6 +298,7 @@ test('a question is answered from the measures the server counted, as the person
     ],
     cannot: null,
     clarify: null,
+    cost: null,
   };
   const res = await ask(device.token, manager, 'Berapa servisan masuk hari ini?');
   expect(res.status).toBe(200);
@@ -313,7 +315,7 @@ test('a question is answered from the measures the server counted, as the person
 
 test('a question no measure answers says so without a second call; the counter may not ask', async () => {
   const { device, manager, cashier } = await setup();
-  plan = { queries: [], cannot: 'Stok belum bisa ditanyakan.', clarify: null };
+  plan = { queries: [], cannot: 'Stok belum bisa ditanyakan.', clarify: null, cost: null };
   const res = await ask(device.token, manager, 'Stok LCD berapa?');
   expect(res.body).toStrictEqual({
     answer: 'Stok belum bisa ditanyakan.',
@@ -532,6 +534,7 @@ test('a planned breakdown its measure does not take is dropped, the rest still c
     ],
     cannot: null,
     clarify: null,
+    cost: null,
   };
   const res = await ask(device.token, manager, 'Biaya toko hari ini untuk apa saja?');
   expect(res.status).toBe(200);
@@ -1010,6 +1013,7 @@ test('a planned filter narrows the figure; one its measure does not take drops t
     ],
     cannot: null,
     clarify: null,
+    cost: null,
   };
   const res = await ask(device.token, manager, 'Berapa HP Xiaomi masuk hari ini?');
   expect(res.status).toBe(200);
@@ -1061,7 +1065,7 @@ test('a follow-up reads its conversation, which only its person can open, rate o
     storeIds: null,
     filter: none,
   };
-  plan = { queries: [query], cannot: null, clarify: null };
+  plan = { queries: [query], cannot: null, clarify: null, cost: null };
   const first = await askIn(device.token, manager, 'Berapa servisan masuk hari ini?');
   expect(first.status).toBe(200);
   expect(first.body.followUps).toStrictEqual(['Bagaimana dengan bulan lalu?']);
@@ -1069,7 +1073,7 @@ test('a follow-up reads its conversation, which only its person can open, rate o
 
   // The follow-up's plan call reads the first question, what it counted and its answer.
   calls = [];
-  plan = { queries: [{ ...query, by: 'store' }], cannot: null, clarify: null };
+  plan = { queries: [{ ...query, by: 'store' }], cannot: null, clarify: null, cost: null };
   const second = await askIn(device.token, manager, 'Per toko?', conversationId);
   expect(second.body.conversationId).toBe(conversationId);
   const history = calls[0]!.messages
@@ -1085,6 +1089,7 @@ test('a follow-up reads its conversation, which only its person can open, rate o
     queries: [],
     cannot: null,
     clarify: { question: 'Bulan ini atau bulan lalu?', choices: ['Bulan ini', 'Bulan lalu'] },
+    cost: null,
   };
   const back = await askIn(device.token, manager, 'Berapa biayanya?', conversationId);
   expect(back.body).toMatchObject({
@@ -1163,6 +1168,7 @@ test('an answer from a figure the person may no longer read is not shown again',
     ],
     cannot: null,
     clarify: null,
+    cost: null,
   };
   const asked = await askIn(device.token, manager, 'Berapa servisan masuk hari ini?');
   const conversationId = asked.body.conversationId as string;
@@ -1224,6 +1230,120 @@ test('a question asked out loud is written down for whoever may ask, and nothing
     ).status,
   ).toBe(422);
   expect(calls).toHaveLength(1);
+});
+
+test('a store cost asked for is drafted as the Kas form to check, for whoever may take cash out', async () => {
+  const { device, manager } = await setup();
+  plan = {
+    queries: [],
+    cannot: null,
+    clarify: null,
+    cost: { amountRp: 350_000, reason: ' token listrik ', categoryId: 'utilities' },
+  };
+  const asked = await askIn(device.token, manager, 'Catat biaya token listrik 350 ribu');
+  expect(asked.status).toBe(200);
+  expect(asked.body.drafts).toStrictEqual([
+    {
+      kind: 'money.cost',
+      amountRp: 350_000,
+      reason: 'token listrik',
+      categoryId: 'utilities',
+      categoryName: expect.any(String),
+    },
+  ]);
+  expect(asked.body.results).toStrictEqual([]);
+  // One call: the form is filled, nothing is counted or worded.
+  expect(calls).toHaveLength(1);
+  // The planner was offered the business's cost categories.
+  expect(calls[0]!.system).toContain('utilities');
+  // A category the business does not have, and an amount past the cap, are left to the person.
+  plan = {
+    queries: [],
+    cannot: null,
+    clarify: null,
+    cost: { amountRp: 5_000_000_000, reason: 'sewa', categoryId: 'made-up' },
+  };
+  const odd = await askIn(device.token, manager, 'Catat sewa', asked.body.conversationId);
+  expect(odd.body.drafts).toStrictEqual([
+    { kind: 'money.cost', amountRp: null, reason: 'sewa', categoryId: null, categoryName: null },
+  ]);
+  // The follow-up read the earlier draft.
+  const history = calls
+    .at(-1)!
+    .messages.flatMap((message) => message.parts.map((part) => ('text' in part ? part.text : '')))
+    .join('\n');
+  expect(history).toContain('Drafted:');
+  // Opened again, the draft is there to open again.
+  const opened = await conversations(device.token, manager, `/${asked.body.conversationId!}`);
+  expect((opened.body as { turns: { drafts?: unknown }[] }).turns[0]!.drafts).toStrictEqual(
+    asked.body.drafts,
+  );
+});
+
+async function summary(token: string, userId: string, day: string) {
+  const res = await h.app.request(`http://srv.test/v1/ai/summary?day=${day}`, {
+    headers: { Authorization: `Bearer ${token}`, ...(await asPerson(h, token, userId)) },
+  });
+  return { status: res.status, body: (await res.json()) as SummaryRes };
+}
+
+test('the evening summary sets each store day beside its usual day and says what stood out', async () => {
+  const { p, storeA, device, manager, cashier } = await setup();
+  // Twenty working days in Sorong Kota, each with ten servisan and Rp 1.000.000 paid; Sundays
+  // closed. Then 30 Nov: one servisan, the usual payments, and a Rp 750.000 refund.
+  for (let back = 1; back <= 24; back++) {
+    const at = NOV30 - back * 24 * HOUR;
+    if (new Date(at).getUTCDay() === 0) continue;
+    for (let n = 0; n < 10; n++) await ticket(p.tenantId, storeA, manager, at + n);
+    await payment(p.tenantId, storeA, manager, at, 1_000_000);
+  }
+  await ticket(p.tenantId, storeA, manager, NOV30);
+  await payment(p.tenantId, storeA, manager, NOV30, 1_000_000);
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: uuidv7(NOV30 + 1),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      kind: 'refund_paid',
+      amount: '750000',
+      createdAt: String(NOV30 + 1),
+      createdBy: manager,
+    })
+    .execute();
+
+  // Read at 21.00 WIT on the day itself.
+  h.clock.set(NOV30 + 11 * HOUR);
+  const owner = await summary(device.token, p.ownerUserId, '2026-11-30');
+  expect(owner.status).toBe(200);
+  const sorong = owner.body.stores.find((store) => store.id === storeA)!;
+  const figure = (measure: string) => sorong.figures.find((one) => one.measure === measure)!;
+  // Closed Sundays are not counted as slow days: the usual day is ten servisan.
+  expect(figure('repair.received')).toMatchObject({
+    value: 1,
+    usual: { median: 10 },
+    stands: 'low',
+  });
+  expect(figure('money.payments')).toMatchObject({ value: 1_000_000, stands: null });
+  expect(figure('money.refunds')).toMatchObject({ value: 750_000, stands: 'high' });
+  expect(figure('repair.returned').stands).toBeNull();
+  // The fixed checks stand beside the figures, counted the way the catalog counts them.
+  expect(sorong.checks).toStrictEqual([
+    { measure: 'repair.late', value: 0 },
+    { measure: 'inventory.low', value: 0 },
+  ]);
+  // Sentani has no history: its figures are shown with no usual day, nothing flagged.
+  const sentani = owner.body.stores.find((store) => store.id !== storeA)!;
+  expect(sentani.figures.every((one) => one.usual === null && one.stands === null)).toBe(true);
+
+  // A Manajer sees only their store; whoever may not ask AI gets nothing.
+  const theirs = await summary(device.token, manager, '2026-11-30');
+  expect(theirs.body.stores.map((store) => store.id)).toStrictEqual([storeA]);
+  expect((await summary(device.token, cashier, '2026-11-30')).status).toBe(403);
+  // A day that does not exist is refused, never rolled into March; so is one still to come.
+  expect((await summary(device.token, p.ownerUserId, '2026-02-31')).status).toBe(422);
+  expect((await summary(device.token, p.ownerUserId, '2026-13-01')).status).toBe(422);
+  expect((await summary(device.token, p.ownerUserId, '2026-12-01')).status).toBe(422);
 });
 
 test('cash is read from the drawers only, a drawer kept to some roles only for who manages accounts', async () => {

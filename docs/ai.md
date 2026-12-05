@@ -201,8 +201,9 @@ says so. Nothing is cached on the device (least-privilege sync), so with no conn
 Beranda says so and offers "Coba lagi". Taking a chart off asks first.
 
 Beranda is the first tab on the phone and the top of the PC sidebar, only for someone with
-Tanya AI; Tanya AI itself opens from it. The app still opens on Perlu dicek (or Servisan),
-because that is where the counter's day starts.
+Tanya AI; Tanya AI itself opens from it. Owners (whoever reads supplier bills) open the app on
+Beranda; a Manajer and the counter still open on Perlu dicek (or Servisan), where their day
+starts (`landsOnBeranda`).
 
 ## Conversations
 
@@ -235,3 +236,42 @@ on phones (`expo-audio`, `src/media/native-voice.ts`), mono at 16 kbit/s, at mos
 counted against the same budget. The rules (start, the clock and its stop at a
 minute, a tap that is too short, a late result after Batal) live in `useVoice` in
 screen-kit; each app only brings its recorder.
+
+## Drafted actions
+
+Tanya AI can fill in work for the person to check and save on its usual screen
+(2026-12-05). The planner returns a draft instead of queries; the server checks it
+against the person's permission and the business's own lists, keeps it with the
+turn, and the answer shows it as a card. Its button opens the normal form already
+filled; nothing is saved until the person presses that form's own button, so the
+usual rules, limits and approvals apply.
+
+- **Biaya toko**: "catat biaya token listrik 350 ribu" opens Kas'
+  Uang keluar/masuk as a store cost with the amount, what it was for and the
+  category. Drafted only for someone who may take money out of this store's
+  drawer (`money.move_cash`); a category the business does not have, or an amount
+  past Rp 1 miliar, is left for the person to fill in.
+
+## Evening summary
+
+At closing time owners get the store day in one place (agreed 2026-11-28). It is
+built in three layers; the first two are counted, never guessed:
+
+1. **Fixed checks** we already know: cheating rules from Perlu dicek, and, in the
+   summary's `checks`, servisan past the store's late days (`repair.late`) and
+   parts under their minimum (`inventory.low`).
+2. **Outliers** (`GET /v1/ai/summary`, `ai/summary.ts`, 2026-12-05): received,
+   handed back, cancelled, payments, refunds and store costs per store, each beside
+   the store's usual day. The usual day comes from the store's own open days among
+   the previous 28. A day with no servisan and no payment (of those the person may
+   read) is closed, so a shut Sunday is never a slow day. The range is the median plus or minus three robust
+   spreads, and the spread is never under 1 servisan, Rp 100.000 or a quarter of
+   the median. Refunds, cancellations and costs stand out when high; servisan taken
+   in and payments stand out when low on a day the store worked. A store with fewer
+   than 14 open days has no usual day yet. It is counted as the person through the
+   catalog, so each figure covers only stores where they may read it. No model, no
+   cost.
+3. **A nightly AI look** (about Rp 3.000 a night, up to 15 read-only catalog and
+   history queries) adds "Temuan AI, perlu dilihat", each citing what it read and
+   rated "Berguna" or "Bukan masalah" so dismissed patterns stop coming back.
+   Findings about one staff member go to owners only.

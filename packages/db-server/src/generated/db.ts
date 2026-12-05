@@ -86,6 +86,7 @@ export interface AiTurns {
   answer: string | null;
   conversationId: string;
   createdAt: Int8;
+  drafts: Generated<Json>;
   followUps: Json;
   helpful: boolean | null;
   id: string;

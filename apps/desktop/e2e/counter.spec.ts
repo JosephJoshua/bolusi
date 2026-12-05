@@ -887,6 +887,7 @@ test('an owner checks a servisan whose first price came in below the list', asyn
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page.getByTestId('nav.attention').click();
   // Its own tab in Perlu dicek; the row opens beside the table, with marking it checked there.
   const tab = page.getByRole('tab', { name: /Harga di bawah daftar/ });
   // The count is a badge beside the label, never "(1)" in it.

@@ -5,7 +5,7 @@
  * owner lowering a bill.
  */
 import { useReceiveDebt } from '../receive-debt.js';
-import { useCashCount, useCashMove, useSettleCount } from '../cash-forms.js';
+import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
 import { formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 import {
@@ -239,10 +239,13 @@ export function MoveCashStep({
   onCancel,
   testID = 'money.move',
   onRegisterDiscardGuard,
+  prefill,
 }: StepProps & {
   readonly testID?: string | undefined;
+  /** A store cost filled in by Tanya AI, to check and save. */
+  readonly prefill?: CostPrefill | null | undefined;
 }): React.JSX.Element {
-  const move = useCashMove(onDone);
+  const move = useCashMove(onDone, prefill);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
   const { reason, setReason, banks, depositAccount, missing, submit } = move;
   const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
@@ -290,6 +293,42 @@ export function MoveCashStep({
     </View>
   ) : null;
 
+  // What the person checks; a draft from Tanya AI opens with it first, where it is in view.
+  const drafted = prefill !== undefined && prefill !== null;
+  const checked = (
+    <>
+      <View style={styles.gap}>
+        <AmountField
+          label={tm('money.pay.amount')}
+          digits={digits}
+          onChange={setDigits}
+          testID={`${testID}.amount`}
+        />
+        {/* Above the limit the amount says, under it, who decides and what comes after. */}
+        {missing === null && !blocked && ask.asking ? (
+          <Text style={styles.hint} testID={`${testID}.askHint`}>
+            {cashMoveHint(move)}
+          </Text>
+        ) : null}
+        {/* The receipt's own total, where it differs from the amount or was read unclearly. */}
+        {move.amountNote === null ? null : (
+          <Text style={[styles.hint, styles.receiptWarning]} testID={`${testID}.amountNote`}>
+            {move.amountNote}
+          </Text>
+        )}
+      </View>
+      <View style={styles.gap}>
+        <TextInput
+          label={tm('money.move.reason')}
+          value={reason}
+          onChangeText={setReason}
+          maxLength={MAX_REASON}
+          testID={`${testID}.reason`}
+        />
+      </View>
+    </>
+  );
+
   return (
     <FlowScreen
       chrome={chrome}
@@ -310,6 +349,13 @@ export function MoveCashStep({
           {move.fromDrawer}
         </Text>
       )}
+      {drafted ? (
+        <>
+          {checked}
+          {/* The fields below start a section of their own, as the amount does elsewhere. */}
+          <View style={styles.gap} />
+        </>
+      ) : null}
       <Text style={styles.fieldLabel}>{tm('money.move.kind')}</Text>
       <SegmentedControl
         options={kinds.map((option) => ({
@@ -386,35 +432,7 @@ export function MoveCashStep({
           )}
         </View>
       ) : null}
-      <View style={styles.gap}>
-        <AmountField
-          label={tm('money.pay.amount')}
-          digits={digits}
-          onChange={setDigits}
-          testID={`${testID}.amount`}
-        />
-        {/* Above the limit the amount says, under it, who decides and what comes after. */}
-        {missing === null && !blocked && ask.asking ? (
-          <Text style={styles.hint} testID={`${testID}.askHint`}>
-            {cashMoveHint(move)}
-          </Text>
-        ) : null}
-        {/* The receipt's own total, where it differs from the amount or was read unclearly. */}
-        {move.amountNote === null ? null : (
-          <Text style={[styles.hint, styles.receiptWarning]} testID={`${testID}.amountNote`}>
-            {move.amountNote}
-          </Text>
-        )}
-      </View>
-      <View style={styles.gap}>
-        <TextInput
-          label={tm('money.move.reason')}
-          value={reason}
-          onChangeText={setReason}
-          maxLength={MAX_REASON}
-          testID={`${testID}.reason`}
-        />
-      </View>
+      {drafted ? null : checked}
       {move.receiptScans ? null : receiptBlock}
     </FlowScreen>
   );

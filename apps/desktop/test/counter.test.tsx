@@ -462,10 +462,12 @@ describe('counter app over demo data', () => {
     expect(screen.queryByTestId('repair.desk.ticket.action.answerCancel')).toBeNull();
   });
 
-  it('opens an owner on Perlu dicek, which opens the request on its answer', async () => {
+  it('opens an owner on Beranda, a tab from Perlu dicek, which opens the request on its answer', async () => {
     renderApp();
     fireEvent.pointerDown(byTestId('desktop.person'), { button: 0, pointerType: 'mouse' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Andi Pratama' }));
+    await screen.findByTestId('desktop.beranda');
+    fireEvent.click(byTestId('nav.attention'));
     // The demo's counter asked for a discount on Yohanis Wenda's servisan: it waits on the owner.
     const requests = await screen.findByTestId('repair.desk.attention.requests');
     expect(within(requests).getByText(/Yohanis Wenda/)).toBeTruthy();

@@ -14,12 +14,13 @@ import {
   assistantFailure,
   assistantKept,
   transcribedText,
+  type AnsweredDraft,
   voiceFailure,
   voiceListening,
   type AssistantConversation,
   type AssistantOutcome,
 } from '@bolusi/device/models/assistant/model';
-import { AI_CONVERSATION_KEEP_DAYS } from '@bolusi/schemas';
+import { AI_CONVERSATION_KEEP_DAYS, type AiDraft } from '@bolusi/schemas';
 import { t } from '@bolusi/i18n';
 import {
   useChartSaves,
@@ -59,6 +60,7 @@ import {
   Trash2,
   WifiOff,
   X,
+  ArrowRight,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -69,10 +71,13 @@ const TEST_ID = 'desktop.assistant';
 export function AssistantPage({
   controls,
   onBack,
+  onOpenDraft,
 }: {
   readonly controls: AssistantControls;
   /** Back to Beranda, where Tanya AI opens from. */
   readonly onBack: () => void;
+  /** Opens a drafted piece of work filled on its usual page; absent where it cannot open. */
+  readonly onOpenDraft?: ((draft: AiDraft) => void) | undefined;
 }): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
@@ -154,6 +159,7 @@ export function AssistantPage({
         <Conversation
           chat={chat}
           transcribe={controls.transcribe}
+          onOpenDraft={onOpenDraft}
           openFailed={openFailed}
           figureFooter={(key, spec) => (
             <SaveChart state={saves.state(key)} onSave={() => saves.save(key, spec)} />
@@ -210,7 +216,7 @@ function History({
     return <p className="text-small text-text-muted">{t('auth.assistant.history.empty')}</p>;
   }
   return (
-    <ul className="-mx-2 flex min-h-0 flex-col gap-0.5 overflow-y-auto">
+    <ul className="-mx-2 flex min-h-0 flex-col gap-1 overflow-y-auto">
       {state.conversations.map((conversation) => (
         <li key={conversation.id} className="group relative">
           <button
@@ -246,11 +252,13 @@ function History({
 function Conversation({
   chat,
   transcribe,
+  onOpenDraft,
   openFailed,
   figureFooter,
 }: {
   readonly chat: ChatState<AssistantOutcome>;
   readonly transcribe: AssistantControls['transcribe'];
+  readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
   readonly openFailed: string | null;
   readonly figureFooter: (
     key: string,
@@ -298,6 +306,17 @@ function Conversation({
     if (at instanceof HTMLElement) at.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [asked]);
   const last = chat.turns[chat.turns.length - 1];
+  // An answer that drafted work is read to its end, so the button that opens the draft is in view.
+  const drafted =
+    last?.outcome?.kind === 'answered' && !last.hidden && last.outcome.answer.drafts.length > 0
+      ? last.key
+      : null;
+  useEffect(() => {
+    if (drafted === null) return;
+    const cards = scroller.current?.querySelectorAll(`[data-testid="${TEST_ID}.draft"]`);
+    const card = cards?.[cards.length - 1];
+    if (card instanceof HTMLElement) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [drafted]);
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
   const followUpList =
@@ -361,6 +380,7 @@ function Conversation({
                   asking={chat.asking}
                   onAsk={chat.ask}
                   onRate={(helpful) => chat.rate(turn.key, helpful)}
+                  onOpenDraft={onOpenDraft}
                   figureFooter={figureFooter}
                 />
                 {latest ? followUpList : null}
@@ -538,12 +558,14 @@ function Turn({
   asking,
   onAsk,
   onRate,
+  onOpenDraft,
   figureFooter,
 }: {
   readonly turn: ChatTurn<AssistantOutcome>;
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
+  readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
   readonly figureFooter: Parameters<typeof Conversation>[0]['figureFooter'];
 }): React.JSX.Element {
   const outcome = turn.outcome;
@@ -603,6 +625,9 @@ function Turn({
               <Rating helpful={turn.helpful} onRate={onRate} />
             )}
           </section>
+          {outcome.answer.drafts.map((draft) => (
+            <DraftCard key={draft.key} draft={draft} onOpen={onOpenDraft} />
+          ))}
           {outcome.answer.figures.length === 0 ? null : (
             <section className="flex flex-col gap-2">
               <h3 className="text-small font-semibold text-text-muted">
@@ -622,6 +647,41 @@ function Turn({
         </>
       )}
     </article>
+  );
+}
+
+/** Work the answer filled in, and the button that opens it on its usual page to save. */
+function DraftCard({
+  draft,
+  onOpen,
+}: {
+  readonly draft: AnsweredDraft;
+  readonly onOpen: ((draft: AiDraft) => void) | undefined;
+}): React.JSX.Element {
+  const [amount, ...rest] = draft.lines;
+  return (
+    <section
+      className="flex items-center gap-4 rounded-md border border-border bg-surface p-4"
+      data-testid={`${TEST_ID}.draft`}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="text-small font-semibold text-text-muted">
+          {t('auth.assistant.draft.label')}
+        </p>
+        <p className="text-body font-semibold text-text">{draft.title}</p>
+        <p className="text-heading font-semibold tabular-nums text-text">{amount}</p>
+        {rest.length === 0 ? null : <p className="text-body text-text">{rest.join(' · ')}</p>}
+      </div>
+      {onOpen === undefined ? null : (
+        <Button
+          variant="primary"
+          icon={ArrowRight}
+          label={draft.open}
+          onClick={() => onOpen(draft.draft)}
+          data-testid={`${TEST_ID}.draftOpen`}
+        />
+      )}
+    </section>
   );
 }
 

@@ -613,3 +613,26 @@ test('Batas biaya AI: a row opens its limit, and the saved amount is what the ro
   );
   await expect(page.getByText('Batas seluruh usaha disimpan.').first()).toBeVisible();
 });
+
+test('Tanya AI: a store cost asked for is drafted, and opens filled on Kas to check and save', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('shell-tabs.beranda').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page
+    .getByTestId('assistant-question.field')
+    .first()
+    .fill('Catat biaya token listrik 350 ribu');
+  await page.getByTestId('assistant-ask').click();
+  const draft = page.getByTestId('assistant-draft');
+  await expect(draft).toContainText('Rp 350.000');
+  await expect(draft).toContainText('Token listrik');
+  await expect(draft).toContainText('Listrik & air');
+  await check(page, 'screens', 'assistant-draft');
+  await page.getByTestId('assistant-draft-open').click();
+  // The filled form, nothing saved: the person checks it and presses its own button.
+  await expect(page.getByTestId('money.move.amount.field')).toHaveValue('350.000');
+  await expect(page.getByTestId('money.move.reason.field')).toHaveValue('Token listrik');
+  await check(page, 'screens', 'assistant-draft-kas');
+});

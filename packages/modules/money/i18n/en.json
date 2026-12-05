@@ -165,6 +165,7 @@
     "hintReason": "Enter a description.",
     "noAccount": "The store has no bank account yet. Ask an owner to add one.",
     "aboveDrawer": "The drawer only has {amount}. Lower the amount first.",
+    "aboveDrawerAccount": "The drawer only has {amount}. Pay from an account or lower the amount.",
     "to": "To drawer",
     "hintTo": "Pick the drawer to move the cash to.",
     "category": "Category",
