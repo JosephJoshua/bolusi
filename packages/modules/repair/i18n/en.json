@@ -1101,6 +1101,8 @@
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
     "col": {
       "what": "What",
+      "on": "On",
+      "note": "Details",
       "meta": "Who and when",
       "value": "Amount"
     },
@@ -1282,7 +1284,8 @@
       "value": "{percent}%",
       "save": "Save",
       "saved": "Minimum margin saved.",
-      "detail": "Margin {margin}% · cost {cost} · {part}",
+      "detail": "Margin {margin}%, minimum {minimum}%",
+      "part": "{part} · cost {cost}",
       "now": "Price now {amount}",
       "use": "Use {amount}",
       "keep": "Keep price",

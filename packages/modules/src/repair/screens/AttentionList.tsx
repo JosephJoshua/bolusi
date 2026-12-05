@@ -53,6 +53,7 @@ import {
   attentionEmpty,
   attentionGroups,
   readAttention,
+  unbrokenParts,
   useMarkAllCountsChecked,
   useMarkCountChecked,
   type AttentionCount,
@@ -425,7 +426,8 @@ export function AttentionList({
 
 /**
  * One row of Perlu dicek, whatever its section: what happened in bold with its value top-aligned
- * beside it, what it is on under it, then who and when, muted. The whole row opens it.
+ * beside it, the reason under it, then what it is on, who and when on one muted line. The whole
+ * row opens it.
  */
 function AttentionRow({
   line,
@@ -460,7 +462,10 @@ function AttentionRow({
   );
 }
 
-/** The three lines of an `AttentionLine`, shared by a row and a flagged record's sheet. */
+/**
+ * A row's lines: what happened with its value, the reason in text colour where there is one, then
+ * one muted line of what it is on, who and when, so the eye runs down titles and reasons only.
+ */
 function LineText({
   line,
   testID,
@@ -468,6 +473,10 @@ function LineText({
   readonly line: AttentionLine;
   readonly testID: string;
 }): React.JSX.Element {
+  // Wraps between its parts, never inside a name or a time, and who with when stay together.
+  const context = [unbrokenParts(line.on ?? ''), unbrokenParts(line.meta, META_UNBROKEN)]
+    .filter((part) => part !== '')
+    .join('\u00A0· ');
   return (
     <>
       <View style={styles.first}>
@@ -489,11 +498,10 @@ function LineText({
           </Text>
         )}
       </View>
-      {line.on === null ? null : <Text style={styles.on}>{line.on}</Text>}
       {line.note === null ? null : (
         <Text style={[styles.note, line.noteWarns === true && styles.noteWarns]}>{line.note}</Text>
       )}
-      {line.meta === '' ? null : <Text style={styles.meta}>{line.meta}</Text>}
+      {context === '' ? null : <Text style={styles.meta}>{context}</Text>}
     </>
   );
 }
@@ -667,6 +675,9 @@ function CountRow({
 
 /** The rows a section shows before "Lihat semua", so the sections under a long one stay near. */
 const SECTION_ROWS = 5;
+
+/** Who and when ("Budi Santoso · 19/07 15.00") stay on one line up to this long. */
+const META_UNBROKEN = 32;
 
 const styles = StyleSheet.create({
   row: {
