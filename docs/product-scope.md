@@ -365,7 +365,9 @@ WhatsApp message and a person presses send. All of it works offline.
   customer was told, and the phone leaves the list until its next reminder.
 - **After pickup, only a review ask:** a store can ask customers for a review a
   few days after pickup, with a check that the phone works. Off until the owner
-  sets the review link. No "warranty ends soon" message.
+  sets the review link. Each customer is asked once, and an ask not sent within
+  two weeks of falling due is dropped ("Minta ulasan"). No "warranty ends soon"
+  message.
 - **Past repairs:** each servisan lists the customer's other servisan in the
   store (when, phone, number, status, complaint and amount), each a tap away.
   Full customer records wait for the customer module.

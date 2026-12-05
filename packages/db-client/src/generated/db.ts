@@ -879,6 +879,16 @@ export interface RepairStorePrintSettings {
   updatedBy: string;
 }
 
+export interface RepairStoreReminders {
+  pickupDaysJson: string;
+  reviewDays: number;
+  reviewLink: string | null;
+  storeId: string | null;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface RepairStoreUncollected {
   days: number;
   storeId: string | null;
@@ -1145,6 +1155,7 @@ export interface DB {
   repairStoreIntakeOptions: RepairStoreIntakeOptions;
   repairStorePrices: RepairStorePrices;
   repairStorePrintSettings: RepairStorePrintSettings;
+  repairStoreReminders: RepairStoreReminders;
   repairStoreUncollected: RepairStoreUncollected;
   repairTicketEvents: RepairTicketEvents;
   repairTicketPhotos: RepairTicketPhotos;

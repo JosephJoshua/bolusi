@@ -57,6 +57,8 @@ import {
   customerMessageUrl,
   type CustomerMessageKind,
 } from '../customer-message.js';
+import { useRecordCustomerMessage } from '../customer-reminder.js';
+import { reminderSummary } from '../reminders.js';
 import { decodeScreenLock, patternSteps } from '../screen-lock.js';
 import { PastRepairs } from './PastRepairs.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
@@ -72,6 +74,7 @@ import {
   LOCK_KIND_KEY,
   PRICE_KIND_KEY,
   optionLabel,
+  remindedLine,
   warrantyLine,
 } from '../labels.js';
 import {
@@ -124,7 +127,7 @@ import {
 } from './parts.js';
 import { usePhotoBrowser } from './photos.js';
 import { TicketVideoSection } from './video.js';
-import { useStoreDisplayName, useUncollectedLimit } from '../runtime.js';
+import { useDueReviewLink, useStoreDisplayName, useUncollectedLimit } from '../runtime.js';
 import { PrintStep } from './PrintStep.js';
 import { CorrectDetailsStep } from './CorrectDetailsStep.js';
 import { tm } from '../../money/i18n.js';
@@ -237,6 +240,7 @@ export function TicketDetail({
   const [messageFailed, setMessageFailed] = useState(false);
   const storeName = useStoreDisplayName();
   const uncollectedLimit = useUncollectedLimit();
+  const reviewLink = useDueReviewLink(ticketId, now());
   // An open step holding photos asks before it is dropped (header back, hardware back).
   const stepGuardRef = useRef<DiscardGuard | null>(null);
   const registerStepGuard = useCallback((guard: DiscardGuard | null): void => {
@@ -570,6 +574,7 @@ export function TicketDetail({
     now: now(),
     statusSite: runtime.statusSite,
     offersClaim: onStartClaim !== undefined,
+    reviewLink,
   });
   // A cancel asked of an owner holds the work: no next step is pushed until it is answered, and an
   // owner who may answer gets the answer as the bottom action.
@@ -581,6 +586,7 @@ export function TicketDetail({
   // Writes the message and opens WhatsApp on the customer's number; the person checks it and sends.
   // A phone opens the app itself, so a phone without WhatsApp says so instead of landing in a
   // browser; the web preview keeps the wa.me link.
+  const recordMessage = useRecordCustomerMessage(runner);
   const sendMessage = (kind: CustomerMessageKind, row: TicketDetailRow): void => {
     const url = customerMessageUrl(
       kind,
@@ -588,11 +594,15 @@ export function TicketDetail({
       storeName,
       runtime.statusSite,
       Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
+      reviewLink,
     );
     if (url === null) return;
     setDone(null);
     setMessageFailed(false);
-    Linking.openURL(url).catch(() => setMessageFailed(true));
+    Linking.openURL(url).then(
+      () => recordMessage(kind, row.id),
+      () => setMessageFailed(true),
+    );
   };
   const label = (action: TicketAction): string =>
     ticketActionLabel(action, can, ticket?.technicianId ?? null);
@@ -895,6 +905,8 @@ export function TicketDetail({
           testID={`${testID}.action.${action}`}
         />
       ) : null;
+    // Who told the customer their phone waits, and when: so nobody messages them twice in a day.
+    const reminded = row.location === 'in_store' ? reminderSummary(row.events, row.readyAt) : null;
     // The counter and owners call the customer about a phone left too long; technicians need not.
     const waited =
       flagsUncollected(can) && uncollectedLimit.status === 'ready'
@@ -1096,6 +1108,11 @@ export function TicketDetail({
                       </Text>
                     ) : null}
                   </View>
+                )}
+                {reminded === null ? null : (
+                  <Text style={styles.complaintLabel} testID={`${testID}.reminded`}>
+                    {remindedLine(reminded)}
+                  </Text>
                 )}
               </View>
 

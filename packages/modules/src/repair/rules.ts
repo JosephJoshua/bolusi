@@ -166,6 +166,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'priceGrade',
     'checkEmpty',
     'checkTwice',
+    'reviewAlreadyAsked',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
@@ -2114,4 +2115,45 @@ export const phonesCheckedRule: Rule = async (op, { db }) => {
   }
   const unknown = ids.find((id) => !known.has(id));
   if (unknown !== undefined) throw notFound(REPAIR_TICKET_ENTITY, unknown);
+};
+
+/**
+ * A pickup reminder is for a phone waiting in the store to be collected: repaired, or cancelled
+ * and to be taken back.
+ */
+export const pickupRemindedRule: Rule = async (op, { db }) => {
+  const ticket = await loadTicket(db, op);
+  if (ticket.location === 'returned') {
+    throw invalidTransition(ticket, op.type, 'returned', 'already returned');
+  }
+  if (ticket.outcome !== 'repaired' && ticket.outcome !== 'cancelled') {
+    throw invalidTransition(ticket, op.type, 'notFinished', 'not ready to collect');
+  }
+};
+
+/**
+ * A review is asked for a phone that went home repaired, and once per customer: a customer asked
+ * on any of their servisan in this store is not asked again.
+ */
+export const reviewAskedRule: Rule = async (op, { db }) => {
+  const ticket = await loadTicket(db, op);
+  if (ticket.location !== 'returned') {
+    throw invalidTransition(ticket, op.type, 'notReturned', 'the phone has not been handed over');
+  }
+  if (ticket.outcome !== 'repaired') {
+    throw invalidTransition(ticket, op.type, OUTCOME_REFUSAL[ticket.outcome], 'not repaired');
+  }
+  const asked = await db
+    .selectFrom('repairTicketEvents as a')
+    .innerJoin('repairTickets as o', 'o.id', 'a.ticketId')
+    .innerJoin('repairTickets as t', 't.customerId', 'o.customerId')
+    .select('a.id')
+    .where('t.id', '=', op.entityId)
+    .where('t.storeId', '=', storeOf(op))
+    .where('o.storeId', '=', storeOf(op))
+    .where('a.kind', '=', REPAIR_OP.reviewAsked)
+    .executeTakeFirst();
+  if (asked !== undefined) {
+    throw invalidTransition(ticket, op.type, 'reviewAlreadyAsked', 'customer already asked');
+  }
 };

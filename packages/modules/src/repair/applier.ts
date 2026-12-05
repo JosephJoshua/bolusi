@@ -38,6 +38,7 @@ import {
   REPAIR_PRICE_MARGIN_ENTITY,
   REPAIR_PRICE_COST_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
+  REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   REPAIR_TICKET_ENTITY,
@@ -366,6 +367,22 @@ export const repairPricePartsTable: ProjectionTableManifest = {
   primaryKey: ['price_id'],
   entityType: REPAIR_PRICE_COST_ENTITY,
   entityIdColumn: 'price_id',
+  projectionVersion: 1,
+};
+
+export const repairStoreRemindersTable: ProjectionTableManifest = {
+  columns: {
+    store_id: 'text',
+    tenant_id: 'text',
+    pickup_days_json: 'text',
+    review_days: 'integer',
+    review_link: 'text',
+    updated_by: 'text',
+    updated_at: 'integer',
+  },
+  primaryKey: ['store_id'],
+  entityType: REPAIR_STORE_REMINDERS_ENTITY,
+  entityIdColumn: 'store_id',
   projectionVersion: 1,
 };
 
@@ -1842,4 +1859,34 @@ export const phonesCheckedApplier: ProjectionApplier<RepairDatabase> = async (db
       .onConflict((oc) => oc.columns(['checkId', 'ticketId']).doNothing())
       .execute();
   }
+};
+
+export const storeRemindersChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const storeId = storeIdOf(op);
+  if (op.entityId !== storeId) return;
+  const { pickupDays, reviewDays, reviewLink } = payloadOf<{
+    pickupDays: number[];
+    reviewDays: number;
+    reviewLink: string | null;
+  }>(op);
+  const values = {
+    pickupDaysJson: canonicalJson(pickupDays),
+    reviewDays,
+    reviewLink,
+    updatedBy: op.userId,
+    updatedAt: op.timestamp,
+  };
+  await db
+    .insertInto('repairStoreReminders')
+    .values({ storeId, tenantId: op.tenantId, ...values })
+    .onConflict((oc) => oc.column('storeId').doUpdateSet(values))
+    .execute();
+};
+
+/**
+ * A pickup reminder or a review ask: only the ticket's history records it, which is what the
+ * board reads to know who is due and the servisan shows as "Dikabari".
+ */
+export const customerRemindedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  await recordEvent(db, op, {});
 };

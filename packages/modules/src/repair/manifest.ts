@@ -15,6 +15,7 @@ import {
   repairStoreUncollectedTable,
   repairPhoneCheckItemsTable,
   repairPhoneChecksTable,
+  repairStoreRemindersTable,
   repairQuoteLinesTable,
   repairTicketEventsTable,
   repairTicketPhotosTable,
@@ -77,6 +78,10 @@ import {
   setRepairTypesInput,
   setUncollectedDaysHandler,
   setUncollectedDaysInput,
+  setReminderSettingsHandler,
+  setReminderSettingsInput,
+  recordReminderHandler,
+  recordReminderInput,
   startWorkHandler,
   startWorkInput,
 } from './commands.js';
@@ -123,6 +128,7 @@ import {
   searchTicketsQuery,
   ticketBrandsQuery,
   uncollectedDaysQuery,
+  reminderSettingsQuery,
 } from './queries.js';
 import type { RepairDatabase } from './schema.js';
 
@@ -152,6 +158,7 @@ export const repairModuleManifest = {
       [REPAIR_TABLE.priceParts]: repairPricePartsTable,
       [REPAIR_TABLE.phoneChecks]: repairPhoneChecksTable,
       [REPAIR_TABLE.phoneCheckItems]: repairPhoneCheckItemsTable,
+      [REPAIR_TABLE.storeReminders]: repairStoreRemindersTable,
     },
   },
 
@@ -239,7 +246,7 @@ export const repairModuleManifest = {
       scope: 'store',
       isDangerous: false,
       description:
-        'Can set after how many days a repaired or cancelled phone nobody collected is flagged.',
+        'Can set when customers are reminded about a phone and asked for a review, and when a phone nobody collected is flagged.',
     },
     [REPAIR_PERMISSION.warrantyException]: {
       scope: 'store',
@@ -441,6 +448,16 @@ export const repairModuleManifest = {
       input: setPricePartInput,
       handler: setPricePartHandler,
     },
+    setReminderSettings: {
+      permission: REPAIR_PERMISSION.setUncollectedDays,
+      input: setReminderSettingsInput,
+      handler: setReminderSettingsHandler,
+    },
+    recordReminder: {
+      permission: REPAIR_PERMISSION.intake,
+      input: recordReminderInput,
+      handler: recordReminderHandler,
+    },
   },
 
   queries: {
@@ -469,6 +486,7 @@ export const repairModuleManifest = {
     priceParts: pricePartsQuery,
     pricePartChoices: pricePartChoicesQuery,
     lastPhoneCheck: lastPhoneCheckQuery,
+    reminderSettings: reminderSettingsQuery,
   },
 } as const satisfies ModuleManifest<RepairDatabase>;
 

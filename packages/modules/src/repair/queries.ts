@@ -1,7 +1,7 @@
 // The `repair` queries. Every read is scoped to the runtime-minted tenant and store, never to
 // anything in the input or cursor. They run on the device, where customer names and phones are
 // decrypted transparently by the connection; search goes through the shared fuzzy index (search.ts).
-import { sql, type ExpressionBuilder, type Kysely } from 'kysely';
+import { sql, type Expression, type ExpressionBuilder, type Kysely } from 'kysely';
 import { z } from 'zod';
 
 import {
@@ -20,6 +20,10 @@ import {
 import {
   DEFAULT_UNCOLLECTED_DAYS,
   DEVICE_LOCATIONS,
+  MAX_PICKUP_REMINDERS,
+  MAX_REVIEW_DAYS,
+  MAX_UNCOLLECTED_DAYS,
+  REVIEW_WINDOW_DAYS,
   IN_PROGRESS_OUTCOMES,
   REPAIR_CUSTOMER_ENTITY,
   REPAIR_OP,
@@ -53,6 +57,9 @@ import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import type { RepairDatabase } from './schema.js';
 import { customerSearchSource, ticketSearchSource } from './search.js';
 import { deviceCode } from './ticket-number.js';
+import { DEFAULT_REMINDER_SETTINGS, type ReminderSettings } from './reminders.js';
+
+const DAY_MS = 86_400_000;
 
 type Qctx = QueryContext<RepairDatabase>;
 
@@ -110,6 +117,10 @@ export interface TicketSummaryRow {
    * named it. Whether that still matters (the phone may be back with its owner) is the caller's.
    */
   readonly missingSince: number | null;
+  /** Pickup reminders opened in WhatsApp since the phone was last ready. */
+  readonly reminders: number;
+  /** The latest of those; null when none. */
+  readonly remindedAt: number | null;
 }
 
 export interface QuoteLineRow {
@@ -261,6 +272,14 @@ function summaryQuery(qctx: Qctx) {
         .limit(1)
         .as('missingSince'),
       eb
+        .selectFrom('repairTicketEvents as r')
+        .select(eb.fn.countAll<number>().as('n'))
+        .whereRef('r.ticketId', '=', 't.id')
+        .where('r.kind', '=', REPAIR_OP.pickupReminded)
+        .whereRef('r.at', '>=', 't.readyAt')
+        .as('reminders'),
+      lastPickupReminder(eb).as('remindedAt'),
+      eb
         .selectFrom('repairQuoteLines as l')
         .select(eb.fn.countAll<number>().as('n'))
         .whereRef('l.ticketId', '=', 't.id')
@@ -290,6 +309,21 @@ function laterWord(
       ]),
     );
 }
+
+/** The latest pickup reminder since the phone was last ready, per servisan row `t`. */
+function lastPickupReminder(eb: ExpressionBuilder<SummaryFrom, 't' | 'c'>) {
+  return eb
+    .selectFrom('repairTicketEvents as r')
+    .select((sub) => sub.fn.max('r.at').as('at'))
+    .whereRef('r.ticketId', '=', 't.id')
+    .where('r.kind', '=', REPAIR_OP.pickupReminded)
+    .whereRef('r.at', '>=', 't.readyAt');
+}
+
+type SummaryFrom = RepairDatabase & {
+  t: RepairDatabase['repairTickets'];
+  c: RepairDatabase['repairCustomers'];
+};
 
 type RawSummary = Awaited<ReturnType<ReturnType<typeof summaryQuery>['execute']>>[number];
 
@@ -326,6 +360,8 @@ function toSummary(row: RawSummary, names: Map<string, string>): TicketSummaryRo
     readyAt: row.readyAt === null ? null : Number(row.readyAt),
     missingSince:
       row.missingSince === null || row.missingSince === undefined ? null : Number(row.missingSince),
+    reminders: Number(row.reminders ?? 0),
+    remindedAt: row.remindedAt === null ? null : Number(row.remindedAt),
   };
 }
 
@@ -338,6 +374,22 @@ async function toSummaries(qctx: Qctx, rows: readonly RawSummary[]): Promise<Tic
 }
 
 // ── listTickets ────────────────────────────────────────────────────────────────────────────────
+
+const zDays = z.number().int().min(1).max(MAX_UNCOLLECTED_DAYS);
+/** A store day (`storeDay`) and the time zone offset that counts it; UTC-12 to UTC+14. */
+const zDayClock = {
+  today: z.number().int().nonnegative(),
+  offsetMs: z
+    .number()
+    .int()
+    .min(-12 * 3_600_000)
+    .max(14 * 3_600_000),
+};
+
+/** The store day of a time column, as `storeDay` counts it. */
+function dayOf(column: Expression<unknown>, offsetMs: number) {
+  return sql<number>`cast((${column} + ${offsetMs}) / ${DAY_MS} as integer)`;
+}
 
 const ticketFilter = z
   .object({
@@ -361,6 +413,24 @@ const ticketFilter = z
     readyBefore: z.number().int().nonnegative().optional(),
     /** Only phones the latest check of them did not find (`missingSince`). */
     missing: z.boolean().optional(),
+    /** Ready to collect at or after this time (epoch ms): not yet flagged as not collected. */
+    readyFrom: z.number().int().nonnegative().optional(),
+    /**
+     * Due a pickup reminder today (`pickupReminderDue`): some of `days` after the store day it was
+     * ready has come, with no reminder since. Only customers WhatsApp can reach.
+     */
+    pickupDue: z
+      .object({ days: z.array(zDays).min(1).max(MAX_PICKUP_REMINDERS), ...zDayClock })
+      .strict()
+      .optional(),
+    /**
+     * Due a review ask today: went home repaired `days` store days ago or more, within the review
+     * window, not a warranty claim, and the customer was never asked on any servisan.
+     */
+    reviewDue: z
+      .object({ days: z.number().int().min(1).max(MAX_REVIEW_DAYS), ...zDayClock })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -468,6 +538,46 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
           .where((inner) => inner.not(inner.exists(laterWord(inner)))),
       ),
     );
+  }
+  if (filter.readyFrom !== undefined) {
+    query = query.where('t.readyAt', '>=', filter.readyFrom);
+  }
+  const { pickupDue, reviewDue } = filter;
+  if (pickupDue !== undefined) {
+    query = query.where('c.phone', 'is not', null).where((eb) => {
+      const ready = dayOf(eb.ref('t.readyAt'), pickupDue.offsetMs);
+      const last = sql<number>`coalesce(${dayOf(lastPickupReminder(eb), pickupDue.offsetMs)}, -1)`;
+      return eb.or(
+        pickupDue.days.map(
+          (day) =>
+            sql<boolean>`(${ready} + ${day} <= ${pickupDue.today} and ${last} < ${ready} + ${day})`,
+        ),
+      );
+    });
+  }
+  if (reviewDue !== undefined) {
+    const returned = dayOf(sql.ref('t.returnedAt'), reviewDue.offsetMs);
+    query = query
+      .where('t.location', '=', 'returned')
+      .where('t.outcome', '=', 'repaired')
+      .where('t.claimOfTicketId', 'is', null)
+      .where('c.phone', 'is not', null)
+      .where(sql<boolean>`${returned} + ${reviewDue.days} <= ${reviewDue.today}`)
+      .where(
+        sql<boolean>`${returned} + ${reviewDue.days + REVIEW_WINDOW_DAYS} > ${reviewDue.today}`,
+      )
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('repairTicketEvents as a')
+              .innerJoin('repairTickets as o', 'o.id', 'a.ticketId')
+              .select('a.id')
+              .whereRef('o.customerId', '=', 't.customerId')
+              .where('a.kind', '=', REPAIR_OP.reviewAsked),
+          ),
+        ),
+      );
   }
   if (filter.brands !== undefined) {
     // The brands come from `ticketBrands`, so this picks recorded values rather than matching
@@ -1375,4 +1485,40 @@ export const printSettingsQuery = {
   permission: REPAIR_PERMISSION.read,
   input: printSettingsInput,
   handler: printSettingsHandler,
+} as const;
+
+// ── reminderSettings (when this store reminds its customers) ─────────────────────────────────
+
+export const reminderSettingsInput = z.object({}).strict();
+
+/** When this store reminds customers; 3, 14 and 30 days with no review ask until it sets its own. */
+export async function reminderSettingsHandler(
+  _input: z.infer<typeof reminderSettingsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<ReminderSettings>> {
+  const row = await qctx.db
+    .selectFrom('repairStoreReminders')
+    .select(['pickupDaysJson', 'reviewDays', 'reviewLink'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .executeTakeFirst();
+  return {
+    rows: [
+      row === undefined
+        ? DEFAULT_REMINDER_SETTINGS
+        : {
+            pickupDays: JSON.parse(row.pickupDaysJson) as number[],
+            reviewDays: Number(row.reviewDays),
+            reviewLink: row.reviewLink,
+          },
+    ],
+    nextCursor: null,
+  };
+}
+
+export const reminderSettingsQuery = {
+  name: 'reminderSettings',
+  permission: REPAIR_PERMISSION.read,
+  input: reminderSettingsInput,
+  handler: reminderSettingsHandler,
 } as const;

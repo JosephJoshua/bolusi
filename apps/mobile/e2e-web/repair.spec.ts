@@ -1265,6 +1265,47 @@ test('the counter sees a phone nobody collected and messages the customer on Wha
   expect(url.searchParams.get('text')).toContain('No. servisan: K7Q-0006');
 });
 
+test('the counter reminds a customer whose phone waits, and it leaves the list', async ({
+  page,
+}) => {
+  await open(page, 'counter');
+  // The tab carries its count as a badge.
+  await expect(page.getByTestId('repair.board.views.remind')).toHaveText(/^Perlu dikabari\s*1$/);
+  await tap(page, 'repair.board.views.remind');
+  await expect(page.getByTestId('repair.board.row.t-11')).toBeVisible();
+  // Done yesterday is not due yet, and past the not-collected flag is on the other list.
+  await expect(page.getByTestId('repair.board.row.t-4')).toHaveCount(0);
+  await expect(page.getByTestId('repair.board.row.t-7')).toHaveCount(0);
+  await shoot(page, 'remind-board');
+  await tap(page, 'repair.board.row.t-11');
+  const text = (await openedWhatsApp(page)).searchParams.get('text') ?? '';
+  expect(text).toContain('No. servisan: K7Q-0003');
+  await expect(page.getByTestId('repair.ticket.reminded')).toContainText('Dikabari 1 kali');
+  await page.getByTestId('repair.ticket.reminded').scrollIntoViewIfNeeded();
+  await shoot(page, 'remind-ticket');
+  await tap(page, 'repair.ticket.back');
+  await expect(page.getByTestId('repair.board.row.t-11')).toHaveCount(0);
+});
+
+test('the counter asks a customer who took their phone home for a review', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.views.review');
+  await expect(page.getByTestId('repair.board.row.t-8')).toBeVisible();
+  // Picked up this morning: too soon to ask.
+  await expect(page.getByTestId('repair.board.row.t-9')).toHaveCount(0);
+  await shoot(page, 'review-board');
+  await tap(page, 'repair.board.row.t-8');
+  if (!(await page.getByTestId('repair.ticket.action.message').isVisible())) {
+    await tap(page, 'repair.ticket.more.open');
+  }
+  await expect(page.getByTestId('repair.ticket.action.message')).toHaveText('Minta ulasan');
+  await shoot(page, 'review-ticket');
+  const text = (await openedWhatsApp(page)).searchParams.get('text') ?? '';
+  expect(text).toContain('https://g.page/r/contoh-ulasan');
+  await tap(page, 'repair.ticket.back');
+  await expect(page.getByTestId('repair.board.row.t-8')).toHaveCount(0);
+});
+
 test('the counter asks the customer about a price change on WhatsApp', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.row.t-2');
@@ -1294,11 +1335,14 @@ test('the store owner sets when a phone counts as not collected', async ({ page 
   await shoot(page, 'uncollected-settings-row');
   await tap(page, 'settings-uncollected-days');
   await expect(page.getByTestId('repair.uncollected.days.field')).toHaveValue('60');
+  await expect(page.getByTestId('repair.uncollected.pickup.0.field')).toHaveValue('3');
   await fill(page, 'repair.uncollected.days', '90');
   await shoot(page, 'uncollected-settings');
+  await page.getByTestId('repair.uncollected.reviewDays').scrollIntoViewIfNeeded();
+  await shoot(page, 'reminder-settings-review');
   await tap(page, 'repair.uncollected.primary');
   await expect(
-    page.getByText('Batas hari disimpan.').filter({ visible: true }).first(),
+    page.getByText('Pengingat disimpan.').filter({ visible: true }).first(),
   ).toBeVisible();
   await tap(page, 'repair.uncollected.back');
   await tap(page, 'settings-screen.back');
@@ -1418,7 +1462,8 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   // Back on the board's Tidak ditemukan view, each phone flagged; one turns up after all.
   await expect(page.getByText('Tidak ditemukan saat cek').first()).toBeVisible();
   await shoot(page, 'board-missing');
-  await page.getByText('Tidak ditemukan saat cek').first().click();
+  // The phone waiting for parts: the counter has no next step on it.
+  await page.getByText('Petrus Yikwa').first().click();
   await expect(page.getByTestId('repair.ticket.missing')).toBeVisible();
   await shoot(page, 'ticket-missing');
   // With no next step waiting, clearing the flag stands in the bar itself, beside "Lainnya".

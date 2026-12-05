@@ -91,6 +91,13 @@ for (const [width, height] of [
     await expect(page.getByTestId('repair.desk.check.progress')).toBeVisible();
     await check(`phone-check-${size}`);
     await page.getByTestId('repair.desk.check').getByRole('button', { name: 'Kembali' }).click();
+    // The customers due a reminder, and those due a review ask, each list on its own tab.
+    await page.getByTestId('repair.desk.board.views.remind').click();
+    await expect(page.getByText('Agustina Rumbiak').first()).toBeVisible();
+    await check(`board-remind-${size}`);
+    await page.getByTestId('repair.desk.board.views.review').click();
+    await expect(page.getByText('Yakob Tabuni').first()).toBeVisible();
+    await check(`board-review-${size}`);
     await page.getByTestId('repair.desk.board.views.active').click();
 
     await page.keyboard.press('F2');

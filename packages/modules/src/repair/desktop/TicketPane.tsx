@@ -49,6 +49,7 @@ import {
   customerMessageUrl,
   type CustomerMessageKind,
 } from '../customer-message.js';
+import { useRecordCustomerMessage } from '../customer-reminder.js';
 import { decodeScreenLock, patternSteps } from '../screen-lock.js';
 import {
   discountsStanding,
@@ -102,9 +103,16 @@ import {
   PRICE_KIND_KEY,
   optionLabel,
   paidRow,
+  remindedLine,
   warrantyLine,
 } from '../labels.js';
-import { useRepairRuntime, useStoreDisplayName, useUncollectedLimit } from '../runtime.js';
+import {
+  useDueReviewLink,
+  useRepairRuntime,
+  useStoreDisplayName,
+  useUncollectedLimit,
+} from '../runtime.js';
+import { reminderSummary } from '../reminders.js';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { tm } from '../../money/i18n.js';
@@ -203,11 +211,13 @@ export function TicketPane({
   if (ticket !== undefined) lastTicket.current = ticket;
   const stepTicket = ticket ?? lastTicket.current;
   const statuses = query.status === 'ready' ? (query.data.statuses[ticketId] ?? []) : [];
+  const reviewLink = useDueReviewLink(ticketId, now());
   const { actions, layout, messageKind, claimAction } = ticketPageActions(ticket, can, {
     userId: runtime.userId,
     now: now(),
     statusSite: runtime.statusSite,
     offersClaim: onStartClaim !== undefined,
+    reviewLink,
   });
   const stale = openStepStale(step, ticket, can, runtime.userId, now());
 
@@ -245,11 +255,13 @@ export function TicketPane({
   const storeName = useStoreDisplayName();
   const uncollectedLimit = useUncollectedLimit();
   // Writes the message and opens WhatsApp on the customer's number; the person checks it and sends.
+  const recordMessage = useRecordCustomerMessage(runner);
   const sendMessage = (kind: CustomerMessageKind, row: TicketDetailRow): void => {
-    const url = customerMessageUrl(kind, row, storeName, runtime.statusSite);
+    const url = customerMessageUrl(kind, row, storeName, runtime.statusSite, undefined, reviewLink);
     if (url === null) return;
     setDone(null);
     window.open(url, '_blank', 'noopener');
+    recordMessage(kind, row.id);
   };
 
   // An owner who may answer a waiting cancel gets the answer as the next step.
@@ -575,6 +587,7 @@ export function TicketPane({
   }
 
   function renderBody(row: TicketDetailRow): React.JSX.Element {
+    const reminded = row.location === 'in_store' ? reminderSummary(row.events, row.readyAt) : null;
     // The phone's name reads as one; its colour is a line of its own, as on the phone.
     const device = [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
     return (
@@ -658,6 +671,12 @@ export function TicketPane({
               </p>
             ) : null}
           </div>
+        )}
+        {reminded === null ? null : (
+          // Who told the customer their phone waits, and when: so nobody messages them twice a day.
+          <p className="-mt-4 text-small text-text-muted" data-testid="repair.desk.ticket.reminded">
+            {remindedLine(reminded)}
+          </p>
         )}
 
         {renderPrice(row)}
