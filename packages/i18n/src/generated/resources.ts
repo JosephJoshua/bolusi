@@ -1225,7 +1225,7 @@ const source = {
     platform: {
       opType: {
         conflictDetected: 'Data bentrok terdeteksi',
-        conflictAcknowledged: 'Data bentrok diputuskan',
+        conflictAcknowledged: 'Tandai sudah dicek',
         userLocaleChanged: 'Bahasa diubah',
         searchWordsChanged: 'Kata pencarian diubah',
       },
@@ -2548,7 +2548,7 @@ export const resources = {
       platform: {
         opType: {
           conflictDetected: 'Conflict detected',
-          conflictAcknowledged: 'Conflict decided',
+          conflictAcknowledged: 'Mark as checked',
           userLocaleChanged: 'Language changed',
           searchWordsChanged: 'Search words changed',
         },

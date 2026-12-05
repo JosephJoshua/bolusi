@@ -72,6 +72,9 @@ export const platformModuleManifest = {
     [PLATFORM_PERMISSION.conflictAcknowledge]: {
       scope: 'store',
       isDangerous: false,
+      // Marking a flag checked takes it off the owner's Perlu dicek, so on a shared device the
+      // server checks who did it with their approval PIN, as for ticking payments off.
+      decision: true,
       description:
         'Can review a surfaced conflict and acknowledge it, confirming the recorded outcome.',
     },
