@@ -157,7 +157,11 @@ export const purchasingModuleManifest = {
     draftOrder: { permission: P.buy, input: draftOrderInput, handler: draftOrderHandler },
     editOrder: { permission: P.buy, input: editOrderInput, handler: editOrderHandler },
     cancelOrder: { permission: P.buy, input: cancelOrderInput, handler: cancelOrderHandler },
-    receiveOrder: { permission: P.buy, input: receiveOrderInput, handler: receiveOrderHandler },
+    receiveOrder: {
+      permission: INVENTORY_PERMISSION.receive,
+      input: receiveOrderInput,
+      handler: receiveOrderHandler,
+    },
     addNotaPhoto: { permission: P.buy, input: addNotaPhotoInput, handler: addNotaPhotoHandler },
     recordBill: { permission: P.bills, input: recordBillInput, handler: recordBillHandler },
     editBill: { permission: P.bills, input: editBillInput, handler: editBillHandler },

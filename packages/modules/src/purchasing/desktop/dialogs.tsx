@@ -258,10 +258,15 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
             />
           )}
           {lines.shown.map((line, index) => (
-            // The count and its price side by side: the price waits until something came.
+            // The count and its price side by side: the price waits until something came. Someone
+            // who only counts it in sees the count alone.
             <div
               key={line.itemId}
-              className="grid grid-cols-[minmax(0,1fr)_12rem] items-start gap-4"
+              className={
+                form.pricesShown
+                  ? 'grid grid-cols-[minmax(0,1fr)_12rem] items-start gap-4'
+                  : 'grid grid-cols-1'
+              }
             >
               <QtyField
                 label={line.name}
@@ -272,17 +277,19 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
                 hint={receiveHint(line, form.counts[line.itemId] ?? 0)}
                 testId={`purchasing.desk.receive.line.${line.itemId}`}
               />
-              <MoneyField
-                label={tp('purchasing.receive.price')}
-                prefix={tp('purchasing.desk.currency')}
-                value={parseRupiah(form.prices[line.itemId] ?? '', MAX_UNIT_COST)}
-                onChange={(price) =>
-                  form.setPrice(line.itemId, price === null ? '' : String(price))
-                }
-                max={MAX_UNIT_COST}
-                disabled={(form.counts[line.itemId] ?? 0) === 0}
-                data-testid={`purchasing.desk.receive.line.${line.itemId}.price`}
-              />
+              {form.pricesShown ? (
+                <MoneyField
+                  label={tp('purchasing.receive.price')}
+                  prefix={tp('purchasing.desk.currency')}
+                  value={parseRupiah(form.prices[line.itemId] ?? '', MAX_UNIT_COST)}
+                  onChange={(price) =>
+                    form.setPrice(line.itemId, price === null ? '' : String(price))
+                  }
+                  max={MAX_UNIT_COST}
+                  disabled={(form.counts[line.itemId] ?? 0) === 0}
+                  data-testid={`purchasing.desk.receive.line.${line.itemId}.price`}
+                />
+              ) : null}
             </div>
           ))}
           {lines.complete === null ? null : (
