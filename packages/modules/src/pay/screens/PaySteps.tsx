@@ -14,13 +14,14 @@ import {
   TextInput,
   type,
 } from '@bolusi/ui';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AmountField, Line } from '../../money/screens/KasSteps.js';
 import { drawerSourceLabel } from '../../money/kas.js';
 import { type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { PickField, PickStep } from '../../screen-kit/screens/pick.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
 import { MAX_PAY_NOTE } from '../constants.js';
@@ -156,6 +157,27 @@ export function KasbonStep({
   const chosen = form.userId === null ? null : (runtime.nameOf(form.userId) ?? null);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
   const { runner, amount, missing, overLimit, limit } = form;
+  // A store with many people finds one by name in a step of its own; the form keeps what was typed.
+  const [picking, setPicking] = useState(false);
+  const people = form.people.map((person) => ({ id: person.id, title: person.name }));
+
+  if (picking) {
+    return (
+      <PickStep
+        chrome={chrome}
+        title={tpay('pay.kasbon.person')}
+        options={people}
+        value={form.userId}
+        onPick={(id) => {
+          form.setUserId(id);
+          setPicking(false);
+        }}
+        onCancel={() => setPicking(false)}
+        searchHint={tpay('pay.kasbon.personSearch')}
+        testID={`${testID}.personPick`}
+      />
+    );
+  }
 
   return (
     <FlowScreen
@@ -182,11 +204,12 @@ export function KasbonStep({
         <View>
           <Text style={styles.fieldLabel}>{tpay('pay.kasbon.person')}</Text>
           <View testID={`${testID}.people`}>
-            <SegmentedControl
-              options={form.people.map((person) => ({ value: person.id, label: person.name }))}
-              wholeLabels
-              value={form.userId ?? ''}
+            <PickField
+              options={people}
+              value={form.userId}
               onChange={form.setUserId}
+              onOpen={() => setPicking(true)}
+              placeholder={tpay('pay.kasbon.personPick')}
               testID={`${testID}.person`}
             />
           </View>

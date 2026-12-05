@@ -8,6 +8,8 @@ import {
   repairPricesTable,
   repairStoreCancelFeesTable,
   repairStorePricesTable,
+  repairPriceMarginTable,
+  repairPricePartsTable,
   repairStoreIntakeOptionsTable,
   repairStorePrintSettingsTable,
   repairStoreUncollectedTable,
@@ -85,10 +87,23 @@ import {
   removePricesInput,
   savePricesHandler,
   savePricesInput,
+  keepPriceCostHandler,
+  keepPriceCostInput,
+  setPricePartHandler,
+  setPricePartInput,
+  setPriceMarginHandler,
+  setPriceMarginInput,
   setStorePricesHandler,
   setStorePricesInput,
 } from './prices.commands.js';
 import { priceGapsQuery } from './price-gaps.queries.js';
+import {
+  priceMarginQuery,
+  priceMarginsQuery,
+  pricePartChoicesQuery,
+  pricePartQuery,
+  pricePartsQuery,
+} from './price-margins.queries.js';
 import { priceListQuery, pricesForModelsQuery } from './prices.queries.js';
 import { REPAIR_REFUSALS } from './rules.js';
 import { repairOperations } from './operations.js';
@@ -133,6 +148,8 @@ export const repairModuleManifest = {
       [REPAIR_TABLE.prices]: repairPricesTable,
       [REPAIR_TABLE.priceModels]: repairPriceModelsTable,
       [REPAIR_TABLE.storePrices]: repairStorePricesTable,
+      [REPAIR_TABLE.priceMargin]: repairPriceMarginTable,
+      [REPAIR_TABLE.priceParts]: repairPricePartsTable,
       [REPAIR_TABLE.phoneChecks]: repairPhoneChecksTable,
       [REPAIR_TABLE.phoneCheckItems]: repairPhoneCheckItemsTable,
     },
@@ -409,6 +426,21 @@ export const repairModuleManifest = {
       input: setStorePricesInput,
       handler: setStorePricesHandler,
     },
+    setPriceMargin: {
+      permission: REPAIR_PERMISSION.managePrices,
+      input: setPriceMarginInput,
+      handler: setPriceMarginHandler,
+    },
+    keepPriceCost: {
+      permission: REPAIR_PERMISSION.managePrices,
+      input: keepPriceCostInput,
+      handler: keepPriceCostHandler,
+    },
+    setPricePart: {
+      permission: REPAIR_PERMISSION.managePrices,
+      input: setPricePartInput,
+      handler: setPricePartHandler,
+    },
   },
 
   queries: {
@@ -431,6 +463,11 @@ export const repairModuleManifest = {
     priceList: priceListQuery,
     pricesForModels: pricesForModelsQuery,
     priceGaps: priceGapsQuery,
+    priceMargin: priceMarginQuery,
+    priceMargins: priceMarginsQuery,
+    pricePart: pricePartQuery,
+    priceParts: pricePartsQuery,
+    pricePartChoices: pricePartChoicesQuery,
     lastPhoneCheck: lastPhoneCheckQuery,
   },
 } as const satisfies ModuleManifest<RepairDatabase>;

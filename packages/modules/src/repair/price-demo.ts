@@ -2,6 +2,7 @@
 // fuzzy search, exact phone match and store prices the device's queries give, over seeded rows of
 // a real store's volume. Dev tooling only: no shipping screen imports it. Names here are seeded
 // data, not interface copy.
+import { marginOf, priceForMargin } from './price-margins.queries.js';
 import { FuzzyIndex } from '@bolusi/core';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 
@@ -68,6 +69,28 @@ function seedPrices(now: number): StoredPrice[] {
   }));
 }
 
+interface DemoPart {
+  readonly id: string;
+  readonly name: string;
+  readonly code: null;
+  readonly categoryId: null;
+  readonly fits: string | null;
+  readonly archived: false;
+  readonly onHand: number;
+  readonly rusak: 0;
+  readonly cost: number;
+}
+
+function demoPart(
+  id: string,
+  name: string,
+  fits: string | null,
+  cost: number,
+  onHand: number,
+): DemoPart {
+  return { id, name, code: null, categoryId: null, fits, archived: false, onHand, rusak: 0, cost };
+}
+
 /** The demo's price list: its queries and commands, merged into the repair demo's. */
 export function demoPrices({
   now,
@@ -89,6 +112,48 @@ export function demoPrices({
   // This store charges more for the iPhone screen than the list.
   const store = new Map<string, number>([['p-10', 1_350_000]]);
   let minted = 0;
+  // The owner's minimum margin, the demo's spareparts at their cost now, and the part the demo's
+  // servisan took for three rows: the A14 screen's LCD went up, so that row is under the margin.
+  let marginPercent: number | null = 30;
+  const items: readonly DemoPart[] = [
+    demoPart(
+      'd-1',
+      'LCD Samsung A14 Original',
+      'Samsung Galaxy A14, Samsung Galaxy A14 5G',
+      430_000,
+      3,
+    ),
+    demoPart('d-2', 'LCD Samsung A14 OLED', 'Samsung Galaxy A14', 520_000, 1),
+    demoPart('d-3', 'Baterai Samsung A12 Original', 'Samsung Galaxy A12', 175_000, 5),
+    demoPart(
+      'd-4',
+      'LCD Redmi Note 10 OEM',
+      'Xiaomi Redmi Note 10, Xiaomi Redmi Note 10S',
+      300_000,
+      2,
+    ),
+    demoPart('d-5', 'LCD Redmi Note 10 Original', 'Xiaomi Redmi Note 10', 480_000, 0),
+    demoPart('d-6', 'Lem B7000 15 ml', null, 20_000, 12),
+  ];
+  const learned = new Map<string, { itemId: string; uses: number }>([
+    ['p-3', { itemId: 'd-1', uses: 4 }],
+    ['p-14', { itemId: 'd-3', uses: 6 }],
+    ['p-5', { itemId: 'd-4', uses: 3 }],
+  ]);
+  // The part someone named for a row, which wins over the learned one.
+  const named = new Map<string, string>();
+  const partOf = (priceId: string) => {
+    const itemId = named.get(priceId) ?? learned.get(priceId)?.itemId;
+    const item = items.find((i) => i.id === itemId);
+    if (item === undefined) return undefined;
+    return {
+      itemId: item.id,
+      name: item.name,
+      cost: item.cost,
+      uses: named.has(priceId) ? null : (learned.get(priceId)?.uses ?? null),
+    };
+  };
+  const kept = new Map<string, number>();
   let index: { readonly of: readonly StoredPrice[]; readonly index: FuzzyIndex } | null = null;
   const search = (): FuzzyIndex => {
     if (index?.of !== prices)
@@ -158,6 +223,89 @@ export function demoPrices({
           nextCursor: offset + limit < rows.length ? String(offset + limit) : null,
         });
       },
+      priceMargin: () => Promise.resolve({ rows: [{ percent: marginPercent }], nextCursor: null }),
+      // The same check the device runs, over the demo's own parts.
+      priceMargins: () => {
+        const percent = marginPercent;
+        if (percent === null) return Promise.resolve({ rows: [], nextCursor: null });
+        const rows = prices.flatMap((p) => {
+          const part = partOf(p.id);
+          if (part === undefined || part.cost <= (kept.get(p.id) ?? 0)) return [];
+          const priced = row(p);
+          const margin = marginOf(priced.amount, part.cost);
+          if (margin >= percent) return [];
+          return [
+            {
+              id: p.id,
+              row: priced,
+              itemId: part.itemId,
+              partName: part.name,
+              cost: part.cost,
+              uses: part.uses,
+              margin,
+              suggested: priceForMargin(part.cost, percent),
+              minimum: percent,
+            },
+          ];
+        });
+        return Promise.resolve({
+          rows: rows.sort((a, b) => a.margin - b.margin),
+          nextCursor: null,
+        });
+      },
+      priceParts: () =>
+        Promise.resolve({
+          rows: prices.map((p) => {
+            const part = partOf(p.id);
+            return {
+              id: p.id,
+              row: row(p),
+              part:
+                part === undefined
+                  ? null
+                  : {
+                      priceId: p.id,
+                      itemId: part.itemId,
+                      partName: part.name,
+                      cost: part.cost,
+                      uses: part.uses,
+                    },
+            };
+          }),
+          nextCursor: null,
+        }),
+      pricePart: (input) => {
+        const priceId = String(input['priceId']);
+        const part = partOf(priceId);
+        return Promise.resolve({
+          rows:
+            part === undefined
+              ? []
+              : [
+                  {
+                    priceId,
+                    itemId: part.itemId,
+                    partName: part.name,
+                    cost: part.cost,
+                    uses: part.uses,
+                  },
+                ],
+          nextCursor: null,
+        });
+      },
+      // The parts that fit the row's phones, or those whose name holds what was typed.
+      pricePartChoices: (input) => {
+        const p = exists(String(input['priceId']));
+        const text = String(input['text'] ?? '')
+          .trim()
+          .toLowerCase();
+        const rows = items.filter((item) =>
+          text === ''
+            ? p.models.some((model) => (item.fits ?? '').includes(model.model))
+            : item.name.toLowerCase().includes(text),
+        );
+        return Promise.resolve({ rows, nextCursor: null });
+      },
       pricesForModels: (input) => {
         const keysOf = (model: PriceModel) =>
           catalogKeys(model.brand, model.model).filter((k) => k !== '');
@@ -205,6 +353,28 @@ export function demoPrices({
         prices = prices.filter((p) => !ids.has(p.id));
         notify();
         return { priceIds: [...ids] };
+      },
+      setPriceMargin: (input) => {
+        marginPercent = (input['percent'] as number | null) ?? null;
+        notify();
+        return null;
+      },
+      setPricePart: (input) => {
+        const priceId = String(input['priceId']);
+        exists(priceId);
+        const itemId = (input['itemId'] as string | null) ?? null;
+        if (itemId === null) named.delete(priceId);
+        else named.set(priceId, itemId);
+        kept.delete(priceId);
+        notify();
+        return null;
+      },
+      keepPriceCost: (input) => {
+        const priceId = String(input['priceId']);
+        exists(priceId);
+        kept.set(priceId, Number(input['cost']));
+        notify();
+        return null;
       },
       setStorePrices: (input) => {
         for (const { priceId, amount } of input['prices'] as {

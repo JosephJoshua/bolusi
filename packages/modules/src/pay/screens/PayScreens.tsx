@@ -97,8 +97,19 @@ export function PersonPay({
   const title = name ?? tpay('pay.place.title');
   const payable =
     statement !== null && can.pay && !statement.paidThisMonth && statement.terms !== null;
-  // The rarer moves wait behind "Lainnya": commission by hand and every correction.
+  // The rarer moves wait behind "Lainnya": kasbon paid back early, commission by hand and every
+  // correction.
   const more = [
+    ...(kasbon !== null && kasbon.balance > 0 && can.kasbon
+      ? [
+          {
+            key: 'repay',
+            label: tpay('pay.person.repay'),
+            danger: false,
+            onPress: () => onRepay(kasbon.balance),
+          },
+        ]
+      : []),
     ...(statement !== null && can.manage
       ? [{ key: 'adjust', label: tpay('pay.person.adjust'), danger: false, onPress: onAdjust }]
       : []),
@@ -218,7 +229,6 @@ export function PersonPay({
               <KasbonSection
                 kasbon={kasbon}
                 onKasbon={payable && can.kasbon ? onKasbon : undefined}
-                onRepay={can.kasbon ? () => onRepay(kasbon.balance) : undefined}
                 first={statement === null}
                 testID={`${testID}.kasbon`}
               />
@@ -373,7 +383,6 @@ function HistoryRow({
 function KasbonSection({
   kasbon,
   onKasbon,
-  onRepay,
   first,
   hideEmpty = false,
   testID,
@@ -381,8 +390,6 @@ function KasbonSection({
   readonly kasbon: KasbonStatement;
   /** A second way to give one, when the bottom action is the payout. */
   readonly onKasbon?: (() => void) | undefined;
-  /** Money paid back early into Kas, for whoever keeps kasbon. */
-  readonly onRepay?: (() => void) | undefined;
   readonly first: boolean;
   /** Leave the section out when there was never a kasbon ("Gaji saya"). */
   readonly hideEmpty?: boolean;
@@ -419,17 +426,6 @@ function KasbonSection({
             <Fact
               label={tpay('pay.person.kasbon')}
               value={formatMoney(kasbon.balance)}
-              // Its own row while it carries "Terima cicilan", so the action has the width.
-              wide={kasbon.balance > 0 && onRepay !== undefined}
-              action={
-                kasbon.balance > 0 && onRepay !== undefined ? (
-                  <TextButton
-                    label={tpay('pay.person.repay')}
-                    onPress={onRepay}
-                    testID={`${testID}.repay`}
-                  />
-                ) : null
-              }
               testID={`${testID}.balance`}
             />
             {kasbon.balance > 0 ? (

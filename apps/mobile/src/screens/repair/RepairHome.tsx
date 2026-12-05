@@ -359,6 +359,7 @@ export function RepairHome({
         <PricesSurface
           chrome={priceStep === null ? { syncChip, avatar } : { syncChip, avatar: null }}
           place={place}
+          now={now}
           onRegisterPlaceStep={setPriceStep}
           onRegisterDiscardGuard={registerPriceGuard}
         />

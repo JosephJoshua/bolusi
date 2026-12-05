@@ -32,7 +32,10 @@
     "phonesChecked": "HP di toko dicek",
     "priceSaved": "Harga servis disimpan",
     "priceRemoved": "Harga servis dihapus",
-    "storePricesSet": "Harga toko diubah"
+    "storePricesSet": "Harga toko diubah",
+    "priceMarginSet": "Margin minimum diubah",
+    "priceCostKept": "Harga tetap dipakai",
+    "pricePartSet": "Sparepart margin diatur"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -800,6 +803,7 @@
     "checkEmpty": "Centang HP yang ditemukan terlebih dahulu.",
     "checkTwice": "Ada HP yang tercatat dua kali. Ulangi cek.",
     "priceNotFound": "Harga ini tidak ada di daftar harga.",
+    "pricePartNotFound": "Sparepart ini tidak ada di daftar barang.",
     "priceRepairType": "Jenis servisan ini tidak ada di pengaturan servisan.",
     "priceGrade": "Kualitas sparepart ini tidak ada di pengaturan servisan.",
     "belowList": "Harga di bawah harga daftar. Harga hanya bisa diturunkan dengan diskon."
@@ -1118,6 +1122,9 @@
       "title": "Harga di bawah daftar",
       "listed": "daftar {amount}"
     },
+    "margins": {
+      "title": "Margin di bawah minimum"
+    },
     "orderOver": {
       "title": "Belanja diterima lebih",
       "value": "Lebih {count}",
@@ -1237,6 +1244,52 @@
       "add": "Tambahkan",
       "banner": "{count} servis belum ada di daftar harga.",
       "view": "Lihat"
+    },
+    "margin": {
+      "title": "Margin minimum",
+      "label": "Batas margin (%)",
+      "hint": "Saat sparepart naik dan margin harga turun di bawah batas ini, harga masuk Perlu dicek.",
+      "invalid": "Isi 1 sampai 90, atau kosongkan.",
+      "off": "Kosongkan untuk mematikan",
+      "value": "{percent}%",
+      "save": "Simpan",
+      "saved": "Margin minimum disimpan.",
+      "detail": "Margin {margin}% · beli {cost} · {part}",
+      "now": "Harga sekarang {amount}",
+      "use": "Gunakan {amount}",
+      "keep": "Biarkan harga",
+      "applied": "Harga diubah ke {amount}.",
+      "kept": "Harga sekarang tetap dipakai.",
+      "ask": "Naikkan harga?",
+      "field": "Batas margin",
+      "chosen": "Sparepart dipilih",
+      "learned": "Dipelajari dari {count} servisan",
+      "fact": {
+        "price": "Harga sekarang",
+        "cost": "Harga beli",
+        "margin": "Margin",
+        "minimum": "Minimum"
+      },
+      "change": "Ganti sparepart",
+      "pickTitle": "Pilih sparepart",
+      "pickHint": "Harga beli sparepart ini dipakai untuk menghitung margin harga.",
+      "learn": "Pelajari dari servisan",
+      "cost": "Harga beli {amount}",
+      "noCost": "Belum ada harga beli",
+      "none": "Tidak ada sparepart yang cocok.",
+      "fits": "Sparepart yang cocok",
+      "searchHint": "Cari sparepart",
+      "partSet": "Sparepart diganti ke {part}.",
+      "learnSet": "Sparepart dipelajari lagi dari servisan.",
+      "current": "Dipakai sekarang",
+      "parts": "Sparepart tiap harga",
+      "partsHint": "Margin tiap harga dihitung dari harga beli sparepartnya.",
+      "partsSearch": "Cari harga atau sparepart",
+      "partsNone": "Tidak ada harga yang cocok.",
+      "noPart": "Sparepart belum diketahui",
+      "colRepair": "Servisan",
+      "colPrice": "Harga",
+      "colPart": "Sparepart"
     }
   }
 }

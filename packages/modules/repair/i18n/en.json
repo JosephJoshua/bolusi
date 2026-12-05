@@ -32,7 +32,10 @@
     "phonesChecked": "Phones in the store checked",
     "priceSaved": "Repair price saved",
     "priceRemoved": "Repair price removed",
-    "storePricesSet": "Store prices changed"
+    "storePricesSet": "Store prices changed",
+    "priceMarginSet": "Minimum margin changed",
+    "priceCostKept": "Price kept",
+    "pricePartSet": "Margin part set"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -800,6 +803,7 @@
     "checkEmpty": "Tick the phones you found first.",
     "checkTwice": "A phone was listed twice. Check again.",
     "priceNotFound": "This price is not in the price list.",
+    "pricePartNotFound": "This part is not in the item list.",
     "priceRepairType": "This repair type is not in the repair settings.",
     "priceGrade": "This part grade is not in the repair settings.",
     "belowList": "The price is below the price list. A price comes down only with a discount."
@@ -1118,6 +1122,9 @@
       "title": "Priced below the list",
       "listed": "list {amount}"
     },
+    "margins": {
+      "title": "Margin below minimum"
+    },
     "orderOver": {
       "title": "Orders received over",
       "value": "{count} over",
@@ -1237,6 +1244,52 @@
       "add": "Add",
       "banner": "{count} repairs are not on the price list yet.",
       "view": "View"
+    },
+    "margin": {
+      "title": "Minimum margin",
+      "label": "Margin limit (%)",
+      "hint": "When a part costs more and a price’s margin falls under this limit, the price goes to Perlu dicek.",
+      "invalid": "Enter 1 to 90, or leave it empty.",
+      "off": "Leave empty to turn off",
+      "value": "{percent}%",
+      "save": "Save",
+      "saved": "Minimum margin saved.",
+      "detail": "Margin {margin}% · cost {cost} · {part}",
+      "now": "Price now {amount}",
+      "use": "Use {amount}",
+      "keep": "Keep price",
+      "applied": "Price changed to {amount}.",
+      "kept": "The price stays as it is.",
+      "ask": "Raise the price?",
+      "field": "Margin limit",
+      "chosen": "Part chosen",
+      "learned": "Learned from {count} repairs",
+      "fact": {
+        "price": "Price now",
+        "cost": "Buy price",
+        "margin": "Margin",
+        "minimum": "Minimum"
+      },
+      "change": "Change part",
+      "pickTitle": "Choose part",
+      "pickHint": "This part’s buy price is used to work out the price’s margin.",
+      "learn": "Learn from repairs",
+      "cost": "Buy price {amount}",
+      "noCost": "No buy price yet",
+      "none": "No matching parts.",
+      "fits": "Parts that fit",
+      "searchHint": "Search parts",
+      "partSet": "Part changed to {part}.",
+      "learnSet": "The part is learned from repairs again.",
+      "current": "In use",
+      "parts": "Part per price",
+      "partsHint": "Each price’s margin is worked out from its part’s buy price.",
+      "partsSearch": "Search prices or parts",
+      "partsNone": "No matching prices.",
+      "noPart": "Part not known yet",
+      "colRepair": "Repair",
+      "colPrice": "Price",
+      "colPart": "Part"
     }
   }
 }
