@@ -213,7 +213,9 @@ for (const [width, height] of [
     // The owner's pages under Barang: Belanja and Kiriman, each with its first row open.
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
-    // An owner opens on Perlu dicek, and it keeps the rules too.
+    // An owner opens on Beranda; Perlu dicek is a tab away and keeps the rules too.
+    await expect(page.getByTestId('desktop.beranda.card.payments')).toBeVisible();
+    await page.getByTestId('nav.attention').click();
     await page.getByTestId('repair.desk.attention').waitFor();
     // With the demo's cash record that came in after the count it predates, and its count that
     // lowered stock.
@@ -726,6 +728,7 @@ for (const [width, height] of [
     await page.reload();
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('nav.attention').click();
     await page.getByTestId('repair.desk.attention.requests').waitFor();
     await check(`perlu-dicek-busy-${size}`);
     await page.getByRole('tab', { name: /Catatan kas terlambat masuk/ }).click();

@@ -13,6 +13,7 @@ import {
 } from '../shared/rupiah.js';
 import type { PartUse } from '../inventory/part-use.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
+import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import {
   chosenMethod,
   methodMissing,
@@ -229,6 +230,14 @@ export function opensAttention(reader: { hasPermission(permissionId: string): bo
     MONEY_PERMISSION.extendCredit,
     INVENTORY_PERMISSION.approveOpname,
   ].some((id) => reader.hasPermission(id));
+}
+
+/**
+ * Who starts the day on Beranda: owners, who read what the stores owe their suppliers. A Manajer
+ * still starts on Perlu dicek (owner decision 2026-12-05); everyone reaches Beranda from its tab.
+ */
+export function landsOnBeranda(reader: { hasPermission(permissionId: string): boolean }): boolean {
+  return reader.hasPermission(PURCHASING_PERMISSION.bills);
 }
 
 /** Phones nobody collected are flagged to the counter and owners, who call the customer. */

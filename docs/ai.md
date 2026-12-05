@@ -201,8 +201,9 @@ says so. Nothing is cached on the device (least-privilege sync), so with no conn
 Beranda says so and offers "Coba lagi". Taking a chart off asks first.
 
 Beranda is the first tab on the phone and the top of the PC sidebar, only for someone with
-Tanya AI; Tanya AI itself opens from it. The app still opens on Perlu dicek (or Servisan),
-because that is where the counter's day starts.
+Tanya AI; Tanya AI itself opens from it. Owners (whoever reads supplier bills) open the app on
+Beranda; a Manajer and the counter still open on Perlu dicek (or Servisan), where their day
+starts (`landsOnBeranda`).
 
 ## Conversations
 

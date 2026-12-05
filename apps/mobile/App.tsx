@@ -130,6 +130,7 @@ import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
 import {
   REPAIR_MODULE_ID,
   keptIntakeDraft,
+  landsOnBeranda,
   opensAttention,
   parseIntakeDraft,
   parseRepairDraft,
@@ -1016,9 +1017,12 @@ export default function App(props: AppProps): React.JSX.Element {
     ...(showsKas ? (['kas'] as const) : []),
     ...(showsItems ? (['items'] as const) : []),
   ];
-  // A tab taken away (a grant changed) or another person's pick falls back to the first place
-  // where work waits: Beranda leads the tabs, but the day starts on Perlu dicek or Servisan.
-  const startTab: HomeTab = homeTabs.find((one) => one !== 'beranda') ?? 'repair';
+  // A tab taken away (a grant changed) or another person's pick falls back to where their day
+  // starts: Beranda for owners, else the first place where work waits (Perlu dicek or Servisan).
+  const startTab: HomeTab =
+    showsBeranda && props.repair !== undefined && landsOnBeranda(props.repair)
+      ? 'beranda'
+      : (homeTabs.find((one) => one !== 'beranda') ?? 'repair');
   const tab: HomeTab =
     currentUser !== null && homeTab.userId === currentUser.id && homeTabs.includes(homeTab.tab)
       ? homeTab.tab
