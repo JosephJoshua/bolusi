@@ -151,6 +151,7 @@ test('a kasbon leaves from any drawer the owner uses', async ({ page }) => {
 test('an owner may take a repayment into a bank', async ({ page }) => {
   await openPay(page, 'owner');
   await tap(page, 'pay.list.row.u-siti');
+  await tap(page, 'pay.person.more.open');
   await page.getByRole('button', { name: 'Terima cicilan' }).first().click();
   await expect(page.getByTestId('pay.repay')).toBeVisible();
   await shoot(page, '17-repay-owner');
@@ -159,6 +160,7 @@ test('an owner may take a repayment into a bank', async ({ page }) => {
 test('a Manajer takes a repayment into a drawer only, and cannot cancel one', async ({ page }) => {
   await openPay(page, 'manager');
   await tap(page, 'pay.list.row.u-siti');
+  await tap(page, 'pay.person.more.open');
   await page.getByRole('button', { name: 'Terima cicilan' }).first().click();
   await expect(page.getByTestId('pay.repay')).toBeVisible();
   await shoot(page, '18-repay-manager');
