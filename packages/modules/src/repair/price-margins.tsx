@@ -144,16 +144,14 @@ export function marginPhones(row: PriceMarginRow): string {
   return priceModelsText(row.row.models);
 }
 
-/**
- * Why the row is here, as its row reads: "Margin 17% · beli Rp 430.000 · LCD Galaxy A14". The part's
- * name, typed by the shop, comes last, so a narrow column cuts only that.
- */
+/** Why the row is here, the margin against the owner's minimum: "Margin 17%, minimum 30%". */
 export function marginDetail(row: PriceMarginRow): string {
-  return tn('repair.prices.margin.detail', {
-    part: row.partName,
-    cost: formatMoney(row.cost),
-    margin: row.margin,
-  });
+  return tn('repair.prices.margin.detail', { margin: row.margin, minimum: row.minimum });
+}
+
+/** The part it watches and what it costs now: "LCD Galaxy A14 · beli Rp 430.000". */
+export function marginPart(row: PriceMarginRow): string {
+  return tn('repair.prices.margin.part', { part: row.partName, cost: formatMoney(row.cost) });
 }
 
 export interface MarginAnswers {
