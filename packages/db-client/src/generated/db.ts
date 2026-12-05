@@ -863,6 +863,14 @@ export interface RepairStoreIntakeOptions {
   updatedBy: string;
 }
 
+export interface RepairStoreLate {
+  days: number;
+  storeId: string | null;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface RepairStorePrices {
   amount: number;
   priceId: string;
@@ -1163,6 +1171,7 @@ export interface DB {
   repairQuoteLines: RepairQuoteLines;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;
+  repairStoreLate: RepairStoreLate;
   repairStorePrices: RepairStorePrices;
   repairStorePrintSettings: RepairStorePrintSettings;
   repairStoreReminders: RepairStoreReminders;

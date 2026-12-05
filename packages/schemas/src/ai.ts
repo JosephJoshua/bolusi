@@ -15,6 +15,8 @@ export const AI_FEATURES = [
   'writing',
   /** The nightly look for anything unusual. */
   'nightlyLook',
+  /** Writing down a question asked out loud, for the person to check before it is asked. */
+  'voice',
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 
@@ -358,6 +360,37 @@ export const AskRes = z.object({
   followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX).optional(),
 });
 export type AskRes = z.infer<typeof AskRes>;
+
+// ============ /v1/ai/transcribe ============
+/** The longest question asked out loud; the recording stops itself here. */
+export const AI_VOICE_MAX_SECONDS = 60;
+/**
+ * The largest recording, in bytes: a minute of speech at 16 kbit/s with room to spare, and under
+ * the server's request cap once in base64.
+ */
+export const AI_VOICE_MAX_BYTES = 180_000;
+/** The recordings the server takes: Opus in WebM (PC, web) and AAC in MP4 (phones). */
+export const AI_VOICE_MIME_TYPES = ['audio/webm', 'audio/mp4', 'audio/aac', 'audio/ogg'] as const;
+export type AiVoiceMimeType = (typeof AI_VOICE_MIME_TYPES)[number];
+
+/** POST /v1/ai/transcribe: a question asked out loud, written down. Nothing is kept. */
+export const TranscribeReq = z
+  .object({
+    mimeType: z.enum(AI_VOICE_MIME_TYPES),
+    audio: z
+      .string()
+      .min(1)
+      .max(Math.ceil(AI_VOICE_MAX_BYTES / 3) * 4)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  })
+  .strict();
+export type TranscribeReq = z.infer<typeof TranscribeReq>;
+
+export const TranscribeRes = z.object({
+  /** What was said, as written Indonesian; empty when no words were heard. */
+  text: z.string().max(500),
+});
+export type TranscribeRes = z.infer<typeof TranscribeRes>;
 
 // ============ /v1/ai/conversations ============
 /** How long a conversation is kept after its last question. */

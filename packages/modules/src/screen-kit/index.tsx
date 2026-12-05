@@ -108,6 +108,15 @@ export {
   type ChatTurn,
 } from './chat.js';
 export {
+  useVoice,
+  useVoiceLevel,
+  type Voice,
+  type VoiceClip,
+  type VoiceProblem,
+  type VoiceRecorder,
+  type VoiceState,
+} from './voice.js';
+export {
   useChartSaves,
   useSavedCharts,
   type ChartSaveState,

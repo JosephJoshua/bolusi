@@ -28,6 +28,7 @@
     "@op-engineering/op-sqlite": "catalog:",
     "@react-native-community/netinfo": "12.0.1",
     "expo": "catalog:",
+    "expo-audio": "57.0.5",
     "expo-background-task": "57.0.2",
     "expo-build-properties": "57.0.3",
     "expo-camera": "57.0.1",

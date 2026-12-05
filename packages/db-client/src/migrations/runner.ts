@@ -50,6 +50,7 @@ import { salesPricesMigration } from './054-sales-prices.js';
 import { inventoryProductOptionsMigration } from './055-inventory-product-options.js';
 import { priceMarginsMigration } from './056-price-margins.js';
 import { repairRemindersMigration } from './057-repair-reminders.js';
+import { repairLateDaysMigration } from './058-repair-late-days.js';
 import { inventoryMinimumsMigration } from './059-inventory-minimums.js';
 import type { ClientMigration } from './types.js';
 
@@ -105,6 +106,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   inventoryProductOptionsMigration,
   priceMarginsMigration,
   repairRemindersMigration,
+  repairLateDaysMigration,
   inventoryMinimumsMigration,
 ];
 

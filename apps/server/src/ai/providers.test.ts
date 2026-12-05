@@ -45,7 +45,7 @@ test('Gemini: JSON reply, thinking billed as output but not returned as text', a
   );
   expect(reply).toStrictEqual({
     text: '{"a":1}',
-    tokens: { input: 1200, cachedInput: 800, output: 100 },
+    tokens: { input: 1200, cachedInput: 800, audioInput: 0, output: 100 },
   });
   expect(sent[0]?.url).toContain('/models/gemini-3.5-flash-lite:generateContent');
   expect(JSON.parse(String(sent[0]?.init.body))).toMatchObject({

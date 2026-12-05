@@ -68,7 +68,7 @@ const askReview = (h: RepairHarness, ticketId: string) =>
   h.run('recordReminder', { ticketId, about: 'review' }, h.cashierId);
 
 function due(h: RepairHarness): BoardDue {
-  return { now: h.now(), pickupDays: [3, 14, 30], reviewDays: 3 };
+  return { now: h.now(), pickupDays: [3, 14, 30], reviewDays: 3, lateBefore: 0 };
 }
 
 async function view(h: RepairHarness, name: 'remind' | 'review'): Promise<string[]> {
