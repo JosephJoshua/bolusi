@@ -4,6 +4,7 @@
 import {
   AI_FILTERS,
   AI_REST_ROW_KEY,
+  type AiDraft,
   type AiFilters,
   type AiMeasure,
   type AskRes,
@@ -118,9 +119,42 @@ export interface AssistantAnswer {
   readonly figures: readonly AnsweredFigure[];
   /** Questions to ask next, or the choices of a question back; tapping one asks it. */
   readonly followUps: readonly string[];
+  /** Work filled in from the question, to open on its usual screen; never saved here. */
+  readonly drafts: readonly AnsweredDraft[];
   /** The conversation and turn it was kept as, when the server kept it. */
   readonly conversationId: string | null;
   readonly turnId: string | null;
+}
+
+/** A drafted piece of work as the answer shows it, above the button that opens it. */
+export interface AnsweredDraft {
+  readonly key: string;
+  readonly draft: AiDraft;
+  /** "Biaya toko". */
+  readonly title: string;
+  /** What it fills in, one line each: the amount (or that it is still to type) and what for. */
+  readonly lines: readonly string[];
+  /** "Buka di Kas". */
+  readonly open: string;
+}
+
+/** A draft as the answer shows it. */
+export function answeredDraft(draft: AiDraft, index: number): AnsweredDraft {
+  return {
+    key: `${draft.kind}:${String(index)}`,
+    draft,
+    title: t('auth.assistant.draft.cost.title'),
+    lines: [
+      draft.amountRp === null
+        ? t('auth.assistant.draft.cost.noAmount')
+        : formatMoney(draft.amountRp),
+      ...(draft.reason.trim() === '' ? [] : [draft.reason.trim()]),
+      ...(draft.categoryName === undefined || draft.categoryName === null
+        ? []
+        : [draft.categoryName]),
+    ],
+    open: t('auth.assistant.draft.cost.open'),
+  };
 }
 
 /** Why there is no answer, as the screen says it. */
@@ -280,6 +314,7 @@ export function assistantAnswer(res: AskRes): AssistantAnswer {
       spec: chartSpec(result, res.today),
     })),
     followUps: res.followUps ?? [],
+    drafts: (res.drafts ?? []).map(answeredDraft),
     conversationId: res.conversationId ?? null,
     turnId: res.turnId ?? null,
   };
@@ -343,6 +378,7 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
         results: turn.results,
         today: turn.today,
         followUps: turn.followUps,
+        ...(turn.drafts === undefined ? {} : { drafts: turn.drafts }),
         conversationId: res.id,
         turnId: turn.id,
       }),

@@ -33,8 +33,10 @@ import {
   changeView,
   TableViewProvider,
   useTableView,
+  type PlaceOpen,
   type TableViewStore,
 } from '@bolusi/modules/screen-kit';
+import type { CostPrefill } from '@bolusi/modules/money';
 import {
   OrdersPage,
   opensPurchasing,
@@ -113,7 +115,11 @@ type Page =
   | { readonly kind: 'purchasing'; readonly orderId?: string | undefined }
   | { readonly kind: 'transfers' }
   | { readonly kind: 'opname'; readonly unapplied?: boolean }
-  | { readonly kind: 'kas' }
+  | {
+      readonly kind: 'kas';
+      /** Uang keluar filled in by a Tanya AI draft, to check and save. */
+      readonly open?: PlaceOpen<CostPrefill> | undefined;
+    }
   | { readonly kind: 'pay' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
   // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
@@ -608,7 +614,27 @@ function CounterPages({
           }}
         />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
-        <AssistantPage controls={assistant} onBack={() => go({ kind: 'beranda' })} />
+        <AssistantPage
+          controls={assistant}
+          onBack={() => go({ kind: 'beranda' })}
+          // A drafted store cost opens filled on Kas, where it is checked and saved.
+          onOpenDraft={
+            showsKas
+              ? (draft) =>
+                  go({
+                    kind: 'kas',
+                    open: {
+                      nonce: Date.now(),
+                      target: {
+                        amountRp: draft.amountRp,
+                        reason: draft.reason,
+                        categoryId: draft.categoryId,
+                      },
+                    },
+                  })
+              : undefined
+          }
+        />
       ) : page.kind === 'beranda' && assistant !== undefined ? (
         <BerandaPage controls={assistant} onAsk={() => go({ kind: 'assistant' })} />
       ) : page.kind === 'settings' ? (
@@ -680,7 +706,7 @@ function CounterPages({
       ) : page.kind === 'prices' ? (
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} now={Date.now} />
       ) : page.kind === 'kas' && showsKas ? (
-        <KasPage now={Date.now} />
+        <KasPage now={Date.now} open={page.open} />
       ) : page.kind === 'pay' && showsPay ? (
         <PayRuntimeProvider runtime={pay}>
           <GajiPage

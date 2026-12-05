@@ -34,7 +34,13 @@ import { ArrowDownUp, ChevronLeft, ChevronRight, Inbox, ReceiptText } from 'luci
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
-import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.js';
+import {
+  capturedThumbnailRef,
+  usePlaceOpen,
+  useThumbnailState,
+  type PlaceOpen,
+} from '../../screen-kit/index.js';
+import type { CostPrefill } from '../cash-forms.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
@@ -86,7 +92,7 @@ type KasTab = 'today' | 'history' | 'positions' | 'checks';
 
 type Task =
   | { readonly kind: 'count' }
-  | { readonly kind: 'move' }
+  | { readonly kind: 'move'; readonly prefill?: CostPrefill | undefined }
   | { readonly kind: 'settle'; readonly count: CashCountRow }
   | { readonly kind: 'receive'; readonly balance: NamedBalance }
   | { readonly kind: 'refund'; readonly target: MoneyTarget }
@@ -98,13 +104,16 @@ type Task =
 
 export interface KasPageProps {
   readonly now: () => number;
+  /** Opens Uang keluar filled in elsewhere (a Tanya AI draft), to check and save. */
+  readonly open?: PlaceOpen<CostPrefill> | null | undefined;
 }
 
-export function KasPage({ now }: KasPageProps): React.JSX.Element {
+export function KasPage({ now, open }: KasPageProps): React.JSX.Element {
   const day = useKasDay(now);
   const { may } = day;
   const [tab, setTab] = useState<KasTab>('today');
   const [task, setTask] = useState<Task | null>(null);
+  usePlaceOpen(open, (prefill) => setTask({ kind: 'move', prefill }));
   // The day Riwayat shows; null for today, so a page left open overnight moves on with the clock.
   const [historyDay, setHistoryDay] = useState<number | null>(null);
   const close = (): void => setTask(null);
@@ -228,7 +237,9 @@ export function KasPage({ now }: KasPageProps): React.JSX.Element {
       )}
 
       {task?.kind === 'count' ? <CountCashDialog onDone={close} onClose={close} /> : null}
-      {task?.kind === 'move' ? <MoveCashDialog onDone={close} onClose={close} /> : null}
+      {task?.kind === 'move' ? (
+        <MoveCashDialog onDone={close} onClose={close} prefill={task.prefill} />
+      ) : null}
       {task?.kind === 'settle' ? (
         <SettleCountDialog count={task.count} onDone={close} onClose={close} />
       ) : null}

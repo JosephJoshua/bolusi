@@ -746,6 +746,14 @@
         "denied": "Anda belum diizinkan memakai Tanya AI. Minta pemilik.",
         "unavailable": "Ucapan belum dapat ditulis. Coba lagi sebentar lagi."
       }
+    },
+    "draft": {
+      "cost": {
+        "title": "Biaya toko",
+        "noAmount": "Jumlah belum diisi",
+        "open": "Buka di Kas"
+      },
+      "label": "Draf, belum disimpan"
     }
   },
   "charts": {

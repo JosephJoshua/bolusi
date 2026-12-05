@@ -154,7 +154,12 @@ import {
   tpay,
   type PayRuntime,
 } from '@bolusi/modules/pay/screens';
-import { managesCategories, managesPaymentMethods, opensKas } from '@bolusi/modules/money';
+import {
+  managesCategories,
+  managesPaymentMethods,
+  opensKas,
+  type CostPrefill,
+} from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { opensParts } from '@bolusi/modules/inventory';
 import { managesSearchWords } from '@bolusi/modules/search-words';
@@ -1030,6 +1035,10 @@ export default function App(props: AppProps): React.JSX.Element {
   const askNonce = useRef(0);
   const [repairOpen, setRepairOpen] = useState<PlaceOpen<RepairOpenTarget> | null>(null);
   const [itemsOpen, setItemsOpen] = useState<PlaceOpen<ItemsOpenTarget> | null>(null);
+  const [kasOpen, setKasOpen] = useState<PlaceOpen<CostPrefill> | null>(null);
+  useEffect(() => {
+    if (kasOpen !== null) setKasOpen(null);
+  }, [kasOpen]);
   // An ask is taken up by the place in the same commit (a child's effect runs before this one), so
   // it is dropped at once: a later remount (a lock, another person) must not open it again.
   useEffect(() => {
@@ -1778,6 +1787,24 @@ export default function App(props: AppProps): React.JSX.Element {
                       controls={props.assistant}
                       useVoiceRecorder={props.useVoiceRecorder}
                       onClose={() => setRoute('home')}
+                      // A drafted store cost opens filled on Kas, where it is checked and saved.
+                      onOpenDraft={
+                        showsKas
+                          ? (draft) => {
+                              askNonce.current += 1;
+                              setKasOpen({
+                                nonce: askNonce.current,
+                                target: {
+                                  amountRp: draft.amountRp,
+                                  reason: draft.reason,
+                                  categoryId: draft.categoryId,
+                                },
+                              });
+                              setRoute('home');
+                              selectTab('kas');
+                            }
+                          : undefined
+                      }
                     />
                   );
                 }
@@ -2047,6 +2074,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                 pay={payRuntime}
                                 showsDrawer={showsDrawer}
                                 onOpenSyncStatus={openSyncStatus}
+                                open={kasOpen}
                               />
                             </ShellTabsProvider>
                           </View>

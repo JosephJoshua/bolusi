@@ -258,6 +258,7 @@ export const MONEY_KEYS = [
   'money.move.hintReason',
   'money.move.noAccount',
   'money.move.aboveDrawer',
+  'money.move.aboveDrawerAccount',
   'money.move.ask',
   'money.move.askHint',
   'money.move.askBlocked',
