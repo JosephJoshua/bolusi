@@ -265,11 +265,22 @@ export interface InventoryOpnameCountsTable {
   at: number;
 }
 
+/** The owner's minimum stock of one part in one store. Parts without a row use the suggested one. */
+export interface InventoryMinimumsTable {
+  storeId: string;
+  itemId: string;
+  tenantId: string;
+  minimum: number;
+  updatedBy: string;
+  updatedAt: number;
+}
+
 export interface InventoryDatabase {
   inventoryOpnames: InventoryOpnamesTable;
   inventoryOpnameRecounts: InventoryOpnameRecountsTable;
   inventoryOpnameSheets: InventoryOpnameSheetsTable;
   inventoryOpnameCounts: InventoryOpnameCountsTable;
+  inventoryMinimums: InventoryMinimumsTable;
   inventoryTransfers: InventoryTransfersTable;
   inventoryTransferLines: InventoryTransferLinesTable;
   inventoryTransferArrivals: InventoryTransferArrivalsTable;

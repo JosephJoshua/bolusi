@@ -40,7 +40,9 @@ import { itemFacts } from '../item-facts.js';
 import { movementLine, stockText } from '../labels.js';
 import { type ItemDetailRow, type ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { MinimumSheet } from './MinimumSheet.js';
 import { PartCost } from './PartCost.js';
+import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
 import type { PriceList } from '../../sales/item-prices.js';
 import { useOptionalSalesRuntime } from '../../sales/runtime.js';
@@ -90,6 +92,9 @@ export function PartDetail({
   const cost = useAverageCost(itemId);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [editingMinimum, setEditingMinimum] = useState(false);
+  const minimumQuery = useItemMinimum(itemId);
+  const minimum = minimumQuery.status === 'ready' ? minimumQuery.data : null;
   const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
   const archive = useArchiveItem((archived) =>
     setDone(archived ? 'inventory.done.archived' : 'inventory.done.restored'),
@@ -159,6 +164,18 @@ export function PartDetail({
             onCancel={() => setConfirmArchive(false)}
             testID={`${testID}.archiveConfirm`}
           />
+        ) : editingMinimum && part !== undefined && minimum !== null ? (
+          <MinimumSheet
+            itemId={part.id}
+            name={part.name}
+            minimum={minimum}
+            onDone={() => {
+              setEditingMinimum(false);
+              setDone('inventory.minimum.saved');
+            }}
+            onClose={() => setEditingMinimum(false)}
+            testID={`${testID}.minimumSheet`}
+          />
         ) : undefined
       }
       testID={testID}
@@ -196,6 +213,7 @@ export function PartDetail({
 
   function renderPart(row: ItemDetailRow): React.JSX.Element {
     const below = row.onHand < 0;
+    const low = minimum !== null && !row.archived && runsLow(row, minimum);
     const facts = itemFacts(row);
     return (
       <View testID={`${testID}.content`}>
@@ -221,10 +239,36 @@ export function PartDetail({
                     </Text>
                   </InlineAction>
                 ) : null}
-                {below || row.archived ? (
+                {minimum === null ? null : (
+                  <InlineAction
+                    action={
+                      canManage && !row.archived ? (
+                        <TextButton
+                          label={ti('inventory.minimum.edit')}
+                          onPress={() => setEditingMinimum(true)}
+                          disabled={runner.busy}
+                          testID={`${testID}.minimum.edit`}
+                        />
+                      ) : null
+                    }
+                  >
+                    <View testID={`${testID}.minimum`}>
+                      <Text style={styles.minimum}>{minimumLines(minimum).value}</Text>
+                      <Text style={styles.minimumSource}>{minimumLines(minimum).source}</Text>
+                    </View>
+                  </InlineAction>
+                )}
+                {below || low || row.archived ? (
                   <View style={styles.chips}>
                     {below ? (
                       <Chip label={ti('inventory.list.belowZero')} icon="warning" tone="warning" />
+                    ) : low ? (
+                      <Chip
+                        label={lowLabel(row, minimum) ?? ''}
+                        icon="warning"
+                        tone="warning"
+                        testID={`${testID}.low`}
+                      />
                     ) : null}
                     {row.archived ? (
                       <Chip label={ti('inventory.list.archived')} icon="pending" tone="neutral" />
@@ -329,6 +373,8 @@ const styles = StyleSheet.create({
   stock: { ...type.display, color: color.text, ...numeric, marginTop: space.xs },
   below: { color: color.danger },
   rusak: { ...type.bodySm, color: color.textMuted, ...numeric, marginTop: space.xs },
+  minimum: { ...type.body, color: color.text, ...numeric, marginTop: space.sm },
+  minimumSource: { ...type.caption, color: color.textMuted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
   muted: { ...type.bodySm, color: color.textMuted },
   archive: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },

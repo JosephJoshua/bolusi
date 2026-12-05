@@ -18,7 +18,9 @@ import {
   INVENTORY_MOVEMENT_ENTITY,
   INVENTORY_OP,
   INVENTORY_ITEM_ENTITY,
+  INVENTORY_MINIMUM_ENTITY,
   MAX_ITEM_TAGS,
+  MAX_MINIMUM,
   MAX_COUNTED_QTY,
   MAX_MOVEMENT_QTY,
   MAX_ITEMS_PER_ADD,
@@ -417,6 +419,42 @@ export async function countStockHandler(
     );
   }
   return { ops, result: { movementIds } };
+}
+
+export const setMinimumInput = z
+  .object({
+    itemId: z.string().min(1),
+    minimum: z.number().int().min(0).max(MAX_MINIMUM).nullable(),
+  })
+  .strict();
+export type SetMinimumInput = z.input<typeof setMinimumInput>;
+
+/**
+ * Set this store's minimum stock of a part, below which it runs low; null goes back to the
+ * suggested one (about a week of the last 30 days' use).
+ */
+export async function setMinimumHandler(
+  input: z.output<typeof setMinimumInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ itemId: string; minimum: number | null }>> {
+  if (ctx.storeId === null) {
+    throw new DomainError('VALIDATION_FAILED', {
+      field: 'itemId',
+      issue: 'this device has no store',
+    });
+  }
+  const part = await loadPart(ctx, input.itemId);
+  return {
+    ops: [
+      ctx.op({
+        type: INVENTORY_OP.minimumSet,
+        entityType: INVENTORY_MINIMUM_ENTITY,
+        entityId: part.id,
+        payload: { minimum: input.minimum },
+      }),
+    ],
+    result: { itemId: part.id, minimum: input.minimum },
+  };
 }
 
 // ── parts used ─────────────────────────────────────────────────────────────────────────────────

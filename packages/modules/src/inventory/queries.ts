@@ -18,6 +18,8 @@ import { userNames } from '../shared/user-names.js';
 import type { OPNAME_USE_KIND } from './constants.js';
 import {
   INVENTORY_PERMISSION,
+  MINIMUM_COVER_DAYS,
+  MINIMUM_USE_DAYS,
   PART_USE_KINDS,
   TAG_FACET,
   type MovementKind,
@@ -282,10 +284,11 @@ function storeMovements(qctx: Qctx) {
 // ── listItems ──────────────────────────────────────────────────────────────────────────────────
 
 /**
- * `active`: on the list; `belowZero`: more taken than the store had, for the owner to sort out;
- * `outOfStock`: none here (below zero included); `archived`: taken off the list.
+ * `active`: on the list; `low`: below this store's minimum (`usedSince` needed); `belowZero`: more
+ * taken than the store had, for the owner to sort out; `outOfStock`: none here (below zero
+ * included); `archived`: taken off the list.
  */
-export const PART_FILTERS = ['active', 'belowZero', 'outOfStock', 'archived'] as const;
+export const PART_FILTERS = ['active', 'low', 'belowZero', 'outOfStock', 'archived'] as const;
 export type PartFilter = (typeof PART_FILTERS)[number];
 
 /** `categoryId` 'none' means items filed under no category. */
@@ -308,8 +311,16 @@ const itemsNarrowing = z
     values: z.record(z.string().min(1).max(40), zFacetValues).default({}),
     /** Only spareparts: items in a sparepart category, or in none (the take step). */
     partsOnly: z.boolean().default(false),
+    /** The start of the last `MINIMUM_USE_DAYS`, which the suggested minimums count use from. */
+    usedSince: z.number().int().nonnegative().nullable().default(null),
   })
   .strict();
+
+const lowNeedsUsedSince = {
+  check: (input: { filter: PartFilter; usedSince: number | null }) =>
+    input.filter !== 'low' || input.usedSince !== null,
+  message: 'the low filter needs usedSince',
+};
 
 export const listItemsInput = itemsNarrowing
   .extend({
@@ -317,9 +328,12 @@ export const listItemsInput = itemsNarrowing
     limit: z.number().int().min(1).max(200).default(50),
     offset: z.number().int().min(0).default(0),
   })
-  .strict();
+  .strict()
+  .refine(lowNeedsUsedSince.check, { message: lowNeedsUsedSince.message });
 export type ListPartsInput = z.input<typeof listItemsInput>;
-export const countItemsInput = itemsNarrowing;
+export const countItemsInput = itemsNarrowing.refine(lowNeedsUsedSince.check, {
+  message: lowNeedsUsedSince.message,
+});
 export type CountItemsInput = z.input<typeof countItemsInput>;
 
 type ItemQuery = ReturnType<typeof partsWithStock>;
@@ -363,6 +377,13 @@ function filtered(qctx: Qctx, input: z.output<typeof itemsNarrowing>): ItemQuery
       : query.where('p.archived', '=', 0);
   // A part never moved here has no stock row, so it is never below zero.
   if (input.filter === 'belowZero') query = query.where('s.onHand', '<', 0);
+  if (input.filter === 'low' && input.usedSince !== null) {
+    const minimum = minimumOf(qctx, input.usedSince);
+    // A part with no minimum never runs low, however far below zero it is (Stok minus says that).
+    query = query.where(
+      sql<boolean>`${minimum} > 0 and coalesce(${sql.ref('s.onHand')}, 0) < ${minimum}`,
+    );
+  }
   if (input.filter === 'outOfStock') {
     query = query.where((eb) => eb.or([eb('s.onHand', 'is', null), eb('s.onHand', '<=', 0)]));
   }
@@ -374,6 +395,42 @@ function filtered(qctx: Qctx, input: z.output<typeof itemsNarrowing>): ItemQuery
     query = withFacet(query, qctx, fieldId, values);
   }
   return query;
+}
+
+/**
+ * Parts this store used in the window: taken from stock, less what was put back. `p` is the part.
+ * Correlated to `p.id`, for the minimum of each listed part.
+ */
+function usedOf(qctx: Qctx, usedSince: number) {
+  return qctx.db
+    .selectFrom('inventoryMovements as u')
+    .select(sql<number>`coalesce(-sum(${sql.ref('u.qty')}), 0)`.as('used'))
+    .where('u.itemId', '=', sql.ref<string>('p.id'))
+    .where('u.tenantId', '=', qctx.tenantId)
+    .where('u.storeId', '=', qctx.storeId)
+    .where('u.kind', 'in', ['taken', 'put_back'])
+    .where('u.place', '=', 'stock')
+    .where('u.at', '>=', usedSince);
+}
+
+/** The suggested minimum for `used` (`suggestedMinimum`, in SQL): a week's worth, rounded up. */
+function suggestedOf(used: ReturnType<typeof usedOf>) {
+  return sql<number>`(case when (${used}) > 0 then ((${used}) * ${sql.lit(MINIMUM_COVER_DAYS)} + ${sql.lit(MINIMUM_USE_DAYS - 1)}) / ${sql.lit(MINIMUM_USE_DAYS)} else 0 end)`;
+}
+
+/** The owner's minimum for this store's part `p`, or null. */
+function setMinimumOf(qctx: Qctx) {
+  return qctx.db
+    .selectFrom('inventoryMinimums as n')
+    .select('n.minimum')
+    .where('n.itemId', '=', sql.ref<string>('p.id'))
+    .where('n.tenantId', '=', qctx.tenantId)
+    .where('n.storeId', '=', qctx.storeId);
+}
+
+/** Part `p`'s minimum in this store: the owner's number, else the suggested one. */
+function minimumOf(qctx: Qctx, usedSince: number) {
+  return sql<number>`coalesce((${setMinimumOf(qctx)}), ${suggestedOf(usedOf(qctx, usedSince))})`;
 }
 
 /** Sorts parts in memory the way `ITEM_SORTS` orders them in the query. */
@@ -577,6 +634,52 @@ export const getItemQuery = {
   permission: INVENTORY_PERMISSION.read,
   input: getItemInput,
   handler: getItemHandler,
+} as const;
+
+// ── itemMinimum ───────────────────────────────────────────────────────────────────────────────
+
+export const itemMinimumInput = z
+  .object({ itemId: z.string().min(1), usedSince: z.number().int().nonnegative() })
+  .strict();
+export type ItemMinimumInput = z.input<typeof itemMinimumInput>;
+
+export interface ItemMinimumRow {
+  /** What the store used since `usedSince` (taken less put back). */
+  readonly used: number;
+  /** About a week of that, rounded up; 0 for a part nobody used. */
+  readonly suggested: number;
+  /** The owner's number for this store, or null while the suggested one counts. */
+  readonly set: number | null;
+  /** The one that counts: the owner's, else the suggested. Below it the part runs low. */
+  readonly minimum: number;
+}
+
+/** A part's minimum stock in this store, and where it comes from. */
+export async function itemMinimumHandler(
+  input: z.output<typeof itemMinimumInput>,
+  qctx: Qctx,
+): Promise<QueryPage<ItemMinimumRow>> {
+  const used = usedOf(qctx, input.usedSince);
+  const row = await qctx.db
+    .selectFrom('inventoryItems as p')
+    .select([used.as('used'), suggestedOf(used).as('suggested'), setMinimumOf(qctx).as('set')])
+    .where('p.tenantId', '=', qctx.tenantId)
+    .where('p.id', '=', input.itemId)
+    .executeTakeFirst();
+  if (row === undefined) return { rows: [], nextCursor: null };
+  const set = row.set === null || row.set === undefined ? null : Number(row.set);
+  const suggested = Number(row.suggested);
+  return {
+    rows: [{ used: Math.max(0, Number(row.used ?? 0)), suggested, set, minimum: set ?? suggested }],
+    nextCursor: null,
+  };
+}
+
+export const itemMinimumQuery = {
+  name: 'itemMinimum',
+  permission: INVENTORY_PERMISSION.read,
+  input: itemMinimumInput,
+  handler: itemMinimumHandler,
 } as const;
 
 // ── movementsById (Perlu dicek's read of the counts it flags) ─────────────────────────────────
