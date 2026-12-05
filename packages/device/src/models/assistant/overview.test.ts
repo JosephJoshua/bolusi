@@ -1,0 +1,40 @@
+// Beranda's cards: each figure said against the period before, in words, with its chart.
+import { expect, test } from 'vitest';
+
+import { demoOverview } from './demo-overview.js';
+import { overviewModel } from './overview.js';
+
+test('today is said against the same weekday last week, in words', () => {
+  const model = overviewModel(demoOverview('today', null), 'today');
+  const payments = model.cards.find((card) => card.id === 'payments')!;
+  expect(payments.figure.title).toBe('Uang masuk');
+  expect(payments.comparison).toMatch(/^Rp [\d.]+ lebih (banyak|sedikit) dari Senin\u00a0lalu$/);
+  // Today alone splits by store: no day chart, so no legend.
+  expect(payments.figure.days).toBeNull();
+  expect(payments.legend).toBeNull();
+});
+
+test('a month is drawn day by day with last month in grey beside each day', () => {
+  const model = overviewModel(demoOverview('month', null), 'month');
+  const payments = model.cards.find((card) => card.id === 'payments')!;
+  const points = payments.figure.days!.points;
+  expect(points).toHaveLength(30);
+  expect(points.every((point) => point.compare !== null)).toBe(true);
+  expect(points[0]!.tip.compare).toMatch(/^Bulan\u00a0lalu Rp/);
+  expect(payments.legend).toStrictEqual({ value: 'Bulan ini', compare: 'Bulan\u00a0lalu' });
+  expect(payments.comparison).toMatch(/dari bulan\u00a0lalu$/);
+});
+
+test('a card says its second figure, and an overdue debt as a warning', () => {
+  const model = overviewModel(demoOverview('week', null), 'week');
+  expect(model.cards.find((card) => card.id === 'received')!.aside).toStrictEqual({
+    text: '8 sudah diambil',
+    warning: false,
+  });
+  expect(model.cards.find((card) => card.id === 'owed')!.aside).toStrictEqual({
+    text: 'Rp 1.200.000 lewat jatuh tempo',
+    warning: true,
+  });
+  // What stood at the end of today is not compared.
+  expect(model.cards.find((card) => card.id === 'cash')!.comparison).toBeNull();
+});

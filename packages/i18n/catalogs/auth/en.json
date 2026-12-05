@@ -661,20 +661,25 @@
         "received": "Repairs received",
         "returned": "Repairs returned",
         "cancelled": "Repairs cancelled",
-        "open": "Repairs in the store"
+        "open": "Repairs in the store",
+        "late": "Late repairs"
       },
       "money": {
         "payments": "Payments received",
         "refunds": "Refunds",
         "costs": "Store costs",
-        "income": "Other money in"
+        "income": "Other money in",
+        "cash": "Cash in drawers"
       },
       "inventory": {
         "used": "Spare parts used",
-        "stock": "Parts in stock"
+        "stock": "Parts in stock",
+        "low": "Parts running low"
       },
       "purchasing": {
-        "bought": "Supplier bills"
+        "bought": "Supplier bills",
+        "owed": "Owed to suppliers",
+        "overdue": "Owed past due date"
       }
     },
     "failure": {
@@ -777,5 +782,54 @@
       "today": "Today",
       "days": "Last {days} days"
     }
+  },
+  "overview": {
+    "card": {
+      "payments": "Money in",
+      "open": "Repairs in the store",
+      "received": "Repairs taken in",
+      "cash": "Cash in drawers",
+      "costs": "Store costs",
+      "used": "Parts used",
+      "owed": "Owed to suppliers"
+    },
+    "period": {
+      "today": "Today",
+      "week": "This week",
+      "month": "This month"
+    },
+    "allStores": "All stores",
+    "than": {
+      "today": "last {weekday}",
+      "week": "last week",
+      "month": "last month"
+    },
+    "more": "{amount} more than {than}",
+    "less": "{amount} less than {than}",
+    "same": "Same as {than}",
+    "returned": "{count} picked up",
+    "late": "{count} late",
+    "low": "{count} running low",
+    "servisan": "{count} repairs",
+    "overdue": "{amount} past due",
+    "updated": "Updated {time}",
+    "weekday": {
+      "sun": "Sunday",
+      "mon": "Monday",
+      "tue": "Tuesday",
+      "wed": "Wednesday",
+      "thu": "Thursday",
+      "fri": "Friday",
+      "sat": "Saturday"
+    },
+    "failure": {
+      "offline": "Not connected. The figures come back once connected.",
+      "denied": "You cannot open Beranda.",
+      "unavailable": "The figures cannot be opened yet. Try again."
+    },
+    "empty": "No figures you can see here yet.",
+    "savedCharts": "Saved charts",
+    "periodLabel": "Period",
+    "storeLabel": "Store"
   }
 }

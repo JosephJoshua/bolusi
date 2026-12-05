@@ -6,6 +6,8 @@ import type { AssistantControls } from '../../bootstrap/assistant.js';
 import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
 
 import { savedCharts } from './charts.js';
+import { demoOverview } from './demo-overview.js';
+import { overviewModel } from './overview.js';
 import {
   assistantAnswer,
   assistantConversations,
@@ -326,6 +328,14 @@ export function createDemoAssistantControls({
       return 'removed';
     },
     rateTurn: async () => 'rated',
+    overview: async (period, storeId) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return {
+        kind: 'listed',
+        overview: overviewModel(demoOverview(period, storeId), period),
+        at: Date.now(),
+      };
+    },
     charts: async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
       return {

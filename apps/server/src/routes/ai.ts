@@ -24,6 +24,8 @@ import {
   TranscribeReq,
   type TranscribeRes,
   MeasureReq,
+  OverviewReq,
+  type OverviewRes,
   type MeasureRes,
   ReadReceiptReq,
   ReadReceiptRes,
@@ -40,6 +42,7 @@ import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/
 import { answerRequest, planRequest, plannedQueries, storeDay } from '../ai/ask.js';
 import { runMeasure } from '../ai/catalog.js';
 import { chartQuery } from '../ai/charts.js';
+import { overviewCards } from '../ai/overview.js';
 import {
   conversationHistory,
   deleteConversation,
@@ -393,7 +396,24 @@ export function createAiRouter(deps: ServerDeps) {
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
-            return c.json(await runMeasure(db, c.req.valid('json'), scope.readable));
+            return c.json(await runMeasure(db, c.req.valid('json'), scope.readable, deps.now()));
+          }),
+        ),
+      )
+      // Beranda's built-in cards for a period, each counted now as the person (ai/overview.ts).
+      .post('/overview', zJson(OverviewReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const now = deps.now();
+            const today = storeDay(now);
+            const { period, storeId } = c.req.valid('json');
+            const overview = await overviewCards(
+              db,
+              { period, storeId, today, now },
+              scope.readable,
+            );
+            return c.json({ today, ...overview } satisfies OverviewRes);
           }),
         ),
       )
