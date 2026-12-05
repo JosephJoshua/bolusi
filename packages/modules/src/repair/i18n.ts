@@ -1082,6 +1082,7 @@ export const REPAIR_KEYS = [
   'repair.prices.margin.save',
   'repair.prices.margin.saved',
   'repair.prices.margin.detail',
+  'repair.prices.margin.part',
   'repair.prices.margin.now',
   'repair.prices.margin.use',
   'repair.prices.margin.keep',

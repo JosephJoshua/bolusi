@@ -154,7 +154,8 @@ test('an owner names the right part for a price under the margin, then takes the
   await section.scrollIntoViewIfNeeded();
   await expect(section).toContainText('Margin di bawah minimum');
   const a14 = page.getByTestId('attention.margin.p-3');
-  await expect(a14).toContainText('Margin\u00a017% · beli Rp 430.000 · LCD Samsung A14 Original');
+  await expect(a14).toContainText('Margin\u00a017%, minimum\u00a030%');
+  await expect(a14).toContainText('LCD Samsung A14 Original · beli Rp 430.000');
   await shoot(page, 'phone-margins');
   await a14.click();
   const sheet = page.getByTestId('attention.margin.open');
@@ -175,7 +176,7 @@ test('an owner names the right part for a price under the margin, then takes the
   await expect(page.getByTestId('attention.toast')).toContainText(
     'Sparepart diganti ke LCD Samsung A14 OLED.',
   );
-  await expect(a14).toContainText('beli Rp 520.000 · LCD Samsung A14 OLED');
+  await expect(a14).toContainText('LCD Samsung A14 OLED · beli Rp 520.000');
 
   await a14.click();
   await expect(sheet).toContainText('Sparepart dipilih');
