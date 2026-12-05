@@ -48,8 +48,6 @@ export interface SegmentedControlProps<V extends string> {
    * the screen edges, so a pill cut off at the edge shows there are more to swipe to.
    */
   readonly bleed?: boolean | undefined;
-  /** `fill` only: labels that are values (people's names) never wrap; see `OptionGrid`. */
-  readonly wholeLabels?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -89,10 +87,9 @@ export function SegmentedControl<V extends string>(
 ): React.JSX.Element {
   const { layout = 'fill' } = props;
   if (layout !== 'fill') return <PillRow {...props} layout={layout} />;
-  const { options, value, onChange, size, wholeLabels, testID = 'ui.segmented' } = props;
+  const { options, value, onChange, size, testID = 'ui.segmented' } = props;
   return (
     <OptionGrid
-      wholeLabels={wholeLabels}
       options={options}
       isSelected={(option) => option === value}
       onPress={onChange}
