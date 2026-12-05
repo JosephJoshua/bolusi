@@ -254,5 +254,10 @@ describe('Lepas HP: an owner lets go of a phone nobody collected', () => {
       h.storeOwnerId,
     );
     expect(await ticket(h, ticketId)).toMatchObject({ location: 'released', outcome: 'cancelled' });
+    // What it cost is settled for good: the fee no longer changes.
+    await expectCode(
+      h.run('changeCancelFee', { ticketId, fee: 20_000, reason: 'Ubah' }, h.storeOwnerId),
+      'INVALID_TRANSITION',
+    );
   });
 });

@@ -530,7 +530,9 @@ export function ticketActions(
   }
   // What a cancel costs stays the canceller's to put right, before pickup or after: a customer who
   // paid on a phone that had not heard of the cancel is charged, or let off, here.
-  if (ticket.outcome === 'cancelled' && can.cancel) actions.push('changeCancelFee');
+  if (ticket.outcome === 'cancelled' && ticket.location !== 'released' && can.cancel) {
+    actions.push('changeCancelFee');
+  }
   // Lepas HP: an owner lets go of a finished phone once it waited the store's days, as the server's
   // rule (deviceReleasedRule) holds it to.
   if (
@@ -644,8 +646,9 @@ export function downPaymentAction(
   ticket: Pick<TicketSummaryRow, 'location' | 'outcome' | 'downPayment'>,
   can: RepairAbilities,
 ): 'record' | 'correct' | null {
-  // Once the phone is back with its owner the DP is part of the bill it paid, not a figure to edit.
-  if (ticket.location === 'returned') return null;
+  // Once the phone is back with its owner the DP is part of the bill it paid, not a figure to edit;
+  // once let go of (Lepas HP) it stays with the store as it is.
+  if (ticket.location !== 'in_store') return null;
   // The counter asks an owner to fix it (repair approval-kinds.ts).
   if (ticket.downPayment !== null) return can.correctDownPayment || can.intake ? 'correct' : null;
   const open = ticket.outcome !== 'cancelled';

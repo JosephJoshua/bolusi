@@ -551,6 +551,11 @@ export function requireInStore(ticket: TicketState, event: string): void {
   if (ticket.location === 'returned') {
     throw invalidTransition(ticket, event, 'returned', 'the device has already been returned');
   }
+  requireNotReleased(ticket, event);
+}
+
+/** Lepas HP is final: nothing about the servisan, its fee or its payments changes afterwards. */
+export function requireNotReleased(ticket: TicketState, event: string): void {
   if (ticket.location === 'released') {
     throw invalidTransition(ticket, event, 'released', 'the phone was released');
   }
@@ -1588,6 +1593,7 @@ export const deviceReleasedRule: Rule = async (op, ctx) => {
  */
 export const cancelFeeChangedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
+  requireNotReleased(ticket, op.type);
   if (ticket.outcome !== 'cancelled') {
     throw invalidTransition(ticket, op.type, 'notCancelled', 'the servisan is not cancelled');
   }
@@ -2043,6 +2049,7 @@ export const downPaymentReceivedRule: Rule = async (op, { db }) => {
  */
 export const downPaymentCorrectedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
+  requireNotReleased(ticket, op.type);
   const { amount } = payloadOf<Payload<typeof downPaymentCorrectedPayload>>(op);
   const row = await ctx.db
     .selectFrom('repairTickets')
