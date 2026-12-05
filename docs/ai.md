@@ -228,7 +228,7 @@ turn, and the answer shows it as a card. Its button opens the normal form alread
 filled; nothing is saved until the person presses that form's own button, so the
 usual rules, limits and approvals apply.
 
-- **Uang keluar (Biaya toko)**: "catat biaya token listrik 350 ribu" opens Kas'
+- **Biaya toko**: "catat biaya token listrik 350 ribu" opens Kas'
   Uang keluar/masuk as a store cost with the amount, what it was for and the
   category. Drafted only for someone who may take money out of this store's
   drawer (`money.move_cash`); a category the business does not have, or an amount

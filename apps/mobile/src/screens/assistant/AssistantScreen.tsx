@@ -307,6 +307,15 @@ function Conversation({
     scrollTo.current = asked - 1;
   }, [asked]);
   const last = turns[turns.length - 1];
+  // An answer that drafted work is read to its end, so the button that opens the draft is in view.
+  const drafted =
+    last?.outcome?.kind === 'answered' && !last.hidden && last.outcome.answer.drafts.length > 0
+      ? last.key
+      : null;
+  const reveal = useRef<string | null>(null);
+  useEffect(() => {
+    reveal.current = drafted;
+  }, [drafted]);
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
   return (
@@ -316,6 +325,11 @@ function Conversation({
       contentContainerStyle={styles.page}
       keyboardShouldPersistTaps="handled"
       onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
+      onContentSizeChange={() => {
+        if (reveal.current === null) return;
+        reveal.current = null;
+        scroller.current?.scrollToEnd({ animated: true });
+      }}
       testID="assistant-conversation"
     >
       {turns.length > 0 ? null : (
@@ -565,15 +579,13 @@ function DraftCard({
   readonly draft: AnsweredDraft;
   readonly onOpen: ((draft: AiDraft) => void) | undefined;
 }): React.JSX.Element {
+  const [amount, ...rest] = draft.lines;
   return (
     <View style={styles.draft} testID="assistant-draft">
       <Text style={styles.draftLabel}>{t('auth.assistant.draft.label')}</Text>
       <Text style={styles.draftTitle}>{draft.title}</Text>
-      {draft.lines.map((line, index) => (
-        <Text key={line} style={index === 0 ? styles.draftAmount : styles.draftLine}>
-          {line}
-        </Text>
-      ))}
+      <Text style={styles.draftAmount}>{amount}</Text>
+      {rest.length === 0 ? null : <Text style={styles.draftLine}>{rest.join(' · ')}</Text>}
       {onOpen === undefined ? null : (
         <Button
           label={draft.open}

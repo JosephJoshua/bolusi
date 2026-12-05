@@ -1007,12 +1007,8 @@ const source = {
           },
         },
         draft: {
-          cost: {
-            title: 'Uang keluar (Biaya toko)',
-            noAmount: 'Jumlah belum diisi',
-            open: 'Buka di Kas',
-          },
-          label: 'Draf untuk diperiksa',
+          cost: { title: 'Biaya toko', noAmount: 'Jumlah belum diisi', open: 'Buka di Kas' },
+          label: 'Draf, belum disimpan',
         },
       },
       charts: {
@@ -2268,12 +2264,8 @@ export const resources = {
             },
           },
           draft: {
-            cost: {
-              title: 'Money out (store cost)',
-              noAmount: 'Amount not filled in',
-              open: 'Open in Kas',
-            },
-            label: 'Draft to check',
+            cost: { title: 'Store cost', noAmount: 'Amount not filled in', open: 'Open in Kas' },
+            label: 'Draft, not saved yet',
           },
         },
         charts: {

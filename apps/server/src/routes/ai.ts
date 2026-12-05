@@ -77,7 +77,7 @@ import { uuidv7 } from '../uuidv7.js';
 const toRp = (milli: number): number => Math.ceil(milli / 1000);
 
 /** What the assistant says over a drafted form: the person checks it and saves it themselves. */
-const DRAFT_ANSWER = 'Formulirnya sudah saya isi. Periksa dulu, lalu simpan di Kas.';
+const DRAFT_ANSWER = 'Sudah saya siapkan. Periksa, lalu simpan di Kas.';
 
 /** The photo types a model is sent; the media upload already checked the bytes are what they say. */
 /** What a kept reading is of; the `ai_reads.kind` check holds the same list. */

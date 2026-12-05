@@ -166,6 +166,73 @@ export function MoveCashDialog({
   const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
   const testId = 'money.desk.move';
 
+  // What the person checks; a draft from Tanya AI opens with it first, where it is in view.
+  const drafted = prefill !== undefined && prefill !== null;
+  // A store cost's receipt sits beside its amount, so it is in view at 1024 x 520.
+  const checked = (
+    <div
+      className={
+        move.needsReceipt
+          ? 'grid grid-cols-[1fr_1fr_9rem] items-start gap-3'
+          : 'grid grid-cols-2 gap-3'
+      }
+    >
+      <div className="flex flex-col gap-1">
+        <AmountField
+          label={tm('money.pay.amount')}
+          digits={digits}
+          onChange={setDigits}
+          testId={`${testId}.amount`}
+        />
+        {/* Above the limit the amount says, under it, who decides and what comes after. */}
+        {ask.asking ? (
+          <p className="text-small text-text-muted" data-testid={`${testId}.askHint`}>
+            {cashMoveHint(move)}
+          </p>
+        ) : null}
+        {/* The receipt's own total, where it differs from the amount or was read unclearly. */}
+        {move.amountNote === null ? null : (
+          <p className="text-small font-semibold text-warning" data-testid={`${testId}.amountNote`}>
+            {move.amountNote}
+          </p>
+        )}
+      </div>
+      <ReasonField
+        label={tm('money.move.reason')}
+        value={reason}
+        onChange={setReason}
+        testId={`${testId}.reason`}
+      />
+      {move.needsReceipt ? (
+        <div className="flex flex-col gap-1">
+          <ReceiptTile
+            receipt={move.receipt}
+            onCapture={move.takeReceipt}
+            testId={`${testId}.receipt`}
+          />
+          {move.receiptNote === null ? null : (
+            <p
+              className={
+                move.receiptNote.warning
+                  ? 'text-small font-semibold text-warning'
+                  : 'text-small text-text-muted'
+              }
+              data-testid={`${testId}.receiptNote`}
+            >
+              {move.receiptNote.text}
+            </p>
+          )}
+          {/* Once a receipt is read, what it said takes the hint's place. */}
+          {move.receiptScans && move.receipt !== null ? null : (
+            <p className="text-small text-text-muted">
+              {tm(move.receiptScans ? 'money.move.receiptHintScan' : 'money.move.receiptHint')}
+            </p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
     <MoneyDialog
       title={tm('money.kas.move')}
@@ -181,6 +248,7 @@ export function MoveCashDialog({
       size="md"
       testId={testId}
     >
+      {drafted ? checked : null}
       <div className="flex flex-col gap-2">
         <span className="text-small font-semibold text-text">{tm('money.move.kind')}</span>
         <Segmented
@@ -254,71 +322,7 @@ export function MoveCashDialog({
           )}
         </div>
       ) : null}
-      {/* A store cost's receipt sits beside its amount, so it is in view at 1024 x 520. */}
-      <div
-        className={
-          move.needsReceipt
-            ? 'grid grid-cols-[1fr_1fr_9rem] items-start gap-3'
-            : 'grid grid-cols-2 gap-3'
-        }
-      >
-        <div className="flex flex-col gap-1">
-          <AmountField
-            label={tm('money.pay.amount')}
-            digits={digits}
-            onChange={setDigits}
-            testId={`${testId}.amount`}
-          />
-          {/* Above the limit the amount says, under it, who decides and what comes after. */}
-          {ask.asking ? (
-            <p className="text-small text-text-muted" data-testid={`${testId}.askHint`}>
-              {cashMoveHint(move)}
-            </p>
-          ) : null}
-          {/* The receipt's own total, where it differs from the amount or was read unclearly. */}
-          {move.amountNote === null ? null : (
-            <p
-              className="text-small font-semibold text-warning"
-              data-testid={`${testId}.amountNote`}
-            >
-              {move.amountNote}
-            </p>
-          )}
-        </div>
-        <ReasonField
-          label={tm('money.move.reason')}
-          value={reason}
-          onChange={setReason}
-          testId={`${testId}.reason`}
-        />
-        {move.needsReceipt ? (
-          <div className="flex flex-col gap-1">
-            <ReceiptTile
-              receipt={move.receipt}
-              onCapture={move.takeReceipt}
-              testId={`${testId}.receipt`}
-            />
-            {move.receiptNote === null ? null : (
-              <p
-                className={
-                  move.receiptNote.warning
-                    ? 'text-small font-semibold text-warning'
-                    : 'text-small text-text-muted'
-                }
-                data-testid={`${testId}.receiptNote`}
-              >
-                {move.receiptNote.text}
-              </p>
-            )}
-            {/* Once a receipt is read, what it said takes the hint's place. */}
-            {move.receiptScans && move.receipt !== null ? null : (
-              <p className="text-small text-text-muted">
-                {tm(move.receiptScans ? 'money.move.receiptHintScan' : 'money.move.receiptHint')}
-              </p>
-            )}
-          </div>
-        ) : null}
-      </div>
+      {drafted ? null : checked}
     </MoneyDialog>
   );
 }

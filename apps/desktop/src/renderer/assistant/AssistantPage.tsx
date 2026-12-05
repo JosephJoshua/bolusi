@@ -48,7 +48,6 @@ import {
   Check,
   CircleCheck,
   CornerDownRight,
-  ExternalLink,
   Mic,
   MessageCircleQuestion,
   MessageSquarePlus,
@@ -61,6 +60,7 @@ import {
   Trash2,
   WifiOff,
   X,
+  ArrowRight,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -306,6 +306,17 @@ function Conversation({
     if (at instanceof HTMLElement) at.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [asked]);
   const last = chat.turns[chat.turns.length - 1];
+  // An answer that drafted work is read to its end, so the button that opens the draft is in view.
+  const drafted =
+    last?.outcome?.kind === 'answered' && !last.hidden && last.outcome.answer.drafts.length > 0
+      ? last.key
+      : null;
+  useEffect(() => {
+    if (drafted === null) return;
+    const cards = scroller.current?.querySelectorAll(`[data-testid="${TEST_ID}.draft"]`);
+    const card = cards?.[cards.length - 1];
+    if (card instanceof HTMLElement) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [drafted]);
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
   const followUpList =
@@ -659,16 +670,12 @@ function DraftCard({
         </p>
         <p className="text-body font-semibold text-text">{draft.title}</p>
         <p className="text-heading font-semibold tabular-nums text-text">{amount}</p>
-        {rest.map((line) => (
-          <p key={line} className="text-body text-text">
-            {line}
-          </p>
-        ))}
+        {rest.length === 0 ? null : <p className="text-body text-text">{rest.join(' · ')}</p>}
       </div>
       {onOpen === undefined ? null : (
         <Button
           variant="primary"
-          icon={ExternalLink}
+          icon={ArrowRight}
           label={draft.open}
           onClick={() => onOpen(draft.draft)}
           data-testid={`${TEST_ID}.draftOpen`}

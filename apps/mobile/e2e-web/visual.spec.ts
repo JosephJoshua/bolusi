@@ -605,6 +605,7 @@ test('Tanya AI: a store cost asked for is drafted, and opens filled on Kas to ch
   const draft = page.getByTestId('assistant-draft');
   await expect(draft).toContainText('Rp 350.000');
   await expect(draft).toContainText('Token listrik');
+  await expect(draft).toContainText('Listrik & air');
   await check(page, 'screens', 'assistant-draft');
   await page.getByTestId('assistant-draft-open').click();
   // The filled form, nothing saved: the person checks it and presses its own button.

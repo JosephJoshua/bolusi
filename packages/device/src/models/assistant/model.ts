@@ -130,7 +130,7 @@ export interface AssistantAnswer {
 export interface AnsweredDraft {
   readonly key: string;
   readonly draft: AiDraft;
-  /** "Uang keluar (Biaya toko)". */
+  /** "Biaya toko". */
   readonly title: string;
   /** What it fills in, one line each: the amount (or that it is still to type) and what for. */
   readonly lines: readonly string[];
@@ -149,6 +149,9 @@ export function answeredDraft(draft: AiDraft, index: number): AnsweredDraft {
         ? t('auth.assistant.draft.cost.noAmount')
         : formatMoney(draft.amountRp),
       ...(draft.reason.trim() === '' ? [] : [draft.reason.trim()]),
+      ...(draft.categoryName === undefined || draft.categoryName === null
+        ? []
+        : [draft.categoryName]),
     ],
     open: t('auth.assistant.draft.cost.open'),
   };

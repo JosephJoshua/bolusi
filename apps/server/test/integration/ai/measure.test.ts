@@ -1116,7 +1116,13 @@ test('a store cost asked for is drafted as the Kas form to check, for whoever ma
   const asked = await askIn(device.token, manager, 'Catat biaya token listrik 350 ribu');
   expect(asked.status).toBe(200);
   expect(asked.body.drafts).toStrictEqual([
-    { kind: 'money.cost', amountRp: 350_000, reason: 'token listrik', categoryId: 'utilities' },
+    {
+      kind: 'money.cost',
+      amountRp: 350_000,
+      reason: 'token listrik',
+      categoryId: 'utilities',
+      categoryName: expect.any(String),
+    },
   ]);
   expect(asked.body.results).toStrictEqual([]);
   // One call: the form is filled, nothing is counted or worded.
@@ -1132,7 +1138,7 @@ test('a store cost asked for is drafted as the Kas form to check, for whoever ma
   };
   const odd = await askIn(device.token, manager, 'Catat sewa', asked.body.conversationId);
   expect(odd.body.drafts).toStrictEqual([
-    { kind: 'money.cost', amountRp: null, reason: 'sewa', categoryId: null },
+    { kind: 'money.cost', amountRp: null, reason: 'sewa', categoryId: null, categoryName: null },
   ]);
   // The follow-up read the earlier draft.
   const history = calls

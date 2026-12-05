@@ -174,8 +174,13 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
   const [receipt, setReceipt] = useState<MediaRef | null>(null);
   const needsReceipt = kind === 'expense' && !ask.asking;
   const { depositAccount } = check;
+  // Where the cost could go through a bank account instead, the drawer's shortfall says so.
+  const short =
+    check.missing === 'money.move.aboveDrawer' && throughAccounts.length > 0
+      ? 'money.move.aboveDrawerAccount'
+      : check.missing;
   const missing: MoneyKey | null =
-    check.missing ?? (needsReceipt && receipt === null ? 'money.move.hintReceipt' : null);
+    short ?? (needsReceipt && receipt === null ? 'money.move.hintReceipt' : null);
   // Where this person may have paper read by AI, the receipt fills what is still empty: the amount,
   // what was bought, and a category (receipt-scan.ts).
   const readReceipt = runtime.readReceipt;

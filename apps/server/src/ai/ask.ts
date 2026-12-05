@@ -332,16 +332,18 @@ export function plannedQueries(plan: AskPlan): MeasureReq[] {
 /** The store cost the plan drafted, as the Kas form takes it; null when none or it does not fit. */
 export function plannedCost(
   plan: AskPlan,
-  categories: readonly { readonly id: string }[] | null,
+  categories: readonly { readonly id: string; readonly name: string }[] | null,
 ): CostDraft | null {
   if (plan.cost === null || categories === null) return null;
   const { amountRp, reason, categoryId } = plan.cost;
+  // Only a category the business has; any other is left for the person to pick.
+  const category = categories.find((one) => one.id === categoryId) ?? null;
   const draft = CostDraft.safeParse({
     kind: 'money.cost',
     amountRp: amountRp !== null && amountRp > 0 && amountRp <= AI_DRAFT_MAX_RP ? amountRp : null,
     reason: reason.trim().slice(0, 200),
-    // Only a category the business has; any other is left for the person to pick.
-    categoryId: categories.some((one) => one.id === categoryId) ? categoryId : null,
+    categoryId: category?.id ?? null,
+    categoryName: category?.name ?? null,
   });
   return draft.success ? draft.data : null;
 }

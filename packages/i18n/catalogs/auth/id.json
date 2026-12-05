@@ -749,11 +749,11 @@
     },
     "draft": {
       "cost": {
-        "title": "Uang keluar (Biaya toko)",
+        "title": "Biaya toko",
         "noAmount": "Jumlah belum diisi",
         "open": "Buka di Kas"
       },
-      "label": "Draf untuk diperiksa"
+      "label": "Draf, belum disimpan"
     }
   },
   "charts": {

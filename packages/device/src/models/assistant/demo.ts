@@ -207,7 +207,7 @@ function demoAnswer(question: string): AskRes {
   }
   if (/^\s*catat/i.test(question)) {
     return {
-      answer: 'Formulirnya sudah saya isi. Periksa dulu, lalu simpan di Kas.',
+      answer: 'Sudah saya siapkan. Periksa, lalu simpan di Kas.',
       results: [],
       drafts: [
         {
@@ -215,6 +215,7 @@ function demoAnswer(question: string): AskRes {
           amountRp: 350_000,
           reason: 'Token listrik',
           categoryId: 'utilities',
+          categoryName: 'Listrik & air',
         },
       ],
     };

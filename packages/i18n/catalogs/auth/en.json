@@ -749,11 +749,11 @@
     },
     "draft": {
       "cost": {
-        "title": "Money out (store cost)",
+        "title": "Store cost",
         "noAmount": "Amount not filled in",
         "open": "Open in Kas"
       },
-      "label": "Draft to check"
+      "label": "Draft, not saved yet"
     }
   },
   "charts": {

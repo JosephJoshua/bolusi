@@ -356,6 +356,8 @@ export const CostDraft = z
     amountRp: z.number().int().positive().max(AI_DRAFT_MAX_RP).nullable(),
     reason: z.string().max(200),
     categoryId: z.string().max(100).nullable(),
+    /** The category's name when drafted, to show on the card; absent on drafts kept before it. */
+    categoryName: z.string().max(100).nullable().optional(),
   })
   .strict();
 export type CostDraft = z.infer<typeof CostDraft>;
