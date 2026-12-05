@@ -154,7 +154,17 @@ export function PartDetail({
         ) : undefined
       }
       overlay={
-        editingMinimum && part !== undefined && minimum !== null ? (
+        confirmArchive && part !== undefined ? (
+          <ConfirmSheet
+            title={ti('inventory.archive.title')}
+            message={ti('inventory.archive.message')}
+            confirmLabel={ti('inventory.action.archive')}
+            onConfirm={() => setArchived(part, true)}
+            cancelLabel={t('core.action.cancel')}
+            onCancel={() => setConfirmArchive(false)}
+            testID={`${testID}.archiveConfirm`}
+          />
+        ) : editingMinimum && part !== undefined && minimum !== null ? (
           <MinimumSheet
             itemId={part.id}
             name={part.name}
@@ -165,16 +175,6 @@ export function PartDetail({
             }}
             onClose={() => setEditingMinimum(false)}
             testID={`${testID}.minimumSheet`}
-          />
-        ) : confirmArchive && part !== undefined ? (
-          <ConfirmSheet
-            title={ti('inventory.archive.title')}
-            message={ti('inventory.archive.message')}
-            confirmLabel={ti('inventory.action.archive')}
-            onConfirm={() => setArchived(part, true)}
-            cancelLabel={t('core.action.cancel')}
-            onCancel={() => setConfirmArchive(false)}
-            testID={`${testID}.archiveConfirm`}
           />
         ) : undefined
       }
