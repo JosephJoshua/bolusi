@@ -18,6 +18,7 @@ import {
   REPAIR_STORE_CANCEL_FEES_ENTITY,
   REPAIR_STORE_INTAKE_OPTIONS_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
+  REPAIR_STORE_LATE_ENTITY,
   REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
@@ -52,6 +53,7 @@ import {
   zIntakePhotosV2,
   zOptionId,
   zRecordedOption,
+  storeLateDaysChangedPayload,
   storeRemindersChangedPayload,
 } from './operations.js';
 import {
@@ -64,6 +66,7 @@ import {
   countTicketsQuery,
   searchCustomersQuery,
   standardCancelFee,
+  lateDaysQuery,
   uncollectedDaysQuery,
   reminderSettingsQuery,
   type CancelFees,
@@ -805,6 +808,36 @@ export async function setUncollectedDaysHandler(
       ctx.op({
         type: REPAIR_OP.storeUncollectedDaysChanged,
         entityType: REPAIR_STORE_UNCOLLECTED_ENTITY,
+        entityId: ctx.storeId,
+        payload: { days: input.days },
+      }),
+    ],
+    result: { days: input.days },
+  };
+}
+
+export const setLateDaysInput = storeLateDaysChangedPayload;
+export type SetLateDaysInput = z.input<typeof setLateDaysInput>;
+
+/** Set after how many days this store's unfinished servisan is late. Counting only. */
+export async function setLateDaysHandler(
+  input: z.output<typeof setLateDaysInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ days: number }>> {
+  if (ctx.storeId === null) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      { field: 'days', issue: 'this device has no store' },
+      'a store-less device cannot set when servisan are late',
+    );
+  }
+  const current = (await ctx.query(lateDaysQuery, {})).rows[0]!;
+  if (current.days === input.days) throw nothingChanged('days');
+  return {
+    ops: [
+      ctx.op({
+        type: REPAIR_OP.storeLateDaysChanged,
+        entityType: REPAIR_STORE_LATE_ENTITY,
         entityId: ctx.storeId,
         payload: { days: input.days },
       }),

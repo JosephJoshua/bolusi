@@ -811,6 +811,12 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { days: 45 },
     },
     {
+      type: 'repair.store_late_days_changed',
+      entityType: 'repair_store_late',
+      entityId: world.storeId,
+      payload: { days: 5 },
+    },
+    {
       type: 'repair.store_reminders_changed',
       entityType: 'repair_store_reminders',
       entityId: world.storeId,

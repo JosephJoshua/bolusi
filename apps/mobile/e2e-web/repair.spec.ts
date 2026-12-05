@@ -1291,6 +1291,24 @@ test('the counter reminds a customer whose phone waits, and it leaves the list',
   await expect(page.getByTestId('repair.board.row.t-11')).toHaveCount(0);
 });
 
+test('work in the store past the late limit is on the Terlambat list, saying for how long', async ({
+  page,
+}) => {
+  await open(page, 'technician');
+  // The tab carries its count, so late work shows from any list.
+  await expect(page.getByTestId('repair.board.views.late')).toHaveText(/^Terlambat\s*1$/);
+  await tap(page, 'repair.board.views.late');
+  await expect(page.getByTestId('repair.board.row.t-12')).toBeVisible();
+  await expect(page.getByTestId('repair.board.row.t-12.late')).toContainText('Terlambat 5 hari');
+  // Waiting for a part is not late, however long; nor is work that came in yesterday.
+  await expect(page.getByTestId('repair.board.row.t-3')).toHaveCount(0);
+  await expect(page.getByTestId('repair.board.row.t-2')).toHaveCount(0);
+  await shoot(page, 'late-board');
+  // On the full list too, the late row says so.
+  await tap(page, 'repair.board.views.active');
+  await expect(page.getByTestId('repair.board.row.t-12.late')).toBeVisible();
+});
+
 test('the counter asks a customer who took their phone home for a review', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.views.review');
@@ -1337,6 +1355,7 @@ test('the store owner sets when a phone counts as not collected', async ({ page 
   await tap(page, 'shell-open-settings');
   await shoot(page, 'uncollected-settings-row');
   await tap(page, 'settings-uncollected-days');
+  await expect(page.getByTestId('repair.uncollected.lateDays.field')).toHaveValue('3');
   await expect(page.getByTestId('repair.uncollected.days.field')).toHaveValue('60');
   await expect(page.getByTestId('repair.uncollected.pickup.0.field')).toHaveValue('3');
   await fill(page, 'repair.uncollected.days', '90');
@@ -1352,6 +1371,27 @@ test('the store owner sets when a phone counts as not collected', async ({ page 
   // 72 days is no longer past the limit.
   await tap(page, 'repair.board.views.uncollected');
   await expect(page.getByTestId('repair.board.row.t-7')).toHaveCount(0);
+});
+
+test('the store owner sets after how many days work is late', async ({ page }) => {
+  await open(page, 'storeOwner');
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-uncollected-days');
+  await fill(page, 'repair.uncollected.lateDays', '0');
+  await tap(page, 'repair.uncollected.primary');
+  await expect(page.getByText('Isi 1 sampai 60 hari.').first()).toBeVisible();
+  await fill(page, 'repair.uncollected.lateDays', '7');
+  await shoot(page, 'late-settings');
+  await tap(page, 'repair.uncollected.primary');
+  await expect(
+    page.getByText('Pengingat disimpan.').filter({ visible: true }).first(),
+  ).toBeVisible();
+  await tap(page, 'repair.uncollected.back');
+  await tap(page, 'settings-screen.back');
+  // Five days is no longer late.
+  await tap(page, 'repair.board.views.late');
+  await expect(page.getByTestId('repair.board.row.t-12')).toHaveCount(0);
 });
 
 test('taking a part asks how many right under the part picked', async ({ page }) => {
