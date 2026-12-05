@@ -2,7 +2,12 @@
 // received date, brand, prices waiting), the column they sorted by, and the page they are on. One
 // definition turns them into a `listTickets` read for a queue, and applies them to ranked search
 // results the same way, so a filter means the same thing in both.
-import { IN_PROGRESS_OUTCOMES, REPAIR_OUTCOMES, type RepairOutcome } from './constants.js';
+import {
+  IN_PROGRESS_OUTCOMES,
+  LATE_OUTCOMES,
+  REPAIR_OUTCOMES,
+  type RepairOutcome,
+} from './constants.js';
 import {
   amountOwed,
   boardFilter,
@@ -73,6 +78,8 @@ export function statusChoices(view: BoardView | 'search'): readonly TicketStatus
     case 'mine':
     case 'unassigned':
       return IN_PROGRESS_OUTCOMES;
+    case 'late':
+      return LATE_OUTCOMES;
     case 'pickup':
     case 'remind':
     case 'uncollected':

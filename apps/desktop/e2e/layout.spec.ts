@@ -101,6 +101,9 @@ for (const [width, height] of [
       /Pengingat\spertama/,
     );
     await check(`board-remind-${size}`);
+    await page.getByTestId('repair.desk.board.views.late').click();
+    await expect(page.getByText(/^Terlambat \d+ hari$/).first()).toBeVisible();
+    await check(`board-late-${size}`);
     await page.getByTestId('repair.desk.board.views.review').click();
     await expect(page.getByText('Yakob Tabuni').first()).toBeVisible();
     await check(`board-review-${size}`);
@@ -469,6 +472,10 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Kualitas sparepart', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.options.grades.rows')).toBeVisible();
     await check(`grades-${size}`);
+    // When work is late, customers are reminded, and a phone counts as not collected.
+    await page.getByRole('button', { name: 'Batas waktu', exact: true }).first().click();
+    await expect(page.getByTestId('repair.desk.uncollected.lateDays')).toBeVisible();
+    await check(`time-limits-${size}`);
     // What AI cost this month against each limit, and changing one.
     await page.getByRole('button', { name: 'Batas biaya AI', exact: true }).first().click();
     await expect(page.getByTestId('desktop.settings.aiLimits.month')).toHaveText('November 2026');
