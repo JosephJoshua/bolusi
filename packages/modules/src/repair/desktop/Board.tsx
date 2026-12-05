@@ -51,6 +51,7 @@ import {
   ticketStatus,
   uncollectedBefore,
   uncollectedDays,
+  type BoardDue,
   type BoardView,
   type IntakeDraft,
   type RepairAbilities,
@@ -144,6 +145,10 @@ interface LoadedBoard {
   readonly approvalWaiting: ReadonlySet<string>;
   /** Phones waiting for pickup, for the tab and an empty active queue; null when not counted. */
   readonly pickup: number | null;
+  /** Customers due a pickup reminder today, for the tab; null when not counted. */
+  readonly remind: number | null;
+  /** Whether the store asks for reviews after pickup (it has a review link). */
+  readonly asksReviews: boolean;
 }
 
 export function RepairBoardPage({
@@ -205,7 +210,13 @@ export function RepairBoardPage({
       let rows: readonly TicketSummaryRow[];
       let total: number;
       const uncollectedLimit = (await rt.query('uncollectedDays', {})).rows[0]!.days;
+      const reminders = (await rt.query('reminderSettings', {})).rows[0]!;
       const readAt = clock();
+      const due: BoardDue = {
+        now: readAt,
+        pickupDays: reminders.pickupDays,
+        reviewDays: reminders.reviewDays,
+      };
       const requests = await readApprovals(rt);
       const approvalWaiting = new Set(requests.map((row) => row.targetId));
       if (searching) {
@@ -225,6 +236,7 @@ export function RepairBoardPage({
           rt.userId,
           uncollectedBefore(uncollectedLimit, readAt),
           facets,
+          due,
         );
         const [list, count] = await Promise.all([
           rt.query('listTickets', {
@@ -248,13 +260,29 @@ export function RepairBoardPage({
           ? ((await rt.query('countTickets', { filter: boardFilter('pickup', rt.userId, 0) }))
               .rows[0]?.count ?? 0)
           : null;
+      // Customers due a reminder today carry their count, so the counter sees them from any queue.
+      const remind =
+        !searching && flagsUncollected(can)
+          ? ((
+              await rt.query('countTickets', {
+                filter: boardFilter(
+                  'remind',
+                  rt.userId,
+                  uncollectedBefore(uncollectedLimit, readAt),
+                  due,
+                ),
+              })
+            ).rows[0]?.count ?? 0)
+          : null;
       const lastCheck = showsPhoneCheck(view, searching)
         ? ((await rt.query('lastPhoneCheck', {})).rows[0] ?? null)
         : null;
       return {
         scope,
         pickup,
+        remind,
         lastCheck,
+        asksReviews: reminders.reviewLink !== null,
         rows,
         total,
         statuses,
@@ -326,8 +354,10 @@ export function RepairBoardPage({
         approvalWaiting: (row) => loaded?.approvalWaiting.has(row.id) === true,
         // The counter and owners answer for a phone the last check did not find.
         missing: flagsMissing(can) ? flaggedMissing : () => false,
+        // How often a waiting customer was told already, where the counter decides whom to message.
+        showReminded: !searching && (view === 'remind' || view === 'uncollected'),
       }),
-    [loaded, showCancel, searching, can],
+    [loaded, showCancel, searching, can, view],
   );
 
   // Search and filters that leave nothing say so in the frame; a queue says what it lacks.
@@ -488,9 +518,10 @@ export function RepairBoardPage({
                 </p>
               ) : (
                 <Tabs
-                  items={boardViews(can).map((value) => {
+                  items={boardViews(can, loaded?.asksReviews ?? false).map((value) => {
                     const label = boardViewLabel(value, {
                       pickup: loaded?.pickup ?? null,
+                      remind: loaded?.remind ?? null,
                     });
                     return { value, label: tn(label.key), count: label.count };
                   })}
@@ -637,6 +668,7 @@ function boardColumns({
   waited,
   approvalWaiting,
   missing,
+  showReminded,
 }: {
   readonly statuses: EntitySyncStatuses;
   readonly searching: boolean;
@@ -646,6 +678,8 @@ function boardColumns({
   readonly missing: (row: TicketSummaryRow) => boolean;
   /** Days a finished phone has waited past the store's limit; null when it is not flagged. */
   readonly waited: (row: TicketSummaryRow) => number | null;
+  /** Say under the status how often the customer was reminded. */
+  readonly showReminded: boolean;
   /** The owners' cancelled view: who cancelled and why, and the fee charged. */
   readonly showCancel: boolean;
 }): Column[] {
@@ -764,6 +798,11 @@ function boardColumns({
                 {warning}
               </span>
             )}
+            {showReminded && row.reminders > 0 ? (
+              <span className="text-small text-text-muted" data-testid="repair.desk.board.reminded">
+                {tn('repair.board.reminded', { count: row.reminders })}
+              </span>
+            ) : null}
           </span>
         );
       },

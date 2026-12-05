@@ -1,7 +1,8 @@
 /**
- * UncollectedDaysScreen — after how many days a repaired or cancelled phone still in the store is
- * flagged as not collected, so the counter calls the customer. The store owner sets it here; until
- * then it is two months. Leaving with an unsaved change asks first.
+ * UncollectedDaysScreen — "Pengingat pelanggan": the days a customer whose phone waits in the
+ * store is due a reminder, after how many days such a phone is flagged as not collected, and the
+ * review ask after pickup (off without a link). The store owner sets them here. Leaving with an
+ * unsaved change asks first.
  */
 import { ConfirmSheet, TextInput } from '@bolusi/ui';
 import { useEffect, useState } from 'react';
@@ -10,9 +11,10 @@ import { View } from 'react-native';
 import { type DiscardGuard } from '../../screen-kit/index.js';
 
 import { tn } from '../i18n.js';
-import { FlowScreen, QueryView, type RepairChrome } from './parts.js';
-import { useUncollectedLimit } from '../runtime.js';
-import { useUncollectedDaysForm } from '../settings-forms.js';
+import { FlowScreen, QueryView, Section, repairStyles, type RepairChrome } from './parts.js';
+import { useReminderSettings, useUncollectedLimit } from '../runtime.js';
+import type { ReminderSettings } from '../reminders.js';
+import { useRemindersForm } from '../settings-forms.js';
 
 export interface UncollectedDaysScreenProps {
   readonly chrome: RepairChrome;
@@ -29,16 +31,24 @@ export function UncollectedDaysScreen({
 }: UncollectedDaysScreenProps): React.JSX.Element {
   const [reloadNonce, setReloadNonce] = useState(0);
   const limit = useUncollectedLimit(reloadNonce);
+  const reminders = useReminderSettings(reloadNonce);
+  const both =
+    limit.status !== 'ready'
+      ? limit
+      : reminders.status !== 'ready'
+        ? reminders
+        : { status: 'ready' as const, data: { days: limit.data.days, reminders: reminders.data } };
   return (
     <QueryView
-      query={limit}
+      query={both}
       onBack={onClose}
       onRetry={() => setReloadNonce((n) => n + 1)}
       testID={testID}
     >
       {(saved) => (
-        <DaysForm
-          saved={saved.days}
+        <RemindersForm
+          savedDays={saved.days}
+          savedReminders={saved.reminders}
           chrome={chrome}
           onClose={onClose}
           onRegisterDiscardGuard={onRegisterDiscardGuard}
@@ -49,21 +59,22 @@ export function UncollectedDaysScreen({
   );
 }
 
-function DaysForm({
-  saved,
+function RemindersForm({
+  savedDays,
+  savedReminders,
   chrome,
   onClose,
   onRegisterDiscardGuard,
   testID,
 }: {
-  /** The days on opening; after a save, the form compares against what it saved. */
-  readonly saved: number;
+  readonly savedDays: number;
+  readonly savedReminders: ReminderSettings;
   readonly chrome: RepairChrome;
   readonly onClose: () => void;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
-  const form = useUncollectedDaysForm(saved);
+  const form = useRemindersForm(savedDays, savedReminders);
   const { runner, dirty } = form;
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
 
@@ -77,11 +88,9 @@ function DaysForm({
       chrome={chrome}
       title={tn('repair.uncollected.title')}
       onBack={() => (dirty ? setPendingLeave(() => onClose) : onClose())}
-      help={tn('repair.uncollected.intro')}
-      primaryLabel={tn('repair.uncollected.save')}
+      help={tn('repair.reminders.help')}
+      primaryLabel={tn('repair.reminders.save')}
       onPrimary={() => form.save(onClose)}
-      primaryDisabled={form.days === null}
-      primaryHint={tn('repair.uncollected.hint')}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -106,15 +115,56 @@ function DaysForm({
       }
       testID={testID}
     >
-      <View>
-        <TextInput
-          label={tn('repair.uncollected.days')}
-          value={form.text}
-          onChangeText={form.setText}
-          keyboardType="number-pad"
-          testID={`${testID}.days`}
-        />
-      </View>
+      <Section title={tn('repair.reminders.pickupTitle')} first testID={`${testID}.pickup`}>
+        {form.draft.pickupDays.map((text, index) => (
+          <View key={index} style={index === 0 ? undefined : repairStyles.gap}>
+            <TextInput
+              label={tn('repair.reminders.pickupDay', { number: index + 1 })}
+              value={text}
+              onChangeText={(next) => form.setPickupDay(index, next)}
+              keyboardType="number-pad"
+              errorMessage={form.errorAt('pickupDays', index)}
+              testID={`${testID}.pickup.${index}`}
+            />
+          </View>
+        ))}
+        <View style={repairStyles.gap}>
+          <TextInput
+            label={tn('repair.uncollected.days')}
+            value={form.daysText}
+            onChangeText={form.setDaysText}
+            keyboardType="number-pad"
+            errorMessage={form.daysError}
+            testID={`${testID}.days`}
+          />
+        </View>
+      </Section>
+
+      <Section title={tn('repair.reminders.reviewTitle')} testID={`${testID}.review`}>
+        <View>
+          <TextInput
+            label={tn('repair.reminders.reviewLink')}
+            placeholder={tn('repair.reminders.reviewLinkPlaceholder')}
+            value={form.draft.reviewLink}
+            onChangeText={form.setReviewLink}
+            keyboardType="url"
+            autoCapitalize="none"
+            autoCorrect={false}
+            errorMessage={form.errorAt('reviewLink')}
+            testID={`${testID}.reviewLink`}
+          />
+        </View>
+        <View style={repairStyles.gap}>
+          <TextInput
+            label={tn('repair.reminders.reviewDays')}
+            value={form.draft.reviewDays}
+            onChangeText={form.setReviewDays}
+            keyboardType="number-pad"
+            errorMessage={form.errorAt('reviewDays')}
+            testID={`${testID}.reviewDays`}
+          />
+        </View>
+      </Section>
     </FlowScreen>
   );
 }

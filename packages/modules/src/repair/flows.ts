@@ -6,6 +6,7 @@ import { zMediaRef, zVideoRef } from '@bolusi/schemas';
 import { z } from 'zod';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { dayClock } from './reminders.js';
 import {
   acceptsRupiahText as acceptsRupiahTextUpTo,
   parseRupiah as parseRupiahUpTo,
@@ -66,10 +67,12 @@ export const BOARD_VIEWS = [
   'mine',
   'unassigned',
   'pickup',
+  'remind',
   'uncollected',
   'inStore',
   'missing',
   'returned',
+  'review',
   'cancelled',
 ] as const;
 export type BoardView = (typeof BOARD_VIEWS)[number];
@@ -80,6 +83,7 @@ export type BoardView = (typeof BOARD_VIEWS)[number];
  */
 export const VIEW_STATUS: Readonly<Partial<Record<BoardView, TicketStatus>>> = {
   pickup: 'repaired',
+  remind: 'repaired',
   uncollected: 'repaired',
   returned: 'returned',
   cancelled: 'cancelled',
@@ -91,10 +95,12 @@ export const BOARD_EMPTY_KEY = {
   mine: 'repair.board.empty.mine',
   unassigned: 'repair.board.empty.unassigned',
   pickup: 'repair.board.empty.pickup',
+  remind: 'repair.board.empty.remind',
   uncollected: 'repair.board.empty.uncollected',
   inStore: 'repair.board.empty.inStore',
   missing: 'repair.board.empty.missing',
   returned: 'repair.board.empty.returned',
+  review: 'repair.board.empty.review',
   cancelled: 'repair.board.empty.cancelled',
 } as const satisfies Record<BoardView, RepairKey>;
 
@@ -103,10 +109,12 @@ const BOARD_VIEW_KEY = {
   mine: 'repair.board.view.mine',
   unassigned: 'repair.board.view.unassigned',
   pickup: 'repair.board.view.pickup',
+  remind: 'repair.board.view.remind',
   uncollected: 'repair.board.view.uncollected',
   inStore: 'repair.board.view.inStore',
   missing: 'repair.board.view.missing',
   returned: 'repair.board.view.returned',
+  review: 'repair.board.view.review',
   cancelled: 'repair.board.view.cancelled',
 } as const satisfies Record<BoardView, RepairKey>;
 
@@ -114,6 +122,8 @@ const BOARD_VIEW_KEY = {
 export interface BoardCounts {
   /** Phones done or cancelled and still in the store; null when this user is not told. */
   readonly pickup: number | null;
+  /** Customers due a pickup reminder today; null when this user is not told. */
+  readonly remind?: number | null | undefined;
 }
 
 /**
@@ -125,11 +135,9 @@ export function boardViewLabel(
   view: BoardView,
   counts: BoardCounts,
 ): { readonly key: RepairKey; readonly count: number | undefined } {
-  return {
-    key: BOARD_VIEW_KEY[view],
-    count:
-      view === 'pickup' && counts.pickup !== null && counts.pickup > 0 ? counts.pickup : undefined,
-  };
+  const count =
+    view === 'pickup' ? counts.pickup : view === 'remind' ? (counts.remind ?? null) : null;
+  return { key: BOARD_VIEW_KEY[view], count: count !== null && count > 0 ? count : undefined };
 }
 
 /** Whoever hands phones back is told how many wait for pickup; technicians need not be. */
@@ -154,11 +162,13 @@ export function pointsToPickup(
  * nobody collected are for the counter and owners, who call the customer. Requests waiting on an
  * answer are Perlu dicek's, not a queue here.
  */
-export function boardViews(can: RepairAbilities): readonly BoardView[] {
+export function boardViews(can: RepairAbilities, asksReviews = false): readonly BoardView[] {
   return BOARD_VIEWS.filter((view) => {
     if (view === 'cancelled') return can.cancel;
-    if (view === 'uncollected') return flagsUncollected(can);
+    if (view === 'uncollected' || view === 'remind') return flagsUncollected(can);
     if (view === 'missing') return flagsMissing(can);
+    // Whoever takes in phones messages customers; the list shows once the store has a review link.
+    if (view === 'review') return can.intake && asksReviews;
     return true;
   });
 }
@@ -177,7 +187,7 @@ export function assignsInBulk(can: RepairAbilities, view: BoardView, searching: 
  */
 export function boardSort(view: BoardView): ListTicketsInput['sort'] {
   if (view === 'cancelled') return 'cancelledAt.desc';
-  if (view === 'uncollected') return 'readyAt.asc';
+  if (view === 'uncollected' || view === 'remind') return 'readyAt.asc';
   // In the order they sit on the shelves.
   if (view === 'inStore' || view === 'missing') return 'number.asc';
   return 'createdAt.desc';
@@ -244,6 +254,16 @@ export function uncollectedDays(
   return Math.floor((now - ticket.readyAt) / DAY_MS);
 }
 
+/** What the reminder views count against: now, and the store's reminder days. */
+export interface BoardDue {
+  readonly now: number;
+  readonly pickupDays: readonly number[];
+  readonly reviewDays: number;
+}
+
+/** An id no servisan has: a view with nothing it could list (no reminder days set) lists nothing. */
+const NO_TICKET = 'none';
+
 /** The most servisan Perlu dicek lists requests for at once (`listTickets` takes up to 100 ids). */
 export const APPROVALS_VIEW_MAX = 100;
 
@@ -255,8 +275,24 @@ export function boardFilter(
   view: BoardView,
   userId: string,
   readyBefore: number,
+  due: BoardDue | null = null,
 ): ListTicketsInput['filter'] {
   switch (view) {
+    case 'remind':
+      // Waiting to be collected, not yet flagged as not collected, and some reminder day has come.
+      return {
+        outcomes: ['repaired', 'cancelled'],
+        location: 'in_store',
+        readyFrom: readyBefore,
+        readyBefore: due?.now ?? 0,
+        ...(due === null || due.pickupDays.length === 0
+          ? { ids: [NO_TICKET] }
+          : { pickupDue: { days: [...due.pickupDays], ...dayClock(due.now) } }),
+      };
+    case 'review':
+      return due === null
+        ? { ids: [NO_TICKET] }
+        : { reviewDue: { days: due.reviewDays, ...dayClock(due.now) } };
     case 'active':
       return { outcomes: [...IN_PROGRESS], location: 'in_store' };
     case 'mine':

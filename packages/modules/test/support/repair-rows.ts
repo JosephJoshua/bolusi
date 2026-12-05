@@ -52,6 +52,8 @@ export function sampleTicket(overrides: Partial<TicketDetailRow> = {}): TicketDe
     reduced: 0,
     readyAt: null,
     missingSince: null,
+    reminders: 0,
+    remindedAt: null,
     repairTypes: [],
     claimOfTicketId: null,
     claimOf: null,
