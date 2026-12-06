@@ -239,10 +239,10 @@ function SummaryCard({
         shown.map((look) => (
           <View key={look.key} style={styles.summaryLook} testID="beranda-summary-look">
             <Icon name="warning" size={size.iconInline} color={color.warning} />
-            <Text style={styles.summaryLookText}>
+            <View style={styles.summaryLookText}>
               <Text style={styles.summaryLookValue}>{look.text}</Text>
-              <Text style={styles.summaryStore}>{look.where}</Text>
-            </Text>
+              <Text style={styles.summaryStore}>{look.detail}</Text>
+            </View>
           </View>
         ))
       )}
@@ -341,8 +341,8 @@ const styles = StyleSheet.create({
   summaryTitle: { ...type.bodyBold, color: color.text },
   summaryNothing: { ...type.bodySm, color: color.textMuted },
   summaryLook: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
-  summaryLookText: { ...type.body, color: color.text, flex: 1 },
+  summaryLookText: { flex: 1, gap: 2 },
   summaryLookValue: { ...type.bodyBold, color: color.text },
-  summaryStore: { ...type.body, color: color.textMuted },
+  summaryStore: { ...type.bodySm, color: color.textMuted },
   goneBody: { ...type.bodySm, color: color.textMuted },
 });

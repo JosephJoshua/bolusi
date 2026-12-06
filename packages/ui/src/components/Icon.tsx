@@ -174,6 +174,10 @@ export const ICON_GLYPHS = Object.freeze({
   discard: 'trash-can-outline',
   /** Tanya AI: ask a question out loud. */
   speak: 'microphone-outline',
+  /** A chat: send the message. */
+  send: 'arrow-up',
+  /** A chat: stop the answer that is coming, inside a filled round button. */
+  stopSending: 'stop',
   /** Tanya AI: today's summary of the stores. */
   summary: 'text-box-check-outline',
 } as const);

@@ -43,13 +43,13 @@ import {
   AppShell,
   Banner,
   Button,
+  ChatComposer,
   ConfirmSheet,
   Icon,
   InlineAction,
   ListRow,
   Text,
   TextButton,
-  TextInput,
   color,
   numeric,
   radius,
@@ -214,51 +214,28 @@ export function AssistantScreen({
             {voice.busy ? (
               <VoicePanel voice={voice} />
             ) : (
-              <View style={styles.composer}>
-                <View style={styles.composerField}>
-                  <TextInput
-                    label={t('auth.assistant.field')}
-                    labelAction={
-                      voice.available && !chat.asking ? (
-                        <TextButton
-                          icon="speak"
-                          label={t('auth.assistant.voice.speakShort')}
-                          accessibilityLabel={t('auth.assistant.voice.speak')}
-                          onPress={voice.start}
-                          edge="end"
-                          testID="assistant-speak"
-                        />
-                      ) : undefined
-                    }
-                    placeholder={t('auth.assistant.placeholder')}
-                    value={chat.question}
-                    onChangeText={(text) => {
-                      chat.setQuestion(text);
-                      voice.dismiss();
-                    }}
-                    multiline="fit"
-                    maxLength={ASSISTANT_QUESTION_MAX}
-                    autoCapitalize="sentences"
-                    onSubmitEditing={chat.submit}
-                    testID="assistant-question"
-                  />
-                </View>
-                {chat.asking ? (
-                  <Button
-                    label={t('auth.assistant.stop')}
-                    variant="secondary"
-                    onPress={chat.stop}
-                    testID="assistant-stop"
-                  />
-                ) : (
-                  <Button
-                    label={t('auth.assistant.ask')}
-                    onPress={chat.submit}
-                    disabled={!chat.canAsk}
-                    testID="assistant-ask"
-                  />
-                )}
-              </View>
+              <ChatComposer
+                value={chat.question}
+                onChangeText={(text) => {
+                  chat.setQuestion(text);
+                  voice.dismiss();
+                }}
+                placeholder={t('auth.assistant.placeholder')}
+                accessibilityLabel={t('auth.assistant.field')}
+                maxLength={ASSISTANT_QUESTION_MAX}
+                onSend={chat.submit}
+                canSend={chat.canAsk}
+                send={t('auth.assistant.send')}
+                stop={
+                  chat.asking ? { label: t('auth.assistant.stop'), onPress: chat.stop } : undefined
+                }
+                speak={
+                  voice.available && !chat.asking
+                    ? { label: t('auth.assistant.voice.speak'), onPress: voice.start }
+                    : undefined
+                }
+                testID="assistant-composer"
+              />
             )}
           </View>
         )
@@ -659,11 +636,8 @@ function SummaryCard({
             <View key={look.key} style={styles.summaryLook} testID="assistant-summary-look">
               <Icon name="warning" size={size.iconInline} color={color.warning} />
               <View style={styles.summaryLookText}>
-                <Text style={styles.answer}>
-                  <Text style={styles.summaryLookValue}>{look.text}</Text>
-                  <Text style={styles.muted}>{look.where}</Text>
-                </Text>
-                {look.usual === null ? null : <Text style={styles.muted}>{look.usual}</Text>}
+                <Text style={styles.summaryLookValue}>{look.text}</Text>
+                <Text style={styles.muted}>{look.detail}</Text>
               </View>
             </View>
           ))
@@ -895,7 +869,6 @@ const styles = StyleSheet.create({
   draftTitle: { ...type.bodyBold, color: color.text },
   draftAmount: { ...type.heading, color: color.text, marginBottom: space.xs },
   draftLine: { ...type.bodySm, color: color.text, marginBottom: space.sm },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
   voice: {
     gap: space.md,
     padding: space.md,
@@ -918,7 +891,6 @@ const styles = StyleSheet.create({
   voiceLimit: { ...type.caption, color: color.textMuted },
   voiceActions: { flexDirection: 'row', gap: space.sm },
   voiceAction: { flex: 1 },
-  composerField: { flex: 1 },
   welcome: { alignItems: 'center', gap: space.md, paddingTop: space.md },
   welcomeIcon: {
     width: touch.min,

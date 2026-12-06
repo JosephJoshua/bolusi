@@ -42,7 +42,7 @@ import {
   IconButton,
   PageHeader,
   Spinner,
-  TextArea,
+  ChatComposer,
   useWebVoiceRecorder,
 } from '@bolusi/ui-web';
 import {
@@ -50,13 +50,10 @@ import {
   Check,
   CircleCheck,
   CornerDownRight,
-  Mic,
   MessageCircleQuestion,
   MessageSquarePlus,
   Plus,
   RotateCcw,
-  SendHorizontal,
-  Square,
   ThumbsDown,
   ThumbsUp,
   Trash2,
@@ -440,62 +437,29 @@ function Conversation({
           {voice.busy ? (
             <VoiceBar voice={voice} />
           ) : (
-            <div className="flex items-end gap-3">
-              <TextArea
-                ref={field}
-                className="min-w-0 flex-1"
-                label={t('auth.assistant.field')}
-                labelAside={
-                  voice.available && !chat.asking ? (
-                    <Button
-                      type="button"
-                      variant="text"
-                      size="sm"
-                      icon={Mic}
-                      label={t('auth.assistant.voice.speakShort')}
-                      aria-label={t('auth.assistant.voice.speak')}
-                      onClick={voice.start}
-                      data-testid={`${TEST_ID}.speak`}
-                    />
-                  ) : undefined
-                }
-                placeholder={t('auth.assistant.placeholder')}
-                value={chat.question}
-                maxLength={ASSISTANT_QUESTION_MAX}
-                rows={1}
-                onChange={(event) => {
-                  chat.setQuestion(event.target.value);
-                  voice.dismiss();
-                }}
-                onKeyDown={(event) => {
-                  // Enter asks; Shift+Enter starts a new line.
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault();
-                    chat.submit();
-                  }
-                }}
-                data-testid={`${TEST_ID}.question`}
-              />
-              {chat.asking ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  icon={Square}
-                  label={t('auth.assistant.stop')}
-                  onClick={chat.stop}
-                  data-testid={`${TEST_ID}.stop`}
-                />
-              ) : (
-                <Button
-                  type="submit"
-                  variant="primary"
-                  icon={SendHorizontal}
-                  label={t('auth.assistant.ask')}
-                  disabled={!chat.canAsk}
-                  data-testid={`${TEST_ID}.ask`}
-                />
-              )}
-            </div>
+            <ChatComposer
+              ref={field}
+              value={chat.question}
+              onChange={(text) => {
+                chat.setQuestion(text);
+                voice.dismiss();
+              }}
+              placeholder={t('auth.assistant.placeholder')}
+              label={t('auth.assistant.field')}
+              maxLength={ASSISTANT_QUESTION_MAX}
+              onSend={chat.submit}
+              canSend={chat.canAsk}
+              send={t('auth.assistant.send')}
+              stop={
+                chat.asking ? { label: t('auth.assistant.stop'), onClick: chat.stop } : undefined
+              }
+              speak={
+                voice.available && !chat.asking
+                  ? { label: t('auth.assistant.voice.speak'), onClick: voice.start }
+                  : undefined
+              }
+              testId={`${TEST_ID}.composer`}
+            />
           )}
         </div>
       </form>
@@ -728,13 +692,8 @@ function SummaryCard({
               <li key={look.key} className="flex gap-2" data-testid={`${TEST_ID}.summaryLook`}>
                 <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden />
                 <span className="flex min-w-0 flex-col">
-                  <span className="text-body text-text">
-                    <span className="font-semibold">{look.text}</span>
-                    <span className="text-text-muted">{look.where}</span>
-                  </span>
-                  {look.usual === null ? null : (
-                    <span className="text-small text-text-muted">{look.usual}</span>
-                  )}
+                  <span className="text-body font-semibold text-text">{look.text}</span>
+                  <span className="text-small text-text-muted">{look.detail}</span>
                 </span>
               </li>
             ))}

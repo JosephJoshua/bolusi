@@ -956,6 +956,53 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
     },
   ],
 
+  ChatComposer: [
+    {
+      id: 'empty',
+      render: (l) => (
+        <componentInventory.ChatComposer
+          value=""
+          onChangeText={noop}
+          placeholder={l.fieldPlaceholder}
+          accessibilityLabel={l.fieldLabel}
+          onSend={noop}
+          canSend={false}
+          send={l.action}
+          speak={{ label: l.action, onPress: noop }}
+        />
+      ),
+    },
+    {
+      id: 'typed',
+      render: (l) => (
+        <componentInventory.ChatComposer
+          value={l.fieldPlaceholder}
+          onChangeText={noop}
+          placeholder={l.fieldPlaceholder}
+          accessibilityLabel={l.fieldLabel}
+          onSend={noop}
+          canSend
+          send={l.action}
+          speak={{ label: l.action, onPress: noop }}
+        />
+      ),
+    },
+    {
+      id: 'stopping',
+      render: (l) => (
+        <componentInventory.ChatComposer
+          value=""
+          onChangeText={noop}
+          placeholder={l.fieldPlaceholder}
+          accessibilityLabel={l.fieldLabel}
+          onSend={noop}
+          canSend={false}
+          send={l.action}
+          stop={{ label: l.action, onPress: noop }}
+        />
+      ),
+    },
+  ],
   TextButton: [
     {
       id: 'primary',

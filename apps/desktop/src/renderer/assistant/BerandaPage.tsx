@@ -314,9 +314,9 @@ function SummaryCard({
           {shown.map((look) => (
             <li key={look.key} className="flex gap-2" data-testid={`${TEST_ID}.summaryLook`}>
               <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden />
-              <span className="text-body text-text">
-                <span className="font-semibold">{look.text}</span>
-                <span className="text-text-muted">{look.where}</span>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-body font-semibold text-text">{look.text}</span>
+                <span className="text-small text-text-muted">{look.detail}</span>
               </span>
             </li>
           ))}

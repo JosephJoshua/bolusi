@@ -144,6 +144,7 @@ export type {
   SyncChipKind,
   SyncStatusChipProps,
 } from './components/SyncStatusChip.js';
+export type { ChatComposerProps } from './components/ChatComposer.js';
 export type { TextButtonProps } from './components/TextButton.js';
 export type { BulkBarProps } from './components/BulkBar.js';
 export type { TextInputProps } from './components/TextInput.js';

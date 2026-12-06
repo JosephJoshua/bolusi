@@ -22,12 +22,13 @@ export interface SummaryRow {
 export interface SummaryLook {
   readonly key: string;
   readonly store: string;
-  /** " · Toko Sentani" after the point; the dot never ends a line without the store. */
-  readonly where: string;
   /** "Pengembalian dana Rp 750.000", "Hanya 2 servisan masuk", "1 sparepart hampir habis". */
   readonly text: string;
-  /** "biasanya paling banyak Rp 300.000"; null for a check. */
-  readonly usual: string | null;
+  /**
+   * The quieter line under it: the store, then the usual day when there is one ("Toko Sentani ·
+   * biasanya paling banyak Rp 300.000").
+   */
+  readonly detail: string;
 }
 
 export interface SummaryView {
@@ -42,7 +43,8 @@ export interface SummaryView {
 const shown = (unit: 'count' | 'rupiah', value: number): string =>
   unit === 'rupiah' ? formatMoney(value) : formatNumber(value);
 
-const whereOf = (store: string): string => `\u00a0·\u00a0${store}`;
+const detailOf = (store: string, usual: string | null): string =>
+  usual === null ? store : `${store} · ${usual}`;
 
 export function summaryView(summary: SummaryRes): SummaryView {
   const looks: SummaryLook[] = [];
@@ -67,9 +69,8 @@ export function summaryView(summary: SummaryRes): SummaryView {
         looks.push({
           key: `${store.id}:${figure.measure}`,
           store: store.name,
-          where: whereOf(store.name),
           text: t(`auth.assistant.summary.look.${figure.measure}`, { value }),
-          usual,
+          detail: detailOf(store.name, usual),
         });
       }
       return { key: figure.measure, label, value, usual, stands: figure.stands };
@@ -79,11 +80,10 @@ export function summaryView(summary: SummaryRes): SummaryView {
       looks.push({
         key: `${store.id}:${check.measure}`,
         store: store.name,
-        where: whereOf(store.name),
         text: t(`auth.assistant.summary.look.${check.measure}`, {
           value: formatNumber(check.value),
         }),
-        usual: null,
+        detail: store.name,
       });
     }
     return { key: store.id, name: store.name, rows };
