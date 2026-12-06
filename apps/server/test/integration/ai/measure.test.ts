@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import type { AskPlan } from '../../../src/ai/ask.js';
 import type { AiGateway, AiRequest } from '../../../src/ai/gateway.js';
+import { runNightlyLook } from '../../../src/ai/look.js';
 import { uuidv7 } from '../../../src/uuidv7.js';
 import {
   asPerson,
@@ -1654,4 +1655,141 @@ test('Beranda counts every card it may in one call, with the same weekday last w
   expect(elsewhere.body.cards).toStrictEqual([]);
   // The counter may not ask.
   expect((await overview(cashier, device.token, { period: 'today' })).status).toBe(403);
+});
+
+test('the nightly look keeps findings that cite what was counted, shown only to who may read them', async () => {
+  const { p, storeA, storeB, device, manager } = await setup();
+  await ticket(p.tenantId, storeA, manager, NOV30, { technicianId: manager });
+  await ticket(p.tenantId, storeB, p.ownerUserId, NOV30);
+  await payment(p.tenantId, storeA, manager, NOV30, 500_000);
+
+  const lookCalls: string[] = [];
+  const findings = {
+    findings: [
+      // Sorong Kota's servisan: the Manajer may read it.
+      { storeId: storeA, text: 'Servisan masuk Sorong Kota  turun;   perlu dicek.', cites: [0] },
+      // Per technician: about staff, owners only.
+      { storeId: storeA, text: 'Satu teknisi memegang semua servisan.', cites: [1] },
+      // Cites nothing counted: dropped.
+      { storeId: storeA, text: 'Tanpa sumber.', cites: [9] },
+      // Not one of this business's stores: dropped.
+      { storeId: uuidv7(1), text: 'Toko lain.', cites: [0] },
+      // Both stores: the Manajer may not read Sentani.
+      { storeId: null, text: 'Sentani lebih ramai dari Sorong Kota.', cites: [2] },
+    ],
+  };
+  const lookAi: AiGateway = {
+    async run(caller, feature, request) {
+      expect(feature).toBe('nightlyLook');
+      expect(caller).toEqual({ tenantId: p.tenantId, storeId: null, userId: null });
+      lookCalls.push(request.system);
+      const value =
+        lookCalls.length === 1
+          ? {
+              queries: [
+                {
+                  measure: 'repair.received',
+                  from: '2026-11-24',
+                  to: '2026-11-30',
+                  by: 'total',
+                  storeIds: [storeA],
+                  filter: null,
+                },
+                {
+                  measure: 'repair.received',
+                  from: '2026-11-24',
+                  to: '2026-11-30',
+                  by: 'technician',
+                  storeIds: [storeA],
+                  filter: null,
+                },
+                {
+                  measure: 'repair.received',
+                  from: '2026-11-24',
+                  to: '2026-11-30',
+                  by: 'store',
+                  storeIds: null,
+                  filter: null,
+                },
+              ],
+            }
+          : findings;
+      return { value: request.parse(JSON.stringify(value)), model: 'qwen3.7-plus', costMilliRp: 0 };
+    },
+  };
+  const deps = {
+    ai: lookAi,
+    forTenant: h.idb.forTenant,
+    now: () => NOV30 + 13 * HOUR,
+    newId: () => uuidv7(),
+  };
+  expect(await runNightlyLook(deps, p.tenantId, '2026-11-30')).toBe(3);
+  h.clock.set(NOV30 + 13 * HOUR);
+  // The second call reads only what the server counted.
+  expect(lookCalls[1]).toContain('"measure":"repair.received"');
+
+  const owner = await summary(device.token, p.ownerUserId, '2026-11-30');
+  expect(owner.body.findings?.map((finding) => [finding.text, finding.aboutStaff])).toStrictEqual([
+    ['Servisan masuk Sorong Kota turun; perlu dicek.', false],
+    ['Satu teknisi memegang semua servisan.', true],
+    ['Sentani lebih ramai dari Sorong Kota.', false],
+  ]);
+  const theirs = await summary(device.token, manager, '2026-11-30');
+  expect(theirs.body.findings?.map((finding) => finding.text)).toStrictEqual([
+    'Servisan masuk Sorong Kota turun; perlu dicek.',
+  ]);
+
+  async function verdict(userId: string, id: string, value: string | null) {
+    const res = await h.app.request(`http://srv.test/v1/ai/findings/${id}/verdict`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${device.token}`,
+        ...(await asPerson(h, device.token, userId)),
+      },
+      body: JSON.stringify({ verdict: value }),
+    });
+    return res.status;
+  }
+  const [shared, staff] = owner.body.findings!;
+  // A finding the Manajer may not see is not theirs to judge.
+  expect(await verdict(manager, staff!.id, 'useful')).toBe(404);
+  expect(await verdict(manager, shared!.id, 'bogus')).toBe(422);
+  expect(await verdict(manager, shared!.id, 'notIssue')).toBe(204);
+  const after = await summary(device.token, p.ownerUserId, '2026-11-30');
+  expect(after.body.findings?.[0]?.verdict).toBe('notIssue');
+  // Taken back, then given again: the latest word stands.
+  expect(await verdict(manager, shared!.id, null)).toBe(204);
+  expect(
+    (await summary(device.token, p.ownerUserId, '2026-11-30')).body.findings?.[0]?.verdict,
+  ).toBe(null);
+  expect(await verdict(p.ownerUserId, shared!.id, 'notIssue')).toBe(204);
+
+  // Another night, the same look is not raised again, and the model is told so.
+  const before = (await summary(device.token, p.ownerUserId, '2026-11-30')).body.findings!.length;
+  lookCalls.length = 0;
+  findings.findings = [findings.findings[0]!];
+  await ticket(p.tenantId, storeA, manager, NOV30 + 24 * HOUR);
+  const nextDay = { ...deps, now: () => NOV30 + 37 * HOUR };
+  expect(await runNightlyLook(nextDay, p.tenantId, '2026-12-01')).toBe(0);
+  expect(lookCalls[0]).toContain('[not a problem] Servisan masuk Sorong Kota turun; perlu dicek.');
+  expect((await summary(device.token, p.ownerUserId, '2026-11-30')).body.findings).toHaveLength(
+    before,
+  );
+});
+
+test('a day no store worked is not looked at', async () => {
+  const { p } = await setup();
+  const lookAi: AiGateway = {
+    run() {
+      throw new Error('no model call on a quiet day');
+    },
+  };
+  const deps = {
+    ai: lookAi,
+    forTenant: h.idb.forTenant,
+    now: () => NOV30 + 13 * HOUR,
+    newId: () => uuidv7(),
+  };
+  expect(await runNightlyLook(deps, p.tenantId, '2026-11-30')).toBe(0);
 });

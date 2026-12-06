@@ -162,6 +162,8 @@ export const ICON_GLYPHS = Object.freeze({
   stop: 'stop-circle-outline',
   /** A record the store let go of for good (a phone released uncollected). */
   ban: 'cancel',
+  /** The evening summary: what the nightly AI look found, written by a model, not counted. */
+  aiFinding: 'creation-outline',
   /** Tanya AI: an answer helped, not yet said / said. */
   helpful: 'thumb-up-outline',
   helpfulChosen: 'thumb-up',

@@ -28,6 +28,7 @@ import {
   ReadReceiptRes,
   SummaryRes,
   TranscribeRes,
+  type AiFindingVerdict,
   type AiVoiceMimeType,
   type ChartSpec,
   type PutAiLimitReq,
@@ -541,6 +542,12 @@ export interface ConversationsPort {
     readonly turnId: string;
     readonly helpful: boolean;
   }): Promise<'rated' | ChartsFailure>;
+  /** The person's word on a nightly AI finding: worth the look, or not a problem. */
+  judge(input: {
+    readonly actingUserId: string;
+    readonly findingId: string;
+    readonly verdict: AiFindingVerdict | null;
+  }): Promise<'judged' | ChartsFailure>;
   /** The person's summary of a store day (today when absent) as a conversation, counted now. */
   openSummary(input: {
     readonly actingUserId: string;
@@ -585,6 +592,16 @@ export function createFetchConversations(config: AiTransportConfig): Conversatio
       );
       if (typeof response === 'string') return response;
       return response.ok ? 'rated' : 'unavailable';
+    },
+    judge: async ({ actingUserId, findingId, verdict }) => {
+      const response = await personCall(
+        config,
+        actingUserId,
+        `/findings/${encodeURIComponent(findingId)}/verdict`,
+        { method: 'PUT', body: JSON.stringify({ verdict }) },
+      );
+      if (typeof response === 'string') return response;
+      return response.ok ? 'judged' : 'unavailable';
     },
     openSummary: async ({ actingUserId, day }) => {
       const response = await personCall(config, actingUserId, '/summary/open', {

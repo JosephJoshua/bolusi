@@ -63,6 +63,22 @@ export interface AiConversations {
   userId: string;
 }
 
+export interface AiFindings {
+  aboutStaff: boolean;
+  createdAt: Int8;
+  day: string;
+  id: string;
+  model: string;
+  signature: string;
+  sources: Json;
+  storeId: string | null;
+  tenantId: string;
+  text: string;
+  verdict: string | null;
+  verdictAt: Int8 | null;
+  verdictBy: string | null;
+}
+
 export interface AiLimits {
   monthlyRp: Int8;
   scope: string;
@@ -1368,6 +1384,7 @@ export interface DB {
   aiCalls: AiCalls;
   aiCharts: AiCharts;
   aiConversations: AiConversations;
+  aiFindings: AiFindings;
   aiLimits: AiLimits;
   aiReads: AiReads;
   aiSummaryPushes: AiSummaryPushes;

@@ -609,7 +609,17 @@ for (const [width, height] of [
       .getByTestId('desktop.assistant.summary')
       .evaluate((card) => card.scrollIntoView({ block: 'start' }));
     await expect(page.getByTestId('desktop.assistant.summaryLook')).toHaveCount(4);
+    await expect(page.getByTestId('desktop.assistant.finding')).toHaveCount(2);
+    await page.getByTestId('desktop.assistant.findingUseful').first().click();
+    await expect(page.getByTestId('desktop.assistant.findingUseful').first()).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await check(`assistant-summary-${size}`);
+    await page
+      .getByTestId('desktop.assistant.findings')
+      .evaluate((part) => part.scrollIntoView({ block: 'start' }));
+    await check(`assistant-findings-${size}`);
     // An earlier conversation opens with its questions and answers, to ask on in.
     await page.getByTestId('desktop.assistant.conversation').last().click();
     await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(2);

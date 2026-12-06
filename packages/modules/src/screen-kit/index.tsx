@@ -101,6 +101,9 @@ export { useAsk, type AskState } from './ask.js';
 export {
   useChat,
   useChatHistory,
+  useFindingVerdicts,
+  type FindingVerdict,
+  type FindingVerdicts,
   type ChatHistory,
   type ChatHistoryState,
   type ChatKept,

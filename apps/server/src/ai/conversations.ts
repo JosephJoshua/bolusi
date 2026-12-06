@@ -16,6 +16,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { z } from 'zod';
 
 import { ASK_HISTORY_TURNS, type AskTurn } from './ask.js';
+import { recheckFindings } from './look.js';
 import { measurePermission } from './catalog.js';
 import { uuidv7 } from '../uuidv7.js';
 
@@ -209,12 +210,18 @@ export async function readConversation(
     for (const result of results) {
       if (!(await mayRead(result))) hidden = true;
     }
-    // A summary is shown again only while every figure in it may still be read in its store.
+    // A summary is shown again only while every figure in it may still be read in its store, and
+    // every AI finding in it may still be seen; each finding shows its verdict as it stands now.
     for (const store of summary?.stores ?? []) {
       for (const figure of [...store.figures, ...store.checks]) {
         const stores = await storesFor(measurePermission(figure.measure));
         if (!stores.has(store.id)) hidden = true;
       }
+    }
+    if (summary?.findings !== undefined) {
+      const findings = await recheckFindings(db, summary.findings, { userId, readable });
+      if (findings === null) hidden = true;
+      else summary.findings = findings;
     }
     turns.push({
       id: row.id,

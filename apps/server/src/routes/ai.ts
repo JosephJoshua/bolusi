@@ -25,11 +25,13 @@ import {
   type AskRes,
   type ConversationsRes,
   TurnFeedbackReq,
+  FindingVerdictReq,
   TranscribeReq,
   type TranscribeRes,
   MeasureReq,
   SummaryReq,
   SummaryOpenReq,
+  type SummaryRes,
   OverviewReq,
   type OverviewRes,
   type MeasureRes,
@@ -76,6 +78,7 @@ import {
 import { checkNota, notaRequest } from '../ai/nota.js';
 import type { AiPart } from '../ai/providers.js';
 import { checkReceipt, receiptRequest } from '../ai/receipt.js';
+import { judgeFinding, visibleFindings } from '../ai/look.js';
 import { daySummary, summaryAnswer, summaryTitle } from '../ai/summary.js';
 import { transcribeRequest } from '../ai/voice.js';
 import { resolveActingUser } from '../auth/acting-user.js';
@@ -131,6 +134,17 @@ export function createAiRouter(deps: ServerDeps) {
         (id) => asking.storeIds.includes(id),
       );
     return { userId: acting.userId, storeIds: asking.storeIds, readable };
+  }
+
+  /** A store day's summary as the person may read it: the counted figures and the AI's findings. */
+  async function summaryFor(
+    db: TenantDb,
+    day: string,
+    scope: Awaited<ReturnType<typeof askingScope>>,
+  ): Promise<SummaryRes> {
+    const summary = await daySummary(db, day, scope.readable, deps.now());
+    const findings = await visibleFindings(db, day, scope);
+    return findings.length === 0 ? summary : { ...summary, findings };
   }
 
   /** One model call for the assistant, its failures as the API says them. */
@@ -456,7 +470,7 @@ export function createAiRouter(deps: ServerDeps) {
             const day = c.req.valid('query').day ?? today;
             // A day still to come has no figures to set beside anything.
             if (day > today) throw new ApiError('VALIDATION_FAILED');
-            return c.json(await daySummary(db, day, scope.readable, deps.now()));
+            return c.json(await summaryFor(db, day, scope));
           }),
         ),
       )
@@ -470,7 +484,7 @@ export function createAiRouter(deps: ServerDeps) {
             const today = storeDay(now);
             const day = c.req.valid('json').day ?? today;
             if (day > today) throw new ApiError('VALIDATION_FAILED');
-            const summary = await daySummary(db, day, scope.readable, now);
+            const summary = await summaryFor(db, day, scope);
             const id = await keepSummary(db, {
               tenantId: tenantIdFromContext(c),
               userId: scope.userId,
@@ -766,6 +780,24 @@ export function createAiRouter(deps: ServerDeps) {
             const scope = await askingScope(c, db);
             const id = c.req.param('id');
             if (!UUID.test(id) || !(await deleteConversation(db, scope.userId, id))) {
+              throw new ApiError('NOT_FOUND');
+            }
+            return c.body(null, 204);
+          }),
+        ),
+      )
+      // The person's word on a nightly AI finding they may see (ai/look.ts): "Bukan masalah" keeps
+      // the same look from being raised again.
+      .put('/findings/:id/verdict', zJson(FindingVerdictReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const id = c.req.param('id');
+            const { verdict } = c.req.valid('json');
+            if (
+              !UUID.test(id) ||
+              !(await judgeFinding(db, { id, reader: scope, verdict, now: deps.now() }))
+            ) {
               throw new ApiError('NOT_FOUND');
             }
             return c.body(null, 204);

@@ -74,32 +74,54 @@ const FILTER_TEXT: Readonly<Record<AiFilter, string>> = {
   supplier: "supplier's name",
 };
 
+/** One catalog query as the model writes it, before the server checks it fits (plannedQueries). */
+export const PlanQuery = z
+  .object({
+    measure: z.enum(AI_MEASURES),
+    from: z.string(),
+    to: z.string(),
+    by: z.enum(AI_BREAKDOWNS),
+    storeIds: z.array(z.string()).nullable(),
+    filter: z
+      .object({
+        brand: z.string().nullable(),
+        model: z.string().nullable(),
+        technician: z.string().nullable(),
+        part: z.string().nullable(),
+        supplier: z.string().nullable(),
+      } satisfies Record<AiFilter, unknown>)
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type PlanQuery = z.infer<typeof PlanQuery>;
+
+/** {@link PlanQuery} as the model is told to write it. */
+export const PLAN_QUERY_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['measure', 'from', 'to', 'by', 'storeIds', 'filter'],
+  properties: {
+    measure: { type: 'string', enum: [...AI_MEASURES] },
+    from: { type: 'string' },
+    to: { type: 'string' },
+    by: { type: 'string', enum: [...AI_BREAKDOWNS] },
+    storeIds: { type: ['array', 'null'], items: { type: 'string' } },
+    filter: {
+      type: ['object', 'null'],
+      additionalProperties: false,
+      required: [...AI_FILTERS],
+      properties: Object.fromEntries(
+        AI_FILTERS.map((name) => [name, { type: ['string', 'null'] }]),
+      ),
+    },
+  },
+};
+
 /** The model's plan: the measures to ask, or why the catalog cannot answer. */
 export const AskPlan = z
   .object({
-    queries: z
-      .array(
-        z
-          .object({
-            measure: z.enum(AI_MEASURES),
-            from: z.string(),
-            to: z.string(),
-            by: z.enum(AI_BREAKDOWNS),
-            storeIds: z.array(z.string()).nullable(),
-            filter: z
-              .object({
-                brand: z.string().nullable(),
-                model: z.string().nullable(),
-                technician: z.string().nullable(),
-                part: z.string().nullable(),
-                supplier: z.string().nullable(),
-              } satisfies Record<AiFilter, unknown>)
-              .strict()
-              .nullable(),
-          })
-          .strict(),
-      )
-      .max(MAX_PLAN_QUERIES),
+    queries: z.array(PlanQuery).max(MAX_PLAN_QUERIES),
     /** Set when no measure answers the question: what the assistant cannot tell yet. */
     cannot: z.string().max(300).nullable(),
     /**
@@ -131,26 +153,7 @@ const PLAN_SCHEMA: Record<string, unknown> = {
     queries: {
       type: 'array',
       maxItems: MAX_PLAN_QUERIES,
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['measure', 'from', 'to', 'by', 'storeIds', 'filter'],
-        properties: {
-          measure: { type: 'string', enum: [...AI_MEASURES] },
-          from: { type: 'string' },
-          to: { type: 'string' },
-          by: { type: 'string', enum: [...AI_BREAKDOWNS] },
-          storeIds: { type: ['array', 'null'], items: { type: 'string' } },
-          filter: {
-            type: ['object', 'null'],
-            additionalProperties: false,
-            required: [...AI_FILTERS],
-            properties: Object.fromEntries(
-              AI_FILTERS.map((name) => [name, { type: ['string', 'null'] }]),
-            ),
-          },
-        },
-      },
+      items: PLAN_QUERY_SCHEMA,
     },
     cannot: { type: ['string', 'null'] },
     clarify: {
@@ -220,7 +223,7 @@ export interface AskContext {
   readonly costCategories?: readonly { readonly id: string; readonly name: string }[] | null;
 }
 
-function parseJson<T>(schema: z.ZodType<T>, text: string): T {
+export function parseJson<T>(schema: z.ZodType<T>, text: string): T {
   let json: unknown;
   try {
     json = JSON.parse(text);
@@ -235,12 +238,8 @@ function parseJson<T>(schema: z.ZodType<T>, text: string): T {
   return parsed.data;
 }
 
-/** The first call: which measures answer the question. */
-export function planRequest(
-  question: string,
-  context: AskContext,
-  history: readonly AskTurn[] = [],
-): AiRequest<AskPlan> {
+/** The catalog as the model reads it: each measure with its breakdowns and filters, then the filters. */
+export function catalogText(): { readonly measures: string; readonly filters: string } {
   const measures = AI_MEASURES.map((id) => {
     const filters = measureFilters(id);
     return `- ${id}: ${MEASURE_TEXT[id]}${
@@ -252,6 +251,16 @@ export function planRequest(
       )}${filters.length === 0 ? '' : `; filter ${filters.map((name) => `"${name}"`).join(', ')}`}`;
   }).join('\n');
   const filters = AI_FILTERS.map((name) => `- ${name}: ${FILTER_TEXT[name]}`).join('\n');
+  return { measures, filters };
+}
+
+/** The first call: which measures answer the question. */
+export function planRequest(
+  question: string,
+  context: AskContext,
+  history: readonly AskTurn[] = [],
+): AiRequest<AskPlan> {
+  const { measures, filters } = catalogText();
   const stores = context.stores.map((store) => `- ${store.id}: ${store.name}`).join('\n');
   const categories = context.costCategories ?? null;
   const drafting =
@@ -308,7 +317,7 @@ about something a sensible default settles (no period named = "bulan ini").`,
 }
 
 /** The plan's queries the catalog will take; one that does not fit is dropped. */
-export function plannedQueries(plan: AskPlan): MeasureReq[] {
+export function plannedQueries(plan: { readonly queries: readonly PlanQuery[] }): MeasureReq[] {
   return plan.queries.flatMap((query) => {
     const filter = Object.fromEntries(
       Object.entries(query.filter ?? {}).filter(
