@@ -147,8 +147,9 @@ export function Sidebar({
       <nav
         aria-label={label}
         className={clsx(
-          // The icon rail is denser, so every place fits a short window (1024×520) without scrolling.
-          'flex flex-1 flex-col',
+          // The icon rail is denser, so most places fit a short window (1024×520) as they are; when
+          // more do not, the list scrolls rather than cutting the last ones off.
+          'flex min-h-0 flex-1 flex-col overflow-y-auto pb-2',
           collapsed ? 'gap-0.5 px-2' : 'gap-1 px-3',
           header === undefined && toggle === null && 'pt-3',
         )}
@@ -208,7 +209,7 @@ function SidebarItem({
         data-testid={`nav.${item.key}`}
         className={clsx(
           'flex cursor-pointer items-center gap-3 rounded-sm text-body font-semibold transition-colors',
-          collapsed ? 'min-h-9 justify-center py-1.5' : 'min-h-10 px-3 py-2',
+          collapsed ? 'min-h-8 justify-center py-1' : 'min-h-10 px-3 py-2',
           item.active
             ? 'bg-surface text-primary shadow-sm'
             : 'text-text-muted hover:bg-black/5 hover:text-text',
