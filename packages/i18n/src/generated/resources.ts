@@ -1020,6 +1020,17 @@ const source = {
           cost: { title: 'Biaya toko', noAmount: 'Jumlah belum diisi', open: 'Buka di Kas' },
           label: 'Draf, belum disimpan',
         },
+        summary: {
+          label: 'Ringkasan hari ini',
+          open: 'Ringkasan hari ini',
+          looks: 'Perlu dilihat',
+          nothing: 'Tidak ada yang menonjol.',
+          usual: 'biasanya sekitar {amount}',
+          usualNone: 'biasanya tidak ada',
+          usualUpTo: 'biasanya paling banyak {amount}',
+          high: 'Di atas biasanya',
+          low: 'Di bawah biasanya',
+        },
       },
       charts: {
         title: 'Beranda',
@@ -2335,6 +2346,17 @@ export const resources = {
           draft: {
             cost: { title: 'Store cost', noAmount: 'Amount not filled in', open: 'Open in Kas' },
             label: 'Draft, not saved yet',
+          },
+          summary: {
+            label: 'Today’s summary',
+            open: 'Today’s summary',
+            looks: 'Worth a look',
+            nothing: 'Nothing stood out.',
+            usual: 'usually about {amount}',
+            usualNone: 'usually none',
+            usualUpTo: 'usually at most {amount}',
+            high: 'Above usual',
+            low: 'Below usual',
           },
         },
         charts: {

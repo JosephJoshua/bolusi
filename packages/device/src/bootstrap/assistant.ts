@@ -65,6 +65,8 @@ export interface AssistantControls {
   readonly conversations: () => Promise<ConversationsOutcome>;
   /** A kept conversation, to read and ask on in. Never rejects. */
   readonly openConversation: (id: string) => Promise<OpenConversationOutcome>;
+  /** Today's summary as a conversation of the person's, counted now. Never rejects. */
+  readonly openSummary: () => Promise<OpenConversationOutcome>;
   /** Deletes a conversation. Never rejects. */
   readonly removeConversation: (id: string) => Promise<'removed' | ChartsFailure>;
   /** Whether an answer helped. Never rejects. */
@@ -118,6 +120,19 @@ export function createAssistantControls(deps: {
       const actingUserId = acting();
       if (actingUserId === null) return { kind: 'denied' };
       const outcome = await deps.conversations.open({ actingUserId, id });
+      return outcome.kind === 'opened'
+        ? {
+            kind: 'opened',
+            id: outcome.res.id,
+            title: outcome.res.title,
+            turns: conversationTurns(outcome.res),
+          }
+        : outcome;
+    },
+    openSummary: async () => {
+      const actingUserId = acting();
+      if (actingUserId === null) return { kind: 'denied' };
+      const outcome = await deps.conversations.openSummary({ actingUserId });
       return outcome.kind === 'opened'
         ? {
             kind: 'opened',

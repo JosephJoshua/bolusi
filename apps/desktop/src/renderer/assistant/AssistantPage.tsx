@@ -5,8 +5,10 @@
 import type {
   AssistantControls,
   ConversationsOutcome,
+  OpenConversationOutcome,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
+import type { SummaryView } from '@bolusi/device/models/assistant/summary';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
   ASSISTANT_EXAMPLES,
@@ -61,6 +63,8 @@ import {
   WifiOff,
   X,
   ArrowRight,
+  ClipboardCheck,
+  TriangleAlert,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -68,16 +72,22 @@ import { FigureCard } from './FigureCard.js';
 
 const TEST_ID = 'desktop.assistant';
 
+/** What `opening` holds while today's summary is being counted. */
+const SUMMARY_OPENING = 'summary';
+
 export function AssistantPage({
   controls,
   onBack,
   onOpenDraft,
+  startWithSummary = false,
 }: {
   readonly controls: AssistantControls;
   /** Back to Beranda, where Tanya AI opens from. */
   readonly onBack: () => void;
   /** Opens a drafted piece of work filled on its usual page; absent where it cannot open. */
   readonly onOpenDraft?: ((draft: AiDraft) => void) | undefined;
+  /** Opens on today's summary (from the evening notification or Beranda) instead of a new chat. */
+  readonly startWithSummary?: boolean | undefined;
 }): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
@@ -97,11 +107,11 @@ export function AssistantPage({
   const [removing, setRemoving] = useState<AssistantConversation | null>(null);
   const saves = useChartSaves(controls.saveChart);
 
-  const open = useCallback(
-    (id: string) => {
+  const load = useCallback(
+    (id: string, opened: Promise<OpenConversationOutcome>) => {
       setOpening(id);
       setOpenFailed(null);
-      void controls.openConversation(id).then((outcome) => {
+      void opened.then((outcome) => {
         setOpening(null);
         if (outcome.kind === 'opened') {
           chat.load(
@@ -118,8 +128,22 @@ export function AssistantPage({
         }
       });
     },
-    [chat, controls, openHistory],
+    [chat, openHistory],
   );
+  const open = useCallback(
+    (id: string) => load(id, controls.openConversation(id)),
+    [controls, load],
+  );
+  const openSummary = useCallback(
+    () => load(SUMMARY_OPENING, controls.openSummary()),
+    [controls, load],
+  );
+  const started = useRef(false);
+  useEffect(() => {
+    if (!startWithSummary || started.current) return;
+    started.current = true;
+    openSummary();
+  }, [openSummary, startWithSummary]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
@@ -141,6 +165,14 @@ export function AssistantPage({
             disabled={chat.turns.length === 0}
             onClick={chat.reset}
             data-testid={`${TEST_ID}.new`}
+          />
+          <Button
+            variant="secondary"
+            icon={ClipboardCheck}
+            label={t('auth.assistant.summary.open')}
+            busy={opening === SUMMARY_OPENING}
+            onClick={openSummary}
+            data-testid={`${TEST_ID}.summaryOpen`}
           />
           <h2 className="text-small font-semibold text-text-muted">
             {t('auth.assistant.history.title')}
@@ -569,6 +601,23 @@ function Turn({
   readonly figureFooter: Parameters<typeof Conversation>[0]['figureFooter'];
 }): React.JSX.Element {
   const outcome = turn.outcome;
+  const summary = outcome?.kind === 'answered' && !turn.hidden ? outcome.answer.summary : null;
+  // The summary is opened, not asked: its title heads the card instead of a question bubble.
+  if (summary !== null && outcome?.kind === 'answered') {
+    return (
+      <article className="flex flex-col gap-3" data-testid={`${TEST_ID}.turn`}>
+        <SummaryCard
+          title={turn.question}
+          summary={summary}
+          footer={
+            outcome.answer.turnId === null ? null : (
+              <Rating helpful={turn.helpful} onRate={onRate} />
+            )
+          }
+        />
+      </article>
+    );
+  }
   return (
     <article className="flex flex-col gap-3" data-testid={`${TEST_ID}.turn`}>
       <p
@@ -647,6 +696,99 @@ function Turn({
         </>
       )}
     </article>
+  );
+}
+
+/**
+ * The evening summary: what needs a look first, then each store's day side by side, every figure
+ * beside the store's usual day so a number is read against what is normal there.
+ */
+function SummaryCard({
+  title,
+  summary,
+  footer,
+}: {
+  readonly title: string;
+  readonly summary: SummaryView;
+  readonly footer: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <section
+      className="flex flex-col gap-4 rounded-md border border-l-4 border-border border-l-primary bg-surface p-4"
+      data-testid={`${TEST_ID}.summary`}
+    >
+      <h2 className="text-heading font-semibold text-text">{title}</h2>
+      <div className="flex flex-col gap-2">
+        <h3 className="text-body font-semibold text-text">{t('auth.assistant.summary.looks')}</h3>
+        {summary.looks.length === 0 ? (
+          <p className="text-body text-text">{t('auth.assistant.summary.nothing')}</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {summary.looks.map((look) => (
+              <li key={look.key} className="flex gap-2" data-testid={`${TEST_ID}.summaryLook`}>
+                <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden />
+                <span className="flex min-w-0 flex-col">
+                  <span className="text-body text-text">
+                    <span className="font-semibold">{look.text}</span>
+                    <span className="text-text-muted"> · {look.store}</span>
+                  </span>
+                  {look.usual === null ? null : (
+                    <span className="text-small text-text-muted">{look.usual}</span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-4 border-t border-border pt-4">
+        {summary.stores.map((store) => (
+          <div
+            key={store.key}
+            className="flex flex-col gap-2"
+            data-testid={`${TEST_ID}.summaryStore`}
+          >
+            <h3 className="text-body font-semibold text-text">{store.name}</h3>
+            <dl className="flex flex-col gap-1.5">
+              {store.rows.map((row) => (
+                <div key={row.key} className="flex items-start justify-between gap-3">
+                  <dt className="flex min-w-0 flex-col">
+                    <span className="text-body text-text">{row.label}</span>
+                    {row.usual === null ? null : (
+                      <span
+                        className={
+                          row.stands === null
+                            ? 'text-small text-text-muted'
+                            : 'text-small text-warning'
+                        }
+                      >
+                        {row.usual}
+                      </span>
+                    )}
+                  </dt>
+                  <dd
+                    className={
+                      row.stands === null
+                        ? 'shrink-0 text-body tabular-nums text-text'
+                        : 'flex shrink-0 items-center gap-1 text-body font-semibold tabular-nums text-warning'
+                    }
+                  >
+                    {row.stands === null ? null : (
+                      <TriangleAlert
+                        size={14}
+                        aria-label={t(`auth.assistant.summary.${row.stands}`)}
+                      />
+                    )}
+                    {row.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+      {footer}
+    </section>
   );
 }
 

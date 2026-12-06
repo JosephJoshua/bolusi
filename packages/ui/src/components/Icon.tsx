@@ -172,6 +172,8 @@ export const ICON_GLYPHS = Object.freeze({
   discard: 'trash-can-outline',
   /** Tanya AI: ask a question out loud. */
   speak: 'microphone-outline',
+  /** Tanya AI: today's summary of the stores. */
+  summary: 'text-box-check-outline',
 } as const);
 
 export type IconName = keyof typeof ICON_GLYPHS;

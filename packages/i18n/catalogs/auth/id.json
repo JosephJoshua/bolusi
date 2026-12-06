@@ -759,6 +759,17 @@
         "open": "Buka di Kas"
       },
       "label": "Draf, belum disimpan"
+    },
+    "summary": {
+      "label": "Ringkasan hari ini",
+      "open": "Ringkasan hari ini",
+      "looks": "Perlu dilihat",
+      "nothing": "Tidak ada yang menonjol.",
+      "usual": "biasanya sekitar {amount}",
+      "usualNone": "biasanya tidak ada",
+      "usualUpTo": "biasanya paling banyak {amount}",
+      "high": "Di atas biasanya",
+      "low": "Di bawah biasanya"
     }
   },
   "charts": {

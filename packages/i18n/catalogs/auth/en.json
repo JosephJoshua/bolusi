@@ -759,6 +759,17 @@
         "open": "Open in Kas"
       },
       "label": "Draft, not saved yet"
+    },
+    "summary": {
+      "label": "Today’s summary",
+      "open": "Today’s summary",
+      "looks": "Worth a look",
+      "nothing": "Nothing stood out.",
+      "usual": "usually about {amount}",
+      "usualNone": "usually none",
+      "usualUpTo": "usually at most {amount}",
+      "high": "Above usual",
+      "low": "Below usual"
     }
   },
   "charts": {

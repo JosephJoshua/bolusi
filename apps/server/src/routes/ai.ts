@@ -27,6 +27,7 @@ import {
   type TranscribeRes,
   MeasureReq,
   SummaryReq,
+  SummaryOpenReq,
   OverviewReq,
   type OverviewRes,
   type MeasureRes,
@@ -49,6 +50,7 @@ import { overviewCards } from '../ai/overview.js';
 import {
   conversationHistory,
   deleteConversation,
+  keepSummary,
   keepTurn,
   listConversations,
   rateTurn,
@@ -59,7 +61,7 @@ import { AiUnavailableError, type AiRequest } from '../ai/gateway.js';
 import { checkNota, notaRequest } from '../ai/nota.js';
 import type { AiPart } from '../ai/providers.js';
 import { checkReceipt, receiptRequest } from '../ai/receipt.js';
-import { daySummary } from '../ai/summary.js';
+import { daySummary, summaryAnswer, summaryTitle } from '../ai/summary.js';
 import { transcribeRequest } from '../ai/voice.js';
 import { resolveActingUser } from '../auth/acting-user.js';
 import {
@@ -439,6 +441,32 @@ export function createAiRouter(deps: ServerDeps) {
             // A day still to come has no figures to set beside anything.
             if (day > today) throw new ApiError('VALIDATION_FAILED');
             return c.json(await daySummary(db, day, scope.readable, deps.now()));
+          }),
+        ),
+      )
+      // The summary as a Tanya AI conversation of the person's (ai/conversations.ts): worded from
+      // the counted figures, never by a model, so opening it costs nothing; follow-ups read it.
+      .post('/summary/open', zJson(SummaryOpenReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const now = deps.now();
+            const today = storeDay(now);
+            const day = c.req.valid('json').day ?? today;
+            if (day > today) throw new ApiError('VALIDATION_FAILED');
+            const summary = await daySummary(db, day, scope.readable, now);
+            const id = await keepSummary(db, {
+              tenantId: tenantIdFromContext(c),
+              userId: scope.userId,
+              summary,
+              title: summaryTitle(day),
+              answer: summaryAnswer(summary),
+              today,
+              now,
+            });
+            const conversation = await readConversation(db, scope.userId, id, scope.readable);
+            if (conversation === null) throw new ApiError('NOT_FOUND');
+            return c.json(conversation);
           }),
         ),
       )
