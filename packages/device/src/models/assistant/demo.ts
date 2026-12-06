@@ -407,7 +407,7 @@ function demoAnswer(question: string): AskRes {
   }
   if (/^\s*pesan/i.test(question)) {
     return {
-      answer: 'Sudah saya siapkan. Periksa, lalu pesan di Belanja.',
+      answer: 'Sudah saya siapkan. Periksa jumlahnya, lalu tekan Pesan.',
       results: [],
       drafts: [
         {

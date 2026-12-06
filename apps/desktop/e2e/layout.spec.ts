@@ -654,11 +654,9 @@ for (const [width, height] of [
       .locator('textarea')
       .or(orderField)
       .first()
-      .fill('Pesan 5 LCD A14 dan 2 LCD iPhone 11 ke Sumber Jaya');
+      .fill('Pesan 5 LCD A14, 2 LCD iPhone 11 dan 3 baterai Vivo Y12 ke Sumber Jaya');
     await page.getByTestId('desktop.assistant.composer.send').click();
-    await expect(page.getByTestId('desktop.assistant.draft')).toContainText(
-      'Belum ada di daftar barang',
-    );
+    await expect(page.getByTestId('desktop.assistant.draft')).toContainText('Tidak ikut dipesan');
     await check(`assistant-draft-order-${size}`);
     await page.getByTestId('desktop.assistant.draftOpen').click();
     await expect(page.getByText('Sumber Jaya Sparepart').first()).toBeVisible();

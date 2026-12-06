@@ -797,14 +797,17 @@ function DraftCard({
   const open = draftOpener(openers, draft.draft);
   return (
     <View style={styles.draft} testID="assistant-draft">
-      <Text style={styles.draftLabel}>{t('auth.assistant.draft.label')}</Text>
-      <Text style={styles.draftTitle}>{draft.title}</Text>
+      <Text style={styles.draftLabel}>{draft.title}</Text>
       <Text style={styles.draftAmount}>{draft.headline}</Text>
-      {draft.lines.map((line, i) => (
-        <Text key={i} style={styles.draftLine}>
-          {line}
-        </Text>
-      ))}
+      {draft.lines.length === 0 ? null : (
+        <View style={styles.draftLines}>
+          {draft.lines.map((line, i) => (
+            <Text key={i} style={styles.draftLine}>
+              {line}
+            </Text>
+          ))}
+        </View>
+      )}
       {draft.warning === null ? null : (
         <View style={styles.draftWarning}>
           <View style={styles.summaryLookIcon}>
@@ -983,9 +986,9 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
   },
   draftLabel: { ...type.caption, color: color.textMuted, fontWeight: '700' },
-  draftTitle: { ...type.bodyBold, color: color.text },
   draftAmount: { ...type.heading, color: color.text, marginBottom: space.xs },
-  draftLine: { ...type.bodySm, color: color.text, marginBottom: space.sm },
+  draftLines: { gap: space.xs, marginBottom: space.sm },
+  draftLine: { ...type.bodySm, color: color.text },
   voice: {
     gap: space.md,
     padding: space.md,

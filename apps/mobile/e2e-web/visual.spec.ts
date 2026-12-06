@@ -687,11 +687,13 @@ test('Tanya AI: a supplier order asked for is drafted, and opens filled on Belan
   await page
     .getByTestId('assistant-composer.field')
     .first()
-    .fill('Pesan 5 LCD A14 dan 2 LCD iPhone 11 ke Sumber Jaya');
+    .fill('Pesan 5 LCD A14, 2 LCD iPhone 11 dan 3 baterai Vivo Y12 ke Sumber Jaya');
   await page.getByTestId('assistant-composer.send').click();
   const draft = page.getByTestId('assistant-draft');
   await expect(draft).toContainText('Sumber Jaya Sparepart');
-  await expect(draft).toContainText('Belum ada di daftar barang: baterai Vivo Y12');
+  await expect(draft).toContainText(
+    'Tidak ikut dipesan, belum ada di daftar barang: baterai Vivo Y12',
+  );
   await check(page, 'screens', 'assistant-draft-order');
   await page.getByTestId('assistant-draft-open').click();
   // The order form, filled, nothing placed: the person checks it and presses its own button.

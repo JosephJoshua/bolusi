@@ -854,20 +854,23 @@ function DraftCard({
   const open = draftOpener(openers, draft.draft);
   return (
     <section
-      className="flex items-center gap-4 rounded-md border border-border bg-surface p-4"
+      className="flex max-w-xl items-end gap-4 rounded-md border border-border bg-surface p-4"
       data-testid={`${TEST_ID}.draft`}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className="text-small font-semibold text-text-muted">
-          {t('auth.assistant.draft.label')}
-        </p>
-        <p className="text-body font-semibold text-text">{draft.title}</p>
-        <p className="text-heading font-semibold tabular-nums text-text">{draft.headline}</p>
-        {draft.lines.map((line, i) => (
-          <p key={i} className="text-body text-text">
-            {line}
-          </p>
-        ))}
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex flex-col">
+          <p className="text-small font-semibold text-text-muted">{draft.title}</p>
+          <p className="text-heading font-semibold tabular-nums text-text">{draft.headline}</p>
+        </div>
+        {draft.lines.length === 0 ? null : (
+          <div className="flex flex-col gap-1">
+            {draft.lines.map((line, i) => (
+              <p key={i} className="text-body text-text">
+                {line}
+              </p>
+            ))}
+          </div>
+        )}
         {draft.warning === null ? null : (
           <p className="flex items-start gap-1.5 text-small font-semibold text-warning">
             <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />

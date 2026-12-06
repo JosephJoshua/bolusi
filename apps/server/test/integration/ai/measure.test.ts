@@ -1874,7 +1874,7 @@ test('a supplier order asked for is drafted with the parts of the list, for whoe
   };
   const asked = await askIn(device.token, p.ownerUserId, 'Pesan 5 LCD A55 ke Sumber Jaya');
   expect(asked.status).toBe(200);
-  expect(asked.body.answer).toContain('Belanja');
+  expect(asked.body.answer).toContain('Pesan');
   expect(asked.body.drafts).toStrictEqual([
     {
       kind: 'purchasing.order',

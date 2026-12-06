@@ -107,7 +107,7 @@ const toRp = (milli: number): number => Math.ceil(milli / 1000);
 /** What the assistant says over a drafted piece of work, by where it is saved. */
 const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
   'money.cost': 'Sudah saya siapkan. Periksa, lalu simpan di Kas.',
-  'purchasing.order': 'Sudah saya siapkan. Periksa, lalu pesan di Belanja.',
+  'purchasing.order': 'Sudah saya siapkan. Periksa jumlahnya, lalu tekan Pesan.',
 };
 
 /** The photo types a model is sent; the media upload already checked the bytes are what they say. */
