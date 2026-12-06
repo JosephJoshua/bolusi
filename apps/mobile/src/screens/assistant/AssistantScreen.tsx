@@ -10,7 +10,7 @@ import type {
   OpenConversationOutcome,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
-import type { SummaryView } from '@bolusi/device/models/assistant/summary';
+import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
   ASSISTANT_EXAMPLES,
@@ -30,11 +30,13 @@ import {
   useChartSaves,
   useChat,
   useChatHistory,
+  useFindingVerdicts,
   useVoice,
   useVoiceLevel,
   type ChartSaveState,
   type ChatHistory,
   type ChatTurn,
+  type FindingVerdicts,
   type Voice,
   type VoiceRecorder,
 } from '@bolusi/modules/screen-kit';
@@ -51,6 +53,7 @@ import {
   ListRow,
   Text,
   TextButton,
+  ToggleChip,
   color,
   numeric,
   radius,
@@ -94,6 +97,7 @@ export function AssistantScreen({
     maxLength: ASSISTANT_QUESTION_MAX,
   });
   const { question, setQuestion } = chat;
+  const verdicts = useFindingVerdicts(controls.judgeFinding);
   const voice = useVoice({
     recorder: useVoiceRecorder(),
     transcribe: controls.transcribe,
@@ -272,6 +276,7 @@ export function AssistantScreen({
           onOpenDraft={onOpenDraft}
           onOpenSummary={() => openSummary()}
           summaryOpening={opening === SUMMARY_OPENING}
+          verdicts={verdicts}
           figureFooter={(key, spec) => (
             <SaveChart
               state={saves.state(key)}
@@ -293,6 +298,7 @@ function Conversation({
   onOpenDraft,
   onOpenSummary,
   summaryOpening,
+  verdicts,
   figureFooter,
 }: {
   readonly turns: readonly ChatTurn<AssistantOutcome>[];
@@ -302,6 +308,7 @@ function Conversation({
   readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
   readonly onOpenSummary: () => void;
   readonly summaryOpening: boolean;
+  readonly verdicts: FindingVerdicts;
   readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
 }): React.JSX.Element {
   const scroller = useRef<ScrollView>(null);
@@ -390,6 +397,7 @@ function Conversation({
               onAsk={onAsk}
               onRate={(helpful) => onRate(turn.key, helpful)}
               onOpenDraft={onOpenDraft}
+              verdicts={verdicts}
               figureFooter={figureFooter}
             />
             {!latest || followUps.length === 0 || asking ? null : (
@@ -513,6 +521,7 @@ function Turn({
   onAsk,
   onRate,
   onOpenDraft,
+  verdicts,
   figureFooter,
 }: {
   readonly turn: ChatTurn<AssistantOutcome>;
@@ -520,6 +529,7 @@ function Turn({
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
   readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
+  readonly verdicts: FindingVerdicts;
   readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
 }): React.JSX.Element {
   const outcome = turn.outcome;
@@ -531,6 +541,7 @@ function Turn({
         <SummaryCard
           title={turn.question}
           summary={summary}
+          verdicts={verdicts}
           footer={
             outcome.answer.turnId === null ? null : (
               <Rating helpful={turn.helpful} onRate={onRate} />
@@ -643,10 +654,12 @@ function StreamingAnswer({
 function SummaryCard({
   title,
   summary,
+  verdicts,
   footer,
 }: {
   readonly title: string;
   readonly summary: SummaryView;
+  readonly verdicts: FindingVerdicts;
   readonly footer: React.ReactNode;
 }): React.JSX.Element {
   return (
@@ -672,6 +685,17 @@ function SummaryCard({
           ))
         )}
       </View>
+      {summary.findings.length === 0 ? null : (
+        <View style={styles.summarySection} testID="assistant-findings">
+          <Text style={styles.summaryHeading}>
+            {t('auth.assistant.summary.found')}
+            <Text style={styles.foundNote}>{` · ${t('auth.assistant.summary.foundNote')}`}</Text>
+          </Text>
+          {summary.findings.map((finding) => (
+            <Finding key={finding.key} finding={finding} verdicts={verdicts} />
+          ))}
+        </View>
+      )}
       {summary.stores.map((store) => (
         <View key={store.key} style={styles.summarySection} testID="assistant-summary-store">
           <Text style={styles.summaryHeading}>{store.name}</Text>
@@ -702,6 +726,58 @@ function SummaryCard({
         </View>
       ))}
       {footer}
+    </View>
+  );
+}
+
+/** One thing the nightly AI look found, in its words, and the person's word on it. */
+function Finding({
+  finding,
+  verdicts,
+}: {
+  readonly finding: SummaryFindingView;
+  readonly verdicts: FindingVerdicts;
+}): React.JSX.Element {
+  const verdict = verdicts.verdictOf(finding.key, finding.verdict);
+  return (
+    <View style={styles.summaryLook} testID="assistant-finding">
+      {/* The AI's mark in the icon column the counted looks use: these words are a model's. */}
+      <View style={styles.summaryLookIcon}>
+        <Icon name="aiFinding" size={size.iconChip} color={color.primary} />
+      </View>
+      <View style={styles.finding}>
+        <View style={styles.summaryLookText}>
+          {finding.store === null ? null : <Text style={styles.findingStore}>{finding.store}</Text>}
+          <Text style={styles.answer}>{finding.text}</Text>
+        </View>
+        <View style={styles.verdicts}>
+          <ToggleChip
+            label={t('auth.assistant.summary.useful')}
+            selected={verdict === 'useful'}
+            onToggle={() =>
+              verdicts.give(finding.key, finding.verdict, verdict === 'useful' ? null : 'useful')
+            }
+            testID="assistant-finding-useful"
+          />
+          <ToggleChip
+            label={t('auth.assistant.summary.notIssue')}
+            selected={verdict === 'notIssue'}
+            onToggle={() =>
+              verdicts.give(
+                finding.key,
+                finding.verdict,
+                verdict === 'notIssue' ? null : 'notIssue',
+              )
+            }
+            testID="assistant-finding-not-issue"
+          />
+        </View>
+        {verdicts.failed(finding.key) ? (
+          <Text style={styles.saveFailed} accessibilityLiveRegion="polite">
+            {t('auth.assistant.summary.judgeFailed')}
+          </Text>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -983,6 +1059,10 @@ const styles = StyleSheet.create({
   summaryLook: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   summaryLookIcon: { marginTop: (type.bodyBold.lineHeight - size.iconChip) / 2 },
   summaryLookText: { flex: 1, gap: 2 },
+  finding: { flex: 1, gap: space.sm, paddingBottom: space.xs },
+  findingStore: { ...type.caption, color: color.textMuted, fontWeight: '700' },
+  foundNote: { fontWeight: '400' },
+  verdicts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   summaryLookValue: { ...type.bodyBold, color: color.text },
   // A value that no longer fits beside its label drops under it, still at the right edge.
   summaryRow: {

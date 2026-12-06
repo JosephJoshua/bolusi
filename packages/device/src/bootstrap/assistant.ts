@@ -1,7 +1,12 @@
 // Composes "Tanya AI" (docs/ai.md): a question asked on the server as the signed-in person, whose
 // answer comes back with the figures it was worded from, and the charts they keep on Beranda,
 // counted there each time. Online only: no figure is kept on the device. NODE-SAFE.
-import { latestSummaryDay, type ChartSpec, type OverviewPeriod } from '@bolusi/schemas';
+import {
+  latestSummaryDay,
+  type AiFindingVerdict,
+  type ChartSpec,
+  type OverviewPeriod,
+} from '@bolusi/schemas';
 
 import { savedCharts, type SavedChart } from '../models/assistant/charts.js';
 import { overviewModel, type OverviewModel } from '../models/assistant/overview.js';
@@ -96,6 +101,11 @@ export interface AssistantControls {
     turnId: string,
     helpful: boolean,
   ) => Promise<'rated' | ChartsFailure>;
+  /** The person's word on a nightly AI finding. Never rejects. */
+  readonly judgeFinding: (
+    findingId: string,
+    verdict: AiFindingVerdict | null,
+  ) => Promise<'judged' | ChartsFailure>;
   /** Writes down a question asked out loud, for the person to check before asking. Never rejects. */
   readonly transcribe: (recording: VoiceRecording) => Promise<TranscribeOutcome>;
   /** Beranda's charts, each counted now. Never rejects. */
@@ -177,6 +187,12 @@ export function createAssistantControls(deps: {
       return actingUserId === null
         ? 'denied'
         : deps.conversations.rate({ actingUserId, conversationId, turnId, helpful });
+    },
+    judgeFinding: async (findingId, verdict) => {
+      const actingUserId = acting();
+      return actingUserId === null
+        ? 'denied'
+        : deps.conversations.judge({ actingUserId, findingId, verdict });
     },
     transcribe: async (recording) => {
       const actingUserId = acting();

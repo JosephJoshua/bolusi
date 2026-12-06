@@ -204,8 +204,57 @@ interface DemoConversation {
 }
 
 /** The demo's store day: one refund well past the usual, two servisan late, a slow Toko Sentani. */
+const DEMO_SENTANI = { id: '01920000-0000-7000-8000-000000000001', name: 'Toko Sentani' };
+const DEMO_ABEPURA = { id: '01920000-0000-7000-8000-000000000002', name: 'Toko Abepura' };
+
 const DEMO_SUMMARY: SummaryRes = {
   day: DEMO_TODAY,
+  findings: [
+    {
+      id: '01920000-0000-7000-8000-0000000af001',
+      storeId: DEMO_SENTANI.id,
+      text: 'Servisan masuk turun tiga hari berturut-turut (9, 5, lalu 2). Perlu dicek apakah toko buka seperti biasa.',
+      sources: [
+        {
+          measure: 'repair.received',
+          unit: 'count',
+          from: '2026-11-28',
+          to: DEMO_TODAY,
+          by: 'day',
+          stores: [DEMO_SENTANI],
+          scoped: true,
+          rows: [
+            { key: '2026-11-28', label: '28 Nov', value: 9 },
+            { key: '2026-11-29', label: '29 Nov', value: 5 },
+            { key: DEMO_TODAY, label: '30 Nov', value: 2 },
+          ],
+          total: 16,
+        },
+      ],
+      aboutStaff: false,
+      verdict: null,
+    },
+    {
+      id: '01920000-0000-7000-8000-0000000af002',
+      storeId: DEMO_ABEPURA.id,
+      text: 'Pengembalian dana hari ini datang dari satu servisan yang sudah dibayar lunas 2 hari lalu. Perlu dicek alasannya.',
+      sources: [
+        {
+          measure: 'money.refunds',
+          unit: 'rupiah',
+          from: DEMO_TODAY,
+          to: DEMO_TODAY,
+          by: 'total',
+          stores: [DEMO_ABEPURA],
+          scoped: true,
+          rows: [{ key: 'total', label: 'Total', value: 750_000 }],
+          total: 750_000,
+        },
+      ],
+      aboutStaff: false,
+      verdict: null,
+    },
+  ],
   stores: [
     {
       id: '01920000-0000-7000-8000-000000000001',
@@ -515,6 +564,10 @@ export function createDemoAssistantControls({
       return 'removed';
     },
     rateTurn: async () => 'rated',
+    judgeFinding: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      return 'judged';
+    },
     latestSummary: async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
       return {

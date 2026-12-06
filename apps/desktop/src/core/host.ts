@@ -121,6 +121,7 @@ import {
   MEDIA_EXTENSION,
   VIDEO_MAX_SIZE_BYTES,
   isVideoMime,
+  type AiFindingVerdict,
   type ChartSpec,
   type OverviewPeriod,
   type HandoffAsk,
@@ -1160,6 +1161,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       turnId: string,
       helpful: boolean,
     ) => assistantFor(userId).rateTurn(conversationId, turnId, helpful),
+    'assistant.judgeFinding': (
+      userId: string,
+      findingId: string,
+      verdict: AiFindingVerdict | null,
+    ) => assistantFor(userId).judgeFinding(findingId, verdict),
     'assistant.transcribe': (userId: string, recording: VoiceRecording) =>
       assistantFor(userId).transcribe(recording),
     'assistant.charts': (userId: string) => assistantFor(userId).charts(),

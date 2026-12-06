@@ -533,6 +533,11 @@ test("Tanya AI: today's summary opens as a conversation, what needs a look first
   await expect(page.getByTestId('assistant-summary-look')).toHaveCount(4);
   await expect(summary).toContainText('Pengembalian dana');
   await check(page, 'screens', 'assistant-summary');
+  // What the nightly AI look found, each with the owner's word on it.
+  await expect(page.getByTestId('assistant-finding')).toHaveCount(2);
+  await page.getByTestId('assistant-finding').first().scrollIntoViewIfNeeded();
+  await page.getByTestId('assistant-finding-not-issue').first().click();
+  await check(page, 'screens', 'assistant-findings');
   await page.getByTestId('assistant-summary-store').last().scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-summary-stores');
   // A follow-up is asked in the same conversation.

@@ -253,7 +253,8 @@ function dayLine(store: SummaryRes['stores'][number]): string | null {
 
 /**
  * The summary in words, as Tanya AI says it and a follow-up question reads it: what needs a look
- * first, then each store's day. Counted, never written by a model.
+ * first, then what the nightly AI look found, then each store's day. Only the findings are a
+ * model's words, each kept with the figures it was written from (ai/look.ts).
  */
 export function summaryAnswer(summary: SummaryRes): string {
   const looks = summary.stores.flatMap((store) =>
@@ -265,8 +266,14 @@ export function summaryAnswer(summary: SummaryRes): string {
     const line = dayLine(store);
     return line === null ? [] : [line];
   });
+  const names = new Map(summary.stores.map((store) => [store.id, store.name]));
+  const found = (summary.findings ?? []).map((finding) => {
+    const name = finding.storeId === null ? undefined : names.get(finding.storeId);
+    return `- ${name === undefined ? '' : `${name}: `}${finding.text}`;
+  });
   return [
     looks.length === 0 ? 'Tidak ada yang menonjol.' : ['Perlu dilihat:', ...looks].join('\n'),
+    ...(found.length === 0 ? [] : [['Temuan AI:', ...found].join('\n')]),
     ...(days.length === 0 ? [] : [days.join('\n')]),
   ].join('\n\n');
 }

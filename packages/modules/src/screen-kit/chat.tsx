@@ -251,3 +251,47 @@ export function useChatHistory<C extends { readonly id: string }, F extends stri
     },
   };
 }
+
+/** The person's word on what the nightly AI look found (docs/ai.md, "Evening summary"). */
+export type FindingVerdict = 'useful' | 'notIssue';
+
+export interface FindingVerdicts {
+  /** The verdict shown for a finding: the person's latest word here, else the one it came with. */
+  readonly verdictOf: (key: string, given: FindingVerdict | null) => FindingVerdict | null;
+  /** Whether the person's last word on it was not saved. */
+  readonly failed: (key: string) => boolean;
+  /** Gives a verdict, or takes it back (null): a chip tapped again clears it. */
+  readonly give: (key: string, given: FindingVerdict | null, next: FindingVerdict | null) => void;
+}
+
+/**
+ * Verdicts on AI findings, shown at once and saved behind; one that is not saved goes back to what
+ * was there and says so. The latest word on a finding stands.
+ */
+export function useFindingVerdicts(
+  save: (key: string, verdict: FindingVerdict | null) => Promise<'judged' | string>,
+): FindingVerdicts {
+  // A key present with null: the person took their word back here.
+  const [verdicts, setVerdicts] = useState<ReadonlyMap<string, FindingVerdict | null>>(new Map());
+  const [failures, setFailures] = useState<ReadonlySet<string>>(new Set());
+  const latest = useRef(new Map<string, number>());
+  const verdictOf = (key: string, given: FindingVerdict | null): FindingVerdict | null =>
+    verdicts.has(key) ? (verdicts.get(key) ?? null) : given;
+  const give = (key: string, given: FindingVerdict | null, next: FindingVerdict | null): void => {
+    const before = verdictOf(key, given);
+    const attempt = (latest.current.get(key) ?? 0) + 1;
+    latest.current.set(key, attempt);
+    setVerdicts((now) => new Map(now).set(key, next));
+    setFailures((now) => {
+      const without = new Set(now);
+      without.delete(key);
+      return without;
+    });
+    void save(key, next).then((outcome) => {
+      if (outcome === 'judged' || latest.current.get(key) !== attempt) return;
+      setVerdicts((now) => new Map(now).set(key, before));
+      setFailures((now) => new Set(now).add(key));
+    });
+  };
+  return { verdictOf, failed: (key) => failures.has(key), give };
+}

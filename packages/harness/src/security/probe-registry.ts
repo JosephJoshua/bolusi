@@ -856,6 +856,28 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       (ctx) => `/v1/ai/conversations/${ctx.tenantBUserId}/turns/${ctx.tenantBUserId}/feedback`,
     ),
   },
+  'PUT /v1/ai/findings/:id/verdict': {
+    // Judged as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/ai/findings/${ctx.tenantBUserId}/verdict`,
+      init: {
+        method: 'PUT',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ verdict: 'useful' }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no store parameter: a finding is judged only when every figure it cites may be read',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'PUT',
+      (ctx) => `/v1/ai/findings/${ctx.tenantBUserId}/verdict`,
+    ),
+  },
   'POST /v1/ai/read/receipt': {
     // Read as the acting person; another business's person is not one of this device's.
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },

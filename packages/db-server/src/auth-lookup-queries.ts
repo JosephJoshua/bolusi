@@ -108,10 +108,10 @@ export function unpaidQrisChargesQuery(expiresAfter: number, settleMs: number) {
   `;
 }
 
-/** Businesses with an active phone to push to, for the evening summary (migration 0077). */
-export function summaryPushTenantsQuery() {
+/** Businesses with an active device, for the evening summary and AI look (migration 0078). */
+export function eveningTenantsQuery() {
   return sql<{ readonly tenantId: string }>`
-    SELECT tenant_id AS "tenantId" FROM ai_summary_push_tenants()
+    SELECT tenant_id AS "tenantId" FROM ai_evening_tenants()
   `;
 }
 

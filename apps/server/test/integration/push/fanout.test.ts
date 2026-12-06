@@ -4,7 +4,7 @@
 // WHOLE captured send-set (T-14), never a sample.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
-import { summaryPushTenantsQuery } from '@bolusi/db-server';
+import { eveningTenantsQuery } from '@bolusi/db-server';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 
 import { sendDueSummaries } from '../../../src/ai/summary-push.js';
@@ -354,8 +354,8 @@ test('the evening summary is told once a day at closing, to owners who ask Tanya
   const summaryDeps = {
     authDirectory: {
       // The production statement, run on the test's own handle.
-      findSummaryPushTenants: async () =>
-        (await summaryPushTenantsQuery().execute(h.db)).rows.map((row) => row.tenantId),
+      findEveningTenants: async () =>
+        (await eveningTenantsQuery().execute(h.db)).rows.map((row) => row.tenantId),
     },
     forTenant: h.testDb.appForTenant,
     pushDelivery: deps(),

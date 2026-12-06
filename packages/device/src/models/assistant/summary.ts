@@ -1,6 +1,6 @@
 // The evening summary as Tanya AI shows it (docs/ai.md, "Evening summary"): what needs a look first,
 // then each store's day, every figure beside its usual day. Counted on the server; words here.
-import type { SummaryRes } from '@bolusi/schemas';
+import type { AiFindingVerdict, SummaryRes } from '@bolusi/schemas';
 import { formatMoney, formatNumber, t } from '@bolusi/i18n';
 
 import { aiDayName } from '../ai-limits/model.js';
@@ -31,8 +31,19 @@ export interface SummaryLook {
   readonly detail: string;
 }
 
+/** What the nightly AI look found, in the model's words, and what the person said of it. */
+export interface SummaryFindingView {
+  /** The finding's id, to give a verdict on. */
+  readonly key: string;
+  readonly text: string;
+  /** The store it is about; null when it compares stores. */
+  readonly store: string | null;
+  readonly verdict: AiFindingVerdict | null;
+}
+
 export interface SummaryView {
   readonly looks: readonly SummaryLook[];
+  readonly findings: readonly SummaryFindingView[];
   readonly stores: readonly {
     readonly key: string;
     readonly name: string;
@@ -88,7 +99,14 @@ export function summaryView(summary: SummaryRes): SummaryView {
     }
     return { key: store.id, name: store.name, rows };
   });
-  return { looks, stores };
+  const names = new Map(summary.stores.map((store) => [store.id, store.name]));
+  const findings = (summary.findings ?? []).map((finding): SummaryFindingView => ({
+    key: finding.id,
+    text: finding.text,
+    store: finding.storeId === null ? null : (names.get(finding.storeId) ?? null),
+    verdict: finding.verdict,
+  }));
+  return { looks, findings, stores };
 }
 
 /** Beranda's card title for a store day, the year left out (it is always a recent day): "Ringkasan 30 November". */

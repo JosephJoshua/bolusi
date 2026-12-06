@@ -453,6 +453,15 @@ function LiveCounter({
                   helpful,
                 )
                 .catch((): ChartsFailure => 'unavailable'),
+            judgeFinding: (findingId, verdict) =>
+              client
+                .call<'judged' | ChartsFailure>(
+                  'assistant.judgeFinding',
+                  userId,
+                  findingId,
+                  verdict,
+                )
+                .catch((): ChartsFailure => 'unavailable'),
             transcribe: (recording) =>
               client
                 .call<TranscribeOutcome>('assistant.transcribe', userId, recording)

@@ -8,7 +8,7 @@ import type {
   OpenConversationOutcome,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
-import type { SummaryView } from '@bolusi/device/models/assistant/summary';
+import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
   ASSISTANT_EXAMPLES,
@@ -29,11 +29,13 @@ import {
   useChartSaves,
   useChat,
   useChatHistory,
+  useFindingVerdicts,
   useVoice,
   useVoiceLevel,
   type ChartSaveState,
   type ChatState,
   type ChatTurn,
+  type FindingVerdicts,
   type Voice,
 } from '@bolusi/modules/screen-kit';
 import {
@@ -43,6 +45,7 @@ import {
   IconButton,
   PageHeader,
   Spinner,
+  ToggleChip,
   ChatComposer,
   useWebVoiceRecorder,
 } from '@bolusi/ui-web';
@@ -63,6 +66,7 @@ import {
   ArrowRight,
   ClipboardCheck,
   TriangleAlert,
+  Sparkles,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -93,6 +97,7 @@ export function AssistantPage({
     rate: controls.rateTurn,
     maxLength: ASSISTANT_QUESTION_MAX,
   });
+  const verdicts = useFindingVerdicts(controls.judgeFinding);
   const history = useChatHistory<AssistantConversation, ChartsFailure>(
     controls.conversations as () => Promise<ConversationsOutcome>,
     controls.removeConversation,
@@ -191,6 +196,7 @@ export function AssistantPage({
           transcribe={controls.transcribe}
           onOpenDraft={onOpenDraft}
           openFailed={openFailed}
+          verdicts={verdicts}
           figureFooter={(key, spec) => (
             <SaveChart state={saves.state(key)} onSave={() => saves.save(key, spec)} />
           )}
@@ -284,9 +290,11 @@ function Conversation({
   transcribe,
   onOpenDraft,
   openFailed,
+  verdicts,
   figureFooter,
 }: {
   readonly chat: ChatState<AssistantOutcome>;
+  readonly verdicts: FindingVerdicts;
   readonly transcribe: AssistantControls['transcribe'];
   readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
   readonly openFailed: string | null;
@@ -414,6 +422,7 @@ function Conversation({
                   onAsk={chat.ask}
                   onRate={(helpful) => chat.rate(turn.key, helpful)}
                   onOpenDraft={onOpenDraft}
+                  verdicts={verdicts}
                   figureFooter={figureFooter}
                 />
                 {latest ? followUpList : null}
@@ -559,6 +568,7 @@ function Turn({
   onAsk,
   onRate,
   onOpenDraft,
+  verdicts,
   figureFooter,
 }: {
   readonly turn: ChatTurn<AssistantOutcome>;
@@ -566,6 +576,7 @@ function Turn({
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
   readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
+  readonly verdicts: FindingVerdicts;
   readonly figureFooter: Parameters<typeof Conversation>[0]['figureFooter'];
 }): React.JSX.Element {
   const outcome = turn.outcome;
@@ -577,6 +588,7 @@ function Turn({
         <SummaryCard
           title={turn.question}
           summary={summary}
+          verdicts={verdicts}
           footer={
             outcome.answer.turnId === null ? null : (
               <Rating helpful={turn.helpful} onRate={onRate} />
@@ -670,6 +682,58 @@ function Turn({
   );
 }
 
+/** One thing the nightly AI look found, in its words, and the person's word on it. */
+function Finding({
+  finding,
+  verdicts,
+}: {
+  readonly finding: SummaryFindingView;
+  readonly verdicts: FindingVerdicts;
+}): React.JSX.Element {
+  const verdict = verdicts.verdictOf(finding.key, finding.verdict);
+  return (
+    <li className="flex gap-2" data-testid={`${TEST_ID}.finding`}>
+      {/* The AI's mark in the icon column the counted looks use: these words are a model's. */}
+      <Sparkles size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden />
+      <span className="flex min-w-0 flex-col gap-2">
+        <span className="flex flex-col">
+          {finding.store === null ? null : (
+            <span className="text-small font-semibold text-text-muted">{finding.store}</span>
+          )}
+          <span className="text-body text-text">{finding.text}</span>
+        </span>
+        <span className="flex flex-wrap items-center gap-2">
+          <ToggleChip
+            label={t('auth.assistant.summary.useful')}
+            selected={verdict === 'useful'}
+            onToggle={() =>
+              verdicts.give(finding.key, finding.verdict, verdict === 'useful' ? null : 'useful')
+            }
+            testId={`${TEST_ID}.findingUseful`}
+          />
+          <ToggleChip
+            label={t('auth.assistant.summary.notIssue')}
+            selected={verdict === 'notIssue'}
+            onToggle={() =>
+              verdicts.give(
+                finding.key,
+                finding.verdict,
+                verdict === 'notIssue' ? null : 'notIssue',
+              )
+            }
+            testId={`${TEST_ID}.findingNotIssue`}
+          />
+          {verdicts.failed(finding.key) ? (
+            <span className="text-small text-danger" role="status">
+              {t('auth.assistant.summary.judgeFailed')}
+            </span>
+          ) : null}
+        </span>
+      </span>
+    </li>
+  );
+}
+
 /**
  * The evening summary: what needs a look first, then each store's day side by side, every figure
  * beside the store's usual day so a number is read against what is normal there.
@@ -677,10 +741,12 @@ function Turn({
 function SummaryCard({
   title,
   summary,
+  verdicts,
   footer,
 }: {
   readonly title: string;
   readonly summary: SummaryView;
+  readonly verdicts: FindingVerdicts;
   readonly footer: React.ReactNode;
 }): React.JSX.Element {
   return (
@@ -706,6 +772,22 @@ function SummaryCard({
           </ul>
         )}
       </div>
+      {summary.findings.length === 0 ? null : (
+        <div
+          className="flex flex-col gap-3 border-t border-border pt-4"
+          data-testid={`${TEST_ID}.findings`}
+        >
+          <h3 className="text-small font-semibold text-text-muted">
+            {t('auth.assistant.summary.found')}
+            <span className="font-normal">{` · ${t('auth.assistant.summary.foundNote')}`}</span>
+          </h3>
+          <ul className="flex flex-col gap-4">
+            {summary.findings.map((finding) => (
+              <Finding key={finding.key} finding={finding} verdicts={verdicts} />
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-4 border-t border-border pt-4">
         {summary.stores.map((store) => (
           <div

@@ -398,8 +398,42 @@ export const SummaryFigure = z.object({
 });
 export type SummaryFigure = z.infer<typeof SummaryFigure>;
 
+// ============ The nightly AI look ============
+/**
+ * The nightly AI look (docs/ai.md, "Evening summary"): after closing, a model reads the business's
+ * figures through the catalog and names what an owner may want to check. Each finding keeps the
+ * catalog results it was written from, so it can be checked against them.
+ */
+export const AI_LOOK_MAX_QUERIES = 15;
+export const AI_LOOK_MAX_FINDINGS = 5;
+
+/** What the person said of a finding: worth the look, or not a problem (and not to be raised again). */
+export const AI_FINDING_VERDICTS = ['useful', 'notIssue'] as const;
+export type AiFindingVerdict = (typeof AI_FINDING_VERDICTS)[number];
+
+export const SummaryFinding = z.object({
+  id: z.string().uuid(),
+  /** The store it is about; null when it compares stores. */
+  storeId: z.string().uuid().nullable(),
+  text: z.string(),
+  /** The catalog results it was written from. */
+  sources: z.array(MeasureRes).min(1),
+  /** About one staff member: shown to owners only. */
+  aboutStaff: z.boolean(),
+  verdict: z.enum(AI_FINDING_VERDICTS).nullable(),
+});
+export type SummaryFinding = z.infer<typeof SummaryFinding>;
+
+/** PUT /v1/ai/findings/:id/verdict; null takes the person's word back. */
+export const FindingVerdictReq = z
+  .object({ verdict: z.enum(AI_FINDING_VERDICTS).nullable() })
+  .strict();
+export type FindingVerdictReq = z.infer<typeof FindingVerdictReq>;
+
 export const SummaryRes = z.object({
   day: zDay,
+  /** What the nightly AI look found that the person may read; absent before it ran. */
+  findings: z.array(SummaryFinding).optional(),
   stores: z.array(
     z.object({
       id: z.string().uuid(),

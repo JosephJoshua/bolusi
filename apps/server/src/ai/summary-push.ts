@@ -1,19 +1,26 @@
-// The evening summary push (docs/ai.md, "Evening summary"): at closing time (22:00 WIT) each
-// business's owners are told the store day is ready, once per business per day. The push carries
-// the day only; tapping it opens the summary in Tanya AI, counted then as the person who opens it.
+// The evening (docs/ai.md, "Evening summary"): at closing time (22:00 WIT), once per business per
+// day, the AI looks over the store day (ai/look.ts) and then the owners are told the summary is
+// ready. The push carries the day only; tapping it opens the summary in Tanya AI, counted then as
+// the person who opens it. A look that fails never holds back the push.
 import type { ForTenant } from '@bolusi/db-server';
 import { latestSummaryDay } from '@bolusi/schemas';
 
 import type { AuthDirectory } from '../auth/directory.js';
 import { sendSummaryReady, type PushDeliveryDeps } from '../push/fanout.js';
 
+import { uuidv7 } from '../uuidv7.js';
+
 import { storeDay } from './ask.js';
+import type { AiGateway } from './gateway.js';
+import { runNightlyLook } from './look.js';
 
 /** How often the server looks whether a summary is due. */
 const LOOK_EVERY_MS = 60_000;
 
 export interface SummaryPushDeps {
-  readonly authDirectory: Pick<AuthDirectory, 'findSummaryPushTenants'>;
+  readonly authDirectory: Pick<AuthDirectory, 'findEveningTenants'>;
+  /** Absent when no model is configured: the summary is still told, without a look. */
+  readonly ai?: AiGateway;
   readonly forTenant: ForTenant;
   readonly pushDelivery: PushDeliveryDeps;
   readonly now: () => number;
@@ -26,14 +33,15 @@ export function summaryDueDay(now: number): string | null {
 }
 
 /**
- * Tells every business whose summary is due and not yet told. Each day is claimed first, so a
- * restart or a second server never tells it twice; one business's trouble never stops the others.
+ * Looks over and tells every business whose summary is due and not yet told. Each day is claimed
+ * first, so a restart or a second server never looks or tells twice; one business's trouble never
+ * stops the others.
  */
 export async function sendDueSummaries(deps: SummaryPushDeps): Promise<void> {
   const now = deps.now();
   const day = summaryDueDay(now);
   if (day === null) return;
-  for (const tenantId of await deps.authDirectory.findSummaryPushTenants()) {
+  for (const tenantId of await deps.authDirectory.findEveningTenants()) {
     try {
       const claimed = await deps.forTenant(tenantId, (db) =>
         db
@@ -43,7 +51,19 @@ export async function sendDueSummaries(deps: SummaryPushDeps): Promise<void> {
           .returning('day')
           .executeTakeFirst(),
       );
-      if (claimed !== undefined) await sendSummaryReady(deps.pushDelivery, { tenantId, day });
+      if (claimed === undefined) continue;
+      if (deps.ai !== undefined) {
+        try {
+          await runNightlyLook(
+            { ai: deps.ai, forTenant: deps.forTenant, now: deps.now, newId: uuidv7 },
+            tenantId,
+            day,
+          );
+        } catch (error) {
+          console.error('nightly AI look failed', { tenantId, day, error });
+        }
+      }
+      await sendSummaryReady(deps.pushDelivery, { tenantId, day });
     } catch (error) {
       console.error('summary push failed', { tenantId, day, error });
     }
