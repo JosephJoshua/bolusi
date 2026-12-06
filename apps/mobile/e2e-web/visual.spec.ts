@@ -677,3 +677,24 @@ test('Tanya AI: a store cost asked for is drafted, and opens filled on Kas to ch
   await expect(page.getByTestId('money.move.reason.field')).toHaveValue('Token listrik');
   await check(page, 'screens', 'assistant-draft-kas');
 });
+
+test('Tanya AI: a supplier order asked for is drafted, and opens filled on Belanja to check and place', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('shell-tabs.beranda').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page
+    .getByTestId('assistant-composer.field')
+    .first()
+    .fill('Pesan 5 LCD A14 dan 2 LCD iPhone 11 ke Sumber Jaya');
+  await page.getByTestId('assistant-composer.send').click();
+  const draft = page.getByTestId('assistant-draft');
+  await expect(draft).toContainText('Sumber Jaya Sparepart');
+  await expect(draft).toContainText('Belum ada di daftar barang: baterai Vivo Y12');
+  await check(page, 'screens', 'assistant-draft-order');
+  await page.getByTestId('assistant-draft-open').click();
+  // The order form, filled, nothing placed: the person checks it and presses its own button.
+  await expect(page.getByText('Sumber Jaya Sparepart').first()).toBeVisible();
+  await check(page, 'screens', 'assistant-draft-belanja');
+});

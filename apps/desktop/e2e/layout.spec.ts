@@ -646,6 +646,27 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Keluar', exact: true }).last().click();
     await page.getByRole('button', { name: 'Beranda', exact: true }).first().click();
+    // A supplier order asked for is drafted, and opens filled on Belanja to check and place.
+    // Tanya AI opens on a fresh conversation.
+    await page.getByTestId('desktop.beranda.ask').click();
+    const orderField = page.getByTestId('desktop.assistant.composer.field');
+    await orderField
+      .locator('textarea')
+      .or(orderField)
+      .first()
+      .fill('Pesan 5 LCD A14 dan 2 LCD iPhone 11 ke Sumber Jaya');
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(page.getByTestId('desktop.assistant.draft')).toContainText(
+      'Belum ada di daftar barang',
+    );
+    await check(`assistant-draft-order-${size}`);
+    await page.getByTestId('desktop.assistant.draftOpen').click();
+    await expect(page.getByText('Sumber Jaya Sparepart').first()).toBeVisible();
+    await check(`assistant-draft-belanja-${size}`);
+    await page.keyboard.press('Escape');
+    const leave = page.getByRole('button', { name: 'Keluar', exact: true });
+    if (await leave.last().isVisible()) await leave.last().click();
+    await page.getByRole('button', { name: 'Beranda', exact: true }).first().click();
     // Today's cards lead, each said against the same weekday last week.
     await expect(page.getByTestId('desktop.beranda.card.payments')).toContainText('Senin');
     await check(`beranda-today-${size}`);

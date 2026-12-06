@@ -758,6 +758,13 @@
         "noAmount": "Jumlah belum diisi",
         "open": "Buka di Kas"
       },
+      "order": {
+        "title": "Pesanan ke supplier",
+        "noSupplier": "Supplier belum dipilih",
+        "line": "{qty} × {name}",
+        "unmatched": "Belum ada di daftar barang: {parts}",
+        "open": "Buka di Belanja"
+      },
       "label": "Draf, belum disimpan"
     },
     "summary": {

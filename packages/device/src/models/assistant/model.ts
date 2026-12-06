@@ -136,29 +136,70 @@ export interface AssistantAnswer {
 export interface AnsweredDraft {
   readonly key: string;
   readonly draft: AiDraft;
-  /** "Biaya toko". */
+  /** "Biaya toko", "Pesanan ke supplier". */
   readonly title: string;
-  /** What it fills in, one line each: the amount (or that it is still to type) and what for. */
+  /** The one thing it is about, large: the amount, or the supplier. */
+  readonly headline: string;
+  /** What else it fills in, one line each: what for and its category, or each part. */
   readonly lines: readonly string[];
-  /** "Buka di Kas". */
+  /** What it could not fill in and the person must ("Belum ada di daftar barang: …"); else null. */
+  readonly warning: string | null;
+  /** "Buka di Kas", "Buka di Belanja". */
   readonly open: string;
+}
+
+/** Where each kind of drafted work opens, filled in; a kind left out cannot open here. */
+export type DraftOpeners = {
+  readonly [K in AiDraft['kind']]?: (draft: Extract<AiDraft, { readonly kind: K }>) => void;
+};
+
+/** Opens a draft where it is saved, or null when this person or device has nowhere to open it. */
+export function draftOpener(openers: DraftOpeners, draft: AiDraft): (() => void) | null {
+  if (draft.kind === 'purchasing.order') {
+    const open = openers['purchasing.order'];
+    return open === undefined ? null : () => open(draft);
+  }
+  const open = openers['money.cost'];
+  return open === undefined ? null : () => open(draft);
 }
 
 /** A draft as the answer shows it. */
 export function answeredDraft(draft: AiDraft, index: number): AnsweredDraft {
+  const key = `${draft.kind}:${String(index)}`;
+  if (draft.kind === 'purchasing.order') {
+    return {
+      key,
+      draft,
+      title: t('auth.assistant.draft.order.title'),
+      headline: draft.supplierName ?? t('auth.assistant.draft.order.noSupplier'),
+      lines: draft.lines.map((line) =>
+        t('auth.assistant.draft.order.line', { qty: formatNumber(line.qty), name: line.name }),
+      ),
+      warning:
+        draft.unmatched.length === 0
+          ? null
+          : t('auth.assistant.draft.order.unmatched', { parts: draft.unmatched.join(', ') }),
+      open: t('auth.assistant.draft.order.open'),
+    };
+  }
   return {
-    key: `${draft.kind}:${String(index)}`,
+    key,
     draft,
     title: t('auth.assistant.draft.cost.title'),
-    lines: [
+    headline:
       draft.amountRp === null
         ? t('auth.assistant.draft.cost.noAmount')
         : formatMoney(draft.amountRp),
-      ...(draft.reason.trim() === '' ? [] : [draft.reason.trim()]),
-      ...(draft.categoryName === undefined || draft.categoryName === null
-        ? []
-        : [draft.categoryName]),
-    ],
+    // What for and its category on one line, as the Kas form shows them.
+    lines: [
+      [
+        ...(draft.reason.trim() === '' ? [] : [draft.reason.trim()]),
+        ...(draft.categoryName === undefined || draft.categoryName === null
+          ? []
+          : [draft.categoryName]),
+      ].join(' · '),
+    ].filter((line) => line !== ''),
+    warning: null,
     open: t('auth.assistant.draft.cost.open'),
   };
 }

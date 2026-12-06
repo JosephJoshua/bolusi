@@ -108,6 +108,8 @@ export interface PurchasingSurfaceProps {
   readonly showOrders?: PlaceOpen<BelanjaTab> | null | undefined;
   /** Another place asks for one order (Perlu dicek: a delivery that came in over the order). */
   readonly showOrder?: PlaceOpen<string> | null | undefined;
+  /** Tanya AI filled in a new order: the form opens on it, to check and place. */
+  readonly showNewOrder?: PlaceOpen<OrderDraft> | null | undefined;
 }
 
 /** The order, bill or return a view is about, which its toasts stay with. */
@@ -140,6 +142,7 @@ export function PurchasingSurface({
   onRegisterDiscardGuard,
   showOrders,
   showOrder,
+  showNewOrder,
 }: PurchasingSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
   const filterStep = useListFilterStep();
@@ -295,6 +298,10 @@ export function PurchasingSurface({
     setDraft(from);
     setView({ kind: 'form' });
   };
+  // A form already being written stays: nothing typed is thrown away unasked.
+  usePlaceOpen(showNewOrder, (filled) => {
+    if (writing === null && billWriting === null && returnDraft === null) write(filled);
+  });
   const openBill = (billId: string, done: PurchasingKey | null = null): void => {
     setNotice(done);
     setView({ kind: 'bill', billId });

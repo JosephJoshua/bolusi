@@ -46,6 +46,7 @@ import {
   tp,
   type BelanjaTab,
 } from '@bolusi/modules/purchasing/desktop';
+import { buysParts, type OrderDraft } from '@bolusi/modules/purchasing';
 import {
   AttentionPage,
   IntakePage,
@@ -117,7 +118,12 @@ type Page =
   | { readonly kind: 'parts' }
   | { readonly kind: 'priceCheck' }
   | { readonly kind: 'prices' }
-  | { readonly kind: 'purchasing'; readonly orderId?: string | undefined }
+  | {
+      readonly kind: 'purchasing';
+      readonly orderId?: string | undefined;
+      /** A new order Tanya AI filled in, with when it was asked, so each opens afresh. */
+      readonly newOrder?: { readonly nonce: number; readonly draft: OrderDraft } | undefined;
+    }
   | { readonly kind: 'transfers' }
   | { readonly kind: 'opname'; readonly unapplied?: boolean }
   | {
@@ -671,23 +677,38 @@ function CounterPages({
           controls={assistant}
           summaryDay={page.summaryDay}
           onBack={() => go({ kind: 'beranda' })}
-          // A drafted store cost opens filled on Kas, where it is checked and saved.
-          onOpenDraft={
-            showsKas
-              ? (draft) =>
-                  go({
-                    kind: 'kas',
-                    open: {
-                      nonce: Date.now(),
-                      target: {
-                        amountRp: draft.amountRp,
-                        reason: draft.reason,
-                        categoryId: draft.categoryId,
+          // Drafted work opens filled on its usual page, where it is checked and saved: a store
+          // cost on Kas, a supplier order on Belanja.
+          draftOpeners={{
+            ...(showsKas
+              ? {
+                  'money.cost': (draft) =>
+                    go({
+                      kind: 'kas',
+                      open: {
+                        nonce: Date.now(),
+                        target: {
+                          amountRp: draft.amountRp,
+                          reason: draft.reason,
+                          categoryId: draft.categoryId,
+                        },
                       },
-                    },
-                  })
-              : undefined
-          }
+                    }),
+                }
+              : {}),
+            ...(showsPurchasing && purchasing !== undefined && buysParts(purchasing)
+              ? {
+                  'purchasing.order': (draft) =>
+                    go({
+                      kind: 'purchasing',
+                      newOrder: {
+                        nonce: Date.now(),
+                        draft: { supplierId: draft.supplierId, note: '', lines: draft.lines },
+                      },
+                    }),
+                }
+              : {}),
+          }}
         />
       ) : page.kind === 'beranda' && assistant !== undefined ? (
         <BerandaPage
@@ -737,8 +758,9 @@ function CounterPages({
           <PurchasingRuntimeProvider runtime={purchasing}>
             <OrdersPage
               // A fresh page per order asked for, so it opens on that order.
-              key={page.orderId ?? ''}
+              key={page.orderId ?? String(page.newOrder?.nonce ?? '')}
               openOrderId={page.orderId}
+              newOrder={page.newOrder?.draft}
               filter={ordersFilter}
               onFilterChange={setOrdersFilter}
               place={{ title: tp('purchasing.list.title'), trail: itemsTrail }}

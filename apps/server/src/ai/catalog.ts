@@ -78,7 +78,7 @@ interface MeasureDef {
  * Words matched as the owner says them: every word somewhere in the column, case-blind, so
  * "redmi note" finds "Xiaomi Redmi Note 10". A word's `%` or `_` is only that character.
  */
-function wordsIn(column: RawBuilder<unknown>, text: string): RawBuilder<boolean> {
+export function wordsIn(column: RawBuilder<unknown>, text: string): RawBuilder<boolean> {
   const words = text
     .toLowerCase()
     .split(/\s+/)

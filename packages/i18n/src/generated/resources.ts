@@ -1019,6 +1019,13 @@ const source = {
         },
         draft: {
           cost: { title: 'Biaya toko', noAmount: 'Jumlah belum diisi', open: 'Buka di Kas' },
+          order: {
+            title: 'Pesanan ke supplier',
+            noSupplier: 'Supplier belum dipilih',
+            line: '{qty} × {name}',
+            unmatched: 'Belum ada di daftar barang: {parts}',
+            open: 'Buka di Belanja',
+          },
           label: 'Draf, belum disimpan',
         },
         summary: {
@@ -2379,6 +2386,13 @@ export const resources = {
           },
           draft: {
             cost: { title: 'Store cost', noAmount: 'Amount not filled in', open: 'Open in Kas' },
+            order: {
+              title: 'Supplier order',
+              noSupplier: 'No supplier picked',
+              line: '{qty} × {name}',
+              unmatched: 'Not in the parts list: {parts}',
+              open: 'Open in Belanja',
+            },
             label: 'Draft, not saved yet',
           },
           summary: {

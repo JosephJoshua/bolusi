@@ -29,7 +29,7 @@ let calls: AiRequest<unknown>[];
 let plan: AskPlan;
 beforeEach(async () => {
   calls = [];
-  plan = { queries: [], cannot: null, clarify: null, cost: null };
+  plan = { queries: [], cannot: null, clarify: null, cost: null, order: null };
   // The plan call asks for JSON; the answer call is plain text, worded from what it was given.
   const ai: AiGateway = {
     async run(_caller, feature, request, options) {
@@ -306,6 +306,7 @@ test('a question is answered from the measures the server counted, as the person
     cannot: null,
     clarify: null,
     cost: null,
+    order: null,
   };
   const res = await ask(device.token, manager, 'Berapa servisan masuk hari ini?');
   expect(res.status).toBe(200);
@@ -337,6 +338,7 @@ test('a question asked for a stream tells each step, the answer as it is written
     cannot: null,
     clarify: null,
     cost: null,
+    order: null,
   };
   const res = await h.app.request('http://srv.test/v1/ai/ask', {
     method: 'POST',
@@ -375,7 +377,13 @@ test('a question asked for a stream tells each step, the answer as it is written
 
 test('a question no measure answers says so without a second call; the counter may not ask', async () => {
   const { device, manager, cashier } = await setup();
-  plan = { queries: [], cannot: 'Stok belum bisa ditanyakan.', clarify: null, cost: null };
+  plan = {
+    queries: [],
+    cannot: 'Stok belum bisa ditanyakan.',
+    clarify: null,
+    cost: null,
+    order: null,
+  };
   const res = await ask(device.token, manager, 'Stok LCD berapa?');
   expect(res.body).toStrictEqual({
     answer: 'Stok belum bisa ditanyakan.',
@@ -595,6 +603,7 @@ test('a planned breakdown its measure does not take is dropped, the rest still c
     cannot: null,
     clarify: null,
     cost: null,
+    order: null,
   };
   const res = await ask(device.token, manager, 'Biaya toko hari ini untuk apa saja?');
   expect(res.status).toBe(200);
@@ -1074,6 +1083,7 @@ test('a planned filter narrows the figure; one its measure does not take drops t
     cannot: null,
     clarify: null,
     cost: null,
+    order: null,
   };
   const res = await ask(device.token, manager, 'Berapa HP Xiaomi masuk hari ini?');
   expect(res.status).toBe(200);
@@ -1125,7 +1135,7 @@ test('a follow-up reads its conversation, which only its person can open, rate o
     storeIds: null,
     filter: none,
   };
-  plan = { queries: [query], cannot: null, clarify: null, cost: null };
+  plan = { queries: [query], cannot: null, clarify: null, cost: null, order: null };
   const first = await askIn(device.token, manager, 'Berapa servisan masuk hari ini?');
   expect(first.status).toBe(200);
   expect(first.body.followUps).toStrictEqual(['Bagaimana dengan bulan lalu?']);
@@ -1133,7 +1143,13 @@ test('a follow-up reads its conversation, which only its person can open, rate o
 
   // The follow-up's plan call reads the first question, what it counted and its answer.
   calls = [];
-  plan = { queries: [{ ...query, by: 'store' }], cannot: null, clarify: null, cost: null };
+  plan = {
+    queries: [{ ...query, by: 'store' }],
+    cannot: null,
+    clarify: null,
+    cost: null,
+    order: null,
+  };
   const second = await askIn(device.token, manager, 'Per toko?', conversationId);
   expect(second.body.conversationId).toBe(conversationId);
   const history = calls[0]!.messages
@@ -1150,6 +1166,7 @@ test('a follow-up reads its conversation, which only its person can open, rate o
     cannot: null,
     clarify: { question: 'Bulan ini atau bulan lalu?', choices: ['Bulan ini', 'Bulan lalu'] },
     cost: null,
+    order: null,
   };
   const back = await askIn(device.token, manager, 'Berapa biayanya?', conversationId);
   expect(back.body).toMatchObject({
@@ -1229,6 +1246,7 @@ test('an answer from a figure the person may no longer read is not shown again',
     cannot: null,
     clarify: null,
     cost: null,
+    order: null,
   };
   const asked = await askIn(device.token, manager, 'Berapa servisan masuk hari ini?');
   const conversationId = asked.body.conversationId as string;
@@ -1299,6 +1317,7 @@ test('a store cost asked for is drafted as the Kas form to check, for whoever ma
     cannot: null,
     clarify: null,
     cost: { amountRp: 350_000, reason: ' token listrik ', categoryId: 'utilities' },
+    order: null,
   };
   const asked = await askIn(device.token, manager, 'Catat biaya token listrik 350 ribu');
   expect(asked.status).toBe(200);
@@ -1322,6 +1341,7 @@ test('a store cost asked for is drafted as the Kas form to check, for whoever ma
     cannot: null,
     clarify: null,
     cost: { amountRp: 5_000_000_000, reason: 'sewa', categoryId: 'made-up' },
+    order: null,
   };
   const odd = await askIn(device.token, manager, 'Catat sewa', asked.body.conversationId);
   expect(odd.body.drafts).toStrictEqual([
@@ -1430,7 +1450,7 @@ test('the evening summary sets each store day beside its usual day and says what
   expect(again.body.id).toBe(opened.body.id);
   expect(again.body.turns).toHaveLength(1);
   // A follow-up reads the summary's words.
-  plan = { queries: [], cannot: 'Tidak bisa.', clarify: null, cost: null };
+  plan = { queries: [], cannot: 'Tidak bisa.', clarify: null, cost: null, order: null };
   await askIn(device.token, p.ownerUserId, 'Kenapa refund tinggi?', opened.body.id);
   const history = calls
     .at(-1)!
@@ -1792,4 +1812,85 @@ test('a day no store worked is not looked at', async () => {
     newId: () => uuidv7(),
   };
   expect(await runNightlyLook(deps, p.tenantId, '2026-11-30')).toBe(0);
+});
+
+test('a supplier order asked for is drafted with the parts of the list, for whoever may order', async () => {
+  const { p, device, cashier } = await setup();
+  const now = String(NOV30);
+  const item = async (name: string, archived = 0) => {
+    const id = uuidv7();
+    await h.idb.db
+      .insertInto('inventoryItems')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        name,
+        nameAuto: 0,
+        archived,
+        fieldValues: '{}',
+        createdAt: now,
+        createdBy: p.ownerUserId,
+        updatedAt: now,
+        updatedBy: p.ownerUserId,
+      })
+      .execute();
+    return id;
+  };
+  const lcd = await item('LCD Samsung A55');
+  await item('LCD Samsung A55 Original');
+  await item('Baterai iPhone 11');
+  await item('Baterai iPhone 11 Pro');
+  await item('Kabel lama', 1);
+  const supplierId = uuidv7();
+  await h.idb.db
+    .insertInto('purchasingSuppliers')
+    .values({
+      id: supplierId,
+      tenantId: p.tenantId,
+      name: 'Sumber Jaya',
+      archived: 0,
+      createdAt: now,
+      createdBy: p.ownerUserId,
+      updatedAt: now,
+      updatedBy: p.ownerUserId,
+    })
+    .execute();
+  plan = {
+    queries: [],
+    cannot: null,
+    clarify: null,
+    cost: null,
+    order: {
+      supplierId,
+      lines: [
+        // Its own name: that part, though a longer one holds the same words.
+        { part: 'lcd samsung a55', qty: 5 },
+        // Two parts hold these words equally: left for the person.
+        { part: 'baterai iphone', qty: 2 },
+        { part: 'Kabel lama', qty: 1 },
+        { part: 'LCD Samsung A55', qty: 0 },
+      ],
+    },
+  };
+  const asked = await askIn(device.token, p.ownerUserId, 'Pesan 5 LCD A55 ke Sumber Jaya');
+  expect(asked.status).toBe(200);
+  expect(asked.body.answer).toContain('Belanja');
+  expect(asked.body.drafts).toStrictEqual([
+    {
+      kind: 'purchasing.order',
+      supplierId,
+      supplierName: 'Sumber Jaya',
+      // Named twice, one line; a quantity under one is one.
+      lines: [{ itemId: lcd, name: 'LCD Samsung A55', qty: 6 }],
+      unmatched: ['baterai iphone', 'Kabel lama'],
+    },
+  ]);
+  expect(calls[0]!.system).toContain('Sumber Jaya');
+  // A Kasir counts deliveries in but does not order: offered no suppliers, given no order.
+  calls.length = 0;
+  const theirs = await askIn(device.token, cashier, 'Pesan 5 LCD A55');
+  if (theirs.status === 200) {
+    expect(theirs.body.drafts).toBeUndefined();
+    expect(calls[0]!.system).not.toContain('Sumber Jaya');
+  }
 });

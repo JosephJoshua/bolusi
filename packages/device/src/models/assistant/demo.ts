@@ -405,6 +405,25 @@ function demoAnswer(question: string): AskRes {
       ],
     };
   }
+  if (/^\s*pesan/i.test(question)) {
+    return {
+      answer: 'Sudah saya siapkan. Periksa, lalu pesan di Belanja.',
+      results: [],
+      drafts: [
+        {
+          kind: 'purchasing.order',
+          // The demo's own supplier and parts (purchasing and inventory demos).
+          supplierId: 'sup-1',
+          supplierName: 'Sumber Jaya Sparepart',
+          lines: [
+            { itemId: 'item-1', name: 'LCD Samsung Galaxy A14 Original + frame', qty: 5 },
+            { itemId: 'item-4', name: 'LCD iPhone 11 OEM', qty: 2 },
+          ],
+          unmatched: ['baterai Vivo Y12'],
+        },
+      ],
+    };
+  }
   if (/stok/i.test(question)) return STOCK;
   if (/pembayaran.*bulan/i.test(question)) return MONTH;
   if (/biaya/i.test(question)) return COSTS;

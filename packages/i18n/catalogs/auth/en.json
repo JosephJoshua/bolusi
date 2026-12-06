@@ -758,6 +758,13 @@
         "noAmount": "Amount not filled in",
         "open": "Open in Kas"
       },
+      "order": {
+        "title": "Supplier order",
+        "noSupplier": "No supplier picked",
+        "line": "{qty} × {name}",
+        "unmatched": "Not in the parts list: {parts}",
+        "open": "Open in Belanja"
+      },
       "label": "Draft, not saved yet"
     },
     "summary": {
