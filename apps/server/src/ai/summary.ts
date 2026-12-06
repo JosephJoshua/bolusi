@@ -11,6 +11,7 @@ import {
   type SummaryRes,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
+import { formatMoney } from '@bolusi/i18n';
 
 import { measurePermission, runMeasure } from './catalog.js';
 
@@ -172,4 +173,100 @@ export async function daySummary(
       return { id, name, figures, checks: checks.get(id) ?? [] };
     });
   return { day, stores };
+}
+
+const MONTHS = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+] as const;
+
+/** `2026-12-06` → "6 Desember 2026", kept on one line. */
+export function summaryDayName(day: string): string {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  return `${String(d)}\u00a0${MONTHS[m - 1] ?? ''}\u00a0${String(y)}`;
+}
+
+/** The conversation's title, as the history lists it. */
+export function summaryTitle(day: string): string {
+  return `Ringkasan ${summaryDayName(day)}`;
+}
+
+const amount = (unit: 'count' | 'rupiah', value: number): string =>
+  unit === 'rupiah' ? formatMoney(value) : String(value);
+
+/** What stood out, as one short phrase: the day's figure and the usual one beside it. */
+function standing(figure: SummaryFigure): string | null {
+  if (figure.stands === null || figure.usual === null) return null;
+  const value = amount(figure.unit, figure.value);
+  const high = amount(figure.unit, figure.usual.high);
+  const usual = amount(figure.unit, figure.usual.median);
+  switch (figure.measure) {
+    case 'money.refunds':
+      return `pengembalian dana ${value}, biasanya paling banyak ${high}`;
+    case 'repair.cancelled':
+      return `${value} servisan batal, biasanya paling banyak ${high}`;
+    case 'money.costs':
+      return `biaya toko ${value}, biasanya paling banyak ${high}`;
+    case 'repair.received':
+      return `hanya ${value} servisan masuk, biasanya sekitar ${usual}`;
+    case 'money.payments':
+      return `pembayaran masuk hanya ${value}, biasanya sekitar ${usual}`;
+    case 'repair.returned':
+      return null;
+  }
+}
+
+/** What the fixed checks found, as phrases; nothing when none is waiting. */
+function checked(check: SummaryRes['stores'][number]['checks'][number]): string | null {
+  if (check.value === 0) return null;
+  return check.measure === 'repair.late'
+    ? `${String(check.value)} servisan terlambat`
+    : `${String(check.value)} sparepart hampir habis`;
+}
+
+/** The day's own figures for one store, in one line: what came in, went back, and was paid. */
+function dayLine(store: SummaryRes['stores'][number]): string | null {
+  const parts = store.figures.flatMap((figure) => {
+    switch (figure.measure) {
+      case 'repair.received':
+        return [`${String(figure.value)} servisan masuk`];
+      case 'repair.returned':
+        return [`${String(figure.value)} diambil`];
+      case 'money.payments':
+        return [`pembayaran ${formatMoney(figure.value)}`];
+      default:
+        return [];
+    }
+  });
+  return parts.length === 0 ? null : `${store.name}: ${parts.join(', ')}.`;
+}
+
+/**
+ * The summary in words, as Tanya AI says it and a follow-up question reads it: what needs a look
+ * first, then each store's day. Counted, never written by a model.
+ */
+export function summaryAnswer(summary: SummaryRes): string {
+  const looks = summary.stores.flatMap((store) =>
+    [...store.figures.map(standing), ...store.checks.map(checked)].flatMap((phrase) =>
+      phrase === null ? [] : [`- ${store.name}: ${phrase}.`],
+    ),
+  );
+  const days = summary.stores.flatMap((store) => {
+    const line = dayLine(store);
+    return line === null ? [] : [line];
+  });
+  return [
+    looks.length === 0 ? 'Tidak ada yang menonjol.' : ['Perlu dilihat:', ...looks].join('\n'),
+    ...(days.length === 0 ? [] : [days.join('\n')]),
+  ].join('\n\n');
 }

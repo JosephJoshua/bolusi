@@ -411,6 +411,10 @@ function LiveCounter({
               client
                 .call<OpenConversationOutcome>('assistant.openConversation', userId, id)
                 .catch((): OpenConversationOutcome => ({ kind: 'unavailable' })),
+            openSummary: () =>
+              client
+                .call<OpenConversationOutcome>('assistant.openSummary', userId)
+                .catch((): OpenConversationOutcome => ({ kind: 'unavailable' })),
             removeConversation: (id) =>
               client
                 .call<'removed' | ChartsFailure>('assistant.removeConversation', userId, id)

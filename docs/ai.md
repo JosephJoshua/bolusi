@@ -278,3 +278,10 @@ built in three layers; the first two are counted, never guessed:
    history queries) adds "Temuan AI, perlu dilihat", each citing what it read and
    rated "Berguna" or "Bukan masalah" so dismissed patterns stop coming back.
    Findings about one staff member go to owners only.
+
+**Reading it** (2026-12-06, Joseph chose both): the summary opens as a Tanya AI
+conversation (`POST /v1/ai/summary/open`), one per person per store day, so
+follow-up questions read it. Its first turn is counted again each time it opens and
+is said in fixed words, never by a model. Tanya AI offers "Ringkasan hari ini" on
+the phone's start and the PC's side list. A push at closing (22:00 WIT) opens it,
+and Beranda shows the latest one as a card.

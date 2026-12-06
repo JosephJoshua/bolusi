@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { MIN_OPEN_DAYS, standsOut, usualRange } from './summary.js';
+import { MIN_OPEN_DAYS, standsOut, summaryAnswer, summaryTitle, usualRange } from './summary.js';
 
 const days = (values: readonly number[]): number[] =>
   Array.from({ length: 20 }, (_, i) => values[i % values.length]!);
@@ -39,4 +39,42 @@ test('each figure stands out only the way it is watched', () => {
   expect(standsOut('repair.cancelled', 0, usual, true)).toBeNull();
   // Phones handed back are shown, never flagged.
   expect(standsOut('repair.returned', 40, usual, true)).toBeNull();
+});
+
+test('the summary is said with what needs a look first, then each store day', () => {
+  const answer = summaryAnswer({
+    day: '2026-12-06',
+    stores: [
+      {
+        id: '00000000-0000-4000-8000-000000000001',
+        name: 'Sorong Kota',
+        figures: [
+          { measure: 'repair.received', unit: 'count', value: 12, usual: null, stands: null },
+          { measure: 'repair.returned', unit: 'count', value: 9, usual: null, stands: null },
+          {
+            measure: 'money.refunds',
+            unit: 'rupiah',
+            value: 750_000,
+            usual: { median: 0, low: 0, high: 300_000 },
+            stands: 'high',
+          },
+        ],
+        checks: [
+          { measure: 'repair.late', value: 4 },
+          { measure: 'inventory.low', value: 0 },
+        ],
+      },
+    ],
+  });
+  expect(answer).toBe(
+    [
+      'Perlu dilihat:',
+      '- Sorong Kota: pengembalian dana Rp 750.000, biasanya paling banyak Rp 300.000.',
+      '- Sorong Kota: 4 servisan terlambat.',
+      '',
+      'Sorong Kota: 12 servisan masuk, 9 diambil.',
+    ].join('\n'),
+  );
+  expect(summaryAnswer({ day: '2026-12-06', stores: [] })).toBe('Tidak ada yang menonjol.');
+  expect(summaryTitle('2026-12-06')).toBe('Ringkasan 6\u00a0Desember\u00a02026');
 });

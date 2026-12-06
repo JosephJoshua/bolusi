@@ -7,8 +7,10 @@
 import type {
   AssistantControls,
   ConversationsOutcome,
+  OpenConversationOutcome,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
+import type { SummaryView } from '@bolusi/device/models/assistant/summary';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
   ASSISTANT_EXAMPLES,
@@ -49,6 +51,7 @@ import {
   TextButton,
   TextInput,
   color,
+  numeric,
   radius,
   size,
   space,
@@ -67,15 +70,21 @@ export interface AssistantScreenProps {
   readonly onClose: () => void;
   /** Opens a drafted piece of work filled on its usual screen; absent where it cannot open. */
   readonly onOpenDraft?: ((draft: AiDraft) => void) | undefined;
+  /** Opens on today's summary (from the evening notification or Beranda) instead of a new chat. */
+  readonly startWithSummary?: boolean | undefined;
 }
 
 const NO_RECORDER = (): undefined => undefined;
+
+/** What `opening` holds while today's summary is being counted. */
+const SUMMARY_OPENING = 'summary';
 
 export function AssistantScreen({
   controls,
   useVoiceRecorder = NO_RECORDER,
   onClose,
   onOpenDraft,
+  startWithSummary = false,
 }: AssistantScreenProps): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
@@ -112,11 +121,11 @@ export function AssistantScreen({
   const [removing, setRemoving] = useState<AssistantConversation | null>(null);
   const inHistory = history.state.kind !== 'closed';
 
-  const open = useCallback(
-    (id: string) => {
+  const load = useCallback(
+    (id: string, opened: Promise<OpenConversationOutcome>) => {
       setOpening(id);
       setOpenFailed(null);
-      void controls.openConversation(id).then((outcome) => {
+      void opened.then((outcome) => {
         setOpening(null);
         if (outcome.kind === 'opened') {
           chat.load(
@@ -134,8 +143,22 @@ export function AssistantScreen({
         }
       });
     },
-    [chat, controls, history],
+    [chat, history],
   );
+  const open = useCallback(
+    (id: string) => load(id, controls.openConversation(id)),
+    [controls, load],
+  );
+  const openSummary = useCallback(
+    () => load(SUMMARY_OPENING, controls.openSummary()),
+    [controls, load],
+  );
+  const started = useRef(false);
+  useEffect(() => {
+    if (!startWithSummary || started.current) return;
+    started.current = true;
+    openSummary();
+  }, [openSummary, startWithSummary]);
 
   return (
     <AppShell
@@ -269,6 +292,8 @@ export function AssistantScreen({
           onAsk={chat.ask}
           onRate={chat.rate}
           onOpenDraft={onOpenDraft}
+          onOpenSummary={openSummary}
+          summaryOpening={opening === SUMMARY_OPENING}
           figureFooter={(key, spec) => (
             <SaveChart
               state={saves.state(key)}
@@ -288,6 +313,8 @@ function Conversation({
   onAsk,
   onRate,
   onOpenDraft,
+  onOpenSummary,
+  summaryOpening,
   figureFooter,
 }: {
   readonly turns: readonly ChatTurn<AssistantOutcome>[];
@@ -295,6 +322,8 @@ function Conversation({
   readonly onAsk: (question: string) => void;
   readonly onRate: (key: string, helpful: boolean) => void;
   readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
+  readonly onOpenSummary: () => void;
+  readonly summaryOpening: boolean;
   readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
 }): React.JSX.Element {
   const scroller = useRef<ScrollView>(null);
@@ -341,6 +370,14 @@ function Conversation({
             {t('auth.assistant.welcome')}
           </Text>
           <View style={styles.suggestions}>
+            {/* Today's summary first: what an owner most often opens Tanya AI for at closing. */}
+            <Suggestion
+              icon="summary"
+              label={t('auth.assistant.summary.open')}
+              onPress={onOpenSummary}
+              busy={summaryOpening}
+              testID="assistant-summary-open"
+            />
             {ASSISTANT_EXAMPLES.map((example) => (
               <Suggestion
                 key={example.id}
@@ -465,21 +502,28 @@ function Suggestion({
   icon,
   label,
   onPress,
+  busy = false,
   testID,
 }: {
-  readonly icon: 'ask' | 'followUp';
+  readonly icon: 'ask' | 'followUp' | 'summary';
   readonly label: string;
   readonly onPress: () => void;
+  readonly busy?: boolean;
   readonly testID: string;
 }): React.JSX.Element {
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={onPress}
+      accessibilityState={{ busy }}
+      onPress={busy ? undefined : onPress}
       style={({ pressed }) => [styles.suggestion, pressed ? styles.pressed : null]}
       testID={testID}
     >
-      <Icon name={icon} size={size.iconChip} color={color.primary} />
+      {busy ? (
+        <ActivityIndicator size="small" color={color.primary} />
+      ) : (
+        <Icon name={icon} size={size.iconChip} color={color.primary} />
+      )}
       <Text style={styles.suggestionLabel}>{label}</Text>
     </Pressable>
   );
@@ -501,6 +545,23 @@ function Turn({
   readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
 }): React.JSX.Element {
   const outcome = turn.outcome;
+  const summary = outcome?.kind === 'answered' && !turn.hidden ? outcome.answer.summary : null;
+  // The summary is opened, not asked: its title heads the card instead of a question bubble.
+  if (summary !== null && outcome?.kind === 'answered') {
+    return (
+      <View style={styles.turn} testID="assistant-turn">
+        <SummaryCard
+          title={turn.question}
+          summary={summary}
+          footer={
+            outcome.answer.turnId === null ? null : (
+              <Rating helpful={turn.helpful} onRate={onRate} />
+            )
+          }
+        />
+      </View>
+    );
+  }
   return (
     <View style={styles.turn} testID="assistant-turn">
       <View style={styles.asked}>
@@ -567,6 +628,77 @@ function Turn({
           ))}
         </>
       )}
+    </View>
+  );
+}
+
+/**
+ * The evening summary: what needs a look first, then each store's day, every figure beside the
+ * store's usual day so a number is read against what is normal there.
+ */
+function SummaryCard({
+  title,
+  summary,
+  footer,
+}: {
+  readonly title: string;
+  readonly summary: SummaryView;
+  readonly footer: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <View style={styles.answerCard} testID="assistant-summary">
+      <Text style={styles.summaryTitle} accessibilityRole="header">
+        {title}
+      </Text>
+      <View style={styles.summarySection}>
+        <Text style={styles.summaryHeading}>{t('auth.assistant.summary.looks')}</Text>
+        {summary.looks.length === 0 ? (
+          <Text style={styles.answer}>{t('auth.assistant.summary.nothing')}</Text>
+        ) : (
+          summary.looks.map((look) => (
+            <View key={look.key} style={styles.summaryLook} testID="assistant-summary-look">
+              <Icon name="warning" size={size.iconInline} color={color.warning} />
+              <View style={styles.summaryLookText}>
+                <Text style={styles.answer}>
+                  <Text style={styles.summaryLookValue}>{look.text}</Text>
+                  <Text style={styles.muted}>{` · ${look.store}`}</Text>
+                </Text>
+                {look.usual === null ? null : <Text style={styles.muted}>{look.usual}</Text>}
+              </View>
+            </View>
+          ))
+        )}
+      </View>
+      {summary.stores.map((store) => (
+        <View key={store.key} style={styles.summarySection} testID="assistant-summary-store">
+          <Text style={styles.summaryHeading}>{store.name}</Text>
+          {store.rows.map((row) => (
+            <View key={row.key} style={styles.summaryRowBlock}>
+              <View style={styles.summaryRow}>
+                <Text style={[styles.answer, styles.summaryRowLabel]}>{row.label}</Text>
+                {row.stands === null ? (
+                  <Text style={styles.summaryValue}>{row.value}</Text>
+                ) : (
+                  <View
+                    style={styles.summaryValueBox}
+                    accessible
+                    accessibilityLabel={`${t(`auth.assistant.summary.${row.stands}`)}: ${row.value}`}
+                  >
+                    <Icon name="warning" size={size.iconInline} color={color.warning} />
+                    <Text style={styles.summaryValueStands}>{row.value}</Text>
+                  </View>
+                )}
+              </View>
+              {row.usual === null ? null : (
+                <Text style={row.stands === null ? styles.muted : styles.summaryUsualStands}>
+                  {row.usual}
+                </Text>
+              )}
+            </View>
+          ))}
+        </View>
+      ))}
+      {footer}
     </View>
   );
 }
@@ -828,6 +960,41 @@ const styles = StyleSheet.create({
   askedText: { ...type.body, color: color.text },
   asking: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: touch.min },
   muted: { ...type.bodySm, color: color.textMuted },
+  summaryTitle: { ...type.heading, color: color.text },
+  summarySection: {
+    gap: space.sm,
+    paddingTop: space.sm,
+    borderTopWidth: 1,
+    borderTopColor: color.border,
+  },
+  summaryHeading: { ...type.bodyBold, color: color.text },
+  summaryLook: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  summaryLookText: { flex: 1, gap: 2 },
+  summaryLookValue: { ...type.bodyBold, color: color.text },
+  // A value that no longer fits beside its label drops under it, still at the right edge.
+  summaryRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    columnGap: space.md,
+  },
+  summaryRowBlock: { gap: 2 },
+  summaryRowLabel: { flexGrow: 1, flexShrink: 1 },
+  summaryValueBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    flexShrink: 0,
+    marginLeft: 'auto',
+  },
+  summaryValue: { ...type.body, ...numeric, color: color.text, flexShrink: 0, marginLeft: 'auto' },
+  summaryValueStands: {
+    ...type.bodyBold,
+    ...numeric,
+    color: color.warning,
+  },
+  summaryUsualStands: { ...type.bodySm, color: color.warning },
   answerLabel: { ...type.caption, color: color.primary, fontWeight: '700' },
   answerCard: {
     gap: space.sm,
