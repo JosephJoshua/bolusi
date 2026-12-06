@@ -41,6 +41,7 @@ import type { RusakMove } from '../item-actions.js';
 import { FilterStep } from './FilterStep.js';
 import { PartDetail } from './PartDetail.js';
 import { PartForm } from './PartForm.js';
+import { productName } from '../product-options.js';
 import { NO_FILTER, type ListFilter } from '../list-filter.js';
 import { PartList, type ItemTicks } from './PartList.js';
 
@@ -48,6 +49,7 @@ type View =
   | { readonly kind: 'list' }
   | { readonly kind: 'part'; readonly itemId: string }
   | { readonly kind: 'add' }
+  | { readonly kind: 'addOption'; readonly part: ItemDetailRow }
   | { readonly kind: 'edit'; readonly part: ItemDetailRow }
   | { readonly kind: 'count'; readonly part: ItemRow }
   | { readonly kind: 'rusak'; readonly part: ItemRow; readonly move: RusakMove }
@@ -186,6 +188,7 @@ export function PartsSurface({
         case 'count':
         case 'rusak':
         case 'prices':
+        case 'addOption':
           leave({ kind: 'part', itemId: view.part.id });
           return;
       }
@@ -230,6 +233,8 @@ export function PartsSurface({
         onCount={(part) => setView({ kind: 'count', part })}
         onRusak={(part, move) => setView({ kind: 'rusak', part, move })}
         onEditPrices={(part, list, cost) => setView({ kind: 'prices', part, list, cost })}
+        onOpenPart={(itemId) => openPart(itemId)}
+        onAddOption={(part) => setView({ kind: 'addOption', part })}
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
@@ -295,8 +300,9 @@ export function PartsSurface({
         return (
           <PriceStep
             chrome={chrome}
-            itemId={view.part.id}
-            itemName={view.part.name}
+            itemId={view.part.productId ?? view.part.id}
+            itemName={productName(view.part)}
+            forProduct={view.part.productId !== null}
             list={view.list}
             cost={view.cost}
             onDone={(saved) =>
@@ -324,6 +330,16 @@ export function PartsSurface({
             categoryId={filter.categoryId === NO_CATEGORY ? null : filter.categoryId}
             onDone={(itemId) => openPart(itemId, 'inventory.done.added')}
             onCancel={() => setView({ kind: 'list' })}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'addOption':
+        return (
+          <PartForm
+            chrome={chrome}
+            optionOf={view.part}
+            onDone={(itemId) => openPart(itemId, 'inventory.done.added')}
+            onCancel={() => openPart(view.part.id)}
             onRegisterDiscardGuard={registerGuard}
           />
         );

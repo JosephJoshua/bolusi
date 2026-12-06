@@ -47,6 +47,8 @@ import {
   correctTicketDetailsInput,
   undoHandoverHandler,
   undoHandoverInput,
+  releaseDeviceHandler,
+  releaseDeviceInput,
   correctDownPaymentHandler,
   correctDownPaymentInput,
   declineProposalHandler,
@@ -261,6 +263,13 @@ export const repairModuleManifest = {
       decision: true,
       description: 'Can open a warranty claim after the warranty ended, or charge for a claim.',
     },
+    [REPAIR_PERMISSION.releaseDevice]: {
+      scope: 'store',
+      // Giving up on a customer's phone ends the store's duty to hand it back: owners only.
+      isDangerous: true,
+      decision: true,
+      description: "Can release a finished phone nobody collected after the store's waiting days.",
+    },
     [REPAIR_PERMISSION.managePrices]: {
       scope: 'tenant',
       isDangerous: false,
@@ -361,6 +370,11 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.handover,
       input: returnDeviceInput,
       handler: returnDeviceHandler,
+    },
+    releaseDevice: {
+      permission: REPAIR_PERMISSION.releaseDevice,
+      input: releaseDeviceInput,
+      handler: releaseDeviceHandler,
     },
     undoHandover: {
       permission: REPAIR_PERMISSION.cancel,

@@ -395,6 +395,15 @@ export function CategoryDialog({
                             testId={`${testId}.field.${field.id}.options`}
                           />
                         ) : null}
+                        {field.kind === 'one' ? (
+                          <Switch
+                            label={ti('inventory.category.stocked')}
+                            caption={ti('inventory.category.stockedCaption')}
+                            checked={field.stocked === true}
+                            onChange={(stocked) => form.updateField(field.id, { stocked })}
+                            testId={`${testId}.field.${field.id}.stocked`}
+                          />
+                        ) : null}
                       </div>
                       <IconButton
                         icon={X}

@@ -27,6 +27,7 @@ import {
   deviceReturnedApplier,
   cancelFeeChangedApplier,
   handoverReversedApplier,
+  deviceReleasedApplier,
   changeRevertedApplier,
   ticketDetailsCorrectedApplier,
   downPaymentChangedApplier,
@@ -94,6 +95,7 @@ import {
   deviceReturnedRule,
   cancelFeeChangedRule,
   handoverReversedRule,
+  deviceReleasedRule,
   changeRevertedRule,
   ticketDetailsCorrectedRule,
   downPaymentCorrectedRule,
@@ -510,6 +512,11 @@ export const handoverReversedPayload = z
   .object({ reason: z.string().trim().min(1).max(500) })
   .strict();
 
+/** Why an owner let go of a phone nobody collected, and a photo of it as it left the shelf. */
+export const deviceReleasedPayload = z
+  .object({ reason: z.string().trim().min(1).max(500), photo: zMediaRef })
+  .strict();
+
 /**
  * What intake wrote down, corrected while the phone is in the store: only the parts that changed.
  * `customer` is the name and number the servisan names from now on. With `customerId` the
@@ -848,6 +855,18 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     rule: handoverReversedRule,
     // Undoing a handover is an owner's decision, like cancelling: the same switch in the role editor.
     permission: REPAIR_PERMISSION.cancel,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+    conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },
+  },
+  [REPAIR_OP.deviceReleased]: {
+    schemaVersion: 1,
+    payload: deviceReleasedPayload,
+    reversal: 'Final: the phone left the store for good. The history keeps why and its photo.',
+    apply: deviceReleasedApplier,
+    rule: deviceReleasedRule,
+    // Giving up on a customer's phone is the owners' alone (owner decision 2026-12-01).
+    permission: REPAIR_PERMISSION.releaseDevice,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,
     conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },

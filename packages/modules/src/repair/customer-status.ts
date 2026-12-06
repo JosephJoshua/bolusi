@@ -30,6 +30,7 @@ const STEP_OF_EVENT: Readonly<Record<string, RepairStatusStep>> = {
   [REPAIR_OP.markedRepaired]: 'repaired',
   [REPAIR_OP.ticketCancelled]: 'cancelled',
   [REPAIR_OP.deviceReturned]: 'returned',
+  [REPAIR_OP.deviceReleased]: 'released',
 };
 
 /** Postgres hands `bigint` columns back as strings. */

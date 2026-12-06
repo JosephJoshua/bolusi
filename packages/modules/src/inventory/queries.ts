@@ -45,6 +45,8 @@ export interface ItemRow {
   readonly categoryId: string | null;
   readonly fits: string | null;
   readonly archived: boolean;
+  /** The product this item is one option of; null for an item on its own. */
+  readonly productId: string | null;
   /** What this store has: the sum of its movements. Below zero when more was taken than counted. */
   readonly onHand: number;
   /** Damaged pieces the store keeps apart ("Rusak"): never usable stock. */
@@ -93,8 +95,6 @@ export interface CategoryRow {
 
 export interface ItemDetailRow extends ItemRow {
   readonly nameAuto: boolean;
-  /** The product this item is one option of; null for a product on its own. */
-  readonly productId: string | null;
   readonly barcode: string | null;
   /** Its category, archived or not; null when it has none. */
   readonly category: CategoryRow | null;
@@ -205,6 +205,7 @@ function partsWithStock(qctx: Qctx, partIds?: readonly string[]) {
       'p.categoryId',
       'p.fits',
       'p.archived',
+      'p.productId',
       's.onHand',
       'r.onHand as rusak',
     ])
@@ -224,6 +225,7 @@ function toPart(row: RawPart): ItemRow {
     categoryId: row.categoryId,
     fits: row.fits,
     archived: Number(row.archived) === 1,
+    productId: row.productId,
     onHand: Number(row.onHand ?? 0),
     rusak: Number(row.rusak ?? 0),
   };
@@ -583,7 +585,7 @@ export async function getItemHandler(
   qctx: Qctx,
 ): Promise<QueryPage<ItemDetailRow>> {
   const row = await partsWithStock(qctx, [input.itemId])
-    .select(['p.nameAuto', 'p.barcode', 'p.fieldValues', 'p.productId'])
+    .select(['p.nameAuto', 'p.barcode', 'p.fieldValues'])
     .executeTakeFirst();
   if (row === undefined) return { rows: [], nextCursor: null };
   const category =
@@ -616,7 +618,6 @@ export async function getItemHandler(
       {
         ...toPart(row),
         nameAuto: Number(row.nameAuto) === 1,
-        productId: row.productId,
         barcode: row.barcode,
         category: category === undefined ? null : toCategory(category),
         values: parseValues(row.fieldValues),
@@ -634,6 +635,39 @@ export const getItemQuery = {
   permission: INVENTORY_PERMISSION.read,
   input: getItemInput,
   handler: getItemHandler,
+} as const;
+
+// ── productOptions ─────────────────────────────────────────────────────────────────────────────
+
+export const productOptionsInput = z.object({ productId: z.string().min(1) }).strict();
+
+/** One option of a product, with its field values: which of the stocked field's values it holds. */
+export interface OptionRow extends ItemRow {
+  readonly values: FieldValues;
+}
+
+/** Every option of a product, archived ones too, by name, each with this store's stock. */
+export async function productOptionsHandler(
+  input: z.output<typeof productOptionsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<OptionRow>> {
+  const rows = await partsWithStock(qctx)
+    .select('p.fieldValues')
+    .where('p.productId', '=', input.productId)
+    .orderBy(sql`lower(p.name)`)
+    .orderBy('p.id')
+    .execute();
+  return {
+    rows: rows.map((row) => ({ ...toPart(row), values: parseValues(row.fieldValues) })),
+    nextCursor: null,
+  };
+}
+
+export const productOptionsQuery = {
+  name: 'productOptions',
+  permission: INVENTORY_PERMISSION.read,
+  input: productOptionsInput,
+  handler: productOptionsHandler,
 } as const;
 
 // ── itemMinimum ───────────────────────────────────────────────────────────────────────────────

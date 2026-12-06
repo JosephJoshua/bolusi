@@ -46,9 +46,11 @@ function forTenantOn(handle: Kysely<DB>): ForTenant {
     });
 }
 
-function productionDeps(): OplogPipelineDeps {
+const RELEASED_AT = 1_726_000_000_000 + 46 * 86_400_000;
+
+function productionDeps(now = 1_726_010_000_000): OplogPipelineDeps {
   // A few hours after the journey: a handover undo is held to the day by when the server got it.
-  const deps = resolveDeps({ forTenant: appForTenant, now: () => 1_726_010_000_000 });
+  const deps = resolveDeps({ forTenant: appForTenant, now: () => now });
   return {
     forTenant: deps.forTenant,
     crypto: deps.serverCrypto,
@@ -1434,6 +1436,15 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(6),
       payload: { reason: 'manual_lock' },
     },
+    // Last, and pushed on its own once the server's clock is past it: nobody collected the
+    // cancelled phone, so after the store's 45 days an owner lets it go (Lepas HP).
+    {
+      type: 'repair.device_released',
+      entityType: 'repair_ticket',
+      entityId: cancelledTicket,
+      timestamp: RELEASED_AT,
+      payload: { reason: 'Tidak diambil', photo: photo(16) },
+    },
   ];
 }
 
@@ -1548,9 +1559,15 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
     .execute();
   const ops = [builder.genesis(), ...journey(world).map((spec) => builder.append(spec))];
 
-  const result = await processPushBatch(productionDeps(), await provenIdentity(db, world), ops);
+  const identity = await provenIdentity(db, world);
+  const result = await processPushBatch(productionDeps(), identity, ops.slice(0, -1));
+  const released = await processPushBatch(
+    productionDeps(RELEASED_AT + 60_000),
+    identity,
+    ops.slice(-1),
+  );
 
-  const refused = result.results
+  const refused = [...result.results, ...released.results]
     .map((r, i) => ({ type: ops[i]!.type, ...r }))
     .filter((r) => r.status !== 'accepted');
   expect(refused).toEqual([]);
@@ -1572,7 +1589,7 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
     {
       ticketNumber: formatTicketNumber(world.deviceId, 2),
       outcome: 'cancelled',
-      location: 'in_store',
+      location: 'released',
       downPayment: null,
       repairTypesJson: '[]',
     },

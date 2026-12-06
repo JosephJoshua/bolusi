@@ -134,6 +134,7 @@ import {
   ProposalDialog,
   RepairTypesDialog,
   UndoHandoverDialog,
+  ReleaseDeviceDialog,
   ChangeCancelFeeDialog,
   WaitForPartsDialog,
   WorkPhotosDialog,
@@ -212,14 +213,17 @@ export function TicketPane({
   const stepTicket = ticket ?? lastTicket.current;
   const statuses = query.status === 'ready' ? (query.data.statuses[ticketId] ?? []) : [];
   const reviewLink = useDueReviewLink(ticketId, now());
+  const uncollectedLimit = useUncollectedLimit();
+  const limitDays = uncollectedLimit.status === 'ready' ? uncollectedLimit.data.days : null;
   const { actions, layout, messageKind, claimAction } = ticketPageActions(ticket, can, {
     userId: runtime.userId,
     now: now(),
     statusSite: runtime.statusSite,
     offersClaim: onStartClaim !== undefined,
     reviewLink,
+    uncollectedLimit: limitDays,
   });
-  const stale = openStepStale(step, ticket, can, runtime.userId, now());
+  const stale = openStepStale(step, ticket, can, runtime.userId, now(), limitDays);
 
   // The slip the customer takes away is offered as soon as there is one: after the intake, and after
   // the handover once the servisan reads as picked up (its slip prints what was handed over).
@@ -253,7 +257,6 @@ export function TicketPane({
   };
 
   const storeName = useStoreDisplayName();
-  const uncollectedLimit = useUncollectedLimit();
   // Writes the message and opens WhatsApp on the customer's number; the person checks it and sends.
   const recordMessage = useRecordCustomerMessage(runner);
   const sendMessage = (kind: CustomerMessageKind, row: TicketDetailRow): void => {
@@ -590,6 +593,7 @@ export function TicketPane({
     const reminded = row.location === 'in_store' ? reminderSummary(row.events, row.readyAt) : null;
     // The phone's name reads as one; its colour is a line of its own, as on the phone.
     const device = [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
+    const finals = [...FINAL_ACTIONS].filter((action) => actions.includes(action));
     return (
       <>
         <div className="flex items-start gap-4 rounded-sm bg-surface-alt px-4 py-3">
@@ -704,21 +708,22 @@ export function TicketPane({
           <Timeline entries={[...row.events].reverse().map(historyEntry)} />
         </Section>
 
-        {[...FINAL_ACTIONS]
-          .filter((action) => actions.includes(action))
-          .map((action) => (
-            <div key={action} className="flex justify-center border-t border-border pt-6">
-              {/* Kept apart and centred at the end, as on the phone: final for the repair, or
-                  taking a handover back, so it never reads as the next step. */}
+        {finals.length === 0 ? null : (
+          <div className="flex flex-col items-center gap-1 border-t border-border pt-6">
+            {/* Kept apart and centred at the end as one group, as on the phone: final for the
+                repair, or taking a handover back, so it never reads as the next step. */}
+            {finals.map((action) => (
               <Button
+                key={action}
                 label={label(action)}
                 variant="dangerText"
                 onClick={() => perform(action, row)}
                 disabled={runner.busy}
                 data-testid={`repair.desk.ticket.action.${action}`}
               />
-            </div>
-          ))}
+            ))}
+          </div>
+        )}
       </>
     );
   }
@@ -1099,6 +1104,14 @@ export function TicketPane({
       case 'undoHandover':
         return (
           <UndoHandoverDialog {...common} onDone={() => finishStep('repair.done.handoverUndone')} />
+        );
+      case 'release':
+        return (
+          <ReleaseDeviceDialog
+            {...common}
+            waited={limitDays === null ? null : uncollectedDays(row, limitDays, now())}
+            onDone={() => finishStep('repair.release.done')}
+          />
         );
       case 'changeCancelFee':
         return (

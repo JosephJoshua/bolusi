@@ -48,10 +48,14 @@ stateDiagram-v2
   cancelled --> handedOver: device_returned (fee settled)
   handedOver --> repaired: handover_reversed (24 h, owner/Manajer)
   handedOver --> cancelled: handover_reversed (cancelled one)
+  repaired --> released: device_released (owner, past the store's days, reason + photo)
+  cancelled --> released
 ```
 
 `handedOver` is `location = returned`; the outcome stays `repaired` or
-`cancelled`. Every work step needs `location = in_store` and not cancelled
+`cancelled`. **Lepas HP** (`location = released`) is final: an owner lets go
+of a finished phone that waited the store's not-collected days. Nothing is
+charged and a DP stays with the store; no step follows it. Every work step needs `location = in_store` and not cancelled
 (`requireOpen`).
 
 | Step                    | Server rule demands                                                          | Screen offers it when                      |
@@ -66,6 +70,7 @@ stateDiagram-v2
 | Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed     | same                                       |
 | Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim on it      | same                                       |
 | Ubah biaya batal        | cancelled; fee not below what was charged                                    | cancelled + cancel permission              |
+| Lepas HP                | in the store, repaired or cancelled, waited the store's days; owners only    | same (Belum diambil)                       |
 | Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min               | the toast after that change                |
 
 Flags read from the record, never stored as a state: **Belum diambil**
@@ -198,7 +203,8 @@ Put to Joseph after this map was drawn; he agreed to 1, 2, 4 and 5.
 
 1. Selesai on a servisan someone else holds takes it over, so the commission
    goes to whoever finished it.
-2. A phone never collected gets an owner-only end state besides handover.
+2. A phone never collected gets an owner-only end state besides handover
+   (Lepas HP, above).
 3. Not wanted: warranty claims stay at the store that did the repair.
 4. The Kasir preset receives supplier deliveries and transfers.
 5. An order that came over its quantity waits in Perlu dicek until checked.
