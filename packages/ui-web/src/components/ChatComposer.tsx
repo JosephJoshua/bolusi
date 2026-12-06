@@ -106,7 +106,7 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, ChatComposerProps>(
               type="button"
               aria-label={stop.label}
               onClick={stop.onClick}
-              className={clsx(ROUND, 'bg-primary text-on-primary hover:bg-primary-pressed')}
+              className={clsx(ROUND, 'bg-text text-surface hover:opacity-85')}
               data-testid={`${testId}.stop`}
             >
               <Square size={14} fill="currentColor" aria-hidden />

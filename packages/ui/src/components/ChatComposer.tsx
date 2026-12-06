@@ -14,9 +14,10 @@ import { Icon, type IconName } from './Icon.js';
 import { fitWithin } from './TextInput.js';
 
 /** The round button: as tall as the one-line field, so the two sit on one baseline. */
-const BUTTON = 40;
+const BUTTON = 36;
 /** The field's one-line height: the button plus the space around it. */
-const FIELD_MIN = BUTTON + space.xs * 2;
+const INSET = 6;
+const FIELD_MIN = BUTTON + INSET * 2;
 
 export interface ChatComposerProps {
   readonly value: string;
@@ -57,7 +58,7 @@ export function ChatComposer({
     readonly icon: IconName;
     readonly label: string;
     readonly onPress: () => void;
-    readonly tone: 'primary' | 'quiet';
+    readonly tone: 'primary' | 'neutral' | 'quiet';
     readonly enabled: boolean;
     readonly id: string;
   } =
@@ -66,7 +67,7 @@ export function ChatComposer({
           icon: 'stopSending',
           label: stop.label,
           onPress: stop.onPress,
-          tone: 'primary',
+          tone: 'neutral',
           enabled: true,
           id: 'stop',
         }
@@ -97,7 +98,7 @@ export function ChatComposer({
           borderColor: focused ? color.primary : color.border,
           borderWidth: focused ? border.focus : border.hairline,
           // The border grows inward on focus, so nothing around it moves.
-          padding: space.xs - (focused ? border.focus : border.hairline),
+          padding: INSET - (focused ? border.focus : border.hairline),
         },
       ]}
     >
@@ -136,13 +137,15 @@ export function ChatComposer({
           styles.button,
           action.tone === 'primary'
             ? { backgroundColor: action.enabled ? color.primary : color.border }
-            : null,
+            : action.tone === 'neutral'
+              ? { backgroundColor: color.text }
+              : null,
           pressed ? styles.pressed : null,
         ]}
       >
         <Icon
           name={action.icon}
-          size={size.iconInline}
+          size={action.tone === 'neutral' ? size.iconChip : size.iconInline}
           color={
             action.tone === 'quiet'
               ? color.text
@@ -169,7 +172,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: BUTTON,
     maxHeight: size.fieldMultilineMax,
-    paddingHorizontal: space.md - space.xs,
+    paddingHorizontal: space.md - INSET,
     paddingVertical: (BUTTON - type.body.lineHeight) / 2,
     textAlignVertical: 'top',
     ...type.body,

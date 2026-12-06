@@ -634,7 +634,9 @@ function SummaryCard({
         ) : (
           summary.looks.map((look) => (
             <View key={look.key} style={styles.summaryLook} testID="assistant-summary-look">
-              <Icon name="warning" size={size.iconInline} color={color.warning} />
+              <View style={styles.summaryLookIcon}>
+                <Icon name="warning" size={size.iconChip} color={color.warning} />
+              </View>
               <View style={styles.summaryLookText}>
                 <Text style={styles.summaryLookValue}>{look.text}</Text>
                 <Text style={styles.muted}>{look.detail}</Text>
@@ -940,7 +942,9 @@ const styles = StyleSheet.create({
     borderTopColor: color.border,
   },
   summaryHeading: { ...type.bodyBold, color: color.text },
+  // The icon sits on the bold line's first row.
   summaryLook: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  summaryLookIcon: { marginTop: (type.bodyBold.lineHeight - size.iconChip) / 2 },
   summaryLookText: { flex: 1, gap: 2 },
   summaryLookValue: { ...type.bodyBold, color: color.text },
   // A value that no longer fits beside its label drops under it, still at the right edge.

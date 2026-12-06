@@ -310,7 +310,7 @@ function SummaryCard({
       {shown.length === 0 ? (
         <p className="text-body text-text-muted">{t('auth.assistant.summary.nothing')}</p>
       ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-x-6 gap-y-1.5">
+        <ul className="columns-[22rem] gap-x-6 [&>li]:mb-1.5 [&>li]:break-inside-avoid">
           {shown.map((look) => (
             <li key={look.key} className="flex gap-2" data-testid={`${TEST_ID}.summaryLook`}>
               <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden />
