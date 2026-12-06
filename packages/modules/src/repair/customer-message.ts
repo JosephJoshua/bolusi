@@ -190,3 +190,27 @@ export function customerMessage(
       : tn(key.at, { name, device: phone, store: storeName });
   return [opening, number, ...owedLines(ticket), ...track, tn('repair.message.thanks')].join('\n');
 }
+
+/**
+ * A message with news written in Tanya AI about this servisan: the usual greeting, the news, the
+ * servisan number and its status link. The person reads it again in WhatsApp before sending.
+ */
+export function customerNote(
+  ticket: TicketDetailRow,
+  note: string,
+  storeName: string | null,
+  site: string | null = null,
+): string {
+  const name = ticket.customerName.trim().split(/\s+/)[0] ?? '';
+  const phone = device(ticket);
+  const link = linkOf(ticket, site);
+  return [
+    storeName === null
+      ? tn('repair.message.update', { name, device: phone })
+      : tn('repair.message.updateAt', { name, device: phone, store: storeName }),
+    note.trim(),
+    tn('repair.message.number', { number: ticket.ticketNumber }),
+    ...(link === null ? [] : [tn('repair.message.track', { link })]),
+    tn('repair.message.thanks'),
+  ].join('\n');
+}

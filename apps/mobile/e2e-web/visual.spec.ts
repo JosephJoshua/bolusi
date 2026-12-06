@@ -700,3 +700,32 @@ test('Tanya AI: a supplier order asked for is drafted, and opens filled on Belan
   await expect(page.getByText('Sumber Jaya Sparepart').first()).toBeVisible();
   await check(page, 'screens', 'assistant-draft-belanja');
 });
+
+test('Tanya AI: a message to a customer is written, and opens in WhatsApp on their number to send', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('shell-tabs.beranda').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page
+    .getByTestId('assistant-composer.field')
+    .first()
+    .fill('Kabari pelanggan servisan 12, LCD masih dikirim supplier');
+  await page.getByTestId('assistant-composer.send').click();
+  const draft = page.getByTestId('assistant-draft');
+  await expect(draft).toContainText('Yohanis Wenda');
+  await expect(draft).toContainText('Servisan K7Q-0012 · Samsung Galaxy A14');
+  await check(page, 'screens', 'assistant-draft-message');
+  // WhatsApp opens on the customer's number with the greeting, the news and the servisan number;
+  // nothing is sent until the person presses send there.
+  await page.context().route('https://wa.me/**', (route) => route.fulfill({ body: '' }));
+  const opened = page
+    .context()
+    .waitForEvent('request', (r) => r.url().startsWith('https://wa.me/'));
+  await page.getByTestId('assistant-draft-open').click();
+  const url = decodeURIComponent((await opened).url());
+  expect(url).toContain('6281244556677');
+  expect(url).toContain('Halo Yohanis');
+  expect(url).toContain('LCD pengganti masih dalam pengiriman');
+  expect(url).toContain('No. servisan: K7Q-0012');
+});

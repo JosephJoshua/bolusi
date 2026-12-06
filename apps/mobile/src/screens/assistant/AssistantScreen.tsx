@@ -33,6 +33,7 @@ import {
   useChat,
   useChatHistory,
   useFindingVerdicts,
+  useOpenAttempt,
   useVoice,
   useVoiceLevel,
   type ChartSaveState,
@@ -794,7 +795,8 @@ function DraftCard({
   readonly draft: AnsweredDraft;
   readonly openers: DraftOpeners;
 }): React.JSX.Element {
-  const open = draftOpener(openers, draft.draft);
+  const opening = useOpenAttempt(draftOpener(openers, draft.draft));
+  const warning = opening.failed ? draft.openFailed : draft.warning;
   return (
     <View style={styles.draft} testID="assistant-draft">
       <Text style={styles.draftLabel}>{draft.title}</Text>
@@ -808,16 +810,21 @@ function DraftCard({
           ))}
         </View>
       )}
-      {draft.warning === null ? null : (
-        <View style={styles.draftWarning}>
+      {draft.quote === null ? null : (
+        <View style={styles.draftQuote}>
+          <Text style={styles.draftLine}>{draft.quote}</Text>
+        </View>
+      )}
+      {warning === null ? null : (
+        <View style={styles.draftWarning} accessibilityLiveRegion="polite">
           <View style={styles.summaryLookIcon}>
             <Icon name="warning" size={size.iconChip} color={color.warning} />
           </View>
-          <Text style={[styles.draftLine, styles.draftWarningText]}>{draft.warning}</Text>
+          <Text style={[styles.draftLine, styles.draftWarningText]}>{warning}</Text>
         </View>
       )}
-      {open === null ? null : (
-        <Button label={draft.open} onPress={open} testID="assistant-draft-open" />
+      {opening.open === null ? null : (
+        <Button label={draft.open} onPress={opening.open} testID="assistant-draft-open" />
       )}
     </View>
   );
@@ -989,6 +996,13 @@ const styles = StyleSheet.create({
   draftAmount: { ...type.heading, color: color.text, marginBottom: space.xs },
   draftLines: { gap: space.xs, marginBottom: space.sm },
   draftLine: { ...type.bodySm, color: color.text },
+  // The words as the customer will read them, set apart from what the card says about them.
+  draftQuote: {
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: color.surfaceAlt,
+    marginBottom: space.sm,
+  },
   voice: {
     gap: space.md,
     padding: space.md,

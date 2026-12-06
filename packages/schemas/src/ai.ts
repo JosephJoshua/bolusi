@@ -521,8 +521,33 @@ export const SupplierOrderDraft = z
   .strict();
 export type SupplierOrderDraft = z.infer<typeof SupplierOrderDraft>;
 
+/** The longest news a drafted customer message carries; the greeting and number are added. */
+export const AI_MESSAGE_NOTE_MAX = 600;
+
+/**
+ * A WhatsApp message to a servisan's customer, written from the person's words: the news itself,
+ * which the device wraps in the usual greeting, servisan number and status link, then opens in
+ * WhatsApp on the customer's number for the person to send. The servisan is one of this store's.
+ */
+export const CustomerMessageDraft = z
+  .object({
+    kind: z.literal('repair.message'),
+    ticketId: z.string().uuid(),
+    ticketNumber: z.string().max(40),
+    customerName: z.string().max(200),
+    /** The phone, as the servisan names it ("Samsung A55"). */
+    device: z.string().max(200),
+    note: z.string().min(1).max(AI_MESSAGE_NOTE_MAX),
+  })
+  .strict();
+export type CustomerMessageDraft = z.infer<typeof CustomerMessageDraft>;
+
 /** Work the assistant filled in for the person to check and save on the usual screen. */
-export const AiDraft = z.discriminatedUnion('kind', [CostDraft, SupplierOrderDraft]);
+export const AiDraft = z.discriminatedUnion('kind', [
+  CostDraft,
+  SupplierOrderDraft,
+  CustomerMessageDraft,
+]);
 export type AiDraft = z.infer<typeof AiDraft>;
 
 export const AskRes = z.object({

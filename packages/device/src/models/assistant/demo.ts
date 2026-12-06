@@ -424,6 +424,23 @@ function demoAnswer(question: string): AskRes {
       ],
     };
   }
+  if (/^\s*kabari/i.test(question)) {
+    return {
+      answer: 'Sudah saya tulis. Periksa, lalu kirim lewat WhatsApp.',
+      results: [],
+      drafts: [
+        {
+          kind: 'repair.message',
+          // The repair demo's first servisan.
+          ticketId: 't-1',
+          ticketNumber: 'K7Q-0012',
+          customerName: 'Yohanis Wenda',
+          device: 'Samsung Galaxy A14',
+          note: 'LCD pengganti masih dalam pengiriman dari supplier. Kami kabari lagi begitu HP selesai diperbaiki.',
+        },
+      ],
+    };
+  }
   if (/stok/i.test(question)) return STOCK;
   if (/pembayaran.*bulan/i.test(question)) return MONTH;
   if (/biaya/i.test(question)) return COSTS;

@@ -51,6 +51,8 @@ export {
   type RepairRuntime,
   type SlipOutput,
 } from '../runtime.js';
+// A message drafted in Tanya AI, opened to the servisan's customer.
+export { customerNoteUrl } from '../customer-reminder.js';
 export { registerRepairCatalog } from '../i18n.js';
 export { tn } from '../i18n.js';
 export type { IntakeDraft } from '../flows.js';

@@ -802,6 +802,8 @@ export const REPAIR_KEYS = [
   'repair.message.review',
   'repair.message.reviewAt',
   'repair.message.reviewLink',
+  'repair.message.update',
+  'repair.message.updateAt',
   'repair.reminders.help',
   'repair.reminders.pickupTitle',
   'repair.reminders.pickupDay',

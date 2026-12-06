@@ -8,6 +8,7 @@ import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
 import {
   customerMessage,
   customerMessageKind,
+  customerNote,
   whatsAppNumber,
   whatsAppUrl,
 } from '../src/repair/customer-message.js';
@@ -198,5 +199,37 @@ describe('the status link', () => {
       'Pantau status servisan di sini: https://bolusi.id/c/K7M2Q9XA4BRS',
     );
     expect(customerMessage('ready', repaired, null)).not.toContain('/c/');
+  });
+});
+
+describe('news written in Tanya AI', () => {
+  const SITE = 'https://bolusi.id';
+  const inRepair = { ...repaired, outcome: 'in_repair' as const };
+
+  it('wraps the news in the greeting, the servisan number and its status link', () => {
+    expect(
+      customerNote(
+        inRepair,
+        '  LCD masih dalam pengiriman dari supplier.  ',
+        'Bolusi Cell Sorong',
+        SITE,
+      ),
+    ).toBe(
+      [
+        'Halo Yohanes, kami ingin mengabarkan servisan HP Samsung Galaxy A15 di Bolusi Cell Sorong.',
+        'LCD masih dalam pengiriman dari supplier.',
+        'No. servisan: K7Q-0042',
+        'Pantau status servisan di sini: https://bolusi.id/c/K7M2Q9XA4BRS',
+        'Terima kasih.',
+      ].join('\n'),
+    );
+    expect(customerNote(inRepair, 'Selesai besok.', null)).toBe(
+      [
+        'Halo Yohanes, kami ingin mengabarkan servisan HP Samsung Galaxy A15.',
+        'Selesai besok.',
+        'No. servisan: K7Q-0042',
+        'Terima kasih.',
+      ].join('\n'),
+    );
   });
 });

@@ -765,7 +765,13 @@
         "unmatched": "Not in this order, not in the parts list yet: {parts}",
         "open": "Open in Belanja"
       },
-      "label": "Draft, not saved yet"
+      "label": "Draft, not saved yet",
+      "message": {
+        "title": "Message to the customer · not sent yet",
+        "servisan": "Repair {number} · {device}",
+        "open": "Open WhatsApp",
+        "failed": "WhatsApp could not be opened for this customer. Open the repair and send it from there."
+      }
     },
     "summary": {
       "label": "Today’s summary",

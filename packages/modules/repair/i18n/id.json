@@ -878,7 +878,9 @@
     "askReview": "Minta ulasan",
     "review": "Halo {name}, terima kasih telah memperbaiki HP {device} di tempat kami. Semoga HP berfungsi dengan baik.",
     "reviewAt": "Halo {name}, terima kasih telah memperbaiki HP {device} di {store}. Semoga HP berfungsi dengan baik.",
-    "reviewLink": "Jika berkenan, mohon beri ulasan untuk kami di sini: {link}"
+    "reviewLink": "Jika berkenan, mohon beri ulasan untuk kami di sini: {link}",
+    "update": "Halo {name}, kami ingin mengabarkan servisan HP {device}.",
+    "updateAt": "Halo {name}, kami ingin mengabarkan servisan HP {device} di {store}."
   },
   "testPage": {
     "job": "Halaman uji",

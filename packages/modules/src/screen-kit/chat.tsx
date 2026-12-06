@@ -295,3 +295,31 @@ export function useFindingVerdicts(
   };
   return { verdictOf, failed: (key) => failures.has(key), give };
 }
+
+export interface OpenAttempt {
+  /** Opens it; null when there is nothing to open here. */
+  readonly open: (() => void) | null;
+  /** Whether the last try could not open it (it answered false). */
+  readonly failed: boolean;
+}
+
+/**
+ * Opening something that may not open (a drafted message into WhatsApp): the button's press, and
+ * whether the last press failed so the card can say so. A press again clears the failure.
+ */
+export function useOpenAttempt(open: (() => void | Promise<boolean>) | null): OpenAttempt {
+  const [failed, setFailed] = useState(false);
+  return {
+    open:
+      open === null
+        ? null
+        : () => {
+            setFailed(false);
+            void Promise.resolve(open()).then(
+              (opened) => setFailed(opened === false),
+              () => setFailed(true),
+            );
+          },
+    failed,
+  };
+}

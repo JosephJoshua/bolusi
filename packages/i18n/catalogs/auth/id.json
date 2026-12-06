@@ -765,7 +765,13 @@
         "unmatched": "Tidak ikut dipesan, belum ada di daftar barang: {parts}",
         "open": "Buka di Belanja"
       },
-      "label": "Draf, belum disimpan"
+      "label": "Draf, belum disimpan",
+      "message": {
+        "title": "Pesan ke pelanggan · belum dikirim",
+        "servisan": "Servisan {number} · {device}",
+        "open": "Buka WhatsApp",
+        "failed": "WhatsApp belum bisa dibuka untuk pelanggan ini. Buka servisannya dan kirim dari sana."
+      }
     },
     "summary": {
       "label": "Ringkasan hari ini",
