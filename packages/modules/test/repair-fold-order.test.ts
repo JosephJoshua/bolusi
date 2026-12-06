@@ -372,3 +372,30 @@ test('a correction signed before the intake it corrects is applied once the inta
   );
   expect(rows[0]!.detailJson).not.toContain('1234');
 });
+
+test('a phone let go of (Lepas HP) stays released when an earlier handover and its undo fold later', async () => {
+  const ctx = await devices(491);
+  const { b: front, a: owner, server, sync } = ctx;
+  await front.run('setUncollectedDays', { days: 1 }, front.storeOwnerId);
+  const ticketId = await repairedOn(ctx, front, [owner, server]);
+  // Two days on, the counter hands the wrong phone over and an owner takes it back at once.
+  front.advance(2 * 86_400_000 + 60_000);
+  await front.run('returnDevice', (await paidHandover(front, ticketId)) as never, front.cashierId);
+  await front.run('undoHandover', { ticketId, reason: 'Salah servisan' }, front.ownerId);
+  await sync(front, server);
+  // An owner's phone, its clock behind, lets the phone go: signed before the handover, judged after
+  // its undo, with the phone back in the store.
+  owner.advance(2 * 86_400_000);
+  await owner.run(
+    'releaseDevice',
+    { ticketId, reason: 'Tidak diambil', photo: owner.photo(60) },
+    owner.storeOwnerId,
+  );
+  await sync(owner, server);
+
+  const ticket = await ticketOf(server, ticketId);
+  expect(ticket.location).toBe('released');
+  expect(ticket.returnedBy).toBeNull();
+  expect(await handoverSlots(server, ticketId)).toEqual([]);
+  await expectSameAsServer(ctx, [owner, front]);
+});

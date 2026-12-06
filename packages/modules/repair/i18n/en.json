@@ -39,6 +39,7 @@
     "pickupReminded": "Customer reminded",
     "reviewAsked": "Review asked for",
     "storeRemindersChanged": "Customer reminders changed",
+    "deviceReleased": "Phone released",
     "storeLateDaysChanged": "Late-work limit changed"
   },
   "action": {
@@ -72,7 +73,8 @@
     "more": "More",
     "correctDetails": "Edit details",
     "undoHandover": "Undo handover",
-    "changeCancelFee": "Change cancellation bill"
+    "changeCancelFee": "Change cancellation bill",
+    "release": "Release phone"
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
@@ -298,7 +300,8 @@
     "share": "Save or send",
     "shareFailed": "Couldn’t save the photo. Try again.",
     "beforeN": "Before {n}",
-    "afterN": "After {n}"
+    "afterN": "After {n}",
+    "released": "Photo when released"
   },
   "price": {
     "amount": "Amount (Rp)",
@@ -385,7 +388,8 @@
     "received": "Received",
     "repaired": "Repaired",
     "returned": "Returned",
-    "waitingForParts": "Waiting for parts"
+    "waitingForParts": "Waiting for parts",
+    "released": "Released"
   },
   "ticket": {
     "history": "History",
@@ -564,7 +568,8 @@
     "proposalApplied": "This price change was already approved on another device.",
     "proposalDeclined": "This price change was already declined on another device.",
     "proposalPending": "A new price change needs confirming. Check it before handing the phone back.",
-    "changed": "This repair was just changed on another device, so this step can’t go on."
+    "changed": "This repair was just changed on another device, so this step can’t go on.",
+    "released": "This phone was just released on another device."
   },
   "fees": {
     "title": "Cancellation fees",
@@ -826,7 +831,9 @@
     "pricePartNotFound": "This part is not in the item list.",
     "priceRepairType": "This repair type is not in the repair settings.",
     "priceGrade": "This part grade is not in the repair settings.",
-    "belowList": "The price is below the price list. A price comes down only with a discount."
+    "belowList": "The price is below the price list. A price comes down only with a discount.",
+    "released": "This phone was already released.",
+    "notUncollected": "This phone has not waited past the uncollected days yet."
   },
   "paper": {
     "title": "Slip paper",
@@ -950,13 +957,15 @@
       "waitingForParts": "Waiting for parts",
       "repaired": "Ready to collect",
       "cancelled": "Cancelled",
-      "returned": "Collected"
+      "returned": "Collected",
+      "released": "Not collected"
     },
     "hint": {
       "estimate": "Expected by {date}",
       "ready": "Your phone is ready to collect. Please bring the slip.",
       "cancelled": "You can collect your phone at the store.",
-      "returned": "Collected {date}"
+      "returned": "Collected {date}",
+      "released": "The phone was not collected in time. Please contact the store."
     },
     "pending": {
       "title": "Needs your approval",
@@ -1338,6 +1347,15 @@
     "badOrder": "Enter more days than the reminder before.",
     "badReviewDays": "Enter 1 to 30 days.",
     "badLink": "Enter a link starting with https://."
+  },
+  "release": {
+    "title": "Release phone",
+    "explain": "This phone has not been collected for {days} days. Once released it cannot be handed over again and anything already paid stays with the store.",
+    "reason": "Reason",
+    "reasonHint": "For example: customer unreachable since March",
+    "photo": "Phone photo",
+    "photoNeeded": "Take a photo of the phone first.",
+    "done": "Phone released."
   },
   "late": {
     "title": "Late work",

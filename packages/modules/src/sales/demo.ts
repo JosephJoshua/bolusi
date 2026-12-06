@@ -12,6 +12,8 @@ export interface DemoSalesDeps {
   /** The business, whose id Umum carries. */
   readonly tenantId: string;
   readonly hasPermission: (id: string) => boolean;
+  /** The product an item is an option of: an option sells at the product's prices. */
+  readonly productOf?: ((itemId: string) => string | null) | undefined;
   readonly notify: () => void;
 }
 
@@ -49,17 +51,23 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     if (hash % 3 === 0) store.set(key(itemId, deps.tenantId), umum + 10_000);
   };
   const pricesOf = (itemId: string): CategoryPrice[] => {
-    seed(itemId);
+    const product = deps.productOf?.(itemId) ?? null;
+    // An option's prices are its product's, seeded once for all of them.
+    if (product === null) seed(itemId);
+    else seed(product);
+    const of = (prices: Map<string, number>, categoryId: string): number | undefined =>
+      prices.get(key(itemId, categoryId)) ??
+      (product === null ? undefined : prices.get(key(product, categoryId)));
     const own = (categoryId: string): number | null =>
-      store.get(key(itemId, categoryId)) ?? list.get(key(itemId, categoryId)) ?? null;
+      of(store, categoryId) ?? of(list, categoryId) ?? null;
     const umum = own(deps.tenantId);
     return categories.map((category) => {
       const price = own(category.id);
       return {
         categoryId: category.id,
         price: price ?? umum,
-        listPrice: list.get(key(itemId, category.id)) ?? null,
-        storePrice: store.get(key(itemId, category.id)) ?? null,
+        listPrice: of(list, category.id) ?? null,
+        storePrice: of(store, category.id) ?? null,
         fromUmum: price === null && !category.isUmum && umum !== null,
       };
     });
@@ -73,7 +81,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       return Promise.reject(new DomainError('PERMISSION_DENIED'));
     }
     for (const row of rows) {
-      seed(row.itemId);
+      if (deps.productOf?.(row.itemId) == null) seed(row.itemId);
       if (row.price === null) into.delete(key(row.itemId, row.categoryId));
       else into.set(key(row.itemId, row.categoryId), row.price);
     }

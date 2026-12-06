@@ -143,6 +143,7 @@ import {
   AssignStep,
   CancelStep,
   UndoHandoverStep,
+  ReleaseDeviceStep,
   ChangeCancelFeeStep,
   DownPaymentStep,
   WaitForPartsStep,
@@ -241,6 +242,7 @@ export function TicketDetail({
   const storeName = useStoreDisplayName();
   const uncollectedLimit = useUncollectedLimit();
   const reviewLink = useDueReviewLink(ticketId, now());
+  const limitDays = uncollectedLimit.status === 'ready' ? uncollectedLimit.data.days : null;
   // An open step holding photos asks before it is dropped (header back, hardware back).
   const stepGuardRef = useRef<DiscardGuard | null>(null);
   const registerStepGuard = useCallback((guard: DiscardGuard | null): void => {
@@ -299,7 +301,7 @@ export function TicketDetail({
     return () => onRegisterDiscardGuard?.(null);
   }, [onRegisterDiscardGuard]);
 
-  const stale = openStepStale(step, ticket, can, runtime.userId, now());
+  const stale = openStepStale(step, ticket, can, runtime.userId, now(), limitDays);
   // A step that asked an owner instead (a discount, a cancel, a DP fix, a refund or a lower bill
   // beyond this person) says so.
   const asked = (): void => {
@@ -346,6 +348,18 @@ export function TicketDetail({
           onDone={() => {
             closeStep();
             setDone(tn('repair.done.handoverUndone'));
+          }}
+        />
+      );
+    case 'release':
+      if (ticket === undefined) break;
+      return (
+        <ReleaseDeviceStep
+          {...stepProps}
+          waited={limitDays === null ? null : uncollectedDays(ticket, limitDays, now())}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.release.done'));
           }}
         />
       );
@@ -575,6 +589,7 @@ export function TicketDetail({
     statusSite: runtime.statusSite,
     offersClaim: onStartClaim !== undefined,
     reviewLink,
+    uncollectedLimit: limitDays,
   });
   // A cancel asked of an owner holds the work: no next step is pushed until it is answered, and an
   // owner who may answer gets the answer as the bottom action.
@@ -1177,19 +1192,23 @@ export function TicketDetail({
           }
         />
 
-        {finals.map((action) => (
-          <View key={action} style={styles.cancel}>
-            {/* Red text, kept apart at the end: final for the repair, or taking a handover back,
-                  so it never looks like the next step. The step it opens says what it means. */}
-            <TextButton
-              label={tn(actionKey(action, row.technicianId))}
-              tone="danger"
-              onPress={() => perform(action, row)}
-              disabled={runner.busy}
-              testID={`${testID}.action.${action}`}
-            />
+        {finals.length === 0 ? null : (
+          <View style={styles.cancel}>
+            {/* Red text, kept apart at the end as one group: final for the repair, or taking a
+                handover back, so it never looks like the next step. The step it opens says what
+                it means. */}
+            {finals.map((action) => (
+              <TextButton
+                key={action}
+                label={tn(actionKey(action, row.technicianId))}
+                tone="danger"
+                onPress={() => perform(action, row)}
+                disabled={runner.busy}
+                testID={`${testID}.action.${action}`}
+              />
+            ))}
           </View>
-        ))}
+        )}
       </View>
     );
   }
@@ -1512,7 +1531,7 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   // At the end of the chips' line, or of a line of its own at a large font, never at its start; as
   // tall as a chip, so it adds no height to the row.
-  cancel: { marginTop: space['2xl'], alignItems: 'center' },
+  cancel: { marginTop: space['2xl'], alignItems: 'center', gap: space.xs },
   line: { paddingVertical: space.sm },
   lineRow: { alignItems: 'flex-start' },
   lineText: { ...type.bodySm, color: color.text },

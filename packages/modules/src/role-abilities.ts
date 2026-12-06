@@ -263,6 +263,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   AUTH_PERMISSION.deviceRevoke,
   AUTH_PERMISSION.deviceRead,
   AUTH_PERMISSION.auditView,
+  // Lepas HP: giving up on a phone nobody collected (owner decision 2026-12-01).
+  REPAIR_PERMISSION.releaseDevice,
   // Writing off parts a transfer never delivered closes a shortfall (owner decision 2026-11-25).
   INVENTORY_PERMISSION.settleTransfer,
   // Damaged parts back into usable stock could hide a loss (owner decision 2026-11-28).

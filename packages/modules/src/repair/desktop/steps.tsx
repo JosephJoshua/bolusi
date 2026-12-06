@@ -53,7 +53,12 @@ import { type QuoteLineRow, type TicketDetailRow } from '../queries.js';
 import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
 import { useCorrectDetails } from '../correct-details.js';
-import { useUndoHandover, useWaitForParts, useWorkPhotos } from '../work-steps.js';
+import {
+  useReleaseDevice,
+  useUndoHandover,
+  useWaitForParts,
+  useWorkPhotos,
+} from '../work-steps.js';
 import { useRepairTypesPick } from '../repair-types-pick.js';
 import { GradePicker } from './GradePicker.js';
 import { useDecideProposal, usePriceChange } from '../price-change.js';
@@ -580,6 +585,82 @@ export function UndoHandoverDialog({
           autoFocus
           data-testid="repair.desk.undoHandover.reason"
         />
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
+// ── Lepas HP (owners) ───────────────────────────────────────────────────────────────────────
+
+/** Let go of a finished phone nobody collected: why, and a photo of it. Final, so it says so. */
+export function ReleaseDeviceDialog({
+  ticketId,
+  waited,
+  stale,
+  onDone,
+  onClose,
+}: StepDialogProps & {
+  /** Whole days the phone waited uncollected, for the explanation; null while not read. */
+  readonly waited: number | null;
+}): React.JSX.Element {
+  const runtime = useRepairRuntime();
+  const release = useReleaseDevice(ticketId, onDone);
+  const { runner, reason, setReason, photo, setPhoto, complete, submit } = release;
+  const leave = useLeaveGuard(stale === null && release.dirty, onClose);
+  const photoState = usePhotoState(photo === null ? null : capturedThumbnailRef(photo));
+  const media = useCapture(runner);
+  const takePhoto = (): void => {
+    void media
+      .capture(() => runtime.capturePhoto({ title: tn('repair.release.photo') }))
+      .then((captured) => {
+        if (captured !== undefined && captured !== null) setPhoto(captured.mediaRef);
+      });
+  };
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.release.title')}
+        description={waited === null ? undefined : tn('repair.release.explain', { days: waited })}
+        runner={runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        size="sm"
+        testId="repair.desk.release"
+        footer={
+          <>
+            <CancelButton onClick={leave.requestClose} />
+            <Button
+              label={tn('repair.action.release')}
+              variant="danger"
+              onClick={submit}
+              busy={runner.busy}
+              disabled={!complete || stale !== null}
+              data-testid="repair.desk.release.submit"
+            />
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <TextArea
+            label={tn('repair.release.reason')}
+            placeholder={tn('repair.release.reasonHint')}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            autoFocus
+            data-testid="repair.desk.release.reason"
+          />
+          <div className="grid grid-cols-2 gap-4">
+            <CaptureTile
+              label={tn('repair.release.photo')}
+              actionLabel={tn(photo === null ? 'repair.photo.take' : 'repair.photo.retake')}
+              state={photo === null ? null : photoState}
+              labels={photoLabels()}
+              onCapture={takePhoto}
+              testId="repair.desk.release.photo"
+            />
+          </div>
+        </div>
       </StepDialog>
       {leave.confirm}
     </>

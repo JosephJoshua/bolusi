@@ -399,6 +399,7 @@ function FieldRow({
     picks && field.options.length > 0
       ? ti('inventory.category.optionCount', { count: field.options.length })
       : '',
+    field.stocked === true ? ti('inventory.category.stocked') : '',
   ]
     .filter((s) => s !== '')
     .join(' · ');
@@ -424,6 +425,15 @@ function FieldRow({
             size="compact"
             testID={`${testID}.kind`}
           />
+          {field.kind === 'one' ? (
+            <SwitchRow
+              label={ti('inventory.category.stocked')}
+              caption={ti('inventory.category.stockedCaption')}
+              value={field.stocked === true}
+              onValueChange={(stocked) => onChange({ stocked })}
+              testID={`${testID}.stocked`}
+            />
+          ) : null}
           {picks ? (
             <OptionsEditor
               options={field.options}

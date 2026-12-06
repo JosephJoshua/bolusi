@@ -32,6 +32,7 @@ import { MAX_BARCODE, MAX_PART_CODE, MAX_PART_NAME } from '../operations.js';
 import { useItemForm } from '../item-form.js';
 import { useInventoryCatalog } from '../model-options.js';
 import type { ItemDetailRow, ItemFitRow } from '../queries.js';
+import { productName } from '../product-options.js';
 import { useInventoryRuntime } from '../runtime.js';
 import { ModelsField } from './ModelsField.js';
 
@@ -39,6 +40,8 @@ export interface PartFormProps {
   readonly chrome: ScreenChrome;
   /** The item being edited; absent to add one. */
   readonly part?: ItemDetailRow | undefined;
+  /** Add options to this item's product ("Tambah pilihan"). */
+  readonly optionOf?: ItemDetailRow | undefined;
   /** For a new item: the category the list was showing, so it starts there. */
   readonly categoryId?: string | null | undefined;
   readonly onDone: (itemId: string) => void;
@@ -50,6 +53,7 @@ export interface PartFormProps {
 export function PartForm({
   chrome,
   part,
+  optionOf,
   categoryId,
   onDone,
   onCancel,
@@ -57,7 +61,8 @@ export function PartForm({
   testID = 'inventory.form',
 }: PartFormProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
-  const form = useItemForm({ part, categoryId });
+  const form = useItemForm({ part, optionOf, categoryId });
+  const { optionField } = form;
   const catalog = useInventoryCatalog();
   const { draft, set, runner, category, categories, fields, autoName, builtName, nameMissing } =
     form;
@@ -92,12 +97,18 @@ export function PartForm({
   return (
     <FlowScreen
       chrome={chrome}
-      title={ti(form.adding ? 'inventory.form.addTitle' : 'inventory.form.editTitle')}
+      title={ti(
+        form.optionOf !== null
+          ? 'inventory.form.optionTitle'
+          : form.adding
+            ? 'inventory.form.addTitle'
+            : 'inventory.form.editTitle',
+      )}
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.action.save')}
       onPrimary={() => save()}
       secondary={
-        form.adding
+        form.adding && form.optionOf === null
           ? {
               label: ti('inventory.form.addAnother'),
               onPress: () => save(true),
@@ -115,7 +126,12 @@ export function PartForm({
       testID={testID}
     >
       <View style={styles.fields}>
-        {categories.length === 0 ? null : (
+        {form.optionOf === null ? null : (
+          <Text style={styles.product} testID={`${testID}.product`}>
+            {productName(form.optionOf)}
+          </Text>
+        )}
+        {categories.length === 0 || form.categoryLocked ? null : (
           <View>
             <Text style={styles.label}>{ti('inventory.form.category')}</Text>
             <ChipRow testID={`${testID}.category`}>
@@ -131,18 +147,42 @@ export function PartForm({
             </ChipRow>
           </View>
         )}
-        {fields.map((field) => (
-          <FieldInput
-            key={field.id}
-            field={field}
-            values={draft.values[field.id] ?? []}
-            used={form.usedValues(field.id)}
-            fits={draft.fits}
-            onValues={(values) => set({ values: { ...draft.values, [field.id]: values } })}
-            onFits={(fits) => set({ fits })}
-            testID={`${testID}.field.${field.id}`}
-          />
-        ))}
+        {(form.optionOf === null ? fields : fields.filter((f) => f.id === optionField?.id)).map(
+          (field) =>
+            field.id === optionField?.id ? (
+              <View key={field.id}>
+                <ChoiceChips
+                  label={field.label}
+                  options={form.optionChoices}
+                  value={draft.values[field.id] ?? []}
+                  onChange={(values) => set({ values: { ...draft.values, [field.id]: values } })}
+                  multiple
+                  addLabel={ti('inventory.form.otherValue')}
+                  addFieldLabel={ti('inventory.form.newValue')}
+                  maxLength={MAX_FIELD_VALUE}
+                  testID={`${testID}.field.${field.id}`}
+                />
+                {form.optionOf === null ? (
+                  <Text style={styles.hint}>
+                    {ti('inventory.form.optionsHint', {
+                      label: field.label.toLocaleLowerCase('id'),
+                    })}
+                  </Text>
+                ) : null}
+              </View>
+            ) : (
+              <FieldInput
+                key={field.id}
+                field={field}
+                values={draft.values[field.id] ?? []}
+                used={form.usedValues(field.id)}
+                fits={draft.fits}
+                onValues={(values) => set({ values: { ...draft.values, [field.id]: values } })}
+                onFits={(fits) => set({ fits })}
+                testID={`${testID}.field.${field.id}`}
+              />
+            ),
+        )}
         {category === null ? (
           <ModelsField
             value={draft.fits}
@@ -151,7 +191,47 @@ export function PartForm({
             testID={`${testID}.fits`}
           />
         ) : null}
-        {autoName ? (
+        {optionField !== null ? (
+          <View testID={`${testID}.options`}>
+            <Text style={styles.label}>
+              {ti(
+                form.canCount && form.options.length > 0
+                  ? 'inventory.form.stock'
+                  : 'inventory.form.optionsNames',
+              )}
+            </Text>
+            {form.options.length === 0 ? (
+              <View style={styles.nameBox}>
+                <Text style={form.tried ? styles.errorText : styles.namePending}>
+                  {ti('inventory.form.optionsEmpty', { label: optionField.label })}
+                </Text>
+              </View>
+            ) : form.canCount ? (
+              <View style={styles.optionRows}>
+                {form.options.map((option) => (
+                  <QuantityStepper
+                    key={option.value}
+                    label={option.value}
+                    value={option.stock}
+                    onChange={(n) => form.setOptionStock(option.value, n)}
+                    max={MAX_COUNTED_QTY}
+                    decreaseLabel={ti('inventory.stepper.decrease')}
+                    increaseLabel={ti('inventory.stepper.increase')}
+                    testID={`${testID}.option.${option.value}`}
+                  />
+                ))}
+              </View>
+            ) : (
+              <View style={styles.nameBox}>
+                {form.options.map((option) => (
+                  <Text key={option.value} style={styles.name}>
+                    {option.name}
+                  </Text>
+                ))}
+              </View>
+            )}
+          </View>
+        ) : autoName ? (
           <View testID={`${testID}.autoName`}>
             <Text style={styles.label}>{ti('inventory.form.autoName')}</Text>
             <View style={styles.nameBox}>
@@ -240,7 +320,7 @@ export function PartForm({
           maxLength={MAX_FIELD_VALUE}
           testID={`${testID}.tags`}
         />
-        {form.canCount ? (
+        {form.canCount && optionField === null ? (
           <QuantityStepper
             label={ti('inventory.form.stock')}
             value={form.stock}
@@ -327,6 +407,10 @@ const styles = StyleSheet.create({
   name: { ...type.bodyBold, color: color.text },
   namePending: { ...type.bodySm, color: color.textMuted },
   error: { ...type.caption, color: color.danger, marginTop: space.xs },
+  product: { ...type.heading, color: color.text },
+  errorText: { ...type.bodySm, color: color.danger },
+  hint: { ...type.caption, color: color.textMuted, marginTop: space.xs },
+  optionRows: { gap: space.md },
   // Text buttons line their text up with the field's left edge, not their hit box.
   inlineAction: { flexDirection: 'row', marginTop: space.xs, marginLeft: -space.sm },
 });

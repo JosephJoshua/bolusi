@@ -506,6 +506,10 @@ export function PartsPage({
                 onClose={closePane}
                 notice={notice}
                 onClearNotice={() => setNotice(null)}
+                onOpenPart={(itemId, done) => {
+                  setSelectedId(itemId);
+                  setNotice(done ?? null);
+                }}
               />
             </div>
           )}

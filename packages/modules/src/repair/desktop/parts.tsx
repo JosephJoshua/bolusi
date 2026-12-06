@@ -51,6 +51,7 @@ const STATUS_ICON: Readonly<Record<TicketStatus, LucideIcon>> = {
   repaired: CircleCheck,
   cancelled: Ban,
   returned: PackageCheck,
+  released: Ban,
 };
 
 export function StatusChip({ status }: { readonly status: TicketStatus }): React.JSX.Element {
