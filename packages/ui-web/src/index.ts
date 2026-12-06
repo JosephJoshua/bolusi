@@ -27,6 +27,7 @@ export {
   type WebcamState,
 } from './components/webcam.js';
 export { useMediaInputs, type MediaInputs } from './components/media-inputs.js';
+export { useWebVoiceRecorder, type WebVoiceRecorder } from './components/voice-recorder.js';
 export { MicrophoneMeter, type MicrophoneMeterLabels } from './components/MicrophoneMeter.js';
 export {
   VideoPlayerDialog,

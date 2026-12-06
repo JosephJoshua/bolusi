@@ -142,6 +142,15 @@ export interface InventoryItems {
   updatedBy: string;
 }
 
+export interface InventoryMinimums {
+  itemId: string;
+  minimum: number;
+  storeId: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface InventoryMovements {
   at: number;
   counted: number | null;
@@ -854,6 +863,14 @@ export interface RepairStoreIntakeOptions {
   updatedBy: string;
 }
 
+export interface RepairStoreLate {
+  days: number;
+  storeId: string | null;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface RepairStorePrices {
   amount: number;
   priceId: string;
@@ -1095,6 +1112,7 @@ export interface DB {
   inventoryItemFacets: InventoryItemFacets;
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
+  inventoryMinimums: InventoryMinimums;
   inventoryMovements: InventoryMovements;
   inventoryOpnameCounts: InventoryOpnameCounts;
   inventoryOpnameRecounts: InventoryOpnameRecounts;
@@ -1153,6 +1171,7 @@ export interface DB {
   repairQuoteLines: RepairQuoteLines;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;
+  repairStoreLate: RepairStoreLate;
   repairStorePrices: RepairStorePrices;
   repairStorePrintSettings: RepairStorePrintSettings;
   repairStoreReminders: RepairStoreReminders;

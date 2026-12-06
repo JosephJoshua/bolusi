@@ -3,7 +3,7 @@
 import { clsx } from 'clsx';
 import type { AssistantFigure } from '@bolusi/device/models/assistant/model';
 import { t } from '@bolusi/i18n';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, TriangleAlert } from 'lucide-react';
 import { RankChart, TrendChart } from '@bolusi/ui-web';
 import { useState } from 'react';
 
@@ -13,11 +13,23 @@ const TEST_ID = 'desktop.assistant';
 export function FigureCard({
   figure,
   footer,
+  action = null,
   testId,
+  comparison = null,
+  aside = null,
+  legend = null,
 }: {
   readonly figure: AssistantFigure;
+  /** Beranda: the figure against the period before, in words. */
+  readonly comparison?: string | null;
+  /** Beranda: a second figure beside the first; a warning when it needs action. */
+  readonly aside?: { readonly text: string; readonly warning: boolean } | null;
+  /** Beranda: what the blue and the grey of a day chart are. */
+  readonly legend?: { readonly value: string; readonly compare: string } | null;
   /** Under the figure: keeping it on Beranda, or taking it off. */
   readonly footer?: React.ReactNode;
+  /** Beranda: at the end of the title, the way to the list the figure counts. */
+  readonly action?: React.ReactNode;
   /** Overrides the card's own test id, as Beranda names each saved chart. */
   readonly testId?: string;
 }): React.JSX.Element {
@@ -34,8 +46,31 @@ export function FigureCard({
       data-testid={testId ?? `${TEST_ID}.figure`}
     >
       {/* The total on its own line under the title, the same on every card. */}
-      <p className="break-words text-body font-semibold text-text">{figure.title}</p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 break-words text-body font-semibold text-text">{figure.title}</p>
+        {/* The link's padding hangs outside the title line, so the total stays where it was. */}
+        {action === null ? null : <div className="-my-2 shrink-0">{action}</div>}
+      </div>
       <p className="tabular text-title font-semibold text-text">{figure.totalText}</p>
+      {comparison === null ? null : (
+        <p className="break-words text-small text-text" data-testid={`${TEST_ID}.comparison`}>
+          {comparison}
+        </p>
+      )}
+      {aside === null ? null : (
+        <p
+          className={clsx(
+            'flex items-start gap-1 break-words text-small',
+            aside.warning ? 'font-semibold text-warning' : 'text-text-muted',
+          )}
+          data-testid={`${TEST_ID}.aside`}
+        >
+          {aside.warning ? (
+            <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
+          ) : null}
+          {aside.text}
+        </p>
+      )}
       {figure.filter === null ? null : (
         <p className="break-words text-small text-text">{figure.filter}</p>
       )}
@@ -48,6 +83,7 @@ export function FigureCard({
             points={figure.days.points}
             formatTick={figure.days.tick}
             whole={figure.days.whole}
+            legend={legend}
             label={`${figure.title}, ${figure.days.peak}`}
             testId={`${TEST_ID}.days`}
           />

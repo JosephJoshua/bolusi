@@ -24,7 +24,8 @@
     "opnameStockAdjusted": "Stock set by stock opname",
     "stockDamaged": "Parts moved to Rusak",
     "rusakRestored": "Parts moved back from Rusak",
-    "stockReturned": "Parts returned to supplier"
+    "stockReturned": "Parts returned to supplier",
+    "minimumSet": "Minimum stock changed"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -89,13 +90,16 @@
     "filter": "Filter",
     "filterCount": "Filter ({count})",
     "scan": "Scan",
-    "pickPart": "Pick an item to see its details."
+    "pickPart": "Pick an item to see its details.",
+    "noLow": "Nothing is running low.",
+    "low": "Running low"
   },
   "place": {
     "stock": "Stock"
   },
   "filter": {
     "active": "All",
+    "low": "Running low",
     "belowZero": "Below zero",
     "archived": "Archived",
     "outOfStock": "Out of stock"
@@ -789,5 +793,21 @@
     "archiveTitle": "Archive {count} items?",
     "archived": "{count} items archived.",
     "restored": "{count} items active again."
+  },
+  "minimum": {
+    "label": "Minimum stock",
+    "value": "Minimum {count}",
+    "none": "No minimum yet",
+    "off": "Not watched",
+    "suggestedFrom": "Suggested: about 1 week ({used} used in 30\u00a0days)",
+    "unused": "Not used in the last 30 days",
+    "changed": "Changed from the suggestion ({count})",
+    "edit": "Edit",
+    "hint": "Marked Running low when this store has fewer than this.",
+    "useSuggested": "Use the suggestion ({count})",
+    "save": "Save",
+    "bad": "Enter 0 to 9999.",
+    "saved": "Minimum stock saved.",
+    "field": "Minimum quantity"
   }
 }

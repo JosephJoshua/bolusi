@@ -129,6 +129,7 @@ import {
   type SignatureCapture,
   type VideoCapture,
   type VideoPlayback,
+  type VoiceRecorder,
 } from '@bolusi/modules/screen-kit';
 
 /** How often the sync line's age is read again without anything else moving. */
@@ -338,6 +339,8 @@ export interface RootProps {
   readonly scanPlatform?: ScanPlatform | undefined;
   /** The video recorder and player (`expo-camera`, `expo-video`). `undefined` ⇒ no video. */
   readonly videoPlatform?: VideoPlatform | undefined;
+  /** The microphone for questions asked out loud (`expo-audio`). `undefined` ⇒ no microphone. */
+  readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   /**
    * The notification permission (Android 13+ POST_NOTIFICATIONS), bound over `expo-notifications` at
    * index.ts. `undefined` ⇒ never asked (tests, web). See `push/permission.ts` for when it asks.
@@ -383,6 +386,7 @@ export function Root({
   capturePlatform,
   scanPlatform,
   videoPlatform,
+  useVoiceRecorder,
   notificationPermission,
   hideSplash,
   checkForUpdate,
@@ -1438,6 +1442,7 @@ export function Root({
             ? undefined
             : createAssistantControls({ port: assistant, charts, conversations, session })
         }
+        useVoiceRecorder={useVoiceRecorder}
         // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
         aiLimits={
           session === null || aiLimits === undefined || sessionSnapshot?.canSetLimits !== true

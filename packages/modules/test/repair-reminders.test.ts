@@ -13,6 +13,7 @@ import {
   parseReminderDraft,
   pickupReminderDue,
   reminderDraft,
+  reminderStep,
   reminderSummary,
   storeDay,
 } from '../src/repair/reminders.js';
@@ -67,7 +68,7 @@ const askReview = (h: RepairHarness, ticketId: string) =>
   h.run('recordReminder', { ticketId, about: 'review' }, h.cashierId);
 
 function due(h: RepairHarness): BoardDue {
-  return { now: h.now(), pickupDays: [3, 14, 30], reviewDays: 3 };
+  return { now: h.now(), pickupDays: [3, 14, 30], reviewDays: 3, lateBefore: 0 };
 }
 
 async function view(h: RepairHarness, name: 'remind' | 'review'): Promise<string[]> {
@@ -238,6 +239,16 @@ describe('the reminder rules on their own', () => {
     // A reminder the same day it fell due covers it; the day before does not.
     expect(pickupReminderDue(ready, morning, [3], clock(morning + 3600_000))).toBe(false);
     expect(pickupReminderDue(ready, morning - DAY, [3], clock(morning))).toBe(true);
+  });
+
+  test('a due phone says how long it waited and which reminder is due', () => {
+    const morning = Date.UTC(2026, 10, 4, 8, 0);
+    const ready = morning - 15 * DAY;
+    expect(reminderStep(ready, [3, 14, 30], clock(morning))).toEqual({ waited: 15, nth: 2 });
+    expect(reminderStep(morning - 3 * DAY, [3, 14, 30], clock(morning))).toEqual({
+      waited: 3,
+      nth: 1,
+    });
   });
 
   test('the form drops empty boxes and refuses days that do not rise', () => {

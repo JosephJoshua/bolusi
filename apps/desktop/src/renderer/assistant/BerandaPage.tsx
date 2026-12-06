@@ -1,14 +1,26 @@
-// Beranda on the PC (docs/ai.md, "Saved charts"): the first page for an owner or Manajer, holding
-// the charts they kept from Tanya AI, each counted again on the server as it opens. Online only: no
-// figure is kept on the PC, so with no connection the page says so and offers to try again.
+// Beranda on the PC (docs/ai.md, "Beranda"): the first page for an owner or Manajer. A period and a
+// store switch over the built-in cards, each said against the period before, then the charts they
+// kept from Tanya AI. Every figure is counted on the server as it opens. Online only: no figure is
+// kept on the PC, so with no connection the page says so and offers to try again.
 import { chartsFailure, type AssistantControls } from '@bolusi/device/bootstrap/assistant';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
-import { t } from '@bolusi/i18n';
-import { useSavedCharts } from '@bolusi/modules/screen-kit';
-import { Banner, Button, ConfirmDialog, PageHeader, Skeleton, StatePanel } from '@bolusi/ui-web';
+import type { OverviewModel, OverviewPlace } from '@bolusi/device/models/assistant/overview';
+import { formatTime, t } from '@bolusi/i18n';
+import { useOverview, useSavedCharts } from '@bolusi/modules/screen-kit';
+import { OVERVIEW_PERIODS, type OverviewPeriod } from '@bolusi/schemas';
+import {
+  Banner,
+  Button,
+  ConfirmDialog,
+  PageHeader,
+  Segmented,
+  Skeleton,
+  StatePanel,
+} from '@bolusi/ui-web';
 import { ChartColumn, CircleAlert, MessageCircleQuestion, WifiOff } from 'lucide-react';
-import { useState } from 'react';
+import { clsx } from 'clsx';
+import { useEffect, useState } from 'react';
 
 import { FigureCard } from './FigureCard.js';
 
@@ -17,14 +29,33 @@ const TEST_ID = 'desktop.beranda';
 export function BerandaPage({
   controls,
   onAsk,
+  onOpen,
 }: {
   readonly controls: AssistantControls;
   /** Opens Tanya AI, where charts are made. */
   readonly onAsk: () => void;
+  /** Opens the list a card of this PC's store comes from. */
+  readonly onOpen: (place: OverviewPlace) => void;
 }): React.JSX.Element {
   const charts = useSavedCharts<SavedChart, ChartsFailure>(controls.charts, controls.removeChart);
+  const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
+    controls.overview,
+    'today',
+  );
   const [removing, setRemoving] = useState<SavedChart | null>(null);
-  const failure = chartsFailure(charts.state) ?? charts.removeFailed;
+  // The store switch offers what the cards for every store covered, kept while one store is shown.
+  const [stores, setStores] = useState<OverviewModel['stores']>([]);
+  useEffect(() => {
+    if (overview.storeId === null && overview.state.kind === 'listed') {
+      setStores(overview.state.overview.stores);
+    }
+  }, [overview.state, overview.storeId]);
+  const shown = 'overview' in overview.state ? overview.state.overview : overview.state.last;
+  const overviewFailed =
+    overview.state.kind === 'listed' || overview.state.kind === 'loading'
+      ? null
+      : overview.state.kind;
+  const failure = overviewFailed ?? chartsFailure(charts.state) ?? charts.removeFailed;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       <PageHeader
@@ -45,17 +76,103 @@ export function BerandaPage({
             <Banner
               tone={failure === 'offline' ? 'warning' : 'danger'}
               icon={failure === 'offline' ? WifiOff : CircleAlert}
-              message={t(`auth.charts.failure.${failure}`)}
+              message={
+                overviewFailed === null
+                  ? t(`auth.charts.failure.${failure}`)
+                  : t(`auth.overview.failure.${overviewFailed}`)
+              }
               action={
                 <Button
                   variant="text"
                   label={t('auth.charts.retry')}
-                  onClick={charts.reload}
+                  onClick={() => {
+                    overview.reload();
+                    charts.reload();
+                  }}
                   data-testid={`${TEST_ID}.retry`}
                 />
               }
             />
           )}
+          <div className="flex flex-wrap items-center gap-3">
+            <Segmented
+              options={OVERVIEW_PERIODS.map((period) => ({
+                value: period,
+                label: t(`auth.overview.period.${period}`),
+              }))}
+              value={overview.period}
+              onChange={overview.setPeriod}
+              label={t('auth.overview.periodLabel')}
+              testId={`${TEST_ID}.period`}
+            />
+            {stores.length > 1 ? (
+              <Segmented
+                options={[
+                  { value: '', label: t('auth.overview.allStores') },
+                  ...stores.map((store) => ({ value: store.id, label: store.name })),
+                ]}
+                value={overview.storeId ?? ''}
+                onChange={(id) => overview.setStoreId(id === '' ? null : id)}
+                label={t('auth.overview.storeLabel')}
+                testId={`${TEST_ID}.store`}
+              />
+            ) : null}
+            {overview.state.kind === 'listed' ? (
+              <p className="ml-auto text-small text-text-muted" data-testid={`${TEST_ID}.updated`}>
+                {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
+              </p>
+            ) : null}
+          </div>
+          {shown === null ? (
+            overview.state.kind === 'loading' ? (
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4">
+                <Skeleton className="h-40" />
+                <Skeleton className="h-40" />
+                <Skeleton className="h-40" />
+              </div>
+            ) : null
+          ) : shown.cards.length === 0 ? (
+            <StatePanel
+              icon={ChartColumn}
+              title={t('auth.overview.empty')}
+              testId={`${TEST_ID}.cardsEmpty`}
+            />
+          ) : (
+            <div
+              className={clsx(
+                'grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] items-stretch gap-4 transition-opacity',
+                // The cards of the last switch stay, quieter, until the new ones arrive.
+                overview.state.kind === 'loading' && 'opacity-50',
+              )}
+              data-testid={`${TEST_ID}.cards`}
+            >
+              {shown.cards.map((card) => (
+                <FigureCard
+                  key={card.id}
+                  figure={card.figure}
+                  comparison={card.comparison}
+                  aside={card.aside}
+                  legend={card.legend}
+                  testId={`${TEST_ID}.card.${card.id}`}
+                  action={
+                    card.place === null ? null : (
+                      <Button
+                        variant="text"
+                        label={t(`auth.overview.open.${card.place}`)}
+                        onClick={() => {
+                          if (card.place !== null) onOpen(card.place);
+                        }}
+                        data-testid={`${TEST_ID}.card.${card.id}.open`}
+                      />
+                    )
+                  }
+                />
+              ))}
+            </div>
+          )}
+          <h2 className="mt-2 text-heading font-semibold text-text">
+            {t('auth.overview.savedCharts')}
+          </h2>
           {charts.state.kind === 'loading' ? (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4">
               <Skeleton className="h-56" />

@@ -39,7 +39,8 @@
     "pickupReminded": "Customer reminded",
     "reviewAsked": "Review asked for",
     "storeRemindersChanged": "Customer reminders changed",
-    "deviceReleased": "Phone released"
+    "deviceReleased": "Phone released",
+    "storeLateDaysChanged": "Late-work limit changed"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -93,6 +94,7 @@
       "pickup": "Ready for pickup",
       "returned": "Returned",
       "unassigned": "Unassigned",
+      "late": "Late",
       "cancelled": "Cancelled",
       "uncollected": "Not collected",
       "inStore": "In store",
@@ -111,6 +113,7 @@
       "active": "No active repairs yet.",
       "mine": "Your queue is empty.",
       "unassigned": "Every repair has a technician.",
+      "late": "No work is late.",
       "pickup": "No phones are ready for pickup.",
       "uncollected": "No phones left uncollected.",
       "returned": "No phones picked up yet.",
@@ -121,7 +124,12 @@
       "review": "No customer to ask for a review today."
     },
     "missing": "Not found at the check",
-    "reminded": "Reminded {count}x"
+    "reminded": "Reminded {count}x",
+    "late": "Late {days} days",
+    "remindWaited": "Ready {days} days",
+    "remindNth1": "First reminder",
+    "remindNth2": "Second reminder",
+    "remindNth3": "Third reminder"
   },
   "cancel": {
     "refundsDp": "At pickup, the customer gets {amount} of the DP back.",
@@ -711,7 +719,8 @@
       "technician": "Technician",
       "received": "Received",
       "cancelledBy": "Cancelled by",
-      "cancelledAt": "Cancelled"
+      "cancelledAt": "Cancelled",
+      "readyAt": "Ready"
     },
     "copied": "Number copied",
     "copyPhone": "Copy phone number",
@@ -832,8 +841,8 @@
     "phoneHint": "Every slip from this phone prints on this paper."
   },
   "uncollected": {
-    "title": "Customer reminders",
-    "summary": "When customers are reminded and asked for a review",
+    "title": "Time limits",
+    "summary": "When work is late, customers are reminded and asked for a review",
     "intro": "A repaired or cancelled phone still in the store is flagged after this many days.",
     "days": "Flag as not collected after (days)",
     "save": "Save",
@@ -1101,6 +1110,8 @@
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
     "col": {
       "what": "What",
+      "on": "On",
+      "note": "Details",
       "meta": "Who and when",
       "value": "Amount"
     },
@@ -1282,7 +1293,8 @@
       "value": "{percent}%",
       "save": "Save",
       "saved": "Minimum margin saved.",
-      "detail": "Margin {margin}% · cost {cost} · {part}",
+      "detail": "Margin {margin}%, minimum {minimum}%",
+      "part": "{part} · cost {cost}",
       "now": "Price now {amount}",
       "use": "Use {amount}",
       "keep": "Keep price",
@@ -1344,5 +1356,11 @@
     "photo": "Phone photo",
     "photoNeeded": "Take a photo of the phone first.",
     "done": "Phone released."
+  },
+  "late": {
+    "title": "Late work",
+    "days": "Not finished after (days)",
+    "intro": "Work waiting for a part is not counted.",
+    "hint": "Enter 1 to 60 days."
   }
 }

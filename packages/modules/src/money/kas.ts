@@ -741,3 +741,11 @@ export function managesCategories(reader: {
 }): boolean {
   return reader.hasPermission(MONEY_PERMISSION.manageCategories);
 }
+
+/** A store cost filled in elsewhere (a Tanya AI draft), for the person to check and save. */
+export interface CostPrefill {
+  readonly amountRp: number | null;
+  readonly reason: string;
+  /** One of the business's cost categories; null leaves it to pick. */
+  readonly categoryId: string | null;
+}

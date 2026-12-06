@@ -55,6 +55,8 @@ for (const [width, height] of [
   [1920, 1080],
 ] as const) {
   test(`the main screens keep the layout rules at ${String(width)}×${String(height)}`, async () => {
+    // One walk through every main screen, each checked and shot: longer than one screen's test.
+    test.setTimeout(180_000);
     const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
     // A fake webcam, for the photos the screens take.
     const args = ['--no-sandbox', '--use-fake-device-for-media-stream'];
@@ -94,7 +96,14 @@ for (const [width, height] of [
     // The customers due a reminder, and those due a review ask, each list on its own tab.
     await page.getByTestId('repair.desk.board.views.remind').click();
     await expect(page.getByText('Agustina Rumbiak').first()).toBeVisible();
+    // How long the phone waited and which reminder is due, even where the date column folds away.
+    await expect(page.getByTestId('repair.desk.board.due').first()).toContainText(
+      /Pengingat\spertama/,
+    );
     await check(`board-remind-${size}`);
+    await page.getByTestId('repair.desk.board.views.late').click();
+    await expect(page.getByText(/^Terlambat \d+ hari$/).first()).toBeVisible();
+    await check(`board-late-${size}`);
     await page.getByTestId('repair.desk.board.views.review').click();
     await expect(page.getByText('Yakob Tabuni').first()).toBeVisible();
     await check(`board-review-${size}`);
@@ -204,7 +213,9 @@ for (const [width, height] of [
     // The owner's pages under Barang: Belanja and Kiriman, each with its first row open.
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
-    // An owner opens on Perlu dicek, and it keeps the rules too.
+    // An owner opens on Beranda; Perlu dicek is a tab away and keeps the rules too.
+    await expect(page.getByTestId('desktop.beranda.card.payments')).toBeVisible();
+    await page.getByTestId('nav.attention').click();
     await page.getByTestId('repair.desk.attention').waitFor();
     // With the demo's cash record that came in after the count it predates, and its count that
     // lowered stock.
@@ -463,6 +474,10 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Kualitas sparepart', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.options.grades.rows')).toBeVisible();
     await check(`grades-${size}`);
+    // When work is late, customers are reminded, and a phone counts as not collected.
+    await page.getByRole('button', { name: 'Batas waktu', exact: true }).first().click();
+    await expect(page.getByTestId('repair.desk.uncollected.lateDays')).toBeVisible();
+    await check(`time-limits-${size}`);
     // What AI cost this month against each limit, and changing one.
     await page.getByRole('button', { name: 'Batas biaya AI', exact: true }).first().click();
     await expect(page.getByTestId('desktop.settings.aiLimits.month')).toHaveText('November 2026');
@@ -562,6 +577,30 @@ for (const [width, height] of [
     await expect(lastTurn().getByTestId('desktop.assistant.stopped')).toBeVisible();
     await page.waitForTimeout(800);
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toHaveCount(0);
+    // A question asked out loud: listening, then its words land in the field to check, not asked.
+    await page.getByTestId('desktop.assistant.speak').click();
+    await expect(page.getByTestId('desktop.assistant.voice')).toHaveAttribute(
+      'data-state',
+      'recording',
+    );
+    await page.waitForTimeout(1_300);
+    await check(`assistant-voice-${size}`);
+    await page.getByTestId('desktop.assistant.voiceDone').click();
+    await expect(page.getByTestId('desktop.assistant.voice')).toHaveAttribute(
+      'data-state',
+      'writing',
+    );
+    await check(`assistant-voice-writing-${size}`);
+    await expect(field.locator('textarea').or(field).first()).toHaveValue(
+      'Berapa servisan masuk minggu ini?',
+    );
+    await check(`assistant-voice-written-${size}`);
+    await field.locator('textarea').or(field).first().fill('');
+    // A tap is not a question.
+    await page.getByTestId('desktop.assistant.speak').click();
+    await page.getByTestId('desktop.assistant.voiceDone').click();
+    await expect(page.getByText('Rekaman terlalu pendek.')).toBeVisible();
+    await check(`assistant-voice-short-${size}`);
     // An earlier conversation opens with its questions and answers, to ask on in.
     await page.getByTestId('desktop.assistant.conversation').last().click();
     await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(2);
@@ -576,14 +615,43 @@ for (const [width, height] of [
     await check(`assistant-delete-${size}`);
     await page.getByRole('button', { name: 'Hapus', exact: true }).last().click();
     await expect(page.getByTestId('desktop.assistant.examples')).toBeVisible();
+    // A store cost asked for is drafted; it opens filled on Kas, saved only from there.
+    await field.locator('textarea').or(field).first().fill('Catat biaya token listrik 350 ribu');
+    await page.getByTestId('desktop.assistant.ask').click();
+    await expect(page.getByTestId('desktop.assistant.draft')).toContainText('Rp\u00a0350.000');
+    await check(`assistant-draft-${size}`);
+    await page.getByTestId('desktop.assistant.draftOpen').click();
+    const amount = page.getByTestId('money.desk.move.amount');
+    await expect(amount.locator('input').or(amount).first()).toHaveValue('350.000');
+    await check(`assistant-draft-kas-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Keluar', exact: true }).last().click();
     await page.getByRole('button', { name: 'Beranda', exact: true }).first().click();
+    // Today's cards lead, each said against the same weekday last week.
+    await expect(page.getByTestId('desktop.beranda.card.payments')).toContainText('Senin');
+    await check(`beranda-today-${size}`);
+    // The month day by day with last month in grey, then one store's cards.
+    await page.getByTestId('desktop.beranda.period').getByText('Bulan ini').click();
+    await expect(page.getByTestId('desktop.beranda.card.payments')).toContainText('bulan');
+    await check(`beranda-month-${size}`);
+    await page.getByTestId('desktop.beranda.store').getByText('Toko Sentani').click();
+    await expect(page.getByTestId('desktop.beranda.card.cash')).not.toContainText('Abepura');
+    await check(`beranda-store-${size}`);
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(3);
+    await page.getByTestId('desktop.beranda.chart').first().scrollIntoViewIfNeeded();
     await check(`beranda-${size}`);
     await page.getByTestId('desktop.beranda.remove').last().click();
     await expect(page.getByTestId('desktop.beranda.removeConfirm')).toBeVisible();
     await check(`beranda-remove-${size}`);
     await page.getByRole('button', { name: 'Hapus', exact: true }).last().click();
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(2);
+    // A card of this PC's own store opens the list it counts: the late servisan on the board.
+    await expect(page.getByTestId('desktop.beranda.card.open.open')).toHaveText(
+      'Lihat yang terlambat',
+    );
+    await page.getByTestId('desktop.beranda.card.open.open').click();
+    await expect(page.getByTestId('repair.desk.board')).toBeVisible();
+    await check(`beranda-opened-${size}`);
 
     // The owner's stock opname: the open one's count sheet, then its review.
     await page
@@ -646,11 +714,28 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('inventory.desk.toRusak')).toHaveCount(0);
 
+    // A part used fast runs low below its suggested minimum, and the owner changes the minimum.
+    await page.getByTestId('inventory.desk.search').fill('');
+    await page.getByTestId('inventory.desk.views').getByText('Hampir habis').click();
+    await page
+      .getByTestId('inventory.desk.parts')
+      .getByRole('row', { name: /iPhone 11/ })
+      .first()
+      .click();
+    await expect(page.getByTestId('inventory.desk.part.low')).toBeVisible();
+    await expect(page.getByTestId('inventory.desk.part.minimum')).toContainText('Minimum 4');
+    await check(`part-low-${size}`);
+    await page.getByTestId('inventory.desk.part.minimum.edit').click();
+    await expect(page.getByTestId('inventory.desk.minimum')).toBeVisible();
+    await check(`minimum-${size}`);
+    await page.keyboard.press('Escape');
+
     // Perlu dicek at a busy store's volume: thirteen requests, seven late cash records, some ticked.
     await page.evaluate(() => window.localStorage.setItem('bolusi.demo.attention', 'busy=1'));
     await page.reload();
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('nav.attention').click();
     await page.getByTestId('repair.desk.attention.requests').waitFor();
     await check(`perlu-dicek-busy-${size}`);
     await page.getByRole('tab', { name: /Catatan kas terlambat masuk/ }).click();

@@ -11,7 +11,8 @@ import { ti } from '../i18n.js';
 import { useItemForm } from '../item-form.js';
 import { useInventoryCatalog } from '../model-options.js';
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME } from '../operations.js';
-import type { ItemDetailRow, ItemFitRow, ItemRow } from '../queries.js';
+import type { ItemDetailRow, ItemFitRow, ItemMinimumRow, ItemRow } from '../queries.js';
+import { useMinimumForm } from '../minimum.js';
 import { ModelsPicker, QtyField, ValuePicker } from './fields.js';
 
 export function discardCopy(): DiscardCopy {
@@ -374,6 +375,56 @@ export function RusakDialog({ part, move, onClose, onDone }: RusakDialogProps): 
         maxLength={MAX_NOTE}
         rows={2}
         data-testid={`${testId}.note`}
+      />
+    </TaskDialog>
+  );
+}
+
+/** Changing a part's minimum stock in this store, or putting it back on the suggestion. */
+export function MinimumDialog({
+  part,
+  minimum,
+  onClose,
+  onDone,
+}: {
+  readonly part: ItemRow;
+  readonly minimum: ItemMinimumRow;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useMinimumForm(part.id, minimum, onDone);
+  const testId = 'inventory.desk.minimum';
+  return (
+    <TaskDialog
+      title={ti('inventory.minimum.label')}
+      description={part.name}
+      runner={form.runner}
+      dirty={form.text !== String(minimum.minimum)}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={ti('inventory.minimum.save')}
+      onSubmit={form.save}
+      size="sm"
+      secondary={
+        form.offersSuggestion
+          ? {
+              label: ti('inventory.minimum.useSuggested', { count: form.suggested }),
+              onClick: form.useSuggestion,
+              testId: `${testId}.suggested`,
+            }
+          : undefined
+      }
+      testId={testId}
+    >
+      <TextField
+        label={ti('inventory.minimum.field')}
+        hint={ti('inventory.minimum.hint')}
+        value={form.text}
+        onChange={(event) => form.setText(event.target.value)}
+        inputMode="numeric"
+        autoFocus
+        error={form.error}
+        data-testid={`${testId}.value`}
       />
     </TaskDialog>
   );

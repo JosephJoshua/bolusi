@@ -13,18 +13,25 @@ import {
   ASSISTANT_QUESTION_MAX,
   assistantFailure,
   assistantKept,
+  transcribedText,
+  type AnsweredDraft,
+  voiceFailure,
+  voiceListening,
   type AssistantConversation,
   type AssistantOutcome,
 } from '@bolusi/device/models/assistant/model';
-import { AI_CONVERSATION_KEEP_DAYS } from '@bolusi/schemas';
+import { AI_CONVERSATION_KEEP_DAYS, type AiDraft } from '@bolusi/schemas';
 import { t } from '@bolusi/i18n';
 import {
   useChartSaves,
   useChat,
   useChatHistory,
+  useVoice,
+  useVoiceLevel,
   type ChartSaveState,
   type ChatState,
   type ChatTurn,
+  type Voice,
 } from '@bolusi/modules/screen-kit';
 import {
   Banner,
@@ -34,11 +41,14 @@ import {
   PageHeader,
   Spinner,
   TextArea,
+  useWebVoiceRecorder,
 } from '@bolusi/ui-web';
 import {
   CircleAlert,
+  Check,
   CircleCheck,
   CornerDownRight,
+  Mic,
   MessageCircleQuestion,
   MessageSquarePlus,
   Plus,
@@ -49,6 +59,8 @@ import {
   ThumbsUp,
   Trash2,
   WifiOff,
+  X,
+  ArrowRight,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -59,10 +71,13 @@ const TEST_ID = 'desktop.assistant';
 export function AssistantPage({
   controls,
   onBack,
+  onOpenDraft,
 }: {
   readonly controls: AssistantControls;
   /** Back to Beranda, where Tanya AI opens from. */
   readonly onBack: () => void;
+  /** Opens a drafted piece of work filled on its usual page; absent where it cannot open. */
+  readonly onOpenDraft?: ((draft: AiDraft) => void) | undefined;
 }): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
@@ -143,6 +158,8 @@ export function AssistantPage({
         </aside>
         <Conversation
           chat={chat}
+          transcribe={controls.transcribe}
+          onOpenDraft={onOpenDraft}
           openFailed={openFailed}
           figureFooter={(key, spec) => (
             <SaveChart state={saves.state(key)} onSave={() => saves.save(key, spec)} />
@@ -199,7 +216,7 @@ function History({
     return <p className="text-small text-text-muted">{t('auth.assistant.history.empty')}</p>;
   }
   return (
-    <ul className="-mx-2 flex min-h-0 flex-col gap-0.5 overflow-y-auto">
+    <ul className="-mx-2 flex min-h-0 flex-col gap-1 overflow-y-auto">
       {state.conversations.map((conversation) => (
         <li key={conversation.id} className="group relative">
           <button
@@ -234,10 +251,14 @@ function History({
 
 function Conversation({
   chat,
+  transcribe,
+  onOpenDraft,
   openFailed,
   figureFooter,
 }: {
   readonly chat: ChatState<AssistantOutcome>;
+  readonly transcribe: AssistantControls['transcribe'];
+  readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
   readonly openFailed: string | null;
   readonly figureFooter: (
     key: string,
@@ -245,6 +266,29 @@ function Conversation({
   ) => React.ReactNode;
 }): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const { question, setQuestion } = chat;
+  const voice = useVoice({
+    recorder: useWebVoiceRecorder(),
+    transcribe,
+    textOf: transcribedText,
+    // The words join what is typed, for the person to check and then ask.
+    onText: useCallback(
+      (text: string) => {
+        setQuestion(question.trim() === '' ? text : `${question.trim()} ${text}`);
+        requestAnimationFrame(() => field.current?.focus());
+      },
+      [question, setQuestion],
+    ),
+  });
+  const voiceProblem =
+    voice.state.kind === 'problem'
+      ? voiceFailure(voice.state.problem)
+      : voice.state.kind === 'failed'
+        ? voiceFailure(
+            voice.state.outcome.kind === 'written' ? 'unavailable' : voice.state.outcome.kind,
+          )
+        : null;
   const asked = chat.turns.length;
   // The latest question and its answer take at least the whole view, so a new question scrolls to
   // its top with "Menghitung…" under it, and the answer then reads down from there.
@@ -262,6 +306,17 @@ function Conversation({
     if (at instanceof HTMLElement) at.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [asked]);
   const last = chat.turns[chat.turns.length - 1];
+  // An answer that drafted work is read to its end, so the button that opens the draft is in view.
+  const drafted =
+    last?.outcome?.kind === 'answered' && !last.hidden && last.outcome.answer.drafts.length > 0
+      ? last.key
+      : null;
+  useEffect(() => {
+    if (drafted === null) return;
+    const cards = scroller.current?.querySelectorAll(`[data-testid="${TEST_ID}.draft"]`);
+    const card = cards?.[cards.length - 1];
+    if (card instanceof HTMLElement) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [drafted]);
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
   const followUpList =
@@ -325,6 +380,7 @@ function Conversation({
                   asking={chat.asking}
                   onAsk={chat.ask}
                   onRate={(helpful) => chat.rate(turn.key, helpful)}
+                  onOpenDraft={onOpenDraft}
                   figureFooter={figureFooter}
                 />
                 {latest ? followUpList : null}
@@ -337,48 +393,137 @@ function Conversation({
         className="border-t border-border bg-surface px-6 py-3"
         onSubmit={(event) => {
           event.preventDefault();
-          chat.submit();
+          if (!voice.busy) chat.submit();
         }}
       >
-        <div className="mx-auto flex max-w-3xl items-end gap-3">
-          <TextArea
-            className="min-w-0 flex-1"
-            label={t('auth.assistant.field')}
-            placeholder={t('auth.assistant.placeholder')}
-            value={chat.question}
-            maxLength={ASSISTANT_QUESTION_MAX}
-            rows={1}
-            onChange={(event) => chat.setQuestion(event.target.value)}
-            onKeyDown={(event) => {
-              // Enter asks; Shift+Enter starts a new line.
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault();
-                chat.submit();
-              }
-            }}
-            data-testid={`${TEST_ID}.question`}
-          />
-          {chat.asking ? (
-            <Button
-              type="button"
-              variant="secondary"
-              icon={Square}
-              label={t('auth.assistant.stop')}
-              onClick={chat.stop}
-              data-testid={`${TEST_ID}.stop`}
+        <div className="mx-auto flex max-w-3xl flex-col gap-2">
+          {voiceProblem === null ? null : (
+            <Banner
+              tone="danger"
+              message={voiceProblem}
+              onDismiss={voice.dismiss}
+              dismissLabel={t('core.action.close')}
             />
+          )}
+          {voice.busy ? (
+            <VoiceBar voice={voice} />
           ) : (
-            <Button
-              type="submit"
-              variant="primary"
-              icon={SendHorizontal}
-              label={t('auth.assistant.ask')}
-              disabled={!chat.canAsk}
-              data-testid={`${TEST_ID}.ask`}
-            />
+            <div className="flex items-end gap-3">
+              <TextArea
+                ref={field}
+                className="min-w-0 flex-1"
+                label={t('auth.assistant.field')}
+                labelAside={
+                  voice.available && !chat.asking ? (
+                    <Button
+                      type="button"
+                      variant="text"
+                      size="sm"
+                      icon={Mic}
+                      label={t('auth.assistant.voice.speakShort')}
+                      aria-label={t('auth.assistant.voice.speak')}
+                      onClick={voice.start}
+                      data-testid={`${TEST_ID}.speak`}
+                    />
+                  ) : undefined
+                }
+                placeholder={t('auth.assistant.placeholder')}
+                value={chat.question}
+                maxLength={ASSISTANT_QUESTION_MAX}
+                rows={1}
+                onChange={(event) => {
+                  chat.setQuestion(event.target.value);
+                  voice.dismiss();
+                }}
+                onKeyDown={(event) => {
+                  // Enter asks; Shift+Enter starts a new line.
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    chat.submit();
+                  }
+                }}
+                data-testid={`${TEST_ID}.question`}
+              />
+              {chat.asking ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  icon={Square}
+                  label={t('auth.assistant.stop')}
+                  onClick={chat.stop}
+                  data-testid={`${TEST_ID}.stop`}
+                />
+              ) : (
+                <Button
+                  type="submit"
+                  variant="primary"
+                  icon={SendHorizontal}
+                  label={t('auth.assistant.ask')}
+                  disabled={!chat.canAsk}
+                  data-testid={`${TEST_ID}.ask`}
+                />
+              )}
+            </div>
           )}
         </div>
       </form>
+    </div>
+  );
+}
+
+/** The microphone listening, then its words being written down: in place of the question field. */
+function VoiceBar({ voice }: { readonly voice: Voice<unknown> }): React.JSX.Element {
+  const level = useVoiceLevel(voice);
+  const recording = voice.state.kind === 'recording';
+  return (
+    <div
+      className="flex min-h-[4.25rem] items-center gap-4 rounded-md bg-surface-alt px-4 py-3"
+      role="status"
+      data-testid={`${TEST_ID}.voice`}
+      data-state={voice.state.kind}
+    >
+      {recording ? (
+        <span className="relative flex size-6 shrink-0 items-center justify-center" aria-hidden>
+          {/* The halo grows with the voice the microphone hears. */}
+          <span
+            className="absolute size-3 rounded-full bg-danger opacity-25 transition-transform duration-75"
+            style={{ transform: `scale(${String(1 + level * 1.4)})` }}
+          />
+          <span className="relative size-3 rounded-full bg-danger" />
+        </span>
+      ) : (
+        <Spinner size={16} />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="text-body font-semibold text-text">
+          {voice.state.kind === 'recording'
+            ? voiceListening(voice.state.seconds)
+            : voice.state.kind === 'writing'
+              ? t('auth.assistant.voice.writing')
+              : t('auth.assistant.voice.speak')}
+        </p>
+        {recording ? (
+          <span className="text-small text-text-muted">{t('auth.assistant.voice.limit')}</span>
+        ) : null}
+      </div>
+      <Button
+        type="button"
+        variant="secondary"
+        icon={X}
+        label={t('auth.assistant.voice.cancel')}
+        onClick={voice.cancel}
+        data-testid={`${TEST_ID}.voiceCancel`}
+      />
+      {recording ? (
+        <Button
+          type="button"
+          variant="primary"
+          icon={Check}
+          label={t('auth.assistant.voice.done')}
+          onClick={voice.finish}
+          data-testid={`${TEST_ID}.voiceDone`}
+        />
+      ) : null}
     </div>
   );
 }
@@ -413,12 +558,14 @@ function Turn({
   asking,
   onAsk,
   onRate,
+  onOpenDraft,
   figureFooter,
 }: {
   readonly turn: ChatTurn<AssistantOutcome>;
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
+  readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
   readonly figureFooter: Parameters<typeof Conversation>[0]['figureFooter'];
 }): React.JSX.Element {
   const outcome = turn.outcome;
@@ -478,6 +625,9 @@ function Turn({
               <Rating helpful={turn.helpful} onRate={onRate} />
             )}
           </section>
+          {outcome.answer.drafts.map((draft) => (
+            <DraftCard key={draft.key} draft={draft} onOpen={onOpenDraft} />
+          ))}
           {outcome.answer.figures.length === 0 ? null : (
             <section className="flex flex-col gap-2">
               <h3 className="text-small font-semibold text-text-muted">
@@ -497,6 +647,41 @@ function Turn({
         </>
       )}
     </article>
+  );
+}
+
+/** Work the answer filled in, and the button that opens it on its usual page to save. */
+function DraftCard({
+  draft,
+  onOpen,
+}: {
+  readonly draft: AnsweredDraft;
+  readonly onOpen: ((draft: AiDraft) => void) | undefined;
+}): React.JSX.Element {
+  const [amount, ...rest] = draft.lines;
+  return (
+    <section
+      className="flex items-center gap-4 rounded-md border border-border bg-surface p-4"
+      data-testid={`${TEST_ID}.draft`}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="text-small font-semibold text-text-muted">
+          {t('auth.assistant.draft.label')}
+        </p>
+        <p className="text-body font-semibold text-text">{draft.title}</p>
+        <p className="text-heading font-semibold tabular-nums text-text">{amount}</p>
+        {rest.length === 0 ? null : <p className="text-body text-text">{rest.join(' · ')}</p>}
+      </div>
+      {onOpen === undefined ? null : (
+        <Button
+          variant="primary"
+          icon={ArrowRight}
+          label={draft.open}
+          onClick={() => onOpen(draft.draft)}
+          data-testid={`${TEST_ID}.draftOpen`}
+        />
+      )}
+    </section>
   );
 }
 

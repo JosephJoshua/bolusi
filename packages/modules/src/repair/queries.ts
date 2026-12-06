@@ -18,6 +18,7 @@ import {
 } from '@bolusi/core';
 
 import {
+  DEFAULT_LATE_DAYS,
   DEFAULT_UNCOLLECTED_DAYS,
   DEVICE_LOCATIONS,
   MAX_PICKUP_REMINDERS,
@@ -1362,6 +1363,34 @@ export async function storeUncollectedDays(
     .executeTakeFirst();
   return row === undefined ? DEFAULT_UNCOLLECTED_DAYS : Number(row.days);
 }
+
+// ── lateDays (when unfinished work is late) ──────────────────────────────────────────────────
+
+export const lateDaysInput = z.object({}).strict();
+
+/** After how many days this store's unfinished servisan is late; 3 until it sets one. */
+export async function lateDaysHandler(
+  _input: z.infer<typeof lateDaysInput>,
+  qctx: Qctx,
+): Promise<QueryPage<{ readonly days: number }>> {
+  const row = await qctx.db
+    .selectFrom('repairStoreLate')
+    .select('days')
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .executeTakeFirst();
+  return {
+    rows: [{ days: row === undefined ? DEFAULT_LATE_DAYS : Number(row.days) }],
+    nextCursor: null,
+  };
+}
+
+export const lateDaysQuery = {
+  name: 'lateDays',
+  permission: REPAIR_PERMISSION.read,
+  input: lateDaysInput,
+  handler: lateDaysHandler,
+} as const;
 
 // ── lastPhoneCheck (the latest walk along the shelves) ───────────────────────────────────────
 

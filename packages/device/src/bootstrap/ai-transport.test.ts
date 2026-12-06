@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 import {
   createFetchAiLimits,
   createFetchAssistant,
+  createFetchConversations,
   createFetchCountSheetReader,
   createFetchNotaReader,
   createFetchReceiptReader,
@@ -225,5 +226,44 @@ describe('Tanya AI', () => {
       kind: 'unavailable',
     });
     expect(await run(async () => jsonResponse(504, {}))).toEqual({ kind: 'offline' });
+  });
+});
+
+describe('a question asked out loud', () => {
+  const transcriber = (fetchImpl: typeof fetch) =>
+    createFetchConversations({
+      baseUrl: 'https://api.example.com',
+      deviceToken: () => Promise.resolve('bdt_secret'),
+      personSession: () => Promise.resolve('bps_proof'),
+      fetchImpl,
+    }).transcribe;
+  const clip = { actingUserId: 'u-owner', mimeType: 'audio/mp4' as const, base64: 'AAAA' };
+
+  test('is sent as the person and comes back as words, or as nothing heard', async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(jsonResponse(200, { text: ' Stok LCD? ' })));
+    expect(await transcriber(fetchImpl)(clip)).toStrictEqual({
+      kind: 'written',
+      text: 'Stok LCD?',
+    });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.example.com/v1/ai/transcribe');
+    expect(JSON.parse(String(init.body))).toStrictEqual({ mimeType: 'audio/mp4', audio: 'AAAA' });
+    expect((init.headers as Record<string, string>)['X-Acting-User']).toBe('u-owner');
+    const silent = vi.fn(() => Promise.resolve(jsonResponse(200, { text: '  ' })));
+    expect(await transcriber(silent)(clip)).toStrictEqual({ kind: 'unheard' });
+  });
+
+  test('a failure is one the screen explains', async () => {
+    const answer = (status: number, body: unknown = {}) =>
+      transcriber(() => Promise.resolve(jsonResponse(status, body)))(clip);
+    expect(await answer(403)).toStrictEqual({ kind: 'denied' });
+    expect(await answer(402, { error: { code: 'AI_BUDGET_USED' } })).toStrictEqual({
+      kind: 'budget',
+    });
+    expect(await answer(504)).toStrictEqual({ kind: 'offline' });
+    expect(await answer(500)).toStrictEqual({ kind: 'unavailable' });
+    expect(await transcriber(() => Promise.reject(new Error('down')))(clip)).toStrictEqual({
+      kind: 'offline',
+    });
   });
 });

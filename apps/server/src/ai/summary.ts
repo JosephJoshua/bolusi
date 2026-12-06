@@ -1,0 +1,175 @@
+// The evening summary's figures (docs/ai.md, "Evening summary"): one store day per store, each figure
+// beside the store's own usual day, and what stood out. Counted as the person through the catalog
+// (ai/catalog.ts), so it shows only what their own screens would; no model, no cost.
+import {
+  AI_SUMMARY_CHECKS,
+  AI_SUMMARY_HISTORY_DAYS,
+  AI_SUMMARY_MEASURES,
+  type AiSummaryCheck,
+  type AiSummaryMeasure,
+  type SummaryFigure,
+  type SummaryRes,
+} from '@bolusi/schemas';
+import type { TenantDb } from '@bolusi/db-server';
+
+import { measurePermission, runMeasure } from './catalog.js';
+
+const DAY_MS = 86_400_000;
+
+/** What marks a store day as worked: a servisan taken in or a payment. */
+const OPEN_MARKS = ['repair.received', 'money.payments'] as const;
+
+/** Which way a figure is worth an owner's look; a figure without one is shown, never flagged. */
+const WATCHED: Readonly<Record<AiSummaryMeasure, 'high' | 'low' | null>> = {
+  'repair.received': 'low',
+  'repair.returned': null,
+  'repair.cancelled': 'high',
+  'money.payments': 'low',
+  'money.refunds': 'high',
+  'money.costs': 'high',
+};
+
+/** The smallest spread a range keeps, so one extra servisan or a small cost is never news. */
+const SPREAD_FLOOR = { count: 1, rupiah: 100_000 } as const;
+
+/** Fewer open days than this and a store has no usual day yet (a new store). */
+export const MIN_OPEN_DAYS = 14;
+
+/** How many spreads from the middle a day may be and still be usual. */
+const SPREADS = 3;
+
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+/**
+ * A store's usual day for one figure, from its open days only (a closed Sunday is no evidence):
+ * the middle value, and a range three robust spreads either side (the median absolute deviation,
+ * scaled to a standard deviation), never narrower than a floor or a quarter of the middle.
+ */
+export function usualRange(
+  history: readonly number[],
+  unit: 'count' | 'rupiah',
+): { readonly median: number; readonly low: number; readonly high: number } | null {
+  if (history.length < MIN_OPEN_DAYS) return null;
+  const middle = median(history);
+  const mad = median(history.map((value) => Math.abs(value - middle))) * 1.4826;
+  const spread = Math.max(mad, SPREAD_FLOOR[unit], middle / 4);
+  // Whole servisan and whole Rupiah, rounded outward so the range never narrows.
+  return {
+    median: Math.round(middle),
+    low: Math.max(0, Math.floor(middle - SPREADS * spread)),
+    high: Math.ceil(middle + SPREADS * spread),
+  };
+}
+
+/** Whether a day's figure stands out the way its measure is watched. */
+export function standsOut(
+  measure: AiSummaryMeasure,
+  value: number,
+  usual: ReturnType<typeof usualRange>,
+  open: boolean,
+): SummaryFigure['stands'] {
+  if (usual === null) return null;
+  const watched = WATCHED[measure];
+  if (watched === 'high') return value > usual.high ? 'high' : null;
+  // Little coming in only matters on a day the store worked.
+  if (watched === 'low') return open && value < usual.low ? 'low' : null;
+  return null;
+}
+
+/** `2026-12-05` minus `days` days. */
+function daysBefore(day: string, days: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * One store day for every store the person may ask about: each figure they may read, its usual
+ * range over the store's open days among the previous `AI_SUMMARY_HISTORY_DAYS`, and whether it
+ * stands out. A day the store took in no servisan and no payment is not an open day.
+ */
+export async function daySummary(
+  db: TenantDb,
+  day: string,
+  readableBy: (permission: string) => Promise<readonly string[]>,
+  now: number,
+): Promise<SummaryRes> {
+  // Six measures ask after two read permissions: each store list is found once.
+  const lists = new Map<string, Promise<readonly string[]>>();
+  const readable = (permission: string): Promise<readonly string[]> => {
+    const known = lists.get(permission) ?? readableBy(permission);
+    lists.set(permission, known);
+    return known;
+  };
+  const from = daysBefore(day, AI_SUMMARY_HISTORY_DAYS);
+  const names = new Map<string, string>();
+  // measure → store → day → value
+  const counted = new Map<AiSummaryMeasure, Map<string, Map<string, number>>>();
+  const units = new Map<AiSummaryMeasure, 'count' | 'rupiah'>();
+  for (const measure of AI_SUMMARY_MEASURES) {
+    const byStore = new Map<string, Map<string, number>>();
+    for (const storeId of await readable(measurePermission(measure))) {
+      const res = await runMeasure(
+        db,
+        { measure, from, to: day, by: 'day', storeIds: [storeId] },
+        readable,
+        now,
+      );
+      units.set(measure, res.unit);
+      for (const store of res.stores) names.set(store.id, store.name);
+      byStore.set(storeId, new Map(res.rows.map((row) => [row.key, row.value])));
+    }
+    counted.set(measure, byStore);
+  }
+
+  // The fixed checks, each counted once over every store where it may be read.
+  const checks = new Map<string, { measure: AiSummaryCheck; value: number }[]>();
+  for (const measure of AI_SUMMARY_CHECKS) {
+    const storeIds = await readable(measurePermission(measure));
+    if (storeIds.length === 0) continue;
+    const res = await runMeasure(
+      db,
+      { measure, from: day, to: day, by: 'store', storeIds: [...storeIds] },
+      readable,
+      now,
+    );
+    const values = new Map(res.rows.map((row) => [row.key, row.value]));
+    for (const store of res.stores) {
+      names.set(store.id, store.name);
+      checks.set(store.id, [
+        ...(checks.get(store.id) ?? []),
+        { measure, value: values.get(store.id) ?? 0 },
+      ]);
+    }
+  }
+
+  const history = Array.from({ length: AI_SUMMARY_HISTORY_DAYS }, (_, i) =>
+    daysBefore(day, AI_SUMMARY_HISTORY_DAYS - i),
+  );
+  const stores = [...names]
+    .sort(([, a], [, b]) => a.localeCompare(b))
+    .map(([id, name]) => {
+      // An open day took in a servisan or a payment, by whichever of the two the person may read.
+      // Reading neither, every day counts and nothing is called slow: a shut day could not be told.
+      const marks = OPEN_MARKS.filter((measure) => counted.get(measure)?.has(id) === true);
+      const worked = (at: string): boolean =>
+        marks.some((measure) => (counted.get(measure)?.get(id)?.get(at) ?? 0) > 0);
+      const openDays = marks.length === 0 ? history : history.filter(worked);
+      const open = marks.length > 0 && worked(day);
+      const figures = AI_SUMMARY_MEASURES.flatMap((measure): SummaryFigure[] => {
+        const days = counted.get(measure)?.get(id);
+        const unit = units.get(measure);
+        if (days === undefined || unit === undefined) return [];
+        const value = days.get(day) ?? 0;
+        const usual = usualRange(
+          openDays.map((at) => days.get(at) ?? 0),
+          unit,
+        );
+        return [{ measure, unit, value, usual, stands: standsOut(measure, value, usual, open) }];
+      });
+      return { id, name, figures, checks: checks.get(id) ?? [] };
+    });
+  return { day, stores };
+}

@@ -506,7 +506,9 @@ async function runEditAfterArchive(
       publicKey: ackWorld.publicKey,
       publicKeyBase64: ackWorld.publicKeyB64,
     };
-    const ackSeeded = await server.seedDevice(ackIdentity);
+    // The owner's own phone: marking a flag checked is a decision, which a shared device proves
+    // with the approval PIN.
+    const ackSeeded = await server.seedDevice(ackIdentity, { personal: true });
     const ackBuilder = new ChainBuilder(ackWorld, noblePort, GENESIS_CLOCK);
     const genesisOp = ackBuilder.genesis();
     const ackOp = ackBuilder.append({

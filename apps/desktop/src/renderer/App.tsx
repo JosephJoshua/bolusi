@@ -19,10 +19,11 @@ import type {
   ChartsOutcome,
   ConversationsOutcome,
   OpenConversationOutcome,
+  OverviewOutcome,
   RemoveChartOutcome,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
-import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
+import type { ChartsFailure, TranscribeOutcome } from '@bolusi/device/bootstrap/ai-transport';
 import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
 import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
 import type { DeviceList } from '@bolusi/device/models/devices/model';
@@ -424,6 +425,10 @@ function LiveCounter({
                   helpful,
                 )
                 .catch((): ChartsFailure => 'unavailable'),
+            transcribe: (recording) =>
+              client
+                .call<TranscribeOutcome>('assistant.transcribe', userId, recording)
+                .catch((): TranscribeOutcome => ({ kind: 'unavailable' })),
             charts: () =>
               client
                 .call<ChartsOutcome>('assistant.charts', userId)
@@ -436,6 +441,10 @@ function LiveCounter({
               client
                 .call<RemoveChartOutcome>('assistant.removeChart', userId, id)
                 .catch((): RemoveChartOutcome => 'unavailable'),
+            overview: (period, storeId) =>
+              client
+                .call<OverviewOutcome>('assistant.overview', userId, period, storeId)
+                .catch((): OverviewOutcome => ({ kind: 'unavailable' })),
           }
         : undefined,
     [canAskAi, client, userId],

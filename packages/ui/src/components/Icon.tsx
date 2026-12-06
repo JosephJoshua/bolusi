@@ -172,6 +172,8 @@ export const ICON_GLYPHS = Object.freeze({
   ask: 'message-question-outline',
   /** Tanya AI: deletes a kept conversation, after asking. */
   discard: 'trash-can-outline',
+  /** Tanya AI: ask a question out loud. */
+  speak: 'microphone-outline',
 } as const);
 
 export type IconName = keyof typeof ICON_GLYPHS;

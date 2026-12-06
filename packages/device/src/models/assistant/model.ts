@@ -4,6 +4,7 @@
 import {
   AI_FILTERS,
   AI_REST_ROW_KEY,
+  type AiDraft,
   type AiFilters,
   type AiMeasure,
   type AskRes,
@@ -90,14 +91,15 @@ export interface AssistantDays {
 export interface DayPoint {
   readonly key: string;
   readonly value: number;
-  readonly compare: null;
+  /** The same day of the period it is compared with (Beranda), or null. */
+  readonly compare: number | null;
   /** "27 Nov". */
   readonly axisLabel: string;
   readonly tip: {
     readonly title: string;
     readonly value: string;
-    readonly compare: null;
-    readonly change: null;
+    readonly compare: string | null;
+    readonly change: string | null;
   };
 }
 
@@ -118,9 +120,42 @@ export interface AssistantAnswer {
   readonly figures: readonly AnsweredFigure[];
   /** Questions to ask next, or the choices of a question back; tapping one asks it. */
   readonly followUps: readonly string[];
+  /** Work filled in from the question, to open on its usual screen; never saved here. */
+  readonly drafts: readonly AnsweredDraft[];
   /** The conversation and turn it was kept as, when the server kept it. */
   readonly conversationId: string | null;
   readonly turnId: string | null;
+}
+
+/** A drafted piece of work as the answer shows it, above the button that opens it. */
+export interface AnsweredDraft {
+  readonly key: string;
+  readonly draft: AiDraft;
+  /** "Biaya toko". */
+  readonly title: string;
+  /** What it fills in, one line each: the amount (or that it is still to type) and what for. */
+  readonly lines: readonly string[];
+  /** "Buka di Kas". */
+  readonly open: string;
+}
+
+/** A draft as the answer shows it. */
+export function answeredDraft(draft: AiDraft, index: number): AnsweredDraft {
+  return {
+    key: `${draft.kind}:${String(index)}`,
+    draft,
+    title: t('auth.assistant.draft.cost.title'),
+    lines: [
+      draft.amountRp === null
+        ? t('auth.assistant.draft.cost.noAmount')
+        : formatMoney(draft.amountRp),
+      ...(draft.reason.trim() === '' ? [] : [draft.reason.trim()]),
+      ...(draft.categoryName === undefined || draft.categoryName === null
+        ? []
+        : [draft.categoryName]),
+    ],
+    open: t('auth.assistant.draft.cost.open'),
+  };
 }
 
 /** Why there is no answer, as the screen says it. */
@@ -280,6 +315,7 @@ export function assistantAnswer(res: AskRes): AssistantAnswer {
       spec: chartSpec(result, res.today),
     })),
     followUps: res.followUps ?? [],
+    drafts: (res.drafts ?? []).map(answeredDraft),
     conversationId: res.conversationId ?? null,
     turnId: res.turnId ?? null,
   };
@@ -343,6 +379,7 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
         results: turn.results,
         today: turn.today,
         followUps: turn.followUps,
+        ...(turn.drafts === undefined ? {} : { drafts: turn.drafts }),
         conversationId: res.id,
         turnId: turn.id,
       }),
@@ -364,4 +401,30 @@ export function assistantKept(
 /** Why no answer came, as the screen says it. */
 export function assistantFailure(reason: AssistantFailure): string {
   return t(`auth.assistant.failure.${reason}`);
+}
+
+/** What asking the server to write down a question asked out loud came to. */
+export type TranscribeOutcome =
+  | { readonly kind: 'written'; readonly text: string }
+  | { readonly kind: 'unheard' }
+  | { readonly kind: AssistantFailure };
+
+/** The words written down, or null when nothing usable came back. */
+export function transcribedText(outcome: TranscribeOutcome): string | null {
+  return outcome.kind === 'written' ? outcome.text : null;
+}
+
+/** Why a question asked out loud did not reach the question field, as the screen says it. */
+export function voiceFailure(
+  reason:
+    'micDenied' | 'noMic' | 'tooShort' | 'tooLong' | Exclude<TranscribeOutcome['kind'], 'written'>,
+): string {
+  return t(`auth.assistant.voice.problem.${reason}`);
+}
+
+/** "Mendengarkan… 0:07". */
+export function voiceListening(seconds: number): string {
+  return t('auth.assistant.voice.listening', {
+    time: `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`,
+  });
 }

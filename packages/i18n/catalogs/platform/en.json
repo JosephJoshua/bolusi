@@ -1,7 +1,7 @@
 {
   "opType": {
     "conflictDetected": "Conflict detected",
-    "conflictAcknowledged": "Conflict decided",
+    "conflictAcknowledged": "Mark as checked",
     "userLocaleChanged": "Language changed",
     "searchWordsChanged": "Search words changed"
   },

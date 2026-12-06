@@ -892,9 +892,10 @@ describe('per-type rules (05 §9.5, api/02-auth §6.3)', () => {
       payload: { conflictId },
     });
 
+    // Marking a flag checked is a decision: a shared device proves who did it.
     const result = await processPushBatch(
       makeDeps({ forTenant: testDb.appForTenant }),
-      identityOf(world),
+      await provenIdentity(testDb.db, world),
       [genesis, op],
     );
 

@@ -66,6 +66,7 @@ import {
   createFetchCountSheetReader,
   createFetchReceiptReader,
   createFetchNotaReader,
+  type VoiceRecording,
 } from '@bolusi/device/bootstrap/ai-transport';
 import { createAiLimitControls, type AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import {
@@ -121,6 +122,7 @@ import {
   VIDEO_MAX_SIZE_BYTES,
   isVideoMime,
   type ChartSpec,
+  type OverviewPeriod,
   type HandoffAsk,
   type HandoffPageLabels,
   type MediaRef,
@@ -1127,10 +1129,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       turnId: string,
       helpful: boolean,
     ) => assistantFor(userId).rateTurn(conversationId, turnId, helpful),
+    'assistant.transcribe': (userId: string, recording: VoiceRecording) =>
+      assistantFor(userId).transcribe(recording),
     'assistant.charts': (userId: string) => assistantFor(userId).charts(),
     'assistant.saveChart': (userId: string, spec: ChartSpec) =>
       assistantFor(userId).saveChart(spec),
     'assistant.removeChart': (userId: string, id: string) => assistantFor(userId).removeChart(id),
+    'assistant.overview': (userId: string, period: OverviewPeriod, storeId: string | null) =>
+      assistantFor(userId).overview(period, storeId),
 
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.
     async 'device.rename'(userId: string, name: string) {

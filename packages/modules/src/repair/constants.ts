@@ -28,6 +28,8 @@ export const REPAIR_PRICE_COST_ENTITY = 'repair_price_cost' as const;
 export const REPAIR_PHONE_CHECK_ENTITY = 'repair_phone_check' as const;
 /** When one store reminds customers: one entity per store, keyed by the store id. */
 export const REPAIR_STORE_REMINDERS_ENTITY = 'repair_store_reminders' as const;
+/** One store's late-servisan limit; the entity id is the store id. */
+export const REPAIR_STORE_LATE_ENTITY = 'repair_store_late' as const;
 
 export const REPAIR_TABLE = {
   customers: 'repair_customers',
@@ -48,6 +50,7 @@ export const REPAIR_TABLE = {
   phoneChecks: 'repair_phone_checks',
   phoneCheckItems: 'repair_phone_check_items',
   storeReminders: 'repair_store_reminders',
+  storeLate: 'repair_store_late',
 } as const;
 
 export const REPAIR_OP = {
@@ -94,6 +97,7 @@ export const REPAIR_OP = {
   statusLinkMade: 'repair.status_link_made',
   storePrintSettingsChanged: 'repair.store_print_settings_changed',
   storeUncollectedDaysChanged: 'repair.store_uncollected_days_changed',
+  storeLateDaysChanged: 'repair.store_late_days_changed',
   /**
    * Batalkan, right after a slip: the person takes back their own last status or technician change
    * on a servisan, while nothing else has happened to it since.
@@ -149,7 +153,7 @@ export const REPAIR_PERMISSION = {
   setPrintSettings: 'repair.set_print_settings',
   /**
    * Store-scoped: set when customers are reminded about a phone, when one nobody collected is
-   * flagged, and the review ask after pickup.
+   * flagged, when unfinished work is late, and the review ask after pickup.
    */
   setUncollectedDays: 'repair.set_uncollected_days',
   /** Store-scoped: open a warranty claim after the warranty ended, or charge for one (owners). */
@@ -182,6 +186,12 @@ export const IN_PROGRESS_OUTCOMES = [
   'in_repair',
   'waiting_for_parts',
 ] as const satisfies readonly RepairOutcome[];
+
+/**
+ * The work a late servisan can be at: not finished, and not waiting for a part (counted on its
+ * own, since nobody at the bench can move it).
+ */
+export const LATE_OUTCOMES = ['received', 'in_repair'] as const satisfies readonly RepairOutcome[];
 
 /**
  * Where the device is. "Cancelled, still in store" is outcome=cancelled + location=in_store;
@@ -249,6 +259,21 @@ export function parseUncollectedDays(text: string): number | null {
   if (text === '') return null;
   const days = Number(text);
   return days >= MIN_UNCOLLECTED_DAYS && days <= MAX_UNCOLLECTED_DAYS ? days : null;
+}
+
+/**
+ * A servisan received this many days ago and still not finished is late (owner decision,
+ * 2026-12-01: three), unless the store set its own number. One waiting for a part is not late: it
+ * is counted on its own, since nobody at the bench can move it.
+ */
+export const DEFAULT_LATE_DAYS = 3;
+export const MAX_LATE_DAYS = 60;
+
+/** Typed digits as a late limit within the allowed range; null when empty or out of range. */
+export function parseLateDays(text: string): number | null {
+  if (text === '') return null;
+  const days = Number(text);
+  return days >= 1 && days <= MAX_LATE_DAYS ? days : null;
 }
 
 /**

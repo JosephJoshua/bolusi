@@ -11,6 +11,7 @@ export { PURCHASING_REFUSALS, receiptMakesOrderOver } from './rules.js';
 export { purchaseReceiptSource } from './stock-source.js';
 export { orderMessage, orderMessageUrl } from './order-message.js';
 export type { NotaReadOutcome } from './nota-match.js';
+export type { BelanjaTab } from './bills/bill-form.js';
 export {
   ORDER_FILTERS,
   cameOver,
@@ -34,3 +35,4 @@ export type {
   EditSupplierInput,
   ReceiveOrderInput,
 } from './commands.js';
+export { allocate, type BillToPay, type PaymentPart } from './payments/balances.js';

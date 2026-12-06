@@ -46,6 +46,7 @@ import { MONEY_CONFLICT_KEY } from '../money/constants.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import { dayOf } from '../screen-kit/days.js';
 import {
+  DEFAULT_LATE_DAYS,
   DEFAULT_UNCOLLECTED_DAYS,
   REVIEW_WINDOW_DAYS,
   RELEASE_PHOTO_SLOT,
@@ -758,6 +759,23 @@ function seedTickets(): TicketDetailRow[] {
       readyHoursAgo: 5 * 24,
       extraPhotos: [photoRow('before:m16'), photoRow('after:m17')],
     }),
+    // In work five days, past the store's three: on the Terlambat list.
+    ticket({
+      id: 't-12',
+      number: 'K7Q-0002',
+      customer: 'Markus Wenda',
+      phone: '0813-4455-6677',
+      brand: 'Oppo',
+      model: 'A57',
+      color: 'Biru',
+      complaint: 'Tidak bisa mengisi daya',
+      outcome: 'in_repair',
+      technicianId: 'u-yosua',
+      lines: [line('part', 'Konektor cas A57', 60_000), line('labour', 'Ganti konektor', 50_000)],
+      repairTypes: ['chargingPort'],
+      hoursAgo: 5 * 24 + 4,
+      extraPhotos: [photoRow('before:m18')],
+    }),
   ].map(withTotals);
 }
 
@@ -1032,6 +1050,7 @@ export function demoRepairRuntime(
   let optionIds = 0;
   let cancelFees = { beforeWork: 0, afterWork: 50_000 };
   let uncollectedLimit = DEFAULT_UNCOLLECTED_DAYS;
+  let lateLimit = DEFAULT_LATE_DAYS;
   let lastCheck: PhoneCheckRow | null = null;
   let checks = 0;
   // A review link is set, so the demo shows the review ask too.
@@ -1363,6 +1382,7 @@ export function demoRepairRuntime(
     cancelFees: () => page([cancelFees]),
     printSettings: () => page([printSettings]),
     uncollectedDays: () => page([{ days: uncollectedLimit }]),
+    lateDays: () => page([{ days: lateLimit }]),
     ...prices.queries,
     // The demo's own month of servisan, against its list, as the device's query reads them.
     priceGaps: async () => {
@@ -1644,6 +1664,11 @@ export function demoRepairRuntime(
       );
       notify();
       return Promise.resolve({ ticketId: t.id });
+    },
+    setLateDays: (input) => {
+      lateLimit = Number(input['days']);
+      notify();
+      return { days: lateLimit };
     },
     setUncollectedDays: (input) => {
       uncollectedLimit = Number(input['days']);
