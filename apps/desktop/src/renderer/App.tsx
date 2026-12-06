@@ -45,7 +45,7 @@ import { setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
 import { CircleAlert, Lock, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import type { CoreState, SessionView } from '../core/api.js';
+import { CORE_EVENTS, type AskProgress, type CoreState, type SessionView } from '../core/api.js';
 import type { Client } from '../main/rpc.js';
 
 import { EnrolScreen } from './auth/EnrolScreen.js';
@@ -400,10 +400,33 @@ function LiveCounter({
     (): AssistantControls | undefined =>
       canAskAi
         ? {
-            ask: (question, conversationId) =>
-              client
-                .call<AssistantOutcome>('assistant.ask', userId, question, conversationId)
-                .catch((): AssistantOutcome => ({ kind: 'unavailable' })),
+            ask: async (question, conversationId, follow) => {
+              // The core answers as the words come; this window hears its own question's only.
+              const askId = crypto.randomUUID();
+              const stopListening = client.on(CORE_EVENTS.askProgress, (event) => {
+                const progress = event as AskProgress;
+                if (progress.askId !== askId) return;
+                if ('step' in progress) follow?.onStep?.(progress.step);
+                else follow?.onText?.(progress.text);
+              });
+              const stop = () =>
+                void client.call('assistant.stopAsk', askId).catch(() => undefined);
+              follow?.signal?.addEventListener('abort', stop);
+              try {
+                return await client.call<AssistantOutcome>(
+                  'assistant.ask',
+                  userId,
+                  question,
+                  conversationId,
+                  askId,
+                );
+              } catch {
+                return { kind: 'unavailable' };
+              } finally {
+                stopListening();
+                follow?.signal?.removeEventListener('abort', stop);
+              }
+            },
             conversations: () =>
               client
                 .call<ConversationsOutcome>('assistant.conversations', userId)

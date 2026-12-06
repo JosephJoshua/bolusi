@@ -696,7 +696,6 @@
       "parts": "Which spare parts were used most this month?",
       "stock": "How many iPhone 11 LCDs are in stock at each store?"
     },
-    "answerLabel": "AI answer",
     "dayRows": "Day by day",
     "dayRowsHide": "Hide day by day",
     "peak": "Highest {amount} ({day})",
@@ -790,6 +789,12 @@
       "usualUpTo": "usually at most {amount}",
       "high": "Above usual",
       "low": "Below usual"
+    },
+    "step": {
+      "planning": "Reading the question…",
+      "counting": "Counting {measures}…",
+      "writing": "Writing the answer…",
+      "and": "and"
     }
   },
   "charts": {

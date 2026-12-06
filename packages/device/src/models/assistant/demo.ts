@@ -418,9 +418,24 @@ export function createDemoAssistantControls({
     })),
   });
   return {
-    ask: async (question, conversationId) => {
-      await new Promise((resolve) => setTimeout(resolve, 600));
+    ask: async (question, conversationId, follow = {}) => {
+      // As the server does: choosing, counting, then the answer written a few words at a time.
+      const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+      const stopped = () => follow.signal?.aborted === true;
       const res = demoAnswer(question);
+      follow.onStep?.({ kind: 'planning' });
+      await wait(500);
+      if (res.results.length > 0) {
+        follow.onStep?.({ kind: 'counting', measures: res.results.map((one) => one.measure) });
+        await wait(500);
+        follow.onStep?.({ kind: 'writing' });
+        const words = (res.answer ?? '').split(' ');
+        for (let shown = 1; shown <= words.length && !stopped(); shown += 2) {
+          follow.onText?.(words.slice(0, shown).join(' '));
+          await wait(40);
+        }
+      }
+      if (stopped()) return { kind: 'unavailable' };
       let conversation = conversations.find((one) => one.id === conversationId);
       if (conversation === undefined) {
         conversation = {

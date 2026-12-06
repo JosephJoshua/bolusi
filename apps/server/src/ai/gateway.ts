@@ -61,8 +61,32 @@ export interface AiGatewayDeps {
   readonly breakers?: CircuitBreakers;
 }
 
+/** How the caller follows one call. */
+export interface AiRunOptions {
+  /**
+   * The reply's text as it is written, the whole text so far each time; '' when a failed attempt's
+   * text is taken back and another model starts over. Only a text reply (no `jsonSchema`) streams.
+   */
+  readonly onText?: (soFar: string) => void;
+  /** Aborted when nobody waits for the answer any more: the call stops, and nothing more is tried. */
+  readonly signal?: AbortSignal;
+}
+
+/** The caller stopped waiting; what was spent until then is settled. */
+export class AiAbortedError extends Error {
+  constructor() {
+    super('AI call stopped');
+    this.name = 'AiAbortedError';
+  }
+}
+
 export interface AiGateway {
-  run<T>(caller: AiCaller, feature: AiFeature, request: AiRequest<T>): Promise<AiResult<T>>;
+  run<T>(
+    caller: AiCaller,
+    feature: AiFeature,
+    request: AiRequest<T>,
+    options?: AiRunOptions,
+  ): Promise<AiResult<T>>;
 }
 
 /**
@@ -107,8 +131,20 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
       caller: AiCaller,
       feature: AiFeature,
       request: AiRequest<T>,
+      options: AiRunOptions = {},
     ): Promise<AiResult<T>> {
       const route = AI_ROUTES[feature];
+      const stopped = options.signal;
+      const isStopped = (): boolean => stopped?.aborted === true;
+      // Text already shown from an attempt that then failed is taken back before the next one.
+      let shown = false;
+      const onText =
+        options.onText === undefined || request.jsonSchema !== undefined
+          ? undefined
+          : (soFar: string) => {
+              shown = soFar !== '';
+              options.onText?.(soFar);
+            };
       const tier = await deps.forTenant(caller.tenantId, (db) =>
         chooseTier(db, caller, feature, deps.now()),
       );
@@ -150,6 +186,8 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
         let verdict: 'proved' | 'failed' | 'unproved' = 'unproved';
         try {
           for (let attempt = 0; attempt < 2; attempt += 1) {
+            if (isStopped()) throw new AiAbortedError();
+            if (shown) onText?.('');
             const call: AiCall = {
               system: request.system,
               messages,
@@ -188,11 +226,12 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
             let text: string;
             let tokens: AiTokens;
             try {
-              const reply = await provider.complete(
-                model,
-                call,
-                AbortSignal.timeout(route.timeoutMs),
-              );
+              const timeout = AbortSignal.timeout(route.timeoutMs);
+              const signal = stopped === undefined ? timeout : AbortSignal.any([timeout, stopped]);
+              const reply =
+                onText !== undefined && provider.stream !== undefined
+                  ? await provider.stream(model, call, signal, onText)
+                  : await provider.complete(model, call, signal);
               text = reply.text;
               tokens = reply.tokens;
             } catch (error) {
@@ -212,6 +251,7 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
                   now: deps.now(),
                 }),
               );
+              if (isStopped()) throw new AiAbortedError();
               // A timeout or a refused connection says the model is down; a bad request does not.
               const down = !(error instanceof AiProviderError) || error.retryable;
               if (down) verdict = 'failed';

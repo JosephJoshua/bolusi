@@ -37,7 +37,9 @@ function serveWindow(core: CoreHost, port: MessagePortMain): void {
     server.emit(CORE_EVENTS.repairChanged, change),
   );
   const stopHandoff = core.onHandoff((event) => server.emit(CORE_EVENTS.handoff, event));
+  const stopAsk = core.onAskProgress((progress) => server.emit(CORE_EVENTS.askProgress, progress));
   port.on('close', () => {
+    stopAsk();
     stopState();
     stopRepair();
     stopHandoff();

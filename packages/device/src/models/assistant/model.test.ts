@@ -2,7 +2,13 @@
 import { AI_REST_ROW_KEY } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
-import { assistantAnswer, conversationTurns, conversationWhen, periodName } from './model.js';
+import {
+  askStepText,
+  assistantAnswer,
+  conversationTurns,
+  conversationWhen,
+  periodName,
+} from './model.js';
 
 const STORE = '01920000-0000-7000-8000-0000000000a1';
 
@@ -258,4 +264,18 @@ test('a reopened conversation answers each turn as it was, and keeps a hidden on
     conversationId: conversation,
     turnId: '01920000-0000-7000-8000-0000000000d1',
   });
+});
+
+test('what the assistant does while answering reads as a short line', () => {
+  expect(askStepText({ kind: 'planning' })).toBe('Memahami pertanyaan…');
+  expect(askStepText({ kind: 'counting', measures: ['repair.received'] })).toBe(
+    'Menghitung servisan masuk…',
+  );
+  expect(
+    askStepText({
+      kind: 'counting',
+      measures: ['repair.received', 'money.payments', 'repair.received', 'money.refunds'],
+    }),
+  ).toBe('Menghitung servisan masuk, pembayaran masuk dan pengembalian dana…');
+  expect(askStepText({ kind: 'writing' })).toBe('Menulis jawaban…');
 });

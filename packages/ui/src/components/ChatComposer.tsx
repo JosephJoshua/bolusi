@@ -4,7 +4,7 @@
  * with text, it sends; while an answer comes, it stops. No label above the field: the placeholder
  * and the screen say what it is for, and the button's name is read aloud.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { NativeTextInput as RNTextInput } from '../text.js';
@@ -53,6 +53,10 @@ export function ChatComposer({
   const [focused, setFocused] = useState(false);
   // A web textarea keeps its height; it takes the height its content reports.
   const [webHeight, setWebHeight] = useState<number | null>(null);
+  // A textarea never reports shrinking, so a cleared field (just sent) starts again at one line.
+  useEffect(() => {
+    if (value === '') setWebHeight(null);
+  }, [value]);
 
   const action: {
     readonly icon: IconName;

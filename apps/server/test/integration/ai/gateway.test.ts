@@ -3,7 +3,12 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { AiBudgetError } from '../../../src/ai/budget.js';
-import { createAiGateway, AiUnavailableError, type AiGateway } from '../../../src/ai/gateway.js';
+import {
+  AiAbortedError,
+  AiUnavailableError,
+  createAiGateway,
+  type AiGateway,
+} from '../../../src/ai/gateway.js';
 import { AiProviderError, type AiProvider, type AiProviders } from '../../../src/ai/providers.js';
 import { uuidv7 } from '../../../src/uuidv7.js';
 import {
@@ -306,4 +311,62 @@ test('another business’s spending never counts against this one', async () => 
     .execute();
   const qwen = scripted(() => '{}');
   expect((await gateway({ qwen }).run(a.caller, 'router', ask())).model).toBe('qwen3.7-flash');
+});
+
+test('a streamed reply hands over its text; a failed model’s words are taken back first', async () => {
+  const { caller } = await setup();
+  const seen: string[] = [];
+  const qwen: AiProvider = {
+    complete: () => Promise.reject(new Error('a text reply streams')),
+    stream(model, _call, _signal, onText) {
+      // The first model writes a word, then breaks; the next one answers whole.
+      if (model.id === 'qwen3.7-plus') {
+        onText('Minggu');
+        return Promise.reject(new AiProviderError('HTTP 503', true));
+      }
+      onText('Ada');
+      onText('Ada 3.');
+      return Promise.resolve({ text: 'Ada 3.', tokens: { input: 100, cachedInput: 0, output: 5 } });
+    },
+  };
+  const result = await gateway({ qwen, deepseek: qwen }).run(
+    caller,
+    'assistant',
+    ask((t) => t),
+    {
+      onText: (soFar) => seen.push(soFar),
+    },
+  );
+  expect(result.value).toBe('Ada 3.');
+  expect(seen).toStrictEqual(['Minggu', '', 'Ada', 'Ada 3.']);
+});
+
+test('a caller who stops waiting stops the call, and no other model is tried', async () => {
+  const { caller, p } = await setup();
+  const stop = new AbortController();
+  const tried: string[] = [];
+  const qwen: AiProvider = {
+    complete: () => Promise.reject(new Error('a text reply streams')),
+    stream(model, _call, signal) {
+      tried.push(model.id);
+      stop.abort();
+      return Promise.reject(
+        signal.aborted ? new AiProviderError('network: aborted', true) : new Error('not aborted'),
+      );
+    },
+  };
+  await expect(
+    gateway({ qwen, deepseek: qwen }).run(
+      caller,
+      'assistant',
+      ask((t) => t),
+      {
+        onText: () => undefined,
+        signal: stop.signal,
+      },
+    ),
+  ).rejects.toBeInstanceOf(AiAbortedError);
+  expect(tried).toHaveLength(1);
+  // What was spent is settled; the model is not marked down for it.
+  expect((await calls(p.tenantId)).map((row) => row.status)).toStrictEqual(['failed']);
 });

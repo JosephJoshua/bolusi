@@ -696,7 +696,6 @@
       "parts": "Sparepart apa yang paling banyak terpakai bulan ini?",
       "stock": "Berapa stok LCD iPhone 11 di tiap toko?"
     },
-    "answerLabel": "Jawaban AI",
     "dayRows": "Rincian per hari",
     "dayRowsHide": "Tutup rincian",
     "peak": "Tertinggi {amount} ({day})",
@@ -790,6 +789,12 @@
       "usualUpTo": "biasanya paling banyak {amount}",
       "high": "Di atas biasanya",
       "low": "Di bawah biasanya"
+    },
+    "step": {
+      "planning": "Memahami pertanyaan…",
+      "counting": "Menghitung {measures}…",
+      "writing": "Menulis jawaban…",
+      "and": "dan"
     }
   },
   "charts": {

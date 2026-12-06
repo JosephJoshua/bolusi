@@ -13,6 +13,7 @@ import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
   ASSISTANT_EXAMPLES,
   ASSISTANT_QUESTION_MAX,
+  askStepText,
   assistantFailure,
   assistantKept,
   transcribedText,
@@ -113,7 +114,7 @@ export function AssistantPage({
         if (outcome.kind === 'opened') {
           chat.load(
             outcome.id,
-            outcome.turns.map((turn) => ({ ...turn, stopped: false })),
+            outcome.turns.map((turn) => ({ ...turn, stopped: false, step: null, written: '' })),
           );
         } else {
           setOpenFailed(
@@ -367,8 +368,11 @@ function Conversation({
     );
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
-        <div className="mx-auto flex max-w-3xl flex-col gap-6">
+      <div
+        ref={scroller}
+        className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 [scrollbar-gutter:stable_both-edges]"
+      >
+        <div className="mx-auto flex max-w-[45rem] flex-col gap-6">
           {openFailed === null ? null : (
             <Banner tone="danger" icon={CircleAlert} message={openFailed} />
           )}
@@ -425,7 +429,7 @@ function Conversation({
           if (!voice.busy) chat.submit();
         }}
       >
-        <div className="mx-auto flex max-w-3xl flex-col gap-2">
+        <div className="mx-auto flex max-w-[45rem] flex-col gap-2">
           {voiceProblem === null ? null : (
             <Banner
               tone="danger"
@@ -604,14 +608,22 @@ function Turn({
               />
             )}
           </div>
-        ) : (
+        ) : turn.written === '' ? (
           <p
             className="flex items-center gap-2 text-small text-text-muted"
             role="status"
             data-testid={`${TEST_ID}.asking`}
           >
             <Spinner size={14} />
-            {t('auth.assistant.asking')}
+            {turn.step === null ? t('auth.assistant.asking') : askStepText(turn.step)}
+          </p>
+        ) : (
+          <p className="whitespace-pre-wrap text-body text-text" data-testid={`${TEST_ID}.writing`}>
+            {turn.written}
+            <span
+              className="ml-px inline-block h-[1.1em] w-0.5 translate-y-[0.2em] animate-pulse rounded-full bg-primary"
+              aria-hidden
+            />
           </p>
         )
       ) : outcome.kind !== 'answered' ? (
@@ -624,19 +636,10 @@ function Turn({
         <p className="text-small italic text-text-muted">{t('auth.assistant.hidden')}</p>
       ) : (
         <>
-          <section
-            className="flex flex-col gap-2 rounded-md border border-l-4 border-border border-l-primary bg-surface p-4"
-            data-testid={`${TEST_ID}.answer`}
-          >
-            <p className="text-small font-semibold text-primary">
-              {t('auth.assistant.answerLabel')}
-            </p>
+          <section className="flex flex-col gap-2" data-testid={`${TEST_ID}.answer`}>
             <p className="whitespace-pre-wrap text-body text-text">
               {outcome.answer.answer ?? t('auth.assistant.noAnswer')}
             </p>
-            {outcome.answer.turnId === null ? null : (
-              <Rating helpful={turn.helpful} onRate={onRate} />
-            )}
           </section>
           {outcome.answer.drafts.map((draft) => (
             <DraftCard key={draft.key} draft={draft} onOpen={onOpenDraft} />
@@ -646,7 +649,7 @@ function Turn({
               <h3 className="text-small font-semibold text-text-muted">
                 {t('auth.assistant.figures')}
               </h3>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] items-start gap-3">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3">
                 {outcome.answer.figures.map((figure) => (
                   <FigureCard
                     key={figure.key}
@@ -656,6 +659,10 @@ function Turn({
                 ))}
               </div>
             </section>
+          )}
+          {/* Rated once the whole answer, its figures too, has been read. */}
+          {outcome.answer.turnId === null ? null : (
+            <Rating helpful={turn.helpful} onRate={onRate} />
           )}
         </>
       )}
@@ -677,13 +684,12 @@ function SummaryCard({
   readonly footer: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <section
-      className="flex flex-col gap-4 rounded-md border border-l-4 border-border border-l-primary bg-surface p-4"
-      data-testid={`${TEST_ID}.summary`}
-    >
+    <section className="flex flex-col gap-5" data-testid={`${TEST_ID}.summary`}>
       <h2 className="text-heading font-semibold text-text">{title}</h2>
       <div className="flex flex-col gap-2">
-        <h3 className="text-body font-semibold text-text">{t('auth.assistant.summary.looks')}</h3>
+        <h3 className="text-small font-semibold text-text-muted">
+          {t('auth.assistant.summary.looks')}
+        </h3>
         {summary.looks.length === 0 ? (
           <p className="text-body text-text">{t('auth.assistant.summary.nothing')}</p>
         ) : (
@@ -707,7 +713,7 @@ function SummaryCard({
             className="flex flex-col gap-2"
             data-testid={`${TEST_ID}.summaryStore`}
           >
-            <h3 className="text-body font-semibold text-text">{store.name}</h3>
+            <h3 className="text-small font-semibold text-text-muted">{store.name}</h3>
             <dl className="flex flex-col gap-1.5">
               {store.rows.map((row) => (
                 <div key={row.key} className="flex items-start justify-between gap-3">
@@ -795,7 +801,7 @@ function Rating({
   readonly onRate: (helpful: boolean) => void;
 }): React.JSX.Element {
   return (
-    <div className="-mb-1 flex items-center gap-1 border-t border-border pt-2">
+    <div className="-mb-1 -ml-2 flex items-center gap-1">
       <IconButton
         icon={ThumbsUp}
         size="sm"

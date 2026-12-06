@@ -365,15 +365,38 @@ export const AskAnswer = z
   .strict();
 export type AskAnswer = z.infer<typeof AskAnswer>;
 
-const ANSWER_SCHEMA: Record<string, unknown> = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['answer', 'followUps'],
-  properties: {
-    answer: { type: 'string' },
-    followUps: { type: 'array', maxItems: AI_FOLLOW_UPS_MAX, items: { type: 'string' } },
-  },
-};
+/** The line between the answer and the follow-up questions in the second call's reply. */
+const FOLLOW_UPS_LINE = /\n[ \t]*-{3,}[ \t]*(?:\n|$)/;
+
+/**
+ * The part of the reply written so far that is the answer, as the person may already read it:
+ * everything before the line that starts the follow-ups, holding back a last line that may be
+ * that line still being written.
+ */
+export function answerSoFar(reply: string): string {
+  const cut = reply.search(FOLLOW_UPS_LINE);
+  if (cut >= 0) return reply.slice(0, cut).trimEnd();
+  const lastBreak = reply.lastIndexOf('\n');
+  if (lastBreak >= 0 && /^[ \t]*-*[ \t]*$/.test(reply.slice(lastBreak + 1))) {
+    return reply.slice(0, lastBreak).trimEnd();
+  }
+  return reply.trimEnd();
+}
+
+/** The second call's whole reply: the answer, then the follow-up questions one per line. */
+export function parseAnswer(reply: string): AskAnswer {
+  const cut = reply.search(FOLLOW_UPS_LINE);
+  const answer = (cut >= 0 ? reply.slice(0, cut) : reply).trim();
+  if (answer === '') throw new Error('the answer is empty');
+  const rest = cut >= 0 ? reply.slice(cut).replace(FOLLOW_UPS_LINE, '') : '';
+  const followUps = rest
+    .split('\n')
+    // "- Bagaimana bulan lalu?", "1. Per teknisi?": the marks are not the question.
+    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+    .filter((line) => line !== '' && line.length <= 200)
+    .slice(0, AI_FOLLOW_UPS_MAX);
+  return { answer: answer.slice(0, MAX_ANSWER_CHARS), followUps };
+}
 
 /** The second call: the answer, worded from the results only, and what to ask next. */
 export function answerRequest(
@@ -389,9 +412,10 @@ estimate or round a figure that is not there, and never do arithmetic beyond add
 figures. Write rupiah as "Rp 1.250.000". Say the period and the stores the figures cover, and
 what a result was narrowed to ("filter"). A "snapshot" result counts what stood at the end of its
 "to" day ("per 30 November"). If a result is empty, say there were none. Today is ${context.today}.
-Plain text, no markdown. Then up to three short follow-up questions the owner would likely ask
-next, in their words ("Bagaimana dengan bulan lalu?", "Per teknisi?"), each answerable by the
-same kinds of figures; none that repeats this question.
+Plain text, no markdown.
+Then a line with only "---", then up to three short follow-up questions the owner would likely ask
+next, one per line, in their words ("Bagaimana dengan bulan lalu?", "Per teknisi?"), each
+answerable by the same kinds of figures; none that repeats this question.
 
 Results (JSON):
 ${JSON.stringify(results)}`,
@@ -399,17 +423,8 @@ ${JSON.stringify(results)}`,
       ...historyMessages(history),
       { role: 'user', parts: [{ kind: 'text', text: question }] },
     ],
-    jsonSchema: ANSWER_SCHEMA,
     maxOutputTokens: 700,
-    parse: (text) => {
-      const parsed = parseJson(AskAnswer, text);
-      const answer = parsed.answer.trim();
-      if (answer === '') throw new Error('the answer is empty');
-      return {
-        answer: answer.slice(0, MAX_ANSWER_CHARS),
-        followUps: parsed.followUps.map((one) => one.trim()).filter((one) => one !== ''),
-      };
-    },
+    parse: parseAnswer,
   };
 }
 

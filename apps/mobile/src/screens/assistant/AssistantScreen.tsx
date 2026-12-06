@@ -15,6 +15,7 @@ import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
   ASSISTANT_EXAMPLES,
   ASSISTANT_QUESTION_MAX,
+  askStepText,
   assistantFailure,
   assistantKept,
   transcribedText,
@@ -130,7 +131,7 @@ export function AssistantScreen({
         if (outcome.kind === 'opened') {
           chat.load(
             outcome.id,
-            outcome.turns.map((turn) => ({ ...turn, stopped: false })),
+            outcome.turns.map((turn) => ({ ...turn, stopped: false, step: null, written: '' })),
           );
           history.close();
         } else {
@@ -564,10 +565,7 @@ function Turn({
             <Text style={styles.muted}>{t('auth.assistant.stopped')}</Text>
           </InlineAction>
         ) : (
-          <View style={styles.asking} accessibilityLiveRegion="polite" testID="assistant-asking">
-            <ActivityIndicator size="small" color={color.primary} />
-            <Text style={styles.muted}>{t('auth.assistant.asking')}</Text>
-          </View>
+          <StreamingAnswer turn={turn} />
         )
       ) : outcome.kind !== 'answered' ? (
         <Banner
@@ -579,14 +577,10 @@ function Turn({
         <Text style={styles.muted}>{t('auth.assistant.hidden')}</Text>
       ) : (
         <>
-          <View style={styles.answerCard} testID="assistant-result">
-            <Text style={styles.answerLabel}>{t('auth.assistant.answerLabel')}</Text>
+          <View style={styles.answerBlock} testID="assistant-result">
             <Text style={styles.answer} testID="assistant-answer">
               {outcome.answer.answer ?? t('auth.assistant.noAnswer')}
             </Text>
-            {outcome.answer.turnId === null ? null : (
-              <Rating helpful={turn.helpful} onRate={onRate} />
-            )}
           </View>
           {outcome.answer.drafts.map((draft) => (
             <DraftCard key={draft.key} draft={draft} onOpen={onOpenDraft} />
@@ -603,9 +597,42 @@ function Turn({
               footer={figureFooter(`${turn.key}:${figure.key}`, figure.spec)}
             />
           ))}
+          {/* Rated once the whole answer, its figures too, has been read. */}
+          {outcome.answer.turnId === null ? null : (
+            <Rating helpful={turn.helpful} onRate={onRate} />
+          )}
         </>
       )}
     </View>
+  );
+}
+
+/**
+ * A question being answered: what the assistant is doing until the first words come, then the
+ * answer as it is written, a mark at its end.
+ */
+function StreamingAnswer({
+  turn,
+}: {
+  readonly turn: ChatTurn<AssistantOutcome>;
+}): React.JSX.Element {
+  if (turn.written === '') {
+    return (
+      <View style={styles.asking} accessibilityLiveRegion="polite" testID="assistant-asking">
+        <View style={styles.askingMark}>
+          <ActivityIndicator size="small" color={color.primary} />
+        </View>
+        <Text style={styles.askingText}>
+          {turn.step === null ? t('auth.assistant.asking') : askStepText(turn.step)}
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <Text style={styles.answer} testID="assistant-writing">
+      {turn.written}
+      <Text style={styles.caret}>{'\u258f'}</Text>
+    </Text>
   );
 }
 
@@ -623,7 +650,7 @@ function SummaryCard({
   readonly footer: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <View style={styles.answerCard} testID="assistant-summary">
+    <View style={styles.answerBlock} testID="assistant-summary">
       <Text style={styles.summaryTitle} accessibilityRole="header">
         {title}
       </Text>
@@ -932,16 +959,26 @@ const styles = StyleSheet.create({
     backgroundColor: color.infoBg,
   },
   askedText: { ...type.body, color: color.text },
-  asking: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: touch.min },
+  // The spinner sits on the first line when a long step wraps.
+  asking: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.sm,
+    paddingVertical: (touch.min - type.bodySm.lineHeight) / 2,
+  },
+  askingMark: { height: type.bodySm.lineHeight, justifyContent: 'center' },
+  askingText: { ...type.bodySm, color: color.textMuted, flex: 1 },
   muted: { ...type.bodySm, color: color.textMuted },
   summaryTitle: { ...type.heading, color: color.text },
   summarySection: {
     gap: space.sm,
-    paddingTop: space.sm,
+    marginTop: space.xs,
+    paddingTop: space.md,
     borderTopWidth: 1,
     borderTopColor: color.border,
   },
-  summaryHeading: { ...type.bodyBold, color: color.text },
+  // A quiet label over each part, so the bold lines under it lead.
+  summaryHeading: { ...type.caption, color: color.textMuted, fontWeight: '700' },
   // The icon sits on the bold line's first row.
   summaryLook: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   summaryLookIcon: { marginTop: (type.bodyBold.lineHeight - size.iconChip) / 2 },
@@ -971,26 +1008,16 @@ const styles = StyleSheet.create({
     color: color.warning,
   },
   summaryUsualStands: { ...type.bodySm, color: color.warning },
-  answerLabel: { ...type.caption, color: color.primary, fontWeight: '700' },
-  answerCard: {
-    gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.md,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
-    borderLeftWidth: 4,
-    borderLeftColor: color.primary,
-  },
+  // An answer reads on the page itself, as a chat answers: no box around it.
+  answerBlock: { gap: space.sm },
+  caret: { color: color.primary },
   answer: { ...type.body, color: color.text },
   rating: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: color.border,
-    marginTop: space.xs,
-    marginBottom: -space.sm,
-    marginLeft: -space.sm,
+    marginVertical: -space.sm,
+    // The first thumb's glyph starts on the answer's left edge.
+    marginLeft: -(touch.min - size.iconChip) / 2,
   },
   thumb: {
     width: touch.min,

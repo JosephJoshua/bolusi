@@ -16,6 +16,7 @@ import {
 } from '../models/assistant/model.js';
 
 import type {
+  AskFollow,
   AssistantPort,
   ChartsFailure,
   ChartsPort,
@@ -73,7 +74,11 @@ export interface AssistantControls {
    * Asks, in `conversationId` when it follows on from earlier questions. Never rejects: a failure
    * is an outcome the screen explains.
    */
-  readonly ask: (question: string, conversationId?: string) => Promise<AssistantOutcome>;
+  readonly ask: (
+    question: string,
+    conversationId?: string,
+    follow?: AskFollow,
+  ) => Promise<AssistantOutcome>;
   /** The person's own conversations, newest first. Never rejects. */
   readonly conversations: () => Promise<ConversationsOutcome>;
   /** A kept conversation, to read and ask on in. Never rejects. */
@@ -114,14 +119,17 @@ export function createAssistantControls(deps: {
   // Unreachable from the screens (they are behind a session), so never sent anonymously.
   const acting = (): string | null => deps.session.staffContext()?.actingUserId ?? null;
   return {
-    ask: async (question, conversationId) => {
+    ask: async (question, conversationId, follow) => {
       const actingUserId = acting();
       if (actingUserId === null) return { kind: 'denied' };
-      const outcome = await deps.port({
-        actingUserId,
-        question,
-        ...(conversationId === undefined ? {} : { conversationId }),
-      });
+      const outcome = await deps.port(
+        {
+          actingUserId,
+          question,
+          ...(conversationId === undefined ? {} : { conversationId }),
+        },
+        follow,
+      );
       return outcome.kind === 'answered'
         ? { kind: 'answered', answer: assistantAnswer(outcome.res) }
         : outcome;
