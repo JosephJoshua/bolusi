@@ -195,7 +195,8 @@ export function answeredDraft(draft: AiDraft, index: number): AnsweredDraft {
       lines: [
         t('auth.assistant.draft.message.servisan', {
           number: draft.ticketNumber,
-          device: draft.device,
+          // The phone's name stays on one line ("Samsung Galaxy A14"), never split mid-name.
+          device: draft.device.replace(/ /g, '\u00a0'),
         }),
       ],
       quote: draft.note,

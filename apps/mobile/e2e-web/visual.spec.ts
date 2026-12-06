@@ -714,7 +714,7 @@ test('Tanya AI: a message to a customer is written, and opens in WhatsApp on the
   await page.getByTestId('assistant-composer.send').click();
   const draft = page.getByTestId('assistant-draft');
   await expect(draft).toContainText('Yohanis Wenda');
-  await expect(draft).toContainText('Servisan K7Q-0012 · Samsung Galaxy A14');
+  await expect(draft).toContainText('Servisan K7Q-0012 · Samsung\u00a0Galaxy\u00a0A14');
   await check(page, 'screens', 'assistant-draft-message');
   // WhatsApp opens on the customer's number with the greeting, the news and the servisan number;
   // nothing is sent until the person presses send there.

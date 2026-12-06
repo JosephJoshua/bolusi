@@ -436,7 +436,7 @@ function demoAnswer(question: string): AskRes {
           ticketNumber: 'K7Q-0012',
           customerName: 'Yohanis Wenda',
           device: 'Samsung Galaxy A14',
-          note: 'LCD pengganti masih dalam pengiriman dari supplier. Kami kabari lagi begitu HP selesai diperbaiki.',
+          note: 'LCD pengganti masih dalam pengiriman dari supplier. Kami akan mengabari Anda setelah HP selesai diperbaiki.',
         },
       ],
     };
