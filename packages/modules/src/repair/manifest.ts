@@ -47,6 +47,8 @@ import {
   correctTicketDetailsInput,
   undoHandoverHandler,
   undoHandoverInput,
+  releaseDeviceHandler,
+  releaseDeviceInput,
   correctDownPaymentHandler,
   correctDownPaymentInput,
   declineProposalHandler,
@@ -261,17 +263,28 @@ export const repairModuleManifest = {
       decision: true,
       description: 'Can open a warranty claim after the warranty ended, or charge for a claim.',
     },
+    [REPAIR_PERMISSION.releaseDevice]: {
+      scope: 'store',
+      // Giving up on a customer's phone ends the store's duty to hand it back: owners only.
+      isDangerous: true,
+      decision: true,
+      description: "Can release a finished phone nobody collected after the store's waiting days.",
+    },
     [REPAIR_PERMISSION.managePrices]: {
       scope: 'tenant',
       isDangerous: false,
+      // What every store charges, as the sales list's prices are: proven with the approval PIN on a
+      // shared device, so nobody at the counter changes it in the owner's name.
+      decision: true,
       description: 'Can change the repair price list every store quotes from.',
     },
     [REPAIR_PERMISSION.setStorePrices]: {
       scope: 'store',
       // A store price below the list's lowers the floor every intake is held to, with no discount.
       isDangerous: true,
-      // A setting an owner changes now and then, as cancel fees are, not a decision on a servisan.
-      decision: false,
+      // What this store charges, as the sales module's store prices: proven with the approval PIN on a
+      // shared device, so nobody at the counter lowers it in the owner's name.
+      decision: true,
       description: "Can set the store's own prices instead of the price list's.",
     },
   },
@@ -361,6 +374,11 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.handover,
       input: returnDeviceInput,
       handler: returnDeviceHandler,
+    },
+    releaseDevice: {
+      permission: REPAIR_PERMISSION.releaseDevice,
+      input: releaseDeviceInput,
+      handler: releaseDeviceHandler,
     },
     undoHandover: {
       permission: REPAIR_PERMISSION.cancel,

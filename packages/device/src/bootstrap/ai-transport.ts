@@ -420,6 +420,12 @@ export interface ConversationsPort {
     readonly turnId: string;
     readonly helpful: boolean;
   }): Promise<'rated' | ChartsFailure>;
+  /** The person's summary of today as a conversation of theirs, counted now. */
+  openSummary(input: {
+    readonly actingUserId: string;
+  }): Promise<
+    { readonly kind: 'opened'; readonly res: ConversationRes } | { readonly kind: ChartsFailure }
+  >;
   /** Writes down a question asked out loud, to check before it is asked. */
   transcribe: TranscriberPort;
 }
@@ -457,6 +463,16 @@ export function createFetchConversations(config: AiTransportConfig): Conversatio
       );
       if (typeof response === 'string') return response;
       return response.ok ? 'rated' : 'unavailable';
+    },
+    openSummary: async ({ actingUserId }) => {
+      const response = await personCall(config, actingUserId, '/summary/open', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      if (typeof response === 'string') return { kind: response };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = ConversationRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'opened', res: parsed.data } : { kind: 'unavailable' };
     },
     transcribe: fetchTranscriber(config),
   };

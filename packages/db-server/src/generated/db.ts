@@ -56,6 +56,7 @@ export interface AiCharts {
 export interface AiConversations {
   createdAt: Int8;
   id: string;
+  summaryDay: string | null;
   tenantId: string;
   title: string;
   updatedAt: Int8;
@@ -93,6 +94,7 @@ export interface AiTurns {
   queries: Json;
   question: string;
   results: Json;
+  summary: Json | null;
   tenantId: string;
   today: string;
 }

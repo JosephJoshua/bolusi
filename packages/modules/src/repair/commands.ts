@@ -1135,6 +1135,31 @@ export async function undoHandoverHandler(
   };
 }
 
+export const releaseDeviceInput = z
+  .object({ ticketId: z.string().min(1), reason: zRequiredText(500), photo: zMediaRef })
+  .strict();
+export type ReleaseDeviceInput = z.input<typeof releaseDeviceInput>;
+
+/**
+ * Lepas HP: an owner lets go of a finished phone nobody collected, with why and a photo of it. It
+ * charges nothing; what was paid stays paid (repair.device_released).
+ */
+export async function releaseDeviceHandler(
+  input: z.output<typeof releaseDeviceInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  return {
+    ops: [
+      ticketOp(ctx, ticket.id, REPAIR_OP.deviceReleased, {
+        reason: input.reason,
+        photo: input.photo,
+      }),
+    ],
+    result: { ticketId: ticket.id },
+  };
+}
+
 export const correctTicketDetailsInput = z
   .object({
     ticketId: z.string().min(1),

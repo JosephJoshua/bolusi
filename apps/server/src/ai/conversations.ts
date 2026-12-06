@@ -7,6 +7,7 @@ import {
   AiDraft,
   MeasureReq,
   MeasureRes,
+  SummaryRes,
   type ConversationRes,
   type ConversationTurn,
   type ConversationsRes,
@@ -26,6 +27,7 @@ const StoredQueries = z.array(MeasureReq);
 const StoredResults = z.array(MeasureRes);
 const StoredFollowUps = z.array(z.string());
 const StoredDrafts = z.array(AiDraft);
+const StoredSummary = SummaryRes.nullable();
 
 function titleOf(question: string): string {
   if (question.length <= TITLE_MAX) return question;
@@ -177,6 +179,7 @@ export async function readConversation(
       'results',
       'followUps',
       'drafts',
+      'summary',
       'today',
       'helpful',
       'createdAt',
@@ -185,23 +188,33 @@ export async function readConversation(
     .orderBy('createdAt')
     .execute();
   const allowed = new Map<string, ReadonlySet<string>>();
-  const mayRead = async (result: MeasureRes): Promise<boolean> => {
-    const permission = measurePermission(result.measure);
+  const storesFor = async (permission: string): Promise<ReadonlySet<string>> => {
     let stores = allowed.get(permission);
     if (stores === undefined) {
       stores = new Set(await readable(permission));
       allowed.set(permission, stores);
     }
-    const readableStores = stores;
+    return stores;
+  };
+  const mayRead = async (result: MeasureRes): Promise<boolean> => {
+    const readableStores = await storesFor(measurePermission(result.measure));
     return result.stores.every((store) => readableStores.has(store.id));
   };
   const turns: ConversationTurn[] = [];
   for (const row of rows) {
     const results = StoredResults.catch([]).parse(row.results);
     const drafts = StoredDrafts.catch([]).parse(row.drafts);
+    const summary = StoredSummary.catch(null).parse(row.summary);
     let hidden = false;
     for (const result of results) {
       if (!(await mayRead(result))) hidden = true;
+    }
+    // A summary is shown again only while every figure in it may still be read in its store.
+    for (const store of summary?.stores ?? []) {
+      for (const figure of [...store.figures, ...store.checks]) {
+        const stores = await storesFor(measurePermission(figure.measure));
+        if (!stores.has(store.id)) hidden = true;
+      }
     }
     turns.push({
       id: row.id,
@@ -212,6 +225,7 @@ export async function readConversation(
       today: row.today,
       followUps: hidden ? [] : StoredFollowUps.catch([]).parse(row.followUps),
       ...(drafts.length === 0 ? {} : { drafts }),
+      ...(summary === null || hidden ? {} : { summary }),
       helpful: row.helpful,
       askedAt: Number(row.createdAt),
     });
@@ -249,4 +263,73 @@ export async function rateTurn(
     .where('conversationId', '=', conversationId)
     .executeTakeFirst();
   return Number(updated.numUpdatedRows) > 0;
+}
+
+/**
+ * The person's summary of a store day as a conversation of theirs: the same day opens the same
+ * conversation, its first turn counted again so it shows the day as it stands now, and any
+ * follow-up questions kept below it.
+ */
+export async function keepSummary(
+  db: TenantDb,
+  args: {
+    readonly tenantId: string;
+    readonly userId: string;
+    readonly summary: SummaryRes;
+    readonly title: string;
+    readonly answer: string;
+    readonly today: string;
+    readonly now: number;
+  },
+): Promise<string> {
+  const found = await db
+    .selectFrom('aiConversations')
+    .select('id')
+    .where('userId', '=', args.userId)
+    .where('summaryDay', '=', args.summary.day)
+    .executeTakeFirst();
+  if (found !== undefined) {
+    const first = await db
+      .selectFrom('aiTurns')
+      .select('id')
+      .where('conversationId', '=', found.id)
+      .orderBy('createdAt')
+      .limit(1)
+      .executeTakeFirstOrThrow();
+    await db
+      .updateTable('aiTurns')
+      .set({ answer: args.answer, summary: JSON.stringify(args.summary), today: args.today })
+      .where('id', '=', first.id)
+      .execute();
+    await db
+      .updateTable('aiConversations')
+      .set({ updatedAt: String(args.now) })
+      .where('id', '=', found.id)
+      .execute();
+    return found.id;
+  }
+  const { conversationId } = await keepTurn(db, {
+    tenantId: args.tenantId,
+    userId: args.userId,
+    conversationId: undefined,
+    question: args.title,
+    answer: args.answer,
+    queries: [],
+    results: [],
+    followUps: [],
+    drafts: [],
+    today: args.today,
+    now: args.now,
+  });
+  await db
+    .updateTable('aiConversations')
+    .set({ summaryDay: args.summary.day })
+    .where('id', '=', conversationId)
+    .execute();
+  await db
+    .updateTable('aiTurns')
+    .set({ summary: JSON.stringify(args.summary) })
+    .where('conversationId', '=', conversationId)
+    .execute();
+  return conversationId;
 }

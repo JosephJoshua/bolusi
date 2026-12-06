@@ -191,6 +191,23 @@ describe("a store's own price", () => {
     expect((await list(h))[0]).toMatchObject({ storeAmount: null, amount: 450_000 });
   });
 
+  test('on a shared device the owner proves both lists with the approval PIN', async () => {
+    let proven = true;
+    const h = await openRepairHarness(14, undefined, { decisionProven: () => proven });
+    open.push(h);
+    const [lcd] = await saveRows(h, [LCD_A12]);
+    proven = false;
+
+    // Without the PIN nobody at the counter changes what customers pay in the owner's name.
+    await expect(saveRows(h, [BATTERY_NOTE10])).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
+    await expect(
+      h.run('setStorePrices', { prices: [{ priceId: lcd!, amount: 1 }] }, h.storeOwnerId),
+    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    expect((await list(h))[0]).toMatchObject({ storeAmount: null, amount: 450_000 });
+  });
+
   test('the counter may not set it, and it must point at a price that exists', async () => {
     const h = await harness(9);
     const [lcd] = await saveRows(h, [LCD_A12]);

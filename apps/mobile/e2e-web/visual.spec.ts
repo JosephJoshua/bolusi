@@ -516,6 +516,27 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await expect(page.getByTestId('assistant-conversation')).toHaveCount(2);
 });
 
+test("Tanya AI: today's summary opens as a conversation, what needs a look first", async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  await page.getByTestId('assistant-summary-open').click();
+  const summary = page.getByTestId('assistant-summary');
+  await expect(summary).toBeVisible();
+  await expect(page.getByTestId('assistant-summary-look')).toHaveCount(4);
+  await expect(summary).toContainText('Pengembalian dana');
+  await check(page, 'screens', 'assistant-summary');
+  await page.getByTestId('assistant-summary-store').last().scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'assistant-summary-stores');
+  // A follow-up is asked in the same conversation.
+  await page
+    .getByTestId('assistant-question.field')
+    .first()
+    .fill('Berapa servisan masuk minggu ini?');
+  await page.getByTestId('assistant-ask').click();
+  await expect(page.getByTestId('assistant-turn')).toHaveCount(2);
+});
+
 test('Tanya AI: a question asked out loud lands in the field to check before asking', async ({
   page,
 }) => {

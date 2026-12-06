@@ -12,12 +12,14 @@ import {
   type ConversationRes,
   type ConversationsRes,
   type MeasureRes,
+  type SummaryRes,
 } from '@bolusi/schemas';
 import { formatMoney, formatNumber, formatShortAmount, t } from '@bolusi/i18n';
 
 import { aiMonthName } from '../ai-limits/model.js';
 
 import { chartSpec } from './spec.js';
+import { summaryView, type SummaryView } from './summary.js';
 
 /** The longest question the server takes. */
 export const ASSISTANT_QUESTION_MAX = 500;
@@ -122,6 +124,8 @@ export interface AssistantAnswer {
   readonly followUps: readonly string[];
   /** Work filled in from the question, to open on its usual screen; never saved here. */
   readonly drafts: readonly AnsweredDraft[];
+  /** The evening summary the answer is, shown in place of its words; null for any other answer. */
+  readonly summary: SummaryView | null;
   /** The conversation and turn it was kept as, when the server kept it. */
   readonly conversationId: string | null;
   readonly turnId: string | null;
@@ -306,7 +310,7 @@ export function assistantFigure(result: MeasureRes, index: number): AssistantFig
   };
 }
 
-export function assistantAnswer(res: AskRes): AssistantAnswer {
+export function assistantAnswer(res: AskRes, summary?: SummaryRes): AssistantAnswer {
   return {
     // An amount never breaks after "Rp", however the model spaced it.
     answer: res.answer === null ? null : res.answer.replace(/\bRp\s+(?=\d)/g, 'Rp\u00A0'),
@@ -316,6 +320,7 @@ export function assistantAnswer(res: AskRes): AssistantAnswer {
     })),
     followUps: res.followUps ?? [],
     drafts: (res.drafts ?? []).map(answeredDraft),
+    summary: summary === undefined ? null : summaryView(summary),
     conversationId: res.conversationId ?? null,
     turnId: res.turnId ?? null,
   };
@@ -374,15 +379,18 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
     question: turn.question,
     outcome: {
       kind: 'answered',
-      answer: assistantAnswer({
-        answer: turn.answer,
-        results: turn.results,
-        today: turn.today,
-        followUps: turn.followUps,
-        ...(turn.drafts === undefined ? {} : { drafts: turn.drafts }),
-        conversationId: res.id,
-        turnId: turn.id,
-      }),
+      answer: assistantAnswer(
+        {
+          answer: turn.answer,
+          results: turn.results,
+          today: turn.today,
+          followUps: turn.followUps,
+          ...(turn.drafts === undefined ? {} : { drafts: turn.drafts }),
+          conversationId: res.id,
+          turnId: turn.id,
+        },
+        turn.summary,
+      ),
     },
     hidden: turn.hidden === true,
     helpful: turn.helpful,

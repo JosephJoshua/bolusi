@@ -3,6 +3,7 @@
 import {
   AI_VOICE_MAX_BYTES,
   type AskRes,
+  type ConversationRes,
   type MeasureRes,
   type OverviewRes,
   type SummaryRes,
@@ -1344,6 +1345,45 @@ test('the evening summary sets each store day beside its usual day and says what
   expect((await summary(device.token, p.ownerUserId, '2026-02-31')).status).toBe(422);
   expect((await summary(device.token, p.ownerUserId, '2026-13-01')).status).toBe(422);
   expect((await summary(device.token, p.ownerUserId, '2026-12-01')).status).toBe(422);
+
+  // Opened in Tanya AI, the summary is a conversation of the person's own, worded from the counts
+  // with no model call; opened again the same day, it is the same conversation, counted again.
+  const open = async (userId: string) => {
+    const res = await h.app.request('http://srv.test/v1/ai/summary/open', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${device.token}`,
+        ...(await asPerson(h, device.token, userId)),
+      },
+      body: JSON.stringify({ day: '2026-11-30' }),
+    });
+    return { status: res.status, body: (await res.json()) as ConversationRes };
+  };
+  const opened = await open(p.ownerUserId);
+  expect(opened.status).toBe(200);
+  expect(opened.body.title).toBe('Ringkasan 30\u00a0November\u00a02026');
+  const [first] = opened.body.turns;
+  expect(first!.answer).toContain('Sorong Kota: pengembalian dana Rp\u00a0750.000');
+  expect(first!.summary?.stores.map((store) => store.id)).toContain(storeA);
+  expect(calls).toHaveLength(0);
+  const again = await open(p.ownerUserId);
+  expect(again.body.id).toBe(opened.body.id);
+  expect(again.body.turns).toHaveLength(1);
+  // A follow-up reads the summary's words.
+  plan = { queries: [], cannot: 'Tidak bisa.', clarify: null, cost: null };
+  await askIn(device.token, p.ownerUserId, 'Kenapa refund tinggi?', opened.body.id);
+  const history = calls
+    .at(-1)!
+    .messages.flatMap((message) => message.parts.map((part) => ('text' in part ? part.text : '')))
+    .join('\n');
+  expect(history).toContain('pengembalian dana Rp\u00a0750.000');
+  // The Manajer's own summary is theirs, of their store only.
+  const theirsOpened = await open(manager);
+  expect(theirsOpened.body.id).not.toBe(opened.body.id);
+  expect(theirsOpened.body.turns[0]!.summary?.stores.map((store) => store.id)).toStrictEqual([
+    storeA,
+  ]);
 });
 
 test('cash is read from the drawers only, a drawer kept to some roles only for who manages accounts', async () => {

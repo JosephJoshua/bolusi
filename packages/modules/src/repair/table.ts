@@ -61,7 +61,11 @@ export function facetCount(facets: TicketFacets): number {
 }
 
 /** Every status a search can find. */
-export const TICKET_STATUSES: readonly TicketStatus[] = [...REPAIR_OUTCOMES, 'returned'];
+export const TICKET_STATUSES: readonly TicketStatus[] = [
+  ...REPAIR_OUTCOMES,
+  'returned',
+  'released',
+];
 
 /**
  * The statuses worth offering in a queue: the ones it can hold. Search spans every ticket, so it
@@ -114,7 +118,8 @@ export function tableFilter(
     // store, so a status there is an outcome); the board drops the rest when the queue changes.
     const allowed = statusChoices(view);
     const outcomes = facets.statuses.filter(
-      (status): status is RepairOutcome => status !== 'returned' && allowed.includes(status),
+      (status): status is RepairOutcome =>
+        status !== 'returned' && status !== 'released' && allowed.includes(status),
     );
     if (outcomes.length > 0) filter.outcomes = [...outcomes];
   }

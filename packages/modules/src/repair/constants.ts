@@ -76,6 +76,11 @@ export const REPAIR_OP = {
    * who paid on a phone that had not heard of the cancel, or to let them off.
    */
   cancelFeeChanged: 'repair.cancel_fee_changed',
+  /**
+   * Lepas HP: an owner gives up on a finished phone nobody collected. It leaves the store's
+   * servisan for good; nothing more is charged, and a down payment stays with the store.
+   */
+  deviceReleased: 'repair.device_released',
   /** The counter corrects what intake wrote down about the phone or the customer. */
   ticketDetailsCorrected: 'repair.ticket_details_corrected',
   intakeOptionsChanged: 'repair.intake_options_changed',
@@ -153,6 +158,8 @@ export const REPAIR_PERMISSION = {
   setUncollectedDays: 'repair.set_uncollected_days',
   /** Store-scoped: open a warranty claim after the warranty ended, or charge for one (owners). */
   warrantyException: 'repair.warranty_exception',
+  /** Store-scoped: give up on a phone nobody collected (Lepas HP). Owners only. */
+  releaseDevice: 'repair.release_device',
   /** Tenant-scoped: edit the price list every store quotes from. */
   managePrices: 'repair.manage_prices',
   /** Store-scoped: charge a different price than the business's list at this store. */
@@ -186,8 +193,11 @@ export const IN_PROGRESS_OUTCOMES = [
  */
 export const LATE_OUTCOMES = ['received', 'in_repair'] as const satisfies readonly RepairOutcome[];
 
-/** Where the device is. "Cancelled, still in store" is outcome=cancelled + location=in_store. */
-export const DEVICE_LOCATIONS = ['in_store', 'returned'] as const;
+/**
+ * Where the device is. "Cancelled, still in store" is outcome=cancelled + location=in_store;
+ * `released` is a finished phone nobody collected that an owner let go of (Lepas HP).
+ */
+export const DEVICE_LOCATIONS = ['in_store', 'returned', 'released'] as const;
 export type DeviceLocation = (typeof DEVICE_LOCATIONS)[number];
 
 /**
@@ -287,6 +297,9 @@ export const MAX_REVIEW_LINK = 500;
 export const HANDOVER_UNDO_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export const HANDOVER_PHOTO_SLOTS = ['handover', 'signature'] as const;
+
+/** The photo of a released phone, as the owner let it go. */
+export const RELEASE_PHOTO_SLOT = 'released';
 export type HandoverPhotoSlot = (typeof HANDOVER_PHOTO_SLOTS)[number];
 
 /** The largest rupiah amount one price line may carry, either way. */

@@ -364,7 +364,8 @@ async function checkUse(
     useId: payload.use.id,
     action,
     db: ctx.db,
-    holdsPermission: (userId, permissionId) => ctx.holdsPermission(userId, permissionId),
+    holdsPermission: (userId, permissionId, options) =>
+      ctx.holdsPermission(userId, permissionId, options),
   });
   // The label is only for display, but it is signed: it must say what the use really is.
   if (label !== payload.use.label) {
@@ -441,7 +442,8 @@ export function stockReceivedRule(sources: AllStockSourceTargets): Rule {
       itemId: payload.itemId,
       qty: payload.qty,
       db: ctx.db,
-      holdsPermission: (userId, permissionId) => ctx.holdsPermission(userId, permissionId),
+      holdsPermission: (userId, permissionId, options) =>
+        ctx.holdsPermission(userId, permissionId, options),
     });
     if (label !== payload.source.label) {
       throw refuse('wrongSource', {
@@ -580,7 +582,8 @@ export function stockReturnedRule(sinks: StockSinkTargets): Rule {
       itemId: payload.itemId,
       qty: payload.qty,
       db: ctx.db,
-      holdsPermission: (userId, permissionId) => ctx.holdsPermission(userId, permissionId),
+      holdsPermission: (userId, permissionId, options) =>
+        ctx.holdsPermission(userId, permissionId, options),
     });
     if (label !== payload.sink.label) {
       throw refuse('wrongSource', {

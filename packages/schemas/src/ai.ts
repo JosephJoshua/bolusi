@@ -399,6 +399,13 @@ export const SummaryRes = z.object({
 });
 export type SummaryRes = z.infer<typeof SummaryRes>;
 
+/**
+ * POST /v1/ai/summary/open: the person's summary of a store day (today by default) as a Tanya AI
+ * conversation of theirs, so follow-up questions read it; the same day opens the same conversation.
+ */
+export const SummaryOpenReq = z.object({ day: zDay.optional() }).strict();
+export type SummaryOpenReq = z.infer<typeof SummaryOpenReq>;
+
 // ============ POST /v1/ai/ask ============
 /** The most follow-up questions offered under one answer. */
 export const AI_FOLLOW_UPS_MAX = 3;
@@ -526,6 +533,8 @@ export const ConversationTurn = z.object({
   followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX),
   /** Work drafted from it, to open filled again. */
   drafts: z.array(AiDraft).max(1).optional(),
+  /** The evening summary this turn shows: the store day's figures beside the usual day. */
+  summary: SummaryRes.optional(),
   /** The person's thumbs up (true) or down (false), if given. */
   helpful: z.boolean().nullable(),
   /** Epoch ms. */

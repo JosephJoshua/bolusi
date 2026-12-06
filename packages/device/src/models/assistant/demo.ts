@@ -1,6 +1,12 @@
 // "Tanya AI" in the visual harnesses (PC demo, phone web gallery): canned answers through the same
 // controls the apps use on a server, so the screens draw real figures. NODE-SAFE.
-import { AI_CHARTS_MAX, type AskRes, type ChartSpec, type MeasureRes } from '@bolusi/schemas';
+import {
+  AI_CHARTS_MAX,
+  type AskRes,
+  type ChartSpec,
+  type MeasureRes,
+  type SummaryRes,
+} from '@bolusi/schemas';
 
 import type { AssistantControls } from '../../bootstrap/assistant.js';
 import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
@@ -188,8 +194,135 @@ const FIGURES: readonly MeasureRes[] = [ANSWER, MONTH, COSTS, PARTS, STOCK].flat
 interface DemoConversation {
   readonly id: string;
   updatedAt: number;
-  readonly turns: { readonly id: string; readonly question: string; readonly res: AskRes }[];
+  readonly turns: {
+    readonly id: string;
+    readonly question: string;
+    readonly res: AskRes;
+    readonly summary?: SummaryRes;
+  }[];
 }
+
+/** The demo's store day: one refund well past the usual, two servisan late, a slow Sentani. */
+const DEMO_SUMMARY: SummaryRes = {
+  day: DEMO_TODAY,
+  stores: [
+    {
+      id: '01920000-0000-7000-8000-000000000001',
+      name: 'Sentani',
+      figures: [
+        {
+          measure: 'repair.received',
+          unit: 'count',
+          value: 2,
+          usual: { median: 9, low: 3, high: 16 },
+          stands: 'low',
+        },
+        {
+          measure: 'repair.returned',
+          unit: 'count',
+          value: 5,
+          usual: { median: 7, low: 1, high: 13 },
+          stands: null,
+        },
+        {
+          measure: 'repair.cancelled',
+          unit: 'count',
+          value: 0,
+          usual: { median: 0, low: 0, high: 3 },
+          stands: null,
+        },
+        {
+          measure: 'money.payments',
+          unit: 'rupiah',
+          value: 1_850_000,
+          usual: { median: 2_400_000, low: 600_000, high: 4_200_000 },
+          stands: null,
+        },
+        {
+          measure: 'money.refunds',
+          unit: 'rupiah',
+          value: 0,
+          usual: { median: 0, low: 0, high: 300_000 },
+          stands: null,
+        },
+        {
+          measure: 'money.costs',
+          unit: 'rupiah',
+          value: 75_000,
+          usual: { median: 50_000, low: 0, high: 350_000 },
+          stands: null,
+        },
+      ],
+      checks: [
+        { measure: 'repair.late', value: 0 },
+        { measure: 'inventory.low', value: 1 },
+      ],
+    },
+    {
+      id: '01920000-0000-7000-8000-000000000002',
+      name: 'Sorong Kota',
+      figures: [
+        {
+          measure: 'repair.received',
+          unit: 'count',
+          value: 12,
+          usual: { median: 11, low: 3, high: 19 },
+          stands: null,
+        },
+        {
+          measure: 'repair.returned',
+          unit: 'count',
+          value: 9,
+          usual: { median: 10, low: 2, high: 18 },
+          stands: null,
+        },
+        {
+          measure: 'repair.cancelled',
+          unit: 'count',
+          value: 1,
+          usual: { median: 0, low: 0, high: 3 },
+          stands: null,
+        },
+        {
+          measure: 'money.payments',
+          unit: 'rupiah',
+          value: 3_450_000,
+          usual: { median: 3_100_000, low: 775_000, high: 5_425_000 },
+          stands: null,
+        },
+        {
+          measure: 'money.refunds',
+          unit: 'rupiah',
+          value: 750_000,
+          usual: { median: 0, low: 0, high: 300_000 },
+          stands: 'high',
+        },
+        {
+          measure: 'money.costs',
+          unit: 'rupiah',
+          value: 120_000,
+          usual: { median: 80_000, low: 0, high: 380_000 },
+          stands: null,
+        },
+      ],
+      checks: [
+        { measure: 'repair.late', value: 2 },
+        { measure: 'inventory.low', value: 0 },
+      ],
+    },
+  ],
+};
+
+const DEMO_SUMMARY_ANSWER = [
+  'Perlu dilihat:',
+  '- Sentani: hanya 2 servisan masuk, biasanya sekitar 9.',
+  '- Sentani: 1 sparepart hampir habis.',
+  '- Sorong Kota: pengembalian dana Rp\u00a0750.000, biasanya paling banyak Rp\u00a0300.000.',
+  '- Sorong Kota: 2 servisan terlambat.',
+  '',
+  'Sentani: 2 servisan masuk, 5 diambil, pembayaran Rp\u00a01.850.000.',
+  'Sorong Kota: 12 servisan masuk, 9 diambil, pembayaran Rp\u00a03.450.000.',
+].join('\n');
 
 /** The canned answer a question gets; "gaji" it cannot answer, "servisan" alone it asks back. */
 function demoAnswer(question: string): AskRes {
@@ -278,6 +411,7 @@ export function createDemoAssistantControls({
       results: turn.res.results,
       today: DEMO_TODAY,
       followUps: turn.res.followUps ?? [],
+      ...(turn.summary === undefined ? {} : { summary: turn.summary }),
       helpful: null,
       askedAt: one.updatedAt,
     })),
@@ -334,6 +468,28 @@ export function createDemoAssistantControls({
       await new Promise((resolve) => setTimeout(resolve, 300));
       const one = conversations.find((each) => each.id === id);
       if (one === undefined) return { kind: 'gone' };
+      const res = conversationRes(one);
+      return { kind: 'opened', id: res.id, title: res.title, turns: conversationTurns(res) };
+    },
+    openSummary: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const id = '01920000-0000-7000-8000-0000000a0f00';
+      let one = conversations.find((each) => each.id === id);
+      if (one === undefined) {
+        one = {
+          id,
+          updatedAt: Date.now(),
+          turns: [
+            {
+              id: demoTurnId(),
+              question: 'Ringkasan 30\u00a0November\u00a02026',
+              res: { answer: DEMO_SUMMARY_ANSWER, results: [] },
+              summary: DEMO_SUMMARY,
+            },
+          ],
+        };
+        conversations.unshift(one);
+      }
       const res = conversationRes(one);
       return { kind: 'opened', id: res.id, title: res.title, turns: conversationTurns(res) };
     },

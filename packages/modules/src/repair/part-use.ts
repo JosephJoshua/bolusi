@@ -93,11 +93,16 @@ export const repairPartUse: PartUseTarget = {
     if (ticket.outcome === 'cancelled' && op.type === INVENTORY_OP.itemTaken && !wasInWork) {
       throw notInWork();
     }
-    if (await holdsPermission(op.userId, INVENTORY_PERMISSION.correctUse)) return label;
-    if (!partsInWork(ticket) && !wasInWork) throw notInWork();
+    // Correcting a servisan no longer in work is the owner's decision; within work their power only
+    // stands in for the technician's, which decides nothing.
+    if (!partsInWork(ticket) && !wasInWork) {
+      if (await holdsPermission(op.userId, INVENTORY_PERMISSION.correctUse)) return label;
+      throw notInWork();
+    }
     if (
       ticket.technicianId !== op.userId &&
-      !(await holdsPermission(op.userId, REPAIR_PERMISSION.assign))
+      !(await holdsPermission(op.userId, REPAIR_PERMISSION.assign)) &&
+      !(await holdsPermission(op.userId, INVENTORY_PERMISSION.correctUse, { uses: false }))
     ) {
       throw refuse('partsNotYours', {
         code: 'PERMISSION_DENIED',

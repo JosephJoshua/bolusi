@@ -601,6 +601,15 @@ for (const [width, height] of [
     await page.getByTestId('desktop.assistant.voiceDone').click();
     await expect(page.getByText('Rekaman terlalu pendek.')).toBeVisible();
     await check(`assistant-voice-short-${size}`);
+    // Today's summary opens as a conversation, what needs a look first.
+    await page.getByRole('button', { name: 'Tutup' }).last().click();
+    await page.getByTestId('desktop.assistant.summaryOpen').click();
+    await expect(page.getByTestId('desktop.assistant.summary')).toContainText('Pengembalian dana');
+    await page
+      .getByTestId('desktop.assistant.summary')
+      .evaluate((card) => card.scrollIntoView({ block: 'start' }));
+    await expect(page.getByTestId('desktop.assistant.summaryLook')).toHaveCount(4);
+    await check(`assistant-summary-${size}`);
     // An earlier conversation opens with its questions and answers, to ask on in.
     await page.getByTestId('desktop.assistant.conversation').last().click();
     await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(2);
