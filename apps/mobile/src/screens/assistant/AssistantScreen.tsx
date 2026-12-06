@@ -19,7 +19,9 @@ import {
   assistantFailure,
   assistantKept,
   transcribedText,
+  draftOpener,
   type AnsweredDraft,
+  type DraftOpeners,
   voiceFailure,
   voiceListening,
   type AssistantConversation,
@@ -40,7 +42,7 @@ import {
   type Voice,
   type VoiceRecorder,
 } from '@bolusi/modules/screen-kit';
-import { AI_CONVERSATION_KEEP_DAYS, type AiDraft, type ChartSpec } from '@bolusi/schemas';
+import { AI_CONVERSATION_KEEP_DAYS, type ChartSpec } from '@bolusi/schemas';
 import {
   ActionChip,
   AppShell,
@@ -73,12 +75,14 @@ export interface AssistantScreenProps {
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   readonly onClose: () => void;
   /** Opens a drafted piece of work filled on its usual screen; absent where it cannot open. */
-  readonly onOpenDraft?: ((draft: AiDraft) => void) | undefined;
+  readonly draftOpeners?: DraftOpeners | undefined;
   /** Opens on this store day's summary (from the evening notification or Beranda). */
   readonly summaryDay?: string | undefined;
 }
 
 const NO_RECORDER = (): undefined => undefined;
+/** Nowhere to open drafted work: its card shows without the button. */
+const NO_OPENERS: DraftOpeners = {};
 
 /** What `opening` holds while today's summary is being counted. */
 const SUMMARY_OPENING = 'summary';
@@ -87,7 +91,7 @@ export function AssistantScreen({
   controls,
   useVoiceRecorder = NO_RECORDER,
   onClose,
-  onOpenDraft,
+  draftOpeners = NO_OPENERS,
   summaryDay,
 }: AssistantScreenProps): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
@@ -273,7 +277,7 @@ export function AssistantScreen({
           asking={chat.asking}
           onAsk={chat.ask}
           onRate={chat.rate}
-          onOpenDraft={onOpenDraft}
+          draftOpeners={draftOpeners}
           onOpenSummary={() => openSummary()}
           summaryOpening={opening === SUMMARY_OPENING}
           verdicts={verdicts}
@@ -295,7 +299,7 @@ function Conversation({
   asking,
   onAsk,
   onRate,
-  onOpenDraft,
+  draftOpeners,
   onOpenSummary,
   summaryOpening,
   verdicts,
@@ -305,7 +309,7 @@ function Conversation({
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (key: string, helpful: boolean) => void;
-  readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
+  readonly draftOpeners: DraftOpeners;
   readonly onOpenSummary: () => void;
   readonly summaryOpening: boolean;
   readonly verdicts: FindingVerdicts;
@@ -396,7 +400,7 @@ function Conversation({
               asking={asking}
               onAsk={onAsk}
               onRate={(helpful) => onRate(turn.key, helpful)}
-              onOpenDraft={onOpenDraft}
+              draftOpeners={draftOpeners}
               verdicts={verdicts}
               figureFooter={figureFooter}
             />
@@ -520,7 +524,7 @@ function Turn({
   asking,
   onAsk,
   onRate,
-  onOpenDraft,
+  draftOpeners,
   verdicts,
   figureFooter,
 }: {
@@ -528,7 +532,7 @@ function Turn({
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
-  readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
+  readonly draftOpeners: DraftOpeners;
   readonly verdicts: FindingVerdicts;
   readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
 }): React.JSX.Element {
@@ -594,7 +598,7 @@ function Turn({
             </Text>
           </View>
           {outcome.answer.drafts.map((draft) => (
-            <DraftCard key={draft.key} draft={draft} onOpen={onOpenDraft} />
+            <DraftCard key={draft.key} draft={draft} openers={draftOpeners} />
           ))}
           {outcome.answer.figures.length === 0 ? null : (
             <Text style={styles.sources} accessibilityRole="header">
@@ -785,24 +789,35 @@ function Finding({
 /** Work the answer filled in, and the button that opens it on its usual screen to save. */
 function DraftCard({
   draft,
-  onOpen,
+  openers,
 }: {
   readonly draft: AnsweredDraft;
-  readonly onOpen: ((draft: AiDraft) => void) | undefined;
+  readonly openers: DraftOpeners;
 }): React.JSX.Element {
-  const [amount, ...rest] = draft.lines;
+  const open = draftOpener(openers, draft.draft);
   return (
     <View style={styles.draft} testID="assistant-draft">
-      <Text style={styles.draftLabel}>{t('auth.assistant.draft.label')}</Text>
-      <Text style={styles.draftTitle}>{draft.title}</Text>
-      <Text style={styles.draftAmount}>{amount}</Text>
-      {rest.length === 0 ? null : <Text style={styles.draftLine}>{rest.join(' · ')}</Text>}
-      {onOpen === undefined ? null : (
-        <Button
-          label={draft.open}
-          onPress={() => onOpen(draft.draft)}
-          testID="assistant-draft-open"
-        />
+      <Text style={styles.draftLabel}>{draft.title}</Text>
+      <Text style={styles.draftAmount}>{draft.headline}</Text>
+      {draft.lines.length === 0 ? null : (
+        <View style={styles.draftLines}>
+          {draft.lines.map((line, i) => (
+            <Text key={i} style={styles.draftLine}>
+              {line}
+            </Text>
+          ))}
+        </View>
+      )}
+      {draft.warning === null ? null : (
+        <View style={styles.draftWarning}>
+          <View style={styles.summaryLookIcon}>
+            <Icon name="warning" size={size.iconChip} color={color.warning} />
+          </View>
+          <Text style={[styles.draftLine, styles.draftWarningText]}>{draft.warning}</Text>
+        </View>
+      )}
+      {open === null ? null : (
+        <Button label={draft.open} onPress={open} testID="assistant-draft-open" />
       )}
     </View>
   );
@@ -971,9 +986,9 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
   },
   draftLabel: { ...type.caption, color: color.textMuted, fontWeight: '700' },
-  draftTitle: { ...type.bodyBold, color: color.text },
   draftAmount: { ...type.heading, color: color.text, marginBottom: space.xs },
-  draftLine: { ...type.bodySm, color: color.text, marginBottom: space.sm },
+  draftLines: { gap: space.xs, marginBottom: space.sm },
+  draftLine: { ...type.bodySm, color: color.text },
   voice: {
     gap: space.md,
     padding: space.md,
@@ -1059,6 +1074,8 @@ const styles = StyleSheet.create({
   summaryLook: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   summaryLookIcon: { marginTop: (type.bodyBold.lineHeight - size.iconChip) / 2 },
   summaryLookText: { flex: 1, gap: 2 },
+  draftWarning: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  draftWarningText: { flex: 1 },
   finding: { flex: 1, gap: space.sm, paddingBottom: space.xs },
   findingStore: { ...type.caption, color: color.textMuted, fontWeight: '700' },
   foundNote: { fontWeight: '400' },

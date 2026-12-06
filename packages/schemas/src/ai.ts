@@ -491,8 +491,38 @@ export const CostDraft = z
   .strict();
 export type CostDraft = z.infer<typeof CostDraft>;
 
+/** The most parts a drafted order holds; a longer list is written on Belanja itself. */
+export const AI_ORDER_DRAFT_MAX_LINES = 20;
+
+/**
+ * A supplier order (Belanja, "Pesanan baru") drafted from the person's words: the supplier and the
+ * parts of the business's own list, filled in the order form and placed only from there. The parts
+ * it could not find in the list are named, for the person to add by hand.
+ */
+export const SupplierOrderDraft = z
+  .object({
+    kind: z.literal('purchasing.order'),
+    supplierId: z.string().uuid().nullable(),
+    supplierName: z.string().max(200).nullable(),
+    lines: z
+      .array(
+        z
+          .object({
+            itemId: z.string().uuid(),
+            name: z.string().max(300),
+            qty: z.number().int().min(1).max(10_000),
+          })
+          .strict(),
+      )
+      .max(AI_ORDER_DRAFT_MAX_LINES),
+    /** What the person named that no part of the list matched. */
+    unmatched: z.array(z.string().max(200)).max(AI_ORDER_DRAFT_MAX_LINES),
+  })
+  .strict();
+export type SupplierOrderDraft = z.infer<typeof SupplierOrderDraft>;
+
 /** Work the assistant filled in for the person to check and save on the usual screen. */
-export const AiDraft = z.discriminatedUnion('kind', [CostDraft]);
+export const AiDraft = z.discriminatedUnion('kind', [CostDraft, SupplierOrderDraft]);
 export type AiDraft = z.infer<typeof AiDraft>;
 
 export const AskRes = z.object({

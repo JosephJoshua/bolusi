@@ -1018,7 +1018,18 @@ const source = {
           },
         },
         draft: {
-          cost: { title: 'Biaya toko', noAmount: 'Jumlah belum diisi', open: 'Buka di Kas' },
+          cost: {
+            title: 'Biaya toko · belum disimpan',
+            noAmount: 'Jumlah belum diisi',
+            open: 'Buka di Kas',
+          },
+          order: {
+            title: 'Pesanan ke supplier · belum dipesan',
+            noSupplier: 'Supplier belum dipilih',
+            line: '{qty} × {name}',
+            unmatched: 'Tidak ikut dipesan, belum ada di daftar barang: {parts}',
+            open: 'Buka di Belanja',
+          },
           label: 'Draf, belum disimpan',
         },
         summary: {
@@ -2378,7 +2389,18 @@ export const resources = {
             },
           },
           draft: {
-            cost: { title: 'Store cost', noAmount: 'Amount not filled in', open: 'Open in Kas' },
+            cost: {
+              title: 'Store cost · not saved yet',
+              noAmount: 'Amount not filled in',
+              open: 'Open in Kas',
+            },
+            order: {
+              title: 'Supplier order · not placed yet',
+              noSupplier: 'No supplier picked',
+              line: '{qty} × {name}',
+              unmatched: 'Not in this order, not in the parts list yet: {parts}',
+              open: 'Open in Belanja',
+            },
             label: 'Draft, not saved yet',
           },
           summary: {

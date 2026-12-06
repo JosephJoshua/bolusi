@@ -24,7 +24,7 @@ import {
   type PurchasingRuntime,
 } from '@bolusi/modules/purchasing/screens';
 import type { PartFilter } from '@bolusi/modules/inventory';
-import type { BelanjaTab } from '@bolusi/modules/purchasing';
+import type { BelanjaTab, OrderDraft } from '@bolusi/modules/purchasing';
 import {
   usePlaceOpen,
   type DiscardGuard,
@@ -50,6 +50,8 @@ export type ItemsOpenTarget =
       readonly orders: BelanjaTab;
       /** One order opened over the list (a delivery Perlu dicek flagged). */
       readonly orderId?: string | undefined;
+      /** A new order Tanya AI filled in, opened in the order form. */
+      readonly newOrder?: OrderDraft | undefined;
     }
   | { readonly section: 'opname'; readonly show: OpnameShow }
   | { readonly section: 'transfers' };
@@ -170,6 +172,14 @@ export function ItemsHome({
     [open],
   );
 
+  const showNewOrder = useMemo(
+    () =>
+      open !== null && open.target.section === 'orders' && open.target.newOrder !== undefined
+        ? { nonce: open.nonce, target: open.target.newOrder }
+        : null,
+    [open],
+  );
+
   const step = steps[section];
   useEffect(() => {
     if (step === null) {
@@ -254,6 +264,7 @@ export function ItemsHome({
               onRegisterDiscardGuard={registerOrdersGuard}
               showOrders={showOrders}
               showOrder={showOrder}
+              showNewOrder={showNewOrder}
             />
           </View>
         </PurchasingRuntimeProvider>

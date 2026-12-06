@@ -17,13 +17,15 @@ import {
   assistantFailure,
   assistantKept,
   transcribedText,
+  draftOpener,
   type AnsweredDraft,
+  type DraftOpeners,
   voiceFailure,
   voiceListening,
   type AssistantConversation,
   type AssistantOutcome,
 } from '@bolusi/device/models/assistant/model';
-import { AI_CONVERSATION_KEEP_DAYS, type AiDraft } from '@bolusi/schemas';
+import { AI_CONVERSATION_KEEP_DAYS } from '@bolusi/schemas';
 import { t } from '@bolusi/i18n';
 import {
   useChartSaves,
@@ -73,6 +75,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FigureCard } from './FigureCard.js';
 
 const TEST_ID = 'desktop.assistant';
+/** Nowhere to open drafted work: its card shows without the button. */
+const NO_OPENERS: DraftOpeners = {};
 
 /** What `opening` holds while today's summary is being counted. */
 const SUMMARY_OPENING = 'summary';
@@ -80,14 +84,14 @@ const SUMMARY_OPENING = 'summary';
 export function AssistantPage({
   controls,
   onBack,
-  onOpenDraft,
+  draftOpeners = NO_OPENERS,
   summaryDay,
 }: {
   readonly controls: AssistantControls;
   /** Back to Beranda, where Tanya AI opens from. */
   readonly onBack: () => void;
   /** Opens a drafted piece of work filled on its usual page; absent where it cannot open. */
-  readonly onOpenDraft?: ((draft: AiDraft) => void) | undefined;
+  readonly draftOpeners?: DraftOpeners | undefined;
   /** Opens on this store day's summary (from the evening notification or Beranda). */
   readonly summaryDay?: string | undefined;
 }): React.JSX.Element {
@@ -194,7 +198,7 @@ export function AssistantPage({
         <Conversation
           chat={chat}
           transcribe={controls.transcribe}
-          onOpenDraft={onOpenDraft}
+          draftOpeners={draftOpeners}
           openFailed={openFailed}
           verdicts={verdicts}
           figureFooter={(key, spec) => (
@@ -288,7 +292,7 @@ function History({
 function Conversation({
   chat,
   transcribe,
-  onOpenDraft,
+  draftOpeners,
   openFailed,
   verdicts,
   figureFooter,
@@ -296,7 +300,7 @@ function Conversation({
   readonly chat: ChatState<AssistantOutcome>;
   readonly verdicts: FindingVerdicts;
   readonly transcribe: AssistantControls['transcribe'];
-  readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
+  readonly draftOpeners: DraftOpeners;
   readonly openFailed: string | null;
   readonly figureFooter: (
     key: string,
@@ -421,7 +425,7 @@ function Conversation({
                   asking={chat.asking}
                   onAsk={chat.ask}
                   onRate={(helpful) => chat.rate(turn.key, helpful)}
-                  onOpenDraft={onOpenDraft}
+                  draftOpeners={draftOpeners}
                   verdicts={verdicts}
                   figureFooter={figureFooter}
                 />
@@ -567,7 +571,7 @@ function Turn({
   asking,
   onAsk,
   onRate,
-  onOpenDraft,
+  draftOpeners,
   verdicts,
   figureFooter,
 }: {
@@ -575,7 +579,7 @@ function Turn({
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
-  readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
+  readonly draftOpeners: DraftOpeners;
   readonly verdicts: FindingVerdicts;
   readonly figureFooter: Parameters<typeof Conversation>[0]['figureFooter'];
 }): React.JSX.Element {
@@ -654,7 +658,7 @@ function Turn({
             </p>
           </section>
           {outcome.answer.drafts.map((draft) => (
-            <DraftCard key={draft.key} draft={draft} onOpen={onOpenDraft} />
+            <DraftCard key={draft.key} draft={draft} openers={draftOpeners} />
           ))}
           {outcome.answer.figures.length === 0 ? null : (
             <section className="flex flex-col gap-2">
@@ -842,31 +846,44 @@ function SummaryCard({
 /** Work the answer filled in, and the button that opens it on its usual page to save. */
 function DraftCard({
   draft,
-  onOpen,
+  openers,
 }: {
   readonly draft: AnsweredDraft;
-  readonly onOpen: ((draft: AiDraft) => void) | undefined;
+  readonly openers: DraftOpeners;
 }): React.JSX.Element {
-  const [amount, ...rest] = draft.lines;
+  const open = draftOpener(openers, draft.draft);
   return (
     <section
-      className="flex items-center gap-4 rounded-md border border-border bg-surface p-4"
+      className="flex max-w-xl items-end gap-4 rounded-md border border-border bg-surface p-4"
       data-testid={`${TEST_ID}.draft`}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className="text-small font-semibold text-text-muted">
-          {t('auth.assistant.draft.label')}
-        </p>
-        <p className="text-body font-semibold text-text">{draft.title}</p>
-        <p className="text-heading font-semibold tabular-nums text-text">{amount}</p>
-        {rest.length === 0 ? null : <p className="text-body text-text">{rest.join(' · ')}</p>}
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex flex-col">
+          <p className="text-small font-semibold text-text-muted">{draft.title}</p>
+          <p className="text-heading font-semibold tabular-nums text-text">{draft.headline}</p>
+        </div>
+        {draft.lines.length === 0 ? null : (
+          <div className="flex flex-col gap-1">
+            {draft.lines.map((line, i) => (
+              <p key={i} className="text-body text-text">
+                {line}
+              </p>
+            ))}
+          </div>
+        )}
+        {draft.warning === null ? null : (
+          <p className="flex items-start gap-1.5 text-small font-semibold text-warning">
+            <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
+            {draft.warning}
+          </p>
+        )}
       </div>
-      {onOpen === undefined ? null : (
+      {open === null ? null : (
         <Button
           variant="primary"
           icon={ArrowRight}
           label={draft.open}
-          onClick={() => onOpen(draft.draft)}
+          onClick={open}
           data-testid={`${TEST_ID}.draftOpen`}
         />
       )}

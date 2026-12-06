@@ -8,6 +8,7 @@
 // nothing.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
+import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import {
   AI_CHARTS_MAX,
   AI_FEATURES,
@@ -57,6 +58,7 @@ import {
   storeDay,
 } from '../ai/ask.js';
 import { costCategories, runMeasure } from '../ai/catalog.js';
+import { activeSuppliers, plannedOrder } from '../ai/order-draft.js';
 import { chartQuery } from '../ai/charts.js';
 import { overviewCards } from '../ai/overview.js';
 import {
@@ -102,7 +104,11 @@ import { uuidv7 } from '../uuidv7.js';
 const toRp = (milli: number): number => Math.ceil(milli / 1000);
 
 /** What the assistant says over a drafted form: the person checks it and saves it themselves. */
-const DRAFT_ANSWER = 'Sudah saya siapkan. Periksa, lalu simpan di Kas.';
+/** What the assistant says over a drafted piece of work, by where it is saved. */
+const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
+  'money.cost': 'Sudah saya siapkan. Periksa, lalu simpan di Kas.',
+  'purchasing.order': 'Sudah saya siapkan. Periksa jumlahnya, lalu tekan Pesan.',
+};
 
 /** The photo types a model is sent; the media upload already checked the bytes are what they say. */
 /** What a kept reading is of; the `ai_reads.kind` check holds the same list. */
@@ -626,13 +632,17 @@ export function createAiRouter(deps: ServerDeps) {
             // drawer; the Kas form judges the rest when they save it.
             const movesCash = (await found.readable(MONEY_PERMISSION.moveCash)).includes(storeId);
             const categories = movesCash ? await costCategories(db) : null;
-            return { userId: found.userId, stores, history, categories };
+            // An order is drafted only for someone who may order parts in this store.
+            const buys = (await found.readable(PURCHASING_PERMISSION.buy)).includes(storeId);
+            const suppliers = buys ? await activeSuppliers(db) : null;
+            return { userId: found.userId, stores, history, categories, suppliers };
           });
           const caller = { tenantId, storeId, userId: scope.userId };
           const context = {
             today: storeDay(deps.now()),
             stores: scope.stores,
             costCategories: scope.categories,
+            suppliers: scope.suppliers,
           };
 
           /** The question answered and kept, telling `follow` what it is doing as it goes. */
@@ -650,9 +660,14 @@ export function createAiRouter(deps: ServerDeps) {
               calling,
             );
             const cost = plannedCost(plan, scope.categories);
-            const drafts: AiDraft[] = cost === null ? [] : [cost];
-            // A drafted cost is only filled in: nothing is counted for it.
-            const queries = cost === null ? plannedQueries(plan) : [];
+            const order =
+              cost === null
+                ? await withTenant(c, (db) => plannedOrder(db, plan, scope.suppliers))
+                : null;
+            const draft: AiDraft | null = cost ?? order;
+            const drafts: AiDraft[] = draft === null ? [] : [draft];
+            // A drafted piece of work is only filled in: nothing is counted for it.
+            const queries = draft === null ? plannedQueries(plan) : [];
             if (queries.length > 0) {
               follow.step({ kind: 'counting', measures: queries.map((query) => query.measure) });
             }
@@ -672,7 +687,7 @@ export function createAiRouter(deps: ServerDeps) {
             // A question that reads two ways is asked back, its choices to tap; one no figure
             // answers says what cannot be told yet.
             let worded: { answer: string | null; followUps: readonly string[] };
-            if (cost !== null) worded = { answer: DRAFT_ANSWER, followUps: [] };
+            if (draft !== null) worded = { answer: DRAFT_ANSWER[draft.kind], followUps: [] };
             else if (results.length > 0) {
               follow.step({ kind: 'writing' });
               worded = await assistantCall(

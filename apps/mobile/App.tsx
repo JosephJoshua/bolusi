@@ -164,6 +164,7 @@ import {
 } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { opensParts } from '@bolusi/modules/inventory';
+import { buysParts, opensPurchasing } from '@bolusi/modules/purchasing';
 import { managesSearchWords } from '@bolusi/modules/search-words';
 import { ti } from '@bolusi/modules/inventory/screens';
 import { parseNoteDraft, type NoteDraft, type NotesRuntime } from '@bolusi/modules/notes/screens';
@@ -1846,24 +1847,51 @@ export default function App(props: AppProps): React.JSX.Element {
                         setSummaryOpen(null);
                         setRoute('home');
                       }}
-                      // A drafted store cost opens filled on Kas, where it is checked and saved.
-                      onOpenDraft={
-                        showsKas
-                          ? (draft) => {
-                              askNonce.current += 1;
-                              setKasOpen({
-                                nonce: askNonce.current,
-                                target: {
-                                  amountRp: draft.amountRp,
-                                  reason: draft.reason,
-                                  categoryId: draft.categoryId,
-                                },
-                              });
-                              setRoute('home');
-                              selectTab('kas');
+                      // Drafted work opens filled on its usual place, where it is checked and
+                      // saved: a store cost on Kas, a supplier order on Barang's Belanja.
+                      draftOpeners={{
+                        ...(showsKas
+                          ? {
+                              'money.cost': (draft) => {
+                                askNonce.current += 1;
+                                setKasOpen({
+                                  nonce: askNonce.current,
+                                  target: {
+                                    amountRp: draft.amountRp,
+                                    reason: draft.reason,
+                                    categoryId: draft.categoryId,
+                                  },
+                                });
+                                setRoute('home');
+                                selectTab('kas');
+                              },
                             }
-                          : undefined
-                      }
+                          : {}),
+                        ...(showsItems &&
+                        itemsRuntime !== undefined &&
+                        opensPurchasing(itemsRuntime, props.repair?.purchasing) &&
+                        buysParts(props.repair?.purchasing)
+                          ? {
+                              'purchasing.order': (draft) => {
+                                askNonce.current += 1;
+                                setItemsOpen({
+                                  nonce: askNonce.current,
+                                  target: {
+                                    section: 'orders',
+                                    orders: 'open',
+                                    newOrder: {
+                                      supplierId: draft.supplierId,
+                                      note: '',
+                                      lines: draft.lines,
+                                    },
+                                  },
+                                });
+                                setRoute('home');
+                                selectTab('items');
+                              },
+                            }
+                          : {}),
+                      }}
                     />
                   );
                 }

@@ -50,6 +50,8 @@ export function discardCopy(): DiscardCopy {
 export interface OrderDialogProps {
   /** The draft being finished; absent for a new order. */
   readonly order?: OrderDetailRow | undefined;
+  /** A new order filled in elsewhere (Tanya AI), to check and place. */
+  readonly start?: OrderDraft | undefined;
   readonly onClose: () => void;
   /** Saved: placed, or kept as a draft. */
   readonly onDone: (orderId: string, placed: boolean) => void;
@@ -59,9 +61,14 @@ export interface OrderDialogProps {
  * Pesanan baru, or a draft finished: the supplier, the parts and how many of each, and a note for
  * the supplier. "Pesan" places it; "Simpan draf" keeps it to finish later.
  */
-export function OrderDialog({ order, onClose, onDone }: OrderDialogProps): React.JSX.Element {
+export function OrderDialog({
+  order,
+  start: filled,
+  onClose,
+  onDone,
+}: OrderDialogProps): React.JSX.Element {
   const { runner, save: saveOrder } = useSaveOrder(order?.id, onDone);
-  const start = order === undefined ? EMPTY_ORDER : draftOf(order);
+  const start = order === undefined ? (filled ?? EMPTY_ORDER) : draftOf(order);
   const [draft, setDraft] = useState<OrderDraft>(start);
   const [addingSupplier, setAddingSupplier] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);

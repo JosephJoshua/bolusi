@@ -38,7 +38,7 @@ import {
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { buysParts, opensBills } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import { STAGE_CHIP } from '../order-form.js';
+import { STAGE_CHIP, type OrderDraft } from '../order-form.js';
 import { ORDER_COLUMNS, ORDER_FILTERS, type OrderColumn, type OrderRow } from '../queries.js';
 import { ORDER_STAGES, type OrderStage } from '../constants.js';
 import { EMPTY_BILL, type BelanjaTab } from '../bills/bill-form.js';
@@ -101,6 +101,8 @@ export interface OrdersPageProps {
   readonly onFilterChange: (filter: BelanjaTab) => void;
   /** The order to open beside the list (Perlu dicek: a delivery that came in over the order). */
   readonly openOrderId?: string | undefined;
+  /** A new order filled in by Tanya AI: the order form opens on it, to check and place. */
+  readonly newOrder?: OrderDraft | undefined;
 }
 
 export function OrdersPage({
@@ -108,6 +110,7 @@ export function OrdersPage({
   onFilterChange,
   place,
   openOrderId,
+  newOrder,
 }: OrdersPageProps): React.JSX.Element {
   const [ordersView, setOrdersView] = useTableView(
     'purchasing.orders',
@@ -127,7 +130,9 @@ export function OrdersPage({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(openOrderId ?? null);
   useToastScope(selectedId);
-  const [task, setTask] = useState<'none' | 'new' | 'newBill' | 'newReturn' | 'suppliers'>('none');
+  const [task, setTask] = useState<'none' | 'new' | 'newBill' | 'newReturn' | 'suppliers'>(
+    newOrder === undefined ? 'none' : 'new',
+  );
   const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
   // The day the list was read on: overdue counts from its start.
   const today = dayStart(Date.now());
@@ -540,6 +545,7 @@ export function OrdersPage({
       </div>
       {task === 'new' ? (
         <OrderDialog
+          start={newOrder}
           onClose={() => setTask('none')}
           onDone={(orderId, placed) => {
             setTask('none');

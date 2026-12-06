@@ -754,9 +754,16 @@
     },
     "draft": {
       "cost": {
-        "title": "Biaya toko",
+        "title": "Biaya toko · belum disimpan",
         "noAmount": "Jumlah belum diisi",
         "open": "Buka di Kas"
+      },
+      "order": {
+        "title": "Pesanan ke supplier · belum dipesan",
+        "noSupplier": "Supplier belum dipilih",
+        "line": "{qty} × {name}",
+        "unmatched": "Tidak ikut dipesan, belum ada di daftar barang: {parts}",
+        "open": "Buka di Belanja"
       },
       "label": "Draf, belum disimpan"
     },

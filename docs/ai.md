@@ -254,6 +254,13 @@ usual rules, limits and approvals apply.
   category. Drafted only for someone who may take money out of this store's
   drawer (`money.move_cash`); a category the business does not have, or an amount
   past Rp 1 miliar, is left for the person to fill in.
+- **Pesanan ke supplier** (2026-12-06): "pesan 5 LCD A55 ke Sumber Jaya" opens
+  Belanja's Pesanan baru with the supplier and the parts. The model picks the
+  supplier from the business's list and names each part in the person's words;
+  the server finds the part in the business's own parts list (its exact name, or
+  the one part holding those words). Anything else is named on the card ("Belum
+  ada di daftar barang") for the person to add. Drafted only for someone who may
+  order parts in this store (`purchasing.buy`); at most 20 parts.
 
 ## Evening summary
 
