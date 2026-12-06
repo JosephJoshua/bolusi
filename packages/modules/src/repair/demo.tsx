@@ -49,6 +49,7 @@ import {
   DEFAULT_LATE_DAYS,
   DEFAULT_UNCOLLECTED_DAYS,
   REVIEW_WINDOW_DAYS,
+  RELEASE_PHOTO_SLOT,
   IN_PROGRESS_OUTCOMES,
   REPAIR_CONFLICT_KEY,
   REPAIR_PERMISSION,
@@ -57,7 +58,7 @@ import {
   type RepairOutcome,
 } from './constants.js';
 import { normalizePhone } from './contact.js';
-import { partsInWork, ticketMoneyTarget, undoableHandover } from './flows.js';
+import { partsInWork, ticketMoneyTarget, uncollectedDays, undoableHandover } from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoPrices } from './price-demo.js';
 import { priceGaps } from './price-gaps.queries.js';
@@ -239,6 +240,7 @@ export const DEMO_REPAIR_ROLES = {
       P.setStorePrices,
       P.setUncollectedDays,
       P.warrantyException,
+      P.releaseDevice,
       // Categories are the business owner's alone.
       ...Object.values(I).filter((id) => id !== I.manageCategories),
       ...Object.values(M).filter(
@@ -1138,7 +1140,11 @@ export function demoRepairRuntime(
     const current = find(ticketId);
     beforeChange.set(ticketId, current);
     // Changing a cancelled servisan's fee is about the cancel itself, before or after pickup.
-    const lifecycle = kind === 'repair.device_returned' || kind === 'repair.handover_reversed';
+    const lifecycle =
+      kind === 'repair.device_returned' ||
+      kind === 'repair.handover_reversed' ||
+      kind === 'repair.device_released';
+    if (current.location === 'released') throw REPAIR_REFUSALS.refuse('released');
     const anyStage = kind === 'repair.cancel_fee_changed' || kind === 'repair.part_grades_checked';
     if (!lifecycle && !anyStage) {
       if (current.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
@@ -1803,6 +1809,25 @@ export function demoRepairRuntime(
           returnedBy: null,
           returnedByName: null,
           photos: t.photos.filter((p) => p.slot !== 'handover' && p.slot !== 'signature'),
+        },
+        { reason: String(input['reason']) },
+      );
+    },
+    releaseDevice: (input) => {
+      const t = find(String(input['ticketId']));
+      if (t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
+      if (t.outcome !== 'repaired' && t.outcome !== 'cancelled') {
+        throw REPAIR_REFUSALS.refuse('notFinished');
+      }
+      if (uncollectedDays(t, uncollectedLimit, HARNESS_NOW) === null) {
+        throw REPAIR_REFUSALS.refuse('notUncollected');
+      }
+      return update(
+        t.id,
+        'repair.device_released',
+        {
+          location: 'released',
+          photos: [...t.photos, photoRow(RELEASE_PHOTO_SLOT, input['photo'] as MediaRef)],
         },
         { reason: String(input['reason']) },
       );

@@ -3,7 +3,7 @@
 // these, so the two never disagree on what a servisan offers.
 import type { ThumbnailRef } from '@bolusi/schemas';
 
-import { HANDOVER_PHOTO_SLOTS } from './constants.js';
+import { HANDOVER_PHOTO_SLOTS, RELEASE_PHOTO_SLOT } from './constants.js';
 import { customerMessageKind, type CustomerMessageKind } from './customer-message.js';
 import {
   arrangeTicketActions,
@@ -74,6 +74,7 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
     case 'cancel':
     case 'undoHandover':
     case 'changeCancelFee':
+    case 'release':
     case 'correctDetails':
     case 'assign':
     case 'changePrice':
@@ -100,6 +101,8 @@ export function openStepStale(
   can: RepairAbilities,
   userId: string,
   now: number,
+  /** The store's not-collected days, as `ticketActions` takes them; null while not read. */
+  uncollectedLimit: number | null,
 ): StaleStep | null {
   if (ticket === undefined) return null;
   switch (step.kind) {
@@ -116,7 +119,7 @@ export function openStepStale(
     case 'repairTypes':
       return repairTypesStale(ticket, can);
     default:
-      return staleStep(step, ticket, can, userId, now);
+      return staleStep(step, ticket, can, userId, now, uncollectedLimit);
   }
 }
 
@@ -156,7 +159,7 @@ export interface TicketPhoto {
 
 /**
  * Every photo on the ticket in the order it was taken: at intake (the angles the ticket asked for,
- * named as they were then), before, after, at handover.
+ * named as they were then), before, after, at handover, and as an owner let it go (Lepas HP).
  */
 export function ticketPhotos(row: TicketDetailRow): TicketPhoto[] {
   const intake = row.intakePhotos.flatMap(({ slot, label }) => {
@@ -195,7 +198,19 @@ export function ticketPhotos(row: TicketDetailRow): TicketPhoto[] {
           },
         ];
   });
-  return [...intake, ...work, ...handover].map(({ photo, ...rest }) => ({
+  const releasedPhoto = photoInSlot(row, RELEASE_PHOTO_SLOT);
+  const released =
+    releasedPhoto === null
+      ? []
+      : [
+          {
+            key: RELEASE_PHOTO_SLOT,
+            label: tn('repair.photo.released'),
+            group: tn('repair.photo.released'),
+            photo: releasedPhoto,
+          },
+        ];
+  return [...intake, ...work, ...handover, ...released].map(({ photo, ...rest }) => ({
     ...rest,
     ref: photoThumbnailRef(photo),
   }));
@@ -221,6 +236,8 @@ export function ticketPageActions(
     readonly offersClaim: boolean;
     /** The store's review link; null while it asks for no reviews. */
     readonly reviewLink?: string | null | undefined;
+    /** The store's not-collected days, which Lepas HP waits for; null while not read. */
+    readonly uncollectedLimit: number | null;
   },
 ): TicketPageActions {
   if (ticket === undefined) {
@@ -231,7 +248,7 @@ export function ticketPageActions(
       claimAction: null,
     };
   }
-  const actions = ticketActions(ticket, can, scope.userId, scope.now);
+  const actions = ticketActions(ticket, can, scope.userId, scope.now, scope.uncollectedLimit);
   return {
     actions,
     layout: arrangeTicketActions(actions, ticket, scope.userId),

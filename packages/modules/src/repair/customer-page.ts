@@ -24,6 +24,7 @@ const STEP_KEY: Readonly<Record<RepairStatusStep, RepairKey>> = {
   repaired: 'repair.customerPage.step.repaired',
   cancelled: 'repair.customerPage.step.cancelled',
   returned: 'repair.customerPage.step.returned',
+  released: 'repair.customerPage.step.released',
 };
 
 const STEP_TONE: Readonly<Record<RepairStatusStep, CustomerStatusTone>> = {
@@ -33,6 +34,7 @@ const STEP_TONE: Readonly<Record<RepairStatusStep, CustomerStatusTone>> = {
   repaired: 'success',
   cancelled: 'danger',
   returned: 'success',
+  released: 'danger',
 };
 
 export interface CustomerPageRow {
@@ -92,6 +94,8 @@ function statusHint(status: PublicRepairStatus): string | null {
       return status.returnedAt === null
         ? null
         : tn('repair.customerPage.hint.returned', { date: formatDate(status.returnedAt) });
+    case 'released':
+      return tn('repair.customerPage.hint.released');
   }
 }
 

@@ -404,11 +404,14 @@ export function defaultBoardView(can: RepairAbilities): BoardView {
 
 // ── status ────────────────────────────────────────────────────────────────────────────────────
 
-/** One label for where a ticket stands: the outcome, or "returned" once the device is back. */
-export type TicketStatus = RepairOutcome | 'returned';
+/**
+ * One label for where a ticket stands: the outcome while the phone is in the store, else where it
+ * went ("returned" to its owner, or "released" by an owner when nobody collected it).
+ */
+export type TicketStatus = RepairOutcome | 'returned' | 'released';
 
 export function ticketStatus(ticket: Pick<TicketSummaryRow, 'outcome' | 'location'>): TicketStatus {
-  return ticket.location === 'returned' ? 'returned' : ticket.outcome;
+  return ticket.location === 'in_store' ? ticket.outcome : ticket.location;
 }
 
 export function statusTone(status: TicketStatus): 'neutral' | 'warning' | 'danger' | 'success' {
@@ -420,6 +423,7 @@ export function statusTone(status: TicketStatus): 'neutral' | 'warning' | 'dange
       return 'success';
     // A cancel is settled, not a problem to act on: grey like a cancelled bill, not red.
     case 'cancelled':
+    case 'released':
     case 'received':
     case 'in_repair':
       return 'neutral';
@@ -453,6 +457,8 @@ export interface RepairAbilities {
   readonly setUncollectedDays: boolean;
   /** Open a warranty claim after the warranty ended, or charge for one (owners). */
   readonly warrantyException: boolean;
+  /** Let go of a phone nobody collected (Lepas HP, owners). */
+  readonly release: boolean;
 }
 
 export function repairAbilities(hasPermission: (id: string) => boolean): RepairAbilities {
@@ -473,6 +479,7 @@ export function repairAbilities(hasPermission: (id: string) => boolean): RepairA
     setPrintSettings: hasPermission(P.setPrintSettings),
     setUncollectedDays: hasPermission(P.setUncollectedDays),
     warrantyException: hasPermission(P.warrantyException),
+    release: hasPermission(P.releaseDevice),
   };
 }
 
@@ -547,6 +554,7 @@ export type TicketAction =
   | 'correctDetails'
   | 'undoHandover'
   | 'changeCancelFee'
+  | 'release'
   | 'cancel';
 
 /**
@@ -556,11 +564,13 @@ export type TicketAction =
 export function ticketActions(
   ticket: Pick<
     TicketDetailRow,
-    'outcome' | 'location' | 'technicianId' | 'pendingProposals' | 'returnedAt'
+    'outcome' | 'location' | 'technicianId' | 'pendingProposals' | 'returnedAt' | 'readyAt'
   >,
   can: RepairAbilities,
   userId: string,
   now: number = Date.now(),
+  /** The store's days before a phone counts as not collected; null while not read (no Lepas HP). */
+  uncollectedLimit: number | null = null,
 ): TicketAction[] {
   const actions: TicketAction[] = [];
   const open = ticket.location === 'in_store' && ticket.outcome !== 'cancelled';
@@ -603,7 +613,18 @@ export function ticketActions(
   }
   // What a cancel costs stays the canceller's to put right, before pickup or after: a customer who
   // paid on a phone that had not heard of the cancel is charged, or let off, here.
-  if (ticket.outcome === 'cancelled' && can.cancel) actions.push('changeCancelFee');
+  if (ticket.outcome === 'cancelled' && ticket.location !== 'released' && can.cancel) {
+    actions.push('changeCancelFee');
+  }
+  // Lepas HP: an owner lets go of a finished phone once it waited the store's days, as the server's
+  // rule (deviceReleasedRule) holds it to.
+  if (
+    can.release &&
+    uncollectedLimit !== null &&
+    uncollectedDays(ticket, uncollectedLimit, now) !== null
+  ) {
+    actions.push('release');
+  }
   return actions;
 }
 
@@ -616,7 +637,11 @@ export function undoableHandover(
   return ticket.returnedAt !== null && now - ticket.returnedAt <= HANDOVER_UNDO_WINDOW_MS;
 }
 
-export const FINAL_ACTIONS: ReadonlySet<TicketAction> = new Set(['cancel', 'undoHandover']);
+export const FINAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
+  'release',
+  'cancel',
+  'undoHandover',
+]);
 
 /** Actions that change one fact, offered beside it (the technician, the price), never in a row. */
 export const CONTEXTUAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
@@ -704,8 +729,9 @@ export function downPaymentAction(
   ticket: Pick<TicketSummaryRow, 'location' | 'outcome' | 'downPayment'>,
   can: RepairAbilities,
 ): 'record' | 'correct' | null {
-  // Once the phone is back with its owner the DP is part of the bill it paid, not a figure to edit.
-  if (ticket.location === 'returned') return null;
+  // Once the phone is back with its owner the DP is part of the bill it paid, not a figure to edit;
+  // once let go of (Lepas HP) it stays with the store as it is.
+  if (ticket.location !== 'in_store') return null;
   // The counter asks an owner to fix it (repair approval-kinds.ts).
   if (ticket.downPayment !== null) return can.correctDownPayment || can.intake ? 'correct' : null;
   const open = ticket.outcome !== 'cancelled';
@@ -1106,7 +1132,8 @@ export type TicketStep =
         | 'handover'
         | 'correctDetails'
         | 'undoHandover'
-        | 'changeCancelFee';
+        | 'changeCancelFee'
+        | 'release';
     }
   | { readonly kind: 'proposal'; readonly lineId: string };
 
@@ -1114,6 +1141,8 @@ export type TicketStep =
 export type StaleStep =
   | { readonly kind: 'cancelled' }
   | { readonly kind: 'returned' }
+  /** An owner let the phone go (Lepas HP). */
+  | { readonly kind: 'released' }
   | { readonly kind: 'proposalDecided'; readonly decision: 'applied' | 'declined' }
   | { readonly kind: 'proposalPending' }
   /** Anything else, such as another technician starting first or the ticket reopened. */
@@ -1131,6 +1160,7 @@ const STEP_ACTIONS: Readonly<Record<TicketStep['kind'], readonly TicketAction[]>
   correctDetails: ['correctDetails'],
   undoHandover: ['undoHandover'],
   changeCancelFee: ['changeCancelFee'],
+  release: ['release'],
   proposal: ['decidePrice'],
 };
 
@@ -1144,13 +1174,20 @@ export function staleStep(
   step: TicketStep,
   ticket: Pick<
     TicketDetailRow,
-    'outcome' | 'location' | 'technicianId' | 'pendingProposals' | 'quoteLines' | 'returnedAt'
+    | 'outcome'
+    | 'location'
+    | 'technicianId'
+    | 'pendingProposals'
+    | 'quoteLines'
+    | 'returnedAt'
+    | 'readyAt'
   >,
   can: RepairAbilities,
   userId: string,
   now: number = Date.now(),
+  uncollectedLimit: number | null = null,
 ): StaleStep | null {
-  const actions = ticketActions(ticket, can, userId, now);
+  const actions = ticketActions(ticket, can, userId, now, uncollectedLimit);
   const line =
     step.kind === 'proposal' ? ticket.quoteLines.find((row) => row.id === step.lineId) : undefined;
   const lineOpen = step.kind !== 'proposal' || line?.status === 'proposed';
@@ -1163,6 +1200,7 @@ export function staleStep(
   ) {
     return { kind: 'returned' };
   }
+  if (ticket.location === 'released') return { kind: 'released' };
   if (line !== undefined && (line.status === 'applied' || line.status === 'declined')) {
     return { kind: 'proposalDecided', decision: line.status };
   }
