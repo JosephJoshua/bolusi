@@ -651,6 +651,7 @@
     "field": "Pertanyaan",
     "placeholder": "Tulis pertanyaan Anda",
     "ask": "Tanya",
+    "send": "Kirim pertanyaan",
     "asking": "Menghitung…",
     "figures": "Sumber angka",
     "total": "Total",
@@ -766,6 +767,25 @@
       "looks": "Perlu dilihat",
       "nothing": "Tidak ada yang menonjol.",
       "usual": "biasanya sekitar {amount}",
+      "cardTitle": "Ringkasan {day}",
+      "more": "{count} lagi",
+      "openCard": "Buka ringkasan",
+      "look": {
+        "repair": {
+          "received": "Hanya {value} servisan masuk",
+          "returned": "{value} servisan diambil",
+          "cancelled": "{value} servisan batal",
+          "late": "{value} servisan terlambat"
+        },
+        "money": {
+          "payments": "Pembayaran masuk hanya {value}",
+          "refunds": "Pengembalian dana {value}",
+          "costs": "Biaya toko {value}"
+        },
+        "inventory": {
+          "low": "{value} sparepart hampir habis"
+        }
+      },
       "usualNone": "biasanya tidak ada",
       "usualUpTo": "biasanya paling banyak {amount}",
       "high": "Di atas biasanya",

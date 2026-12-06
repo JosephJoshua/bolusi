@@ -26,13 +26,17 @@ beforeEach(() => {
 });
 
 describe('createNotificationChannels (api/04-push §3/§5)', () => {
-  test('creates one channel per VISIBLE category (conflict, device); sync gets none', async () => {
+  test('creates one channel per VISIBLE category (conflict, device, summary); sync gets none', async () => {
     const created = await createNotificationChannels(defaultMuteState());
     const idsTouched = mocks.setNotificationChannelAsync.mock.calls.map((c) => c[0]);
 
     // Pinned to the SHARED `pushChannelId` scheme (`@bolusi/schemas`), not to mobile's own
     // `channelId` (which would be circular): a mobile-side re-hardcode of the scheme reddens here.
-    const expected = [pushChannelId('conflict'), pushChannelId('device')].sort();
+    const expected = [
+      pushChannelId('conflict'),
+      pushChannelId('device'),
+      pushChannelId('summary'),
+    ].sort();
     expect(idsTouched.sort()).toEqual(expected);
     expect([...created].sort()).toEqual(expected);
     expect(channelId('conflict')).toBe(pushChannelId('conflict'));

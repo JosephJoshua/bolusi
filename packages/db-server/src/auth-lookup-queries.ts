@@ -108,6 +108,13 @@ export function unpaidQrisChargesQuery(expiresAfter: number, settleMs: number) {
   `;
 }
 
+/** Businesses with an active phone to push to, for the evening summary (migration 0077). */
+export function summaryPushTenantsQuery() {
+  return sql<{ readonly tenantId: string }>`
+    SELECT tenant_id AS "tenantId" FROM ai_summary_push_tenants()
+  `;
+}
+
 /**
  * Normalise a control-session row's `int8` columns to numbers.
  *

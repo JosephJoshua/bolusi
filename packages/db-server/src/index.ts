@@ -30,6 +30,7 @@ export {
   findControlSessionByTokenHash,
   findLoginCredential,
   findStatusLink,
+  findSummaryPushTenants,
   findUnpaidQrisCharges,
   type DeviceAuthRecord,
   type UnpaidQrisChargeRecord,
@@ -52,6 +53,7 @@ export {
   mapControlSessionRow,
   statusLinkQuery,
   unpaidQrisChargesQuery,
+  summaryPushTenantsQuery,
 } from './auth-lookup-queries.js';
 
 // Task 47 — the SERVER projection watermark store (10-db §8, 04 §4.3), moved here from

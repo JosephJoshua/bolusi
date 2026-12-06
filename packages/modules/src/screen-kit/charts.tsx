@@ -150,3 +150,25 @@ export function useLive(): { readonly current: boolean } {
   }, []);
   return live;
 }
+
+export type LatestSummaryState<L extends { readonly kind: 'listed' }, F extends string> =
+  { readonly kind: 'loading' } | L | { readonly kind: F };
+
+/**
+ * Beranda's evening summary card: the latest store day's summary, counted as Beranda opens and
+ * again on `reload`.
+ */
+export function useLatestSummary<L extends { readonly kind: 'listed' }, F extends string>(
+  load: () => Promise<L | { readonly kind: F }>,
+): { readonly state: LatestSummaryState<L, F>; readonly reload: () => void } {
+  const [state, setState] = useState<LatestSummaryState<L, F>>({ kind: 'loading' });
+  const live = useLive();
+  const reload = useCallback(() => {
+    setState({ kind: 'loading' });
+    void load().then((outcome) => {
+      if (live.current) setState(outcome);
+    });
+  }, [load, live]);
+  useEffect(reload, [reload]);
+  return { state, reload };
+}

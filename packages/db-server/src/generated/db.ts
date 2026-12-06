@@ -83,6 +83,12 @@ export interface AiReads {
   tenantId: string;
 }
 
+export interface AiSummaryPushes {
+  day: string;
+  sentAt: Int8;
+  tenantId: string;
+}
+
 export interface AiTurns {
   answer: string | null;
   conversationId: string;
@@ -1364,6 +1370,7 @@ export interface DB {
   aiConversations: AiConversations;
   aiLimits: AiLimits;
   aiReads: AiReads;
+  aiSummaryPushes: AiSummaryPushes;
   aiTurns: AiTurns;
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;

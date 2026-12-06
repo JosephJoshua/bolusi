@@ -7,6 +7,10 @@
     "title": "Device alert",
     "body": "Something needs attention on one of your store’s devices. Tap to check."
   },
+  "summary": {
+    "title": "Today’s summary",
+    "body": "Today’s store summary is ready. Tap to view."
+  },
   "permission": {
     "title": "Turn on notifications?",
     "message": "So you know when something needs a look, even when the app is closed.",

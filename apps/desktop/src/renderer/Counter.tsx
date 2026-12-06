@@ -128,7 +128,8 @@ type Page =
   | { readonly kind: 'pay' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
   // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
-  | { readonly kind: 'assistant' }
+  // Tanya AI, opened on a store day's evening summary from Beranda's card.
+  | { readonly kind: 'assistant'; readonly summaryDay?: string }
   | { readonly kind: 'beranda' }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
@@ -668,6 +669,7 @@ function CounterPages({
       ) : page.kind === 'assistant' && assistant !== undefined ? (
         <AssistantPage
           controls={assistant}
+          summaryDay={page.summaryDay}
           onBack={() => go({ kind: 'beranda' })}
           // A drafted store cost opens filled on Kas, where it is checked and saved.
           onOpenDraft={
@@ -692,6 +694,7 @@ function CounterPages({
           controls={assistant}
           onAsk={() => go({ kind: 'assistant' })}
           onOpen={openFromBeranda}
+          onOpenSummary={(day) => go({ kind: 'assistant', summaryDay: day })}
         />
       ) : page.kind === 'settings' ? (
         <SettingsPage

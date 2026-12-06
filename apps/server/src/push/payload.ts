@@ -25,7 +25,7 @@ import { pushChannelId } from '@bolusi/schemas';
 import { z } from 'zod';
 
 /** v0 category set (api/04-push §3). Closed — new categories are additive `/v1` changes. */
-export const PUSH_CATEGORIES = ['sync', 'conflict', 'device'] as const;
+export const PUSH_CATEGORIES = ['sync', 'conflict', 'device', 'summary'] as const;
 export type PushCategory = (typeof PUSH_CATEGORIES)[number];
 
 /**
@@ -42,6 +42,12 @@ export type DevicePushData = {
   readonly category: 'device';
   readonly route: 'devices';
   readonly params: { readonly deviceId: string };
+};
+/** The evening summary is ready: opens Tanya AI on that store day. A date, never a figure. */
+export type SummaryPushData = {
+  readonly category: 'summary';
+  readonly route: 'summary';
+  readonly params: { readonly day: string };
 };
 
 /**
@@ -64,6 +70,12 @@ export type ComposedPush =
       readonly title: string;
       readonly body: string;
       readonly channelId: 'bolusi.device';
+    }
+  | {
+      readonly data: SummaryPushData;
+      readonly title: string;
+      readonly body: string;
+      readonly channelId: 'bolusi.summary';
     };
 
 /** A composed push addressed to a device — what the `PushPort` sends. Carries `deviceId` so tickets
@@ -90,6 +102,11 @@ const zDeviceData = z.strictObject({
   route: z.literal('devices'),
   params: z.strictObject({ deviceId: z.uuid() }),
 });
+const zSummaryData = z.strictObject({
+  category: z.literal('summary'),
+  route: z.literal('summary'),
+  params: z.strictObject({ day: z.iso.date() }),
+});
 
 export const zComposedPush = z.discriminatedUnion('__kind', [
   z.strictObject({ __kind: z.literal('sync'), data: zSyncData }),
@@ -106,6 +123,13 @@ export const zComposedPush = z.discriminatedUnion('__kind', [
     title: z.string().min(1),
     body: z.string().min(1),
     channelId: z.literal('bolusi.device'),
+  }),
+  z.strictObject({
+    __kind: z.literal('summary'),
+    data: zSummaryData,
+    title: z.string().min(1),
+    body: z.string().min(1),
+    channelId: z.literal('bolusi.summary'),
   }),
 ]);
 
@@ -180,5 +204,15 @@ export function composeDevice(deviceId: string, locale: Locale): ComposedPush {
     title: pushString(locale, 'push.device.title'),
     body: pushString(locale, 'push.device.body'),
     channelId: pushChannelId('device'),
+  };
+}
+
+/** `summary` — visible; the store day is ready, deep link to it in Tanya AI (docs/ai.md). */
+export function composeSummary(day: string, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'summary', route: 'summary', params: { day } },
+    title: pushString(locale, 'push.summary.title'),
+    body: pushString(locale, 'push.summary.body'),
+    channelId: pushChannelId('summary'),
   };
 }

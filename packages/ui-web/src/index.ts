@@ -80,6 +80,7 @@ export {
   type DayRangeValue,
   type FilterOption,
 } from './components/Filters.js';
+export { ChatComposer, type ChatComposerProps } from './components/ChatComposer.js';
 export { IconButton, type IconButtonProps } from './components/IconButton.js';
 export { Kbd } from './components/Kbd.js';
 export { Card, Fact, FactGrid, Section } from './components/Layout.js';

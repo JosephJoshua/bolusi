@@ -47,14 +47,14 @@ test('a figure that stood out leads, said against its top; the rest against thei
     {
       key: `${STORE}:money.refunds`,
       store: 'Sorong Kota',
-      text: 'Pengembalian dana\u00a0Rp\u00a0750.000',
-      usual: 'biasanya paling banyak Rp 300.000',
+      text: 'Pengembalian dana Rp\u00a0750.000',
+      detail: 'Sorong Kota · biasanya paling banyak Rp 300.000',
     },
     {
       key: `${STORE}:repair.late`,
       store: 'Sorong Kota',
-      text: 'Servisan terlambat\u00a02',
-      usual: null,
+      text: '2 servisan terlambat',
+      detail: 'Sorong Kota',
     },
   ]);
   const rows = view.stores[0]!.rows;

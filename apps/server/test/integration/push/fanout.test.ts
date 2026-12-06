@@ -2,7 +2,12 @@
 // + RLS via appForTenant), FakePushPort (NO real Expo — CLAUDE.md §6), fake clock + a capturing
 // receipt scheduler. The SEC-RT-04 push leg lives here (security-guide §9.2). Assertions read the
 // WHOLE captured send-set (T-14), never a sample.
+import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
+import { summaryPushTenantsQuery } from '@bolusi/db-server';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+
+import { sendDueSummaries } from '../../../src/ai/summary-push.js';
 
 import {
   InMemorySyncCoalescer,
@@ -13,6 +18,7 @@ import {
   type LiveConnectionRegistry,
   type PushDeliveryDeps,
 } from '../../../src/push/fanout.js';
+import { validateComposedPush } from '../../../src/push/payload.js';
 import { FakePushPort } from '../../../src/push/port.js';
 import { RECEIPT_POLL_DELAY_MS, type ReceiptScheduler } from '../../../src/push/receipts.js';
 import { expoToken, makePushHarness, type PushHarness } from '../../helpers/push.js';
@@ -317,4 +323,65 @@ test('a sender that throws never fails the trigger (fire-and-forget, post-commit
     }),
   ).resolves.toBeUndefined();
   expect(logs).toEqual([expect.objectContaining({ kind: 'dispatch_failed', category: 'sync' })]);
+});
+
+test('the evening summary is told once a day at closing, to owners who ask Tanya AI only', async () => {
+  const owner = await h.seedDevice('summary-owner');
+  const manager = await h.seedDeviceInTenant('summary-manager', {
+    tenantId: owner.tenantId,
+    storeId: owner.storeId,
+  });
+  const tOwner = expoToken('summary-owner-tok');
+  await h.seedPushToken({
+    tenantId: owner.tenantId,
+    deviceId: owner.deviceId,
+    userId: owner.userId,
+    token: tOwner,
+  });
+  await h.seedPushToken({
+    tenantId: owner.tenantId,
+    deviceId: manager.deviceId,
+    userId: manager.userId,
+    token: expoToken('summary-manager-tok'),
+  });
+  const where = { tenantId: owner.tenantId, storeId: owner.storeId };
+  await h.grantPermissions({ ...where, userId: owner.userId }, [
+    PLATFORM_PERMISSION.aiAsk,
+    PURCHASING_PERMISSION.bills,
+  ]);
+  // A Manajer asks Tanya AI too, but is not told: the evening summary is the owner's.
+  await h.grantPermissions({ ...where, userId: manager.userId }, [PLATFORM_PERMISSION.aiAsk]);
+  const summaryDeps = {
+    authDirectory: {
+      // The production statement, run on the test's own handle.
+      findSummaryPushTenants: async () =>
+        (await summaryPushTenantsQuery().execute(h.db)).rows.map((row) => row.tenantId),
+    },
+    forTenant: h.testDb.appForTenant,
+    pushDelivery: deps(),
+    now: () => h.clock.now(),
+  };
+  // 6 December 2026, 21:59 WIT (12:59 UTC): not closing time yet.
+  h.clock.set(Date.UTC(2026, 11, 6, 12, 59));
+  await sendDueSummaries(summaryDeps);
+  expect(port.allSent).toHaveLength(0);
+
+  h.clock.set(Date.UTC(2026, 11, 6, 13, 0));
+  await sendDueSummaries(summaryDeps);
+  expect(sentTokens()).toEqual([tOwner]);
+  const sent = port.allSent[0]!;
+  if (!('channelId' in sent.push)) throw new Error('expected a visible push');
+  expect(sent.push.channelId).toBe('bolusi.summary');
+  // The day only, never a figure.
+  expect(sent.push.data).toEqual({
+    category: 'summary',
+    route: 'summary',
+    params: { day: '2026-12-06' },
+  });
+  expect(validateComposedPush(sent.push).success).toBe(true);
+
+  // Told once: a later look (or a second server) finds the day claimed.
+  h.clock.set(Date.UTC(2026, 11, 6, 14, 30));
+  await sendDueSummaries(summaryDeps);
+  expect(port.allSent).toHaveLength(1);
 });

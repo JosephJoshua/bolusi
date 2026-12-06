@@ -43,13 +43,13 @@ import {
   AppShell,
   Banner,
   Button,
+  ChatComposer,
   ConfirmSheet,
   Icon,
   InlineAction,
   ListRow,
   Text,
   TextButton,
-  TextInput,
   color,
   numeric,
   radius,
@@ -70,8 +70,8 @@ export interface AssistantScreenProps {
   readonly onClose: () => void;
   /** Opens a drafted piece of work filled on its usual screen; absent where it cannot open. */
   readonly onOpenDraft?: ((draft: AiDraft) => void) | undefined;
-  /** Opens on today's summary (from the evening notification or Beranda) instead of a new chat. */
-  readonly startWithSummary?: boolean | undefined;
+  /** Opens on this store day's summary (from the evening notification or Beranda). */
+  readonly summaryDay?: string | undefined;
 }
 
 const NO_RECORDER = (): undefined => undefined;
@@ -84,7 +84,7 @@ export function AssistantScreen({
   useVoiceRecorder = NO_RECORDER,
   onClose,
   onOpenDraft,
-  startWithSummary = false,
+  summaryDay,
 }: AssistantScreenProps): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
@@ -150,15 +150,15 @@ export function AssistantScreen({
     [controls, load],
   );
   const openSummary = useCallback(
-    () => load(SUMMARY_OPENING, controls.openSummary()),
+    (day?: string) => load(SUMMARY_OPENING, controls.openSummary(day)),
     [controls, load],
   );
   const started = useRef(false);
   useEffect(() => {
-    if (!startWithSummary || started.current) return;
+    if (summaryDay === undefined || started.current) return;
     started.current = true;
-    openSummary();
-  }, [openSummary, startWithSummary]);
+    openSummary(summaryDay);
+  }, [openSummary, summaryDay]);
 
   return (
     <AppShell
@@ -214,51 +214,28 @@ export function AssistantScreen({
             {voice.busy ? (
               <VoicePanel voice={voice} />
             ) : (
-              <View style={styles.composer}>
-                <View style={styles.composerField}>
-                  <TextInput
-                    label={t('auth.assistant.field')}
-                    labelAction={
-                      voice.available && !chat.asking ? (
-                        <TextButton
-                          icon="speak"
-                          label={t('auth.assistant.voice.speakShort')}
-                          accessibilityLabel={t('auth.assistant.voice.speak')}
-                          onPress={voice.start}
-                          edge="end"
-                          testID="assistant-speak"
-                        />
-                      ) : undefined
-                    }
-                    placeholder={t('auth.assistant.placeholder')}
-                    value={chat.question}
-                    onChangeText={(text) => {
-                      chat.setQuestion(text);
-                      voice.dismiss();
-                    }}
-                    multiline="fit"
-                    maxLength={ASSISTANT_QUESTION_MAX}
-                    autoCapitalize="sentences"
-                    onSubmitEditing={chat.submit}
-                    testID="assistant-question"
-                  />
-                </View>
-                {chat.asking ? (
-                  <Button
-                    label={t('auth.assistant.stop')}
-                    variant="secondary"
-                    onPress={chat.stop}
-                    testID="assistant-stop"
-                  />
-                ) : (
-                  <Button
-                    label={t('auth.assistant.ask')}
-                    onPress={chat.submit}
-                    disabled={!chat.canAsk}
-                    testID="assistant-ask"
-                  />
-                )}
-              </View>
+              <ChatComposer
+                value={chat.question}
+                onChangeText={(text) => {
+                  chat.setQuestion(text);
+                  voice.dismiss();
+                }}
+                placeholder={t('auth.assistant.placeholder')}
+                accessibilityLabel={t('auth.assistant.field')}
+                maxLength={ASSISTANT_QUESTION_MAX}
+                onSend={chat.submit}
+                canSend={chat.canAsk}
+                send={t('auth.assistant.send')}
+                stop={
+                  chat.asking ? { label: t('auth.assistant.stop'), onPress: chat.stop } : undefined
+                }
+                speak={
+                  voice.available && !chat.asking
+                    ? { label: t('auth.assistant.voice.speak'), onPress: voice.start }
+                    : undefined
+                }
+                testID="assistant-composer"
+              />
             )}
           </View>
         )
@@ -292,7 +269,7 @@ export function AssistantScreen({
           onAsk={chat.ask}
           onRate={chat.rate}
           onOpenDraft={onOpenDraft}
-          onOpenSummary={openSummary}
+          onOpenSummary={() => openSummary()}
           summaryOpening={opening === SUMMARY_OPENING}
           figureFooter={(key, spec) => (
             <SaveChart
@@ -657,13 +634,12 @@ function SummaryCard({
         ) : (
           summary.looks.map((look) => (
             <View key={look.key} style={styles.summaryLook} testID="assistant-summary-look">
-              <Icon name="warning" size={size.iconInline} color={color.warning} />
+              <View style={styles.summaryLookIcon}>
+                <Icon name="warning" size={size.iconChip} color={color.warning} />
+              </View>
               <View style={styles.summaryLookText}>
-                <Text style={styles.answer}>
-                  <Text style={styles.summaryLookValue}>{look.text}</Text>
-                  <Text style={styles.muted}>{` · ${look.store}`}</Text>
-                </Text>
-                {look.usual === null ? null : <Text style={styles.muted}>{look.usual}</Text>}
+                <Text style={styles.summaryLookValue}>{look.text}</Text>
+                <Text style={styles.muted}>{look.detail}</Text>
               </View>
             </View>
           ))
@@ -895,7 +871,6 @@ const styles = StyleSheet.create({
   draftTitle: { ...type.bodyBold, color: color.text },
   draftAmount: { ...type.heading, color: color.text, marginBottom: space.xs },
   draftLine: { ...type.bodySm, color: color.text, marginBottom: space.sm },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
   voice: {
     gap: space.md,
     padding: space.md,
@@ -918,7 +893,6 @@ const styles = StyleSheet.create({
   voiceLimit: { ...type.caption, color: color.textMuted },
   voiceActions: { flexDirection: 'row', gap: space.sm },
   voiceAction: { flex: 1 },
-  composerField: { flex: 1 },
   welcome: { alignItems: 'center', gap: space.md, paddingTop: space.md },
   welcomeIcon: {
     width: touch.min,
@@ -968,7 +942,9 @@ const styles = StyleSheet.create({
     borderTopColor: color.border,
   },
   summaryHeading: { ...type.bodyBold, color: color.text },
+  // The icon sits on the bold line's first row.
   summaryLook: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  summaryLookIcon: { marginTop: (type.bodyBold.lineHeight - size.iconChip) / 2 },
   summaryLookText: { flex: 1, gap: 2 },
   summaryLookValue: { ...type.bodyBold, color: color.text },
   // A value that no longer fits beside its label drops under it, still at the right edge.

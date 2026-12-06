@@ -54,6 +54,7 @@ export { Sheet } from './Sheet.js';
 export { StepHeader } from './StepHeader.js';
 export { SwitchRow } from './SwitchRow.js';
 export { SyncStatusChip } from './SyncStatusChip.js';
+export { ChatComposer } from './ChatComposer.js';
 export { TextButton } from './TextButton.js';
 export { TextInput } from './TextInput.js';
 export { Timeline } from './Timeline.js';

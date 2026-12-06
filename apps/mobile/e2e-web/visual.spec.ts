@@ -105,6 +105,8 @@ const MATRIX: readonly Row[] = [
     text: 'Berapa pembayaran masuk bulan ini?',
   },
   { screen: 'assistant', state: 'offline', testId: 'assistant-screen', text: 'Tanya AI' },
+  // Opened from the evening summary's notification: the summary first.
+  { screen: 'assistant', state: 'summary', testId: 'assistant-summary', text: 'Perlu dilihat' },
   // Beranda: the cards and saved charts counted now; no chart kept yet; with no connection it says so.
   { screen: 'beranda', state: 'ready', testId: 'beranda-screen', text: 'Pembayaran masuk' },
   {
@@ -442,8 +444,8 @@ test('Tanya AI: an example question is answered beside the figures it came from'
     // Stock on hand of one part: the card says what it was narrowed to, and on which day.
     ['stock', 'Berapa stok LCD iPhone 11 di tiap toko?', '14 LCD iPhone 11'],
   ] as const) {
-    await page.getByTestId('assistant-question.field').first().fill(question);
-    await page.getByTestId('assistant-ask').click();
+    await page.getByTestId('assistant-composer.field').first().fill(question);
+    await page.getByTestId('assistant-composer.send').click();
     await expect(answer()).toContainText(said);
     await page.getByTestId('assistant-asked').last().scrollIntoViewIfNeeded();
     await check(page, 'screens', `assistant-${example}-answer`);
@@ -482,8 +484,8 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
 }) => {
   await open(page, 'assistant', 'ready');
   // A question that could be read several ways is asked back, its choices to tap.
-  await page.getByTestId('assistant-question.field').first().fill('Servisan?');
-  await page.getByTestId('assistant-ask').click();
+  await page.getByTestId('assistant-composer.field').first().fill('Servisan?');
+  await page.getByTestId('assistant-composer.send').click();
   await expect(page.getByTestId('assistant-answer').last()).toContainText('Servisan yang mana');
   await expect(page.getByTestId('assistant-follow-up-2')).toBeVisible();
   await check(page, 'screens', 'assistant-clarify');
@@ -492,9 +494,9 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await expect(page.getByText('Terima kasih.')).toBeVisible();
   // A question stopped before its answer never gets one.
   await page.getByTestId('assistant-follow-up-0').click();
-  await expect(page.getByTestId('assistant-stop')).toBeVisible();
+  await expect(page.getByTestId('assistant-composer.stop')).toBeVisible();
   await check(page, 'screens', 'assistant-asking');
-  await page.getByTestId('assistant-stop').click();
+  await page.getByTestId('assistant-composer.stop').click();
   await expect(page.getByTestId('assistant-stopped')).toBeVisible();
   await page.waitForTimeout(800);
   await expect(page.getByTestId('assistant-answer')).toHaveCount(1);
@@ -530,10 +532,10 @@ test("Tanya AI: today's summary opens as a conversation, what needs a look first
   await check(page, 'screens', 'assistant-summary-stores');
   // A follow-up is asked in the same conversation.
   await page
-    .getByTestId('assistant-question.field')
+    .getByTestId('assistant-composer.field')
     .first()
     .fill('Berapa servisan masuk minggu ini?');
-  await page.getByTestId('assistant-ask').click();
+  await page.getByTestId('assistant-composer.send').click();
   await expect(page.getByTestId('assistant-turn')).toHaveCount(2);
 });
 
@@ -541,21 +543,21 @@ test('Tanya AI: a question asked out loud lands in the field to check before ask
   page,
 }) => {
   await open(page, 'assistant', 'ready');
-  await page.getByTestId('assistant-speak').click();
+  await page.getByTestId('assistant-composer.speak').click();
   await expect(page.getByTestId('assistant-voice-recording')).toBeVisible();
   await page.waitForTimeout(1_200);
   await check(page, 'screens', 'assistant-voice');
   await page.getByTestId('assistant-voice-done').click();
   await expect(page.getByTestId('assistant-voice-writing')).toBeVisible();
   await check(page, 'screens', 'assistant-voice-writing');
-  const field = page.getByTestId('assistant-question.field').first();
+  const field = page.getByTestId('assistant-composer.field').first();
   await expect(field).toHaveValue('Berapa servisan masuk minggu ini?');
-  // Nothing is asked until the person presses Tanya.
+  // Nothing is asked until the person sends it.
   await expect(page.getByTestId('assistant-turn')).toHaveCount(0);
   await check(page, 'screens', 'assistant-voice-written');
   // A tap is not a question.
   await field.fill('');
-  await page.getByTestId('assistant-speak').click();
+  await page.getByTestId('assistant-composer.speak').click();
   await page.getByTestId('assistant-voice-done').click();
   await expect(page.getByTestId('assistant-voice-problem')).toBeVisible();
   await check(page, 'screens', 'assistant-voice-short');
@@ -565,9 +567,9 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   page,
 }) => {
   await open(page, 'assistant', 'ready');
-  const field = page.getByTestId('assistant-question.field').first();
+  const field = page.getByTestId('assistant-composer.field').first();
   await field.fill('Biaya toko bulan ini untuk apa saja?');
-  await page.getByTestId('assistant-ask').click();
+  await page.getByTestId('assistant-composer.send').click();
   await expect(page.getByTestId('assistant-answer')).toContainText('listrik');
   const save = page.locator('[data-testid^="assistant-save-"]').first();
   await save.scrollIntoViewIfNeeded();
@@ -578,6 +580,10 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await check(page, 'screens', 'assistant-saved');
 
   await open(page, 'beranda', 'ready');
+  // The latest evening summary leads: what needs a look, three at most.
+  await expect(page.getByTestId('beranda-summary')).toContainText('Ringkasan 30');
+  await expect(page.getByTestId('beranda-summary-look')).toHaveCount(3);
+  await expect(page.getByTestId('beranda-summary')).toContainText('1 lagi');
   // Today's cards lead, each said against last Monday.
   await expect(page.getByTestId('assistant-comparison-payments')).toContainText('dari Senin lalu');
   await check(page, 'screens', 'beranda-today');
@@ -646,10 +652,10 @@ test('Tanya AI: a store cost asked for is drafted, and opens filled on Kas to ch
   await page.getByTestId('shell-tabs.beranda').first().click();
   await page.getByTestId('beranda-ask').click();
   await page
-    .getByTestId('assistant-question.field')
+    .getByTestId('assistant-composer.field')
     .first()
     .fill('Catat biaya token listrik 350 ribu');
-  await page.getByTestId('assistant-ask').click();
+  await page.getByTestId('assistant-composer.send').click();
   const draft = page.getByTestId('assistant-draft');
   await expect(draft).toContainText('Rp 350.000');
   await expect(draft).toContainText('Token listrik');

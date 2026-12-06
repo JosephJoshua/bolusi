@@ -50,6 +50,8 @@ export interface PushRouterPort {
  *  repeat tap to the same route re-navigates (object identity is the shell effect's trigger). */
 export interface PushRouteRequest {
   readonly route: ShellRoute;
+  /** The evening summary's store day, which Tanya AI opens on (route `assistant`). */
+  readonly summaryDay?: string;
 }
 
 /**
@@ -61,9 +63,18 @@ export interface PushRouteRequest {
  * passing. Both known categories map to `syncStatus` (see the file header for why).
  */
 export function resolvePushShellRoute(data: unknown): ShellRoute | null {
+  return resolvePushRequest(data)?.route ?? null;
+}
+
+/**
+ * The navigation one tapped notification asks for, or `null`. The evening summary opens Tanya AI on
+ * its store day; the other categories land as `resolvePushShellRoute` says.
+ */
+export function resolvePushRequest(data: unknown): PushRouteRequest | null {
   const nav = resolvePushRoute(data);
   if (nav === null) return null;
+  if (nav.screen === 'summary') return { route: 'assistant', summaryDay: nav.params.day };
   // `conflicts` and `devices` both surface on the Sync Status screen (SyncProblem: rejected/
   // quarantined/deviceRevoked/pushHalted) — the one reachable "something needs attention" surface.
-  return 'syncStatus';
+  return { route: 'syncStatus' };
 }

@@ -528,9 +528,9 @@ for (const [width, height] of [
       ['Berapa stok LCD iPhone 11 di tiap toko?', 'stock', '14 LCD iPhone 11'],
       ['Sparepart apa yang paling banyak terpakai bulan ini?', 'parts', 'Baterai Samsung A55'],
     ] as const) {
-      const field = page.getByTestId('desktop.assistant.question');
+      const field = page.getByTestId('desktop.assistant.composer.field');
       await field.locator('textarea').or(field).first().fill(question);
-      await page.getByTestId('desktop.assistant.ask').click();
+      await page.getByTestId('desktop.assistant.composer.send').click();
       await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(said);
       await expect(lastTurn().getByTestId('desktop.assistant.figure')).toHaveCount(1);
       await check(`assistant-${name}-${size}`);
@@ -563,9 +563,9 @@ for (const [width, height] of [
     // A question that could be read several ways is asked back, its choices to tap.
     await page.getByTestId('desktop.assistant.new').click();
     await expect(page.getByTestId('desktop.assistant.examples')).toBeVisible();
-    const field = page.getByTestId('desktop.assistant.question');
+    const field = page.getByTestId('desktop.assistant.composer.field');
     await field.locator('textarea').or(field).first().fill('Servisan?');
-    await page.getByTestId('desktop.assistant.ask').click();
+    await page.getByTestId('desktop.assistant.composer.send').click();
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
       'Servisan yang mana',
     );
@@ -573,12 +573,12 @@ for (const [width, height] of [
     await check(`assistant-clarify-${size}`);
     // A question stopped before its answer never gets one.
     await page.getByTestId('desktop.assistant.followUp').first().click();
-    await page.getByTestId('desktop.assistant.stop').click();
+    await page.getByTestId('desktop.assistant.composer.stop').click();
     await expect(lastTurn().getByTestId('desktop.assistant.stopped')).toBeVisible();
     await page.waitForTimeout(800);
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toHaveCount(0);
     // A question asked out loud: listening, then its words land in the field to check, not asked.
-    await page.getByTestId('desktop.assistant.speak').click();
+    await page.getByTestId('desktop.assistant.composer.speak').click();
     await expect(page.getByTestId('desktop.assistant.voice')).toHaveAttribute(
       'data-state',
       'recording',
@@ -597,7 +597,7 @@ for (const [width, height] of [
     await check(`assistant-voice-written-${size}`);
     await field.locator('textarea').or(field).first().fill('');
     // A tap is not a question.
-    await page.getByTestId('desktop.assistant.speak').click();
+    await page.getByTestId('desktop.assistant.composer.speak').click();
     await page.getByTestId('desktop.assistant.voiceDone').click();
     await expect(page.getByText('Rekaman terlalu pendek.')).toBeVisible();
     await check(`assistant-voice-short-${size}`);
@@ -626,7 +626,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('desktop.assistant.examples')).toBeVisible();
     // A store cost asked for is drafted; it opens filled on Kas, saved only from there.
     await field.locator('textarea').or(field).first().fill('Catat biaya token listrik 350 ribu');
-    await page.getByTestId('desktop.assistant.ask').click();
+    await page.getByTestId('desktop.assistant.composer.send').click();
     await expect(page.getByTestId('desktop.assistant.draft')).toContainText('Rp\u00a0350.000');
     await check(`assistant-draft-${size}`);
     await page.getByTestId('desktop.assistant.draftOpen').click();
@@ -661,6 +661,17 @@ for (const [width, height] of [
     await page.getByTestId('desktop.beranda.card.open.open').click();
     await expect(page.getByTestId('repair.desk.board')).toBeVisible();
     await check(`beranda-opened-${size}`);
+    // The latest evening summary on Beranda opens in Tanya AI.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Beranda', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('desktop.beranda.summaryLook')).toHaveCount(3);
+    await check(`beranda-summary-${size}`);
+    await page.getByTestId('desktop.beranda.summaryOpen').click();
+    await expect(page.getByTestId('desktop.assistant.summary')).toContainText('Pengembalian dana');
+    await check(`beranda-summary-opened-${size}`);
 
     // The owner's stock opname: the open one's count sheet, then its review.
     await page

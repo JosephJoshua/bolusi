@@ -651,6 +651,7 @@
     "field": "Question",
     "placeholder": "Type your question",
     "ask": "Ask",
+    "send": "Send question",
     "asking": "Counting…",
     "figures": "Where the figures come from",
     "total": "Total",
@@ -766,6 +767,25 @@
       "looks": "Worth a look",
       "nothing": "Nothing stood out.",
       "usual": "usually about {amount}",
+      "cardTitle": "Summary for {day}",
+      "more": "{count} more",
+      "openCard": "Open summary",
+      "look": {
+        "repair": {
+          "received": "Only {value} servisan in",
+          "returned": "{value} servisan collected",
+          "cancelled": "{value} servisan cancelled",
+          "late": "{value} servisan late"
+        },
+        "money": {
+          "payments": "Only {value} paid in",
+          "refunds": "Refunds of {value}",
+          "costs": "Store costs of {value}"
+        },
+        "inventory": {
+          "low": "{value} parts running low"
+        }
+      },
       "usualNone": "usually none",
       "usualUpTo": "usually at most {amount}",
       "high": "Above usual",

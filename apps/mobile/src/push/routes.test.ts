@@ -1,6 +1,7 @@
 // Deep-link route map (api/04-push §4). Pure resolver over an untrusted payload — no native module.
 import { describe, expect, test } from 'vitest';
 
+import { resolvePushRequest } from './router.js';
 import { resolvePushRoute } from './routes.js';
 
 const CONFLICT_ID = '018f4e2a-1111-7abc-8def-000000000001';
@@ -21,6 +22,16 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     expect(
       resolvePushRoute({ category: 'device', route: 'devices', params: { deviceId: DEVICE_ID } }),
     ).toEqual({ screen: 'devices', params: { deviceId: DEVICE_ID } });
+  });
+
+  test('the evening summary opens on its store day; a day that is not a date is ignored', () => {
+    expect(
+      resolvePushRoute({ category: 'summary', route: 'summary', params: { day: '2026-12-06' } }),
+    ).toEqual({ screen: 'summary', params: { day: '2026-12-06' } });
+    expect(resolvePushRoute({ route: 'summary', params: { day: 'today' } })).toBeNull();
+    expect(
+      resolvePushRequest({ category: 'summary', route: 'summary', params: { day: '2026-12-06' } }),
+    ).toEqual({ route: 'assistant', summaryDay: '2026-12-06' });
   });
 
   test('a sync data-only payload (no route) resolves to null', () => {

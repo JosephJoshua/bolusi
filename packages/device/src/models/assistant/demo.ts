@@ -21,6 +21,7 @@ import {
   type AssistantOutcome,
 } from './model.js';
 import { chartSpec } from './spec.js';
+import { summaryCardTitle, summaryView } from './summary.js';
 
 const STORE = '01920000-0000-7000-8000-00000000d001';
 const STORE_2 = '01920000-0000-7000-8000-00000000d002';
@@ -202,13 +203,13 @@ interface DemoConversation {
   }[];
 }
 
-/** The demo's store day: one refund well past the usual, two servisan late, a slow Sentani. */
+/** The demo's store day: one refund well past the usual, two servisan late, a slow Toko Sentani. */
 const DEMO_SUMMARY: SummaryRes = {
   day: DEMO_TODAY,
   stores: [
     {
       id: '01920000-0000-7000-8000-000000000001',
-      name: 'Sentani',
+      name: 'Toko Sentani',
       figures: [
         {
           measure: 'repair.received',
@@ -260,7 +261,7 @@ const DEMO_SUMMARY: SummaryRes = {
     },
     {
       id: '01920000-0000-7000-8000-000000000002',
-      name: 'Sorong Kota',
+      name: 'Toko Abepura',
       figures: [
         {
           measure: 'repair.received',
@@ -315,13 +316,13 @@ const DEMO_SUMMARY: SummaryRes = {
 
 const DEMO_SUMMARY_ANSWER = [
   'Perlu dilihat:',
-  '- Sentani: hanya 2 servisan masuk, biasanya sekitar 9.',
-  '- Sentani: 1 sparepart hampir habis.',
-  '- Sorong Kota: pengembalian dana Rp\u00a0750.000, biasanya paling banyak Rp\u00a0300.000.',
-  '- Sorong Kota: 2 servisan terlambat.',
+  '- Toko Sentani: hanya 2 servisan masuk, biasanya sekitar 9.',
+  '- Toko Sentani: 1 sparepart hampir habis.',
+  '- Toko Abepura: pengembalian dana Rp\u00a0750.000, biasanya paling banyak Rp\u00a0300.000.',
+  '- Toko Abepura: 2 servisan terlambat.',
   '',
-  'Sentani: 2 servisan masuk, 5 diambil, pembayaran Rp\u00a01.850.000.',
-  'Sorong Kota: 12 servisan masuk, 9 diambil, pembayaran Rp\u00a03.450.000.',
+  'Toko Sentani: 2 servisan masuk, 5 diambil, pembayaran Rp\u00a01.850.000.',
+  'Toko Abepura: 12 servisan masuk, 9 diambil, pembayaran Rp\u00a03.450.000.',
 ].join('\n');
 
 /** The canned answer a question gets; "gaji" it cannot answer, "servisan" alone it asks back. */
@@ -499,6 +500,15 @@ export function createDemoAssistantControls({
       return 'removed';
     },
     rateTurn: async () => 'rated',
+    latestSummary: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return {
+        kind: 'listed',
+        day: DEMO_SUMMARY.day,
+        title: summaryCardTitle(DEMO_SUMMARY.day),
+        summary: summaryView(DEMO_SUMMARY),
+      };
+    },
     overview: async (period, storeId) => {
       await new Promise((resolve) => setTimeout(resolve, 400));
       return {

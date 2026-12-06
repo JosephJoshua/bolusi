@@ -10,6 +10,7 @@ import {
   findDeviceByTokenHash,
   findLoginCredential,
   findStatusLink,
+  findSummaryPushTenants,
   findUnpaidQrisCharges,
   type ControlSessionAuthRecord,
   type DeviceAuthRecord,
@@ -39,6 +40,8 @@ export interface AuthDirectory {
     expiresAfter: number,
     settleMs: number,
   ): Promise<readonly UnpaidQrisChargeRecord[]>;
+  /** Businesses with an active phone to tell, for the evening summary push (ai/summary-push.ts). */
+  findSummaryPushTenants(): Promise<readonly string[]>;
 }
 
 /** Production binding — the db-server D14 exports (getDb → bolusi_app → definer functions). */
@@ -48,4 +51,5 @@ export const dbAuthDirectory: AuthDirectory = {
   findLoginCredential,
   findStatusLink,
   findUnpaidQrisCharges,
+  findSummaryPushTenants,
 };

@@ -672,8 +672,18 @@ export default function App(props: AppProps): React.JSX.Element {
   const switchingRef = useRef(switching);
   switchingRef.current = switching;
   const pushRoute = props.pushRoute;
+  // The evening summary (its notification, or Beranda's card) opens Tanya AI on its store day,
+  // once per tap.
+  const [summaryOpen, setSummaryOpen] = useState<{
+    readonly day: string;
+    readonly tap: number;
+  } | null>(null);
+  const summaryTaps = useRef(0);
   useEffect(() => {
     if (pushRoute !== undefined && pushRoute !== null && !switchingRef.current) {
+      const day = pushRoute.summaryDay;
+      if (day !== undefined) summaryTaps.current += 1;
+      setSummaryOpen(day === undefined ? null : { day, tap: summaryTaps.current });
       setRoute(pushRoute.route);
     }
   }, [pushRoute]);
@@ -1548,9 +1558,15 @@ export default function App(props: AppProps): React.JSX.Element {
                       onOpenNotificationSettings={(category: MutablePushCategory) =>
                         openNotificationSettings(channelId(category))
                       }
-                      // Data that needs an owner's decision is for whoever can decide it.
-                      notificationCategories={MUTABLE_PUSH_CATEGORIES.filter(
-                        (category) => category !== 'conflict' || props.canDecideConflicts === true,
+                      // Data that needs an owner's decision is for whoever can decide it; the
+                      // evening summary is told to owners who ask Tanya AI.
+                      notificationCategories={MUTABLE_PUSH_CATEGORIES.filter((category) =>
+                        category === 'conflict'
+                          ? props.canDecideConflicts === true
+                          : category !== 'summary' ||
+                            (props.assistant !== undefined &&
+                              props.repair !== undefined &&
+                              landsOnBeranda(props.repair)),
                       )}
                       device={props.deviceInfo}
                       currentUser={currentUser}
@@ -1822,9 +1838,14 @@ export default function App(props: AppProps): React.JSX.Element {
                   // "Tanya AI": a question about the figures, answered on the server.
                   return (
                     <AssistantScreen
+                      key={`summary-${String(summaryOpen?.tap ?? 0)}`}
                       controls={props.assistant}
                       useVoiceRecorder={props.useVoiceRecorder}
-                      onClose={() => setRoute('home')}
+                      summaryDay={summaryOpen?.day}
+                      onClose={() => {
+                        setSummaryOpen(null);
+                        setRoute('home');
+                      }}
                       // A drafted store cost opens filled on Kas, where it is checked and saved.
                       onOpenDraft={
                         showsKas
@@ -2077,6 +2098,13 @@ export default function App(props: AppProps): React.JSX.Element {
                                 avatar={homeAvatar}
                                 onAsk={() => leaveHome(() => setRoute('assistant'))}
                                 onOpen={openFromBeranda}
+                                onOpenSummary={(day) =>
+                                  leaveHome(() => {
+                                    summaryTaps.current += 1;
+                                    setSummaryOpen({ day, tap: summaryTaps.current });
+                                    setRoute('assistant');
+                                  })
+                                }
                               />
                             </ShellTabsProvider>
                           </View>

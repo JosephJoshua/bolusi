@@ -9,7 +9,7 @@
 import { sql, type Kysely } from 'kysely';
 import { expect, inject } from 'vitest';
 
-import { type DB, type ForTenant } from '@bolusi/db-server';
+import { summaryPushTenantsQuery, type DB, type ForTenant } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 
 import type { AuthDirectory } from '../../src/auth/directory.js';
@@ -95,6 +95,10 @@ export async function makeIdentityDb(): Promise<IdentityDb> {
         chargeId: string;
       }>`SELECT * FROM qris_find_unpaid_charges(${expiresAfter}, ${settleMs})`.execute(db);
       return rows;
+    },
+    async findSummaryPushTenants() {
+      const { rows } = await summaryPushTenantsQuery().execute(db);
+      return rows.map((row) => row.tenantId);
     },
   };
 

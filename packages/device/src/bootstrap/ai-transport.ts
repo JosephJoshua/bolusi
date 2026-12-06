@@ -24,6 +24,7 @@ import {
   ReadCountSheetRes,
   ReadNotaRes,
   ReadReceiptRes,
+  SummaryRes,
   TranscribeRes,
   type AiVoiceMimeType,
   type ChartSpec,
@@ -319,6 +320,13 @@ export interface ChartsPort {
   }): Promise<
     { readonly kind: 'listed'; readonly res: OverviewRes } | { readonly kind: ChartsFailure }
   >;
+  /** A store day's evening summary, counted now, for Beranda's card. */
+  summary(input: {
+    readonly actingUserId: string;
+    readonly day: string;
+  }): Promise<
+    { readonly kind: 'listed'; readonly res: SummaryRes } | { readonly kind: ChartsFailure }
+  >;
 }
 
 /**
@@ -393,6 +401,18 @@ export function createFetchCharts(config: AiTransportConfig): ChartsPort {
       const parsed = OverviewRes.safeParse(await response.json().catch(() => null));
       return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
     },
+    summary: async ({ actingUserId, day }) => {
+      const response = await personCall(
+        config,
+        actingUserId,
+        `/summary?${new URLSearchParams({ day }).toString()}`,
+        { method: 'GET' },
+      );
+      if (typeof response === 'string') return { kind: response };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = SummaryRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+    },
   };
 }
 
@@ -420,9 +440,10 @@ export interface ConversationsPort {
     readonly turnId: string;
     readonly helpful: boolean;
   }): Promise<'rated' | ChartsFailure>;
-  /** The person's summary of today as a conversation of theirs, counted now. */
+  /** The person's summary of a store day (today when absent) as a conversation, counted now. */
   openSummary(input: {
     readonly actingUserId: string;
+    readonly day?: string | undefined;
   }): Promise<
     { readonly kind: 'opened'; readonly res: ConversationRes } | { readonly kind: ChartsFailure }
   >;
@@ -464,10 +485,10 @@ export function createFetchConversations(config: AiTransportConfig): Conversatio
       if (typeof response === 'string') return response;
       return response.ok ? 'rated' : 'unavailable';
     },
-    openSummary: async ({ actingUserId }) => {
+    openSummary: async ({ actingUserId, day }) => {
       const response = await personCall(config, actingUserId, '/summary/open', {
         method: 'POST',
-        body: JSON.stringify({}),
+        body: JSON.stringify(day === undefined ? {} : { day }),
       });
       if (typeof response === 'string') return { kind: response };
       if (!response.ok) return { kind: 'unavailable' };
