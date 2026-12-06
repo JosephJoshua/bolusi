@@ -11,6 +11,7 @@ import {
   cleanTags,
   cleanValues,
   formatItemName,
+  stockedField,
   valueKey,
   type CategoryField,
   type FieldValues,
@@ -82,6 +83,8 @@ interface DemoItem {
   tags: string[];
   models: ItemFitRow[];
   archived: boolean;
+  /** The product it is an option of, or null. */
+  productId: string | null;
 }
 
 /** "Samsung Galaxy A14; Samsung Galaxy A14 5G": brand, then model, models apart by ";". */
@@ -98,7 +101,8 @@ const field = (
   label: string,
   kind: CategoryField['kind'],
   options: string[] = [],
-): CategoryField => ({ id, label, kind, options });
+  stocked?: boolean,
+): CategoryField => ({ id, label, kind, options, ...(stocked === true ? { stocked } : {}) });
 
 /** A franchise's categories: spareparts with the fields their names are built from, and goods. */
 const CATEGORIES: readonly Omit<CategoryRow, 'archived'>[] = [
@@ -154,6 +158,16 @@ const CATEGORIES: readonly Omit<CategoryRow, 'archived'>[] = [
     ],
     nameFormat: 'Charger {Merek} {Watt} {Kabel}',
   },
+  {
+    id: 'cat-case',
+    name: 'Softcase',
+    isPart: false,
+    fields: [
+      field('hp', 'HP', 'phones'),
+      field('w', 'Warna', 'one', ['Hitam', 'Biru', 'Merah', 'Bening'], true),
+    ],
+    nameFormat: 'Softcase {HP} {Warna}',
+  },
 ];
 
 interface Seed {
@@ -166,6 +180,8 @@ interface Seed {
   readonly barcode?: string;
   readonly tags?: string[];
   readonly stock: number;
+  /** The product it is an option of. */
+  readonly productId?: string;
 }
 
 /** A store's shelf: screens, batteries, small parts and goods, a couple below zero to sort out. */
@@ -262,6 +278,20 @@ const SEED: readonly Seed[] = [
     stock: 3,
   },
   { category: 'cat-chg', values: { m: ['Robot'], w: ['10W'], k: ['Micro USB'] }, stock: 8 },
+  ...['Hitam', 'Biru', 'Bening'].map((w, i) => ({
+    category: 'cat-case',
+    phones: 'Apple iPhone 13',
+    values: { w: [w] },
+    productId: 'prod-case-ip13',
+    stock: [6, 2, 0][i]!,
+  })),
+  ...['Hitam', 'Merah'].map((w, i) => ({
+    category: 'cat-case',
+    phones: 'Samsung Galaxy A14',
+    values: { w: [w] },
+    productId: 'prod-case-a14',
+    stock: [4, 3][i]!,
+  })),
 ];
 
 /** The demo shelf, and the way a demo receipt from a supplier puts parts on it. */
@@ -278,6 +308,8 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoCostOf: (movementId: string) => number | null;
   /** The counts that lowered stock, which the server would flag for the owner. */
   readonly demoLoweredCounts: readonly string[];
+  /** The product an item is an option of, or null: its sell prices follow the product's. */
+  readonly demoProductOf: (itemId: string) => string | null;
 };
 
 export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInventoryRuntime {
@@ -342,6 +374,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       tags: seed.tags ?? [],
       models,
       archived: false,
+      productId: seed.productId ?? null,
     });
     if (seed.stock !== 0) {
       record(id, 'counted', seed.stock, { counted: seed.stock, at: now - 86_400_000 });
@@ -397,6 +430,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     tags: [],
     models: phones('Nokia 2.3'),
     archived: true,
+    productId: null,
   });
 
   // As queries.ts: the latest count of the place, plus what moved in or out of it after.
@@ -417,6 +451,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     categoryId: item.categoryId,
     fits: fitsLine(item.models),
     archived: item.archived,
+    productId: item.productId,
     onHand: onHand(item.id),
     rusak: inPlace(item.id, 'rusak'),
   });
@@ -557,6 +592,13 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         })),
       );
     },
+    productOptions: (input) =>
+      page(
+        items
+          .filter((p) => p.productId === input['productId'])
+          .map((p) => ({ ...row(p), values: p.values }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      ),
     itemMinimum: (input) => page([minimumOf(String(input['itemId']), Number(input['usedSince']))]),
     getItem: (input) => {
       const item = items.find((p) => p.id === input['itemId']);
@@ -564,7 +606,6 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const detail: ItemDetailRow = {
         ...row(item),
         nameAuto: item.nameAuto,
-        productId: null,
         barcode: item.barcode,
         category: categoryOf(item.categoryId),
         values: item.values,
@@ -741,7 +782,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     addItem: (input) => {
       require(I.manageItems);
       const id = newId('item');
-      items.push({ id, ...details(input), archived: false });
+      items.push({
+        id,
+        ...details(input),
+        archived: false,
+        productId: (input['productId'] as string | null | undefined) ?? null,
+      });
       return { itemId: id };
     },
     addItems: (input) => {
@@ -753,12 +799,45 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const built = list.map(details);
       const itemIds = built.map((item, i) => {
         const id = newId('item');
-        items.push({ id, ...item, archived: false });
+        items.push({ id, ...item, archived: false, productId: null });
         if (counted[i]! > 0)
           record(id, 'counted', counted[i]!, { counted: counted[i]!, note: null });
         return id;
       });
       return { itemIds };
+    },
+    addOptions: (input) => {
+      require(I.manageItems);
+      const base = details(input);
+      const field = stockedField(categoryOf(base.categoryId) ?? { fields: [] });
+      if (field === null) throw INVENTORY_REFUSALS.refuse('optionInvalid');
+      const options = input['options'] as readonly { value: string; counted?: number }[];
+      if (options.some((o) => (o.counted ?? 0) > 0)) require(I.count);
+      const joinId = (input['joinItemId'] as string | null | undefined) ?? null;
+      const joined = joinId === null ? null : find(joinId);
+      const productId = joined?.productId ?? newId('prod');
+      if (joined !== null) joined.productId = productId;
+      // As the rule: no two live options of a product hold the same value.
+      const held = items
+        .filter((p) => p.productId === productId && !p.archived)
+        .map((p) => valueKey(p.values[field.id]?.[0] ?? ''));
+      const keys = options.map((o) => valueKey(o.value));
+      if (new Set([...held, ...keys]).size !== held.length + keys.length) {
+        throw INVENTORY_REFUSALS.refuse('optionTaken');
+      }
+      const itemIds = options.map((option) => {
+        const id = newId('item');
+        items.push({
+          id,
+          ...details({ ...input, values: { ...base.values, [field.id]: [option.value] } }),
+          archived: false,
+          productId,
+        });
+        const counted = option.counted ?? 0;
+        if (counted > 0) record(id, 'counted', counted, { counted, note: null });
+        return id;
+      });
+      return { itemIds, productId };
     },
     editItem: (input) => {
       require(I.manageItems);
@@ -951,6 +1030,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     },
     demoCostOf: (movementId: string) => costs.get(movementId) ?? null,
     demoLoweredCounts: [lowered],
+    demoProductOf: (itemId: string) => items.find((p) => p.id === itemId)?.productId ?? null,
   };
   return runtime as unknown as DemoInventoryRuntime;
 }

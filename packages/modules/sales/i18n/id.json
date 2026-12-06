@@ -70,6 +70,7 @@
     "saved": "Harga jual disimpan.",
     "discard": "Harga yang sudah diketik akan hilang.",
     "storeNow": "Toko ini memakai {amount}",
-    "belowCost": "Di bawah modal ({cost})"
+    "belowCost": "Di bawah modal ({cost})",
+    "forProduct": "Sama untuk semua pilihan."
   }
 }
