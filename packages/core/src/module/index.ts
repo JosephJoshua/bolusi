@@ -63,6 +63,7 @@ export {
   type DecisionPrompt,
   retryAfterDecision,
   limitOfAllowance,
+  type CommandFrom,
   type CommandName,
   type ModuleOperations,
   type ModulePort,

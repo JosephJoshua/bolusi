@@ -325,6 +325,7 @@ export const MONEY_KEYS = [
   'money.history.none',
   'money.history.noneDay',
   'money.history.voided',
+  'money.history.fromAi',
   'money.history.handoverRefund',
   'money.history.more',
   'money.void.title',

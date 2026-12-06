@@ -1,7 +1,7 @@
 // One order beside the orders list: the supplier, each part with how many came, and every delivery.
 // A draft is finished and placed from here; a placed order is received and sent to the supplier;
 // either can be cancelled. Live like the phone's: a sync redraws it.
-import { formatDate, t } from '@bolusi/i18n';
+import { t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -21,7 +21,13 @@ import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { useOrderActions } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl } from '../order-message.js';
-import { STAGE_CHIP, offeredOrderActions, receiptEntry, showsReceived } from '../order-form.js';
+import {
+  STAGE_CHIP,
+  offeredOrderActions,
+  orderDates,
+  receiptEntry,
+  showsReceived,
+} from '../order-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { cameOver, type OrderDetailRow, type ReceiptCostRow } from '../queries.js';
 import { OrderCostsSection, PriceDialog } from './costs.js';
@@ -191,11 +197,7 @@ export function OrderPane({
                 tone={chip.tone}
               />
             </span>
-            <span className="text-small text-text-muted">
-              {row.orderedAt === null
-                ? tp('purchasing.order.created', { date: formatDate(row.createdAt) })
-                : tp('purchasing.order.ordered', { date: formatDate(row.orderedAt) })}
-            </span>
+            <span className="text-small text-text-muted">{orderDates(row).join(' · ')}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {actions.includes('send') ? (

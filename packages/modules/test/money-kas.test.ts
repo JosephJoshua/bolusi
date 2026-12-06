@@ -78,6 +78,7 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     checkedBy: null,
     checkedByName: null,
     checkedAt: null,
+    aiDrafted: false,
     drawer: null,
     category: null,
     receipt: null,
@@ -431,6 +432,21 @@ describe('history', () => {
     expect(expense.label).toBe('money.moveKind.expense');
     // A cost names its category, "Lainnya" when none was picked.
     expect(expense.details).toEqual(['Lainnya', 'Bensin']);
+    // Saved from a form Tanya AI filled: the line says so after who saved it.
+    const drafted = historyLine(
+      entry({
+        kind: 'cash_moved',
+        subKind: 'expense',
+        amount: 350_000,
+        reason: 'Token listrik',
+        createdByName: 'Siti',
+        aiDrafted: true,
+      }),
+      [],
+      [],
+      C,
+    );
+    expect(drafted.details.slice(-2)).toEqual(['Siti', 'Diisi Tanya AI']);
     // One minus sign everywhere: the one formatMoney writes (round 2 QA, F14).
     expect(expense.amount).toBe('\u2212Rp\u00A025.000');
     expect(expense.amount).toBe(formatMoney(-25_000));

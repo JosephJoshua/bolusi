@@ -1,6 +1,6 @@
 // What the order and receive forms hold, on the phone and the PC alike: the same lines, the same
 // checks before saving, the same input to the commands. Platform-free and pure.
-import { formatDateTime, formatPhone } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatPhone } from '@bolusi/i18n';
 
 import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../inventory/constants.js';
 import type { PickOption } from '../screen-kit/pick-options.js';
@@ -25,6 +25,20 @@ export interface OrderDraft {
   readonly supplierId: string | null;
   readonly note: string;
   readonly lines: readonly DraftLine[];
+  /** The Tanya AI answer that drafted it, so the order carries the AI mark; absent otherwise. */
+  readonly aiTurnId?: string | null;
+}
+
+/** When an order was made or placed, and that Tanya AI drafted it when it did; one part each. */
+export function orderDates(
+  row: Pick<OrderDetailRow, 'createdAt' | 'orderedAt' | 'aiDrafted'>,
+): string[] {
+  return [
+    row.orderedAt === null
+      ? tp('purchasing.order.created', { date: formatDate(row.createdAt) })
+      : tp('purchasing.order.ordered', { date: formatDate(row.orderedAt) }),
+    ...(row.aiDrafted ? [tp('purchasing.order.fromAi')] : []),
+  ];
 }
 
 export const EMPTY_ORDER: OrderDraft = { supplierId: null, note: '', lines: [] };

@@ -1856,7 +1856,7 @@ export default function App(props: AppProps): React.JSX.Element {
                       draftOpeners={{
                         ...(showsKas
                           ? {
-                              'money.cost': (draft) => {
+                              'money.cost': (draft, from) => {
                                 askNonce.current += 1;
                                 setKasOpen({
                                   nonce: askNonce.current,
@@ -1864,6 +1864,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     amountRp: draft.amountRp,
                                     reason: draft.reason,
                                     categoryId: draft.categoryId,
+                                    aiTurnId: from?.aiTurnId ?? null,
                                   },
                                 });
                                 setRoute('home');
@@ -1876,7 +1877,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         opensPurchasing(itemsRuntime, props.repair?.purchasing) &&
                         buysParts(props.repair?.purchasing)
                           ? {
-                              'purchasing.order': (draft) => {
+                              'purchasing.order': (draft, from) => {
                                 askNonce.current += 1;
                                 setItemsOpen({
                                   nonce: askNonce.current,
@@ -1887,6 +1888,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                       supplierId: draft.supplierId,
                                       note: '',
                                       lines: draft.lines,
+                                      aiTurnId: from?.aiTurnId ?? null,
                                     },
                                   },
                                 });

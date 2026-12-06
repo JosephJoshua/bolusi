@@ -795,7 +795,7 @@ function DraftCard({
   readonly draft: AnsweredDraft;
   readonly openers: DraftOpeners;
 }): React.JSX.Element {
-  const opening = useOpenAttempt(draftOpener(openers, draft.draft));
+  const opening = useOpenAttempt(draftOpener(openers, draft));
   const warning = opening.failed ? draft.openFailed : draft.warning;
   return (
     <View style={styles.draft} testID="assistant-draft">

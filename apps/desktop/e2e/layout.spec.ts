@@ -661,6 +661,10 @@ for (const [width, height] of [
     await page.getByTestId('desktop.assistant.draftOpen').click();
     await expect(page.getByText('Sumber Jaya Sparepart').first()).toBeVisible();
     await check(`assistant-draft-belanja-${size}`);
+    // Placed from the filled form, the order says Tanya AI drafted it.
+    await page.getByRole('button', { name: 'Pesan', exact: true }).last().click();
+    await expect(page.getByText('Diisi Tanya AI').first()).toBeVisible();
+    await check(`assistant-draft-order-placed-${size}`);
     await page.keyboard.press('Escape');
     const leave = page.getByRole('button', { name: 'Keluar', exact: true });
     if (await leave.last().isVisible()) await leave.last().click();

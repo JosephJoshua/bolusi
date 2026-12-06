@@ -244,6 +244,11 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
       : depositAccount === null
         ? null
         : `account:${depositAccount.id}`;
+  // A cost Tanya AI drafted is saved with the AI mark, whatever the person changed before saving.
+  const aiFrom =
+    prefill?.aiTurnId === undefined || prefill.aiTurnId === null
+      ? undefined
+      : { aiTurnId: prefill.aiTurnId };
   const submit = (): void => {
     if (missing !== null || amount === null || blocked) return;
     if (ask.asking) {
@@ -259,6 +264,7 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
               account: target,
               category: category ?? null,
             }),
+            aiFrom,
           ),
         )
         .then((result) => {
@@ -270,15 +276,19 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
     }
     void runner
       .run(() =>
-        runtime.run('moveCash', {
-          kind,
-          amount,
-          reason,
-          account: target,
-          drawer: via ?? cash.ref,
-          category: category ?? null,
-          receipt: needsReceipt ? receipt : null,
-        }),
+        runtime.run(
+          'moveCash',
+          {
+            kind,
+            amount,
+            reason,
+            account: target,
+            drawer: via ?? cash.ref,
+            category: category ?? null,
+            receipt: needsReceipt ? receipt : null,
+          },
+          aiFrom,
+        ),
       )
       .then((result) => {
         if (result !== undefined) onDone();

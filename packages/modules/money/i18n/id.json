@@ -215,6 +215,7 @@
     "none": "Belum ada catatan hari ini.",
     "noneDay": "Tidak ada catatan di hari itu.",
     "voided": "Dibatalkan: {reason}",
+    "fromAi": "Diisi Tanya AI",
     "handoverRefund": "Sisa DP saat HP diambil",
     "more": "Muat lagi",
     "void": "Batalkan",

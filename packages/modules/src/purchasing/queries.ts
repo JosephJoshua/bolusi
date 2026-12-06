@@ -18,6 +18,7 @@ import type { MediaRefMime, ThumbnailRef } from '@bolusi/schemas';
 
 import type { InventoryDatabase } from '../inventory/schema.js';
 import { deviceCode } from '../shared/device-code.js';
+import { aiDraftedIds } from '../shared/ai-drafted.js';
 import { userNames } from '../shared/user-names.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_PERMISSION, type OrderStage, type OrderStatus } from './constants.js';
@@ -75,6 +76,8 @@ export interface OrderDetailRow extends OrderRow {
   readonly note: string | null;
   readonly createdBy: string;
   readonly createdByName: string | null;
+  /** Saved from a form Tanya AI filled; the order says so. */
+  readonly aiDrafted: boolean;
   readonly cancelledAt: number | null;
   readonly cancelReason: string | null;
   readonly lines: readonly OrderLineRow[];
@@ -417,6 +420,7 @@ export async function getOrderHandler(
         note: row.note,
         createdBy: row.createdBy,
         createdByName: people.get(row.createdBy) ?? null,
+        aiDrafted: (await aiDraftedIds(qctx.db, [row.id])).has(row.id),
         cancelledAt: row.cancelledAt === null ? null : Number(row.cancelledAt),
         cancelReason: row.cancelReason,
         lines,

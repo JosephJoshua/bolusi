@@ -73,6 +73,7 @@ export const PURCHASING_KEYS = [
   'purchasing.order.receipts',
   'purchasing.order.created',
   'purchasing.order.ordered',
+  'purchasing.order.fromAi',
   'purchasing.order.overHint',
   'purchasing.order.returnOver',
   'purchasing.return.overReason',

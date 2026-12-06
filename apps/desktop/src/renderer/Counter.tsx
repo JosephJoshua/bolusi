@@ -683,7 +683,7 @@ function CounterPages({
           draftOpeners={{
             ...(showsKas
               ? {
-                  'money.cost': (draft) =>
+                  'money.cost': (draft, from) =>
                     go({
                       kind: 'kas',
                       open: {
@@ -692,6 +692,7 @@ function CounterPages({
                           amountRp: draft.amountRp,
                           reason: draft.reason,
                           categoryId: draft.categoryId,
+                          aiTurnId: from?.aiTurnId ?? null,
                         },
                       },
                     }),
@@ -699,12 +700,17 @@ function CounterPages({
               : {}),
             ...(showsPurchasing && purchasing !== undefined && buysParts(purchasing)
               ? {
-                  'purchasing.order': (draft) =>
+                  'purchasing.order': (draft, from) =>
                     go({
                       kind: 'purchasing',
                       newOrder: {
                         nonce: Date.now(),
-                        draft: { supplierId: draft.supplierId, note: '', lines: draft.lines },
+                        draft: {
+                          supplierId: draft.supplierId,
+                          note: '',
+                          lines: draft.lines,
+                          aiTurnId: from?.aiTurnId ?? null,
+                        },
                       },
                     }),
                 }

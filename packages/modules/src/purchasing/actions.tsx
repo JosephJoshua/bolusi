@@ -38,7 +38,16 @@ export function useSaveOrder(
       void runner
         .run(async () =>
           orderId === undefined
-            ? (await runtime.run('draftOrder', orderInput(draft, place))).orderId
+            ? (
+                await runtime.run(
+                  'draftOrder',
+                  orderInput(draft, place),
+                  // An order Tanya AI drafted is saved with the AI mark.
+                  draft.aiTurnId === undefined || draft.aiTurnId === null
+                    ? undefined
+                    : { aiTurnId: draft.aiTurnId },
+                )
+              ).orderId
             : (await runtime.run('editOrder', { orderId, ...orderInput(draft, place) })).orderId,
         )
         .then((saved) => {

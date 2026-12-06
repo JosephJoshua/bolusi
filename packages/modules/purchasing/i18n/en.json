@@ -99,6 +99,7 @@
     "receipts": "Received",
     "created": "Created {date}",
     "ordered": "Ordered {date}",
+    "fromAi": "Filled in by Tanya AI",
     "overHint": "More came than was ordered. Return it to the supplier, or keep it and add it to the bill.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} of {qty}",

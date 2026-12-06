@@ -460,6 +460,8 @@ export function historyLine(
           ? tm('money.history.voided', { reason: entry.voidReason ?? '' })
           : reasonText(entry.reason),
       entry.createdByName,
+      // Saved from a form Tanya AI filled: the person saved it, the AI drafted it.
+      entry.aiDrafted ? tm('money.history.fromAi') : null,
     ].filter((part): part is string => part !== null && part !== ''),
     amount: formatMoney(signed),
     voided,
@@ -748,4 +750,6 @@ export interface CostPrefill {
   readonly reason: string;
   /** One of the business's cost categories; null leaves it to pick. */
   readonly categoryId: string | null;
+  /** The Tanya AI answer that drafted it, so the saved record carries the AI mark; else null. */
+  readonly aiTurnId?: string | null;
 }

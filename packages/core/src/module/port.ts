@@ -42,6 +42,17 @@ type CommandResult<C> = C extends { readonly handler: (...args: never[]) => infe
     : never
   : never;
 
+/**
+ * Where a command's input came from, when not typed by the person alone: a form Tanya AI filled
+ * (docs/ai.md, "Drafted work"). The person still pressed the form's own button; the op carries
+ * the mark (`agentInitiated`, with the answer's turn id as `agentConversationId`) so history says
+ * it was drafted by AI.
+ */
+export interface CommandFrom {
+  /** The Tanya AI answer whose draft filled the form. */
+  readonly aiTurnId: string;
+}
+
 export type QueryName<M extends ModuleOperations> = keyof M['queries'] & string;
 export type CommandName<M extends ModuleOperations> = keyof M['commands'] & string;
 
@@ -57,6 +68,7 @@ export interface ModulePort<M extends ModuleOperations> {
   run<K extends CommandName<M>>(
     name: K,
     input: CallerInput<M['commands'][K]>,
+    from?: CommandFrom,
   ): Promise<CommandResult<M['commands'][K]>>;
   /** Whether the user holds a permission; for showing actions, not for enforcing them. */
   hasPermission(permissionId: string): boolean;
@@ -91,9 +103,17 @@ export function bindModulePort<M extends ModuleOperations, DB>(
     userId: identity.userId,
     query: (name, input) =>
       runtime.queries.execute(queries[name]!, input, identity) as Promise<never>,
-    run: async (name, input) => {
+    run: async (name, input, from) => {
+      // A form Tanya AI filled runs as the person, marked as drafted by AI.
+      const runCtx =
+        from === undefined
+          ? ctx
+          : runtime.commands.createContext(identity.userId, {
+              agentInitiated: true,
+              agentConversationId: from.aiTurnId,
+            });
       const execute = (): Promise<CommandOutcome<unknown>> =>
-        runtime.commands.execute(commands[name]!, input, ctx);
+        runtime.commands.execute(commands[name]!, input, runCtx);
       const outcome = await retryAfterDecision(execute, (about) => {
         const ask = runtime.askDecision?.() ?? null;
         return ask === null ? Promise.resolve(false) : ask(identity.userId, about);

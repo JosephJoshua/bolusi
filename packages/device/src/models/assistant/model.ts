@@ -15,6 +15,7 @@ import {
   type MeasureRes,
   type SummaryRes,
 } from '@bolusi/schemas';
+import type { CommandFrom } from '@bolusi/core';
 import { formatMoney, formatNumber, formatShortAmount, t } from '@bolusi/i18n';
 
 import { aiMonthName } from '../ai-limits/model.js';
@@ -136,6 +137,8 @@ export interface AssistantAnswer {
 export interface AnsweredDraft {
   readonly key: string;
   readonly draft: AiDraft;
+  /** The answer that drafted it; what is saved from it carries the AI mark. Null if not kept. */
+  readonly turnId: string | null;
   /** "Biaya toko", "Pesanan ke supplier", "Pesan ke pelanggan". */
   readonly title: string;
   /** The one thing it is about, large: the amount, the supplier, or the customer. */
@@ -159,37 +162,46 @@ export interface AnsweredDraft {
 export type DraftOpeners = {
   readonly [K in AiDraft['kind']]?: (
     draft: Extract<AiDraft, { readonly kind: K }>,
+    from: CommandFrom | undefined,
   ) => void | Promise<boolean>;
 };
 
 /** Opens a draft where it is saved, or null when this person or device has nowhere to open it. */
 export function draftOpener(
   openers: DraftOpeners,
-  draft: AiDraft,
+  answered: AnsweredDraft,
 ): (() => void | Promise<boolean>) | null {
+  const { draft } = answered;
+  // What is saved from it carries the AI mark, with the answer that drafted it.
+  const from = answered.turnId === null ? undefined : { aiTurnId: answered.turnId };
   switch (draft.kind) {
     case 'purchasing.order': {
       const open = openers['purchasing.order'];
-      return open === undefined ? null : () => open(draft);
+      return open === undefined ? null : () => open(draft, from);
     }
     case 'repair.message': {
       const open = openers['repair.message'];
-      return open === undefined ? null : () => open(draft);
+      return open === undefined ? null : () => open(draft, from);
     }
     case 'money.cost': {
       const open = openers['money.cost'];
-      return open === undefined ? null : () => open(draft);
+      return open === undefined ? null : () => open(draft, from);
     }
   }
 }
 
 /** A draft as the answer shows it. */
-export function answeredDraft(draft: AiDraft, index: number): AnsweredDraft {
+export function answeredDraft(
+  draft: AiDraft,
+  index: number,
+  turnId: string | null = null,
+): AnsweredDraft {
   const key = `${draft.kind}:${String(index)}`;
   if (draft.kind === 'repair.message') {
     return {
       key,
       draft,
+      turnId,
       title: t('auth.assistant.draft.message.title'),
       headline: draft.customerName,
       lines: [
@@ -209,6 +221,7 @@ export function answeredDraft(draft: AiDraft, index: number): AnsweredDraft {
     return {
       key,
       draft,
+      turnId,
       title: t('auth.assistant.draft.order.title'),
       headline: draft.supplierName ?? t('auth.assistant.draft.order.noSupplier'),
       lines: draft.lines.map((line) =>
@@ -226,6 +239,7 @@ export function answeredDraft(draft: AiDraft, index: number): AnsweredDraft {
   return {
     key,
     draft,
+    turnId,
     title: t('auth.assistant.draft.cost.title'),
     headline:
       draft.amountRp === null
@@ -417,7 +431,9 @@ export function assistantAnswer(res: AskRes, summary?: SummaryRes): AssistantAns
       spec: chartSpec(result, res.today),
     })),
     followUps: res.followUps ?? [],
-    drafts: (res.drafts ?? []).map(answeredDraft),
+    drafts: (res.drafts ?? []).map((draft, index) =>
+      answeredDraft(draft, index, res.turnId ?? null),
+    ),
     summary: summary === undefined ? null : summaryView(summary),
     conversationId: res.conversationId ?? null,
     turnId: res.turnId ?? null,

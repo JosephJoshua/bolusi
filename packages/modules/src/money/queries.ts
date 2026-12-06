@@ -41,6 +41,7 @@ import {
 } from './rules.js';
 import { zAccountRef } from './operations.js';
 import type { MoneyDatabase } from './schema.js';
+import { aiDraftedIds } from '../shared/ai-drafted.js';
 import { userNames } from '../shared/user-names.js';
 
 type Qctx = QueryContext<MoneyDatabase>;
@@ -188,6 +189,8 @@ export interface MoneyEntryRow {
   readonly checkedBy: string | null;
   readonly checkedByName: string | null;
   readonly checkedAt: number | null;
+  /** Saved from a form Tanya AI filled; history marks it. */
+  readonly aiDrafted: boolean;
 }
 
 export interface DocumentMoney {
@@ -212,7 +215,11 @@ function receiptOf(json: unknown): MediaRef | null {
   }
 }
 
-function entryRow(row: Record<string, unknown>, names: ReadonlyMap<string, string>): MoneyEntryRow {
+function entryRow(
+  row: Record<string, unknown>,
+  names: ReadonlyMap<string, string>,
+  drafted: ReadonlySet<string>,
+): MoneyEntryRow {
   const num = (value: unknown) => (value === null || value === undefined ? null : Number(value));
   return {
     id: row['id'] as string,
@@ -240,13 +247,18 @@ function entryRow(row: Record<string, unknown>, names: ReadonlyMap<string, strin
     checkedBy: (row['checkedBy'] as string | null) ?? null,
     checkedByName: names.get((row['checkedBy'] as string | null) ?? '') ?? null,
     checkedAt: num(row['checkedAt']),
+    aiDrafted: drafted.has(row['id'] as string),
   };
 }
 
 /** The records as the screens read them, each with the name of whoever recorded it. */
 async function entryRows(
   qctx: Qctx,
-  rows: readonly { readonly createdBy: string; readonly checkedBy?: string | null }[],
+  rows: readonly {
+    readonly id: string;
+    readonly createdBy: string;
+    readonly checkedBy?: string | null;
+  }[],
 ): Promise<MoneyEntryRow[]> {
   const names = await userNames(
     qctx.db,
@@ -254,7 +266,11 @@ async function entryRows(
       row.checkedBy == null ? [row.createdBy] : [row.createdBy, row.checkedBy],
     ),
   );
-  return rows.map((row) => entryRow(row as unknown as Record<string, unknown>, names));
+  const drafted = await aiDraftedIds(
+    qctx.db,
+    rows.map((row) => row.id),
+  );
+  return rows.map((row) => entryRow(row as unknown as Record<string, unknown>, names, drafted));
 }
 
 export const documentMoneyInput = z.object({ kind: z.string().min(1).max(40), id: zUuid }).strict();
