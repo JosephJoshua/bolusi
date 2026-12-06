@@ -5,6 +5,7 @@
 // for a servisan, a part put back), and what a store has is the sum of its movements. Each movement
 // is its own entity, so two phones moving the same part offline never collide and a re-fold touches
 // one row.
+import { SALES_PERMISSION } from '../sales/constants.js';
 
 export const INVENTORY_MODULE_ID = 'inventory' as const;
 
@@ -343,5 +344,20 @@ export function opensOpname(reader: { hasPermission(permissionId: string): boole
     (reader.hasPermission(INVENTORY_PERMISSION.count) ||
       reader.hasPermission(INVENTORY_PERMISSION.manageOpname) ||
       reader.hasPermission(INVENTORY_PERMISSION.approveOpname))
+  );
+}
+
+/**
+ * Whether "Cek harga" shows in Barang: it reads the stock and the sell prices, so it needs both.
+ * `sales` is null where the app sells nothing.
+ */
+export function opensPriceCheck(
+  reader: { hasPermission(permissionId: string): boolean },
+  sales: { hasPermission(permissionId: string): boolean } | null,
+): boolean {
+  return (
+    reader.hasPermission(INVENTORY_PERMISSION.read) &&
+    sales !== null &&
+    sales.hasPermission(SALES_PERMISSION.read)
   );
 }

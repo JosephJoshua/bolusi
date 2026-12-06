@@ -900,6 +900,9 @@ checked by the server, and the whole sale works offline.
   The main owner sets business prices and a store owner may override them for the
   store; Manajer and Kasir cannot. Every change keeps who and when. No quantity
   breaks. "Cek harga" shows all category prices and highlights a customer's.
+  As built: Barang › Cek harga (phone and PC) lists a product at a time with
+  each colour's stock and every category's price, the one picked under "Harga
+  untuk" marked; the sale screen marks the picked customer's category.
 - **Customers:** one list shared with Servisan, matched by phone number. A sale may
   be anonymous (Umum) or name a customer. New customers start as Umum; only an owner
   or Manajer moves someone to another category, logged. Bon, Reseller and Grosir need

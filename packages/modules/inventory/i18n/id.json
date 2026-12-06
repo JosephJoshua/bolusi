@@ -809,7 +809,7 @@
     "value": "Minimum {count}",
     "none": "Belum ada minimum",
     "off": "Tidak dipantau",
-    "suggestedFrom": "Saran: cukup ±1 minggu ({used} terpakai dalam 30\u00a0hari)",
+    "suggestedFrom": "Saran: cukup ±1 minggu ({used} terpakai dalam 30 hari)",
     "unused": "Tidak terpakai 30 hari terakhir",
     "changed": "Diubah dari saran ({count})",
     "edit": "Ubah",
@@ -819,5 +819,13 @@
     "bad": "Isi 0 sampai 9999.",
     "saved": "Stok minimum disimpan.",
     "field": "Jumlah minimum"
+  },
+  "priceCheck": {
+    "section": "Cek harga",
+    "search": "Cari barang atau tipe HP",
+    "priceFor": "Harga untuk",
+    "noPrice": "Belum ada harga",
+    "stock": "Stok {count}",
+    "more": "Muat lagi"
   }
 }

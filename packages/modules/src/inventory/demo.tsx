@@ -595,7 +595,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     productOptions: (input) =>
       page(
         items
-          .filter((p) => p.productId === input['productId'])
+          .filter(
+            (p) =>
+              p.productId !== null &&
+              (input['productIds'] as readonly string[]).includes(p.productId),
+          )
           .map((p) => ({ ...row(p), values: p.values }))
           .sort((a, b) => a.name.localeCompare(b.name)),
       ),

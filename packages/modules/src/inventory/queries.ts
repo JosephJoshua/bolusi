@@ -639,21 +639,26 @@ export const getItemQuery = {
 
 // ── productOptions ─────────────────────────────────────────────────────────────────────────────
 
-export const productOptionsInput = z.object({ productId: z.string().min(1) }).strict();
+/** The most products one `productOptions` read asks for: a page of a list. */
+const MAX_PRODUCTS_ASKED = 200;
+
+export const productOptionsInput = z
+  .object({ productIds: z.array(z.string().min(1)).min(1).max(MAX_PRODUCTS_ASKED) })
+  .strict();
 
 /** One option of a product, with its field values: which of the stocked field's values it holds. */
 export interface OptionRow extends ItemRow {
   readonly values: FieldValues;
 }
 
-/** Every option of a product, archived ones too, by name, each with this store's stock. */
+/** Every option of the products asked for, archived ones too, by name, with this store's stock. */
 export async function productOptionsHandler(
   input: z.output<typeof productOptionsInput>,
   qctx: Qctx,
 ): Promise<QueryPage<OptionRow>> {
   const rows = await partsWithStock(qctx)
     .select('p.fieldValues')
-    .where('p.productId', '=', input.productId)
+    .where('p.productId', 'in', input.productIds)
     .orderBy(sql`lower(p.name)`)
     .orderBy('p.id')
     .execute();

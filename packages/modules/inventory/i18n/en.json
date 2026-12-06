@@ -809,7 +809,7 @@
     "value": "Minimum {count}",
     "none": "No minimum yet",
     "off": "Not watched",
-    "suggestedFrom": "Suggested: about 1 week ({used} used in 30\u00a0days)",
+    "suggestedFrom": "Suggested: about 1 week ({used} used in 30 days)",
     "unused": "Not used in the last 30 days",
     "changed": "Changed from the suggestion ({count})",
     "edit": "Edit",
@@ -819,5 +819,13 @@
     "bad": "Enter 0 to 9999.",
     "saved": "Minimum stock saved.",
     "field": "Minimum quantity"
+  },
+  "priceCheck": {
+    "section": "Price check",
+    "search": "Search items or phone models",
+    "priceFor": "Price for",
+    "noPrice": "No price yet",
+    "stock": "Stock {count}",
+    "more": "Load more"
   }
 }
