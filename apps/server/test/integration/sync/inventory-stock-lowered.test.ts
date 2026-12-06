@@ -93,13 +93,16 @@ async function store(seed: number) {
     .set({ personalUserId: manager.userId })
     .where('id', '=', manager.deviceId)
     .execute();
-  const system: ChainWorld = { ...makeWorld(seed + 500, serverCryptoPort), ...same(pc) };
+  // The system device signs as its own system user, so the owner stays a person who can sign in.
+  const systemWorld = makeWorld(seed + 500, serverCryptoPort);
+  const system: ChainWorld = { ...systemWorld, tenantId: pc.tenantId, storeId: pc.storeId };
+  await seedUser(db, pc.tenantId, system.userId);
   await seedDevice(db, system, { deviceKind: 'system' });
   await db
     .insertInto('systemDeviceChainState')
     .values({ tenantId: pc.tenantId, deviceId: system.deviceId })
     .execute();
-  await db.updateTable('users').set({ isSystem: true }).where('id', '=', pc.userId).execute();
+  await db.updateTable('users').set({ isSystem: true }).where('id', '=', system.userId).execute();
   const sign: SystemSigner = (hash) => serverCryptoPort.sign(hash, system.secretKey);
   const base = resolveDeps({ forTenant: forTenantOn(db), now: () => T0 + 3_600_000 });
   const deps: OplogPipelineDeps = {
@@ -118,9 +121,14 @@ async function store(seed: number) {
     }),
   };
   let lastPhone: ReturnType<ChainBuilder['append']>[] = [];
-  const send = async (world: ChainWorld, chain: ChainBuilder, specs: OpSpec[]) => {
+  const send = async (world: ChainWorld, chain: ChainBuilder, specs: OpSpec[], proven = true) => {
     const ops = specs.map((spec) => chain.append(spec));
-    const result = await processPushBatch(deps, await provenIdentity(db, world), ops);
+    const identity = await provenIdentity(db, world);
+    const result = await processPushBatch(
+      deps,
+      proven ? identity : { ...identity, personSessions: [] },
+      ops,
+    );
     return { ops, results: result.results };
   };
   const push = async (world: ChainWorld, chain: ChainBuilder, specs: OpSpec[]) => {
@@ -132,7 +140,13 @@ async function store(seed: number) {
     pushPc: (specs: OpSpec[]) => push(pc, pcChain, specs),
     pushManager: (specs: OpSpec[]) => push(manager, managerChain, specs),
     /** The result of marking a flag checked, by the Manajer or the owner. */
-    check: async (who: 'manager' | 'owner', conflictId: string, n: number) => {
+    check: async (
+      who: 'manager' | 'owner',
+      conflictId: string,
+      n: number,
+      /** False: the owner on the shared PC without an approval PIN the server checked. */
+      proven = true,
+    ) => {
       const ack: OpSpec = {
         type: 'platform.conflict_acknowledged',
         entityType: 'conflict',
@@ -143,7 +157,7 @@ async function store(seed: number) {
       const { results } =
         who === 'manager'
           ? await send(manager, managerChain, [ack])
-          : await send(pc, pcChain, [ack]);
+          : await send(pc, pcChain, [ack], proven);
       return results[0];
     },
     managerId: manager.userId,
@@ -267,4 +281,18 @@ test('nobody marks a flag on their own count checked, but the main owner', async
   const owners = await conflictOf(id(0x42));
   expect(JSON.parse(owners.authorsJson!)).toEqual([s.ownerId]);
   expect(await s.check('owner', owners.id, 3)).toMatchObject({ status: 'accepted' });
+});
+
+test('on the shared counter PC, marking a flag checked needs the owner`s approval PIN', async () => {
+  const s = await store(7206);
+  await s.pushPc([part, counted(0x60, T0 + 1_000, { counted: 5, expected: 0 })]);
+  await s.pushManager([counted(0x61, T0 + 2_000, { counted: 3, expected: 5, note: 'Pecah 2' })]);
+  const flag = await conflictOf(id(0x61));
+
+  // Whoever sits at the PC could otherwise tick it off in the owner's name.
+  expect(await s.check('owner', flag.id, 1, false)).toMatchObject({
+    status: 'rejected',
+    code: 'PERMISSION_DENIED',
+  });
+  expect(await s.check('owner', flag.id, 2)).toMatchObject({ status: 'accepted' });
 });

@@ -15,6 +15,10 @@ import {
   ASSISTANT_QUESTION_MAX,
   assistantFailure,
   assistantKept,
+  transcribedText,
+  type AnsweredDraft,
+  voiceFailure,
+  voiceListening,
   type AssistantConversation,
   type AssistantOutcome,
 } from '@bolusi/device/models/assistant/model';
@@ -23,11 +27,15 @@ import {
   useChartSaves,
   useChat,
   useChatHistory,
+  useVoice,
+  useVoiceLevel,
   type ChartSaveState,
   type ChatHistory,
   type ChatTurn,
+  type Voice,
+  type VoiceRecorder,
 } from '@bolusi/modules/screen-kit';
-import { AI_CONVERSATION_KEEP_DAYS, type ChartSpec } from '@bolusi/schemas';
+import { AI_CONVERSATION_KEEP_DAYS, type AiDraft, type ChartSpec } from '@bolusi/schemas';
 import {
   ActionChip,
   AppShell,
@@ -54,16 +62,46 @@ import { FigureCard } from './FigureCard.js';
 
 export interface AssistantScreenProps {
   readonly controls: AssistantControls;
+  /** The phone's microphone, bound at index.ts; absent where nothing can record. */
+  readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   readonly onClose: () => void;
+  /** Opens a drafted piece of work filled on its usual screen; absent where it cannot open. */
+  readonly onOpenDraft?: ((draft: AiDraft) => void) | undefined;
 }
 
-export function AssistantScreen({ controls, onClose }: AssistantScreenProps): React.JSX.Element {
+const NO_RECORDER = (): undefined => undefined;
+
+export function AssistantScreen({
+  controls,
+  useVoiceRecorder = NO_RECORDER,
+  onClose,
+  onOpenDraft,
+}: AssistantScreenProps): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
     keptOf: assistantKept,
     rate: controls.rateTurn,
     maxLength: ASSISTANT_QUESTION_MAX,
   });
+  const { question, setQuestion } = chat;
+  const voice = useVoice({
+    recorder: useVoiceRecorder(),
+    transcribe: controls.transcribe,
+    textOf: transcribedText,
+    // The words join what is typed, for the person to check and then ask.
+    onText: useCallback(
+      (text: string) => setQuestion(question.trim() === '' ? text : `${question.trim()} ${text}`),
+      [question, setQuestion],
+    ),
+  });
+  const voiceProblem =
+    voice.state.kind === 'problem'
+      ? voiceFailure(voice.state.problem)
+      : voice.state.kind === 'failed'
+        ? voiceFailure(
+            voice.state.outcome.kind === 'written' ? 'unavailable' : voice.state.outcome.kind,
+          )
+        : null;
   const history = useChatHistory<AssistantConversation, ChartsFailure>(
     controls.conversations as () => Promise<ConversationsOutcome>,
     controls.removeConversation,
@@ -140,34 +178,64 @@ export function AssistantScreen({ controls, onClose }: AssistantScreenProps): Re
       }
       bottomAction={
         inHistory ? undefined : (
-          <View style={styles.composer}>
-            <View style={styles.composerField}>
-              <TextInput
-                label={t('auth.assistant.field')}
-                placeholder={t('auth.assistant.placeholder')}
-                value={chat.question}
-                onChangeText={chat.setQuestion}
-                multiline="fit"
-                maxLength={ASSISTANT_QUESTION_MAX}
-                autoCapitalize="sentences"
-                onSubmitEditing={chat.submit}
-                testID="assistant-question"
+          <View style={styles.composerStack}>
+            {voiceProblem === null ? null : (
+              <Banner
+                variant="danger"
+                message={voiceProblem}
+                actionLabel={t('core.action.retry')}
+                onAction={voice.start}
+                testID="assistant-voice-problem"
               />
-            </View>
-            {chat.asking ? (
-              <Button
-                label={t('auth.assistant.stop')}
-                variant="secondary"
-                onPress={chat.stop}
-                testID="assistant-stop"
-              />
+            )}
+            {voice.busy ? (
+              <VoicePanel voice={voice} />
             ) : (
-              <Button
-                label={t('auth.assistant.ask')}
-                onPress={chat.submit}
-                disabled={!chat.canAsk}
-                testID="assistant-ask"
-              />
+              <View style={styles.composer}>
+                <View style={styles.composerField}>
+                  <TextInput
+                    label={t('auth.assistant.field')}
+                    labelAction={
+                      voice.available && !chat.asking ? (
+                        <TextButton
+                          icon="speak"
+                          label={t('auth.assistant.voice.speakShort')}
+                          accessibilityLabel={t('auth.assistant.voice.speak')}
+                          onPress={voice.start}
+                          edge="end"
+                          testID="assistant-speak"
+                        />
+                      ) : undefined
+                    }
+                    placeholder={t('auth.assistant.placeholder')}
+                    value={chat.question}
+                    onChangeText={(text) => {
+                      chat.setQuestion(text);
+                      voice.dismiss();
+                    }}
+                    multiline="fit"
+                    maxLength={ASSISTANT_QUESTION_MAX}
+                    autoCapitalize="sentences"
+                    onSubmitEditing={chat.submit}
+                    testID="assistant-question"
+                  />
+                </View>
+                {chat.asking ? (
+                  <Button
+                    label={t('auth.assistant.stop')}
+                    variant="secondary"
+                    onPress={chat.stop}
+                    testID="assistant-stop"
+                  />
+                ) : (
+                  <Button
+                    label={t('auth.assistant.ask')}
+                    onPress={chat.submit}
+                    disabled={!chat.canAsk}
+                    testID="assistant-ask"
+                  />
+                )}
+              </View>
             )}
           </View>
         )
@@ -200,6 +268,7 @@ export function AssistantScreen({ controls, onClose }: AssistantScreenProps): Re
           asking={chat.asking}
           onAsk={chat.ask}
           onRate={chat.rate}
+          onOpenDraft={onOpenDraft}
           figureFooter={(key, spec) => (
             <SaveChart
               state={saves.state(key)}
@@ -218,12 +287,14 @@ function Conversation({
   asking,
   onAsk,
   onRate,
+  onOpenDraft,
   figureFooter,
 }: {
   readonly turns: readonly ChatTurn<AssistantOutcome>[];
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (key: string, helpful: boolean) => void;
+  readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
   readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
 }): React.JSX.Element {
   const scroller = useRef<ScrollView>(null);
@@ -236,6 +307,15 @@ function Conversation({
     scrollTo.current = asked - 1;
   }, [asked]);
   const last = turns[turns.length - 1];
+  // An answer that drafted work is read to its end, so the button that opens the draft is in view.
+  const drafted =
+    last?.outcome?.kind === 'answered' && !last.hidden && last.outcome.answer.drafts.length > 0
+      ? last.key
+      : null;
+  const reveal = useRef<string | null>(null);
+  useEffect(() => {
+    reveal.current = drafted;
+  }, [drafted]);
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
   return (
@@ -245,6 +325,11 @@ function Conversation({
       contentContainerStyle={styles.page}
       keyboardShouldPersistTaps="handled"
       onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
+      onContentSizeChange={() => {
+        if (reveal.current === null) return;
+        reveal.current = null;
+        scroller.current?.scrollToEnd({ animated: true });
+      }}
       testID="assistant-conversation"
     >
       {turns.length > 0 ? null : (
@@ -289,6 +374,7 @@ function Conversation({
               asking={asking}
               onAsk={onAsk}
               onRate={(helpful) => onRate(turn.key, helpful)}
+              onOpenDraft={onOpenDraft}
               figureFooter={figureFooter}
             />
             {!latest || followUps.length === 0 || asking ? null : (
@@ -313,6 +399,68 @@ function Conversation({
 }
 
 /** A question to ask as it is: an example, or one that follows on from an answer. */
+/** The microphone listening, then its words being written down: in place of the question field. */
+function VoicePanel({ voice }: { readonly voice: Voice<unknown> }): React.JSX.Element {
+  const level = useVoiceLevel(voice);
+  const recording = voice.state.kind === 'recording';
+  return (
+    <View style={styles.voice} testID="assistant-voice" accessibilityLiveRegion="polite">
+      <View style={styles.voiceStatus}>
+        {recording ? (
+          <View style={styles.voiceMark}>
+            {/* The halo grows with the voice the microphone hears. */}
+            <View style={[styles.voiceHalo, { transform: [{ scale: 1 + level * 1.4 }] }]} />
+            <View style={styles.voiceDot} />
+          </View>
+        ) : (
+          <ActivityIndicator color={color.primary} />
+        )}
+        <View style={styles.voiceWords}>
+          <Text style={styles.voiceTitle} testID={`assistant-voice-${voice.state.kind}`}>
+            {voice.state.kind === 'recording'
+              ? voiceListening(voice.state.seconds)
+              : voice.state.kind === 'writing'
+                ? t('auth.assistant.voice.writing')
+                : t('auth.assistant.voice.speak')}
+          </Text>
+          {recording ? (
+            <Text style={styles.voiceLimit}>{t('auth.assistant.voice.limit')}</Text>
+          ) : null}
+        </View>
+        {recording ? null : (
+          <TextButton
+            label={t('auth.assistant.voice.cancel')}
+            onPress={voice.cancel}
+            edge="end"
+            testID="assistant-voice-cancel"
+          />
+        )}
+      </View>
+      {recording ? (
+        <View style={styles.voiceActions}>
+          <View style={styles.voiceAction}>
+            <Button
+              label={t('auth.assistant.voice.cancel')}
+              variant="secondary"
+              onPress={voice.cancel}
+              fill
+              testID="assistant-voice-cancel"
+            />
+          </View>
+          <View style={styles.voiceAction}>
+            <Button
+              label={t('auth.assistant.voice.done')}
+              onPress={voice.finish}
+              fill
+              testID="assistant-voice-done"
+            />
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function Suggestion({
   icon,
   label,
@@ -342,12 +490,14 @@ function Turn({
   asking,
   onAsk,
   onRate,
+  onOpenDraft,
   figureFooter,
 }: {
   readonly turn: ChatTurn<AssistantOutcome>;
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
+  readonly onOpenDraft: ((draft: AiDraft) => void) | undefined;
   readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
 }): React.JSX.Element {
   const outcome = turn.outcome;
@@ -400,6 +550,9 @@ function Turn({
               <Rating helpful={turn.helpful} onRate={onRate} />
             )}
           </View>
+          {outcome.answer.drafts.map((draft) => (
+            <DraftCard key={draft.key} draft={draft} onOpen={onOpenDraft} />
+          ))}
           {outcome.answer.figures.length === 0 ? null : (
             <Text style={styles.sources} accessibilityRole="header">
               {t('auth.assistant.figures')}
@@ -413,6 +566,32 @@ function Turn({
             />
           ))}
         </>
+      )}
+    </View>
+  );
+}
+
+/** Work the answer filled in, and the button that opens it on its usual screen to save. */
+function DraftCard({
+  draft,
+  onOpen,
+}: {
+  readonly draft: AnsweredDraft;
+  readonly onOpen: ((draft: AiDraft) => void) | undefined;
+}): React.JSX.Element {
+  const [amount, ...rest] = draft.lines;
+  return (
+    <View style={styles.draft} testID="assistant-draft">
+      <Text style={styles.draftLabel}>{t('auth.assistant.draft.label')}</Text>
+      <Text style={styles.draftTitle}>{draft.title}</Text>
+      <Text style={styles.draftAmount}>{amount}</Text>
+      {rest.length === 0 ? null : <Text style={styles.draftLine}>{rest.join(' · ')}</Text>}
+      {onOpen === undefined ? null : (
+        <Button
+          label={draft.open}
+          onPress={() => onOpen(draft.draft)}
+          testID="assistant-draft-open"
+        />
       )}
     </View>
   );
@@ -571,7 +750,42 @@ const styles = StyleSheet.create({
     maxWidth: 720,
     alignSelf: 'center',
   },
+  composerStack: { gap: space.sm },
+  draft: {
+    gap: space.xs,
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+  },
+  draftLabel: { ...type.caption, color: color.textMuted, fontWeight: '700' },
+  draftTitle: { ...type.bodyBold, color: color.text },
+  draftAmount: { ...type.heading, color: color.text, marginBottom: space.xs },
+  draftLine: { ...type.bodySm, color: color.text, marginBottom: space.sm },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
+  voice: {
+    gap: space.md,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: color.surfaceAlt,
+  },
+  voiceStatus: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  voiceMark: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  voiceHalo: {
+    position: 'absolute',
+    width: 14,
+    height: 14,
+    borderRadius: radius.full,
+    backgroundColor: color.danger,
+    opacity: 0.25,
+  },
+  voiceDot: { width: 14, height: 14, borderRadius: radius.full, backgroundColor: color.danger },
+  voiceWords: { flex: 1, gap: space.xs },
+  voiceTitle: { ...type.bodyBold, color: color.text },
+  voiceLimit: { ...type.caption, color: color.textMuted },
+  voiceActions: { flexDirection: 'row', gap: space.sm },
+  voiceAction: { flex: 1 },
   composerField: { flex: 1 },
   welcome: { alignItems: 'center', gap: space.md, paddingTop: space.md },
   welcomeIcon: {

@@ -74,7 +74,10 @@ export const PURCHASING_OP = {
 export const PURCHASING_CONFLICT_KEY = { orderOver: 'purchasing.order_over' } as const;
 
 export const PURCHASING_PERMISSION = {
-  /** "Belanja sparepart": keep suppliers, order parts from them and receive what arrives. */
+  /**
+   * "Belanja sparepart": keep suppliers and order parts from them. Receiving what arrives is
+   * `inventory.receive`, so a Kasir counts a delivery in without ordering (owner decision 2026-12-01).
+   */
   buy: 'purchasing.buy',
   /**
    * "Tagihan supplier": record the suppliers' bills and read them. A bill carries buy prices, so
@@ -157,13 +160,27 @@ export function opensBills(
   );
 }
 
-/** Who sees Belanja: whoever orders from suppliers, since an order picks from the parts list. */
+/**
+ * Who sees Belanja: whoever orders from suppliers, and whoever counts in what they deliver. An order
+ * picks from the parts list, so both read it.
+ */
 export function opensPurchasing(
   inventory: { hasPermission(permissionId: string): boolean } | undefined,
   purchasing: { hasPermission(permissionId: string): boolean } | undefined,
 ): boolean {
   return (
     inventory?.hasPermission(INVENTORY_PERMISSION.read) === true &&
-    purchasing?.hasPermission(PURCHASING_PERMISSION.buy) === true
+    purchasing !== undefined &&
+    (buysParts(purchasing) || purchasing.hasPermission(INVENTORY_PERMISSION.receive))
   );
+}
+
+/**
+ * Who orders from suppliers: keeps the supplier list, writes, places, sends and cancels orders,
+ * and fills a delivery's prices from its nota. Everyone else in Belanja only counts in what came.
+ */
+export function buysParts(
+  purchasing: { hasPermission(permissionId: string): boolean } | undefined,
+): boolean {
+  return purchasing?.hasPermission(PURCHASING_PERMISSION.buy) === true;
 }

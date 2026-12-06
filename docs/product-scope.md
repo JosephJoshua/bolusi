@@ -365,7 +365,9 @@ WhatsApp message and a person presses send. All of it works offline.
   customer was told, and the phone leaves the list until its next reminder.
 - **After pickup, only a review ask:** a store can ask customers for a review a
   few days after pickup, with a check that the phone works. Off until the owner
-  sets the review link. No "warranty ends soon" message.
+  sets the review link. Each customer is asked once, and an ask not sent within
+  two weeks of falling due is dropped ("Minta ulasan"). No "warranty ends soon"
+  message.
 - **Past repairs:** each servisan lists the customer's other servisan in the
   store (when, phone, number, status, complaint and amount), each a tap away.
   Full customer records wait for the customer module.
@@ -942,8 +944,11 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
 - No profit figure until bookkeeping exists; money in and money out are shown apart.
 - A servisan is late once it has been in the store unfinished for more than the store's
   days (a store setting, 3 by default); those waiting for a part are counted apart.
+  The owner sets it under Batas waktu; the board lists late work under Terlambat (for
+  everyone, with its count on the tab), and a late row says how many days it has been in.
 - Running low means below a part's minimum stock. Bolusi suggests each minimum from the
-  last 30 days of use (about a week's worth); the owner can change any of them.
+  last 30 days of use (about a week's worth); the owner can change any of them, or put one
+  back on the suggestion, from the part's page. Stok has a "Hampir habis" list of these parts.
 - A Manajer sees Uang masuk and Kas balances for their own stores. Buy prices, stock value
   and supplier debt stay owner-only.
 - Owners open the app on Beranda; Manajer keep opening on Perlu dicek; staff are unchanged.

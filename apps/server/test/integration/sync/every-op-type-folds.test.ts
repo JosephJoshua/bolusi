@@ -188,6 +188,18 @@ function journey(world: ChainWorld): OpSpec[] {
       movement(1, 'inventory.stock_counted', { itemId: part, counted: 3, expected: 0, note: null }),
       movement(2, 'inventory.item_taken', { itemId: part, qty: 2, use }),
       movement(3, 'inventory.item_put_back', { itemId: part, qty: 1, use }),
+      {
+        type: 'inventory.minimum_set',
+        entityType: 'inventory_minimum',
+        entityId: part,
+        payload: { minimum: 4 },
+      },
+      {
+        type: 'inventory.minimum_set',
+        entityType: 'inventory_minimum',
+        entityId: part,
+        payload: { minimum: null },
+      },
     ];
   };
   /** A supplier, an order drafted, edited and placed, a delivery and the stock it brings in; then
@@ -811,6 +823,18 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { days: 45 },
     },
     {
+      type: 'repair.store_late_days_changed',
+      entityType: 'repair_store_late',
+      entityId: world.storeId,
+      payload: { days: 5 },
+    },
+    {
+      type: 'repair.store_reminders_changed',
+      entityType: 'repair_store_reminders',
+      entityId: world.storeId,
+      payload: { pickupDays: [2, 7], reviewDays: 5, reviewLink: 'https://g.page/r/contoh' },
+    },
+    {
       type: 'repair.store_intake_options_changed',
       entityType: 'repair_store_intake_options',
       entityId: world.storeId,
@@ -959,6 +983,7 @@ function journey(world: ChainWorld): OpSpec[] {
     onTicket('repair.work_started', {}),
     onTicket('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
     onTicket('repair.marked_repaired', { note: '' }),
+    onTicket('repair.pickup_reminded', {}),
     onTicket('repair.ticket_details_corrected', {
       device: { brand: 'Samsung', model: 'Galaxy A15', color: 'Hitam', imei: null },
       reason: 'Salah ketik',
@@ -1139,6 +1164,7 @@ function journey(world: ChainWorld): OpSpec[] {
       }),
       schemaVersion: 3,
     },
+    onTicket('repair.review_asked', {}),
     // pay: commission on at the store, a colleague's salary, a kasbon, a month's pay taken back,
     // each with its money side in Kas
     {

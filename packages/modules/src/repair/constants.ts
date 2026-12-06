@@ -26,6 +26,10 @@ export const REPAIR_PRICE_MARGIN_ENTITY = 'repair_price_margin' as const;
 export const REPAIR_PRICE_COST_ENTITY = 'repair_price_cost' as const;
 /** One walk along the shelves ticking off the phones found there: one entity per check. */
 export const REPAIR_PHONE_CHECK_ENTITY = 'repair_phone_check' as const;
+/** When one store reminds customers: one entity per store, keyed by the store id. */
+export const REPAIR_STORE_REMINDERS_ENTITY = 'repair_store_reminders' as const;
+/** One store's late-servisan limit; the entity id is the store id. */
+export const REPAIR_STORE_LATE_ENTITY = 'repair_store_late' as const;
 
 export const REPAIR_TABLE = {
   customers: 'repair_customers',
@@ -45,6 +49,8 @@ export const REPAIR_TABLE = {
   priceParts: 'repair_price_parts',
   phoneChecks: 'repair_phone_checks',
   phoneCheckItems: 'repair_phone_check_items',
+  storeReminders: 'repair_store_reminders',
+  storeLate: 'repair_store_late',
 } as const;
 
 export const REPAIR_OP = {
@@ -86,6 +92,7 @@ export const REPAIR_OP = {
   statusLinkMade: 'repair.status_link_made',
   storePrintSettingsChanged: 'repair.store_print_settings_changed',
   storeUncollectedDaysChanged: 'repair.store_uncollected_days_changed',
+  storeLateDaysChanged: 'repair.store_late_days_changed',
   /**
    * Batalkan, right after a slip: the person takes back their own last status or technician change
    * on a servisan, while nothing else has happened to it since.
@@ -101,6 +108,11 @@ export const REPAIR_OP = {
   pricePartSet: 'repair.price_part_set',
   /** Staff walked the shelves and ticked off which phones in the store they found. */
   phonesChecked: 'repair.phones_checked',
+  /** Someone opened WhatsApp to remind the customer that their phone waits for them. */
+  pickupReminded: 'repair.pickup_reminded',
+  /** Someone opened WhatsApp to ask the customer, after pickup, for a review. */
+  reviewAsked: 'repair.review_asked',
+  storeRemindersChanged: 'repair.store_reminders_changed',
 } as const;
 
 /** How long after a slip it may still be taken back; the toast offers it for less. */
@@ -134,7 +146,10 @@ export const REPAIR_PERMISSION = {
   correctDownPayment: 'repair.correct_down_payment',
   /** Store-scoped: edit what the store's slips print at the top and in their terms. */
   setPrintSettings: 'repair.set_print_settings',
-  /** Store-scoped: set after how many days a phone nobody collected is flagged. */
+  /**
+   * Store-scoped: set when customers are reminded about a phone, when one nobody collected is
+   * flagged, when unfinished work is late, and the review ask after pickup.
+   */
   setUncollectedDays: 'repair.set_uncollected_days',
   /** Store-scoped: open a warranty claim after the warranty ended, or charge for one (owners). */
   warrantyException: 'repair.warranty_exception',
@@ -164,6 +179,12 @@ export const IN_PROGRESS_OUTCOMES = [
   'in_repair',
   'waiting_for_parts',
 ] as const satisfies readonly RepairOutcome[];
+
+/**
+ * The work a late servisan can be at: not finished, and not waiting for a part (counted on its
+ * own, since nobody at the bench can move it).
+ */
+export const LATE_OUTCOMES = ['received', 'in_repair'] as const satisfies readonly RepairOutcome[];
 
 /** Where the device is. "Cancelled, still in store" is outcome=cancelled + location=in_store. */
 export const DEVICE_LOCATIONS = ['in_store', 'returned'] as const;
@@ -229,6 +250,34 @@ export function parseUncollectedDays(text: string): number | null {
   const days = Number(text);
   return days >= MIN_UNCOLLECTED_DAYS && days <= MAX_UNCOLLECTED_DAYS ? days : null;
 }
+
+/**
+ * A servisan received this many days ago and still not finished is late (owner decision,
+ * 2026-12-01: three), unless the store set its own number. One waiting for a part is not late: it
+ * is counted on its own, since nobody at the bench can move it.
+ */
+export const DEFAULT_LATE_DAYS = 3;
+export const MAX_LATE_DAYS = 60;
+
+/** Typed digits as a late limit within the allowed range; null when empty or out of range. */
+export function parseLateDays(text: string): number | null {
+  if (text === '') return null;
+  const days = Number(text);
+  return days >= 1 && days <= MAX_LATE_DAYS ? days : null;
+}
+
+/**
+ * Days after a phone was ready when its customer is due a reminder to collect it (owner decision,
+ * 2026-11-28), until the store sets its own. Up to three, each counted in whole store days.
+ */
+export const DEFAULT_PICKUP_REMINDER_DAYS: readonly number[] = [3, 14, 30];
+export const MAX_PICKUP_REMINDERS = 3;
+/** Days after pickup when a review is asked for, once the store has a review link. */
+export const DEFAULT_REVIEW_DAYS = 3;
+export const MAX_REVIEW_DAYS = 30;
+/** A review not asked within this many days of falling due is let go: late asks annoy. */
+export const REVIEW_WINDOW_DAYS = 14;
+export const MAX_REVIEW_LINK = 500;
 
 /** Handover evidence slots. */
 /**

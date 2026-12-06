@@ -35,7 +35,7 @@ import { PaymentMethodsRoute } from './src/screens/money/PaymentMethodsRoute.js'
 import { PriceCategoriesRoute } from './src/screens/sales/PriceCategoriesRoute.js';
 import { managesPriceCategories, tsales } from '@bolusi/modules/sales/screens';
 import { ItemsHome, type ItemsOpenTarget } from './src/screens/inventory/ItemsHome.js';
-import { ToastProvider, type PlaceOpen } from '@bolusi/modules/screen-kit';
+import { ToastProvider, type PlaceOpen, type VoiceRecorder } from '@bolusi/modules/screen-kit';
 import { systemClock } from '@bolusi/device/ports/clock';
 import { renderZone } from './src/navigation/RootNavigator.js';
 import { placeTabsShow, type SurfaceNav } from './src/navigation/surface.js';
@@ -82,6 +82,7 @@ import { pinView } from '@bolusi/device/models/pin/model';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen } from './src/screens/assistant/AssistantScreen.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
+import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import { DevicesScreen } from './src/screens/settings/DevicesScreen.js';
 import { RenameDeviceScreen } from './src/screens/settings/RenameDeviceScreen.js';
 import { SettingsScreen } from './src/screens/settings/SettingsScreen.js';
@@ -130,6 +131,7 @@ import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
 import {
   REPAIR_MODULE_ID,
   keptIntakeDraft,
+  landsOnBeranda,
   opensAttention,
   parseIntakeDraft,
   parseRepairDraft,
@@ -154,7 +156,12 @@ import {
   tpay,
   type PayRuntime,
 } from '@bolusi/modules/pay/screens';
-import { managesCategories, managesPaymentMethods, opensKas } from '@bolusi/modules/money';
+import {
+  managesCategories,
+  managesPaymentMethods,
+  opensKas,
+  type CostPrefill,
+} from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { opensParts } from '@bolusi/modules/inventory';
 import { managesSearchWords } from '@bolusi/modules/search-words';
@@ -340,6 +347,8 @@ export interface AppProps {
   readonly aiLimits?: AiLimitControls | undefined;
   /** "Tanya AI"; absent for someone who may not ask, so the account menu has no row for it. */
   readonly assistant?: AssistantControls | undefined;
+  /** The microphone for Tanya AI's questions asked out loud; absent where nothing can record. */
+  readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   readonly locale: Locale;
   readonly deviceInfo: DeviceInfo;
   /**
@@ -1009,9 +1018,12 @@ export default function App(props: AppProps): React.JSX.Element {
     ...(showsKas ? (['kas'] as const) : []),
     ...(showsItems ? (['items'] as const) : []),
   ];
-  // A tab taken away (a grant changed) or another person's pick falls back to the first place
-  // where work waits: Beranda leads the tabs, but the day starts on Perlu dicek or Servisan.
-  const startTab: HomeTab = homeTabs.find((one) => one !== 'beranda') ?? 'repair';
+  // A tab taken away (a grant changed) or another person's pick falls back to where their day
+  // starts: Beranda for owners, else the first place where work waits (Perlu dicek or Servisan).
+  const startTab: HomeTab =
+    showsBeranda && props.repair !== undefined && landsOnBeranda(props.repair)
+      ? 'beranda'
+      : (homeTabs.find((one) => one !== 'beranda') ?? 'repair');
   const tab: HomeTab =
     currentUser !== null && homeTab.userId === currentUser.id && homeTabs.includes(homeTab.tab)
       ? homeTab.tab
@@ -1028,6 +1040,10 @@ export default function App(props: AppProps): React.JSX.Element {
   const askNonce = useRef(0);
   const [repairOpen, setRepairOpen] = useState<PlaceOpen<RepairOpenTarget> | null>(null);
   const [itemsOpen, setItemsOpen] = useState<PlaceOpen<ItemsOpenTarget> | null>(null);
+  const [kasOpen, setKasOpen] = useState<PlaceOpen<CostPrefill> | null>(null);
+  useEffect(() => {
+    if (kasOpen !== null) setKasOpen(null);
+  }, [kasOpen]);
   // An ask is taken up by the place in the same commit (a child's effect runs before this one), so
   // it is dropped at once: a later remount (a lock, another person) must not open it again.
   useEffect(() => {
@@ -1153,6 +1169,39 @@ export default function App(props: AppProps): React.JSX.Element {
       selectTab(target.place, 'attention');
     },
     [openSyncStatus, selectTab],
+  );
+  /** A Beranda card of this device's store: the list its figure comes from, back returning here. */
+  const openFromBeranda = useCallback(
+    (place: OverviewPlace): void => {
+      askNonce.current += 1;
+      const nonce = askNonce.current;
+      switch (place) {
+        case 'kas':
+          selectTab('kas', 'beranda');
+          return;
+        case 'board':
+        case 'late':
+          setRepairOpen({
+            nonce,
+            target: { kind: 'board', view: place === 'late' ? 'late' : 'inStore' },
+          });
+          selectTab('repair', 'beranda');
+          return;
+        case 'parts':
+        case 'low':
+          setItemsOpen({
+            nonce,
+            target: { section: 'stock', stock: place === 'low' ? 'low' : 'active' },
+          });
+          selectTab('items', 'beranda');
+          return;
+        case 'bills':
+          setItemsOpen({ nonce, target: { section: 'orders', orders: 'bills' } });
+          selectTab('items', 'beranda');
+          return;
+      }
+    },
+    [selectTab],
   );
   // Out of a servisan Perlu dicek opened: back to Perlu dicek, if that is where the person came from.
   const returnToRef = useRef<HomeTab | null>(null);
@@ -1772,7 +1821,29 @@ export default function App(props: AppProps): React.JSX.Element {
                 if (shellZone.route === 'assistant' && props.assistant !== undefined) {
                   // "Tanya AI": a question about the figures, answered on the server.
                   return (
-                    <AssistantScreen controls={props.assistant} onClose={() => setRoute('home')} />
+                    <AssistantScreen
+                      controls={props.assistant}
+                      useVoiceRecorder={props.useVoiceRecorder}
+                      onClose={() => setRoute('home')}
+                      // A drafted store cost opens filled on Kas, where it is checked and saved.
+                      onOpenDraft={
+                        showsKas
+                          ? (draft) => {
+                              askNonce.current += 1;
+                              setKasOpen({
+                                nonce: askNonce.current,
+                                target: {
+                                  amountRp: draft.amountRp,
+                                  reason: draft.reason,
+                                  categoryId: draft.categoryId,
+                                },
+                              });
+                              setRoute('home');
+                              selectTab('kas');
+                            }
+                          : undefined
+                      }
+                    />
                   );
                 }
                 if (shellZone.route === 'aiLimits' && props.aiLimits !== undefined) {
@@ -2005,6 +2076,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                 syncChip={homeSyncChip}
                                 avatar={homeAvatar}
                                 onAsk={() => leaveHome(() => setRoute('assistant'))}
+                                onOpen={openFromBeranda}
                               />
                             </ShellTabsProvider>
                           </View>
@@ -2041,6 +2113,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                 pay={payRuntime}
                                 showsDrawer={showsDrawer}
                                 onOpenSyncStatus={openSyncStatus}
+                                open={kasOpen}
                               />
                             </ShellTabsProvider>
                           </View>

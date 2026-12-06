@@ -26,7 +26,8 @@ import { itemFacts } from '../item-facts.js';
 import { movementLine, stockText } from '../labels.js';
 import { type ItemDetailRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
-import { CountDialog, PartDialog, RusakDialog } from './dialogs.js';
+import { CountDialog, MinimumDialog, PartDialog, RusakDialog } from './dialogs.js';
+import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
 import { PartCostSection } from './PartCost.js';
 import { ProductOptionsSection } from './ProductOptions.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
@@ -44,7 +45,7 @@ export interface PartPaneProps {
   readonly onOpenPart?: ((itemId: string, notice?: string) => void) | undefined;
 }
 
-type Task = 'none' | 'edit' | 'addOption' | 'count' | 'archive' | RusakMove;
+type Task = 'none' | 'edit' | 'addOption' | 'count' | 'archive' | 'minimum' | RusakMove;
 
 export function PartPane({
   itemId,
@@ -64,6 +65,8 @@ export function PartPane({
   const cost = useAverageCost(itemId);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [task, setTask] = useState<Task>('none');
+  const minimumQuery = useItemMinimum(itemId);
+  const minimum = minimumQuery.status === 'ready' ? minimumQuery.data : null;
   const { note: done, say: setDone } = useDoneNote();
   const archive = useArchiveItem((archived) =>
     setDone(ti(archived ? 'inventory.done.archived' : 'inventory.done.restored')),
@@ -135,6 +138,7 @@ export function PartPane({
 
   function renderHeader(row: ItemDetailRow): React.JSX.Element {
     const below = row.onHand < 0;
+    const low = minimum !== null && !row.archived && runsLow(row, minimum);
     return (
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
         <div className="flex items-start gap-2">
@@ -173,7 +177,30 @@ export function PartPane({
                 {ti('inventory.detail.rusak', { count: row.rusak })}
               </p>
             ) : null}
-            {below || row.archived ? (
+            {minimum === null ? null : (
+              <div
+                className="mt-2 flex items-start gap-3"
+                data-testid="inventory.desk.part.minimum"
+              >
+                <div>
+                  <p className="tabular text-body text-text">{minimumLines(minimum).value}</p>
+                  <p className="text-small text-text-muted">{minimumLines(minimum).source}</p>
+                </div>
+                {canManage && !row.archived ? (
+                  <Button
+                    label={ti('inventory.minimum.edit')}
+                    variant="text"
+                    onClick={() => {
+                      say(null);
+                      setTask('minimum');
+                    }}
+                    disabled={runner.busy}
+                    data-testid="inventory.desk.part.minimum.edit"
+                  />
+                ) : null}
+              </div>
+            )}
+            {below || low || row.archived ? (
               <div className="mt-2 flex flex-wrap gap-2">
                 {below ? (
                   <Chip
@@ -181,6 +208,14 @@ export function PartPane({
                     icon={TriangleAlert}
                     tone="warning"
                   />
+                ) : low ? (
+                  <span data-testid="inventory.desk.part.low">
+                    <Chip
+                      label={lowLabel(row, minimum) ?? ''}
+                      icon={TriangleAlert}
+                      tone="warning"
+                    />
+                  </span>
                 ) : null}
                 {row.archived ? (
                   <Chip label={ti('inventory.list.archived')} icon={Archive} />
@@ -343,6 +378,18 @@ export function PartPane({
             onDone={() => {
               setTask('none');
               setDone(ti(`inventory.rusak.${task}.done`));
+            }}
+          />
+        );
+      case 'minimum':
+        return minimum === null ? null : (
+          <MinimumDialog
+            part={row}
+            minimum={minimum}
+            onClose={() => setTask('none')}
+            onDone={() => {
+              setTask('none');
+              setDone(ti('inventory.minimum.saved'));
             }}
           />
         );

@@ -6,12 +6,14 @@ import { zMediaRef, zVideoRef } from '@bolusi/schemas';
 import { z } from 'zod';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { dayClock, reminderStep, type ReminderStep } from './reminders.js';
 import {
   acceptsRupiahText as acceptsRupiahTextUpTo,
   parseRupiah as parseRupiahUpTo,
 } from '../shared/rupiah.js';
 import type { PartUse } from '../inventory/part-use.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
+import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import {
   chosenMethod,
   methodMissing,
@@ -29,6 +31,7 @@ import type { RepairKey } from './i18n.js';
 import {
   CHECKLIST_STATES,
   IN_PROGRESS_OUTCOMES,
+  LATE_OUTCOMES,
   MAX_LINE_AMOUNT,
   QUOTE_LINE_KINDS,
   REPAIR_PERMISSION,
@@ -65,11 +68,14 @@ export const BOARD_VIEWS = [
   'active',
   'mine',
   'unassigned',
+  'late',
   'pickup',
+  'remind',
   'uncollected',
   'inStore',
   'missing',
   'returned',
+  'review',
   'cancelled',
 ] as const;
 export type BoardView = (typeof BOARD_VIEWS)[number];
@@ -80,6 +86,7 @@ export type BoardView = (typeof BOARD_VIEWS)[number];
  */
 export const VIEW_STATUS: Readonly<Partial<Record<BoardView, TicketStatus>>> = {
   pickup: 'repaired',
+  remind: 'repaired',
   uncollected: 'repaired',
   returned: 'returned',
   cancelled: 'cancelled',
@@ -90,11 +97,14 @@ export const BOARD_EMPTY_KEY = {
   active: 'repair.board.empty.active',
   mine: 'repair.board.empty.mine',
   unassigned: 'repair.board.empty.unassigned',
+  late: 'repair.board.empty.late',
   pickup: 'repair.board.empty.pickup',
+  remind: 'repair.board.empty.remind',
   uncollected: 'repair.board.empty.uncollected',
   inStore: 'repair.board.empty.inStore',
   missing: 'repair.board.empty.missing',
   returned: 'repair.board.empty.returned',
+  review: 'repair.board.empty.review',
   cancelled: 'repair.board.empty.cancelled',
 } as const satisfies Record<BoardView, RepairKey>;
 
@@ -102,11 +112,14 @@ const BOARD_VIEW_KEY = {
   active: 'repair.board.view.active',
   mine: 'repair.board.view.mine',
   unassigned: 'repair.board.view.unassigned',
+  late: 'repair.board.view.late',
   pickup: 'repair.board.view.pickup',
+  remind: 'repair.board.view.remind',
   uncollected: 'repair.board.view.uncollected',
   inStore: 'repair.board.view.inStore',
   missing: 'repair.board.view.missing',
   returned: 'repair.board.view.returned',
+  review: 'repair.board.view.review',
   cancelled: 'repair.board.view.cancelled',
 } as const satisfies Record<BoardView, RepairKey>;
 
@@ -114,6 +127,10 @@ const BOARD_VIEW_KEY = {
 export interface BoardCounts {
   /** Phones done or cancelled and still in the store; null when this user is not told. */
   readonly pickup: number | null;
+  /** Customers due a pickup reminder today; null when this user is not told. */
+  readonly remind?: number | null | undefined;
+  /** Unfinished work past the store's late limit; null when not counted. */
+  readonly late?: number | null | undefined;
 }
 
 /**
@@ -125,11 +142,15 @@ export function boardViewLabel(
   view: BoardView,
   counts: BoardCounts,
 ): { readonly key: RepairKey; readonly count: number | undefined } {
-  return {
-    key: BOARD_VIEW_KEY[view],
-    count:
-      view === 'pickup' && counts.pickup !== null && counts.pickup > 0 ? counts.pickup : undefined,
-  };
+  const count =
+    view === 'pickup'
+      ? counts.pickup
+      : view === 'remind'
+        ? (counts.remind ?? null)
+        : view === 'late'
+          ? (counts.late ?? null)
+          : null;
+  return { key: BOARD_VIEW_KEY[view], count: count !== null && count > 0 ? count : undefined };
 }
 
 /** Whoever hands phones back is told how many wait for pickup; technicians need not be. */
@@ -154,11 +175,13 @@ export function pointsToPickup(
  * nobody collected are for the counter and owners, who call the customer. Requests waiting on an
  * answer are Perlu dicek's, not a queue here.
  */
-export function boardViews(can: RepairAbilities): readonly BoardView[] {
+export function boardViews(can: RepairAbilities, asksReviews = false): readonly BoardView[] {
   return BOARD_VIEWS.filter((view) => {
     if (view === 'cancelled') return can.cancel;
-    if (view === 'uncollected') return flagsUncollected(can);
+    if (view === 'uncollected' || view === 'remind') return flagsUncollected(can);
     if (view === 'missing') return flagsMissing(can);
+    // Whoever takes in phones messages customers; the list shows once the store has a review link.
+    if (view === 'review') return can.intake && asksReviews;
     return true;
   });
 }
@@ -177,7 +200,9 @@ export function assignsInBulk(can: RepairAbilities, view: BoardView, searching: 
  */
 export function boardSort(view: BoardView): ListTicketsInput['sort'] {
   if (view === 'cancelled') return 'cancelledAt.desc';
-  if (view === 'uncollected') return 'readyAt.asc';
+  if (view === 'uncollected' || view === 'remind') return 'readyAt.asc';
+  // The longest late first.
+  if (view === 'late') return 'createdAt.asc';
   // In the order they sit on the shelves.
   if (view === 'inStore' || view === 'missing') return 'number.asc';
   return 'createdAt.desc';
@@ -205,6 +230,14 @@ export function opensAttention(reader: { hasPermission(permissionId: string): bo
     MONEY_PERMISSION.extendCredit,
     INVENTORY_PERMISSION.approveOpname,
   ].some((id) => reader.hasPermission(id));
+}
+
+/**
+ * Who starts the day on Beranda: owners, who read what the stores owe their suppliers. A Manajer
+ * still starts on Perlu dicek (owner decision 2026-12-05); everyone reaches Beranda from its tab.
+ */
+export function landsOnBeranda(reader: { hasPermission(permissionId: string): boolean }): boolean {
+  return reader.hasPermission(PURCHASING_PERMISSION.bills);
 }
 
 /** Phones nobody collected are flagged to the counter and owners, who call the customer. */
@@ -244,6 +277,72 @@ export function uncollectedDays(
   return Math.floor((now - ticket.readyAt) / DAY_MS);
 }
 
+/** Servisan received before this time and still not finished are late: `days` (the store's) before `now`. */
+export function lateBefore(days: number, now: number): number {
+  return now - days * DAY_MS;
+}
+
+/**
+ * Whole days since an unfinished servisan came in, when that is more than the store's `days`; null
+ * when it is not late (finished, waiting for a part, back with its owner, or not long enough).
+ */
+export function lateDays(
+  ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'createdAt'>,
+  days: number,
+  now: number,
+): number | null {
+  if (ticket.location !== 'in_store') return null;
+  if (!(LATE_OUTCOMES as readonly RepairOutcome[]).includes(ticket.outcome)) return null;
+  if (ticket.createdAt >= lateBefore(days, now)) return null;
+  return Math.floor((now - ticket.createdAt) / DAY_MS);
+}
+
+/** What a servisan row warns about time: work gone late, or a finished phone nobody collected. */
+export type Overdue = { readonly kind: 'late' | 'uncollected'; readonly days: number };
+
+/** What each time warning says, with its whole days. */
+export const OVERDUE_KEY = {
+  late: 'repair.board.late',
+  uncollected: 'repair.board.waited',
+} as const satisfies Record<Overdue['kind'], RepairKey>;
+
+/**
+ * The time warning on a row, by the store's limits: late work to everyone, and a phone nobody
+ * collected to those who call the customer (`flagsUncollected`). The two never meet on one row.
+ */
+export function overdue(
+  ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'createdAt' | 'readyAt'>,
+  limits: { readonly late: number; readonly uncollected: number | null; readonly now: number },
+): Overdue | null {
+  const late = lateDays(ticket, limits.late, limits.now);
+  if (late !== null) return { kind: 'late', days: late };
+  if (limits.uncollected === null) return null;
+  const waited = uncollectedDays(ticket, limits.uncollected, limits.now);
+  return waited === null ? null : { kind: 'uncollected', days: waited };
+}
+
+/** What the time-based views count against: now, the store's reminder days and late cut-off. */
+export interface BoardDue {
+  readonly now: number;
+  readonly pickupDays: readonly number[];
+  readonly reviewDays: number;
+  /** Unfinished servisan received before this are late (`lateBefore`). */
+  readonly lateBefore: number;
+}
+
+/** On the reminder view, how long a listed phone has waited and which reminder it is due; else null. */
+export function boardReminderStep(
+  view: BoardView,
+  ticket: Pick<TicketSummaryRow, 'readyAt'>,
+  due: BoardDue,
+): ReminderStep | null {
+  if (view !== 'remind' || ticket.readyAt === null) return null;
+  return reminderStep(ticket.readyAt, due.pickupDays, dayClock(due.now));
+}
+
+/** An id no servisan has: a view with nothing it could list (no reminder days set) lists nothing. */
+const NO_TICKET = 'none';
+
 /** The most servisan Perlu dicek lists requests for at once (`listTickets` takes up to 100 ids). */
 export const APPROVALS_VIEW_MAX = 100;
 
@@ -255,14 +354,34 @@ export function boardFilter(
   view: BoardView,
   userId: string,
   readyBefore: number,
+  due: BoardDue | null = null,
 ): ListTicketsInput['filter'] {
   switch (view) {
+    case 'remind':
+      // Waiting to be collected, not yet flagged as not collected, and some reminder day has come.
+      return {
+        outcomes: ['repaired', 'cancelled'],
+        location: 'in_store',
+        readyFrom: readyBefore,
+        readyBefore: due?.now ?? 0,
+        ...(due === null || due.pickupDays.length === 0
+          ? { ids: [NO_TICKET] }
+          : { pickupDue: { days: [...due.pickupDays], ...dayClock(due.now) } }),
+      };
+    case 'review':
+      return due === null
+        ? { ids: [NO_TICKET] }
+        : { reviewDue: { days: due.reviewDays, ...dayClock(due.now) } };
     case 'active':
       return { outcomes: [...IN_PROGRESS], location: 'in_store' };
     case 'mine':
       return { outcomes: [...IN_PROGRESS], location: 'in_store', technicianId: userId };
     case 'unassigned':
       return { outcomes: [...IN_PROGRESS], location: 'in_store', unassigned: true };
+    case 'late':
+      return due === null
+        ? { ids: [NO_TICKET] }
+        : { outcomes: [...LATE_OUTCOMES], location: 'in_store', receivedBefore: due.lateBefore };
     case 'pickup':
       return { outcomes: ['repaired', 'cancelled'], location: 'in_store' };
     case 'uncollected':

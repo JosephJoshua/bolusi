@@ -25,6 +25,11 @@ export const INVENTORY_TRANSFER_SETTLEMENT_ENTITY = 'inventory_transfer_settleme
  * read only with `inventory.read_cost`, so a store device holds stock moves without their cost.
  */
 export const INVENTORY_COST_ENTITY = 'inventory_cost' as const;
+/**
+ * One part's minimum stock, set by the owner per store. The entity id is the item's id; each store
+ * has its own row, so a re-fold of the item's minimums replays every store's.
+ */
+export const INVENTORY_MINIMUM_ENTITY = 'inventory_minimum' as const;
 /** One stock opname: a store (or some of its categories) counted in one go (opname/). */
 export const INVENTORY_OPNAME_ENTITY = 'inventory_opname' as const;
 /** One count sheet printed for an opname, to count on paper and type in later. */
@@ -49,7 +54,34 @@ export const INVENTORY_TABLE = {
   opnameRecounts: 'inventory_opname_recounts',
   opnameSheets: 'inventory_opname_sheets',
   opnameCounts: 'inventory_opname_counts',
+  minimums: 'inventory_minimums',
 } as const;
+
+/**
+ * A part runs low below its minimum stock: the owner's number for this store, else what Bolusi
+ * suggests (owner decision, 2026-12-01): about a week's worth of what the store used in the last 30
+ * days, rounded up. A part nobody used has no suggested minimum, so it never runs low by itself.
+ */
+export const MINIMUM_USE_DAYS = 30;
+export const MINIMUM_COVER_DAYS = 7;
+export const MAX_MINIMUM = 9999;
+
+/** The suggested minimum for `used` parts taken in the last `MINIMUM_USE_DAYS` (the SQL mirrors it). */
+export function suggestedMinimum(used: number): number {
+  return used <= 0 ? 0 : Math.ceil((used * MINIMUM_COVER_DAYS) / MINIMUM_USE_DAYS);
+}
+
+/** Where the use a suggested minimum counts starts: `MINIMUM_USE_DAYS` before `now`. */
+export function minimumUsedSince(now: number): number {
+  return now - MINIMUM_USE_DAYS * 86_400_000;
+}
+
+/** Typed digits as a minimum; null when empty or too large. */
+export function parseMinimum(text: string): number | null {
+  if (text === '' || !/^\d+$/.test(text)) return null;
+  const value = Number(text);
+  return value <= MAX_MINIMUM ? value : null;
+}
 
 /** The most phone models one part can list as fitting. */
 export const MAX_PART_FITS = 50;
@@ -97,6 +129,8 @@ export const INVENTORY_OP = {
   opnameRejected: 'inventory.opname_rejected',
   /** One part's stock set by an approved opname, as of when it was counted. */
   opnameStockAdjusted: 'inventory.opname_stock_adjusted',
+  /** The owner set this store's minimum stock of a part, or put it back to the suggested one. */
+  minimumSet: 'inventory.minimum_set',
 } as const;
 
 /**

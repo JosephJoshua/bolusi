@@ -219,6 +219,8 @@ export function ticketPageActions(
     readonly statusSite: string | null;
     /** Whether this page can start a claim's intake at all. */
     readonly offersClaim: boolean;
+    /** The store's review link; null while it asks for no reviews. */
+    readonly reviewLink?: string | null | undefined;
   },
 ): TicketPageActions {
   if (ticket === undefined) {
@@ -233,7 +235,7 @@ export function ticketPageActions(
   return {
     actions,
     layout: arrangeTicketActions(actions, ticket, scope.userId),
-    messageKind: customerMessageKind(ticket, can, scope.statusSite),
+    messageKind: customerMessageKind(ticket, can, scope.statusSite, scope.reviewLink ?? null),
     claimAction: scope.offersClaim ? warrantyClaimAction(ticket, can, scope.now) : null,
   };
 }

@@ -46,7 +46,9 @@ import { MONEY_CONFLICT_KEY } from '../money/constants.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import { dayOf } from '../screen-kit/days.js';
 import {
+  DEFAULT_LATE_DAYS,
   DEFAULT_UNCOLLECTED_DAYS,
+  REVIEW_WINDOW_DAYS,
   IN_PROGRESS_OUTCOMES,
   REPAIR_CONFLICT_KEY,
   REPAIR_PERMISSION,
@@ -96,6 +98,14 @@ import { amountOwed } from './flows.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import { REPAIR_REFUSALS, claimProblem, freeHandoverNeedsOwner } from './rules.js';
 import { statusCodeFor } from './status-link.js';
+import {
+  DEFAULT_REMINDER_SETTINGS,
+  pickupReminderDue,
+  reminderSummary,
+  reviewAsked,
+  storeDay,
+  type ReminderSettings,
+} from './reminders.js';
 import {
   demoFindDeviceModel,
   demoModelPhoto,
@@ -151,6 +161,8 @@ export const DEMO_REPAIR_ROLES = {
       P.handover,
       I.read,
       I.useParts,
+      // Counts in what arrives when no Manajer is on shift (preset, owner decision 2026-12-01).
+      I.receive,
       M.read,
       M.receive,
       M.moveCash,
@@ -436,6 +448,8 @@ function ticket(spec: {
           ? HARNESS_NOW - (spec.readyHoursAgo ?? Math.min(spec.hoursAgo, 20)) * HOUR
           : null,
     missingSince: null,
+    reminders: 0,
+    remindedAt: null,
     // Every seeded ticket past "received" has had work started on it.
     workStarted: spec.outcome !== 'received' && (spec.extraPhotos ?? []).length > 0,
     devicePasscode: null,
@@ -722,6 +736,44 @@ function seedTickets(): TicketDetailRow[] {
       returnedHoursAgo: 88 * 24,
       extraPhotos: [photoRow('before:m14'), photoRow('after:m15')],
     }),
+    // Done five days ago and still waiting: its customer is due the first reminder.
+    ticket({
+      id: 't-11',
+      number: 'K7Q-0003',
+      customer: 'Agustina Rumbiak',
+      phone: '0821-6655-4433',
+      brand: 'Samsung',
+      model: 'Galaxy A24',
+      color: 'Ungu',
+      complaint: 'Layar berkedip',
+      outcome: 'repaired',
+      technicianId: 'u-yosua',
+      lines: [
+        line('part', 'Fleksibel LCD A24', 120_000),
+        line('labour', 'Pasang fleksibel', 60_000),
+      ],
+      repairTypes: ['screen'],
+      hoursAgo: 6 * 24,
+      readyHoursAgo: 5 * 24,
+      extraPhotos: [photoRow('before:m16'), photoRow('after:m17')],
+    }),
+    // In work five days, past the store's three: on the Terlambat list.
+    ticket({
+      id: 't-12',
+      number: 'K7Q-0002',
+      customer: 'Markus Wenda',
+      phone: '0813-4455-6677',
+      brand: 'Oppo',
+      model: 'A57',
+      color: 'Biru',
+      complaint: 'Tidak bisa mengisi daya',
+      outcome: 'in_repair',
+      technicianId: 'u-yosua',
+      lines: [line('part', 'Konektor cas A57', 60_000), line('labour', 'Ganti konektor', 50_000)],
+      repairTypes: ['chargingPort'],
+      hoursAgo: 5 * 24 + 4,
+      extraPhotos: [photoRow('before:m18')],
+    }),
   ].map(withTotals);
 }
 
@@ -924,10 +976,13 @@ function historyTickets(count: number): TicketDetailRow[] {
 
 function withTotals(row: TicketDetailRow): TicketDetailRow {
   const counted = row.quoteLines.filter((l) => l.status === 'intake' || l.status === 'applied');
+  const reminded = reminderSummary(row.events, row.readyAt);
   return {
     ...row,
     quoteTotal: counted.reduce((sum, l) => sum + l.amount, 0),
     pendingProposals: row.quoteLines.filter((l) => l.status === 'proposed').length,
+    reminders: reminded?.count ?? 0,
+    remindedAt: reminded?.lastAt ?? null,
   };
 }
 
@@ -993,8 +1048,14 @@ export function demoRepairRuntime(
   let optionIds = 0;
   let cancelFees = { beforeWork: 0, afterWork: 50_000 };
   let uncollectedLimit = DEFAULT_UNCOLLECTED_DAYS;
+  let lateLimit = DEFAULT_LATE_DAYS;
   let lastCheck: PhoneCheckRow | null = null;
   let checks = 0;
+  // A review link is set, so the demo shows the review ask too.
+  let reminderSettings: ReminderSettings = {
+    ...DEFAULT_REMINDER_SETTINGS,
+    reviewLink: 'https://g.page/r/contoh-ulasan',
+  };
   let printSettings: PrintSettings = {
     name: null,
     address: 'Jl. Trikora No. 12, Wamena',
@@ -1158,6 +1219,28 @@ export function demoRepairRuntime(
     const readyBefore = f['readyBefore'] as number | undefined;
     const ids = f['ids'] as string[] | undefined;
     const missing = f['missing'] === true;
+    const readyFrom = f['readyFrom'] as number | undefined;
+    const pickupDue = f['pickupDue'] as
+      { days: number[]; today: number; offsetMs: number } | undefined;
+    const reviewDue = f['reviewDue'] as
+      { days: number; today: number; offsetMs: number } | undefined;
+    const askedCustomers = new Set(
+      tickets.filter((t) => reviewAsked(t.events)).map((t) => t.customerId),
+    );
+    const dueForReview = (t: TicketDetailRow): boolean => {
+      if (reviewDue === undefined) return true;
+      if (t.location !== 'returned' || t.outcome !== 'repaired' || t.returnedAt === null) {
+        return false;
+      }
+      const day = storeDay(t.returnedAt, reviewDue.offsetMs) + reviewDue.days;
+      return (
+        t.claimOfTicketId === null &&
+        t.customerPhone !== null &&
+        !askedCustomers.has(t.customerId) &&
+        day <= reviewDue.today &&
+        day + REVIEW_WINDOW_DAYS > reviewDue.today
+      );
+    };
     return tickets.filter(
       (t) =>
         (outcomes === undefined || outcomes.includes(t.outcome)) &&
@@ -1173,6 +1256,12 @@ export function demoRepairRuntime(
         (from === undefined || t.createdAt >= from) &&
         (before === undefined || t.createdAt < before) &&
         (readyBefore === undefined || (t.readyAt !== null && t.readyAt < readyBefore)) &&
+        (readyFrom === undefined || (t.readyAt !== null && t.readyAt >= readyFrom)) &&
+        (pickupDue === undefined ||
+          (t.readyAt !== null &&
+            t.customerPhone !== null &&
+            pickupReminderDue(t.readyAt, t.remindedAt, pickupDue.days, pickupDue))) &&
+        dueForReview(t) &&
         (brands === undefined || brands.includes(t.deviceBrand.trim().toLowerCase())) &&
         (!missing || t.missingSince !== null) &&
         (!cancelledOnly || t.cancelledAt !== null),
@@ -1287,6 +1376,7 @@ export function demoRepairRuntime(
     cancelFees: () => page([cancelFees]),
     printSettings: () => page([printSettings]),
     uncollectedDays: () => page([{ days: uncollectedLimit }]),
+    lateDays: () => page([{ days: lateLimit }]),
     ...prices.queries,
     // The demo's own month of servisan, against its list, as the device's query reads them.
     priceGaps: async () => {
@@ -1320,6 +1410,7 @@ export function demoRepairRuntime(
       );
     },
     lastPhoneCheck: () => page(lastCheck === null ? [] : [lastCheck]),
+    reminderSettings: () => page([reminderSettings]),
   };
 
   const commands: Record<string, (input: Input) => unknown> = {
@@ -1524,6 +1615,54 @@ export function demoRepairRuntime(
       );
       notify();
       return { checkId };
+    },
+    setReminderSettings: (input) => {
+      reminderSettings = {
+        pickupDays: input['pickupDays'] as number[],
+        reviewDays: Number(input['reviewDays']),
+        reviewLink: (input['reviewLink'] as string | null) ?? null,
+      };
+      notify();
+      return reminderSettings;
+    },
+    // A reminder or review ask: only the history records it, as on a device.
+    recordReminder: (input) => {
+      const t = find(String(input['ticketId']));
+      const pickup = input['about'] === 'pickup';
+      if (pickup && t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
+      if (pickup && t.outcome !== 'repaired' && t.outcome !== 'cancelled') {
+        throw REPAIR_REFUSALS.refuse('notFinished');
+      }
+      if (!pickup && t.location !== 'returned') throw REPAIR_REFUSALS.refuse('notReturned');
+      if (!pickup && tickets.some((o) => o.customerId === t.customerId && reviewAsked(o.events))) {
+        throw REPAIR_REFUSALS.refuse('reviewAlreadyAsked');
+      }
+      tickets = tickets.map((row) =>
+        row.id === t.id
+          ? withTotals({
+              ...row,
+              events: [
+                ...row.events,
+                {
+                  id: `ev-${String(Math.random())}`,
+                  kind: pickup ? 'repair.pickup_reminded' : 'repair.review_asked',
+                  actorId: actor.userId,
+                  actorName: actor.name,
+                  technicianName: null,
+                  at: HARNESS_NOW,
+                  detail: {},
+                },
+              ],
+            })
+          : row,
+      );
+      notify();
+      return Promise.resolve({ ticketId: t.id });
+    },
+    setLateDays: (input) => {
+      lateLimit = Number(input['days']);
+      notify();
+      return { days: lateLimit };
     },
     setUncollectedDays: (input) => {
       uncollectedLimit = Number(input['days']);

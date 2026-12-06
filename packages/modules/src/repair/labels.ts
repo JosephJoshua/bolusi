@@ -7,6 +7,7 @@ import {
   formatMoney,
   formatPhone,
   formatSignedMoney,
+  joinFactsWhole,
   keepNumbersWhole,
   translateOpType,
 } from '@bolusi/i18n';
@@ -14,6 +15,7 @@ import {
 import type { DetailChange } from './applier.js';
 import type { TicketEventRow } from './queries.js';
 import {
+  MAX_PICKUP_REMINDERS,
   REPAIR_OP,
   type ChecklistState,
   type IntakePhotoSlot,
@@ -25,6 +27,7 @@ import type { DownPaymentGap, IntakeStep, StaleStep, TicketAction, TicketStatus 
 import type { SpecFactKey } from './device-specs.js';
 import type { ScreenLockKind } from './screen-lock.js';
 import type { TicketRefund } from './queries.js';
+import type { ReminderDraftProblem, ReminderStep, ReminderSummary } from './reminders.js';
 import {
   READY_UNKNOWN,
   gradeChoices,
@@ -513,4 +516,44 @@ export function discountLimitHint(limit: number, discounted: number): string {
 export function downPaymentTitleKey(mode: 'record' | 'correct', holds: boolean): RepairKey {
   if (mode === 'record') return 'repair.downPayment.recordTitle';
   return holds ? 'repair.downPayment.correctTitle' : 'repair.downPayment.askTitle';
+}
+
+/** "Dikabari 2 kali, terakhir 28/11/2026 10.15 oleh Rina": how often the customer was reminded. */
+export function remindedLine(reminded: ReminderSummary): string {
+  const date = formatDateTime(reminded.lastAt);
+  return reminded.lastBy === null
+    ? tn('repair.ticket.remindedNoName', { count: reminded.count, date })
+    : tn('repair.ticket.reminded', { count: reminded.count, date, name: reminded.lastBy });
+}
+
+/** What a problem with a typed reminder setting says, under its box. */
+export function reminderProblemKey(problem: ReminderDraftProblem): RepairKey {
+  switch (problem.field) {
+    case 'pickupDays':
+      return problem.issue === 'order' ? 'repair.reminders.badOrder' : 'repair.reminders.badDay';
+    case 'reviewDays':
+      return 'repair.reminders.badReviewDays';
+    case 'reviewLink':
+      return 'repair.reminders.badLink';
+  }
+}
+
+const REMINDER_NTH_KEY = [
+  'repair.board.remindNth1',
+  'repair.board.remindNth2',
+  'repair.board.remindNth3',
+] as const satisfies readonly RepairKey[] & { length: typeof MAX_PICKUP_REMINDERS };
+
+/** "Pengingat kedua": which reminder is due, as a word (a store sets at most three). */
+export function reminderNthLine(step: ReminderStep): string {
+  const index = Math.min(Math.max(step.nth, 1), MAX_PICKUP_REMINDERS) - 1;
+  return tn(REMINDER_NTH_KEY[index]!);
+}
+
+/** "Sudah siap 15 hari · Pengingat kedua", wrapping only between the two. */
+export function reminderStepLine(step: ReminderStep): string {
+  return joinFactsWhole([
+    tn('repair.board.remindWaited', { days: step.waited }),
+    reminderNthLine(step),
+  ]);
 }

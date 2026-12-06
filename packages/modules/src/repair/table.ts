@@ -2,10 +2,16 @@
 // received date, brand, prices waiting), the column they sorted by, and the page they are on. One
 // definition turns them into a `listTickets` read for a queue, and applies them to ranked search
 // results the same way, so a filter means the same thing in both.
-import { IN_PROGRESS_OUTCOMES, REPAIR_OUTCOMES, type RepairOutcome } from './constants.js';
+import {
+  IN_PROGRESS_OUTCOMES,
+  LATE_OUTCOMES,
+  REPAIR_OUTCOMES,
+  type RepairOutcome,
+} from './constants.js';
 import {
   amountOwed,
   boardFilter,
+  type BoardDue,
   boardSort,
   ticketStatus,
   type BoardView,
@@ -72,10 +78,14 @@ export function statusChoices(view: BoardView | 'search'): readonly TicketStatus
     case 'mine':
     case 'unassigned':
       return IN_PROGRESS_OUTCOMES;
+    case 'late':
+      return LATE_OUTCOMES;
     case 'pickup':
+    case 'remind':
     case 'uncollected':
       return ['repaired', 'cancelled'];
     case 'returned':
+    case 'review':
     case 'cancelled':
       return [];
   }
@@ -87,7 +97,7 @@ export function technicianChoice(view: BoardView): boolean {
 }
 
 /**
- * The `listTickets` filter for a queue narrowed by the facets; `readyBefore` and `approvalIds` as
+ * The `listTickets` filter for a queue narrowed by the facets; `readyBefore` and `due` as
  * `boardFilter`.
  */
 export function tableFilter(
@@ -95,8 +105,9 @@ export function tableFilter(
   userId: string,
   readyBefore: number,
   facets: TicketFacets,
+  due: BoardDue | null = null,
 ): TicketFilter {
-  const base: TicketFilter = boardFilter(view, userId, readyBefore) ?? {};
+  const base: TicketFilter = boardFilter(view, userId, readyBefore, due) ?? {};
   const filter: { -readonly [K in keyof TicketFilter]: TicketFilter[K] } = { ...base };
   if (facets.statuses.length > 0) {
     // Only the statuses this queue holds (every queue that offers a status keeps its phones in the

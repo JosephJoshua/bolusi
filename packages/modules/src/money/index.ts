@@ -62,3 +62,4 @@ export {
 } from './drawer-choice.js';
 export type { DrawerRow } from './queries.js';
 export type { ReceiptReader, ReceiptReadOutcome } from './receipt-scan.js';
+export type { CostPrefill } from './kas.js';

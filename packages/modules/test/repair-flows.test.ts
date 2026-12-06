@@ -28,6 +28,7 @@ import {
   intakeTotal,
   nextMissingPhoto,
   keptIntakeDraft,
+  landsOnBeranda,
   opensAttention,
   parseIntakeDraft,
   startedByOther,
@@ -669,6 +670,12 @@ describe('board views', () => {
     expect(boardViews(abilitiesOf(h, h.cashierId))).toContain('uncollected');
     expect(boardViews(abilitiesOf(h, h.storeOwnerId))).toContain('uncollected');
     expect(boardViews(abilitiesOf(h, h.technicianId))).not.toContain('uncollected');
+    // The reminder list goes with the not-collected one; the review ask needs a review link.
+    expect(boardViews(abilitiesOf(h, h.cashierId))).toContain('remind');
+    expect(boardViews(abilitiesOf(h, h.technicianId))).not.toContain('remind');
+    expect(boardViews(abilitiesOf(h, h.cashierId))).not.toContain('review');
+    expect(boardViews(abilitiesOf(h, h.cashierId), true)).toContain('review');
+    expect(boardViews(abilitiesOf(h, h.technicianId), true)).not.toContain('review');
   });
 
   test('the cancelled view is for owners only and lists the latest cancel first', async () => {
@@ -1168,6 +1175,14 @@ describe('asking an owner instead', () => {
     expect(opensAttention(holding(reads, REPAIR_PERMISSION.correctDownPayment))).toBe(true);
     // A money-only role that may void but not read servisan has nowhere to answer from.
     expect(opensAttention(holding(MONEY_PERMISSION.voidPayment))).toBe(false);
+  });
+  test('owners start on Beranda; a Manajer who answers requests still starts on Perlu dicek', () => {
+    const holding = (...ids: string[]) => ({ hasPermission: (id: string) => ids.includes(id) });
+    const reads = REPAIR_PERMISSION.read;
+    expect(landsOnBeranda(holding(reads, REPAIR_PERMISSION.discount, 'purchasing.bills'))).toBe(
+      true,
+    );
+    expect(landsOnBeranda(holding(reads, REPAIR_PERMISSION.discount))).toBe(false);
   });
 });
 

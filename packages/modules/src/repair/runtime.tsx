@@ -9,6 +9,7 @@ import type { IntakeOptionSettings } from './intake-options.js';
 import type { DeviceModelPhoto } from './device-models.js';
 import type { CancelFees, PrintSettings, TicketSummaryRow } from './queries.js';
 import { PAST_REPAIRS_LIMIT, otherRepairs } from './customer-repairs.js';
+import { dayClock, type ReminderSettings } from './reminders.js';
 import type { ApprovalsPort } from '../approvals/runtime.js';
 import type { InventoryRuntime } from '../inventory/runtime.js';
 import type { PurchasingRuntime } from '../purchasing/runtime.js';
@@ -241,6 +242,47 @@ export function useUncollectedLimit(reloadKey = 0): QueryState<{ readonly days: 
     async (rt) => (await rt.query('uncollectedDays', {})).rows[0]!,
     `uncollectedDays:${String(reloadKey)}`,
   );
+}
+
+/** After how many days this store's unfinished servisan is late; `reloadKey` re-reads after a failure. */
+export function useLateLimit(reloadKey = 0): QueryState<{ readonly days: number }> {
+  return useRepairQuery(
+    async (rt) => (await rt.query('lateDays', {})).rows[0]!,
+    `lateDays:${String(reloadKey)}`,
+  );
+}
+
+/** When this store reminds customers; `reloadKey` re-reads them after a failure. */
+export function useReminderSettings(reloadKey = 0): QueryState<ReminderSettings> {
+  return useRepairQuery(
+    async (rt) => (await rt.query('reminderSettings', {})).rows[0]!,
+    `reminderSettings:${String(reloadKey)}`,
+  );
+}
+
+/**
+ * The store's review link when this servisan's customer is due a review ask today, else null: the
+ * same test as the "Minta ulasan" list (the days after pickup, the two-week window, and no ask on
+ * any of the customer's servisan), so the page offers the ask exactly when the list holds it.
+ */
+export function useDueReviewLink(ticketId: string, now: number): string | null {
+  const settings = useReminderSettings();
+  const ready = settings.status === 'ready' ? settings.data : null;
+  const link = ready?.reviewLink ?? null;
+  const days = ready?.reviewDays ?? 0;
+  const clock = dayClock(now);
+  const due = useRepairQuery(
+    async (rt) =>
+      link !== null &&
+      (
+        await rt.query('listTickets', {
+          filter: { ids: [ticketId], reviewDue: { days, ...clock } },
+          limit: 1,
+        })
+      ).rows.length > 0,
+    `reviewDue:${ticketId}:${String(link)}:${String(days)}:${String(clock.today)}`,
+  );
+  return due.status === 'ready' && due.data ? link : null;
 }
 
 /** The customer's other servisan in this store, newest first. */

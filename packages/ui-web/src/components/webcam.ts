@@ -25,7 +25,7 @@ export interface WebcamChoices {
   readonly microphone: MediaInputChoice | null;
 }
 
-const WebcamChoiceContext = createContext<WebcamChoices>({ camera: null, microphone: null });
+export const WebcamChoiceContext = createContext<WebcamChoices>({ camera: null, microphone: null });
 
 /** The camera and microphone the app's webcam dialogs use. */
 export const WebcamChoiceProvider = WebcamChoiceContext.Provider;
@@ -60,7 +60,7 @@ export interface Webcam {
   readonly retry: () => void;
 }
 
-async function mediaInputs(kind: MediaDeviceKind): Promise<MediaDeviceInfo[]> {
+export async function mediaInputs(kind: MediaDeviceKind): Promise<MediaDeviceInfo[]> {
   const devices = await navigator.mediaDevices.enumerateDevices();
   return devices.filter((device) => device.kind === kind);
 }

@@ -33,8 +33,10 @@ import {
   changeView,
   TableViewProvider,
   useTableView,
+  type PlaceOpen,
   type TableViewStore,
 } from '@bolusi/modules/screen-kit';
+import type { CostPrefill } from '@bolusi/modules/money';
 import {
   OrdersPage,
   opensPurchasing,
@@ -52,6 +54,7 @@ import {
   boardFilters,
   onQueue,
   moneyRuntimeOf,
+  landsOnBeranda,
   opensAttention,
   payRuntimeOf,
   salesRuntimeOf,
@@ -99,6 +102,7 @@ import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { AssistantPage } from './assistant/AssistantPage.js';
 import { BerandaPage } from './assistant/BerandaPage.js';
+import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
 
 type Page =
@@ -113,7 +117,11 @@ type Page =
   | { readonly kind: 'purchasing'; readonly orderId?: string | undefined }
   | { readonly kind: 'transfers' }
   | { readonly kind: 'opname'; readonly unapplied?: boolean }
-  | { readonly kind: 'kas' }
+  | {
+      readonly kind: 'kas';
+      /** Uang keluar filled in by a Tanya AI draft, to check and save. */
+      readonly open?: PlaceOpen<CostPrefill> | undefined;
+    }
   | { readonly kind: 'pay' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
   // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
@@ -235,8 +243,13 @@ function CounterPages({
   // Whoever answers requests starts on Perlu dicek, as on the phone.
   const repair = useRepairRuntime();
   const showsAttention = opensAttention(repair);
-  // Beranda heads the sidebar; the day still starts on Perlu dicek, as on the phone.
-  const home: Page = showsAttention ? { kind: 'attention' } : { kind: 'board' };
+  // Owners start on Beranda, as on the phone; everyone else where work waits.
+  const home: Page =
+    assistant !== undefined && landsOnBeranda(repair)
+      ? { kind: 'beranda' }
+      : showsAttention
+        ? { kind: 'attention' }
+        : { kind: 'board' };
   const [page, setPage] = useState<Page>(() =>
     setupPending ? { kind: 'setup' } : ownDraft ? { kind: 'intake' } : home,
   );
@@ -370,6 +383,33 @@ function CounterPages({
         return;
       case 'refused':
         onOpenSyncStatus?.();
+        return;
+    }
+  };
+  // A Beranda card of this PC's store opens the list its figure comes from.
+  const openFromBeranda = (place: OverviewPlace): void => {
+    switch (place) {
+      case 'kas':
+        go({ kind: 'kas' });
+        return;
+      case 'board':
+      case 'late':
+        setFilters(onQueue(filters, place === 'late' ? 'late' : 'inStore'));
+        go({ kind: 'board' });
+        return;
+      case 'parts':
+      case 'low':
+        setPartsList(
+          changeView(partsList, {
+            text: '',
+            facets: place === 'low' ? { ...NO_FILTER, stock: 'low' } : NO_FILTER,
+          }),
+        );
+        go({ kind: 'parts' });
+        return;
+      case 'bills':
+        setOrdersFilter('bills');
+        go({ kind: 'purchasing' });
         return;
     }
   };
@@ -608,9 +648,33 @@ function CounterPages({
           }}
         />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
-        <AssistantPage controls={assistant} onBack={() => go({ kind: 'beranda' })} />
+        <AssistantPage
+          controls={assistant}
+          onBack={() => go({ kind: 'beranda' })}
+          // A drafted store cost opens filled on Kas, where it is checked and saved.
+          onOpenDraft={
+            showsKas
+              ? (draft) =>
+                  go({
+                    kind: 'kas',
+                    open: {
+                      nonce: Date.now(),
+                      target: {
+                        amountRp: draft.amountRp,
+                        reason: draft.reason,
+                        categoryId: draft.categoryId,
+                      },
+                    },
+                  })
+              : undefined
+          }
+        />
       ) : page.kind === 'beranda' && assistant !== undefined ? (
-        <BerandaPage controls={assistant} onAsk={() => go({ kind: 'assistant' })} />
+        <BerandaPage
+          controls={assistant}
+          onAsk={() => go({ kind: 'assistant' })}
+          onOpen={openFromBeranda}
+        />
       ) : page.kind === 'settings' ? (
         <SettingsPage
           key={`${page.section ?? 'settings'}.${settingsVisit}`}
@@ -680,7 +744,7 @@ function CounterPages({
       ) : page.kind === 'prices' ? (
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} now={Date.now} />
       ) : page.kind === 'kas' && showsKas ? (
-        <KasPage now={Date.now} />
+        <KasPage now={Date.now} open={page.open} />
       ) : page.kind === 'pay' && showsPay ? (
         <PayRuntimeProvider runtime={pay}>
           <GajiPage

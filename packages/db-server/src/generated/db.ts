@@ -86,6 +86,7 @@ export interface AiTurns {
   answer: string | null;
   conversationId: string;
   createdAt: Int8;
+  drafts: Generated<Json>;
   followUps: Json;
   helpful: boolean | null;
   id: string;
@@ -285,6 +286,15 @@ export interface InventoryItems {
   name: string;
   nameAuto: number;
   productId: string | null;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
+export interface InventoryMinimums {
+  itemId: string;
+  minimum: number;
+  storeId: string;
   tenantId: string;
   updatedAt: Int8;
   updatedBy: string;
@@ -1065,6 +1075,14 @@ export interface RepairStoreIntakeOptions {
   updatedBy: string;
 }
 
+export interface RepairStoreLate {
+  days: number;
+  storeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface RepairStorePrices {
   amount: Int8;
   priceId: string;
@@ -1084,6 +1102,16 @@ export interface RepairStorePrintSettings {
   logoSha256: string | null;
   name: string | null;
   phone: string;
+  storeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
+export interface RepairStoreReminders {
+  pickupDaysJson: string;
+  reviewDays: number;
+  reviewLink: string | null;
   storeId: string;
   tenantId: string;
   updatedAt: Int8;
@@ -1350,6 +1378,7 @@ export interface DB {
   inventoryItemFacets: InventoryItemFacets;
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
+  inventoryMinimums: InventoryMinimums;
   inventoryMovements: InventoryMovements;
   inventoryOpnameCounts: InventoryOpnameCounts;
   inventoryOpnameRecounts: InventoryOpnameRecounts;
@@ -1412,8 +1441,10 @@ export interface DB {
   repairQuoteLines: RepairQuoteLines;
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;
+  repairStoreLate: RepairStoreLate;
   repairStorePrices: RepairStorePrices;
   repairStorePrintSettings: RepairStorePrintSettings;
+  repairStoreReminders: RepairStoreReminders;
   repairStoreUncollected: RepairStoreUncollected;
   repairTicketEvents: RepairTicketEvents;
   repairTicketPhotos: RepairTicketPhotos;

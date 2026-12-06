@@ -2,8 +2,11 @@
  * "Tanya AI" in the visual harness: the real `AssistantScreen` over canned answers. `offline`
  * answers every question with no connection.
  */
-import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
-import { useMemo } from 'react';
+import {
+  createDemoAssistantControls,
+  createDemoVoiceRecorder,
+} from '@bolusi/device/models/assistant/demo';
+import { useMemo, useState } from 'react';
 
 import { AssistantScreen } from '../screens/assistant/AssistantScreen.js';
 import { BerandaScreen } from '../screens/assistant/BerandaScreen.js';
@@ -23,7 +26,17 @@ export function AssistantDemo({
         : createDemoAssistantControls(),
     [offline],
   );
-  return <AssistantScreen controls={controls} onClose={() => undefined} />;
+  return (
+    <AssistantScreen
+      controls={controls}
+      useVoiceRecorder={useDemoVoiceRecorder}
+      onClose={() => undefined}
+    />
+  );
+}
+
+function useDemoVoiceRecorder(): ReturnType<typeof createDemoVoiceRecorder> {
+  return useState(createDemoVoiceRecorder)[0];
 }
 
 /** Beranda in the visual harness: the real screen over the demo's saved charts. */
@@ -37,10 +50,20 @@ export function BerandaDemo({
   const controls = useMemo(() => {
     const demo = createDemoAssistantControls({ charts });
     return offline
-      ? { ...demo, charts: () => Promise.resolve({ kind: 'offline' as const }) }
+      ? {
+          ...demo,
+          charts: () => Promise.resolve({ kind: 'offline' as const }),
+          overview: () => Promise.resolve({ kind: 'offline' as const }),
+        }
       : demo;
   }, [charts, offline]);
   return (
-    <BerandaScreen controls={controls} syncChip={null} avatar={null} onAsk={() => undefined} />
+    <BerandaScreen
+      controls={controls}
+      syncChip={null}
+      avatar={null}
+      onAsk={() => undefined}
+      onOpen={() => undefined}
+    />
   );
 }

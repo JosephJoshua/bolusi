@@ -3,8 +3,11 @@
 import { AI_CHARTS_MAX, type AskRes, type ChartSpec, type MeasureRes } from '@bolusi/schemas';
 
 import type { AssistantControls } from '../../bootstrap/assistant.js';
+import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
 
 import { savedCharts } from './charts.js';
+import { demoOverview } from './demo-overview.js';
+import { overviewModel } from './overview.js';
 import {
   assistantAnswer,
   assistantConversations,
@@ -204,6 +207,21 @@ function demoAnswer(question: string): AskRes {
       ],
     };
   }
+  if (/^\s*catat/i.test(question)) {
+    return {
+      answer: 'Sudah saya siapkan. Periksa, lalu simpan di Kas.',
+      results: [],
+      drafts: [
+        {
+          kind: 'money.cost',
+          amountRp: 350_000,
+          reason: 'Token listrik',
+          categoryId: 'utilities',
+          categoryName: 'Listrik & air',
+        },
+      ],
+    };
+  }
   if (/stok/i.test(question)) return STOCK;
   if (/pembayaran.*bulan/i.test(question)) return MONTH;
   if (/biaya/i.test(question)) return COSTS;
@@ -291,6 +309,11 @@ export function createDemoAssistantControls({
       };
       return outcome;
     },
+    // The demo hears the same question each time.
+    transcribe: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      return { kind: 'written', text: 'Berapa servisan masuk minggu ini?' };
+    },
     conversations: async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
       return {
@@ -320,6 +343,14 @@ export function createDemoAssistantControls({
       return 'removed';
     },
     rateTurn: async () => 'rated',
+    overview: async (period, storeId) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return {
+        kind: 'listed',
+        overview: overviewModel(demoOverview(period, storeId), period),
+        at: Date.now(),
+      };
+    },
     charts: async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
       return {
@@ -348,5 +379,26 @@ export function createDemoAssistantControls({
       saved = saved.filter((one) => one.id !== id);
       return 'removed';
     },
+  };
+}
+
+/** A microphone that hears someone speaking, for the screens' visual checks. */
+export function createDemoVoiceRecorder(): VoiceRecorder {
+  let since: number | null = null;
+  return {
+    start: () => {
+      since = Date.now();
+      return Promise.resolve('recording');
+    },
+    stop: () => {
+      const heard = since !== null;
+      since = null;
+      return Promise.resolve(heard ? { mimeType: 'audio/webm', base64: 'GkXfow==' } : null);
+    },
+    cancel: () => {
+      since = null;
+    },
+    // A voice rising and falling.
+    level: () => (since === null ? 0 : 0.45 + 0.35 * Math.sin((Date.now() - since) / 180)),
   };
 }

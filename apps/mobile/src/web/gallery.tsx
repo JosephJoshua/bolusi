@@ -18,6 +18,7 @@
  * placeholder) — must NOT go through @bolusi/i18n: the catalog is for shipping UI and is guarded by
  * the id/en parity gate (07-i18n §7.3), which pollution with dev copy would corrupt. The REAL screens
  * this harness renders resolve every user-visible label through the catalog, unchanged. */
+import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
 import { decisionAboutText } from '@bolusi/device/models/approval-pin/about';
 import {
   formatMoney,
@@ -397,14 +398,18 @@ function AppMode({
   session,
   repairRole,
   setup = false,
+  withAssistant = false,
 }: {
   readonly session: AppProps['session'];
+  /** Tanya AI over canned answers, for the flows that start there. */
+  readonly withAssistant?: boolean;
   /** Puts the repair module on the home surface, signed in as this demo role. */
   readonly repairRole?: DemoRepairRole;
   /** Opens on the new-phone setup, as for the owner who just registered the phone. */
   readonly setup?: boolean;
 }): React.JSX.Element {
   const [, force] = useReducer((n: number) => n + 1, 0);
+  const [assistant] = useState(() => (withAssistant ? createDemoAssistantControls() : undefined));
   // One runtime per mount, so a create/edit interaction accumulates instead of resetting each render.
   const [notes] = useState(() => demoNotesRuntime());
   const [repair] = useState(() =>
@@ -476,6 +481,7 @@ function AppMode({
       onSetupDone={() => setSetupPending(false)}
       cameraPermission={camera}
       notificationPermission={notifications}
+      assistant={assistant}
     />
   );
 }
@@ -1358,6 +1364,20 @@ export const ENTRIES: readonly HarnessEntry[] = [
       </ApproxFrame>
     ),
   })),
+  // The owner with Tanya AI: a store cost drafted in the chat opens filled on Kas.
+  {
+    screen: 'repair',
+    state: 'owner-ai',
+    render: () => (
+      <ApproxFrame screen="repair" state="owner-ai">
+        <AppMode
+          session={{ userId: DEMO_REPAIR_ROLES.owner.userId }}
+          repairRole="owner"
+          withAssistant
+        />
+      </ApproxFrame>
+    ),
+  },
 ];
 
 export function findEntry(screen: string, state: string): HarnessEntry | undefined {

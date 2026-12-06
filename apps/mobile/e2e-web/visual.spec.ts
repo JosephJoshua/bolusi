@@ -105,14 +105,19 @@ const MATRIX: readonly Row[] = [
     text: 'Berapa pembayaran masuk bulan ini?',
   },
   { screen: 'assistant', state: 'offline', testId: 'assistant-screen', text: 'Tanya AI' },
-  // Beranda: saved charts counted now; none yet; with no connection it says so.
+  // Beranda: the cards and saved charts counted now; no chart kept yet; with no connection it says so.
   { screen: 'beranda', state: 'ready', testId: 'beranda-screen', text: 'Pembayaran masuk' },
-  { screen: 'beranda', state: 'empty', testId: 'beranda-empty', text: 'Belum ada grafik' },
+  {
+    screen: 'beranda',
+    state: 'empty',
+    testId: 'beranda-empty',
+    text: 'Tanyakan angka usaha Anda di Tanya AI, lalu simpan grafiknya ke sini.',
+  },
   {
     screen: 'beranda',
     state: 'offline',
     testId: 'beranda-screen',
-    text: 'Belum terhubung internet. Grafik muncul lagi setelah terhubung.',
+    text: 'Belum terhubung internet. Angka muncul lagi setelah terhubung.',
   },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'savedHere', testId: 'sync-counter-ops' },
@@ -511,6 +516,30 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await expect(page.getByTestId('assistant-conversation')).toHaveCount(2);
 });
 
+test('Tanya AI: a question asked out loud lands in the field to check before asking', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  await page.getByTestId('assistant-speak').click();
+  await expect(page.getByTestId('assistant-voice-recording')).toBeVisible();
+  await page.waitForTimeout(1_200);
+  await check(page, 'screens', 'assistant-voice');
+  await page.getByTestId('assistant-voice-done').click();
+  await expect(page.getByTestId('assistant-voice-writing')).toBeVisible();
+  await check(page, 'screens', 'assistant-voice-writing');
+  const field = page.getByTestId('assistant-question.field').first();
+  await expect(field).toHaveValue('Berapa servisan masuk minggu ini?');
+  // Nothing is asked until the person presses Tanya.
+  await expect(page.getByTestId('assistant-turn')).toHaveCount(0);
+  await check(page, 'screens', 'assistant-voice-written');
+  // A tap is not a question.
+  await field.fill('');
+  await page.getByTestId('assistant-speak').click();
+  await page.getByTestId('assistant-voice-done').click();
+  await expect(page.getByTestId('assistant-voice-problem')).toBeVisible();
+  await check(page, 'screens', 'assistant-voice-short');
+});
+
 test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after asking', async ({
   page,
 }) => {
@@ -528,7 +557,29 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await check(page, 'screens', 'assistant-saved');
 
   await open(page, 'beranda', 'ready');
-  await expect(page.getByText('Bulan ini').first()).toBeVisible();
+  // Today's cards lead, each said against last Monday.
+  await expect(page.getByTestId('assistant-comparison-payments')).toContainText('dari Senin lalu');
+  await check(page, 'screens', 'beranda-today');
+  await page.getByTestId('assistant-figure-owed').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('assistant-aside-owed')).toContainText('lewat jatuh tempo');
+  await check(page, 'screens', 'beranda-owed');
+  // The month draws money in day by day, with last month in grey.
+  await page.getByTestId('beranda-period').getByText('Bulan ini').click();
+  await expect(page.getByTestId('assistant-comparison-payments')).toContainText('dari bulan lalu');
+  await page.getByTestId('assistant-figure-payments').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'beranda-month');
+  // One store's cards only.
+  await page.getByTestId('beranda-store').getByText('Toko Sentani').click();
+  await expect(page.getByTestId('assistant-figure-cash')).not.toContainText('Toko Abepura');
+  // This device's own store: each card opens the list it counts.
+  await check(page, 'screens', 'beranda-store');
+  await expect(page.getByTestId('beranda-open-open')).toHaveText('Lihat yang terlambat');
+  await page.getByTestId('beranda-open-open').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'beranda-open');
+  await page
+    .getByTestId('beranda-empty')
+    .or(page.locator('[data-testid^="beranda-remove-"]').first())
+    .scrollIntoViewIfNeeded();
   await check(page, 'screens', 'beranda-charts');
   // The lower card's rows and its footer, scrolled into view.
   await page.getByText('Lainnya', { exact: true }).scrollIntoViewIfNeeded();
@@ -565,4 +616,27 @@ test('Batas biaya AI: a row opens its limit, and the saved amount is what the ro
     'terpakai dari Rp\u00a0750.000 · 55%',
   );
   await expect(page.getByText('Batas seluruh usaha disimpan.').first()).toBeVisible();
+});
+
+test('Tanya AI: a store cost asked for is drafted, and opens filled on Kas to check and save', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('shell-tabs.beranda').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page
+    .getByTestId('assistant-question.field')
+    .first()
+    .fill('Catat biaya token listrik 350 ribu');
+  await page.getByTestId('assistant-ask').click();
+  const draft = page.getByTestId('assistant-draft');
+  await expect(draft).toContainText('Rp 350.000');
+  await expect(draft).toContainText('Token listrik');
+  await expect(draft).toContainText('Listrik & air');
+  await check(page, 'screens', 'assistant-draft');
+  await page.getByTestId('assistant-draft-open').click();
+  // The filled form, nothing saved: the person checks it and presses its own button.
+  await expect(page.getByTestId('money.move.amount.field')).toHaveValue('350.000');
+  await expect(page.getByTestId('money.move.reason.field')).toHaveValue('Token listrik');
+  await check(page, 'screens', 'assistant-draft-kas');
 });

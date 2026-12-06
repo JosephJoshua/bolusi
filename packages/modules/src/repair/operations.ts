@@ -13,12 +13,15 @@ import {
   storeIntakeOptionsChangedApplier,
   storeCancelFeesChangedApplier,
   storeUncollectedDaysChangedApplier,
+  storeLateDaysChangedApplier,
   priceRemovedApplier,
   priceSavedApplier,
   priceMarginSetApplier,
   priceCostKeptApplier,
   pricePartSetApplier,
   storePricesSetApplier,
+  storeRemindersChangedApplier,
+  customerRemindedApplier,
   customerDetailsCorrectedApplier,
   customerRegisteredApplier,
   deviceReturnedApplier,
@@ -50,6 +53,10 @@ import {
   HANDOVER_CHECK_KINDS,
   HANDOVER_PHOTO_SLOTS,
   MAX_LINE_AMOUNT,
+  MAX_PICKUP_REMINDERS,
+  MAX_REVIEW_DAYS,
+  MAX_REVIEW_LINK,
+  MAX_LATE_DAYS,
   MAX_UNCOLLECTED_DAYS,
   MIN_UNCOLLECTED_DAYS,
   QUOTE_LINE_KINDS,
@@ -65,7 +72,9 @@ import {
   REPAIR_PRICE_MARGIN_ENTITY,
   REPAIR_PRICE_COST_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
+  REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
+  REPAIR_STORE_LATE_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   MAX_CHECKED_PHONES,
   REPAIR_TICKET_ENTITY,
@@ -94,6 +103,8 @@ import {
   ownStoreSettingRule,
   priceRemovedRule,
   priceSavedRule,
+  pickupRemindedRule,
+  reviewAskedRule,
   quoteChangedRule,
   quoteChangeProposedRule,
   quoteProposalDeclinedRule,
@@ -409,6 +420,36 @@ export const storeCancelFeesChangedPayload = z
 export const storeUncollectedDaysChangedPayload = z
   .object({ days: z.number().int().min(MIN_UNCOLLECTED_DAYS).max(MAX_UNCOLLECTED_DAYS) })
   .strict();
+
+/** After how many days unfinished work in this store is late, replacing the previous number. */
+export const storeLateDaysChangedPayload = z
+  .object({ days: z.number().int().min(1).max(MAX_LATE_DAYS) })
+  .strict();
+
+/**
+ * When this store reminds customers, replacing the previous settings: the days after a phone was
+ * ready when a pickup reminder is due (rising, up to three), and the review ask after pickup, which
+ * is off without a link.
+ */
+export const storeRemindersChangedPayload = z
+  .object({
+    pickupDays: z
+      .array(z.number().int().min(MIN_UNCOLLECTED_DAYS).max(MAX_UNCOLLECTED_DAYS))
+      .max(MAX_PICKUP_REMINDERS)
+      .refine((days) => days.every((day, i) => i === 0 || day > days[i - 1]!), {
+        message: 'reminder days must rise',
+      }),
+    reviewDays: z.number().int().min(1).max(MAX_REVIEW_DAYS),
+    reviewLink: z
+      .string()
+      .max(MAX_REVIEW_LINK)
+      .regex(/^https:\/\/[^\s]+$/)
+      .nullable(),
+  })
+  .strict();
+
+/** A reminder or review ask opened in WhatsApp: the op itself is the record. */
+export const customerRemindedPayload = z.object({}).strict();
 
 export const quoteChangeProposedPayload = zQuoteLineDraft
   .extend({ reason: z.string().trim().min(1).max(MAX_TEXT) })
@@ -950,6 +991,16 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_STORE_UNCOLLECTED_ENTITY,
   },
+  [REPAIR_OP.storeLateDaysChanged]: {
+    schemaVersion: 1,
+    payload: storeLateDaysChangedPayload,
+    reversal: 'Reversed by saving the previous number of days again.',
+    apply: storeLateDaysChangedApplier,
+    rule: ownStoreSettingRule,
+    permission: REPAIR_PERMISSION.setUncollectedDays,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_LATE_ENTITY,
+  },
   [REPAIR_OP.priceSaved]: {
     schemaVersion: 1,
     payload: priceSavedPayload,
@@ -1027,5 +1078,35 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     permission: REPAIR_PERMISSION.handover,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_PHONE_CHECK_ENTITY,
+  },
+  [REPAIR_OP.storeRemindersChanged]: {
+    schemaVersion: 1,
+    payload: storeRemindersChangedPayload,
+    reversal: 'Reversed by saving the previous settings again.',
+    apply: storeRemindersChangedApplier,
+    rule: ownStoreSettingRule,
+    permission: REPAIR_PERMISSION.setUncollectedDays,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_REMINDERS_ENTITY,
+  },
+  [REPAIR_OP.pickupReminded]: {
+    schemaVersion: 1,
+    payload: customerRemindedPayload,
+    reversal: 'Not reversible: the message may have been sent. The history keeps every reminder.',
+    apply: customerRemindedApplier,
+    rule: pickupRemindedRule,
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.reviewAsked]: {
+    schemaVersion: 1,
+    payload: customerRemindedPayload,
+    reversal: 'Not reversible: the message may have been sent. The history keeps the ask.',
+    apply: customerRemindedApplier,
+    rule: reviewAskedRule,
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
   },
 };

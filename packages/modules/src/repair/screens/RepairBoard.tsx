@@ -70,13 +70,18 @@ import {
   UNCOLLECTED_REFRESH_MS,
   flagsUncollected,
   pointsToPickup,
+  lateBefore,
+  OVERDUE_KEY,
+  overdue,
   uncollectedBefore,
-  uncollectedDays,
+  boardReminderStep,
+  type Overdue,
   VIEW_STATUS,
+  type BoardDue,
   type BoardView,
   type TicketStatus,
 } from '../flows.js';
-import { statusLabel } from '../labels.js';
+import { reminderStepLine, statusLabel } from '../labels.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import type { PhoneCheckRow } from '../queries.js';
 import { StatusChip, repairStyles } from './parts.js';
@@ -88,6 +93,7 @@ import {
   type RowTick,
 } from '../../screen-kit/screens/ticking.js';
 import { readApprovals, useRepairQuery, useRepairRuntime } from '../runtime.js';
+import type { ReminderStep } from '../reminders.js';
 
 const PAGE = 50;
 /** Search is ranked, so its best matches come first and one page is enough. */
@@ -138,8 +144,9 @@ interface LoadedBoard {
   readonly rows: readonly TicketSummaryRow[];
   readonly statuses: EntitySyncStatuses;
   readonly hasMore: boolean;
-  /** The store's not-collected limit in days, and the time the board was read against it. */
+  /** The store's not-collected and late limits in days, and the time the board was read against them. */
   readonly uncollectedLimit: number;
+  readonly lateLimit: number;
   readonly readAt: number;
   /** Servisan with a waiting request this user sees (asked, or theirs to answer in Perlu dicek). */
   readonly approvalWaiting: ReadonlySet<string>;
@@ -147,6 +154,14 @@ interface LoadedBoard {
   readonly pickup: number | null;
   /** The store's latest check of its phones, read for the views of the phones in the store. */
   readonly lastCheck: PhoneCheckRow | null;
+  /** Customers due a pickup reminder today, for the tab; null when not counted. */
+  readonly remind: number | null;
+  /** Unfinished work past the late limit, for the tab; null while searching. */
+  readonly late: number | null;
+  /** Whether the store asks for reviews after pickup (it has a review link). */
+  readonly asksReviews: boolean;
+  /** What the reminder view counts against. */
+  readonly due: BoardDue;
 }
 
 export function RepairBoard({
@@ -170,7 +185,7 @@ export function RepairBoard({
   const can = useMemo(() => repairAbilities(runtime.hasPermission), [runtime]);
   // A kept view this user may not see (a colleague took the phone over) is not offered.
   const kept =
-    heldView !== null && heldView !== undefined && boardViews(can).includes(heldView)
+    heldView !== null && heldView !== undefined && boardViews(can, true).includes(heldView)
       ? heldView
       : null;
   const [ownView, setOwnView] = useState<BoardView>(() => kept ?? defaultBoardView(can));
@@ -198,7 +213,15 @@ export function RepairBoard({
       let rows: TicketSummaryRow[] = [];
       let hasMore = false;
       const uncollectedLimit = (await rt.query('uncollectedDays', {})).rows[0]!.days;
+      const lateLimit = (await rt.query('lateDays', {})).rows[0]!.days;
+      const reminders = (await rt.query('reminderSettings', {})).rows[0]!;
       const readAt = now();
+      const due: BoardDue = {
+        now: readAt,
+        pickupDays: reminders.pickupDays,
+        reviewDays: reminders.reviewDays,
+        lateBefore: lateBefore(lateLimit, readAt),
+      };
       const requests = await readApprovals(rt);
       const approvalWaiting = new Set(requests.map((row) => row.targetId));
       if (searching) {
@@ -213,7 +236,7 @@ export function RepairBoard({
             readonly rows: readonly TicketSummaryRow[];
             readonly nextCursor: string | null;
           } = await rt.query('listTickets', {
-            filter: boardFilter(view, rt.userId, uncollectedBefore(uncollectedLimit, readAt)),
+            filter: boardFilter(view, rt.userId, uncollectedBefore(uncollectedLimit, readAt), due),
             sort: boardSort(view),
             limit: PAGE,
             ...(cursor === null ? {} : { cursor }),
@@ -237,15 +260,39 @@ export function RepairBoard({
       const lastCheck = showsPhoneCheck(view, searching)
         ? ((await rt.query('lastPhoneCheck', {})).rows[0] ?? null)
         : null;
+      // Late work carries its count, so it shows from any queue.
+      const late = searching
+        ? null
+        : ((await rt.query('countTickets', { filter: boardFilter('late', rt.userId, 0, due) }))
+            .rows[0]?.count ?? 0);
+      // Customers due a reminder today carry their count, so the counter sees them from any queue.
+      const remind =
+        !searching && flagsUncollected(can)
+          ? ((
+              await rt.query('countTickets', {
+                filter: boardFilter(
+                  'remind',
+                  rt.userId,
+                  uncollectedBefore(uncollectedLimit, readAt),
+                  due,
+                ),
+              })
+            ).rows[0]?.count ?? 0)
+          : null;
       return {
         rows,
         statuses,
         hasMore,
         uncollectedLimit,
+        lateLimit,
         readAt,
         approvalWaiting,
         pickup,
         lastCheck,
+        remind,
+        late,
+        asksReviews: reminders.reviewLink !== null,
+        due,
       };
     },
     `board:${searching ? `q:${searchText}` : view}:${String(pages)}:${String(reloadNonce)}:${String(hour)}`,
@@ -326,6 +373,8 @@ export function RepairBoard({
   const showCancel = !searching && view === 'cancelled';
   // "Punya saya" and "Belum ada teknisi" already say whose each row is.
   const viewNamesTechnician = !searching && (view === 'mine' || view === 'unassigned');
+  // How often a waiting customer was told already, where the counter decides whom to message.
+  const showReminded = !searching && (view === 'remind' || view === 'uncollected');
   // The counter and owners call the customer about a phone left too long; technicians need not.
   const flagUncollected = flagsUncollected(can);
   const flagMissing = flagsMissing(can);
@@ -342,16 +391,22 @@ export function RepairBoard({
         showCancel={showCancel}
         showTechnician={!viewNamesTechnician}
         viewStatus={searching ? null : (VIEW_STATUS[view] ?? null)}
-        waitedDays={
-          flagUncollected && loaded !== null
-            ? uncollectedDays(row, loaded.uncollectedLimit, loaded.readAt)
-            : null
+        overdue={
+          loaded === null
+            ? null
+            : overdue(row, {
+                late: loaded.lateLimit,
+                uncollected: flagUncollected ? loaded.uncollectedLimit : null,
+                now: loaded.readAt,
+              })
         }
         syncStatuses={statusesFor(statuses ?? {}, row.id)}
         approvalWaiting={approvalWaiting?.has(row.id) === true}
         tick={tickOf(row.id)}
         onTick={toggleTick}
         missing={flagMissing && flaggedMissing(row)}
+        reminded={showReminded && row.reminders > 0 ? row.reminders : null}
+        step={searching || loaded === null ? null : boardReminderStep(view, row, loaded.due)}
         onOpen={openTicket}
         onOpenSyncStatus={openSyncStatus}
         testID={`${testID}.row.${row.id}`}
@@ -364,6 +419,7 @@ export function RepairBoard({
       viewNamesTechnician,
       searching,
       view,
+      showReminded,
       flagUncollected,
       flagMissing,
       loaded,
@@ -429,9 +485,11 @@ export function RepairBoard({
       {searching ? null : (
         <View style={styles.views}>
           <SegmentedControl
-            options={boardViews(can).map((value) => {
+            options={boardViews(can, loaded?.asksReviews ?? false).map((value) => {
               const label = boardViewLabel(value, {
                 pickup: loaded?.pickup ?? null,
+                remind: loaded?.remind ?? null,
+                late: loaded?.late ?? null,
               });
               return { value, label: tn(label.key), count: label.count };
             })}
@@ -509,8 +567,8 @@ interface TicketRowProps {
   readonly showTechnician: boolean;
   /** The status the view's name already says; a row in it shows no chip for it. */
   readonly viewStatus: TicketStatus | null;
-  /** Days a finished phone has waited past the store's limit; null when it is not flagged. */
-  readonly waitedDays: number | null;
+  /** Work gone late, or a finished phone waiting past the store's limit; null when neither. */
+  readonly overdue: Overdue | null;
   readonly syncStatuses: readonly OperationSyncStatus[];
   /** A request on it waits on an owner's answer (one this user asked, or may give). */
   readonly approvalWaiting: boolean;
@@ -518,6 +576,10 @@ interface TicketRowProps {
   readonly onTick: (ticketId: string) => void;
   /** The latest check of the phones did not find it, and this user answers for that. */
   readonly missing: boolean;
+  /** How often the customer was reminded since it was ready; null where the view does not say. */
+  readonly reminded: number | null;
+  /** On the reminder view: how long it waited and which reminder is due, in the technician's place. */
+  readonly step: ReminderStep | null;
   readonly onOpen: (ticketId: string) => void;
   readonly onOpenSyncStatus: () => void;
   readonly testID: string;
@@ -535,7 +597,11 @@ function sameRow(prev: TicketRowProps, next: TicketRowProps): boolean {
     prev.showCancel === next.showCancel &&
     prev.showTechnician === next.showTechnician &&
     prev.viewStatus === next.viewStatus &&
-    prev.waitedDays === next.waitedDays &&
+    prev.overdue?.kind === next.overdue?.kind &&
+    prev.overdue?.days === next.overdue?.days &&
+    prev.reminded === next.reminded &&
+    prev.step?.waited === next.step?.waited &&
+    prev.step?.nth === next.step?.nth &&
     prev.approvalWaiting === next.approvalWaiting &&
     prev.tick === next.tick &&
     prev.onTick === next.onTick &&
@@ -562,12 +628,14 @@ const TicketRow = memo(function TicketRow({
   showCancel,
   showTechnician,
   viewStatus,
-  waitedDays,
+  overdue: late,
   syncStatuses,
   approvalWaiting,
   tick,
   onTick,
   missing,
+  reminded,
+  step,
   onOpen,
   onOpenSyncStatus,
   testID,
@@ -578,9 +646,11 @@ const TicketRow = memo(function TicketRow({
     ? row.cancelledByName === null
       ? null
       : tn('repair.board.cancelledBy', { name: row.cancelledByName })
-    : showTechnician
-      ? (row.technicianName ?? tn('repair.ticket.unassigned'))
-      : null;
+    : step !== null
+      ? reminderStepLine(step)
+      : showTechnician
+        ? (row.technicianName ?? tn('repair.ticket.unassigned'))
+        : null;
   const details = [device, who].filter((s) => s !== null && s !== '').join(' · ');
   const reason = showCancel ? row.outcomeNote : null;
   // Not yet sent is a quiet mark beside the number; a refusal keeps its chip, to open and fix.
@@ -605,7 +675,8 @@ const TicketRow = memo(function TicketRow({
     row.pendingProposals > 0 ? tn('repair.board.priceChangeWaiting') : '',
     approvalWaiting ? tn('repair.board.approvalWaiting') : '',
     missing ? tn('repair.board.missing') : '',
-    waitedDays === null ? '' : tn('repair.board.waited', { days: waitedDays }),
+    late === null ? '' : tn(OVERDUE_KEY[late.kind], { days: late.days }),
+    reminded === null ? '' : tn('repair.board.reminded', { count: reminded }),
     syncKind === 'pending' ? t('sync.chip.pending') : '',
   ]
     .filter((s) => s !== '')
@@ -654,8 +725,17 @@ const TicketRow = memo(function TicketRow({
             )}
             {who === null ? null : (
               <View style={styles.who}>
-                <Icon name="staff" size={size.iconChip} color={color.textMuted} />
-                <Text style={[styles.details, styles.whoText]}>{joinFactsWhole([who])}</Text>
+                <Icon
+                  name={step === null ? 'staff' : 'notifications'}
+                  size={size.iconChip}
+                  color={color.textMuted}
+                />
+                <Text
+                  style={[styles.details, styles.whoText]}
+                  testID={step === null ? undefined : `${testID}.due`}
+                >
+                  {step === null ? joinFactsWhole([who]) : who}
+                </Text>
               </View>
             )}
           </View>
@@ -716,12 +796,19 @@ const TicketRow = memo(function TicketRow({
               testID={`${testID}.missing`}
             />
           ) : null}
-          {waitedDays === null ? null : (
+          {late === null ? null : (
             <Chip
-              label={tn('repair.board.waited', { days: waitedDays })}
+              label={tn(OVERDUE_KEY[late.kind], { days: late.days })}
               icon="warning"
               tone="warning"
-              testID={`${testID}.uncollected`}
+              testID={`${testID}.${late.kind}`}
+            />
+          )}
+          {reminded === null ? null : (
+            <Chip
+              label={tn('repair.board.reminded', { count: reminded })}
+              icon="notifications"
+              testID={`${testID}.reminded`}
             />
           )}
           {syncKind === 'rejected' ? (

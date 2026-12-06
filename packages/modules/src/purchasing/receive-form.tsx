@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_UNIT_COST } from '../inventory/constants.js';
 import { useCapture, type ActionRunner } from '../screen-kit/index.js';
 import { useReceiveOrder } from './actions.js';
-import { MAX_LINE_QTY } from './constants.js';
+import { MAX_LINE_QTY, buysParts } from './constants.js';
 import { tp } from './i18n.js';
 import {
   byPlace,
@@ -126,6 +126,11 @@ export interface ReceiveForm {
   /** Typed digits per part, kept apart from the count so a part set to 0 and back keeps its price. */
   readonly prices: Readonly<Record<string, string>>;
   readonly setPrice: (itemId: string, digits: string) => void;
+  /**
+   * Whether a piece's price is asked: only of whoever buys, who has the supplier's nota. Someone who
+   * only counts a delivery in (a Kasir) sees counts and a note; the bill prices it later.
+   */
+  readonly pricesShown: boolean;
   readonly note: string;
   readonly setNote: (note: string) => void;
   readonly total: number;
@@ -162,7 +167,9 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
   const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(new Set());
 
   const { capturePhoto, readNota } = runtime;
+  const buys = buysParts(runtime);
   const offered =
+    buys &&
     capturePhoto !== undefined &&
     readNota !== undefined &&
     runtime.hasPermission(PLATFORM_PERMISSION.aiScan);
@@ -340,6 +347,7 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
     setCount: (itemId, qty) => setCounts((now) => ({ ...now, [itemId]: qty })),
     prices,
     setPrice: (itemId, digits) => setPrices((now) => ({ ...now, [itemId]: digits })),
+    pricesShown: buys,
     note,
     setNote,
     total: receivedTotal(counts),

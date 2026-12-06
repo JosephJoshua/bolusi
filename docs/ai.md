@@ -135,13 +135,17 @@ or the budget is spent the cost stays unchecked and is read on a later run.
 
 Every figure the assistant states, and every saved chart, comes from a named measure in
 `apps/server/src/ai/catalog.ts`, never from SQL a model wrote: servisan masuk, diambil, batal and
-still in the shop; pembayaran; refund; biaya toko and uang masuk lain from Kas; sparepart terpakai
-and stock on hand from Barang; supplier bills from Belanja. `POST /v1/ai/measure` runs one over
+still in the shop and late; pembayaran; refund; biaya toko and uang masuk lain from Kas; sparepart terpakai
+stock on hand and parts running low from Barang; cash in the drawers from Kas; supplier bills, what is still owed
+on them and what of it is overdue from Belanja. `POST /v1/ai/measure` runs one over
 store days (WIT), broken down by what that measure takes: store, day, technician, phone brand
-(servisan), Kas category (biaya, uang masuk), part (sparepart, stock) or supplier (bills). Per
+(servisan), Kas category (biaya, uang masuk), drawer (cash), part (sparepart, stock) or supplier
+(bills, debts). Per
 brand, part or supplier, the ten largest rows are listed and the rest folded into one row such
-as "12 sparepart lain"; a category reads as the owner named it. Servisan in the shop and stock
-on hand are read at the end of the last day ("Per 30 November"), not over the days.
+as "12 sparepart lain"; a category reads as the owner named it. Servisan in the shop, stock
+on hand, cash and supplier debts are read at the end of the last day ("Per 30 November"), not
+over the days. Cash counts drawers only: a bank, QRIS or EDC account has no balance Bolusi could
+state, and a drawer kept to some roles counts only for whoever manages Kas accounts.
 
 A figure can be narrowed by `filter`: phone brand, model words and technician for servisan, part
 words for parts used, stock and bills, supplier for bills. Filters are the owner's words matched
@@ -150,9 +154,9 @@ could guess; a filter a measure does not take is refused rather than ignored. Th
 it was narrowed to ("Merek Samsung · Teknisi Andi"), and a saved chart keeps its filter.
 
 It covers only the stores where the person has "Tanya AI" (`platform.ai_ask`, owners and Manajer
-by default) and the measure's own read permission: supplier bills carry buy prices, so they need
+by default) and the measure's own read permission: supplier bills and debts carry buy prices, so they need
 "Tagihan supplier" (owners by default). Naming another store is refused. Not in the catalog yet:
-supplier debts, Kas balances, profit and margin, staff pay.
+profit and margin, staff pay.
 
 `POST /v1/ai/ask` answers a question in a short fixed loop (`ai/ask.ts`): the model plans up
 to four catalog queries (never SQL), the server counts each as the person (a query they may
@@ -170,6 +174,22 @@ counted, never by the model, and look the same on the phone and the PC
 (`device/models/assistant/model.ts` shapes them once). Asking needs
 the internet; with none, the screen says so and the question stays to ask again.
 
+## Beranda's cards
+
+Beranda opens on its built-in cards (`POST /v1/ai/overview`, `ai/overview.ts`), counted in one
+call from the catalog as the person, with no model and no cost: Uang masuk, Servisan di toko
+(with how many are late, in amber), Servisan masuk (with how many were picked up), Uang tunai di
+laci, Biaya toko, Sparepart terpakai (with how many parts run low, in amber) and Utang ke
+supplier (with what is overdue, in amber). A switch picks Hari ini, Minggu
+ini or Bulan ini, and another one store or every store. Each figure over days is said against
+the period before in words ("Rp 380.000 lebih sedikit dari Senin lalu": the same weekday last
+week, last week or last month up to the same day), and a week or month is drawn day by day with
+the period before in grey. A card the person may not read in the stores shown is left out,
+never shown as 0. When the cards cover only the device's own store, each one offers the list it
+counts on that device: Kas, the board (its Terlambat list when some are late), Barang (Hampir habis
+when parts run low) or Tagihan supplier. Another store's lists are not on the device, so its cards
+offer none. The saved charts follow under "Grafik tersimpan".
+
 ## Saved charts (Beranda)
 
 Any figure under an answer can be kept with "Simpan ke Beranda". What is kept is only the
@@ -184,8 +204,9 @@ says so. Nothing is cached on the device (least-privilege sync), so with no conn
 Beranda says so and offers "Coba lagi". Taking a chart off asks first.
 
 Beranda is the first tab on the phone and the top of the PC sidebar, only for someone with
-Tanya AI; Tanya AI itself opens from it. The app still opens on Perlu dicek (or Servisan),
-because that is where the counter's day starts.
+Tanya AI; Tanya AI itself opens from it. Owners (whoever reads supplier bills) open the app on
+Beranda; a Manajer and the counter still open on Perlu dicek (or Servisan), where their day
+starts (`landsOnBeranda`).
 
 ## Conversations
 
@@ -201,3 +222,59 @@ else can open, rate or delete them (404). When a conversation is reopened, a tur
 whose figures the person may no longer read is shown without its answer. The
 rules (one question at a time; stopping drops the late answer; new, load, rate)
 live in `useChat` and `useChatHistory` in screen-kit. Phone and PC only draw them.
+
+## Questions by voice
+
+A question can be asked out loud (2026-12-05). The person presses the microphone
+("Suara" on the phone, "Tanya dengan suara" on the PC), speaks for up to a
+minute, and presses Selesai. `POST /v1/ai/transcribe` writes it down through the
+gateway's `voice` feature, on Gemini models that take audio, free keys first. The
+words land in the question field; nothing is asked until the person presses
+Tanya, so a misheard word is fixed first. The recording is never kept, on the
+device or the server, and needs the same permission as asking.
+
+Recordings are speech quality: Opus in WebM on the PC (MediaRecorder), AAC in MP4
+on phones (`expo-audio`, `src/media/native-voice.ts`), mono at 16 kbit/s, at most
+60 seconds and 180 KB. Audio tokens are priced separately (`audioInputUsd`) and
+counted against the same budget. The rules (start, the clock and its stop at a
+minute, a tap that is too short, a late result after Batal) live in `useVoice` in
+screen-kit; each app only brings its recorder.
+
+## Drafted actions
+
+Tanya AI can fill in work for the person to check and save on its usual screen
+(2026-12-05). The planner returns a draft instead of queries; the server checks it
+against the person's permission and the business's own lists, keeps it with the
+turn, and the answer shows it as a card. Its button opens the normal form already
+filled; nothing is saved until the person presses that form's own button, so the
+usual rules, limits and approvals apply.
+
+- **Biaya toko**: "catat biaya token listrik 350 ribu" opens Kas'
+  Uang keluar/masuk as a store cost with the amount, what it was for and the
+  category. Drafted only for someone who may take money out of this store's
+  drawer (`money.move_cash`); a category the business does not have, or an amount
+  past Rp 1 miliar, is left for the person to fill in.
+
+## Evening summary
+
+At closing time owners get the store day in one place (agreed 2026-11-28). It is
+built in three layers; the first two are counted, never guessed:
+
+1. **Fixed checks** we already know: cheating rules from Perlu dicek, and, in the
+   summary's `checks`, servisan past the store's late days (`repair.late`) and
+   parts under their minimum (`inventory.low`).
+2. **Outliers** (`GET /v1/ai/summary`, `ai/summary.ts`, 2026-12-05): received,
+   handed back, cancelled, payments, refunds and store costs per store, each beside
+   the store's usual day. The usual day comes from the store's own open days among
+   the previous 28. A day with no servisan and no payment (of those the person may
+   read) is closed, so a shut Sunday is never a slow day. The range is the median plus or minus three robust
+   spreads, and the spread is never under 1 servisan, Rp 100.000 or a quarter of
+   the median. Refunds, cancellations and costs stand out when high; servisan taken
+   in and payments stand out when low on a day the store worked. A store with fewer
+   than 14 open days has no usual day yet. It is counted as the person through the
+   catalog, so each figure covers only stores where they may read it. No model, no
+   cost.
+3. **A nightly AI look** (about Rp 3.000 a night, up to 15 read-only catalog and
+   history queries) adds "Temuan AI, perlu dilihat", each citing what it read and
+   rated "Berguna" or "Bukan masalah" so dismissed patterns stop coming back.
+   Findings about one staff member go to owners only.

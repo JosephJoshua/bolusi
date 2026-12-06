@@ -15,6 +15,8 @@ export const AI_FEATURES = [
   'writing',
   /** The nightly look for anything unusual. */
   'nightlyLook',
+  /** Writing down a question asked out loud, for the person to check before it is asked. */
+  'voice',
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 
@@ -239,6 +241,11 @@ export const AI_MEASURES = [
   'repair.open',
   'inventory.stock',
   'purchasing.bought',
+  'money.cash',
+  'purchasing.owed',
+  'purchasing.overdue',
+  'repair.late',
+  'inventory.low',
 ] as const;
 export type AiMeasure = (typeof AI_MEASURES)[number];
 
@@ -251,6 +258,7 @@ export const AI_BREAKDOWNS = [
   'category',
   'item',
   'supplier',
+  'account',
 ] as const;
 export type AiBreakdown = (typeof AI_BREAKDOWNS)[number];
 
@@ -260,7 +268,16 @@ export const AI_REST_ROW_KEY = '*';
 /** The longest range one question covers, so a query stays cheap. */
 export const AI_MEASURE_MAX_DAYS = 400;
 
-const zDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** A real calendar day as `YYYY-MM-DD`: 2026-02-31 is refused, never rolled into March. */
+const zDay = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((day) => {
+    const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+    const at = new Date(Date.UTC(2000, m - 1, d));
+    at.setUTCFullYear(y);
+    return y >= 2000 && at.getUTCMonth() === m - 1 && at.getUTCDate() === d;
+  });
 
 /**
  * What a figure can be narrowed to, as the owner says it: a phone brand or model, a technician, a
@@ -324,6 +341,64 @@ export const MeasureRes = z.object({
 });
 export type MeasureRes = z.infer<typeof MeasureRes>;
 
+// ============ GET /v1/ai/summary ============
+/**
+ * The evening summary (docs/ai.md): one store day's figures per store, each beside its usual range
+ * over the store's own recent days, and what stood out from that range. Counted as the person, from
+ * the catalog's measures; no model, no cost.
+ */
+export const AI_SUMMARY_MEASURES = [
+  'repair.received',
+  'repair.returned',
+  'repair.cancelled',
+  'money.payments',
+  'money.refunds',
+  'money.costs',
+] as const satisfies readonly AiMeasure[];
+export type AiSummaryMeasure = (typeof AI_SUMMARY_MEASURES)[number];
+
+/** The fixed checks counted beside the figures: servisan past the store's late days, parts low. */
+export const AI_SUMMARY_CHECKS = [
+  'repair.late',
+  'inventory.low',
+] as const satisfies readonly AiMeasure[];
+export type AiSummaryCheck = (typeof AI_SUMMARY_CHECKS)[number];
+
+/** How many earlier store days a figure is compared with. */
+export const AI_SUMMARY_HISTORY_DAYS = 28;
+
+export const SummaryReq = z.object({ day: zDay.optional() }).strict();
+export type SummaryReq = z.infer<typeof SummaryReq>;
+
+export const SummaryFigure = z.object({
+  measure: z.enum(AI_SUMMARY_MEASURES),
+  unit: z.enum(['count', 'rupiah']),
+  value: z.number().int(),
+  /** The store's usual day: the middle of its recent days, and the range a day stays in. */
+  usual: z
+    .object({ median: z.number().int(), low: z.number().int(), high: z.number().int() })
+    .nullable(),
+  /** Above or below the usual range, where that is worth an owner's look; null otherwise. */
+  stands: z.enum(['high', 'low']).nullable(),
+});
+export type SummaryFigure = z.infer<typeof SummaryFigure>;
+
+export const SummaryRes = z.object({
+  day: zDay,
+  stores: z.array(
+    z.object({
+      id: z.string().uuid(),
+      name: z.string(),
+      figures: z.array(SummaryFigure),
+      /** What the fixed checks found standing at the end of the day: work to look at, by count. */
+      checks: z.array(
+        z.object({ measure: z.enum(AI_SUMMARY_CHECKS), value: z.number().int().nonnegative() }),
+      ),
+    }),
+  ),
+});
+export type SummaryRes = z.infer<typeof SummaryRes>;
+
 // ============ POST /v1/ai/ask ============
 /** The most follow-up questions offered under one answer. */
 export const AI_FOLLOW_UPS_MAX = 3;
@@ -339,6 +414,30 @@ export const AskReq = z
   })
   .strict();
 export type AskReq = z.infer<typeof AskReq>;
+
+/** The most rupiah a drafted store cost may hold; the Kas form judges the drawer. */
+export const AI_DRAFT_MAX_RP = 1_000_000_000;
+
+/**
+ * A store cost (Kas, "Uang keluar" as Biaya toko) drafted from the owner's words: the filled Kas
+ * form, saved only when the person presses its own button. The category is one of the business's
+ * cost categories, or null to pick.
+ */
+export const CostDraft = z
+  .object({
+    kind: z.literal('money.cost'),
+    amountRp: z.number().int().positive().max(AI_DRAFT_MAX_RP).nullable(),
+    reason: z.string().max(200),
+    categoryId: z.string().max(100).nullable(),
+    /** The category's name when drafted, to show on the card; absent on drafts kept before it. */
+    categoryName: z.string().max(100).nullable().optional(),
+  })
+  .strict();
+export type CostDraft = z.infer<typeof CostDraft>;
+
+/** Work the assistant filled in for the person to check and save on the usual screen. */
+export const AiDraft = z.discriminatedUnion('kind', [CostDraft]);
+export type AiDraft = z.infer<typeof AiDraft>;
 
 export const AskRes = z.object({
   /**
@@ -356,8 +455,41 @@ export const AskRes = z.object({
   turnId: z.string().uuid().optional(),
   /** Questions to ask next, or the choices of a question back; tapping one asks it. */
   followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX).optional(),
+  /** Work drafted from the question, to open filled on its usual screen; never saved here. */
+  drafts: z.array(AiDraft).max(1).optional(),
 });
 export type AskRes = z.infer<typeof AskRes>;
+
+// ============ /v1/ai/transcribe ============
+/** The longest question asked out loud; the recording stops itself here. */
+export const AI_VOICE_MAX_SECONDS = 60;
+/**
+ * The largest recording, in bytes: a minute of speech at 16 kbit/s with room to spare, and under
+ * the server's request cap once in base64.
+ */
+export const AI_VOICE_MAX_BYTES = 180_000;
+/** The recordings the server takes: Opus in WebM (PC, web) and AAC in MP4 (phones). */
+export const AI_VOICE_MIME_TYPES = ['audio/webm', 'audio/mp4', 'audio/aac', 'audio/ogg'] as const;
+export type AiVoiceMimeType = (typeof AI_VOICE_MIME_TYPES)[number];
+
+/** POST /v1/ai/transcribe: a question asked out loud, written down. Nothing is kept. */
+export const TranscribeReq = z
+  .object({
+    mimeType: z.enum(AI_VOICE_MIME_TYPES),
+    audio: z
+      .string()
+      .min(1)
+      .max(Math.ceil(AI_VOICE_MAX_BYTES / 3) * 4)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  })
+  .strict();
+export type TranscribeReq = z.infer<typeof TranscribeReq>;
+
+export const TranscribeRes = z.object({
+  /** What was said, as written Indonesian; empty when no words were heard. */
+  text: z.string().max(500),
+});
+export type TranscribeRes = z.infer<typeof TranscribeRes>;
 
 // ============ /v1/ai/conversations ============
 /** How long a conversation is kept after its last question. */
@@ -392,6 +524,8 @@ export const ConversationTurn = z.object({
   hidden: z.literal(true).optional(),
   today: zDay,
   followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX),
+  /** Work drafted from it, to open filled again. */
+  drafts: z.array(AiDraft).max(1).optional(),
   /** The person's thumbs up (true) or down (false), if given. */
   helpful: z.boolean().nullable(),
   /** Epoch ms. */
@@ -459,3 +593,55 @@ export const ChartsRes = z.object({
   ),
 });
 export type ChartsRes = z.infer<typeof ChartsRes>;
+
+// ============ POST /v1/ai/overview ============
+/** Beranda's period switch: today, this week from Monday, or this month, each up to today. */
+export const OVERVIEW_PERIODS = ['today', 'week', 'month'] as const;
+export type OverviewPeriod = (typeof OVERVIEW_PERIODS)[number];
+
+/** Beranda's built-in cards, in the order they are shown. */
+export const OVERVIEW_CARDS = [
+  'payments',
+  'open',
+  'received',
+  'cash',
+  'costs',
+  'used',
+  'owed',
+] as const;
+export type OverviewCardId = (typeof OVERVIEW_CARDS)[number];
+
+/** POST /v1/ai/overview: every Beranda card for a period, in one store or every one. */
+export const OverviewReq = z
+  .object({
+    period: z.enum(OVERVIEW_PERIODS),
+    /** Only this store; absent, every store the person may read each card in. */
+    storeId: z.string().uuid().optional(),
+  })
+  .strict();
+export type OverviewReq = z.infer<typeof OverviewReq>;
+
+/**
+ * One card: its figure over the period, the same figure over the period before (the same weekday
+ * last week, last week or last month up to the same day) where comparing says something, and a
+ * second figure beside it (servisan handed back beside those taken in, what is overdue beside what
+ * is owed).
+ */
+export const OverviewCard = z.object({
+  id: z.enum(OVERVIEW_CARDS),
+  current: MeasureRes,
+  previous: MeasureRes.nullable(),
+  aside: MeasureRes.nullable(),
+});
+export type OverviewCard = z.infer<typeof OverviewCard>;
+
+/** The cards the person may read, each counted now; a card they may not read is left out. */
+export const OverviewRes = z.object({
+  today: zDay,
+  from: zDay,
+  to: zDay,
+  /** The store the asking device belongs to: cards for it alone open its lists there. */
+  deviceStoreId: z.string().nullable(),
+  cards: z.array(OverviewCard),
+});
+export type OverviewRes = z.infer<typeof OverviewRes>;

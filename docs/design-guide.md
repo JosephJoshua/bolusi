@@ -195,7 +195,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
 The app is organised by the job a person does, not by table (agreed with the owner
 2026-11-25). Each place is one job: Servisan (intake to pickup), Kas (the drawer),
 Barang (Stok, and Belanja for whoever buys; transfers, supplier bills and returns
-join it). Whoever answers requests (owners, Manajer) opens on Perlu dicek: each
+join it). Owners open on Beranda, the figures across their stores, and reach Perlu dicek
+from its tab. Whoever else answers requests (a Manajer) opens on Perlu dicek: each
 request waiting on them, opening straight on its answer, and counts of what else waits
 (phones not collected, stock below zero, orders partly in, their refused changes), each
 opening the list where it is worked off. Requests have no queue on the board. A person

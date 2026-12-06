@@ -307,6 +307,8 @@ export async function openRepairHarness(
                 M.countCash,
                 I.read,
                 I.useParts,
+                // The Kasir preset counts in deliveries and transfers (owner decision 2026-12-01).
+                I.receive,
                 S.read,
               ]),
             ],

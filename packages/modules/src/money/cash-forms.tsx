@@ -15,9 +15,18 @@ import {
   seesExpected,
   settleState,
   type CashCountForm,
+  type CostPrefill,
 } from './kas.js';
+
+export type { CostPrefill };
 import { categoryChoices, useMoneyCategories } from './category-settings.js';
-import { CASH_MOVE_KINDS, MONEY_PERMISSION, hasCategory, type CashMoveKind } from './constants.js';
+import {
+  CASH_MOVE_KINDS,
+  MAX_AMOUNT,
+  MONEY_PERMISSION,
+  hasCategory,
+  type CashMoveKind,
+} from './constants.js';
 import { cashOutAsk, cashOutRequest } from './cash-out.js';
 import { drawerLabel, useCashDrawer } from './drawers.js';
 import { tm, type MoneyKey } from './i18n.js';
@@ -94,7 +103,7 @@ export const DRAWER_CHOICE = 'drawer';
  * cash-out above the drawer's limit is asked of a store owner instead: a toast says so, and the
  * request waits on the board, so `onDone` runs either way.
  */
-export function useCashMove(onDone: () => void) {
+export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
   const runtime = useMoneyRuntime();
   const toast = useToast();
   const runner = useActionRunner();
@@ -104,7 +113,7 @@ export function useCashMove(onDone: () => void) {
   );
   const cash = useCashDrawer();
   const drawer = useDrawer(cash.ref);
-  const [kind, setKind] = useState<CashMoveKind>('withdrawal');
+  const [kind, setKind] = useState<CashMoveKind>(prefill ? 'expense' : 'withdrawal');
   const [account, setAccount] = useState<string | null>(null);
   // Pindah kas, to another drawer this person uses: offered only where there is one.
   const targets = cash.drawers.filter((row) => row.ref !== cash.ref);
@@ -126,16 +135,27 @@ export function useCashMove(onDone: () => void) {
   const via = throughAccounts.some((row) => `account:${row.id}` === through) ? through : null;
   const lists = useMoneyCategories();
   // The category picked for each kind: undefined until one is, null for "Lainnya".
-  const [picked, setPicked] = useState<Readonly<Partial<Record<CashMoveKind, string | null>>>>({});
+  const [picked, setPicked] = useState<Readonly<Partial<Record<CashMoveKind, string | null>>>>(
+    prefill?.categoryId ? { expense: prefill.categoryId } : {},
+  );
   const to =
     kind === 'transfer'
       ? (targets.find((row) => row.ref === account) ?? (targets.length === 1 ? targets[0]! : null))
       : null;
-  const [digits, setDigits] = useState('');
-  const [reason, setReason] = useState('');
+  const [digits, setDigits] = useState(
+    prefill?.amountRp === undefined || prefill.amountRp === null
+      ? ''
+      : String(Math.min(prefill.amountRp, MAX_AMOUNT)),
+  );
+  const [reason, setReason] = useState(prefill?.reason ?? '');
   const amount = rupiah(digits);
   const categories = hasCategory(kind) ? categoryChoices(kind, lists) : [];
-  const category = hasCategory(kind) ? picked[kind] : null;
+  // A filled-in category the business no longer has is left to pick.
+  const pickedNow = hasCategory(kind) ? picked[kind] : null;
+  const category =
+    pickedNow === undefined || categories.some((choice) => choice.id === pickedNow)
+      ? pickedNow
+      : undefined;
   const check = cashMoveCheck({
     kind,
     account,
@@ -154,8 +174,13 @@ export function useCashMove(onDone: () => void) {
   const [receipt, setReceipt] = useState<MediaRef | null>(null);
   const needsReceipt = kind === 'expense' && !ask.asking;
   const { depositAccount } = check;
+  // Where the cost could go through a bank account instead, the drawer's shortfall says so.
+  const short =
+    check.missing === 'money.move.aboveDrawer' && throughAccounts.length > 0
+      ? 'money.move.aboveDrawerAccount'
+      : check.missing;
   const missing: MoneyKey | null =
-    check.missing ?? (needsReceipt && receipt === null ? 'money.move.hintReceipt' : null);
+    short ?? (needsReceipt && receipt === null ? 'money.move.hintReceipt' : null);
   // Where this person may have paper read by AI, the receipt fills what is still empty: the amount,
   // what was bought, and a category (receipt-scan.ts).
   const readReceipt = runtime.readReceipt;
