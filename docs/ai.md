@@ -261,6 +261,14 @@ usual rules, limits and approvals apply.
   the one part holding those words). Anything else is named on the card ("Belum
   ada di daftar barang") for the person to add. Drafted only for someone who may
   order parts in this store (`purchasing.buy`); at most 20 parts.
+- **Pesan ke pelanggan** (2026-12-06): "kabari servisan 12, LCD masih dikirim"
+  writes the news for the customer and names the servisan as the person did (its
+  number, its counter, or the customer's name among phones still in the store);
+  the server finds it in this store. The card shows the news; "Buka WhatsApp"
+  opens it on the customer's number with the usual greeting, servisan number and
+  status link, and the person sends it there. The model never sees the customer's
+  number, and a follow-up does not send their name back. Drafted only for someone
+  who takes phones in at this store (`repair.intake`).
 
 ## Evening summary
 

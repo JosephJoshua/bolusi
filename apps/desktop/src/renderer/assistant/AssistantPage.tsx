@@ -32,6 +32,7 @@ import {
   useChat,
   useChatHistory,
   useFindingVerdicts,
+  useOpenAttempt,
   useVoice,
   useVoiceLevel,
   type ChartSaveState,
@@ -851,7 +852,8 @@ function DraftCard({
   readonly draft: AnsweredDraft;
   readonly openers: DraftOpeners;
 }): React.JSX.Element {
-  const open = draftOpener(openers, draft.draft);
+  const opening = useOpenAttempt(draftOpener(openers, draft.draft));
+  const warning = opening.failed ? draft.openFailed : draft.warning;
   return (
     <section
       className="flex max-w-xl items-end gap-4 rounded-md border border-border bg-surface p-4"
@@ -871,19 +873,27 @@ function DraftCard({
             ))}
           </div>
         )}
-        {draft.warning === null ? null : (
-          <p className="flex items-start gap-1.5 text-small font-semibold text-warning">
+        {draft.quote === null ? null : (
+          <p className="whitespace-pre-line rounded-md bg-surface-alt px-3 py-2 text-body text-text">
+            {draft.quote}
+          </p>
+        )}
+        {warning === null ? null : (
+          <p
+            className="flex items-start gap-1.5 text-small font-semibold text-warning"
+            aria-live="polite"
+          >
             <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
-            {draft.warning}
+            {warning}
           </p>
         )}
       </div>
-      {open === null ? null : (
+      {opening.open === null ? null : (
         <Button
           variant="primary"
           icon={ArrowRight}
           label={draft.open}
-          onClick={open}
+          onClick={opening.open}
           data-testid={`${TEST_ID}.draftOpen`}
         />
       )}

@@ -665,6 +665,30 @@ for (const [width, height] of [
     const leave = page.getByRole('button', { name: 'Keluar', exact: true });
     if (await leave.last().isVisible()) await leave.last().click();
     await page.getByRole('button', { name: 'Beranda', exact: true }).first().click();
+    // A message to a customer is written, and opens in WhatsApp on their number to send there.
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      (globalThis as { opened?: string[] }).opened = opened;
+      shell.openExternal = (url: string) => {
+        opened.push(url);
+        return Promise.resolve();
+      };
+    });
+    await page.getByTestId('desktop.beranda.ask').click();
+    const messageField = page.getByTestId('desktop.assistant.composer.field');
+    await messageField
+      .locator('textarea')
+      .or(messageField)
+      .first()
+      .fill('Kabari pelanggan servisan 12, LCD masih dikirim supplier');
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(page.getByTestId('desktop.assistant.draft')).toContainText('Yohanis Wenda');
+    await check(`assistant-draft-message-${size}`);
+    await page.getByTestId('desktop.assistant.draftOpen').click();
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []))
+      .toEqual([expect.stringMatching(/^https:\/\/wa\.me\/6281244556677\?text=Halo%20Yohanis/)]);
+    await page.getByRole('button', { name: 'Beranda', exact: true }).first().click();
     // Today's cards lead, each said against the same weekday last week.
     await expect(page.getByTestId('desktop.beranda.card.payments')).toContainText('Senin');
     await check(`beranda-today-${size}`);

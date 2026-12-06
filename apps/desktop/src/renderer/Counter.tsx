@@ -54,6 +54,7 @@ import {
   PhoneCheckPage,
   RepairBoardPage,
   BOARD_SORTABLE,
+  customerNoteUrl,
   boardFilters,
   onQueue,
   moneyRuntimeOf,
@@ -678,7 +679,7 @@ function CounterPages({
           summaryDay={page.summaryDay}
           onBack={() => go({ kind: 'beranda' })}
           // Drafted work opens filled on its usual page, where it is checked and saved: a store
-          // cost on Kas, a supplier order on Belanja.
+          // cost on Kas, a supplier order on Belanja, a message to a customer in WhatsApp.
           draftOpeners={{
             ...(showsKas
               ? {
@@ -708,6 +709,12 @@ function CounterPages({
                     }),
                 }
               : {}),
+            'repair.message': async (draft) => {
+              const url = await customerNoteUrl(repair, draft.ticketId, draft.note);
+              if (url === null) return false;
+              window.open(url, '_blank', 'noopener');
+              return true;
+            },
           }}
         />
       ) : page.kind === 'beranda' && assistant !== undefined ? (

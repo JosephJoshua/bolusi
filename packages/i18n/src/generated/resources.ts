@@ -1031,6 +1031,13 @@ const source = {
             open: 'Buka di Belanja',
           },
           label: 'Draf, belum disimpan',
+          message: {
+            title: 'Pesan ke pelanggan · belum dikirim',
+            servisan: 'Servisan {number} · {device}',
+            open: 'Buka WhatsApp',
+            failed:
+              'WhatsApp belum bisa dibuka untuk pelanggan ini. Buka servisannya dan kirim dari sana.',
+          },
         },
         summary: {
           label: 'Ringkasan hari ini',
@@ -2402,6 +2409,13 @@ export const resources = {
               open: 'Open in Belanja',
             },
             label: 'Draft, not saved yet',
+            message: {
+              title: 'Message to the customer · not sent yet',
+              servisan: 'Repair {number} · {device}',
+              open: 'Open WhatsApp',
+              failed:
+                'WhatsApp could not be opened for this customer. Open the repair and send it from there.',
+            },
           },
           summary: {
             label: 'Today’s summary',

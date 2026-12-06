@@ -878,7 +878,9 @@
     "askReview": "Ask for a review",
     "review": "Hello {name}, thank you for having your {device} repaired with us. We hope it works well.",
     "reviewAt": "Hello {name}, thank you for having your {device} repaired at {store}. We hope it works well.",
-    "reviewLink": "If you have a moment, please leave us a review here: {link}"
+    "reviewLink": "If you have a moment, please leave us a review here: {link}",
+    "update": "Hello {name}, an update on the repair of your {device}.",
+    "updateAt": "Hello {name}, an update on the repair of your {device} at {store}."
   },
   "testPage": {
     "job": "Test page",

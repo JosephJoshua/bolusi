@@ -32,6 +32,9 @@ export {
   type RepairTechnician,
   type SlipOutput,
 } from '../runtime.js';
+// A message drafted in Tanya AI, opened to the servisan's customer.
+export { customerNoteUrl } from '../customer-reminder.js';
+export { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 export {
   REPAIR_KEYS,
   registerRepairCatalog,

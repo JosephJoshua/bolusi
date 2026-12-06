@@ -24,6 +24,8 @@ export {
   type SearchDeviceModelsInput,
 } from './device-models.js';
 export { deviceCode, formatTicketNumber, ticketCounter } from './ticket-number.js';
+// Whether a customer's number can take a WhatsApp message, for the server's drafted messages.
+export { whatsAppNumber } from '../shared/whatsapp.js';
 export * from './status-link.js';
 export {
   readCustomerStatus,

@@ -136,36 +136,75 @@ export interface AssistantAnswer {
 export interface AnsweredDraft {
   readonly key: string;
   readonly draft: AiDraft;
-  /** "Biaya toko", "Pesanan ke supplier". */
+  /** "Biaya toko", "Pesanan ke supplier", "Pesan ke pelanggan". */
   readonly title: string;
-  /** The one thing it is about, large: the amount, or the supplier. */
+  /** The one thing it is about, large: the amount, the supplier, or the customer. */
   readonly headline: string;
   /** What else it fills in, one line each: what for and its category, or each part. */
   readonly lines: readonly string[];
+  /** Words it wrote for someone else, shown as they will read them (a customer message); else null. */
+  readonly quote: string | null;
   /** What it could not fill in and the person must ("Belum ada di daftar barang: …"); else null. */
   readonly warning: string | null;
-  /** "Buka di Kas", "Buka di Belanja". */
+  /** "Buka di Kas", "Buka di Belanja", "Buka WhatsApp". */
   readonly open: string;
+  /** What the card says when opening it failed; null for work that always opens. */
+  readonly openFailed: string | null;
 }
 
-/** Where each kind of drafted work opens, filled in; a kind left out cannot open here. */
+/**
+ * Where each kind of drafted work opens, filled in; a kind left out cannot open here. An opener that
+ * can fail (WhatsApp, a servisan this device does not hold) answers false, and the card says so.
+ */
 export type DraftOpeners = {
-  readonly [K in AiDraft['kind']]?: (draft: Extract<AiDraft, { readonly kind: K }>) => void;
+  readonly [K in AiDraft['kind']]?: (
+    draft: Extract<AiDraft, { readonly kind: K }>,
+  ) => void | Promise<boolean>;
 };
 
 /** Opens a draft where it is saved, or null when this person or device has nowhere to open it. */
-export function draftOpener(openers: DraftOpeners, draft: AiDraft): (() => void) | null {
-  if (draft.kind === 'purchasing.order') {
-    const open = openers['purchasing.order'];
-    return open === undefined ? null : () => open(draft);
+export function draftOpener(
+  openers: DraftOpeners,
+  draft: AiDraft,
+): (() => void | Promise<boolean>) | null {
+  switch (draft.kind) {
+    case 'purchasing.order': {
+      const open = openers['purchasing.order'];
+      return open === undefined ? null : () => open(draft);
+    }
+    case 'repair.message': {
+      const open = openers['repair.message'];
+      return open === undefined ? null : () => open(draft);
+    }
+    case 'money.cost': {
+      const open = openers['money.cost'];
+      return open === undefined ? null : () => open(draft);
+    }
   }
-  const open = openers['money.cost'];
-  return open === undefined ? null : () => open(draft);
 }
 
 /** A draft as the answer shows it. */
 export function answeredDraft(draft: AiDraft, index: number): AnsweredDraft {
   const key = `${draft.kind}:${String(index)}`;
+  if (draft.kind === 'repair.message') {
+    return {
+      key,
+      draft,
+      title: t('auth.assistant.draft.message.title'),
+      headline: draft.customerName,
+      lines: [
+        t('auth.assistant.draft.message.servisan', {
+          number: draft.ticketNumber,
+          // The phone's name stays on one line ("Samsung Galaxy A14"), never split mid-name.
+          device: draft.device.replace(/ /g, '\u00a0'),
+        }),
+      ],
+      quote: draft.note,
+      warning: null,
+      open: t('auth.assistant.draft.message.open'),
+      openFailed: t('auth.assistant.draft.message.failed'),
+    };
+  }
   if (draft.kind === 'purchasing.order') {
     return {
       key,
@@ -175,11 +214,13 @@ export function answeredDraft(draft: AiDraft, index: number): AnsweredDraft {
       lines: draft.lines.map((line) =>
         t('auth.assistant.draft.order.line', { qty: formatNumber(line.qty), name: line.name }),
       ),
+      quote: null,
       warning:
         draft.unmatched.length === 0
           ? null
           : t('auth.assistant.draft.order.unmatched', { parts: draft.unmatched.join(', ') }),
       open: t('auth.assistant.draft.order.open'),
+      openFailed: null,
     };
   }
   return {
@@ -199,8 +240,10 @@ export function answeredDraft(draft: AiDraft, index: number): AnsweredDraft {
           : [draft.categoryName]),
       ].join(' · '),
     ].filter((line) => line !== ''),
+    quote: null,
     warning: null,
     open: t('auth.assistant.draft.cost.open'),
+    openFailed: null,
   };
 }
 

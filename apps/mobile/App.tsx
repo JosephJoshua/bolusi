@@ -141,11 +141,14 @@ import {
   type RepairDraft,
 } from '@bolusi/modules/repair';
 import {
+  customerNoteUrl,
   moneyRuntimeOf,
   payRuntimeOf,
   phoneDocumentPrinter,
   salesRuntimeOf,
   tn,
+  whatsAppAppUrl,
+  whatsAppUrl,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
 import {
@@ -1848,7 +1851,8 @@ export default function App(props: AppProps): React.JSX.Element {
                         setRoute('home');
                       }}
                       // Drafted work opens filled on its usual place, where it is checked and
-                      // saved: a store cost on Kas, a supplier order on Barang's Belanja.
+                      // saved: a store cost on Kas, a supplier order on Barang's Belanja, a
+                      // message to a customer in WhatsApp.
                       draftOpeners={{
                         ...(showsKas
                           ? {
@@ -1888,6 +1892,23 @@ export default function App(props: AppProps): React.JSX.Element {
                                 });
                                 setRoute('home');
                                 selectTab('items');
+                              },
+                            }
+                          : {}),
+                        ...(props.repair !== undefined
+                          ? {
+                              'repair.message': async (draft) => {
+                                const url = await customerNoteUrl(
+                                  props.repair!,
+                                  draft.ticketId,
+                                  draft.note,
+                                  Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
+                                );
+                                if (url === null) return false;
+                                return Linking.openURL(url).then(
+                                  () => true,
+                                  () => false,
+                                );
                               },
                             }
                           : {}),

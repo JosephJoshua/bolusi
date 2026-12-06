@@ -9,6 +9,7 @@
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
+import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import {
   AI_CHARTS_MAX,
   AI_FEATURES,
@@ -59,6 +60,7 @@ import {
 } from '../ai/ask.js';
 import { costCategories, runMeasure } from '../ai/catalog.js';
 import { activeSuppliers, plannedOrder } from '../ai/order-draft.js';
+import { plannedMessage, type PlannedMessage } from '../ai/message-draft.js';
 import { chartQuery } from '../ai/charts.js';
 import { overviewCards } from '../ai/overview.js';
 import {
@@ -103,12 +105,23 @@ import { uuidv7 } from '../uuidv7.js';
 
 const toRp = (milli: number): number => Math.ceil(milli / 1000);
 
-/** What the assistant says over a drafted form: the person checks it and saves it themselves. */
 /** What the assistant says over a drafted piece of work, by where it is saved. */
 const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
   'money.cost': 'Sudah saya siapkan. Periksa, lalu simpan di Kas.',
   'purchasing.order': 'Sudah saya siapkan. Periksa jumlahnya, lalu tekan Pesan.',
+  'repair.message': 'Sudah saya tulis. Periksa, lalu kirim lewat WhatsApp.',
 };
+
+/** What the assistant says when a customer message could not be drafted, by why. */
+function undraftedMessage(planned: Exclude<PlannedMessage, { kind: 'draft' }>): string {
+  if (planned.kind === 'notFound') {
+    return 'Servisan itu tidak saya temukan di toko ini. Sebutkan nomor servisannya.';
+  }
+  if (planned.kind === 'several') {
+    return 'Ada lebih dari satu servisan yang cocok. Sebutkan nomor servisannya.';
+  }
+  return `Nomor HP pelanggan servisan ${planned.ticketNumber} tidak bisa menerima WhatsApp. Perbaiki dulu nomornya di servisan itu.`;
+}
 
 /** The photo types a model is sent; the media upload already checked the bytes are what they say. */
 /** What a kept reading is of; the `ai_reads.kind` check holds the same list. */
@@ -635,7 +648,9 @@ export function createAiRouter(deps: ServerDeps) {
             // An order is drafted only for someone who may order parts in this store.
             const buys = (await found.readable(PURCHASING_PERMISSION.buy)).includes(storeId);
             const suppliers = buys ? await activeSuppliers(db) : null;
-            return { userId: found.userId, stores, history, categories, suppliers };
+            // A customer message is drafted only for someone who talks to this store's customers.
+            const messages = (await found.readable(REPAIR_PERMISSION.intake)).includes(storeId);
+            return { userId: found.userId, stores, history, categories, suppliers, messages };
           });
           const caller = { tenantId, storeId, userId: scope.userId };
           const context = {
@@ -643,6 +658,7 @@ export function createAiRouter(deps: ServerDeps) {
             stores: scope.stores,
             costCategories: scope.categories,
             suppliers: scope.suppliers,
+            messagesCustomers: scope.messages,
           };
 
           /** The question answered and kept, telling `follow` what it is doing as it goes. */
@@ -664,10 +680,15 @@ export function createAiRouter(deps: ServerDeps) {
               cost === null
                 ? await withTenant(c, (db) => plannedOrder(db, plan, scope.suppliers))
                 : null;
-            const draft: AiDraft | null = cost ?? order;
+            const message =
+              cost === null && order === null
+                ? await withTenant(c, (db) => plannedMessage(db, plan, storeId, scope.messages))
+                : null;
+            const draft: AiDraft | null =
+              cost ?? order ?? (message?.kind === 'draft' ? message.draft : null);
             const drafts: AiDraft[] = draft === null ? [] : [draft];
             // A drafted piece of work is only filled in: nothing is counted for it.
-            const queries = draft === null ? plannedQueries(plan) : [];
+            const queries = draft === null && message === null ? plannedQueries(plan) : [];
             if (queries.length > 0) {
               follow.step({ kind: 'counting', measures: queries.map((query) => query.measure) });
             }
@@ -688,7 +709,9 @@ export function createAiRouter(deps: ServerDeps) {
             // answers says what cannot be told yet.
             let worded: { answer: string | null; followUps: readonly string[] };
             if (draft !== null) worded = { answer: DRAFT_ANSWER[draft.kind], followUps: [] };
-            else if (results.length > 0) {
+            else if (message !== null && message.kind !== 'draft') {
+              worded = { answer: undraftedMessage(message), followUps: [] };
+            } else if (results.length > 0) {
               follow.step({ kind: 'writing' });
               worded = await assistantCall(
                 caller,
