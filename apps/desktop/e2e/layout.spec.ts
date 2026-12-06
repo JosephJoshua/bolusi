@@ -661,6 +661,17 @@ for (const [width, height] of [
     await page.getByTestId('desktop.beranda.card.open.open').click();
     await expect(page.getByTestId('repair.desk.board')).toBeVisible();
     await check(`beranda-opened-${size}`);
+    // The latest evening summary on Beranda opens in Tanya AI.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Beranda', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('desktop.beranda.summaryLook')).toHaveCount(3);
+    await check(`beranda-summary-${size}`);
+    await page.getByTestId('desktop.beranda.summaryOpen').click();
+    await expect(page.getByTestId('desktop.assistant.summary')).toContainText('Pengembalian dana');
+    await check(`beranda-summary-opened-${size}`);
 
     // The owner's stock opname: the open one's count sheet, then its review.
     await page

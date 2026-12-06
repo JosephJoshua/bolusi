@@ -287,4 +287,6 @@ the phone's start and the PC's side list. At 22:00 WIT the server tells the owne
 phones (people who ask Tanya AI and read supplier bills) once per business per day
 (`ai/summary-push.ts`, claimed in `ai_summary_pushes`); the push carries the day
 only, and a tap opens that day's summary. Owners can mute it in the phone's own
-notification settings. Beranda shows the latest one as a card.
+notification settings. Beranda (phone and PC) leads with the latest one as a card,
+yesterday's until closing: up to three points to look at and "Buka ringkasan",
+which opens it in Tanya AI.

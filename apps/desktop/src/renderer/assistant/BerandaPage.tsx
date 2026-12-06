@@ -1,13 +1,17 @@
-// Beranda on the PC (docs/ai.md, "Beranda"): the first page for an owner or Manajer. A period and a
-// store switch over the built-in cards, each said against the period before, then the charts they
+// Beranda on the PC (docs/ai.md, "Beranda"): the first page for an owner or Manajer. The latest
+// evening summary's points to look at, then a period and a store switch over the built-in cards, each said against the period before, then the charts they
 // kept from Tanya AI. Every figure is counted on the server as it opens. Online only: no figure is
 // kept on the PC, so with no connection the page says so and offers to try again.
-import { chartsFailure, type AssistantControls } from '@bolusi/device/bootstrap/assistant';
+import {
+  chartsFailure,
+  type AssistantControls,
+  type LatestSummary,
+} from '@bolusi/device/bootstrap/assistant';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
 import type { OverviewModel, OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import { formatTime, t } from '@bolusi/i18n';
-import { useOverview, useSavedCharts } from '@bolusi/modules/screen-kit';
+import { useLatestSummary, useOverview, useSavedCharts } from '@bolusi/modules/screen-kit';
 import { OVERVIEW_PERIODS, type OverviewPeriod } from '@bolusi/schemas';
 import {
   Banner,
@@ -18,7 +22,14 @@ import {
   Skeleton,
   StatePanel,
 } from '@bolusi/ui-web';
-import { ChartColumn, CircleAlert, MessageCircleQuestion, WifiOff } from 'lucide-react';
+import {
+  ChartColumn,
+  CircleAlert,
+  ClipboardCheck,
+  MessageCircleQuestion,
+  TriangleAlert,
+  WifiOff,
+} from 'lucide-react';
 import { clsx } from 'clsx';
 import { useEffect, useState } from 'react';
 
@@ -26,17 +37,24 @@ import { FigureCard } from './FigureCard.js';
 
 const TEST_ID = 'desktop.beranda';
 
+/** How many points to look at the card shows before "N lagi". */
+const SUMMARY_LOOKS = 3;
+
 export function BerandaPage({
   controls,
   onAsk,
   onOpen,
+  onOpenSummary,
 }: {
   readonly controls: AssistantControls;
   /** Opens Tanya AI, where charts are made. */
   readonly onAsk: () => void;
   /** Opens the list a card of this PC's store comes from. */
   readonly onOpen: (place: OverviewPlace) => void;
+  /** Opens a store day's evening summary in Tanya AI. */
+  readonly onOpenSummary: (day: string) => void;
 }): React.JSX.Element {
+  const summary = useLatestSummary<LatestSummary, ChartsFailure>(controls.latestSummary);
   const charts = useSavedCharts<SavedChart, ChartsFailure>(controls.charts, controls.removeChart);
   const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
     controls.overview,
@@ -86,6 +104,7 @@ export function BerandaPage({
                   variant="text"
                   label={t('auth.charts.retry')}
                   onClick={() => {
+                    summary.reload();
                     overview.reload();
                     charts.reload();
                   }}
@@ -94,6 +113,9 @@ export function BerandaPage({
               }
             />
           )}
+          {'summary' in summary.state ? (
+            <SummaryCard latest={summary.state} onOpen={onOpenSummary} />
+          ) : null}
           <div className="flex flex-wrap items-center gap-3">
             <Segmented
               options={OVERVIEW_PERIODS.map((period) => ({
@@ -256,5 +278,55 @@ function Chart({
     </div>
   ) : (
     <FigureCard figure={chart.figure} footer={footer} testId={`${TEST_ID}.chart`} />
+  );
+}
+
+/** The latest evening summary: what needs a look, and the way into it in Tanya AI. */
+function SummaryCard({
+  latest: { title, day, summary },
+  onOpen,
+}: {
+  readonly latest: LatestSummary;
+  readonly onOpen: (day: string) => void;
+}): React.JSX.Element {
+  const shown = summary.looks.slice(0, SUMMARY_LOOKS);
+  const more = summary.looks.length - shown.length;
+  return (
+    <section
+      className="flex flex-col gap-2 rounded-md border border-l-4 border-border border-l-primary bg-surface p-4"
+      data-testid={`${TEST_ID}.summary`}
+    >
+      <div className="flex items-center gap-3">
+        <h2 className="text-body font-semibold text-text">{title}</h2>
+        <Button
+          variant="text"
+          icon={ClipboardCheck}
+          label={t('auth.assistant.summary.openCard')}
+          onClick={() => onOpen(day)}
+          className="ml-auto"
+          data-testid={`${TEST_ID}.summaryOpen`}
+        />
+      </div>
+      {shown.length === 0 ? (
+        <p className="text-body text-text-muted">{t('auth.assistant.summary.nothing')}</p>
+      ) : (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-x-6 gap-y-1.5">
+          {shown.map((look) => (
+            <li key={look.key} className="flex gap-2" data-testid={`${TEST_ID}.summaryLook`}>
+              <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden />
+              <span className="text-body text-text">
+                <span className="font-semibold">{look.text}</span>
+                <span className="text-text-muted">{look.where}</span>
+              </span>
+            </li>
+          ))}
+          {more > 0 ? (
+            <li className="pl-6 text-body text-text-muted">
+              {t('auth.assistant.summary.more', { count: more })}
+            </li>
+          ) : null}
+        </ul>
+      )}
+    </section>
   );
 }

@@ -24,6 +24,7 @@ import {
   ReadCountSheetRes,
   ReadNotaRes,
   ReadReceiptRes,
+  SummaryRes,
   TranscribeRes,
   type AiVoiceMimeType,
   type ChartSpec,
@@ -319,6 +320,13 @@ export interface ChartsPort {
   }): Promise<
     { readonly kind: 'listed'; readonly res: OverviewRes } | { readonly kind: ChartsFailure }
   >;
+  /** A store day's evening summary, counted now, for Beranda's card. */
+  summary(input: {
+    readonly actingUserId: string;
+    readonly day: string;
+  }): Promise<
+    { readonly kind: 'listed'; readonly res: SummaryRes } | { readonly kind: ChartsFailure }
+  >;
 }
 
 /**
@@ -391,6 +399,18 @@ export function createFetchCharts(config: AiTransportConfig): ChartsPort {
       if (typeof response === 'string') return { kind: response };
       if (!response.ok) return { kind: 'unavailable' };
       const parsed = OverviewRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+    },
+    summary: async ({ actingUserId, day }) => {
+      const response = await personCall(
+        config,
+        actingUserId,
+        `/summary?${new URLSearchParams({ day }).toString()}`,
+        { method: 'GET' },
+      );
+      if (typeof response === 'string') return { kind: response };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = SummaryRes.safeParse(await response.json().catch(() => null));
       return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
     },
   };

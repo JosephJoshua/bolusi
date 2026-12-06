@@ -672,7 +672,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const switchingRef = useRef(switching);
   switchingRef.current = switching;
   const pushRoute = props.pushRoute;
-  // The evening summary's notification opens Tanya AI on its store day, once per tap.
+  // The evening summary (its notification, or Beranda's card) opens Tanya AI on its store day,
+  // once per tap.
   const [summaryOpen, setSummaryOpen] = useState<{
     readonly day: string;
     readonly tap: number;
@@ -2097,6 +2098,13 @@ export default function App(props: AppProps): React.JSX.Element {
                                 avatar={homeAvatar}
                                 onAsk={() => leaveHome(() => setRoute('assistant'))}
                                 onOpen={openFromBeranda}
+                                onOpenSummary={(day) =>
+                                  leaveHome(() => {
+                                    summaryTaps.current += 1;
+                                    setSummaryOpen({ day, tap: summaryTaps.current });
+                                    setRoute('assistant');
+                                  })
+                                }
                               />
                             </ShellTabsProvider>
                           </View>

@@ -661,7 +661,7 @@ function SummaryCard({
               <View style={styles.summaryLookText}>
                 <Text style={styles.answer}>
                   <Text style={styles.summaryLookValue}>{look.text}</Text>
-                  <Text style={styles.muted}>{` · ${look.store}`}</Text>
+                  <Text style={styles.muted}>{look.where}</Text>
                 </Text>
                 {look.usual === null ? null : <Text style={styles.muted}>{look.usual}</Text>}
               </View>

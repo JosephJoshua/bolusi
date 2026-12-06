@@ -57,6 +57,7 @@ export function BerandaDemo({
           ...demo,
           charts: () => Promise.resolve({ kind: 'offline' as const }),
           overview: () => Promise.resolve({ kind: 'offline' as const }),
+          latestSummary: () => Promise.resolve({ kind: 'offline' as const }),
         }
       : demo;
   }, [charts, offline]);
@@ -67,6 +68,7 @@ export function BerandaDemo({
       avatar={null}
       onAsk={() => undefined}
       onOpen={() => undefined}
+      onOpenSummary={() => undefined}
     />
   );
 }

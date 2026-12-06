@@ -19,6 +19,7 @@ import type {
   ChartsOutcome,
   ConversationsOutcome,
   OpenConversationOutcome,
+  LatestSummaryOutcome,
   OverviewOutcome,
   RemoveChartOutcome,
   SaveChartOutcome,
@@ -449,6 +450,10 @@ function LiveCounter({
               client
                 .call<OverviewOutcome>('assistant.overview', userId, period, storeId)
                 .catch((): OverviewOutcome => ({ kind: 'unavailable' })),
+            latestSummary: () =>
+              client
+                .call<LatestSummaryOutcome>('assistant.latestSummary', userId)
+                .catch((): LatestSummaryOutcome => ({ kind: 'unavailable' })),
           }
         : undefined,
     [canAskAi, client, userId],

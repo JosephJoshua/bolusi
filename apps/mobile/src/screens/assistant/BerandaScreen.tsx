@@ -1,16 +1,21 @@
 /**
- * Beranda (docs/ai.md, "Beranda"): the first place for an owner or Manajer. A period and a store
+ * Beranda (docs/ai.md, "Beranda"): the first place for an owner or Manajer. The latest evening
+ * summary's points to look at, then a period and a store
  * switch over the built-in cards (money in, servisan, cash, costs, parts, supplier debts), each said
  * against the period before, then the charts they kept from Tanya AI. Every figure is counted on
  * the server as it opens. ONLINE ONLY: no figure is kept on the phone, so with no connection the
  * screen says so and offers to try again.
  */
-import { chartsFailure, type AssistantControls } from '@bolusi/device/bootstrap/assistant';
+import {
+  chartsFailure,
+  type AssistantControls,
+  type LatestSummary,
+} from '@bolusi/device/bootstrap/assistant';
 import type { OverviewModel, OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
 import { formatTime, t } from '@bolusi/i18n';
-import { useOverview, useSavedCharts } from '@bolusi/modules/screen-kit';
+import { useLatestSummary, useOverview, useSavedCharts } from '@bolusi/modules/screen-kit';
 import { OVERVIEW_PERIODS, type OverviewPeriod } from '@bolusi/schemas';
 import {
   AppShell,
@@ -18,12 +23,15 @@ import {
   Button,
   ConfirmSheet,
   EmptyState,
+  Icon,
+  InlineAction,
   LoadingState,
   SegmentedControl,
   Text,
   TextButton,
   color,
   radius,
+  size,
   space,
   type,
 } from '@bolusi/ui';
@@ -40,7 +48,12 @@ export interface BerandaScreenProps {
   readonly onAsk: () => void;
   /** Opens the list a card of this device's store comes from. */
   readonly onOpen: (place: OverviewPlace) => void;
+  /** Opens a store day's evening summary in Tanya AI. */
+  readonly onOpenSummary: (day: string) => void;
 }
+
+/** How many points to look at the card shows before "N lagi". */
+const SUMMARY_LOOKS = 3;
 
 export function BerandaScreen({
   controls,
@@ -48,7 +61,9 @@ export function BerandaScreen({
   avatar,
   onAsk,
   onOpen,
+  onOpenSummary,
 }: BerandaScreenProps): React.JSX.Element {
+  const summary = useLatestSummary<LatestSummary, ChartsFailure>(controls.latestSummary);
   const charts = useSavedCharts<SavedChart, ChartsFailure>(controls.charts, controls.removeChart);
   const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
     controls.overview,
@@ -85,6 +100,7 @@ export function BerandaScreen({
             }
             actionLabel={t('auth.charts.retry')}
             onAction={() => {
+              summary.reload();
               overview.reload();
               charts.reload();
             }}
@@ -115,6 +131,9 @@ export function BerandaScreen({
       testID="beranda-screen"
     >
       <View style={styles.page}>
+        {'summary' in summary.state ? (
+          <SummaryCard latest={summary.state} onOpen={onOpenSummary} />
+        ) : null}
         <SegmentedControl
           options={OVERVIEW_PERIODS.map((period) => ({
             value: period,
@@ -199,6 +218,55 @@ export function BerandaScreen({
   );
 }
 
+/** The latest evening summary: what needs a look, and the way into it in Tanya AI. */
+function SummaryCard({
+  latest: { title, day, summary },
+  onOpen,
+}: {
+  readonly latest: LatestSummary;
+  readonly onOpen: (day: string) => void;
+}): React.JSX.Element {
+  const shown = summary.looks.slice(0, SUMMARY_LOOKS);
+  const more = summary.looks.length - shown.length;
+  return (
+    <View style={styles.summary} testID="beranda-summary">
+      <Text style={styles.summaryTitle} accessibilityRole="header">
+        {title}
+      </Text>
+      {shown.length === 0 ? (
+        <Text style={styles.summaryNothing}>{t('auth.assistant.summary.nothing')}</Text>
+      ) : (
+        shown.map((look) => (
+          <View key={look.key} style={styles.summaryLook} testID="beranda-summary-look">
+            <Icon name="warning" size={size.iconInline} color={color.warning} />
+            <Text style={styles.summaryLookText}>
+              <Text style={styles.summaryLookValue}>{look.text}</Text>
+              <Text style={styles.summaryStore}>{look.where}</Text>
+            </Text>
+          </View>
+        ))
+      )}
+      {/* "N lagi" and the way in share the last row. */}
+      <InlineAction
+        action={
+          <TextButton
+            label={t('auth.assistant.summary.openCard')}
+            onPress={() => onOpen(day)}
+            edge="end"
+            testID="beranda-summary-open"
+          />
+        }
+      >
+        {more > 0 ? (
+          <Text style={styles.summaryNothing}>
+            {t('auth.assistant.summary.more', { count: more })}
+          </Text>
+        ) : null}
+      </InlineAction>
+    </View>
+  );
+}
+
 /**
  * A saved chart, counted now; under it, its period and "Hapus". One the person may no longer read
  * says so under its name.
@@ -259,5 +327,22 @@ const styles = StyleSheet.create({
     borderColor: color.border,
   },
   goneTitle: { ...type.bodyBold, color: color.text },
+  // The answer's accent, as the summary has in Tanya AI: it reads apart from the figure cards.
+  summary: {
+    padding: space.md,
+    gap: space.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderLeftWidth: 4,
+    borderColor: color.border,
+    borderLeftColor: color.primary,
+    backgroundColor: color.surface,
+  },
+  summaryTitle: { ...type.bodyBold, color: color.text },
+  summaryNothing: { ...type.bodySm, color: color.textMuted },
+  summaryLook: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  summaryLookText: { ...type.body, color: color.text, flex: 1 },
+  summaryLookValue: { ...type.bodyBold, color: color.text },
+  summaryStore: { ...type.body, color: color.textMuted },
   goneBody: { ...type.bodySm, color: color.textMuted },
 });

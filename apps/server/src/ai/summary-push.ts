@@ -2,14 +2,12 @@
 // business's owners are told the store day is ready, once per business per day. The push carries
 // the day only; tapping it opens the summary in Tanya AI, counted then as the person who opens it.
 import type { ForTenant } from '@bolusi/db-server';
+import { latestSummaryDay } from '@bolusi/schemas';
 
 import type { AuthDirectory } from '../auth/directory.js';
 import { sendSummaryReady, type PushDeliveryDeps } from '../push/fanout.js';
 
 import { storeDay } from './ask.js';
-
-/** Closing time, store hours (WIT, UTC+9): stores close at 22:00. */
-export const SUMMARY_PUSH_HOUR = 22;
 
 /** How often the server looks whether a summary is due. */
 const LOOK_EVERY_MS = 60_000;
@@ -23,8 +21,8 @@ export interface SummaryPushDeps {
 
 /** The store day whose summary is due at `now`, or null before closing time. */
 export function summaryDueDay(now: number): string | null {
-  const hour = new Date(now + 9 * 3_600_000).getUTCHours();
-  return hour >= SUMMARY_PUSH_HOUR ? storeDay(now) : null;
+  const today = storeDay(now);
+  return latestSummaryDay(now) === today ? today : null;
 }
 
 /**

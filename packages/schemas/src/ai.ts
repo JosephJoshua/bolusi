@@ -367,6 +367,21 @@ export type AiSummaryCheck = (typeof AI_SUMMARY_CHECKS)[number];
 /** How many earlier store days a figure is compared with. */
 export const AI_SUMMARY_HISTORY_DAYS = 28;
 
+/** Closing time in store hours (WIT, UTC+9): the store day's summary is ready from then. */
+export const AI_SUMMARY_HOUR = 22;
+
+const WIT_MS = 9 * 3_600_000;
+
+/**
+ * The latest store day whose summary is ready at `now`: today from closing time, else yesterday
+ * (`2026-12-06`).
+ */
+export function latestSummaryDay(now: number): string {
+  const local = new Date(now + WIT_MS);
+  const closed = local.getUTCHours() >= AI_SUMMARY_HOUR;
+  return new Date(local.getTime() - (closed ? 0 : 86_400_000)).toISOString().slice(0, 10);
+}
+
 export const SummaryReq = z.object({ day: zDay.optional() }).strict();
 export type SummaryReq = z.infer<typeof SummaryReq>;
 

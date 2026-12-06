@@ -1139,6 +1139,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'assistant.removeChart': (userId: string, id: string) => assistantFor(userId).removeChart(id),
     'assistant.overview': (userId: string, period: OverviewPeriod, storeId: string | null) =>
       assistantFor(userId).overview(period, storeId),
+    'assistant.latestSummary': (userId: string) => assistantFor(userId).latestSummary(),
 
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.
     async 'device.rename'(userId: string, name: string) {

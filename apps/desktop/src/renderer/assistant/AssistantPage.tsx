@@ -730,7 +730,7 @@ function SummaryCard({
                 <span className="flex min-w-0 flex-col">
                   <span className="text-body text-text">
                     <span className="font-semibold">{look.text}</span>
-                    <span className="text-text-muted"> · {look.store}</span>
+                    <span className="text-text-muted">{look.where}</span>
                   </span>
                   {look.usual === null ? null : (
                     <span className="text-small text-text-muted">{look.usual}</span>

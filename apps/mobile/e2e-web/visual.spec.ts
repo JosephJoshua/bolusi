@@ -580,6 +580,10 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await check(page, 'screens', 'assistant-saved');
 
   await open(page, 'beranda', 'ready');
+  // The latest evening summary leads: what needs a look, three at most.
+  await expect(page.getByTestId('beranda-summary')).toContainText('Ringkasan 30');
+  await expect(page.getByTestId('beranda-summary-look')).toHaveCount(3);
+  await expect(page.getByTestId('beranda-summary')).toContainText('1 lagi');
   // Today's cards lead, each said against last Monday.
   await expect(page.getByTestId('assistant-comparison-payments')).toContainText('dari Senin lalu');
   await check(page, 'screens', 'beranda-today');

@@ -118,9 +118,11 @@ export {
 } from './voice.js';
 export {
   useChartSaves,
+  useLatestSummary,
   useOverview,
   useSavedCharts,
   type ChartSaveState,
+  type LatestSummaryState,
   type Overview,
   type OverviewState,
   type ChartSaves,

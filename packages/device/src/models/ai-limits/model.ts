@@ -124,6 +124,15 @@ export function aiMonthName(month: string): string {
   return year === undefined || key === undefined ? month : `${t(key)} ${year}`;
 }
 
+/** `2026-11-30` → "30 November 2026", kept on one line. */
+export function aiDayName(day: string): string {
+  const [year, number, date] = day.split('-');
+  const key = MONTHS[Number(number) - 1];
+  return year === undefined || date === undefined || key === undefined
+    ? day
+    : `${String(Number(date))}\u00a0${t(key)}\u00a0${year}`;
+}
+
 export function aiLimitsView(usage: AiUsageRes): AiLimitsView {
   const features = new Map((usage.features ?? []).map((one) => [one.feature, one]));
   return {

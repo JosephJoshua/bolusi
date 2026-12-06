@@ -3,6 +3,8 @@
 import type { SummaryRes } from '@bolusi/schemas';
 import { formatMoney, formatNumber, t } from '@bolusi/i18n';
 
+import { aiDayName } from '../ai-limits/model.js';
+
 /** One figure of a store's day. */
 export interface SummaryRow {
   readonly key: string;
@@ -20,7 +22,9 @@ export interface SummaryRow {
 export interface SummaryLook {
   readonly key: string;
   readonly store: string;
-  /** "Pengembalian dana Rp 750.000". */
+  /** " · Toko Sentani" after the point; the dot never ends a line without the store. */
+  readonly where: string;
+  /** "Pengembalian dana Rp 750.000", "Hanya 2 servisan masuk", "1 sparepart hampir habis". */
   readonly text: string;
   /** "biasanya paling banyak Rp 300.000"; null for a check. */
   readonly usual: string | null;
@@ -37,6 +41,8 @@ export interface SummaryView {
 
 const shown = (unit: 'count' | 'rupiah', value: number): string =>
   unit === 'rupiah' ? formatMoney(value) : formatNumber(value);
+
+const whereOf = (store: string): string => `\u00a0·\u00a0${store}`;
 
 export function summaryView(summary: SummaryRes): SummaryView {
   const looks: SummaryLook[] = [];
@@ -61,7 +67,8 @@ export function summaryView(summary: SummaryRes): SummaryView {
         looks.push({
           key: `${store.id}:${figure.measure}`,
           store: store.name,
-          text: `${label}\u00a0${value}`,
+          where: whereOf(store.name),
+          text: t(`auth.assistant.summary.look.${figure.measure}`, { value }),
           usual,
         });
       }
@@ -72,11 +79,19 @@ export function summaryView(summary: SummaryRes): SummaryView {
       looks.push({
         key: `${store.id}:${check.measure}`,
         store: store.name,
-        text: `${t(`auth.assistant.measure.${check.measure}`)}\u00a0${formatNumber(check.value)}`,
+        where: whereOf(store.name),
+        text: t(`auth.assistant.summary.look.${check.measure}`, {
+          value: formatNumber(check.value),
+        }),
         usual: null,
       });
     }
     return { key: store.id, name: store.name, rows };
   });
   return { looks, stores };
+}
+
+/** Beranda's card title for a store day, the year left out (it is always a recent day): "Ringkasan 30 November". */
+export function summaryCardTitle(day: string): string {
+  return t('auth.assistant.summary.cardTitle', { day: aiDayName(day).replace(/\u00a0\d{4}$/, '') });
 }

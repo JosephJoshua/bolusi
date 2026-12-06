@@ -1,10 +1,11 @@
 // Composes "Tanya AI" (docs/ai.md): a question asked on the server as the signed-in person, whose
 // answer comes back with the figures it was worded from, and the charts they keep on Beranda,
 // counted there each time. Online only: no figure is kept on the device. NODE-SAFE.
-import type { ChartSpec, OverviewPeriod } from '@bolusi/schemas';
+import { latestSummaryDay, type ChartSpec, type OverviewPeriod } from '@bolusi/schemas';
 
 import { savedCharts, type SavedChart } from '../models/assistant/charts.js';
 import { overviewModel, type OverviewModel } from '../models/assistant/overview.js';
+import { summaryCardTitle, summaryView, type SummaryView } from '../models/assistant/summary.js';
 import {
   assistantAnswer,
   assistantConversations,
@@ -41,6 +42,18 @@ export function chartsFailure(
 ): ChartsFailure | null {
   return state.kind === 'loading' || state.kind === 'listed' ? null : state.kind;
 }
+
+/** The latest evening summary for Beranda's card: its store day, and what needs a look. */
+export type LatestSummaryOutcome =
+  | {
+      readonly kind: 'listed';
+      readonly day: string;
+      readonly title: string;
+      readonly summary: SummaryView;
+    }
+  | { readonly kind: ChartsFailure };
+
+export type LatestSummary = Extract<LatestSummaryOutcome, { readonly kind: 'listed' }>;
 
 export type ConversationsOutcome =
   | { readonly kind: 'listed'; readonly conversations: readonly AssistantConversation[] }
@@ -86,6 +99,8 @@ export interface AssistantControls {
   readonly saveChart: (spec: ChartSpec) => Promise<SaveChartOutcome>;
   /** Takes a chart off Beranda. Never rejects. */
   readonly removeChart: (id: string) => Promise<RemoveChartOutcome>;
+  /** The latest store day's summary (yesterday's until closing time), counted now. Never rejects. */
+  readonly latestSummary: () => Promise<LatestSummaryOutcome>;
   /** Beranda's built-in cards for a period, in one store or every one. Never rejects. */
   readonly overview: (period: OverviewPeriod, storeId: string | null) => Promise<OverviewOutcome>;
 }
@@ -175,6 +190,20 @@ export function createAssistantControls(deps: {
     removeChart: async (id) => {
       const actingUserId = acting();
       return actingUserId === null ? 'denied' : deps.charts.remove({ actingUserId, id });
+    },
+    latestSummary: async () => {
+      const actingUserId = acting();
+      if (actingUserId === null) return { kind: 'denied' };
+      const day = latestSummaryDay(Date.now());
+      const outcome = await deps.charts.summary({ actingUserId, day });
+      return outcome.kind === 'listed'
+        ? {
+            kind: 'listed',
+            day,
+            title: summaryCardTitle(day),
+            summary: summaryView(outcome.res),
+          }
+        : outcome;
     },
     overview: async (period, storeId) => {
       const actingUserId = acting();
