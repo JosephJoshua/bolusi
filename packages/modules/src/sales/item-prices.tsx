@@ -99,11 +99,20 @@ export function costWarning(price: number | null, cost: number | null): string |
 export const ownToOption = (line: CategoryPrice): boolean =>
   line.optionList !== null || line.optionStore !== null;
 
+/**
+ * The line over an option's prices: they are its product's, the same for every option, or, once it
+ * has a price of its own, the rest are.
+ */
+export const productPricesNote = (lines: readonly CategoryPrice[]): string =>
+  tsales(lines.some(ownToOption) ? 'sales.prices.forProductRest' : 'sales.prices.forProduct');
+
 /** What a line says under its price: an option's own, a store's own, Umum's, or nothing set. */
 export function priceNote(line: PriceLine): string | null {
   if (line.price === null) return null;
   if (ownToOption(line)) {
-    return tsales('sales.prices.optionOwn');
+    return line.productPrice === null || line.productPrice === line.price
+      ? tsales('sales.prices.optionOwn')
+      : tsales('sales.prices.optionOwnOver', { amount: formatMoney(line.productPrice) });
   }
   if (line.storePrice !== null && line.listPrice !== null && line.listPrice !== line.storePrice) {
     return tsales('sales.prices.storeOverList', { list: formatMoney(line.listPrice) });
@@ -158,6 +167,7 @@ function startOf(list: PriceList, lines: readonly PriceLine[], option: boolean):
       isUmum: line.isUmum,
       digits: own === null ? '' : String(own),
       listPrice: line.listPrice,
+      productPrice: line.productPrice,
       storeNow: list === 'list' && !option ? line.storePrice : null,
     };
   });
@@ -166,11 +176,13 @@ function startOf(list: PriceList, lines: readonly PriceLine[], option: boolean):
 /** One field as kept while typing; what empty means follows Umum's field as it is now. */
 interface Draft extends Omit<PriceDraft, 'emptyMeans' | 'belowCost'> {
   readonly listPrice: number | null;
+  readonly productPrice: number | null;
 }
 
 /**
  * What an empty field means with the form as typed. On the list: Umum's price. In a store: the
- * list's price for that category, else Umum's as this store charges it.
+ * list's price for that category, else Umum's as this store charges it. For an option: the
+ * product's price here.
  */
 function withEmptyMeans(
   list: PriceList,
@@ -183,12 +195,12 @@ function withEmptyMeans(
     umum === undefined
       ? null
       : (priceOf(umum.digits) ?? (list === 'store' ? umum.listPrice : null));
-  return rows.map(({ listPrice, ...row }) => ({
+  return rows.map(({ listPrice, productPrice, ...row }) => ({
     ...row,
     belowCost: costWarning(priceOf(row.digits), cost),
-    // An option's own price left empty follows the product's: the form says so once, above.
+    // An option's own price left empty follows what its product charges here.
     emptyMeans: option
-      ? null
+      ? productPrice
       : list === 'store'
         ? (listPrice ?? (row.isUmum ? null : umumNow))
         : row.isUmum

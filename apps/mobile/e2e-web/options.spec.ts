@@ -77,12 +77,20 @@ test('one colour gets its own price, and the others keep the product’s', async
   await (await row(page, 'Softcase Apple iPhone 13 Hitam')).click();
   await tap(page, 'inventory.part.prices.edit.option');
   await expect(page.getByTestId('sales.priceStep.c-reseller.field').first()).toHaveValue('');
+  // Each empty field says what the option sells at then: the product's price.
+  await expect(page.getByTestId('sales.priceStep.c-reseller.note').first()).toContainText(
+    'Jika kosong',
+  );
+  await expect(page.getByTestId('sales.priceStep.forProduct').first()).toContainText('Hitam');
   await page.getByTestId('sales.priceStep.c-reseller.field').first().fill('45000');
   await shoot('option-price');
   await tap(page, 'sales.priceStep.primary');
   const reseller = page.getByTestId('inventory.part.prices.c-reseller').first();
   await expect(reseller).toContainText('45.000');
-  await expect(reseller).toContainText('Khusus pilihan ini');
+  await expect(reseller).toContainText('Khusus pilihan ini (harga produk');
+  await expect(page.getByTestId('inventory.part.prices.forProduct').first()).toContainText(
+    'Harga lain',
+  );
   await reseller.scrollIntoViewIfNeeded();
   await shoot('option-price-saved');
 });

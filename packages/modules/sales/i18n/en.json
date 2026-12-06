@@ -73,8 +73,11 @@
     "belowCost": "Below cost ({cost})",
     "forProduct": "The same for every option.",
     "optionOwn": "This option only",
-    "editOption": "Own price for this option",
-    "optionTitle": "Option’s own price",
-    "optionLead": "Prices for this option only. Leave empty to follow the product’s."
+    "editOption": "Change option’s price",
+    "optionTitle": "Option’s price",
+    "optionLead": "Prices for this option only. Leave empty to follow the product’s.",
+    "optionOwnOver": "This option only (product’s price {amount})",
+    "optionOnly": "For {option} only.",
+    "forProductRest": "Other prices are the same for every option."
   }
 }

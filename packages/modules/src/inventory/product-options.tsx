@@ -45,6 +45,12 @@ export function useProductOptions(part: ItemDetailRow): ProductOptions | null {
   };
 }
 
+/** The item's value of its category's stocked field (Hitam), or null when it stocks none. */
+export function optionValue(part: ItemDetailRow): string | null {
+  const field = part.category === null ? null : stockedField(part.category);
+  return field === null ? null : (part.values[field.id]?.[0] ?? null);
+}
+
 /** The name the item's product goes by: the item's own without its option's value. */
 export function productName(part: ItemDetailRow): string {
   const field = part.category === null ? null : stockedField(part.category);

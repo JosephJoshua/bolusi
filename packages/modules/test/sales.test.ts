@@ -313,6 +313,7 @@ describe('sell prices', () => {
         fromUmum: false,
         optionList: null,
         optionStore: null,
+        productPrice: null,
       },
       {
         categoryId: reseller,
@@ -322,6 +323,7 @@ describe('sell prices', () => {
         fromUmum: false,
         optionList: null,
         optionStore: null,
+        productPrice: null,
       },
       {
         categoryId: grosir,
@@ -331,6 +333,7 @@ describe('sell prices', () => {
         fromUmum: true,
         optionList: null,
         optionStore: null,
+        productPrice: null,
       },
     ]);
 

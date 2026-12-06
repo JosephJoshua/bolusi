@@ -138,6 +138,8 @@ export interface CategoryPrice {
   readonly optionList: number | null;
   /** For an option of a product: this store's own price for it alone; else null. */
   readonly optionStore: number | null;
+  /** For an option of a product: what the product charges in this category here; else null. */
+  readonly productPrice: number | null;
 }
 
 export interface ItemPricesRow {
@@ -198,6 +200,11 @@ async function itemPricesHandler(
     const own = (categoryId: string): number | null =>
       of(store, categoryId) ?? of(list, categoryId);
     const umum = own(qctx.tenantId);
+    const ofProduct = (categoryId: string): number | null =>
+      product === undefined
+        ? null
+        : (store.get(key(product, categoryId)) ?? list.get(key(product, categoryId)) ?? null);
+    const productUmum = ofProduct(qctx.tenantId);
     return {
       itemId,
       prices: categories.map((category) => {
@@ -210,6 +217,7 @@ async function itemPricesHandler(
           fromUmum: price === null && !category.isUmum && umum !== null,
           optionList: product === undefined ? null : (list.get(key(itemId, category.id)) ?? null),
           optionStore: product === undefined ? null : (store.get(key(itemId, category.id)) ?? null),
+          productPrice: ofProduct(category.id) ?? productUmum,
         };
       }),
     };

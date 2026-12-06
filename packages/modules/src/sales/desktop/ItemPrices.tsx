@@ -17,8 +17,8 @@ import {
   PRICE_EDIT_LABEL,
   PRICE_EDIT_TITLE,
   priceEdits,
-  ownToOption,
   priceNote,
+  productPricesNote,
   useItemPrices,
   usePriceForm,
   type PriceLine,
@@ -31,11 +31,14 @@ const testId = 'sales.desk.prices';
 export function ItemPricesSection({
   itemId,
   productId = null,
+  optionName = null,
   cost,
 }: {
   readonly itemId: string;
   /** The product the item is an option of: its prices are the product's, changed for all options. */
   readonly productId?: string | null | undefined;
+  /** The option's value (Hitam), named in the form for its own price. */
+  readonly optionName?: string | null | undefined;
   /** The item's average cost for people who may see it, else null: prices under it are flagged. */
   readonly cost: number | null;
 }): React.JSX.Element {
@@ -60,9 +63,9 @@ export function ItemPricesSection({
                 {notice}
               </p>
             )}
-            {productId === null || rows.some(ownToOption) ? null : (
+            {productId === null ? null : (
               <p className="mb-1 text-small text-text-muted" data-testid={`${testId}.forProduct`}>
-                {tsales('sales.prices.forProduct')}
+                {productPricesNote(rows)}
               </p>
             )}
             <ul>
@@ -72,7 +75,9 @@ export function ItemPricesSection({
             </ul>
             {editors.length === 0 ? null : (
               // Below the rows, as on the phone: beside the title they overflow a narrow pane.
-              <div className="-ml-2 mt-2 flex flex-wrap gap-x-2">
+              <div
+                className={`-ml-2 mt-2 flex gap-x-2 ${editors.length > 2 ? 'flex-col items-start' : 'flex-wrap'}`}
+              >
                 {editors.map((list) => (
                   <Button
                     key={list}
@@ -93,6 +98,7 @@ export function ItemPricesSection({
                 // An option's own price is the option's; the rest are its product's, for all.
                 itemId={editing === 'option' ? itemId : (productId ?? itemId)}
                 forProduct={editing !== 'option' && productId !== null}
+                optionName={optionName}
                 list={editing}
                 cost={cost}
                 onClose={() => setEditing(null)}
@@ -158,6 +164,7 @@ interface PriceDialogProps {
   /** The item, or the product, whose prices the form changes. */
   readonly itemId: string;
   readonly forProduct: boolean;
+  readonly optionName: string | null;
   readonly list: PriceEdit;
   readonly cost: number | null;
   readonly onClose: () => void;
@@ -174,6 +181,7 @@ function PriceDialog(props: PriceDialogProps): React.JSX.Element | null {
 function PriceForm({
   itemId,
   forProduct,
+  optionName,
   list,
   lines,
   cost,
@@ -186,7 +194,10 @@ function PriceForm({
     <TaskDialog
       title={tsales(PRICE_EDIT_TITLE[list].title)}
       description={[
-        tsales(PRICE_EDIT_TITLE[list].lead),
+        // An option's form names it; each empty field says what it falls back to.
+        list === 'option' && optionName !== null
+          ? tsales('sales.prices.optionOnly', { option: optionName })
+          : tsales(PRICE_EDIT_TITLE[list].lead),
         forProduct ? tsales('sales.prices.forProduct') : '',
       ]
         .filter((text) => text !== '')

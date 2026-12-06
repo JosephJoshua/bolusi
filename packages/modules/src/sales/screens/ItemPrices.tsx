@@ -26,8 +26,8 @@ import {
   PRICE_EDIT_LABEL,
   PRICE_EDIT_TITLE,
   priceEdits,
-  ownToOption,
   priceNote,
+  productPricesNote,
   useItemPrices,
   usePriceForm,
   type PriceLine,
@@ -69,9 +69,9 @@ export function ItemPrices({
       >
         {(lines) => (
           <View>
-            {forProduct && !lines.some(ownToOption) ? (
+            {forProduct ? (
               <Text style={styles.note} testID={`${id}.forProduct`}>
-                {tsales('sales.prices.forProduct')}
+                {productPricesNote(lines)}
               </Text>
             ) : null}
             {lines.map((line, index) => (
@@ -84,7 +84,8 @@ export function ItemPrices({
               />
             ))}
             {editors.length === 0 ? null : (
-              <View style={styles.actions}>
+              // Three never fit one phone row: stacked, so they do not wrap 2+1.
+              <View style={editors.length > 2 ? styles.actionsStacked : styles.actions}>
                 {editors.map((list) => (
                   <TextButton
                     key={list}
@@ -143,8 +144,10 @@ function PriceRow({
 export interface PriceStepProps {
   readonly chrome: ScreenChrome;
   readonly itemId: string;
-  /** The item's name, over the fields. */
+  /** The item's name, over the fields: the product's, for an option's own price. */
   readonly itemName: string;
+  /** For an option's own price: the option's value (Hitam), said under the name. */
+  readonly optionName?: string | undefined;
   /** The prices are a product's, shared by its options. */
   readonly forProduct?: boolean | undefined;
   readonly list: PriceEdit;
@@ -161,6 +164,7 @@ export function PriceStep({
   chrome,
   itemId,
   itemName,
+  optionName,
   forProduct = false,
   list,
   cost,
@@ -199,6 +203,7 @@ export function PriceStep({
       chrome={chrome}
       itemId={itemId}
       itemName={itemName}
+      optionName={optionName}
       forProduct={forProduct}
       list={list}
       cost={cost}
@@ -215,6 +220,7 @@ function PriceForm({
   chrome,
   itemId,
   itemName,
+  optionName,
   forProduct = false,
   list,
   cost,
@@ -263,7 +269,9 @@ function PriceForm({
       </Text>
       {forProduct || list === 'option' ? (
         <Text style={styles.productNote} testID={`${testID}.forProduct`}>
-          {tsales(list === 'option' ? 'sales.prices.optionLead' : 'sales.prices.forProduct')}
+          {list === 'option'
+            ? tsales('sales.prices.optionOnly', { option: optionName ?? itemName })
+            : tsales('sales.prices.forProduct')}
         </Text>
       ) : null}
       <View style={styles.fields}>
@@ -299,6 +307,7 @@ function PriceForm({
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xl, marginTop: space.sm },
+  actionsStacked: { alignItems: 'flex-start', marginTop: space.sm },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',

@@ -41,7 +41,7 @@ import type { RusakMove } from '../item-actions.js';
 import { FilterStep } from './FilterStep.js';
 import { PartDetail } from './PartDetail.js';
 import { PartForm } from './PartForm.js';
-import { productName } from '../product-options.js';
+import { optionValue, productName } from '../product-options.js';
 import { NO_FILTER, type ListFilter } from '../list-filter.js';
 import { PartList, type ItemTicks } from './PartList.js';
 
@@ -302,7 +302,8 @@ export function PartsSurface({
             chrome={chrome}
             // An option's own price is the option's; the rest are its product's, shared by all.
             itemId={view.list === 'option' ? view.part.id : (view.part.productId ?? view.part.id)}
-            itemName={view.list === 'option' ? view.part.name : productName(view.part)}
+            itemName={productName(view.part)}
+            optionName={view.list === 'option' ? (optionValue(view.part) ?? undefined) : undefined}
             forProduct={view.list !== 'option' && view.part.productId !== null}
             list={view.list}
             cost={view.cost}
