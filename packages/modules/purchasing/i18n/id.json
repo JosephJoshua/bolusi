@@ -99,6 +99,7 @@
     "receipts": "Riwayat terima",
     "created": "Dibuat {date}",
     "ordered": "Dipesan {date}",
+    "fromAi": "Diisi Tanya AI",
     "overHint": "Barang datang lebih dari pesanan. Retur ke supplier, atau simpan dan catat di tagihan.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} dari {qty}",

@@ -4,7 +4,7 @@
  * module's own pure pieces (stage, still to come, the order message) and mirrors the commands'
  * checks closely enough that a reviewer sees the same flow and refusals.
  */
-import { DomainError, tablePage } from '@bolusi/core';
+import { DomainError, tablePage, type CommandFrom } from '@bolusi/core';
 import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
@@ -65,6 +65,8 @@ interface DemoOrder {
   orderedAt: number | null;
   cancelledAt: number | null;
   lines: { itemId: string; name: string; qty: number }[];
+  /** Saved from a form Tanya AI filled. */
+  aiDrafted?: boolean;
 }
 
 interface DemoBill {
@@ -219,6 +221,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     note: order.note,
     createdBy: order.createdBy,
     createdByName: actor().name,
+    aiDrafted: order.aiDrafted === true,
     cancelledAt: order.cancelledAt,
     cancelReason: null,
     lines: linesOf(order),
@@ -537,7 +540,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     },
   };
 
-  const commands: Record<string, (input: Input) => Promise<unknown>> = {
+  const commands: Record<string, (input: Input, from?: CommandFrom) => Promise<unknown>> = {
     ...returns.commands,
     addSupplier: (input) => {
       const name = String(input['name']).trim();
@@ -565,7 +568,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       });
       return Promise.resolve({ supplierId: supplier.id });
     },
-    draftOrder: async (input) => {
+    draftOrder: async (input, from) => {
       const id = newId('po');
       const order: DemoOrder = {
         id,
@@ -578,6 +581,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         orderedAt: input['place'] === true ? clock() : null,
         cancelledAt: null,
         lines: await named(input['lines'] as Line[]),
+        aiDrafted: from !== undefined,
       };
       orders.push(order);
       return { orderId: id, orderNumber: order.orderNumber };
@@ -893,9 +897,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       }
       return queries[name]!(input);
     },
-    run: async (name: string, input: Input) => {
+    run: async (name: string, input: Input, from?: CommandFrom) => {
       await seeded;
-      const result = await commands[name]!(input);
+      const result = await commands[name]!(input, from);
       options.notify();
       return result;
     },

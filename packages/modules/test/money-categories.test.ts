@@ -4,7 +4,7 @@
 import { sql } from 'kysely';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
-import { DomainError, refusalKeyOf } from '@bolusi/core';
+import { bindModulePort, DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 
 import enCatalog from '../money/i18n/en.json' with { type: 'json' };
@@ -12,6 +12,7 @@ import idCatalog from '../money/i18n/id.json' with { type: 'json' };
 import { categoryListProblems } from '../src/money/categories.js';
 import { categoryChoices } from '../src/money/category-settings.js';
 import { registerMoneyCatalog } from '../src/money/i18n.js';
+import { moneyModule } from '../src/index.js';
 import { BUILT_IN_CATEGORY_LISTS, entryCategory, historyLine } from '../src/money/kas.js';
 import { postingsFor } from '../src/money/postings.js';
 import type { MoneyCategoryLists, MoneyEntryRow } from '../src/money/queries.js';
@@ -131,6 +132,43 @@ describe('the category lists', () => {
 });
 
 describe('store costs and other money in', () => {
+  test('a cost saved from a form Tanya AI filled carries the AI mark, signed in its op', async () => {
+    h = await openRepairHarness(955);
+    const port = bindModulePort(moneyModule, h.runtime, {
+      tenantId: h.tenantId,
+      storeId: h.storeId,
+      deviceId: h.deviceId,
+      userId: h.ownerId,
+    });
+    const turnId = '01920000-0000-7000-8000-0000000a1001';
+    await port.run('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' });
+    const { entryId } = await port.run(
+      'moveCash',
+      {
+        kind: 'expense',
+        amount: 35_000,
+        reason: 'Token listrik',
+        category: 'utilities',
+        receipt: h.photo(2),
+      },
+      { aiTurnId: turnId },
+    );
+    const rows = await entries(h, h.ownerId);
+    expect(rows.find((row) => row.id === entryId)?.aiDrafted).toBe(true);
+    expect(rows.filter((row) => row.aiDrafted)).toHaveLength(1);
+    // The person saved it; the op says it was drafted, with the answer that drafted it.
+    const { rows: ops } = await sql<{
+      userId: string;
+      source: string;
+      agentInitiated: number;
+      agentConversationId: string | null;
+    }>`SELECT user_id, source, agent_initiated, agent_conversation_id FROM operations
+       WHERE entity_id = ${entryId}`.execute(h.db);
+    expect(ops).toEqual([
+      { userId: h.ownerId, source: 'ui', agentInitiated: 1, agentConversationId: turnId },
+    ]);
+  });
+
   test('a cost names its category, and other money in fills the drawer', async () => {
     h = await openRepairHarness(954);
     await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);

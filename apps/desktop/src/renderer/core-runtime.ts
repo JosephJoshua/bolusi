@@ -3,7 +3,12 @@
 // from the core's state, so a change in someone's grants builds a new runtime and the screens
 // re-derive what they show. Photos, signatures and the ownership video are taken in the window and
 // handed to the core.
-import { createUuidV7Generator, retryAfterDecision, type DecisionAbout } from '@bolusi/core';
+import {
+  createUuidV7Generator,
+  retryAfterDecision,
+  type CommandFrom,
+  type DecisionAbout,
+} from '@bolusi/core';
 import { consoleDiagnostics } from '@bolusi/device/ports/diagnostics';
 import type { InventoryRuntime } from '@bolusi/modules/inventory/desktop';
 import type { PurchasingRuntime } from '@bolusi/modules/purchasing/desktop';
@@ -66,8 +71,14 @@ export function createCoreRepairRuntime(deps: {
   /** A module's `run`, through the core, asking for the approval PIN when a decision needs it. */
   const runVia =
     (method: string) =>
-    (name: string, input: unknown): Promise<never> =>
-      retryAfterDecision(() => call<never>(method, name, input), ask);
+    (name: string, input: unknown, from?: CommandFrom): Promise<never> =>
+      retryAfterDecision(
+        () =>
+          from === undefined
+            ? call<never>(method, name, input)
+            : call<never>(method, name, input, from),
+        ask,
+      );
   const granted = new Set(deps.session.permissions);
   const limitOf = (permission: string): number | null =>
     granted.has(permission) ? (deps.session.limits[permission] ?? null) : 0;

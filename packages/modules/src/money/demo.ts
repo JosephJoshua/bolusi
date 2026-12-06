@@ -3,7 +3,13 @@
 // who took their phone before paying. Commands do what the real ones do to the figures the Kas
 // screens read; rules and postings are the real module's job and are tested there. Its QRIS method
 // is connected to a Xendit test account (`demoQris`), so the QR can be shown and "paid".
-import { DomainError, PLATFORM_REFUSALS, mayCheckConflict, type ConflictRow } from '@bolusi/core';
+import {
+  DomainError,
+  PLATFORM_REFUSALS,
+  mayCheckConflict,
+  type CommandFrom,
+  type ConflictRow,
+} from '@bolusi/core';
 import {
   QRIS_TTL_MS,
   type MediaRef,
@@ -63,7 +69,7 @@ export interface DemoMoneyOptions {
 
 export interface DemoMoneyLedger {
   query(name: string, input: Input): Promise<{ rows: unknown[]; nextCursor: null }>;
-  run(name: string, input: Input): Promise<unknown>;
+  run(name: string, input: Input, from?: CommandFrom): Promise<unknown>;
   /**
    * A payment the server would record (a paid QR), or one a servisan's handover took, under the id
    * it was made with; `at` when it was not just now.
@@ -123,6 +129,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     checkedBy: null,
     checkedByName: null,
     checkedAt: null,
+    aiDrafted: false,
     ...fields,
     createdByName: options.nameOf?.(fields.createdBy ?? 'u-siti') ?? null,
   });
@@ -498,7 +505,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page([]);
       }
     },
-    run: (name, input) => {
+    run: (name, input, from) => {
       switch (name) {
         case 'moveCash': {
           const asked = input['entryId'];
@@ -515,6 +522,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             drawer: String(input['drawer'] ?? CASH_ACCOUNT),
             category: (input['category'] as string | null | undefined) ?? null,
             receipt: (input['receipt'] as MediaRef | null | undefined) ?? null,
+            aiDrafted: from !== undefined,
           });
           return Promise.resolve({ entryId });
         }

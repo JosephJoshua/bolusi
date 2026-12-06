@@ -270,6 +270,14 @@ usual rules, limits and approvals apply.
   number, and a follow-up does not send their name back. Drafted only for someone
   who takes phones in at this store (`repair.intake`).
 
+What is saved from a drafted form carries the AI mark (2026-12-06): the form runs its
+command with `CommandFrom` (core `ModulePort.run`), so the op is signed with
+`agentInitiated` and the answer's turn id as `agentConversationId`, still as the
+person who pressed the button. History reads the mark from the op log
+(`aiDraftedIds`), not from a copy in each module: Kas Riwayat and an order's
+details say "Diisi Tanya AI" after who saved it. The question itself stays on the
+server with the conversation.
+
 ## Evening summary
 
 At closing time owners get the store day in one place (agreed 2026-11-28). It is

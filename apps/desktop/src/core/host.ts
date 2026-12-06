@@ -18,6 +18,7 @@ import {
   StaffAdminError,
   type ApprovalPinProof,
   type ClockPort,
+  type CommandFrom,
   type CommandIdentity,
   type LimitAmounts,
   type LocationPort,
@@ -234,8 +235,20 @@ function knownName(operations: object, name: string): string {
 }
 
 /** The port's typed `query`/`run`, called with a name and input that crossed the process boundary. */
-function untyped(call: unknown): (name: string, input: unknown) => Promise<unknown> {
-  return call as (name: string, input: unknown) => Promise<unknown>;
+function untyped(
+  call: unknown,
+): (name: string, input: unknown, from?: CommandFrom) => Promise<unknown> {
+  return call as (name: string, input: unknown, from?: CommandFrom) => Promise<unknown>;
+}
+
+/** A form's Tanya AI origin as it crossed the process boundary: a turn id, or nothing. */
+function commandFrom(from: unknown): CommandFrom | undefined {
+  if (from === undefined || from === null) return undefined;
+  const turnId = (from as { aiTurnId?: unknown }).aiTurnId;
+  if (typeof turnId !== 'string' || !/^[0-9a-f-]{36}$/i.test(turnId)) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'from' });
+  }
+  return { aiTurnId: turnId };
 }
 
 function warn(message: string, error: unknown): void {
@@ -1227,13 +1240,21 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     // ── Repair (every call names the user its screen was built for) ─────────────────────────────
     'repair.query': (userId: string, name: string, input: unknown) =>
       untyped(repairFor(userId).query)(knownName(repairModule.queries, name), input),
-    'repair.run': (userId: string, name: string, input: unknown) =>
-      untyped(repairFor(userId).run)(knownName(repairModule.commands, name), input),
+    'repair.run': (userId: string, name: string, input: unknown, from?: unknown) =>
+      untyped(repairFor(userId).run)(
+        knownName(repairModule.commands, name),
+        input,
+        commandFrom(from),
+      ),
     // The money a servisan takes (payment methods, a DP, the handover payment), for the same person.
     'money.query': (userId: string, name: string, input: unknown) =>
       untyped(repairFor(userId).money.query)(knownName(moneyModule.queries, name), input),
-    'money.run': (userId: string, name: string, input: unknown) =>
-      untyped(repairFor(userId).money.run)(knownName(moneyModule.commands, name), input),
+    'money.run': (userId: string, name: string, input: unknown, from?: unknown) =>
+      untyped(repairFor(userId).money.run)(
+        knownName(moneyModule.commands, name),
+        input,
+        commandFrom(from),
+      ),
     'money.stores': (userId: string) => repairFor(userId).money.stores(),
     'money.roles': (userId: string) => repairFor(userId).money.roles(),
     'money.readReceipt': (
@@ -1271,42 +1292,59 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     // Approval requests on servisan (a discount or a cancel asked of an owner), for the same person.
     'approvals.query': (userId: string, name: string, input: unknown) =>
       untyped(repairFor(userId).approvals.query)(knownName(approvalsModule.queries, name), input),
-    'approvals.run': (userId: string, name: string, input: unknown) =>
-      untyped(repairFor(userId).approvals.run)(knownName(approvalsModule.commands, name), input),
+    'approvals.run': (userId: string, name: string, input: unknown, from?: unknown) =>
+      untyped(repairFor(userId).approvals.run)(
+        knownName(approvalsModule.commands, name),
+        input,
+        commandFrom(from),
+      ),
     // Salaries, commission and kasbon ("Gaji"), and the store's staff they are for.
     'pay.query': (userId: string, name: string, input: unknown) =>
       untyped(payFor(userId).query)(knownName(payModule.queries, name), input),
-    'pay.run': (userId: string, name: string, input: unknown) =>
-      untyped(payFor(userId).run)(knownName(payModule.commands, name), input),
+    'pay.run': (userId: string, name: string, input: unknown, from?: unknown) =>
+      untyped(payFor(userId).run)(knownName(payModule.commands, name), input, commandFrom(from)),
     'pay.staff': (userId: string) => payFor(userId).staff(),
     'pay.own': (userId: string, at: number) =>
       payFor(userId).own?.(at) ?? Promise.resolve({ ok: false, reason: 'failed' } as const),
     // Price categories and what each customer buys at.
     'sales.query': (userId: string, name: string, input: unknown) =>
       untyped(salesFor(userId).query)(knownName(salesModule.queries, name), input),
-    'sales.run': (userId: string, name: string, input: unknown) =>
-      untyped(salesFor(userId).run)(knownName(salesModule.commands, name), input),
+    'sales.run': (userId: string, name: string, input: unknown, from?: unknown) =>
+      untyped(salesFor(userId).run)(
+        knownName(salesModule.commands, name),
+        input,
+        commandFrom(from),
+      ),
     // Conflicts the server flagged (a cash record dated before a count), for an owner to check.
     'conflicts.query': (userId: string, name: string, input: unknown) =>
       untyped(conflictsFor(userId).query)(knownName(platformModule.queries, name), input),
-    'conflicts.run': (userId: string, name: string, input: unknown) =>
-      untyped(conflictsFor(userId).run)(knownName(platformModule.commands, name), input),
+    'conflicts.run': (userId: string, name: string, input: unknown, from?: unknown) =>
+      untyped(conflictsFor(userId).run)(
+        knownName(platformModule.commands, name),
+        input,
+        commandFrom(from),
+      ),
     // The owner's search words, which every search uses; the main owner saves them.
     'searchWords.query': (userId: string, name: string, input: unknown) =>
       untyped(repairFor(userId).searchWords.query)(
         knownName(searchWordsOperations.queries, name),
         input,
       ),
-    'searchWords.run': (userId: string, name: string, input: unknown) =>
+    'searchWords.run': (userId: string, name: string, input: unknown, from?: unknown) =>
       untyped(repairFor(userId).searchWords.run)(
         knownName(searchWordsOperations.commands, name),
         input,
+        commandFrom(from),
       ),
     // The parts list and each servisan's parts, for the same person.
     'inventory.query': (userId: string, name: string, input: unknown) =>
       untyped(inventoryFor(userId).query)(knownName(inventoryModule.queries, name), input),
-    'inventory.run': (userId: string, name: string, input: unknown) =>
-      untyped(inventoryFor(userId).run)(knownName(inventoryModule.commands, name), input),
+    'inventory.run': (userId: string, name: string, input: unknown, from?: unknown) =>
+      untyped(inventoryFor(userId).run)(
+        knownName(inventoryModule.commands, name),
+        input,
+        commandFrom(from),
+      ),
     'inventory.readCountSheet': (userId: string, mediaId: string) => {
       const read = inventoryFor(userId).readCountSheet;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
@@ -1318,8 +1356,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     // Orders to suppliers and their deliveries, for the same person.
     'purchasing.query': (userId: string, name: string, input: unknown) =>
       untyped(purchasingFor(userId).query)(knownName(purchasingModule.queries, name), input),
-    'purchasing.run': (userId: string, name: string, input: unknown) =>
-      untyped(purchasingFor(userId).run)(knownName(purchasingModule.commands, name), input),
+    'purchasing.run': (userId: string, name: string, input: unknown, from?: unknown) =>
+      untyped(purchasingFor(userId).run)(
+        knownName(purchasingModule.commands, name),
+        input,
+        commandFrom(from),
+      ),
     'purchasing.storeName': (userId: string) =>
       purchasingFor(userId).storeName?.() ?? Promise.resolve(null),
     'purchasing.readNota': (userId: string, mediaId: string) => {

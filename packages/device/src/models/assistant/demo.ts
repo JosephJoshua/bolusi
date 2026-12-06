@@ -416,10 +416,13 @@ function demoAnswer(question: string): AskRes {
           supplierId: 'sup-1',
           supplierName: 'Sumber Jaya Sparepart',
           lines: [
-            { itemId: 'item-1', name: 'LCD Samsung Galaxy A14 Original + frame', qty: 5 },
-            { itemId: 'item-4', name: 'LCD iPhone 11 OEM', qty: 2 },
+            {
+              itemId: 'item-1',
+              name: 'LCD Samsung Galaxy A14/A14 5G Original + frame',
+              qty: 5,
+            },
           ],
-          unmatched: ['baterai Vivo Y12'],
+          unmatched: ['LCD iPhone 11', 'baterai Vivo Y12'],
         },
       ],
     };

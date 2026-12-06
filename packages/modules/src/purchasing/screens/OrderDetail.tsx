@@ -3,7 +3,7 @@
  * delivery. A draft is finished and placed from here; a placed order is received and sent to the
  * supplier on WhatsApp; either can be cancelled. What arrived stays in stock whatever happens next.
  */
-import { formatDate, t } from '@bolusi/i18n';
+import { t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -35,7 +35,13 @@ import { useOrderActions } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl } from '../order-message.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
-import { STAGE_CHIP, offeredOrderActions, receiptEntry, showsReceived } from '../order-form.js';
+import {
+  STAGE_CHIP,
+  offeredOrderActions,
+  orderDates,
+  receiptEntry,
+  showsReceived,
+} from '../order-form.js';
 import { wholeParts } from '../payments/pay-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { cameOver, type OrderDetailRow, type ReceiptCostRow } from '../queries.js';
@@ -262,14 +268,7 @@ export function OrderDetail({
                     testID={`${testID}.stage`}
                   />
                 </View>
-                <Text style={styles.meta}>
-                  {wholeParts([
-                    row.orderNumber,
-                    row.orderedAt === null
-                      ? tp('purchasing.order.created', { date: formatDate(row.createdAt) })
-                      : tp('purchasing.order.ordered', { date: formatDate(row.orderedAt) }),
-                  ])}
-                </Text>
+                <Text style={styles.meta}>{wholeParts([row.orderNumber, ...orderDates(row)])}</Text>
                 {row.note === null ? null : <Text style={styles.note}>{row.note}</Text>}
                 {row.stage === 'cancelled' && row.cancelReason !== null ? (
                   <Text style={styles.meta}>{row.cancelReason}</Text>

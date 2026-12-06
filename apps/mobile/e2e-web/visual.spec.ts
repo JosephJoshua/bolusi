@@ -692,13 +692,17 @@ test('Tanya AI: a supplier order asked for is drafted, and opens filled on Belan
   const draft = page.getByTestId('assistant-draft');
   await expect(draft).toContainText('Sumber Jaya Sparepart');
   await expect(draft).toContainText(
-    'Tidak ikut dipesan, belum ada di daftar barang: baterai Vivo Y12',
+    'Tidak ikut dipesan, belum ada di daftar barang: LCD iPhone 11, baterai Vivo Y12',
   );
   await check(page, 'screens', 'assistant-draft-order');
   await page.getByTestId('assistant-draft-open').click();
   // The order form, filled, nothing placed: the person checks it and presses its own button.
   await expect(page.getByText('Sumber Jaya Sparepart').first()).toBeVisible();
   await check(page, 'screens', 'assistant-draft-belanja');
+  // Placed from the filled form, the order says Tanya AI drafted it.
+  await page.getByRole('button', { name: 'Pesan', exact: true }).last().click();
+  await expect(page.getByText('Diisi Tanya AI').first()).toBeVisible();
+  await check(page, 'screens', 'assistant-draft-order-placed');
 });
 
 test('Tanya AI: a message to a customer is written, and opens in WhatsApp on their number to send', async ({

@@ -215,6 +215,7 @@
     "none": "Nothing recorded yet today.",
     "noneDay": "Nothing was recorded that day.",
     "voided": "Cancelled: {reason}",
+    "fromAi": "Filled in by Tanya AI",
     "handoverRefund": "Rest of the DP, at pickup",
     "more": "Load more",
     "void": "Cancel",
