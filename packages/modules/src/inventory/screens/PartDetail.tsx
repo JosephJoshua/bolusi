@@ -45,7 +45,7 @@ import { PartCost } from './PartCost.js';
 import { ProductOptions } from './ProductOptions.js';
 import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
-import type { PriceList } from '../../sales/item-prices.js';
+import type { PriceEdit } from '../../sales/item-prices.js';
 import { useOptionalSalesRuntime } from '../../sales/runtime.js';
 import { ItemPrices } from '../../sales/screens/ItemPrices.js';
 import { useAverageCost } from '../average-cost.js';
@@ -60,7 +60,7 @@ export interface PartDetailProps {
   readonly onRusak: (part: ItemRow, move: RusakMove) => void;
   /** Changes one of the item's sell price lists, where the app wires selling. */
   readonly onEditPrices?:
-    ((part: ItemDetailRow, list: PriceList, cost: number | null) => void) | undefined;
+    ((part: ItemDetailRow, list: PriceEdit, cost: number | null) => void) | undefined;
   /** Opens another option of the item's product. */
   readonly onOpenPart?: ((itemId: string) => void) | undefined;
   /** Adds options to the item's product ("Tambah pilihan"). */

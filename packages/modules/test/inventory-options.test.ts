@@ -177,6 +177,14 @@ describe('an option’s sell prices', () => {
     expect(rows.map((row) => (row['prices'] as { price: number }[])[0]!.price)).toEqual([
       35_000, 40_000,
     ]);
+    // Each says which price is its own, so a screen can offer to follow the product again.
+    expect(
+      rows.map((row) => (row['prices'] as { optionList: number | null }[])[0]!.optionList),
+    ).toEqual([null, 40_000]);
+    // And what the product charges, for what an emptied own price falls back to.
+    expect(
+      rows.map((row) => (row['prices'] as { productPrice: number | null }[])[0]!.productPrice),
+    ).toEqual([35_000, 35_000]);
   });
 
   test('a price for an id that is neither an item nor a product is refused', async () => {
