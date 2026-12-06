@@ -54,7 +54,7 @@
   "prices": {
     "title": "Harga jual",
     "notSet": "Belum diatur",
-    "fromUmum": "Ikut harga Umum",
+    "fromUmum": "Mengikuti harga Umum",
     "storeOwn": "Harga toko ini",
     "storeOverList": "Harga toko ini (harga usaha {list})",
     "editList": "Ubah harga usaha",
@@ -71,6 +71,13 @@
     "discard": "Harga yang sudah diketik akan hilang.",
     "storeNow": "Toko ini memakai {amount}",
     "belowCost": "Di bawah modal ({cost})",
-    "forProduct": "Sama untuk semua pilihan."
+    "forProduct": "Sama untuk semua pilihan.",
+    "optionOwn": "Khusus pilihan ini",
+    "editOption": "Ubah harga pilihan",
+    "optionTitle": "Harga pilihan",
+    "optionLead": "Harga untuk pilihan ini saja. Kosongkan untuk mengikuti harga produk.",
+    "optionOwnOver": "Khusus pilihan ini (harga produk {amount})",
+    "optionOnly": "Hanya untuk pilihan {option}.",
+    "forProductRest": "Harga lain sama untuk semua pilihan."
   }
 }

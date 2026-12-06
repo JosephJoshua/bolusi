@@ -61,6 +61,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     const own = (categoryId: string): number | null =>
       of(store, categoryId) ?? of(list, categoryId) ?? null;
     const umum = own(deps.tenantId);
+    const ofProduct = (categoryId: string): number | null =>
+      product === null
+        ? null
+        : (store.get(key(product, categoryId)) ?? list.get(key(product, categoryId)) ?? null);
+    const productUmum = ofProduct(deps.tenantId);
     return categories.map((category) => {
       const price = own(category.id);
       return {
@@ -69,6 +74,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         listPrice: of(list, category.id) ?? null,
         storePrice: of(store, category.id) ?? null,
         fromUmum: price === null && !category.isUmum && umum !== null,
+        optionList: product === null ? null : (list.get(key(itemId, category.id)) ?? null),
+        optionStore: product === null ? null : (store.get(key(itemId, category.id)) ?? null),
+        productPrice: ofProduct(category.id) ?? productUmum,
       };
     });
   };

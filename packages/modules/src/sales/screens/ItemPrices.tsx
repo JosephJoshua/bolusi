@@ -23,19 +23,22 @@ import { tsales } from '../i18n.js';
 import {
   costWarning,
   fieldNote,
-  priceEditors,
+  PRICE_EDIT_LABEL,
+  PRICE_EDIT_TITLE,
+  priceEdits,
   priceNote,
+  productPricesNote,
   useItemPrices,
   usePriceForm,
   type PriceLine,
-  type PriceList,
+  type PriceEdit,
 } from '../item-prices.js';
 import { useSalesRuntime } from '../runtime.js';
 
 export interface ItemPricesProps {
   readonly itemId: string;
-  /** Opens the step that changes one of the item's price lists. */
-  readonly onEdit: (list: PriceList) => void;
+  /** Opens the step that changes one of the item's price lists, or an option's own price. */
+  readonly onEdit: (edit: PriceEdit) => void;
   /** The item's average cost for people who may see it, else null: prices under it are flagged. */
   readonly cost: number | null;
   /** The prices are a product's, shared by its options: says so under the title. */
@@ -52,7 +55,7 @@ export function ItemPrices({
   onBack,
   testID,
 }: ItemPricesProps): React.JSX.Element {
-  const editors = priceEditors(useSalesRuntime());
+  const editors = priceEdits(useSalesRuntime(), forProduct);
   const [retry, setRetry] = useState(0);
   const prices = useItemPrices(itemId, retry);
   const id = `${testID}.prices`;
@@ -68,7 +71,7 @@ export function ItemPrices({
           <View>
             {forProduct ? (
               <Text style={styles.note} testID={`${id}.forProduct`}>
-                {tsales('sales.prices.forProduct')}
+                {productPricesNote(lines)}
               </Text>
             ) : null}
             {lines.map((line, index) => (
@@ -81,13 +84,12 @@ export function ItemPrices({
               />
             ))}
             {editors.length === 0 ? null : (
-              <View style={styles.actions}>
+              // Three never fit one phone row: stacked, so they do not wrap 2+1.
+              <View style={editors.length > 2 ? styles.actionsStacked : styles.actions}>
                 {editors.map((list) => (
                   <TextButton
                     key={list}
-                    label={tsales(
-                      list === 'list' ? 'sales.prices.editList' : 'sales.prices.editStore',
-                    )}
+                    label={tsales(PRICE_EDIT_LABEL[list])}
                     edge="start"
                     onPress={() => onEdit(list)}
                     testID={`${id}.edit.${list}`}
@@ -142,11 +144,13 @@ function PriceRow({
 export interface PriceStepProps {
   readonly chrome: ScreenChrome;
   readonly itemId: string;
-  /** The item's name, over the fields. */
+  /** The item's name, over the fields: the product's, for an option's own price. */
   readonly itemName: string;
+  /** For an option's own price: the option's value (Hitam), said under the name. */
+  readonly optionName?: string | undefined;
   /** The prices are a product's, shared by its options. */
   readonly forProduct?: boolean | undefined;
-  readonly list: PriceList;
+  readonly list: PriceEdit;
   /** The item's average cost for people who may see it, else null. */
   readonly cost: number | null;
   /** Saved (with the notice), or nothing changed (null). */
@@ -160,6 +164,7 @@ export function PriceStep({
   chrome,
   itemId,
   itemName,
+  optionName,
   forProduct = false,
   list,
   cost,
@@ -169,7 +174,7 @@ export function PriceStep({
 }: PriceStepProps): React.JSX.Element {
   const [retry, setRetry] = useState(0);
   const prices = useItemPrices(itemId, retry);
-  const title = tsales(list === 'list' ? 'sales.prices.listTitle' : 'sales.prices.storeTitle');
+  const title = tsales(PRICE_EDIT_TITLE[list].title);
   const testID = 'sales.priceStep';
   if (prices.status !== 'ready') {
     return (
@@ -198,6 +203,7 @@ export function PriceStep({
       chrome={chrome}
       itemId={itemId}
       itemName={itemName}
+      optionName={optionName}
       forProduct={forProduct}
       list={list}
       cost={cost}
@@ -214,6 +220,7 @@ function PriceForm({
   chrome,
   itemId,
   itemName,
+  optionName,
   forProduct = false,
   list,
   cost,
@@ -244,7 +251,7 @@ function PriceForm({
     <FlowScreen
       chrome={chrome}
       title={title}
-      help={tsales(list === 'list' ? 'sales.prices.listLead' : 'sales.prices.storeLead')}
+      help={tsales(PRICE_EDIT_TITLE[list].lead)}
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tsales('sales.prices.save')}
@@ -254,12 +261,17 @@ function PriceForm({
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      <Text style={forProduct ? styles.itemOfProduct : styles.item} testID={`${testID}.item`}>
+      <Text
+        style={forProduct || list === 'option' ? styles.itemOfProduct : styles.item}
+        testID={`${testID}.item`}
+      >
         {itemName}
       </Text>
-      {forProduct ? (
+      {forProduct || list === 'option' ? (
         <Text style={styles.productNote} testID={`${testID}.forProduct`}>
-          {tsales('sales.prices.forProduct')}
+          {list === 'option'
+            ? tsales('sales.prices.optionOnly', { option: optionName ?? itemName })
+            : tsales('sales.prices.forProduct')}
         </Text>
       ) : null}
       <View style={styles.fields}>
@@ -295,6 +307,7 @@ function PriceForm({
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xl, marginTop: space.sm },
+  actionsStacked: { alignItems: 'flex-start', marginTop: space.sm },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',

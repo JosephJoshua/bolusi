@@ -18,6 +18,12 @@ import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js'
 
 export type PriceList = 'list' | 'store';
 
+/**
+ * What a price form changes: one of the item's (or its product's) two lists, or an option's own
+ * list price apart from its product's ("Harga khusus pilihan ini").
+ */
+export type PriceEdit = PriceList | 'option';
+
 /** Which of the two price forms this person may open. */
 export function priceEditors(runtime: Pick<SalesRuntime, 'hasPermission'>): readonly PriceList[] {
   return [
@@ -25,6 +31,32 @@ export function priceEditors(runtime: Pick<SalesRuntime, 'hasPermission'>): read
     ...(runtime.hasPermission(SALES_PERMISSION.setStorePrices) ? (['store'] as const) : []),
   ];
 }
+
+/**
+ * The price forms this person may open on an item: its lists, and for an option of a product its
+ * own price apart from the product's, which only the business's list holder sets.
+ */
+export function priceEdits(
+  runtime: Pick<SalesRuntime, 'hasPermission'>,
+  option: boolean,
+): readonly PriceEdit[] {
+  const lists = priceEditors(runtime);
+  return option && lists.includes('list') ? [...lists, 'option'] : lists;
+}
+
+/** The label of the action that opens a price form. */
+export const PRICE_EDIT_LABEL = {
+  list: 'sales.prices.editList',
+  store: 'sales.prices.editStore',
+  option: 'sales.prices.editOption',
+} as const;
+
+/** A price form's title and the line under it. */
+export const PRICE_EDIT_TITLE = {
+  list: { title: 'sales.prices.listTitle', lead: 'sales.prices.listLead' },
+  store: { title: 'sales.prices.storeTitle', lead: 'sales.prices.storeLead' },
+  option: { title: 'sales.prices.optionTitle', lead: 'sales.prices.optionLead' },
+} as const;
 
 /** One category's line: its name with what it pays here. */
 export interface PriceLine extends CategoryPrice {
@@ -63,9 +95,25 @@ export function costWarning(price: number | null, cost: number | null): string |
   return tsales('sales.prices.belowCost', { cost: formatMoney(cost) });
 }
 
-/** What a line says under its price: a store's own, Umum's, or nothing set. */
+/** An option's line priced apart from its product, on the list or in this store. */
+export const ownToOption = (line: CategoryPrice): boolean =>
+  line.optionList !== null || line.optionStore !== null;
+
+/**
+ * The line over an option's prices: they are its product's, the same for every option, or, once it
+ * has a price of its own, the rest are.
+ */
+export const productPricesNote = (lines: readonly CategoryPrice[]): string =>
+  tsales(lines.some(ownToOption) ? 'sales.prices.forProductRest' : 'sales.prices.forProduct');
+
+/** What a line says under its price: an option's own, a store's own, Umum's, or nothing set. */
 export function priceNote(line: PriceLine): string | null {
   if (line.price === null) return null;
+  if (ownToOption(line)) {
+    return line.productPrice === null || line.productPrice === line.price
+      ? tsales('sales.prices.optionOwn')
+      : tsales('sales.prices.optionOwnOver', { amount: formatMoney(line.productPrice) });
+  }
   if (line.storePrice !== null && line.listPrice !== null && line.listPrice !== line.storePrice) {
     return tsales('sales.prices.storeOverList', { list: formatMoney(line.listPrice) });
   }
@@ -110,16 +158,17 @@ export function fieldNote(row: PriceDraft): string | null {
 const priceOf = (digits: string): number | null =>
   digits === '' ? null : parseRupiah(digits, MAX_SELL_PRICE) || null;
 
-function startOf(list: PriceList, lines: readonly PriceLine[]): Draft[] {
+function startOf(list: PriceList, lines: readonly PriceLine[], option: boolean): Draft[] {
   return lines.map((line) => {
-    const own = list === 'list' ? line.listPrice : line.storePrice;
+    const own = option ? line.optionList : list === 'list' ? line.listPrice : line.storePrice;
     return {
       categoryId: line.categoryId,
       name: line.name,
       isUmum: line.isUmum,
       digits: own === null ? '' : String(own),
       listPrice: line.listPrice,
-      storeNow: list === 'list' ? line.storePrice : null,
+      productPrice: line.productPrice,
+      storeNow: list === 'list' && !option ? line.storePrice : null,
     };
   });
 }
@@ -127,41 +176,53 @@ function startOf(list: PriceList, lines: readonly PriceLine[]): Draft[] {
 /** One field as kept while typing; what empty means follows Umum's field as it is now. */
 interface Draft extends Omit<PriceDraft, 'emptyMeans' | 'belowCost'> {
   readonly listPrice: number | null;
+  readonly productPrice: number | null;
 }
 
 /**
  * What an empty field means with the form as typed. On the list: Umum's price. In a store: the
- * list's price for that category, else Umum's as this store charges it.
+ * list's price for that category, else Umum's as this store charges it. For an option: the
+ * product's price here.
  */
 function withEmptyMeans(
   list: PriceList,
   rows: readonly Draft[],
   cost: number | null,
+  option: boolean,
 ): PriceDraft[] {
   const umum = rows.find((row) => row.isUmum);
   const umumNow =
     umum === undefined
       ? null
       : (priceOf(umum.digits) ?? (list === 'store' ? umum.listPrice : null));
-  return rows.map(({ listPrice, ...row }) => ({
+  return rows.map(({ listPrice, productPrice, ...row }) => ({
     ...row,
     belowCost: costWarning(priceOf(row.digits), cost),
-    emptyMeans:
-      list === 'store' ? (listPrice ?? (row.isUmum ? null : umumNow)) : row.isUmum ? null : umumNow,
+    // An option's own price left empty follows what its product charges here.
+    emptyMeans: option
+      ? productPrice
+      : list === 'store'
+        ? (listPrice ?? (row.isUmum ? null : umumNow))
+        : row.isUmum
+          ? null
+          : umumNow,
   }));
 }
 
 /** The form for one of the item's price lists, starting from what it holds now. */
 export function usePriceForm(
   itemId: string,
-  list: PriceList,
+  edit: PriceEdit,
   lines: readonly PriceLine[],
   /** The item's average cost for people who may see it, else null. */
   cost: number | null = null,
 ): PriceForm {
   const runtime = useSalesRuntime();
   const runner = useActionRunner();
-  const start = useMemo(() => startOf(list, lines), [list, lines]);
+  // An option's own prices sit on the business's list under the option's id.
+  const option = edit === 'option';
+  const list: PriceList = option ? 'list' : edit;
+  const start = useMemo(() => startOf(list, lines, option), [list, lines, option]);
   const [rows, setRows] = useState<Draft[]>(start);
   // Against what is saved now, by category: a sync while the form is open moves the baseline.
   const saved = new Map(start.map((row) => [row.categoryId, priceOf(row.digits)] as const));
@@ -191,7 +252,7 @@ export function usePriceForm(
 
   return {
     runner,
-    rows: withEmptyMeans(list, rows, cost),
+    rows: withEmptyMeans(list, rows, cost, option),
     dirty: changed.length > 0,
     set: (categoryId, digits) =>
       setRows((current) =>

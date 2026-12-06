@@ -311,9 +311,30 @@ describe('sell prices', () => {
         listPrice: 35_000,
         storePrice: null,
         fromUmum: false,
+        optionList: null,
+        optionStore: null,
+        productPrice: null,
       },
-      { categoryId: reseller, price: 25_000, listPrice: 25_000, storePrice: null, fromUmum: false },
-      { categoryId: grosir, price: 35_000, listPrice: null, storePrice: null, fromUmum: true },
+      {
+        categoryId: reseller,
+        price: 25_000,
+        listPrice: 25_000,
+        storePrice: null,
+        fromUmum: false,
+        optionList: null,
+        optionStore: null,
+        productPrice: null,
+      },
+      {
+        categoryId: grosir,
+        price: 35_000,
+        listPrice: null,
+        storePrice: null,
+        fromUmum: true,
+        optionList: null,
+        optionStore: null,
+        productPrice: null,
+      },
     ]);
 
     // Cleared, Reseller buys at Umum again.

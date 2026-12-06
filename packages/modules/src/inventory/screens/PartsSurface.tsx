@@ -35,13 +35,13 @@ import { useInventoryRuntime } from '../runtime.js';
 import { CategoryForm, CategoryList } from './CategoryScreens.js';
 import { CountStep } from './CountStep.js';
 import { RusakStep } from './RusakStep.js';
-import type { PriceList } from '../../sales/item-prices.js';
+import type { PriceEdit } from '../../sales/item-prices.js';
 import { PriceStep } from '../../sales/screens/ItemPrices.js';
 import type { RusakMove } from '../item-actions.js';
 import { FilterStep } from './FilterStep.js';
 import { PartDetail } from './PartDetail.js';
 import { PartForm } from './PartForm.js';
-import { productName } from '../product-options.js';
+import { optionValue, productName } from '../product-options.js';
 import { NO_FILTER, type ListFilter } from '../list-filter.js';
 import { PartList, type ItemTicks } from './PartList.js';
 
@@ -56,7 +56,7 @@ type View =
   | {
       readonly kind: 'prices';
       readonly part: ItemDetailRow;
-      readonly list: PriceList;
+      readonly list: PriceEdit;
       readonly cost: number | null;
     }
   | { readonly kind: 'filter' }
@@ -300,9 +300,11 @@ export function PartsSurface({
         return (
           <PriceStep
             chrome={chrome}
-            itemId={view.part.productId ?? view.part.id}
+            // An option's own price is the option's; the rest are its product's, shared by all.
+            itemId={view.list === 'option' ? view.part.id : (view.part.productId ?? view.part.id)}
             itemName={productName(view.part)}
-            forProduct={view.part.productId !== null}
+            optionName={view.list === 'option' ? (optionValue(view.part) ?? undefined) : undefined}
+            forProduct={view.list !== 'option' && view.part.productId !== null}
             list={view.list}
             cost={view.cost}
             onDone={(saved) =>

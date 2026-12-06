@@ -28,6 +28,7 @@ import { type ItemDetailRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { CountDialog, MinimumDialog, PartDialog, RusakDialog } from './dialogs.js';
 import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
+import { optionValue } from '../product-options.js';
 import { PartCostSection } from './PartCost.js';
 import { ProductOptionsSection } from './ProductOptions.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
@@ -254,7 +255,12 @@ export function PartPane({
           />
         )}
         {seesPrices ? (
-          <ItemPricesSection itemId={row.id} productId={row.productId} cost={cost} />
+          <ItemPricesSection
+            itemId={row.id}
+            productId={row.productId}
+            optionName={optionValue(row)}
+            cost={cost}
+          />
         ) : null}
         {seesCosts ? <PartCostSection itemId={row.id} /> : null}
 
