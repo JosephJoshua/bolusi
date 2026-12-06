@@ -194,3 +194,72 @@ describe('an option’s sell prices', () => {
     );
   });
 });
+
+describe('adding options at once', () => {
+  test('one item per value shares a new product, each with its own count', async () => {
+    const { h, categoryId } = await setup(67);
+    const { itemIds, productId } = (await h.runInventory(
+      'addOptions',
+      {
+        nameAuto: true,
+        categoryId,
+        fits: IPHONE,
+        options: [
+          { value: 'Hitam', counted: 4 },
+          { value: 'Biru', counted: 0 },
+        ],
+      },
+      h.ownerId,
+    )) as { itemIds: string[]; productId: string };
+    const rows = (await h.queryInventory('productOptions', { productId }, h.ownerId)).rows;
+    expect(rows.map((row) => [row['id'], row['name'], row['onHand']])).toEqual([
+      [itemIds[1], 'Softcase Apple iPhone 13 Biru', 0],
+      [itemIds[0], 'Softcase Apple iPhone 13 Hitam', 4],
+    ]);
+  });
+
+  test('joining an item that is no option yet makes it the product’s first', async () => {
+    const { h, categoryId, option } = await setup(68);
+    const lone = await option('Hitam', null);
+    const { productId } = (await h.runInventory(
+      'addOptions',
+      { nameAuto: true, categoryId, fits: IPHONE, joinItemId: lone, options: [{ value: 'Biru' }] },
+      h.ownerId,
+    )) as { productId: string };
+    const rows = (await h.queryInventory('productOptions', { productId }, h.ownerId)).rows;
+    expect(rows.map((row) => row['name'])).toEqual([
+      'Softcase Apple iPhone 13 Biru',
+      'Softcase Apple iPhone 13 Hitam',
+    ]);
+    await expectRefused(
+      h.runInventory(
+        'addOptions',
+        {
+          nameAuto: true,
+          categoryId,
+          fits: IPHONE,
+          joinItemId: lone,
+          options: [{ value: 'biru' }],
+        },
+        h.ownerId,
+      ),
+      'inventory.refusal.optionTaken',
+    );
+  });
+
+  test('the same value twice, or a category without a stocked field, is refused', async () => {
+    const { h, categoryId } = await setup(69);
+    await expectRefused(
+      h.runInventory(
+        'addOptions',
+        { nameAuto: true, categoryId, options: [{ value: 'Hitam' }, { value: 'hitam ' }] },
+        h.ownerId,
+      ),
+      'inventory.refusal.optionTaken',
+    );
+    await expectRefused(
+      h.runInventory('addOptions', { name: 'Case', options: [{ value: 'Hitam' }] }, h.ownerId),
+      'inventory.refusal.optionInvalid',
+    );
+  });
+});

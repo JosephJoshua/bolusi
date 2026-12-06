@@ -54,6 +54,7 @@ export const SALES_KEYS = [
   'sales.prices.listLead',
   'sales.prices.storeTitle',
   'sales.prices.storeLead',
+  'sales.prices.forProduct',
   'sales.prices.emptyMeans',
   'sales.prices.category',
   'sales.prices.price',

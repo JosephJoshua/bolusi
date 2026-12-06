@@ -59,6 +59,12 @@ export const formatOf = (draft: CategoryDraft): string =>
         draft.fields.filter((f) => f.label.trim() !== ''),
       );
 
+/** The field as a note only, not stocked per value. */
+const withoutStock = (field: CategoryField): CategoryField =>
+  field.stocked === undefined
+    ? field
+    : { id: field.id, label: field.label, kind: field.kind, options: field.options };
+
 /** A field id the editor mints; never shown, kept across relabels. */
 const newFieldId = (): string =>
   `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -84,7 +90,14 @@ export function categoryProblems(draft: CategoryDraft): CategoryProblems {
     list.push(ti('inventory.category.problem.phonesTwice'));
   }
   const format = formatOf(draft).trim();
-  const unknown = formatTokens(format).find((token) => !seen.has(valueKey(token)));
+  const tokens = formatTokens(format);
+  const unknown = tokens.find((token) => !seen.has(valueKey(token)));
+  // Options are told apart by name: each one's value of the stocked field is in it.
+  const stocked = draft.fields.find((f) => f.stocked === true && f.label.trim() !== '');
+  const unnamed =
+    stocked !== undefined && !tokens.some((token) => valueKey(token) === valueKey(stocked.label))
+      ? stocked.label.trim()
+      : undefined;
   return {
     name: draft.name.trim() === '' ? 'inventory.category.nameRequired' : null,
     fields,
@@ -94,7 +107,9 @@ export function categoryProblems(draft: CategoryDraft): CategoryProblems {
         ? ti('inventory.category.problem.formatEmpty')
         : unknown !== undefined
           ? ti('inventory.category.problem.formatUnknown', { label: unknown })
-          : null,
+          : unnamed !== undefined
+            ? ti('inventory.category.problem.formatStocked', { label: unnamed })
+            : null,
   };
 }
 
@@ -178,7 +193,12 @@ export function useCategoryForm(category: CategoryRow | undefined): CategoryForm
   const updateField: CategoryForm['updateField'] = (id, patch) => {
     if (untouched.has(id)) setUntouched(new Set([...untouched].filter((u) => u !== id)));
     setDraft((current) => {
-      const fields = current.fields.map((f) => (f.id === id ? { ...f, ...patch } : f));
+      // One field at most is stocked, and only a field of one choice.
+      const fields = current.fields.map((f) => {
+        if (f.id !== id) return patch.stocked === true ? withoutStock(f) : f;
+        const next = { ...f, ...patch };
+        return next.kind === 'one' && next.stocked === true ? next : withoutStock(next);
+      });
       const label = patch.label?.trim();
       const was = current.formatLabels[id];
       // A relabel carries the field's token along, unless the new label clashes with another.
@@ -239,6 +259,7 @@ export function useCategoryForm(category: CategoryRow | undefined): CategoryForm
       label: f.label.trim(),
       kind: f.kind,
       options: f.kind === 'one' || f.kind === 'many' ? [...f.options] : [],
+      ...(f.stocked === true ? { stocked: true } : {}),
     })),
     nameFormat: format.trim(),
   });

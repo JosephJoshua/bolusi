@@ -29,6 +29,7 @@ import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { CountDialog, MinimumDialog, PartDialog, RusakDialog } from './dialogs.js';
 import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
 import { PartCostSection } from './PartCost.js';
+import { ProductOptionsSection } from './ProductOptions.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
 import { ItemPricesSection } from '../../sales/desktop/ItemPrices.js';
 import { useOptionalSalesRuntime } from '../../sales/runtime.js';
@@ -40,15 +41,18 @@ export interface PartPaneProps {
   /** What the list's last task did ("Barang ditambahkan."), shown until dismissed. */
   readonly notice: string | null;
   readonly onClearNotice: () => void;
+  /** Opens another option of the item's product beside the list, with what was done. */
+  readonly onOpenPart?: ((itemId: string, notice?: string) => void) | undefined;
 }
 
-type Task = 'none' | 'edit' | 'count' | 'archive' | 'minimum' | RusakMove;
+type Task = 'none' | 'edit' | 'addOption' | 'count' | 'archive' | 'minimum' | RusakMove;
 
 export function PartPane({
   itemId,
   onClose,
   notice,
   onClearNotice,
+  onOpenPart,
 }: PartPaneProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const canManage = runtime.hasPermission(INVENTORY_PERMISSION.manageItems);
@@ -239,7 +243,19 @@ export function PartPane({
     const facts = itemFacts(row);
     return (
       <>
-        {seesPrices ? <ItemPricesSection itemId={row.id} cost={cost} /> : null}
+        {onOpenPart === undefined ? null : (
+          <ProductOptionsSection
+            part={row}
+            onOpen={(id) => onOpenPart(id)}
+            onAdd={() => {
+              say(null);
+              setTask('addOption');
+            }}
+          />
+        )}
+        {seesPrices ? (
+          <ItemPricesSection itemId={row.id} productId={row.productId} cost={cost} />
+        ) : null}
         {seesCosts ? <PartCostSection itemId={row.id} /> : null}
 
         {facts.length === 0 && !canManage ? null : (
@@ -385,6 +401,18 @@ export function PartPane({
             onDone={() => {
               setTask('none');
               setDone(ti('inventory.done.saved'));
+            }}
+          />
+        );
+      case 'addOption':
+        return (
+          <PartDialog
+            optionOf={row}
+            onClose={() => setTask('none')}
+            onDone={(added) => {
+              setTask('none');
+              if (onOpenPart === undefined) setDone(ti('inventory.done.added'));
+              else onOpenPart(added, ti('inventory.done.added'));
             }}
           />
         );

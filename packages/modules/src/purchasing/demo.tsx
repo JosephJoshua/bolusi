@@ -761,10 +761,13 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       'Datang satu lagi, katanya susulan',
       DEMO_OVER_RECEIPT_ID,
     );
-    // A month's restock: every part, so its nota runs over two pages.
+    // A month's restock: every repair part (cases come from another supplier), so its nota runs
+    // over two pages.
     await make(
       'sup-2',
-      parts.map((_, i): [number, number] => [i, 2 + (i % 4)]),
+      parts.flatMap((part, i): [number, number][] =>
+        part.productId === null ? [[i, 2 + (i % 4)]] : [],
+      ),
       'ordered',
       1,
       'Stok bulanan',
