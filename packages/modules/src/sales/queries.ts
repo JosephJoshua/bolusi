@@ -134,6 +134,10 @@ export interface CategoryPrice {
   readonly storePrice: number | null;
   /** True when this category has no price of its own and buys at Umum's. */
   readonly fromUmum: boolean;
+  /** For an option of a product: its own list price, apart from the product's; else null. */
+  readonly optionList: number | null;
+  /** For an option of a product: this store's own price for it alone; else null. */
+  readonly optionStore: number | null;
 }
 
 export interface ItemPricesRow {
@@ -204,6 +208,8 @@ async function itemPricesHandler(
           listPrice: of(list, category.id),
           storePrice: of(store, category.id),
           fromUmum: price === null && !category.isUmum && umum !== null,
+          optionList: product === undefined ? null : (list.get(key(itemId, category.id)) ?? null),
+          optionStore: product === undefined ? null : (store.get(key(itemId, category.id)) ?? null),
         };
       }),
     };

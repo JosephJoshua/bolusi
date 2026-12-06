@@ -14,12 +14,15 @@ import { tsales } from '../i18n.js';
 import {
   costWarning,
   fieldNote,
-  priceEditors,
+  PRICE_EDIT_LABEL,
+  PRICE_EDIT_TITLE,
+  priceEdits,
+  ownToOption,
   priceNote,
   useItemPrices,
   usePriceForm,
   type PriceLine,
-  type PriceList,
+  type PriceEdit,
 } from '../item-prices.js';
 import { useSalesRuntime } from '../runtime.js';
 
@@ -37,9 +40,9 @@ export function ItemPricesSection({
   readonly cost: number | null;
 }): React.JSX.Element {
   const runtime = useSalesRuntime();
-  const editors = priceEditors(runtime);
+  const editors = priceEdits(runtime, productId !== null);
   const [retry, setRetry] = useState(0);
-  const [editing, setEditing] = useState<PriceList | null>(null);
+  const [editing, setEditing] = useState<PriceEdit | null>(null);
   const { note: notice, say: setNotice } = useDoneNote();
   const prices = useItemPrices(itemId, retry);
 
@@ -57,7 +60,7 @@ export function ItemPricesSection({
                 {notice}
               </p>
             )}
-            {productId === null ? null : (
+            {productId === null || rows.some(ownToOption) ? null : (
               <p className="mb-1 text-small text-text-muted" data-testid={`${testId}.forProduct`}>
                 {tsales('sales.prices.forProduct')}
               </p>
@@ -73,9 +76,7 @@ export function ItemPricesSection({
                 {editors.map((list) => (
                   <Button
                     key={list}
-                    label={tsales(
-                      list === 'list' ? 'sales.prices.editList' : 'sales.prices.editStore',
-                    )}
+                    label={tsales(PRICE_EDIT_LABEL[list])}
                     variant="text"
                     size="sm"
                     onClick={() => {
@@ -89,10 +90,10 @@ export function ItemPricesSection({
             )}
             {editing === null ? null : (
               <PriceDialog
-                itemId={productId ?? itemId}
-                forProduct={productId !== null}
+                // An option's own price is the option's; the rest are its product's, for all.
+                itemId={editing === 'option' ? itemId : (productId ?? itemId)}
+                forProduct={editing !== 'option' && productId !== null}
                 list={editing}
-                lines={rows}
                 cost={cost}
                 onClose={() => setEditing(null)}
                 onDone={(saved) => {
@@ -153,7 +154,24 @@ function PriceRow({
 /** Name and price field, under one header row. */
 const ROW = 'grid grid-cols-[minmax(0,1fr)_200px] items-start gap-3';
 
-function PriceDialog({
+interface PriceDialogProps {
+  /** The item, or the product, whose prices the form changes. */
+  readonly itemId: string;
+  readonly forProduct: boolean;
+  readonly list: PriceEdit;
+  readonly cost: number | null;
+  readonly onClose: () => void;
+  readonly onDone: (notice: string | null) => void;
+}
+
+/** The form over the prices of what it changes, read afresh: a product's are not its option's. */
+function PriceDialog(props: PriceDialogProps): React.JSX.Element | null {
+  const prices = useItemPrices(props.itemId);
+  if (prices.status !== 'ready') return null;
+  return <PriceForm {...props} lines={prices.data} />;
+}
+
+function PriceForm({
   itemId,
   forProduct,
   list,
@@ -161,22 +179,14 @@ function PriceDialog({
   cost,
   onClose,
   onDone,
-}: {
-  readonly itemId: string;
-  readonly forProduct: boolean;
-  readonly list: PriceList;
-  readonly lines: readonly PriceLine[];
-  readonly cost: number | null;
-  readonly onClose: () => void;
-  readonly onDone: (notice: string | null) => void;
-}): React.JSX.Element {
+}: PriceDialogProps & { readonly lines: readonly PriceLine[] }): React.JSX.Element {
   const form = usePriceForm(itemId, list, lines, cost);
   const dialogId = `${testId}.form`;
   return (
     <TaskDialog
-      title={tsales(list === 'list' ? 'sales.prices.listTitle' : 'sales.prices.storeTitle')}
+      title={tsales(PRICE_EDIT_TITLE[list].title)}
       description={[
-        tsales(list === 'list' ? 'sales.prices.listLead' : 'sales.prices.storeLead'),
+        tsales(PRICE_EDIT_TITLE[list].lead),
         forProduct ? tsales('sales.prices.forProduct') : '',
       ]
         .filter((text) => text !== '')

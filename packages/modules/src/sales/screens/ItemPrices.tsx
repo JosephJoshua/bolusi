@@ -23,19 +23,22 @@ import { tsales } from '../i18n.js';
 import {
   costWarning,
   fieldNote,
-  priceEditors,
+  PRICE_EDIT_LABEL,
+  PRICE_EDIT_TITLE,
+  priceEdits,
+  ownToOption,
   priceNote,
   useItemPrices,
   usePriceForm,
   type PriceLine,
-  type PriceList,
+  type PriceEdit,
 } from '../item-prices.js';
 import { useSalesRuntime } from '../runtime.js';
 
 export interface ItemPricesProps {
   readonly itemId: string;
-  /** Opens the step that changes one of the item's price lists. */
-  readonly onEdit: (list: PriceList) => void;
+  /** Opens the step that changes one of the item's price lists, or an option's own price. */
+  readonly onEdit: (edit: PriceEdit) => void;
   /** The item's average cost for people who may see it, else null: prices under it are flagged. */
   readonly cost: number | null;
   /** The prices are a product's, shared by its options: says so under the title. */
@@ -52,7 +55,7 @@ export function ItemPrices({
   onBack,
   testID,
 }: ItemPricesProps): React.JSX.Element {
-  const editors = priceEditors(useSalesRuntime());
+  const editors = priceEdits(useSalesRuntime(), forProduct);
   const [retry, setRetry] = useState(0);
   const prices = useItemPrices(itemId, retry);
   const id = `${testID}.prices`;
@@ -66,7 +69,7 @@ export function ItemPrices({
       >
         {(lines) => (
           <View>
-            {forProduct ? (
+            {forProduct && !lines.some(ownToOption) ? (
               <Text style={styles.note} testID={`${id}.forProduct`}>
                 {tsales('sales.prices.forProduct')}
               </Text>
@@ -85,9 +88,7 @@ export function ItemPrices({
                 {editors.map((list) => (
                   <TextButton
                     key={list}
-                    label={tsales(
-                      list === 'list' ? 'sales.prices.editList' : 'sales.prices.editStore',
-                    )}
+                    label={tsales(PRICE_EDIT_LABEL[list])}
                     edge="start"
                     onPress={() => onEdit(list)}
                     testID={`${id}.edit.${list}`}
@@ -146,7 +147,7 @@ export interface PriceStepProps {
   readonly itemName: string;
   /** The prices are a product's, shared by its options. */
   readonly forProduct?: boolean | undefined;
-  readonly list: PriceList;
+  readonly list: PriceEdit;
   /** The item's average cost for people who may see it, else null. */
   readonly cost: number | null;
   /** Saved (with the notice), or nothing changed (null). */
@@ -169,7 +170,7 @@ export function PriceStep({
 }: PriceStepProps): React.JSX.Element {
   const [retry, setRetry] = useState(0);
   const prices = useItemPrices(itemId, retry);
-  const title = tsales(list === 'list' ? 'sales.prices.listTitle' : 'sales.prices.storeTitle');
+  const title = tsales(PRICE_EDIT_TITLE[list].title);
   const testID = 'sales.priceStep';
   if (prices.status !== 'ready') {
     return (
@@ -244,7 +245,7 @@ function PriceForm({
     <FlowScreen
       chrome={chrome}
       title={title}
-      help={tsales(list === 'list' ? 'sales.prices.listLead' : 'sales.prices.storeLead')}
+      help={tsales(PRICE_EDIT_TITLE[list].lead)}
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tsales('sales.prices.save')}
@@ -254,12 +255,15 @@ function PriceForm({
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      <Text style={forProduct ? styles.itemOfProduct : styles.item} testID={`${testID}.item`}>
+      <Text
+        style={forProduct || list === 'option' ? styles.itemOfProduct : styles.item}
+        testID={`${testID}.item`}
+      >
         {itemName}
       </Text>
-      {forProduct ? (
+      {forProduct || list === 'option' ? (
         <Text style={styles.productNote} testID={`${testID}.forProduct`}>
-          {tsales('sales.prices.forProduct')}
+          {tsales(list === 'option' ? 'sales.prices.optionLead' : 'sales.prices.forProduct')}
         </Text>
       ) : null}
       <View style={styles.fields}>

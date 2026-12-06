@@ -71,6 +71,10 @@
     "discard": "Harga yang sudah diketik akan hilang.",
     "storeNow": "Toko ini memakai {amount}",
     "belowCost": "Di bawah modal ({cost})",
-    "forProduct": "Sama untuk semua pilihan."
+    "forProduct": "Sama untuk semua pilihan.",
+    "optionOwn": "Khusus pilihan ini",
+    "editOption": "Harga khusus pilihan ini",
+    "optionTitle": "Harga khusus pilihan",
+    "optionLead": "Harga untuk pilihan ini saja. Kosongkan untuk ikut harga produk."
   }
 }

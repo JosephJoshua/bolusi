@@ -71,6 +71,10 @@
     "discard": "The prices you typed will be lost.",
     "storeNow": "This store charges {amount}",
     "belowCost": "Below cost ({cost})",
-    "forProduct": "The same for every option."
+    "forProduct": "The same for every option.",
+    "optionOwn": "This option only",
+    "editOption": "Own price for this option",
+    "optionTitle": "Option’s own price",
+    "optionLead": "Prices for this option only. Leave empty to follow the product’s."
   }
 }

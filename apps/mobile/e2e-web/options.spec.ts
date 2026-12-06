@@ -70,3 +70,19 @@ test('a category field is marked as stocked per choice', async ({ page }) => {
   // React Native Web does not draw (Chip.tsx).
   await check(page, 'options', 'category-field', { allow: ['target-size'] });
 });
+
+test('one colour gets its own price, and the others keep the product’s', async ({ page }) => {
+  const shoot = (name: string) => check(page, 'options', name);
+  await openStock(page);
+  await (await row(page, 'Softcase Apple iPhone 13 Hitam')).click();
+  await tap(page, 'inventory.part.prices.edit.option');
+  await expect(page.getByTestId('sales.priceStep.c-reseller.field').first()).toHaveValue('');
+  await page.getByTestId('sales.priceStep.c-reseller.field').first().fill('45000');
+  await shoot('option-price');
+  await tap(page, 'sales.priceStep.primary');
+  const reseller = page.getByTestId('inventory.part.prices.c-reseller').first();
+  await expect(reseller).toContainText('45.000');
+  await expect(reseller).toContainText('Khusus pilihan ini');
+  await reseller.scrollIntoViewIfNeeded();
+  await shoot('option-price-saved');
+});
