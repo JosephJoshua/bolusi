@@ -96,3 +96,77 @@ test('rate limits and server errors may pass; a refused request is not the model
     expect((error as AiProviderError).retryable).toBe(retryable);
   }
 });
+
+/** A reply sent as server-sent events, cut mid-line to show events are read across chunks. */
+function sseFetch(events: readonly unknown[]) {
+  const sent: { url: string; init: RequestInit }[] = [];
+  const text = events
+    .map((event) => `data: ${typeof event === 'string' ? event : JSON.stringify(event)}\r\n\r\n`)
+    .join('');
+  const doFetch = ((url: string, init: RequestInit) => {
+    sent.push({ url, init });
+    const bytes = new TextEncoder().encode(text);
+    const half = Math.floor(bytes.length / 2);
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, half));
+        controller.enqueue(bytes.slice(half));
+        controller.close();
+      },
+    });
+    return Promise.resolve(new Response(body, { status: 200 }));
+  }) as typeof fetch;
+  return { doFetch, sent };
+}
+
+const textCall = { system: 'rules', messages: call.messages.slice(0, 1), maxOutputTokens: 300 };
+
+test('Gemini streams the text as it is written, with the last event’s usage', async () => {
+  const { doFetch, sent } = sseFetch([
+    { candidates: [{ content: { parts: [{ text: 'hmm', thought: true }] } }] },
+    { candidates: [{ content: { parts: [{ text: 'Minggu ini ' }] } }] },
+    {
+      candidates: [{ content: { parts: [{ text: '12 servisan.' }] } }],
+      usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 20, thoughtsTokenCount: 5 },
+    },
+  ]);
+  const seen: string[] = [];
+  const reply = await geminiProvider('key', doFetch).stream!(
+    AI_MODELS['gemini-3.1-flash-lite'],
+    textCall,
+    signal,
+    (soFar) => seen.push(soFar),
+  );
+  expect(sent[0]!.url).toContain(':streamGenerateContent?alt=sse');
+  expect(seen).toStrictEqual(['Minggu ini ', 'Minggu ini 12 servisan.']);
+  expect(reply).toStrictEqual({
+    text: 'Minggu ini 12 servisan.',
+    tokens: { input: 900, cachedInput: 0, audioInput: 0, output: 25 },
+  });
+});
+
+test('OpenAI format streams deltas until [DONE], usage from its own event', async () => {
+  const { doFetch, sent } = sseFetch([
+    { choices: [{ delta: { role: 'assistant' } }] },
+    { choices: [{ delta: { content: 'Ada ' } }] },
+    { choices: [{ delta: { content: '3.' } }] },
+    { choices: [], usage: { prompt_tokens: 500, completion_tokens: 4 } },
+    '[DONE]',
+  ]);
+  const seen: string[] = [];
+  const reply = await openAiFormatProvider('https://x.test/v1', 'key', doFetch).stream!(
+    AI_MODELS['qwen3.7-flash'],
+    textCall,
+    signal,
+    (soFar) => seen.push(soFar),
+  );
+  expect(JSON.parse(sent[0]!.init.body as string)).toMatchObject({
+    stream: true,
+    stream_options: { include_usage: true },
+  });
+  expect(seen).toStrictEqual(['Ada ', 'Ada 3.']);
+  expect(reply).toStrictEqual({
+    text: 'Ada 3.',
+    tokens: { input: 500, cachedInput: 0, output: 4 },
+  });
+});

@@ -2,6 +2,7 @@
 // each with what came back, the one being typed, and the person's history of earlier ones, all
 // kept on the server only. One question at a time; a stopped question, or one from a conversation
 // the person has left, never lands. Phone and PC draw this state; the rules live here once.
+import type { AskStep } from '@bolusi/schemas';
 import { useCallback, useRef, useState } from 'react';
 
 import { useLive } from './charts.js';
@@ -16,6 +17,18 @@ export interface ChatTurn<O> {
   readonly hidden: boolean;
   /** The person's thumbs up (true) or down (false), if given. */
   readonly helpful: boolean | null;
+  /** While it is answered: what the assistant is doing now; null before it says. */
+  readonly step: AskStep | null;
+  /** While it is answered: the answer written so far ('' before the first word). */
+  readonly written: string;
+}
+
+/** How the screen follows a question being answered. */
+export interface ChatFollow {
+  /** Aborted when the person stops: the answer stops being written on the server too. */
+  readonly signal: AbortSignal;
+  readonly onStep: (step: AskStep) => void;
+  readonly onText: (soFar: string) => void;
 }
 
 /** Where a turn was kept on the server, read from its outcome; null when it was not kept. */
@@ -54,7 +67,11 @@ export function useChat<O>({
   rate,
   maxLength,
 }: {
-  readonly ask: (question: string, conversationId?: string) => Promise<O>;
+  readonly ask: (
+    question: string,
+    conversationId: string | undefined,
+    follow: ChatFollow,
+  ) => Promise<O>;
   readonly keptOf: (outcome: O) => ChatKept | null;
   readonly rate: (conversationId: string, turnId: string, helpful: boolean) => Promise<unknown>;
   readonly maxLength: number;
@@ -67,6 +84,8 @@ export function useChat<O>({
   // Bumped by stop, reset and load: an answer asked under an older one is dropped.
   const generation = useRef(0);
   const keys = useRef(0);
+  // The question being answered, to stop on the server too.
+  const pending = useRef<AbortController | null>(null);
 
   const setQuestion = useCallback((text: string) => setText(text.slice(0, maxLength)), [maxLength]);
 
@@ -79,12 +98,33 @@ export function useChat<O>({
       const key = `asked:${String(keys.current)}`;
       setTurns((now) => [
         ...now,
-        { key, question: trimmed, outcome: null, stopped: false, hidden: false, helpful: null },
+        {
+          key,
+          question: trimmed,
+          outcome: null,
+          stopped: false,
+          hidden: false,
+          helpful: null,
+          step: null,
+          written: '',
+        },
       ]);
       setText('');
       setAsking(true);
-      void ask(trimmed, conversationId ?? undefined).then((outcome) => {
-        if (!live.current || generation.current !== asked) return;
+      const abort = new AbortController();
+      pending.current = abort;
+      const current = () => live.current && generation.current === asked;
+      const update = (change: Partial<Pick<ChatTurn<O>, 'step' | 'written'>>) => {
+        if (!current()) return;
+        setTurns((now) => now.map((turn) => (turn.key === key ? { ...turn, ...change } : turn)));
+      };
+      void ask(trimmed, conversationId ?? undefined, {
+        signal: abort.signal,
+        onStep: (step) => update({ step }),
+        onText: (written) => update({ written }),
+      }).then((outcome) => {
+        if (pending.current === abort) pending.current = null;
+        if (!current()) return;
         const kept = keptOf(outcome);
         if (kept !== null) setConversationId(kept.conversationId);
         setTurns((now) =>
@@ -101,6 +141,8 @@ export function useChat<O>({
   const stop = useCallback(() => {
     if (!asking) return;
     generation.current += 1;
+    pending.current?.abort();
+    pending.current = null;
     setTurns((now) =>
       now.map((turn) => (turn.outcome === null ? { ...turn, stopped: true } : turn)),
     );
@@ -109,6 +151,8 @@ export function useChat<O>({
 
   const reset = useCallback(() => {
     generation.current += 1;
+    pending.current?.abort();
+    pending.current = null;
     setTurns([]);
     setConversationId(null);
     setAsking(false);
@@ -117,6 +161,8 @@ export function useChat<O>({
 
   const load = useCallback((id: string, kept: readonly ChatTurn<O>[]) => {
     generation.current += 1;
+    pending.current?.abort();
+    pending.current = null;
     setTurns(kept);
     setConversationId(id);
     setAsking(false);

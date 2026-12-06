@@ -8,6 +8,7 @@ import {
   type AiFilters,
   type AiMeasure,
   type AskRes,
+  type AskStep,
   type ChartSpec,
   type ConversationRes,
   type ConversationsRes,
@@ -172,6 +173,19 @@ export type AssistantOutcome =
 /** What a measure counts, as the owner knows it. */
 export function measureName(measure: AiMeasure): string {
   return t(`auth.assistant.measure.${measure}`);
+}
+
+/**
+ * What the assistant is doing now, as the person reads it while waiting: "Menghitung servisan masuk
+ * dan pembayaran masuk…". Each figure named once.
+ */
+export function askStepText(step: AskStep): string {
+  if (step.kind !== 'counting') return t(`auth.assistant.step.${step.kind}`);
+  const names = [...new Set(step.measures)].map((measure) => measureName(measure).toLowerCase());
+  const last = names.pop() ?? '';
+  const measures =
+    names.length === 0 ? last : `${names.join(', ')} ${t('auth.assistant.step.and')} ${last}`;
+  return t('auth.assistant.step.counting', { measures });
 }
 
 /** `2026-11-30` → "30 November 2026". */

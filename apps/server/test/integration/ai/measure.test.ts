@@ -2,6 +2,7 @@
 // day (WIT), and only over the stores where the person may both ask AI and read what is counted.
 import {
   AI_VOICE_MAX_BYTES,
+  AskEvent,
   type AskRes,
   type ConversationRes,
   type MeasureRes,
@@ -30,7 +31,7 @@ beforeEach(async () => {
   plan = { queries: [], cannot: null, clarify: null, cost: null };
   // The plan call asks for JSON; the answer call is plain text, worded from what it was given.
   const ai: AiGateway = {
-    async run(_caller, feature, request) {
+    async run(_caller, feature, request, options) {
       calls.push(request as AiRequest<unknown>);
       if (feature === 'voice') {
         return {
@@ -40,11 +41,15 @@ beforeEach(async () => {
         };
       }
       expect(feature).toBe('assistant');
-      const value =
-        'queries' in ((request.jsonSchema as { properties?: object }).properties ?? {})
-          ? plan
-          : { answer: 'Jawaban.', followUps: ['Bagaimana dengan bulan lalu?'] };
-      return { value: value as never, model: 'qwen3.7-plus', costMilliRp: 500 };
+      if (request.jsonSchema === undefined) {
+        // The answer is written as text, the follow-ups after a line of dashes; it streams.
+        const reply = 'Jawaban.\n---\n- Bagaimana dengan bulan lalu?';
+        options?.onText?.('Jawa');
+        options?.onText?.('Jawaban.\n--');
+        options?.onText?.(reply);
+        return { value: request.parse(reply) as never, model: 'qwen3.7-plus', costMilliRp: 500 };
+      }
+      return { value: plan as never, model: 'qwen3.7-plus', costMilliRp: 500 };
     },
   };
   h = await makeIdentityHarness({ deps: () => ({ ai }) });
@@ -312,6 +317,59 @@ test('a question is answered from the measures the server counted, as the person
   expect(calls[0]!.system).toContain('Sorong Kota');
   expect(calls[0]!.system).not.toContain('Sentani');
   expect(calls[1]!.system).toContain('"total":1');
+});
+
+test('a question asked for a stream tells each step, the answer as it is written, then all of it', async () => {
+  const { p, storeA, device, manager } = await setup();
+  await ticket(p.tenantId, storeA, manager, NOV30);
+  plan = {
+    queries: [
+      {
+        measure: 'repair.received',
+        from: '2026-11-30',
+        to: '2026-11-30',
+        by: 'total',
+        storeIds: null,
+        filter: null,
+      },
+    ],
+    cannot: null,
+    clarify: null,
+    cost: null,
+  };
+  const res = await h.app.request('http://srv.test/v1/ai/ask', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      Authorization: `Bearer ${device.token}`,
+      ...(await asPerson(h, device.token, manager)),
+    },
+    body: JSON.stringify({ question: 'Berapa servisan masuk hari ini?' }),
+  });
+  expect(res.status).toBe(200);
+  expect(res.headers.get('Content-Type')).toContain('text/event-stream');
+  const events = (await res.text())
+    .split('\n')
+    .filter((line) => line.startsWith('data:'))
+    .map((line) => AskEvent.parse(JSON.parse(line.slice(5))));
+  expect(events.slice(0, 3)).toStrictEqual([
+    { type: 'step', step: { kind: 'planning' } },
+    { type: 'step', step: { kind: 'counting', measures: ['repair.received'] } },
+    { type: 'step', step: { kind: 'writing' } },
+  ]);
+  // Only the answer is shown as it comes: never the dashes, nor the follow-ups after them.
+  expect(events.filter((event) => event.type === 'text')).toStrictEqual([
+    { type: 'text', text: 'Jawa' },
+    { type: 'text', text: 'Jawaban.' },
+  ]);
+  const done = events.at(-1);
+  expect(done?.type).toBe('done');
+  expect(done?.type === 'done' ? done.res : null).toMatchObject({
+    answer: 'Jawaban.',
+    followUps: ['Bagaimana dengan bulan lalu?'],
+    results: [{ total: 1 }],
+  });
 });
 
 test('a question no measure answers says so without a second call; the counter may not ask', async () => {

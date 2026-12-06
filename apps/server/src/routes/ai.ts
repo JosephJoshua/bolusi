@@ -19,6 +19,8 @@ import {
   ReadCountSheetReq,
   ReadCountSheetRes,
   AskReq,
+  type AskEvent,
+  type AskStep,
   type AiDraft,
   type AskRes,
   type ConversationsRes,
@@ -39,11 +41,19 @@ import {
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { Hono, type Context } from 'hono';
+import { streamSSE } from 'hono/streaming';
 import type { z } from 'zod';
 
 import { requireDevice } from '../auth/principal.js';
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
-import { answerRequest, planRequest, plannedCost, plannedQueries, storeDay } from '../ai/ask.js';
+import {
+  answerRequest,
+  answerSoFar,
+  planRequest,
+  plannedCost,
+  plannedQueries,
+  storeDay,
+} from '../ai/ask.js';
 import { costCategories, runMeasure } from '../ai/catalog.js';
 import { chartQuery } from '../ai/charts.js';
 import { overviewCards } from '../ai/overview.js';
@@ -57,7 +67,12 @@ import {
   readConversation,
 } from '../ai/conversations.js';
 import { checkCountSheet, countSheetRequest } from '../ai/count-sheet.js';
-import { AiUnavailableError, type AiRequest } from '../ai/gateway.js';
+import {
+  AiAbortedError,
+  AiUnavailableError,
+  type AiRequest,
+  type AiRunOptions,
+} from '../ai/gateway.js';
 import { checkNota, notaRequest } from '../ai/nota.js';
 import type { AiPart } from '../ai/providers.js';
 import { checkReceipt, receiptRequest } from '../ai/receipt.js';
@@ -123,11 +138,12 @@ export function createAiRouter(deps: ServerDeps) {
     caller: { tenantId: string; storeId: string; userId: string },
     request: AiRequest<T>,
     feature: 'assistant' | 'voice' = 'assistant',
+    options?: AiRunOptions,
   ): Promise<T> {
     const ai = deps.ai;
     if (ai === undefined) throw new ApiError('AI_UNAVAILABLE');
     try {
-      return (await ai.run(caller, feature, request)).value;
+      return (await ai.run(caller, feature, request, options)).value;
     } catch (error) {
       if (error instanceof AiBudgetError) {
         throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
@@ -604,61 +620,119 @@ export function createAiRouter(deps: ServerDeps) {
             stores: scope.stores,
             costCategories: scope.categories,
           };
-          const plan = await assistantCall(caller, planRequest(question, context, scope.history));
-          const cost = plannedCost(plan, scope.categories);
-          const drafts: AiDraft[] = cost === null ? [] : [cost];
-          // A drafted cost is only filled in: nothing is counted for it.
-          const queries = cost === null ? plannedQueries(plan) : [];
-          // Each query counted as the person; one they may not ask is left out, not answered.
-          const results = await withTenant(c, async (db) => {
-            const found = await askingScope(c, db);
-            const out: MeasureRes[] = [];
-            for (const query of queries) {
-              try {
-                out.push(await runMeasure(db, query, found.readable));
-              } catch (error) {
-                if (!(error instanceof ApiError)) throw error;
-              }
+
+          /** The question answered and kept, telling `follow` what it is doing as it goes. */
+          const answer = async (follow: {
+            readonly step: (step: AskStep) => void;
+            readonly text: (soFar: string) => void;
+            readonly signal?: AbortSignal;
+          }): Promise<AskRes> => {
+            const calling = follow.signal === undefined ? {} : { signal: follow.signal };
+            follow.step({ kind: 'planning' });
+            const plan = await assistantCall(
+              caller,
+              planRequest(question, context, scope.history),
+              'assistant',
+              calling,
+            );
+            const cost = plannedCost(plan, scope.categories);
+            const drafts: AiDraft[] = cost === null ? [] : [cost];
+            // A drafted cost is only filled in: nothing is counted for it.
+            const queries = cost === null ? plannedQueries(plan) : [];
+            if (queries.length > 0) {
+              follow.step({ kind: 'counting', measures: queries.map((query) => query.measure) });
             }
-            return out;
-          });
-          // A question that reads two ways is asked back, its choices to tap; one no figure
-          // answers says what cannot be told yet.
-          const worded =
-            cost !== null
-              ? { answer: DRAFT_ANSWER, followUps: [] }
-              : results.length > 0
-                ? await assistantCall(
-                    caller,
-                    answerRequest(question, results, context, scope.history),
-                  )
-                : plan.clarify !== null && queries.length === 0
-                  ? { answer: plan.clarify.question, followUps: plan.clarify.choices }
-                  : { answer: plan.cannot, followUps: [] };
-          const kept = await withTenant(c, (db) =>
-            keepTurn(db, {
-              tenantId,
-              userId: scope.userId,
-              conversationId,
-              question,
+            // Each query counted as the person; one they may not ask is left out, not answered.
+            const results = await withTenant(c, async (db) => {
+              const found = await askingScope(c, db);
+              const out: MeasureRes[] = [];
+              for (const query of queries) {
+                try {
+                  out.push(await runMeasure(db, query, found.readable));
+                } catch (error) {
+                  if (!(error instanceof ApiError)) throw error;
+                }
+              }
+              return out;
+            });
+            // A question that reads two ways is asked back, its choices to tap; one no figure
+            // answers says what cannot be told yet.
+            let worded: { answer: string | null; followUps: readonly string[] };
+            if (cost !== null) worded = { answer: DRAFT_ANSWER, followUps: [] };
+            else if (results.length > 0) {
+              follow.step({ kind: 'writing' });
+              worded = await assistantCall(
+                caller,
+                answerRequest(question, results, context, scope.history),
+                'assistant',
+                { ...calling, onText: (soFar) => follow.text(answerSoFar(soFar)) },
+              );
+            } else if (plan.clarify !== null && queries.length === 0) {
+              worded = { answer: plan.clarify.question, followUps: plan.clarify.choices };
+            } else worded = { answer: plan.cannot, followUps: [] };
+            const kept = await withTenant(c, (db) =>
+              keepTurn(db, {
+                tenantId,
+                userId: scope.userId,
+                conversationId,
+                question,
+                answer: worded.answer,
+                queries,
+                results,
+                followUps: worded.followUps,
+                drafts,
+                today: context.today,
+                now: deps.now(),
+              }),
+            );
+            return {
               answer: worded.answer,
-              queries,
               results,
-              followUps: worded.followUps,
-              drafts,
               today: context.today,
-              now: deps.now(),
-            }),
-          );
-          return c.json({
-            answer: worded.answer,
-            results,
-            today: context.today,
-            conversationId: kept.conversationId,
-            turnId: kept.turnId,
-            followUps: worded.followUps,
-            ...(drafts.length === 0 ? {} : { drafts }),
-          } satisfies AskRes);
+              conversationId: kept.conversationId,
+              turnId: kept.turnId,
+              followUps: [...worded.followUps],
+              ...(drafts.length === 0 ? {} : { drafts }),
+            } satisfies AskRes;
+          };
+
+          if (!(c.req.header('Accept') ?? '').includes('text/event-stream')) {
+            return c.json(await answer({ step: () => undefined, text: () => undefined }));
+          }
+          // Streamed (AskEvent): what it is doing, the answer as it is written, then the whole of it.
+          // Closing the connection stops the model call; nothing is kept for a stopped question.
+          return streamSSE(c, async (stream) => {
+            const send = (event: AskEvent) => stream.writeSSE({ data: JSON.stringify(event) });
+            let writing: Promise<void> = Promise.resolve();
+            let lastText = '';
+            try {
+              const res = await answer({
+                step: (step) => {
+                  writing = writing.then(() => send({ type: 'step', step }));
+                },
+                text: (text) => {
+                  if (text === lastText) return;
+                  lastText = text;
+                  writing = writing.then(() => send({ type: 'text', text }));
+                },
+                signal: c.req.raw.signal,
+              });
+              await writing;
+              await send({ type: 'done', res });
+            } catch (error) {
+              if (error instanceof AiAbortedError || c.req.raw.signal.aborted) return;
+              const known = error instanceof ApiError ? error : new ApiError('AI_UNAVAILABLE');
+              if (!(error instanceof ApiError)) console.error('ask stream failed', error);
+              await writing;
+              await send({
+                type: 'error',
+                error: {
+                  code: known.code,
+                  ...(known.details === undefined ? {} : { details: known.details }),
+                },
+              });
+            }
+          });
         }),
       )
       // The person's own conversations with Tanya AI, newest first (ai/conversations.ts).

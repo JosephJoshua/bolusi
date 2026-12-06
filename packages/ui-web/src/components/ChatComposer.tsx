@@ -1,7 +1,7 @@
 /**
- * The message field of a chat (Tanya AI) on the PC: one rounded box that grows with the text, a
- * microphone beside the text while the device can listen, and one round button that sends, or stops
- * the answer that is coming. Enter sends; Shift+Enter starts a new line. No label above the field:
+ * The message field of a chat (Tanya AI) on the PC: one rounded box that grows with the text, and
+ * one round button at its end that does what the moment needs, as on the phone. Empty, it speaks
+ * (when the device can listen); with text, it sends; while an answer comes, it stops. Enter sends; Shift+Enter starts a new line. No label above the field:
  * the placeholder and the page say what it is for, and every button's name is read aloud.
  */
 import { clsx } from 'clsx';
@@ -22,7 +22,7 @@ export interface ChatComposerProps {
   readonly send: string;
   /** Set while an answer is coming: the round button stops it. */
   readonly stop?: { readonly label: string; readonly onClick: () => void } | undefined;
-  /** Set when the device can listen. */
+  /** Set when the device can listen: shown while the field is empty. */
   readonly speak?: { readonly label: string; readonly onClick: () => void } | undefined;
   readonly testId?: string;
 }
@@ -69,20 +69,31 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, ChatComposerProps>(
           className="max-h-48 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-body text-text outline-none [field-sizing:content] placeholder:text-text-muted"
           data-testid={`${testId}.field`}
         />
-        {speak === undefined ? null : (
+        {stop !== undefined ? (
+          <Tooltip label={stop.label}>
+            <button
+              type="button"
+              aria-label={stop.label}
+              onClick={stop.onClick}
+              className={clsx(ROUND, 'bg-text text-surface hover:opacity-85')}
+              data-testid={`${testId}.stop`}
+            >
+              <Square size={14} fill="currentColor" aria-hidden />
+            </button>
+          </Tooltip>
+        ) : speak !== undefined && value.trim() === '' ? (
           <Tooltip label={speak.label}>
             <button
               type="button"
               aria-label={speak.label}
               onClick={speak.onClick}
-              className={clsx(ROUND, 'text-text-muted hover:bg-border/60 hover:text-text')}
+              className={clsx(ROUND, 'text-text hover:bg-border/60')}
               data-testid={`${testId}.speak`}
             >
               <Mic size={18} aria-hidden />
             </button>
           </Tooltip>
-        )}
-        {stop === undefined ? (
+        ) : (
           <Tooltip label={send}>
             <button
               type="button"
@@ -98,18 +109,6 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, ChatComposerProps>(
               data-testid={`${testId}.send`}
             >
               <ArrowUp size={18} strokeWidth={2.5} aria-hidden />
-            </button>
-          </Tooltip>
-        ) : (
-          <Tooltip label={stop.label}>
-            <button
-              type="button"
-              aria-label={stop.label}
-              onClick={stop.onClick}
-              className={clsx(ROUND, 'bg-text text-surface hover:opacity-85')}
-              data-testid={`${testId}.stop`}
-            >
-              <Square size={14} fill="currentColor" aria-hidden />
             </button>
           </Tooltip>
         )}

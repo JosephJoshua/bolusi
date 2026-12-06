@@ -105,6 +105,7 @@ export {
   type ChatHistoryState,
   type ChatKept,
   type ChatState,
+  type ChatFollow,
   type ChatTurn,
 } from './chat.js';
 export {

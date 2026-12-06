@@ -227,6 +227,67 @@ describe('Tanya AI', () => {
     });
     expect(await run(async () => jsonResponse(504, {}))).toEqual({ kind: 'offline' });
   });
+
+  const streamed = (events: readonly unknown[]) =>
+    new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''), {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+
+  test('a streamed answer tells each step and the words as they come, then lands whole', async () => {
+    const doFetch = vi.fn(async () =>
+      streamed([
+        { type: 'step', step: { kind: 'planning' } },
+        { type: 'step', step: { kind: 'counting', measures: ['repair.received'] } },
+        { type: 'text', text: 'Tidak' },
+        { type: 'text', text: 'Tidak ada servisan.' },
+        { type: 'done', res: RES },
+      ]),
+    );
+    const steps: unknown[] = [];
+    const texts: string[] = [];
+    const outcome = await ask(doFetch as unknown as typeof fetch)(
+      { actingUserId: 'u-owner', question: 'Berapa servisan hari ini?' },
+      { onStep: (step) => steps.push(step), onText: (text) => texts.push(text) },
+    );
+    expect(outcome).toEqual({ kind: 'answered', res: RES });
+    expect(steps).toEqual([
+      { kind: 'planning' },
+      { kind: 'counting', measures: ['repair.received'] },
+    ]);
+    expect(texts).toEqual(['Tidak', 'Tidak ada servisan.']);
+    const [, init] = (doFetch.mock.calls[0] as unknown as [string, RequestInit])!;
+    expect((init.headers as Record<string, string>)['Accept']).toBe('text/event-stream');
+  });
+
+  test('an error after the stream began says why; stopping aborts the request', async () => {
+    const failing = vi.fn(async () =>
+      streamed([
+        { type: 'step', step: { kind: 'planning' } },
+        { type: 'error', error: { code: 'AI_BUDGET_USED' } },
+      ]),
+    );
+    expect(
+      await ask(failing as unknown as typeof fetch)({ actingUserId: 'u', question: 'q' }),
+    ).toEqual({ kind: 'budget' });
+
+    const stop = new AbortController();
+    let sentSignal: AbortSignal | undefined;
+    const hanging = vi.fn((_url: string, init: RequestInit) => {
+      sentSignal = init.signal ?? undefined;
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    });
+    const asked = ask(hanging as unknown as typeof fetch)(
+      { actingUserId: 'u', question: 'q' },
+      { signal: stop.signal },
+    );
+    await vi.waitFor(() => expect(hanging).toHaveBeenCalled());
+    stop.abort();
+    expect(await asked).toEqual({ kind: 'offline' });
+    expect(sentSignal?.aborted).toBe(true);
+  });
 });
 
 describe('a question asked out loud', () => {

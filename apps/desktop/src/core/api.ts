@@ -2,6 +2,7 @@
 // event names. Types only, so both sides share them without either bundling the other.
 import type { ActiveSession, PinAttemptRow } from '@bolusi/core';
 import type { DeviceInfo } from '@bolusi/device/models/settings/model';
+import type { AskStep } from '@bolusi/schemas';
 import type { SwitcherUser } from '@bolusi/device/models/switcher/model';
 import type { SyncStatusInput } from '@bolusi/device/models/sync-status/model';
 import type { DeviceStatus } from '@bolusi/device/navigation/zone';
@@ -75,7 +76,13 @@ export const CORE_EVENTS = {
   state: 'state',
   repairChanged: 'repair.changed',
   handoff: 'handoff',
+  askProgress: 'assistant.progress',
 } as const;
+
+/** A Tanya AI question being answered (`assistant.ask` with an id): what it does now, or its text. */
+export type AskProgress =
+  | { readonly askId: string; readonly step: AskStep }
+  | { readonly askId: string; readonly text: string };
 
 /** What a photo or signature handed to the core became. */
 export type CoreCaptureOutcome =

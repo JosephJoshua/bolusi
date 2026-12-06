@@ -140,6 +140,7 @@ import {
   readForActing,
 } from './acting.js';
 import type {
+  AskProgress,
   CoreState,
   CoreVideoLoad,
   CoreVideoOutcome,
@@ -198,6 +199,8 @@ export interface CoreHost {
   onRepairChanged(listener: (change: RepairChange | null) => void): () => void;
   /** Fires with what the paired phone did (the phone handoff). */
   onHandoff(listener: (event: HandoffEvent) => void): () => void;
+  /** Fires as a Tanya AI question asked with an id is answered; returns the unsubscribe. */
+  onAskProgress(listener: (progress: AskProgress) => void): () => void;
   stop(): Promise<void>;
 }
 
@@ -366,6 +369,9 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   const stateListeners = new Set<(state: CoreState) => void>();
   const repairListeners = new Set<(change: RepairChange | null) => void>();
   const handoffListeners = new Set<(event: HandoffEvent) => void>();
+  const askListeners = new Set<(progress: AskProgress) => void>();
+  // Questions being answered, by the window's id for them, so the window can stop one.
+  const asking = new Map<string, AbortController>();
   // The phone handoff talks to the server with this PC's token, so it lives here; the window gets
   // ids and what the phone sent, and keeps that through `media.*` like its own capture.
   const handoff = createHandoffClient({
@@ -1116,8 +1122,31 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       aiLimitsFor(userId).set(target, monthlyRp),
 
     // ── Tanya AI (online only; answered on the server, as the signed-in person) ────────────────
-    'assistant.ask': (userId: string, question: string, conversationId?: string) =>
-      assistantFor(userId).ask(question, conversationId),
+    'assistant.ask': async (
+      userId: string,
+      question: string,
+      conversationId?: string,
+      askId?: string,
+    ) => {
+      if (askId === undefined) return assistantFor(userId).ask(question, conversationId);
+      const abort = new AbortController();
+      asking.set(askId, abort);
+      const tell = (progress: AskProgress) => {
+        for (const listener of askListeners) listener(progress);
+      };
+      try {
+        return await assistantFor(userId).ask(question, conversationId, {
+          signal: abort.signal,
+          onStep: (step) => tell({ askId, step }),
+          onText: (text) => tell({ askId, text }),
+        });
+      } finally {
+        asking.delete(askId);
+      }
+    },
+    'assistant.stopAsk': (askId: string) => {
+      asking.get(askId)?.abort();
+    },
     'assistant.conversations': (userId: string) => assistantFor(userId).conversations(),
     'assistant.openConversation': (userId: string, id: string) =>
       assistantFor(userId).openConversation(id),
@@ -1383,6 +1412,10 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     onRepairChanged(listener) {
       repairListeners.add(listener);
       return () => repairListeners.delete(listener);
+    },
+    onAskProgress(listener) {
+      askListeners.add(listener);
+      return () => askListeners.delete(listener);
     },
     onHandoff(listener) {
       handoffListeners.add(listener);

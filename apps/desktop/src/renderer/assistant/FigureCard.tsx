@@ -137,7 +137,8 @@ export function FigureCard({
           ))}
         </ul>
       )}
-      {footer}
+      {/* Pinned to the bottom, so cards side by side keep their links on one line. */}
+      {footer === undefined || footer === null ? null : <div className="mt-auto">{footer}</div>}
     </div>
   );
 }

@@ -959,7 +959,6 @@ const source = {
           parts: 'Sparepart apa yang paling banyak terpakai bulan ini?',
           stock: 'Berapa stok LCD iPhone 11 di tiap toko?',
         },
-        answerLabel: 'Jawaban AI',
         dayRows: 'Rincian per hari',
         dayRowsHide: 'Tutup rincian',
         peak: 'Tertinggi {amount} ({day})',
@@ -1049,6 +1048,12 @@ const source = {
           usualUpTo: 'biasanya paling banyak {amount}',
           high: 'Di atas biasanya',
           low: 'Di bawah biasanya',
+        },
+        step: {
+          planning: 'Memahami pertanyaan…',
+          counting: 'Menghitung {measures}…',
+          writing: 'Menulis jawaban…',
+          and: 'dan',
         },
       },
       charts: {
@@ -2310,7 +2315,6 @@ export const resources = {
             parts: 'Which spare parts were used most this month?',
             stock: 'How many iPhone 11 LCDs are in stock at each store?',
           },
-          answerLabel: 'AI answer',
           dayRows: 'Day by day',
           dayRowsHide: 'Hide day by day',
           peak: 'Highest {amount} ({day})',
@@ -2399,6 +2403,12 @@ export const resources = {
             usualUpTo: 'usually at most {amount}',
             high: 'Above usual',
             low: 'Below usual',
+          },
+          step: {
+            planning: 'Reading the question…',
+            counting: 'Counting {measures}…',
+            writing: 'Writing the answer…',
+            and: 'and',
           },
         },
         charts: {

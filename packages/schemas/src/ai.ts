@@ -482,6 +482,35 @@ export const AskRes = z.object({
 });
 export type AskRes = z.infer<typeof AskRes>;
 
+/**
+ * POST /v1/ai/ask asked with `Accept: text/event-stream`: the answer as it comes, one JSON event per
+ * `data:` line. What the assistant is doing now, then the answer's text as it is written (the whole
+ * text so far each time; '' when it starts over on another model), then the whole answer, kept.
+ */
+export const AskStep = z.discriminatedUnion('kind', [
+  /** Reading the question and choosing what to count. */
+  z.object({ kind: z.literal('planning') }).strict(),
+  /** Counting these figures. */
+  z.object({ kind: z.literal('counting'), measures: z.array(z.enum(AI_MEASURES)) }).strict(),
+  /** Writing the answer from what was counted. */
+  z.object({ kind: z.literal('writing') }).strict(),
+]);
+export type AskStep = z.infer<typeof AskStep>;
+
+export const AskEvent = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('step'), step: AskStep }).strict(),
+  z.object({ type: z.literal('text'), text: z.string() }).strict(),
+  z.object({ type: z.literal('done'), res: AskRes }).strict(),
+  /** The same error the plain request answers with, once the stream has begun. */
+  z
+    .object({
+      type: z.literal('error'),
+      error: z.object({ code: z.string(), details: z.record(z.string(), z.unknown()).optional() }),
+    })
+    .strict(),
+]);
+export type AskEvent = z.infer<typeof AskEvent>;
+
 // ============ /v1/ai/transcribe ============
 /** The longest question asked out loud; the recording stops itself here. */
 export const AI_VOICE_MAX_SECONDS = 60;

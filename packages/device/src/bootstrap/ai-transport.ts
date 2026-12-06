@@ -14,7 +14,9 @@ export type { TranscribeOutcome };
 import { StaffAdminError } from '@bolusi/core';
 import {
   AiUsageRes,
+  AskEvent,
   AskRes,
+  type AskStep,
   ChartsRes,
   OverviewRes,
   type OverviewReq,
@@ -198,49 +200,148 @@ export const AI_ASK_TIMEOUT_MS = 90_000;
 export type AskOutcome =
   { readonly kind: 'answered'; readonly res: AskRes } | { readonly kind: AssistantFailure };
 
+/** How a question being answered is followed: what it is doing now, and its answer as it is written. */
+export interface AskFollow {
+  /** Aborted when the person stops waiting: the server stops the answer too. */
+  readonly signal?: AbortSignal;
+  readonly onStep?: (step: AskStep) => void;
+  /** The answer's text so far; '' when it starts over. */
+  readonly onText?: (soFar: string) => void;
+}
+
 /** "Tanya AI": a question answered from the business's figures, asked as the signed-in person. */
-export type AssistantPort = (input: {
-  readonly actingUserId: string;
-  readonly question: string;
-  /** The conversation it follows on from; absent, it starts one. */
-  readonly conversationId?: string;
-}) => Promise<AskOutcome>;
+export type AssistantPort = (
+  input: {
+    readonly actingUserId: string;
+    readonly question: string;
+    /** The conversation it follows on from; absent, it starts one. */
+    readonly conversationId?: string;
+  },
+  follow?: AskFollow,
+) => Promise<AskOutcome>;
+
+/**
+ * The events of a streamed answer (AskEvent), one per `data:` line, as they arrive. A fetch that
+ * cannot hand over a body as it comes (a runtime without streams) yields them all at the end, so the
+ * answer still lands, only not word by word.
+ */
+async function* askEvents(response: Response): AsyncGenerator<AskEvent> {
+  const parse = (line: string): AskEvent | null => {
+    if (!line.startsWith('data:')) return null;
+    let json: unknown;
+    try {
+      json = JSON.parse(line.slice(5).trim());
+    } catch {
+      return null;
+    }
+    const parsed = AskEvent.safeParse(json);
+    return parsed.success ? parsed.data : null;
+  };
+  const reader = response.body?.getReader();
+  if (reader === undefined) {
+    for (const line of (await response.text()).split('\n')) {
+      const event = parse(line.replace(/\r$/, ''));
+      if (event !== null) yield event;
+    }
+    return;
+  }
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    const chunk = await reader.read();
+    buffer += chunk.value === undefined ? '' : decoder.decode(chunk.value, { stream: !chunk.done });
+    let end: number;
+    while ((end = buffer.indexOf('\n')) >= 0) {
+      const event = parse(buffer.slice(0, end).replace(/\r$/, ''));
+      buffer = buffer.slice(end + 1);
+      if (event !== null) yield event;
+    }
+    if (chunk.done) return;
+  }
+}
+
+/** A failure the server named, as the person is told it. */
+function askFailure(code: string): AskOutcome {
+  switch (code) {
+    case 'AI_BUDGET_USED':
+      return { kind: 'budget' };
+    case 'PERMISSION_DENIED':
+    case 'UNAUTHENTICATED':
+      return { kind: 'denied' };
+    default:
+      return { kind: 'unavailable' };
+  }
+}
 
 export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
   const doFetch = config.fetchImpl ?? fetch;
-  return async ({ actingUserId, question, conversationId }) => {
+  return async ({ actingUserId, question, conversationId }, follow = {}) => {
     const token = await config.deviceToken();
     if (token === null) return { kind: 'denied' };
     const proof = (await config.personSession?.(actingUserId)) ?? null;
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), AI_ASK_TIMEOUT_MS);
-    let response: Response;
+    // Waiting ends when the person stops, or when no word has come for this long.
+    let timer = setTimeout(() => abort.abort(), AI_ASK_TIMEOUT_MS);
+    const stillComing = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => abort.abort(), AI_ASK_TIMEOUT_MS);
+    };
+    const stop = () => abort.abort();
+    follow.signal?.addEventListener('abort', stop);
     try {
-      response = await doFetch(`${config.baseUrl}/v1/ai/ask`, {
-        method: 'POST',
-        signal: abort.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-          'X-Acting-User': actingUserId,
-          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
-        },
-        body: JSON.stringify({
-          question,
-          ...(conversationId === undefined ? {} : { conversationId }),
-        }),
-      });
-    } catch {
-      return { kind: 'offline' };
+      let response: Response;
+      try {
+        response = await doFetch(`${config.baseUrl}/v1/ai/ask`, {
+          method: 'POST',
+          signal: abort.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'text/event-stream',
+            Authorization: `Bearer ${token}`,
+            'X-Acting-User': actingUserId,
+            ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+          },
+          body: JSON.stringify({
+            question,
+            ...(conversationId === undefined ? {} : { conversationId }),
+          }),
+        });
+      } catch {
+        return { kind: 'offline' };
+      }
+      if (!response.ok) {
+        const outcome = await outcomeOf(response);
+        return outcome.kind === 'notYet' ? { kind: 'offline' } : outcome;
+      }
+      if (!(response.headers.get('Content-Type') ?? '').includes('text/event-stream')) {
+        const parsed = AskRes.safeParse(await response.json().catch(() => null));
+        return parsed.success ? { kind: 'answered', res: parsed.data } : { kind: 'unavailable' };
+      }
+      try {
+        for await (const event of askEvents(response)) {
+          stillComing();
+          switch (event.type) {
+            case 'step':
+              follow.onStep?.(event.step);
+              break;
+            case 'text':
+              follow.onText?.(event.text);
+              break;
+            case 'done':
+              return { kind: 'answered', res: event.res };
+            case 'error':
+              return askFailure(event.error.code);
+          }
+        }
+      } catch {
+        // The connection broke while the answer came.
+        return { kind: 'offline' };
+      }
+      return { kind: 'unavailable' };
     } finally {
       clearTimeout(timer);
+      follow.signal?.removeEventListener('abort', stop);
     }
-    if (response.ok) {
-      const parsed = AskRes.safeParse(await response.json().catch(() => null));
-      return parsed.success ? { kind: 'answered', res: parsed.data } : { kind: 'unavailable' };
-    }
-    const outcome = await outcomeOf(response);
-    return outcome.kind === 'notYet' ? { kind: 'offline' } : outcome;
   };
 }
 
