@@ -70,7 +70,7 @@ import {
   type PushRegistrationPorts,
 } from '../push/registration.js';
 import {
-  resolvePushShellRoute,
+  resolvePushRequest,
   type PushResponse,
   type PushRouteRequest,
   type PushRouterPort,
@@ -1056,15 +1056,15 @@ export function Root({
   /**
    * THE NOTIFICATION-TAP ROUTER (api/04-push §4/§6) — the production caller `resolvePushRoute` never
    * had. Subscribe to warm taps AND read the cold-start tap that launched the app from a killed state,
-   * resolve each through `resolvePushShellRoute`, and hand `App` a route to apply. `null` (an unknown
+   * resolve each through `resolvePushRequest`, and hand `App` a route to apply. `null` (an unknown
    * route, a missing id, a `sync` data-only wake) sets NOTHING — the positive control that keeps
    * "always navigates" from passing. A fresh object per tap so a repeat tap re-navigates.
    */
   useEffect(() => {
     if (pushRouter === undefined) return;
     const handle = (response: PushResponse): void => {
-      const route = resolvePushShellRoute(response.data);
-      if (route !== null) setPushRoute({ route });
+      const request = resolvePushRequest(response.data);
+      if (request !== null) setPushRoute({ ...request });
     };
     const unsubscribe = pushRouter.subscribeToResponses(handle);
     void pushRouter.getInitialResponse().then((initial) => {

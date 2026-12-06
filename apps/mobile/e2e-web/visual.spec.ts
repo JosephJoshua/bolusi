@@ -105,6 +105,8 @@ const MATRIX: readonly Row[] = [
     text: 'Berapa pembayaran masuk bulan ini?',
   },
   { screen: 'assistant', state: 'offline', testId: 'assistant-screen', text: 'Tanya AI' },
+  // Opened from the evening summary's notification: the summary first.
+  { screen: 'assistant', state: 'summary', testId: 'assistant-summary', text: 'Perlu dilihat' },
   // Beranda: the cards and saved charts counted now; no chart kept yet; with no connection it says so.
   { screen: 'beranda', state: 'ready', testId: 'beranda-screen', text: 'Pembayaran masuk' },
   {

@@ -947,11 +947,13 @@ export const ENTRIES: readonly HarnessEntry[] = [
     ),
   })),
 
-  // Tanya AI (owner, Manajer) — a question answered from two figures; no connection.
+  // Tanya AI (owner, Manajer) — a question answered from two figures; no connection; opened from
+  // the evening summary's notification on its store day.
   ...(
     [
       ['ready', {}],
       ['offline', { offline: true }],
+      ['summary', { summaryDay: '2026-11-30' }],
     ] as const
   ).map(([state, props]) => ({
     screen: 'assistant',

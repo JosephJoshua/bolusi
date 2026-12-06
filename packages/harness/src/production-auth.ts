@@ -27,6 +27,7 @@ import {
   mapControlSessionRow,
   statusLinkQuery,
   unpaidQrisChargesQuery,
+  summaryPushTenantsQuery,
   type ControlSessionAuthRecord,
   type DB,
   type DeviceAuthRecord,
@@ -53,6 +54,7 @@ export interface PgliteAuthDirectory {
     expiresAfter: number,
     settleMs: number,
   ): Promise<readonly UnpaidQrisChargeRecord[]>;
+  findSummaryPushTenants(): Promise<readonly string[]>;
 }
 
 /**
@@ -91,6 +93,10 @@ export function createPgliteAuthDirectory(db: Kysely<DB>): PgliteAuthDirectory {
     async findUnpaidQrisCharges(expiresAfter, settleMs) {
       const { rows } = await unpaidQrisChargesQuery(expiresAfter, settleMs).execute(db);
       return rows;
+    },
+    async findSummaryPushTenants() {
+      const { rows } = await summaryPushTenantsQuery().execute(db);
+      return rows.map((row) => row.tenantId);
     },
   };
 }

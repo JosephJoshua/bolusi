@@ -46,6 +46,7 @@
     "notificationsSummary": "Set in the phone’s settings",
     "notifyConflict": "Needs the owner’s decision",
     "notifyDevice": "Problems with store devices",
+    "notifySummary": "Nightly store summary",
     "deviceName": "Phone name",
     "store": "Store",
     "business": "Business",

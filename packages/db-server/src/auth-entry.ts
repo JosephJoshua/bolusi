@@ -19,6 +19,7 @@ import {
   loginCredentialQuery,
   mapControlSessionRow,
   statusLinkQuery,
+  summaryPushTenantsQuery,
   unpaidQrisChargesQuery,
 } from './auth-lookup-queries.js';
 
@@ -111,4 +112,13 @@ export async function findUnpaidQrisCharges(
 ): Promise<readonly UnpaidQrisChargeRecord[]> {
   const { rows } = await unpaidQrisChargesQuery(expiresAfter, settleMs).execute(getDb());
   return rows;
+}
+
+/**
+ * The businesses with an active phone to tell, for the evening summary push (ai/summary-push.ts).
+ * Cross-tenant, definer-gated; ids only.
+ */
+export async function findSummaryPushTenants(): Promise<readonly string[]> {
+  const { rows } = await summaryPushTenantsQuery().execute(getDb());
+  return rows.map((row) => row.tenantId);
 }

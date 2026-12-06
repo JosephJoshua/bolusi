@@ -68,6 +68,7 @@ const app = createApp({
   clientIp: productionClientIp,
   secureCookies: config.secureCookies,
   pushPort,
+  summaryPush: true,
   ...(config.webDir === undefined ? {} : { webDir: resolve(config.webDir) }),
   ...(systemKeyStore === undefined ? {} : { systemKeyStore }),
   ...(config.appUpdatesRepo === undefined

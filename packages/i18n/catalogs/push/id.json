@@ -7,6 +7,10 @@
     "title": "Peringatan perangkat",
     "body": "Ada masalah pada salah satu perangkat toko. Ketuk untuk memeriksa."
   },
+  "summary": {
+    "title": "Ringkasan hari ini",
+    "body": "Ringkasan toko hari ini sudah siap. Ketuk untuk melihat."
+  },
   "permission": {
     "title": "Aktifkan notifikasi?",
     "message": "Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.",

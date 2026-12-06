@@ -1121,7 +1121,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'assistant.conversations': (userId: string) => assistantFor(userId).conversations(),
     'assistant.openConversation': (userId: string, id: string) =>
       assistantFor(userId).openConversation(id),
-    'assistant.openSummary': (userId: string) => assistantFor(userId).openSummary(),
+    'assistant.openSummary': (userId: string, day?: string) =>
+      assistantFor(userId).openSummary(day),
     'assistant.removeConversation': (userId: string, id: string) =>
       assistantFor(userId).removeConversation(id),
     'assistant.rateTurn': (

@@ -65,8 +65,11 @@ export interface AssistantControls {
   readonly conversations: () => Promise<ConversationsOutcome>;
   /** A kept conversation, to read and ask on in. Never rejects. */
   readonly openConversation: (id: string) => Promise<OpenConversationOutcome>;
-  /** Today's summary as a conversation of the person's, counted now. Never rejects. */
-  readonly openSummary: () => Promise<OpenConversationOutcome>;
+  /**
+   * A store day's summary (today when absent) as a conversation of the person's, counted now.
+   * Never rejects.
+   */
+  readonly openSummary: (day?: string) => Promise<OpenConversationOutcome>;
   /** Deletes a conversation. Never rejects. */
   readonly removeConversation: (id: string) => Promise<'removed' | ChartsFailure>;
   /** Whether an answer helped. Never rejects. */
@@ -129,10 +132,10 @@ export function createAssistantControls(deps: {
           }
         : outcome;
     },
-    openSummary: async () => {
+    openSummary: async (day) => {
       const actingUserId = acting();
       if (actingUserId === null) return { kind: 'denied' };
-      const outcome = await deps.conversations.openSummary({ actingUserId });
+      const outcome = await deps.conversations.openSummary({ actingUserId, day });
       return outcome.kind === 'opened'
         ? {
             kind: 'opened',

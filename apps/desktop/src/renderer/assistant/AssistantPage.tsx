@@ -79,15 +79,15 @@ export function AssistantPage({
   controls,
   onBack,
   onOpenDraft,
-  startWithSummary = false,
+  summaryDay,
 }: {
   readonly controls: AssistantControls;
   /** Back to Beranda, where Tanya AI opens from. */
   readonly onBack: () => void;
   /** Opens a drafted piece of work filled on its usual page; absent where it cannot open. */
   readonly onOpenDraft?: ((draft: AiDraft) => void) | undefined;
-  /** Opens on today's summary (from the evening notification or Beranda) instead of a new chat. */
-  readonly startWithSummary?: boolean | undefined;
+  /** Opens on this store day's summary (from the evening notification or Beranda). */
+  readonly summaryDay?: string | undefined;
 }): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
@@ -135,15 +135,15 @@ export function AssistantPage({
     [controls, load],
   );
   const openSummary = useCallback(
-    () => load(SUMMARY_OPENING, controls.openSummary()),
+    (day?: string) => load(SUMMARY_OPENING, controls.openSummary(day)),
     [controls, load],
   );
   const started = useRef(false);
   useEffect(() => {
-    if (!startWithSummary || started.current) return;
+    if (summaryDay === undefined || started.current) return;
     started.current = true;
-    openSummary();
-  }, [openSummary, startWithSummary]);
+    openSummary(summaryDay);
+  }, [openSummary, summaryDay]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
@@ -171,7 +171,7 @@ export function AssistantPage({
             icon={ClipboardCheck}
             label={t('auth.assistant.summary.open')}
             busy={opening === SUMMARY_OPENING}
-            onClick={openSummary}
+            onClick={() => openSummary()}
             data-testid={`${TEST_ID}.summaryOpen`}
           />
           <h2 className="text-small font-semibold text-text-muted">

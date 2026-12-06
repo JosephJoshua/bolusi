@@ -81,6 +81,11 @@ export interface PushHarness extends TestHarness {
   seedUserPrefs(row: { userId: string; tenantId: string; locale: string }): Promise<void>;
   /** Grant `auth.device_read` to a user in a store (seeds role + role_permission + user_role). */
   grantDeviceRead(row: { tenantId: string; userId: string; storeId: string | null }): Promise<void>;
+  /** Grant permissions to a user in a store, through one role of their own. */
+  grantPermissions(
+    row: { tenantId: string; userId: string; storeId: string | null },
+    permissionIds: readonly string[],
+  ): Promise<void>;
   /** Insert a `surfaced` conflict row (owner handle). Returns the conflict id. */
   seedConflict(row: { tenantId: string; storeId: string | null; seed: string }): Promise<string>;
   /** Revoke a device (owner handle) — status flip only (the delete-on-revoke path is revoke.test). */
@@ -150,6 +155,41 @@ export async function makePushHarness(): Promise<PushHarness> {
     return insertDevice(seed, tenantId, storeId);
   }
 
+  async function grantPermissions(
+    row: { tenantId: string; userId: string; storeId: string | null },
+    permissionIds: readonly string[],
+  ): Promise<void> {
+    const roleId = detUuid(`role:${row.userId}:${row.storeId ?? 'tenant'}`);
+    await db
+      .insertInto('roles')
+      .values({
+        id: roleId,
+        tenantId: row.tenantId,
+        name: `owner-${roleId.slice(0, 6)}`,
+        scopeType: 'store',
+        createdAt: 1,
+      })
+      .execute();
+    await db
+      .insertInto('rolePermissions')
+      .values(
+        permissionIds.map((permissionId) => ({ tenantId: row.tenantId, roleId, permissionId })),
+      )
+      .execute();
+    await db
+      .insertInto('userRoles')
+      .values({ tenantId: row.tenantId, userId: row.userId, roleId, storeId: row.storeId })
+      .execute();
+    // A store grant counts only where the user is a member.
+    if (row.storeId !== null) {
+      await db
+        .insertInto('userStores')
+        .values({ tenantId: row.tenantId, userId: row.userId, storeId: row.storeId })
+        .onConflict((oc) => oc.doNothing())
+        .execute();
+    }
+  }
+
   return {
     ...harness,
     db,
@@ -177,35 +217,8 @@ export async function makePushHarness(): Promise<PushHarness> {
         .onConflict((oc) => oc.column('userId').doUpdateSet({ locale: row.locale, updatedAt: 1 }))
         .execute();
     },
-    async grantDeviceRead(row) {
-      const roleId = detUuid(`role:${row.userId}:${row.storeId ?? 'tenant'}`);
-      await db
-        .insertInto('roles')
-        .values({
-          id: roleId,
-          tenantId: row.tenantId,
-          name: `owner-${roleId.slice(0, 6)}`,
-          scopeType: 'store',
-          createdAt: 1,
-        })
-        .execute();
-      await db
-        .insertInto('rolePermissions')
-        .values({ tenantId: row.tenantId, roleId, permissionId: 'auth.device_read' })
-        .execute();
-      await db
-        .insertInto('userRoles')
-        .values({ tenantId: row.tenantId, userId: row.userId, roleId, storeId: row.storeId })
-        .execute();
-      // A store grant counts only where the user is a member.
-      if (row.storeId !== null) {
-        await db
-          .insertInto('userStores')
-          .values({ tenantId: row.tenantId, userId: row.userId, storeId: row.storeId })
-          .onConflict((oc) => oc.doNothing())
-          .execute();
-      }
-    },
+    grantDeviceRead: (row) => grantPermissions(row, ['auth.device_read']),
+    grantPermissions,
     async seedConflict(row) {
       const id = detUuid(`conflict:${row.seed}`);
       await db

@@ -51,6 +51,7 @@ const source = {
         notificationsSummary: 'Atur di pengaturan HP',
         notifyConflict: 'Perlu keputusan pemilik',
         notifyDevice: 'Masalah perangkat toko',
+        notifySummary: 'Ringkasan toko setiap malam',
         deviceName: 'Nama HP',
         store: 'Toko',
         business: 'Usaha',
@@ -1307,6 +1308,10 @@ const source = {
         title: 'Peringatan perangkat',
         body: 'Ada masalah pada salah satu perangkat toko. Ketuk untuk memeriksa.',
       },
+      summary: {
+        title: 'Ringkasan hari ini',
+        body: 'Ringkasan toko hari ini sudah siap. Ketuk untuk melihat.',
+      },
       permission: {
         title: 'Aktifkan notifikasi?',
         message: 'Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.',
@@ -1379,6 +1384,7 @@ export const resources = {
           notificationsSummary: 'Set in the phone’s settings',
           notifyConflict: 'Needs the owner’s decision',
           notifyDevice: 'Problems with store devices',
+          notifySummary: 'Nightly store summary',
           deviceName: 'Phone name',
           store: 'Store',
           business: 'Business',
@@ -2653,6 +2659,7 @@ export const resources = {
           title: 'Device alert',
           body: 'Something needs attention on one of your store’s devices. Tap to check.',
         },
+        summary: { title: 'Today’s summary', body: 'Today’s store summary is ready. Tap to view.' },
         permission: {
           title: 'Turn on notifications?',
           message: 'So you know when something needs a look, even when the app is closed.',

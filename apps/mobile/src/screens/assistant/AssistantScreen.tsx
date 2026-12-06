@@ -70,8 +70,8 @@ export interface AssistantScreenProps {
   readonly onClose: () => void;
   /** Opens a drafted piece of work filled on its usual screen; absent where it cannot open. */
   readonly onOpenDraft?: ((draft: AiDraft) => void) | undefined;
-  /** Opens on today's summary (from the evening notification or Beranda) instead of a new chat. */
-  readonly startWithSummary?: boolean | undefined;
+  /** Opens on this store day's summary (from the evening notification or Beranda). */
+  readonly summaryDay?: string | undefined;
 }
 
 const NO_RECORDER = (): undefined => undefined;
@@ -84,7 +84,7 @@ export function AssistantScreen({
   useVoiceRecorder = NO_RECORDER,
   onClose,
   onOpenDraft,
-  startWithSummary = false,
+  summaryDay,
 }: AssistantScreenProps): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
@@ -150,15 +150,15 @@ export function AssistantScreen({
     [controls, load],
   );
   const openSummary = useCallback(
-    () => load(SUMMARY_OPENING, controls.openSummary()),
+    (day?: string) => load(SUMMARY_OPENING, controls.openSummary(day)),
     [controls, load],
   );
   const started = useRef(false);
   useEffect(() => {
-    if (!startWithSummary || started.current) return;
+    if (summaryDay === undefined || started.current) return;
     started.current = true;
-    openSummary();
-  }, [openSummary, startWithSummary]);
+    openSummary(summaryDay);
+  }, [openSummary, summaryDay]);
 
   return (
     <AppShell
@@ -292,7 +292,7 @@ export function AssistantScreen({
           onAsk={chat.ask}
           onRate={chat.rate}
           onOpenDraft={onOpenDraft}
-          onOpenSummary={openSummary}
+          onOpenSummary={() => openSummary()}
           summaryOpening={opening === SUMMARY_OPENING}
           figureFooter={(key, spec) => (
             <SaveChart

@@ -425,6 +425,7 @@ function RowIcon({ name }: { readonly name: IconName }): React.JSX.Element {
 const NOTIFICATION_KEY = {
   conflict: 'core.settings.notifyConflict',
   device: 'core.settings.notifyDevice',
+  summary: 'core.settings.notifySummary',
 } as const satisfies Record<MutablePushCategory, string>;
 
 /** Brand names, the same in every language. */

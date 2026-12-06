@@ -1,6 +1,6 @@
 /**
  * "Tanya AI" in the visual harness: the real `AssistantScreen` over canned answers. `offline`
- * answers every question with no connection.
+ * answers every question with no connection; `summaryDay` opens as the evening notification does.
  */
 import {
   createDemoAssistantControls,
@@ -13,8 +13,10 @@ import { BerandaScreen } from '../screens/assistant/BerandaScreen.js';
 
 export function AssistantDemo({
   offline = false,
+  summaryDay,
 }: {
   readonly offline?: boolean;
+  readonly summaryDay?: string;
 }): React.JSX.Element {
   const controls = useMemo(
     () =>
@@ -30,6 +32,7 @@ export function AssistantDemo({
     <AssistantScreen
       controls={controls}
       useVoiceRecorder={useDemoVoiceRecorder}
+      summaryDay={summaryDay}
       onClose={() => undefined}
     />
   );

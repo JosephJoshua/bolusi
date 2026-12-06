@@ -16,13 +16,16 @@
 // is `deps.onConflictSurfaced`'s default (deps.ts), and `sendDeviceAlert` fires from BOTH the
 // revocation hook (app.ts → revocationHooks) and the anomaly hook (`deps.onDeviceAnomaly`, fired
 // post-commit by the push pipeline). They receive a `PushDeliveryDeps` built once in `resolveDeps`.
+import { PLATFORM_PERMISSION } from '@bolusi/core';
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
+import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 
 import { hasPermission } from '../auth/permissions.js';
 import type { SurfacedConflict } from '../sync/conflict-detection.js';
 import {
   composeConflict,
   composeDevice,
+  composeSummary,
   composeSync,
   resolveLocale,
   type ComposedPush,
@@ -33,6 +36,9 @@ import { invalidateFromTickets, scheduleReceiptPoll, type ReceiptScheduler } fro
 
 /** api/02-auth §... permission a `device`-category recipient's user must hold (api/04-push §3). */
 const DEVICE_READ = 'auth.device_read';
+
+/** Who is told the evening summary is ready: owners, who ask Tanya AI and read supplier bills. */
+const SUMMARY_READERS = [PLATFORM_PERMISSION.aiAsk, PURCHASING_PERMISSION.bills];
 
 /** At most one `sync` push per device per this window (api/04-push §6). */
 export const SYNC_COALESCE_MS = 60_000;
@@ -213,32 +219,7 @@ export async function sendDeviceAlert(
 ): Promise<void> {
   try {
     const messages = await deps.forTenant(params.tenantId, async (db) => {
-      const candidates = await db
-        .selectFrom('pushTokens as pt')
-        .innerJoin('devices as d', 'd.id', 'pt.deviceId')
-        .leftJoin('userPrefs as up', 'up.userId', 'pt.userId')
-        .select([
-          'pt.deviceId as deviceId',
-          'pt.expoPushToken as token',
-          'pt.userId as userId',
-          'd.storeId as storeId',
-          'up.locale as locale',
-        ])
-        .where('d.status', '=', 'active')
-        .where('pt.userId', 'is not', null)
-        .execute();
-
-      const eligible: Recipient[] = [];
-      for (const c of candidates) {
-        if (c.userId === null) continue; // guarded by SQL, re-checked for the type narrowing
-        const owner = await hasPermission(db, {
-          userId: c.userId,
-          tenantId: params.tenantId,
-          storeId: c.storeId,
-          permissionId: DEVICE_READ,
-        });
-        if (owner) eligible.push({ deviceId: c.deviceId, token: c.token, locale: c.locale });
-      }
+      const eligible = await holderRecipients(db, params.tenantId, [DEVICE_READ]);
       return outgoing(eligible, (r) =>
         composeDevice(params.aboutDeviceId, resolveLocale(localeRow(r))),
       );
@@ -248,6 +229,69 @@ export async function sendDeviceAlert(
     deps.logger?.({
       kind: 'dispatch_failed',
       category: 'device',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * Active devices whose REGISTERED user holds every one of `permissionIds` in that device's store
+ * scope; a device with `user_id = null` gets none (10-db §8).
+ */
+async function holderRecipients(
+  db: TenantDb,
+  tenantId: string,
+  permissionIds: readonly string[],
+): Promise<Recipient[]> {
+  const candidates = await db
+    .selectFrom('pushTokens as pt')
+    .innerJoin('devices as d', 'd.id', 'pt.deviceId')
+    .leftJoin('userPrefs as up', 'up.userId', 'pt.userId')
+    .select([
+      'pt.deviceId as deviceId',
+      'pt.expoPushToken as token',
+      'pt.userId as userId',
+      'd.storeId as storeId',
+      'up.locale as locale',
+    ])
+    .where('d.status', '=', 'active')
+    .where('pt.userId', 'is not', null)
+    .execute();
+  const eligible: Recipient[] = [];
+  for (const c of candidates) {
+    const userId = c.userId;
+    if (userId === null) continue; // guarded by SQL, re-checked for the type narrowing
+    let holds = true;
+    for (const permissionId of permissionIds) {
+      holds =
+        holds && (await hasPermission(db, { userId, tenantId, storeId: c.storeId, permissionId }));
+    }
+    if (holds) eligible.push({ deviceId: c.deviceId, token: c.token, locale: c.locale });
+  }
+  return eligible;
+}
+
+/**
+ * `summary` (docs/ai.md, "Evening summary"): the store day `day` is ready. Targets the owners'
+ * devices: a registered user who may ask Tanya AI and reads supplier bills (the owner mark Beranda
+ * lands on), in that device's store.
+ */
+export async function sendSummaryReady(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; day: string },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) =>
+      outgoing(await holderRecipients(db, params.tenantId, SUMMARY_READERS), (r) =>
+        composeSummary(params.day, resolveLocale(localeRow(r))),
+      ),
+    );
+    await dispatch(deps, params.tenantId, 'summary', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'summary',
       tenantId: params.tenantId,
       error: err instanceof Error ? err.message : String(err),
     });
