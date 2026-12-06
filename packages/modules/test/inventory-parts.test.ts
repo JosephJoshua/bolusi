@@ -244,6 +244,32 @@ describe('putting parts back', () => {
     expect(await out(h, s, lcd)).toBe(1);
   });
 
+  test('on a shared device the owner proves a correction with the approval PIN, not a take in work', async () => {
+    let proven = true;
+    const h = await openRepairHarness(6210, undefined, { decisionProven: () => proven });
+    open.push(h);
+    const lcd = await addItem(h, 'LCD', 5);
+    const s = await inWork(h);
+    proven = false;
+    // A take while the servisan is in work decides nothing, whoever makes it.
+    await h.runInventory('takePart', { itemId: lcd, qty: 1, use: s.use }, h.storeOwnerId);
+    await h.run(
+      'markRepaired',
+      { ticketId: s.ticketId, afterPhotos: [h.photo(2)] },
+      h.technicianId,
+    );
+
+    // A part onto a finished servisan leaves the shelf with no work for it: the owner's PIN.
+    await expectRefused(
+      h.runInventory('takePart', { itemId: lcd, qty: 1, use: s.use }, h.storeOwnerId),
+      'PERMISSION_DENIED',
+      'platform.refusal.decisionNeedsPin',
+    );
+    proven = true;
+    await h.runInventory('takePart', { itemId: lcd, qty: 1, use: s.use }, h.storeOwnerId);
+    expect(await out(h, s, lcd)).toBe(2);
+  });
+
   test('a cancelled servisan keeps its parts out until an owner puts them back', async () => {
     const h = await harness(6203);
     const lcd = await addItem(h, 'LCD', 2);

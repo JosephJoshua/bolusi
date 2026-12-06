@@ -6,11 +6,13 @@ import { t } from '@bolusi/i18n';
 import {
   opensParts,
   opensOpname,
+  opensPriceCheck,
   opensTransfers,
   InventoryRuntimeProvider,
   NO_FILTER,
   PART_SORTABLE,
   PartsSection,
+  PriceCheckPage,
   OpnamePage,
   partsView,
   type PartsView,
@@ -113,6 +115,7 @@ type Page =
   // A warranty claim's intake starts from a draft made from the servisan it claims on.
   | { readonly kind: 'intake'; readonly claim?: IntakeDraft }
   | { readonly kind: 'parts' }
+  | { readonly kind: 'priceCheck' }
   | { readonly kind: 'prices' }
   | { readonly kind: 'purchasing'; readonly orderId?: string | undefined }
   | { readonly kind: 'transfers' }
@@ -311,8 +314,11 @@ function CounterPages({
   const [transfersFilter, setTransfersFilter] = useState<TransferFilter>('open');
   // Stock opname, for whoever counts the stock or runs and approves the store's counts.
   const showsOpname = showsParts && inventory !== undefined && opensOpname(inventory);
+  // Cek harga, for whoever may see sell prices as well as the stock.
+  const showsPriceCheck =
+    showsParts && inventory !== undefined && opensPriceCheck(inventory, sales);
   // Barang has sections when there is more than the stock to show.
-  const itemSections = showsPurchasing || showsTransfers || showsOpname;
+  const itemSections = showsPriceCheck || showsPurchasing || showsTransfers || showsOpname;
   // Stok, Belanja and Kiriman sit under Barang, which is no page of its own: its crumb only names the place.
   const itemsTrail = [{ key: 'items', label: ti('inventory.list.title') }];
   // Daftar harga sits under Servisan beside the board, for everyone who reads servisan.
@@ -519,6 +525,7 @@ function CounterPages({
                     (page.kind === 'parts' && !showsParts) ||
                     (page.kind === 'purchasing' && !showsPurchasing) ||
                     (page.kind === 'transfers' && !showsTransfers) ||
+                    (page.kind === 'priceCheck' && !showsPriceCheck) ||
                     (page.kind === 'opname' && !showsOpname),
                   onSelect: () => go({ kind: 'board' }),
                 },
@@ -592,6 +599,17 @@ function CounterPages({
                           active: page.kind === 'parts',
                           onSelect: () => go({ kind: 'parts' }),
                         },
+                        ...(showsPriceCheck
+                          ? [
+                              {
+                                key: 'priceCheck',
+                                label: ti('inventory.priceCheck.section'),
+                                icon: Tags,
+                                active: page.kind === 'priceCheck',
+                                onSelect: () => go({ kind: 'priceCheck' }),
+                              },
+                            ]
+                          : []),
                         ...(showsPurchasing
                           ? [
                               {
@@ -697,6 +715,17 @@ function CounterPages({
               place={
                 itemSections ? { title: ti('inventory.place.stock'), trail: itemsTrail } : undefined
               }
+            />
+          </SalesRuntimeProvider>
+        </InventoryRuntimeProvider>
+      ) : page.kind === 'priceCheck' &&
+        showsPriceCheck &&
+        inventory !== undefined &&
+        sales !== null ? (
+        <InventoryRuntimeProvider runtime={inventory}>
+          <SalesRuntimeProvider runtime={sales}>
+            <PriceCheckPage
+              place={{ title: ti('inventory.priceCheck.section'), trail: itemsTrail }}
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>

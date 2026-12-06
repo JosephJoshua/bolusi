@@ -1,6 +1,6 @@
 /**
  * ItemsHome — the Barang place at the shell's Barang tab: the store's stock and, as further
- * sections, Belanja for whoever buys from suppliers, Kiriman for whoever sends or receives parts
+ * sections, Cek harga for whoever may see sell prices, Belanja for whoever buys from suppliers, Kiriman for whoever sends or receives parts
  * between stores, and Stock opname for whoever counts the stock or runs and approves its counts. Every section stays mounted, so a filter or a half-written order or send is still
  * there after a look at another one. While a section has something
  * open it publishes its back to the shell, so hardware back closes it and the tabs step aside.
@@ -9,12 +9,13 @@ import {
   InventoryRuntimeProvider,
   OpnameSurface,
   PartsSurface,
+  PriceCheck,
   TransfersSurface,
   ti,
   type InventoryRuntime,
   type OpnameShow,
 } from '@bolusi/modules/inventory/screens';
-import { opensOpname, opensTransfers } from '@bolusi/modules/inventory';
+import { opensOpname, opensPriceCheck, opensTransfers } from '@bolusi/modules/inventory';
 import { opensPurchasing } from '@bolusi/modules/purchasing';
 import {
   PurchasingRuntimeProvider,
@@ -39,7 +40,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 
-type Section = 'stock' | 'orders' | 'transfers' | 'opname';
+type Section = 'stock' | 'prices' | 'orders' | 'transfers' | 'opname';
 
 /** What another place may open here: one stock view, or the orders. */
 export type ItemsOpenTarget =
@@ -84,23 +85,27 @@ export function ItemsHome({
   const buys = opensPurchasing(inventory, purchasing);
   const moves = opensTransfers(inventory);
   const counts = opensOpname(inventory);
+  const checksPrices = opensPriceCheck(inventory, sales);
   const [picked, setPicked] = useState<Section>('stock');
   // A section taken away (a grant changed) falls back to the stock.
   const section: Section =
     (picked === 'orders' && !buys) ||
     (picked === 'transfers' && !moves) ||
-    (picked === 'opname' && !counts)
+    (picked === 'opname' && !counts) ||
+    (picked === 'prices' && !checksPrices)
       ? 'stock'
       : picked;
   useToastScope(section);
   const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>({
     stock: null,
+    prices: null,
     orders: null,
     transfers: null,
     opname: null,
   });
   const guards = useRef<Record<Section, DiscardGuard | null>>({
     stock: null,
+    prices: null,
     orders: null,
     transfers: null,
     opname: null,
@@ -188,6 +193,9 @@ export function ItemsHome({
 
   const options = [
     { value: 'stock' as const, label: ti('inventory.place.stock') },
+    ...(checksPrices
+      ? [{ value: 'prices' as const, label: ti('inventory.priceCheck.section') }]
+      : []),
     ...(buys ? [{ value: 'orders' as const, label: tp('purchasing.list.title') }] : []),
     ...(moves ? [{ value: 'transfers' as const, label: ti('inventory.transfer.section') }] : []),
     ...(counts ? [{ value: 'opname' as const, label: ti('inventory.opname.section') }] : []),
@@ -229,6 +237,13 @@ export function ItemsHome({
           />
         </SalesRuntimeProvider>
       </View>
+      {checksPrices && sales !== null ? (
+        <View style={section === 'prices' ? styles.fill : styles.hidden}>
+          <SalesRuntimeProvider runtime={sales}>
+            <PriceCheck chrome={chrome} place={place} />
+          </SalesRuntimeProvider>
+        </View>
+      ) : null}
       {buys && purchasing !== undefined ? (
         <PurchasingRuntimeProvider runtime={purchasing}>
           <View style={section === 'orders' ? styles.fill : styles.hidden}>

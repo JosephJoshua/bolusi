@@ -211,11 +211,30 @@ describe('adding options at once', () => {
       },
       h.ownerId,
     )) as { itemIds: string[]; productId: string };
-    const rows = (await h.queryInventory('productOptions', { productId }, h.ownerId)).rows;
+    const rows = (await h.queryInventory('productOptions', { productIds: [productId] }, h.ownerId))
+      .rows;
     expect(rows.map((row) => [row['id'], row['name'], row['onHand']])).toEqual([
       [itemIds[1], 'Softcase Apple iPhone 13 Biru', 0],
       [itemIds[0], 'Softcase Apple iPhone 13 Hitam', 4],
     ]);
+  });
+
+  test('one read lists the options of several products', async () => {
+    const { h, categoryId } = await setup(70);
+    const add = async (fits: typeof IPHONE, value: string) =>
+      (
+        (await h.runInventory(
+          'addOptions',
+          { nameAuto: true, categoryId, fits, options: [{ value }] },
+          h.ownerId,
+        )) as { productId: string }
+      ).productId;
+    const first = await add(IPHONE, 'Hitam');
+    const second = await add(IPHONE, 'Biru');
+    const rows = (
+      await h.queryInventory('productOptions', { productIds: [first, second] }, h.ownerId)
+    ).rows;
+    expect(rows.map((row) => row['productId']).sort()).toEqual([first, second].sort());
   });
 
   test('joining an item that is no option yet makes it the product’s first', async () => {
@@ -226,7 +245,8 @@ describe('adding options at once', () => {
       { nameAuto: true, categoryId, fits: IPHONE, joinItemId: lone, options: [{ value: 'Biru' }] },
       h.ownerId,
     )) as { productId: string };
-    const rows = (await h.queryInventory('productOptions', { productId }, h.ownerId)).rows;
+    const rows = (await h.queryInventory('productOptions', { productIds: [productId] }, h.ownerId))
+      .rows;
     expect(rows.map((row) => row['name'])).toEqual([
       'Softcase Apple iPhone 13 Biru',
       'Softcase Apple iPhone 13 Hitam',

@@ -29,7 +29,7 @@ export function useProductOptions(part: ItemDetailRow): ProductOptions | null {
     async (rt) =>
       part.productId === null
         ? [{ ...part, values: part.values }]
-        : (await rt.query('productOptions', { productId: part.productId })).rows.filter(
+        : (await rt.query('productOptions', { productIds: [part.productId] })).rows.filter(
             (option) => !option.archived || option.id === part.id,
           ),
     `productOptions:${part.id}:${part.productId ?? ''}`,

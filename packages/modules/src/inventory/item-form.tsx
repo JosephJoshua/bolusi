@@ -169,7 +169,7 @@ export function useItemForm({
     async (rt) =>
       optionOf?.productId == null
         ? []
-        : (await rt.query('productOptions', { productId: optionOf.productId })).rows,
+        : (await rt.query('productOptions', { productIds: [optionOf.productId] })).rows,
     `itemFormOptions:${optionOf?.productId ?? ''}`,
   );
   const loadedCategories = categoryList.status === 'ready' ? categoryList.data : [];

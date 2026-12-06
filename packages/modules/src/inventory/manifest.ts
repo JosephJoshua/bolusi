@@ -156,8 +156,10 @@ export const INVENTORY_PERMISSIONS = {
   },
   [INVENTORY_PERMISSION.correctUse]: {
     scope: 'store',
+    // Parts taken onto a finished servisan leave the shelf with no work to show for them, so on a
+    // shared device the server checks who did it with their approval PIN.
     isDangerous: true,
-    decision: false,
+    decision: true,
     description:
       'Can take or put back parts on a servisan that is no longer being worked on, to correct it.',
   },
