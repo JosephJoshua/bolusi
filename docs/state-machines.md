@@ -112,13 +112,15 @@ stateDiagram-v2
   ordered --> partial: a delivery, something still to come
   partial --> received: everything came
   ordered --> received
-  partial --> over: a line came over its quantity
+  partial --> over: everything came, a line over its quantity
+  ordered --> over
   ordered --> cancelled: nothing more to wait for
   partial --> cancelled
 ```
 
-`partial`, `received` and `over` are folded from deliveries; two phones
-receiving offline never clash. A delivery recorded before a cancel still counts.
+`partial`, `received` and `over` are folded from deliveries (`orderStage`); two
+phones receiving offline never clash. An order stays `partial` while anything is
+still to come, even when another line already came over (`cameOver` flags it). A delivery recorded before a cancel still counts.
 A delivery that brings a part above the order is flagged by the server
 (`purchasing:order_over`) and waits in Perlu dicek until marked checked; the
 order offers "Retur kelebihan", a return prefilled with the extra.
