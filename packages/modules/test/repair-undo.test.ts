@@ -8,6 +8,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import { REPAIR_UNDO_GRACE_MS } from '../src/repair/constants.js';
 
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+import { judgedStore } from './support/judged-store.js';
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -227,4 +228,32 @@ test('another device folds the undo to the same servisan', async () => {
     here.technicianId,
     here.readyAt,
   ]);
+});
+
+test('a cancel folding between a start and its undo stands', async () => {
+  const {
+    first: owner,
+    second: bench,
+    server,
+    other,
+    push,
+    pull,
+    refused,
+  } = await judgedStore(991, open);
+  const ticketId = await opened(owner);
+  await push(owner);
+  await pull(bench);
+  await bench.run('startWork', { ticketId, beforePhotos: [bench.photo(1)] }, bench.technicianId);
+  // The owner's cancel is dated just after the start, the undo after both.
+  owner.advance(1_000_100);
+  await owner.run('cancelTicket', { ticketId, reason: 'Pelanggan batal' }, owner.storeOwnerId);
+  bench.advance(5_000);
+  await bench.run('undoChange', { ticketId, change: 'repair.work_started' }, bench.technicianId);
+  await push(bench);
+  await push(owner);
+  for (const h of [owner, bench, other]) await pull(h);
+  expect(refused).toStrictEqual([]);
+  for (const h of [server, owner, bench, other]) {
+    expect((await ticketOf(h, ticketId)).outcome).toBe('cancelled');
+  }
 });
