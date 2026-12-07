@@ -160,21 +160,6 @@ export function SupplierForm({
   const unchanged = supplier !== undefined && !changed;
   const [confirmArchive, setConfirmArchive] = useState(false);
 
-  const archiveSheet = confirmArchive ? (
-    <ConfirmSheet
-      title={archiveCopy.title}
-      message={archiveCopy.message}
-      confirmLabel={tp('purchasing.supplier.archive')}
-      onConfirm={() => {
-        setConfirmArchive(false);
-        save(true);
-      }}
-      cancelLabel={t('core.action.cancel')}
-      onCancel={() => setConfirmArchive(false)}
-      testID={`${testID}.archiveSheet`}
-    />
-  ) : null;
-
   return (
     <FlowScreen
       chrome={chrome}
@@ -189,7 +174,22 @@ export function SupplierForm({
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
-      overlay={archiveSheet}
+      overlay={
+        confirmArchive ? (
+          <ConfirmSheet
+            title={archiveCopy.title}
+            message={archiveCopy.message}
+            confirmLabel={tp('purchasing.supplier.archive')}
+            onConfirm={() => {
+              setConfirmArchive(false);
+              save(true);
+            }}
+            cancelLabel={t('core.action.cancel')}
+            onCancel={() => setConfirmArchive(false)}
+            testID={`${testID}.archiveSheet`}
+          />
+        ) : null
+      }
       testID={testID}
     >
       <View style={styles.fields}>
