@@ -25,7 +25,7 @@
   "refusal": {
     "alreadyRecorded": "This record already exists.",
     "documentNotFound": "This bill isn’t in this store.",
-    "notChargeable": "Can’t bill yet. The repair isn’t finished.",
+    "notChargeable": "Can’t bill this. The repair isn’t finished or the phone was released.",
     "chargeMismatch": "This was changed on another device, so the bill wasn’t recorded.",
     "aboveCharged": "The reduction is more than the bill.",
     "aboveOwed": "The down payment is more than what is still owed.",
