@@ -774,6 +774,7 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'repair_intake_options',
       entityId: world.tenantId,
       storeId: null,
+      schemaVersion: 4,
       payload: {
         list: 'checks',
         items: [
@@ -787,7 +788,7 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'repair_intake_options',
       entityId: world.tenantId,
       storeId: null,
-      schemaVersion: 2,
+      schemaVersion: 4,
       payload: {
         list: 'repairTypes',
         items: [
@@ -915,9 +916,9 @@ function journey(world: ChainWorld): OpSpec[] {
     onTicket('repair.slip_printed', { slip: 'intake' }),
     onTicket('repair.part_grades_checked', {}),
     onTicket('repair.status_link_made', statusLink(world, ticket)),
-    onTicket('repair.ticket_claimed', {}),
+    { ...onTicket('repair.ticket_claimed', { from: null }), schemaVersion: 2 },
     onTicket('repair.work_photos_added', { stage: 'before', photos: [photo(7)] }),
-    onTicket('repair.work_started', {}),
+    { ...onTicket('repair.work_started', {}), schemaVersion: 2 },
     {
       ...onTicket('repair.ticket_repair_types_changed', {
         repairTypes: [
@@ -982,9 +983,9 @@ function journey(world: ChainWorld): OpSpec[] {
     { ...onTicket('repair.work_paused', { note: 'Tunggu sparepart' }), id: id(0x2f0) },
     onTicket('repair.change_reverted', { undoes: [id(0x2f0)] }),
     onTicket('repair.work_paused', { note: 'Tunggu sparepart' }),
-    onTicket('repair.work_started', {}),
+    { ...onTicket('repair.work_started', {}), schemaVersion: 2 },
     onTicket('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
-    onTicket('repair.marked_repaired', { note: '' }),
+    { ...onTicket('repair.marked_repaired', { note: '' }), schemaVersion: 2 },
     onTicket('repair.pickup_reminded', {}),
     onTicket('repair.ticket_details_corrected', {
       device: { brand: 'Samsung', model: 'Galaxy A15', color: 'Hitam', imei: null },
