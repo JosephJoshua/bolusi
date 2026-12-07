@@ -389,7 +389,7 @@ describe('falsification — each wiring broken makes the cycle FAIL LOUDLY (§2.
   });
 });
 
-describe('"Kirim sekarang" answers the press (round 2 QA, F11)', () => {
+describe('"Sinkronkan sekarang" answers the press (round 2 QA, F11)', () => {
   test('sending shows at once, and a hung attempt that times out says it failed', async () => {
     const { client, transport } = await build({ online: true });
     await client.start();

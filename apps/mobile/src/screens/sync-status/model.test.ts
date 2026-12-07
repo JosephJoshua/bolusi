@@ -604,7 +604,7 @@ describe('a new device in its first sync', () => {
 });
 
 describe('the one filled action on Status data (design guide §2)', () => {
-  test('nothing waiting: nothing leads, "Kirim sekarang" stays a quiet link', () => {
+  test('nothing waiting: nothing leads, "Sinkronkan sekarang" stays a quiet link', () => {
     expect(syncLead(input(), true)).toBe('none');
   });
 
