@@ -466,9 +466,11 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
   const tabBars = [...document.body.querySelectorAll('[role=tablist]')].filter(
     (el) => shown(el) && el.closest('[data-qa-ignore]') === null,
   );
+  // A dialog is its own layer: its tabs never stack with the page's tabs behind it.
+  const layer = (el: Element): Element | null => el.closest('[role=dialog], [role=alertdialog]');
   for (const a of tabBars) {
     for (const b of tabBars) {
-      if (a === b || a.contains(b) || b.contains(a)) continue;
+      if (a === b || a.contains(b) || b.contains(a) || layer(a) !== layer(b)) continue;
       const ra = a.getBoundingClientRect();
       const rb = b.getBoundingClientRect();
       const overlapX = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
