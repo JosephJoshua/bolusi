@@ -303,7 +303,8 @@ test('an owner answers a cash-out in Perlu dicek itself, with its drawer, kind a
   const request = page.locator('[data-testid^="attention.request."]', {
     hasText: 'Ganti kaca etalase',
   });
-  await expect(request).toContainText('Biaya toko · Dari');
+  // The store's one drawer keeps its built-in name, so it reads in the sentence.
+  await expect(request).toContainText('Biaya toko · Dari laci kas');
   await request.scrollIntoViewIfNeeded();
   await shoot(page, 'phone-cash-out-row');
   await request.click();
@@ -311,6 +312,9 @@ test('an owner answers a cash-out in Perlu dicek itself, with its drawer, kind a
   await expect(page.getByTestId('approvals.step.amount')).toContainText('800.000');
   await expect(page.getByTestId('approvals.step')).toContainText('Dari');
   await expect(page.getByTestId('approvals.step.reason')).toContainText('Ganti kaca etalase');
+  // When it was asked reads as on the row; the step owns the bottom, so no place tabs under it.
+  await expect(page.getByTestId('approvals.step.asked')).toContainText('Hari ini');
+  await expect(page.getByTestId('shell-tabs.attention').filter({ visible: true })).toHaveCount(0);
   await shoot(page, 'phone-cash-out-answer');
   await tap('approvals.step.primary');
   await expect(page.getByTestId('attention')).toBeVisible();

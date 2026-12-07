@@ -41,6 +41,7 @@ import {
   attentionCount,
   attentionEmpty,
   attentionGroups,
+  attentionTime,
   describeAttentionRequest,
   readAttention,
   unbrokenParts,
@@ -378,6 +379,7 @@ export function AttentionPage({
               port={runtime.approvals}
               request={deciding.request}
               description={describeAttentionRequest(deciding)}
+              askedAt={attentionTime(deciding.request.requestedAt, readAt)}
               onDone={() => {
                 setDeciding(null);
                 reload();

@@ -9,9 +9,11 @@
 import type { ItemsOpenTarget } from '../inventory/ItemsHome.js';
 import type { RepairOpenTarget } from './RepairHome.js';
 import { ApprovalStep } from '@bolusi/modules/approvals/screens';
+import { ShellTabsProvider } from '@bolusi/ui';
 import {
   answersInPlace,
   AttentionList,
+  attentionTime,
   describeAttentionRequest,
   RepairRuntimeProvider,
   type AttentionCount,
@@ -59,15 +61,19 @@ export function AttentionHome({
   const [deciding, setDeciding] = useState<AttentionRequest | null>(null);
   if (deciding !== null) {
     return (
-      <ApprovalStep
-        chrome={{ syncChip, avatar: null }}
-        port={runtime.approvals}
-        request={deciding.request}
-        description={describeAttentionRequest(deciding)}
-        now={now()}
-        onDone={() => setDeciding(null)}
-        onCancel={() => setDeciding(null)}
-      />
+      // A step with a back arrow owns the bottom: the place tabs make way as in every other flow.
+      <ShellTabsProvider tabs={null}>
+        <ApprovalStep
+          chrome={{ syncChip, avatar: null }}
+          port={runtime.approvals}
+          request={deciding.request}
+          description={describeAttentionRequest(deciding)}
+          now={now()}
+          askedAt={attentionTime(deciding.request.requestedAt, now())}
+          onDone={() => setDeciding(null)}
+          onCancel={() => setDeciding(null)}
+        />
+      </ShellTabsProvider>
     );
   }
   return (
