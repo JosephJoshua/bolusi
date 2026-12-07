@@ -68,7 +68,7 @@
   "withdraw": {
     "title": "Withdraw this request?",
     "message": "The store owner will not need to decide it.",
-    "messageApproved": "The owner's approval can no longer be used."
+    "messageApproved": "The owner’s approval can no longer be used."
   },
   "done": {
     "asked": "Request made. The store owner will decide.",
