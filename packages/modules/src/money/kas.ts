@@ -743,6 +743,14 @@ export function opensKas(reader: { hasPermission(permissionId: string): boolean 
   );
 }
 
+/**
+ * Who records a store cost on Kas, so a cost Tanya AI drafted is offered only to them: Kas open to
+ * them, and moving cash in and out of the drawer.
+ */
+export function recordsCosts(reader: { hasPermission(permissionId: string): boolean }): boolean {
+  return opensKas(reader) && reader.hasPermission(MONEY_PERMISSION.moveCash);
+}
+
 /** Who keeps the payment methods: the list reads them as the payment step does, so `receive` too. */
 export function managesPaymentMethods(reader: {
   hasPermission(permissionId: string): boolean;

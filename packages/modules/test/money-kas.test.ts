@@ -11,6 +11,7 @@ import { historyEmptyKey, shiftDay } from '../src/money/day-records.js';
 import { DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from '../src/money/constants.js';
 import { turnedDownLines } from '../src/money/void-ask.js';
 import { reduceStartDigits, refundLimitText } from '../src/money/refund.js';
+import { recordsCosts } from '../src/money/kas.js';
 import { checkLine, checksCount } from '../src/money/payment-checks.js';
 import { createDrawerChoice, pickDrawer } from '../src/money/drawer-choice.js';
 import type { ApprovalRow } from '../src/approvals/queries.js';
@@ -898,5 +899,16 @@ describe('what Kurangi tagihan fills in', () => {
     // Past a manager's limit it is still filled in; saving asks an owner.
     expect(reduceStartDigits({ ...facts, max: 50_000, suggested: 100_000 })).toBe('100000');
     expect(reduceStartDigits({ ...facts, suggested: 600_000 })).toBe('450000');
+  });
+});
+
+describe('who records a store cost', () => {
+  const holding = (...ids: string[]) => ({ hasPermission: (id: string) => ids.includes(id) });
+  test('opens Kas and moves cash: only they are offered a cost Tanya AI drafted', () => {
+    expect(recordsCosts(holding(MONEY_PERMISSION.read, MONEY_PERMISSION.moveCash))).toBe(true);
+    expect(recordsCosts(holding(MONEY_PERMISSION.countCash, MONEY_PERMISSION.moveCash))).toBe(true);
+    // Reading the store's money, or keeping pay (Gaji), is no cost form.
+    expect(recordsCosts(holding(MONEY_PERMISSION.read))).toBe(false);
+    expect(recordsCosts(holding('pay.advances'))).toBe(false);
   });
 });
