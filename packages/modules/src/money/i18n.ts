@@ -301,6 +301,8 @@ export const MONEY_KEYS = [
   'money.cashOut.recordReceiptBody',
   'money.cashOut.recordReceipt',
   'money.cashOut.asked',
+  'money.cashOut.from',
+  'money.cashOut.toAccount',
   'money.settle.title',
   'money.settle.countedBy',
   'money.settle.reason',

@@ -456,7 +456,9 @@
     "rejectedNote": "{name} menolak uang keluar {amount}: {note}",
     "recordReceiptBody": "Ambil uang dari laci.",
     "recordReceipt": "Foto nota",
-    "asked": "Permintaan dikirim ke pemilik toko."
+    "asked": "Permintaan dikirim ke pemilik toko.",
+    "from": "Dari {drawer}",
+    "toAccount": "Ke rekening {account}"
   },
   "positions": {
     "title": "Posisi kas",

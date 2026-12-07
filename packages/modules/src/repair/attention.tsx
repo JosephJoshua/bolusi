@@ -18,14 +18,22 @@ import {
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { approvalKindKey, ta } from '../approvals/i18n.js';
-import { describeRepairApproval } from './approval-copy.js';
+import { describeRepairApproval, type CashOutPlaces } from './approval-copy.js';
+import type { ApprovalDescription } from '../approvals/copy.js';
+import { drawerSourceLabel } from '../money/kas.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
-import { MONEY_CONFLICT_KEY, NOTA_OLD_DAYS } from '../money/constants.js';
+import {
+  CASH_ACCOUNT,
+  MONEY_APPROVAL_KIND,
+  MONEY_CONFLICT_KEY,
+  MONEY_PERMISSION,
+  NOTA_OLD_DAYS,
+} from '../money/constants.js';
 import { waitsOnApprover } from '../inventory/opname/view.js';
 import type { TakenFieldValueRow } from '../inventory/queries.js';
 import { opensPurchasing } from '../purchasing/constants.js';
@@ -77,6 +85,42 @@ export async function readApprovals(
 export interface AttentionRequest {
   readonly request: ApprovalRow;
   readonly ticket: TicketSummaryRow | null;
+  /** A cash-out's drawer and bank account by name; null for every other kind. */
+  readonly places: CashOutPlaces | null;
+}
+
+/** How a request reads where it is answered, with a cash-out's drawer and account named. */
+export function describeAttentionRequest(item: AttentionRequest): ApprovalDescription {
+  return describeRepairApproval(item.request, item.places);
+}
+
+/** Names a cash-out's drawer and, for a deposit, its bank account, as the store named them. */
+async function cashOutPlaces(
+  rt: RepairRuntime,
+  requests: readonly ApprovalRow[],
+): Promise<(request: ApprovalRow) => CashOutPlaces | null> {
+  const asked = requests.filter((row) => row.kind === MONEY_APPROVAL_KIND.cashOut);
+  if (asked.length === 0) return () => null;
+  const drawers = rt.money.hasPermission(MONEY_PERMISSION.read)
+    ? (await rt.money.query('drawers', { includeInactive: true })).rows
+    : [];
+  const accounts = rt.money.hasPermission(MONEY_PERMISSION.receive)
+    ? (await rt.money.query('paymentAccounts', { includeInactive: true })).rows
+    : [];
+  const several = drawers.filter((row) => row.active).length > 1;
+  return (request) => {
+    if (request.kind !== MONEY_APPROVAL_KIND.cashOut) return null;
+    const drawerRef = String(request.input['drawer'] ?? CASH_ACCOUNT);
+    const drawer = drawers.find((row) => row.ref === drawerRef) ?? null;
+    const account = request.input['account'];
+    return {
+      from: drawer === null ? null : drawerSourceLabel(drawer, several),
+      to:
+        typeof account === 'string'
+          ? (accounts.find((row) => `account:${row.id}` === account)?.name ?? null)
+          : null,
+    };
+  };
 }
 
 /** A servisan holding parts in another Kualitas than its customer agreed to. */
@@ -449,10 +493,15 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     tickets.push(...page.rows);
   }
   const byId = new Map(tickets.map((ticket) => [ticket.id, ticket]));
+  const placesOf = await cashOutPlaces(rt, waiting);
   // Oldest first: whoever asked first has waited longest.
   const requests = [...waiting]
     .sort((a, b) => a.requestedAt - b.requestedAt)
-    .map((request) => ({ request, ticket: byId.get(request.targetId) ?? null }));
+    .map((request) => ({
+      request,
+      ticket: byId.get(request.targetId) ?? null,
+      places: placesOf(request),
+    }));
 
   const can = repairAbilities(rt.hasPermission);
   let uncollected: number | null = null;
@@ -780,12 +829,18 @@ export interface AttentionGroup {
 
 /** A request as a row: what is asked and its amount, the servisan, why, then who asked and when. */
 function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
-  const { request, ticket } = row;
+  const { request, ticket, places } = row;
+  const description = describeAttentionRequest(row);
   return {
     what: ta(approvalKindKey(request.kind)),
-    value: describeRepairApproval(request).amount,
+    value: description.amount,
+    // A cash-out is on a drawer: what it is and where it leaves from.
     on:
-      ticket === null ? (request.targetName ?? t('core.errors.NOT_ON_DEVICE')) : ticketLine(ticket),
+      places !== null
+        ? [description.title, ...description.notes].join(' · ')
+        : ticket === null
+          ? (request.targetName ?? t('core.errors.NOT_ON_DEVICE'))
+          : ticketLine(ticket),
     // The reason is what the owner decides on, so it reads in text colour, not with who and when.
     note: request.reason,
     meta: metaLine(request.requestedByName, request.requestedAt, readAt),

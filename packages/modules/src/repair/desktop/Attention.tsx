@@ -29,8 +29,6 @@ import { useMemo, useRef, useState } from 'react';
 
 import { ApprovalDialog } from '../../approvals/desktop/ApprovalViews.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
-import type { ApprovalRow } from '../../approvals/queries.js';
-import { isPayApproval } from '../../pay/approval-copy.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
@@ -43,6 +41,7 @@ import {
   attentionCount,
   attentionEmpty,
   attentionGroups,
+  describeAttentionRequest,
   readAttention,
   unbrokenParts,
   useMarkAllCountsChecked,
@@ -50,12 +49,13 @@ import {
   type AttentionCount,
   type AttentionItem,
   type AttentionLine,
+  type AttentionRequest,
   type AttentionSection,
   type FlaggedRow,
 } from '../attention.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { tn } from '../i18n.js';
-import { describeRepairApproval } from '../approval-copy.js';
+import { answersInPlace } from '../approval-copy.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
 import { photoLabels, usePhotoState } from './parts.js';
 import { capturedThumbnailRef } from '../../screen-kit/index.js';
@@ -96,7 +96,8 @@ export function AttentionPage({
   const reload = (): void => setReloadNonce((n) => n + 1);
   const runtime = useRepairRuntime();
   // A request about a person (a kasbon) has no servisan to open: it is answered in a dialog here.
-  const [deciding, setDeciding] = useState<ApprovalRow | null>(null);
+  // A request with no servisan (a kasbon, a cash-out) is answered over Perlu dicek itself.
+  const [deciding, setDeciding] = useState<AttentionRequest | null>(null);
   // The row open beside the table.
   const [open, setOpen] = useState<AttentionItem | null>(null);
   const [chosen, setChosen] = useState<AttentionSection | null>(null);
@@ -313,8 +314,8 @@ export function AttentionPage({
                         onResetFilters={() => setView(changeView(view, { facets: NO_KINDS }))}
                         selectedId={shownOpen?.section === current.section ? shownOpen.id : null}
                         onSelect={(item) => {
-                          if (item.section === 'requests' && isPayApproval(item.request.request))
-                            setDeciding(item.request.request);
+                          if (item.section === 'requests' && answersInPlace(item.request.request))
+                            setDeciding(item.request);
                           else setOpen(item);
                         }}
                         bodyRef={tableRef}
@@ -375,8 +376,8 @@ export function AttentionPage({
           {deciding === null ? null : (
             <ApprovalDialog
               port={runtime.approvals}
-              request={deciding}
-              description={describeRepairApproval(deciding)}
+              request={deciding.request}
+              description={describeAttentionRequest(deciding)}
               onDone={() => {
                 setDeciding(null);
                 reload();

@@ -4,7 +4,7 @@
  */
 import { beforeAll, describe, expect, test } from 'vitest';
 
-import { initI18n } from '@bolusi/i18n';
+import { formatMoney, initI18n } from '@bolusi/i18n';
 
 import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
@@ -14,7 +14,15 @@ import { APPROVALS_VIEW_MAX } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { DEMO_COST_ENTRY_ID, DEMO_COST_NOTA_ID } from '../src/money/demo.js';
 import { DEMO_OVER_RECEIPT_ID } from '../src/purchasing/demo.js';
-import { attentionGroups, attentionTime, readAttention } from '../src/repair/attention.js';
+import { CASH_ACCOUNT, MONEY_APPROVAL_KIND } from '../src/money/constants.js';
+import { tm } from '../src/money/i18n.js';
+import { answersInPlace } from '../src/repair/approval-copy.js';
+import {
+  attentionGroups,
+  attentionTime,
+  describeAttentionRequest,
+  readAttention,
+} from '../src/repair/attention.js';
 import { DEMO_NOW, demoRepairRuntime } from '../src/repair/demo.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
 
@@ -158,5 +166,47 @@ describe('a delivery that came in over its order', () => {
       const attention = await readAttention(demoRepairRuntime(role), DEMO_NOW);
       expect(attention.flagged.find((row) => row.kind === 'order')).toBeUndefined();
     }
+  });
+});
+
+describe('a cash-out asked of a store owner', () => {
+  test('is answered in Perlu dicek itself, naming its kind, drawer and amount', async () => {
+    const rt = demoRepairRuntime('counter');
+    await rt.approvals.run('requestApproval', {
+      kind: MONEY_APPROVAL_KIND.cashOut,
+      input: {
+        entryId: '01920000-0000-7000-8000-00000000cb01',
+        kind: 'expense',
+        amount: 800_000,
+        reason: 'Ganti kaca etalase',
+        drawer: CASH_ACCOUNT,
+        account: null,
+        category: null,
+      },
+      reason: 'Ganti kaca etalase',
+    });
+    rt.actAs('owner');
+    const attention = await readAttention(rt, DEMO_NOW);
+    const item = attention.requests.find(
+      (row) => row.request.kind === MONEY_APPROVAL_KIND.cashOut && row.request.status === 'waiting',
+    )!;
+    expect(answersInPlace(item.request)).toBe(true);
+    const described = describeAttentionRequest(item);
+    const from = item.places?.from ?? '';
+    expect(from).not.toBe('');
+    const kind = tm('money.moveKind.expense');
+    expect(described.title).toBe(kind);
+    expect(described.amount).toBe(formatMoney(800_000));
+    expect(described.notes).toEqual([tm('money.cashOut.from', { drawer: from })]);
+    const line = attentionGroups(attention, DEMO_NOW)
+      .find((group) => group.section === 'requests')!
+      .items.find((row) => row.id === item.request.id)!.line;
+    // On a drawer, not on a servisan the device cannot find.
+    expect(line.on).toBe(`${kind} · ${tm('money.cashOut.from', { drawer: from })}`);
+  });
+
+  test('a kasbon is answered in place too; a servisan request opens its servisan', () => {
+    expect(answersInPlace({ kind: 'pay.advance' })).toBe(true);
+    expect(answersInPlace({ kind: 'repair.discount' })).toBe(false);
   });
 });

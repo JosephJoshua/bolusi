@@ -807,7 +807,7 @@ for (const [width, height] of [
     await check(`minimum-${size}`);
     await page.keyboard.press('Escape');
 
-    // Perlu dicek at a busy store's volume: thirteen requests, seven late cash records, some ticked.
+    // Perlu dicek at a busy store's volume: fourteen requests, seven late cash records, some ticked.
     await page.evaluate(() => window.localStorage.setItem('bolusi.demo.attention', 'busy=1'));
     await page.reload();
     await page.getByTestId('desktop.person').click();
@@ -863,7 +863,11 @@ for (const [width, height] of [
     page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
     await page.setViewportSize({ width, height });
     await page.getByTestId('repair.desk.board').waitFor();
-    await page.evaluate(() => window.localStorage.clear());
+    // A busy store: the counter's store cost above the limit waits for an owner too.
+    await page.evaluate(() => {
+      window.localStorage.clear();
+      window.localStorage.setItem('bolusi.demo.attention', 'busy=1');
+    });
     await page.reload();
     await page.getByTestId('repair.desk.board').waitFor();
     const size = `${String(width)}x${String(height)}`;
@@ -886,15 +890,9 @@ for (const [width, height] of [
     );
     await check(`kas-cashout-withdraw-${size}`);
     await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.confirm').click();
-    await expect(cashOuts).toBeHidden();
+    await expect(cashOuts).not.toContainText('Servis AC toko');
 
-    // A larger one asked of the owner waits on Kas, and can be taken back too.
-    await page.getByTestId('money.desk.kas.move').click();
-    await page.getByTestId('money.desk.move.kind.expense').click();
-    await page.getByTestId('money.desk.move.category.upkeep').click();
-    await page.getByTestId('money.desk.move.reason').fill('Ganti kaca etalase');
-    await page.getByTestId('money.desk.move.amount').fill('800000');
-    await page.getByTestId('money.desk.move.submit').click();
+    // One still waiting for the owner can be taken back too.
     await expect(cashOuts).toContainText('Ganti kaca etalase');
     await cashOuts.scrollIntoViewIfNeeded();
     await check(`kas-cashout-waiting-${size}`);
@@ -924,5 +922,23 @@ for (const [width, height] of [
     await check(`gaji-kasbon-withdraw-${size}`);
     await page.getByTestId('pay.desk.person.withdrawConfirm.confirm').click();
     await expect(page.getByTestId('pay.desk.person.asked')).toHaveCount(0);
+
+    // An owner answers a cash-out in Perlu dicek itself, with its drawer, kind and amount. Each
+    // demo person starts a fresh store, where the counter's waits again.
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('nav.attention').click();
+    const requests = page.getByTestId('repair.desk.attention.requests');
+    await requests.waitFor();
+    // Among the busy store's discounts, found by what was asked.
+    await page.getByTestId('repair.desk.attention.search').fill('kaca etalase');
+    await requests.getByText('Ambil uang dari laci').first().click();
+    const answer = page.getByTestId('approvals.desk.dialog');
+    await expect(answer).toContainText('Dari');
+    await expect(answer).toContainText('800.000');
+    await check(`perlu-dicek-cashout-${size}`);
+    await answer.getByRole('button', { name: 'Setujui', exact: true }).click();
+    await expect(answer).toHaveCount(0);
+    await expect(requests.getByText('Ambil uang dari laci')).toHaveCount(0);
   });
 }

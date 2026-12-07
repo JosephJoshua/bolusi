@@ -456,7 +456,9 @@
     "rejectedNote": "{name} turned down a cash-out of {amount}: {note}",
     "recordReceiptBody": "Take the cash from the drawer.",
     "recordReceipt": "Photograph receipt",
-    "asked": "Request sent to the store owner."
+    "asked": "Request sent to the store owner.",
+    "from": "From {drawer}",
+    "toAccount": "Into {account}"
   },
   "positions": {
     "title": "Money position",

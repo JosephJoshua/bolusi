@@ -43,4 +43,6 @@ export {
   type RepairKey,
 } from '../i18n.js';
 export { AttentionList, type AttentionListProps } from './AttentionList.js';
-export type { AttentionCount } from '../attention.js';
+export type { AttentionCount, AttentionRequest } from '../attention.js';
+export { describeAttentionRequest } from '../attention.js';
+export { answersInPlace } from '../approval-copy.js';

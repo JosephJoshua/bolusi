@@ -16,9 +16,29 @@ import {
 import { CASH_MOVE_LABEL } from '../money/kas.js';
 import { tm } from '../money/i18n.js';
 import { describePayApproval, isPayApproval } from '../pay/approval-copy.js';
+import { PAY_APPROVAL_KIND } from '../pay/constants.js';
 import { REPAIR_APPROVAL_KIND } from './constants.js';
 
-export function describeRepairApproval(row: ApprovalRow): ApprovalDescription {
+/**
+ * A request with no servisan to open, answered where it is listed (Perlu dicek): a kasbon is about a
+ * person, a cash-out about a drawer's money.
+ */
+export function answersInPlace(row: Pick<ApprovalRow, 'kind'>): boolean {
+  return row.kind === PAY_APPROVAL_KIND.advance || row.kind === MONEY_APPROVAL_KIND.cashOut;
+}
+
+/** Where a cash-out's money comes from and goes, by the names the store gave them. */
+export interface CashOutPlaces {
+  /** The drawer it leaves ("Laci kas"); null when the device does not know it. */
+  readonly from: string | null;
+  /** The bank account a deposit goes into; null for any other kind. */
+  readonly to: string | null;
+}
+
+export function describeRepairApproval(
+  row: ApprovalRow,
+  places?: CashOutPlaces | null,
+): ApprovalDescription {
   // A kasbon asked of an owner waits in Perlu dicek beside the servisan's requests.
   if (isPayApproval(row)) return describePayApproval(row);
   const input = row.input;
@@ -71,7 +91,10 @@ export function describeRepairApproval(row: ApprovalRow): ApprovalDescription {
     return {
       title: isCashOut(kind) ? tm(CASH_MOVE_LABEL[kind as CashMoveKind]) : '',
       amount: formatMoney(Number(input['amount'] ?? 0)),
-      notes: [],
+      notes: [
+        ...(places?.from == null ? [] : [tm('money.cashOut.from', { drawer: places.from })]),
+        ...(places?.to == null ? [] : [tm('money.cashOut.toAccount', { account: places.to })]),
+      ],
     };
   }
   if (row.kind === REPAIR_APPROVAL_KIND.downPayment) {

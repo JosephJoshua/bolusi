@@ -204,8 +204,8 @@ test('a busy store: every section full, in the same order as the PC', async ({ p
     'attention.lists',
   ]);
   await expect(page.getByTestId('attention.requests')).toContainText('Persetujuan');
-  // The count is a badge beside the title, never "(13)" in it.
-  await expect(page.getByTestId('attention.requests.count')).toHaveText('13');
+  // The count is a badge beside the title, never "(14)" in it.
+  await expect(page.getByTestId('attention.requests.count')).toHaveText('14');
   await shoot(page, 'phone-busy');
   await page.getByTestId('attention.countChanges').scrollIntoViewIfNeeded();
   await shoot(page, 'phone-busy-cash');
@@ -272,4 +272,47 @@ test('an owner opens a delivery that came in over its order, sends the extra bac
   await expect(form).toBeVisible();
   await expect(form).toContainText('Sumber Jaya Sparepart');
   await shoot(page, 'phone-order-over-return');
+});
+
+test('an owner answers a cash-out in Perlu dicek itself, with its drawer, kind and amount', async ({
+  page,
+}) => {
+  const tap = (testID: string) =>
+    page.getByTestId(testID).filter({ visible: true }).first().click();
+  // The counter asks for a store cost above the drawer's limit.
+  await page.goto('/');
+  await tap('preview.role.counter');
+  await expect(page.getByTestId('repair.board')).toBeVisible();
+  await tap('shell-tabs.kas');
+  await tap('money.kas.move');
+  await tap('money.move.kind.expense');
+  await page.getByTestId('money.move.amount.field').fill('800000');
+  await page.getByTestId('money.move.reason.field').fill('Ganti kaca etalase');
+  await tap('money.move.category.upkeep');
+  await tap('money.move.primary');
+  await expect(page.getByTestId('money.kas.cashOutsWaiting')).toContainText('Ganti kaca etalase');
+
+  // The owner answers it where it is listed: no servisan to open.
+  await tap('ui.avatarButton');
+  await tap('account-menu-switch-user');
+  await page.getByText('Andi Pratama').first().click();
+  for (const digit of '123456') {
+    await page.getByRole('button', { name: digit, exact: true }).click();
+  }
+  await tap('shell-tabs.attention');
+  const request = page.locator('[data-testid^="attention.request."]', {
+    hasText: 'Ganti kaca etalase',
+  });
+  await expect(request).toContainText('Biaya toko · Dari');
+  await request.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-cash-out-row');
+  await request.click();
+  await expect(page.getByTestId('approvals.step')).toBeVisible();
+  await expect(page.getByTestId('approvals.step.amount')).toContainText('800.000');
+  await expect(page.getByTestId('approvals.step')).toContainText('Dari');
+  await expect(page.getByTestId('approvals.step.reason')).toContainText('Ganti kaca etalase');
+  await shoot(page, 'phone-cash-out-answer');
+  await tap('approvals.step.primary');
+  await expect(page.getByTestId('attention')).toBeVisible();
+  await expect(request).toHaveCount(0);
 });
