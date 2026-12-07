@@ -597,8 +597,8 @@ const TICKET_CHANGES: Readonly<Record<string, (event: TicketEvent) => TicketChan
 
 /**
  * Write `change` on the ticket. A cancel is final: the server refuses every work step on a cancelled
- * servisan, so one that folds after the cancel was judged before it and must not reopen it. A phone
- * handed back is not put back to work either.
+ * servisan, so one that folds after the cancel (an undo of a start too) was judged before it and must
+ * not reopen it. A phone handed back is not put back to work either.
  */
 async function writeTicketChange(
   db: Db,
@@ -615,7 +615,11 @@ async function writeTicketChange(
     .where('storeId', '=', storeId);
   if (unclaimedOnly === true) update = update.where('technicianId', 'is', null);
   if (cancelledOnly === true) update = update.where('outcome', '=', 'cancelled');
-  if (change.outcome === 'in_repair' || change.outcome === 'waiting_for_parts') {
+  if (
+    change.outcome === 'received' ||
+    change.outcome === 'in_repair' ||
+    change.outcome === 'waiting_for_parts'
+  ) {
     update = update.where('outcome', '!=', 'cancelled').where('location', '=', 'in_store');
   } else if (change.outcome === 'repaired') {
     update = update.where('outcome', '!=', 'cancelled');

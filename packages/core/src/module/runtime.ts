@@ -157,6 +157,9 @@ export function createModuleRuntime<DB>(
             ),
           ),
         sha256: (data) => options.crypto.sha256(data),
+        ...(dataHere !== undefined
+          ? { readHere: (permissionId: string) => dataHere.readHere(permissionId) }
+          : {}),
         rolesOf: (userId) =>
           Promise.resolve(
             options.evaluator.rolesHeld({ userId, tenantId: op.tenantId, storeId: op.storeId }),

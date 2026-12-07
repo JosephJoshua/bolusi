@@ -4,13 +4,14 @@
 import type { Kysely } from 'kysely';
 
 import type { StockSourceTarget } from '../inventory/stock-source.js';
-import { PURCHASING_RECEIPT_ENTITY } from './constants.js';
+import { PURCHASING_PERMISSION, PURCHASING_RECEIPT_ENTITY } from './constants.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import type { PurchasingDatabase } from './schema.js';
 
 const { refuse } = PURCHASING_REFUSALS;
 
 export const purchaseReceiptSource: StockSourceTarget = {
+  pricedBy: PURCHASING_PERMISSION.buy,
   async check({ op, sourceId, itemId, qty, db }) {
     const row = await (db as Kysely<PurchasingDatabase>)
       .selectFrom('purchasingReceipts as r')

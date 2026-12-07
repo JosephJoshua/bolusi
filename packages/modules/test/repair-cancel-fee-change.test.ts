@@ -174,6 +174,56 @@ for (const counterSignsFirst of [false, true]) {
   });
 }
 
+test('a paid handover after a cancel with a fee keeps the payment and the handover', async () => {
+  const { counter, owner, server, other, push, pull, refused } = await devices(805);
+  await owner.run('setCancelFees', { beforeWork: 0, afterWork: 50_000 }, owner.storeOwnerId);
+  await push(owner);
+  await pull(counter);
+  const { ticketId } = (await counter.run('openTicket', intake(counter), counter.cashierId)) as {
+    ticketId: string;
+  };
+  await counter.run(
+    'startWork',
+    { ticketId, beforePhotos: [counter.photo(20)] },
+    counter.technicianId,
+  );
+  await counter.run(
+    'markRepaired',
+    { ticketId, afterPhotos: [counter.photo(21)] },
+    counter.technicianId,
+  );
+  await push(counter);
+  await pull(owner);
+  counter.advance(2_000_000);
+  await counter.run(
+    'returnDevice',
+    (await paidHandover(counter, ticketId)) as never,
+    counter.cashierId,
+  );
+  await owner.run('cancelTicket', { ticketId, reason: 'Pelanggan batal' }, owner.storeOwnerId);
+  await push(owner);
+  await push(counter);
+  await pull(owner);
+  // Only the charge is refused: the cash and the handover happened.
+  expect(refused).toEqual(['money.charge_recorded:money.refusal.chargeMismatch']);
+  for (const h of [server, owner]) {
+    expect(await ticketOf(h, ticketId)).toMatchObject({
+      outcome: 'cancelled',
+      location: 'returned',
+      cancelFee: 50_000,
+      downPayment: TOTAL,
+    });
+    // What was paid beyond the fee is owed back, on the servisan and in Kas alike.
+    expect(await bothSides(h, ticketId)).toEqual({
+      servisan: 50_000 - TOTAL,
+      kas: 50_000 - TOTAL,
+    });
+    await expectBalancedBooks(h);
+  }
+  await pull(other);
+  expect(await dump(other)).toStrictEqual(await dump(server));
+});
+
 test('a lower fee leaves the rest owed back until it is given back', async () => {
   const { server, owner, push, ticketId } = await handedOverWhileCancelled(841, false);
   await owner.run(

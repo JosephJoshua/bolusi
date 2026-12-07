@@ -25,7 +25,7 @@
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
     "documentNotFound": "Tagihan ini tidak ada di toko ini.",
-    "notChargeable": "Belum dapat ditagih karena servisan belum selesai.",
+    "notChargeable": "Belum dapat ditagih karena servisan belum selesai atau HP sudah dilepas.",
     "chargeMismatch": "Servisan ini sudah diubah di perangkat lain, jadi tagihan tidak dicatat.",
     "aboveCharged": "Potongan lebih besar dari tagihan.",
     "aboveOwed": "DP melebihi sisa yang harus dibayar.",

@@ -128,7 +128,8 @@ test('a pushed repair journey folds into the server projections', async () => {
       type: 'repair.ticket_claimed',
       entityType: 'repair_ticket',
       entityId: ticketId,
-      payload: {},
+      schemaVersion: 2,
+      payload: { from: null },
     }),
     builder.append({
       type: 'repair.work_photos_added',
@@ -140,6 +141,7 @@ test('a pushed repair journey folds into the server projections', async () => {
       type: 'repair.work_started',
       entityType: 'repair_ticket',
       entityId: ticketId,
+      schemaVersion: 2,
       payload: {},
     }),
     builder.append({
@@ -168,6 +170,7 @@ test('a pushed repair journey folds into the server projections', async () => {
       type: 'repair.marked_repaired',
       entityType: 'repair_ticket',
       entityId: ticketId,
+      schemaVersion: 2,
       payload: { note: '' },
     }),
     // The handover settles the bill first, as `returnDevice` does: charged, then paid.

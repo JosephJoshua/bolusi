@@ -293,12 +293,18 @@ export interface EnrollRes {
 }
 
 // ============ users (§5.4) ============
+/** The stores a person belongs to: each named once. */
+const UserStoreIds = z
+  .array(zId)
+  .min(1)
+  .refine((ids) => new Set(ids).size === ids.length, 'a store is named more than once');
+
 export const CreateUserReq = z
   .object({
     name: z.string().min(1).max(64),
     loginIdentifier: z.string().min(1).max(64).nullable(),
     password: z.string().min(10).max(128).nullable(),
-    storeIds: z.array(zId).min(1),
+    storeIds: UserStoreIds,
     roleIds: z.array(zId).min(1),
     pinVerifier: PinVerifierSchema.nullable(),
   })
@@ -313,7 +319,7 @@ export type CreateUserReq = z.infer<typeof CreateUserReq>;
 export const UpdateUserReq = z
   .object({
     name: z.string().min(1).max(64).optional(),
-    storeIds: z.array(zId).min(1).optional(),
+    storeIds: UserStoreIds.optional(),
     photoMediaId: zId.nullable().optional(),
     // Replaces every role grant the user holds (§5.4; owner decision 2026-10-27).
     roleIds: z.array(zId).min(1).optional(),

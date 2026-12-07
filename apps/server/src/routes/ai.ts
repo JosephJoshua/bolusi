@@ -639,7 +639,7 @@ export function createAiRouter(deps: ServerDeps) {
             const history =
               conversationId === undefined
                 ? []
-                : await conversationHistory(db, found.userId, conversationId);
+                : await conversationHistory(db, found.userId, conversationId, found.readable);
             if (history === null) throw new ApiError('NOT_FOUND');
             // A store cost is drafted only for someone who may take money out of this store's
             // drawer; the Kas form judges the rest when they save it.

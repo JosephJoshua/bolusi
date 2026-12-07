@@ -212,8 +212,58 @@ export interface DrawerMove {
 }
 
 /**
+ * How one record changed `drawer`, cancelled or not, or null when it did not move that drawer's
+ * cash by hand (a payment at the counter, another drawer's move).
+ */
+function drawerMove(
+  entry: MoneyEntryRow,
+  drawer: string,
+  categories: MoneyCategoryLists,
+  drawers: readonly DrawerRow[] = [],
+): DrawerMove | null {
+  const drawerName = (ref: string | null): string | null => {
+    const row = drawers.find((item) => item.ref === (ref ?? CASH_ACCOUNT));
+    return row === undefined ? null : (row.name ?? tm('money.drawer.main'));
+  };
+  const here = (entry.drawer ?? CASH_ACCOUNT) === drawer;
+  if (entry.kind === 'cash_moved') {
+    const kind = (entry.subKind ?? 'expense') as CashMoveKind;
+    // A transfer leaves one drawer and lands in the other: each reads it from its own side.
+    if (kind === 'transfer' && entry.account === drawer) {
+      return {
+        entry,
+        label: 'money.moveKind.transferIn',
+        about: drawerName(entry.drawer),
+        delta: entry.amount,
+      };
+    }
+    if (!here) return null;
+    return {
+      entry,
+      label: kind === 'transfer' ? 'money.moveKind.transferOut' : CASH_MOVE_LABEL[kind],
+      about: kind === 'transfer' ? drawerName(entry.account) : entryCategory(entry, categories),
+      delta: movesOut(kind) ? -entry.amount : entry.amount,
+    };
+  }
+  if (entry.kind === 'cash_adjusted' && here) {
+    return { entry, label: 'money.kas.adjusted', about: null, delta: entry.amount };
+  }
+  if (isPayout(entry.kind) && entry.account === drawer) {
+    // Who was paid and for what is the paying module's; the drawer shows only that it moved.
+    return {
+      entry,
+      label: PAYOUT_LABEL[entry.kind],
+      about: null,
+      delta: PAYOUT_DIRECTION[entry.kind] === 'out' ? -entry.amount : entry.amount,
+    };
+  }
+  return null;
+}
+
+/**
  * Today's cash moved in or out, with an owner's corrections, so the moves explain the drawer's
- * figure next to what came in.
+ * figure next to what came in. A cancelled record no longer moves the figure, so it is left out
+ * here, as a cancelled payment is from the money in; Riwayat still lists it as cancelled.
  */
 export function drawerMoves(
   entries: readonly MoneyEntryRow[],
@@ -221,44 +271,11 @@ export function drawerMoves(
   categories: MoneyCategoryLists,
   drawers: readonly DrawerRow[] = [],
 ): DrawerMove[] {
-  const moves: DrawerMove[] = [];
-  const drawerName = (ref: string | null): string | null => {
-    const row = drawers.find((item) => item.ref === (ref ?? CASH_ACCOUNT));
-    return row === undefined ? null : (row.name ?? tm('money.drawer.main'));
-  };
-  for (const entry of entries) {
-    const here = (entry.drawer ?? CASH_ACCOUNT) === drawer;
-    if (entry.kind === 'cash_moved') {
-      const kind = (entry.subKind ?? 'expense') as CashMoveKind;
-      // A transfer leaves one drawer and lands in the other: each reads it from its own side.
-      if (kind === 'transfer' && entry.account === drawer) {
-        moves.push({
-          entry,
-          label: 'money.moveKind.transferIn',
-          about: drawerName(entry.drawer),
-          delta: entry.amount,
-        });
-      } else if (here) {
-        moves.push({
-          entry,
-          label: kind === 'transfer' ? 'money.moveKind.transferOut' : CASH_MOVE_LABEL[kind],
-          about: kind === 'transfer' ? drawerName(entry.account) : entryCategory(entry, categories),
-          delta: movesOut(kind) ? -entry.amount : entry.amount,
-        });
-      }
-    } else if (entry.kind === 'cash_adjusted' && here) {
-      moves.push({ entry, label: 'money.kas.adjusted', about: null, delta: entry.amount });
-    } else if (isPayout(entry.kind) && entry.account === drawer) {
-      // Who was paid and for what is the paying module's; the drawer shows only that it moved.
-      moves.push({
-        entry,
-        label: PAYOUT_LABEL[entry.kind],
-        about: null,
-        delta: PAYOUT_DIRECTION[entry.kind] === 'out' ? -entry.amount : entry.amount,
-      });
-    }
-  }
-  return moves;
+  return entries.flatMap((entry) => {
+    if (entry.voidedAt !== null) return [];
+    const move = drawerMove(entry, drawer, categories, drawers);
+    return move === null ? [] : [move];
+  });
 }
 
 /**
@@ -415,7 +432,7 @@ export function historyLine(
   customer: string | null = null,
 ): HistoryLine {
   // The drawer's own moves read as the board lists them; a transfer names both drawers below.
-  const move = drawerMoves([entry], entry.drawer ?? CASH_ACCOUNT, categories)[0];
+  const move = drawerMove(entry, entry.drawer ?? CASH_ACCOUNT, categories);
   const voided = entry.voidedAt !== null;
   // A cancelled payment says so in its title, so its line gives just the reason.
   const voidedPayment = voided && entry.kind === 'payment_received';
@@ -439,7 +456,7 @@ export function historyLine(
       ? null
       : accountLabel(entry.drawer, accounts, drawers);
   const signed =
-    move !== undefined
+    move !== null
       ? move.delta
       : (isPayout(entry.kind) && PAYOUT_DIRECTION[entry.kind] === 'out') ||
           entry.kind === 'refund_paid' ||

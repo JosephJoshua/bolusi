@@ -359,8 +359,8 @@ export function inventoryOperations(
       payload: stockCostedPayload,
       reversal: 'Corrected by another inventory.stock_costed for the same movement.',
       apply: stockCostedApplier,
-      rule: stockCostedRule,
-      // Whoever receives may price what they received; the rule asks more of anyone else.
+      rule: stockCostedRule(sources),
+      // Whoever receives counts it in; the rule asks who may price it (buyers, or cost readers).
       permission: INVENTORY_PERMISSION.receive,
       read: INVENTORY_PERMISSION.readCost,
       // No conflict record: one would show a cost's change to people who may not read it.

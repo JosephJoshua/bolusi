@@ -195,7 +195,7 @@ describe('a pushed repair op must be legal against the server`s records', () => 
   test('a forged state change is refused RULE_VIOLATED, and the device`s next op still syncs', async () => {
     const { world, builder } = await setupWorld(3301);
     // The seeded ticket is `received`: nobody started work, so it cannot be marked repaired.
-    const forged = ticketOp(builder, 'repair.marked_repaired', { note: '' });
+    const forged = ticketOp(builder, 'repair.marked_repaired', { note: '' }, { schemaVersion: 2 });
 
     const result = await push(world, [forged, cancel(builder)]);
 
@@ -833,8 +833,8 @@ describe('a pushed op stamped in the future is refused', () => {
     const ahead = ticketOp(
       builder,
       'repair.ticket_claimed',
-      {},
-      { timestamp: NOW + CLOCK_AHEAD_MARGIN_MS + 1 },
+      { from: null },
+      { timestamp: NOW + CLOCK_AHEAD_MARGIN_MS + 1, schemaVersion: 2 },
     );
 
     const result = await push(world, [ahead, cancel(builder, { timestamp: NOW })]);
@@ -950,6 +950,7 @@ describe('every module`s ops are judged by their rules, not only repair', () => 
         entityType: 'repair_intake_options',
         entityId: world.tenantId,
         storeId: null,
+        schemaVersion: 4,
         payload: { list: 'brands', items },
       });
 

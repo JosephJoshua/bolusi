@@ -277,11 +277,6 @@ export const opnameApprovedRule: Rule = async (op, ctx) => {
     op.tenantId,
     payload.missingAsZero,
   );
-  const averages = await averageCosts(
-    db,
-    { tenantId: op.tenantId, storeId: head.storeId },
-    movements,
-  );
   // It names how many changes follow, so one left out shows ("belum diterapkan").
   if (payload.adjusted !== adjustments.length) {
     throw refuse('adjustmentMismatch', {
@@ -289,6 +284,13 @@ export const opnameApprovedRule: Rule = async (op, ctx) => {
       details: { field: 'adjusted', issue: `expected ${String(adjustments.length)}` },
     });
   }
+  // A store device without costs cannot value the loss: the server, which holds them, judges it.
+  if (ctx.readHere?.(INVENTORY_PERMISSION.readCost) === false) return;
+  const averages = await averageCosts(
+    db,
+    { tenantId: op.tenantId, storeId: head.storeId },
+    movements,
+  );
   const loss = lossValue(adjustments, averages);
   // A missing part with no cost yet has an unknown worth: only an approver with no limit covers it.
   const unpriced = unpricedLoss(adjustments, averages);

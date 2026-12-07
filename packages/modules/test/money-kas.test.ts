@@ -215,6 +215,27 @@ test("the drawer's moves include an owner's correction, signed as it changed the
   ]);
 });
 
+test("a cancelled move leaves today's moves, as it left the drawer's figure, and history keeps it", () => {
+  const cancelled = entry({
+    id: 'cancelled',
+    kind: 'cash_moved',
+    subKind: 'expense',
+    account: null,
+    amount: 20_000,
+    voidedAt: 5,
+    voidReason: 'Salah catat',
+  });
+  const kasbon = entry({ id: 'kasbon', kind: 'kasbon_granted', account: 'cash', voidedAt: 5 });
+  const kept = entry({ id: 'kept', kind: 'cash_moved', subKind: 'float', account: null });
+  expect(drawerMoves([cancelled, kasbon, kept], 'cash', C).map((m) => m.entry.id)).toEqual([
+    'kept',
+  ]);
+  const line = historyLine(cancelled, [], [], C);
+  expect(line.label).toBe('money.moveKind.expense');
+  expect(line.amount).toBe(formatMoney(-20_000));
+  expect(line.voided).toBe(true);
+});
+
 describe('several drawers', () => {
   beforeAll(() => {
     initI18n({ locale: 'id' });

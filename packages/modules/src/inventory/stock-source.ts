@@ -29,6 +29,11 @@ export interface StockSourceTarget {
    * must carry.
    */
   check(input: StockSourceCheck): Promise<{ readonly label: string }>;
+  /**
+   * Who buys what this source brings in (`purchasing.buy` for a supplier's delivery): they may
+   * price a delivery they received without reading costs. Absent: only those who read costs price.
+   */
+  readonly pricedBy?: string;
 }
 
 /** The sources other modules own, wired at the composition root. */
