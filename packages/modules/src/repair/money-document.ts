@@ -39,9 +39,12 @@ export const repairMoneyDocument: MoneyDocumentSource = {
     return ticket === undefined ? null : ticketCharge(ticket);
   },
 
+  // A cancelled servisan takes no DP (the work ended), so what is paid on it is the handover's money,
+  // perhaps taken on a phone that had not heard of the cancel: it is taken whole, as with no fee,
+  // and what is beyond the fee is owed back.
   async price(db, lookup) {
     const ticket = await ticketQuery(db, lookup);
-    if (ticket === undefined) return 0;
+    if (ticket === undefined || ticket.outcome === 'cancelled') return 0;
     return ticketCharge(ticket)?.amount ?? Number(ticket.quoteTotal);
   },
 

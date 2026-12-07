@@ -1563,7 +1563,7 @@ export const deviceReturnedRule: Rule = async (op, ctx) => {
     });
   }
   // Every version: an older payload carries no reason, so it hands over only a paid phone.
-  await requirePaid(op, ctx);
+  await requirePaid(op, ctx, ticket);
   // Before v3 there was no checklist to judge.
   if (op.schemaVersion >= 3) await requireHandoverChecks(db, op);
 };
@@ -1826,11 +1826,18 @@ async function requireHandoverChecks(db: Db, op: SignedOperation): Promise<void>
  * (`returnDeviceHandler`), and the server judges each on its own: a refused charge or payment
  * leaves a balance, so this is refused too.
  */
-async function requirePaid(op: SignedOperation, ctx: Parameters<Rule>[1]): Promise<void> {
+async function requirePaid(
+  op: SignedOperation,
+  ctx: Parameters<Rule>[1],
+  ticket: TicketState,
+): Promise<void> {
   const unpaidReason =
     payloadOf<Partial<Payload<typeof deviceReturnedPayload>>>(op).unpaidReason ?? null;
-  const { owed, balance } = await ticketLedger(ctx.db, op);
+  const { owed, balance, expected, charged } = await ticketLedger(ctx.db, op);
   if (!owed && balance <= 0) return;
+  // A cancel that crossed an offline paid handover refuses its charge, not the money or the phone:
+  // paid at least the fee, it leaves, and Kas shows the rest as owed back.
+  if (ticket.outcome === 'cancelled' && balance + expected - charged <= 0) return;
   if (unpaidReason === null) {
     throw refuse('notPaid', {
       code: 'VALIDATION_FAILED',
