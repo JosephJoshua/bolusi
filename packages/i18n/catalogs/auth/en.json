@@ -198,7 +198,7 @@
     "enrollTitle": "Register this computer",
     "instruction": "Only once on this computer. Make sure it is online.",
     "deviceNameField": "Computer name",
-    "deviceNamePlaceholder": "For example: Counter PC",
+    "deviceNamePlaceholder": "For example: Counter computer",
     "nameDeviceFirst": "Name the computer first.",
     "emptyUsers": "No staff on this computer yet. Ask the store owner to add them.",
     "lock": "Lock screen",

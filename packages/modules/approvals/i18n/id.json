@@ -1,6 +1,6 @@
 {
   "opType": {
-    "requestMade": "Minta persetujuan",
+    "requestMade": "Persetujuan diminta",
     "requestApproved": "Permintaan disetujui",
     "requestRejected": "Permintaan ditolak",
     "requestWithdrawn": "Permintaan ditarik"

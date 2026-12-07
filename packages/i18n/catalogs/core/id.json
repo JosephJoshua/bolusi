@@ -137,7 +137,7 @@
   },
   "camera": {
     "shoot": "Ambil foto",
-    "retake": "Ulangi",
+    "retake": "Foto ulang",
     "use": "Gunakan foto",
     "switchCamera": "Ganti kamera",
     "starting": "Menyalakan kamera…",
@@ -234,7 +234,7 @@
     "clear": "Batal pilih",
     "checkAll": "Pilih semua",
     "checkRow": "Pilih {name}",
-    "refused": "{count} tidak bisa diubah:"
+    "refused": "{count} tidak dapat diubah:"
   },
   "list": {
     "sort": "Urutkan",

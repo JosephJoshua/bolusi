@@ -12,7 +12,7 @@
     "listedTwice": "Ada kategori harga yang tercantum dua kali.",
     "customerNotFound": "Pelanggan ini tidak ada di toko ini.",
     "categoryNotFound": "Kategori harga ini sudah tidak ada di daftar.",
-    "needsPhone": "Isi nomor HP pelanggan dulu.",
+    "needsPhone": "Isi nomor HP pelanggan terlebih dahulu.",
     "itemNotFound": "Barang ini tidak ada di daftar.",
     "otherStore": "Harga ini milik toko lain."
   },
@@ -75,8 +75,8 @@
     "optionOwn": "Khusus pilihan ini",
     "editOption": "Ubah harga pilihan",
     "optionTitle": "Harga pilihan",
-    "optionLead": "Harga untuk pilihan ini saja. Kosongkan untuk mengikuti harga produk.",
-    "optionOwnOver": "Khusus pilihan ini (harga produk {amount})",
+    "optionLead": "Harga untuk pilihan ini saja. Kosongkan untuk mengikuti harga barang.",
+    "optionOwnOver": "Khusus pilihan ini (harga barang {amount})",
     "optionOnly": "Hanya untuk pilihan {option}.",
     "forProductRest": "Harga lain sama untuk semua pilihan."
   }

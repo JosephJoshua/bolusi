@@ -87,7 +87,7 @@ test('one colour gets its own price, and the others keep the product’s', async
   await tap(page, 'sales.priceStep.primary');
   const reseller = page.getByTestId('inventory.part.prices.c-reseller').first();
   await expect(reseller).toContainText('45.000');
-  await expect(reseller).toContainText('Khusus pilihan ini (harga produk');
+  await expect(reseller).toContainText('Khusus pilihan ini (harga barang');
   await expect(page.getByTestId('inventory.part.prices.forProduct').first()).toContainText(
     'Harga lain',
   );

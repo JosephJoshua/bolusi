@@ -360,7 +360,7 @@ export function BillDetail({
         {open ? (
           <View style={settled ? styles.secondAction : styles.voidAction}>
             <TextButton
-              label={tp('purchasing.bill.voidTitle')}
+              label={tp('purchasing.bill.voidAction')}
               tone="danger"
               onPress={() => onVoid(row)}
               testID={`${testID}.voidBill`}

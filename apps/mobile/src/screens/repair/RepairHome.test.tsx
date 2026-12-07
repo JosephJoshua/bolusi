@@ -506,7 +506,9 @@ describe('technician work', () => {
     expect((await ticketRow(h, c)).technicianId).toBeNull();
     expect(text(screen, 'toast')).toContain(`1 servisan diberikan ke ${USER_NAMES.technician2}.`);
     const number = String((await ticketRow(h, b)).ticketNumber);
-    expect(text(screen, 'repair.board.bulk.refused')).toContain(`1 tidak bisa diubah: ${number} (`);
+    expect(text(screen, 'repair.board.bulk.refused')).toContain(
+      `1 tidak dapat diubah: ${number} (`,
+    );
 
     // Batalkan gives the one that went back to no technician.
     await press(screen, 'toast.action');

@@ -270,6 +270,7 @@ export const PURCHASING_KEYS = [
   'purchasing.bill.statusOpen',
   'purchasing.bill.paidToCredit',
   'purchasing.bill.voidTitle',
+  'purchasing.bill.voidAction',
   'purchasing.bill.voidHint',
   'purchasing.bill.voidReason',
   'purchasing.bill.voidConfirm',

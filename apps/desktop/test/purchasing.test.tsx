@@ -84,7 +84,7 @@ async function placeOrder(supplier: string, qty: string): Promise<void> {
   await screen.findByTestId('purchasing.desk.form');
   expect(byTestId('purchasing.desk.form.submit')).toHaveProperty('disabled', true);
   expect(byTestId('purchasing.desk.form.hint').textContent).toBe(
-    'Pilih supplier dan barang terlebih dahulu.',
+    'Pilih supplier dan sparepart terlebih dahulu.',
   );
   fireEvent.click(await screen.findByRole('radio', { name: new RegExp(supplier) }));
   // A USB scanner types the barcode and presses Enter: that adds the part it names.

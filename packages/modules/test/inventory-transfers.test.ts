@@ -541,7 +541,7 @@ describe('settling what did not arrive', () => {
     expect(last.lines.map((line) => line.outcome).sort()).toEqual(['arrived', 'found']);
     const rows = transferHistory(row).filter((entry) => entry.key.startsWith(`${last.id}:`));
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.title).toMatch(/^Ternyata sampai: .*2/);
+    expect(rows[0]!.title).toMatch(/^Sampai belakangan: .*2/);
   });
 });
 
