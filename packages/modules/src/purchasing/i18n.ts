@@ -125,6 +125,8 @@ export const PURCHASING_KEYS = [
   'purchasing.supplier.nameFirst',
   'purchasing.supplier.save',
   'purchasing.supplier.archive',
+  'purchasing.supplier.archiveTitle',
+  'purchasing.supplier.archiveMessage',
   'purchasing.supplier.restore',
   'purchasing.done.placed',
   'purchasing.done.drafted',

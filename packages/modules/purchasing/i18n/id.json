@@ -232,6 +232,8 @@
     "nameFirst": "Isi nama supplier terlebih dahulu.",
     "save": "Simpan",
     "archive": "Arsipkan",
+    "archiveTitle": "Arsipkan supplier ini?",
+    "archiveMessage": "Supplier tidak dapat dipilih lagi untuk pesanan baru. Riwayatnya tetap ada.",
     "restore": "Aktifkan kembali"
   },
   "done": {

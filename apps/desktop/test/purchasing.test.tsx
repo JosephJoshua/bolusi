@@ -197,4 +197,29 @@ describe('Belanja on the PC', () => {
     const picked = await screen.findByRole('radio', { name: /CV Sinar Sorong/ });
     expect(picked.getAttribute('aria-checked')).toBe('true');
   });
+
+  it('asks before archiving a supplier', async () => {
+    await renderApp(OWNER);
+    await openBuying();
+    fireEvent.click(await screen.findByTestId('purchasing.desk.openSuppliers'));
+    fireEvent.click(await screen.findByTestId('purchasing.desk.suppliers.row.sup-2'));
+    fireEvent.click(await screen.findByTestId('purchasing.desk.supplierForm.archive'));
+    const confirm = await screen.findByTestId('purchasing.desk.supplierForm.archiveConfirm');
+    expect(within(confirm).getByText('Arsipkan supplier ini?')).toBeTruthy();
+
+    // Kept: nothing is archived and the supplier is still open to change.
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Batal' }));
+    await waitFor(() =>
+      expect(screen.queryByTestId('purchasing.desk.supplierForm.archiveConfirm')).toBeNull(),
+    );
+    expect(byTestId('purchasing.desk.supplierForm')).toBeTruthy();
+
+    fireEvent.click(byTestId('purchasing.desk.supplierForm.archive'));
+    const again = await screen.findByTestId('purchasing.desk.supplierForm.archiveConfirm');
+    fireEvent.click(within(again).getByRole('button', { name: 'Arsipkan' }));
+    await waitFor(() => expect(screen.queryByTestId('purchasing.desk.supplierForm')).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByTestId('purchasing.desk.suppliers.row.sup-2')).toBeNull(),
+    );
+  });
 });

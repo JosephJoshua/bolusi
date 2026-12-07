@@ -232,6 +232,8 @@
     "nameFirst": "Enter the supplier’s name first.",
     "save": "Save",
     "archive": "Archive",
+    "archiveTitle": "Archive this supplier?",
+    "archiveMessage": "This supplier can no longer be picked for new orders. Its history stays.",
     "restore": "Make active again"
   },
   "done": {

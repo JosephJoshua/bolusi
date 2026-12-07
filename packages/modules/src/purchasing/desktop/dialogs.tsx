@@ -1,7 +1,15 @@
 // Buying's tasks on the counter PC, each a dialog over the orders: write or finish an order, receive
 // what came, and keep the suppliers. The rules and the form's state are the phone's (`order-form`).
 import { formatMoney, formatPhone, t } from '@bolusi/i18n';
-import { Button, Dialog, IconButton, Tabs, TextArea, TextField } from '@bolusi/ui-web';
+import {
+  Button,
+  ConfirmDialog,
+  Dialog,
+  IconButton,
+  Tabs,
+  TextArea,
+  TextField,
+} from '@bolusi/ui-web';
 import { Camera, ChevronRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
@@ -336,59 +344,82 @@ export function SupplierDialog({
 }: SupplierDialogProps): React.JSX.Element {
   const { runner, name, setName, phone, setPhone, note, setNote, details, changed, save } =
     useSupplierForm(supplier, onDone);
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const testId = 'purchasing.desk.supplierForm';
 
   return (
-    <TaskDialog
-      title={tp(
-        supplier === undefined ? 'purchasing.supplier.add' : 'purchasing.supplier.editTitle',
-      )}
-      runner={runner}
-      dirty={changed}
-      discard={discardCopy()}
-      onClose={onClose}
-      submitLabel={tp('purchasing.supplier.save')}
-      onSubmit={() => save(supplier?.archived ?? false)}
-      submitDisabled={details.name === '' || (supplier !== undefined && !changed)}
-      hint={details.name === '' ? tp('purchasing.supplier.nameFirst') : null}
-      secondary={
-        supplier === undefined
-          ? undefined
-          : {
-              label: tp(
-                supplier.archived ? 'purchasing.supplier.restore' : 'purchasing.supplier.archive',
-              ),
-              onClick: () => save(!supplier.archived),
-              testId: `${testId}.archive`,
-            }
-      }
-      testId={testId}
-    >
-      <TextField
-        label={tp('purchasing.supplier.name')}
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        maxLength={MAX_SUPPLIER_NAME}
-        autoFocus
-        data-testid={`${testId}.name`}
+    <>
+      <TaskDialog
+        title={tp(
+          supplier === undefined ? 'purchasing.supplier.add' : 'purchasing.supplier.editTitle',
+        )}
+        runner={runner}
+        dirty={changed}
+        discard={discardCopy()}
+        onClose={onClose}
+        submitLabel={tp('purchasing.supplier.save')}
+        onSubmit={() => save(supplier?.archived ?? false)}
+        submitDisabled={details.name === '' || (supplier !== undefined && !changed)}
+        hint={details.name === '' ? tp('purchasing.supplier.nameFirst') : null}
+        secondary={
+          supplier === undefined
+            ? undefined
+            : {
+                label: tp(
+                  supplier.archived ? 'purchasing.supplier.restore' : 'purchasing.supplier.archive',
+                ),
+                onClick: () => {
+                  if (supplier.archived) save(false);
+                  else setConfirmArchive(true);
+                },
+                // Archiving needs no change to the details, only a name to keep.
+                disabled: details.name === '',
+                testId: `${testId}.archive`,
+              }
+        }
+        testId={testId}
+      >
+        <TextField
+          label={tp('purchasing.supplier.name')}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          maxLength={MAX_SUPPLIER_NAME}
+          autoFocus
+          data-testid={`${testId}.name`}
+        />
+        <TextField
+          label={tp('purchasing.supplier.phone')}
+          value={phone}
+          onChange={(event) => setPhone(event.target.value)}
+          inputMode="tel"
+          maxLength={MAX_SUPPLIER_PHONE}
+          data-testid={`${testId}.phone`}
+        />
+        <TextArea
+          label={tp('purchasing.supplier.note')}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          maxLength={MAX_PURCHASING_NOTE}
+          rows={2}
+          data-testid={`${testId}.note`}
+        />
+      </TaskDialog>
+      <ConfirmDialog
+        open={confirmArchive}
+        title={tp('purchasing.supplier.archiveTitle')}
+        message={tp('purchasing.supplier.archiveMessage')}
+        confirmLabel={tp('purchasing.supplier.archive')}
+        cancelLabel={t('core.action.cancel')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={() => {
+          setConfirmArchive(false);
+          save(true);
+        }}
+        onCancel={() => setConfirmArchive(false)}
+        testId={`${testId}.archiveConfirm`}
       />
-      <TextField
-        label={tp('purchasing.supplier.phone')}
-        value={phone}
-        onChange={(event) => setPhone(event.target.value)}
-        inputMode="tel"
-        maxLength={MAX_SUPPLIER_PHONE}
-        data-testid={`${testId}.phone`}
-      />
-      <TextArea
-        label={tp('purchasing.supplier.note')}
-        value={note}
-        onChange={(event) => setNote(event.target.value)}
-        maxLength={MAX_PURCHASING_NOTE}
-        rows={2}
-        data-testid={`${testId}.note`}
-      />
-    </TaskDialog>
+    </>
   );
 }
 

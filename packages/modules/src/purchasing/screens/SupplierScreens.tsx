@@ -8,6 +8,7 @@ import {
   AppShell,
   Banner,
   Button,
+  ConfirmSheet,
   ListRow,
   TextButton,
   TextInput,
@@ -145,6 +146,22 @@ export function SupplierForm({
   const { runner, name, setName, phone, setPhone, note, setNote, details, changed, save } =
     useSupplierForm(supplier, onDone);
   const unchanged = supplier !== undefined && !changed;
+  const [confirmArchive, setConfirmArchive] = useState(false);
+
+  const archiveSheet = confirmArchive ? (
+    <ConfirmSheet
+      title={tp('purchasing.supplier.archiveTitle')}
+      message={tp('purchasing.supplier.archiveMessage')}
+      confirmLabel={tp('purchasing.supplier.archive')}
+      onConfirm={() => {
+        setConfirmArchive(false);
+        save(true);
+      }}
+      cancelLabel={t('core.action.cancel')}
+      onCancel={() => setConfirmArchive(false)}
+      testID={`${testID}.archiveSheet`}
+    />
+  ) : null;
 
   return (
     <FlowScreen
@@ -160,6 +177,7 @@ export function SupplierForm({
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
+      overlay={archiveSheet}
       testID={testID}
     >
       <View style={styles.fields}>
@@ -195,7 +213,10 @@ export function SupplierForm({
               supplier.archived ? 'purchasing.supplier.restore' : 'purchasing.supplier.archive',
             )}
             tone={supplier.archived ? 'primary' : 'danger'}
-            onPress={() => save(!supplier.archived)}
+            onPress={() => {
+              if (supplier.archived) save(false);
+              else setConfirmArchive(true);
+            }}
             disabled={runner.busy}
             testID={`${testID}.archive`}
           />
