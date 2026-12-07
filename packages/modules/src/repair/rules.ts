@@ -1526,9 +1526,11 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
   }
 };
 
+/** A proposal is decided only while the servisan is open, as applying it is. */
 export const quoteProposalDeclinedRule: Rule = async (op, { db }) => {
   const { lineId } = payloadOf<Payload<typeof quoteProposalDeclinedPayload>>(op);
   const ticket = await loadTicket(db, op);
+  requireOpen(ticket, op.type);
   requireProposal(ticket, await findLine(db, op, lineId), lineId, op.type);
 };
 
