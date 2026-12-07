@@ -73,6 +73,12 @@ export interface OpRuleContext<DB> {
    * clock (a phone set back to open a free warranty claim) judges by this when present.
    */
   readonly receivedAt?: number;
+  /**
+   * Whether the judging side holds the ops read with `permissionId`: a device holds only what its
+   * people may read (least-privilege sync). Absent on the server, which holds everything. A rule
+   * that weighs records a device may not hold (part costs) leaves that judgement to the server.
+   */
+  readHere?(permissionId: string): boolean;
 }
 
 /** Throws a `DomainError` when `op` must not be recorded against the current records. */

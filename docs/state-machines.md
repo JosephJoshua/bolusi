@@ -151,7 +151,9 @@ stateDiagram-v2
   submitted --> approved: approved within stock loss limit, not by a counter (owners excepted)
 ```
 
-A count made offline before submit still lands while `submitted`. Approval posts
+A count made offline before submit still lands while `submitted`. The loss is
+valued at average cost; a store device without costs saves a Manajer's approval
+and the server judges the limit (a refusal shows under sync problems). Approval posts
 one `stock_adjusted` per changed part; an approved opname missing some shows as
 "belum diterapkan" in Perlu dicek.
 
