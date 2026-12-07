@@ -31,7 +31,12 @@ import {
 import type { PartUseTargets } from './part-use.js';
 import { INVENTORY_REFUSALS } from './refusals.js';
 import type { InventoryDatabase } from './schema.js';
-import type { AllStockSourceTargets, StockSinkTargets } from './stock-source.js';
+import type {
+  AllStockSourceTargets,
+  StockSinkTargets,
+  StockSourceTarget,
+  StockSourceTargets,
+} from './stock-source.js';
 import { STOCK_SINKS } from './transfers/sources.js';
 
 type Rule = OpRule<InventoryDatabase>;
@@ -469,52 +474,65 @@ export function stockReceivedRule(sources: AllStockSourceTargets): Rule {
 }
 
 /**
- * A price goes on stock that arrived in this store, for the part that arrived. The person who
- * received it may price it once, at receiving or later; anyone else, or a second price (a fix),
- * needs to see costs, so nobody overwrites a price they cannot read.
+ * A price goes on stock that arrived in this store, for the part that arrived. Prices stay with
+ * whoever buys (owner decision 2026-12-01): a buyer who received it may price it once, at receiving
+ * or later; anyone else, or a second price (a fix), needs to see costs, so nobody overwrites a price
+ * they cannot read. Someone who only counts deliveries in (a Kasir) prices nothing.
  */
-export const stockCostedRule: Rule = async (op, ctx) => {
-  const payload = payloadOf<{ readonly itemId: string }>(op);
-  const movement = await ctx.db
-    .selectFrom('inventoryMovements')
-    .select(['kind', 'itemId', 'userId', 'useKind'])
-    .where('id', '=', op.entityId)
-    .where('tenantId', '=', op.tenantId)
-    .where('storeId', '=', op.storeId ?? '')
-    .executeTakeFirst();
-  if (
-    movement === undefined ||
-    movement.kind !== 'received' ||
-    movement.itemId !== payload.itemId
-  ) {
-    throw refuse('notReceived', {
-      code: 'ENTITY_NOT_FOUND',
-      details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: op.entityId },
-    });
-  }
-  // The store's own parts coming back, or a supplier's replacement, come in at the average: a typed
-  // price would move the average and the worth of every part on the shelf (cost.ts `restocks`).
-  if (RESTOCK_SOURCE_KINDS.includes(movement.useKind as StockSourceKind)) {
-    throw refuse('costAtAverage', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'unitCost', issue: 'comes in at the average' },
-    });
-  }
-  if (await ctx.holdsPermission(op.userId, INVENTORY_PERMISSION.readCost)) return;
-  // Judged where costs are held (the server, an owner's phone); a store device has none to find.
-  const priced = await ctx.db
-    .selectFrom('inventoryCosts')
-    .select('movementId')
-    .where('movementId', '=', op.entityId)
-    .where('tenantId', '=', op.tenantId)
-    .executeTakeFirst();
-  if (movement.userId !== op.userId || priced !== undefined) {
-    throw refuse('costNotYours', {
-      code: 'PERMISSION_DENIED',
-      details: { permissionId: INVENTORY_PERMISSION.readCost, issue: 'priced by someone else' },
-    });
-  }
-};
+export function stockCostedRule(sources: StockSourceTargets): Rule {
+  return async (op, ctx) => {
+    const payload = payloadOf<{ readonly itemId: string }>(op);
+    const movement = await ctx.db
+      .selectFrom('inventoryMovements')
+      .select(['kind', 'itemId', 'userId', 'useKind'])
+      .where('id', '=', op.entityId)
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', op.storeId ?? '')
+      .executeTakeFirst();
+    if (
+      movement === undefined ||
+      movement.kind !== 'received' ||
+      movement.itemId !== payload.itemId
+    ) {
+      throw refuse('notReceived', {
+        code: 'ENTITY_NOT_FOUND',
+        details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: op.entityId },
+      });
+    }
+    // The store's own parts coming back, or a supplier's replacement, come in at the average: a
+    // typed price would move the average and the worth of every part on the shelf (cost.ts
+    // `restocks`).
+    if (RESTOCK_SOURCE_KINDS.includes(movement.useKind as StockSourceKind)) {
+      throw refuse('costAtAverage', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'unitCost', issue: 'comes in at the average' },
+      });
+    }
+    if (await ctx.holdsPermission(op.userId, INVENTORY_PERMISSION.readCost)) return;
+    // Who buys from this source; none for inventory's own (a transfer's arrival).
+    const source: StockSourceTarget | undefined = (
+      sources as Readonly<Partial<Record<string, StockSourceTarget>>>
+    )[movement.useKind ?? ''];
+    const buy = source?.pricedBy;
+    const buys = buy !== undefined && (await ctx.holdsPermission(op.userId, buy));
+    // Judged where costs are held (the server, an owner's phone); a store device has none to find.
+    const priced = await ctx.db
+      .selectFrom('inventoryCosts')
+      .select('movementId')
+      .where('movementId', '=', op.entityId)
+      .where('tenantId', '=', op.tenantId)
+      .executeTakeFirst();
+    if (!buys || movement.userId !== op.userId || priced !== undefined) {
+      throw refuse('costNotYours', {
+        code: 'PERMISSION_DENIED',
+        details: {
+          permissionId: INVENTORY_PERMISSION.readCost,
+          issue: 'priced by its buyer, once',
+        },
+      });
+    }
+  };
+}
 
 interface SentPayload {
   readonly itemId: string;

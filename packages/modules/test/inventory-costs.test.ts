@@ -248,7 +248,7 @@ describe('buy prices at receiving', () => {
     );
   });
 
-  test('without Lihat harga beli, only the receiver prices it, and only once', async () => {
+  test('without Lihat harga beli, only a buyer who received it prices it, and only once', async () => {
     const h = await harness(7304);
     const { lcd, battery, orderId } = await placed(h);
     await h.purchasing(
@@ -263,7 +263,11 @@ describe('buy prices at receiving', () => {
       h.storeOwnerId,
     );
     const priced = (await h.ownOps()).find((op) => op.type === 'inventory.stock_costed')!;
-    const seesNoCosts = { holdsPermission: () => Promise.resolve(false) };
+    // The store owner buys but, here, may not read costs.
+    const buysOnly = {
+      holdsPermission: (userId: string, permissionId: string) =>
+        Promise.resolve(userId === h.storeOwnerId && permissionId === 'purchasing.buy'),
+    };
     const ok = () => Promise.resolve(true);
     // Someone else, even before anyone priced it.
     const battMove = (await orderCosts(h, orderId)).find((row) => row.itemId === battery)!;
@@ -273,15 +277,41 @@ describe('buy prices at receiving', () => {
       payload: { itemId: battery, unitCost: 60_000 },
     } as SignedOperation;
     await expectRefused(
-      h.checkRule({ ...forBattery, userId: h.cashierId }, ok, seesNoCosts),
+      h.checkRule({ ...forBattery, userId: h.cashierId }, ok, buysOnly),
       'PERMISSION_DENIED',
       'inventory.refusal.costNotYours',
     );
-    // The receiver, the first time: fine.
-    await expect(h.checkRule(forBattery, ok, seesNoCosts)).resolves.toBeUndefined();
+    // The buyer who received it, the first time: fine.
+    await expect(h.checkRule(forBattery, ok, buysOnly)).resolves.toBeUndefined();
     // A second price over one they cannot read: refused.
     await expectRefused(
-      h.checkRule(priced, ok, seesNoCosts),
+      h.checkRule(priced, ok, buysOnly),
+      'PERMISSION_DENIED',
+      'inventory.refusal.costNotYours',
+    );
+  });
+
+  test('a Kasir who counted a delivery in cannot price it: prices stay with whoever buys', async () => {
+    const h = await harness(7307);
+    const { battery, orderId } = await placed(h);
+    await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: battery, qty: 2 }] },
+      h.cashierId,
+    );
+    const movementId = (await orderCosts(h, orderId))[0]!.movementId;
+    // Refused on the device, against the Kasir's own roles.
+    await expectRefused(
+      h.runInventory('priceStock', { movementId, unitCost: 60_000 }, h.cashierId),
+      'PERMISSION_DENIED',
+      'inventory.refusal.costNotYours',
+    );
+    // And by the server, which judges the op alone.
+    await h.runInventory('priceStock', { movementId, unitCost: 60_000 }, h.storeOwnerId);
+    const priced = (await h.ownOps()).find((op) => op.type === 'inventory.stock_costed')!;
+    const holdsNothing = { holdsPermission: () => Promise.resolve(false) };
+    await expectRefused(
+      h.checkRule({ ...priced, userId: h.cashierId } as SignedOperation, undefined, holdsNothing),
       'PERMISSION_DENIED',
       'inventory.refusal.costNotYours',
     );
