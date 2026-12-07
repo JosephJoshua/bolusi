@@ -17,7 +17,7 @@ import {
 // never changes the layout these tests measure. Restarts within the file keep it.
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 
-import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
+import { expectCleanLayout, type LayoutRule } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'layout');
@@ -34,7 +34,7 @@ test.afterEach(async () => {
   await app.close().catch(() => undefined);
 });
 
-async function check(name: string): Promise<void> {
+async function check(name: string, allow: readonly LayoutRule[] = []): Promise<void> {
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(ARTIFACTS, `${name}.png`) });
   await expectCleanLayout(
@@ -44,6 +44,7 @@ async function check(name: string): Promise<void> {
       fontScale: 1,
       minTarget: 24,
       primaryFill: themeVariables()['--b-primary'] ?? '',
+      skip: allow,
     },
     name,
   );
@@ -883,14 +884,32 @@ for (const [width, height] of [
     const cashOuts = page.getByTestId('money.desk.kas.cashOuts');
     await expect(cashOuts).toContainText('Servis AC toko');
     await cashOuts.scrollIntoViewIfNeeded();
+    // Amounts keep one right edge: "Catat" sits on the moves' line under the amount.
+    const amountEdge = async (entryId: string) => {
+      const box = await page
+        .getByTestId(`money.desk.kas.cashOuts.${entryId}`)
+        .getByText(/^Rp/)
+        .first()
+        .boundingBox();
+      return (box?.x ?? 0) + (box?.width ?? 0);
+    };
+    const record = await page
+      .getByTestId(`money.desk.kas.cashOuts.${APPROVED_CASH_OUT}.record`)
+      .boundingBox();
+    expect(
+      Math.abs((record?.x ?? 0) + (record?.width ?? 0) - (await amountEdge(APPROVED_CASH_OUT))),
+    ).toBeLessThan(2);
     await check(`kas-cashout-approved-${size}`);
     await page.getByTestId(`money.desk.kas.cashOuts.${APPROVED_CASH_OUT}.withdraw`).click();
-    await expect(page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm')).toContainText(
-      'tidak dapat dipakai lagi',
+    const withdrawConfirm = page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm');
+    await expect(withdrawConfirm).toContainText(/Tarik permintaan Rp.750\.000\?/);
+    await expect(withdrawConfirm).toContainText(
+      'Uang tidak jadi diambil dan persetujuan pemilik batal.',
     );
     await check(`kas-cashout-withdraw-${size}`);
     await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.confirm').click();
     await expect(cashOuts).not.toContainText('Servis AC toko');
+    await expect(page.getByText(/^Permintaan Rp.750\.000 ditarik\.$/)).toBeVisible();
 
     // One still waiting for the owner can be taken back too.
     await expect(cashOuts).toContainText('Ganti kaca etalase');
@@ -898,7 +917,7 @@ for (const [width, height] of [
     await check(`kas-cashout-waiting-${size}`);
     await cashOuts.locator('[data-testid$=".withdraw"]').first().click();
     await expect(page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm')).toContainText(
-      'tidak perlu memutuskannya',
+      'Permintaan dibatalkan dan tidak perlu diputuskan pemilik.',
     );
     await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.cancel').click();
     await expect(cashOuts).toContainText('Ganti kaca etalase');
@@ -914,14 +933,25 @@ for (const [width, height] of [
     await page.getByTestId('pay.desk.kasbon.reason').fill('Sewa kamar');
     await page.getByTestId('pay.desk.kasbon.submit').click();
     await expect(page.getByTestId('pay.desk.person.asked')).toBeVisible();
-    await check(`gaji-kasbon-asked-${size}`);
+    // The row says only that one waits; the amount is in the banner. No second kasbon meanwhile.
+    await expect(page.locator('[data-testid^="pay.desk.table.asked."]').first()).toHaveText(
+      'Menunggu pemilik',
+    );
+    const giveKasbon = page
+      .getByTestId('pay.desk.person')
+      .getByRole('button', { name: 'Beri kasbon', exact: true });
+    await expect(giveKasbon).toHaveCount(0);
+    // Taking the request back is a danger text button set apart under the banner's words
+    // (design guide §2, destructive actions), not an action stranded under its text.
+    await check(`gaji-kasbon-asked-${size}`, ['stranded-action']);
     await page.getByTestId('pay.desk.person.withdraw').click();
     await expect(page.getByTestId('pay.desk.person.withdrawConfirm')).toContainText(
-      'Tarik permintaan ini?',
+      /Tarik permintaan kasbon Rp.2\.000\.000\?/,
     );
-    await check(`gaji-kasbon-withdraw-${size}`);
+    await check(`gaji-kasbon-withdraw-${size}`, ['stranded-action']);
     await page.getByTestId('pay.desk.person.withdrawConfirm.confirm').click();
     await expect(page.getByTestId('pay.desk.person.asked')).toHaveCount(0);
+    await expect(giveKasbon).toBeVisible();
 
     // An owner answers a cash-out in Perlu dicek itself, with its drawer, kind and amount. Each
     // demo person starts a fresh store, where the counter's waits again.
@@ -934,11 +964,35 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.attention.search').fill('kaca etalase');
     await requests.getByText('Ambil uang dari laci').first().click();
     const answer = page.getByTestId('approvals.desk.dialog');
-    await expect(answer).toContainText('Dari');
+    await expect(answer.getByRole('heading', { name: 'Ambil uang dari laci' })).toBeVisible();
+    await expect(answer).toContainText('Dari laci kas');
     await expect(answer).toContainText('800.000');
+    await expect(answer).toContainText('Hari ini');
+    // Clear of the window's top bar, even at 1024 x 520.
+    expect((await answer.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(40);
     await check(`perlu-dicek-cashout-${size}`);
     await answer.getByRole('button', { name: 'Setujui', exact: true }).click();
     await expect(answer).toHaveCount(0);
     await expect(requests.getByText('Ambil uang dari laci')).toHaveCount(0);
+
+    // An owner archives a supplier: a red move apart from the form's buttons, asked first.
+    await nav('Belanja');
+    await page.getByTestId('purchasing.desk.openSuppliers').click();
+    const supplierRow = page.getByTestId('purchasing.desk.suppliers.row.sup-2');
+    await expect(supplierRow).toBeVisible();
+    await check(`supplier-archive-before-${size}`);
+    await supplierRow.click();
+    await expect(page.getByTestId('purchasing.desk.supplierForm.archive')).toBeVisible();
+    await check(`supplier-form-before-${size}`);
+    await page.getByTestId('purchasing.desk.supplierForm.archive').click();
+    const archiveConfirm = page.getByTestId('purchasing.desk.supplierForm.archiveConfirm');
+    await expect(archiveConfirm).toContainText('Arsipkan Mitra Ponsel Jayapura?');
+    await expect(archiveConfirm).toContainText('Riwayat pesanan tetap tersimpan.');
+    await check(`supplier-form-after-${size}`);
+    await archiveConfirm.getByRole('button', { name: 'Arsipkan', exact: true }).click();
+    await expect(page.getByTestId('purchasing.desk.supplierForm')).toHaveCount(0);
+    await expect(supplierRow).toHaveCount(0);
+    await expect(page.getByText('Supplier diarsipkan.')).toBeVisible();
+    await check(`supplier-archive-after-${size}`);
   });
 }

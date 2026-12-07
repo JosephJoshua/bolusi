@@ -205,7 +205,9 @@ describe('Belanja on the PC', () => {
     fireEvent.click(await screen.findByTestId('purchasing.desk.suppliers.row.sup-2'));
     fireEvent.click(await screen.findByTestId('purchasing.desk.supplierForm.archive'));
     const confirm = await screen.findByTestId('purchasing.desk.supplierForm.archiveConfirm');
-    expect(within(confirm).getByText('Arsipkan supplier ini?')).toBeTruthy();
+    // It names the supplier and what archiving keeps.
+    expect(within(confirm).getByText('Arsipkan Mitra Ponsel Jayapura?')).toBeTruthy();
+    expect(within(confirm).getByText(/Riwayat pesanan tetap tersimpan\./)).toBeTruthy();
 
     // Kept: nothing is archived and the supplier is still open to change.
     fireEvent.click(within(confirm).getByRole('button', { name: 'Batal' }));
@@ -221,5 +223,7 @@ describe('Belanja on the PC', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('purchasing.desk.suppliers.row.sup-2')).toBeNull(),
     );
+    // Said as an archive, not as a save.
+    expect(await screen.findByText('Supplier diarsipkan.')).toBeTruthy();
   });
 });

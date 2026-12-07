@@ -232,8 +232,8 @@
     "nameFirst": "Isi nama supplier terlebih dahulu.",
     "save": "Simpan",
     "archive": "Arsipkan",
-    "archiveTitle": "Arsipkan supplier ini?",
-    "archiveMessage": "Supplier tidak dapat dipilih lagi untuk pesanan baru. Riwayatnya tetap ada.",
+    "archiveTitle": "Arsipkan {name}?",
+    "archiveMessage": "Supplier tidak dapat dipilih lagi untuk pesanan baru. Riwayat pesanan tetap tersimpan.",
     "restore": "Aktifkan kembali"
   },
   "done": {
@@ -242,6 +242,8 @@
     "received": "Barang diterima dan stok bertambah.",
     "cancelled": "Pesanan dibatalkan.",
     "supplierSaved": "Supplier disimpan.",
+    "supplierArchived": "Supplier diarsipkan.",
+    "supplierRestored": "Supplier diaktifkan kembali.",
     "priced": "Harga beli disimpan.",
     "billRecorded": "Tagihan dicatat.",
     "billSaved": "Tagihan disimpan.",

@@ -7,7 +7,7 @@
  */
 import type { Page } from '@playwright/test';
 
-import { expect, shoot as check, test } from './qa';
+import { expect, sheetUp, shoot as check, test } from './qa';
 import { toServisan } from './shell.js';
 
 const shoot = (page: Page, name: string) => check(page, 'purchasing', name);
@@ -180,4 +180,28 @@ test('a two-page nota is checked line by line beside its page', async ({ page })
     'stok bertambah.',
   );
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Diterima');
+});
+
+test('an owner archives a supplier after a confirm that names it', async ({ page }) => {
+  await openBuying(page);
+  await tap(page, 'purchasing.orders.suppliers');
+  const row = page.getByTestId('purchasing.suppliers.row.sup-4');
+  await expect(row).toBeVisible();
+  await shoot(page, 'supplier-archive-before');
+  await row.click();
+  await expect(page.getByTestId('purchasing.supplierForm.archive')).toBeVisible();
+  await shoot(page, 'supplier-form-before');
+  await tap(page, 'purchasing.supplierForm.archive');
+  const sheet = page.getByTestId('purchasing.supplierForm.archiveSheet.sheet');
+  await expect(sheet).toContainText('Arsipkan Cahaya Cell Sorong?');
+  await expect(sheet).toContainText('Riwayat pesanan tetap tersimpan.');
+  await sheetUp(page, 'purchasing.supplierForm.archiveSheet');
+  await shoot(page, 'supplier-form-after');
+  await tap(page, 'purchasing.supplierForm.archiveSheet.confirm');
+  // Said as an archive, and gone from the active suppliers.
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Supplier diarsipkan.',
+  );
+  await expect(row).toHaveCount(0);
+  await shoot(page, 'supplier-archive-after');
 });

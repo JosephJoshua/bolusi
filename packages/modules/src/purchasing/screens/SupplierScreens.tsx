@@ -131,7 +131,8 @@ export function SupplierList({
 export interface SupplierFormProps {
   readonly chrome: ScreenChrome;
   readonly supplier?: SupplierRow | undefined;
-  readonly onDone: (supplierId: string) => void;
+  /** Gets what happened in words: saved, archived or back in use. */
+  readonly onDone: (supplierId: string, notice: string) => void;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }
@@ -143,15 +144,26 @@ export function SupplierForm({
   onCancel,
   testID = 'purchasing.supplierForm',
 }: SupplierFormProps): React.JSX.Element {
-  const { runner, name, setName, phone, setPhone, note, setNote, details, changed, save } =
-    useSupplierForm(supplier, onDone);
+  const {
+    runner,
+    name,
+    setName,
+    phone,
+    setPhone,
+    note,
+    setNote,
+    details,
+    changed,
+    save,
+    archiveCopy,
+  } = useSupplierForm(supplier, onDone);
   const unchanged = supplier !== undefined && !changed;
   const [confirmArchive, setConfirmArchive] = useState(false);
 
   const archiveSheet = confirmArchive ? (
     <ConfirmSheet
-      title={tp('purchasing.supplier.archiveTitle')}
-      message={tp('purchasing.supplier.archiveMessage')}
+      title={archiveCopy.title}
+      message={archiveCopy.message}
       confirmLabel={tp('purchasing.supplier.archive')}
       onConfirm={() => {
         setConfirmArchive(false);

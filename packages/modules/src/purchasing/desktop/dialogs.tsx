@@ -14,6 +14,7 @@ import { Camera, ChevronRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
+import { useDoneNote } from '../../screen-kit/index.js';
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
@@ -333,7 +334,8 @@ export interface SupplierDialogProps {
   /** The supplier being changed; absent to add one. */
   readonly supplier?: SupplierRow | undefined;
   readonly onClose: () => void;
-  readonly onDone: (supplierId: string) => void;
+  /** Gets what happened in words: saved, archived or back in use. */
+  readonly onDone: (supplierId: string, notice: string) => void;
 }
 
 /** Add a supplier or change one: a name and the WhatsApp number orders go to. */
@@ -342,8 +344,19 @@ export function SupplierDialog({
   onClose,
   onDone,
 }: SupplierDialogProps): React.JSX.Element {
-  const { runner, name, setName, phone, setPhone, note, setNote, details, changed, save } =
-    useSupplierForm(supplier, onDone);
+  const {
+    runner,
+    name,
+    setName,
+    phone,
+    setPhone,
+    note,
+    setNote,
+    details,
+    changed,
+    save,
+    archiveCopy,
+  } = useSupplierForm(supplier, onDone);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const testId = 'purchasing.desk.supplierForm';
 
@@ -361,18 +374,24 @@ export function SupplierDialog({
         onSubmit={() => save(supplier?.archived ?? false)}
         submitDisabled={details.name === '' || (supplier !== undefined && !changed)}
         hint={details.name === '' ? tp('purchasing.supplier.nameFirst') : null}
+        // Back in use is a second way to finish; archiving is set apart in red, and asks first.
         secondary={
-          supplier === undefined
+          supplier?.archived === true
+            ? {
+                label: tp('purchasing.supplier.restore'),
+                onClick: () => save(false),
+                // Restoring needs no change to the details, only a name to keep.
+                disabled: details.name === '',
+                testId: `${testId}.archive`,
+              }
+            : undefined
+        }
+        remove={
+          supplier === undefined || supplier.archived
             ? undefined
             : {
-                label: tp(
-                  supplier.archived ? 'purchasing.supplier.restore' : 'purchasing.supplier.archive',
-                ),
-                onClick: () => {
-                  if (supplier.archived) save(false);
-                  else setConfirmArchive(true);
-                },
-                // Archiving needs no change to the details, only a name to keep.
+                label: tp('purchasing.supplier.archive'),
+                onClick: () => setConfirmArchive(true),
                 disabled: details.name === '',
                 testId: `${testId}.archive`,
               }
@@ -406,8 +425,9 @@ export function SupplierDialog({
       </TaskDialog>
       <ConfirmDialog
         open={confirmArchive}
-        title={tp('purchasing.supplier.archiveTitle')}
-        message={tp('purchasing.supplier.archiveMessage')}
+        // Over the form it belongs to, as every confirm of a task dialog (TaskDialog's own "leave?").
+        title={archiveCopy.title}
+        message={archiveCopy.message}
         confirmLabel={tp('purchasing.supplier.archive')}
         cancelLabel={t('core.action.cancel')}
         closeLabel={t('core.action.close')}
@@ -430,6 +450,7 @@ export function SuppliersDialog({ onClose }: { readonly onClose: () => void }): 
   const [view, setView] = useState<SupplierView>('active');
   const [editing, setEditing] = useState<SupplierRow | 'new' | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const done = useDoneNote();
   const testId = 'purchasing.desk.suppliers';
   const query = usePurchasingQuery(
     async (rt) =>
@@ -518,7 +539,10 @@ export function SuppliersDialog({ onClose }: { readonly onClose: () => void }): 
         <SupplierDialog
           supplier={editing === 'new' ? undefined : editing}
           onClose={() => setEditing(null)}
-          onDone={() => setEditing(null)}
+          onDone={(_supplierId, notice) => {
+            setEditing(null);
+            done.say(notice);
+          }}
         />
       )}
     </>

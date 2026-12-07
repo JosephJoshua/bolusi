@@ -133,6 +133,8 @@ export const PURCHASING_KEYS = [
   'purchasing.done.received',
   'purchasing.done.cancelled',
   'purchasing.done.supplierSaved',
+  'purchasing.done.supplierArchived',
+  'purchasing.done.supplierRestored',
   'purchasing.desk.col.order',
   'purchasing.desk.col.supplier',
   'purchasing.desk.col.parts',
