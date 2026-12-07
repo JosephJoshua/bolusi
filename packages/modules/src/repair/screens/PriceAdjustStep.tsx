@@ -2,6 +2,7 @@
  * PriceAdjustStep — the phone's "Ubah harga": the prices the list shows (its search and repair
  * type) raised, lowered or set at once, saved straight to the list with Batalkan in a toast.
  */
+import { formatMoney } from '@bolusi/i18n';
 import { SegmentedControl, Text, TextInput, color, space, type } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -58,7 +59,11 @@ export function PriceAdjustStep({
       busy={adjuster.runner.busy}
       errorCode={adjuster.runner.errorCode}
       onClearError={adjuster.runner.clearError}
-      notice={skipped === 0 ? null : tn('repair.prices.adjust.skipped', { count: skipped })}
+      notice={
+        skipped === 0
+          ? null
+          : tn('repair.prices.adjust.skipped', { count: skipped, zero: formatMoney(0) })
+      }
       onClearNotice={() => setSkipped(0)}
       testID={testID}
     >

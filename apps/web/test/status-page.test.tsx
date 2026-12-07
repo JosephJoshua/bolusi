@@ -138,7 +138,7 @@ describe('after pickup', () => {
     expect(screen.queryByTestId('pending-prices')).toBeNull();
     // Once home, the line names the end date, and the "from pickup" note is gone.
     const warranty = screen.getByTestId('warranty').textContent!;
-    expect(warranty).toContain('Ganti layar · garansi s/d 28/11/2026');
+    expect(warranty).toContain('Ganti layar · garansi sampai 28/11/2026');
     expect(warranty).not.toContain('sejak HP diambil');
   });
 });

@@ -676,6 +676,7 @@ export const REPAIR_KEYS = [
   'repair.desk.copyFailed',
   'repair.desk.copyPhone',
   'repair.desk.currency',
+  'repair.desk.amountColumn',
   'repair.desk.done.handover',
   'repair.desk.photoCount',
   'repair.desk.photoDownload',

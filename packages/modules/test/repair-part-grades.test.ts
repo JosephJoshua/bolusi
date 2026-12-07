@@ -398,7 +398,7 @@ describe('how a servisan names it', () => {
       .map(rowText)
       .join('\n');
     expect(text).toMatch(/Jenis servisan\s+: Ganti layar \(KW\)/);
-    expect(text).toMatch(/Ganti layar \(KW\)\s+: s\/d 08\/10\/2026/);
+    expect(text).toMatch(/Ganti layar \(KW\)\s+: sampai 08\/10\/2026/);
   });
 });
 

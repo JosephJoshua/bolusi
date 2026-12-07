@@ -1334,7 +1334,7 @@ function PriceFields({
         <div className="grid grid-cols-[auto_minmax(0,1fr)_168px_36px] items-center gap-x-3 border-b border-border pb-2 text-small font-semibold text-text-muted">
           <span>{tn('repair.desk.priceKind')}</span>
           <span>{tn('repair.price.description')}</span>
-          <span className="text-right">{tn('repair.price.amount')}</span>
+          <span className="text-right">{tn('repair.desk.amountColumn')}</span>
           <span />
         </div>
         {lines.map((line, index) => {

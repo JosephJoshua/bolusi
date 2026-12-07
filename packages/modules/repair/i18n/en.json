@@ -35,7 +35,7 @@
     "storePricesSet": "Store prices changed",
     "priceMarginSet": "Minimum margin changed",
     "priceCostKept": "Price kept",
-    "pricePartSet": "Margin part set",
+    "pricePartSet": "Margin reference part changed",
     "pickupReminded": "Customer reminded",
     "reviewAsked": "Review asked for",
     "storeRemindersChanged": "Customer reminders changed",
@@ -304,8 +304,8 @@
     "released": "Photo when released"
   },
   "price": {
-    "amount": "Amount (Rp)",
-    "discountAmount": "Discount (Rp)",
+    "amount": "Amount",
+    "discountAmount": "Discount",
     "paid": "Paid",
     "decisionNote": "Note (optional)",
     "description": "Description",
@@ -338,7 +338,7 @@
     "refundDue": "To give back",
     "refundVia": "Give back by {method}",
     "refundCash": "Give back in cash",
-    "newTotal": "Total becomes {from} → {to}",
+    "newTotal": "Total {from} → {to}",
     "reduced": "Bill reduced",
     "billed": "Bill",
     "givenBack": "Given back",
@@ -628,8 +628,8 @@
       "customer": "Customer copy"
     },
     "terms": {
-      "intake": "This receipt must be presented to collect the device.\nThe cost is an estimate. Any additional cost will be confirmed first.\nThe store is not liable for any loss of data.\nThe store is not liable for a device not collected within 30 days of notification.",
-      "handover": "The customer must inspect the device before leaving the store.\nThe warranty covers only the same fault and parts, on presentation of this slip.\nThe warranty is void if the seal is broken, the device was exposed to water or dropped, or it was opened by another party."
+      "intake": "This receipt must be presented to collect the phone.\nThe cost is an estimate. Any additional cost will be confirmed first.\nThe store is not liable for any loss of data.\nThe store is not liable for a phone not collected within 30 days of notification.",
+      "handover": "The customer must inspect the phone before leaving the store.\nThe warranty covers only the same fault and parts, on presentation of this slip.\nThe warranty is void if the seal is broken, the phone was exposed to water or dropped, or it was opened by another party."
     },
     "refund": "Still to give back",
     "refundVia": "Refunded by {method}",
@@ -676,8 +676,8 @@
     "correctTitle": "Change down payment",
     "change": "Change",
     "save": "Save down payment",
-    "amount": "Down payment (Rp)",
-    "newAmount": "Correct down payment (Rp)",
+    "amount": "Down payment",
+    "newAmount": "Correct down payment",
     "current": "Recorded down payment",
     "ofTotal": "Total {amount}",
     "reason": "Reason for the change",
@@ -725,6 +725,7 @@
     "copied": "Number copied",
     "copyPhone": "Copy phone number",
     "currency": "Rp",
+    "amountColumn": "Amount (Rp)",
     "done": {
       "handover": "Handed back to the customer."
     },
@@ -1270,7 +1271,7 @@
       "newPrice": "New price",
       "apply": "Apply",
       "done": "{count} prices changed. Check, then save.",
-      "skipped": "{count} prices were left as they were because they would go to Rp 0 or below.",
+      "skipped": "{count} prices were left as they were because they would go to {zero} or below.",
       "hintList": "Applies to the prices the list shows now, and saves them at once.",
       "saved": "{count} prices changed.",
       "hintStore": "Applies to this store’s prices shown now, and saves them at once."

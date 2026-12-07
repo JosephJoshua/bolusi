@@ -645,6 +645,7 @@ export function DownPaymentStep({
       <View style={correcting ? repairStyles.gap : undefined}>
         <TextInput
           label={tn(correcting ? 'repair.downPayment.newAmount' : 'repair.downPayment.amount')}
+          prefix={tn('repair.desk.currency')}
           value={amountText}
           onChangeText={(text) => {
             if (acceptsRupiahText(text)) setAmountText(groupedRupiah(text));
@@ -1046,6 +1047,7 @@ export function PriceChangeStep({
       <View style={repairStyles.gap}>
         <TextInput
           label={tn(kind === 'discount' ? 'repair.price.discountAmount' : 'repair.price.amount')}
+          prefix={tn('repair.desk.currency')}
           value={amountText}
           onChangeText={(text) => {
             if (acceptsRupiahText(text)) setAmountText(groupedRupiah(text));
