@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 import { resolveActingUser } from '../auth/acting-user.js';
 import { requireDevice } from '../auth/principal.js';
 import {
+  type Actor,
   holdsOwnerPowers,
   isTenantAdmin,
   requirePermission,
@@ -48,6 +49,49 @@ async function touchLastSeen(db: TenantDb, deviceId: string, now: number): Promi
       .set({ lastSeenAt: BigInt(now) })
       .where('id', '=', deviceId)
       .execute();
+  }
+}
+
+/**
+ * Who may block (revoke) a device. Both the revoke endpoint and a replacement enrolment run this, so
+ * a replacement is never a second door around a rule. The server's own signer reads as absent; the
+ * actor needs auth.device_revoke in the device's store; nobody blocks the device they are using; and
+ * an owner's own phone is the main owner's to block, as that owner's account is (product-scope
+ * "Blocking a lost device"): a store owner or manager cannot wipe a peer owner's phone.
+ */
+async function authorizeRevoke(
+  db: TenantDb,
+  check: {
+    readonly actor: Actor;
+    readonly deviceId: string;
+    readonly callerDeviceId: string | undefined;
+  },
+): Promise<void> {
+  const { actor, deviceId } = check;
+  const target = await db
+    .selectFrom('devices')
+    .select(['id', 'storeId', 'kind', 'personalUserId'])
+    .where('id', '=', deviceId)
+    .executeTakeFirst();
+  if (target === undefined || target.kind === 'system') throw new ApiError('NOT_FOUND');
+  await requirePermission(db, {
+    actor,
+    storeId: target.storeId,
+    permissionId: PERM.deviceRevoke,
+  });
+  const restricted =
+    deviceId === check.callerDeviceId ||
+    (target.personalUserId !== null &&
+      target.personalUserId !== actor.userId &&
+      (await holdsOwnerPowers(db, target.personalUserId)) &&
+      !(await isTenantAdmin(db, actor.tenantId, actor.userId)));
+  if (restricted) {
+    throw new PermissionDeniedError({
+      actorUserId: actor.userId,
+      permissionId: PERM.deviceRevoke,
+      scopeStoreId: target.storeId,
+      reason: 'restriction_violated',
+    });
   }
 }
 
@@ -223,16 +267,10 @@ export function createDevicesRouter(deps: ServerDeps) {
                 // that does not exist at all (security-guide §2.2; the same rule the dupId branch
                 // below documents).
                 if (body.replacesDeviceId !== undefined) {
-                  const replaced = await db
-                    .selectFrom('devices')
-                    .select(['id', 'storeId'])
-                    .where('id', '=', body.replacesDeviceId)
-                    .executeTakeFirst();
-                  if (replaced === undefined) throw new ApiError('NOT_FOUND');
-                  await requirePermission(db, {
+                  await authorizeRevoke(db, {
                     actor: { userId: control.userId, tenantId, provesDecisions: true },
-                    storeId: replaced.storeId,
-                    permissionId: PERM.deviceRevoke,
+                    deviceId: body.replacesDeviceId,
+                    callerDeviceId: undefined,
                   });
                   // A REPLACEMENT enrolment also revokes, so it must also pay the revoke budget (§9:
                   // 20/tenant/hour) — the SAME counter `POST /v1/devices/:id/revoke` charges.
@@ -498,36 +536,11 @@ export function createDevicesRouter(deps: ServerDeps) {
           const tenantId = tenantIdFromContext(c);
           const outcome = await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
-            const target = await db
-              .selectFrom('devices')
-              .select(['id', 'storeId', 'kind', 'personalUserId'])
-              .where('id', '=', deviceId)
-              .executeTakeFirst();
-            // The server's own signer is not a phone or PC anyone holds: blocking it would stop the
-            // events the server signs, so it reads as absent here, as it is absent from the list.
-            if (target === undefined || target.kind === 'system') throw new ApiError('NOT_FOUND');
-            await requirePermission(db, {
+            await authorizeRevoke(db, {
               actor: acting,
-              storeId: target.storeId,
-              permissionId: PERM.deviceRevoke,
+              deviceId,
+              callerDeviceId: c.get('device')?.deviceId,
             });
-            // Nobody blocks the device they are using (product-scope "Blocking a lost device"), and
-            // an owner's own phone is the main owner's to block, as that owner's account is: a store
-            // owner or manager cannot wipe a peer owner's phone and its unsent work.
-            const restricted =
-              deviceId === c.get('device')?.deviceId ||
-              (target.personalUserId !== null &&
-                target.personalUserId !== acting.userId &&
-                (await holdsOwnerPowers(db, target.personalUserId)) &&
-                !(await isTenantAdmin(db, tenantId, acting.userId)));
-            if (restricted) {
-              throw new PermissionDeniedError({
-                actorUserId: acting.userId,
-                permissionId: PERM.deviceRevoke,
-                scopeStoreId: target.storeId,
-                reason: 'restriction_violated',
-              });
-            }
             // §9: 20 revocations / tenant / hour, charged only after authorisation: a stolen device
             // sending refused revokes must not spend the budget the owner needs to revoke it.
             enforce(
