@@ -2168,9 +2168,7 @@ export const phonesCheckedRule: Rule = async (op, { db }) => {
  */
 export const pickupRemindedRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
-  if (ticket.location === 'returned') {
-    throw invalidTransition(ticket, op.type, 'returned', 'already returned');
-  }
+  requireInStore(ticket, op.type);
   if (ticket.outcome !== 'repaired' && ticket.outcome !== 'cancelled') {
     throw invalidTransition(ticket, op.type, 'notFinished', 'not ready to collect');
   }
