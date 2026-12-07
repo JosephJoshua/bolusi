@@ -139,14 +139,14 @@ describe('a push signed at a retired schemaVersion', () => {
   });
 
   test.each([
-    ['repair.ticket_opened', 3, 4],
-    ['repair.quote_changed', 1, 2],
-    ['repair.device_returned', 1, 3],
-    ['repair.device_returned', 2, 3],
-    ['repair.ticket_claimed', 1, 2],
-    ['repair.work_started', 1, 2],
-    ['repair.marked_repaired', 1, 2],
-    ['repair.ticket_repair_types_changed', 1, 2],
+    ['repair.ticket_opened', 3, 4, 'repair_ticket'],
+    ['repair.quote_changed', 1, 2, 'repair_ticket'],
+    ['repair.device_returned', 1, 3, 'repair_ticket'],
+    ['repair.device_returned', 2, 3, 'repair_ticket'],
+    ['repair.ticket_claimed', 1, 2, 'repair_ticket'],
+    ['repair.work_started', 1, 2, 'repair_ticket'],
+    ['repair.marked_repaired', 1, 2, 'repair_ticket'],
+    ['repair.ticket_repair_types_changed', 1, 2, 'repair_ticket'],
     ['repair.intake_options_changed', 1, 4, 'repair_intake_options'],
     ['repair.intake_options_changed', 3, 4, 'repair_intake_options'],
   ])(
@@ -156,7 +156,7 @@ describe('a push signed at a retired schemaVersion', () => {
       const op = builder.append({
         type,
         schemaVersion: version,
-        entityType: entity ?? 'repair_ticket',
+        entityType: entity,
         entityId: TICKET,
         payload: {},
       });
