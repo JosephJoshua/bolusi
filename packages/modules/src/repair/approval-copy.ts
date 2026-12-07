@@ -29,7 +29,7 @@ export function answersInPlace(row: Pick<ApprovalRow, 'kind'>): boolean {
 
 /** Where a cash-out's money comes from and goes, by the names the store gave them. */
 export interface CashOutPlaces {
-  /** The drawer it leaves ("Laci kas"); null when the device does not know it. */
+  /** The drawer it leaves, as a line ("Dari laci kas"); null when the device does not know it. */
   readonly from: string | null;
   /** The bank account a deposit goes into; null for any other kind. */
   readonly to: string | null;
@@ -92,7 +92,7 @@ export function describeRepairApproval(
       title: isCashOut(kind) ? tm(CASH_MOVE_LABEL[kind as CashMoveKind]) : '',
       amount: formatMoney(Number(input['amount'] ?? 0)),
       notes: [
-        ...(places?.from == null ? [] : [tm('money.cashOut.from', { drawer: places.from })]),
+        ...(places?.from == null ? [] : [places.from]),
         ...(places?.to == null ? [] : [tm('money.cashOut.toAccount', { account: places.to })]),
       ],
     };

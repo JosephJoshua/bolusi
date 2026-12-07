@@ -192,17 +192,18 @@ describe('a cash-out asked of a store owner', () => {
     )!;
     expect(answersInPlace(item.request)).toBe(true);
     const described = describeAttentionRequest(item);
+    // The store's one drawer keeps its built-in name, so it reads in the sentence.
     const from = item.places?.from ?? '';
-    expect(from).not.toBe('');
+    expect(from).toBe(tm('money.cashOut.fromCash'));
     const kind = tm('money.moveKind.expense');
     expect(described.title).toBe(kind);
     expect(described.amount).toBe(formatMoney(800_000));
-    expect(described.notes).toEqual([tm('money.cashOut.from', { drawer: from })]);
+    expect(described.notes).toEqual([from]);
     const line = attentionGroups(attention, DEMO_NOW)
       .find((group) => group.section === 'requests')!
       .items.find((row) => row.id === item.request.id)!.line;
     // On a drawer, not on a servisan the device cannot find.
-    expect(line.on).toBe(`${kind} · ${tm('money.cashOut.from', { drawer: from })}`);
+    expect(line.on).toBe(`${kind} · ${from}`);
   });
 
   test('a kasbon is answered in place too; a servisan request opens its servisan', () => {

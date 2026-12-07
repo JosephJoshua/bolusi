@@ -321,12 +321,10 @@ function payColumns(can: PayAbilities): Column[] {
               <Chip label={tpay('pay.board.paid')} icon={Check} tone="success" />
             </span>
           ) : null}
+          {/* The amount is in the open person's banner; the row only says one waits. */}
           {row.asked > 0 ? (
-            <span
-              className="text-small text-warning"
-              data-testid={`pay.desk.table.asked.${row.person.id}`}
-            >
-              {tpay('pay.board.asked', { amount: formatMoney(row.asked) })}
+            <span className="mt-1 flex" data-testid={`pay.desk.table.asked.${row.person.id}`}>
+              <Chip label={tpay('pay.board.askedChip')} icon={Clock} tone="warning" />
             </span>
           ) : null}
         </span>
@@ -427,7 +425,10 @@ function PersonPane({
   readonly notice: string | null;
   readonly onNotice: (notice: string | null) => void;
 }): React.JSX.Element {
-  const { pay, can, name, waiting, withdraw, askWithdraw } = usePersonPay(userId, now);
+  const { pay, can, name, waiting, offersKasbon, withdraw, askWithdraw } = usePersonPay(
+    userId,
+    now,
+  );
   const askedText = useAskedText();
   const [, setReload] = useState(0);
   const [task, setTask] = useState<PersonTask>({ kind: 'none' });
@@ -494,7 +495,7 @@ function PersonPane({
             data-testid={`${testId}.close`}
           />
         </div>
-        {payable || (can.kasbon && !payable && pay.status === 'ready') ? (
+        {payable || offersKasbon ? (
           <div className="flex flex-wrap items-center gap-2">
             {payable ? (
               <Button
@@ -508,8 +509,7 @@ function PersonPane({
             ) : (
               <Button
                 label={tpay('pay.board.giveKasbon')}
-                // While one waits for the owner, another is not the next step.
-                variant={asked === undefined ? 'primary' : 'secondary'}
+                variant="primary"
                 icon={Plus}
                 onClick={() => setTask({ kind: 'kasbon' })}
                 data-testid={`${testId}.kasbon`}
@@ -526,13 +526,14 @@ function PersonPane({
                 asked.requestedBy,
                 waiting.reduce((sum, row) => sum + row.amount, 0),
               )}
-              // Whoever asked takes it back here when it is no longer needed.
-              action={
+              // Whoever asked takes it back here, under the words, when it is no longer needed.
+              footer={
                 askWithdraw === undefined ? undefined : (
                   <Button
                     label={ta('approvals.action.withdraw')}
                     variant="dangerText"
                     size="sm"
+                    edge="start"
                     onClick={askWithdraw}
                     data-testid={`${testId}.withdraw`}
                   />
@@ -581,7 +582,9 @@ function PersonPane({
                 {kasbon === null ? null : (
                   <KasbonHistory
                     kasbon={kasbon}
-                    onKasbon={payable && can.kasbon ? () => setTask({ kind: 'kasbon' }) : undefined}
+                    onKasbon={
+                      payable && offersKasbon ? () => setTask({ kind: 'kasbon' }) : undefined
+                    }
                     onRepay={
                       can.kasbon
                         ? () => setTask({ kind: 'repay', balance: kasbon.balance })

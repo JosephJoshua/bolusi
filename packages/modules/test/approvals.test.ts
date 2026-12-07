@@ -7,6 +7,10 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { bindModulePort, DomainError, refusalKeyOf } from '@bolusi/core';
 import { formatMoney, initI18n } from '@bolusi/i18n';
 
+import approvalsEn from '../approvals/i18n/en.json' with { type: 'json' };
+import approvalsId from '../approvals/i18n/id.json' with { type: 'json' };
+import { withdrawCopy } from '../src/approvals/decide.js';
+import { registerApprovalsCatalog } from '../src/approvals/i18n.js';
 import { describeRepairApproval } from '../src/repair/approval-copy.js';
 import { repairModule } from '../src/repair/manifest.js';
 import { cancelFeeRequest } from '../src/repair/cancel-fee-ask.js';
@@ -939,5 +943,34 @@ describe('a refund or a lower bill beyond a manager’s limit', () => {
       h.approvals('approveRequest', { requestId }, h.storeOwnerId),
       'approvals.refusal.changed',
     );
+  });
+});
+
+describe('taking a request back', () => {
+  beforeAll(() => {
+    registerApprovalsCatalog({ id: approvalsId, en: approvalsEn });
+  });
+
+  test('the confirm names the request by its amount, and a kasbon as a kasbon', () => {
+    const amount = formatMoney(800_000);
+    const waiting = withdrawCopy('money.cashOut', { status: 'waiting', amount: 800_000 });
+    expect(waiting.title).toBe(`Tarik permintaan ${amount}?`);
+    expect(waiting.message).toBe('Permintaan dibatalkan dan tidak perlu diputuskan pemilik.');
+    expect(waiting.done).toBe(`Permintaan ${amount} ditarik.`);
+    const kasbon = withdrawCopy('pay.advance', { status: 'waiting', amount: 2_000_000 });
+    expect(kasbon.title).toBe(`Tarik permintaan kasbon ${formatMoney(2_000_000)}?`);
+    expect(kasbon.done).toBe(`Permintaan kasbon ${formatMoney(2_000_000)} ditarik.`);
+  });
+
+  test('an approved one says what is undone with it; a request with no amount reads as before', () => {
+    expect(withdrawCopy('money.cashOut', { status: 'approved', amount: 750_000 }).message).toBe(
+      'Uang tidak jadi diambil dan persetujuan pemilik batal.',
+    );
+    expect(withdrawCopy('pay.advance', { status: 'approved', amount: 1 }).message).toBe(
+      'Kasbon tidak jadi diberikan dan persetujuan pemilik batal.',
+    );
+    const none = withdrawCopy('repair.cancel', { status: 'waiting', amount: 0 });
+    expect(none.title).toBe('Tarik permintaan ini?');
+    expect(none.done).toBe('Permintaan ditarik.');
   });
 });

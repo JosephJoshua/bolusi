@@ -20,7 +20,7 @@ import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { approvalKindKey, ta } from '../approvals/i18n.js';
 import { describeRepairApproval, type CashOutPlaces } from './approval-copy.js';
 import type { ApprovalDescription } from '../approvals/copy.js';
-import { drawerSourceLabel } from '../money/kas.js';
+import { drawerSourceLine } from '../money/kas.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
@@ -114,7 +114,7 @@ async function cashOutPlaces(
     const drawer = drawers.find((row) => row.ref === drawerRef) ?? null;
     const account = request.input['account'];
     return {
-      from: drawer === null ? null : drawerSourceLabel(drawer, several),
+      from: drawer === null ? null : drawerSourceLine(drawer, several),
       to:
         typeof account === 'string'
           ? (accounts.find((row) => `account:${row.id}` === account)?.name ?? null)

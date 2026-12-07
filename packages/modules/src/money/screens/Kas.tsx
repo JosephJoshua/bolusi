@@ -36,6 +36,7 @@ import {
   cashOutLine,
   useOpenCashOuts,
   useRecordCashOut,
+  useWithdrawCashOut,
   type CashOutRequest,
 } from '../cash-out.js';
 
@@ -48,7 +49,6 @@ import { useMoneyRuntime } from '../runtime.js';
 import { useAskedAbout, useVoidRequests } from '../void-ask.js';
 import { checksCount, usePaymentChecks, type PaymentChecksCount } from '../payment-checks.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
-import { useWithdrawRequest } from '../../approvals/decide.js';
 
 export interface KasBoardProps {
   readonly chrome: ScreenChrome;
@@ -119,7 +119,7 @@ export function KasBoard({
   const cashOuts = useOpenCashOuts();
   const record = useRecordCashOut();
   // One no longer needed is taken back, waiting or approved and not recorded yet.
-  const withdraw = useWithdrawRequest(runtime.approvals);
+  const withdraw = useWithdrawCashOut();
   const busy = record.runner.busy || withdraw.runner.busy;
   const withdrawButton = (request: CashOutRequest) => (
     <TextButton

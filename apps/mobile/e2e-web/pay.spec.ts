@@ -9,7 +9,7 @@
  */
 import type { Page } from '@playwright/test';
 
-import { expect, shoot as check, test } from './qa';
+import { expect, sheetUp, shoot as check, test } from './qa';
 
 // The store's own clock (WIT), so times read as the store sees them.
 test.use({ timezoneId: 'Asia/Jayapura' });
@@ -114,19 +114,26 @@ test('a Manajer over the store limit asks an owner', async ({ page }) => {
   await expect(page.getByTestId('pay.kasbon.limit')).toContainText('1.000.000');
   await shoot(page, '12-manager-over-limit');
   await tap(page, 'pay.kasbon.primary');
-  await expect(toast(page)).toContainText('Siti');
+  await expect(toast(page)).toContainText('Permintaan kasbon dikirim ke pemilik.');
   await expect(page.getByTestId('pay.list.row.u-siti.asked')).toBeVisible();
   await shoot(page, '13-manager-asked');
   await tap(page, 'pay.list.row.u-siti');
   await expect(page.getByTestId('pay.person.asked')).toBeVisible();
+  // While it waits, another kasbon for Siti is not offered.
+  await expect(page.getByRole('button', { name: 'Beri kasbon', exact: true })).toHaveCount(0);
   await shoot(page, '13b-manager-siti-waiting');
   // No longer needed: whoever asked takes it back, after a confirm.
   await tap(page, 'pay.person.asked.action');
-  await expect(page.getByTestId('pay.person.withdrawConfirm.sheet')).toBeVisible();
+  const confirm = page.getByTestId('pay.person.withdrawConfirm.sheet');
+  await expect(confirm).toContainText(/Tarik permintaan kasbon Rp.2\.000\.000\?/);
+  await sheetUp(page, 'pay.person.withdrawConfirm');
   await shoot(page, '13c-manager-withdraw-confirm');
   await tap(page, 'pay.person.withdrawConfirm.confirm');
-  await expect(toast(page)).toContainText('Permintaan ditarik.');
+  await expect(toast(page)).toContainText(/Permintaan kasbon Rp.2\.000\.000 ditarik\./);
   await expect(page.getByTestId('pay.person.asked')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Beri kasbon', exact: true }).filter({ visible: true }),
+  ).toHaveCount(1);
 });
 
 test('a kasbon leaves from any drawer the owner uses', async ({ page }) => {

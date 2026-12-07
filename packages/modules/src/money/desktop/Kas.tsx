@@ -49,12 +49,12 @@ import {
   cashOutLine,
   useOpenCashOuts,
   useRecordCashOut,
+  useWithdrawCashOut,
   type CashOutRequest,
 } from '../cash-out.js';
 
 import { historyEmptyKey, shiftDay, useDayRecords, WHOLE_DAY } from '../day-records.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
-import { useWithdrawRequest } from '../../approvals/decide.js';
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
 import { ta } from '../../approvals/i18n.js';
@@ -965,11 +965,10 @@ function ReceiptViewer({
  * is out, under the id the owner approved; the waiting ones say so.
  */
 function CashOutRequests(): React.JSX.Element | null {
-  const runtime = useMoneyRuntime();
   const cashOuts = useOpenCashOuts();
   const record = useRecordCashOut();
   // One no longer needed is taken back, waiting or approved and not recorded yet.
-  const withdraw = useWithdrawRequest(runtime.approvals);
+  const withdraw = useWithdrawCashOut();
   const busy = record.runner.busy || withdraw.runner.busy;
   const testId = 'money.desk.kas.cashOuts';
   const errorCode = record.runner.errorCode ?? withdraw.runner.errorCode;
@@ -1018,24 +1017,29 @@ function CashOutRequests(): React.JSX.Element | null {
       data-testid={`${testId}.${request.entryId}.withdraw`}
     />
   );
-  // Taking it back is the quieter move: under the row's words, never squeezing them beside "Catat".
+  // Amounts keep one right edge. Under each row's words, its moves share a line: taking it back at
+  // the start, set apart from "Catat" at the end.
   const row = (request: CashOutRequest, action: ReactNode) => {
     const line = cashOutLine(request);
     return (
       <li
         key={request.id}
-        className="flex items-start gap-4 border-b border-border py-2 first:pt-0 last:border-b-0 last:pb-0"
+        className="flex flex-col gap-1 border-b border-border py-2 first:pt-0 last:border-b-0 last:pb-0"
         data-testid={`${testId}.${request.entryId}`}
       >
-        <div className="min-w-0 flex-1">
-          <p className="text-body text-text">{tm(line.label)}</p>
-          <p className="break-words text-small text-text-muted">{line.detail}</p>
-          <div className="mt-1 flex">{withdrawButton(request)}</div>
+        <div className="flex items-start gap-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-body text-text">{tm(line.label)}</p>
+            <p className="break-words text-small text-text-muted">{line.detail}</p>
+          </div>
+          <span className="tabular shrink-0 text-body font-semibold text-text">
+            {formatMoney(request.amount)}
+          </span>
         </div>
-        <span className="tabular shrink-0 text-body font-semibold text-text">
-          {formatMoney(request.amount)}
-        </span>
-        {action}
+        <div className="flex items-center justify-between gap-4">
+          {withdrawButton(request)}
+          {action}
+        </div>
       </li>
     );
   };

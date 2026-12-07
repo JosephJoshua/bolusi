@@ -11,7 +11,8 @@ import { historyEmptyKey, shiftDay } from '../src/money/day-records.js';
 import { DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from '../src/money/constants.js';
 import { turnedDownLines } from '../src/money/void-ask.js';
 import { reduceStartDigits, refundLimitText } from '../src/money/refund.js';
-import { recordsCosts } from '../src/money/kas.js';
+import { drawerSourceLine, recordsCosts } from '../src/money/kas.js';
+import { cashOutLine } from '../src/money/cash-out.js';
 import { checkLine, checksCount } from '../src/money/payment-checks.js';
 import { createDrawerChoice, pickDrawer } from '../src/money/drawer-choice.js';
 import type { ApprovalRow } from '../src/approvals/queries.js';
@@ -910,5 +911,43 @@ describe('who records a store cost', () => {
     // Reading the store's money, or keeping pay (Gaji), is no cost form.
     expect(recordsCosts(holding(MONEY_PERMISSION.read))).toBe(false);
     expect(recordsCosts(holding('pay.advances'))).toBe(false);
+  });
+});
+
+describe('a cash-out request as a line', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerMoneyCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('the built-in drawer reads in the sentence; one the store named keeps its name', () => {
+    expect(drawerSourceLine({ name: null, main: true }, false)).toBe('Dari laci kas');
+    expect(drawerSourceLine({ name: null, main: true }, true)).toBe('Dari laci utama');
+    expect(drawerSourceLine({ name: 'Laci Depan', main: false }, true)).toBe('Laci: Laci Depan');
+  });
+
+  test('each fact stays whole and no line starts on the separator', () => {
+    const request = {
+      id: 'r',
+      entryId: 'e',
+      kind: 'expense',
+      amount: 800_000,
+      reason: 'Servis AC toko',
+      drawer: 'cash',
+      account: null,
+      category: null,
+      decidedByName: 'Andi Pratama',
+      requestedAt: new Date(2026, 6, 21, 3, 0).getTime(),
+    } as const;
+    expect(cashOutLine({ ...request, status: 'approved' }).detail).toBe(
+      'Servis AC toko\u00A0· Disetujui\u00A0Andi\u00A0Pratama',
+    );
+    const waiting = cashOutLine({ ...request, status: 'waiting' }).detail;
+    expect(waiting.startsWith('Servis AC toko\u00A0· ')).toBe(true);
+    // The date and its time never part.
+    expect(waiting).not.toMatch(/\d \d/);
+    expect(waiting.replace(/\u2060/g, '').replace(/\u00A0/g, ' ')).toContain(
+      formatDateTime(request.requestedAt),
+    );
   });
 });

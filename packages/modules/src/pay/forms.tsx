@@ -268,19 +268,21 @@ export function usePersonPay(userId: string, now: () => number) {
   );
   const shown = waiting.status === 'ready' ? waiting.data : [];
   // A kasbon this reader asked and no longer needs is taken back from the same page.
-  const withdraw = useWithdrawRequest(runtime.approvals);
+  const withdraw = useWithdrawRequest(runtime.approvals, PAY_APPROVAL_KIND.advance);
   const own = shown.find((row) => row.mine);
   return {
     pay,
     can,
     name: runtime.nameOf(userId),
     waiting: shown,
+    /** "Beri kasbon" is offered, except while one for this person waits on the owner. */
+    offersKasbon: can.kasbon && pay.status === 'ready' && shown.length === 0,
     withdraw,
     /** Asks to take back the reader's own waiting kasbon; undefined when there is none. */
     askWithdraw:
       own === undefined || withdraw.runner.busy
         ? undefined
-        : () => withdraw.ask({ id: own.id, status: 'waiting' }),
+        : () => withdraw.ask({ id: own.id, status: 'waiting', amount: own.amount }),
   };
 }
 

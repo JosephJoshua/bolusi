@@ -2,17 +2,12 @@
 // phone and the PC. Whoever is not a store owner asks first; once the owner approves, the asker records exactly
 // that cash-out from Kas, under the id the owner approved (rules.ts `requireCashOutAllowed`). The
 // screens ask exactly when saving would be refused, by the same limit the rule reads.
-import {
-  formatDateTime,
-  formatMoney,
-  formatTime,
-  joinFactsWhole,
-  keepNumbersWhole,
-} from '@bolusi/i18n';
+import { formatDateTime, formatMoney, formatTime, keepNumbersWhole } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
+import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
@@ -239,25 +234,35 @@ export function useRecordCashOut() {
   };
 }
 
+/** Taking back a cash-out this person asked for, waiting or approved and not recorded yet. */
+export function useWithdrawCashOut() {
+  return useWithdrawRequest(useMoneyRuntime().approvals, MONEY_APPROVAL_KIND.cashOut);
+}
+
 /** How a cash-out request reads in a list: what it is, and its reason. */
 export function cashOutLine(request: CashOutRequest): { label: MoneyKey; detail: string } {
-  // An approved one names who approved it; a waiting one says since when it has waited.
+  // An approved one names who approved it; a waiting one says since when it has waited. Each fact
+  // stays whole ("Disetujui Andi Pratama", "21/07/2026 03.00"): a narrow row wraps between facts.
   const status =
     request.status === 'approved'
       ? request.decidedByName === null
         ? null
-        : // The name stays whole ("Andi Pratama"): a narrow row wraps before it, never inside it.
-          tm('money.cashOut.approvedBy', {
-            name: joinFactsWhole([request.decidedByName]),
-          })
+        : tm('money.cashOut.approvedBy', { name: request.decidedByName })
       : sameDay(request.requestedAt, Date.now())
         ? formatTime(request.requestedAt)
-        : keepNumbersWhole(formatDateTime(request.requestedAt));
+        : formatDateTime(request.requestedAt);
   return {
     label: CASH_MOVE_LABEL[request.kind],
-    // The separator leads the fact after it, so no line ends on a dangling "·".
-    detail: [request.reason, status].filter((part) => part !== null).join(' ·\u00A0'),
+    // The separator stays with the reason before it, so no line starts on a "·".
+    detail: [request.reason, status === null ? null : wholeFact(status)]
+      .filter((part) => part !== null)
+      .join('\u00A0· '),
   };
+}
+
+/** A fact that never wraps inside itself: its spaces do not break, its numbers stay whole. */
+function wholeFact(fact: string): string {
+  return keepNumbersWhole(fact).replace(/ /g, '\u00A0');
 }
 
 /** Whether two moments fall on the same day on this device's calendar. */

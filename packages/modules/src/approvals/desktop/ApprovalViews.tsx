@@ -96,6 +96,7 @@ export function ApprovalDialog({
   port,
   request,
   description,
+  askedAt,
   onDone,
   onClose,
   testId = 'approvals.desk.dialog',
@@ -103,6 +104,8 @@ export function ApprovalDialog({
   readonly port: ApprovalsPort;
   readonly request: ApprovalRow;
   readonly description: ApprovalDescription;
+  /** When it was asked, as the list that opened it says it ("Hari ini 11.18"); else date and time. */
+  readonly askedAt?: string | undefined;
   /** Closes the dialog, with what happened in words. */
   readonly onDone: (notice: string) => void;
   readonly onClose: () => void;
@@ -117,7 +120,7 @@ export function ApprovalDialog({
     decides,
     beyond,
     withdraws,
-    withdrawMessage,
+    withdrawCopy,
     act,
   } = useApprovalDecision(port, request, onDone);
   return (
@@ -125,7 +128,8 @@ export function ApprovalDialog({
       <Dialog
         open
         onRequestClose={onClose}
-        title={ta('approvals.step.title')}
+        // What is asked leads, as on the phone's step.
+        title={ta(approvalKindKey(request.kind))}
         closeLabel={t('core.action.close')}
         banner={
           runner.errorCode === null ? undefined : (
@@ -184,32 +188,36 @@ export function ApprovalDialog({
           )
         }
       >
+        {/* What it is and how much, with where it comes from under the amount; then why, and who
+            asked when: the same order as the phone's step. */}
         <div className="rounded-sm bg-surface-alt p-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-small text-text-muted">{ta(approvalKindKey(request.kind))}</p>
+          <div className="flex items-start justify-between gap-2">
+            <p className="min-w-0 break-words text-small text-text-muted">{description.title}</p>
             <ApprovalStatusChip status={request.status} />
           </div>
-          <p className="mt-1 break-words text-body font-semibold text-text">{description.title}</p>
           {description.amount === null ? null : (
             <p className="tabular text-title font-bold text-text" data-testid={`${testId}.amount`}>
               {description.amount}
             </p>
           )}
-          <p className="mt-4 text-small text-text-muted">
-            {ta('approvals.step.askedBy', {
-              name: request.requestedByName ?? '–',
-              time: formatDateTime(request.requestedAt),
-            })}
-          </p>
+          {description.notes.map((line) => (
+            <p key={line} className="mt-1 text-small text-text-muted">
+              {line}
+            </p>
+          ))}
+        </div>
+        <div className="mt-4 flex flex-col gap-1">
+          <p className="text-small text-text-muted">{ta('approvals.step.reason')}</p>
           <p className="break-words text-body text-text" data-testid={`${testId}.reason`}>
             {request.reason}
           </p>
-        </div>
-        {description.notes.map((line) => (
-          <p key={line} className="mt-4 text-small text-text-muted">
-            {line}
+          <p className="text-small text-text-muted">
+            {ta('approvals.step.askedBy', {
+              name: request.requestedByName ?? '–',
+              time: askedAt ?? formatDateTime(request.requestedAt),
+            })}
           </p>
-        ))}
+        </div>
         {decides ? (
           <TextField
             className="mt-4"
@@ -222,9 +230,9 @@ export function ApprovalDialog({
       </Dialog>
       <ConfirmDialog
         open={confirmWithdraw}
-        title={ta('approvals.withdraw.title')}
-        message={withdrawMessage}
-        confirmLabel={ta('approvals.action.withdraw')}
+        title={withdrawCopy.title}
+        message={withdrawCopy.message}
+        confirmLabel={withdrawCopy.confirm}
         cancelLabel={t('core.action.cancel')}
         closeLabel={t('core.action.close')}
         destructive

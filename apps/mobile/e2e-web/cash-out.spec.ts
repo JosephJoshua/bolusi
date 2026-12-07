@@ -4,7 +4,7 @@
  */
 import type { Page } from '@playwright/test';
 
-import { expect, shoot as check, test } from './qa';
+import { expect, sheetUp, shoot as check, test } from './qa';
 import { toServisan } from './shell';
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
@@ -22,6 +22,18 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await tap(page, 'shell-tabs.kas');
   const approved = page.getByTestId('money.kas.cashOuts');
   await expect(approved).toContainText('Servis AC toko');
+  // Catat is the row's next step beside its amount; taking it back sits apart on a line of its own.
+  const row = page.getByTestId(`money.kas.cashOut.${APPROVED}`).first();
+  const record = (await page
+    .getByTestId(`money.kas.cashOut.${APPROVED}.record`)
+    .first()
+    .boundingBox())!;
+  const withdraw = (await page
+    .getByTestId(`money.kas.cashOut.${APPROVED}.withdraw`)
+    .first()
+    .boundingBox())!;
+  expect(withdraw.y).toBeGreaterThanOrEqual(record.y + record.height);
+  await expect(row).toContainText('Disetujui\u00a0Andi\u00a0Pratama');
   await approved.scrollIntoViewIfNeeded();
   await shoot(page, 'kas-approved');
 
@@ -77,9 +89,7 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await expect(page.getByTestId('money.move.primary')).toContainText('Minta persetujuan');
   await shoot(page, 'move-ask');
   await tap(page, 'money.move.primary');
-  await expect(page.getByTestId('money.kas.toast')).toContainText(
-    'Permintaan dikirim ke pemilik toko.',
-  );
+  await expect(page.getByTestId('money.kas.toast')).toContainText('Permintaan dikirim ke pemilik.');
   await expect(page.getByTestId('money.kas.notice')).toHaveCount(0);
 
   const waiting = page.getByTestId('money.kas.cashOutsWaiting');
@@ -90,7 +100,10 @@ test('the counter records an approved cash-out, then asks for one above the limi
   // Not needed after all: the asker takes it back, after a confirm.
   await waiting.locator('[data-testid$=".withdraw"]').first().click();
   const confirm = page.getByTestId('money.kas.cashOut.withdrawConfirm.sheet');
-  await expect(confirm).toContainText('Pemilik toko tidak perlu memutuskannya lagi.');
+  // It names the request and says what taking it back means.
+  await expect(confirm).toContainText(/Tarik permintaan Rp.800\.000\?/);
+  await expect(confirm).toContainText('Permintaan dibatalkan dan tidak perlu diputuskan pemilik.');
+  await sheetUp(page, 'money.kas.cashOut.withdrawConfirm');
   await shoot(page, 'withdraw-waiting-confirm');
   await tap(page, 'money.kas.cashOut.withdrawConfirm.confirm');
   await expect(waiting).toBeHidden();
@@ -103,11 +116,15 @@ test('the counter takes back an approved cash-out it no longer needs', async ({ 
   await expect(page.getByTestId('money.kas.cashOuts')).toContainText('Servis AC toko');
   await tap(page, `money.kas.cashOut.${APPROVED}.withdraw`);
   const confirm = page.getByTestId('money.kas.cashOut.withdrawConfirm.sheet');
-  await expect(confirm).toContainText('tidak dapat dipakai lagi');
+  await expect(confirm).toContainText(/Tarik permintaan Rp.750\.000\?/);
+  await expect(confirm).toContainText('Uang tidak jadi diambil dan persetujuan pemilik batal.');
+  await sheetUp(page, 'money.kas.cashOut.withdrawConfirm');
   await shoot(page, 'withdraw-approved-confirm');
   await tap(page, 'money.kas.cashOut.withdrawConfirm.confirm');
   await expect(page.getByTestId('money.kas.cashOuts')).toBeHidden();
-  await expect(page.getByTestId('money.kas.toast')).toContainText('Permintaan ditarik.');
+  await expect(page.getByTestId('money.kas.toast')).toContainText(
+    /Permintaan Rp.750\.000 ditarik\./,
+  );
 });
 
 test('the counter deposits into the bank, asking above the limit', async ({ page }) => {
