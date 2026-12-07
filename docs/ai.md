@@ -29,7 +29,9 @@ is the Claude Doc "AI assistant and AI features: design proposal".
 All model calls go through the gateway in `apps/server/src/ai`. The owner's limits
 are monthly, in rupiah, for the business (default Rp 500.000), a store, a person
 or a feature; months start at midnight WIT. Each call reserves its worst-case cost
-under a per-business lock and settles at the provider's token counts. Scans keep
+under a per-business lock and settles at the provider's token counts; a call cut
+off by a stop or timeout, or one that wrote before failing, settles at its prompt
+and the words written so far. Scans keep
 20% of the business limit for themselves. Past 80% of any limit a feature uses
 its cheaper models; at 100% it stops until the owner raises the limit.
 

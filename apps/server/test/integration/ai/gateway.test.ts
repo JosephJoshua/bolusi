@@ -368,5 +368,67 @@ test('a caller who stops waiting stops the call, and no other model is tried', a
   ).rejects.toBeInstanceOf(AiAbortedError);
   expect(tried).toHaveLength(1);
   // What was spent is settled; the model is not marked down for it.
-  expect((await calls(p.tenantId)).map((row) => row.status)).toStrictEqual(['failed']);
+  expect((await calls(p.tenantId)).map((row) => row.status)).toStrictEqual(['settled']);
+});
+
+// A call cut off by a stop, a timeout or a dropped stream was still sent, and the provider bills what
+// it read and what it wrote. Settling it at nothing let stopped calls run past a limit.
+const longAsk = (parse = (t: string) => t) => ({
+  system: '',
+  // 3.000 characters ≈ 1.000 input tokens at the gateway's three characters a token.
+  messages: [
+    { role: 'user' as const, parts: [{ kind: 'text' as const, text: 'x'.repeat(3_000) }] },
+  ],
+  maxOutputTokens: 500,
+  parse,
+});
+
+test('a stopped streamed call is settled at its prompt and the words written so far', async () => {
+  const { caller, p } = await setup();
+  const stop = new AbortController();
+  const qwen: AiProvider = {
+    complete: () => Promise.reject(new Error('a text reply streams')),
+    stream(_model, _call, signal, onText) {
+      onText('y'.repeat(300));
+      stop.abort();
+      return Promise.reject(
+        signal.aborted ? new AiProviderError('network: aborted', true) : new Error('not aborted'),
+      );
+    },
+  };
+  await expect(
+    gateway({ qwen }).run(caller, 'assistant', longAsk(), {
+      onText: () => undefined,
+      signal: stop.signal,
+    }),
+  ).rejects.toBeInstanceOf(AiAbortedError);
+  // 1.000 in × $0.40/M + 100 out × $1.60/M = $0.00056 → Rp 8,96.
+  expect(await calls(p.tenantId)).toMatchObject([{ status: 'settled', costMrp: '8960' }]);
+});
+
+test('a call stopped before any reply is settled at its prompt', async () => {
+  const { caller, p } = await setup();
+  const stop = new AbortController();
+  const qwen: AiProvider = {
+    complete(_model, _call, signal) {
+      stop.abort();
+      return Promise.reject(
+        signal.aborted ? new AiProviderError('network: aborted', true) : new Error('not aborted'),
+      );
+    },
+  };
+  await expect(
+    gateway({ qwen }).run(caller, 'assistant', longAsk(), { signal: stop.signal }),
+  ).rejects.toBeInstanceOf(AiAbortedError);
+  // 1.000 in × $0.40/M = $0.0004 → Rp 6,4.
+  expect(await calls(p.tenantId)).toMatchObject([{ status: 'settled', costMrp: '6400' }]);
+});
+
+test('a refused call that wrote nothing costs nothing', async () => {
+  const { caller, p } = await setup();
+  const qwen = scripted(() => new AiProviderError('HTTP 503', true));
+  const deepseek = scripted(() => 'ok');
+  await gateway({ qwen, deepseek }).run(caller, 'assistant', longAsk());
+  const rows = await calls(p.tenantId);
+  expect(rows.filter((r) => r.status === 'failed')).toMatchObject([{ costMrp: '0' }]);
 });

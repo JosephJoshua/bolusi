@@ -225,17 +225,34 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
 
             let text: string;
             let tokens: AiTokens;
+            let written = '';
+            const timeout = AbortSignal.timeout(route.timeoutMs);
+            const signal = stopped === undefined ? timeout : AbortSignal.any([timeout, stopped]);
             try {
-              const timeout = AbortSignal.timeout(route.timeoutMs);
-              const signal = stopped === undefined ? timeout : AbortSignal.any([timeout, stopped]);
               const reply =
                 onText !== undefined && provider.stream !== undefined
-                  ? await provider.stream(model, call, signal, onText)
+                  ? await provider.stream(model, call, signal, (soFar) => {
+                      written = soFar;
+                      onText(soFar);
+                    })
                   : await provider.complete(model, call, signal);
               text = reply.text;
               tokens = reply.tokens;
             } catch (error) {
-              const failedTokens = error instanceof AiReplyError ? error.tokens : NO_TOKENS;
+              // A call cut off by a stop or a timeout, or one that already wrote, reached the
+              // provider, which bills the prompt and what was written: settle those estimates so
+              // stopped calls still count against the limits. A refusal that wrote nothing is free.
+              const failedTokens =
+                error instanceof AiReplyError
+                  ? error.tokens
+                  : signal.aborted || written !== ''
+                    ? {
+                        input: estimate.input,
+                        cachedInput: 0,
+                        audioInput: estimate.audio,
+                        output: Math.ceil(written.length / 3),
+                      }
+                    : NO_TOKENS;
               const list = costMilliRp(model, failedTokens, deps.rpPerUsd, at);
               const cost = billed(account, list);
               spent += cost;
