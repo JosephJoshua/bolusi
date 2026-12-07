@@ -519,19 +519,24 @@ export function canUseParts(
   userId: string,
   hasPermission: (id: string) => boolean,
 ): boolean {
-  if (!hasPermission(INVENTORY_PERMISSION.useParts) || ticket.outcome === 'received') return false;
+  if (!hasPermission(INVENTORY_PERMISSION.useParts)) return false;
   if (hasPermission(INVENTORY_PERMISSION.correctUse)) return true;
-  if (!partsInWork(ticket)) return false;
+  // A received one holds parts only when its start was taken back: those still go back.
+  if (!partsInWork(ticket) && ticket.outcome !== 'received') return false;
   return ticket.technicianId === userId || hasPermission(REPAIR_PERMISSION.assign);
 }
 
-/** Whether this user may take a new part for the ticket now: never once it is cancelled. */
+/** Whether this user may take a new part for the ticket now: never before work or once cancelled. */
 export function canTakeParts(
   ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'technicianId'>,
   userId: string,
   hasPermission: (id: string) => boolean,
 ): boolean {
-  return ticket.outcome !== 'cancelled' && canUseParts(ticket, userId, hasPermission);
+  return (
+    ticket.outcome !== 'cancelled' &&
+    ticket.outcome !== 'received' &&
+    canUseParts(ticket, userId, hasPermission)
+  );
 }
 
 /** The servisan as stock records it: parts taken for it carry its number. */
