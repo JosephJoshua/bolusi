@@ -24,6 +24,7 @@ import {
   SegmentedControl,
   space,
   Text,
+  TextButton,
   type,
   useBleed,
 } from '@bolusi/ui';
@@ -31,7 +32,12 @@ import { StyleSheet, View } from 'react-native';
 
 import { ActionErrorBanner, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
-import { cashOutLine, useOpenCashOuts, useRecordCashOut } from '../cash-out.js';
+import {
+  cashOutLine,
+  useOpenCashOuts,
+  useRecordCashOut,
+  type CashOutRequest,
+} from '../cash-out.js';
 
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
@@ -42,6 +48,7 @@ import { useMoneyRuntime } from '../runtime.js';
 import { useAskedAbout, useVoidRequests } from '../void-ask.js';
 import { checksCount, usePaymentChecks, type PaymentChecksCount } from '../payment-checks.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
+import { useWithdrawRequest } from '../../approvals/decide.js';
 
 export interface KasBoardProps {
   readonly chrome: ScreenChrome;
@@ -111,6 +118,19 @@ export function KasBoard({
   // Cash-outs this person asked an owner for: recorded here once approved.
   const cashOuts = useOpenCashOuts();
   const record = useRecordCashOut();
+  // One no longer needed is taken back, waiting or approved and not recorded yet.
+  const withdraw = useWithdrawRequest(runtime.approvals);
+  const busy = record.runner.busy || withdraw.runner.busy;
+  const withdrawButton = (request: CashOutRequest) => (
+    <TextButton
+      label={ta('approvals.action.withdraw')}
+      tone="danger"
+      edge="start"
+      disabled={busy}
+      onPress={() => withdraw.ask(request)}
+      testID={`${testID}.cashOut.${request.entryId}.withdraw`}
+    />
+  );
   // Today's takings, what moved and what is owed sit beside the drawer. A blind count shows none
   // of the takings, and on a quiet day nothing else may be there: the drawer then keeps one
   // readable column instead of a wide half-empty page.
@@ -160,7 +180,7 @@ export function KasBoard({
       }
       wide={hasSide}
       overlay={
-        record.confirming === null ? null : (
+        record.confirming !== null ? (
           <ConfirmSheet
             title={record.copy.title}
             message={record.copy.body}
@@ -171,7 +191,17 @@ export function KasBoard({
             onCancel={record.cancel}
             testID={`${testID}.cashOut.confirm`}
           />
-        )
+        ) : withdraw.confirming !== null ? (
+          <ConfirmSheet
+            title={withdraw.copy.title}
+            message={withdraw.copy.message}
+            confirmLabel={withdraw.copy.confirm}
+            onConfirm={withdraw.confirm}
+            cancelLabel={t('core.action.cancel')}
+            onCancel={withdraw.cancel}
+            testID={`${testID}.cashOut.withdrawConfirm`}
+          />
+        ) : null
       }
       testID={testID}
     >
@@ -246,8 +276,11 @@ export function KasBoard({
             )}
 
             <ActionErrorBanner
-              errorCode={record.runner.errorCode}
-              onDismiss={record.runner.clearError}
+              errorCode={record.runner.errorCode ?? withdraw.runner.errorCode}
+              onDismiss={() => {
+                record.runner.clearError();
+                withdraw.runner.clearError();
+              }}
               testID={`${testID}.cashOut.error`}
             />
             {cashOuts.approved.length === 0 ? null : (
@@ -266,11 +299,12 @@ export function KasBoard({
                             label={tm('money.cashOut.record')}
                             variant="secondary"
                             size="compact"
-                            disabled={record.runner.busy}
+                            disabled={busy}
                             onPress={() => record.ask(request)}
                             testID={`${testID}.cashOut.${request.entryId}.record`}
                           />
                         }
+                        footer={withdrawButton(request)}
                         testID={`${testID}.cashOut.${request.entryId}`}
                       />
                     );
@@ -292,6 +326,7 @@ export function KasBoard({
                         label={tm(line.label)}
                         detail={line.detail}
                         value={request.amount}
+                        footer={withdrawButton(request)}
                         testID={`${testID}.cashOutWaiting.${request.entryId}`}
                       />
                     );

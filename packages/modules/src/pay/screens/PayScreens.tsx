@@ -13,6 +13,7 @@ import {
   Button,
   Chip,
   color,
+  ConfirmSheet,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -29,7 +30,13 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { QueryView, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
+import {
+  ActionErrorBanner,
+  QueryView,
+  Section,
+  type ScreenChrome,
+} from '../../screen-kit/screens/views.js';
+import { ta } from '../../approvals/i18n.js';
 
 import { kasbonOf, useOwnPay, usePersonPay, type PayAbilities, type PayUndo } from '../forms.js';
 import { tpay } from '../i18n.js';
@@ -87,7 +94,7 @@ export function PersonPay({
   onClearNotice,
   testID = 'pay.person',
 }: PersonPayProps): React.JSX.Element {
-  const { pay, can, name, waiting } = usePersonPay(userId, now);
+  const { pay, can, name, waiting, withdraw, askWithdraw } = usePersonPay(userId, now);
   const askedText = useAskedText();
   const [, setReload] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -167,6 +174,9 @@ export function PersonPay({
           asked.requestedBy,
           waiting.reduce((sum, row) => sum + row.amount, 0),
         )}
+        // Whoever asked takes it back here when it is no longer needed.
+        actionLabel={askWithdraw === undefined ? undefined : ta('approvals.action.withdraw')}
+        onAction={askWithdraw}
         testID={`${testID}.asked`}
       />
     );
@@ -181,7 +191,17 @@ export function PersonPay({
       bottomAction={bottomAction}
       banner={banner}
       overlay={
-        moreOpen ? (
+        withdraw.confirming !== null ? (
+          <ConfirmSheet
+            title={withdraw.copy.title}
+            message={withdraw.copy.message}
+            confirmLabel={withdraw.copy.confirm}
+            onConfirm={withdraw.confirm}
+            cancelLabel={t('core.action.cancel')}
+            onCancel={withdraw.cancel}
+            testID={`${testID}.withdrawConfirm`}
+          />
+        ) : moreOpen ? (
           <Sheet
             title={tpay('pay.person.more')}
             closeLabel={t('core.action.close')}
@@ -215,6 +235,11 @@ export function PersonPay({
       >
         {() => (
           <>
+            <ActionErrorBanner
+              errorCode={withdraw.runner.errorCode}
+              onDismiss={withdraw.runner.clearError}
+              testID={`${testID}.withdrawError`}
+            />
             {statement === null ? null : (
               <MonthSummary
                 statement={statement}

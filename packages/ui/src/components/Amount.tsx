@@ -68,6 +68,12 @@ interface AmountRowBase {
   readonly strong?: boolean | undefined;
   /** The record the row shows: it glows once when another device changes it. */
   readonly freshId?: string | undefined;
+  /**
+   * A quieter move on the row ("Tarik permintaan"), on a line of its own under the label and
+   * amount, starting at the label's edge; the row's `action` then ends that line, so a narrow row
+   * never squeezes its words beside two buttons.
+   */
+  readonly footer?: ReactNode;
   readonly testID: string;
 }
 
@@ -82,6 +88,7 @@ export function AmountRow({
   onPress,
   action,
   freshId,
+  footer,
   testID,
 }: AmountRowProps): React.JSX.Element {
   const shown =
@@ -106,18 +113,30 @@ export function AmountRow({
           {shown}
         </Text>
       </View>
-      {action === undefined ? null : <View style={styles.action}>{action}</View>}
+      {action === undefined || footer !== undefined ? null : (
+        <View style={styles.action}>{action}</View>
+      )}
+      {footer === undefined ? null : (
+        <View style={styles.footer}>
+          {footer}
+          {action}
+        </View>
+      )}
     </>
   );
   return onPress === undefined ? (
-    <View style={styles.row} testID={testID}>
+    <View style={[styles.row, footer !== undefined && styles.rowWithFooter]} testID={testID}>
       {body}
     </View>
   ) : (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.row,
+        footer !== undefined && styles.rowWithFooter,
+        pressed && styles.pressed,
+      ]}
       testID={testID}
     >
       {body}
@@ -151,6 +170,14 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, minWidth: '45%' },
   // Level with the amount, on the label's first line.
   action: { alignSelf: 'flex-start' },
+  rowWithFooter: { flexWrap: 'wrap', rowGap: space.xs },
+  footer: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+  },
   rowLabel: { ...type.bodySm, color: color.text },
   rowLabelStrong: { ...type.bodyBold, color: color.text },
   rowDetail: { ...type.caption, color: color.textMuted, marginTop: space.xs },

@@ -3,7 +3,7 @@
 // only draws the request.
 import { useState } from 'react';
 
-import { useActionRunner } from '../screen-kit/index.js';
+import { useActionRunner, useDoneNote } from '../screen-kit/index.js';
 
 import { approvalBeyondLimit, approvalWithdrawable } from './copy.js';
 import { ta, type ApprovalsKey } from './i18n.js';
@@ -51,5 +51,48 @@ export function useApprovalDecision(
         : 'approvals.withdraw.message',
     ),
     act,
+  };
+}
+
+/** What a list row needs to take its request back. */
+export interface WithdrawableRequest {
+  readonly id: string;
+  readonly status: ApprovalRow['status'];
+}
+
+/**
+ * Taking one of the caller's requests back from a list (Kas, a person's pay): the row asks,
+ * `confirming` is the one asked about, and `confirm` withdraws it after the same confirm the
+ * request's own step shows. Done is said in a toast.
+ */
+export function useWithdrawRequest(port: Pick<ApprovalsPort, 'run'>) {
+  const runner = useActionRunner();
+  const done = useDoneNote();
+  const [confirming, setConfirming] = useState<WithdrawableRequest | null>(null);
+  const confirm = (): void => {
+    const request = confirming;
+    if (request === null) return;
+    setConfirming(null);
+    void runner
+      .run(() => port.run('withdrawRequest', { requestId: request.id }))
+      .then((result) => {
+        if (result !== undefined) done.say(ta('approvals.done.withdrawn'), undefined, [request.id]);
+      });
+  };
+  return {
+    runner,
+    confirming,
+    copy: {
+      title: ta('approvals.withdraw.title'),
+      message: ta(
+        confirming?.status === 'approved'
+          ? 'approvals.withdraw.messageApproved'
+          : 'approvals.withdraw.message',
+      ),
+      confirm: ta('approvals.action.withdraw'),
+    },
+    ask: setConfirming,
+    cancel: () => setConfirming(null),
+    confirm,
   };
 }

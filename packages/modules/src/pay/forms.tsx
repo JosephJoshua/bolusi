@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
+import { useWithdrawRequest } from '../approvals/decide.js';
 import { CASH_ACCOUNT, MONEY_PERMISSION } from '../money/constants.js';
 import { digitsOf, rupiah } from '../money/payment-entry.js';
 import type { DrawerRow, PaymentAccountRow } from '../money/queries.js';
@@ -164,9 +165,12 @@ async function payeesOf(rt: PayRuntime): Promise<readonly PayPerson[]> {
 
 /** A kasbon asked of an owner and still waiting: for whom, how much, and who asked. */
 export interface WaitingKasbon {
+  readonly id: string;
   readonly userId: string;
   readonly amount: number;
   readonly requestedBy: string;
+  /** The reader asked it, so may take it back. */
+  readonly mine: boolean;
 }
 
 /** Kasbon requests still waiting that this reader asked or may answer, for the people shown. */
@@ -175,7 +179,13 @@ export async function readWaitingKasbon(rt: PayRuntime): Promise<readonly Waitin
   const { rows } = await rt.approvals.query('approvalRequests', {});
   return rows
     .filter((row) => row.kind === PAY_APPROVAL_KIND.advance && row.status === 'waiting')
-    .map((row) => ({ userId: row.targetId, amount: row.amount, requestedBy: row.requestedBy }));
+    .map((row) => ({
+      id: row.id,
+      userId: row.targetId,
+      amount: row.amount,
+      requestedBy: row.requestedBy,
+      mine: row.mine,
+    }));
 }
 
 function askedFor(waiting: readonly WaitingKasbon[], userId: string): number {
@@ -256,11 +266,21 @@ export function usePersonPay(userId: string, now: () => number) {
     async (rt) => (await readWaitingKasbon(rt)).filter((row) => row.userId === userId),
     `payWaiting:${userId}`,
   );
+  const shown = waiting.status === 'ready' ? waiting.data : [];
+  // A kasbon this reader asked and no longer needs is taken back from the same page.
+  const withdraw = useWithdrawRequest(runtime.approvals);
+  const own = shown.find((row) => row.mine);
   return {
     pay,
     can,
     name: runtime.nameOf(userId),
-    waiting: waiting.status === 'ready' ? waiting.data : [],
+    waiting: shown,
+    withdraw,
+    /** Asks to take back the reader's own waiting kasbon; undefined when there is none. */
+    askWithdraw:
+      own === undefined || withdraw.runner.busy
+        ? undefined
+        : () => withdraw.ask({ id: own.id, status: 'waiting' }),
   };
 }
 

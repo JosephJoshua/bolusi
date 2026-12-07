@@ -86,6 +86,28 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await expect(waiting).toContainText('Ganti kaca etalase');
   await waiting.scrollIntoViewIfNeeded();
   await shoot(page, 'kas-waiting');
+
+  // Not needed after all: the asker takes it back, after a confirm.
+  await waiting.locator('[data-testid$=".withdraw"]').first().click();
+  const confirm = page.getByTestId('money.kas.cashOut.withdrawConfirm.sheet');
+  await expect(confirm).toContainText('Pemilik toko tidak perlu memutuskannya lagi.');
+  await shoot(page, 'withdraw-waiting-confirm');
+  await tap(page, 'money.kas.cashOut.withdrawConfirm.confirm');
+  await expect(waiting).toBeHidden();
+});
+
+test('the counter takes back an approved cash-out it no longer needs', async ({ page }) => {
+  await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.kas');
+  await expect(page.getByTestId('money.kas.cashOuts')).toContainText('Servis AC toko');
+  await tap(page, `money.kas.cashOut.${APPROVED}.withdraw`);
+  const confirm = page.getByTestId('money.kas.cashOut.withdrawConfirm.sheet');
+  await expect(confirm).toContainText('tidak dapat dipakai lagi');
+  await shoot(page, 'withdraw-approved-confirm');
+  await tap(page, 'money.kas.cashOut.withdrawConfirm.confirm');
+  await expect(page.getByTestId('money.kas.cashOuts')).toBeHidden();
+  await expect(page.getByTestId('money.kas.toast')).toContainText('Permintaan ditarik.');
 });
 
 test('the counter deposits into the bank, asking above the limit', async ({ page }) => {

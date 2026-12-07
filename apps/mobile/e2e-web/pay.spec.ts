@@ -120,6 +120,13 @@ test('a Manajer over the store limit asks an owner', async ({ page }) => {
   await tap(page, 'pay.list.row.u-siti');
   await expect(page.getByTestId('pay.person.asked')).toBeVisible();
   await shoot(page, '13b-manager-siti-waiting');
+  // No longer needed: whoever asked takes it back, after a confirm.
+  await tap(page, 'pay.person.asked.action');
+  await expect(page.getByTestId('pay.person.withdrawConfirm.sheet')).toBeVisible();
+  await shoot(page, '13c-manager-withdraw-confirm');
+  await tap(page, 'pay.person.withdrawConfirm.confirm');
+  await expect(toast(page)).toContainText('Permintaan ditarik.');
+  await expect(page.getByTestId('pay.person.asked')).toHaveCount(0);
 });
 
 test('a kasbon leaves from any drawer the owner uses', async ({ page }) => {

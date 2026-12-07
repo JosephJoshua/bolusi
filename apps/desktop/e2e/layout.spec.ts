@@ -842,3 +842,87 @@ for (const [width, height] of [
     await check(`payment-checks-found-${size}`);
   });
 }
+
+/** The approved store cost the demo's counter has still to record. */
+const APPROVED_CASH_OUT = '01920000-0000-7000-8000-00000000ca01';
+
+for (const [width, height] of [
+  [1024, 520],
+  [1366, 768],
+] as const) {
+  test(`requests no longer needed are taken back at ${String(width)}×${String(height)}`, async () => {
+    test.setTimeout(120_000);
+    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+    const args = ['--no-sandbox'];
+    app = await electron.launch(
+      INSTALLED === undefined
+        ? { args: [...args, `${import.meta.dirname}/..`], env }
+        : { executablePath: INSTALLED, args, env },
+    );
+    page = await app.firstWindow();
+    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
+    await page.setViewportSize({ width, height });
+    await page.getByTestId('repair.desk.board').waitFor();
+    await page.evaluate(() => window.localStorage.clear());
+    await page.reload();
+    await page.getByTestId('repair.desk.board').waitFor();
+    const size = `${String(width)}x${String(height)}`;
+    const nav = (place: string) =>
+      page
+        .getByRole('navigation')
+        .getByRole('button', { name: place, exact: true })
+        .first()
+        .click();
+
+    // The counter's approved store cost, not needed after all: taken back after a confirm.
+    await nav('Kas');
+    const cashOuts = page.getByTestId('money.desk.kas.cashOuts');
+    await expect(cashOuts).toContainText('Servis AC toko');
+    await cashOuts.scrollIntoViewIfNeeded();
+    await check(`kas-cashout-approved-${size}`);
+    await page.getByTestId(`money.desk.kas.cashOuts.${APPROVED_CASH_OUT}.withdraw`).click();
+    await expect(page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm')).toContainText(
+      'tidak dapat dipakai lagi',
+    );
+    await check(`kas-cashout-withdraw-${size}`);
+    await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.confirm').click();
+    await expect(cashOuts).toBeHidden();
+
+    // A larger one asked of the owner waits on Kas, and can be taken back too.
+    await page.getByTestId('money.desk.kas.move').click();
+    await page.getByTestId('money.desk.move.kind.expense').click();
+    await page.getByTestId('money.desk.move.category.upkeep').click();
+    await page.getByTestId('money.desk.move.reason').fill('Ganti kaca etalase');
+    await page.getByTestId('money.desk.move.amount').fill('800000');
+    await page.getByTestId('money.desk.move.submit').click();
+    await expect(cashOuts).toContainText('Ganti kaca etalase');
+    await cashOuts.scrollIntoViewIfNeeded();
+    await check(`kas-cashout-waiting-${size}`);
+    await cashOuts.locator('[data-testid$=".withdraw"]').first().click();
+    await expect(page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm')).toContainText(
+      'tidak perlu memutuskannya',
+    );
+    await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.cancel').click();
+    await expect(cashOuts).toContainText('Ganti kaca etalase');
+
+    // A Manajer's kasbon above their limit waits for an owner, and whoever asked takes it back.
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Maria Kogoya' }).click();
+    await nav('Gaji');
+    await page.getByTestId('pay.desk.table').getByText('Siti Rahayu').first().click();
+    await page.getByRole('button', { name: 'Beri kasbon', exact: true }).first().click();
+    await page.getByTestId('pay.desk.kasbon.amount').fill('2000000');
+    await page.getByTestId('pay.desk.kasbon.installment').fill('500000');
+    await page.getByTestId('pay.desk.kasbon.reason').fill('Sewa kamar');
+    await page.getByTestId('pay.desk.kasbon.submit').click();
+    await expect(page.getByTestId('pay.desk.person.asked')).toBeVisible();
+    await check(`gaji-kasbon-asked-${size}`);
+    await page.getByTestId('pay.desk.person.withdraw').click();
+    await expect(page.getByTestId('pay.desk.person.withdrawConfirm')).toContainText(
+      'Tarik permintaan ini?',
+    );
+    await check(`gaji-kasbon-withdraw-${size}`);
+    await page.getByTestId('pay.desk.person.withdrawConfirm.confirm').click();
+    await expect(page.getByTestId('pay.desk.person.asked')).toHaveCount(0);
+  });
+}

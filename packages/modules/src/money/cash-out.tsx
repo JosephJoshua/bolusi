@@ -246,8 +246,10 @@ export function cashOutLine(request: CashOutRequest): { label: MoneyKey; detail:
     request.status === 'approved'
       ? request.decidedByName === null
         ? null
-        : // "Disetujui Andi Pratama" stays whole: a narrow row wraps before it, never inside it.
-          joinFactsWhole([tm('money.cashOut.approvedBy', { name: request.decidedByName })])
+        : // The name stays whole ("Andi Pratama"): a narrow row wraps before it, never inside it.
+          tm('money.cashOut.approvedBy', {
+            name: joinFactsWhole([request.decidedByName]),
+          })
       : sameDay(request.requestedAt, Date.now())
         ? formatTime(request.requestedAt)
         : keepNumbersWhole(formatDateTime(request.requestedAt));

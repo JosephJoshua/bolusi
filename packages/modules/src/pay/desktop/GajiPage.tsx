@@ -7,6 +7,7 @@ import {
   Banner,
   Button,
   Chip,
+  ConfirmDialog,
   Dialog,
   Fact,
   FactGrid,
@@ -36,7 +37,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { AmountLine } from '../../money/desktop/parts.js';
-import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
+import {
+  ActionError,
+  QueryPanel,
+  overlayOpen,
+  typingInField,
+} from '../../screen-kit/desktop/index.js';
+import { ta } from '../../approvals/i18n.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { tableView, useTableView, type ColumnSort } from '../../screen-kit/table-view.js';
@@ -420,7 +427,7 @@ function PersonPane({
   readonly notice: string | null;
   readonly onNotice: (notice: string | null) => void;
 }): React.JSX.Element {
-  const { pay, can, name, waiting } = usePersonPay(userId, now);
+  const { pay, can, name, waiting, withdraw, askWithdraw } = usePersonPay(userId, now);
   const askedText = useAskedText();
   const [, setReload] = useState(0);
   const [task, setTask] = useState<PersonTask>({ kind: 'none' });
@@ -519,9 +526,34 @@ function PersonPane({
                 asked.requestedBy,
                 waiting.reduce((sum, row) => sum + row.amount, 0),
               )}
+              // Whoever asked takes it back here when it is no longer needed.
+              action={
+                askWithdraw === undefined ? undefined : (
+                  <Button
+                    label={ta('approvals.action.withdraw')}
+                    variant="dangerText"
+                    size="sm"
+                    onClick={askWithdraw}
+                    data-testid={`${testId}.withdraw`}
+                  />
+                )
+              }
             />
           </div>
         )}
+        <ActionError errorCode={withdraw.runner.errorCode} onDismiss={withdraw.runner.clearError} />
+        <ConfirmDialog
+          open={withdraw.confirming !== null}
+          title={withdraw.copy.title}
+          message={withdraw.copy.message}
+          confirmLabel={withdraw.copy.confirm}
+          cancelLabel={t('core.action.cancel')}
+          closeLabel={t('core.action.close')}
+          destructive
+          onConfirm={withdraw.confirm}
+          onCancel={withdraw.cancel}
+          testId={`${testId}.withdrawConfirm`}
+        />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
