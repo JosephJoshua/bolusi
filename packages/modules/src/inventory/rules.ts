@@ -580,6 +580,7 @@ export const stockSentRule: Rule = async (op, ctx) => {
 /**
  * Parts go back to a supplier only as their return says: this part, from this place, in this
  * quantity, by the same person, once. The module that keeps returns (purchasing) checks the record.
+ * Out of Rusak, never more than Rusak held then.
  */
 export function stockReturnedRule(sinks: StockSinkTargets): Rule {
   return async (op, ctx) => {
@@ -587,6 +588,7 @@ export function stockReturnedRule(sinks: StockSinkTargets): Rule {
     const payload = payloadOf<{
       readonly itemId: string;
       readonly qty: number;
+      readonly place: StockPlace;
       readonly sink: {
         readonly kind: OutsideStockSinkKind;
         readonly id: string;
@@ -622,6 +624,9 @@ export function stockReturnedRule(sinks: StockSinkTargets): Rule {
         code: 'VALIDATION_FAILED',
         details: { field: 'sink.id', issue: 'already sent' },
       });
+    }
+    if (payload.place === 'rusak') {
+      await requireInRusak(ctx.db, op, { ...payload, at: op.timestamp, id: op.entityId });
     }
   };
 }
