@@ -68,6 +68,13 @@ interface AmountRowBase {
   readonly strong?: boolean | undefined;
   /** The record the row shows: it glows once when another device changes it. */
   readonly freshId?: string | undefined;
+  /**
+   * A quieter move on the row ("Tarik permintaan"), alone on a line under the label and amount,
+   * starting at the label's edge. The row's `action` stays beside the amount as its next step, so
+   * the two never sit side by side as if they were alternatives. The detail then takes the row's
+   * whole width under them, so the label, amount and action never squeeze it into a narrow column.
+   */
+  readonly footer?: ReactNode;
   readonly testID: string;
 }
 
@@ -82,10 +89,23 @@ export function AmountRow({
   onPress,
   action,
   freshId,
+  footer,
   testID,
 }: AmountRowProps): React.JSX.Element {
   const shown =
     typeof value === 'string' ? value : signed ? formatSignedMoney(value) : formatMoney(value);
+  const detailText =
+    detail === undefined || detail === '' ? null : (
+      <Text
+        style={[
+          styles.rowDetail,
+          footer !== undefined && styles.rowDetailWide,
+          detailTone === 'danger' && styles.danger,
+        ]}
+      >
+        {detail}
+      </Text>
+    );
   const body: ReactNode = (
     <>
       {freshId === undefined ? null : <FreshGlow id={freshId} />}
@@ -93,11 +113,7 @@ export function AmountRow({
       <View style={styles.rowContent}>
         <View style={styles.rowText}>
           <Text style={strong ? styles.rowLabelStrong : styles.rowLabel}>{label}</Text>
-          {detail === undefined || detail === '' ? null : (
-            <Text style={[styles.rowDetail, detailTone === 'danger' && styles.danger]}>
-              {detail}
-            </Text>
-          )}
+          {detailText === null || footer !== undefined ? null : detailText}
         </View>
         <Text
           style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
@@ -107,17 +123,27 @@ export function AmountRow({
         </Text>
       </View>
       {action === undefined ? null : <View style={styles.action}>{action}</View>}
+      {footer === undefined ? null : (
+        <View style={styles.below}>
+          {detailText}
+          <View style={styles.footer}>{footer}</View>
+        </View>
+      )}
     </>
   );
   return onPress === undefined ? (
-    <View style={styles.row} testID={testID}>
+    <View style={[styles.row, footer !== undefined && styles.rowWithFooter]} testID={testID}>
       {body}
     </View>
   ) : (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.row,
+        footer !== undefined && styles.rowWithFooter,
+        pressed && styles.pressed,
+      ]}
       testID={testID}
     >
       {body}
@@ -151,9 +177,16 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, minWidth: '45%' },
   // Level with the amount, on the label's first line.
   action: { alignSelf: 'flex-start' },
+  rowWithFooter: { flexWrap: 'wrap', rowGap: space.xs },
+  // Its own line. The text button's padded height ends the row, so the row's own bottom padding
+  // is given back: the gap under it matches the gap under a row without one.
+  footer: { flexDirection: 'row', marginBottom: -space.sm },
   rowLabel: { ...type.bodySm, color: color.text },
   rowLabelStrong: { ...type.bodyBold, color: color.text },
   rowDetail: { ...type.caption, color: color.textMuted, marginTop: space.xs },
+  // Its own line across the row; the row's gap already sets it off.
+  rowDetailWide: { marginTop: 0 },
+  below: { width: '100%' },
   rowValue: {
     ...type.bodySm,
     ...numeric,

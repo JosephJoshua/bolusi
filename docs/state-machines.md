@@ -91,13 +91,16 @@ stateDiagram-v2
   waiting --> approved: approved (not the asker, within limit; runs the action)
   waiting --> rejected: rejected (not the asker)
   waiting --> withdrawn: withdrawn (asker only)
+  approved --> withdrawn: permit not used yet (asker only)
   waiting --> closed: target changed (derived on read)
 ```
 
 Kinds: repair discount, cancel, cancel fee, charged cancel fee, Bayar nanti, DP
 fix; money void, refund, cash out, reduce charge; pay kasbon. One waiting request
 per decision and record. `closed` is not stored: a waiting request whose record
-moved on reads as closed and the server refuses answering it.
+moved on reads as closed and the server refuses answering it. A permit (cash out,
+Bayar nanti) decides nothing when approved; its asker can still take it back
+until it is used (`openPermit`), so an unused cash-out leaves Kas.
 
 ## Buying, bills and returns
 
@@ -109,13 +112,15 @@ stateDiagram-v2
   ordered --> partial: a delivery, something still to come
   partial --> received: everything came
   ordered --> received
-  partial --> over: a line came over its quantity
+  partial --> over: everything came, a line over its quantity
+  ordered --> over
   ordered --> cancelled: nothing more to wait for
   partial --> cancelled
 ```
 
-`partial`, `received` and `over` are folded from deliveries; two phones
-receiving offline never clash. A delivery recorded before a cancel still counts.
+`partial`, `received` and `over` are folded from deliveries (`orderStage`); two
+phones receiving offline never clash. An order stays `partial` while anything is
+still to come, even when another line already came over (`cameOver` flags it). A delivery recorded before a cancel still counts.
 A delivery that brings a part above the order is flagged by the server
 (`purchasing:order_over`) and waits in Perlu dicek until marked checked; the
 order offers "Retur kelebihan", a return prefilled with the extra.

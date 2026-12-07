@@ -49,6 +49,20 @@ export function drawerSourceLabel(
   return several ? tm('money.drawer.main') : tm('money.kas.drawer');
 }
 
+/**
+ * Where cash leaves from, as its own line: a drawer the store named reads "Laci: Depan", the
+ * built-in one "Dari laci kas" (or "Dari laci utama" beside others).
+ */
+export function drawerSourceLine(
+  drawer: Pick<DrawerRow, 'name' | 'main'> | null,
+  several: boolean,
+): string {
+  if (drawer !== null && drawer.name !== null) {
+    return tm('money.cashOut.fromNamed', { drawer: drawer.name });
+  }
+  return tm(several ? 'money.cashOut.fromMain' : 'money.cashOut.fromCash');
+}
+
 /** A method's name, also for one switched off since: past money keeps the name it came in by. */
 export function accountLabel(
   account: string,
@@ -741,6 +755,14 @@ export function opensKas(reader: { hasPermission(permissionId: string): boolean 
   return (
     reader.hasPermission(MONEY_PERMISSION.read) || reader.hasPermission(MONEY_PERMISSION.countCash)
   );
+}
+
+/**
+ * Who records a store cost on Kas, so a cost Tanya AI drafted is offered only to them: Kas open to
+ * them, and moving cash in and out of the drawer.
+ */
+export function recordsCosts(reader: { hasPermission(permissionId: string): boolean }): boolean {
+  return opensKas(reader) && reader.hasPermission(MONEY_PERMISSION.moveCash);
 }
 
 /** Who keeps the payment methods: the list reads them as the payment step does, so `receive` too. */

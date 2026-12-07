@@ -190,6 +190,60 @@ describe('a bank deposit ("Setor ke bank")', () => {
     );
   });
 
+  test('the asker takes back an approved cash-out they no longer need, and it records nothing', async () => {
+    h = await openRepairHarness(9614);
+    await float(h, 2_000_000);
+    const request = asked('withdrawal', 800_000);
+    const { entryId } = request;
+    const requestId = await ask(h, request);
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    const row = async () =>
+      (await h!.approvalsQuery('approvalRequest', { requestId }, h!.cashierId)).rows[0]!;
+    expect(await row()).toMatchObject({ status: 'approved', openPermit: true });
+    // Only the asker takes it back.
+    await refused(
+      h.approvals('withdrawRequest', { requestId }, h.storeOwnerId),
+      'approvals.refusal.notYours',
+    );
+    await h.approvals('withdrawRequest', { requestId }, h.cashierId);
+    expect(await row()).toMatchObject({ status: 'withdrawn', openPermit: false });
+    await refused(
+      h.money('moveCash', take('withdrawal', 800_000, { entryId }), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
+  });
+
+  test('a cash-out already recorded under its approval cannot be taken back', async () => {
+    h = await openRepairHarness(9615);
+    await float(h, 2_000_000);
+    const request = asked('withdrawal', 800_000);
+    const requestId = await ask(h, request);
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    await h.money(
+      'moveCash',
+      take('withdrawal', 800_000, { entryId: request.entryId }),
+      h.cashierId,
+    );
+    expect(
+      (await h.approvalsQuery('approvalRequest', { requestId }, h.cashierId)).rows[0],
+    ).toMatchObject({ status: 'approved', openPermit: false });
+    await refused(
+      h.approvals('withdrawRequest', { requestId }, h.cashierId),
+      'approvals.refusal.permitUsed',
+    );
+  });
+
+  test('a waiting cash-out request is withdrawn by its asker and never approved', async () => {
+    h = await openRepairHarness(9616);
+    await float(h, 2_000_000);
+    const requestId = await ask(h, asked('withdrawal', 800_000));
+    await h.approvals('withdrawRequest', { requestId }, h.cashierId);
+    await refused(
+      h.approvals('approveRequest', { requestId }, h.storeOwnerId),
+      'approvals.refusal.alreadyAnswered',
+    );
+  });
+
   test('an approval for one drawer takes nothing from another', async () => {
     h = await openRepairHarness(9607);
     const { drawer: second } = (await h.money(

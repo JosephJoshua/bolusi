@@ -23,6 +23,7 @@ export const APPROVALS_KEYS = [
   'approvals.refusal.cannotDecide',
   'approvals.refusal.notYours',
   'approvals.refusal.overLimit',
+  'approvals.refusal.permitUsed',
   'approvals.kind.repairDiscount',
   'approvals.kind.repairCancel',
   'approvals.kind.repairPayLater',
@@ -58,10 +59,17 @@ export const APPROVALS_KEYS = [
   'approvals.action.open',
   'approvals.withdraw.title',
   'approvals.withdraw.message',
+  'approvals.withdraw.titleAmount',
+  'approvals.withdraw.titleKasbon',
+  'approvals.withdraw.messageApproved',
+  'approvals.withdraw.messageCashOutApproved',
+  'approvals.withdraw.messageKasbonApproved',
   'approvals.done.asked',
   'approvals.done.approved',
   'approvals.done.rejected',
   'approvals.done.withdrawn',
+  'approvals.done.withdrawnAmount',
+  'approvals.done.withdrawnKasbon',
 ] as const;
 
 export type ApprovalsKey = (typeof APPROVALS_KEYS)[number];

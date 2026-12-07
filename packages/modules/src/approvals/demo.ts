@@ -21,6 +21,8 @@ export interface DemoApprovalKind {
   readonly targetType?: string;
   readonly targetName?: (input: Input) => string | null;
   readonly apply: (input: Input) => unknown;
+  /** Approving decides nothing yet: the asker uses the approval later, and may take it back. */
+  readonly permit?: true;
 }
 
 export interface DemoActor {
@@ -114,6 +116,7 @@ export function demoApprovals(options: {
       decidedAt: request.decidedAt,
       note: request.note,
       mine,
+      openPermit: request.status === 'approved' && kind.permit === true,
       canDecide:
         request.status === 'waiting' &&
         !mine &&
@@ -123,10 +126,11 @@ export function demoApprovals(options: {
       limitedBy: kind.limitPermission ?? kind.permission,
     };
   };
-  const find = (id: string): DemoRequest => {
+  const find = (id: string, open: 'waiting' | 'withdrawable' = 'waiting'): DemoRequest => {
     const request = requests.find((candidate) => candidate.id === id);
     if (request === undefined) throw APPROVAL_REFUSALS.refuse('requestNotFound');
-    if (request.status !== 'waiting') throw APPROVAL_REFUSALS.refuse('alreadyAnswered');
+    const taken = open === 'withdrawable' && rowOf(request).openPermit;
+    if (request.status !== 'waiting' && !taken) throw APPROVAL_REFUSALS.refuse('alreadyAnswered');
     return request;
   };
   const answer = (request: DemoRequest, status: ApprovalStatus, note: unknown): void => {
@@ -203,7 +207,7 @@ export function demoApprovals(options: {
             return Promise.resolve({ requestId: request.id });
           }
           case 'withdrawRequest': {
-            const request = find(String(input['requestId']));
+            const request = find(String(input['requestId']), 'withdrawable');
             if (request.requestedBy !== me.userId) throw APPROVAL_REFUSALS.refuse('notYours');
             answer(request, 'withdrawn', null);
             return Promise.resolve({ requestId: request.id });

@@ -22,6 +22,7 @@ const USER_VISIBLE_ATTRS = new Set([
   'alt',
   'text',
   'message',
+  'prefix',
 ]);
 
 /**

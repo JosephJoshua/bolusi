@@ -70,7 +70,8 @@
     "pickOne": "Pilih karyawan untuk melihat gajinya.",
     "toPay": "Gaji bersih",
     "noKasbon": "Tidak ada kasbon",
-    "asked": "Menunggu persetujuan pemilik: kasbon {amount}"
+    "asked": "Menunggu persetujuan pemilik: kasbon {amount}",
+    "askedChip": "Menunggu pemilik"
   },
   "person": {
     "salary": "Gaji per bulan",
@@ -134,7 +135,7 @@
     "missingReason": "Tulis keperluannya.",
     "done": "Kasbon dicatat.",
     "doneFor": "Kasbon {amount} untuk {name} dicatat.",
-    "askedFor": "Permintaan kasbon {amount} untuk {name} dikirim ke pemilik toko.",
+    "askedFor": "Permintaan kasbon dikirim ke pemilik.",
     "installmentHintEmpty": "Dipotong dari gaji setiap bulan sampai lunas.",
     "current": "Sisa kasbon sekarang {amount}."
   },

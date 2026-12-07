@@ -307,7 +307,7 @@ describe('the warranty', () => {
   test('reads as the counter tells the customer', () => {
     expect(warrantyLine(screen, null)).toBe('Ganti layar · garansi 30 hari');
     expect(warrantyLine(screen, pickedUp)).toMatch(
-      /^Ganti layar · garansi s\/d \d{2}\/\d{2}\/2026$/,
+      /^Ganti layar · garansi sampai \d{2}\/\d{2}\/2026$/,
     );
     expect(warrantyLine({ ...screen, item: 'x', label: 'Kena air', warrantyDays: 0 }, null)).toBe(
       'Kena air · tanpa garansi',

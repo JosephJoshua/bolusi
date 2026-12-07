@@ -6,6 +6,7 @@ import { zMediaRef, zVideoRef } from '@bolusi/schemas';
 import { z } from 'zod';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { PAY_PERMISSION } from '../pay/constants.js';
 import { dayClock, reminderStep, type ReminderStep } from './reminders.js';
 import {
   acceptsRupiahText as acceptsRupiahTextUpTo,
@@ -215,11 +216,12 @@ export const UNCOLLECTED_REFRESH_MS = 3_600_000;
 
 /**
  * Who has Perlu dicek: whoever may answer a request, since those are what it is first for. These
- * are the decision permissions of every request kind (repair's and the ledger's), and approving a
- * stock opname, which waits there for its approver.
+ * are the decision permissions of every request kind (repair's, the ledger's with a cash-out's,
+ * and a kasbon's), and approving a stock opname, which waits there for its approver.
  */
 export function opensAttention(reader: { hasPermission(permissionId: string): boolean }): boolean {
-  // Every request is on a servisan, answered from its page: no reading servisan, no page.
+  // Perlu dicek reads the servisan its requests are on; a kasbon and a cash-out are answered in
+  // it, the others on their servisan's page. No reading servisan, no Perlu dicek.
   if (!reader.hasPermission(REPAIR_PERMISSION.read)) return false;
   return [
     REPAIR_PERMISSION.discount,
@@ -228,6 +230,8 @@ export function opensAttention(reader: { hasPermission(permissionId: string): bo
     MONEY_PERMISSION.refund,
     MONEY_PERMISSION.voidPayment,
     MONEY_PERMISSION.extendCredit,
+    MONEY_PERMISSION.manageAccounts,
+    PAY_PERMISSION.advances,
     INVENTORY_PERMISSION.approveOpname,
   ].some((id) => reader.hasPermission(id));
 }

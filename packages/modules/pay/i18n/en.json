@@ -70,7 +70,8 @@
     "pickOne": "Pick someone to see their pay.",
     "toPay": "Take-home pay",
     "noKasbon": "No kasbon",
-    "asked": "Waiting for the owner: kasbon {amount}"
+    "asked": "Waiting for the owner: kasbon {amount}",
+    "askedChip": "Waiting for the owner"
   },
   "person": {
     "salary": "Monthly salary",
@@ -134,7 +135,7 @@
     "missingReason": "Write what it is for.",
     "done": "Kasbon recorded.",
     "doneFor": "Kasbon {amount} for {name} recorded.",
-    "askedFor": "Request for kasbon {amount} for {name} sent to the store owner.",
+    "askedFor": "Advance request sent to the owner.",
     "installmentHintEmpty": "Taken from pay every month until paid off.",
     "current": "Kasbon left now: {amount}."
   },

@@ -26,7 +26,7 @@ import type {
 import { markFresh } from '@bolusi/ui/fresh';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
-import { demoApprovals } from '../approvals/demo.js';
+import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
 import { demoInventoryRuntime } from '../inventory/demo.js';
 import { INVENTORY_CONFLICT_KEY, INVENTORY_PERMISSION } from '../inventory/constants.js';
 import {
@@ -2287,6 +2287,7 @@ export function demoRepairRuntime(
         },
         targetId: (input) => String(input['ticketId']),
         apply: () => null,
+        permit: true,
       },
       // The demo counts a fix through the same method: what the DP goes down by.
       'repair.downPayment': {
@@ -2337,6 +2338,7 @@ export function demoRepairRuntime(
         amount: (input) => Number(input['amount'] ?? 0),
         targetId: (input) => String(input['entryId']),
         apply: () => null,
+        permit: true,
       },
       'money.reduceCharge': {
         permission: MONEY_PERMISSION.refund,
@@ -2603,8 +2605,9 @@ const BUSY_REASONS = [
 ];
 
 /** A request on each of a dozen open servisans, spread over the last two days. */
-function busyRequests(tickets: readonly TicketDetailRow[]) {
-  return tickets
+/** A busy store's requests: discounts on its open servisan, and a store cost above the limit. */
+function busyRequests(tickets: readonly TicketDetailRow[]): DemoApprovalSeed[] {
+  const discounts = tickets
     .filter((ticket) => ticket.returnedAt === null && ticket.cancelledAt === null)
     .slice(1, 13)
     .map((ticket, i) => ({
@@ -2621,4 +2624,19 @@ function busyRequests(tickets: readonly TicketDetailRow[]) {
       by: i % 2 === 0 ? DEMO_REPAIR_ROLES.counter : DEMO_REPAIR_ROLES.technician,
       at: HARNESS_NOW - (i + 1) * 3 * 60 * 60_000,
     }));
+  const cashOut = {
+    kind: MONEY_APPROVAL_KIND.cashOut,
+    input: {
+      entryId: '01920000-0000-7000-8000-00000000ca02',
+      kind: 'expense',
+      amount: 800_000,
+      reason: 'Ganti kaca etalase',
+      drawer: CASH_ACCOUNT,
+      category: 'upkeep',
+    },
+    reason: 'Ganti kaca etalase',
+    by: DEMO_REPAIR_ROLES.counter,
+    at: HARNESS_NOW - 90 * 60_000,
+  };
+  return [...discounts, cashOut];
 }

@@ -496,7 +496,7 @@ describe('single-flight + coalescing — the CONCURRENCY axis (03 §10, api/01 �
     harness.transport.scriptPull(
       () => {
         pullCalls += 1;
-        // The person presses "Kirim sekarang" while this attempt is still waiting on the server.
+        // The person presses "Sinkronkan sekarang" while this attempt is still waiting on the server.
         loop.requestSync('manual');
         throw new SyncTransportError('network down');
       },

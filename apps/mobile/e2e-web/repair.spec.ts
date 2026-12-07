@@ -852,7 +852,7 @@ test('once the phone goes home, the warranty shows its last day', async ({ page 
   await tap(page, 'repair.handover.primary');
   await skipSlip(page);
   await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(
-    /·\sgaransi\ss\/d\s\d{2}\/\u2060?\d{2}\/\u2060?\d{4}/,
+    /·\sgaransi\ssampai\s\d{2}\/\u2060?\d{2}\/\u2060?\d{4}/,
   );
   // A phone that went home keeps the types it was repaired for.
   await expect(page.getByTestId('repair.ticket.action.repairTypes')).toHaveCount(0);
@@ -863,7 +863,7 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   await open(page, 'counter');
   await fill(page, 'repair.board.search', 'K7Q-0005');
   await tap(page, 'repair.board.row.t-8');
-  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(/·\sgaransi\ss\/d/);
+  await expect(page.getByTestId('repair.ticket.repairTypes')).toContainText(/·\sgaransi\ssampai/);
   await tap(page, 'repair.ticket.action.warrantyClaim');
   // The same customer and phone, and the claim says where its warranty comes from.
   await expect(page.getByTestId('repair.intake.claim')).toContainText('K7Q-0005');
@@ -906,7 +906,7 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   const link = page.getByTestId('repair.ticket.claimLink');
   await expect(link).toContainText('K7Q-0005');
   await expect(link).toContainText(
-    /Ganti layar \(Original\) ·\sgaransi\ss\/d\s\d{2}\/\u2060?\d{2}\/\u2060?\d{4}/,
+    /Ganti layar \(Original\) ·\sgaransi\ssampai\s\d{2}\/\u2060?\d{2}\/\u2060?\d{4}/,
   );
   await expect(page.getByTestId('repair.ticket.repairTypes')).toHaveCount(0);
   await shoot(page, 'claim-ticket');
@@ -1550,5 +1550,5 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   await tap(page, 'repair.ticket.more.close');
   await tap(page, 'repair.ticket.action.foundIt');
   await expect(page.getByTestId('repair.ticket.missing')).toBeHidden();
-  await expect(page.getByText('HP ditandai sudah ketemu.')).toBeVisible();
+  await expect(page.getByText('HP ditandai sudah ditemukan.')).toBeVisible();
 });

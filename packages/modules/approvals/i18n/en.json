@@ -17,7 +17,8 @@
     "ownRequest": "Someone else has to decide your own request.",
     "cannotDecide": "You cannot decide this.",
     "notYours": "Only the person who asked can withdraw it.",
-    "overLimit": "Over your limit. Ask the store owner."
+    "overLimit": "Over your limit. Ask the store owner.",
+    "permitUsed": "This approval has already been used."
   },
   "kind": {
     "repairDiscount": "Discount",
@@ -66,12 +67,19 @@
   },
   "withdraw": {
     "title": "Withdraw this request?",
-    "message": "The store owner will not need to decide it."
+    "titleAmount": "Withdraw the request for {amount}?",
+    "titleKasbon": "Withdraw the advance request for {amount}?",
+    "message": "The request is cancelled and the owner need not decide it.",
+    "messageApproved": "The owner’s approval is cancelled and can no longer be used.",
+    "messageCashOutApproved": "The money is not taken out and the owner’s approval is cancelled.",
+    "messageKasbonApproved": "The advance is not given and the owner’s approval is cancelled."
   },
   "done": {
     "asked": "Request made. The store owner will decide.",
     "approved": "Approved and recorded.",
     "rejected": "Request rejected.",
-    "withdrawn": "Request withdrawn."
+    "withdrawn": "Request withdrawn.",
+    "withdrawnAmount": "Request for {amount} withdrawn.",
+    "withdrawnKasbon": "Advance request for {amount} withdrawn."
   }
 }

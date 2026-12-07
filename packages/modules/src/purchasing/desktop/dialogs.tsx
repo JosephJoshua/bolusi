@@ -1,11 +1,20 @@
 // Buying's tasks on the counter PC, each a dialog over the orders: write or finish an order, receive
 // what came, and keep the suppliers. The rules and the form's state are the phone's (`order-form`).
 import { formatMoney, formatPhone, t } from '@bolusi/i18n';
-import { Button, Dialog, IconButton, Tabs, TextArea, TextField } from '@bolusi/ui-web';
+import {
+  Button,
+  ConfirmDialog,
+  Dialog,
+  IconButton,
+  Tabs,
+  TextArea,
+  TextField,
+} from '@bolusi/ui-web';
 import { Camera, ChevronRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
+import { useDoneNote } from '../../screen-kit/index.js';
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
@@ -325,7 +334,8 @@ export interface SupplierDialogProps {
   /** The supplier being changed; absent to add one. */
   readonly supplier?: SupplierRow | undefined;
   readonly onClose: () => void;
-  readonly onDone: (supplierId: string) => void;
+  /** Gets what happened in words: saved, archived or back in use. */
+  readonly onDone: (supplierId: string, notice: string) => void;
 }
 
 /** Add a supplier or change one: a name and the WhatsApp number orders go to. */
@@ -334,61 +344,102 @@ export function SupplierDialog({
   onClose,
   onDone,
 }: SupplierDialogProps): React.JSX.Element {
-  const { runner, name, setName, phone, setPhone, note, setNote, details, changed, save } =
-    useSupplierForm(supplier, onDone);
+  const {
+    runner,
+    name,
+    setName,
+    phone,
+    setPhone,
+    note,
+    setNote,
+    details,
+    changed,
+    save,
+    archiveCopy,
+  } = useSupplierForm(supplier, onDone);
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const testId = 'purchasing.desk.supplierForm';
 
   return (
-    <TaskDialog
-      title={tp(
-        supplier === undefined ? 'purchasing.supplier.add' : 'purchasing.supplier.editTitle',
-      )}
-      runner={runner}
-      dirty={changed}
-      discard={discardCopy()}
-      onClose={onClose}
-      submitLabel={tp('purchasing.supplier.save')}
-      onSubmit={() => save(supplier?.archived ?? false)}
-      submitDisabled={details.name === '' || (supplier !== undefined && !changed)}
-      hint={details.name === '' ? tp('purchasing.supplier.nameFirst') : null}
-      secondary={
-        supplier === undefined
-          ? undefined
-          : {
-              label: tp(
-                supplier.archived ? 'purchasing.supplier.restore' : 'purchasing.supplier.archive',
-              ),
-              onClick: () => save(!supplier.archived),
-              testId: `${testId}.archive`,
-            }
-      }
-      testId={testId}
-    >
-      <TextField
-        label={tp('purchasing.supplier.name')}
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        maxLength={MAX_SUPPLIER_NAME}
-        autoFocus
-        data-testid={`${testId}.name`}
+    <>
+      <TaskDialog
+        title={tp(
+          supplier === undefined ? 'purchasing.supplier.add' : 'purchasing.supplier.editTitle',
+        )}
+        runner={runner}
+        dirty={changed}
+        discard={discardCopy()}
+        onClose={onClose}
+        submitLabel={tp('purchasing.supplier.save')}
+        onSubmit={() => save(supplier?.archived ?? false)}
+        submitDisabled={details.name === '' || (supplier !== undefined && !changed)}
+        hint={details.name === '' ? tp('purchasing.supplier.nameFirst') : null}
+        // Back in use is a second way to finish; archiving is set apart in red, and asks first.
+        secondary={
+          supplier?.archived === true
+            ? {
+                label: tp('purchasing.supplier.restore'),
+                onClick: () => save(false),
+                // Restoring needs no change to the details, only a name to keep.
+                disabled: details.name === '',
+                testId: `${testId}.archive`,
+              }
+            : undefined
+        }
+        remove={
+          supplier === undefined || supplier.archived
+            ? undefined
+            : {
+                label: tp('purchasing.supplier.archive'),
+                onClick: () => setConfirmArchive(true),
+                disabled: details.name === '',
+                testId: `${testId}.archive`,
+              }
+        }
+        testId={testId}
+      >
+        <TextField
+          label={tp('purchasing.supplier.name')}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          maxLength={MAX_SUPPLIER_NAME}
+          autoFocus
+          data-testid={`${testId}.name`}
+        />
+        <TextField
+          label={tp('purchasing.supplier.phone')}
+          value={phone}
+          onChange={(event) => setPhone(event.target.value)}
+          inputMode="tel"
+          maxLength={MAX_SUPPLIER_PHONE}
+          data-testid={`${testId}.phone`}
+        />
+        <TextArea
+          label={tp('purchasing.supplier.note')}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          maxLength={MAX_PURCHASING_NOTE}
+          rows={2}
+          data-testid={`${testId}.note`}
+        />
+      </TaskDialog>
+      <ConfirmDialog
+        open={confirmArchive}
+        // Over the form it belongs to, as every confirm of a task dialog (TaskDialog's own "leave?").
+        title={archiveCopy.title}
+        message={archiveCopy.message}
+        confirmLabel={tp('purchasing.supplier.archive')}
+        cancelLabel={t('core.action.cancel')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={() => {
+          setConfirmArchive(false);
+          save(true);
+        }}
+        onCancel={() => setConfirmArchive(false)}
+        testId={`${testId}.archiveConfirm`}
       />
-      <TextField
-        label={tp('purchasing.supplier.phone')}
-        value={phone}
-        onChange={(event) => setPhone(event.target.value)}
-        inputMode="tel"
-        maxLength={MAX_SUPPLIER_PHONE}
-        data-testid={`${testId}.phone`}
-      />
-      <TextArea
-        label={tp('purchasing.supplier.note')}
-        value={note}
-        onChange={(event) => setNote(event.target.value)}
-        maxLength={MAX_PURCHASING_NOTE}
-        rows={2}
-        data-testid={`${testId}.note`}
-      />
-    </TaskDialog>
+    </>
   );
 }
 
@@ -399,6 +450,7 @@ export function SuppliersDialog({ onClose }: { readonly onClose: () => void }): 
   const [view, setView] = useState<SupplierView>('active');
   const [editing, setEditing] = useState<SupplierRow | 'new' | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const done = useDoneNote();
   const testId = 'purchasing.desk.suppliers';
   const query = usePurchasingQuery(
     async (rt) =>
@@ -487,7 +539,10 @@ export function SuppliersDialog({ onClose }: { readonly onClose: () => void }): 
         <SupplierDialog
           supplier={editing === 'new' ? undefined : editing}
           onClose={() => setEditing(null)}
-          onDone={() => setEditing(null)}
+          onDone={(_supplierId, notice) => {
+            setEditing(null);
+            done.say(notice);
+          }}
         />
       )}
     </>

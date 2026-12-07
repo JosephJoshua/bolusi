@@ -173,7 +173,7 @@
     "empty": "Belum ada karyawan lain",
     "emptyBody": "Tambahkan karyawan agar mereka dapat masuk dengan PIN sendiri.",
     "addedTitle": "{name} sudah ditambahkan",
-    "addedBody": "Jika karyawan ada di sini, berikan HP agar dia membuat PIN sendiri.",
+    "addedBody": "Jika karyawan ada di sini, berikan HP agar karyawan tersebut membuat PIN sendiri.",
     "makePinNow": "Buat PIN",
     "later": "Nanti saja",
     "notYetHere": "{name} akan muncul di HP ini setelah disinkronkan. Buat PIN nanti melalui PIN karyawan.",
@@ -198,7 +198,7 @@
     "enrollTitle": "Daftarkan komputer ini",
     "instruction": "Cukup sekali di komputer ini. Pastikan ada internet.",
     "deviceNameField": "Nama komputer",
-    "deviceNamePlaceholder": "Contoh: PC Kasir",
+    "deviceNamePlaceholder": "Contoh: Komputer Kasir",
     "nameDeviceFirst": "Beri nama komputer terlebih dahulu.",
     "emptyUsers": "Belum ada karyawan di komputer ini. Minta pemilik toko menambahkannya.",
     "lock": "Kunci layar",
@@ -207,7 +207,7 @@
     "openFailedHint": "Tutup aplikasi, lalu buka kembali. Jika masih gagal, hubungi pemilik toko.",
     "backTo": "Kembali ke {name}",
     "otherPerson": "Bukan Anda?",
-    "showPassword": "Lihat kata sandi",
+    "showPassword": "Tampilkan kata sandi",
     "hidePassword": "Sembunyikan kata sandi",
     "unrecognised": {
       "title": "Komputer ini perlu didaftarkan ulang",
@@ -225,7 +225,7 @@
       "handOverBody": "Minta {name} mengetik PIN barunya sendiri.",
       "noOtherStaff": "Belum ada karyawan lain di komputer ini.",
       "notYetHere": "{name} akan segera muncul di sini. Buat PIN nanti di PIN karyawan.",
-      "addedBody": "Jika karyawan ada di sini, minta dia membuat PIN sekarang.",
+      "addedBody": "Jika karyawan ada di sini, minta karyawan tersebut membuat PIN sekarang.",
       "colName": "Nama",
       "colRoles": "Jabatan",
       "colStatus": "Status",
@@ -526,7 +526,7 @@
       "wrong": "PIN salah. Coba lagi.",
       "locked": "Terlalu sering salah. Coba lagi dalam 15 menit.",
       "offline": "Perlu internet untuk mengecek PIN persetujuan.",
-      "failed": "PIN persetujuan belum bisa dicek. Coba lagi.",
+      "failed": "PIN persetujuan belum dapat dicek. Coba lagi.",
       "checking": "Mengecek…",
       "notSetTitle": "Belum ada PIN persetujuan",
       "notSetBody": "Buat PIN persetujuan terlebih dahulu. PIN ini berbeda dari PIN masuk.",
@@ -566,7 +566,7 @@
       "wrongPassword": "Kata sandi salah.",
       "wrongOwner": "PIN persetujuan pemilik salah.",
       "offline": "Perlu internet untuk menyimpan PIN persetujuan.",
-      "denied": "Cara ini tidak bisa dipakai untuk akun Anda.",
+      "denied": "Cara ini tidak dapat dipakai untuk akun Anda.",
       "rateLimited": "Terlalu sering salah. Coba lagi nanti.",
       "failed": "PIN persetujuan belum tersimpan. Coba lagi.",
       "done": "PIN persetujuan tersimpan",
@@ -582,7 +582,7 @@
       "prompt": "Masukkan PIN persetujuan Anda",
       "done": "PIN persetujuan {name} sudah dihapus",
       "wrong": "PIN persetujuan Anda salah.",
-      "notSet": "Buat PIN persetujuan Anda dulu di Akun."
+      "notSet": "Buat PIN persetujuan Anda terlebih dahulu di Akun."
     }
   },
   "aiLimits": {
@@ -770,7 +770,7 @@
         "title": "Pesan ke pelanggan · belum dikirim",
         "servisan": "Servisan {number} · {device}",
         "open": "Buka WhatsApp",
-        "failed": "WhatsApp belum bisa dibuka untuk pelanggan ini. Buka servisannya dan kirim dari sana."
+        "failed": "WhatsApp belum dapat dibuka untuk pelanggan ini. Buka servisannya dan kirim dari sana."
       }
     },
     "summary": {
@@ -778,7 +778,7 @@
       "open": "Ringkasan hari ini",
       "looks": "Perlu dilihat",
       "found": "Temuan AI",
-      "foundNote": "Ditulis AI, periksa dulu",
+      "foundNote": "Ditulis AI, periksa terlebih dahulu",
       "useful": "Berguna",
       "notIssue": "Bukan masalah",
       "judgeFailed": "Belum tersimpan. Coba lagi.",
@@ -821,21 +821,21 @@
     "saved": "Tersimpan di Beranda",
     "saveFailed": {
       "offline": "Belum terhubung internet. Coba simpan lagi nanti.",
-      "full": "Beranda sudah berisi 12 grafik. Hapus satu dulu.",
-      "denied": "Anda tidak bisa menyimpan grafik ini.",
-      "unavailable": "Grafik belum bisa disimpan. Coba lagi."
+      "full": "Beranda sudah berisi 12 grafik. Hapus satu terlebih dahulu.",
+      "denied": "Anda tidak dapat menyimpan grafik ini.",
+      "unavailable": "Grafik belum dapat disimpan. Coba lagi."
     },
     "remove": "Hapus",
     "removeTitle": "Hapus grafik ini dari Beranda?",
     "removeBody": "{title} tidak lagi muncul di Beranda. Angkanya tetap ada.",
-    "gone": "Angka ini tidak bisa Anda lihat lagi.",
+    "gone": "Angka ini tidak dapat Anda lihat lagi.",
     "empty": "Belum ada grafik",
     "emptyBody": "Tanyakan angka usaha Anda di Tanya AI, lalu simpan grafiknya ke sini.",
     "openAssistant": "Buka Tanya AI",
     "failure": {
       "offline": "Belum terhubung internet. Grafik muncul lagi setelah terhubung.",
-      "denied": "Anda tidak bisa membuka Beranda.",
-      "unavailable": "Grafik belum bisa dibuka. Coba lagi."
+      "denied": "Anda tidak dapat membuka Beranda.",
+      "unavailable": "Grafik belum dapat dibuka. Coba lagi."
     },
     "retry": "Coba lagi",
     "period": {
@@ -894,10 +894,10 @@
     },
     "failure": {
       "offline": "Belum terhubung internet. Angka muncul lagi setelah terhubung.",
-      "denied": "Anda tidak bisa membuka Beranda.",
-      "unavailable": "Angka belum bisa dibuka. Coba lagi."
+      "denied": "Anda tidak dapat membuka Beranda.",
+      "unavailable": "Angka belum dapat dibuka. Coba lagi."
     },
-    "empty": "Belum ada angka yang bisa Anda lihat di sini.",
+    "empty": "Belum ada angka yang dapat Anda lihat di sini.",
     "savedCharts": "Grafik tersimpan",
     "periodLabel": "Periode",
     "storeLabel": "Toko"

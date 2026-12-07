@@ -919,6 +919,7 @@ export function PriceStep({
               <View style={repairStyles.gap}>
                 <TextInput
                   label={tn('repair.price.amount')}
+                  prefix={tn('repair.desk.currency')}
                   value={amountText(line.amount)}
                   onChangeText={(text) => {
                     if (acceptsRupiahText(text)) setLine(index, { amount: parseRupiah(text) ?? 0 });

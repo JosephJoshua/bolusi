@@ -684,8 +684,8 @@ export function PurchasingSurface({
           <SupplierForm
             chrome={chrome}
             supplier={view.supplier}
-            onDone={() => {
-              setSupplierNotice(tp('purchasing.done.supplierSaved'));
+            onDone={(_supplierId, notice) => {
+              setSupplierNotice(notice);
               setView({ kind: 'suppliers' });
             }}
             onCancel={() => setView({ kind: 'suppliers' })}

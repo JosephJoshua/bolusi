@@ -163,6 +163,7 @@ import {
   managesCategories,
   managesPaymentMethods,
   opensKas,
+  recordsCosts,
   type CostPrefill,
 } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
@@ -991,6 +992,8 @@ export default function App(props: AppProps): React.JSX.Element {
   // Kas is a tab for whoever counts the drawer or reads the store's money, or keeps pay.
   const showsDrawer = moneyRuntime !== null && opensKas(moneyRuntime);
   const showsKas = showsDrawer || (payRuntime !== null && opensPay(payRuntime));
+  // A store cost Tanya AI drafted opens on Kas's cost form: only for whoever records costs.
+  const recordsCost = moneyRuntime !== null && recordsCosts(moneyRuntime);
   // "Gaji saya": for everyone paid here, where the device can ask the server.
   const showsOwnPay = payRuntime !== null && opensOwnPay(payRuntime);
   const canManageAccounts = moneyRuntime !== null && managesPaymentMethods(moneyRuntime);
@@ -1854,7 +1857,7 @@ export default function App(props: AppProps): React.JSX.Element {
                       // saved: a store cost on Kas, a supplier order on Barang's Belanja, a
                       // message to a customer in WhatsApp.
                       draftOpeners={{
-                        ...(showsKas
+                        ...(recordsCost
                           ? {
                               'money.cost': (draft, from) => {
                                 askNonce.current += 1;

@@ -73,9 +73,13 @@ const STATUS_BY_OP: Readonly<Record<string, ApprovalStatus>> = {
   [APPROVAL_OP.withdrawn]: 'withdrawn',
 };
 
-/** An answer (or a withdrawal): the first one to fold settles the request. */
+/**
+ * An answer (or a withdrawal): the first one to fold settles the request. A withdrawal also takes
+ * back an approved permit, which its rule accepts only while the permit is unused.
+ */
 export const answeredApplier: ProjectionApplier<ApprovalsDatabase> = async (db, op) => {
   const note = (op.payload as { readonly note?: string | null }).note ?? null;
+  const from = op.type === APPROVAL_OP.withdrawn ? ['waiting', 'approved'] : ['waiting'];
   await db
     .updateTable('approvalRequests')
     .set({
@@ -85,6 +89,6 @@ export const answeredApplier: ProjectionApplier<ApprovalsDatabase> = async (db, 
       note: note === '' ? null : note,
     })
     .where('id', '=', op.entityId)
-    .where('status', '=', 'waiting')
+    .where('status', 'in', from)
     .execute();
 };

@@ -30,12 +30,12 @@
     "cancelFeeChanged": "Tagihan pembatalan diubah",
     "changeReverted": "Perubahan dibatalkan",
     "phonesChecked": "HP di toko dicek",
-    "priceSaved": "Harga servis disimpan",
-    "priceRemoved": "Harga servis dihapus",
+    "priceSaved": "Harga servisan disimpan",
+    "priceRemoved": "Harga servisan dihapus",
     "storePricesSet": "Harga toko diubah",
     "priceMarginSet": "Margin minimum diubah",
     "priceCostKept": "Harga tetap dipakai",
-    "pricePartSet": "Sparepart margin diatur",
+    "pricePartSet": "Sparepart acuan margin diubah",
     "pickupReminded": "Pelanggan dikabari",
     "reviewAsked": "Ulasan diminta",
     "storeRemindersChanged": "Pengingat pelanggan diubah",
@@ -179,8 +179,8 @@
     "lastNoName": "Dicek {time}",
     "never": "HP di rak belum pernah dicek",
     "missingSince": "Tidak ditemukan saat cek {time}",
-    "foundIt": "Sudah ketemu",
-    "foundSaved": "HP ditandai sudah ketemu.",
+    "foundIt": "Sudah ditemukan",
+    "foundSaved": "HP ditandai sudah ditemukan.",
     "found": "Ada"
   },
   "condition": {
@@ -304,8 +304,8 @@
     "released": "Foto saat dilepas"
   },
   "price": {
-    "amount": "Harga (Rp)",
-    "discountAmount": "Diskon (Rp)",
+    "amount": "Harga",
+    "discountAmount": "Diskon",
     "paid": "Sudah dibayar",
     "decisionNote": "Catatan (opsional)",
     "description": "Keterangan",
@@ -338,7 +338,7 @@
     "refundDue": "Kembalikan",
     "refundVia": "Kembalikan melalui {method}",
     "refundCash": "Kembalikan tunai",
-    "newTotal": "Total menjadi {from} → {to}",
+    "newTotal": "Total {from} → {to}",
     "reduced": "Tagihan dikurangi",
     "billed": "Tagihan",
     "givenBack": "Sudah dikembalikan",
@@ -628,8 +628,8 @@
       "customer": "Untuk pelanggan"
     },
     "terms": {
-      "intake": "Nota ini wajib dibawa saat pengambilan perangkat.\nBiaya merupakan estimasi. Penambahan biaya akan dikonfirmasi terlebih dahulu.\nToko tidak bertanggung jawab atas kehilangan data.\nPerangkat yang tidak diambil dalam 30 hari setelah pemberitahuan bukan tanggung jawab toko.",
-      "handover": "Pelanggan wajib memeriksa perangkat sebelum meninggalkan toko.\nGaransi hanya berlaku untuk kerusakan dan sparepart yang sama, dengan menunjukkan nota ini.\nGaransi tidak berlaku apabila segel rusak, perangkat terkena air atau terjatuh, atau dibongkar pihak lain."
+      "intake": "Tanda terima ini wajib dibawa saat mengambil HP.\nBiaya merupakan estimasi. Penambahan biaya akan dikonfirmasi terlebih dahulu.\nToko tidak bertanggung jawab atas kehilangan data.\nHP yang tidak diambil dalam 30 hari setelah pemberitahuan bukan tanggung jawab toko.",
+      "handover": "Pelanggan wajib memeriksa HP sebelum meninggalkan toko.\nGaransi hanya berlaku untuk kerusakan dan sparepart yang sama, dengan menunjukkan nota ini.\nGaransi tidak berlaku apabila segel rusak, HP terkena air atau terjatuh, atau dibongkar pihak lain."
     },
     "refund": "Perlu dikembalikan",
     "refundVia": "Dikembalikan melalui {method}",
@@ -676,8 +676,8 @@
     "correctTitle": "Ubah DP",
     "change": "Ubah",
     "save": "Simpan DP",
-    "amount": "Jumlah DP (Rp)",
-    "newAmount": "DP yang benar (Rp)",
+    "amount": "Jumlah DP",
+    "newAmount": "DP yang benar",
     "current": "DP tercatat",
     "ofTotal": "Total biaya {amount}",
     "reason": "Alasan perubahan",
@@ -725,6 +725,7 @@
     "copied": "Nomor disalin",
     "copyPhone": "Salin nomor HP",
     "currency": "Rp",
+    "amountColumn": "Harga (Rp)",
     "done": {
       "handover": "HP sudah diserahkan ke pelanggan."
     },
@@ -831,7 +832,7 @@
     "pricePartNotFound": "Sparepart ini tidak ada di daftar barang.",
     "priceRepairType": "Jenis servisan ini tidak ada di pengaturan servisan.",
     "priceGrade": "Kualitas sparepart ini tidak ada di pengaturan servisan.",
-    "belowList": "Harga di bawah harga daftar. Harga hanya bisa diturunkan dengan diskon.",
+    "belowList": "Harga di bawah harga daftar. Harga hanya dapat diturunkan dengan diskon.",
     "released": "HP ini sudah dilepas.",
     "notUncollected": "HP ini belum melewati batas hari tidak diambil."
   },
@@ -876,8 +877,8 @@
     "reminderCancelled": "Halo {name}, kami mengingatkan bahwa HP {device} dapat diambil kembali.",
     "reminderCancelledAt": "Halo {name}, kami mengingatkan bahwa HP {device} dapat diambil kembali di {store}.",
     "askReview": "Minta ulasan",
-    "review": "Halo {name}, terima kasih telah memperbaiki HP {device} di tempat kami. Semoga HP berfungsi dengan baik.",
-    "reviewAt": "Halo {name}, terima kasih telah memperbaiki HP {device} di {store}. Semoga HP berfungsi dengan baik.",
+    "review": "Halo {name}, terima kasih telah mempercayakan perbaikan HP {device} kepada kami. Semoga HP berfungsi dengan baik.",
+    "reviewAt": "Halo {name}, terima kasih telah mempercayakan perbaikan HP {device} kepada {store}. Semoga HP berfungsi dengan baik.",
     "reviewLink": "Jika berkenan, mohon beri ulasan untuk kami di sini: {link}",
     "update": "Halo {name}, kami ingin mengabarkan servisan HP {device}.",
     "updateAt": "Halo {name}, kami ingin mengabarkan servisan HP {device} di {store}."
@@ -916,7 +917,7 @@
     "title": "Garansi",
     "none": "tanpa garansi",
     "days": "{count} hari",
-    "until": "s/d {date}",
+    "until": "sampai {date}",
     "fromPickup": "Garansi dihitung sejak HP diambil.",
     "line": "{name} · garansi {terms}",
     "lineNone": "{name} · tanpa garansi"
@@ -1015,7 +1016,7 @@
   },
   "video": {
     "title": "Video kepemilikan",
-    "hint": "Minta pelanggan menyatakan di video bahwa HP ini miliknya. Maks. 1 menit.",
+    "hint": "Minta pelanggan menyatakan di video bahwa HP ini miliknya. Maksimal 1 menit.",
     "record": "Rekam video",
     "retake": "Rekam ulang",
     "play": "Putar",
@@ -1190,7 +1191,7 @@
     "allTypes": "Semua",
     "empty": "Belum ada harga",
     "emptyHint": "Pemilik usaha yang mengisi daftar harga.",
-    "emptyOwnerHint": "Tambahkan harga servis per jenis HP agar kasir bisa langsung menjawab pelanggan.",
+    "emptyOwnerHint": "Tambahkan harga per jenis HP agar kasir dapat langsung menjawab pelanggan.",
     "noMatches": "Tidak ada harga yang cocok.",
     "add": "Tambah harga",
     "addTitle": "Tambah harga",
@@ -1219,7 +1220,7 @@
       "title": "Buang perubahan?",
       "message": "Harga yang belum disimpan akan hilang.",
       "confirm": "Buang",
-      "keep": "Lanjut mengisi"
+      "keep": "Lanjutkan mengisi"
     },
     "problem": {
       "repairType": "Pilih jenis servisan.",
@@ -1228,13 +1229,13 @@
       "repeated": "Harga {price} untuk {models} sudah ada."
     },
     "sheet": {
-      "unknownType": "\"{type}\" tidak ada di jenis servisan. Tambahkan dulu di pengaturan servisan.",
+      "unknownType": "\"{type}\" tidak ada di jenis servisan. Tambahkan terlebih dahulu di pengaturan servisan.",
       "tooManyModels": "Maksimal {max} HP per baris.",
       "tooLong": "Maksimal {max} huruf.",
       "phoneUnknown": "{phones} belum ada di daftar HP, jadi disimpan sesuai yang ditulis.",
       "phoneNear": "{phones} belum ada di daftar HP. Apakah maksudnya {near}?",
       "badAmount": "Tulis angka, misalnya 450.000.",
-      "repeated": "{model} sudah ada di baris {row} untuk servis dan kualitas yang sama.",
+      "repeated": "{model} sudah ada di baris {row} untuk jenis servisan dan kualitas yang sama.",
       "saved": "{count} harga disimpan.",
       "left": "{count} baris belum disimpan. Periksa yang ditandai merah.",
       "blocked": "{count} belum lengkap",
@@ -1270,20 +1271,20 @@
       "newPrice": "Harga baru",
       "apply": "Terapkan",
       "done": "{count} harga diubah. Periksa, lalu simpan.",
-      "skipped": "{count} harga tidak diubah karena akan jadi Rp 0 atau kurang.",
+      "skipped": "{count} harga tidak diubah karena akan menjadi {zero} atau kurang.",
       "hintList": "Berlaku untuk harga yang tampil di daftar sekarang, dan langsung disimpan.",
       "saved": "{count} harga diubah.",
       "hintStore": "Berlaku untuk harga toko ini yang tampil sekarang, dan langsung disimpan."
     },
     "gaps": {
       "title": "Belum ada harga",
-      "hint": "Servis {days} hari terakhir yang belum ada di daftar harga.",
+      "hint": "Servisan {days} hari terakhir yang belum ada di daftar harga.",
       "added": "Ditambahkan",
-      "suggested": "Biasanya ditagih {amount} ({count} servisan). Cek dulu sebelum disimpan.",
+      "suggested": "Biasanya ditagih {amount} ({count} servisan). Cek terlebih dahulu sebelum disimpan.",
       "count": "{count} servisan",
       "usually": "biasanya {amount}",
       "add": "Tambahkan",
-      "banner": "{count} servis belum ada di daftar harga.",
+      "banner": "{count} servisan belum ada di daftar harga.",
       "view": "Lihat"
     },
     "margin": {

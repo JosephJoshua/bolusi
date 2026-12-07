@@ -7,6 +7,7 @@ import {
   Banner,
   Button,
   Chip,
+  ConfirmDialog,
   Dialog,
   Fact,
   FactGrid,
@@ -36,7 +37,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { AmountLine } from '../../money/desktop/parts.js';
-import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
+import {
+  ActionError,
+  QueryPanel,
+  overlayOpen,
+  typingInField,
+} from '../../screen-kit/desktop/index.js';
+import { ta } from '../../approvals/i18n.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { tableView, useTableView, type ColumnSort } from '../../screen-kit/table-view.js';
@@ -314,12 +321,10 @@ function payColumns(can: PayAbilities): Column[] {
               <Chip label={tpay('pay.board.paid')} icon={Check} tone="success" />
             </span>
           ) : null}
+          {/* The amount is in the open person's banner; the row only says one waits. */}
           {row.asked > 0 ? (
-            <span
-              className="text-small text-warning"
-              data-testid={`pay.desk.table.asked.${row.person.id}`}
-            >
-              {tpay('pay.board.asked', { amount: formatMoney(row.asked) })}
+            <span className="mt-1 flex" data-testid={`pay.desk.table.asked.${row.person.id}`}>
+              <Chip label={tpay('pay.board.askedChip')} icon={Clock} tone="warning" />
             </span>
           ) : null}
         </span>
@@ -420,7 +425,10 @@ function PersonPane({
   readonly notice: string | null;
   readonly onNotice: (notice: string | null) => void;
 }): React.JSX.Element {
-  const { pay, can, name, waiting } = usePersonPay(userId, now);
+  const { pay, can, name, waiting, offersKasbon, withdraw, askWithdraw } = usePersonPay(
+    userId,
+    now,
+  );
   const askedText = useAskedText();
   const [, setReload] = useState(0);
   const [task, setTask] = useState<PersonTask>({ kind: 'none' });
@@ -487,7 +495,7 @@ function PersonPane({
             data-testid={`${testId}.close`}
           />
         </div>
-        {payable || (can.kasbon && !payable && pay.status === 'ready') ? (
+        {payable || offersKasbon ? (
           <div className="flex flex-wrap items-center gap-2">
             {payable ? (
               <Button
@@ -501,8 +509,7 @@ function PersonPane({
             ) : (
               <Button
                 label={tpay('pay.board.giveKasbon')}
-                // While one waits for the owner, another is not the next step.
-                variant={asked === undefined ? 'primary' : 'secondary'}
+                variant="primary"
                 icon={Plus}
                 onClick={() => setTask({ kind: 'kasbon' })}
                 data-testid={`${testId}.kasbon`}
@@ -519,9 +526,35 @@ function PersonPane({
                 asked.requestedBy,
                 waiting.reduce((sum, row) => sum + row.amount, 0),
               )}
+              // Whoever asked takes it back here, under the words, when it is no longer needed.
+              footer={
+                askWithdraw === undefined ? undefined : (
+                  <Button
+                    label={ta('approvals.action.withdraw')}
+                    variant="dangerText"
+                    size="sm"
+                    edge="start"
+                    onClick={askWithdraw}
+                    data-testid={`${testId}.withdraw`}
+                  />
+                )
+              }
             />
           </div>
         )}
+        <ActionError errorCode={withdraw.runner.errorCode} onDismiss={withdraw.runner.clearError} />
+        <ConfirmDialog
+          open={withdraw.confirming !== null}
+          title={withdraw.copy.title}
+          message={withdraw.copy.message}
+          confirmLabel={withdraw.copy.confirm}
+          cancelLabel={t('core.action.cancel')}
+          closeLabel={t('core.action.close')}
+          destructive
+          onConfirm={withdraw.confirm}
+          onCancel={withdraw.cancel}
+          testId={`${testId}.withdrawConfirm`}
+        />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
@@ -549,7 +582,9 @@ function PersonPane({
                 {kasbon === null ? null : (
                   <KasbonHistory
                     kasbon={kasbon}
-                    onKasbon={payable && can.kasbon ? () => setTask({ kind: 'kasbon' }) : undefined}
+                    onKasbon={
+                      payable && offersKasbon ? () => setTask({ kind: 'kasbon' }) : undefined
+                    }
                     onRepay={
                       can.kasbon
                         ? () => setTask({ kind: 'repay', balance: kasbon.balance })

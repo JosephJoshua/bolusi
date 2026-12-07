@@ -122,7 +122,7 @@
     "over": "Lebih {amount}",
     "difference": "Selisih kas",
     "adjusted": "Selisih kas diselesaikan",
-    "receive": "Terima bayaran",
+    "receive": "Terima pembayaran",
     "settle": "Selesaikan",
     "nothingOwed": "Semua pelanggan sudah lunas.",
     "supplierPaid": "Bayar supplier",
@@ -456,7 +456,11 @@
     "rejectedNote": "{name} menolak uang keluar {amount}: {note}",
     "recordReceiptBody": "Ambil uang dari laci.",
     "recordReceipt": "Foto nota",
-    "asked": "Permintaan dikirim ke pemilik toko."
+    "asked": "Permintaan dikirim ke pemilik.",
+    "fromNamed": "Laci: {drawer}",
+    "fromCash": "Dari laci kas",
+    "fromMain": "Dari laci utama",
+    "toAccount": "Ke rekening {account}"
   },
   "positions": {
     "title": "Posisi kas",

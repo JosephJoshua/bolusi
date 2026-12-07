@@ -151,7 +151,7 @@ function SyncStatusDialog({
   const waitingPhotos = mediaQueue(input).length;
   const failedPhotos = input.media.filter((row) => row.uploadStatus === 'failed').length;
   // One filled action (design guide §2): checking refused changes, else sending when work waits.
-  // With nothing waiting, "Kirim sekarang" is a quiet link: still how someone checks the line.
+  // With nothing waiting, "Sinkronkan sekarang" is a quiet link: still how someone checks the line.
   const lead = syncLead(input, true);
   const sending =
     manual.kind === 'busy' || input.loopState === 'pushing' || input.loopState === 'pulling';
@@ -228,7 +228,7 @@ function SyncStatusDialog({
         <p className="text-small text-text-muted">
           {t('sync.status.lastSynced', { relative: relativeLabel(input) })}
         </p>
-        {/* The answer to "Kirim sekarang" when it did not get through; the loop keeps retrying. */}
+        {/* The answer to "Sinkronkan sekarang" when it did not get through; the loop keeps retrying. */}
         {manualError === null ? null : (
           <div data-testid="desktop.sync.manualError">
             <Banner tone="warning" message={translateErrorCode(manualError)} />

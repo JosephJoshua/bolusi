@@ -4,6 +4,7 @@
 import { initI18n } from '@bolusi/i18n';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
+import { PAY_PERMISSION } from '../src/pay/constants.js';
 import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
 import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
 import { registerRepairCatalog, tn } from '../src/repair/i18n.js';
@@ -1178,6 +1179,9 @@ describe('asking an owner instead', () => {
     expect(opensAttention(holding(reads, REPAIR_PERMISSION.discount))).toBe(true);
     expect(opensAttention(holding(reads, MONEY_PERMISSION.refund))).toBe(true);
     expect(opensAttention(holding(reads, REPAIR_PERMISSION.correctDownPayment))).toBe(true);
+    // A cash-out above a drawer's limit waits on a store owner, a kasbon on whoever gives one.
+    expect(opensAttention(holding(reads, MONEY_PERMISSION.manageAccounts))).toBe(true);
+    expect(opensAttention(holding(reads, PAY_PERMISSION.advances))).toBe(true);
     // A money-only role that may void but not read servisan has nowhere to answer from.
     expect(opensAttention(holding(MONEY_PERMISSION.voidPayment))).toBe(false);
   });

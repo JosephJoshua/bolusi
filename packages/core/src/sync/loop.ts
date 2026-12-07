@@ -154,7 +154,7 @@ export class SyncLoop<DB> {
   private failureCount = 0;
   private rerun = false;
   /**
-   * A person pressed "Kirim sekarang" while a cycle ran. If that cycle fails, the press still gets
+   * A person pressed "Sinkronkan sekarang" while a cycle ran. If that cycle fails, the press still gets
    * its own attempt at once, as it would have in backoff, instead of waiting out the backoff.
    */
   private manualRerun = false;

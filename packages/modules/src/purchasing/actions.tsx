@@ -9,7 +9,7 @@ import { useInventoryRuntime } from '../inventory/runtime.js';
 import { billGap, billInput, dueOnOf, type BillDraft } from './bills/bill-form.js';
 import type { BillDetailRow, BillRow } from './bills/queries.js';
 import { PURCHASING_PERMISSION } from './constants.js';
-import type { PurchasingKey } from './i18n.js';
+import { tp, type PurchasingKey } from './i18n.js';
 import { draftOf, orderInput, receiveInput, type OrderDraft } from './order-form.js';
 import type { OrderDetailRow, ReceiptCostRow, SupplierRow } from './queries.js';
 import {
@@ -221,11 +221,16 @@ export interface SupplierForm {
   readonly changed: boolean;
   /** Adds the supplier, or saves it with `archived`. */
   readonly save: (archived: boolean) => void;
+  /** The confirm before archiving it, naming the supplier as it was saved. */
+  readonly archiveCopy: { readonly title: string; readonly message: string };
 }
 
+/**
+ * `onDone` gets the saved supplier and what happened in words: saved, archived or back in use.
+ */
 export function useSupplierForm(
   supplier: SupplierRow | undefined,
-  onDone: (supplierId: string) => void,
+  onDone: (supplierId: string, notice: string) => void,
 ): SupplierForm {
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
@@ -248,6 +253,8 @@ export function useSupplierForm(
     details,
     changed,
     save: (archived) => {
+      // Read before saving: a store that changes the row in place has already moved it after.
+      const was = supplier?.archived ?? false;
       void runner
         .run(async () =>
           supplier === undefined
@@ -256,8 +263,22 @@ export function useSupplierForm(
                 .supplierId,
         )
         .then((supplierId) => {
-          if (supplierId !== undefined) onDone(supplierId);
+          if (supplierId === undefined) return;
+          onDone(
+            supplierId,
+            tp(
+              archived === was
+                ? 'purchasing.done.supplierSaved'
+                : archived
+                  ? 'purchasing.done.supplierArchived'
+                  : 'purchasing.done.supplierRestored',
+            ),
+          );
         });
+    },
+    archiveCopy: {
+      title: tp('purchasing.supplier.archiveTitle', { name: supplier?.name ?? '' }),
+      message: tp('purchasing.supplier.archiveMessage'),
     },
   };
 }

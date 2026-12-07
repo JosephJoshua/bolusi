@@ -40,7 +40,7 @@ competing hierarchy, not missing decoration.
   Corrections to a finished record (money back on a settled bill, a part taken
   after pickup) also wait under "Lainnya".
 - Status data leads with "Tandai sudah dicek" when changes were refused and with
-  "Kirim sekarang" only when work waits; otherwise sending is a quiet link (`syncLead`).
+  "Sinkronkan sekarang" only when work waits; otherwise sending is a quiet link (`syncLead`).
   Refusal and error codes are for support, behind "Lihat detail untuk laporan"
   (`ErrorState` requires that link's label with any `errorCode`).
 - **Destructive actions** are danger `TextButton`s placed apart at the end

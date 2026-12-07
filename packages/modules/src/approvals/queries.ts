@@ -37,6 +37,11 @@ export interface ApprovalRow {
   readonly note: string | null;
   /** The asker, who may withdraw it while it waits. */
   readonly mine: boolean;
+  /**
+   * An approved permit not used yet (its record still stands as asked): its asker may still take
+   * it back, so nobody uses it later.
+   */
+  readonly openPermit: boolean;
   /** Whether the caller may approve or reject it now. */
   readonly canDecide: boolean;
   /**
@@ -82,8 +87,11 @@ async function rowsOf(
     const input = JSON.parse(row.inputJson) as Record<string, unknown>;
     let status = row.status as ApprovalStatus | 'closed';
     const parsed = kind?.input.safeParse(input);
-    if (status === 'waiting') {
-      // Closed exactly when approving would be refused as changed: another basis or amount.
+    const permit = kind !== undefined && kind.handler === undefined;
+    let openPermit = false;
+    if (status === 'waiting' || (status === 'approved' && permit)) {
+      // Closed exactly when approving would be refused as changed: another basis or amount. An
+      // approved permit whose record moved on was used.
       const now =
         kind === undefined || parsed?.success !== true
           ? null
@@ -91,7 +99,13 @@ async function rowsOf(
               basis: await kind.basis(asNever(qctx), scopeOf(qctx), parsed.data as never),
               amount: await kind.amount(asNever(qctx), scopeOf(qctx), parsed.data as never),
             };
-      if (now?.basis !== row.basis || now.amount !== Number(row.amount)) status = 'closed';
+      const stands =
+        now !== null &&
+        now.basis !== null &&
+        now.basis === row.basis &&
+        now.amount === Number(row.amount);
+      if (status === 'waiting' && !stands) status = 'closed';
+      if (status === 'approved') openPermit = stands;
     }
     const mine = row.requestedBy === qctx.userId;
     const canDecide =
@@ -122,6 +136,7 @@ async function rowsOf(
       decidedAt: row.decidedAt === null ? null : Number(row.decidedAt),
       note: row.note,
       mine,
+      openPermit,
       canDecide,
       counted,
       limitedBy: kind === undefined ? null : (kind.limitPermission ?? kind.permission),
