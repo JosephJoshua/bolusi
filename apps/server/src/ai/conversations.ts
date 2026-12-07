@@ -48,26 +48,83 @@ async function owns(db: TenantDb, userId: string, id: string): Promise<boolean> 
   return row !== undefined;
 }
 
-/** The last questions of the person's own conversation, oldest first; null when not theirs. */
+type Readable = (permission: string) => Promise<readonly string[]>;
+
+/**
+ * Whether a kept answer is hidden from the person now: worded from a figure they may no longer read
+ * in a store it covered, or from an AI finding they may no longer see. A summary's findings are
+ * replaced by their verdicts as they stand now.
+ */
+function hiddenCheck(
+  db: TenantDb,
+  userId: string,
+  readable: Readable,
+): (results: readonly MeasureRes[], summary: SummaryRes | null) => Promise<boolean> {
+  const allowed = new Map<string, ReadonlySet<string>>();
+  const storesFor = async (permission: string): Promise<ReadonlySet<string>> => {
+    let stores = allowed.get(permission);
+    if (stores === undefined) {
+      stores = new Set(await readable(permission));
+      allowed.set(permission, stores);
+    }
+    return stores;
+  };
+  return async (results, summary) => {
+    let hidden = false;
+    for (const result of results) {
+      const readableStores = await storesFor(measurePermission(result.measure));
+      if (!result.stores.every((store) => readableStores.has(store.id))) hidden = true;
+    }
+    // A summary is shown again only while every figure in it may still be read in its store, and
+    // every AI finding in it may still be seen; each finding shows its verdict as it stands now.
+    for (const store of summary?.stores ?? []) {
+      for (const figure of [...store.figures, ...store.checks]) {
+        const stores = await storesFor(measurePermission(figure.measure));
+        if (!stores.has(store.id)) hidden = true;
+      }
+    }
+    if (summary?.findings !== undefined) {
+      const findings = await recheckFindings(db, summary.findings, { userId, readable });
+      if (findings === null) hidden = true;
+      else summary.findings = findings;
+    }
+    return hidden;
+  };
+}
+
+/**
+ * The last questions of the person's own conversation, oldest first; null when not theirs. An
+ * answer the conversation would not show them again is not sent to the model either.
+ */
 export async function conversationHistory(
   db: TenantDb,
   userId: string,
   id: string,
+  readable: Readable,
 ): Promise<AskTurn[] | null> {
   if (!(await owns(db, userId, id))) return null;
   const rows = await db
     .selectFrom('aiTurns')
-    .select(['question', 'answer', 'queries', 'drafts'])
+    .select(['question', 'answer', 'queries', 'drafts', 'results', 'summary'])
     .where('conversationId', '=', id)
     .orderBy('createdAt', 'desc')
     .limit(ASK_HISTORY_TURNS)
     .execute();
-  return rows.reverse().map((row) => ({
-    question: row.question,
-    answer: row.answer,
-    queries: StoredQueries.catch([]).parse(row.queries),
-    drafts: StoredDrafts.catch([]).parse(row.drafts),
-  }));
+  const isHidden = hiddenCheck(db, userId, readable);
+  const turns: AskTurn[] = [];
+  for (const row of rows.reverse()) {
+    const hidden = await isHidden(
+      StoredResults.catch([]).parse(row.results),
+      StoredSummary.catch(null).parse(row.summary),
+    );
+    turns.push({
+      question: row.question,
+      answer: hidden ? null : row.answer,
+      queries: StoredQueries.catch([]).parse(row.queries),
+      drafts: StoredDrafts.catch([]).parse(row.drafts),
+    });
+  }
+  return turns;
 }
 
 export interface NewTurn {
@@ -162,7 +219,7 @@ export async function readConversation(
   db: TenantDb,
   userId: string,
   id: string,
-  readable: (permission: string) => Promise<readonly string[]>,
+  readable: Readable,
 ): Promise<ConversationRes | null> {
   const conversation = await db
     .selectFrom('aiConversations')
@@ -188,41 +245,13 @@ export async function readConversation(
     .where('conversationId', '=', id)
     .orderBy('createdAt')
     .execute();
-  const allowed = new Map<string, ReadonlySet<string>>();
-  const storesFor = async (permission: string): Promise<ReadonlySet<string>> => {
-    let stores = allowed.get(permission);
-    if (stores === undefined) {
-      stores = new Set(await readable(permission));
-      allowed.set(permission, stores);
-    }
-    return stores;
-  };
-  const mayRead = async (result: MeasureRes): Promise<boolean> => {
-    const readableStores = await storesFor(measurePermission(result.measure));
-    return result.stores.every((store) => readableStores.has(store.id));
-  };
+  const isHidden = hiddenCheck(db, userId, readable);
   const turns: ConversationTurn[] = [];
   for (const row of rows) {
     const results = StoredResults.catch([]).parse(row.results);
     const drafts = StoredDrafts.catch([]).parse(row.drafts);
     const summary = StoredSummary.catch(null).parse(row.summary);
-    let hidden = false;
-    for (const result of results) {
-      if (!(await mayRead(result))) hidden = true;
-    }
-    // A summary is shown again only while every figure in it may still be read in its store, and
-    // every AI finding in it may still be seen; each finding shows its verdict as it stands now.
-    for (const store of summary?.stores ?? []) {
-      for (const figure of [...store.figures, ...store.checks]) {
-        const stores = await storesFor(measurePermission(figure.measure));
-        if (!stores.has(store.id)) hidden = true;
-      }
-    }
-    if (summary?.findings !== undefined) {
-      const findings = await recheckFindings(db, summary.findings, { userId, readable });
-      if (findings === null) hidden = true;
-      else summary.findings = findings;
-    }
+    const hidden = await isHidden(results, summary);
     turns.push({
       id: row.id,
       question: row.question,
