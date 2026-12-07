@@ -2287,6 +2287,7 @@ export function demoRepairRuntime(
         },
         targetId: (input) => String(input['ticketId']),
         apply: () => null,
+        permit: true,
       },
       // The demo counts a fix through the same method: what the DP goes down by.
       'repair.downPayment': {
@@ -2337,6 +2338,7 @@ export function demoRepairRuntime(
         amount: (input) => Number(input['amount'] ?? 0),
         targetId: (input) => String(input['entryId']),
         apply: () => null,
+        permit: true,
       },
       'money.reduceCharge': {
         permission: MONEY_PERMISSION.refund,

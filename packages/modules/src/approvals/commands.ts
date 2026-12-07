@@ -8,7 +8,7 @@ import { zUuid } from '@bolusi/schemas';
 
 import { APPROVAL_ENTITY, APPROVAL_OP } from './constants.js';
 import type { ApprovalKinds } from './kinds.js';
-import { requireWaiting } from './rules.js';
+import { requireWaiting, requireWithdrawable } from './rules.js';
 import { zApprovalNote, zApprovalReason } from './operations.js';
 import type { createApprovalQueries } from './queries.js';
 
@@ -155,11 +155,14 @@ export function createApprovalCommands(kinds: ApprovalKinds, queries: Queries) {
     };
   }
 
+  /** Taking a request back: while it waits, or an approved permit nobody used yet. */
   async function withdrawRequestHandler(
     input: z.output<typeof withdrawRequestInput>,
     ctx: CommandContext,
   ): Promise<CommandHandlerResult<{ requestId: string }>> {
-    const request = await waiting(ctx, input.requestId);
+    const request = (await ctx.query(queries.approvalRequestQuery, input)).rows[0]!;
+    const permit = kinds[request.kind]?.handler === undefined;
+    requireWithdrawable({ status: request.status, permit }, request.openPermit);
     return {
       ops: [
         ctx.op({

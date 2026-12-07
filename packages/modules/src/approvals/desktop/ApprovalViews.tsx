@@ -117,6 +117,7 @@ export function ApprovalDialog({
     decides,
     beyond,
     withdraws,
+    withdrawMessage,
     act,
   } = useApprovalDecision(port, request, onDone);
   return (
@@ -222,7 +223,7 @@ export function ApprovalDialog({
       <ConfirmDialog
         open={confirmWithdraw}
         title={ta('approvals.withdraw.title')}
-        message={ta('approvals.withdraw.message')}
+        message={withdrawMessage}
         confirmLabel={ta('approvals.action.withdraw')}
         cancelLabel={t('core.action.cancel')}
         closeLabel={t('core.action.close')}

@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { useActionRunner } from '../screen-kit/index.js';
 
-import { approvalBeyondLimit } from './copy.js';
+import { approvalBeyondLimit, approvalWithdrawable } from './copy.js';
 import { ta, type ApprovalsKey } from './i18n.js';
 import type { ApprovalRow } from './queries.js';
 import type { ApprovalsPort } from './runtime.js';
@@ -42,8 +42,14 @@ export function useApprovalDecision(
     decides,
     /** Why this decider cannot approve it, beyond their own limit; null when they can. */
     beyond: decides ? approvalBeyondLimit(request, port.limitOf) : null,
-    /** The asker can take it back while it waits. */
-    withdraws: request.mine && request.status === 'waiting',
+    /** The asker can take it back while it waits, or an approved permit not used yet. */
+    withdraws: approvalWithdrawable(request),
+    /** What taking it back means, said in its confirm. */
+    withdrawMessage: ta(
+      request.status === 'approved'
+        ? 'approvals.withdraw.messageApproved'
+        : 'approvals.withdraw.message',
+    ),
     act,
   };
 }

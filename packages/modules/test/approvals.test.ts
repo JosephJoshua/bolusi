@@ -218,6 +218,18 @@ describe('a discount asked for by the counter', () => {
     ).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
   });
 
+  test('an approved decision cannot be withdrawn: it was already made', async () => {
+    h = await openRepairHarness(9508);
+    const ticketId = await openTicket(h);
+    const requestId = await ask(h, 'repair.discount', discountLine(ticketId, 20_000), h.cashierId);
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    expect((await request(h, requestId, h.cashierId)).openPermit).toBe(false);
+    await refused(
+      h.approvals('withdrawRequest', { requestId }, h.cashierId),
+      'approvals.refusal.alreadyAnswered',
+    );
+  });
+
   test('a price that does not drop needs no approval', async () => {
     h = await openRepairHarness(9506);
     const ticketId = await openTicket(h);

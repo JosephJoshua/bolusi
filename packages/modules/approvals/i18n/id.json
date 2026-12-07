@@ -17,7 +17,8 @@
     "ownRequest": "Permintaan Anda sendiri harus diputuskan orang lain.",
     "cannotDecide": "Anda tidak dapat memutuskan ini.",
     "notYours": "Hanya peminta yang dapat menarik permintaan ini.",
-    "overLimit": "Melebihi batas Anda. Minta persetujuan pemilik toko."
+    "overLimit": "Melebihi batas Anda. Minta persetujuan pemilik toko.",
+    "permitUsed": "Persetujuan ini sudah dipakai."
   },
   "kind": {
     "repairDiscount": "Diskon",
@@ -66,7 +67,8 @@
   },
   "withdraw": {
     "title": "Tarik permintaan ini?",
-    "message": "Pemilik toko tidak perlu memutuskannya lagi."
+    "message": "Pemilik toko tidak perlu memutuskannya lagi.",
+    "messageApproved": "Persetujuan pemilik tidak dapat dipakai lagi."
   },
   "done": {
     "asked": "Permintaan dibuat. Pemilik toko akan memutuskan.",

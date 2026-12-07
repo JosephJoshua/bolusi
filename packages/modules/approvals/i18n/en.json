@@ -17,7 +17,8 @@
     "ownRequest": "Someone else has to decide your own request.",
     "cannotDecide": "You cannot decide this.",
     "notYours": "Only the person who asked can withdraw it.",
-    "overLimit": "Over your limit. Ask the store owner."
+    "overLimit": "Over your limit. Ask the store owner.",
+    "permitUsed": "This approval has already been used."
   },
   "kind": {
     "repairDiscount": "Discount",
@@ -66,7 +67,8 @@
   },
   "withdraw": {
     "title": "Withdraw this request?",
-    "message": "The store owner will not need to decide it."
+    "message": "The store owner will not need to decide it.",
+    "messageApproved": "The owner's approval can no longer be used."
   },
   "done": {
     "asked": "Request made. The store owner will decide.",

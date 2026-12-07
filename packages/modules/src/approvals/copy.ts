@@ -56,7 +56,14 @@ export function approvalBeyondLimit(
   return limit !== null && row.counted > limit ? limit : null;
 }
 
+/** Whether the caller may take it back: theirs, waiting or an approved permit not used yet. */
+export function approvalWithdrawable(
+  row: Pick<ApprovalRow, 'mine' | 'status' | 'openPermit'>,
+): boolean {
+  return row.mine && (row.status === 'waiting' || row.openPermit);
+}
+
 /** A row opens when there is something to do with it: answer it, or take it back. */
 export function approvalActionable(row: ApprovalRow): boolean {
-  return row.status === 'waiting' && (row.canDecide || row.mine);
+  return (row.status === 'waiting' && row.canDecide) || approvalWithdrawable(row);
 }

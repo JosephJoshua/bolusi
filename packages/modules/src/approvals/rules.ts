@@ -30,6 +30,7 @@ export const APPROVAL_REFUSALS = defineRefusals('approvals', [
   'cannotDecide',
   'notYours',
   'overLimit',
+  'permitUsed',
 ] as const);
 const { refuse } = APPROVAL_REFUSALS;
 
@@ -99,7 +100,22 @@ export function requireWaiting(status: string): void {
   if (status !== 'waiting') throw refuse(status === 'closed' ? 'changed' : 'alreadyAnswered');
 }
 
-async function loadWaiting(db: Db, kinds: ApprovalKinds, op: SignedOperation) {
+/**
+ * Its asker takes a request back while it waits, or an approved permit (a kind with no `handler`)
+ * while it is not used yet: what it was asked against still stands, so nothing was done with it.
+ */
+export function requireWithdrawable(
+  request: { readonly status: string; readonly permit: boolean },
+  unused: boolean,
+): void {
+  if (request.status === 'approved' && request.permit) {
+    if (!unused) throw refuse('permitUsed');
+    return;
+  }
+  requireWaiting(request.status);
+}
+
+async function loadRequest(db: Db, kinds: ApprovalKinds, op: SignedOperation) {
   const row = await db
     .selectFrom('approvalRequests')
     .select(['kind', 'inputJson', 'basis', 'amount', 'requestedBy', 'status'])
@@ -108,7 +124,6 @@ async function loadWaiting(db: Db, kinds: ApprovalKinds, op: SignedOperation) {
     .where('storeId', '=', storeOf(op))
     .executeTakeFirst();
   if (row === undefined) throw refuse('requestNotFound', { code: 'ENTITY_NOT_FOUND' });
-  requireWaiting(row.status);
   const kind = kindOf(kinds, row.kind);
   return {
     kind,
@@ -116,7 +131,26 @@ async function loadWaiting(db: Db, kinds: ApprovalKinds, op: SignedOperation) {
     basis: row.basis,
     amount: Number(row.amount),
     requestedBy: row.requestedBy,
-  } satisfies WaitingRequest;
+    status: row.status,
+  };
+}
+
+async function loadWaiting(
+  db: Db,
+  kinds: ApprovalKinds,
+  op: SignedOperation,
+): Promise<WaitingRequest> {
+  const request = await loadRequest(db, kinds, op);
+  requireWaiting(request.status);
+  return request;
+}
+
+/** Whether what a request was asked against still stands: same basis, same amount. */
+async function stillStands(db: Db, op: SignedOperation, request: WaitingRequest) {
+  const scope = { tenantId: op.tenantId, storeId: storeOf(op) };
+  const basis = await request.kind.basis(asNever(db), scope, request.input);
+  const amount = await request.kind.amount(asNever(db), scope, request.input);
+  return basis !== null && basis === request.basis && amount === request.amount;
 }
 
 /** The approver or rejecter: not the asker, and holding the decision. */
@@ -205,7 +239,12 @@ export function createApprovalRules(kinds: ApprovalKinds) {
   };
 
   const withdrawnRule: Rule = async (op, ctx) => {
-    const request = await loadWaiting(ctx.db, kinds, op);
+    const request = await loadRequest(ctx.db, kinds, op);
+    const permit = request.kind.handler === undefined;
+    requireWithdrawable(
+      { status: request.status, permit },
+      request.status === 'approved' && permit && (await stillStands(ctx.db, op, request)),
+    );
     if (op.userId !== request.requestedBy) {
       throw refuse('notYours', { code: 'PERMISSION_DENIED' });
     }

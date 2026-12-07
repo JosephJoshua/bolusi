@@ -91,13 +91,16 @@ stateDiagram-v2
   waiting --> approved: approved (not the asker, within limit; runs the action)
   waiting --> rejected: rejected (not the asker)
   waiting --> withdrawn: withdrawn (asker only)
+  approved --> withdrawn: permit not used yet (asker only)
   waiting --> closed: target changed (derived on read)
 ```
 
 Kinds: repair discount, cancel, cancel fee, charged cancel fee, Bayar nanti, DP
 fix; money void, refund, cash out, reduce charge; pay kasbon. One waiting request
 per decision and record. `closed` is not stored: a waiting request whose record
-moved on reads as closed and the server refuses answering it.
+moved on reads as closed and the server refuses answering it. A permit (cash out,
+Bayar nanti) decides nothing when approved; its asker can still take it back
+until it is used (`openPermit`), so an unused cash-out leaves Kas.
 
 ## Buying, bills and returns
 

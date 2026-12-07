@@ -139,8 +139,18 @@ export function ApprovalStep({
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const { runner, note, setNote, confirmWithdraw, setConfirmWithdraw, decides, beyond, act } =
-    useApprovalDecision(port, request, onDone);
+  const {
+    runner,
+    note,
+    setNote,
+    confirmWithdraw,
+    setConfirmWithdraw,
+    decides,
+    beyond,
+    withdraws,
+    withdrawMessage,
+    act,
+  } = useApprovalDecision(port, request, onDone);
   const kind = ta(approvalKindKey(request.kind));
   return (
     <FlowScreen
@@ -172,7 +182,7 @@ export function ApprovalStep({
         confirmWithdraw ? (
           <ConfirmSheet
             title={ta('approvals.withdraw.title')}
-            message={ta('approvals.withdraw.message')}
+            message={withdrawMessage}
             confirmLabel={ta('approvals.action.withdraw')}
             onConfirm={() => {
               setConfirmWithdraw(false);
@@ -232,7 +242,7 @@ export function ApprovalStep({
           />
         </View>
       ) : null}
-      {request.mine && request.status === 'waiting' ? (
+      {withdraws ? (
         <View style={styles.withdraw}>
           <TextButton
             label={ta('approvals.action.withdraw')}
