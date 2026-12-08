@@ -18,7 +18,7 @@ import {
   settleSum,
   WHOLE_FACT_MAX,
 } from '../src/money/kas.js';
-import { cashOutLine } from '../src/money/cash-out.js';
+import { cashMoveHint, cashOutLine } from '../src/money/cash-out.js';
 import { checkLine, checksCount } from '../src/money/payment-checks.js';
 import { createDrawerChoice, pickDrawer } from '../src/money/drawer-choice.js';
 import type { ApprovalRow } from '../src/approvals/queries.js';
@@ -364,6 +364,22 @@ describe('several drawers', () => {
     expect(choice.current()).toBe('cash');
     expect(saved).toEqual(['cash']);
     expect(told).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('a cash-out above the drawer limit', () => {
+  test("says the day's running total of its kind against the limit", () => {
+    const ask = { asking: true, mayAsk: true, limit: 500_000, today: 250_000 };
+    const base = { kind: 'expense' as const, amount: 800_000, missing: null, ask };
+    expect(cashMoveHint({ ...base, blocked: false })).toBe(
+      'Biaya toko hari ini Rp\u00A01.050.000, melebihi batas Rp\u00A0500.000. Perlu persetujuan pemilik.',
+    );
+    expect(cashMoveHint({ ...base, blocked: true })).toBe(
+      'Biaya toko hari ini Rp\u00A01.050.000, melebihi batas Rp\u00A0500.000. Minta pemilik toko mencatatnya.',
+    );
+    expect(
+      cashMoveHint({ ...base, ask: { ...ask, asking: false }, blocked: false }),
+    ).toBeUndefined();
   });
 });
 

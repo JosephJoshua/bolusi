@@ -167,9 +167,8 @@ export function MoveCashDialog({
   const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
   const testId = 'money.desk.move';
 
-  // What the person checks; a draft from Tanya AI opens with it first, where it is in view.
-  const drafted = prefill !== undefined && prefill !== null;
-  // A store cost's receipt sits beside its amount, so it is in view at 1024 x 520.
+  // What the person checks leads, above the kinds and the long category list, so the amount and
+  // what the limit says of it are in view at 1024 x 520. A store cost's receipt sits beside them.
   const checked = (
     <div
       className={
@@ -187,7 +186,7 @@ export function MoveCashDialog({
         />
         {/* Above the limit the amount says, under it, who decides and what comes after. */}
         {ask.asking ? (
-          <p className="text-small text-text-muted" data-testid={`${testId}.askHint`}>
+          <p className="text-small font-semibold text-warning" data-testid={`${testId}.askHint`}>
             {cashMoveHint(move)}
           </p>
         ) : null}
@@ -249,7 +248,7 @@ export function MoveCashDialog({
       size="md"
       testId={testId}
     >
-      {drafted ? checked : null}
+      {checked}
       <div className="flex flex-col gap-2">
         <span className="text-small font-semibold text-text">{tm('money.move.kind')}</span>
         <Segmented
@@ -323,7 +322,6 @@ export function MoveCashDialog({
           )}
         </div>
       ) : null}
-      {drafted ? null : checked}
     </MoneyDialog>
   );
 }

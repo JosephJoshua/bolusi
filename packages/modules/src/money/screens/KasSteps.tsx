@@ -321,8 +321,8 @@ export function MoveCashStep({
     </View>
   ) : null;
 
-  // What the person checks; a draft from Tanya AI opens with it first, where it is in view.
-  const drafted = prefill !== undefined && prefill !== null;
+  // What the person checks leads, as on the PC: the amount and what the limit says of it stay in
+  // view above the kinds and categories, and a draft from Tanya AI opens with them first.
   const checked = (
     <>
       <View style={styles.gap}>
@@ -334,7 +334,7 @@ export function MoveCashStep({
         />
         {/* Above the limit the amount says, under it, who decides and what comes after. */}
         {missing === null && !blocked && ask.asking ? (
-          <Text style={styles.hint} testID={`${testID}.askHint`}>
+          <Text style={[styles.hint, styles.receiptWarning]} testID={`${testID}.askHint`}>
             {cashMoveHint(move)}
           </Text>
         ) : null}
@@ -377,13 +377,9 @@ export function MoveCashStep({
           {move.fromDrawer}
         </Text>
       )}
-      {drafted ? (
-        <>
-          {checked}
-          {/* The fields below start a section of their own, as the amount does elsewhere. */}
-          <View style={styles.gap} />
-        </>
-      ) : null}
+      {checked}
+      {/* The fields below start a section of their own. */}
+      <View style={styles.gap} />
       <Text style={styles.fieldLabel}>{tm('money.move.kind')}</Text>
       <SegmentedControl
         options={kinds.map((option) => ({
@@ -460,7 +456,6 @@ export function MoveCashStep({
           )}
         </View>
       ) : null}
-      {drafted ? null : checked}
       {move.receiptScans ? null : receiptBlock}
     </FlowScreen>
   );

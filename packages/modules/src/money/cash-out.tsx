@@ -54,6 +54,8 @@ export function cashOutAsk(
 
 /** What still stops a cash move, or that it goes to a store owner: one line under its button. */
 export function cashMoveHint(move: {
+  readonly kind: CashMoveKind;
+  readonly amount: number | null;
   readonly missing: MoneyKey | null;
   readonly missingValues?: { readonly amount: string } | undefined;
   readonly ask: CashOutAsk;
@@ -63,14 +65,12 @@ export function cashMoveHint(move: {
   if (move.missing === 'money.move.hintReceipt') return undefined;
   if (move.missing !== null) return tm(move.missing, move.missingValues);
   if (!move.ask.asking) return undefined;
-  const amount = formatMoney(move.ask.limit ?? 0);
-  if (move.ask.today > 0) {
-    return tm(move.blocked ? 'money.move.askBlockedToday' : 'money.move.askHintToday', {
-      amount,
-      today: formatMoney(move.ask.today),
-    });
-  }
-  return tm(move.blocked ? 'money.move.askBlocked' : 'money.move.askHint', { amount });
+  // The day's running total of this kind with this one, against the drawer's limit.
+  return tm(move.blocked ? 'money.move.askBlocked' : 'money.move.askHint', {
+    kind: tm(CASH_MOVE_LABEL[move.kind]),
+    total: formatMoney(move.ask.today + (move.amount ?? 0)),
+    amount: formatMoney(move.ask.limit ?? 0),
+  });
 }
 
 /** What a cash-out request asks for, as its approval names it. */
