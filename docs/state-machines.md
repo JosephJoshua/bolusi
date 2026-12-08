@@ -156,7 +156,7 @@ step stay with whoever buys.
   part first, then `purchasing.receipt_voided`, whose rule requires every
   reversal (`notReversed`) and a reason. It stays in the history, no longer
   counts toward the order's stage, and its price leaves the average (the fold
-  treats it as never priced). Refused
+  treats it as never priced) and no longer blocks Harga modal awal. Refused
   (`stockMovedOn`) while the store holds fewer than it brought, then or now.
 - **Bill:** `open` → `void` (owner). Payments on a voided bill become the
   supplier's credit, which pays their next bills by due date.

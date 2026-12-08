@@ -582,13 +582,30 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
       details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: op.entityId },
     });
   }
+  // A price on a receipt an owner voided is no longer what the stock cost (cost.ts foldCost).
   const priced = await db
-    .selectFrom('inventoryCosts')
-    .select('movementId')
-    .where('tenantId', '=', op.tenantId)
-    .where('storeId', '=', op.storeId ?? '')
-    .where('itemId', '=', payload.itemId)
-    .where('movementId', '<>', op.entityId)
+    .selectFrom('inventoryCosts as c')
+    .leftJoin('inventoryMovements as m', (join) =>
+      join.onRef('m.id', '=', 'c.movementId').onRef('m.tenantId', '=', 'c.tenantId'),
+    )
+    .select('c.movementId')
+    .where('c.tenantId', '=', op.tenantId)
+    .where('c.storeId', '=', op.storeId ?? '')
+    .where('c.itemId', '=', payload.itemId)
+    .where('c.movementId', '<>', op.entityId)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('inventoryMovements as r')
+            .select('r.id')
+            .whereRef('r.tenantId', '=', 'c.tenantId')
+            .whereRef('r.useId', '=', 'm.useId')
+            .whereRef('r.itemId', '=', 'c.itemId')
+            .where('r.kind', '=', 'reversed'),
+        ),
+      ),
+    )
     .executeTakeFirst();
   if (priced !== undefined) {
     throw refuse('openingCostTaken', {

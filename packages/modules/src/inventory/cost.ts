@@ -122,13 +122,19 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
 
 /**
  * The count Harga modal awal goes on: the first count that found stock, while nothing has a cost
- * here yet (no price on any movement, no average). Undefined otherwise.
+ * here yet (no price on any movement but a voided receipt, no average). Undefined otherwise.
  */
 export function openingCount<T extends CostMovement>(
   movements: readonly T[],
   fold: Pick<CostFold, 'average'>,
 ): T | undefined {
-  if (fold.average !== null || movements.some((m) => m.unitCost !== null)) return undefined;
+  const voided = new Set(
+    movements.flatMap((m) => (m.kind === 'reversed' && m.useId !== null ? [m.useId] : [])),
+  );
+  const priced = movements.some(
+    (m) => m.unitCost !== null && !(m.useId !== null && voided.has(m.useId)),
+  );
+  if (fold.average !== null || priced) return undefined;
   return movements
     .filter((m) => m.kind === 'counted' && m.place === 'stock' && (m.counted ?? 0) > 0)
     .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))[0];

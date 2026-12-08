@@ -277,3 +277,36 @@ test('a void sent without its stock reversal, or without a reason, is refused an
   expect(await voidedBy()).toBe(s.pc.userId);
   expect(await onHand()).toBe(0);
 });
+
+test("a voided delivery's price does not block the opening cost", async () => {
+  const s = await store(7604);
+  await s.pushPc(receivedTwo(s.pc.deviceId));
+  const priced: OpSpec = {
+    type: 'inventory.stock_costed',
+    entityType: 'inventory_cost',
+    entityId: id(0x51),
+    timestamp: T0 + 4,
+    payload: { itemId: SCREEN, unitCost: 100_000 },
+  };
+  const count: OpSpec = {
+    type: 'inventory.stock_counted',
+    entityType: 'inventory_movement',
+    entityId: id(0x61),
+    timestamp: T0 + 20,
+    payload: { itemId: SCREEN, counted: 3, expected: 2, note: null },
+  };
+  const opening = (at: number): OpSpec => ({
+    type: 'inventory.opening_cost_set',
+    entityType: 'inventory_cost',
+    entityId: id(0x61),
+    timestamp: at,
+    payload: { itemId: SCREEN, unitCost: 80_000 },
+  });
+  expect(await s.pushPc([priced, count])).toEqual([accepted, accepted]);
+  const [taken] = await s.pushPc([opening(T0 + 21)]);
+  expect(taken).toMatchObject({ status: 'rejected', reason: 'inventory.refusal.openingCostTaken' });
+
+  // Counted to 3, the delivery's 2 taken back out, and the price it had no longer stands.
+  expect(await s.pushPc(voided(s.pc.deviceId, T0 + 30))).toEqual([accepted, accepted]);
+  expect(await s.pushPc([opening(T0 + 31)])).toEqual([accepted]);
+});

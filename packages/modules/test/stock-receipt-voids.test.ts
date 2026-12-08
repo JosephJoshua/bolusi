@@ -243,6 +243,35 @@ describe('voiding a delivery', () => {
     );
     expect(await onHand(h, lcd)).toBe(4);
   });
+
+  test('a voided delivery no longer blocks the opening cost', async () => {
+    const h = await harness(7805);
+    const { supplierId } = (await h.purchasing(
+      'addSupplier',
+      { name: 'Sumber Jaya', phone: null, note: null },
+      h.storeOwnerId,
+    )) as { supplierId: string };
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 2);
+    const { orderId } = (await h.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines: [{ itemId: lcd, qty: 2 }], place: true },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    const { receiptId } = (await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: lcd, qty: 2, unitCost: 100_000 }] },
+      h.storeOwnerId,
+    )) as { receiptId: string };
+    expect((await cost(h, lcd)).openingFrom).toBeNull();
+    await h.purchasing(
+      'voidReceipt',
+      { orderId, receiptId, reason: 'Salah order' },
+      h.storeOwnerId,
+    );
+    expect((await cost(h, lcd)).openingFrom).not.toBeNull();
+    await h.runInventory('setOpeningCost', { itemId: lcd, unitCost: 80_000 }, h.storeOwnerId);
+    expect((await cost(h, lcd)).average).toBe(80_000);
+  });
 });
 
 describe('the cost fold of a voided receipt', () => {
