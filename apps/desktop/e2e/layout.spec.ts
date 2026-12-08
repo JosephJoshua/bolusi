@@ -823,7 +823,7 @@ for (const [width, height] of [
     await check(`minimum-${size}`);
     await page.keyboard.press('Escape');
 
-    // Counted stock with no buy price: the owner gives it its Harga modal awal.
+    // Counted stock with no buy price: the owner gives it its opening cost (Modal awal).
     await page.getByTestId('inventory.desk.views').getByText('Semua').first().click();
     await page.getByTestId('inventory.desk.search').fill('Kaca kamera belakang');
     await page
@@ -839,7 +839,8 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await page.getByTestId('inventory.desk.search').fill('');
 
-    // A delivery recorded by mistake: the owner voids the newest one still standing, with why.
+    // A delivery recorded by mistake: the owner voids the newest one still standing, with why,
+    // from "Lainnya" beside close; cancelling stays the one red link at the end.
     await page
       .getByRole('navigation')
       .getByRole('button', { name: 'Belanja', exact: true })
@@ -851,9 +852,14 @@ for (const [width, height] of [
       .filter({ hasText: 'Diterima sebagian' })
       .first()
       .click();
-    await page.getByTestId('purchasing.desk.order.voidReceipt').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('purchasing.desk.order.voidReceipt')).toHaveCount(0);
+    await page.getByTestId('purchasing.desk.order.cancel').scrollIntoViewIfNeeded();
     await check(`void-receipt-offered-${size}`);
-    await page.getByTestId('purchasing.desk.order.voidReceipt').click();
+    await page.getByTestId('purchasing.desk.order.more').click();
+    const voidItem = page.getByRole('menuitem', { name: 'Batalkan penerimaan terakhir' });
+    await expect(voidItem).toBeVisible();
+    await check(`void-receipt-more-${size}`);
+    await voidItem.click();
     await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('Salah pesanan');
     await check(`void-receipt-${size}`);
     await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('');
@@ -875,13 +881,21 @@ for (const [width, height] of [
       .click();
     await page.getByTestId('inventory.desk.transfer.receive').click();
     await page.getByTestId('inventory.desk.receiveTransfer.submit').click();
-    await page.getByTestId('inventory.desk.transfer.voidArrival').scrollIntoViewIfNeeded();
+    const toast = page.getByTestId('toast');
+    await expect(toast).toContainText('Barang masuk ke stok.');
+    await page.getByTestId('inventory.desk.transfer.history').scrollIntoViewIfNeeded();
     await check(`void-arrival-offered-${size}`);
-    await page.getByTestId('inventory.desk.transfer.voidArrival').click();
+    await page.getByTestId('inventory.desk.transfer.more').click();
+    await page.getByRole('menuitem', { name: 'Batalkan penerimaan terakhir' }).click();
+    // Opening the task leaves the receive's toast behind.
+    await expect(toast).toHaveCount(0);
     await page.getByTestId('inventory.desk.voidArrival.reason').fill('Salah toko');
     await check(`void-arrival-${size}`);
     await page.getByTestId('inventory.desk.voidArrival.submit').click();
-    await expect(page.getByTestId('inventory.desk.transfer.timeline')).toContainText('Dibatalkan');
+    const timeline = page.getByTestId('inventory.desk.transfer.timeline');
+    await expect(timeline).toContainText('Penerimaan dibatalkan');
+    await expect(timeline).toContainText('Alasan: Salah toko');
+    await expect(timeline).toContainText('Dibatalkan');
     await check(`void-arrival-done-${size}`);
 
     // Perlu dicek at a busy store's volume: fourteen requests, seven late cash records, some ticked.

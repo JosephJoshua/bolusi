@@ -504,13 +504,13 @@ export function MinimumDialog({
   );
 }
 
-/** Harga modal awal: what the part's counted stock cost a piece, while it has no buy price here. */
+/** Modal awal: what the part's counted stock cost a piece, while it has no buy price here. */
 export function OpeningCostDialog({
   part,
   onClose,
   onDone,
 }: {
-  readonly part: Pick<ItemRow, 'id' | 'name'>;
+  readonly part: Pick<ItemRow, 'id'>;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
@@ -519,7 +519,6 @@ export function OpeningCostDialog({
   return (
     <TaskDialog
       title={ti('inventory.opening.title')}
-      description={part.name}
       runner={form.runner}
       dirty={form.text !== ''}
       discard={discardCopy()}
@@ -532,6 +531,8 @@ export function OpeningCostDialog({
       <TextField
         label={ti('inventory.opening.field')}
         hint={ti('inventory.opening.note')}
+        prefix={ti('inventory.cost.currency')}
+        inputClassName="tabular text-right"
         value={form.text}
         onChange={(event) => form.setText(event.target.value)}
         inputMode="numeric"

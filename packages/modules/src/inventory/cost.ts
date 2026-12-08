@@ -6,7 +6,7 @@
 // Movements run in the order stock does (queries.ts `stockByPart`): by when they happened on the
 // phone, then by id. A count sets what is on hand in its place and keeps the average. A take, a
 // put-back, a send to another store or a supplier, or a move between places moves stock at the
-// average (a count priced as Harga modal awal starts it while there is none), as do parts coming back (a cancelled transfer, a return the supplier refused or
+// average (a count priced as Modal awal starts it while there is none), as do parts coming back (a cancelled transfer, a return the supplier refused or
 // replaced) unless a price was typed for them. Parts arriving from another store are a receipt
 // whose price the server records: the sender's average when they left (transfers/sources.ts). A priced receipt mixes in: (on hand × average + received × price) ÷ (on hand
 // + received), rounded half up to whole rupiah; with nothing (or less than nothing) on hand, or no
@@ -33,7 +33,7 @@ export interface CostMovement {
   readonly fromPlace: StockPlace | null;
   /** For a count: how many were counted. */
   readonly counted: number | null;
-  /** For a receipt (or a count given Harga modal awal): what a piece cost, or null. */
+  /** For a receipt (or a count given Modal awal): what a piece cost, or null. */
   readonly unitCost: number | null;
   /** For a receipt: where it came from. The store's own parts coming back come in at the average. */
   readonly useKind: string | null;
@@ -80,7 +80,7 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
     switch (movement.kind) {
       case 'counted':
         held.set(movement.place, movement.counted ?? held.get(movement.place)! + movement.qty);
-        // Harga modal awal: counted stock's price starts the average, never moves one.
+        // Modal awal: counted stock's price starts the average, never moves one.
         if (movement.unitCost !== null && average === null) average = movement.unitCost;
         break;
       case 'taken':
@@ -121,7 +121,7 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
 }
 
 /**
- * The count Harga modal awal goes on: the first count that found stock, while nothing has a cost
+ * The count Modal awal goes on: the first count that found stock, while nothing has a cost
  * here yet (no price on any movement but a voided receipt, no average). Undefined otherwise.
  */
 export function openingCount<T extends CostMovement>(

@@ -148,7 +148,7 @@ step stay with whoever buys.
   cost, or, for a delivery counted in after its bill, the server records the
   bill's price itself (`apps/server/src/sync/stock-pricing.ts`, signed by the
   system device; `stockCostedRule` accepts the system author only at that price).
-- **Harga modal awal:** counted stock with no cost in its store gets one price
+- **Modal awal:** counted stock with no cost in its store gets one price
   from whoever reads costs, on its first count (`inventory.opening_cost_set`);
   refused once the part has any cost there.
 - **Voiding a delivery:** an owner ("Batalkan penerimaan barang") voids the
@@ -156,7 +156,7 @@ step stay with whoever buys.
   part first, then `purchasing.receipt_voided`, whose rule requires every
   reversal (`notReversed`) and a reason. It stays in the history, no longer
   counts toward the order's stage, and its price leaves the average (the fold
-  treats it as never priced) and no longer blocks Harga modal awal. Refused
+  treats it as never priced) and no longer blocks Modal awal. Refused
   (`stockMovedOn`) while the store holds fewer than it brought, then or now.
 - **Bill:** `open` → `void` (owner). Payments on a voided bill become the
   supplier's credit, which pays their next bills by due date.

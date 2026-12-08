@@ -5,7 +5,7 @@
  * needs internet. Never "Rp 0" for a price nobody has typed.
  */
 import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
-import { border, color, InlineAction, numeric, space, type, Text, TextButton } from '@bolusi/ui';
+import { border, color, numeric, space, type, Text, TextButton } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -25,7 +25,7 @@ export function PartCost({
 }: {
   readonly itemId: string;
   readonly onBack: () => void;
-  /** Opens Harga modal awal, offered while counted stock has no buy price here. */
+  /** Opens Modal awal, offered while counted stock has no buy price here. */
   readonly onSetOpening: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -34,19 +34,29 @@ export function PartCost({
     async (rt) => (await rt.query('itemCost', { itemId })).rows[0],
     `itemCost:${itemId}:${String(reloadNonce)}`,
   );
+  // Modal awal is the section's action, at the end of its title, while counted stock has no cost.
+  const opening = query.status === 'ready' && (query.data?.openingFrom ?? null) !== null;
   return (
-    <Section title={ti('inventory.cost.title')} testID={`${testID}.cost`}>
+    <Section
+      title={ti('inventory.cost.title')}
+      action={
+        opening ? (
+          <TextButton
+            label={ti('inventory.cost.setOpening')}
+            onPress={onSetOpening}
+            testID={`${testID}.cost.setOpening`}
+          />
+        ) : undefined
+      }
+      testID={`${testID}.cost`}
+    >
       <QueryView
         query={query}
         onBack={onBack}
         onRetry={() => setReloadNonce((n) => n + 1)}
         testID={`${testID}.cost`}
       >
-        {(cost) =>
-          cost === undefined ? null : (
-            <CostBody cost={cost} onSetOpening={onSetOpening} testID={testID} />
-          )
-        }
+        {(cost) => (cost === undefined ? null : <CostBody cost={cost} testID={testID} />)}
       </QueryView>
     </Section>
   );
@@ -54,37 +64,22 @@ export function PartCost({
 
 function CostBody({
   cost,
-  onSetOpening,
   testID,
 }: {
   readonly cost: ItemCostRow;
-  readonly onSetOpening: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   return (
     <View>
       <Text style={styles.label}>{ti('inventory.cost.average')}</Text>
-      <InlineAction
-        action={
-          cost.openingFrom === null ? null : (
-            <TextButton
-              label={ti('inventory.cost.setOpening')}
-              onPress={onSetOpening}
-              edge="end"
-              testID={`${testID}.cost.setOpening`}
-            />
-          )
-        }
+      <Text
+        style={cost.average === null ? styles.none : styles.average}
+        testID={`${testID}.cost.average`}
       >
-        <Text
-          style={cost.average === null ? styles.none : styles.average}
-          testID={`${testID}.cost.average`}
-        >
-          {cost.average === null
-            ? ti('inventory.cost.noAverage')
-            : ti('inventory.cost.perPiece', { amount: formatMoney(cost.average) })}
-        </Text>
-      </InlineAction>
+        {cost.average === null
+          ? ti('inventory.cost.noAverage')
+          : ti('inventory.cost.perPiece', { amount: formatMoney(cost.average) })}
+      </Text>
       {cost.unpriced === 0 ? null : (
         <Text style={styles.unpriced} testID={`${testID}.cost.unpriced`}>
           {ti('inventory.cost.unpriced', { count: cost.unpriced })}

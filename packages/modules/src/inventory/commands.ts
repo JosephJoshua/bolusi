@@ -735,7 +735,7 @@ export const setOpeningCostInput = z
 export type SetOpeningCostInput = z.input<typeof setOpeningCostInput>;
 
 /**
- * Harga modal awal: what counted stock with no cost yet cost a piece, set on the part's first count
+ * Modal awal: what counted stock with no cost yet cost a piece, set on the part's first count
  * that found stock, so the average starts there and the parts taken since carry it.
  */
 export async function setOpeningCostHandler(

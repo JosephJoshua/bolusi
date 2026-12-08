@@ -348,15 +348,16 @@
     "closePart": "Close item"
   },
   "cost": {
-    "title": "Buy price",
+    "title": "Cost",
     "average": "Average cost",
     "perPiece": "{amount} each",
-    "noAverage": "No buy price yet",
+    "noAverage": "No cost yet",
     "unpriced": "{count} deliveries have no buy price yet",
     "receipt": "{qty} pcs · {label}",
     "receiptNoLabel": "{qty} pcs",
     "missing": "Not filled in",
-    "setOpening": "Set opening cost"
+    "setOpening": "Set opening cost",
+    "currency": "Rp"
   },
   "bulk": {
     "open": "Add many",
@@ -436,8 +437,9 @@
       "backCount": "{count} back in stock",
       "lostCount": "{count} lost",
       "entry": "{label}: {count} parts",
-      "arrivalVoided": "Voided",
-      "voidedBy": "Voided by {name}, {date}"
+      "arrivalVoided": "Receipt voided",
+      "voidedBadge": "Voided",
+      "voidReason": "Reason: {reason}"
     },
     "outcome": {
       "back": "Back in stock",
@@ -448,7 +450,8 @@
     "action": {
       "receive": "Receive",
       "settle": "Settle",
-      "cancel": "Cancel transfer"
+      "cancel": "Cancel transfer",
+      "more": "More"
     },
     "cancel": {
       "title": "Cancel this transfer?",
@@ -498,7 +501,7 @@
       "received": "Added to stock.",
       "cancelled": "Transfer cancelled.",
       "settled": "Transfer settled.",
-      "arrivalVoided": "Transfer arrival voided."
+      "arrivalVoided": "Receipt voided."
     },
     "discard": {
       "title": "Leave without sending?",
@@ -525,8 +528,8 @@
     },
     "voidArrival": {
       "action": "Void last arrival",
-      "title": "Void this arrival?",
-      "hint": "Its parts leave this store’s stock again, and the transfer waits for them again.",
+      "title": "Void receipt",
+      "hint": "This store’s stock goes down by {count} and the transfer waits for these parts again.",
       "reason": "Reason",
       "reasonFirst": "Write a reason first.",
       "confirm": "Void arrival"
@@ -852,7 +855,7 @@
   "opening": {
     "title": "Opening cost",
     "field": "Cost per piece",
-    "note": "Becomes the average cost of this part at this store.",
+    "note": "Used as the average cost in this store.",
     "save": "Save cost",
     "empty": "Enter the cost per piece first.",
     "done": "Opening cost saved."

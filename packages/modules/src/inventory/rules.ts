@@ -556,7 +556,7 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
 }
 
 /**
- * Harga modal awal: a price on a count's movement, for stock that was counted rather than bought
+ * Modal awal: a price on a count's movement, for stock that was counted rather than bought
  * (a new item with shelf stock, a correction). Only while the part has no cost in this store, so it
  * starts the average and never moves one that came from what the stock really cost. The permission
  * is reading costs (owners by default), checked as the type's own.

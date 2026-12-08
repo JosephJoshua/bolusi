@@ -26,7 +26,7 @@
     "rusakRestored": "Sparepart dikembalikan dari Rusak",
     "stockReturned": "Sparepart diretur ke supplier",
     "minimumSet": "Stok minimum diubah",
-    "openingCostSet": "Harga modal awal diisi",
+    "openingCostSet": "Modal awal diisi",
     "transferArrivalVoided": "Penerimaan kiriman dibatalkan",
     "receiptReversed": "Barang penerimaan yang dibatalkan keluar dari stok"
   },
@@ -71,7 +71,7 @@
     "overStockLossLimit": "Selisih melebihi batas Anda. Minta persetujuan pemilik.",
     "adjustmentMismatch": "Penyesuaian tidak cocok dengan hitungan.",
     "notCounted": "Harga modal awal hanya untuk stok hasil hitung.",
-    "openingCostTaken": "Sparepart ini sudah punya harga beli di toko ini.",
+    "openingCostTaken": "Sparepart ini sudah punya modal di toko ini.",
     "stockMovedOn": "Sebagian barang ini sudah terpakai atau dipindahkan, jadi penerimaannya tidak dapat dibatalkan.",
     "notReversed": "Sparepart dari penerimaan ini belum dikeluarkan dari stok.",
     "alreadyVoided": "Penerimaan ini sudah dibatalkan."
@@ -348,15 +348,16 @@
     "closePart": "Tutup barang"
   },
   "cost": {
-    "title": "Harga beli",
+    "title": "Modal",
     "average": "Modal rata-rata",
     "perPiece": "{amount}/pcs",
-    "noAverage": "Belum ada harga beli",
+    "noAverage": "Belum ada modal",
     "unpriced": "Harga beli {count} kiriman belum diisi",
     "receipt": "{qty} pcs · {label}",
     "receiptNoLabel": "{qty} pcs",
     "missing": "Belum diisi",
-    "setOpening": "Isi harga modal awal"
+    "setOpening": "Isi modal awal",
+    "currency": "Rp"
   },
   "bulk": {
     "open": "Tambah banyak",
@@ -436,8 +437,9 @@
       "backCount": "{count} kembali ke stok",
       "lostCount": "{count} hilang",
       "entry": "{label}: {count} sparepart",
-      "arrivalVoided": "Dibatalkan",
-      "voidedBy": "Dibatalkan {name}, {date}"
+      "arrivalVoided": "Penerimaan dibatalkan",
+      "voidedBadge": "Dibatalkan",
+      "voidReason": "Alasan: {reason}"
     },
     "outcome": {
       "back": "Kembali ke stok",
@@ -448,7 +450,8 @@
     "action": {
       "receive": "Terima barang",
       "settle": "Selesaikan",
-      "cancel": "Batalkan kiriman"
+      "cancel": "Batalkan kiriman",
+      "more": "Lainnya"
     },
     "cancel": {
       "title": "Batalkan kiriman ini?",
@@ -498,7 +501,7 @@
       "received": "Barang masuk ke stok.",
       "cancelled": "Kiriman dibatalkan.",
       "settled": "Kiriman diselesaikan.",
-      "arrivalVoided": "Penerimaan kiriman dibatalkan."
+      "arrivalVoided": "Penerimaan dibatalkan."
     },
     "discard": {
       "title": "Keluar tanpa mengirim?",
@@ -525,8 +528,8 @@
     },
     "voidArrival": {
       "action": "Batalkan penerimaan terakhir",
-      "title": "Batalkan penerimaan kiriman?",
-      "hint": "Sparepart dari penerimaan ini keluar lagi dari stok toko ini, dan kiriman menunggu sparepart tersebut lagi.",
+      "title": "Batalkan penerimaan",
+      "hint": "Stok toko ini berkurang {count} dan kiriman kembali menunggu sparepart ini.",
       "reason": "Alasan",
       "reasonFirst": "Tulis alasan terlebih dahulu.",
       "confirm": "Batalkan penerimaan"
@@ -850,11 +853,11 @@
     "more": "Muat lagi"
   },
   "opening": {
-    "title": "Harga modal awal",
+    "title": "Modal awal",
     "field": "Modal per pcs",
-    "note": "Menjadi modal rata-rata stok sparepart ini di toko ini.",
-    "save": "Simpan harga",
+    "note": "Dipakai sebagai modal rata-rata di toko ini.",
+    "save": "Simpan modal",
     "empty": "Isi modal per pcs terlebih dahulu.",
-    "done": "Harga modal awal disimpan."
+    "done": "Modal awal disimpan."
   }
 }

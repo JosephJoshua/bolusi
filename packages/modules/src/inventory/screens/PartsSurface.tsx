@@ -34,6 +34,7 @@ import {
 import { useInventoryRuntime } from '../runtime.js';
 import { CategoryForm, CategoryList } from './CategoryScreens.js';
 import { CountStep } from './CountStep.js';
+import { OpeningCostStep } from './OpeningCostStep.js';
 import { RusakStep } from './RusakStep.js';
 import type { PriceEdit } from '../../sales/item-prices.js';
 import { PriceStep } from '../../sales/screens/ItemPrices.js';
@@ -53,6 +54,7 @@ type View =
   | { readonly kind: 'edit'; readonly part: ItemDetailRow }
   | { readonly kind: 'count'; readonly part: ItemRow }
   | { readonly kind: 'rusak'; readonly part: ItemRow; readonly move: RusakMove }
+  | { readonly kind: 'opening'; readonly part: ItemDetailRow }
   | {
       readonly kind: 'prices';
       readonly part: ItemDetailRow;
@@ -82,6 +84,7 @@ function shownPart(view: View): string | null {
     case 'edit':
     case 'count':
     case 'rusak':
+    case 'opening':
     case 'prices':
       return view.part.id;
     default:
@@ -187,6 +190,7 @@ export function PartsSurface({
         case 'edit':
         case 'count':
         case 'rusak':
+        case 'opening':
         case 'prices':
         case 'addOption':
           leave({ kind: 'part', itemId: view.part.id });
@@ -232,6 +236,7 @@ export function PartsSurface({
         onEdit={(part) => setView({ kind: 'edit', part })}
         onCount={(part) => setView({ kind: 'count', part })}
         onRusak={(part, move) => setView({ kind: 'rusak', part, move })}
+        onSetOpening={(part) => setView({ kind: 'opening', part })}
         onEditPrices={(part, list, cost) => setView({ kind: 'prices', part, list, cost })}
         onOpenPart={(itemId) => openPart(itemId)}
         onAddOption={(part) => setView({ kind: 'addOption', part })}
@@ -321,6 +326,16 @@ export function PartsSurface({
             part={view.part}
             move={view.move}
             onDone={() => openPart(view.part.id, `inventory.rusak.${view.move}.done`)}
+            onCancel={() => openPart(view.part.id)}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'opening':
+        return (
+          <OpeningCostStep
+            chrome={chrome}
+            part={view.part}
+            onDone={() => openPart(view.part.id, 'inventory.opening.done')}
             onCancel={() => openPart(view.part.id)}
             onRegisterDiscardGuard={registerGuard}
           />

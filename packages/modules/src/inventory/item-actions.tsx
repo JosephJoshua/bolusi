@@ -1,5 +1,5 @@
 // One item's actions on the phone and the PC: counting what is on the shelf (Koreksi stok), moving
-// damaged parts to Rusak and back, archiving or restoring the item, and its Harga modal awal. The screens only draw them.
+// damaged parts to Rusak and back, archiving or restoring the item, and its Modal awal. The screens only draw them.
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -186,7 +186,7 @@ export interface OpeningCostForm {
   readonly save: () => void;
 }
 
-/** Harga modal awal: what the part's counted stock cost a piece, for an owner to type once. */
+/** Modal awal: what the part's counted stock cost a piece, for an owner to type once. */
 export function useOpeningCost(itemId: string, onDone: () => void): OpeningCostForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();

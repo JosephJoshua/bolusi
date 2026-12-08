@@ -1238,7 +1238,7 @@ export interface ItemCostRow {
   /** Newest first. */
   readonly receipts: readonly CostReceiptRow[];
   /**
-   * The count Harga modal awal can go on: the first count that found stock, while nothing here has
+   * The count Modal awal can go on: the first count that found stock, while nothing here has
    * a cost yet. Null once there is one, or with no counted stock.
    */
   readonly openingFrom: string | null;

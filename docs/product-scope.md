@@ -633,14 +633,14 @@ Agreed with the owner on 2026-10-28; first part built 2026-10-31.
   average; a delivery into empty or minus stock sets it to its price; a price
   filled in later changes the average from that delivery on, including the cost
   of parts already used on servisan. Stock that was counted rather than bought
-  (a new item with shelf stock, a correction) gets "Harga modal awal" from an
+  (a new item with shelf stock, a correction) gets "Modal awal" from an
   owner (whoever reads costs) on the part, phone or PC, while the part has no
   buy price in the store; it is set on the first count that found stock and
   starts the average (2026-12-08).
 - **Voiding a delivery (2026-12-08):** an owner ("Batalkan penerimaan barang",
   owners only) can void a delivery or Kiriman arrival recorded by mistake, with
-  a reason, phone or PC: "Batalkan penerimaan terakhir" on the order or
-  transfer takes the newest one that still stands. Its parts leave stock again,
+  a reason, phone or PC: "Batalkan penerimaan terakhir" under "Lainnya" on the
+  order or transfer takes the newest one that still stands. Its parts leave stock again,
   the average cost is worked out as if it never came, the order or transfer
   waits for those parts again, and the history keeps it marked as cancelled.
   Refused while the parts are no longer all in stock (used, counted down or

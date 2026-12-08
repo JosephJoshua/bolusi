@@ -18,7 +18,7 @@ export function PartCostSection({
   onSetOpening,
 }: {
   readonly itemId: string;
-  /** Opens Harga modal awal, offered while counted stock has no buy price here. */
+  /** Opens Modal awal, offered while counted stock has no buy price here. */
   readonly onSetOpening: () => void;
 }): React.JSX.Element {
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -26,50 +26,49 @@ export function PartCostSection({
     async (rt) => (await rt.query('itemCost', { itemId })).rows[0],
     `desk.itemCost:${itemId}:${String(reloadNonce)}`,
   );
+  // Modal awal is the section's action, on its right edge, while counted stock has no cost.
+  const opening = query.status === 'ready' && (query.data?.openingFrom ?? null) !== null;
   return (
-    <Section title={ti('inventory.cost.title')} testId="inventory.desk.part.cost">
+    <Section
+      title={ti('inventory.cost.title')}
+      action={
+        opening ? (
+          <Button
+            label={ti('inventory.cost.setOpening')}
+            variant="text"
+            size="sm"
+            className="-my-1"
+            onClick={onSetOpening}
+            data-testid="inventory.desk.part.cost.setOpening"
+          />
+        ) : undefined
+      }
+      testId="inventory.desk.part.cost"
+    >
       <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
-        {(cost) =>
-          cost === undefined ? null : <CostBody cost={cost} onSetOpening={onSetOpening} />
-        }
+        {(cost) => (cost === undefined ? null : <CostBody cost={cost} />)}
       </QueryPanel>
     </Section>
   );
 }
 
-function CostBody({
-  cost,
-  onSetOpening,
-}: {
-  readonly cost: ItemCostRow;
-  readonly onSetOpening: () => void;
-}): React.JSX.Element {
+function CostBody({ cost }: { readonly cost: ItemCostRow }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-3">
       <div>
         <p className="text-small text-text-muted">{ti('inventory.cost.average')}</p>
-        <div className="flex items-start gap-3">
-          <p
-            className={
-              cost.average === null
-                ? 'text-body text-text-muted'
-                : 'tabular text-heading font-bold text-text'
-            }
-            data-testid="inventory.desk.part.cost.average"
-          >
-            {cost.average === null
-              ? ti('inventory.cost.noAverage')
-              : ti('inventory.cost.perPiece', { amount: formatMoney(cost.average) })}
-          </p>
-          {cost.openingFrom === null ? null : (
-            <Button
-              label={ti('inventory.cost.setOpening')}
-              variant="text"
-              onClick={onSetOpening}
-              data-testid="inventory.desk.part.cost.setOpening"
-            />
-          )}
-        </div>
+        <p
+          className={
+            cost.average === null
+              ? 'text-body text-text-muted'
+              : 'tabular text-heading font-bold text-text'
+          }
+          data-testid="inventory.desk.part.cost.average"
+        >
+          {cost.average === null
+            ? ti('inventory.cost.noAverage')
+            : ti('inventory.cost.perPiece', { amount: formatMoney(cost.average) })}
+        </p>
         {cost.unpriced === 0 ? null : (
           <p className="text-small text-warning" data-testid="inventory.desk.part.cost.unpriced">
             {ti('inventory.cost.unpriced', { count: cost.unpriced })}
