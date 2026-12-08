@@ -238,7 +238,9 @@ silent edits, and each one names who did it and what it was before.
   approved that very record first. Staff tap "Minta persetujuan" instead; once
   approved, Kas offers to record exactly the approved kind, amount and drawer
   (and a deposit's bank account), once, and only to the person who asked
-  (2026-12-01). A Manajer cannot approve it.
+  (2026-12-01). A Manajer cannot approve it. The limit is per store day (WIT)
+  (2026-12-08): what one person took out of that drawer as that kind that day,
+  the new one with it, so splitting a sum does not get past it.
 - **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
   the store owner's included, is refused on the server without a photo of its
   receipt (or of what was bought when there is none). An approved one is
@@ -803,7 +805,9 @@ with BPJS and PPh 21 comes later and builds on these records.
 - **Kasbon:** an owner or Manajer gives it from a drawer they use or a bank
   account, with a reason and a monthly installment; never to themselves. It is
   one balance per person. The person may repay into Kas any time; only an
-  owner records a repayment into a bank account or cancels a repayment.
+  owner records a repayment into a bank account or cancels a repayment. A
+  Manajer's kasbon limit (2026-12-08) is on what the person would owe with the
+  new kasbon, not the kasbon alone; above it an owner approves.
 - **Monthly pay ("Bayar gaji"):** once per person per month: salary +
   commission owed up to that moment − installment = paid, from a drawer or a
   bank account. The owner may change the installment that month with a note.

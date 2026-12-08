@@ -364,7 +364,6 @@ export function useKasbonForm(
   const amount = payAmount(digits);
   const installment = payAmount(installmentDigits);
   const limit = runtime.limitOf(PAY_PERMISSION.advances);
-  const overLimit = amount !== null && limit !== null && amount > limit;
   // What the person already owes, so the giver sees it before adding to it.
   const current = usePayQuery(
     async (rt) =>
@@ -373,6 +372,9 @@ export function useKasbonForm(
         : ((await rt.query('kasbonBalances', { userIds: [userId] })).rows[0]?.balance ?? 0),
     `payKasbonNow:${userId ?? ''}`,
   );
+  const owes = current.status === 'ready' ? (current.data ?? 0) : 0;
+  // The limit is on what they would owe with it, as the rule judges it.
+  const overLimit = amount !== null && limit !== null && owes + amount > limit;
   /** Months until it is paid off at this installment; null until both are typed. */
   const months =
     amount !== null && amount > 0 && installment !== null && installment > 0

@@ -262,6 +262,8 @@ export const MONEY_KEYS = [
   'money.move.ask',
   'money.move.askHint',
   'money.move.askBlocked',
+  'money.move.askHintToday',
+  'money.move.askBlockedToday',
   'money.move.receipt',
   'money.move.receiptHint',
   'money.move.receiptHintScan',

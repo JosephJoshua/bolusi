@@ -33,7 +33,7 @@
     "zeroAdjustment": "Enter an amount other than zero.",
     "writeOffOwners": "Only an owner can write off a kasbon.",
     "otherStore": "This setting belongs to another store.",
-    "overLimit": "Above your kasbon limit. Ask a store owner to approve it.",
+    "overLimit": "This person’s kasbon would go above your limit. Ask a store owner to approve it.",
     "bankOwners": "Only an owner can record a repayment into a bank account.",
     "moneyNotRecorded": "This record is saved only together with its money in Kas."
   },
@@ -127,7 +127,7 @@
     "save": "Give kasbon {amount}",
     "saveEmpty": "Give kasbon",
     "ask": "Ask for approval",
-    "overLimit": "Above your kasbon limit ({limit}). Needs the owner’s approval.",
+    "overLimit": "This person’s total kasbon would go above your limit ({limit}). Needs the owner’s approval.",
     "limit": "Your kasbon limit is {limit}.",
     "missingPerson": "Pick a person.",
     "missingAmount": "Enter the kasbon amount.",

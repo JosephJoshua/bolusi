@@ -1,6 +1,8 @@
 // The AI gateway's owner endpoints (docs/ai.md): monthly Rupiah limits and what was spent.
 import { z } from 'zod';
 
+import { STORE_UTC_OFFSET_MS } from './store-day.js';
+
 /** What the business pays AI for. Each has its own model list on the server (apps/server/src/ai). */
 export const AI_FEATURES = [
   /** Reading a photo of paper: supplier nota, count sheet, receipt. */
@@ -370,14 +372,12 @@ export const AI_SUMMARY_HISTORY_DAYS = 28;
 /** Closing time in store hours (WIT, UTC+9): the store day's summary is ready from then. */
 export const AI_SUMMARY_HOUR = 22;
 
-const WIT_MS = 9 * 3_600_000;
-
 /**
  * The latest store day whose summary is ready at `now`: today from closing time, else yesterday
  * (`2026-12-06`).
  */
 export function latestSummaryDay(now: number): string {
-  const local = new Date(now + WIT_MS);
+  const local = new Date(now + STORE_UTC_OFFSET_MS);
   const closed = local.getUTCHours() >= AI_SUMMARY_HOUR;
   return new Date(local.getTime() - (closed ? 0 : 86_400_000)).toISOString().slice(0, 10);
 }

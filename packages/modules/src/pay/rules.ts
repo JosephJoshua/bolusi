@@ -5,7 +5,8 @@
 // - Nobody hands themselves a kasbon or pays themselves.
 // - Kasbon and pay move through a drawer the author uses, or a bank account the store uses; only
 //   owners record a repayment into a bank (no count checks it). An installment is never more
-//   than its kasbon. Kasbon comes back only up to what is open; writing it off is the owners'.
+//   than its kasbon. A Manajer lets a person owe at most the store's kasbon limit, all their kasbon
+//   together. Kasbon comes back only up to what is open; writing it off is the owners'.
 // - One payout per person per month, for a month around now. Its salary is never more than the set
 //   salary; its commission never more than the server's own figure (commission.ts), and a take-back
 //   never more than what is owed back; its kasbon installment never more than the balance; what
@@ -237,13 +238,16 @@ export const advanceGrantedRule: Rule = async (op, ctx) => {
       details: { field: 'installment', issue: `at most ${payload.amount}` },
     });
   }
-  // A Manajer gives kasbon up to the store's limit; above it an owner decides (approval-kinds.ts).
-  if (!(await ctx.withinLimit(op.userId, PAY_PERMISSION.advances, payload.amount))) {
+  // A Manajer lets a person owe up to the store's limit, this kasbon with what they owe already, so
+  // kasbon in pieces does not get past it; above it an owner decides (approval-kinds.ts).
+  const { balance } = await advanceBalance(ctx.db, scopeOf(op), payload.userId);
+  const owed = balance + payload.amount;
+  if (!(await ctx.withinLimit(op.userId, PAY_PERMISSION.advances, owed))) {
     throw refuse('overLimit', {
       code: 'PERMISSION_DENIED',
       details: {
         permissionId: PAY_PERMISSION.advances,
-        issue: `above the limit for ${payload.amount}`,
+        issue: `above the limit for ${owed} owed`,
       },
     });
   }

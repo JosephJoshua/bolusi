@@ -15,7 +15,7 @@
 import { sql, type Kysely } from 'kysely';
 
 import { defineRefusals, type OpRule } from '@bolusi/core';
-import type { SignedOperation } from '@bolusi/schemas';
+import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import { approvedPermitInputs } from '../approvals/permits.js';
 import {
@@ -531,13 +531,50 @@ export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, draw
 }
 
 /**
- * Cash out for the owner or a store cost above the drawer's limit is a store owner's: they record
- * it themselves (proven by their approval PIN on a shared device), or approved the counter's
+ * What one person took out of a drawer as one kind of cash-out between `from` and `before`, not
+ * counting cancelled ones: what a drawer's limit is held to over a store day.
+ */
+export async function cashedOut(
+  db: Db,
+  storeId: string,
+  move: {
+    readonly userId: string;
+    readonly kind: string;
+    readonly drawer: string;
+    readonly from: number;
+    readonly before: number;
+  },
+): Promise<number> {
+  const row = await db
+    .selectFrom('moneyEntries')
+    .select(sql<string | number>`COALESCE(SUM(amount), 0)`.as('total'))
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'cash_moved')
+    .where('subKind', '=', move.kind)
+    .where('createdBy', '=', move.userId)
+    .where('voidedBy', 'is', null)
+    .where((eb) =>
+      move.drawer === CASH_ACCOUNT
+        ? eb.or([eb('drawer', '=', CASH_ACCOUNT), eb('drawer', 'is', null)])
+        : eb('drawer', '=', move.drawer),
+    )
+    .where('createdAt', '>=', move.from)
+    .where('createdAt', '<', move.before)
+    .executeTakeFirst();
+  return Number(row?.total ?? 0);
+}
+
+/**
+ * Cash out for the owner, a store cost or a bank deposit is held to the drawer's limit over a store
+ * day: what this person took out of that drawer as that kind that day, this one with it, so
+ * splitting a sum into smaller ones does not get past it. The day is the op's own, stretched to the
+ * day the server received it, so a clock set back counts today's too. Above it, a store owner
+ * records it themselves (proven by their approval PIN on a shared device), or approved the counter's
  * request for exactly this record beforehand (`MONEY_APPROVAL_KIND.cashOut`, a permit on the entry
  * id): asked by this same person, the same kind, from the same drawer, and no more than they approved.
  */
 async function requireCashOutAllowed(
-  ctx: Pick<Parameters<Rule>[1], 'db' | 'holdsPermission'>,
+  ctx: Pick<Parameters<Rule>[1], 'db' | 'holdsPermission' | 'receivedAt'>,
   op: SignedOperation,
   move: {
     readonly kind: string;
@@ -548,7 +585,15 @@ async function requireCashOutAllowed(
 ): Promise<void> {
   if (!isCashOut(move.kind)) return;
   const limit = await drawerCashOutLimit(ctx.db, storeOf(op), move.drawer);
-  if (move.amount <= limit) return;
+  const received = ctx.receivedAt ?? op.timestamp;
+  const earlier = await cashedOut(ctx.db, storeOf(op), {
+    userId: op.userId,
+    kind: move.kind,
+    drawer: move.drawer,
+    from: storeDayBounds(Math.min(op.timestamp, received)).start,
+    before: storeDayBounds(Math.max(op.timestamp, received)).end,
+  });
+  if (earlier + move.amount <= limit) return;
   const permits = await approvedPermitInputs(ctx.db as unknown as Kysely<never>, {
     tenantId: op.tenantId,
     storeId: storeOf(op),
@@ -575,7 +620,12 @@ async function requireCashOutAllowed(
   if (await ctx.holdsPermission(op.userId, MONEY_PERMISSION.manageAccounts)) return;
   throw refuse('cashOutNeedsApproval', {
     code: 'PERMISSION_DENIED',
-    details: { field: 'amount', issue: `above the drawer's limit of ${limit}`, limit },
+    details: {
+      field: 'amount',
+      issue: `above the drawer's limit of ${limit} for the day`,
+      limit,
+      today: earlier,
+    },
   });
 }
 

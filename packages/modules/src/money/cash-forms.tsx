@@ -21,10 +21,12 @@ import {
 export type { CostPrefill };
 import { categoryChoices, useMoneyCategories } from './category-settings.js';
 import {
+  CASH_ACCOUNT,
   CASH_MOVE_KINDS,
   MAX_AMOUNT,
   MONEY_PERMISSION,
   hasCategory,
+  isCashOut,
   type CashMoveKind,
 } from './constants.js';
 import { cashOutAsk, cashOutRequest } from './cash-out.js';
@@ -168,7 +170,22 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
     to: to?.ref ?? null,
     category,
   });
-  const ask = cashOutAsk(runtime, { kind, amount }, cash.current);
+  // What this person already took out of this drawer as this kind today: the limit is for the day.
+  const drawerRef = cash.current?.ref ?? CASH_ACCOUNT;
+  const takenToday = useMoneyQuery(
+    async (rt) =>
+      isCashOut(kind)
+        ? ((await rt.query('cashedOutToday', { kind, drawer: drawerRef, at: Date.now() })).rows[0]
+            ?.total ?? 0)
+        : 0,
+    `cashedOutToday:${kind}:${drawerRef}`,
+  );
+  const ask = cashOutAsk(
+    runtime,
+    { kind, amount },
+    cash.current,
+    takenToday.status === 'ready' ? takenToday.data : 0,
+  );
   const blocked = ask.asking && !ask.mayAsk;
   // A store cost carries its receipt photo; one asked of the owner is photographed once approved.
   const [receipt, setReceipt] = useState<MediaRef | null>(null);

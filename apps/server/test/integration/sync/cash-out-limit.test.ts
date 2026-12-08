@@ -130,6 +130,56 @@ test('a counter cash-out above the limit is refused, and one within it accepted'
   expect(results).toEqual([accepted, refusedAboveLimit, refusedAboveLimit, accepted]);
 });
 
+test('cash-outs of a kind add up over the store day, so a split one is refused', async () => {
+  const { world, builder } = await cashier(7103);
+  const results = await push(world, builder, [
+    [20, { kind: 'withdrawal', amount: 300_000 }],
+    [21, { kind: 'withdrawal', amount: 300_000 }],
+    [22, { kind: 'withdrawal', amount: 200_000 }],
+    // A store cost has its own day total.
+    [23, { kind: 'expense', amount: 400_000 }],
+  ]);
+  expect(results).toEqual([accepted, refusedAboveLimit, accepted, accepted]);
+});
+
+test('a cash-out dated back to yesterday still counts today’s', async () => {
+  const { world, builder } = await cashier(7104);
+  const today = await push(world, builder, [[30, { kind: 'withdrawal', amount: 400_000 }]]);
+  expect(today).toEqual([accepted]);
+  // A phone clock set back a day: the server judges it with what was taken out on the day it came.
+  const earlier = builder.append({
+    type: 'money.cash_moved',
+    entityType: 'money_entry',
+    entityId: id(31),
+    schemaVersion: 3,
+    timestamp: NOW - 86_400_000,
+    payload: {
+      kind: 'withdrawal',
+      amount: 400_000,
+      reason: 'Beli galon',
+      account: null,
+      category: null,
+      receipt: null,
+    },
+  });
+  const deps = resolveDeps({ forTenant: forTenantOn(db), now: () => NOW });
+  const results = (
+    await processPushBatch(
+      {
+        forTenant: deps.forTenant,
+        crypto: deps.serverCrypto,
+        now: deps.now,
+        newId: deps.newOpLogId,
+        registry: deps.opRegistry,
+        projections: deps.projections,
+      },
+      await provenIdentity(db, world),
+      [earlier],
+    )
+  ).results;
+  expect(results).toEqual([refusedAboveLimit]);
+});
+
 test("the owner's own limit for the drawer counts, read back from Postgres", async () => {
   const { world, builder } = await cashier(7102);
   await db

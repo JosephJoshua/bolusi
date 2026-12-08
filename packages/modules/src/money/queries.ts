@@ -10,7 +10,7 @@ import {
   type QueryContext,
   type QueryPage,
 } from '@bolusi/core';
-import { zMediaRef, zMsEpoch, zUuid, type MediaRef } from '@bolusi/schemas';
+import { storeDayBounds, zMediaRef, zMsEpoch, zUuid, type MediaRef } from '@bolusi/schemas';
 
 import type { MoneyCategory } from './categories.js';
 import {
@@ -30,6 +30,7 @@ import {
 import type { MoneyDocumentSources } from './documents.js';
 import {
   accountVisibleTo,
+  cashedOut,
   cashOutLimitOf,
   centralStoreIds,
   countExpected,
@@ -450,6 +451,30 @@ export const drawerForMoveQuery = {
   ...cashDrawerQuery,
   name: 'drawerForMove',
   permission: MONEY_PERMISSION.moveCash,
+} as const;
+
+/**
+ * What the reader took out of a drawer today as one kind of cash-out, so the form asks a store owner
+ * by the day's total, as the rule judges it (rules.ts `requireCashOutAllowed`).
+ */
+export const cashedOutTodayQuery = {
+  name: 'cashedOutToday',
+  permission: MONEY_PERMISSION.moveCash,
+  input: z.object({ kind: z.string().min(1), drawer: z.string().min(1), at: zMsEpoch }).strict(),
+  handler: async (
+    input: { readonly kind: string; readonly drawer: string; readonly at: number },
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly total: number }>> => {
+    const day = storeDayBounds(input.at);
+    const total = await cashedOut(qctx.db, storeOf(qctx), {
+      userId: qctx.userId,
+      kind: input.kind,
+      drawer: input.drawer,
+      from: day.start,
+      before: day.end,
+    });
+    return { rows: [{ total }], nextCursor: null };
+  },
 } as const;
 
 /** The drawer a count of this store was of, read by an adjustment's command to name it. */

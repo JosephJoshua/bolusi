@@ -403,6 +403,33 @@ describe('kasbon', () => {
   });
 });
 
+describe('the kasbon limit', () => {
+  test('is for what the person owes after it, so kasbon in pieces is refused', async () => {
+    const h = await harness(9206);
+    const give = (amount: number) =>
+      h.pay(
+        'giveAdvance',
+        { userId: h.technicianId, amount, account: 'cash', reason: 'x', installment: amount },
+        h.managerId,
+      );
+    await give(600_000);
+    await expectRefused(give(600_000), 'PERMISSION_DENIED', 'pay.refusal.overLimit');
+    await h.pay(
+      'repayAdvance',
+      { userId: h.technicianId, amount: 300_000, account: 'cash', note: null },
+      h.managerId,
+    );
+    // Paid down, there is room again.
+    await give(600_000);
+    // An owner decides above the limit.
+    await h.pay(
+      'giveAdvance',
+      { userId: h.technicianId, amount: 600_000, account: 'cash', reason: 'x', installment: 1 },
+      h.storeOwnerId,
+    );
+  });
+});
+
 describe('monthly pay', () => {
   async function paidMonth(h: RepairHarness) {
     await h.pay('setStoreCommission', { commissionPercent: 40 }, h.storeOwnerId);
