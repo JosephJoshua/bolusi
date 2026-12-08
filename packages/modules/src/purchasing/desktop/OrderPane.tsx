@@ -8,12 +8,13 @@ import {
   Chip,
   ConfirmDialog,
   IconButton,
+  Menu,
   Section,
   StatePanel,
   Timeline,
   RecordNumber,
 } from '@bolusi/ui-web';
-import { SearchX, Send, X } from 'lucide-react';
+import { Ellipsis, SearchX, Send, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { useDoneNote } from '../../screen-kit/index.js';
@@ -25,9 +26,10 @@ import {
   STAGE_CHIP,
   offeredOrderActions,
   orderDates,
-  receiptEntry,
+  orderHistory,
+  orderMoreMoves,
+  orderMoveLabel,
   showsReceived,
-  voidableReceipt,
 } from '../order-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { cameOver, type OrderDetailRow, type ReceiptCostRow, type ReceiptRow } from '../queries.js';
@@ -170,6 +172,7 @@ export function OrderPane({
 
   function renderHeader(row: OrderDetailRow): React.JSX.Element {
     const actions = offeredOrderActions(row.stage, runtime);
+    const more = orderMoreMoves(row, runtime);
     const chip = STAGE_CHIP[row.stage];
     return (
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
@@ -182,13 +185,38 @@ export function OrderPane({
               <RecordNumber value={row.orderNumber} muted testId={`${testId}.number`} />
             </p>
           </div>
-          <IconButton
-            icon={X}
-            label={tp('purchasing.desk.close')}
-            className="-mr-2 shrink-0"
-            onClick={onClose}
-            data-testid={`${testId}.close`}
-          />
+          {/* The rarer moves ("Lainnya") wait quietly beside close, as on a servisan. */}
+          <div className="-mr-2 flex shrink-0 items-center gap-1">
+            {more.length === 0 ? null : (
+              <Menu
+                trigger={
+                  <IconButton
+                    icon={Ellipsis}
+                    label={tp('purchasing.action.more')}
+                    disabled={runner.busy}
+                    data-testid={`${testId}.more`}
+                  />
+                }
+                items={more.map((move) => ({
+                  key: move.key,
+                  label: orderMoveLabel(move),
+                  tone: 'danger' as const,
+                  onSelect: () => {
+                    say(null);
+                    if (move.key === 'voidReceipt') {
+                      setTaskState({ kind: 'voidReceipt', receipt: move.receipt });
+                    } else setTask('cancel');
+                  },
+                }))}
+              />
+            )}
+            <IconButton
+              icon={X}
+              label={tp('purchasing.desk.close')}
+              onClick={onClose}
+              data-testid={`${testId}.close`}
+            />
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -242,7 +270,6 @@ export function OrderPane({
   function renderBody(row: OrderDetailRow): React.JSX.Element {
     const actions = offeredOrderActions(row.stage, runtime);
     const placed = showsReceived(row.stage);
-    const voidable = voidableReceipt(row, runtime);
     return (
       <>
         {row.note === null && !cameOver(row.lines) ? null : (
@@ -344,23 +371,8 @@ export function OrderPane({
 
         {row.receipts.length === 0 ? null : (
           <Section title={tp('purchasing.order.receipts')} testId={`${testId}.receipts`}>
-            <Timeline entries={row.receipts.map(receiptEntry)} testId={`${testId}.timeline`} />
+            <Timeline entries={orderHistory(row.receipts)} testId={`${testId}.timeline`} />
           </Section>
-        )}
-
-        {voidable === null ? null : (
-          <div className="flex justify-center">
-            <Button
-              label={tp('purchasing.receiptVoid.action')}
-              variant="dangerText"
-              onClick={() => {
-                say(null);
-                setTaskState({ kind: 'voidReceipt', receipt: voidable });
-              }}
-              disabled={runner.busy}
-              data-testid={`${testId}.voidReceipt`}
-            />
-          </div>
         )}
 
         {actions.includes('cancel') ? (

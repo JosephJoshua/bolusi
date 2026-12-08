@@ -5,8 +5,12 @@ import { t, translateErrorCode, translateFailure } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
+  bleedMargins,
   Button,
   CountBadge,
+  ListRow,
+  Rows,
+  Sheet,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -21,6 +25,7 @@ import { Children, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import type { QueryState } from '../live.js';
+import { useToastScope } from '../toast.js';
 
 /**
  * Render a read's loading, unauthorized and error states, and `ready` through `children`. A missing
@@ -198,6 +203,8 @@ export function FlowScreen({
   readonly testID: string;
   readonly children: ReactNode;
 }): React.JSX.Element {
+  // A step is a screen of its own: opening it drops the toast the record behind it showed.
+  useToastScope(`step:${testID}`);
   const staleNow = busy || stale === undefined ? null : stale;
   return (
     <AppShell
@@ -387,3 +394,55 @@ const styles = StyleSheet.create({
   sectionAction: { marginRight: -space.sm, marginLeft: 'auto', flexShrink: 1 },
   sectionTitle: { ...type.heading, color: color.text, flexShrink: 1 },
 });
+
+/** Rows in a sheet reach its edges; their text lines up with the sheet's title. */
+const SHEET_BLEED = { left: space.lg, right: space.lg };
+
+export interface MoreMove {
+  readonly key: string;
+  /** Already-localized. */
+  readonly label: string;
+  /** A correction or a cancel: red, and listed after the plain moves. */
+  readonly danger?: boolean | undefined;
+  readonly onPress: () => void;
+}
+
+/**
+ * "Lainnya": a record's rarer moves in a sheet, one row each, opened from the button beside the next
+ * step (`BottomActions` `more`). Choosing one closes the sheet first.
+ */
+export function MoreSheet({
+  title,
+  moves,
+  onClose,
+  testID,
+}: {
+  readonly title: string;
+  readonly moves: readonly MoreMove[];
+  readonly onClose: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const ordered = [
+    ...moves.filter((move) => move.danger !== true),
+    ...moves.filter((move) => move.danger === true),
+  ];
+  return (
+    <Sheet title={title} closeLabel={t('core.action.close')} onClose={onClose} testID={testID}>
+      <Rows style={bleedMargins(SHEET_BLEED)}>
+        {ordered.map((move) => (
+          <ListRow
+            key={move.key}
+            primaryText={move.label}
+            onPress={() => {
+              onClose();
+              move.onPress();
+            }}
+            danger={move.danger === true}
+            bleed={SHEET_BLEED}
+            testID={`${testID}.${move.key}`}
+          />
+        ))}
+      </Rows>
+    </Sheet>
+  );
+}

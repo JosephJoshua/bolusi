@@ -2,7 +2,7 @@
 // of each delivery with its price and line total, the total so far, and a dialog to fill in a price
 // left for later or fix one. Read apart from the order (`orderCosts`), as on the phone, so on a PC
 // holding no costs only this section says it needs internet.
-import { formatMoney } from '@bolusi/i18n';
+import { formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { Button, Section } from '@bolusi/ui-web';
 import { useState } from 'react';
 
@@ -59,7 +59,7 @@ function CostRows({
             data-testid={`${testId}.cost.${row.movementId}`}
           >
             <div className="min-w-0 flex-1">
-              <div className="text-body text-text">{row.name}</div>
+              <div className="text-body text-text">{keepCodeWhole(row.name)}</div>
               <div className="tabular text-small text-text-muted">
                 {row.unitCost === null
                   ? tp('purchasing.order.qty', { qty: row.qty })

@@ -116,11 +116,27 @@ export function voidableArrival(
   return transfer.arrivals.find((arrival) => arrival.voidedAt === null) ?? null;
 }
 
+/**
+ * What "Lainnya" holds on a transfer, the same on phone and PC: voiding the newest arrival here (an
+ * owner's correction). A transfer with an arrival can no longer be cancelled.
+ */
+export function transferMoreMoves(
+  transfer: TransferDetailRow,
+  reader: { hasPermission(permissionId: string): boolean },
+): readonly { readonly key: 'voidArrival'; readonly arrival: TransferArrivalRow }[] {
+  const arrival = voidableArrival(transfer, reader);
+  return arrival === null ? [] : [{ key: 'voidArrival', arrival }];
+}
+
 export interface HistoryEntry {
   readonly key: string;
   readonly title: string;
   readonly meta: string;
   readonly detail?: string;
+  /** "Dibatalkan" after an arrival an owner voided since. */
+  readonly badge?: string;
+  /** The void itself, its dot in red. */
+  readonly tone?: 'danger';
 }
 
 /** Arrivals, settlements and a cancel, newest first. */
@@ -145,32 +161,27 @@ export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[]
       ...(note === null ? [] : [note]),
     ].join('\n');
   for (const arrival of row.arrivals) {
-    const voided = arrival.voidedAt !== null;
-    const voidedLine =
-      arrival.voidedAt === null
-        ? null
-        : [
-            ti('inventory.transfer.detail.voidedBy', {
-              name: arrival.voidedByName ?? '',
-              date: formatDateTime(arrival.voidedAt),
-            }),
-            ...(arrival.voidReason === null ? [] : [arrival.voidReason]),
-          ].join('\n');
+    // A voided arrival keeps its entry, marked; the void is an entry of its own, when it was made.
     entries.push({
       at: arrival.at,
       key: arrival.id,
-      title: title(
-        ti(
-          voided ? 'inventory.transfer.detail.arrivalVoided' : 'inventory.transfer.detail.arrival',
-        ),
-        arrival.lines,
-      ),
+      title: title(ti('inventory.transfer.detail.arrival'), arrival.lines),
       meta: meta(arrival.at, arrival.userName),
-      detail: [
-        detail(arrival.lines, arrival.note),
-        ...(voidedLine === null ? [] : [voidedLine]),
-      ].join('\n'),
+      detail: detail(arrival.lines, arrival.note),
+      ...(arrival.voidedAt === null ? {} : { badge: ti('inventory.transfer.detail.voidedBadge') }),
     });
+    if (arrival.voidedAt !== null) {
+      entries.push({
+        at: arrival.voidedAt,
+        key: `${arrival.id}:void`,
+        title: ti('inventory.transfer.detail.arrivalVoided'),
+        meta: meta(arrival.voidedAt, arrival.voidedByName),
+        ...(arrival.voidReason === null
+          ? {}
+          : { detail: ti('inventory.transfer.detail.voidReason', { reason: arrival.voidReason }) }),
+        tone: 'danger',
+      });
+    }
   }
   for (const settlement of row.settlements) {
     // Parts that turned up after all read as one row, however the store's stock undid them (a
@@ -212,12 +223,5 @@ export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[]
       ...(row.cancelReason === null ? {} : { detail: row.cancelReason }),
     });
   }
-  return entries
-    .sort((a, b) => b.at - a.at)
-    .map((entry) => ({
-      key: entry.key,
-      title: entry.title,
-      meta: entry.meta,
-      ...(entry.detail === undefined ? {} : { detail: entry.detail }),
-    }));
+  return entries.sort((a, b) => b.at - a.at);
 }

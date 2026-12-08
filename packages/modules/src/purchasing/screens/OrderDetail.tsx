@@ -3,10 +3,11 @@
  * delivery. A draft is finished and placed from here; a placed order is received and sent to the
  * supplier on WhatsApp; either can be cancelled. What arrived stays in stock whatever happens next.
  */
-import { formatDateTime, t } from '@bolusi/i18n';
+import { t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
+  BottomActions,
   Button,
   Card,
   Chip,
@@ -29,6 +30,7 @@ import { useDoneNote, useJustReplaced } from '../../screen-kit/index.js';
 import {
   ActionErrorBanner,
   FlowScreen,
+  MoreSheet,
   QueryView,
   Section,
   type ScreenChrome,
@@ -41,9 +43,11 @@ import {
   STAGE_CHIP,
   offeredOrderActions,
   orderDates,
-  receiptEntry,
+  orderHistory,
+  orderMoreMoves,
+  orderMoveLabel,
   showsReceived,
-  voidableReceipt,
+  type OrderMove,
 } from '../order-form.js';
 import { wholeParts } from '../payments/pay-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
@@ -102,6 +106,7 @@ export function OrderDetail({
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const { note: done, say: setDone } = useDoneNote<PurchasingKey>((key) => tp(key));
   const query = usePurchasingQuery(
     async (rt) => (await rt.query('getOrder', { orderId })).rows[0],
@@ -109,6 +114,7 @@ export function OrderDetail({
   );
   const order = query.status === 'ready' ? query.data : undefined;
   const actions = order === undefined ? [] : offeredOrderActions(order.stage, runtime);
+  const more = order === undefined ? [] : orderMoreMoves(order, runtime);
   const shownNotice = done ?? notice;
   const say = (key: PurchasingKey | null): void => {
     onClearNotice();
@@ -118,6 +124,11 @@ export function OrderDetail({
   const place = (row: OrderDetailRow): void => {
     say(null);
     actionsFor.place(row);
+  };
+
+  const perform = (row: OrderDetailRow, move: OrderMove): void => {
+    if (move.key === 'voidReceipt') onVoidReceipt(row, move.receipt);
+    else setConfirmCancel(true);
   };
 
   const cancel = (row: OrderDetailRow): void => {
@@ -199,28 +210,57 @@ export function OrderDetail({
         ) : undefined
       }
       bottomAction={
-        order === undefined || primary === null ? undefined : primary === 'place' ? (
-          <Button
-            label={tp('purchasing.action.place')}
-            onPress={() => place(order)}
-            busy={runner.busy}
-            disabled={runner.busy}
-            testID={`${testID}.place`}
-          />
-        ) : (
-          <Button
-            label={tp('purchasing.action.receive')}
-            // Ignored, not greyed, for that moment: the button does not flash.
-            onPress={() => {
-              if (!primaryHeld) onReceive(order);
-            }}
-            disabled={runner.busy}
-            testID={`${testID}.receive`}
+        order === undefined || (primary === null && more.length === 0) ? undefined : (
+          <BottomActions
+            primary={
+              primary === null ? undefined : primary === 'place' ? (
+                <Button
+                  label={tp('purchasing.action.place')}
+                  onPress={() => place(order)}
+                  busy={runner.busy}
+                  disabled={runner.busy}
+                  testID={`${testID}.place`}
+                />
+              ) : (
+                <Button
+                  label={tp('purchasing.action.receive')}
+                  // Ignored, not greyed, for that moment: the button does not flash.
+                  onPress={() => {
+                    if (!primaryHeld) onReceive(order);
+                  }}
+                  disabled={runner.busy}
+                  testID={`${testID}.receive`}
+                />
+              )
+            }
+            more={
+              more.length === 0 ? undefined : (
+                <Button
+                  label={tp('purchasing.action.more')}
+                  variant="secondary"
+                  onPress={() => setMoreOpen(true)}
+                  disabled={runner.busy}
+                  testID={`${testID}.more.open`}
+                />
+              )
+            }
           />
         )
       }
       overlay={
-        confirmCancel && order !== undefined ? (
+        moreOpen && order !== undefined ? (
+          <MoreSheet
+            title={tp('purchasing.action.more')}
+            moves={more.map((move) => ({
+              key: move.key,
+              label: orderMoveLabel(move),
+              danger: true,
+              onPress: () => perform(order, move),
+            }))}
+            onClose={() => setMoreOpen(false)}
+            testID={`${testID}.more`}
+          />
+        ) : confirmCancel && order !== undefined ? (
           <ConfirmSheet
             title={tp(
               order.stage === 'draft' ? 'purchasing.cancel.draftTitle' : 'purchasing.cancel.title',
@@ -257,7 +297,6 @@ export function OrderDetail({
     const draft = row.stage === 'draft';
     // A placed order's nota is billed by whoever reads bills; a draft has nothing to bill yet.
     const billable = opensBills(runtime) && !draft;
-    const voidable = voidableReceipt(row, runtime);
     return (
       <View testID={`${testID}.content`}>
         {/* On a tablet what came in sits beside the order instead of under it. */}
@@ -355,10 +394,7 @@ export function OrderDetail({
                     />
                   ) : null}
                   <Section title={tp('purchasing.order.receipts')} testID={`${testID}.receipts`}>
-                    <Timeline
-                      entries={row.receipts.map(receiptEntry)}
-                      testID={`${testID}.timeline`}
-                    />
+                    <Timeline entries={orderHistory(row.receipts)} testID={`${testID}.timeline`} />
                   </Section>
                 </>
               )}
@@ -366,26 +402,16 @@ export function OrderDetail({
           }
         />
 
-        {actions.includes('cancel') || voidable !== null ? (
+        {actions.includes('cancel') ? (
+          // Apart and centred at the end; the rarer corrections wait under "Lainnya".
           <View style={styles.cancel}>
-            {voidable === null ? null : (
-              <TextButton
-                label={tp('purchasing.receiptVoid.action')}
-                tone="danger"
-                onPress={() => onVoidReceipt(row, voidable)}
-                disabled={runner.busy}
-                testID={`${testID}.voidReceipt`}
-              />
-            )}
-            {actions.includes('cancel') ? (
-              <TextButton
-                label={tp(draft ? 'purchasing.action.deleteDraft' : 'purchasing.action.cancel')}
-                tone="danger"
-                onPress={() => setConfirmCancel(true)}
-                disabled={runner.busy}
-                testID={`${testID}.cancel`}
-              />
-            ) : null}
+            <TextButton
+              label={tp(draft ? 'purchasing.action.deleteDraft' : 'purchasing.action.cancel')}
+              tone="danger"
+              onPress={() => setConfirmCancel(true)}
+              disabled={runner.busy}
+              testID={`${testID}.cancel`}
+            />
           </View>
         ) : null}
       </View>
@@ -411,7 +437,7 @@ export function VoidReceiptStep({
   onCancel,
   testID = 'purchasing.voidReceipt',
 }: VoidReceiptStepProps): React.JSX.Element {
-  const { runner, reason, setReason, summary, save } = useVoidReceipt(order, receipt, onDone);
+  const form = useVoidReceipt(order, receipt, onDone);
   return (
     <FlowScreen
       chrome={chrome}
@@ -419,24 +445,24 @@ export function VoidReceiptStep({
       onBack={onCancel}
       primaryLabel={tp('purchasing.receiptVoid.confirm')}
       primaryVariant="destructive"
-      onPrimary={save}
-      primaryDisabled={reason.trim() === ''}
+      onPrimary={form.save}
+      primaryDisabled={!form.ready}
       primaryHint={tp('purchasing.bill.voidReasonFirst')}
-      busy={runner.busy}
-      errorCode={runner.errorCode}
-      onClearError={runner.clearError}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
       testID={testID}
     >
-      <Text style={styles.stepValue}>
-        {wholeParts([order.orderNumber, formatDateTime(receipt.at)])}
+      <Text style={styles.stepValue} testID={`${testID}.reference`}>
+        {form.reference}
       </Text>
-      <Text style={styles.meta}>{summary}</Text>
-      <Text style={[styles.meta, styles.stepHint]}>{tp('purchasing.receiptVoid.hint')}</Text>
+      <Text style={styles.meta}>{form.summary}</Text>
+      <Text style={[styles.meta, styles.stepHint]}>{form.consequence}</Text>
       <View style={styles.stepReason}>
         <TextInput
           label={tp('purchasing.bill.voidReason')}
-          value={reason}
-          onChangeText={setReason}
+          value={form.reason}
+          onChangeText={form.setReason}
           multiline
           maxLength={MAX_PURCHASING_NOTE}
           testID={`${testID}.reason`}
@@ -473,10 +499,5 @@ const styles = StyleSheet.create({
   lineName: { ...type.body, color: color.text, flex: 1 },
   lineQty: { ...type.bodySm, color: color.textMuted, ...numeric },
   over: { color: color.warning },
-  cancel: {
-    marginTop: space['2xl'],
-    alignItems: 'flex-start',
-    marginLeft: -space.sm,
-    gap: space.sm,
-  },
+  cancel: { marginTop: space['2xl'], alignItems: 'center' },
 });

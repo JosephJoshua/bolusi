@@ -9,12 +9,13 @@ import {
   Chip,
   ConfirmDialog,
   IconButton,
+  Menu,
   Section,
   StatePanel,
   Timeline,
   RecordNumber,
 } from '@bolusi/ui-web';
-import { SearchX, X } from 'lucide-react';
+import { Ellipsis, SearchX, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { useDoneNote } from '../../screen-kit/index.js';
@@ -31,6 +32,7 @@ import {
   overWarning,
   transferHistory,
   transferLead,
+  transferMoreMoves,
   voidableArrival,
 } from '../transfers/view.js';
 import { STAGE_ICON } from './stage.js';
@@ -129,6 +131,7 @@ export function TransferPane({
 
   function renderHeader(row: TransferDetailRow): React.JSX.Element {
     const { primary } = transferLead(row, runtime);
+    const more = transferMoreMoves(row, runtime);
     const chip = TRANSFER_STAGE_CHIP[row.stage];
     return (
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
@@ -141,13 +144,33 @@ export function TransferPane({
               <RecordNumber value={row.transferNumber} muted testId={`${testId}.number`} />
             </p>
           </div>
-          <IconButton
-            icon={X}
-            label={ti('inventory.transfer.desk.close')}
-            className="-mr-2 shrink-0"
-            onClick={onClose}
-            data-testid={`${testId}.close`}
-          />
+          {/* The rarer moves ("Lainnya") wait quietly beside close, as on an order. */}
+          <div className="-mr-2 flex shrink-0 items-center gap-1">
+            {more.length === 0 ? null : (
+              <Menu
+                trigger={
+                  <IconButton
+                    icon={Ellipsis}
+                    label={ti('inventory.transfer.action.more')}
+                    disabled={runner.busy}
+                    data-testid={`${testId}.more`}
+                  />
+                }
+                items={more.map((move) => ({
+                  key: move.key,
+                  label: ti('inventory.transfer.voidArrival.action'),
+                  tone: 'danger' as const,
+                  onSelect: () => start('voidArrival'),
+                }))}
+              />
+            )}
+            <IconButton
+              icon={X}
+              label={ti('inventory.transfer.desk.close')}
+              onClick={onClose}
+              data-testid={`${testId}.close`}
+            />
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -182,7 +205,6 @@ export function TransferPane({
     const { steps, settleQuietly } = transferLead(row, runtime);
     const warning = overWarning(row);
     const history = transferHistory(row);
-    const voidable = voidableArrival(row, runtime);
     return (
       <>
         {warning === null ? null : (
@@ -251,19 +273,6 @@ export function TransferPane({
           <Section title={ti('inventory.transfer.detail.history')} testId={`${testId}.history`}>
             <Timeline entries={history} testId={`${testId}.timeline`} />
           </Section>
-        )}
-
-        {voidable === null ? null : (
-          // Apart and centred at the end, as an order's final moves.
-          <div className="flex justify-center">
-            <Button
-              label={ti('inventory.transfer.voidArrival.action')}
-              variant="dangerText"
-              onClick={() => start('voidArrival')}
-              disabled={runner.busy}
-              data-testid={`${testId}.voidArrival`}
-            />
-          </div>
         )}
 
         {steps.includes('cancel') ? (

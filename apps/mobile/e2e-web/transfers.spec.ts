@@ -70,18 +70,27 @@ test('an owner voids an arrival recorded by mistake, and the transfer waits agai
   await tap(page, 'inventory.transfer.receive');
   await page.getByText('Masukkan ke stok', { exact: true }).last().click();
   await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Selesai');
-  const action = page.getByTestId('inventory.transfer.voidArrival').first();
-  await action.scrollIntoViewIfNeeded();
+  const toast = page.getByTestId('toast').filter({ visible: true });
+  await expect(toast).toContainText('Barang masuk ke stok.');
+  // The correction waits under "Lainnya"; no red link on the page.
+  await expect(page.getByTestId('inventory.transfer.voidArrival')).toHaveCount(0);
+  await page.getByTestId('inventory.transfer.history').first().scrollIntoViewIfNeeded();
   await shoot(page, 'phone-10-void-offered');
-  await action.click();
+  await tap(page, 'inventory.transfer.more.open');
+  await tap(page, 'inventory.transfer.more.voidArrival');
+  // Opening the step leaves the receive's toast behind.
+  await expect(toast).toHaveCount(0);
   await page.getByTestId('inventory.voidArrival.reason.field').first().fill('Salah toko');
+  await expect(page.getByTestId('inventory.voidArrival.reference').first()).toBeInViewport();
   await shoot(page, 'phone-11-void-arrival');
   await page.getByTestId('inventory.voidArrival.primary').last().click();
-  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Penerimaan kiriman dibatalkan.',
-  );
+  await expect(toast).toContainText('Penerimaan dibatalkan.');
   await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Dalam perjalanan');
   await page.getByTestId('inventory.transfer.history').first().scrollIntoViewIfNeeded();
+  const timeline = page.getByTestId('inventory.transfer.timeline').first();
+  await expect(timeline).toContainText('Penerimaan dibatalkan');
+  await expect(timeline).toContainText('Alasan: Salah toko');
+  await expect(timeline).toContainText('Dibatalkan');
   await shoot(page, 'phone-12-void-done');
 });
 

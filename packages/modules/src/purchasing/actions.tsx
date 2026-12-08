@@ -1,6 +1,7 @@
 // Purchasing's commands on the phone and the PC: saving and placing an order, cancelling it,
 // receiving what came, pricing a delivered part, saving or voiding a supplier bill, saving a
 // supplier, and sending and settling a return. Paying a supplier lives in `pay.tsx`. The screens only lay the forms out.
+import { formatDateTime, joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -212,8 +213,14 @@ export function useVoidReceipt(
   readonly runner: ActionRunner;
   readonly reason: string;
   readonly setReason: (reason: string) => void;
-  /** What the delivery brought, as the confirm names it ("LCD Redmi Note 10 (2)"). */
+  /** Which delivery: the order's number and when it came ("PO-W4M-0003 · 21/07/2026 03.01"). */
+  readonly reference: string;
+  /** What the delivery brought, as the confirm names it ("LCD Redmi Note 10 × 2"). */
   readonly summary: string;
+  /** What voiding it does, in one sentence. */
+  readonly consequence: string;
+  /** A save waits for the reason. */
+  readonly ready: boolean;
   readonly save: () => void;
 } {
   const runtime = usePurchasingRuntime();
@@ -223,9 +230,14 @@ export function useVoidReceipt(
     runner,
     reason,
     setReason,
+    reference: joinFactsWhole([order.orderNumber, formatDateTime(receipt.at)]),
     summary: receipt.lines
       .map((line) => tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }))
       .join(', '),
+    consequence: tp('purchasing.receiptVoid.hint', {
+      count: receipt.lines.reduce((sum, line) => sum + line.qty, 0),
+    }),
+    ready: reason.trim() !== '',
     save: () => {
       void runner
         .run(() => runtime.run('voidReceipt', { orderId: order.id, receiptId: receipt.id, reason }))

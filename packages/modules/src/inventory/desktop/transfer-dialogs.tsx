@@ -1,6 +1,5 @@
 // Kiriman's tasks on the counter PC, each a dialog: send parts to another store, receive what came,
 // and settle what a transfer left open. The forms' state and checks are the phone's (transfers/form).
-import { formatDateTime } from '@bolusi/i18n';
 import { IconButton, TextArea } from '@bolusi/ui-web';
 import { X } from 'lucide-react';
 import { useState } from 'react';
@@ -313,12 +312,13 @@ export function VoidArrivalDialog({
   onClose,
   onDone,
 }: TransferTaskProps & { readonly arrival: TransferArrivalRow }): React.JSX.Element {
-  const { runner, reason, setReason, summary, save } = useVoidArrival(transfer, arrival, onDone);
+  const form = useVoidArrival(transfer, arrival, onDone);
+  const { runner, reason, setReason, save } = form;
   const testId = 'inventory.desk.voidArrival';
   return (
     <TaskDialog
       title={ti('inventory.transfer.voidArrival.title')}
-      description={`${transfer.transferNumber} · ${formatDateTime(arrival.at)}`}
+      description={form.reference}
       runner={runner}
       dirty={reason.trim() !== ''}
       discard={discardCopy()}
@@ -326,13 +326,13 @@ export function VoidArrivalDialog({
       submitLabel={ti('inventory.transfer.voidArrival.confirm')}
       destructive
       onSubmit={save}
-      submitDisabled={reason.trim() === ''}
-      hint={reason.trim() === '' ? ti('inventory.transfer.voidArrival.reasonFirst') : null}
+      submitDisabled={!form.ready}
+      hint={form.ready ? null : ti('inventory.transfer.voidArrival.reasonFirst')}
       size="sm"
       testId={testId}
     >
-      <p className="text-body text-text">{summary}</p>
-      <p className="text-body text-text-muted">{ti('inventory.transfer.voidArrival.hint')}</p>
+      <p className="text-body text-text">{form.summary}</p>
+      <p className="text-body text-text-muted">{form.consequence}</p>
       <TextArea
         label={ti('inventory.transfer.voidArrival.reason')}
         value={reason}

@@ -4,8 +4,19 @@
  * fill in a price that was left for later or fix one. Read apart from the order, so on a store
  * device holding no costs the order still opens and only this section says it needs internet.
  */
-import { formatMoney } from '@bolusi/i18n';
-import { TextButton, TextInput, border, color, numeric, space, type, Text, Rows } from '@bolusi/ui';
+import { formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import {
+  InlineAction,
+  TextButton,
+  TextInput,
+  border,
+  color,
+  numeric,
+  space,
+  type,
+  Text,
+  Rows,
+} from '@bolusi/ui';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -80,27 +91,35 @@ function CostLines({
               style={styles.line}
               testID={`${testID}.cost.${row.movementId}`}
             >
+              {/* The name keeps the whole width; a missing price's link sits at the end of the
+                  line under it, so a model name never breaks mid-word ("Type-" / "C"). */}
               <View style={styles.lineText}>
-                <Text style={styles.lineName}>{row.name}</Text>
-                <Text style={styles.meta}>
-                  {priced
-                    ? tp('purchasing.order.costLine', {
-                        qty: row.qty,
-                        price: formatMoney(row.unitCost!),
-                      })
-                    : tp('purchasing.order.qty', { qty: row.qty })}
-                </Text>
+                <Text style={styles.lineName}>{keepCodeWhole(row.name)}</Text>
+                {priced ? (
+                  <Text style={styles.meta}>
+                    {tp('purchasing.order.costLine', {
+                      qty: row.qty,
+                      price: formatMoney(row.unitCost!),
+                    })}
+                  </Text>
+                ) : (
+                  <InlineAction
+                    action={
+                      <TextButton
+                        label={tp('purchasing.action.fillPrice')}
+                        onPress={() => onPrice(row)}
+                        edge="end"
+                        testID={`${testID}.cost.${row.movementId}.fill`}
+                      />
+                    }
+                  >
+                    <Text style={styles.meta}>{tp('purchasing.order.qty', { qty: row.qty })}</Text>
+                  </InlineAction>
+                )}
               </View>
               {priced ? (
                 <Text style={styles.amount}>{formatMoney(row.qty * row.unitCost!)}</Text>
-              ) : (
-                <TextButton
-                  label={tp('purchasing.action.fillPrice')}
-                  onPress={() => onPrice(row)}
-                  edge="end"
-                  testID={`${testID}.cost.${row.movementId}.fill`}
-                />
-              )}
+              ) : null}
             </Pressable>
           );
         })}

@@ -63,7 +63,7 @@ test('receiving what came moves the order on and says the stock grew', async ({ 
   await page.getByTestId('purchasing.receive.primary').last().click();
 
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'stok bertambah.',
+    'Barang masuk ke stok.',
   );
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Diterima');
   await expect(page.getByTestId('purchasing.order.receive')).toHaveCount(0);
@@ -79,23 +79,35 @@ test('an owner voids a delivery recorded by mistake, with a reason', async ({ pa
   await tap(page, 'purchasing.order.receive');
   await page.getByTestId('purchasing.receive.primary').last().click();
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Diterima');
-  const action = page.getByTestId('purchasing.order.voidReceipt').first();
-  await action.scrollIntoViewIfNeeded();
+  const toast = page.getByTestId('toast').filter({ visible: true });
+  await expect(toast).toContainText('Barang masuk ke stok.');
+  // The correction waits under "Lainnya", beside the next step; no red link on the page.
+  await expect(page.getByTestId('purchasing.order.voidReceipt')).toHaveCount(0);
+  await page.getByTestId('purchasing.order.costs').first().scrollIntoViewIfNeeded();
   await shoot(page, 'void-receipt-offered');
-  await action.click();
-  await expect(page.getByText('Batalkan penerimaan barang?')).toBeVisible();
+  await tap(page, 'purchasing.order.more.open');
+  await expect(page.getByTestId('purchasing.order.more.voidReceipt').first()).toBeVisible();
+  await shoot(page, 'void-receipt-more');
+  await tap(page, 'purchasing.order.more.voidReceipt');
+  await expect(page.getByText('Batalkan penerimaan', { exact: true }).first()).toBeVisible();
+  // Opening the step leaves the receive's toast behind.
+  await expect(toast).toHaveCount(0);
+  await expect(page.getByTestId('purchasing.voidReceipt.reference').first()).toBeVisible();
   // Nothing is voided without a reason.
   await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
   await page.getByTestId('purchasing.voidReceipt.reason.field').first().fill('Salah pesanan');
+  await expect(page.getByTestId('purchasing.voidReceipt.reference').first()).toBeInViewport();
   await shoot(page, 'void-receipt-step');
   await page.getByTestId('purchasing.voidReceipt.primary').last().click();
 
-  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Penerimaan barang dibatalkan.',
-  );
+  await expect(toast).toContainText('Penerimaan dibatalkan.');
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Dipesan');
   await page.getByTestId('purchasing.order.receipts').first().scrollIntoViewIfNeeded();
-  await expect(page.getByText(/Dibatalkan: \d+ barang/)).toBeVisible();
+  const timeline = page.getByTestId('purchasing.order.timeline').first();
+  await expect(timeline).toContainText('Penerimaan dibatalkan');
+  await expect(timeline).toContainText('Alasan: Salah pesanan');
+  await expect(timeline).toContainText(/Diterima: \d+ sparepart/);
+  await expect(timeline).toContainText('Dibatalkan');
   await shoot(page, 'void-receipt-done');
 });
 
@@ -115,7 +127,7 @@ test('a Kasir counts a delivery in without seeing what it cost', async ({ page }
   await page.getByTestId('purchasing.receive.primary').last().click();
 
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'stok bertambah.',
+    'Barang masuk ke stok.',
   );
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Diterima');
 });
@@ -204,7 +216,7 @@ test('a two-page nota is checked line by line beside its page', async ({ page })
 
   await page.getByTestId('purchasing.receive.primary').last().click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'stok bertambah.',
+    'Barang masuk ke stok.',
   );
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Diterima');
 });

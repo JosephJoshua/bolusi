@@ -82,7 +82,8 @@
     "cancel": "Batalkan pesanan",
     "deleteDraft": "Hapus draf",
     "fillPrice": "Isi harga",
-    "fixPrice": "Ubah harga"
+    "fixPrice": "Ubah harga",
+    "more": "Lainnya"
   },
   "list": {
     "title": "Belanja",
@@ -100,22 +101,24 @@
   "order": {
     "title": "Pesanan",
     "lines": "Barang",
-    "receipts": "Riwayat terima",
+    "receipts": "Riwayat",
     "created": "Dibuat {date}",
     "ordered": "Dipesan {date}",
     "fromAi": "Diisi Tanya AI",
     "overHint": "Barang datang lebih dari pesanan. Retur ke supplier, atau simpan dan catat di tagihan.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} dari {qty}",
-    "receiptTitle": "Diterima: {count} barang",
-    "receiptLine": "{name} ({qty})",
+    "receiptTitle": "Diterima: {count} sparepart",
+    "receiptLine": "{name} × {qty}",
     "costs": "Harga beli",
     "costLine": "{qty} × {price}",
     "costMissing": "Belum diisi",
     "costTotal": "Total harga beli yang datang",
-    "costUnpriced": "{count} barang belum memiliki harga",
+    "costUnpriced": "{count} barang belum ada harga beli",
     "returnOver": "Retur kelebihan",
-    "receiptVoidedTitle": "Dibatalkan: {count} barang"
+    "receiptVoidedTitle": "Penerimaan dibatalkan",
+    "voidedBadge": "Dibatalkan",
+    "voidReason": "Alasan: {reason}"
   },
   "cancel": {
     "title": "Batalkan pesanan ini?",
@@ -244,7 +247,7 @@
   "done": {
     "placed": "Pesanan dipesan. Kirim ke supplier melalui WhatsApp.",
     "drafted": "Draf disimpan.",
-    "received": "Barang diterima dan stok bertambah.",
+    "received": "Barang masuk ke stok.",
     "cancelled": "Pesanan dibatalkan.",
     "supplierSaved": "Supplier disimpan.",
     "supplierArchived": "Supplier diarsipkan.",
@@ -255,7 +258,7 @@
     "billVoided": "Tagihan dibatalkan.",
     "paid": "Pembayaran dicatat.",
     "paymentVoided": "Pembayaran dibatalkan.",
-    "receiptVoided": "Penerimaan barang dibatalkan."
+    "receiptVoided": "Penerimaan dibatalkan."
   },
   "desk": {
     "col": {
@@ -485,8 +488,8 @@
   },
   "receiptVoid": {
     "action": "Batalkan penerimaan terakhir",
-    "title": "Batalkan penerimaan barang?",
-    "hint": "Barang dari penerimaan ini keluar lagi dari stok, dan pesanan menunggu barang tersebut lagi.",
+    "title": "Batalkan penerimaan",
+    "hint": "Stok berkurang {count} dan pesanan kembali menunggu sparepart ini.",
     "confirm": "Batalkan penerimaan"
   }
 }

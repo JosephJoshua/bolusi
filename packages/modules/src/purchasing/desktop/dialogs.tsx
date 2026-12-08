@@ -1,6 +1,6 @@
 // Buying's tasks on the counter PC, each a dialog over the orders: write or finish an order, receive
 // what came, and keep the suppliers. The rules and the form's state are the phone's (`order-form`).
-import { formatDateTime, formatMoney, formatPhone, t } from '@bolusi/i18n';
+import { formatMoney, formatPhone, t } from '@bolusi/i18n';
 import {
   Button,
   ConfirmDialog,
@@ -561,12 +561,13 @@ export function VoidReceiptDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const { runner, reason, setReason, summary, save } = useVoidReceipt(order, receipt, onDone);
+  const form = useVoidReceipt(order, receipt, onDone);
+  const { runner, reason, setReason, save } = form;
   const testId = 'purchasing.desk.voidReceipt';
   return (
     <TaskDialog
       title={tp('purchasing.receiptVoid.title')}
-      description={`${order.orderNumber} · ${formatDateTime(receipt.at)}`}
+      description={form.reference}
       runner={runner}
       dirty={reason.trim() !== ''}
       discard={discardCopy()}
@@ -574,13 +575,13 @@ export function VoidReceiptDialog({
       submitLabel={tp('purchasing.receiptVoid.confirm')}
       destructive
       onSubmit={save}
-      submitDisabled={reason.trim() === ''}
-      hint={reason.trim() === '' ? tp('purchasing.bill.voidReasonFirst') : null}
+      submitDisabled={!form.ready}
+      hint={form.ready ? null : tp('purchasing.bill.voidReasonFirst')}
       size="sm"
       testId={testId}
     >
-      <p className="text-body text-text">{summary}</p>
-      <p className="text-body text-text-muted">{tp('purchasing.receiptVoid.hint')}</p>
+      <p className="text-body text-text">{form.summary}</p>
+      <p className="text-body text-text-muted">{form.consequence}</p>
       <TextArea
         label={tp('purchasing.bill.voidReason')}
         value={reason}

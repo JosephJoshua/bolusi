@@ -1,5 +1,6 @@
 // A store transfer's actions on the phone and the PC: sending parts, receiving what arrived,
 // settling what never came (or came over), and cancelling a transfer. The screens only draw them.
+import { formatDateTime, joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../../screen-kit/index.js';
@@ -154,8 +155,14 @@ export function useVoidArrival(
   readonly runner: ActionRunner;
   readonly reason: string;
   readonly setReason: (reason: string) => void;
+  /** Which arrival: the transfer's number and when it came ("TR-M2X-0018 · 08/12/2026 13.00"). */
+  readonly reference: string;
   /** What the arrival brought, as the confirm names it ("LCD Redmi Note 10 × 2"). */
   readonly summary: string;
+  /** What voiding it does, in one sentence. */
+  readonly consequence: string;
+  /** A save waits for the reason. */
+  readonly ready: boolean;
   readonly save: () => void;
 } {
   const runtime = useInventoryRuntime();
@@ -165,9 +172,14 @@ export function useVoidArrival(
     runner,
     reason,
     setReason,
+    reference: joinFactsWhole([transfer.transferNumber, formatDateTime(arrival.at)]),
     summary: arrival.lines
       .map((line) => ti('inventory.transfer.detail.line', { name: line.name, qty: line.qty }))
       .join(', '),
+    consequence: ti('inventory.transfer.voidArrival.hint', {
+      count: arrival.lines.reduce((sum, line) => sum + line.qty, 0),
+    }),
+    ready: reason.trim() !== '',
     save: () => {
       void runner
         .run(() =>

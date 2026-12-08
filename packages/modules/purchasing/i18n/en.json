@@ -82,7 +82,8 @@
     "cancel": "Cancel order",
     "deleteDraft": "Delete draft",
     "fillPrice": "Add price",
-    "fixPrice": "Change price"
+    "fixPrice": "Change price",
+    "more": "More"
   },
   "list": {
     "title": "Purchasing",
@@ -100,22 +101,24 @@
   "order": {
     "title": "Order",
     "lines": "Parts",
-    "receipts": "Received",
+    "receipts": "History",
     "created": "Created {date}",
     "ordered": "Ordered {date}",
     "fromAi": "Filled in by Tanya AI",
     "overHint": "More came than was ordered. Return it to the supplier, or keep it and add it to the bill.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} of {qty}",
-    "receiptTitle": "Received: {count} items",
-    "receiptLine": "{name} ({qty})",
+    "receiptTitle": "Received: {count} parts",
+    "receiptLine": "{name} × {qty}",
     "costs": "Buy prices",
     "costLine": "{qty} × {price}",
     "costMissing": "Not filled in",
     "costTotal": "Total cost of what arrived",
-    "costUnpriced": "{count} parts have no price yet",
+    "costUnpriced": "{count} items have no buy price yet",
     "returnOver": "Return the extra",
-    "receiptVoidedTitle": "Voided: {count} items"
+    "receiptVoidedTitle": "Receipt voided",
+    "voidedBadge": "Voided",
+    "voidReason": "Reason: {reason}"
   },
   "cancel": {
     "title": "Cancel this order?",
@@ -244,7 +247,7 @@
   "done": {
     "placed": "Order placed. Send it to the supplier on WhatsApp.",
     "drafted": "Draft saved.",
-    "received": "Parts received. The stock went up.",
+    "received": "Items added to stock.",
     "cancelled": "Order cancelled.",
     "supplierSaved": "Supplier saved.",
     "supplierArchived": "Supplier archived.",
@@ -255,7 +258,7 @@
     "billVoided": "Bill voided.",
     "paid": "Payment recorded.",
     "paymentVoided": "Payment cancelled.",
-    "receiptVoided": "Delivery voided."
+    "receiptVoided": "Receipt voided."
   },
   "desk": {
     "col": {
@@ -485,8 +488,8 @@
   },
   "receiptVoid": {
     "action": "Void last delivery",
-    "title": "Void this delivery?",
-    "hint": "Its items leave stock again, and the order waits for them again.",
+    "title": "Void receipt",
+    "hint": "Stock goes down by {count} and the order waits for these parts again.",
     "confirm": "Void delivery"
   }
 }

@@ -2,7 +2,6 @@
  * VoidArrivalStep — an owner of the receiving store voids an arrival recorded by mistake, with why.
  * Its parts leave this store's stock again and the transfer waits for them; it stays in the history.
  */
-import { formatDateTime } from '@bolusi/i18n';
 import { TextInput, color, space, type, Text } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
@@ -29,7 +28,7 @@ export function VoidArrivalStep({
   onCancel,
   testID = 'inventory.voidArrival',
 }: VoidArrivalStepProps): React.JSX.Element {
-  const { runner, reason, setReason, summary, save } = useVoidArrival(transfer, arrival, onDone);
+  const form = useVoidArrival(transfer, arrival, onDone);
   return (
     <FlowScreen
       chrome={chrome}
@@ -37,24 +36,24 @@ export function VoidArrivalStep({
       onBack={onCancel}
       primaryLabel={ti('inventory.transfer.voidArrival.confirm')}
       primaryVariant="destructive"
-      onPrimary={save}
-      primaryDisabled={reason.trim() === ''}
+      onPrimary={form.save}
+      primaryDisabled={!form.ready}
       primaryHint={ti('inventory.transfer.voidArrival.reasonFirst')}
-      busy={runner.busy}
-      errorCode={runner.errorCode}
-      onClearError={runner.clearError}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
       testID={testID}
     >
-      <Text style={styles.value}>
-        {transfer.transferNumber} · {formatDateTime(arrival.at)}
+      <Text style={styles.value} testID={`${testID}.reference`}>
+        {form.reference}
       </Text>
-      <Text style={styles.meta}>{summary}</Text>
-      <Text style={[styles.meta, styles.hint]}>{ti('inventory.transfer.voidArrival.hint')}</Text>
+      <Text style={styles.meta}>{form.summary}</Text>
+      <Text style={[styles.meta, styles.hint]}>{form.consequence}</Text>
       <View style={styles.reason}>
         <TextInput
           label={ti('inventory.transfer.voidArrival.reason')}
-          value={reason}
-          onChangeText={setReason}
+          value={form.reason}
+          onChangeText={form.setReason}
           multiline
           maxLength={MAX_TRANSFER_NOTE}
           testID={`${testID}.reason`}

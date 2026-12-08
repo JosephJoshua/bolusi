@@ -15,6 +15,11 @@ import { inventoryModule } from '../src/index.js';
 import { foldCost, type CostMovement } from '../src/inventory/cost.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
+import { transferHistory, transferMoreMoves } from '../src/inventory/transfers/view.js';
+import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
+import { orderHistory, orderMoreMoves } from '../src/purchasing/order-form.js';
+import purchasingEn from '../purchasing/i18n/en.json' with { type: 'json' };
+import purchasingId from '../purchasing/i18n/id.json' with { type: 'json' };
 import { movementTitle } from '../src/inventory/labels.js';
 import type { ItemCostRow, MovementRow } from '../src/inventory/queries.js';
 import type { OrderDetailRow } from '../src/purchasing/queries.js';
@@ -23,7 +28,12 @@ import { openRepairHarness, type RepairHarness } from './support/repair-harness.
 beforeAll(() => {
   initI18n({ locale: 'id' });
   registerInventoryCatalog({ id: idCatalog, en: enCatalog });
+  registerPurchasingCatalog({ id: purchasingId, en: purchasingEn });
 });
+
+/** Whoever may void receipts (owners), or not. */
+const owner = { hasPermission: () => true };
+const manager = { hasPermission: (id: string) => id !== 'inventory.void_receipt' };
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -137,6 +147,25 @@ describe('voiding a delivery', () => {
     // The history keeps the delivery and says it was taken back out.
     const lines = (await history(h, lcd)).map((m) => movementTitle(m));
     expect(lines[0]).toMatch(/dibatalkan/);
+    // The order's history keeps the delivery, marked, and the void is an entry of its own, first.
+    const entries = orderHistory(after.receipts);
+    expect(entries[0]).toMatchObject({
+      key: `${receiptId}:void`,
+      title: 'Penerimaan dibatalkan',
+      detail: 'Alasan: Salah order',
+      tone: 'danger',
+    });
+    expect(entries.find((entry) => entry.key === receiptId)).toMatchObject({
+      title: 'Diterima: 2 sparepart',
+      badge: 'Dibatalkan',
+    });
+    expect(entries.find((entry) => entry.key === firstReceipt)?.badge).toBeUndefined();
+    // "Lainnya" holds voiding the newest delivery that stands, then cancelling, for an owner only.
+    expect(orderMoreMoves(after, owner)).toEqual([
+      { key: 'voidReceipt', receipt: after.receipts.find((r) => r.id === firstReceipt) },
+      { key: 'cancel' },
+    ]);
+    expect(orderMoreMoves(after, manager)).toEqual([]);
 
     // Voiding the first delivery too: the order waits for all of it, the average is the opening.
     await h.purchasing(
@@ -360,6 +389,10 @@ describe('voiding a Kiriman arrival', () => {
   test('its parts leave the receiving store and the transfer waits for them on both sides', async () => {
     const { a, b, sync, lcd, transferId, arrivalId } = await sentTransfer(7811);
     expect((await transfer(b, transferId)).stage).toBe('done');
+    expect(transferMoreMoves(await transfer(b, transferId), owner).map((m) => m.key)).toEqual([
+      'voidArrival',
+    ]);
+    expect(transferMoreMoves(await transfer(a, transferId), owner)).toEqual([]);
     await b.runInventory(
       'voidTransferArrival',
       { transferId, arrivalId, reason: 'Salah toko' },
@@ -373,6 +406,19 @@ describe('voiding a Kiriman arrival', () => {
       expect(row.stage).toBe('sent');
       expect(row.arrivals[0]).toMatchObject({ voidReason: 'Salah toko' });
     }
+    const voidedRow = await transfer(b, transferId);
+    const entries = transferHistory(voidedRow);
+    expect(entries[0]).toMatchObject({
+      key: `${arrivalId}:void`,
+      title: 'Penerimaan dibatalkan',
+      detail: 'Alasan: Salah toko',
+      tone: 'danger',
+    });
+    expect(entries.find((entry) => entry.key === arrivalId)).toMatchObject({
+      title: 'Diterima: 5 sparepart',
+      badge: 'Dibatalkan',
+    });
+    expect(transferMoreMoves(voidedRow, owner)).toEqual([]);
     // It can be counted in again, as it really arrives.
     await b.runInventory(
       'receiveTransfer',

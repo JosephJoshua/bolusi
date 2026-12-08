@@ -227,48 +227,58 @@ export function receiveHint(line: Pick<OrderLineRow, 'qty' | 'received'>, count:
     : tp('purchasing.receive.orderedSoFar', { qty: line.qty, received: line.received });
 }
 
-/**
- * One delivery in an order's history, the same on phone and PC: a short title ("Diterima: 7
- * barang"), when and by whom, then each part on its own line and the note.
- */
-export function receiptEntry(receipt: ReceiptRow): {
+/** One event in an order's history, as phone and PC draw it (`Timeline`). */
+export interface OrderHistoryEntry {
   readonly key: string;
   readonly title: string;
   readonly meta: string;
-  readonly detail: string;
-} {
-  const count = receipt.lines.reduce((sum, line) => sum + line.qty, 0);
-  const voided =
-    receipt.voidedAt === null
-      ? []
-      : [
-          receipt.voidedByName === null
-            ? tp('purchasing.bill.voided', { date: formatDateTime(receipt.voidedAt) })
-            : tp('purchasing.bill.voidedBy', {
-                name: receipt.voidedByName,
-                date: formatDateTime(receipt.voidedAt),
-              }),
-          ...(receipt.voidReason === null ? [] : [receipt.voidReason]),
-        ];
-  return {
-    key: receipt.id,
-    title: tp(
-      receipt.voidedAt === null
-        ? 'purchasing.order.receiptTitle'
-        : 'purchasing.order.receiptVoidedTitle',
-      { count },
-    ),
-    meta: [formatDateTime(receipt.at), receipt.userName]
-      .filter((part): part is string => part !== null)
-      .join(' · '),
-    detail: [
-      ...receipt.lines.map((line) =>
-        tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }),
-      ),
-      ...(receipt.note === null ? [] : [receipt.note]),
-      ...voided,
-    ].join('\n'),
-  };
+  readonly detail?: string;
+  /** "Dibatalkan" after a delivery an owner voided since. */
+  readonly badge?: string;
+  /** The void itself, its dot in red. */
+  readonly tone?: 'danger';
+}
+
+/**
+ * An order's deliveries, newest first, the same on phone and PC: each with a short title
+ * ("Diterima: 7 sparepart"), when and by whom, then each part on its own line and the note. A
+ * voided delivery keeps its entry, marked "Dibatalkan", and the void is an entry of its own at the
+ * time it was made ("Penerimaan dibatalkan", who, and why).
+ */
+export function orderHistory(receipts: readonly ReceiptRow[]): readonly OrderHistoryEntry[] {
+  const meta = (at: number, name: string | null): string =>
+    [formatDateTime(at), name].filter((part): part is string => part !== null).join(' · ');
+  const entries: (OrderHistoryEntry & { readonly at: number })[] = [];
+  for (const receipt of receipts) {
+    entries.push({
+      at: receipt.at,
+      key: receipt.id,
+      title: tp('purchasing.order.receiptTitle', {
+        count: receipt.lines.reduce((sum, line) => sum + line.qty, 0),
+      }),
+      meta: meta(receipt.at, receipt.userName),
+      detail: [
+        ...receipt.lines.map((line) =>
+          tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }),
+        ),
+        ...(receipt.note === null ? [] : [receipt.note]),
+      ].join('\n'),
+      ...(receipt.voidedAt === null ? {} : { badge: tp('purchasing.order.voidedBadge') }),
+    });
+    if (receipt.voidedAt !== null) {
+      entries.push({
+        at: receipt.voidedAt,
+        key: `${receipt.id}:void`,
+        title: tp('purchasing.order.receiptVoidedTitle'),
+        meta: meta(receipt.voidedAt, receipt.voidedByName),
+        ...(receipt.voidReason === null
+          ? {}
+          : { detail: tp('purchasing.order.voidReason', { reason: receipt.voidReason }) }),
+        tone: 'danger',
+      });
+    }
+  }
+  return entries.sort((a, b) => b.at - a.at);
 }
 
 /**
@@ -281,6 +291,36 @@ export function voidableReceipt(
 ): ReceiptRow | null {
   if (!who.hasPermission(INVENTORY_PERMISSION.voidReceipt)) return null;
   return order.receipts.find((receipt) => receipt.voidedAt === null) ?? null;
+}
+
+/** One of an order's rarer moves, behind "Lainnya" on phone and PC. */
+export type OrderMove =
+  { readonly key: 'voidReceipt'; readonly receipt: ReceiptRow } | { readonly key: 'cancel' };
+
+/**
+ * What "Lainnya" holds on an order, the same on phone and PC: voiding the newest delivery (an
+ * owner's correction), then cancelling, last and in red as on every record. Empty when there is
+ * nothing rarer than cancelling, which keeps its own red link at the end of the page either way.
+ */
+export function orderMoreMoves(
+  order: Pick<OrderDetailRow, 'receipts' | 'stage'>,
+  who: { hasPermission(permissionId: string): boolean },
+): readonly OrderMove[] {
+  const receipt = voidableReceipt(order, who);
+  if (receipt === null) return [];
+  return [
+    { key: 'voidReceipt', receipt },
+    ...(offeredOrderActions(order.stage, who).includes('cancel')
+      ? [{ key: 'cancel' as const }]
+      : []),
+  ];
+}
+
+/** What a move in "Lainnya" reads as. */
+export function orderMoveLabel(move: OrderMove): string {
+  return tp(
+    move.key === 'voidReceipt' ? 'purchasing.receiptVoid.action' : 'purchasing.action.cancel',
+  );
 }
 
 /** Suppliers as a form offers them: the name, and the number orders go to. */
