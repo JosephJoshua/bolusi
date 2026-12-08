@@ -668,7 +668,11 @@ Designed so a later warehouse is just another place stock moves between.
   nota's price plus the part's share of the ongkir, spread by value (by pieces
   when every part is free), weighted across several bills. Recording, editing or
   voiding a bill reprices the deliveries; a part no open bill names keeps its
-  price. A price typed at a delivery stands until a bill for it changes.
+  price. A price typed at a delivery stands until a bill for it changes. A
+  delivery counted in after its bill (by a Kasir, whose phone holds no bills)
+  gets the bill's price from the server, recorded by the business's system
+  device (2026-12-08); a server without a system key leaves it unpriced until
+  the bill is saved again.
 - **Rusak:** damaged parts are a separate place per store, out of usable
   stock but in its value. Whoever counts may move parts there with a reason, a
   technician may put a part back as Rusak, and only owners move them back.

@@ -506,6 +506,12 @@ export async function processPushBatch(
       }
       surfaced.push(...detection.surfaced);
     }
+    if (deps.priceStock !== undefined && accepted.length > 0) {
+      // Folded like detection's ops: `appendSystemOp` already inserted each one.
+      for (const op of await deps.priceStock(db, identity.tenantId, accepted)) {
+        await projectionEngine.applyPulledOp(op);
+      }
+    }
     await projectionEngine.advancePulledWatermarks();
 
     // Advance the device chain-head cache + record contact once (10-db §3 tail).

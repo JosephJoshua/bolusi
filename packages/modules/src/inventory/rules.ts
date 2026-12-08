@@ -37,7 +37,8 @@ import type {
   StockSourceTarget,
   StockSourceTargets,
 } from './stock-source.js';
-import { STOCK_SINKS } from './transfers/sources.js';
+import { systemStockCost } from './system-cost.js';
+import { STOCK_SINKS, TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
 
 type Rule = OpRule<InventoryDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -507,6 +508,24 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
         code: 'VALIDATION_FAILED',
         details: { field: 'unitCost', issue: 'comes in at the average' },
       });
+    }
+    // The server pricing it itself: only at what the source's own records say (a delivery at its
+    // bill's price), and only while nobody has priced it.
+    if (ctx.bySystem === true) {
+      const expected = await systemStockCost(
+        ctx.db,
+        { ...sources, ...TRANSFER_STOCK_SOURCES },
+        { tenantId: op.tenantId, storeId: op.storeId ?? '' },
+        op.entityId,
+      );
+      const { unitCost } = payloadOf<{ readonly unitCost: number }>(op);
+      if (expected?.itemId !== payload.itemId || expected.unitCost !== unitCost) {
+        throw refuse('costNotYours', {
+          code: 'PERMISSION_DENIED',
+          details: { permissionId: INVENTORY_PERMISSION.readCost, issue: 'not as its source says' },
+        });
+      }
+      return;
     }
     if (await ctx.holdsPermission(op.userId, INVENTORY_PERMISSION.readCost)) return;
     // Who buys from this source; none for inventory's own (a transfer's arrival).

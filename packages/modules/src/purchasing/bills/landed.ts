@@ -33,7 +33,7 @@ export interface LandedBill {
 }
 
 /** Each part's cost from `bills`, leaving out a cost no stock price can hold. */
-function storableCosts(bills: readonly LandedBill[]): ReadonlyMap<string, number> {
+export function storableCosts(bills: readonly LandedBill[]): ReadonlyMap<string, number> {
   return new Map([...landedCosts(bills)].filter(([, cost]) => cost <= MAX_UNIT_COST));
 }
 
@@ -86,25 +86,30 @@ export interface OrderBillRow extends LandedBill {
   readonly billId: string;
 }
 
-async function orderBillsHandler(
-  input: z.output<typeof orderBillsInput>,
-  qctx: QueryContext<PurchasingDatabase>,
-): Promise<QueryPage<OrderBillRow>> {
-  const db = qctx.db as Kysely<PurchasingDatabase>;
+/**
+ * The order's standing bills in one store, each with its lines; `except` is a bill being replaced
+ * or withdrawn. Takes any reader, so the server pricing a delivery reads them as a device does.
+ */
+export async function loadOrderBills(
+  db: Kysely<PurchasingDatabase>,
+  scope: { readonly tenantId: string; readonly storeId: string },
+  orderId: string,
+  except: string | null = null,
+): Promise<OrderBillRow[]> {
   let bills = db
     .selectFrom('purchasingBills')
     .select(['id', 'charges'])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('storeId', '=', qctx.storeId)
-    .where('orderId', '=', input.orderId)
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('orderId', '=', orderId)
     .where('status', '=', 'open');
-  if (input.except !== null) bills = bills.where('id', '!=', input.except);
+  if (except !== null) bills = bills.where('id', '!=', except);
   const rows = await bills.orderBy('id').execute();
-  if (rows.length === 0) return { rows: [], nextCursor: null };
+  if (rows.length === 0) return [];
   const lines = await db
     .selectFrom('purchasingBillLines')
     .select(['billId', 'itemId', 'qty', 'unitPrice'])
-    .where('tenantId', '=', qctx.tenantId)
+    .where('tenantId', '=', scope.tenantId)
     .where(
       'billId',
       'in',
@@ -113,20 +118,40 @@ async function orderBillsHandler(
     .orderBy('billId')
     .orderBy('position')
     .execute();
-  return {
-    rows: rows.map((row) => ({
-      billId: row.id,
-      charges: Number(row.charges),
-      lines: lines
-        .filter((line) => line.billId === row.id)
-        .map((line) => ({
-          itemId: line.itemId,
-          qty: Number(line.qty),
-          unitPrice: Number(line.unitPrice),
-        })),
-    })),
-    nextCursor: null,
-  };
+  return rows.map((row) => ({
+    billId: row.id,
+    charges: Number(row.charges),
+    lines: lines
+      .filter((line) => line.billId === row.id)
+      .map((line) => ({
+        itemId: line.itemId,
+        qty: Number(line.qty),
+        unitPrice: Number(line.unitPrice),
+      })),
+  }));
+}
+
+/** What the order's standing bills say one part cost a piece, or null when none names it. */
+export async function landedCostOf(
+  db: Kysely<PurchasingDatabase>,
+  scope: { readonly tenantId: string; readonly storeId: string },
+  orderId: string,
+  itemId: string,
+): Promise<number | null> {
+  return storableCosts(await loadOrderBills(db, scope, orderId)).get(itemId) ?? null;
+}
+
+async function orderBillsHandler(
+  input: z.output<typeof orderBillsInput>,
+  qctx: QueryContext<PurchasingDatabase>,
+): Promise<QueryPage<OrderBillRow>> {
+  const rows = await loadOrderBills(
+    qctx.db as Kysely<PurchasingDatabase>,
+    { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
+    input.orderId,
+    input.except,
+  );
+  return { rows, nextCursor: null };
 }
 
 export const orderBillsQuery = {

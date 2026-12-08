@@ -144,6 +144,10 @@ Whoever receives deliveries (Kasir, Manajer) sees suppliers, orders and their
 nota photos and counts a delivery in; prices, nota reading and every other order
 step stay with whoever buys.
 
+- **Price of a delivery:** a buyer types it, a bill save writes its landed
+  cost, or, for a delivery counted in after its bill, the server records the
+  bill's price itself (`apps/server/src/sync/stock-pricing.ts`, signed by the
+  system device; `stockCostedRule` accepts the system author only at that price).
 - **Bill:** `open` → `void` (owner). Payments on a voided bill become the
   supplier's credit, which pays their next bills by due date.
 - **Supplier payment:** recorded → voided (refused once a later count of its

@@ -4,6 +4,7 @@
 import type { Kysely } from 'kysely';
 
 import type { StockSourceTarget } from '../inventory/stock-source.js';
+import { landedCostOf } from './bills/landed.js';
 import { PURCHASING_PERMISSION, PURCHASING_RECEIPT_ENTITY } from './constants.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import type { PurchasingDatabase } from './schema.js';
@@ -12,6 +13,23 @@ const { refuse } = PURCHASING_REFUSALS;
 
 export const purchaseReceiptSource: StockSourceTarget = {
   pricedBy: PURCHASING_PERMISSION.buy,
+  // What the order's standing bills say the part cost, as a bill save would price the delivery.
+  async systemCost({ db, tenantId, storeId, sourceId, itemId }) {
+    const receipt = await (db as Kysely<PurchasingDatabase>)
+      .selectFrom('purchasingReceipts')
+      .select('orderId')
+      .where('id', '=', sourceId)
+      .where('tenantId', '=', tenantId)
+      .where('storeId', '=', storeId)
+      .executeTakeFirst();
+    if (receipt === undefined) return null;
+    return landedCostOf(
+      db as Kysely<PurchasingDatabase>,
+      { tenantId, storeId },
+      receipt.orderId,
+      itemId,
+    );
+  },
   async check({ op, sourceId, itemId, qty, db }) {
     const row = await (db as Kysely<PurchasingDatabase>)
       .selectFrom('purchasingReceipts as r')

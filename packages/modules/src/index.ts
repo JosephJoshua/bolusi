@@ -39,6 +39,8 @@ import { authModule, platformModule, type AnyModuleDefinition } from '@bolusi/co
 import type { ApprovalKinds } from './approvals/kinds.js';
 import { createApprovalsModule, type ApprovalsModule } from './approvals/manifest.js';
 import { defineInventoryModule, type InventoryModule } from './inventory/index.js';
+import { systemStockCost } from './inventory/system-cost.js';
+import { TRANSFER_STOCK_SOURCES } from './inventory/transfers/sources.js';
 import { createMoneyApprovalKinds } from './money/approval-kinds.js';
 import { createMoneyModule } from './money/manifest.js';
 import { notesModule } from './notes/manifest.js';
@@ -64,15 +66,28 @@ import { salesModule } from './sales/manifest.js';
  * drawn for it, each source whether parts came in from it, and each outside sink whether parts left
  * for it, so all are wired here, where every module is in reach.
  */
+const STOCK_SOURCES = {
+  purchase_receipt: purchaseReceiptSource,
+  return_replacement: returnReplacementSource,
+  return_refused: returnRefusedSource,
+};
 export const inventoryModule: InventoryModule = defineInventoryModule(
   { repair_ticket: repairPartUse },
-  {
-    purchase_receipt: purchaseReceiptSource,
-    return_replacement: returnReplacementSource,
-    return_refused: returnRefusedSource,
-  },
+  STOCK_SOURCES,
   { supplier_return: supplierReturnSink },
 );
+
+/**
+ * The price the server gives a received movement by itself (a delivery at its bill's price), with
+ * every source wired as the stock rules have them; null when there is none to give.
+ */
+export function serverStockCost(
+  db: Parameters<typeof systemStockCost>[0],
+  scope: Parameters<typeof systemStockCost>[2],
+  movementId: string,
+): ReturnType<typeof systemStockCost> {
+  return systemStockCost(db, { ...STOCK_SOURCES, ...TRANSFER_STOCK_SOURCES }, scope, movementId);
+}
 
 export { purchasingModule, payModule, salesModule };
 

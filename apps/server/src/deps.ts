@@ -59,6 +59,7 @@ import {
   type DetectConflictsFn,
   type SystemKeyStore,
 } from './sync/conflict-wiring.js';
+import { buildStockPricing, type PriceStockFn } from './sync/stock-pricing.js';
 import { uuidv7 } from './uuidv7.js';
 import { costNotaChecker } from './ai/cost-nota-check.js';
 import { LocalDiskBlobStore } from './media/blob-store.js';
@@ -285,6 +286,9 @@ export interface ServerDeps {
    *  v0 default, because no `SystemKeyStore` is configured (conflict-wiring.ts). Built from
    *  SERVER_MODULES + the injected key store when one is present. */
   readonly detectConflicts?: DetectConflictsFn;
+  /** Stock the server prices itself, signed by the system device (sync/stock-pricing.ts). Built
+   *  with the system key store; `undefined` without one, and nothing is priced on push. */
+  readonly priceStock?: PriceStockFn;
   /** The outward-facing push sender (api/04-push §7). Default in production is `ExpoPushSender`,
    *  built from `EXPO_ACCESS_TOKEN` and injected by main.ts (`pushPortFromConfig`); the field
    *  default here is `unconfiguredPushPort` (throws on use, never a silent no-op — task 134); tests
@@ -440,6 +444,19 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
           newId: newOpLogId,
         }));
 
+  const opRegistry = overrides.opRegistry ?? serverOpRegistry;
+  const priceStock =
+    overrides.priceStock ??
+    (overrides.systemKeyStore === undefined
+      ? undefined
+      : buildStockPricing({
+          keyStore: overrides.systemKeyStore,
+          registry: opRegistry,
+          crypto: serverCrypto,
+          now,
+          newId: newOpLogId,
+        }));
+
   const resolved: ServerDeps = {
     now,
     newRequestId: overrides.newRequestId ?? (() => uuidv7(now())),
@@ -459,7 +476,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     secureCookies: overrides.secureCookies ?? false,
     serverCrypto,
     newOpLogId,
-    opRegistry: overrides.opRegistry ?? serverOpRegistry,
+    opRegistry,
     readScope: overrides.readScope ?? serverModuleRegistry.operations,
     projections: overrides.projections ?? serverModuleRegistry.projections,
     pokeHub: overrides.pokeHub ?? new InProcessPokeHub(),
@@ -477,6 +494,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
       photo: readPhoneModelPhoto,
     },
     ...(detectConflicts === undefined ? {} : { detectConflicts }),
+    ...(priceStock === undefined ? {} : { priceStock }),
     ...(overrides.systemKeyStore === undefined ? {} : { systemKeyStore: overrides.systemKeyStore }),
     ...(overrides.appUpdates === undefined ? {} : { appUpdates: overrides.appUpdates }),
     ...(overrides.qris === undefined ? {} : { qris: overrides.qris }),
