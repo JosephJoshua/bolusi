@@ -34,6 +34,16 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     ).toEqual({ route: 'assistant', summaryDay: '2026-12-06' });
   });
 
+  test('an approval request opens Perlu dicek on that request; one with no id is ignored', () => {
+    const data = { category: 'approval', route: 'approvals', params: { requestId: DEVICE_ID } };
+    expect(resolvePushRoute(data)).toEqual({
+      screen: 'approvals',
+      params: { requestId: DEVICE_ID },
+    });
+    expect(resolvePushRequest(data)).toEqual({ route: 'home', approvalRequestId: DEVICE_ID });
+    expect(resolvePushRoute({ route: 'approvals', params: {} })).toBeNull();
+  });
+
   test('a sync data-only payload (no route) resolves to null', () => {
     expect(resolvePushRoute({ category: 'sync' })).toBeNull();
   });
