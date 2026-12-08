@@ -118,3 +118,53 @@ export function useReleaseDevice(ticketId: string, onDone: () => void) {
     submit,
   };
 }
+
+/**
+ * HP hilang (owners): close a servisan whose phone is gone, with why and, when settled, how the
+ * customer was. Nothing is charged.
+ */
+export function useMarkLost(ticketId: string, onDone: () => void) {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState('');
+  const [settlement, setSettlement] = useState('');
+  const complete = reason.trim() !== '';
+  const submit = (): void => {
+    if (!complete) return;
+    const settled = settlement.trim();
+    void runner
+      .run(() =>
+        runtime.run(
+          'markDeviceLost',
+          settled === '' ? { ticketId, reason } : { ticketId, reason, settlement: settled },
+        ),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    reason,
+    setReason,
+    settlement,
+    setSettlement,
+    complete,
+    dirty: reason.trim() !== '' || settlement.trim() !== '',
+    submit,
+  };
+}
+
+/** Buka lagi (owners): take a cancel back, once confirmed. */
+export function useReopenCancelled(ticketId: string, onDone: () => void) {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const submit = (): void => {
+    void runner
+      .run(() => runtime.run('reopenCancelled', { ticketId }))
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return { runner, submit };
+}

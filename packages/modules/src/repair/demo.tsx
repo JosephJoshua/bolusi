@@ -1143,8 +1143,14 @@ export function demoRepairRuntime(
     const lifecycle =
       kind === 'repair.device_returned' ||
       kind === 'repair.handover_reversed' ||
-      kind === 'repair.device_released';
-    if (current.location === 'released') throw REPAIR_REFUSALS.refuse('released');
+      kind === 'repair.device_released' ||
+      kind === 'repair.device_lost' ||
+      kind === 'repair.ticket_reopened' ||
+      (kind === 'repair.change_reverted' &&
+        current.events.at(-1)?.kind === 'repair.ticket_cancelled');
+    if (current.location === 'released' || current.location === 'lost') {
+      throw REPAIR_REFUSALS.refuse(current.location);
+    }
     const anyStage = kind === 'repair.cancel_fee_changed' || kind === 'repair.part_grades_checked';
     if (!lifecycle && !anyStage) {
       if (current.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
@@ -1549,6 +1555,8 @@ export function demoRepairRuntime(
         throw REPAIR_REFUSALS.refuse('undoChangedSince');
       }
       const { outcome, outcomeNote, readyAt, technicianId, technicianName, workStarted } = before;
+      // A cancel taken back goes with its fee.
+      const { cancelFee, cancelStandardFee, cancelledBy, cancelledByName, cancelledAt } = before;
       return update(t.id, 'repair.change_reverted', {
         outcome,
         outcomeNote,
@@ -1556,6 +1564,11 @@ export function demoRepairRuntime(
         technicianId,
         technicianName,
         workStarted,
+        cancelFee,
+        cancelStandardFee,
+        cancelledBy,
+        cancelledByName,
+        cancelledAt,
       });
     },
     markRepaired: (input) => {
@@ -1830,6 +1843,51 @@ export function demoRepairRuntime(
           photos: [...t.photos, photoRow(RELEASE_PHOTO_SLOT, input['photo'] as MediaRef)],
         },
         { reason: String(input['reason']) },
+      );
+    },
+    markDeviceLost: (input) => {
+      const t = find(String(input['ticketId']));
+      if (t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
+      const settlement = input['settlement'];
+      return update(
+        t.id,
+        'repair.device_lost',
+        { location: 'lost' },
+        typeof settlement === 'string'
+          ? { reason: String(input['reason']), settlement }
+          : { reason: String(input['reason']) },
+      );
+    },
+    // Back to where the servisan stood before its cancel, as the applier works it out.
+    reopenCancelled: (input) => {
+      const t = find(String(input['ticketId']));
+      if (t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
+      if (t.outcome !== 'cancelled') throw REPAIR_REFUSALS.refuse('notCancelled');
+      if (t.returnedAt !== null) throw REPAIR_REFUSALS.refuse('handedOverBefore');
+      const cancelAt = t.events.findIndex((event) => event.kind === 'repair.ticket_cancelled');
+      const before = cancelAt === -1 ? [] : t.events.slice(0, cancelAt);
+      const OUTCOME_OF: Readonly<Record<string, RepairOutcome>> = {
+        'repair.work_started': 'in_repair',
+        'repair.work_paused': 'waiting_for_parts',
+        'repair.marked_repaired': 'repaired',
+      };
+      const last = before.filter((event) => OUTCOME_OF[event.kind] !== undefined).at(-1);
+      const outcome =
+        last === undefined ? (t.workStarted ? 'in_repair' : 'received') : OUTCOME_OF[last.kind]!;
+      return update(
+        t.id,
+        'repair.ticket_reopened',
+        {
+          outcome,
+          outcomeNote: null,
+          readyAt: outcome === 'repaired' ? (last?.at ?? HARNESS_NOW) : null,
+          cancelFee: null,
+          cancelStandardFee: null,
+          cancelledBy: null,
+          cancelledByName: null,
+          cancelledAt: null,
+        },
+        { outcome },
       );
     },
     // The demo keeps one record per servisan: the customer's name and number change on it.

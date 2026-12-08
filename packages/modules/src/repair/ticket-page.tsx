@@ -23,7 +23,10 @@ export interface LoadedTicket {
 
 export function useTicketPage(ticketId: string, cacheKey: string) {
   const runtime = useRepairRuntime();
-  const can = useMemo(() => repairAbilities(runtime.hasPermission), [runtime]);
+  const can = useMemo(
+    () => repairAbilities(runtime.hasPermission, (id) => runtime.limitOf(id)),
+    [runtime],
+  );
   // Money back to the customer and a lowered bill are the ledger's steps, over repair's port.
   const money = useMemo(() => moneyRuntimeOf(runtime, () => null), [runtime]);
   const runner = useActionRunner();

@@ -135,6 +135,8 @@ import {
   RepairTypesDialog,
   UndoHandoverDialog,
   ReleaseDeviceDialog,
+  MarkLostDialog,
+  ReopenCancelledDialog,
   ChangeCancelFeeDialog,
   WaitForPartsDialog,
   WorkPhotosDialog,
@@ -1097,9 +1099,18 @@ export function TicketPane({
             claimOf={row.claimOfTicketId}
             downPayment={row.downPayment ?? 0}
             discounted={discountsStanding(row.quoteLines)}
-            onDone={() => finishStep(undefined)}
+            onDone={() => {
+              closeStep();
+              changed(tn('repair.done.cancelled'), 'repair.ticket_cancelled');
+            }}
             onAsked={asked}
           />
+        );
+      case 'markLost':
+        return <MarkLostDialog {...common} onDone={() => finishStep('repair.lost.done')} />;
+      case 'reopenCancelled':
+        return (
+          <ReopenCancelledDialog {...common} onDone={() => finishStep('repair.reopen.done')} />
         );
       case 'undoHandover':
         return (

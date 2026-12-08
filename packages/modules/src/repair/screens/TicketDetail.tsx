@@ -144,6 +144,8 @@ import {
   CancelStep,
   UndoHandoverStep,
   ReleaseDeviceStep,
+  MarkLostStep,
+  ReopenCancelledStep,
   ChangeCancelFeeStep,
   DownPaymentStep,
   WaitForPartsStep,
@@ -363,6 +365,26 @@ export function TicketDetail({
           }}
         />
       );
+    case 'markLost':
+      return (
+        <MarkLostStep
+          {...stepProps}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.lost.done'));
+          }}
+        />
+      );
+    case 'reopenCancelled':
+      return (
+        <ReopenCancelledStep
+          {...stepProps}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.reopen.done'));
+          }}
+        />
+      );
     case 'changeCancelFee':
       if (ticket === undefined) break;
       return (
@@ -393,6 +415,10 @@ export function TicketDetail({
       return (
         <CancelStep
           {...stepProps}
+          onDone={() => {
+            closeStep();
+            changed(tn('repair.done.cancelled'), 'repair.ticket_cancelled');
+          }}
           workStarted={ticket?.workStarted ?? false}
           price={ticket?.quoteTotal ?? 0}
           claimOf={ticket?.claimOfTicketId ?? null}

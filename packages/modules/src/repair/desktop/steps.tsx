@@ -54,7 +54,9 @@ import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
 import { useCorrectDetails } from '../correct-details.js';
 import {
+  useMarkLost,
   useReleaseDevice,
+  useReopenCancelled,
   useUndoHandover,
   useWaitForParts,
   useWorkPhotos,
@@ -664,6 +666,102 @@ export function ReleaseDeviceDialog({
       </StepDialog>
       {leave.confirm}
     </>
+  );
+}
+
+// ── HP hilang (owners) ──────────────────────────────────────────────────────────────────────
+
+/** Close a servisan whose phone is gone: why, and how the customer was settled. Final, so it says so. */
+export function MarkLostDialog({
+  ticketId,
+  stale,
+  onDone,
+  onClose,
+}: StepDialogProps): React.JSX.Element {
+  const lost = useMarkLost(ticketId, onDone);
+  const { runner, reason, setReason, settlement, setSettlement, complete, submit } = lost;
+  const leave = useLeaveGuard(stale === null && lost.dirty, onClose);
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.lost.title')}
+        description={tn('repair.lost.explain')}
+        runner={runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        size="sm"
+        testId="repair.desk.lost"
+        footer={
+          <>
+            <CancelButton onClick={leave.requestClose} />
+            <Button
+              label={tn('repair.action.markLost')}
+              variant="danger"
+              onClick={submit}
+              busy={runner.busy}
+              disabled={!complete || stale !== null}
+              data-testid="repair.desk.lost.submit"
+            />
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <TextArea
+            label={tn('repair.lost.reason')}
+            placeholder={tn('repair.lost.reasonHint')}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            autoFocus
+            data-testid="repair.desk.lost.reason"
+          />
+          <TextArea
+            label={tn('repair.lost.settlement')}
+            placeholder={tn('repair.lost.settlementHint')}
+            value={settlement}
+            onChange={(event) => setSettlement(event.target.value)}
+            data-testid="repair.desk.lost.settlement"
+          />
+        </div>
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
+// ── Buka lagi (owners) ──────────────────────────────────────────────────────────────────────
+
+/** Take a cancel back, once confirmed: what it removes and where the servisan returns to. */
+export function ReopenCancelledDialog({
+  ticketId,
+  stale,
+  onDone,
+  onClose,
+}: StepDialogProps): React.JSX.Element {
+  const { runner, submit } = useReopenCancelled(ticketId, onDone);
+  return (
+    <StepDialog
+      title={tn('repair.reopen.title')}
+      description={tn('repair.reopen.explain')}
+      runner={runner}
+      stale={stale}
+      onRequestClose={onClose}
+      size="sm"
+      testId="repair.desk.reopenCancelled"
+      footer={
+        <>
+          <CancelButton onClick={onClose} />
+          <Button
+            label={tn('repair.action.reopenCancelled')}
+            onClick={submit}
+            busy={runner.busy}
+            disabled={stale !== null}
+            data-testid="repair.desk.reopenCancelled.submit"
+          />
+        </>
+      }
+    >
+      {null}
+    </StepDialog>
   );
 }
 

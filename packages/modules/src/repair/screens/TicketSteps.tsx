@@ -40,7 +40,9 @@ import { groupedRupiah } from '../../shared/rupiah.js';
 import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
 import {
+  useMarkLost,
   useReleaseDevice,
+  useReopenCancelled,
   useUndoHandover,
   useWaitForParts,
   useWorkPhotos,
@@ -488,6 +490,98 @@ export function ReleaseDeviceStep({
           />
         </TileGrid>
       </View>
+    </FlowScreen>
+  );
+}
+
+// ── HP hilang (owners) ────────────────────────────────────────────────────────────────────────
+
+/** Close a servisan whose phone is gone: why, and how the customer was settled. Final, so it says so. */
+export function MarkLostStep({
+  chrome,
+  ticketId,
+  stale,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'repair.lost',
+}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
+  const lost = useMarkLost(ticketId, onDone);
+  const { runner, reason, setReason, settlement, setSettlement, complete, submit } = lost;
+  const discard = useDiscardConfirm({
+    dirty: stale === null && lost.dirty,
+    onRegisterDiscardGuard,
+    testID,
+  });
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.lost.title')}
+      onBack={() => discard.requestLeave(onCancel)}
+      primaryLabel={tn('repair.action.markLost')}
+      primaryVariant="destructive"
+      onPrimary={submit}
+      primaryDisabled={!complete}
+      primaryHint={tn('repair.hint.reason')}
+      overlay={discard.overlay}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      stale={stale}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
+        {tn('repair.lost.explain')}
+      </Text>
+      <TextInput
+        label={tn('repair.lost.reason')}
+        placeholder={tn('repair.lost.reasonHint')}
+        value={reason}
+        onChangeText={setReason}
+        multiline
+        testID={`${testID}.reason`}
+      />
+      <TextInput
+        label={tn('repair.lost.settlement')}
+        placeholder={tn('repair.lost.settlementHint')}
+        value={settlement}
+        onChangeText={setSettlement}
+        multiline
+        testID={`${testID}.settlement`}
+      />
+    </FlowScreen>
+  );
+}
+
+// ── Buka lagi (owners) ────────────────────────────────────────────────────────────────────────
+
+/** Take a cancel back, once confirmed: what it removes and where the servisan returns to. */
+export function ReopenCancelledStep({
+  chrome,
+  ticketId,
+  stale,
+  onDone,
+  onCancel,
+  testID = 'repair.reopenCancelled',
+}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
+  const { runner, submit } = useReopenCancelled(ticketId, onDone);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.reopen.title')}
+      onBack={onCancel}
+      primaryLabel={tn('repair.action.reopenCancelled')}
+      onPrimary={submit}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      stale={stale}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
+        {tn('repair.reopen.explain')}
+      </Text>
     </FlowScreen>
   );
 }
