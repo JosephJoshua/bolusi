@@ -5,8 +5,9 @@
 // money moves without its record and no part leaves stock without its void.
 //
 // A type joins a unit by declaring `unit` (define-module.ts): the id its unit shares, and whether
-// it is a part or the op that closes it. A unit is a run of adjacent ops of such types sharing that
-// id, in any order, and it is complete when it holds at least one part and one close. A command
+// it is a part or the op that closes it. A unit is a run of adjacent ops of one command, of such
+// types and sharing that id, in any order, and it is complete when it holds at least one part and
+// one close. A command
 // must emit complete units (runtime/execute.ts), and the server refuses an incomplete one.
 import type { SignedOperation } from '@bolusi/schemas';
 
@@ -40,7 +41,8 @@ function keyOf(unit: OperationUnit, op: UnitOp): string | null {
 
 /**
  * The units among `ops`, in order. `adjacent` says whether two neighbouring ops can be one unit
- * (the server asks for the same device at the next chain position); a command's drafts always are.
+ * (the server asks for one command: the same device, the next chain position, the same stamp); a
+ * command's drafts always are.
  */
 export function findUnits<Op extends UnitOp>(
   ops: readonly Op[],

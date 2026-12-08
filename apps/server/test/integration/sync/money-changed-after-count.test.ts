@@ -326,6 +326,47 @@ test('kasbon money with its kasbon is taken; money pushed alone is refused, and 
   expect(cancels[3]).toMatchObject({ reason: UNIT_INCOMPLETE_REASON });
 });
 
+test('a kasbon and its cancel pushed together are two units: a refused cancel leaves the kasbon', async () => {
+  const s = await store(7110);
+  const staff = id(0xa0);
+  await s.staff(staff);
+  const answers = await s.answerPhone([
+    {
+      ...money('money.kasbon_granted', 0xa1, T0 + 1_000, { amount: 40_000, account: 'cash' }),
+      schemaVersion: 2,
+    },
+    {
+      type: 'pay.advance_granted',
+      entityType: 'pay_advance',
+      entityId: id(0xa1),
+      timestamp: T0 + 1_000,
+      schemaVersion: 2,
+      payload: {
+        userId: staff,
+        amount: 40_000,
+        account: 'cash',
+        reason: 'Sekolah',
+        installment: 10_000,
+      },
+    },
+    // A later command (its own stamp), with no reason: its schema refuses both of its ops.
+    {
+      ...money('money.kasbon_granted_voided', 0xa1, T0 + 2_000, { reason: '' }),
+      schemaVersion: 2,
+    },
+    {
+      type: 'pay.advance_voided',
+      entityType: 'pay_advance',
+      entityId: id(0xa1),
+      timestamp: T0 + 2_000,
+      schemaVersion: 2,
+      payload: { reason: '' },
+    },
+  ]);
+  expect(statuses(answers)).toEqual(['accepted', 'accepted', 'rejected', 'rejected']);
+  expect(await entries()).toEqual([id(0xa1)]);
+});
+
 test('supplier money pushed without its supplier payment is refused, and moves nothing', async () => {
   const s = await store(7107);
   const answers = await s.answerPhone([
