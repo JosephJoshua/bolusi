@@ -344,6 +344,9 @@ export interface ServerDeps {
   /** Tell the owners' phones at closing that the evening summary is ready (ai/summary-push.ts);
    *  production only, since tests send it by hand. */
   readonly summaryPush?: boolean;
+  /** Tell approval requests whose push a restart dropped (push/fanout.ts sweep); production only,
+   *  since tests run the sweep by hand. */
+  readonly approvalPushSweep?: boolean;
   /** The AI gateway (ai/gateway.ts). Absent ⇒ no provider key is set and AI features are off. */
   readonly ai?: AiGateway;
   /**
@@ -504,6 +507,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.qris === undefined ? {} : { qris: overrides.qris }),
     ...(overrides.qrisSweep === true ? { qrisSweep: true } : {}),
     ...(overrides.summaryPush === true ? { summaryPush: true } : {}),
+    ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),
     ...(overrides.ai === undefined ? {} : { ai: overrides.ai }),
     ...(overrides.onStub !== undefined ? { onStub: overrides.onStub } : {}),
     ...(overrides.webDir !== undefined ? { webDir: overrides.webDir } : {}),

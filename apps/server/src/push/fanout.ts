@@ -21,10 +21,11 @@
 import { allowanceCovers, PLATFORM_PERMISSION } from '@bolusi/core';
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
 import { approvalKinds } from '@bolusi/modules';
-import { decisionNeeds } from '@bolusi/modules/approvals';
+import { APPROVAL_ENTITY, APPROVAL_OP, decisionNeeds } from '@bolusi/modules/approvals';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import type { Kysely } from 'kysely';
 
+import type { AuthDirectory } from '../auth/directory.js';
 import { usableOnDevice } from '../auth/person-sessions.js';
 import {
   allowanceWithDirectory,
@@ -371,8 +372,9 @@ export const APPROVAL_PUSH_DELAY_MS = 30_000;
 
 /**
  * `approval` (docs/architecture.md, "Push notifications"): request `requestId` was accepted. Tells it
- * after `APPROVAL_PUSH_DELAY_MS`, off the request path. The request op is accepted once, so it is told
- * at most once; a restart within the delay drops the push (best-effort, like every push).
+ * after `APPROVAL_PUSH_DELAY_MS`, off the request path. A restart within the delay loses this timer,
+ * and the sweep (`sendDueApprovalPushes`) tells the request instead; each request is claimed before
+ * it is told, so it is told once.
  */
 export function scheduleApprovalPush(
   deps: PushDeliveryDeps,
@@ -394,6 +396,15 @@ export async function sendApprovalRequested(
 ): Promise<void> {
   try {
     const messages = await deps.forTenant(params.tenantId, async (db) => {
+      // Claimed first, in the transaction that reads who to tell: the timer and the sweep, or two
+      // servers, never both tell it.
+      const claimed = await db
+        .insertInto('approvalPushes')
+        .values({ tenantId: params.tenantId, requestId: params.requestId, toldAt: deps.now() })
+        .onConflict((oc) => oc.columns(['tenantId', 'requestId']).doNothing())
+        .returning('requestId')
+        .executeTakeFirst();
+      if (claimed === undefined) return [];
       const request = await db
         .selectFrom('approvalRequests')
         .select(['storeId', 'kind', 'inputJson', 'basis', 'amount', 'status', 'requestedBy'])
@@ -436,6 +447,75 @@ export async function sendApprovalRequested(
       error: err instanceof Error ? err.message : String(err),
     });
   }
+}
+
+/** How far back the sweep looks for a request nobody was told about: past it, it is left to Perlu dicek. */
+export const APPROVAL_PUSH_LOOKBACK_MS = 24 * 60 * 60_000;
+
+export interface ApprovalSweepDeps {
+  readonly authDirectory: Pick<AuthDirectory, 'findEveningTenants'>;
+  readonly pushDelivery: PushDeliveryDeps;
+}
+
+/**
+ * Tell every request still waiting that the server took more than `APPROVAL_PUSH_DELAY_MS` ago and
+ * nobody was told about: its timer was lost to a restart. One business's trouble never stops the
+ * others.
+ */
+export async function sendDueApprovalPushes(deps: ApprovalSweepDeps): Promise<void> {
+  const delivery = deps.pushDelivery;
+  const now = delivery.now();
+  for (const tenantId of await deps.authDirectory.findEveningTenants()) {
+    try {
+      const due = await delivery.forTenant(tenantId, (db) =>
+        db
+          .selectFrom('approvalRequests as r')
+          .innerJoin('operations as o', (join) =>
+            join
+              .onRef('o.tenantId', '=', 'r.tenantId')
+              .onRef('o.entityId', '=', 'r.id')
+              .on('o.entityType', '=', APPROVAL_ENTITY)
+              .on('o.type', '=', APPROVAL_OP.requested),
+          )
+          .leftJoin('approvalPushes as p', (join) =>
+            join.onRef('p.tenantId', '=', 'r.tenantId').onRef('p.requestId', '=', 'r.id'),
+          )
+          .select('r.id')
+          .where('r.status', '=', 'waiting')
+          .where('p.requestId', 'is', null)
+          .where('o.receivedAt', '<=', String(now - APPROVAL_PUSH_DELAY_MS))
+          .where('o.receivedAt', '>=', String(now - APPROVAL_PUSH_LOOKBACK_MS))
+          .execute(),
+      );
+      for (const { id } of due) await sendApprovalRequested(delivery, { tenantId, requestId: id });
+    } catch (error) {
+      delivery.logger?.({
+        kind: 'dispatch_failed',
+        category: 'approval',
+        tenantId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+}
+
+/** Sweeps every `APPROVAL_PUSH_DELAY_MS` until stopped; one sweep at a time. */
+export function startApprovalPushSweep(
+  deps: ApprovalSweepDeps,
+  everyMs = APPROVAL_PUSH_DELAY_MS,
+): () => void {
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    sendDueApprovalPushes(deps)
+      .catch((error: unknown) => console.error('approval push sweep failed', error))
+      .finally(() => {
+        running = false;
+      });
+  }, everyMs);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 /** `resolveLocale` takes `{ locale } | undefined`; a null projection value means "no pref". */

@@ -3,16 +3,19 @@
 // appForTenant), FakePushPort (no real Expo), a capturing scheduler for the short delay. Assertions
 // read the whole captured send-set.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { APPROVAL_ENTITY, APPROVAL_OP } from '@bolusi/modules/approvals';
 import { PAY_APPROVAL_KIND, PAY_PERMISSION } from '@bolusi/modules/pay';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 
 import {
   APPROVAL_PUSH_DELAY_MS,
+  APPROVAL_PUSH_LOOKBACK_MS,
   InMemorySyncCoalescer,
   NO_LIVE_CONNECTIONS,
   scheduleApprovalPush,
   sendApprovalRequested,
+  sendDueApprovalPushes,
   sendSummaryReady,
   type PushDeliveryDeps,
 } from '../../../src/push/fanout.js';
@@ -399,6 +402,77 @@ test('the push waits a short while, so a request answered at once is never told'
   expect(port.allSent.map((m) => [m.to, m.push.data])).toEqual([
     [tOwner, { category: 'approval', route: 'approvals', params: { requestId: waiting } }],
   ]);
+});
+
+/** The server took request `requestId` at `receivedAt`: its op in the log, as the sweep reads it. */
+let opSeq = 0;
+async function took(at: DeviceContext, requestId: string, receivedAt: number): Promise<void> {
+  opSeq += 1;
+  await h.db
+    .insertInto('operations')
+    .values({
+      id: detUuid(`op:${requestId}`),
+      tenantId: at.tenantId,
+      storeId: at.storeId,
+      userId: at.userId,
+      deviceId: at.deviceId,
+      seq: BigInt(opSeq + 1),
+      type: APPROVAL_OP.requested,
+      entityType: APPROVAL_ENTITY,
+      entityId: requestId,
+      schemaVersion: 1,
+      payload: JSON.stringify({}),
+      timestampMs: BigInt(receivedAt),
+      source: 'ui',
+      previousHash: '0'.repeat(64),
+      hash: String(opSeq).padStart(64, '0'),
+      signature: 'sig',
+      signedCoreJcs: '{}',
+      serverSeq: BigInt(10_000 + opSeq),
+      receivedAt: BigInt(receivedAt),
+    })
+    .execute();
+}
+
+test('a request whose push a restart dropped is told by the sweep, once', async () => {
+  const asker = await h.seedDevice('ap5-asker');
+  const owner = await h.seedDeviceInTenant('ap5-owner', {
+    tenantId: asker.tenantId,
+    storeId: asker.storeId,
+  });
+  await h.grantPermissions(
+    { tenantId: owner.tenantId, storeId: owner.storeId, userId: owner.userId },
+    [PAY_PERMISSION.advances],
+  );
+  await personal(owner);
+  const tOwner = await token(owner);
+  const ask = (seed: string) =>
+    askKasbon(asker, { seed, asker: asker.userId, employee: owner.userId, amount: 50_000 });
+  const now = h.clock.now();
+  const dropped = await ask('ap5-dropped');
+  await took(asker, dropped, now - APPROVAL_PUSH_DELAY_MS - 1);
+  // Still within its own wait: its timer tells it.
+  const fresh = await ask('ap5-fresh');
+  await took(asker, fresh, now - 1_000);
+  // A day old: left to Perlu dicek.
+  const stale = await ask('ap5-stale');
+  await took(asker, stale, now - APPROVAL_PUSH_LOOKBACK_MS - 1);
+
+  const sweep = {
+    authDirectory: { findEveningTenants: () => Promise.resolve([asker.tenantId]) },
+    pushDelivery: deps(),
+  };
+  await sendDueApprovalPushes(sweep);
+  expect(port.allSent.map((m) => [m.to, m.push.data])).toEqual([
+    [tOwner, { category: 'approval', route: 'approvals', params: { requestId: dropped } }],
+  ]);
+
+  // Told once: a second sweep, or a timer that survived after all, tells nobody again.
+  await sendDueApprovalPushes(sweep);
+  await sendApprovalRequested(deps(), { tenantId: asker.tenantId, requestId: dropped });
+  expect(port.allSent).toHaveLength(1);
+  await sendApprovalRequested(deps(), { tenantId: asker.tenantId, requestId: fresh });
+  expect(port.allSent).toHaveLength(2);
 });
 
 test('an owner who signed out of a shared phone is not told the evening summary there', async () => {

@@ -350,8 +350,10 @@ creates at boot and lists in Settings, Notifikasi; muting is the phone's own set
   to devices of its store whose current person can decide it as Perlu dicek reads
   it (approvals `decisionNeeds`: the decision's and command's permission, within
   their limit for what approving counts, not the asker). Withdrawn, decided or
-  changed by then, it is told to nobody. A tap opens Perlu dicek on the request. A
-  server restart within those 30 s drops it. The PC has no push.
+  changed by then, it is told to nobody. A tap opens Perlu dicek on the request.
+  Each request is claimed in `approval_pushes` before it is told, and a sweep every
+  30 s tells any request from the last day whose timer a restart dropped, so it is
+  told once. The PC has no push.
 
 A device's current person is the owner of a personal phone, or on a shared device
 whoever holds a live person session there (signed in, online). A push token's

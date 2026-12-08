@@ -121,6 +121,12 @@ export interface AiTurns {
   today: string;
 }
 
+export interface ApprovalPushes {
+  requestId: string;
+  tenantId: string;
+  toldAt: Int8;
+}
+
 export interface ApprovalRequests {
   amount: Int8;
   basis: string;
@@ -1396,6 +1402,7 @@ export interface DB {
   aiReads: AiReads;
   aiSummaryPushes: AiSummaryPushes;
   aiTurns: AiTurns;
+  approvalPushes: ApprovalPushes;
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;
