@@ -1498,7 +1498,7 @@ test('Tutup kas asks why when the drawer is off', async ({ page }) => {
   await tap(page, 'money.count.primary');
   await expect(page.getByTestId('money.count.difference')).toBeVisible();
   await expect(page.getByTestId('money.count.primary')).toBeDisabled();
-  await expect(page.getByText('Alasan selisih').first()).toBeVisible();
+  await expect(page.getByText('Alasan', { exact: true }).first()).toBeVisible();
   await shoot(page, 'count-reason');
   await fill(page, 'money.count.note', 'Uang kembalian kurang');
   await expect(page.getByTestId('money.count.primary')).toBeEnabled();

@@ -169,6 +169,11 @@ for (const [width, height] of [
         await page.getByTestId('money.desk.move.amount').fill('800000');
         await expect(page.getByTestId('money.desk.move.receipt')).toBeHidden();
         await expect(page.getByTestId('money.desk.move.askHint')).toContainText('500.000');
+        // Picking a category scrolled the dialog down: back to the amount, which leads it.
+        await page
+          .getByTestId('money.desk.move')
+          .getByText('Jumlah', { exact: true })
+          .evaluate((label) => label.scrollIntoView({ block: 'nearest' }));
         await check(`kas-ask-${size}`);
         // Leaving it typed in asks first.
         await page.getByRole('button', { name: 'Kembali', exact: true }).click();
