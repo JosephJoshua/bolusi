@@ -294,6 +294,16 @@ for (const [width, height] of [
     await expect(page.getByTestId('money.desk.checks')).toContainText('Setor ke bank');
     await check(`checks-deposit-${size}`);
     await page.getByTestId('money.desk.kas.tabs.today').click();
+    // A count counted again: the owner sees its first figure beside the difference and in settling.
+    const differences = page.getByTestId('money.desk.kas.differences');
+    await expect(differences).toContainText('Hitungan pertama Rp\u00a0170.000');
+    await differences.scrollIntoViewIfNeeded();
+    await check(`kas-first-count-${size}`);
+    await page.getByTestId('money.desk.kas.settle').click();
+    await expect(page.getByTestId('money.desk.settle.firstCounted')).toContainText('170.000');
+    await check(`settle-first-count-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('money.desk.settle.firstCounted')).toHaveCount(0);
     // The owner's price list is a sheet to type or paste into.
     await page
       .getByRole('navigation')

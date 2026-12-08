@@ -145,6 +145,8 @@
   "count": {
     "counted": "Cash in the drawer",
     "difference": "Difference",
+    "firstCounted": "First count",
+    "firstCountedWas": "First count {amount}",
     "note": "Note (optional)",
     "check": "Check count",
     "recount": "Count again",

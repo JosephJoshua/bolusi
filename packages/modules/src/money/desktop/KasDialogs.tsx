@@ -14,13 +14,7 @@ import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../co
 import { drawerLabel, useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
 import { ta } from '../../approvals/i18n.js';
-import {
-  CASH_MOVE_LABEL,
-  accountLabel,
-  differenceText,
-  RECOUNT_CASH,
-  type NamedBalance,
-} from '../kas.js';
+import { CASH_MOVE_LABEL, accountLabel, differenceText, type NamedBalance } from '../kas.js';
 import { rupiah } from '../payment-entry.js';
 import type { CashCountRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import { canSimulateQris } from '../qris.js';
@@ -78,7 +72,7 @@ function ReasonField({
 
 /** Count the drawer; the difference shows before saving and is kept for an owner to settle. */
 export function CountCashDialog({ onDone, onClose }: TaskProps): React.JSX.Element {
-  const { runner, form, setForm, note, setNote, view, amount, noteMissing, submit } =
+  const { runner, form, setForm, note, setNote, view, amount, noteMissing, submit, recount } =
     useCashCount(onDone);
   const testId = 'money.desk.count';
 
@@ -97,7 +91,7 @@ export function CountCashDialog({ onDone, onClose }: TaskProps): React.JSX.Eleme
         view.mayRecount
           ? {
               label: tm('money.count.recount'),
-              onClick: () => setForm(RECOUNT_CASH),
+              onClick: recount,
               // Counting again needs no reason: the reason is for the count that is saved.
               disabled: false,
               testId: `${testId}.recount`,
@@ -390,6 +384,13 @@ export function SettleCountDialog({
       <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
         <AmountLine label={tm('money.kas.expected')} value={formatMoney(live.expected)} />
         <AmountLine label={tm('money.count.counted')} value={formatMoney(live.counted)} />
+        {live.firstCounted === null ? null : (
+          <AmountLine
+            label={tm('money.count.firstCounted')}
+            value={formatMoney(live.firstCounted)}
+            testId={`${testId}.firstCounted`}
+          />
+        )}
         <AmountLine
           label={tm('money.count.difference')}
           value={differenceText(live.difference)}

@@ -65,6 +65,8 @@ export interface MoneyEntriesTable {
   category: string | null;
   /** A store cost's receipt photo, as its `mediaRef` JSON; null for everything else. */
   receiptJson: string | null;
+  /** A blind count counted again: the first figure checked against the drawer; null otherwise. */
+  firstCounted: number | null;
 }
 
 /** The double-entry lines. Each entry's lines balance: total debit = total credit. */

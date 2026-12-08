@@ -385,6 +385,11 @@ function Today({
                       {joinFactsWhole([
                         formatDateTime(difference.countedAt),
                         runtime.nameOf(difference.countedBy) ?? '',
+                        difference.firstCounted === null
+                          ? ''
+                          : tm('money.count.firstCountedWas', {
+                              amount: formatMoney(difference.firstCounted),
+                            }),
                       ])}
                     </span>
                   </div>

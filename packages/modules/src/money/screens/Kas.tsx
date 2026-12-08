@@ -345,7 +345,19 @@ export function KasBoard({
                       ? (runtime.nameOf(difference.countedBy) ?? tm('money.kas.difference'))
                       : tm('money.kas.waitingOwner')
                   }
-                  detail={`${keepNumbersWhole(formatDate(difference.countedAt))} ${formatTime(difference.countedAt)}`}
+                  detail={[
+                    `${keepNumbersWhole(formatDate(difference.countedAt))} ${formatTime(difference.countedAt)}`,
+                    // A count counted again shows its first figure on a line of its own.
+                    ...(difference.firstCounted === null
+                      ? []
+                      : [
+                          keepNumbersWhole(
+                            tm('money.count.firstCountedWas', {
+                              amount: formatMoney(difference.firstCounted),
+                            }),
+                          ),
+                        ]),
+                  ].join('\n')}
                   value={differenceText(difference.difference)}
                   tone={difference.difference < 0 ? 'danger' : 'text'}
                   onPress={maySettle ? () => onSettle(difference) : undefined}

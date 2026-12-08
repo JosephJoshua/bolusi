@@ -353,6 +353,7 @@ export interface MoneyEntries {
   documentKind: string | null;
   documentLabel: string | null;
   drawer: string | null;
+  firstCounted: number | null;
   id: string | null;
   kind: string;
   provider: string | null;

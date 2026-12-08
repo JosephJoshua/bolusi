@@ -490,6 +490,10 @@ export function historyLine(
         : voided
           ? tm('money.history.voided', { reason: entry.voidReason ?? '' })
           : reasonText(entry.reason),
+      // A blind count counted again keeps the figure first checked, for the owner.
+      entry.firstCounted === null
+        ? null
+        : tm('money.count.firstCountedWas', { amount: formatMoney(entry.firstCounted) }),
       entry.createdByName,
       // Saved from a form Tanya AI filled: the person saved it, the AI drafted it.
       entry.aiDrafted ? tm('money.history.fromAi') : null,
@@ -701,9 +705,16 @@ export interface CashCountForm {
   readonly checked: boolean;
   /** Blind counts only: counted again once already, so no second recount is offered. */
   readonly recounted: boolean;
+  /** Blind counts only: the first figure checked, kept with the count once it is counted again. */
+  readonly firstCounted: number | null;
 }
 
-export const NEW_CASH_COUNT: CashCountForm = { counted: '', checked: false, recounted: false };
+export const NEW_CASH_COUNT: CashCountForm = {
+  counted: '',
+  checked: false,
+  recounted: false,
+  firstCounted: null,
+};
 
 export interface CashCountView {
   readonly amount: number | null;
@@ -747,8 +758,13 @@ export function cashCountView(
   };
 }
 
-/** Counting once more: the amount goes, and the drawer's figure hides again until it is checked. */
-export const RECOUNT_CASH: CashCountForm = { counted: '', checked: false, recounted: true };
+/**
+ * Counting once more: the amount goes, and the drawer's figure hides again until it is checked.
+ * The figure first checked stays on the form, so the owner sees it beside the final count.
+ */
+export function recountCash(form: CashCountForm): CashCountForm {
+  return { counted: '', checked: false, recounted: true, firstCounted: rupiah(form.counted) };
+}
 
 /** Who sees Kas: whoever counts the drawer or reads the store's money. */
 export function opensKas(reader: { hasPermission(permissionId: string): boolean }): boolean {

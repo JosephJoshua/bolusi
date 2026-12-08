@@ -38,7 +38,7 @@ import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../co
 import { ta } from '../../approvals/i18n.js';
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
-import { CASH_MOVE_LABEL, differenceText, RECOUNT_CASH, type NamedBalance } from '../kas.js';
+import { CASH_MOVE_LABEL, differenceText, type NamedBalance } from '../kas.js';
 import { digitsOf, digitsText, rupiah } from '../payment-entry.js';
 import { canSimulateQris } from '../qris.js';
 import type { CashCountRow } from '../queries.js';
@@ -151,8 +151,19 @@ export function CountCashStep({
   testID = 'money.count',
   onRegisterDiscardGuard,
 }: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
-  const { runner, form, setForm, note, setNote, view, amount, noteMissing, submit, dirty } =
-    useCashCount(onDone);
+  const {
+    runner,
+    form,
+    setForm,
+    note,
+    setNote,
+    view,
+    amount,
+    noteMissing,
+    submit,
+    dirty,
+    recount,
+  } = useCashCount(onDone);
   const leave = useStepLeave(dirty, { chrome, onDone, onCancel, onRegisterDiscardGuard }, testID);
 
   return (
@@ -169,7 +180,7 @@ export function CountCashStep({
         view.mayRecount
           ? {
               label: tm('money.count.recount'),
-              onPress: () => setForm(RECOUNT_CASH),
+              onPress: recount,
               testID: `${testID}.recount`,
             }
           : undefined
@@ -500,6 +511,13 @@ export function SettleCountStep({
       <View style={styles.sum}>
         <Line label={tm('money.kas.expected')} value={formatMoney(live.expected)} />
         <Line label={tm('money.count.counted')} value={formatMoney(live.counted)} />
+        {live.firstCounted === null ? null : (
+          <Line
+            label={tm('money.count.firstCounted')}
+            value={formatMoney(live.firstCounted)}
+            testID={`${testID}.firstCounted`}
+          />
+        )}
         <Line
           label={tm('money.count.difference')}
           value={differenceText(live.difference)}

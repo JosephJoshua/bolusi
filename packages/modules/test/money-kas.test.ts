@@ -32,7 +32,7 @@ import {
   historyPlaces,
   inHistory,
   NEW_CASH_COUNT,
-  RECOUNT_CASH,
+  recountCash,
   seesExpected,
   settleState,
   splitOpenBalances,
@@ -82,6 +82,7 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     checkedAt: null,
     aiDrafted: false,
     drawer: null,
+    firstCounted: null,
     category: null,
     receipt: null,
     ...overrides,
@@ -98,6 +99,7 @@ function count(overrides: Partial<CashCountRow>): CashCountRow {
     countedBy: 'u',
     countedAt: 0,
     settled: 0,
+    firstCounted: null,
     ...overrides,
   };
 }
@@ -508,6 +510,22 @@ describe('history', () => {
     expect(line.details).toEqual(['Yakobus', 'B7B-0001', 'QRIS BCA', 'Dewi']);
   });
 
+  test('a count counted again shows the first checked figure for the owner', () => {
+    const line = historyLine(
+      entry({
+        kind: 'cash_counted',
+        amount: 98_000,
+        firstCounted: 90_000,
+        createdByName: 'Dewi',
+        documentLabel: null,
+      }),
+      [],
+      [],
+      C,
+    );
+    expect(line.details).toEqual(['Hitungan pertama Rp\u00A090.000', 'Dewi']);
+  });
+
   test('the bill recorded at handover is not money that moved, so Riwayat leaves it out', () => {
     expect(inHistory(entry({ kind: 'charge_recorded' }))).toBe(false);
     for (const kind of [
@@ -645,17 +663,29 @@ describe('the blind count', () => {
     const checked = cashCountView({ ...typed, checked: true }, 100_000, true);
     expect(checked).toMatchObject({ expected: 100_000, difference: -5_000, next: 'save' });
     expect(checked).toMatchObject({ locked: true, mayRecount: true });
-    expect(cashCountView(RECOUNT_CASH, 100_000, true)).toMatchObject({
+    const again = recountCash({ ...typed, checked: true });
+    expect(cashCountView(again, 100_000, true)).toMatchObject({
       expected: null,
       next: 'check',
     });
     expect(
-      cashCountView({ ...RECOUNT_CASH, counted: '95000', checked: true }, 100_000, true).mayRecount,
+      cashCountView({ ...again, counted: '95000', checked: true }, 100_000, true).mayRecount,
     ).toBe(false);
     // Right the first time: nothing to redo.
     expect(
       cashCountView({ ...typed, counted: '100000', checked: true }, 100_000, true).mayRecount,
     ).toBe(false);
+  });
+
+  test('counted again, the first checked figure is kept for the owner', () => {
+    const first = { ...NEW_CASH_COUNT, counted: '95000', checked: true };
+    expect(NEW_CASH_COUNT.firstCounted).toBeNull();
+    expect(recountCash(first)).toEqual({
+      counted: '',
+      checked: false,
+      recounted: true,
+      firstCounted: 95_000,
+    });
   });
 
   test('a count that is off needs a reason once its difference shows, a right one does not', () => {

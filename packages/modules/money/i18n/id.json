@@ -145,6 +145,8 @@
   "count": {
     "counted": "Uang di laci",
     "difference": "Selisih",
+    "firstCounted": "Hitungan pertama",
+    "firstCountedWas": "Hitungan pertama {amount}",
     "note": "Catatan (opsional)",
     "check": "Cek hitungan",
     "recount": "Hitung ulang",

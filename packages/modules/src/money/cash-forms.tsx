@@ -12,6 +12,7 @@ import {
   cashMoveCheck,
   drawerSourceLabel,
   NEW_CASH_COUNT,
+  recountCash,
   seesExpected,
   settleState,
   type CashCountForm,
@@ -76,17 +77,26 @@ export function useCashCount(onDone: () => void) {
     }
     if (noteMissing) return;
     void runner
-      .run(() => runtime.run('countCash', { counted: amount, note, drawer: cash.ref }))
+      .run(() =>
+        runtime.run('countCash', {
+          counted: amount,
+          firstCounted: form.firstCounted,
+          note,
+          drawer: cash.ref,
+        }),
+      )
       .then((result) => {
         if (result !== undefined) onDone();
       });
   };
+  const recount = (): void => setForm(recountCash(form));
   return {
     runner,
     cash,
     drawer,
     form,
     setForm,
+    recount,
     note,
     setNote,
     view,

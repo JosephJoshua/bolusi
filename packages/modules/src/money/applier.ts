@@ -76,6 +76,7 @@ export const moneyEntriesTable: ProjectionTableManifest = {
     checked_at: 'integer',
     category: 'text',
     receipt_json: 'text',
+    first_counted: 'integer',
   },
   primaryKey: ['id'],
   entityType: MONEY_ENTRY_ENTITY,
@@ -176,6 +177,7 @@ interface EntryPayload {
   readonly provider?: string;
   readonly category?: string | null;
   readonly receipt?: object | null;
+  readonly firstCounted?: number | null;
 }
 
 /** The account an entry moved money through, as its payload names it. */
@@ -250,6 +252,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       category: kind === 'cash_moved' ? (payload.category ?? null) : null,
       receiptJson:
         kind === 'cash_moved' && payload.receipt != null ? canonicalJson(payload.receipt) : null,
+      firstCounted: kind === 'cash_counted' ? (payload.firstCounted ?? null) : null,
     })
     .execute();
   await insertLines(

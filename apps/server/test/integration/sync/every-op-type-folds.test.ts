@@ -1093,7 +1093,10 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 3,
     },
     money('money.cash_move_voided', 0x40b, { reason: 'Kelebihan nol' }),
-    money('money.cash_counted', 0x409, { counted: 30_000, note: '' }),
+    {
+      ...money('money.cash_counted', 0x409, { counted: 30_000, note: '', firstCounted: 25_000 }),
+      schemaVersion: 2,
+    },
     {
       ...money('money.cash_adjusted', 0x40a, {
         amount: -10_000,

@@ -176,6 +176,8 @@ export interface MoneyEntryRow {
   readonly category: string | null;
   /** A store cost's receipt photo; null for everything else, and for costs before it was asked. */
   readonly receipt: MediaRef | null;
+  /** A cash count counted blind and again: the first figure checked; null for everything else. */
+  readonly firstCounted: number | null;
   readonly createdBy: string;
   /** Who recorded it, from the device's staff list; null for someone it does not know. */
   readonly createdByName: string | null;
@@ -236,6 +238,7 @@ function entryRow(
     documentLabel: (row['documentLabel'] as string | null) ?? null,
     category: (row['category'] as string | null) ?? null,
     receipt: receiptOf(row['receiptJson']),
+    firstCounted: num(row['firstCounted']),
     drawer: (row['drawer'] as string | null) ?? null,
     createdBy: row['createdBy'] as string,
     createdByName: names.get(row['createdBy'] as string) ?? null,
@@ -323,6 +326,8 @@ export interface CashCountRow {
   readonly countedAt: number;
   /** The owner's adjustments that settled it. */
   readonly settled: number;
+  /** Counted blind and again: the first figure checked against the drawer; null otherwise. */
+  readonly firstCounted: number | null;
 }
 
 export interface CashDrawer {
@@ -431,6 +436,7 @@ async function cashDrawerHandler(
       countedBy: count.createdBy,
       countedAt: Number(count.createdAt),
       settled,
+      firstCounted: count.firstCounted === null ? null : Number(count.firstCounted),
     });
   }
   return {
