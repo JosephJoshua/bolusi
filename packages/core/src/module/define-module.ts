@@ -23,6 +23,7 @@ import type { CommandHandlerResult } from '../runtime/execute.js';
 import type { QueryContext, QueryPage } from '../query/qctx.js';
 import { checkOpType } from './op-type.js';
 import type { OpRule } from './op-rules.js';
+import type { OperationUnit } from './op-units.js';
 import { isStrictSchema } from './strict-schema.js';
 
 /** A manifest defect (04 §3/§4.4). Thrown by `defineModule` — at import time, never at runtime. */
@@ -146,6 +147,11 @@ export interface OperationDeclaration<DB> {
    * only their own store sees.
    */
   readonly otherStore?: (payload: unknown) => string | null;
+  /**
+   * Ops of other types this one is recorded with and stands only with (op-units.ts): the money a
+   * kasbon moves and its record in Gaji. The server accepts such a unit whole or not at all.
+   */
+  readonly unit?: OperationUnit;
   /**
    * The permission the op's author must hold, in the emitting device's store, for the server to
    * accept a pushed op of this type. A device checks it locally before writing; the server checks

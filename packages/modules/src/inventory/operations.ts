@@ -2,7 +2,7 @@
 // store-scoped. Payloads are `.strict()` and carry nulls rather than absent keys.
 import { z } from 'zod';
 
-import type { OperationDeclaration } from '@bolusi/core';
+import type { OperationDeclaration, OperationUnit } from '@bolusi/core';
 import { zUuidV7 } from '@bolusi/schemas';
 
 import {
@@ -68,6 +68,12 @@ import { OPNAME_OPERATIONS } from './opname/operations.js';
 import { TRANSFER_OPERATIONS } from './transfers/operations.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
 import { zOptionalPayloadText } from '../shared/optional-text.js';
+
+/** The receipt a reversal takes parts out of: its unit closes with that receipt's void. */
+const receiptOfReversal: OperationUnit['key'] = (op) => {
+  const id = (op.payload as { readonly source?: { readonly id?: unknown } }).source?.id;
+  return typeof id === 'string' ? id : null;
+};
 
 export const MAX_PART_NAME = 200;
 export const MAX_PART_CODE = 60;
@@ -363,6 +369,8 @@ export function inventoryOperations(
     },
     [INVENTORY_OP.receiptReversed]: {
       schemaVersion: 1,
+      // Leaves stock only beside the void of the receipt it names (core op-units.ts).
+      unit: { key: receiptOfReversal, role: 'part' },
       payload: receiptReversedPayload,
       reversal: 'Final: the parts are received again as a new delivery or arrival.',
       apply: receiptReversedApplier,

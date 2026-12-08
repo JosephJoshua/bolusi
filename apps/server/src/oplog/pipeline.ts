@@ -33,9 +33,9 @@
 // below, which is exactly why that throw must propagate (task 139), not be mislabeled `duplicate`.
 // A new module is added by appending to the ONE module list (deps.ts) — never by touching this
 // orchestrator.
-import { base64ToBytes, isAheadOfServer } from '@bolusi/core';
+import { base64ToBytes, findUnits, isAheadOfServer } from '@bolusi/core';
 import { createServerProjectionEngine, type DB, type TenantDb } from '@bolusi/db-server';
-import type { RejectionCode, SignedOperation } from '@bolusi/schemas';
+import { MAX_PUSH_OPS, type RejectionCode, type SignedOperation } from '@bolusi/schemas';
 import { sql } from 'kysely';
 
 import { isUniqueViolation } from '../db-errors.js';
@@ -115,6 +115,26 @@ function storable(text: string): string {
 
 /** The refusal for an op whose fold hit a unique key that is already taken (see the apply step). */
 export const ID_TAKEN_REFUSAL = 'platform.refusal.idTaken';
+
+/** Why the ops of a unit are refused when one of them is (`processPushBatch`, units). */
+export const UNIT_REFUSED_REASON = 'refused with the rest of its change';
+/** Why a unit missing its part or its close is refused. */
+export const UNIT_INCOMPLETE_REASON = 'pushed without the rest of its change';
+/** Why a unit a full batch cut short is sent again. */
+export const UNIT_SPLIT_REASON = 'the rest of this change comes in the next push';
+
+/**
+ * Two neighbouring ops of one command: the same device, one right after the other, with the one
+ * stamp a command gives all its ops. A later command on the same record is always stamped later
+ * (core oplog/append.ts `commandTimestamp`), so a kasbon and its cancel pushed together stay apart.
+ */
+function sameCommand(previous: SignedOperation, next: SignedOperation): boolean {
+  return (
+    previous.deviceId === next.deviceId &&
+    next.seq === previous.seq + 1 &&
+    next.timestamp === previous.timestamp
+  );
+}
 
 /** An applier hit a unique violation on the batch's fast path; the batch is re-run op by op. */
 class ApplyUniqueViolation extends Error {
@@ -261,12 +281,14 @@ export async function processPushBatch(
       anomalyDevices.add(device.id);
     };
 
-    for (const op of ops) {
+    // Judge one op and record the verdict. `unitRefusal`, when set, refuses an op that passes every
+    // check of its own: its unit failed (below).
+    const processOp = async (op: SignedOperation, unitRefusal: string | null): Promise<void> => {
       // Batch remainder after a CHAIN_BROKEN: not individually validated — no anomaly, and the
       // signature is deliberately NOT verified (05 §8; asserted by the pipeline suite).
       if (halted) {
         reject(op, 'CHAIN_HALTED', 'an earlier op in this batch broke the chain');
-        continue;
+        return;
       }
 
       // 1. dedupe (05 §5): a replay consumes nothing, and a refused op is answered as before.
@@ -284,7 +306,7 @@ export async function processPushBatch(
           await spendPosition(op, 'already in the log from an earlier registration of this device');
         }
         results.push({ id: op.id, status: 'duplicate' });
-        continue;
+        return;
       }
       // Only for the token's own device (another device's op id must reach the binding step), and
       // only behind the head: a refused op already spent its position, so a new op never pays the read.
@@ -294,7 +316,7 @@ export async function processPushBatch(
           : undefined;
       if (refusal !== undefined) {
         reject(op, refusal.code, refusal.reason);
-        continue;
+        return;
       }
 
       // 2. device binding (05 §9.1): one token, one device, one chain. Before signature so a real
@@ -302,7 +324,7 @@ export async function processPushBatch(
       if (op.deviceId !== identity.deviceId) {
         await anomaly(op, 'SCOPE_VIOLATION', 'op deviceId does not match the token device');
         reject(op, 'SCOPE_VIOLATION', 'op deviceId does not match the token device');
-        continue;
+        return;
       }
 
       // 3. signature (05 §3, §9): recompute JCS from received fields; verify over the recomputed
@@ -311,7 +333,7 @@ export async function processPushBatch(
       if (!signature.ok) {
         await anomaly(op, 'BAD_SIGNATURE', 'signature does not verify against the device key');
         reject(op, 'BAD_SIGNATURE', 'signature does not verify against the device key');
-        continue;
+        return;
       }
 
       // 4. chain continuity (05 §4).
@@ -319,13 +341,13 @@ export async function processPushBatch(
       if (chain.kind === 'gap') {
         // Resend from the gap — not tamper, no anomaly, no halt (api/01 §3). Head unchanged.
         reject(op, 'CHAIN_GAP', 'seq skips ahead of the last accepted op');
-        continue;
+        return;
       }
       if (chain.kind === 'broken') {
         await anomaly(op, 'CHAIN_BROKEN', chain.reason);
         reject(op, 'CHAIN_BROKEN', chain.reason);
         halted = true;
-        continue;
+        return;
       }
 
       // From here on the op is proven to be this device's, at its next chain position, so every
@@ -337,7 +359,7 @@ export async function processPushBatch(
         const reason = 'timestamp is ahead of the server clock';
         await anomaly(op, 'CLOCK_SKEW', reason);
         await refuse(op, 'CLOCK_AHEAD', reason);
-        continue;
+        return;
       }
 
       // 5. scope (05 §9): tenant/store/user membership + per-type rules.
@@ -345,14 +367,14 @@ export async function processPushBatch(
       if (scope !== null) {
         if (scope.tamper !== false) await anomaly(op, 'SCOPE_VIOLATION', scope.reason);
         await refuse(op, 'SCOPE_VIOLATION', scope.reason);
-        continue;
+        return;
       }
 
       // 6. registry + zod (05 §8): distinct codes.
       const schema = classifySchema(deps.registry, op);
       if (schema !== null) {
         await refuse(op, schema.code, schema.reason);
-        continue;
+        return;
       }
 
       // 6b. a second store the op reaches (a transfer's destination): a real store of this business,
@@ -366,7 +388,7 @@ export async function processPushBatch(
         const reason = 'op names a second store that is its own or not a store of the tenant';
         await anomaly(op, 'SCOPE_VIOLATION', reason);
         await refuse(op, 'SCOPE_VIOLATION', reason);
-        continue;
+        return;
       }
 
       // 7. authorization: the author must hold the op type's declared permission, judged by the
@@ -374,7 +396,7 @@ export async function processPushBatch(
       const permission = await checkPermission(op, device, deps.registry, authors);
       if (permission !== null) {
         await refuse(op, 'PERMISSION_DENIED', permission.reason);
-        continue;
+        return;
       }
       let usedDecision = isDecisionPermission(deps.registry.permissionOf(op.type));
 
@@ -393,14 +415,21 @@ export async function processPushBatch(
       );
       if (rules !== null) {
         await refuse(op, 'RULE_VIOLATED', rules.reason);
-        continue;
+        return;
       }
 
       // 9. a decision made on a shared device carries its author's server-checked PIN (decision.ts).
       const proof = await checkDecisionProof(op, device, usedDecision, proofs);
       if (proof !== null) {
         await refuse(op, 'PERMISSION_DENIED', proof.reason);
-        continue;
+        return;
+      }
+
+      // 10. an op of a unit that fails as a whole (op-units.ts, `unitOf` below) is refused here,
+      // after every check of its own, so it answers with the reason its unit failed.
+      if (unitRefusal !== null) {
+        await refuse(op, 'RULE_VIOLATED', unitRefusal);
+        return;
       }
 
       // Accepted: take the next gapless serverSeq, flag skew, insert with verbatim JCS.
@@ -427,7 +456,7 @@ export async function processPushBatch(
       if (!inserted) {
         if (careful) await sql`RELEASE SAVEPOINT push_op`.execute(db);
         results.push({ id: op.id, status: 'duplicate' });
-        continue;
+        return;
       }
 
       // Step 6 (10-db §3, 04 §5.1): fold the just-inserted op into the server read models (task 139).
@@ -461,7 +490,7 @@ export async function processPushBatch(
           constraint: (err as { constraint?: string }).constraint,
         });
         await refuse(op, 'RULE_VIOLATED', ID_TAKEN_REFUSAL);
-        continue;
+        return;
       }
       if (careful) await sql`RELEASE SAVEPOINT push_op`.execute(db);
       nextServerSeq += 1;
@@ -478,6 +507,76 @@ export async function processPushBatch(
       head = { seq: op.seq, hash: op.hash };
       accepted.push(op);
       results.push({ id: op.id, status: 'accepted', serverSeq });
+    };
+
+    // Ops of one unit (core module/op-units.ts) are accepted whole or refused together: a kasbon's
+    // money never stands without its record in Gaji, a part never leaves stock without the void of
+    // the receipt it came on. Each op of a unit is judged in order inside a savepoint; when one is
+    // refused, or the unit is missing its part or its close, everything the unit wrote is rolled
+    // back and its ops are judged again, each refused with why its unit failed (or its own reason).
+    const units = new Map(
+      findUnits(ops, (type) => deps.registry.unitOf(type), sameCommand).map((unit) => [
+        unit.start,
+        unit,
+      ]),
+    );
+    for (let index = 0; index < ops.length; index += 1) {
+      const unit = units.get(index);
+      if (unit === undefined) {
+        await processOp(ops[index]!, null);
+        continue;
+      }
+      const span = ops.slice(unit.start, unit.end + 1);
+      index = unit.end;
+      // A full batch can end inside a unit whose rest is still on the device: answered as a gap,
+      // nothing is spent, and the device sends the unit again at the start of its next push.
+      const cut = unit.start > 0 && unit.end === ops.length - 1 && ops.length >= MAX_PUSH_OPS;
+      if (!unit.complete && cut) {
+        for (const op of span) reject(op, 'CHAIN_GAP', UNIT_SPLIT_REASON);
+        continue;
+      }
+      const before: {
+        results: number;
+        accepted: number;
+        surfaced: number;
+        anomalyDevices: Set<string>;
+        nextServerSeq: number;
+        head: ChainHead;
+        halted: boolean;
+      } = {
+        results: results.length,
+        accepted: accepted.length,
+        surfaced: surfaced.length,
+        anomalyDevices: new Set(anomalyDevices),
+        nextServerSeq,
+        head,
+        halted,
+      };
+      await sql`SAVEPOINT push_unit`.execute(db);
+      for (const op of span) await processOp(op, null);
+      const answers = results.slice(before.results);
+      const failed = answers.find((answer) => answer.status === 'rejected');
+      const took = answers.some((answer) => answer.status === 'accepted');
+      if (took && (failed !== undefined || !unit.complete)) {
+        await sql`ROLLBACK TO SAVEPOINT push_unit`.execute(db);
+        for (const answer of answers) {
+          if (answer.status === 'accepted') verdicts.accepted.delete(answer.id);
+        }
+        results.length = before.results;
+        accepted.length = before.accepted;
+        surfaced.length = before.surfaced;
+        anomalyDevices.clear();
+        for (const id of before.anomalyDevices) anomalyDevices.add(id);
+        nextServerSeq = before.nextServerSeq;
+        head = before.head;
+        halted = before.halted;
+        const why =
+          failed?.status === 'rejected'
+            ? `${UNIT_REFUSED_REASON}: ${failed.reason}`
+            : UNIT_INCOMPLETE_REASON;
+        for (const op of span) await processOp(op, why);
+      }
+      await sql`RELEASE SAVEPOINT push_unit`.execute(db);
     }
 
     // Conflict detection (01 §8.2) — AFTER the acceptance loop, SAME transaction (10-db §3), over

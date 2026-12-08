@@ -12,7 +12,7 @@ import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
 import { resolveDeps } from '../../../src/deps.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
-import { processPushBatch } from '../../../src/oplog/pipeline.js';
+import { processPushBatch, UNIT_REFUSED_REASON } from '../../../src/oplog/pipeline.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
 import { grantRole, provenIdentity, seedUser, seedWorld } from '../oplog/helpers.js';
 
@@ -70,7 +70,11 @@ async function store(seed: number) {
   return { world, builder, push: (specs: OpSpec[]) => push(world, builder, specs) };
 }
 
+/** Each push is one command's ops: one stamp for all of them (core module/op-units.ts). */
+let stamp = NOW - 500_000;
+
 async function push(world: ChainWorld, builder: ChainBuilder, specs: OpSpec[]) {
+  stamp += 1_000;
   const deps = resolveDeps({ forTenant: forTenantOn(db), now: () => NOW });
   const pipeline: OplogPipelineDeps = {
     forTenant: deps.forTenant,
@@ -80,7 +84,7 @@ async function push(world: ChainWorld, builder: ChainBuilder, specs: OpSpec[]) {
     registry: deps.opRegistry,
     projections: deps.projections,
   };
-  const ops = specs.map((spec) => builder.append(spec));
+  const ops = specs.map((spec) => builder.append({ timestamp: stamp, ...spec }));
   return (await processPushBatch(pipeline, await provenIdentity(db, world), ops)).results;
 }
 
@@ -117,29 +121,33 @@ const repay = (n: number, amount = 100_000) =>
   });
 
 const accepted = expect.objectContaining({ status: 'accepted' });
+const noMoneyReason = (module: string) => `${module}.refusal.moneyNotRecorded`;
 const noMoney = (module: string) =>
-  expect.objectContaining({ status: 'rejected', reason: `${module}.refusal.moneyNotRecorded` });
+  expect.objectContaining({ status: 'rejected', reason: noMoneyReason(module) });
+/** Refused because the rest of its unit was, for `reason` (core module/op-units.ts). */
+const withIt = (reason: string) =>
+  expect.objectContaining({ status: 'rejected', reason: `${UNIT_REFUSED_REASON}: ${reason}` });
 
 test('a kasbon and a repayment pushed without their money are refused; with it, accepted', async () => {
   const s = await store(7301);
+  expect(await s.push([grant(0x10)])).toEqual([noMoney('pay')]);
   expect(
     await s.push([
-      grant(0x10),
       entry('money.kasbon_granted', 0x11, { amount: 300_000, account: 'cash' }),
       grant(0x11),
-      // Its money for another amount than the kasbon says.
+      // Its money for another amount than the kasbon says: refused with it.
       entry('money.kasbon_granted', 0x12, { amount: 100_000, account: 'cash' }),
       grant(0x12),
     ]),
-  ).toEqual([noMoney('pay'), accepted, accepted, accepted, noMoney('pay')]);
+  ).toEqual([accepted, accepted, withIt(noMoneyReason('pay')), noMoney('pay')]);
   // A repayment that brought no cash in would clear the kasbon for free.
+  expect(await s.push([repay(0x20)])).toEqual([noMoney('pay')]);
   expect(
     await s.push([
-      repay(0x20),
       entry('money.kasbon_settled', 0x21, { amount: 100_000, account: 'cash' }),
       repay(0x21),
     ]),
-  ).toEqual([noMoney('pay'), accepted, accepted]);
+  ).toEqual([accepted, accepted]);
 });
 
 test('a kasbon or a repayment is cancelled only after its money', async () => {
@@ -151,16 +159,24 @@ test('a kasbon or a repayment is cancelled only after its money', async () => {
     repay(0x31),
   ]);
   const cancel = { reason: 'Salah catat' };
+  expect(await s.push([record('pay.repayment_voided', 'pay_repayment', 0x31, cancel)])).toEqual([
+    noMoney('pay'),
+  ]);
   expect(
     await s.push([
-      record('pay.repayment_voided', 'pay_repayment', 0x31, cancel),
       entry('money.kasbon_settled_voided', 0x31, cancel),
       record('pay.repayment_voided', 'pay_repayment', 0x31, cancel),
-      record('pay.advance_voided', 'pay_advance', 0x30, cancel),
+    ]),
+  ).toEqual([accepted, accepted]);
+  expect(await s.push([record('pay.advance_voided', 'pay_advance', 0x30, cancel)])).toEqual([
+    noMoney('pay'),
+  ]);
+  expect(
+    await s.push([
       entry('money.kasbon_granted_voided', 0x30, cancel),
       record('pay.advance_voided', 'pay_advance', 0x30, cancel),
     ]),
-  ).toEqual([noMoney('pay'), accepted, accepted, noMoney('pay'), accepted, accepted]);
+  ).toEqual([accepted, accepted]);
 });
 
 test('a supplier payment and its cancel are refused without their money', async () => {
@@ -185,21 +201,25 @@ test('a supplier payment and its cancel are refused without their money', async 
         payload: { name: 'Sumber Jaya', phone: null, note: null },
       },
       payment(0x40),
+    ]),
+  ).toEqual([accepted, noMoney('purchasing')]);
+  expect(
+    await s.push([
       entry('money.supplier_paid', 0x41, { amount: 250_000, account: 'cash' }),
       payment(0x41),
+    ]),
+  ).toEqual([accepted, accepted]);
+  expect(
+    await s.push([
       record('purchasing.supplier_payment_voided', 'purchasing_payment', 0x41, cancel),
+    ]),
+  ).toEqual([noMoney('purchasing')]);
+  expect(
+    await s.push([
       entry('money.supplier_payment_voided', 0x41, cancel),
       record('purchasing.supplier_payment_voided', 'purchasing_payment', 0x41, cancel),
     ]),
-  ).toEqual([
-    accepted,
-    noMoney('purchasing'),
-    accepted,
-    accepted,
-    noMoney('purchasing'),
-    accepted,
-    accepted,
-  ]);
+  ).toEqual([accepted, accepted]);
 });
 
 test('the money side alone is held to who may make its record', async () => {
@@ -282,7 +302,7 @@ test('a Manajer’s kasbon limit is on what the person owes with it, so pieces a
   expect(results).toEqual([
     accepted,
     accepted,
-    accepted,
+    withIt('pay.refusal.overLimit'),
     expect.objectContaining({ status: 'rejected', reason: 'pay.refusal.overLimit' }),
   ]);
 });

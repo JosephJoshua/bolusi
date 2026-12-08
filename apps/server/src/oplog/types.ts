@@ -1,6 +1,12 @@
 // Shared types for the server op-acceptance pipeline (05 §8–9, 10-db §3). No HTTP here — the
 // pipeline is a pure function of deps + batch (task 16 wires it to POST /v1/sync/push).
-import type { CryptoPort, OperationScope, OpRuleContext, ProjectionRegistry } from '@bolusi/core';
+import type {
+  CryptoPort,
+  OperationScope,
+  OperationUnit,
+  OpRuleContext,
+  ProjectionRegistry,
+} from '@bolusi/core';
 import type { DB, ForTenant, TenantDb } from '@bolusi/db-server';
 import type { RejectionCode, SignedOperation } from '@bolusi/schemas';
 
@@ -55,6 +61,8 @@ export interface OpRegistry {
    * read from its already validated payload; null when the type reaches only its own store.
    */
   otherStoreOf(type: string, payload: unknown): string | null;
+  /** The unit ops of this type are accepted in (`OperationDeclaration.unit`), if any. */
+  unitOf(type: string): OperationUnit | undefined;
   /**
    * Run the op type's declared rule (core module/op-rules.ts) against the server's records. Throws
    * the rule's DomainError when the op must not be accepted. The module registry's own entry point,

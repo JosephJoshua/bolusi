@@ -1165,11 +1165,6 @@
     },
     "missing": "HP tidak ditemukan",
     "opnameUnapplied": "Stok opname belum diterapkan",
-    "noRecord": {
-      "title": "Uang tanpa catatan",
-      "pay": "Tidak ada catatannya di Gaji",
-      "purchasing": "Tidak ada catatannya di Belanja"
-    },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",
       "total": "Total nota {amount}, selisih {gap}",

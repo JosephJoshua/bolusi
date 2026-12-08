@@ -7,7 +7,7 @@
 // holds its paper nota anyway. Writing the photos and the supplier's words stays with the buyers.
 import { z } from 'zod';
 
-import type { OperationDeclaration } from '@bolusi/core';
+import { entityUnit, type OperationDeclaration } from '@bolusi/core';
 import { zMediaRef, zUuidV7 } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
@@ -231,6 +231,8 @@ export const PURCHASING_OPERATIONS: Readonly<
   },
   [PURCHASING_OP.receiptVoided]: {
     schemaVersion: 1,
+    // Closes the parts taken back out of stock before it (inventory.receipt_reversed).
+    unit: entityUnit('close'),
     payload: receiptVoidedPayload,
     reversal: 'Final: the parts are received again as a new delivery when they really come.',
     apply: receiptVoidedApplier,

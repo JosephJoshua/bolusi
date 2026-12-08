@@ -13,7 +13,8 @@ import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { formatTicketNumber, statusCodeFor } from '@bolusi/modules/repair';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
-import type { MediaRef } from '@bolusi/schemas';
+import { findUnits } from '@bolusi/core';
+import type { MediaRef, SignedOperation } from '@bolusi/schemas';
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
@@ -47,6 +48,38 @@ function forTenantOn(handle: Kysely<DB>): ForTenant {
 }
 
 const RELEASED_AT = 1_726_000_000_000 + 46 * 86_400_000;
+
+/**
+ * Signs the journey as a device would: the ops of one unit (core module/op-units.ts) come from one
+ * command, so they carry its one stamp.
+ */
+function signAsCommands(builder: ChainBuilder, specs: OpSpec[]): SignedOperation[] {
+  const unitOf = resolveDeps({ forTenant: appForTenant }).opRegistry.unitOf;
+  const follows = new Set<number>();
+  const units = findUnits(
+    specs.map((spec) => ({
+      type: spec.type,
+      entityId: spec.entityId ?? '',
+      payload: spec.payload ?? {},
+    })),
+    unitOf,
+  );
+  for (const unit of units) {
+    for (let index = unit.start + 1; index <= unit.end; index += 1) follows.add(index);
+  }
+  const ops: SignedOperation[] = [];
+  specs.forEach((spec, index) => {
+    const previous = ops[index - 1];
+    ops.push(
+      builder.append(
+        follows.has(index) && previous !== undefined
+          ? { ...spec, timestamp: previous.timestamp }
+          : spec,
+      ),
+    );
+  });
+  return ops;
+}
 
 function productionDeps(now = 1_726_010_000_000): OplogPipelineDeps {
   // A few hours after the journey: a handover undo is held to the day by when the server got it.
@@ -1664,7 +1697,7 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
       detectedAt: 1_726_000_000_000n,
     })
     .execute();
-  const ops = [builder.genesis(), ...journey(world).map((spec) => builder.append(spec))];
+  const ops = [builder.genesis(), ...signAsCommands(builder, journey(world))];
 
   const identity = await provenIdentity(db, world);
   const result = await processPushBatch(productionDeps(), identity, ops.slice(0, -1));

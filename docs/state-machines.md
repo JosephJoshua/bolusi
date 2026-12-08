@@ -154,7 +154,8 @@ step stay with whoever buys.
 - **Voiding a delivery:** an owner ("Batalkan penerimaan barang") voids the
   newest standing delivery with a reason: one `inventory.receipt_reversed` per
   part first, then `purchasing.receipt_voided`, whose rule requires every
-  reversal (`notReversed`) and a reason. It stays in the history, no longer
+  reversal (`notReversed`) and a reason. The reversals and the void are one
+  unit: the server takes them together or refuses them all. It stays in the history, no longer
   counts toward the order's stage, and its price leaves the average (the fold
   treats it as never priced) and no longer blocks Modal awal. Refused
   (`stockMovedOn`) while the store holds fewer than it brought, then or now.

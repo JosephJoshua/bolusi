@@ -14,7 +14,7 @@ import { APPROVALS_VIEW_MAX } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { DEMO_COST_ENTRY_ID, DEMO_COST_NOTA_ID } from '../src/money/demo.js';
 import { DEMO_OVER_RECEIPT_ID } from '../src/purchasing/demo.js';
-import { CASH_ACCOUNT, MONEY_APPROVAL_KIND, MONEY_CONFLICT_KEY } from '../src/money/constants.js';
+import { CASH_ACCOUNT, MONEY_APPROVAL_KIND } from '../src/money/constants.js';
 import { tm } from '../src/money/i18n.js';
 import { answersInPlace } from '../src/repair/approval-copy.js';
 import {
@@ -135,59 +135,6 @@ describe('a store cost its nota does not back', () => {
   test('a Kasir, who cannot mark it checked, is not shown it', async () => {
     const attention = await readAttention(demoRepairRuntime('counter'), DEMO_NOW);
     expect(attention.flagged.find((row) => row.kind === 'nota')).toBeUndefined();
-  });
-});
-
-describe('money that came with no record of it', () => {
-  beforeAll(() => {
-    initI18n({ locale: 'id' });
-    registerRepairCatalog({ id: idCatalog, en: enCatalog });
-  });
-
-  /** The demo with the server's flag on one of its cash records, as `money:no_record` raises it. */
-  function flaggedRuntime(role: 'owner' | 'counter'): RepairRuntime {
-    const rt = demoRepairRuntime(role);
-    const conflicts = rt.conflicts!;
-    const flag = {
-      id: 'c-no-record',
-      storeId: null,
-      entityType: 'money_entry',
-      entityId: DEMO_COST_ENTRY_ID,
-      conflictKey: MONEY_CONFLICT_KEY.noRecord,
-      severity: 'significant',
-      status: 'surfaced',
-      opAId: 'op-money',
-      opBId: 'op-money',
-      detectedAt: DEMO_NOW - 60_000,
-      acknowledgedBy: null,
-      acknowledgedAt: null,
-      acknowledgementOpId: null,
-      authors: ['u-siti'],
-      nota: null,
-    };
-    const query = (async (name: string, input: { conflictKey?: string }) =>
-      input.conflictKey === MONEY_CONFLICT_KEY.noRecord
-        ? { rows: [flag], nextCursor: null }
-        : conflicts.query(name as 'listConflicts', input as never)) as typeof conflicts.query;
-    return { ...rt, conflicts: { ...conflicts, query } } as RepairRuntime;
-  }
-
-  test('reads as its money, says its record is missing, and sits after the nota section', async () => {
-    const attention = await readAttention(flaggedRuntime('owner'), DEMO_NOW);
-    const group = attention.flagged.find((row) => row.kind === 'noRecord');
-    expect(group?.rows).toHaveLength(1);
-    const row = group!.rows[0]!;
-    expect(row.conflictId).toBe('c-no-record');
-    expect(row.entityId).toBe(DEMO_COST_ENTRY_ID);
-    expect(row.line.note).toBe('Tidak ada catatannya di Gaji');
-    expect(row.line.noteWarns).toBe(true);
-    const sections = attentionGroups(attention, DEMO_NOW).map((g) => g.section);
-    expect(sections.indexOf('noRecord')).toBe(sections.indexOf('nota') + 1);
-  });
-
-  test('a Kasir, who cannot mark it checked, is not shown it', async () => {
-    const attention = await readAttention(flaggedRuntime('counter'), DEMO_NOW);
-    expect(attention.flagged.find((row) => row.kind === 'noRecord')).toBeUndefined();
   });
 });
 

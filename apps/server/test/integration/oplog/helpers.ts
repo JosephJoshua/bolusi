@@ -213,6 +213,9 @@ export function testEntityTypeOf(
 export const testOtherStoreOf: OpRegistry['otherStoreOf'] = (type, payload) =>
   serverOpRegistry.otherStoreOf(type, payload);
 
+/** A test registry's `unitOf`: the production units. */
+export const testUnitOf: OpRegistry['unitOf'] = (type) => serverOpRegistry.unitOf(type);
+
 /** A test registry's `checkRule`: the production rules, so a type production knows is judged as in production. */
 export const testCheckRule: OpRegistry['checkRule'] = (op, ctx) =>
   serverOpRegistry.checkRule(op, ctx);
@@ -224,6 +227,7 @@ export const testRegistry: OpRegistry = {
   permissionOf: testPermissionOf((type) => type in SCHEMAS),
   entityTypeOf: testEntityTypeOf((type) => type in SCHEMAS),
   otherStoreOf: testOtherStoreOf,
+  unitOf: testUnitOf,
 
   resolve(type: string, schemaVersion: number) {
     const schema = SCHEMAS[type];

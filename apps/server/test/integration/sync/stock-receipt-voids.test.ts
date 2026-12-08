@@ -12,7 +12,11 @@ import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
 import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
-import { processPushBatch } from '../../../src/oplog/pipeline.js';
+import {
+  processPushBatch,
+  UNIT_INCOMPLETE_REASON,
+  UNIT_REFUSED_REASON,
+} from '../../../src/oplog/pipeline.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
 import { grantRole, provenIdentity, seedDevice, seedUser, seedWorld } from '../oplog/helpers.js';
 
@@ -275,6 +279,30 @@ test('a void sent without its stock reversal, or without a reason, is refused an
   // With its reversal before it, the same void stands.
   expect(await s.pushPc(voided(s.pc.deviceId, T0 + 30))).toEqual([accepted, accepted]);
   expect(await voidedBy()).toBe(s.pc.userId);
+  expect(await onHand()).toBe(0);
+});
+
+test('a stock reversal sent without its void, or with a void that is refused, keeps the stock', async () => {
+  const s = await store(7605);
+  await s.pushPc(receivedTwo(s.pc.deviceId));
+  const [alone] = await s.pushPc(voided(s.pc.deviceId, T0 + 10).slice(0, 1));
+  expect(alone).toMatchObject({ status: 'rejected', reason: UNIT_INCOMPLETE_REASON });
+  expect(await onHand()).toBe(2);
+
+  // The void with no reason is refused, so the reversal it closes is refused with it.
+  const answers = await s.pushPc(voided(s.pc.deviceId, T0 + 20, null));
+  expect(answers).toEqual([
+    expect.objectContaining({
+      status: 'rejected',
+      reason: `${UNIT_REFUSED_REASON}: inventory.refusal.reasonRequired`,
+    }),
+    expect.objectContaining({ status: 'rejected', reason: 'inventory.refusal.reasonRequired' }),
+  ]);
+  expect(await onHand()).toBe(2);
+  expect(await voidedBy()).toBeNull();
+
+  // Sent whole, it stands.
+  expect(await s.pushPc(voided(s.pc.deviceId, T0 + 30))).toEqual([accepted, accepted]);
   expect(await onHand()).toBe(0);
 });
 
