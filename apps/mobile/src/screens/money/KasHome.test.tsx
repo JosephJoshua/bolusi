@@ -442,7 +442,7 @@ describe('what customers owe', () => {
     expect(owed).toBe('Rp\u00A0750.000');
     // The customer, not only the servisan number, is who the counter looks for.
     expect(text(screen, `money.kas.owed.${ticketId}`)).toMatch(
-      /^Yohanis Wenda.*-\u2060\d{4} ·\u00A0Sejak\u00A0/,
+      /^Yohanis Wenda.*-\u2060\d{4}\u00A0· Sejak\u00A0/,
     );
 
     await press(screen, `money.kas.owed.${ticketId}`);
