@@ -142,13 +142,16 @@ export function keepCodeWhole(code: string): string {
  * fact before it, so a broken line ends with "·" and the next never starts with one. Screen text
  * only, as for `keepNumbersWhole`.
  */
-export function joinFactsWhole(facts: readonly string[]): string {
+export function joinFactsWhole(facts: readonly string[], longest = Infinity): string {
   return facts
     .filter((fact) => fact !== '')
     .map((fact) =>
-      keepNumbersWhole(fact).replace(/ /g, (space, at: number, whole: string) =>
-        endsWithDate(whole.slice(0, at)) ? space : '\u00A0',
-      ),
+      // A fact longer than `longest` (a reason someone typed) still wraps between its words.
+      fact.length > longest
+        ? keepNumbersWhole(fact)
+        : keepNumbersWhole(fact).replace(/ /g, (space, at: number, whole: string) =>
+            endsWithDate(whole.slice(0, at)) ? space : '\u00A0',
+          ),
     )
     .join('\u00A0· ');
 }

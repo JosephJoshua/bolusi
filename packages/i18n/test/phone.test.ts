@@ -80,6 +80,12 @@ describe('joinFactsWhole', () => {
     );
   });
 
+  it('lets a fact longer than `longest` wrap between its words', () => {
+    expect(joinFactsWhole(['03.00', 'Uang kecil di laci belakang', 'Siti Rahayu'], 20)).toBe(
+      '03.00\u00A0· Uang kecil di laci belakang\u00A0· Siti\u00A0Rahayu',
+    );
+  });
+
   it("lets a date's time move to the next line but keeps a name whole", () => {
     expect(joinFactsWhole(['20/07/2026 13.00', 'Siti Rahayu'])).toBe(
       '20/\u206007/\u20602026 13.00\u00A0· Siti\u00A0Rahayu',
