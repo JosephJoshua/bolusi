@@ -62,7 +62,7 @@ import {
   takePartIsCorrection,
   claimIntakeDraft,
   besideFact,
-  FINAL_ACTIONS,
+  finalActions,
   downPaymentAction,
   paidLabelKey,
   partUse,
@@ -407,6 +407,13 @@ export function TicketPane({
             },
           ]
         : []),
+      // Final moves last and in red, as in the phone's "Lainnya"; HP hilang only here.
+      ...finalActions(actions, 'menu').map((action) => ({
+        key: action,
+        label: label(action),
+        tone: 'danger' as const,
+        onSelect: () => perform(action, row),
+      })),
     ];
     return (
       <header className="relative isolate flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
@@ -595,7 +602,7 @@ export function TicketPane({
     const reminded = row.location === 'in_store' ? reminderSummary(row.events, row.readyAt) : null;
     // The phone's name reads as one; its colour is a line of its own, as on the phone.
     const device = [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
-    const finals = [...FINAL_ACTIONS].filter((action) => actions.includes(action));
+    const finals = finalActions(actions, 'page');
     return (
       <>
         <div className="flex items-start gap-4 rounded-sm bg-surface-alt px-4 py-3">
@@ -1104,10 +1111,21 @@ export function TicketPane({
           />
         );
       case 'markLost':
-        return <MarkLostDialog {...common} onDone={() => finishStep('repair.lost.done')} />;
+        return (
+          <MarkLostDialog
+            {...common}
+            downPayment={row.downPayment}
+            onDone={() => finishStep('repair.lost.done')}
+          />
+        );
       case 'reopenCancelled':
         return (
-          <ReopenCancelledDialog {...common} onDone={() => finishStep('repair.reopen.done')} />
+          <ReopenCancelledDialog
+            ticket={row}
+            stale={stale}
+            onClose={closeStep}
+            onDone={() => finishStep('repair.reopen.done')}
+          />
         );
       case 'undoHandover':
         return (

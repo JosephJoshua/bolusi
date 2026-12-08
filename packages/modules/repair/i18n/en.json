@@ -77,7 +77,7 @@
     "undoHandover": "Undo handover",
     "changeCancelFee": "Change cancellation bill",
     "release": "Release phone",
-    "markLost": "Phone lost",
+    "markLost": "Mark phone lost",
     "reopenCancelled": "Reopen"
   },
   "assign": {
@@ -1379,17 +1379,20 @@
     "hint": "Enter 1 to 60 days."
   },
   "lost": {
-    "title": "Phone lost",
+    "title": "Customer’s phone lost",
+    "submit": "Mark lost",
     "explain": "The servisan is closed because the phone is lost. Nothing is charged, and this cannot be undone.",
     "reason": "Reason",
     "reasonHint": "For example: stolen, or handed to the wrong person",
     "settlement": "How the customer was settled (optional)",
     "settlementHint": "For example: replaced with a similar phone, down payment returned",
+    "downPayment": "A down payment of {amount} was paid. Give the customer money back through Kas.",
     "done": "Servisan closed: phone lost."
   },
   "reopen": {
     "title": "Reopen servisan?",
-    "explain": "The cancel and its fee are removed. The servisan goes back to where it was before the cancel.",
+    "explain": "The servisan goes back to {status}.",
+    "explainFee": "The cancellation bill of {amount} is removed and the servisan goes back to {status}.",
     "done": "Servisan reopened."
   }
 }

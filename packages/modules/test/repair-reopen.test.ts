@@ -1,11 +1,18 @@
 // Buka lagi: an owner takes a cancel back while the phone is still in the store and nothing was
 // charged for it. The servisan returns to where it stood before the cancel, without the cancel or its
 // fee. A cancel has no Batalkan toast: Buka lagi, after a confirm, is how it is taken back.
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
+import { initI18n } from '@bolusi/i18n';
+
+import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
 import { REPAIR_OP } from '../src/repair/constants.js';
+import { registerRepairCatalog } from '../src/repair/i18n.js';
+import { reopenTarget } from '../src/repair/flows.js';
+import { reopenExplain } from '../src/repair/work-steps.js';
 
 import {
   intake,
@@ -14,6 +21,11 @@ import {
   type RepairHarness,
 } from './support/repair-harness.js';
 import { judgedStore } from './support/judged-store.js';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerRepairCatalog({ id: idCatalog, en: enCatalog });
+});
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -117,6 +129,31 @@ describe('Buka lagi: an owner takes a cancel back', () => {
     await h.run('reopenCancelled', { ticketId: repaired }, h.storeOwnerId);
     // Ready since it was repaired, so "Belum diambil" counts from then, not from the cancel.
     expect(await ticketOf(h, repaired)).toMatchObject({ outcome: 'repaired', readyAt: ready });
+  });
+
+  test('the confirm names the bill it removes and the status the server returns the servisan to', async () => {
+    const h = await harness(6131);
+    const working = await opened(h);
+    await h.run('startWork', { ticketId: working, beforePhotos: [h.photo(6)] }, h.technicianId);
+    await cancel(h, working, 50_000);
+    const before = await ticketOf(h, working);
+    expect(reopenTarget(before)).toBe('in_repair');
+    expect(reopenExplain(before)).toBe(
+      'Tagihan pembatalan Rp\u00A050.000 dihapus dan servisan kembali ke Dikerjakan.',
+    );
+    await h.run('reopenCancelled', { ticketId: working }, h.storeOwnerId);
+    // Waiting for a part, then cancelled again without a fee: the second Buka lagi returns there.
+    await h.run('markWaitingForParts', { ticketId: working, note: 'LCD' }, h.technicianId);
+    await cancel(h, working, 0);
+    const again = await ticketOf(h, working);
+    expect(reopenTarget(again)).toBe('waiting_for_parts');
+    expect(reopenExplain(again)).toBe('Servisan kembali ke Tunggu sparepart.');
+    await h.run('reopenCancelled', { ticketId: working }, h.storeOwnerId);
+    expect((await ticketOf(h, working)).outcome).toBe('waiting_for_parts');
+
+    const received = await opened(h);
+    await cancel(h, received, 0);
+    expect(reopenTarget(await ticketOf(h, received))).toBe('received');
   });
 
   test('owners only: not the counter, a technician or a Manajer with a limit', async () => {

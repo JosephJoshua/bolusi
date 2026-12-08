@@ -58,7 +58,13 @@ import {
   type RepairOutcome,
 } from './constants.js';
 import { normalizePhone } from './contact.js';
-import { partsInWork, ticketMoneyTarget, uncollectedDays, undoableHandover } from './flows.js';
+import {
+  partsInWork,
+  reopenTarget,
+  ticketMoneyTarget,
+  uncollectedDays,
+  undoableHandover,
+} from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoPrices } from './price-demo.js';
 import { priceGaps } from './price-gaps.queries.js';
@@ -1855,23 +1861,15 @@ export function demoRepairRuntime(
       if (t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
       if (t.outcome !== 'cancelled') throw REPAIR_REFUSALS.refuse('notCancelled');
       if (t.returnedAt !== null) throw REPAIR_REFUSALS.refuse('handedOverBefore');
-      const cancelAt = t.events.findIndex((event) => event.kind === 'repair.ticket_cancelled');
-      const before = cancelAt === -1 ? [] : t.events.slice(0, cancelAt);
-      const OUTCOME_OF: Readonly<Record<string, RepairOutcome>> = {
-        'repair.work_started': 'in_repair',
-        'repair.work_paused': 'waiting_for_parts',
-        'repair.marked_repaired': 'repaired',
-      };
-      const last = before.filter((event) => OUTCOME_OF[event.kind] !== undefined).at(-1);
-      const outcome =
-        last === undefined ? (t.workStarted ? 'in_repair' : 'received') : OUTCOME_OF[last.kind]!;
+      const outcome = reopenTarget(t);
+      const repairedAt = t.events.filter((event) => event.kind === 'repair.marked_repaired').at(-1);
       return update(
         t.id,
         'repair.ticket_reopened',
         {
           outcome,
           outcomeNote: null,
-          readyAt: outcome === 'repaired' ? (last?.at ?? HARNESS_NOW) : null,
+          readyAt: outcome === 'repaired' ? (repairedAt?.at ?? HARNESS_NOW) : null,
           cancelFee: null,
           cancelStandardFee: null,
           cancelledBy: null,

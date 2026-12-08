@@ -674,11 +674,15 @@ export function ReleaseDeviceDialog({
 /** Close a servisan whose phone is gone: why, and how the customer was settled. Final, so it says so. */
 export function MarkLostDialog({
   ticketId,
+  downPayment,
   stale,
   onDone,
   onClose,
-}: StepDialogProps): React.JSX.Element {
-  const lost = useMarkLost(ticketId, onDone);
+}: StepDialogProps & {
+  /** The DP the servisan holds, which goes back through Kas; null when none. */
+  readonly downPayment: number | null;
+}): React.JSX.Element {
+  const lost = useMarkLost(ticketId, downPayment, onDone);
   const { runner, reason, setReason, settlement, setSettlement, complete, submit } = lost;
   const leave = useLeaveGuard(stale === null && lost.dirty, onClose);
   return (
@@ -695,7 +699,7 @@ export function MarkLostDialog({
           <>
             <CancelButton onClick={leave.requestClose} />
             <Button
-              label={tn('repair.action.markLost')}
+              label={tn('repair.lost.submit')}
               variant="danger"
               onClick={submit}
               busy={runner.busy}
@@ -706,6 +710,11 @@ export function MarkLostDialog({
         }
       >
         <div className="flex flex-col gap-4">
+          {lost.downPaymentNote === null ? null : (
+            <p className="text-body text-text" data-testid="repair.desk.lost.downPayment">
+              {lost.downPaymentNote}
+            </p>
+          )}
           <TextArea
             label={tn('repair.lost.reason')}
             placeholder={tn('repair.lost.reasonHint')}
@@ -730,18 +739,20 @@ export function MarkLostDialog({
 
 // ── Buka lagi (owners) ──────────────────────────────────────────────────────────────────────
 
-/** Take a cancel back, once confirmed: what it removes and where the servisan returns to. */
+/** Take a cancel back, once confirmed: the bill it removes and the status it returns to. */
 export function ReopenCancelledDialog({
-  ticketId,
+  ticket,
   stale,
   onDone,
   onClose,
-}: StepDialogProps): React.JSX.Element {
-  const { runner, submit } = useReopenCancelled(ticketId, onDone);
+}: Omit<StepDialogProps, 'ticketId'> & {
+  readonly ticket: TicketDetailRow;
+}): React.JSX.Element {
+  const { runner, explain, submit } = useReopenCancelled(ticket, onDone);
   return (
     <StepDialog
       title={tn('repair.reopen.title')}
-      description={tn('repair.reopen.explain')}
+      description={explain}
       runner={runner}
       stale={stale}
       onRequestClose={onClose}
@@ -752,6 +763,7 @@ export function ReopenCancelledDialog({
           <CancelButton onClick={onClose} />
           <Button
             label={tn('repair.action.reopenCancelled')}
+            variant="primary"
             onClick={submit}
             busy={runner.busy}
             disabled={stale !== null}

@@ -662,7 +662,40 @@ export function ticketActions(
   return actions;
 }
 
-/** The actions kept apart at the end of a servisan, below everything: final, or taking one back. */
+/** The outcome each work step leaves a servisan in, as its applier writes it. */
+const OUTCOME_OF_EVENT: Readonly<Record<string, RepairOutcome>> = {
+  'repair.work_started': 'in_repair',
+  'repair.work_paused': 'waiting_for_parts',
+  'repair.marked_repaired': 'repaired',
+  'repair.ticket_cancelled': 'cancelled',
+};
+
+/**
+ * Where Buka lagi returns a cancelled servisan: its outcome just before its latest cancel, folded from
+ * its history as the applier does (`ticketReopenedApplier`). An undo or an earlier Buka lagi wrote
+ * the outcome it went back to; a cancel holds until a Buka lagi takes it back. A history the device
+ * holds only part of falls back on whether work ever started.
+ */
+export function reopenTarget(
+  ticket: Pick<TicketDetailRow, 'events' | 'workStarted'>,
+): RepairOutcome {
+  const cancels = ticket.events.filter((event) => event.kind === 'repair.ticket_cancelled');
+  const last = cancels.at(-1);
+  const before =
+    last === undefined ? ticket.events : ticket.events.slice(0, ticket.events.indexOf(last));
+  let outcome: RepairOutcome | null = null;
+  for (const event of before) {
+    const written =
+      event.kind === 'repair.change_reverted' || event.kind === 'repair.ticket_reopened'
+        ? (event.detail['outcome'] as RepairOutcome | undefined)
+        : OUTCOME_OF_EVENT[event.kind];
+    if (written === undefined) continue;
+    if (outcome === 'cancelled' && event.kind !== 'repair.ticket_reopened') continue;
+    outcome = written;
+  }
+  return outcome ?? (ticket.workStarted ? 'in_repair' : 'received');
+}
+
 /** Mirrors the handover-undo rule's window, counted from the first handover. */
 export function undoableHandover(
   ticket: Pick<TicketDetailRow, 'returnedAt'>,
@@ -671,12 +704,29 @@ export function undoableHandover(
   return ticket.returnedAt !== null && now - ticket.returnedAt <= HANDOVER_UNDO_WINDOW_MS;
 }
 
+/**
+ * Final moves, or taking a handover back: last and in red in "Lainnya" (phone) and "⋯" (PC), in this
+ * order, so HP hilang, the rarest, comes last.
+ */
 export const FINAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
   'release',
-  'markLost',
   'cancel',
   'undoHandover',
+  'markLost',
 ]);
+
+/** HP hilang waits in the menu only: the end of the page keeps one red link, not a stack of them. */
+const MENU_ONLY_FINALS: ReadonlySet<TicketAction> = new Set(['markLost']);
+
+/** The final moves offered, for the menu or for the end of the page. */
+export function finalActions(
+  actions: readonly TicketAction[],
+  place: 'menu' | 'page',
+): TicketAction[] {
+  return [...FINAL_ACTIONS].filter(
+    (action) => actions.includes(action) && (place === 'menu' || !MENU_ONLY_FINALS.has(action)),
+  );
+}
 
 /** Actions that change one fact, offered beside it (the technician, the price), never in a row. */
 export const CONTEXTUAL_ACTIONS: ReadonlySet<TicketAction> = new Set([

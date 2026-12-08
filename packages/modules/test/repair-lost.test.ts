@@ -1,12 +1,18 @@
 // HP hilang: an owner closes a servisan whose phone is truly gone (stolen, handed to the wrong
 // person), with why and how the customer was settled. Final like Lepas HP: nothing is charged, the
 // "Tidak ditemukan" flag goes, and nothing more happens to the servisan.
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
+import { initI18n } from '@bolusi/i18n';
+
+import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
 import { REPAIR_OP } from '../src/repair/constants.js';
-import { boardFilter, ticketStatus } from '../src/repair/flows.js';
+import { boardFilter, finalActions, ticketStatus } from '../src/repair/flows.js';
+import { registerRepairCatalog } from '../src/repair/i18n.js';
+import { lostDownPaymentNote } from '../src/repair/work-steps.js';
 import { TICKET_STATUSES } from '../src/repair/table.js';
 
 import {
@@ -15,6 +21,11 @@ import {
   paidHandover,
   type RepairHarness,
 } from './support/repair-harness.js';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerRepairCatalog({ id: idCatalog, en: enCatalog });
+});
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -168,5 +179,21 @@ describe('HP hilang', () => {
 
   test('search finds lost phones by their status', () => {
     expect(TICKET_STATUSES).toContain('lost');
+  });
+});
+
+describe('HP hilang on the page', () => {
+  test('it waits in the menu only, last and in red; the end of the page keeps one red link', () => {
+    const offered = ['markLost', 'correctDetails', 'cancel'] as const;
+    expect(finalActions(offered, 'menu')).toEqual(['cancel', 'markLost']);
+    expect(finalActions(offered, 'page')).toEqual(['cancel']);
+  });
+
+  test('the step says a DP the servisan holds goes back through Kas', () => {
+    expect(lostDownPaymentNote(150_000)).toBe(
+      'Ada DP Rp\u00A0150.000. Kembalikan uang pelanggan lewat Kas.',
+    );
+    expect(lostDownPaymentNote(null)).toBeNull();
+    expect(lostDownPaymentNote(0)).toBeNull();
   });
 });

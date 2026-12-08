@@ -77,7 +77,7 @@
     "undoHandover": "Batalkan penyerahan",
     "changeCancelFee": "Ubah tagihan pembatalan",
     "release": "Lepas HP",
-    "markLost": "HP hilang",
+    "markLost": "Tandai HP hilang",
     "reopenCancelled": "Buka lagi"
   },
   "assign": {
@@ -1379,17 +1379,20 @@
     "hint": "Isi 1 sampai 60 hari."
   },
   "lost": {
-    "title": "HP hilang",
+    "title": "HP pelanggan hilang",
+    "submit": "Tandai hilang",
     "explain": "Servisan ditutup karena HP hilang. Tidak ada biaya yang ditagih, dan langkah ini tidak dapat dibatalkan.",
     "reason": "Alasan",
     "reasonHint": "Contoh: dicuri, atau diserahkan ke orang yang salah",
     "settlement": "Penyelesaian dengan pelanggan (opsional)",
     "settlementHint": "Contoh: diganti HP setara, uang DP dikembalikan",
+    "downPayment": "Ada DP {amount}. Kembalikan uang pelanggan lewat Kas.",
     "done": "Servisan ditutup: HP hilang."
   },
   "reopen": {
     "title": "Buka lagi servisan?",
-    "explain": "Pembatalan dan tagihannya dihapus. Servisan kembali ke status sebelum dibatalkan.",
+    "explain": "Servisan kembali ke {status}.",
+    "explainFee": "Tagihan pembatalan {amount} dihapus dan servisan kembali ke {status}.",
     "done": "Servisan dibuka lagi."
   }
 }
