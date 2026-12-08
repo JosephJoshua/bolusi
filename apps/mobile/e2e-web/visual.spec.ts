@@ -264,14 +264,21 @@ test('Settings language toggle switches labels between Indonesian and English', 
   await shoot(page, 'settings-ready-en');
 });
 
-// The notification rows: approval requests sit with the others and open the phone's own setting.
-test('Settings lists approval requests among the notifications', async ({ page }) => {
+// The notification rows: requests from staff sit with the others and open the phone's own setting;
+// where muting lives is said once, at the section's title.
+test('Settings lists requests from staff among the notifications', async ({ page }) => {
   await open(page, 'settings', 'ready');
   const row = page.getByTestId('settings-notifications-approval');
   await expect(row).toBeVisible();
-  await expect(row).toContainText('Permintaan persetujuan');
-  await expect(row).toContainText('Atur di pengaturan HP');
-  await row.scrollIntoViewIfNeeded();
+  await expect(row).toContainText('Permintaan dari karyawan');
+  await expect(page.getByTestId('settings-notifications-conflict')).toContainText(
+    'Perubahan yang perlu dicek',
+  );
+  await expect(page.getByText('Atur di pengaturan HP')).toHaveCount(1);
+  // The section's title and its link at the top, with as many rows under them as fit.
+  await page
+    .getByTestId('settings-section-notifications')
+    .evaluate((title) => title.scrollIntoView({ block: 'start' }));
   await check(page, 'push', 'settings-notifications');
 });
 

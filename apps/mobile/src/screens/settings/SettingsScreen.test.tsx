@@ -47,7 +47,7 @@ const BLANK: DeviceInfo = {
 
 function renderSettings(
   device: DeviceInfo,
-  onOpenNotificationSettings: (category: MutablePushCategory) => void = vi.fn(),
+  onOpenNotificationSettings: (category: MutablePushCategory | null) => void = vi.fn(),
 ) {
   return render(
     <SettingsScreen
@@ -260,6 +260,19 @@ describe('the notification rows open the OS notification settings (api/04-push ย
     fire(screen.get('settings-notifications-device'), 'onPress');
     expect(onOpenNotificationSettings).toHaveBeenCalledTimes(2);
     expect(onOpenNotificationSettings).toHaveBeenLastCalledWith('device');
+  });
+
+  test("the section says once, at its title, where muting lives, and opens all of the app's", () => {
+    const onOpenNotificationSettings = vi.fn();
+    const screen = renderSettings(ENROLLED, onOpenNotificationSettings);
+
+    fire(screen.get('settings-notifications-open'), 'onPress');
+    expect(onOpenNotificationSettings).toHaveBeenLastCalledWith(null);
+    // The rows carry no repeated hint line; each is marked as one that opens somewhere.
+    for (const category of MUTABLE_PUSH_CATEGORIES) {
+      expect(screen.query(`settings-notifications-${category}.secondary`)).toBeNull();
+      expect(screen.query(`settings-notifications-${category}.trailing`)).not.toBeNull();
+    }
   });
 
   test('one row per VISIBLE category, and none for `sync` (ยง3: data-only, no channel)', () => {

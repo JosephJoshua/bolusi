@@ -120,7 +120,10 @@ import {
   type MutablePushCategory,
 } from '@bolusi/device/models/settings/model';
 import { channelId } from './src/bootstrap/notifications.js';
-import { openNotificationSettings } from './src/push/notification-settings.js';
+import {
+  openAppNotificationSettings,
+  openNotificationSettings,
+} from './src/push/notification-settings.js';
 import type { PushRouteRequest } from './src/push/router.js';
 import { errorCodeOrUnexpected, type PinAttemptRow } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
@@ -1575,8 +1578,10 @@ export default function App(props: AppProps): React.JSX.Element {
                     <SettingsScreen
                       locale={props.locale}
                       onSelectLocale={props.onSelectLocale}
-                      onOpenNotificationSettings={(category: MutablePushCategory) =>
-                        openNotificationSettings(channelId(category))
+                      onOpenNotificationSettings={(category: MutablePushCategory | null) =>
+                        category === null
+                          ? openAppNotificationSettings()
+                          : openNotificationSettings(channelId(category))
                       }
                       // Data that needs an owner's decision, and a request waiting for a decision,
                       // are for whoever can decide them; the evening summary is told to owners who
