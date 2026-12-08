@@ -309,7 +309,7 @@ conversation (`POST /v1/ai/summary/open`), one per person per store day, so
 follow-up questions read it. Its first turn is counted again each time it opens and
 is said in fixed words, never by a model. Tanya AI offers "Ringkasan hari ini" on
 the phone's start and the PC's side list. At 22:00 WIT the server tells the owners'
-phones (people who ask Tanya AI and read supplier bills) once per business per day
+phones (where the person now is one who asks Tanya AI and reads supplier bills) once per business per day
 (`ai/summary-push.ts`, claimed in `ai_summary_pushes`); the push carries the day
 only, and a tap opens that day's summary. Owners can mute it in the phone's own
 notification settings. Beranda (phone and PC) leads with the latest one as a card,

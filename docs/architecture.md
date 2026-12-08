@@ -323,6 +323,29 @@ key.
   It was deferred because current creation tags the DB before enrollment. Add a
   migration when a real upgrade needs it, not to satisfy a historical task entry.
 
+## Push notifications
+
+The server composes every push in `apps/server/src/push/payload.ts` and chooses
+recipients in `fanout.ts`. A payload carries a category and ids (or a store day)
+only, never amounts, names or reasons, since it shows on a lock screen. Each
+visible category has its own Android channel, `bolusi.<category>`, which the phone
+creates at boot and lists in Settings, Notifikasi; muting is the phone's own setting.
+
+- `sync`: data-only wake for devices with no live connection, at most one a minute.
+- `conflict`: every device of the conflict's store.
+- `device` and `summary`: devices whose current person holds `auth.device_read`, or
+  asks Tanya AI and reads supplier bills (the evening summary, docs/ai.md).
+- `approval` (2026-12-08): a request that waits, 30 s after the server accepts it,
+  to devices of its store whose current person can decide it as Perlu dicek reads
+  it (approvals `decisionNeeds`: the decision's and command's permission, within
+  their limit for what approving counts, not the asker). Withdrawn, decided or
+  changed by then, it is told to nobody. A tap opens Perlu dicek on the request. A
+  server restart within those 30 s drops it. The PC has no push.
+
+A device's current person is the owner of a personal phone, or on a shared device
+whoever holds a live person session there (signed in, online). A push token's
+registrant is not used: on a shared device that is whoever registered it last.
+
 ## Server configuration
 
 `apps/server/.env.example` lists configuration names. `DATABASE_URL` selects the
