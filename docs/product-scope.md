@@ -337,6 +337,15 @@ Agreed with the owner after reviewing what the repair release still lacks.
   days count from when it was last marked repaired, or cancelled. Once flagged, an
   owner may let the phone go ("Lepas HP", Joseph 2026-12-01): a reason and a photo,
   final, nothing charged, a DP stays with the store (`repair.device_released`).
+- **Lost phones and cancels taken back (Joseph, 2026-12-08):** an owner closes a
+  servisan whose phone is truly gone ("HP hilang": stolen, handed to the wrong
+  person) while it is in the store or flagged "Tidak ditemukan": a required reason
+  and an optional note of how the customer was settled, no photo, final like Lepas
+  HP, nothing charged (`repair.device_lost`, location `lost`, the Lepas HP
+  permission). An owner (cancel without a limit) may take a cancel back ("Buka
+  lagi") while the phone is in the store and was never handed over: it returns to
+  where it stood before the cancel, without the cancel or its fee
+  (`repair.ticket_reopened`). A cancel also gets the 2-minute Batalkan toast.
 - **Part grade (Joseph, 2026-11-28):** a repair type that fits a part asks which
   grade the customer agrees to (the owner's "Kualitas sparepart" list, default
   Original, OEM and KW, matching the Kualitas values of parts), at intake and when
