@@ -61,6 +61,17 @@ describe('BottomActions', () => {
     );
     expect(r.get('next').parent!.parent).toBe(r.get('more').parent!.parent);
   });
+
+  test('grows both buttons to the taller one, so a wrapped label leaves no uneven pair', () => {
+    const Probe = ({ fill, testID }: { fill?: boolean; testID: string }) => (
+      <View testID={testID} accessibilityHint={fill === true ? 'fill' : 'own'} />
+    );
+    const r = render(
+      <BottomActions primary={<Probe testID="next" />} more={<Probe testID="more" />} />,
+    );
+    expect(r.get('next').props['accessibilityHint']).toBe('fill');
+    expect(r.get('more').props['accessibilityHint']).toBe('fill');
+  });
 });
 
 describe('ButtonRow', () => {
