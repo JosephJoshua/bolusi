@@ -204,7 +204,7 @@ export function FlowScreen({
   readonly children: ReactNode;
 }): React.JSX.Element {
   // A step is a screen of its own: opening it drops the toast the record behind it showed.
-  useToastScope(`step:${testID}`);
+  useToastScope(`step:${testID}`, { over: true });
   const staleNow = busy || stale === undefined ? null : stale;
   return (
     <AppShell

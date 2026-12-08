@@ -68,15 +68,23 @@ export interface ShownToast {
 interface ToastContextValue {
   readonly show: ((offer: ToastOffer) => void) | null;
   readonly shown: readonly ShownToast[];
-  readonly scope: ((id: number, subject: string | null) => void) | null;
+  readonly scope: ((id: number, subject: string | null, over: boolean) => void) | null;
 }
 
 const ToastContext = createContext<ToastContextValue>({ show: null, shown: [], scope: null });
+
+interface Scope {
+  readonly subject: string;
+  /** A step or task dialog over the screen, not a record on it. */
+  readonly over: boolean;
+}
 
 interface Held {
   readonly key: number;
   /** The place it belongs to: the one on screen once the step that raised it has landed. */
   readonly place: string | null;
+  /** The step or task open when it took its place (null on the page itself). */
+  readonly over: string | null;
   readonly offer: ToastOffer;
   readonly undoing: boolean;
   readonly failed: unknown;
@@ -112,13 +120,13 @@ export function ToastProvider({
   const keyRef = useRef(0);
   // The records shown, by the screen that names each. Kept in a ref the screens set in a layout
   // effect, so a toast raised in the same commit that changes the record lands on the new one.
-  const scopesRef = useRef(new Map<number, string>());
+  const scopesRef = useRef(new Map<number, Scope>());
   const [scopeVersion, scopeChanged] = useReducer((n: number) => n + 1, 0);
-  const scope = useCallback((id: number, subject: string | null) => {
+  const scope = useCallback((id: number, subject: string | null, over: boolean) => {
     const scopes = scopesRef.current;
-    if ((scopes.get(id) ?? null) === subject) return;
+    if ((scopes.get(id)?.subject ?? null) === subject) return;
     if (subject === null) scopes.delete(id);
-    else scopes.set(id, subject);
+    else scopes.set(id, { subject, over });
     scopeChanged();
   }, []);
 
@@ -127,6 +135,7 @@ export function ToastProvider({
     const next: Held = {
       key: keyRef.current,
       place: null,
+      over: null,
       offer,
       undoing: false,
       failed: undefined,
@@ -162,18 +171,25 @@ export function ToastProvider({
   // A new toast takes the place on screen once its step has landed, so a step that closes as it
   // says it is done (back to the list) leaves its note, and Batalkan, on the list. Moving on drops
   // it, unless its reverse is being recorded: whether that went through is said wherever they are.
+  // A step or task dialog opening over the screen drops the screen's toasts, while one raised in
+  // that step stays to land on the screen beneath when it closes.
   useEffect(() => {
-    const where = [
-      place,
-      ...[...scopesRef.current].sort(([a], [b]) => a - b).map(([, s]) => s),
-    ].join('\u0000');
-    if (held.every((toast) => toast.place === where)) return;
+    const scopes = [...scopesRef.current].sort(([a], [b]) => a - b).map(([, s]) => s);
+    const where = [place, ...scopes.filter((s) => !s.over).map((s) => s.subject)].join('\u0000');
+    const over =
+      scopes
+        .filter((s) => s.over)
+        .map((s) => s.subject)
+        .join('\u0000') || null;
+    const stays = (toast: Held): boolean =>
+      toast.place === where && (over === null || toast.over === over);
+    if (held.every(stays)) return;
     setHeld((current) =>
       current
         .map((toast) =>
-          toast.place === null || toast.undoing ? { ...toast, place: where } : toast,
+          toast.place === null || toast.undoing ? { ...toast, place: where, over } : toast,
         )
-        .filter((toast) => toast.place === where),
+        .filter(stays),
     );
   }, [held, place, scopeVersion]);
 
@@ -237,14 +253,15 @@ let scopeIds = 0;
  * null while it shows none. Changing it drops the toasts raised about the record left, as moving
  * to another screen does.
  */
-export function useToastScope(subject: string | null): void {
+export function useToastScope(subject: string | null, options?: { readonly over?: boolean }): void {
   const scope = useContext(ToastContext).scope;
+  const over = options?.over === true;
   const [id] = useState(() => (scopeIds += 1));
   useLayoutEffect(() => {
     if (scope === null) return;
-    scope(id, subject);
-    return () => scope(id, null);
-  }, [scope, id, subject]);
+    scope(id, subject, over);
+    return () => scope(id, null, over);
+  }, [scope, id, subject, over]);
 }
 
 /** For the host that draws them: the toasts showing now, oldest first. */

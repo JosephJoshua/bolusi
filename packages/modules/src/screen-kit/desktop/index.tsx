@@ -184,7 +184,7 @@ export function TaskDialog({
   readonly testId: string;
 }): React.JSX.Element {
   // A task is a screen of its own: opening it drops the toast the page showed.
-  useToastScope(`task:${testId}`);
+  useToastScope(`task:${testId}`, { over: true });
   const [asking, setAsking] = useState(false);
   const requestClose = (): void => (dirty ? setAsking(true) : onClose());
   return (
